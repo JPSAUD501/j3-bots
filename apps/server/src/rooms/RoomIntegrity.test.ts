@@ -88,7 +88,6 @@ const askInRoom = (one: Member, turnId: TurnId) =>
     const args = {
       prompt: "Which region?",
       options: [{ label: "Europe", value: "eu-west-1" }],
-      allow_custom: false,
     };
     yield* (yield* TestEngineControl).toolCall({
       sessionId: one.session,

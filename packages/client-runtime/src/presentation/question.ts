@@ -1,5 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Question, QuestionAnswer, QuestionAnswers, QuestionOption } from "@j3-bots/contracts";
+import {
+  cardQuestions,
+  type Question,
+  type QuestionAnswer,
+  type QuestionAnswers,
+  type QuestionEntry,
+  type QuestionOption,
+  type WholeQuestion,
+} from "@j3-bots/contracts";
+
+/**
+ * A card's questions as a client offers them: an `ask` question takes the
+ * operator's own words whatever its `acceptsText` says once the server takes
+ * them on every one (`freeAnswers`); an `engine` question takes them only
+ * where its harness does, which its `acceptsText` says.
+ */
+export function questionsTakingWords(
+  entry: Pick<QuestionEntry, "origin" | "questions" | "whole">,
+  freeAnswers: boolean,
+): readonly [WholeQuestion, ...Array<WholeQuestion>] {
+  const questions = cardQuestions(entry);
+  if (entry.origin !== "ask" || !freeAnswers) return questions;
+  const [first, ...rest] = questions;
+  return [{ ...first, acceptsText: true }, ...rest.map((q) => ({ ...q, acceptsText: true }))];
+}
 
 /** What the operator has picked and typed for one question so far. */
 export interface QuestionDraft {

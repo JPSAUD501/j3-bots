@@ -126,6 +126,14 @@ ${lines([
     `min(${rem(layout.entryWidth.cardMax)}, ${layout.entryWidth.cardShare * 100}%)`,
   ],
   ["layout-composer-max-height", rem(layout.composerMaxHeight)],
+  ["layout-dialog-sm", rem(layout.dialogWidth.sm)],
+  ["layout-dialog-md", rem(layout.dialogWidth.md)],
+  ["layout-dialog-lg", rem(layout.dialogWidth.lg)],
+  ["layout-dialog-xl", rem(layout.dialogWidth.xl)],
+  ["layout-overlay-padding", rem(layout.overlayPadding)],
+  ["layout-overlay-header", rem(layout.overlayHeader)],
+  ["layout-overlay-margin", rem(layout.overlayMargin)],
+  ["layout-sheet-max-height", `${layout.sheetMaxShare * 100}dvh`],
 ])}
 }
 

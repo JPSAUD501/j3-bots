@@ -19,7 +19,7 @@ import { cn } from "../lib/cn";
 import { MiniRail, RoutineTrackRest } from "./RoutineTrack";
 import { Button } from "./ui/button";
 import { SkeletonRows } from "./ui/skeleton";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 
 const RUN_ICON: Record<RoutineRun["status"], readonly [LucideIcon, string]> = {
   running: [CircleDotIcon, "text-accent"],
@@ -175,31 +175,20 @@ export function RoutineRunsDialog({
         if (!next) onClosed();
       }}
     >
-      <Dialog.Portal>
+      <DialogPortal>
         <Dialog.Backdrop className={dialogBackdrop} />
-        <Dialog.Popup
-          aria-labelledby={titleId}
-          className={`${screenDialog} tablet:bottom-auto tablet:max-h-[calc(100dvh-6rem)] tablet:max-w-lg`}
-        >
-          <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border ps-4 pe-2">
-            <Dialog.Title id={titleId} className="display-type truncate text-lg">
-              {name}
-            </Dialog.Title>
-            <Button
-              variant="ghost-muted"
-              size="icon"
-              className="ms-auto"
-              onClick={onClose}
-              aria-label={t("routine.runs.close")}
-            >
-              <XIcon />
-            </Button>
-          </header>
+        <Dialog.Popup aria-labelledby={titleId} className={panelDialog({ size: "lg" })}>
+          <DialogHeader
+            titleId={titleId}
+            title={name}
+            closeLabel={t("routine.runs.close")}
+            onClose={onClose}
+          />
           <div className="min-h-0 flex-1 overflow-y-auto">
             <RoutineRunList {...list} />
           </div>
         </Dialog.Popup>
-      </Dialog.Portal>
+      </DialogPortal>
     </Dialog.Root>
   );
 }

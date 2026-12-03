@@ -332,6 +332,19 @@ export const layout = {
    * and forms, goes wider.
    */
   entryWidth: { bubbleMax: 480, cardMax: 576, bubbleShare: 0.85, cardShare: 0.92 },
+  /**
+   * What floats over the interface, by what it holds: `sm` a question with
+   * two answers, `md` a short form, `lg` a list or a longer form, `xl` a page
+   * read or browsed in place. A dialog or sheet keeps `overlayPadding` inside
+   * its edges, a header `overlayHeader` tall, and stays `overlayMargin` clear
+   * of the window's top and bottom; it is only as tall as what it holds.
+   */
+  dialogWidth: { sm: 384, md: 448, lg: 512, xl: 720 },
+  overlayPadding: 20,
+  overlayHeader: 48,
+  overlayMargin: 48,
+  /** The most of the screen's height a bottom sheet takes on a phone. */
+  sheetMaxShare: 0.9,
   /** The composer grows with its text up to this height, then scrolls. */
   composerMaxHeight: 240,
   /** Below `tablet` one region shows at a time; from `wide` the details pane sits beside the conversation. */

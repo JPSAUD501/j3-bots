@@ -671,6 +671,8 @@ export interface J3Client {
   readonly takesPages: Readable<boolean>;
   /** See `Roster.messageSearch`: whether a search shows the messages it finds. */
   readonly messageSearch: Readable<boolean>;
+  /** See `Roster.freeAnswers`: whether every `ask` question takes the operator's own words. */
+  readonly freeAnswers: Readable<boolean>;
   /** See `Roster.searchMessages`. */
   readonly searchMessages: (
     query: string,
@@ -1285,6 +1287,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     quoteComments: services.roster.quoteComments,
     takesPages: services.roster.pages,
     messageSearch: services.roster.messageSearch,
+    freeAnswers: services.roster.freeAnswers,
     searchMessages: (query, offset) => run.promise(services.roster.searchMessages(query, offset)),
     screenRecordings: services.roster.screenRecordings,
     pairs: services.pairs.state,

@@ -619,23 +619,13 @@ let calls = 0;
 type AskArguments = {
   readonly prompt: string;
   readonly options: ReadonlyArray<{ readonly label: string; readonly value: string }>;
-  readonly allow_custom: boolean;
 };
 
-/**
- * The bot asks the operator, in its running turn, which region to deploy to;
- * with `allowCustom`, a typed answer is taken too.
- */
-export const askRegion = (
-  botId: BotId,
-  sessionId: SessionId,
-  turnId: TurnId,
-  allowCustom = false,
-) =>
+/** The bot asks the operator, in its running turn, which region to deploy to. */
+export const askRegion = (botId: BotId, sessionId: SessionId, turnId: TurnId) =>
   ask(botId, sessionId, turnId, {
     prompt: "Which region?",
     options: [{ label: "Europe", value: "eu-west-1" }],
-    allow_custom: allowCustom,
   });
 
 /**
@@ -658,7 +648,6 @@ export const botAsks = (
       {
         prompt,
         options: labels.map((label) => ({ label, value: label.toLowerCase() })),
-        allow_custom: false,
       },
       target,
     );

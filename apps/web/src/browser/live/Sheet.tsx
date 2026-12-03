@@ -4,7 +4,7 @@ import { XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useI18n } from "../../app/context";
 import { Button } from "../../components/ui/button";
-import { dialogBackdrop } from "../../components/ui/dialog";
+import { dialogBackdrop, DialogPortal } from "../../components/ui/dialog";
 
 /**
  * A sheet that rises from the bottom over the live view, as the phone's
@@ -35,7 +35,7 @@ export function Sheet({
         if (!next) onClose();
       }}
     >
-      <Dialog.Portal>
+      <DialogPortal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-h-[85dvh] w-full max-w-xl flex-col rounded-t-sheet border border-b-0 border-border bg-surface pb-[env(safe-area-inset-bottom)] text-foreground shadow-overlay outline-none transition-transform duration-(--duration-slide) ease-slide data-ending-style:translate-y-full data-ending-style:duration-(--duration-state) data-ending-style:ease-out data-starting-style:translate-y-full">
           <div className="flex min-h-14 shrink-0 items-center gap-2 px-4 pt-2">
@@ -52,7 +52,7 @@ export function Sheet({
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
           {footer}
         </Dialog.Popup>
-      </Dialog.Portal>
+      </DialogPortal>
     </Dialog.Root>
   );
 }

@@ -7,7 +7,7 @@ import { useI18n } from "../app/context";
 import { deferred } from "../lib/deferred";
 import { Section, SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 
 // "What's new" (decision 0124): the page of each release's notes, newest
 // first. It opens by itself once, the first time the app shows its roster
@@ -56,32 +56,20 @@ function WhatsNewDialog({
       }}
     >
       {trigger}
-      <Dialog.Portal>
+      <DialogPortal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:bottom-8 tablet:top-8 tablet:max-w-3xl`}
+          className={panelDialog({ size: "xl", phone: "page", fill: true })}
         >
-          <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border ps-4 pe-2">
-            <Dialog.Title id={titleId} className="display-type text-lg">
-              {t("whatsNew.title")}
-            </Dialog.Title>
-            <Dialog.Close
-              render={
-                <Button
-                  variant="ghost-muted"
-                  size="icon"
-                  className="ms-auto"
-                  aria-label={t("whatsNew.close")}
-                />
-              }
-            >
-              <XIcon />
-            </Dialog.Close>
-          </header>
+          <DialogHeader
+            titleId={titleId}
+            title={t("whatsNew.title")}
+            closeLabel={t("whatsNew.close")}
+          />
           <ReleaseNotesPage view={whatsNew.view} onOpenAfterUpdate={whatsNew.setOpenAfterUpdate} />
         </Dialog.Popup>
-      </Dialog.Portal>
+      </DialogPortal>
     </Dialog.Root>
   );
 }

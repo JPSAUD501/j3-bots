@@ -6,7 +6,12 @@ import { useState } from "react";
 import { useI18n } from "../../../app/context";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
-import { alertDialog, dialogBackdrop, dialogTitle } from "../../../components/ui/dialog";
+import {
+  AlertDialogPortal,
+  alertPanel,
+  dialogBackdrop,
+  dialogTitle,
+} from "../../../components/ui/dialog";
 import { ExtensionAbout, ExtensionIcon } from "./ExtensionFacts";
 
 // The question before an extension from the Chrome Web Store is added
@@ -31,9 +36,9 @@ export function ExtensionReviewDialog({
   };
   return (
     <AlertDialog.Root open={review !== null} onOpenChange={(open) => !open && answer(false)}>
-      <AlertDialog.Portal>
+      <AlertDialogPortal>
         <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
-        <AlertDialog.Popup className={cn(alertDialog, "z-50 max-w-md gap-3 p-5")}>
+        <AlertDialog.Popup className={cn(alertPanel("md"), "z-50 gap-3")}>
           {shown !== null && (
             <>
               <div className="flex items-start gap-3">
@@ -61,7 +66,7 @@ export function ExtensionReviewDialog({
             </>
           )}
         </AlertDialog.Popup>
-      </AlertDialog.Portal>
+      </AlertDialogPortal>
     </AlertDialog.Root>
   );
 }

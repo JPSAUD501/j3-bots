@@ -8,7 +8,7 @@ import { type ReactNode, useId, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
 import { useHeldWhileClosing } from "../../lib/useHeldWhileClosing";
 import { Button } from "../ui/button";
-import { dialogBackdrop, screenDialog } from "../ui/dialog";
+import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "../ui/dialog";
 import { SkeletonRows } from "../ui/skeleton";
 import { ConnectorPage } from "./ConnectorPage";
 import { ConnectorTile, ServerLine } from "./parts";
@@ -55,11 +55,11 @@ export function ConnectorsDialog({ opening, aside, onClose, ...rest }: Connector
         if (!open) shown.closed();
       }}
     >
-      <Dialog.Portal keepMounted={opening !== null && aside}>
+      <DialogPortal keepMounted={opening !== null && aside}>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:bottom-12 tablet:max-w-lg`}
+          className={panelDialog({ size: "lg", phone: "page", fill: true })}
         >
           {shown.held !== null && (
             <ConnectorsScreen
@@ -71,7 +71,7 @@ export function ConnectorsDialog({ opening, aside, onClose, ...rest }: Connector
             />
           )}
         </Dialog.Popup>
-      </Dialog.Portal>
+      </DialogPortal>
     </Dialog.Root>
   );
 }
@@ -104,31 +104,24 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
 
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border ps-2 pe-2">
-        {stack.length > 1 ? (
-          <Button
-            variant="ghost-muted"
-            size="icon"
-            aria-label={t("connectors.back")}
-            onClick={back}
-          >
-            <ArrowLeftIcon className="rtl:-scale-x-100" />
-          </Button>
-        ) : (
-          <span className="w-2" />
-        )}
-        <h2 id={titleId} className="display-type min-w-0 flex-1 truncate text-lg">
-          {place._tag === "skill" ? t("skills.title") : t("connectors.title")}
-        </h2>
-        <Button
-          variant="ghost-muted"
-          size="icon"
-          aria-label={t("connectors.close")}
-          onClick={onClose}
-        >
-          <XIcon />
-        </Button>
-      </header>
+      <DialogHeader
+        titleId={titleId}
+        title={place._tag === "skill" ? t("skills.title") : t("connectors.title")}
+        start={
+          stack.length > 1 && (
+            <Button
+              variant="ghost-muted"
+              size="icon"
+              aria-label={t("connectors.back")}
+              onClick={back}
+            >
+              <ArrowLeftIcon className="rtl:-scale-x-100" />
+            </Button>
+          )
+        }
+        closeLabel={t("connectors.close")}
+        onClose={onClose}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {place._tag === "home" && (
           <Home

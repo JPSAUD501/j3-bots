@@ -389,7 +389,12 @@ export {
   type SnippetRun,
 } from "./messageSearch.ts";
 export { targetKey } from "./targetKey.ts";
-export { assembleAnswers, optionDescription, type QuestionDraft } from "./question.ts";
+export {
+  assembleAnswers,
+  optionDescription,
+  type QuestionDraft,
+  questionsTakingWords,
+} from "./question.ts";
 export {
   blankRoomForm,
   followRoom,

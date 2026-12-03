@@ -33,8 +33,16 @@ import type { ModelStars } from "./modelStars";
 import { PermissionModeChoices } from "./PermissionModeChoices";
 import { TemplatePreview } from "./TemplatePreview";
 import { Button } from "./ui/button";
-import { alertDialog, dialogBackdrop, dialogTitle, screenDialog } from "./ui/dialog";
+import {
+  alertPanel,
+  dialogBackdrop,
+  DialogHeader,
+  DialogPortal,
+  dialogTitle,
+  panelDialog,
+} from "./ui/dialog";
 import { lineField } from "./ui/field";
+import { cn } from "../lib/cn";
 
 const sheetBody = "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4";
 const sheetFooter = "flex shrink-0 flex-col gap-2 border-t border-border px-4 py-3";
@@ -51,20 +59,12 @@ function SheetHeader({
 }) {
   const { t } = useI18n();
   return (
-    <header className="flex h-14 shrink-0 items-center border-b border-border ps-4 pe-2">
-      <h2 id={titleId} className="display-type truncate text-lg">
-        {title}
-      </h2>
-      <Button
-        variant="ghost-muted"
-        size="icon"
-        className="ms-auto"
-        onClick={onClose}
-        aria-label={t("template.close")}
-      >
-        <XIcon />
-      </Button>
-    </header>
+    <DialogHeader
+      titleId={titleId}
+      title={title}
+      closeLabel={t("template.close")}
+      onClose={onClose}
+    />
   );
 }
 
@@ -92,15 +92,12 @@ function Sheet({
         if (!next) onClosed();
       }}
     >
-      <Dialog.Portal>
+      <DialogPortal>
         <Dialog.Backdrop className={dialogBackdrop} />
-        <Dialog.Popup
-          aria-labelledby={titleId}
-          className={`${screenDialog} tablet:bottom-12 tablet:max-w-lg`}
-        >
+        <Dialog.Popup aria-labelledby={titleId} className={panelDialog({ size: "lg" })}>
           {children(titleId)}
         </Dialog.Popup>
-      </Dialog.Portal>
+      </DialogPortal>
     </Dialog.Root>
   );
 }
@@ -433,9 +430,9 @@ export function NewFromTemplateDialog({
           if (!next) closed();
         }}
       >
-        <Dialog.Portal>
+        <DialogPortal>
           <Dialog.Backdrop className={dialogBackdrop} />
-          <Dialog.Popup className={`${alertDialog} max-w-sm gap-3 p-5`}>
+          <Dialog.Popup className={cn(alertPanel("sm"), "gap-3")}>
             <Dialog.Title className={dialogTitle}>{t("template.create.title")}</Dialog.Title>
             <Dialog.Description className="text-sm text-muted-foreground">
               {templateReadText(shown, i18n)}
@@ -444,7 +441,7 @@ export function NewFromTemplateDialog({
               <Button onClick={form.onClose}>{t("template.close")}</Button>
             </div>
           </Dialog.Popup>
-        </Dialog.Portal>
+        </DialogPortal>
       </Dialog.Root>
     );
   }

@@ -224,7 +224,7 @@ import {
   PhoneAccessSetting,
 } from "../components/PhoneAccess";
 import { TailscaleReach } from "../components/TailscaleReach";
-import { EditBotForm, type EditBotFormProps } from "../components/EditBotDialog";
+import { EditBotDialog, EditBotForm, type EditBotFormProps } from "../components/EditBotDialog";
 import { NewBotForm } from "../components/NewBotForm";
 import { ModelPickerPanel } from "../components/ModelPicker";
 import type { ModelStars } from "../components/modelStars";
@@ -240,10 +240,14 @@ import { MessageBubble } from "../components/MessageBubble";
 import { OpenQuote, QuoteCommentEditor } from "../components/Quotes";
 import { NeedsUpdateLine, NoticeLine } from "../components/NoticeLine";
 import { Incompatible, Pairing, StorageFailed } from "../components/Pairing";
-import { UpdatePromptPanel, type UpdatePromptView } from "../components/UpdatePrompt";
+import {
+  UpdatePromptDialog,
+  UpdatePromptPanel,
+  type UpdatePromptView,
+} from "../components/UpdatePrompt";
 import { VisualTheme } from "../components/VisualCard";
 import { QuestionCard } from "../components/QuestionCard";
-import { RoomForm, type RoomFormProps } from "../components/RoomDialog";
+import { RoomDialog, RoomForm, type RoomFormProps } from "../components/RoomDialog";
 import { Roster } from "../components/Roster";
 import { Backstage, SectionBlock, useFoldedSections } from "../components/RosterGroups";
 import { RosterRail } from "../components/RosterRail";
@@ -253,7 +257,7 @@ import { AnsweringLine } from "../components/AnsweringLine";
 import { RoomWork } from "../components/RoomWork";
 import { RosterRow } from "../components/RosterRow";
 import { AvatarMarks } from "../components/avatar/AvatarMarks";
-import { RoutineRunList } from "../components/RoutineRuns";
+import { RoutineRunList, RoutineRunsDialog } from "../components/RoutineRuns";
 import { RoutineTrack, RoutineTrackWindow } from "../components/RoutineTrack";
 import {
   playedTrack,
@@ -285,7 +289,11 @@ import {
 import { BrowsingBarView } from "../browser/BrowsingBar";
 import { CardBrowsingView } from "../browser/CardBrowsing";
 import { SecretRequestCard } from "../components/SecretRequestCard";
-import { ShareTemplateContent, TemplateForm } from "../components/TemplateDialogs";
+import {
+  ShareTemplateContent,
+  ShareTemplateDialog,
+  TemplateForm,
+} from "../components/TemplateDialogs";
 import { type QuoteDrafting, Timeline, type TimelineIntents } from "../components/Timeline";
 import { ConnectorsSection, EngineSection } from "../components/SettingsDialog";
 import type { LocalProviderSetup } from "../components/ProviderSetup";
@@ -305,7 +313,8 @@ import { TelegramDetails } from "../components/telegram/TelegramDetails";
 import { TelegramHistory } from "../components/telegram/TelegramHistory";
 import { sampleTelegramIntents } from "./sampleTelegram";
 import { Checkbox } from "../components/ui/checkbox";
-import { Confirm } from "../components/ui/confirm";
+import { Confirm, ConfirmDialog } from "../components/ui/confirm";
+import { NewBotDialog } from "../components/NewBotDialog";
 import { lineField, textField } from "../components/ui/field";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../components/ui/menu";
 import { Switch } from "../components/ui/switch";
@@ -427,6 +436,8 @@ const only = (() => {
   return {
     section: asked.get("section"),
     frame: asked.get("frame"),
+    stage: asked.get("stage"),
+    dark: asked.get("theme") === "dark",
     locale: LANGUAGES.find((language) => language === lang) ?? "en",
   };
 })();
@@ -438,87 +449,91 @@ export default function GalleryPage() {
       <ClockProvider now={SAMPLE_NOW}>
         <OperatorTimeZone timeZone={team.settings.timeZone}>
           <RosterProvider roster={team.roster} engine={team.engine} apps={sampleBotApps}>
-            <div className="min-h-full">
-              <div className="mx-auto flex max-w-[90rem] flex-col gap-12 px-4 py-8 @container">
-                <header className="flex flex-wrap items-end justify-between gap-4">
-                  <div>
-                    <h1 className="display-type text-3xl">Gallery</h1>
-                    <p className="text-sm text-muted-foreground">
-                      Every component and state, in both themes, from the sample team. Development
-                      only.
-                    </p>
-                  </div>
-                  <div
-                    role="radiogroup"
-                    aria-label="Language"
-                    className="flex gap-1 rounded-md bg-muted p-1"
-                  >
-                    {LANGUAGES.map((l) => (
-                      <button
-                        key={l}
-                        type="button"
-                        role="radio"
-                        aria-checked={l === locale}
-                        onClick={() => setLocale(l)}
-                        className="rounded-sm px-2.5 py-1 text-xs aria-checked:bg-background aria-checked:shadow-raised"
-                      >
-                        {LANGUAGE_NAMES[l]}
-                      </button>
-                    ))}
-                  </div>
-                </header>
-                <TokensSection />
-                <PrimitivesSection />
-                <MotionSection />
-                <AvatarsSection />
-                <NotificationsSection />
-                <RosterSection />
-                <BotCardSection />
-                <RosterOrganizeSection />
-                <BubblesSection />
-                <ReactionsSection />
-                <QuotesSection />
-                <RecordOfferSection />
-                <ScreenRecordingSection />
-                <DocumentsSection />
-                <CardsSection />
-                <BrowserLineSection />
-                <RoutineTracksSection />
-                <WorkSection />
-                <ConnectorAppsSection />
-                <BotAppsSection />
-                <PlanAndLittleOnesSection />
-                <NoticesSection />
-                <ComposerSection />
-                <DetailsSection />
-                <ConnectorsGallerySection />
-                <EditingSection />
-                <ChoosingAiSection />
-                <TemplatesSection />
-                <RoomsSection />
-                <SettingsPagesSection />
-                <T3CodeGallerySection />
-                <ThemesSection />
-                <EngineSettingsSection />
-                <SecretsGallerySection />
-                <UsageGallerySection />
-                <PrivacyGallerySection />
-                <FirstRunSection />
-                <LocalFirstRunSection />
-                <FirstRunWideSection />
-                <EmptyStatesSection />
-                <ConnectionSection />
-                <WhereBotsLiveSection />
-                <PhoneAccessSection />
-                <TailscaleGallerySection />
-                <UpdatesGallerySection />
-                <QuickAccessSection />
-                <TelegramSection />
-                <MiniAppSection />
-                <ShellSection />
-                <DesktopBrowserSection />
+            {only.stage !== null ? (
+              <DialogStage name={only.stage} dark={only.dark} />
+            ) : (
+              <div className="min-h-full">
+                <div className="mx-auto flex max-w-[90rem] flex-col gap-12 px-4 py-8 @container">
+                  <header className="flex flex-wrap items-end justify-between gap-4">
+                    <div>
+                      <h1 className="display-type text-3xl">Gallery</h1>
+                      <p className="text-sm text-muted-foreground">
+                        Every component and state, in both themes, from the sample team. Development
+                        only.
+                      </p>
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label="Language"
+                      className="flex gap-1 rounded-md bg-muted p-1"
+                    >
+                      {LANGUAGES.map((l) => (
+                        <button
+                          key={l}
+                          type="button"
+                          role="radio"
+                          aria-checked={l === locale}
+                          onClick={() => setLocale(l)}
+                          className="rounded-sm px-2.5 py-1 text-xs aria-checked:bg-background aria-checked:shadow-raised"
+                        >
+                          {LANGUAGE_NAMES[l]}
+                        </button>
+                      ))}
+                    </div>
+                  </header>
+                  <TokensSection />
+                  <PrimitivesSection />
+                  <MotionSection />
+                  <AvatarsSection />
+                  <NotificationsSection />
+                  <RosterSection />
+                  <BotCardSection />
+                  <RosterOrganizeSection />
+                  <BubblesSection />
+                  <ReactionsSection />
+                  <QuotesSection />
+                  <RecordOfferSection />
+                  <ScreenRecordingSection />
+                  <DocumentsSection />
+                  <CardsSection />
+                  <BrowserLineSection />
+                  <RoutineTracksSection />
+                  <WorkSection />
+                  <ConnectorAppsSection />
+                  <BotAppsSection />
+                  <PlanAndLittleOnesSection />
+                  <NoticesSection />
+                  <ComposerSection />
+                  <DetailsSection />
+                  <ConnectorsGallerySection />
+                  <EditingSection />
+                  <ChoosingAiSection />
+                  <TemplatesSection />
+                  <RoomsSection />
+                  <SettingsPagesSection />
+                  <T3CodeGallerySection />
+                  <ThemesSection />
+                  <EngineSettingsSection />
+                  <SecretsGallerySection />
+                  <UsageGallerySection />
+                  <PrivacyGallerySection />
+                  <FirstRunSection />
+                  <LocalFirstRunSection />
+                  <FirstRunWideSection />
+                  <EmptyStatesSection />
+                  <ConnectionSection />
+                  <WhereBotsLiveSection />
+                  <PhoneAccessSection />
+                  <TailscaleGallerySection />
+                  <UpdatesGallerySection />
+                  <QuickAccessSection />
+                  <TelegramSection />
+                  <MiniAppSection />
+                  <ShellSection />
+                  <DesktopBrowserSection />
+                </div>
               </div>
-            </div>
+            )}
           </RosterProvider>
         </OperatorTimeZone>
       </ClockProvider>
@@ -2622,7 +2637,13 @@ function CardsSection() {
       <Labeled label="Question: pending (tap an option), recommended and destructive options, a form of radio buttons, checkboxes and text, a harness question larger than a card used to hold (headers, previews, five questions stacked), answered, dismissed, expired, refused">
         <div className="flex flex-col gap-3">
           {variants.questions.map((entry) => (
-            <QuestionCard key={entry.id} entry={entry} onAnswer={nothing} onDismiss={nothing} />
+            <QuestionCard
+              key={entry.id}
+              entry={entry}
+              onAnswer={nothing}
+              onDismiss={nothing}
+              freeAnswers
+            />
           ))}
         </div>
       </Labeled>
@@ -9064,5 +9085,92 @@ function ShellSection() {
         </div>
       </div>
     </Section>
+  );
+}
+
+/**
+ * One dialog open over the whole window, as the app shows it, for what only
+ * the window's size decides: a phone's sheet or page, a wider window's
+ * panel. `?stage=<name>` picks it (`stagedDialogs`), and `&theme=dark` draws
+ * it in the dark theme; `scripts/release-media.ts shot` takes it at any
+ * viewport.
+ */
+function DialogStage({ name, dark }: { name: string; dark: boolean }) {
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
+  const stars = useSampleStars([onOpus]);
+  const staged: Record<string, ReactNode> = {
+    confirm: (
+      <ConfirmDialog
+        open
+        onOpenChange={nothing}
+        title="Delete Scout?"
+        body="Scout's conversation, memory and routines go with it. Its files on this computer stay."
+        cancel="Keep Scout"
+        confirm="Delete"
+        onConfirm={nothing}
+      />
+    ),
+    "new-bot": (
+      <NewBotDialog
+        bots={bots}
+        engine={twoProviders}
+        stars={stars}
+        open
+        onOpenChange={nothing}
+        onCreate={() => new Promise(() => {})}
+        onUnsavedChange={nothing}
+      />
+    ),
+    "edit-bot": (
+      <EditBotDialog
+        bot={team.bots.scout}
+        at={null}
+        engine={twoProviders}
+        save={undefined}
+        connected
+        onSave={nothing}
+        onClose={nothing}
+        stars={null}
+        unsaved={false}
+        onUnsavedChange={nothing}
+      />
+    ),
+    room: (
+      <RoomDialog
+        mode={{ _tag: "create" }}
+        bots={bots}
+        connected
+        onSubmit={() => new Promise(() => {})}
+        onClose={nothing}
+        unsaved={false}
+        onUnsavedChange={nothing}
+      />
+    ),
+    "routine-runs": (
+      <RoutineRunsDialog
+        open
+        name={trackRoutine.name}
+        routine={trackRoutine}
+        runs={{ _tag: "ready", value: { runs: trackRuns, hasOlder: false }, stale: false }}
+        onClose={nothing}
+        onClosed={nothing}
+      />
+    ),
+    "share-template": (
+      <ShareTemplateDialog share={{ _tag: "ready", template: scoutTemplate }} {...shareActions} />
+    ),
+    "update-prompt": <UpdatePromptDialog view={{ ...promptViews.desktop, open: true }} />,
+  };
+  return (
+    <div className={cn("min-h-dvh bg-background p-6 text-foreground", dark && "dark")}>
+      <p className="text-sm text-muted-foreground">
+        {Object.keys(staged).includes(name)
+          ? `The ${name} dialog, open over the window.`
+          : `No staged dialog named ${name}: ${Object.keys(staged).join(", ")}.`}
+      </p>
+      {staged[name]}
+    </div>
   );
 }

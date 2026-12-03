@@ -190,6 +190,12 @@ interface TimelineProps {
   readonly workSteps: (entryId: EntryId) => ReadonlyArray<WorkStep> | null;
   /** Whether the operator's answer to a card is still on its way. */
   readonly submitting: (entryId: EntryId) => boolean;
+  /**
+   * Whether the server takes the operator's own words on every `ask` question
+   * (`ShellData.freeAnswers`). Left out where no card is answered, as in a
+   * read-only history.
+   */
+  readonly freeAnswers?: boolean;
   /** What holds the bot's hello back, which the operator's messages behind it wait for (`openingHeld`). */
   readonly openingHold?: OpeningHold | null;
   readonly intents: TimelineIntents;
@@ -252,6 +258,7 @@ export function Timeline({
   room,
   workSteps,
   submitting,
+  freeAnswers = false,
   openingHold = null,
   intents,
   secrets,
@@ -526,7 +533,13 @@ export function Timeline({
             const { entry } = item;
             return (
               <div key={item.key} data-seen-id={entry.id} className={settles}>
-                <Card entry={entry} submitting={submitting} intents={intents} secrets={secrets} />
+                <Card
+                  entry={entry}
+                  submitting={submitting}
+                  freeAnswers={freeAnswers}
+                  intents={intents}
+                  secrets={secrets}
+                />
                 {readOnly !== undefined && awaitsAnswer(entry) && (
                   <p className="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
                     <InfoIcon aria-hidden className="size-3.5 shrink-0" />
@@ -557,11 +570,13 @@ export function Timeline({
 function Card({
   entry,
   submitting,
+  freeAnswers,
   intents,
   secrets,
 }: {
   entry: CardEntry;
   submitting: TimelineProps["submitting"];
+  freeAnswers: boolean;
   intents: TimelineIntents;
   secrets: SecretsAccess;
 }) {
@@ -573,6 +588,7 @@ function Card({
           onAnswer={(answers) => intents.answerQuestion(entry.id, answers)}
           onDismiss={() => intents.dismissQuestion(entry.id)}
           submitting={submitting(entry.id)}
+          freeAnswers={freeAnswers}
         />
       );
     case "approval":

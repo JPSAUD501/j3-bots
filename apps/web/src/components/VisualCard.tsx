@@ -8,12 +8,12 @@ import {
   visualDocument,
 } from "@j3-bots/client-runtime/presentation";
 import { Maximize2Icon, XIcon } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { usePreferences } from "../preferences/preferences";
 import { Button } from "./ui/button";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { useShownPalette } from "../themes/ThemeRuntime";
 import { VisualFramePage } from "./visualFramePage";
 
@@ -166,6 +166,7 @@ export function VisualCard({ visual }: { readonly visual: Visual }) {
   const { t } = useI18n();
   const { theme: appTheme } = usePreferences();
   const theme = useContext(VisualTheme) ?? appTheme;
+  const titleId = useId();
   return (
     <figure className="flex w-(--layout-card-width) flex-col overflow-hidden rounded-bubble border border-border bg-surface">
       <VisualFrame key={theme} visual={visual} appearance={theme} fill={false} />
@@ -183,26 +184,19 @@ export function VisualCard({ visual }: { readonly visual: Visual }) {
           >
             <Maximize2Icon aria-hidden />
           </Dialog.Trigger>
-          <Dialog.Portal>
+          <DialogPortal>
             <Dialog.Backdrop className={dialogBackdrop} />
             <Dialog.Popup
-              className={`${screenDialog} tablet:[--dialog-top:--spacing(8)] tablet:bottom-8 tablet:max-w-5xl tablet:overflow-hidden`}
+              aria-labelledby={titleId}
+              className={cn(
+                panelDialog({ size: "xl", phone: "page", fill: true }),
+                "tablet:max-w-5xl tablet:overflow-hidden",
+              )}
             >
-              <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border ps-4 pe-2">
-                <Dialog.Title className="display-type min-w-0 flex-1 truncate text-lg">
-                  {visual.title}
-                </Dialog.Title>
-                <Dialog.Close
-                  render={
-                    <Button variant="ghost-muted" size="icon" aria-label={t("visual.close")} />
-                  }
-                >
-                  <XIcon aria-hidden />
-                </Dialog.Close>
-              </header>
+              <DialogHeader titleId={titleId} title={visual.title} closeLabel={t("visual.close")} />
               <VisualFrame key={theme} visual={visual} appearance={theme} fill />
             </Dialog.Popup>
-          </Dialog.Portal>
+          </DialogPortal>
         </Dialog.Root>
       </figcaption>
     </figure>

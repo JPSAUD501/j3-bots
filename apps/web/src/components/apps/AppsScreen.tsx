@@ -22,7 +22,13 @@ import { cn } from "../../lib/cn";
 import { FaceOf } from "../avatar/FaceOf";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/confirm";
-import { alertDialog, dialogBackdrop, dialogTitle } from "../ui/dialog";
+import {
+  AlertDialogPortal,
+  alertPanel,
+  dialogBackdrop,
+  DialogPortal,
+  dialogTitle,
+} from "../ui/dialog";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import type { AppsPlace, BotAppAccess } from "./access";
 import { BotAppBlock } from "./BotAppCard";
@@ -321,9 +327,9 @@ export function DeleteAppDialog({
         if (!open) onClose();
       }}
     >
-      <AlertDialog.Portal>
+      <AlertDialogPortal>
         <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
-        <AlertDialog.Popup className={cn(alertDialog, "z-50 max-w-md gap-2 p-5")}>
+        <AlertDialog.Popup className={cn(alertPanel("md"), "z-50")}>
           {shown !== null && (
             <>
               <AlertDialog.Title className={dialogTitle}>
@@ -356,7 +362,7 @@ export function DeleteAppDialog({
             </>
           )}
         </AlertDialog.Popup>
-      </AlertDialog.Portal>
+      </AlertDialogPortal>
     </AlertDialog.Root>
   );
 }
@@ -466,9 +472,9 @@ function VersionsDialog({
         if (!opening) onClose();
       }}
     >
-      <Dialog.Portal>
+      <DialogPortal>
         <Dialog.Backdrop className={dialogBackdrop} />
-        <Dialog.Popup className={cn(alertDialog, "max-h-[80vh] max-w-md gap-3 p-5")}>
+        <Dialog.Popup className={cn(alertPanel("md"), "gap-3")}>
           <Dialog.Title className={dialogTitle}>
             {t("apps.versions.title", { name: app.name })}
           </Dialog.Title>
@@ -481,7 +487,7 @@ function VersionsDialog({
             <Dialog.Close render={<Button />}>{t("apps.versions.close")}</Dialog.Close>
           </div>
         </Dialog.Popup>
-      </Dialog.Portal>
+      </DialogPortal>
       <ConfirmDialog
         open={restoring !== null}
         onOpenChange={(opening) => {

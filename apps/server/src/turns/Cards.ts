@@ -108,10 +108,14 @@ const answerKey = (entryId: EntryId) => IdempotencyKey.make(`answer:${entryId}`)
 
 /**
  * Whether answers fit the card's questions: known options, one unless several
- * are allowed, text only where accepted. An engine question takes a choice or
- * a typed answer, never both: the engine receives a typed answer alone
- * (`engineAnswersOf`), so a choice beside it would show on the card without
- * reaching the turn. An `ask` question takes both.
+ * are allowed, and typed text where the question takes it. An `ask` question
+ * always takes it, beside a choice or instead of one, whatever its
+ * `acceptsText` says: a card asked before every `ask` took the operator's own
+ * words still records `false` there. An engine question takes text only where
+ * its harness accepts a typed answer (`acceptsText`, as the engine reports
+ * it), and then a choice or the text, never both: the engine
+ * receives a typed answer alone (`engineAnswersOf`), so a choice beside it
+ * would show on the card without reaching the turn.
  */
 const fits = (
   questions: ReadonlyArray<WholeQuestion>,
@@ -129,7 +133,7 @@ const fits = (
       answer.optionIds.every((id) => options.has(id)) &&
       new Set(answer.optionIds).size === answer.optionIds.length &&
       (question.multiple || answer.optionIds.length <= 1) &&
-      (question.acceptsText || answer.text === null) &&
+      (origin === "ask" || question.acceptsText || answer.text === null) &&
       (origin === "ask" || answer.optionIds.length === 0 || answer.text === null) &&
       (answer.optionIds.length > 0 || text.length > 0)
     );

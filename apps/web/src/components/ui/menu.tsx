@@ -8,12 +8,12 @@ import { touchTarget } from "../../lib/touchTarget";
 
 /** A menu row: compact for a mouse, the full touch target on a touch screen. */
 const item = cn(
-  "flex h-9 cursor-default items-center gap-2 rounded-md px-2.5 outline-none transition-colors duration-(--duration-fast) data-highlighted:bg-muted data-disabled:text-muted-foreground",
+  "flex h-8 cursor-default items-center gap-2 rounded-md px-2 outline-none transition-colors duration-(--duration-fast) data-highlighted:bg-muted data-disabled:text-muted-foreground",
   touchTarget,
 );
 
 const popup =
-  "min-w-48 origin-(--transform-origin) rounded-lg border border-border bg-surface p-1.5 text-sm shadow-overlay outline-none transition-[opacity,scale] duration-(--duration-pop) ease-pop data-starting-style:scale-90 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-(--duration-fast) data-ending-style:ease-out";
+  "min-w-48 origin-(--transform-origin) rounded-lg border border-border bg-surface p-1 text-sm shadow-overlay outline-none transition-[opacity,scale] duration-(--duration-pop) ease-pop data-starting-style:scale-90 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-(--duration-fast) data-ending-style:ease-out";
 
 export const Menu = MenuPrimitive.Root;
 export const MenuTrigger = MenuPrimitive.Trigger;

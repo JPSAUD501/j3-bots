@@ -4,19 +4,19 @@ import {
   assembleAnswers,
   optionDescription,
   type QuestionDraft,
+  questionsTakingWords,
 } from "@j3-bots/client-runtime/presentation";
-import { useJ3Client } from "@j3-bots/client-runtime/react";
-import {
-  cardQuestions,
-  type QuestionAnswers,
-  type QuestionEntry,
-  type QuestionOption,
-  type WholeQuestion,
+import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
+import type {
+  QuestionAnswers,
+  QuestionEntry,
+  QuestionOption,
+  WholeQuestion,
 } from "@j3-bots/contracts";
 import { springs } from "@j3-bots/design-tokens";
-import { Check, MessageCircleQuestionMark } from "lucide-react-native";
-import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { ArrowUp, Check, MessageCircleQuestionMark, PencilLine } from "lucide-react-native";
+import { type ComponentProps, type ReactNode, useState } from "react";
+import { Pressable, ScrollView, View } from "react-native";
 import { Text, TextInput } from "../text.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { useI18n } from "../i18n.ts";
@@ -28,18 +28,67 @@ import { AnimatedView } from "./animated.ts";
 import { CardFrame, useClosedHere, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
 import { PressScale } from "../press.tsx";
 
-/** A chosen option's check, popping in as the choice confirms. */
-/** A bordered row the operator picks; a picked one is filled. */
-export const choiceRow = (picked: boolean) =>
-  `min-h-11 flex-row items-start gap-2.5 rounded-md border px-3 py-2 ${picked ? "border-foreground/60 bg-muted" : "border-input"}`;
+/**
+ * A question's options as one list: one bordered group, rows parted by
+ * hairlines, so a long list costs no gap between its rows.
+ */
+export function ChoiceGroup({
+  children,
+  ...a11y
+}: {
+  readonly children: ReactNode;
+  readonly accessibilityRole?: "list" | "radiogroup";
+  readonly accessibilityLabel?: string;
+}) {
+  return (
+    <View {...a11y} className="overflow-hidden rounded-lg border border-input">
+      {children}
+    </View>
+  );
+}
+
+/** A row of a `ChoiceGroup`: a hairline over every row but the first; a picked one is filled. */
+const groupRow = (first: boolean, picked: boolean) =>
+  `min-h-11 flex-row items-start gap-2.5 px-3 py-2.5 ${first ? "" : "border-t border-border"} ${picked ? "bg-muted" : ""}`;
+
+/** A pressable row of a `ChoiceGroup`, which darkens while pressed rather than shrink. */
+export function GroupRow({
+  first,
+  picked,
+  dimmed = false,
+  children,
+  ...props
+}: Omit<ComponentProps<typeof Pressable>, "children" | "style" | "className"> & {
+  readonly first: boolean;
+  readonly picked: boolean;
+  readonly dimmed?: boolean;
+  readonly children: ReactNode;
+}) {
+  const pressed = useColor("accent-muted-strong");
+  return (
+    <Pressable
+      {...props}
+      style={({ pressed: down }) => (down ? { backgroundColor: pressed } : undefined)}
+      className={`${groupRow(first, picked)} ${dimmed ? "opacity-50" : ""}`}
+    >
+      {children}
+    </Pressable>
+  );
+}
 
 /**
- * A bot asking the operator to choose. A single question with single choice
- * and no typed answer is answered by tapping an option; anything else is a
- * form of radio buttons, checkboxes and text, sent with "Send answer". An
- * `ask` question takes a note beside a choice; the harness's own question
- * takes one or the other, so typing clears the choice and choosing clears the
- * text. Only an `ask` question can be dismissed, which reads as "no", and its
+ * A bot asking the operator to choose. The options are one list; where the
+ * question takes the operator's own words, its last row, "Other answer…",
+ * opens a field for them, for when no option fits. A bot's `ask` always takes
+ * them, on a server that says so (`freeAnswers`); the harness's own question
+ * takes them where its harness does.
+ *
+ * A single question with single choice is answered by tapping an option, or
+ * by sending the words typed in that last row. Anything else is a form of
+ * radio buttons, checkboxes and words, sent with "Send answer": an `ask`
+ * question takes a note beside a choice; the harness's own question takes one
+ * or the other, so typing clears the choice and choosing clears the words.
+ * Only an `ask` question can be dismissed, which reads as "no", and its
  * button says so: the harness's own question holds its turn until it is
  * answered or the turn is stopped. An answer too long to reach the bot leaves
  * the card open with what was typed. A harness's question can come with a
@@ -54,7 +103,7 @@ export function QuestionCard({ entry }: { readonly entry: QuestionEntry }) {
   const { status } = entry;
   const pending = status._tag === "pending";
   const { outcome, answered } = useOutcomeFocus(pending);
-  const questions = cardQuestions(entry);
+  const questions = questionsTakingWords(entry, useReadable(client.freeAnswers));
   const [first] = questions;
 
   const answer = (answers: QuestionAnswers) => {
@@ -72,10 +121,11 @@ export function QuestionCard({ entry }: { readonly entry: QuestionEntry }) {
           void client.answerCard(entry.id, { _tag: "dismiss" });
         }
       : null;
-  const answersOnTap = pending && questions.length === 1 && !first.multiple && !first.acceptsText;
+  const answersOnTap = pending && questions.length === 1 && !first.multiple;
   // The option tapped confirms while its answer is on its way: it takes a check, and the others
   // step back. Refused, the card waits again with every option as it was.
   const [tapped, setTapped] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
   const chosen = submitting ? tapped : null;
   const { closedHere } = useClosedHere(pending);
 
@@ -103,33 +153,51 @@ export function QuestionCard({ entry }: { readonly entry: QuestionEntry }) {
         </AnimatedView>
       ) : answersOnTap ? (
         <>
-          <View className="gap-1.5">
+          <View className="gap-2">
             <QuestionHeader question={first} />
-            <Text className="mb-1 text-sm font-medium text-foreground">{first.prompt}</Text>
-            {first.options.map((option) => (
-              <PressScale
-                key={option.id}
-                depth="row"
-                accessibilityRole="button"
-                accessibilityState={{ disabled: submitting, selected: chosen === option.id }}
-                onPress={
-                  submitting
-                    ? undefined
-                    : () => {
-                        setTapped(option.id);
-                        answer({ [first.id]: { optionIds: [option.id], text: null } });
-                      }
-                }
-                className={`${choiceRow(chosen === option.id)} ${chosen !== null && chosen !== option.id ? "opacity-50" : ""}`}
-              >
-                <OptionText option={option} />
-                {chosen === option.id && (
-                  <AnimatedView entering={popIn()} className="ms-auto mt-0.5">
-                    <Icon icon={Check} size={16} color="accent-foreground" />
-                  </AnimatedView>
-                )}
-              </PressScale>
-            ))}
+            <Text className="text-sm font-medium text-foreground">{first.prompt}</Text>
+            <ChoiceGroup>
+              {first.options.map((option, index) => (
+                <GroupRow
+                  key={option.id}
+                  first={index === 0}
+                  picked={chosen === option.id}
+                  dimmed={chosen !== null && chosen !== option.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: submitting, selected: chosen === option.id }}
+                  onPress={
+                    submitting
+                      ? undefined
+                      : () => {
+                          setTapped(option.id);
+                          answer({ [first.id]: { optionIds: [option.id], text: null } });
+                        }
+                  }
+                >
+                  <OptionText option={option} />
+                  {chosen === option.id && (
+                    <AnimatedView entering={popIn()} className="ms-auto mt-0.5">
+                      <Icon icon={Check} size={16} color="accent-foreground" />
+                    </AnimatedView>
+                  )}
+                </GroupRow>
+              ))}
+              {first.acceptsText && (
+                <OwnWords
+                  first={first.options.length === 0}
+                  label={t("question.other")}
+                  placeholder={
+                    first.options.length === 0 ? t("question.typeAnswer") : t("question.ownWords")
+                  }
+                  alwaysOpen={first.options.length === 0}
+                  value={typed}
+                  readOnly={submitting}
+                  dimmed={chosen !== null}
+                  onChange={setTyped}
+                  onSend={(text) => answer({ [first.id]: { optionIds: [], text } })}
+                />
+              )}
+            </ChoiceGroup>
           </View>
           {dismiss !== null && <Actions onDismiss={dismiss} submitting={submitting} send={null} />}
         </>
@@ -215,15 +283,7 @@ function QuestionFields({
   readonly onChange: (change: Partial<QuestionDraft>) => void;
 }) {
   const { t } = useI18n();
-  const placeholderColor = useColor("accent-muted-foreground");
   const picked = draft?.optionIds ?? [];
-  // Where typed text goes with a chosen option, the field says so.
-  const textLabel =
-    question.options.length === 0
-      ? t("question.typeAnswer")
-      : picked.length > 0 && !textReplacesChoice
-        ? t("question.addNote")
-        : t("question.typeInstead");
   const choose = (optionIds: ReadonlyArray<string>) =>
     onChange(textReplacesChoice ? { optionIds, text: "" } : { optionIds });
   const toggle = (option: QuestionOption) => {
@@ -243,43 +303,129 @@ function QuestionFields({
     <View className={`gap-2 ${separated ? "border-t border-border pt-3" : ""}`}>
       <QuestionHeader question={question} />
       <Text className="text-sm font-medium text-foreground">{question.prompt}</Text>
-      {question.options.length > 0 && (
-        <View
-          accessibilityRole={question.multiple ? "list" : "radiogroup"}
-          accessibilityLabel={question.prompt}
-          className="gap-1.5"
-        >
-          {question.options.map((option) => {
-            const checked = picked.includes(option.id);
-            return (
-              <PressScale
-                key={option.id}
-                depth="row"
-                accessibilityRole={question.multiple ? "checkbox" : "radio"}
-                accessibilityState={{ checked, disabled: readOnly }}
-                onPress={readOnly ? undefined : () => toggle(option)}
-                className={choiceRow(checked)}
-              >
-                <Indicator shape={question.multiple ? "square" : "round"} checked={checked} />
-                <OptionText option={option} />
-              </PressScale>
-            );
-          })}
+      <ChoiceGroup
+        accessibilityRole={question.multiple ? "list" : "radiogroup"}
+        accessibilityLabel={question.prompt}
+      >
+        {question.options.map((option, index) => {
+          const checked = picked.includes(option.id);
+          return (
+            <GroupRow
+              key={option.id}
+              first={index === 0}
+              picked={checked}
+              accessibilityRole={question.multiple ? "checkbox" : "radio"}
+              accessibilityState={{ checked, disabled: readOnly }}
+              onPress={readOnly ? undefined : () => toggle(option)}
+            >
+              <Indicator shape={question.multiple ? "square" : "round"} checked={checked} />
+              <OptionText option={option} />
+            </GroupRow>
+          );
+        })}
+        {question.acceptsText && (
+          <OwnWords
+            first={question.options.length === 0}
+            // Where the words go with a chosen option, the row says so.
+            label={
+              picked.length > 0 && !textReplacesChoice ? t("question.addNote") : t("question.other")
+            }
+            placeholder={
+              question.options.length === 0 ? t("question.typeAnswer") : t("question.ownWords")
+            }
+            alwaysOpen={question.options.length === 0}
+            value={draft?.text ?? ""}
+            readOnly={readOnly}
+            onChange={(text) =>
+              onChange(
+                textReplacesChoice && text.trim() !== "" ? { text, optionIds: [] } : { text },
+              )
+            }
+          />
+        )}
+      </ChoiceGroup>
+    </View>
+  );
+}
+
+/**
+ * The last row of a question's options, for an answer in the operator's own
+ * words: "Other answer…" until pressed, then a field in its place, with the
+ * keyboard up. It stays open while it holds words. With `onSend` it sends by
+ * itself, from its arrow, as a card answered by a tap does.
+ */
+function OwnWords({
+  first,
+  label,
+  placeholder,
+  alwaysOpen,
+  value,
+  readOnly,
+  dimmed = false,
+  onChange,
+  onSend,
+}: {
+  /** The group's only row: no hairline over it. */
+  readonly first: boolean;
+  readonly label: string;
+  readonly placeholder: string;
+  /** A question with no options: the field is all there is. */
+  readonly alwaysOpen: boolean;
+  readonly value: string;
+  readonly readOnly: boolean;
+  /** Another answer is on its way: the row steps back as the other options do. */
+  readonly dimmed?: boolean;
+  readonly onChange: (text: string) => void;
+  readonly onSend?: (text: string) => void;
+}) {
+  const { t } = useI18n();
+  const placeholderColor = useColor("accent-muted-foreground");
+  const [opened, setOpened] = useState(false);
+  const open = alwaysOpen || opened || value !== "";
+  const text = value.trim();
+  if (!open)
+    return (
+      <GroupRow
+        first={first}
+        picked={false}
+        dimmed={dimmed}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: readOnly }}
+        onPress={readOnly ? undefined : () => setOpened(true)}
+      >
+        <View className="mt-0.5">
+          <Icon icon={PencilLine} size={16} color="accent-muted-foreground" />
         </View>
-      )}
-      {question.acceptsText && (
-        <TextInput
-          multiline
-          value={draft?.text ?? ""}
-          editable={!readOnly}
-          onChangeText={(text) =>
-            onChange(textReplacesChoice && text.trim() !== "" ? { text, optionIds: [] } : { text })
-          }
-          placeholder={textLabel}
-          placeholderTextColor={placeholderColor}
-          accessibilityLabel={question.options.length > 0 ? textLabel : question.prompt}
-          className="min-h-11 rounded-md border border-input bg-surface px-3 py-2.5 text-base text-foreground"
-        />
+        <Text className="text-sm text-muted-foreground">{label}</Text>
+      </GroupRow>
+    );
+  return (
+    <View
+      className={`min-h-11 flex-row items-end gap-2 ps-3 ${onSend === undefined ? "pe-3" : "pe-1.5"} py-1 ${first ? "" : "border-t border-border"} ${dimmed ? "opacity-50" : ""}`}
+    >
+      <TextInput
+        multiline
+        autoFocus={!alwaysOpen}
+        value={value}
+        editable={!readOnly}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor={placeholderColor}
+        accessibilityLabel={placeholder}
+        className="max-h-40 min-h-9 flex-1 py-2 text-base text-foreground"
+      />
+      {onSend !== undefined && (
+        <PressScale
+          depth="round"
+          accessibilityRole="button"
+          accessibilityLabel={t("question.send")}
+          accessibilityState={{ disabled: text === "" || readOnly }}
+          onPress={text === "" || readOnly ? undefined : () => onSend(text)}
+          hitSlop={6}
+          className={`mb-0.5 size-8 items-center justify-center rounded-pill bg-foreground ${text === "" || readOnly ? "opacity-50" : ""}`}
+        >
+          <Icon icon={ArrowUp} size={16} color="accent-background" />
+        </PressScale>
       )}
     </View>
   );
@@ -370,7 +516,7 @@ function Actions({
     <View className="flex-row flex-wrap items-center justify-end gap-2">
       {onDismiss !== null && (
         <Button
-          variant="outline"
+          variant="quiet"
           label={t("question.dismiss")}
           onPress={onDismiss}
           held={submitting}
@@ -401,22 +547,32 @@ function Resolved({
   readonly popped: boolean;
 }) {
   const chosen = question.options.filter((option) => answer?.optionIds.includes(option.id));
+  const words = answer !== null && answer.text !== null && answer.text !== "" ? answer.text : null;
   return (
     <View className="gap-2">
       <QuestionHeader question={question} />
       <Text className="text-sm font-medium text-foreground">{question.prompt}</Text>
-      {chosen.map((option) => (
-        <View key={option.id} className={choiceRow(true)}>
-          <OptionText option={option} />
-          <AnimatedView {...enteringWhen(popped, popIn())} className="ms-auto mt-0.5">
-            <Icon icon={Check} size={16} color="accent-foreground" />
-          </AnimatedView>
-        </View>
-      ))}
-      {answer !== null && answer.text !== null && answer.text !== "" && (
-        <Text selectable className="text-sm text-foreground">
-          {answer.text}
-        </Text>
+      {(chosen.length > 0 || words !== null) && (
+        <ChoiceGroup>
+          {chosen.map((option, index) => (
+            <View key={option.id} className={groupRow(index === 0, true)}>
+              <OptionText option={option} />
+              <AnimatedView {...enteringWhen(popped, popIn())} className="ms-auto mt-0.5">
+                <Icon icon={Check} size={16} color="accent-foreground" />
+              </AnimatedView>
+            </View>
+          ))}
+          {words !== null && (
+            <View className={groupRow(chosen.length === 0, false)}>
+              <View className="mt-0.5">
+                <Icon icon={PencilLine} size={16} color="accent-muted-foreground" />
+              </View>
+              <Text selectable className="min-w-0 flex-1 text-sm text-foreground">
+                {words}
+              </Text>
+            </View>
+          )}
+        </ChoiceGroup>
       )}
     </View>
   );

@@ -73,6 +73,8 @@ export type RosterFrame =
       readonly cards: true;
       /** The server searches the words of messages (`messages.search`, decision 0153). */
       readonly messageSearch: true;
+      /** Every `ask` question takes a typed answer, whatever its `acceptsText` (`Cards`). */
+      readonly freeAnswers: true;
     }
   | {
       readonly _tag: "changed";
@@ -353,6 +355,7 @@ export const layer = Layer.effect(
             addresses: true,
             cards: true,
             messageSearch: true,
+            freeAnswers: true,
           }),
           Stream.fromSubscription(signals).pipe(
             Stream.filter(
