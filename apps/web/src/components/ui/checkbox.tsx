@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
 import { CheckIcon } from "lucide-react";
+import { Icon } from "./icon";
 
 /** A checkbox. Wrap it and its text in a `<label>`. */
 export function Checkbox(props: Omit<CheckboxPrimitive.Root.Props, "className">) {
@@ -11,7 +12,7 @@ export function Checkbox(props: Omit<CheckboxPrimitive.Root.Props, "className">)
       {...props}
     >
       <CheckboxPrimitive.Indicator>
-        <CheckIcon className="size-3" strokeWidth={3} aria-hidden />
+        <Icon icon={CheckIcon} size="xs" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

@@ -10,6 +10,7 @@ import { useBots } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
 import { CardFrame, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
+import { Icon } from "../components/Icon.tsx";
 
 type Ask = BrowserExtensionAskEntry["ask"];
 type Closed = Exclude<BrowserExtensionAskEntry["status"], "pending">;
@@ -78,7 +79,7 @@ export function ExtensionAskCard({ entry }: { readonly entry: BrowserExtensionAs
     <CardFrame icon={Puzzle} title={t(words.title, { name })} attention={pending}>
       <View className="flex-row items-center gap-3">
         {extension.icon === null ? (
-          <Puzzle size={32} className="text-muted-foreground" />
+          <Icon icon={Puzzle} size="2xl" color="accent-muted-foreground" />
         ) : (
           <Image source={{ uri: extension.icon }} style={{ width: 32, height: 32 }} />
         )}

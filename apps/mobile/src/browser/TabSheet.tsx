@@ -152,7 +152,7 @@ function OnTab({
         onPress={onConversation}
         className="min-h-11 flex-row items-center gap-1.5 rounded-pill border border-input px-3"
       >
-        <Icon icon={MessageCircle} size={16} color="accent-foreground" />
+        <Icon icon={MessageCircle} color="accent-foreground" />
         <Text className="text-sm font-medium text-foreground">
           {ctx.i18n.t("browser.sheet.conversation")}
         </Text>

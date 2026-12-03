@@ -121,7 +121,7 @@ function SecretRow({ secret, onOpen }: { readonly secret: Secret; readonly onOpe
           {usage}
         </Text>
       </View>
-      <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+      <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
     </PressScale>
   );
 }

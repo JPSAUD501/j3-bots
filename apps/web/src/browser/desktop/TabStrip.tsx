@@ -57,6 +57,7 @@ import {
 import { ChipMeasure, GroupChip, GroupEditor, groupTint, useGroupName } from "./TabGroups";
 import { TabPreview } from "./TabPreview";
 import { TabSearch } from "./TabSearch";
+import { Icon } from "../../components/ui/icon";
 
 // The browser's tabs, as a browser shows them: the site's icon, the title,
 // the sound a page plays, the faces of who is on the tab and the close
@@ -796,13 +797,13 @@ export function TabStrip({
     <button
       type="button"
       className={cn(
-        "pressable-round mb-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4",
+        "pressable-round mb-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground",
         dropOn === "new" && "bg-muted text-foreground",
       )}
       aria-label={t("desktopBrowser.newTab")}
       onClick={() => command({ _tag: "open", private: false })}
     >
-      <PlusIcon />
+      <Icon icon={PlusIcon} />
     </button>
   );
 
@@ -1113,10 +1114,7 @@ function Tab({
       </button>
       <span className="pointer-events-none relative shrink-0">
         {tab.loading ? (
-          <LoaderCircleIcon
-            aria-hidden
-            className="size-4 animate-spin motion-reduce:animate-none"
-          />
+          <Icon icon={LoaderCircleIcon} className="animate-spin motion-reduce:animate-none" />
         ) : (
           <SiteTile url={tab.url} title={tab.title} icon={tab.icon} />
         )}
@@ -1128,18 +1126,24 @@ function Tab({
           // Too narrow for its button, the sound shows on the icon.
           <span
             aria-hidden
-            className="absolute -end-1.5 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-background text-foreground [&_svg]:size-2.5"
+            className="absolute -end-1.5 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-background text-foreground"
           >
-            {tab.muted ? <VolumeXIcon /> : <Volume2Icon />}
+            {tab.muted ? (
+              <Icon icon={VolumeXIcon} size="2xs" />
+            ) : (
+              <Icon icon={Volume2Icon} size="2xs" />
+            )}
           </span>
         )}
       </span>
       {!icon && <span className="pointer-events-none min-w-0 flex-1 truncate">{name}</span>}
       {!icon && <InUse using={tab.using} />}
       {!icon && tab.private && (
-        <EyeOffIcon
-          aria-label={t("desktopBrowser.private")}
-          className="pointer-events-none size-3.5 shrink-0"
+        <Icon
+          icon={EyeOffIcon}
+          size="sm"
+          className="pointer-events-none"
+          label={t("desktopBrowser.private")}
         />
       )}
       {!icon && sound && (
@@ -1150,9 +1154,13 @@ function Tab({
             tab.muted ? t("desktopBrowser.tabStrip.unmute") : t("desktopBrowser.tabStrip.mute")
           }
           onClick={onMute}
-          className="pressable-round relative inline-flex size-5 shrink-0 items-center justify-center rounded-full hover:bg-muted-strong [&_svg]:size-3.5"
+          className="pressable-round relative inline-flex size-5 shrink-0 items-center justify-center rounded-full hover:bg-muted-strong"
         >
-          {tab.muted ? <VolumeXIcon /> : <Volume2Icon />}
+          {tab.muted ? (
+            <Icon icon={VolumeXIcon} size="sm" />
+          ) : (
+            <Icon icon={Volume2Icon} size="sm" />
+          )}
         </button>
       )}
       {!icon && fits >= FACES_FROM && faces !== undefined && faces !== null && (
@@ -1165,11 +1173,11 @@ function Tab({
           aria-label={t("desktopBrowser.closeTab")}
           onClick={(event) => onClose(event.detail > 0)}
           className={cn(
-            "pressable-round relative inline-flex size-5 shrink-0 items-center justify-center rounded-full opacity-0 hover:bg-muted-strong focus-visible:opacity-100 group-hover:opacity-100 [&_svg]:size-3.5",
+            "pressable-round relative inline-flex size-5 shrink-0 items-center justify-center rounded-full opacity-0 hover:bg-muted-strong focus-visible:opacity-100 group-hover:opacity-100",
             inFront && "opacity-100",
           )}
         >
-          <XIcon />
+          <Icon icon={XIcon} size="sm" />
         </button>
       )}
     </div>

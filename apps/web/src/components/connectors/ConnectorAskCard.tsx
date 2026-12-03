@@ -17,6 +17,7 @@ import { CardFrame, useClosedHere } from "../CardFrame";
 import { CommandLine } from "../CommandLine";
 import { Button } from "../ui/button";
 import { ConnectorTile, LineField, PageSection } from "./parts";
+import { Icon } from "../ui/icon";
 
 type Closed = Exclude<ConnectorAskEntry["status"], { readonly _tag: "pending" }>;
 
@@ -78,7 +79,7 @@ export function ConnectorAskCard({
   return (
     <CardFrame
       ref={target}
-      icon={<PlugZapIcon />}
+      icon={<Icon icon={PlugZapIcon} />}
       title={
         ask._tag === "private-network"
           ? t("connectorAsk.title.network")
@@ -249,7 +250,7 @@ function SetupSteps({
           {url !== null && (
             <Button size="sm" className="self-start" onClick={() => onOpenPage(url)}>
               {t("connectorAsk.setupPage")}
-              <ExternalLinkIcon aria-hidden />
+              <Icon icon={ExternalLinkIcon} size="sm" />
             </Button>
           )}
         </PageSection>

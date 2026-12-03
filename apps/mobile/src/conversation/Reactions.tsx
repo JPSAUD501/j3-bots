@@ -384,7 +384,7 @@ function MessageMenu({
               className="flex-row items-center gap-3 rounded-md px-3 active:bg-muted"
               style={{ height: ACTION }}
             >
-              <Icon icon={action.icon} size={18} color="accent-muted-foreground" />
+              <Icon icon={action.icon} size="lg" color="accent-muted-foreground" />
               <Text numberOfLines={1} className="shrink text-base text-foreground">
                 {action.label}
               </Text>
@@ -450,7 +450,7 @@ function Bar({
         className="items-center justify-center rounded-full active:bg-muted"
         style={{ width: size, height: size }}
       >
-        <Icon icon={SmilePlus} size={22} color="accent-muted-foreground" />
+        <Icon icon={SmilePlus} size="xl" color="accent-muted-foreground" />
       </Pressable>
     </Animated.View>
   );

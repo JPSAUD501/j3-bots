@@ -42,6 +42,7 @@ import { Button } from "./ui/button";
 import { ChoiceIndicator, choiceRow } from "./ui/choice";
 import { lineField } from "./ui/field";
 import { SkeletonRows } from "./ui/skeleton";
+import { Icon } from "./ui/icon";
 
 const providers = CloudVoiceProvider.literals;
 const isProvider = Schema.is(CloudVoiceProvider);
@@ -153,7 +154,7 @@ function VoiceForm({
     <>
       {ready === false && (
         <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm">
-          <InfoIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <Icon icon={InfoIcon} className="mt-0.5 text-muted-foreground" />
           {dictationBlockWords("setup", i18n)}
         </p>
       )}
@@ -265,9 +266,10 @@ function VoiceForm({
       </Section>
       <Collapsible.Root className="flex flex-col gap-3">
         <Collapsible.Trigger className="pressable group -ms-2 flex min-h-8 items-center gap-1.5 self-start rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-          <ChevronRightIcon
-            aria-hidden
-            className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 rtl:-scale-x-100"
+          <Icon
+            icon={ChevronRightIcon}
+            size="sm"
+            className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 rtl:-scale-x-100"
           />
           {t("voice.more")}
         </Collapsible.Trigger>
@@ -339,7 +341,7 @@ function Words({
                 }}
                 className="flex size-5 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground aria-disabled:opacity-50"
               >
-                <XIcon aria-hidden className="size-3.5" />
+                <Icon icon={XIcon} size="sm" />
               </button>
             </li>
           ))}
@@ -410,7 +412,7 @@ function CloudKey({
     <div className="flex flex-col gap-1.5">
       {saved ? (
         <div className="flex items-center gap-2">
-          <CheckIcon aria-hidden className="size-4 shrink-0 text-success" />
+          <Icon icon={CheckIcon} className="text-success" />
           <p className="me-auto text-sm">{t("voice.cloud.key.saved")}</p>
           <Button
             variant="ghost"
@@ -434,7 +436,7 @@ function CloudKey({
               className="inline-flex items-center gap-0.5 text-xs underline underline-offset-2"
             >
               {t("voice.cloud.key.get")}
-              <ExternalLinkIcon aria-hidden className="size-3" />
+              <Icon icon={ExternalLinkIcon} size="xs" />
             </a>
           </div>
           <form
@@ -640,9 +642,9 @@ export function VoiceTest({
           }}
         >
           {busy ? (
-            <LoaderCircleIcon aria-hidden className="motion-safe:animate-spin" />
+            <Icon icon={LoaderCircleIcon} size="sm" className="motion-safe:animate-spin" />
           ) : (
-            <MicIcon aria-hidden />
+            <Icon icon={MicIcon} size="sm" />
           )}
           {t("voice.test")}
         </Button>

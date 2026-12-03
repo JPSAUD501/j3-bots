@@ -25,6 +25,7 @@ import { useConnectionLineShown } from "./ConnectionBanner";
 import { Button } from "./ui/button";
 import { Kbd } from "./ui/kbd";
 import type { ProviderActions } from "./ProviderFix";
+import { Icon } from "./ui/icon";
 
 /** Three idle bots: the picture for screens where the team is still to come. */
 function Ensemble() {
@@ -55,10 +56,10 @@ export function Centered({ children }: { children: ReactNode }) {
  * A state's mark above its heading, where the screen is about something that
  * went wrong or is gone rather than about the bots: an icon in a quiet disc.
  */
-export function StateMark({ icon: Icon }: { icon: LucideIcon }) {
+export function StateMark({ icon }: { icon: LucideIcon }) {
   return (
     <span className="appear flex size-14 items-center justify-center rounded-pill bg-muted text-muted-foreground">
-      <Icon aria-hidden className="size-6" />
+      <Icon icon={icon} size="xl" />
     </span>
   );
 }

@@ -17,6 +17,7 @@ import { cn } from "../lib/cn";
 import { sprung, type Sprung } from "../lib/sprung";
 import { touchTarget } from "../lib/touchTarget";
 import { SwapText } from "./SwapText";
+import { Icon } from "./ui/icon";
 
 /** How tall one step's line is in the running card, in px: the live mark travels by it. */
 const LINE = 26;
@@ -32,7 +33,7 @@ function StepMark({ line, live }: { readonly line: PlanLine; readonly live: bool
   if (line.state === "done") {
     return (
       <span className={cn("plan-mark plan-mark-done", !doneAtFirst && "pop-in")}>
-        <CheckIcon aria-hidden className={cn("size-2.5", !doneAtFirst && "draw-check")} />
+        <Icon icon={CheckIcon} size="2xs" className={cn(!doneAtFirst && "draw-check")} />
       </span>
     );
   }
@@ -133,9 +134,10 @@ export function PlanLine({ plan, folding }: { readonly plan: Plan; readonly fold
           folding && "arrive-pop origin-left",
         )}
       >
-        <ChevronRightIcon
-          aria-hidden
-          className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
+        <Icon
+          icon={ChevronRightIcon}
+          size="sm"
+          className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
         />
         <span>{planTitle(planProgress(plan), i18n)}</span>
       </Collapsible.Trigger>

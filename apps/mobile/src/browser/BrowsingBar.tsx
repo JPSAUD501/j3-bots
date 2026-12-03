@@ -98,7 +98,7 @@ function Bar({ bots }: { readonly bots: ReadonlyArray<Bot> }) {
         onPress={() => setBrowsingBarShown(false)}
         className="size-11 items-center justify-center"
       >
-        <Icon icon={X} size={16} color="accent-muted-foreground" />
+        <Icon icon={X} color="accent-muted-foreground" />
       </PressScale>
     </View>
   );
@@ -151,7 +151,7 @@ function TabIcons({ tabs }: { readonly tabs: ReadonlyArray<ViewerTab> }) {
             <SiteIcon
               icon={tab.icon}
               size={ICON_SIZE}
-              fallback={<Icon icon={AppWindow} size={ICON_SIZE} color="accent-muted-foreground" />}
+              fallback={<Icon icon={AppWindow} color="accent-muted-foreground" />}
             />
           </View>
         ))}

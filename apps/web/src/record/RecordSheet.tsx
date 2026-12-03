@@ -16,6 +16,7 @@ import { lineField } from "../components/ui/field";
 import type { Desktop } from "../live/desktop";
 import { type Level, streamLevel } from "./level";
 import { LevelBars } from "./LevelBars";
+import { Icon } from "../components/ui/icon";
 
 /** The system's default microphone, as the picker and the recorder name it. */
 const DEFAULT_MICROPHONE = "default";
@@ -154,7 +155,7 @@ export function RecordSheetBody({
                     </span>
                     {check?.[access] === "granted" ? (
                       <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                        <CheckIcon aria-hidden className="size-3.5" />
+                        <Icon icon={CheckIcon} size="sm" />
                         {t("recordSheet.access.granted")}
                       </span>
                     ) : (

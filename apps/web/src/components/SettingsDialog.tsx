@@ -27,12 +27,12 @@ import {
   KeyRoundIcon,
   LaptopIcon,
   type LucideIcon,
-  MessagesSquareIcon,
   MicIcon,
   MonitorSmartphoneIcon,
   PaletteIcon,
   PlugIcon,
   RefreshCwIcon,
+  SendIcon,
   ServerIcon,
   SmartphoneIcon,
   SquareTerminalIcon,
@@ -134,6 +134,7 @@ import { Segmented } from "./ui/segmented";
 import { ThemeSettings } from "./ThemeSettings";
 import { PrivacySection } from "./Privacy";
 import { lineField } from "./ui/field";
+import { Icon } from "./ui/icon";
 
 export type SettingsIntents = Pick<
   ShellIntents,
@@ -227,7 +228,7 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
   secrets: KeyRoundIcon,
   browser: GlobeIcon,
   devices: MonitorSmartphoneIcon,
-  telegram: MessagesSquareIcon,
+  telegram: SendIcon,
   where: ServerIcon,
   updates: RefreshCwIcon,
 };
@@ -349,7 +350,7 @@ export function SettingsPanel({
               intents.showSettingsPage(null);
             }}
           >
-            <ChevronLeftIcon className="rtl:-scale-x-100" />
+            <Icon icon={ChevronLeftIcon} className="rtl:-scale-x-100" />
           </Button>
         )}
         <Dialog.Title id={titleId} className="display-type text-lg">
@@ -365,7 +366,7 @@ export function SettingsPanel({
             />
           }
         >
-          <XIcon />
+          <Icon icon={XIcon} />
         </Dialog.Close>
       </header>
       <div className="flex min-h-0 flex-1">
@@ -428,7 +429,6 @@ function PageRow({
   onPick: () => void;
 }) {
   const i18n = useI18n();
-  const Icon = pageIcons[page];
   return (
     <button
       type="button"
@@ -441,7 +441,7 @@ function PageRow({
         current ? "bg-muted font-medium text-foreground" : "text-foreground",
       )}
     >
-      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <Icon icon={pageIcons[page]} className="text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{settingsPageWords(page, i18n).title}</span>
       {needsYou && (
         <span className="size-1.5 shrink-0 rounded-full bg-accent">
@@ -449,10 +449,7 @@ function PageRow({
         </span>
       )}
       {chevron && (
-        <ChevronRightIcon
-          aria-hidden
-          className="size-4 shrink-0 text-muted-foreground rtl:-scale-x-100"
-        />
+        <Icon icon={ChevronRightIcon} className="text-muted-foreground rtl:-scale-x-100" />
       )}
     </button>
   );
@@ -819,9 +816,10 @@ function AccountsAdvanced({
   return (
     <Collapsible.Root className="w-full text-start">
       <Collapsible.Trigger className="pressable group -ms-2 flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-        <ChevronRightIcon
-          aria-hidden
-          className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
+        <Icon
+          icon={ChevronRightIcon}
+          size="sm"
+          className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
         />
         {t("providers.endpoint.open")}
       </Collapsible.Trigger>

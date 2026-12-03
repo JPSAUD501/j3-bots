@@ -121,7 +121,6 @@ export function CardFrame({
           >
             <Icon
               icon={icon}
-              size={16}
               color={
                 blocked
                   ? "accent-blocked"

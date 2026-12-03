@@ -18,6 +18,7 @@ import { PermissionModeChoices } from "./PermissionModeChoices";
 import { Button } from "./ui/button";
 import { dialogBackdrop, screenDialog } from "./ui/dialog";
 import { lineField, textField } from "./ui/field";
+import { Icon } from "./ui/icon";
 
 /** The props of the form, whatever frames it: the dialog in the app, a pane in the gallery. */
 export interface EditBotFormProps {
@@ -132,7 +133,7 @@ export function EditBotForm({
           onClick={onClose}
           aria-label={t("editBot.close")}
         >
-          <XIcon />
+          <Icon icon={XIcon} />
         </Button>
       </header>
 

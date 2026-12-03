@@ -17,6 +17,7 @@ import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
 import { lineField } from "../ui/field";
 import { Hint } from "../ui/tooltip";
+import { Icon } from "../ui/icon";
 
 /** The longest token Telegram's API takes here (`TelegramToken`). */
 const MAX_TOKEN_LENGTH = 200;
@@ -53,7 +54,7 @@ export function TelegramLinkButton({
       className={className}
       render={<a href={href} target="_blank" rel="noreferrer" />}
     >
-      <ExternalLinkIcon aria-hidden />
+      <Icon icon={ExternalLinkIcon} size="sm" />
       {children}
     </Button>
   );
@@ -81,11 +82,7 @@ export function CopyButton({ text, label }: { readonly text: string; readonly la
         aria-label={name}
         onClick={() => void writeClipboard(text).then(setCopied)}
       >
-        {copied === true ? (
-          <CheckIcon aria-hidden className="size-3.5" />
-        ) : (
-          <CopyIcon aria-hidden className="size-3.5" />
-        )}
+        {copied === true ? <Icon icon={CheckIcon} size="sm" /> : <Icon icon={CopyIcon} size="sm" />}
         <span role="status" className="sr-only">
           {copied === false ? t("telegram.copyFailed") : ""}
         </span>

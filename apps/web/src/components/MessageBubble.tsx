@@ -32,6 +32,7 @@ import { RecordOffer, type RecordScreen } from "./RecordOffer";
 import { SpeakerFace, SpeakerName, speakerGutter } from "./Speaker";
 import { VisualCard } from "./VisualCard";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 // A widget is only ever in a bot's Telegram conversation, which most sessions never open.
 const WidgetSummaryCard = deferred(() =>
@@ -413,7 +414,7 @@ export function MessageBubble({
       {fromOperator && message.lookingAt !== undefined && (
         // The window the operator wrote it over, from quick access, which went with it.
         <p className="flex max-w-(--layout-bubble-width) min-w-0 items-center gap-1 pe-1 text-2xs text-muted-foreground">
-          <AppWindowIcon aria-hidden className="size-3 shrink-0" />
+          <Icon icon={AppWindowIcon} size="xs" />
           <span className="truncate" title={lookingAtLine(message.lookingAt)}>
             {t("message.lookingAt", { window: lookingAtLine(message.lookingAt) })}
           </span>

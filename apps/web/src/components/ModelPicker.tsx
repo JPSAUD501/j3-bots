@@ -26,6 +26,7 @@ import type { ModelStars } from "./modelStars";
 import { Segmented } from "./ui/segmented";
 import { lineField } from "./ui/field";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 // Choosing the AI a bot runs on, as T3 Code's picker lets one choose
 // (decision 0108): a search over every model, a rail of the accounts with the
@@ -146,11 +147,11 @@ export function ModelPicker({
         )}
         {value.fast && (
           <span className="flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground">
-            <ZapIcon aria-hidden className="size-3.5" />
+            <Icon icon={ZapIcon} size="sm" />
             {t("picker.speed.fast")}
           </span>
         )}
-        <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <Icon icon={ChevronDownIcon} className="text-muted-foreground" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
@@ -264,7 +265,7 @@ function PickerPanel({
   return (
     <>
       <div className="flex items-center gap-2 border-b border-border px-3">
-        <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <Icon icon={SearchIcon} className="text-muted-foreground" />
         <input
           type="search"
           value={query}
@@ -285,7 +286,7 @@ function PickerPanel({
                   current={rail._tag === "starred"}
                   onPress={() => setRail({ _tag: "starred" })}
                 >
-                  <StarIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                  <Icon icon={StarIcon} size="sm" className="text-muted-foreground" />
                   <span className="truncate">{t("picker.starred")}</span>
                 </RailButton>
               </li>
@@ -464,8 +465,8 @@ function ModelRow({
             <span className="truncate text-2xs text-muted-foreground">{model.accountName}</span>
           )}
         </span>
-        {model.fast && <ZapIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
-        {chosen && <CheckIcon aria-hidden className="size-4 shrink-0" />}
+        {model.fast && <Icon icon={ZapIcon} size="sm" className="text-muted-foreground" />}
+        {chosen && <Icon icon={CheckIcon} />}
       </button>
       {stars !== null && (
         <button
@@ -478,10 +479,7 @@ function ModelRow({
             touchTarget,
           )}
         >
-          <StarIcon
-            aria-hidden
-            className={cn("size-4", model.starred && "fill-current text-waiting")}
-          />
+          <Icon icon={StarIcon} className={cn(model.starred && "fill-current text-waiting")} />
         </button>
       )}
     </li>

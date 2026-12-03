@@ -14,6 +14,7 @@ import { ConnectorPage } from "./ConnectorPage";
 import { ConnectorTile, ServerLine } from "./parts";
 import type { ConnectorsIntents } from "./screen";
 import { skillAt, type SkillPlace, SkillPage, SkillsGroup, type SkillsIntents } from "./Skills";
+import { Icon } from "../ui/icon";
 
 interface ConnectorsDialogProps {
   /** Where it opens; null while it is closed. */
@@ -112,7 +113,7 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
             aria-label={t("connectors.back")}
             onClick={back}
           >
-            <ArrowLeftIcon className="rtl:-scale-x-100" />
+            <Icon icon={ArrowLeftIcon} className="rtl:-scale-x-100" />
           </Button>
         ) : (
           <span className="w-2" />
@@ -126,7 +127,7 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
           aria-label={t("connectors.close")}
           onClick={onClose}
         >
-          <XIcon />
+          <Icon icon={XIcon} />
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -246,10 +247,7 @@ function Row({ onClick, children }: { onClick: () => void; children: ReactNode }
       className="pressable pressable-row flex w-full min-w-0 items-start gap-3 rounded-md px-2 py-2 text-start hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
     >
       {children}
-      <ChevronRightIcon
-        aria-hidden
-        className="mt-2.5 size-4 shrink-0 text-muted-foreground rtl:-scale-x-100"
-      />
+      <Icon icon={ChevronRightIcon} className="mt-2.5 text-muted-foreground rtl:-scale-x-100" />
     </button>
   );
 }

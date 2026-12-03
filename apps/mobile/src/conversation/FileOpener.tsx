@@ -17,6 +17,7 @@ import { Text } from "../text.tsx";
 import { useColor } from "../theme.ts";
 import { useSay } from "../toast.tsx";
 import { DocumentViewer } from "./DocumentViewer.tsx";
+import { Icon } from "../components/Icon.tsx";
 
 /** Opens a file the app shows; whether it is opening, which takes no second press. */
 interface FileOpener {
@@ -135,11 +136,6 @@ export function useFileOpener(): FileOpener {
   return opener;
 }
 
-const hidden = {
-  accessibilityElementsHidden: true,
-  importantForAccessibility: "no-hide-descendants",
-} as const;
-
 // How far an image zooms in, and how far a double tap takes it.
 const MAX_ZOOM = 5;
 const TAP_ZOOM = 2.5;
@@ -171,7 +167,6 @@ function ImageViewer({
   const insets = useSafeAreaInsets();
   const image = useImage(client, source);
   const name = source._tag === "file" ? source.attachment.name : t("work.image.title");
-  const ink = useColor("accent-viewer-foreground");
   const ripple = { color: useColor("accent-viewer-pressed"), borderless: true, radius: 24 };
   const scale = useSharedValue(1);
   const x = useSharedValue(0);
@@ -263,7 +258,7 @@ function ImageViewer({
           android_ripple={ripple}
           className="size-12 items-center justify-center rounded-full"
         >
-          <X size={22} color={ink} {...hidden} />
+          <Icon icon={X} size="xl" color="accent-viewer-foreground" />
         </Pressable>
         <Text numberOfLines={1} className="flex-1 text-base font-medium text-viewer-foreground">
           {name}
@@ -276,7 +271,7 @@ function ImageViewer({
             android_ripple={ripple}
             className="size-12 items-center justify-center rounded-full"
           >
-            <Share2 size={20} color={ink} {...hidden} />
+            <Icon icon={Share2} size="lg" color="accent-viewer-foreground" />
           </Pressable>
         )}
       </View>

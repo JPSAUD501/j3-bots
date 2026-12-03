@@ -17,6 +17,7 @@ import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { lineField } from "../ui/field";
 import { type FieldControl, FieldFrame, ConnectorTile } from "./parts";
+import { Icon } from "../ui/icon";
 
 type Closed = Exclude<ConnectorInputEntry["status"], { readonly _tag: "pending" }>;
 
@@ -74,7 +75,7 @@ export function ConnectorInputCard({
   return (
     <CardFrame
       ref={target}
-      icon={<MessageSquareTextIcon />}
+      icon={<Icon icon={MessageSquareTextIcon} />}
       title={t("connectorInput.title")}
       attention={pending}
       entryId={entry.id}

@@ -46,7 +46,7 @@ export function CommandLine({ command }: { readonly command: string }) {
           }}
           className="min-h-11 flex-row items-center gap-1.5 rounded-pill border border-input bg-surface px-4 active:bg-muted"
         >
-          <Icon icon={copied ? Check : Copy} size={16} color="accent-foreground" />
+          <Icon icon={copied ? Check : Copy} color="accent-foreground" />
           <Text className="text-sm font-medium text-foreground">
             {copied ? t("firstRun.connect.copied") : t("commandLine.copy")}
           </Text>

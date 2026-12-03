@@ -14,6 +14,7 @@ import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { control, popup } from "./controls";
 import { SiteTile } from "./SiteTile";
+import { Icon } from "../../components/ui/icon";
 
 // The audio and video of every tab, from one button of the bar, as Chrome's
 // media controls: the button is there while some tab has played some, and
@@ -21,7 +22,7 @@ import { SiteTile } from "./SiteTile";
 // has a video, and its sound. A tab's name goes to it.
 
 const action =
-  "pressable-round inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4";
+  "pressable-round inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground";
 
 export function MediaButton({
   tabs,
@@ -47,7 +48,7 @@ export function MediaButton({
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger className={cn(control, "relative")} aria-label={t("desktopBrowser.media")}>
-        <AudioLinesIcon />
+        <Icon icon={AudioLinesIcon} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
@@ -83,7 +84,7 @@ export function MediaButton({
                       })
                     }
                   >
-                    {media.playing ? <PauseIcon /> : <PlayIcon />}
+                    {media.playing ? <Icon icon={PauseIcon} /> : <Icon icon={PlayIcon} />}
                   </button>
                   {media.video && (
                     <button
@@ -94,7 +95,7 @@ export function MediaButton({
                         command({ _tag: "media", tab: tab.ref, action: "pictureInPicture" })
                       }
                     >
-                      <PictureInPicture2Icon />
+                      <Icon icon={PictureInPicture2Icon} />
                     </button>
                   )}
                   <button
@@ -105,7 +106,7 @@ export function MediaButton({
                     )}
                     onClick={() => command({ _tag: "mute", tab: tab.ref, muted: !tab.muted })}
                   >
-                    {tab.muted ? <VolumeXIcon /> : <Volume2Icon />}
+                    {tab.muted ? <Icon icon={VolumeXIcon} /> : <Icon icon={Volume2Icon} />}
                   </button>
                 </li>
               ))}

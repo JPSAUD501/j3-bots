@@ -29,6 +29,7 @@ import { useI18n } from "../app/context";
 import { shellShortcuts } from "../shell/shortcuts";
 import { selectInField } from "./ChipField";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 // Dictation in the composer (decisions 0096 and 0107): the microphone
 // records, the server has the operator's dictation service write it down
@@ -538,7 +539,7 @@ export function DictationControl({
         aria-keyshortcuts={shortcut.aria}
         title={t("dictation.start.shortcut", { shortcut: shortcut.label })}
       >
-        <MicIcon />
+        <Icon icon={MicIcon} />
       </Button>
     );
   }
@@ -552,7 +553,7 @@ export function DictationControl({
       title={t("dictation.cancel")}
       className="size-7"
     >
-      <XIcon />
+      <Icon icon={XIcon} />
     </Button>
   );
   return (
@@ -582,7 +583,7 @@ export function DictationControl({
             title={t("dictation.stop.shortcut", { shortcut: shortcut.label })}
             className="size-7 bg-(--tint) text-avatar-ink hover:bg-(--tint) hover:text-avatar-ink"
           >
-            <CheckIcon />
+            <Icon icon={CheckIcon} />
           </Button>
         </>
       ) : (
@@ -590,7 +591,7 @@ export function DictationControl({
           role="status"
           className="flex items-center gap-1.5 pe-2.5 text-xs text-muted-foreground"
         >
-          <LoaderCircleIcon aria-hidden className="size-3.5 motion-safe:animate-spin" />
+          <Icon icon={LoaderCircleIcon} size="sm" className="motion-safe:animate-spin" />
           {t("dictation.finishing")}
         </span>
       )}
@@ -609,7 +610,7 @@ export function DictationNotice({ dictation }: { dictation: DictationView }) {
     <div role="alert" className="empty:hidden">
       {problem !== null && (
         <div className="appear flex items-start gap-2 ps-2.5 pe-1 pt-1 text-xs">
-          <CircleAlertIcon aria-hidden className="mt-1.5 size-3.5 shrink-0 text-blocked" />
+          <Icon icon={CircleAlertIcon} size="sm" className="mt-1.5 text-blocked" />
           <p className="me-auto py-1 text-foreground">{problem.text}</p>
           {problem.setUp && (
             <Button
@@ -631,7 +632,7 @@ export function DictationNotice({ dictation }: { dictation: DictationView }) {
             title={t("dictation.dismiss")}
             className="size-7 shrink-0"
           >
-            <XIcon />
+            <Icon icon={XIcon} />
           </Button>
         </div>
       )}

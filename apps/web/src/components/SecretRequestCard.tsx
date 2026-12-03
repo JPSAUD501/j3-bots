@@ -16,6 +16,7 @@ import { touchTarget } from "../lib/touchTarget";
 import { type FocusWatch, useFocusAfterActions } from "../lib/useFocusAfterActions";
 import { CardFrame, useClosedHere } from "./CardFrame";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 interface SecretRequestCardProps {
   readonly entry: SecretRequestEntry;
@@ -53,7 +54,7 @@ export function SecretRequestCard({
   return (
     <CardFrame
       ref={target}
-      icon={<KeyRoundIcon />}
+      icon={<Icon icon={KeyRoundIcon} />}
       title={t("secret.title")}
       attention={pending}
       entryId={entry.id}
@@ -173,7 +174,7 @@ function SecretForm({
             )}
           >
             {t("secret.getOne")}
-            <ExternalLinkIcon aria-hidden className="size-3" />
+            <Icon icon={ExternalLinkIcon} size="xs" />
           </a>
         )}
         <span className="ms-auto flex gap-2">
@@ -272,11 +273,7 @@ function SecretInput({
               touchTarget,
             )}
           >
-            {shown ? (
-              <EyeOffIcon aria-hidden className="size-4" />
-            ) : (
-              <EyeIcon aria-hidden className="size-4" />
-            )}
+            {shown ? <Icon icon={EyeOffIcon} /> : <Icon icon={EyeIcon} />}
           </button>
         )}
       </div>

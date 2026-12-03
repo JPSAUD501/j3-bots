@@ -60,7 +60,7 @@ export function UsageDataRow({
           <Text className="text-sm text-muted-foreground underline">
             {t("usageData.learnMore")}
           </Text>
-          <Icon icon={ExternalLink} size={12} color="accent-muted-foreground" />
+          <Icon icon={ExternalLink} size="xs" color="accent-muted-foreground" />
         </PressScale>
         <Button
           variant="plain"

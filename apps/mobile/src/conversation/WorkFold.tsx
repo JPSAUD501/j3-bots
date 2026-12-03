@@ -248,7 +248,7 @@ function FoldLine({
       <AnimatedView style={chevron}>
         <Icon
           icon={ChevronRight}
-          size={14}
+          size="sm"
           color={failed ? "accent-blocked" : "accent-muted-foreground"}
         />
       </AnimatedView>
@@ -322,7 +322,7 @@ function FaceLine({
           className="size-11 items-center justify-center rounded-pill"
         >
           <AnimatedView style={chevron}>
-            <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+            <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
           </AnimatedView>
         </PressScale>
       )}
@@ -410,7 +410,7 @@ function Row({ row, working }: { readonly row: WorkRow; readonly working: boolea
       return (
         <View className="min-h-7 flex-row items-start gap-2 py-1">
           <View className="mt-px">
-            <Icon icon={MessageCircle} size={14} color="accent-muted-foreground" />
+            <Icon icon={MessageCircle} size="sm" color="accent-muted-foreground" />
           </View>
           <Text className="text-xs text-muted-foreground">{t("work.said")}</Text>
         </View>
@@ -443,7 +443,7 @@ function StepRow({
       style={quiet || part?.mark === "notRun" ? styles.quiet : undefined}
     >
       <View className="mt-px">
-        <Icon icon={stepIcon[step.kind]} size={14} color="accent-muted-foreground" />
+        <Icon icon={stepIcon[step.kind]} size="sm" color="accent-muted-foreground" />
       </View>
       {step.fill !== undefined ? (
         <FillLine
@@ -503,7 +503,7 @@ function BatchRow({
         className="min-h-11 flex-row items-start gap-2 py-1"
       >
         <View className="mt-px">
-          <Icon icon={Wrench} size={14} color="accent-muted-foreground" />
+          <Icon icon={Wrench} size="sm" color="accent-muted-foreground" />
         </View>
         <View className="flex-1 flex-row flex-wrap items-baseline gap-x-1.5">
           <Text className="text-xs text-foreground">{text}</Text>
@@ -518,7 +518,7 @@ function BatchRow({
         {/* Where it stopped short, the line says how it stands. */}
         {stop === null && <StepStatus step={step} working={working} />}
         <AnimatedView style={chevron}>
-          <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+          <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
         </AnimatedView>
       </PressScale>
       {open && (
@@ -563,7 +563,7 @@ function RunRow({ run, working }: { readonly run: WorkRunRow; readonly working: 
         className="min-h-11 flex-row items-start gap-2 py-1"
       >
         <View className="mt-px">
-          <Icon icon={stepIcon[first?.kind ?? "tool"]} size={14} color="accent-muted-foreground" />
+          <Icon icon={stepIcon[first?.kind ?? "tool"]} size="sm" color="accent-muted-foreground" />
         </View>
         <View className="flex-1 flex-row flex-wrap items-baseline gap-x-1.5">
           <Text className="text-xs text-foreground">{text}</Text>
@@ -578,7 +578,7 @@ function RunRow({ run, working }: { readonly run: WorkRunRow; readonly working: 
           </View>
         )}
         <AnimatedView style={chevron}>
-          <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+          <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
         </AnimatedView>
       </PressScale>
       {open && (
@@ -651,7 +651,7 @@ function StepOutput({ step }: { readonly step: WorkStep }) {
       >
         {text !== "" && (
           <View style={open ? styles.turned : undefined}>
-            <Icon icon={ChevronRight} size={12} color="accent-muted-foreground" />
+            <Icon icon={ChevronRight} size="xs" color="accent-muted-foreground" />
           </View>
         )}
         <Text className="text-2xs text-muted-foreground">{i18n.t("computer.step.output")}</Text>
@@ -691,7 +691,7 @@ function StepImage({ id }: { readonly id: WorkImageId }) {
         accessibilityLabel={t("work.image.unavailable")}
         className={`${frame} items-center justify-center`}
       >
-        <Icon icon={ImageOff} size={16} color="accent-muted-foreground" />
+        <Icon icon={ImageOff} color="accent-muted-foreground" />
       </View>
     );
   }
@@ -755,13 +755,13 @@ function StepStatus({ step, working }: { readonly step: WorkStep; readonly worki
     case "failed":
       return (
         <View accessible accessibilityLabel={t("work.stepFailed")}>
-          <Icon icon={X} size={14} color="accent-blocked" />
+          <Icon icon={X} size="sm" color="accent-blocked" />
         </View>
       );
     case "completed":
       return (
         <View accessible accessibilityLabel={t("work.stepDone")}>
-          <Icon icon={Check} size={14} color="accent-muted-foreground" />
+          <Icon icon={Check} size="sm" color="accent-muted-foreground" />
         </View>
       );
     case null:
@@ -782,13 +782,13 @@ function PartStatus({
     case "completed":
       return (
         <View accessible accessibilityLabel={t("work.stepDone")}>
-          <Icon icon={Check} size={14} color="accent-muted-foreground" />
+          <Icon icon={Check} size="sm" color="accent-muted-foreground" />
         </View>
       );
     case "failed":
       return (
         <View accessible accessibilityLabel={t("work.stepFailed")}>
-          <Icon icon={X} size={14} color="accent-blocked" />
+          <Icon icon={X} size="sm" color="accent-blocked" />
         </View>
       );
     case "stopped":

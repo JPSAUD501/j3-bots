@@ -2,7 +2,7 @@
 import { telegramChatUrl } from "@j3-bots/client-runtime/presentation";
 import type { TelegramUsername } from "@j3-bots/contracts";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { ChevronLeft, ExternalLink, MessagesSquare } from "lucide-react-native";
+import { ChevronLeft, ExternalLink, Send } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Connecting } from "../components/ConnectionLine.tsx";
@@ -47,7 +47,7 @@ export function TelegramScreen({ navigation, route }: Props) {
   );
 }
 
-/** Back, the speech-bubbles, "{name} on Telegram" over its @, and ↗ to the chat in Telegram. */
+/** Back, the paper plane, "{name} on Telegram" over its @, and ↗ to the chat in Telegram. */
 function TelegramHeader({
   name,
   username,
@@ -69,11 +69,11 @@ function TelegramHeader({
           onPress={onBack}
           className="size-11 items-center justify-center"
         >
-          <Icon icon={ChevronLeft} size={20} color="accent-foreground" />
+          <Icon icon={ChevronLeft} size="lg" color="accent-foreground" />
         </Pressable>
         <View className="min-w-0 flex-1 flex-row items-center gap-2 px-1.5 py-1">
           <View className="size-7 items-center justify-center rounded-md bg-muted">
-            <Icon icon={MessagesSquare} size={16} color="accent-muted-foreground" />
+            <Icon icon={Send} color="accent-muted-foreground" />
           </View>
           <View className="min-w-0 flex-1">
             <Text
@@ -98,7 +98,7 @@ function TelegramHeader({
             onPress={() => openInTelegram(telegramChatUrl(username))}
             className="size-11 items-center justify-center rounded-pill active:bg-muted"
           >
-            <Icon icon={ExternalLink} size={20} color="accent-foreground" />
+            <Icon icon={ExternalLink} size="lg" color="accent-foreground" />
           </PressScale>
         )}
       </View>

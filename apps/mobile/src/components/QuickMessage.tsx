@@ -7,7 +7,7 @@ import {
 import { messageProblemText } from "@j3-bots/client-runtime/wording";
 import type { Bot } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
-import { SendHorizontal } from "lucide-react-native";
+import { ArrowUp } from "lucide-react-native";
 import { View } from "react-native";
 import { usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
@@ -77,7 +77,7 @@ export function QuickMessage({
           onPress={quick.submit}
           className="size-11 items-center justify-center rounded-pill"
         >
-          <Icon icon={SendHorizontal} size={18} color="accent-muted-foreground" />
+          <Icon icon={ArrowUp} size="lg" color="accent-muted-foreground" />
         </PressScale>
       </View>
       {line !== null && (

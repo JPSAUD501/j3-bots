@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
-import { EllipsisVerticalIcon } from "lucide-react";
+import { EllipsisIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { useI18n } from "../../app/context";
 import { Kbd } from "../../components/ui/kbd";
 import { MenuItem, MenuSeparator, MenuSubmenu } from "../../components/ui/menu";
 import { cn } from "../../lib/cn";
 import { control, keys, popup } from "./controls";
+import { Icon } from "../../components/ui/icon";
 
 // The browser's menu: its rows in groups, a line between each two. A group
 // with no row for the tab in front is left out, with its line.
@@ -269,7 +270,7 @@ export function BrowserMenu({
   return (
     <MenuPrimitive.Root onOpenChange={onOpen}>
       <MenuPrimitive.Trigger className={control} aria-label={t("desktopBrowser.menu")}>
-        <EllipsisVerticalIcon />
+        <Icon icon={EllipsisIcon} />
       </MenuPrimitive.Trigger>
       <MenuPrimitive.Portal>
         <MenuPrimitive.Positioner side="bottom" align="end" sideOffset={6} className="z-50">

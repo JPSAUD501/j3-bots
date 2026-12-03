@@ -29,7 +29,7 @@ import type {
   SuggestedReply,
 } from "@j3-bots/contracts";
 import { reanimatedSpring, springs } from "@j3-bots/design-tokens";
-import { ArrowUp, File, Images, Plus, Users } from "lucide-react-native";
+import { ArrowUp, Images, Paperclip, Plus, Users } from "lucide-react-native";
 import {
   type ComponentRef,
   type Ref,
@@ -561,7 +561,7 @@ export function Composer({
             hitSlop={composerButtonSlop}
             className="size-8 items-center justify-center rounded-full active:bg-muted"
           >
-            <Icon icon={Plus} size={18} color="accent-muted-foreground" />
+            <Icon icon={Plus} size="lg" color="accent-muted-foreground" />
           </PressScale>
           <ChipField
             ref={field}
@@ -631,7 +631,7 @@ export function Composer({
           },
           {
             label: t("composer.attach.files"),
-            icon: File,
+            icon: Paperclip,
             onPress: () => void pickDocuments().then(attach),
           },
         ]}
@@ -692,7 +692,7 @@ function SendButton({
       <Animated.View style={arrow}>
         <Icon
           icon={ArrowUp}
-          size={18}
+          size="lg"
           color={filled ? "accent-avatar-ink" : "accent-muted-foreground"}
         />
       </Animated.View>
@@ -775,7 +775,7 @@ function MentionList({
           >
             {option._tag === "everyone" ? (
               <>
-                <Icon icon={Users} size={20} color="accent-muted-foreground" />
+                <Icon icon={Users} size="lg" color="accent-muted-foreground" />
                 <Text className="text-base text-foreground">@{EVERYONE}</Text>
                 <Text numberOfLines={1} className="shrink text-xs text-muted-foreground">
                   {t("mention.everyone")}

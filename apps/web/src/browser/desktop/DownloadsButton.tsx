@@ -7,6 +7,7 @@ import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { control, popup } from "./controls";
 import { downloadsShown, sizeText } from "./state";
+import { Icon } from "../../components/ui/icon";
 
 // The downloads, the person's and the bots', from the bar's button, its
 // shortcut or the menu: each with how far it came, what can be done with
@@ -77,7 +78,7 @@ export function DownloadsButton({
             className={cn(control, "relative")}
             aria-label={t("desktopBrowser.downloads")}
           >
-            <DownloadIcon />
+            <Icon icon={DownloadIcon} />
             {unseen && (
               <span
                 aria-hidden
@@ -156,7 +157,7 @@ export function DownloadsButton({
                                 title={t("desktopBrowser.downloads.show")}
                                 onClick={() => command({ _tag: "showDownload", id: download.id })}
                               >
-                                <FolderOpenIcon />
+                                <Icon icon={FolderOpenIcon} />
                               </button>
                             </>
                           )

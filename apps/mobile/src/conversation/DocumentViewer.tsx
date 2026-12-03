@@ -21,11 +21,6 @@ import { useColor } from "../theme.ts";
 import { Button } from "../ui.tsx";
 import { DocumentContentView } from "./DocumentContent.tsx";
 
-const hidden = {
-  accessibilityElementsHidden: true,
-  importantForAccessibility: "no-hide-descendants",
-} as const;
-
 /**
  * A document over everything, read in the app: a PDF's pages, a Word or
  * Markdown document as its text, a spreadsheet or CSV file as its cells, a
@@ -45,7 +40,6 @@ export function DocumentViewer({
   const { t } = i18n;
   const insets = useSafeAreaInsets();
   const state = useDocument(attachment, true) ?? { _tag: "loading" };
-  const ink = useColor("accent-viewer-foreground");
   const ripple = { color: useColor("accent-viewer-pressed"), borderless: true, radius: 24 };
   const { name } = attachment;
   return (
@@ -62,7 +56,7 @@ export function DocumentViewer({
           android_ripple={ripple}
           className="size-12 items-center justify-center rounded-full"
         >
-          <X size={22} color={ink} {...hidden} />
+          <Icon icon={X} size="xl" color="accent-viewer-foreground" />
         </Pressable>
         <View className="min-w-0 flex-1">
           <Text numberOfLines={1} className="text-base font-medium text-viewer-foreground">
@@ -79,7 +73,7 @@ export function DocumentViewer({
           android_ripple={ripple}
           className="size-12 items-center justify-center rounded-full"
         >
-          <ExternalLink size={20} color={ink} {...hidden} />
+          <Icon icon={ExternalLink} size="lg" color="accent-viewer-foreground" />
         </Pressable>
       </View>
       <View className="flex-1">
@@ -168,7 +162,7 @@ function NotShown({
         accessibilityLiveRegion="polite"
         className="w-full max-w-sm items-center gap-3 rounded-lg bg-background p-6"
       >
-        <Icon icon={FileWarning} size={24} color="accent-muted-foreground" />
+        <Icon icon={FileWarning} size="xl" color="accent-muted-foreground" />
         <Text className="text-center text-sm text-foreground">{text}</Text>
         <Text className="text-center text-sm text-muted-foreground">
           {t("document.elsewhere.open")}

@@ -10,7 +10,7 @@ import {
   type QuestionOption,
   type WholeQuestion,
 } from "@j3-bots/contracts";
-import { CheckIcon, MessageCircleQuestionIcon } from "lucide-react";
+import { CheckIcon, MessageCircleQuestionMarkIcon } from "lucide-react";
 import { useId, useState } from "react";
 import {
   assembleAnswers,
@@ -23,6 +23,7 @@ import { type FocusWatch, useFocusAfterActions } from "../lib/useFocusAfterActio
 import { CardFrame, useClosedHere } from "./CardFrame";
 import { Button } from "./ui/button";
 import { ChoiceIndicator, choiceRow } from "./ui/choice";
+import { Icon } from "./ui/icon";
 
 interface QuestionCardProps {
   readonly entry: QuestionEntry;
@@ -82,7 +83,7 @@ export function QuestionCard({
   return (
     <CardFrame
       ref={target}
-      icon={<MessageCircleQuestionIcon />}
+      icon={<Icon icon={MessageCircleQuestionMarkIcon} />}
       title={t("question.title")}
       attention={pending}
       entryId={entry.id}
@@ -135,7 +136,7 @@ export function QuestionCard({
                 >
                   <OptionText option={option} />
                   {chosen === option.id && (
-                    <CheckIcon aria-hidden className="pop-in ms-auto mt-0.5 size-4 shrink-0" />
+                    <Icon icon={CheckIcon} className="pop-in ms-auto mt-0.5" />
                   )}
                 </button>
               ))}
@@ -261,7 +262,7 @@ function QuestionFields({
               >
                 <ChoiceIndicator shape="square">
                   <Checkbox.Indicator>
-                    <CheckIcon className="size-3" strokeWidth={3} aria-hidden />
+                    <Icon icon={CheckIcon} size="xs" />
                   </Checkbox.Indicator>
                 </ChoiceIndicator>
                 <OptionText option={option} />
@@ -389,10 +390,7 @@ function Resolved({
       {chosen.map((option) => (
         <div key={option.id} className={cn(choiceRow, "border-foreground/60 bg-muted")}>
           <OptionText option={option} />
-          <CheckIcon
-            aria-hidden
-            className={cn("ms-auto mt-0.5 size-4 shrink-0", drawn && "draw-check")}
-          />
+          <Icon icon={CheckIcon} className={cn("ms-auto mt-0.5", drawn && "draw-check")} />
         </div>
       ))}
       {answer?.text && <p className="text-sm whitespace-pre-wrap">{answer.text}</p>}

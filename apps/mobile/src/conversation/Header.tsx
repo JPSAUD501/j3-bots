@@ -74,7 +74,7 @@ export function ConversationHeader({
           onPress={onBack}
           className="size-11 items-center justify-center"
         >
-          <Icon icon={ChevronLeft} size={20} color="accent-foreground" />
+          <Icon icon={ChevronLeft} size="lg" color="accent-foreground" />
         </Pressable>
       )}
       <Pressable
@@ -104,7 +104,7 @@ export function ConversationHeader({
             <Text numberOfLines={1} className="shrink text-base font-medium text-foreground">
               {name}
             </Text>
-            <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+            <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
           </View>
           {under !== null && (
             <Text numberOfLines={1} className="text-xs text-muted-foreground">

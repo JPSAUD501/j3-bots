@@ -27,6 +27,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import type { AppsPlace, BotAppAccess } from "./access";
 import { BotAppBlock } from "./BotAppCard";
 import { AppTile } from "./parts";
+import { Icon } from "../ui/icon";
 
 // Every bot app the person has, and one app on its own screen (decision
 // 0131). An app is the person's, so the list is theirs, not each maker's:
@@ -81,7 +82,7 @@ function ScreenHeader({
   return (
     <header className="window-row flex h-14 shrink-0 items-center gap-1 border-b border-border window-px-2 @tablet:window-px-3">
       <Button variant="ghost" size="icon" onClick={onBack} aria-label={backLabel}>
-        <ChevronLeftIcon />
+        <Icon icon={ChevronLeftIcon} />
       </Button>
       <h2 className="min-w-0 flex-1 truncate px-1.5 text-sm font-medium">{title}</h2>
       {children}
@@ -137,9 +138,9 @@ function AppsList({
                     className="flex cursor-pointer items-center gap-1.5 rounded-sm py-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     {archivedOpen ? (
-                      <ChevronDownIcon aria-hidden className="size-3.5" />
+                      <Icon icon={ChevronDownIcon} size="sm" />
                     ) : (
-                      <ChevronRightIcon aria-hidden className="size-3.5" />
+                      <Icon icon={ChevronRightIcon} size="sm" />
                     )}
                     {t("apps.archivedGroup")} · {archived.length}
                   </button>
@@ -218,7 +219,7 @@ function AppRow({
             />
           }
         >
-          <EllipsisIcon />
+          <Icon icon={EllipsisIcon} />
         </MenuTrigger>
         <MenuPopup side="bottom" align="end">
           <AppMenuRows app={app} access={access} onDelete={() => onDelete(app)} />
@@ -262,32 +263,32 @@ export function AppMenuRows({
   return (
     <>
       {openWindow !== null && (
-        <MenuItem icon={<AppWindowIcon />} onClick={() => openWindow(app.id)}>
+        <MenuItem icon={<Icon icon={AppWindowIcon} />} onClick={() => openWindow(app.id)}>
           {t("apps.openWindow")}
         </MenuItem>
       )}
       {!app.archived && (
         <MenuItem
-          icon={app.pinned ? <PinOffIcon /> : <PinIcon />}
+          icon={app.pinned ? <Icon icon={PinOffIcon} /> : <Icon icon={PinIcon} />}
           onClick={() => void access.update(app.id, { pinned: !app.pinned })}
         >
           {app.pinned ? t("apps.unpin") : t("apps.pin")}
         </MenuItem>
       )}
       <MenuItem
-        icon={<HistoryIcon />}
+        icon={<Icon icon={HistoryIcon} />}
         onClick={() => access.show({ _tag: "app", appId: app.id, versions: true })}
       >
         {t("apps.versions")}
       </MenuItem>
       <MenuSeparator />
       <MenuItem
-        icon={app.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+        icon={app.archived ? <Icon icon={ArchiveRestoreIcon} /> : <Icon icon={ArchiveIcon} />}
         onClick={() => void access.update(app.id, { archived: !app.archived })}
       >
         {app.archived ? t("apps.unarchive") : t("apps.archive")}
       </MenuItem>
-      <MenuItem icon={<Trash2Icon />} destructive onClick={onDelete}>
+      <MenuItem icon={<Icon icon={Trash2Icon} />} destructive onClick={onDelete}>
         {t("apps.delete")}
       </MenuItem>
     </>
@@ -393,7 +394,7 @@ function AppScreen({
                 />
               }
             >
-              <EllipsisIcon />
+              <Icon icon={EllipsisIcon} />
             </MenuTrigger>
             <MenuPopup side="bottom" align="end">
               <AppMenuRows app={app} access={access} onDelete={() => setDeleting(app)} />

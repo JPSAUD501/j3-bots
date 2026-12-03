@@ -19,6 +19,7 @@ import { useBots, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { play } from "../lib/motion";
 import { touchTarget } from "../lib/touchTarget";
+import { Icon } from "./ui/icon";
 
 /** Sets the operator's reaction on the message, or takes it off with `null`. */
 export type OnReact = (emoji: ReactionEmoji | null) => void;
@@ -216,7 +217,7 @@ export function ReactButton({
         aria-label={t("reaction.add")}
         className="pressable pressable-round inline-flex size-(--message-action) cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 transition-[opacity,color,background-color] duration-(--duration-fast) ease-out group-hover/message:opacity-100 group-focus-within/message:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-muted data-popup-open:text-foreground data-popup-open:opacity-100"
       >
-        <SmilePlusIcon aria-hidden className="size-4" />
+        <Icon icon={SmilePlusIcon} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
@@ -243,7 +244,7 @@ export function ReactButton({
                   }}
                   className={cn(emojiButton, "text-muted-foreground hover:text-foreground")}
                 >
-                  <PlusIcon aria-hidden className="size-4" />
+                  <Icon icon={PlusIcon} />
                 </button>
               </div>
             ) : (

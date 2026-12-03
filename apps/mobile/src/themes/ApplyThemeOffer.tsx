@@ -41,7 +41,7 @@ export function ApplyThemeOffer({
   if (offer._tag === "in-use") {
     return (
       <View style={{ maxWidth }} className="flex-row items-center gap-1.5 ps-1">
-        <Icon icon={Check} size={14} color="accent-muted-foreground" />
+        <Icon icon={Check} size="sm" color="accent-muted-foreground" />
         <Text className="shrink text-xs text-muted-foreground">
           {t("message.offer.applyTheme.inUse")}
         </Text>
@@ -58,7 +58,7 @@ export function ApplyThemeOffer({
         onPress={() => void pickTheme(choice.id)}
         className="min-h-11 flex-row items-center gap-2 rounded-pill border border-input bg-surface px-4"
       >
-        <Icon icon={Palette} size={16} color="accent-foreground" />
+        <Icon icon={Palette} color="accent-foreground" />
         <Text className="text-sm font-semibold text-foreground">
           {t("message.offer.applyTheme")}
         </Text>

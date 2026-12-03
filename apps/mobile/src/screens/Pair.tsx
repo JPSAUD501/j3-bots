@@ -2,7 +2,7 @@
 import { pairOrder, pairTitle } from "@j3-bots/client-runtime/wording";
 import type { PairBotIds } from "@j3-bots/contracts";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { ChevronLeft, EllipsisVertical } from "lucide-react-native";
+import { ChevronLeft, Ellipsis } from "lucide-react-native";
 import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -62,7 +62,7 @@ function PairHeader({
           onPress={onBack}
           className="size-11 items-center justify-center"
         >
-          <Icon icon={ChevronLeft} size={20} color="accent-foreground" />
+          <Icon icon={ChevronLeft} size="lg" color="accent-foreground" />
         </Pressable>
         <View className="min-w-0 flex-1 flex-row items-center gap-2 px-1.5">
           <AvatarStack size={28} members={members} />
@@ -86,7 +86,7 @@ function PairHeader({
             }
             className="size-11 items-center justify-center rounded-pill active:bg-muted"
           >
-            <Icon icon={EllipsisVertical} size={20} color="accent-foreground" />
+            <Icon icon={Ellipsis} size="lg" color="accent-foreground" />
           </Pressable>
         )}
       </View>

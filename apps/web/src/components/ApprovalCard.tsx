@@ -26,6 +26,7 @@ import { play } from "../lib/motion";
 import { CardActions, CardFrame, useClosedHere } from "./CardFrame";
 import { CodeLines } from "./CodeLines";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 const kindTitle: Record<ApprovalEntry["kind"], KeyWith> = {
   command: "approval.kind.command",
@@ -134,12 +135,12 @@ export function ApprovalCard({
   const icon =
     status._tag === "decided" ? (
       status.decision === "deny" ? (
-        <ShieldXIcon />
+        <Icon icon={ShieldXIcon} />
       ) : (
-        <ShieldCheckIcon />
+        <Icon icon={ShieldCheckIcon} />
       )
     ) : (
-      <ShieldIcon />
+      <Icon icon={ShieldIcon} />
     );
   // A new or deleted file's text is its contents; anything else's is the change.
   const wholeFile = detail?.operation === "add" || detail?.operation === "delete";
@@ -246,9 +247,10 @@ export function ApprovalCard({
                 touchTarget,
               )}
             >
-              <ChevronRightIcon
-                className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
-                aria-hidden
+              <Icon
+                icon={ChevronRightIcon}
+                size="sm"
+                className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
               />
               {t(wholeFile ? "approval.showFile" : "approval.showChange")}
             </Collapsible.Trigger>
@@ -314,7 +316,7 @@ export function ApprovalCard({
             )}
           >
             {allowed && (
-              <CheckIcon aria-hidden className={cn("size-3.5", closedHere && "draw-check")} />
+              <Icon icon={CheckIcon} size="sm" className={cn(closedHere && "draw-check")} />
             )}
             {status._tag === "decided"
               ? t(decisionText[status.decision])

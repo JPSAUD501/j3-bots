@@ -14,6 +14,7 @@ import { usePresentation } from "../app/context";
 import { cn } from "../lib/cn";
 import { noticeText } from "@j3-bots/client-runtime/wording";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 /**
  * A quiet line where something stopped, or where a bot changed something the
@@ -45,7 +46,7 @@ export function NoticeLine({
     notice._tag === "turn-failed" ||
     notice._tag === "handoff-failed" ||
     notice._tag === "undelivered";
-  const Icon =
+  const glyph =
     notice._tag === "chain-stopped"
       ? OctagonPauseIcon
       : notice._tag === "waiting-in-conversation"
@@ -67,7 +68,7 @@ export function NoticeLine({
               : "text-muted-foreground",
         )}
       >
-        <Icon aria-hidden className="size-3.5 shrink-0" />
+        <Icon icon={glyph} size="sm" />
         <span>{noticeText(notice, ctx)}</span>
         {entry.retryable && (
           <Button variant="ghost" size="sm" onClick={onRetry}>
@@ -76,7 +77,7 @@ export function NoticeLine({
         )}
         {notice._tag === "waiting-in-conversation" && (
           <Button variant="ghost" size="sm" onClick={onOpenConversation}>
-            <CornerDownRightIcon aria-hidden />
+            <Icon icon={CornerDownRightIcon} size="sm" />
             {t("notice.openConversation")}
           </Button>
         )}
@@ -110,7 +111,7 @@ export function NeedsUpdateLine() {
   const { t } = usePresentation().i18n;
   return (
     <div className="my-2 flex items-center justify-center gap-x-2 text-center text-xs text-muted-foreground">
-      <CircleArrowUpIcon aria-hidden className="size-3.5 shrink-0" />
+      <Icon icon={CircleArrowUpIcon} size="sm" />
       <span>{t("entry.needsUpdate")}</span>
     </div>
   );

@@ -423,7 +423,7 @@ function TabLive({
                 className="min-h-11 flex-row items-center gap-2 rounded-pill border border-border bg-surface px-4"
                 style={{ elevation: OVERLAY_ELEVATION }}
               >
-                <Icon icon={Crosshair} size={16} color="accent-foreground" />
+                <Icon icon={Crosshair} color="accent-foreground" />
                 <Text className="text-sm font-medium text-foreground">
                   {t("browser.live.follow", { name: nameOf(followed) })}
                 </Text>
@@ -690,7 +690,7 @@ function LiveBar({
       onPress={onPress}
       className={`size-11 items-center justify-center ${disabled ? "opacity-50" : ""}`}
     >
-      <Icon icon={icon} size={20} color="accent-foreground" />
+      <Icon icon={icon} size="lg" color="accent-foreground" />
     </PressScale>
   );
   const moreButton = (

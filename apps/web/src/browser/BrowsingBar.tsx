@@ -17,6 +17,7 @@ import { Button } from "../components/ui/button";
 import { setBrowsingBarShown, useBrowsingBarShown } from "./browsingBarShown";
 import { useViewerTabs } from "./context";
 import { SiteTile } from "./desktop/SiteTile";
+import { Icon } from "../components/ui/icon";
 
 /** How many of the tabs' icons the bar shows before it stops at a count. */
 const ICONS = 3;
@@ -150,7 +151,7 @@ export function BrowsingBarView({
         title={t("browser.bar.dismiss")}
         className="shrink-0"
       >
-        <XIcon />
+        <Icon icon={XIcon} />
       </Button>
     </div>
   );

@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { reducedMotion } from "../lib/motion";
+import { Icon } from "./ui/icon";
 
 /**
  * Feeds `follow` from `element`'s scroll, an element laid out newest first
@@ -72,9 +73,9 @@ export function ToLatest({
           {toCard && <span>{t("presence.waiting")}</span>}
           {fresh && <span>{t("timeline.newMessages")}</span>}
           {toCard && waiting.place === "above" ? (
-            <ArrowUpIcon aria-hidden className="size-5" />
+            <Icon icon={ArrowUpIcon} size="lg" />
           ) : (
-            <ArrowDownIcon aria-hidden className="size-5" />
+            <Icon icon={ArrowDownIcon} size="lg" />
           )}
         </button>
       </div>

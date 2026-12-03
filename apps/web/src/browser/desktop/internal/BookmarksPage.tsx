@@ -27,6 +27,7 @@ import {
   searchBookmarks,
 } from "../bookmarks/library";
 import { SiteTile } from "../SiteTile";
+import { Icon } from "../../../components/ui/icon";
 
 // The bookmark manager, a page of the app's own in a tab: the folders on one
 // side, what the chosen one holds on the other, or what a search finds in
@@ -142,9 +143,9 @@ function Manager({
         <h1 className="text-lg font-semibold">{t("desktopBrowser.library.bookmarks")}</h1>
         <label className="relative ms-auto w-full max-w-xs">
           <span className="sr-only">{t("desktopBrowser.library.search")}</span>
-          <SearchIcon
-            aria-hidden
-            className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          <Icon
+            icon={SearchIcon}
+            className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground"
           />
           <input
             type="search"
@@ -155,7 +156,7 @@ function Manager({
           />
         </label>
         <Button size="sm" onClick={() => setAsked({ _tag: "newFolder", parent: folder })}>
-          <FolderPlusIcon aria-hidden />
+          <Icon icon={FolderPlusIcon} size="sm" />
           {t("desktopBrowser.library.newFolder")}
         </Button>
       </header>
@@ -191,7 +192,7 @@ function Manager({
                       "bg-accent/15 outline-2 outline-accent",
                   )}
                 >
-                  <FolderIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  <Icon icon={FolderIcon} className="text-muted-foreground" />
                   <span className="truncate">{choice.folder?.title ?? folderName(choice.id)}</span>
                 </button>
               </li>
@@ -346,7 +347,7 @@ function Row({
       {row._tag === "link" ? (
         <SiteTile url={row.url} title={row.title} />
       ) : (
-        <FolderIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+        <Icon icon={FolderIcon} size="lg" className="text-muted-foreground" />
       )}
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
         <span className="truncate">
@@ -386,10 +387,10 @@ function RowMenu({
   return (
     <MenuPrimitive.Root>
       <MenuPrimitive.Trigger
-        className="pressable-round me-1 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground [&_svg]:size-4"
+        className="pressable-round me-1 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground"
         aria-label={t("desktopBrowser.library.actions", { name })}
       >
-        <EllipsisIcon />
+        <Icon icon={EllipsisIcon} />
       </MenuPrimitive.Trigger>
       <MenuPopup side="bottom" align="end">
         {onOpenNewTab !== null && (

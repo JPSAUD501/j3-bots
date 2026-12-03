@@ -12,6 +12,7 @@ import { SkeletonRows } from "./ui/skeleton";
 import { dialogBackdrop, screenDialog } from "./ui/dialog";
 import { cn } from "../lib/cn";
 import { textField } from "./ui/field";
+import { Icon } from "./ui/icon";
 
 /** The props of the file's view, whatever frames it: the dialog in the app, a pane in the gallery. */
 export interface MemoryFileProps {
@@ -105,7 +106,7 @@ export function MemoryFile({
           onClick={onClose}
           aria-label={t("memory.close")}
         >
-          <XIcon />
+          <Icon icon={XIcon} />
         </Button>
       </header>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4">

@@ -16,7 +16,7 @@ import {
   Maximize2Icon,
   PinIcon,
   PinOffIcon,
-  RefreshCwIcon,
+  RotateCwIcon,
   XIcon,
 } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -28,6 +28,7 @@ import { FaceOf } from "../avatar/FaceOf";
 import { Button } from "../ui/button";
 import type { BotAppHostAccess } from "./access";
 import { AppTile, useMakerName } from "./parts";
+import { Icon } from "../ui/icon";
 
 // A bot's app (decision 0131), drawn in the frame a connector's app is
 // drawn in, with J3 Bots' own header over it: its icon in its maker's color,
@@ -312,7 +313,7 @@ function AppHeader({
           }
           onClick={() => void update(app.id, { pinned: !summary.pinned })}
         >
-          {summary.pinned ? <PinOffIcon /> : <PinIcon />}
+          {summary.pinned ? <Icon icon={PinOffIcon} /> : <Icon icon={PinIcon} />}
         </Button>
       )}
       {onOpenWindow !== undefined && (
@@ -322,7 +323,7 @@ function AppHeader({
           aria-label={t("botApp.openWindow", { name: app.name })}
           onClick={onOpenWindow}
         >
-          <AppWindowIcon />
+          <Icon icon={AppWindowIcon} />
         </Button>
       )}
       {onExpand !== undefined && (
@@ -332,7 +333,7 @@ function AppHeader({
           aria-label={t("botApp.expand", { name: app.name })}
           onClick={onExpand}
         >
-          <Maximize2Icon />
+          <Icon icon={Maximize2Icon} />
         </Button>
       )}
       {onClose !== undefined && (
@@ -342,7 +343,7 @@ function AppHeader({
           aria-label={t("botApp.close", { name: app.name })}
           onClick={onClose}
         >
-          <XIcon />
+          <Icon icon={XIcon} />
         </Button>
       )}
     </figcaption>
@@ -380,7 +381,7 @@ function NewVersionBar({
         {stale && <span className="text-muted-foreground"> {t("botApp.reloadToEdit")}</span>}
       </p>
       <Button size="sm" onClick={onReload}>
-        <RefreshCwIcon />
+        <Icon icon={RotateCwIcon} size="sm" />
         {t("botApp.reload")}
       </Button>
     </div>
@@ -561,7 +562,7 @@ function StagedHeader({
           aria-label={t("botApp.expand", { name: shown.name })}
           onClick={() => void stage.show(appId, "fullscreen")}
         >
-          <Maximize2Icon />
+          <Icon icon={Maximize2Icon} />
         </Button>
       )}
       <Button
@@ -570,7 +571,7 @@ function StagedHeader({
         aria-label={t("botApp.close", { name: shown.name })}
         onClick={() => void stage.show(appId, "inline")}
       >
-        <XIcon />
+        <Icon icon={XIcon} />
       </Button>
     </div>
   );

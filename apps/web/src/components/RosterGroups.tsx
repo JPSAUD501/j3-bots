@@ -47,6 +47,7 @@ import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { type RosterMenuContext, RosterItemRows, SectionRowsOf, WithMenu } from "./RosterMenu";
 import { RosterRow } from "./RosterRow";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 const isSelected = (item: RosterItem, selected: RosterItemKey | null) =>
   item._tag === "bot"
@@ -234,7 +235,10 @@ export function PinnedStrip({
               rows={
                 <>
                   {tile._tag === "app" ? (
-                    <MenuItem icon={<PinOffIcon />} onClick={() => actions.unpinApp(tile.app.id)}>
+                    <MenuItem
+                      icon={<Icon icon={PinOffIcon} />}
+                      onClick={() => actions.unpinApp(tile.app.id)}
+                    >
                       {t("roster.unpin")}
                     </MenuItem>
                   ) : (
@@ -293,12 +297,12 @@ function MoveRows({
   return (
     <>
       {onLeft !== null && (
-        <MenuItem icon={<ArrowLeftIcon />} onClick={onLeft}>
+        <MenuItem icon={<Icon icon={ArrowLeftIcon} />} onClick={onLeft}>
           {t("roster.moveLeft")}
         </MenuItem>
       )}
       {onRight !== null && (
-        <MenuItem icon={<ArrowRightIcon />} onClick={onRight}>
+        <MenuItem icon={<Icon icon={ArrowRightIcon} />} onClick={onRight}>
           {t("roster.moveRight")}
         </MenuItem>
       )}
@@ -441,7 +445,7 @@ export function SectionBlock({
   children: ReactNode;
 }) {
   const { t } = useI18n();
-  const Chevron = folded ? ChevronRightIcon : ChevronDownIcon;
+  const chevron = folded ? ChevronRightIcon : ChevronDownIcon;
   const bodyId = `roster-section-${section.id}`;
   return (
     <section aria-label={section.name} className="mt-2">
@@ -469,7 +473,7 @@ export function SectionBlock({
             onClick={() => onFold(!folded)}
             className="pressable flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md ps-2.5 pe-10 text-start text-xs font-semibold text-muted-foreground hover:bg-row-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
           >
-            <Chevron aria-hidden className="size-3.5 shrink-0" />
+            <Icon icon={chevron} size="sm" />
             <span className="truncate">{section.name}</span>
             {folded && unread && (
               <span className="size-1.5 shrink-0 rounded-pill bg-accent">
@@ -515,7 +519,7 @@ export function BackstageRow({
       onClick={onOpen}
       className="pressable mt-2 flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-start text-sm text-muted-foreground hover:bg-row-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent pointer-coarse:h-(--layout-touch-target)"
     >
-      <TheaterIcon aria-hidden className="size-4 shrink-0" />
+      <Icon icon={TheaterIcon} />
       <span className="min-w-0 flex-1 truncate tabular-nums">
         {t("backstage.row", { count: items.length + pairs })}
       </span>
@@ -524,7 +528,7 @@ export function BackstageRow({
           <span className="sr-only">{t("roster.unread")}</span>
         </span>
       )}
-      <ChevronRightIcon aria-hidden className="size-4 shrink-0" />
+      <Icon icon={ChevronRightIcon} />
     </button>
   );
 }
@@ -561,7 +565,7 @@ export function Backstage({
           aria-label={t("backstage.back")}
           onClick={onBack}
         >
-          <ChevronLeftIcon />
+          <Icon icon={ChevronLeftIcon} />
         </Button>
         <h2 id="roster-backstage-title" className="text-sm font-semibold">
           {t("backstage.title")}

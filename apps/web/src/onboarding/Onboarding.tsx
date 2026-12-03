@@ -47,6 +47,7 @@ import { useReducedMotion } from "./motion";
 import { BigButton, bigFieldClass, DarkStage, StepTitle } from "./parts";
 import { clearProgress, readProgress, writeProgress } from "./progress";
 import { Stage, type StageHandle } from "./Stage";
+import { Icon } from "../components/ui/icon";
 
 const after = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
@@ -339,7 +340,7 @@ export function Onboarding({
                 aria-label={t("onboarding.back")}
                 onClick={back}
               >
-                <ChevronLeftIcon className="size-5 rtl:-scale-x-100" />
+                <Icon icon={ChevronLeftIcon} size="lg" className="rtl:-scale-x-100" />
               </Button>
             )}
           </span>
@@ -505,7 +506,7 @@ function Preparing({
           className="onboarding-fade-in inline-flex items-center gap-2"
         >
           {ready ? (
-            <CheckIcon aria-hidden className="size-3.5 text-success" />
+            <Icon icon={CheckIcon} size="sm" className="text-success" />
           ) : (
             <Gauge share={share} />
           )}

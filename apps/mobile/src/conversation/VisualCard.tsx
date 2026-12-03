@@ -122,7 +122,7 @@ export function VisualCard({ id, visual }: { readonly id: EntryId; readonly visu
             )}
             {shown === "shown" && (
               <View className="absolute end-2 top-2 size-7 items-center justify-center rounded-md bg-background/80">
-                <Icon icon={Maximize2} size={14} color="accent-muted-foreground" />
+                <Icon icon={Maximize2} size="sm" color="accent-muted-foreground" />
               </View>
             )}
           </View>
@@ -171,7 +171,7 @@ function VisualFullScreen({
             onPress={onClose}
             className="size-12 items-center justify-center"
           >
-            <Icon icon={X} size={20} color="accent-foreground" />
+            <Icon icon={X} size="lg" color="accent-foreground" />
           </Pressable>
         </View>
         <View className="flex-1" style={{ paddingBottom: insets.bottom }}>

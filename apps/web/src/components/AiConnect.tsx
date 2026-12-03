@@ -33,6 +33,7 @@ import {
   useHarnesses,
 } from "./ProviderSetup";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 // Connecting an AI, as every screen of the web and the desktop app draws it:
 // the first run's step, Settings, and a conversation whose bot waits for one.
@@ -159,9 +160,10 @@ export function AiDetails({ children }: { children: ReactNode }) {
   return (
     <Collapsible.Root className="w-full text-start">
       <Collapsible.Trigger className="pressable group -ms-2 flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-        <ChevronRightIcon
-          aria-hidden
-          className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 rtl:-scale-x-100"
+        <Icon
+          icon={ChevronRightIcon}
+          size="sm"
+          className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 rtl:-scale-x-100"
         />
         {t("ai.details")}
       </Collapsible.Trigger>
@@ -204,7 +206,7 @@ export function PageLink({ href, children }: { href: string; children: ReactNode
       rel="noreferrer"
       className="pressable -ms-1 inline-flex min-h-8 items-center gap-1.5 self-start rounded-md px-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
     >
-      <ExternalLinkIcon aria-hidden className="size-3.5" />
+      <Icon icon={ExternalLinkIcon} size="sm" />
       {children}
     </a>
   );
@@ -257,7 +259,7 @@ export function AiAccountRow({
       : null;
   const stoppable = state._tag === "getting";
   const trailing = stale ? null : state._tag === "ready" ? (
-    <CheckIcon aria-hidden className="size-5 text-success" />
+    <Icon icon={CheckIcon} size="lg" className="text-success" />
   ) : action !== null ? (
     <Button
       variant={state._tag === "missing" && !state.canGet ? "secondary" : "primary"}
@@ -398,9 +400,10 @@ function AdvancedEndpoint({ ai }: { ai: WebAiConnect }) {
   return (
     <Collapsible.Root className="w-full text-start">
       <Collapsible.Trigger className="pressable group -ms-2 flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-        <ChevronRightIcon
-          aria-hidden
-          className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 rtl:-scale-x-100"
+        <Icon
+          icon={ChevronRightIcon}
+          size="sm"
+          className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 rtl:-scale-x-100"
         />
         {t("providers.endpoint.open")}
       </Collapsible.Trigger>

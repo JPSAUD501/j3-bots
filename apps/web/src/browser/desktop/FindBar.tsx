@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useI18n } from "../../app/context";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { useFoundIn } from "./state";
+import { Icon } from "../../components/ui/icon";
 
 /**
  * Finding in the page: the word, which match of how many, the one before
@@ -33,7 +34,7 @@ export function FindBar({
     onClose();
   };
   const control =
-    "pressable-round inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 [&_svg]:size-4";
+    "pressable-round inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40";
   return (
     <div className="flex h-11 shrink-0 items-center justify-end px-2">
       <div className="flex h-9 items-center gap-1 rounded-full border border-border bg-surface ps-3 pe-1 shadow-raised">
@@ -76,7 +77,7 @@ export function FindBar({
           disabled={text === ""}
           onClick={() => find(false)}
         >
-          <ChevronUpIcon />
+          <Icon icon={ChevronUpIcon} />
         </button>
         <button
           type="button"
@@ -85,7 +86,7 @@ export function FindBar({
           disabled={text === ""}
           onClick={() => find(true)}
         >
-          <ChevronDownIcon />
+          <Icon icon={ChevronDownIcon} />
         </button>
         <button
           type="button"
@@ -93,7 +94,7 @@ export function FindBar({
           aria-label={t("desktopBrowser.find.close")}
           onClick={close}
         >
-          <XIcon />
+          <Icon icon={XIcon} />
         </button>
       </div>
     </div>

@@ -66,7 +66,7 @@ export function TabGrid({
             onPress={onNew}
             className="min-h-11 flex-row items-center gap-1.5 rounded-pill border border-input px-4"
           >
-            <Icon icon={Plus} size={16} color="accent-foreground" />
+            <Icon icon={Plus} color="accent-foreground" />
             <Text className="text-sm font-medium text-foreground">{t("browser.grid.new")}</Text>
           </PressScale>
         </View>
@@ -177,7 +177,7 @@ function TabCard({
           className="absolute end-1 top-1 size-11 items-center justify-center"
         >
           <View className="size-6 items-center justify-center rounded-pill bg-surface/90">
-            <Icon icon={X} size={14} color="accent-foreground" />
+            <Icon icon={X} size="sm" color="accent-foreground" />
           </View>
         </PressScale>
       )}

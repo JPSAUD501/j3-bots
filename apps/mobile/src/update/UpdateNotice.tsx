@@ -115,7 +115,7 @@ export function NoticeRow(props: {
       >
         <View className="size-1.5 rounded-pill bg-accent" />
         <Text className="flex-1 text-sm font-medium text-foreground">{props.text}</Text>
-        <Icon icon={ChevronRight} size={16} color="accent-muted-foreground" />
+        <Icon icon={ChevronRight} color="accent-muted-foreground" />
       </PressScale>
     </View>
   );

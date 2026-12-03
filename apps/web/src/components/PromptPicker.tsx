@@ -23,6 +23,7 @@ import { fieldText, selectInField } from "./ChipField";
 import { FieldFrame, type FieldControl } from "./connectors/parts";
 import { Button } from "./ui/button";
 import { lineField } from "./ui/field";
+import { Icon } from "./ui/icon";
 
 /** The prompt a connector's server wrote, or null when it did not. */
 export type RenderedPrompt = { readonly text: string; readonly cut: boolean } | null;
@@ -316,7 +317,7 @@ export function PromptForm({
       }}
     >
       <div className="flex items-start gap-2">
-        <SquareSlashIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <Icon icon={SquareSlashIcon} className="mt-0.5 text-muted-foreground" />
         <div className="flex min-w-0 flex-col">
           <span className="text-sm font-medium">
             {prompt.title ?? prompt.name}{" "}

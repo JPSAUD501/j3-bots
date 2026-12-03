@@ -66,7 +66,7 @@ function Folded({
             </Text>
           )}
         </View>
-        <Icon icon={open ? ChevronDown : ChevronRight} size={14} color="accent-muted-foreground" />
+        <Icon icon={open ? ChevronDown : ChevronRight} size="sm" color="accent-muted-foreground" />
       </PressScale>
       {open && (
         <Text

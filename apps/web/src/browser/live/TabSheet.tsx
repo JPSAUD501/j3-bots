@@ -10,6 +10,7 @@ import { QuickMessageField } from "../../components/BotCard";
 import { Button } from "../../components/ui/button";
 import { Faces } from "../Faces";
 import { Sheet } from "./Sheet";
+import { Icon } from "../../components/ui/icon";
 
 /**
  * Who is on the tab, from its line, as on the phone: each bot with what it
@@ -175,7 +176,7 @@ function OnTab({
         onClick={onConversation}
         aria-label={`${ctx.i18n.t("browser.sheet.conversation")}, ${bot.profile.name}`}
       >
-        <MessageCircleIcon />
+        <Icon icon={MessageCircleIcon} size="sm" />
         {ctx.i18n.t("browser.sheet.conversation")}
       </Button>
     </li>

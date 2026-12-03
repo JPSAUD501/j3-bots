@@ -8,6 +8,7 @@ import { Button } from "../components/ui/button";
 import { cn } from "../lib/cn";
 import type { Level } from "./level";
 import { LevelBars } from "./LevelBars";
+import { Icon } from "../components/ui/icon";
 
 /** Where a recording is, as the control shows it. */
 export type PillPhase = "starting" | "recording" | "paused" | "finishing";
@@ -103,9 +104,9 @@ export function Pill({
           role="img"
           aria-label={t("recorder.lowSpace")}
           title={t("recorder.lowSpace")}
-          className="flex shrink-0 text-waiting [&_svg]:size-3.5"
+          className="flex shrink-0 text-waiting"
         >
-          <HardDriveIcon aria-hidden />
+          <Icon icon={HardDriveIcon} size="sm" />
         </span>
       )}
       <span className={cn("ms-auto flex shrink-0 items-center gap-0.5", noDrag)}>
@@ -136,7 +137,7 @@ export function Pill({
                 if (!busy) setDiscarding(true);
               }}
             >
-              <Trash2Icon className="size-3.5" />
+              <Icon icon={Trash2Icon} size="sm" />
             </Button>
             <Button
               size="icon-sm"
@@ -151,9 +152,9 @@ export function Pill({
               }}
             >
               {phase === "paused" ? (
-                <PlayIcon className="size-3.5 fill-current" />
+                <Icon icon={PlayIcon} size="sm" className="fill-current" />
               ) : (
-                <PauseIcon className="size-3.5 fill-current" />
+                <Icon icon={PauseIcon} size="sm" className="fill-current" />
               )}
             </Button>
             <Button
@@ -167,7 +168,7 @@ export function Pill({
                 if (!busy) onStop();
               }}
             >
-              <SquareIcon className="size-3 fill-current" />
+              <Icon icon={SquareIcon} size="xs" className="fill-current" />
             </Button>
           </>
         )}

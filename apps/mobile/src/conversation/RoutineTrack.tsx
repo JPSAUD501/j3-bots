@@ -709,7 +709,7 @@ function StationMark({
     case "trigger":
       return (
         <View className="size-[22px] items-center justify-center rounded-pill bg-muted">
-          <Icon icon={triggerIcon(trigger)} size={13} color="accent-muted-foreground" />
+          <Icon icon={triggerIcon(trigger)} size="sm" color="accent-muted-foreground" />
         </View>
       );
     case "bot":
@@ -788,7 +788,7 @@ function CheckBadge({
       {...enteringWhen(fresh, popIn())}
       className="absolute -end-1 -bottom-[3px] size-3.5 items-center justify-center rounded-pill border-2 border-surface bg-muted"
     >
-      <Icon icon={icon === "check" ? Check : Minus} size={8} color="accent-foreground" />
+      <Icon icon={icon === "check" ? Check : Minus} size="2xs" color="accent-foreground" />
     </AnimatedView>
   );
 }
@@ -821,7 +821,7 @@ function YouMark({ station }: { readonly station: StationOf<"you"> }) {
       >
         <Icon
           icon={User}
-          size={13}
+          size="sm"
           color={
             timedOut ? "accent-muted-foreground" : waiting ? "accent-surface" : "accent-waiting"
           }
@@ -1030,7 +1030,7 @@ function TrackFold({
         className="min-h-11 flex-row items-center gap-1.5 rounded-md px-2"
       >
         <AnimatedView style={chevron}>
-          <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+          <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
         </AnimatedView>
         <Text className="text-xs text-muted-foreground">{foldLine(name, run, stations, ctx)}</Text>
       </PressScale>

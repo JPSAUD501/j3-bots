@@ -15,6 +15,7 @@ import { cn } from "../lib/cn";
 import { FaceOf } from "./avatar/FaceOf";
 import { RoutineSentence } from "./RoutineTrack";
 import { Switch } from "./ui/switch";
+import { Icon } from "./ui/icon";
 
 const rowAtRest = "flex w-full min-w-0 items-start gap-3 rounded-md px-2 py-2 text-start";
 /** A row that opens something: it fills on hover and takes the row's press. */
@@ -39,7 +40,7 @@ export function RoutineRow({
   const lines = routineLines(routine, ctx);
   // A routine with several steps reads back as its sentence, with who does it.
   const steps = hasSeveralSteps(routine.steps, routine.botId) ? routine.steps : null;
-  const Icon = !routine.enabled
+  const glyph = !routine.enabled
     ? CirclePauseIcon
     : routine.trigger._tag === "webhook"
       ? WebhookIcon
@@ -52,11 +53,8 @@ export function RoutineRow({
     <li className="flex items-center gap-1">
       <Opens onOpen={onOpen} title={t("routine.runs.hint")}>
         <Icon
-          aria-hidden
-          className={cn(
-            "mt-0.5 size-4 shrink-0",
-            routine.enabled ? "text-success" : "text-muted-foreground",
-          )}
+          icon={glyph}
+          className={cn("mt-0.5", routine.enabled ? "text-success" : "text-muted-foreground")}
         />
         <span className="flex min-w-0 flex-1 flex-col">
           {steps === null ? (

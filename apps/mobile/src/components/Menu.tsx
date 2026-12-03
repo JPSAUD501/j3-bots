@@ -256,7 +256,7 @@ function Rows({
           <View className="pt-0.5">
             <Icon
               icon={entry.icon}
-              size={18}
+              size="lg"
               color={entry.tone === "destructive" ? "accent-blocked" : "accent-muted-foreground"}
             />
           </View>
@@ -272,12 +272,12 @@ function Rows({
           </View>
           {entry.opens === "page" && (
             <View className="self-center">
-              <Icon icon={ChevronRight} size={16} color="accent-muted-foreground" />
+              <Icon icon={ChevronRight} color="accent-muted-foreground" />
             </View>
           )}
           {entry.checked === true && (
             <View className="self-center">
-              <Icon icon={Check} size={18} color="accent-accent" />
+              <Icon icon={Check} size="lg" color="accent-accent" />
             </View>
           )}
         </PressScale>

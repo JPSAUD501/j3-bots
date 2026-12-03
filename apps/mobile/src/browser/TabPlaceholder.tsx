@@ -21,7 +21,7 @@ export function TabPlaceholder({ title, url }: { readonly title: string; readonl
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Icon icon={Globe} size={20} color="accent-muted-foreground" />
+      <Icon icon={Globe} size="lg" color="accent-muted-foreground" />
       <Text numberOfLines={2} className="text-center text-sm font-medium text-foreground">
         {name}
       </Text>

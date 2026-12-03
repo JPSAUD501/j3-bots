@@ -8,6 +8,7 @@ import { cn } from "../lib/cn";
 import { useFocusAfterActions } from "../lib/useFocusAfterActions";
 import { CardFrame, useClosedHere } from "./CardFrame";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 const reasonText: Record<BrowserHelpEntry["reason"], KeyWith> = {
   captcha: "browserHelp.reason.captcha",
@@ -70,7 +71,7 @@ export function BrowserHelpCard({
   return (
     <CardFrame
       ref={target}
-      icon={<AppWindowIcon />}
+      icon={<Icon icon={AppWindowIcon} />}
       title={t("browserHelp.title")}
       attention={pending}
       entryId={entry.id}

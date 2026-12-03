@@ -10,6 +10,7 @@ import { cn } from "../lib/cn";
 import { touchTarget } from "../lib/touchTarget";
 import { AVATAR_VIEW_BOX, AvatarParts, painter } from "./avatar/BotAvatar";
 import { LiveMark } from "./LiveMark";
+import { Icon } from "./ui/icon";
 
 /**
  * A little one of the bot whose look is `avatar`, standing still at `size`
@@ -101,9 +102,10 @@ export function LittleOneRow({
           )}
         >
           {parts}
-          <ChevronRightIcon
-            aria-hidden
-            className="size-3.5 shrink-0 text-muted-foreground rtl:-scale-x-100"
+          <Icon
+            icon={ChevronRightIcon}
+            size="sm"
+            className="text-muted-foreground rtl:-scale-x-100"
           />
         </button>
       ) : (

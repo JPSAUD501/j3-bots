@@ -22,7 +22,7 @@ export function ReadOnlyMark({
       accessibilityLabel={spoken}
       className="flex-row items-center gap-1.5 rounded-pill border border-border bg-surface px-3.5 py-2"
     >
-      <Icon icon={Lock} size={14} color="accent-muted-foreground" />
+      <Icon icon={Lock} size="sm" color="accent-muted-foreground" />
       <Text className="text-xs font-medium text-muted-foreground">{label}</Text>
     </View>
   );

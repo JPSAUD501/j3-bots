@@ -28,6 +28,7 @@ import { LoadingLine } from "./LoadingLine";
 import { MediaButton } from "./MediaButton";
 import { SiteInfo } from "./permissions/SiteInfo";
 import { ScreenshotPanel } from "./ScreenshotPanel";
+import { Icon } from "../../components/ui/icon";
 
 // The browser's top bar, left to right as the design has it: back, forward,
 // reload, the address (with the site's info at its start, and at its end the
@@ -110,14 +111,14 @@ export function Toolbar(props: ToolbarProps) {
       <button
         type="button"
         className={cn(
-          "pressable-round inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground [&_svg]:size-4",
+          "pressable-round inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground",
           reading && "bg-muted-strong text-foreground",
         )}
         aria-label={t("desktopBrowser.reader")}
         aria-pressed={reading}
         onClick={() => command({ _tag: "reader", tab: tab.ref, on: !reading })}
       >
-        <BookOpenIcon />
+        <Icon icon={BookOpenIcon} />
       </button>
     ) : null;
 
@@ -133,7 +134,7 @@ export function Toolbar(props: ToolbarProps) {
         disabled={tab?.canGoBack !== true}
         onClick={on((ref) => ({ _tag: "back", tab: ref }))}
       >
-        <ArrowLeftIcon className="rtl:-scale-x-100" />
+        <Icon icon={ArrowLeftIcon} className="rtl:-scale-x-100" />
       </button>
       <button
         type="button"
@@ -142,7 +143,7 @@ export function Toolbar(props: ToolbarProps) {
         disabled={tab?.canGoForward !== true}
         onClick={on((ref) => ({ _tag: "forward", tab: ref }))}
       >
-        <ArrowRightIcon className="rtl:-scale-x-100" />
+        <Icon icon={ArrowRightIcon} className="rtl:-scale-x-100" />
       </button>
       {tab?.loading === true ? (
         <button
@@ -151,7 +152,7 @@ export function Toolbar(props: ToolbarProps) {
           aria-label={t("desktopBrowser.stop")}
           onClick={on((ref) => ({ _tag: "stop", tab: ref }))}
         >
-          <XIcon />
+          <Icon icon={XIcon} />
         </button>
       ) : (
         <button
@@ -161,7 +162,7 @@ export function Toolbar(props: ToolbarProps) {
           disabled={tab === null || tab.url === ""}
           onClick={on((ref) => ({ _tag: "reload", tab: ref }))}
         >
-          <RotateCwIcon />
+          <Icon icon={RotateCwIcon} />
         </button>
       )}
       <AddressBar
@@ -223,7 +224,7 @@ export function Toolbar(props: ToolbarProps) {
       <span role="status" className="contents">
         {taken !== null && (
           <span className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 text-xs font-medium text-foreground starting:opacity-0 transition-opacity duration-(--duration-state) motion-reduce:transition-none">
-            <CheckIcon aria-hidden className="size-3.5" />
+            <Icon icon={CheckIcon} size="sm" />
             {t(
               taken.to === "clipboard"
                 ? "desktopBrowser.screenshot.copied"

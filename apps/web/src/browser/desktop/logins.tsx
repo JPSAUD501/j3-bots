@@ -24,6 +24,7 @@ import { cn } from "../../lib/cn";
 import { usePersonLogins } from "../context";
 import { control, popup } from "./controls";
 import { PageStrip } from "./PageStrip";
+import { Icon } from "../../components/ui/icon";
 
 // The person's own logins in the desktop's browser (decision 0114): after
 // they sign in on a site, the strip above the page offers to save the login
@@ -192,7 +193,7 @@ export function LoginOfferStrip({
   const dismiss = () => command({ _tag: "dismissLoginOffer", tab: tab.ref, offer: offer.id });
   return (
     <PageStrip
-      icon={<KeyRoundIcon />}
+      icon={<Icon icon={KeyRoundIcon} />}
       label={t("desktopBrowser.logins.offer.label")}
       onDismiss={() => {
         if (!saving) dismiss();
@@ -234,7 +235,7 @@ export function LoginNoticeStrip({
   const { t } = useI18n();
   return (
     <PageStrip
-      icon={<KeyRoundIcon />}
+      icon={<Icon icon={KeyRoundIcon} />}
       label={t("desktopBrowser.logins.notice.label")}
       onDismiss={onClose}
       closeLabel={t("desktopBrowser.logins.notice.close")}
@@ -299,7 +300,7 @@ export function LoginKey({
         aria-label={t("desktopBrowser.logins.key")}
         title={t("desktopBrowser.logins.key")}
       >
-        <KeyRoundIcon />
+        <Icon icon={KeyRoundIcon} />
       </MenuPrimitive.Trigger>
       <MenuPrimitive.Portal>
         <MenuPrimitive.Positioner side="bottom" align="end" sideOffset={10} className="z-50">

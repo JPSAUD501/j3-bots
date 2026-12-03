@@ -17,6 +17,7 @@ import { CommandLine } from "./CommandLine";
 import { Working } from "./EmptyStates";
 import { Button } from "./ui/button";
 import { alertDialog, dialogBackdrop, dialogTitle } from "./ui/dialog";
+import { Icon } from "./ui/icon";
 
 // The update prompt: one dialog in front of the app when a newer release is
 // ready for the server this device talks to or for the app itself, with the
@@ -166,7 +167,7 @@ function Offer({ view }: { view: UpdatePromptView }) {
   return (
     <>
       <span className="appear flex size-12 items-center justify-center rounded-pill bg-accent text-accent-foreground">
-        <SparklesIcon aria-hidden className="size-5" />
+        <Icon icon={SparklesIcon} size="lg" />
       </span>
       <Title>
         {view.server !== null
@@ -179,7 +180,7 @@ function Offer({ view }: { view: UpdatePromptView }) {
         <Actions>
           <Button onClick={view.later}>{t("updatePrompt.later")}</Button>
           <Button variant="primary" onClick={view.updateNow}>
-            {download && <DownloadIcon aria-hidden />}
+            {download && <Icon icon={DownloadIcon} />}
             {download ? t("update.download") : t("updatePrompt.update")}
           </Button>
         </Actions>
@@ -227,7 +228,7 @@ function Highlights({ release }: { release: Release }) {
         className="inline-flex items-center gap-0.5 self-start text-xs underline underline-offset-2"
       >
         {t("updatePrompt.notes")}
-        <ExternalLinkIcon aria-hidden className="size-3" />
+        <Icon icon={ExternalLinkIcon} size="xs" />
       </a>
     </div>
   );
@@ -249,7 +250,7 @@ function Step({ label, state, line }: { label: string; state: StepState; line: s
           state === "pending" && "border border-border",
         )}
       >
-        {state === "done" && <CheckIcon className="size-3" />}
+        {state === "done" && <Icon icon={CheckIcon} size="xs" />}
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className={cn("text-sm", state === "pending" && "text-muted-foreground")}>

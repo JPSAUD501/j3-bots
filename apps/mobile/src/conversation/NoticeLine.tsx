@@ -69,7 +69,7 @@ export function NoticeLine({
   return (
     <View className="my-1 items-center px-4">
       <View className="flex-row flex-wrap items-center justify-center gap-x-2">
-        <Icon icon={icon} size={14} color={iconTone} />
+        <Icon icon={icon} size="sm" color={iconTone} />
         <Text className={`text-center text-xs ${textTone}`}>{noticeText(notice, ctx)}</Text>
         {entry.retryable && (
           <Pressable
@@ -86,7 +86,7 @@ export function NoticeLine({
             onPress={onOpenConversation}
             className="min-h-11 flex-row items-center gap-1 px-2"
           >
-            <Icon icon={CornerDownRight} size={14} color="accent-accent" />
+            <Icon icon={CornerDownRight} size="sm" color="accent-accent" />
             <Text className="text-xs text-accent">{t("notice.openConversation")}</Text>
           </Pressable>
         )}
@@ -118,7 +118,7 @@ export function NeedsUpdateLine() {
   const { t } = usePresentation().i18n;
   return (
     <View className="my-1 flex-row flex-wrap items-center justify-center gap-x-2 px-4">
-      <Icon icon={CircleArrowUp} size={14} color="accent-muted-foreground" />
+      <Icon icon={CircleArrowUp} size="sm" color="accent-muted-foreground" />
       <Text className="text-center text-xs text-muted-foreground">{t("entry.needsUpdate")}</Text>
     </View>
   );

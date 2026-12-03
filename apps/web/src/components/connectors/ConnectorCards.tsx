@@ -8,6 +8,7 @@ import { useFocusAfterActions } from "../../lib/useFocusAfterActions";
 import { CardFrame, useClosedHere } from "../CardFrame";
 import { Button } from "../ui/button";
 import { ConnectorTile } from "./parts";
+import { Icon } from "../ui/icon";
 
 /**
  * A connector a bot called, or added, needs the operator to sign in. Sign in
@@ -29,7 +30,7 @@ export function ConnectorAuthCard({
   return (
     <CardFrame
       ref={target}
-      icon={<PlugZapIcon />}
+      icon={<Icon icon={PlugZapIcon} />}
       title={t("connectorCard.auth.title")}
       attention={pending}
       entryId={entry.id}

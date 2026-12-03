@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BotId, PairBotIds } from "@j3-bots/contracts";
 import { pairOrder, pairTitle } from "@j3-bots/client-runtime/wording";
-import { ChevronLeftIcon, EllipsisIcon, MessageSquareIcon, UsersIcon } from "lucide-react";
+import { ChevronLeftIcon, EllipsisIcon, MessageCircleIcon, UsersIcon } from "lucide-react";
 import type { RefObject } from "react";
 import { useBots, usePresentation } from "../app/context";
 import { PairAvatar } from "./avatar/TeamAvatars";
 import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "./ui/menu";
+import { Icon } from "./ui/icon";
 
 /** What a teammate conversation leads to: either bot's own conversation, or a room with both. */
 export interface PairIntents {
@@ -30,14 +31,18 @@ export function PairMenuRows({ botIds, intents }: { botIds: PairBotIds; intents:
   return (
     <>
       {present.map((bot) => (
-        <MenuItem key={bot.id} icon={<MessageSquareIcon />} onClick={() => intents.talkTo(bot.id)}>
+        <MenuItem
+          key={bot.id}
+          icon={<Icon icon={MessageCircleIcon} />}
+          onClick={() => intents.talkTo(bot.id)}
+        >
           {ctx.i18n.t("pairs.talkTo", { name: bot.profile.name })}
         </MenuItem>
       ))}
       {present.length === 2 && (
         <>
           <MenuSeparator />
-          <MenuItem icon={<UsersIcon />} onClick={() => intents.startRoom(botIds)}>
+          <MenuItem icon={<Icon icon={UsersIcon} />} onClick={() => intents.startRoom(botIds)}>
             {ctx.i18n.t("pairs.startRoom")}
           </MenuItem>
         </>
@@ -76,7 +81,7 @@ export function PairHeader({
         onClick={onBack}
         aria-label={t("conversation.back")}
       >
-        <ChevronLeftIcon />
+        <Icon icon={ChevronLeftIcon} />
       </Button>
       <div className="flex min-w-0 items-center gap-2.5 px-1.5 py-1">
         <PairAvatar botIds={botIds} size={32} />
@@ -95,7 +100,7 @@ export function PairHeader({
               />
             }
           >
-            <EllipsisIcon />
+            <Icon icon={EllipsisIcon} />
           </MenuTrigger>
           <MenuPopup side="bottom" align="end">
             <PairMenuRows botIds={botIds} intents={intents} />

@@ -35,6 +35,7 @@ import { TemplatePreview } from "./TemplatePreview";
 import { Button } from "./ui/button";
 import { alertDialog, dialogBackdrop, dialogTitle, screenDialog } from "./ui/dialog";
 import { lineField } from "./ui/field";
+import { Icon } from "./ui/icon";
 
 const sheetBody = "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4";
 const sheetFooter = "flex shrink-0 flex-col gap-2 border-t border-border px-4 py-3";
@@ -62,7 +63,7 @@ function SheetHeader({
         onClick={onClose}
         aria-label={t("template.close")}
       >
-        <XIcon />
+        <Icon icon={XIcon} />
       </Button>
     </header>
   );
@@ -183,11 +184,11 @@ export function ShareTemplateContent({
           {share._tag === "ready" ? (
             <>
               <Button onClick={() => void onCopy(share.template).then(setCopied)}>
-                <CopyIcon aria-hidden />
+                <Icon icon={CopyIcon} />
                 {t("template.share.copy")}
               </Button>
               <Button variant="primary" onClick={() => onDownload(share.template)}>
-                <DownloadIcon aria-hidden />
+                <Icon icon={DownloadIcon} />
                 {t("template.share.download")}
               </Button>
             </>
@@ -308,7 +309,7 @@ export function TemplateForm({
       <div className={sheetBody}>
         <p className="text-sm text-muted-foreground">{t("template.create.body", { name })}</p>
         <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-          <ShieldAlertIcon aria-hidden className="mt-px size-4 shrink-0" />
+          <Icon icon={ShieldAlertIcon} className="mt-px" />
           {t("template.create.untrusted")}
         </p>
         <TemplatePreview template={template} routinesNote={t("template.routines.paused", { name })}>

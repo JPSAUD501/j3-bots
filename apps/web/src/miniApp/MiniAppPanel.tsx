@@ -12,6 +12,7 @@ import { Button } from "../components/ui/button";
 import { Switch } from "../components/ui/switch";
 import { deferred } from "../lib/deferred";
 import type { MiniAppCardIntents } from "./WaitingCard";
+import { Icon } from "../components/ui/icon";
 
 // Not part of the page's first load: the panel shows a card only while the bot waits on one.
 const WaitingCard = deferred(() => import("./pages").then((m) => m.WaitingCard)).Component;
@@ -75,7 +76,7 @@ export function MiniAppPanel({
         )}
         {bot.stoppable && (
           <Button className="mt-4" onClick={intents.stop}>
-            <SquareIcon aria-hidden className="fill-current" />
+            <Icon icon={SquareIcon} className="fill-current" />
             {t("details.stop")}
           </Button>
         )}
@@ -111,7 +112,7 @@ export function MiniAppPanel({
 
       <Section title={t("details.browser")}>
         <div className="flex items-start gap-3">
-          <GlobeIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <Icon icon={GlobeIcon} className="mt-0.5 text-muted-foreground" />
           <div className="min-w-0 flex-1">
             <label htmlFor="mini-app-browser" className="block text-sm">
               {t("details.browser.use")}
