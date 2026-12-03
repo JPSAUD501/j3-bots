@@ -31,8 +31,16 @@ let container: HTMLDivElement;
 let root: Root;
 
 /** A timeline's rows as a list of their keys, with what draws more. */
-function Probe({ id, rows }: { readonly id: string | null; readonly rows: TimelineItem[] }) {
-  const drawn = useDrawnRows(id, rows);
+function Probe({
+  id,
+  rows,
+  resumeFrom = null,
+}: {
+  readonly id: string | null;
+  readonly rows: TimelineItem[];
+  readonly resumeFrom?: string | null;
+}) {
+  const drawn = useDrawnRows(id, rows, resumeFrom);
   return (
     <>
       {drawn.earlier && <p data-earlier />}
@@ -125,5 +133,12 @@ describe("what a conversation's timeline draws", () => {
     expect(drawnKeys()).toHaveLength(FIRST_DRAWN + MORE_DRAWN);
     show(span(0, 100), "bot:atlas");
     expect(drawnKeys()).toHaveLength(FIRST_DRAWN);
+  });
+
+  it("opens a conversation left scrolled up from where its drawing began then", () => {
+    show(span(0, 100), "bot:atlas");
+    act(() => root.render(<Probe id="bot:scout" rows={span(0, 100)} resumeFrom="e20" />));
+    expect(drawnKeys()[0]).toBe("e20");
+    expect(earlier()).toBe(true);
   });
 });

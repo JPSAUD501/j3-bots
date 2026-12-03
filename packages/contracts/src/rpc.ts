@@ -248,6 +248,157 @@ export type RosterItemKey = typeof RosterItemKey.Type;
 const HistoryLimit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }));
 
 /**
+ * Everything the roster holds, as the server sends it first, with what the
+ * server serves beside it. A client may keep the latest on the device and
+ * show it until the next one arrives.
+ */
+export const RosterSnapshot = Schema.TaggedStruct("snapshot", {
+  items: Schema.Array(RosterItem),
+  sections: Schema.optionalKey(Schema.Array(Section)),
+  /**
+   * The Pinned strip, first to last, from a server that orders it
+   * (decision 0132): bots, rooms and apps together. `Bot.pinned` and
+   * `Room.pinned` say the same of each, for a client that predates it;
+   * a client that has `pins` draws the strip in this order.
+   */
+  pins: Schema.optionalKey(Pins),
+  /** The strip's version, with `pins`: what `pins.arrange` names. */
+  pinsVersion: Schema.optionalKey(PinsVersion),
+  /**
+   * Always `true` from a server that takes `message.send`'s
+   * `conversationMentions`; a client offers `@` in a bot's
+   * conversation only then.
+   */
+  conversationMentions: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that takes `message.send`'s `quotes`;
+   * a client offers Reply and Quote only then.
+   */
+  quotes: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that takes a comment on a quoted
+   * passage (`QuoteRequest`'s `comment`); a client offers one only
+   * then.
+   */
+  quoteComments: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that takes `message.send`'s `pages`
+   * (decision 0123); a client puts a page the operator asks about in
+   * the draft as a chip only then, and as its address otherwise.
+   */
+  pages: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that takes screen recordings at
+   * `HTTP_PATHS.recordingUploads`; a client offers to record the
+   * screen only then.
+   */
+  screenRecordings: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server whose voice socket takes `start`'s
+   * `transcript` (`VoiceClientFrame`); the desktop app writes down a
+   * screen recording's voice through it only then.
+   */
+  recordingTranscripts: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that serves the computer link
+   * (`HTTP_PATHS.computerLink`, decision 0143); the desktop app offers
+   * to let bots use its computer only then.
+   */
+  computers: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that serves `ThemeRpcs` and takes
+   * `say`'s theme offer; a client offers saved themes, the server's
+   * default and Create from colors only then.
+   */
+  themes: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that runs J3 Bots' own browsers
+   * (decision 0110): it serves `browser.subscribeAll`, `browser.open`
+   * and `browser.close`, names the bot of each pointer, and takes page
+   * input with no `take` first. A client shows every tab, offers to
+   * open and close them, and lets the page be used by touching it only
+   * then.
+   */
+  sharedBrowser: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that keeps the person's bookmarks
+   * (decision 0113) and serves `BookmarkRpcs`; a client shows and
+   * changes bookmarks only then.
+   */
+  bookmarks: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that keeps bot apps (decision 0131)
+   * and serves `BotAppRpcs`; a client shows apps, their Pinned tiles
+   * and the Apps page only then.
+   */
+  apps: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that serves `secrets.matchLogins`; a
+   * client tells a login it would bring in from one already saved
+   * only then.
+   */
+  loginMatches: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that connects the person's own T3 Code
+   * (decision 0116): it serves `T3CodeRpcs` and takes
+   * `connectors.subscribe`'s `withLoopback`. A client sends that
+   * payload only then, since an older server's `connectors.subscribe`
+   * takes none and refuses one.
+   */
+  t3Code: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that saves and fills the person's
+   * logins from a desktop's browser (decision 0114): it serves
+   * `secrets.matchOffer`, `secrets.saveFromTab`, `secrets.accountsForTab`
+   * and `secrets.fillTab`,
+   * and keeps whether a login is for the person. A client offers to
+   * save and fill logins, and the "for you" switch, only then.
+   */
+  personLogins: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that keeps addresses (decision 0144):
+   * it lists them to a client that asks (`secrets.list` with
+   * `withAddresses`), serves `secrets.revealAddress`,
+   * `secrets.autofillForTab`, `secrets.fillFormTab`,
+   * `secrets.matchFormOffer` and `secrets.saveFormFromTab`, and gives
+   * bots `fill_form`. A client shows addresses only then.
+   */
+  addresses: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that keeps cards (decision 0146): it
+   * lists them to a client that asks (`secrets.list` with
+   * `withCards`), serves `secrets.revealCard` and
+   * `secrets.importCards`, and takes `card` wherever a form's kind
+   * goes. A client shows cards only then.
+   */
+  cards: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that has Telegram as a channel
+   * (decision 0133): it serves `TelegramRpcs`, carries a bot's
+   * `telegram` summary, and serves a bot's Telegram conversation as an
+   * `EntryTarget` of its own. A client shows Telegram, and asks for a
+   * `telegram` target, only then.
+   */
+  telegram: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that searches the words of messages
+   * (decision 0153) and serves `messages.search`; a client offers the
+   * messages a search finds only then, and otherwise searches the
+   * names it holds alone.
+   */
+  messageSearch: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that takes a typed answer to every
+   * `ask` question, beside a choice or instead of one, whatever the
+   * question's `acceptsText` says. A client offers the operator's own
+   * words on such a card only then; on an `engine` question it still
+   * follows `acceptsText`, which says whether the harness takes them.
+   */
+  freeAnswers: Schema.optionalKey(Schema.Literal(true)),
+});
+export type RosterSnapshot = typeof RosterSnapshot.Type;
+
+/**
  * Who the operator has, and what each is doing. `sections` are every section,
  * in the operator's order: always in a snapshot from a server that has them,
  * and in a change only when the sections themselves changed, replacing the
@@ -258,150 +409,7 @@ const HistoryLimit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20
 export const RosterRpcs = RpcGroup.make(
   Rpc.make("roster.subscribe", {
     success: Schema.Union([
-      Schema.TaggedStruct("snapshot", {
-        items: Schema.Array(RosterItem),
-        sections: Schema.optionalKey(Schema.Array(Section)),
-        /**
-         * The Pinned strip, first to last, from a server that orders it
-         * (decision 0132): bots, rooms and apps together. `Bot.pinned` and
-         * `Room.pinned` say the same of each, for a client that predates it;
-         * a client that has `pins` draws the strip in this order.
-         */
-        pins: Schema.optionalKey(Pins),
-        /** The strip's version, with `pins`: what `pins.arrange` names. */
-        pinsVersion: Schema.optionalKey(PinsVersion),
-        /**
-         * Always `true` from a server that takes `message.send`'s
-         * `conversationMentions`; a client offers `@` in a bot's
-         * conversation only then.
-         */
-        conversationMentions: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that takes `message.send`'s `quotes`;
-         * a client offers Reply and Quote only then.
-         */
-        quotes: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that takes a comment on a quoted
-         * passage (`QuoteRequest`'s `comment`); a client offers one only
-         * then.
-         */
-        quoteComments: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that takes `message.send`'s `pages`
-         * (decision 0123); a client puts a page the operator asks about in
-         * the draft as a chip only then, and as its address otherwise.
-         */
-        pages: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that takes screen recordings at
-         * `HTTP_PATHS.recordingUploads`; a client offers to record the
-         * screen only then.
-         */
-        screenRecordings: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server whose voice socket takes `start`'s
-         * `transcript` (`VoiceClientFrame`); the desktop app writes down a
-         * screen recording's voice through it only then.
-         */
-        recordingTranscripts: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that serves the computer link
-         * (`HTTP_PATHS.computerLink`, decision 0143); the desktop app offers
-         * to let bots use its computer only then.
-         */
-        computers: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that serves `ThemeRpcs` and takes
-         * `say`'s theme offer; a client offers saved themes, the server's
-         * default and Create from colors only then.
-         */
-        themes: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that runs J3 Bots' own browsers
-         * (decision 0110): it serves `browser.subscribeAll`, `browser.open`
-         * and `browser.close`, names the bot of each pointer, and takes page
-         * input with no `take` first. A client shows every tab, offers to
-         * open and close them, and lets the page be used by touching it only
-         * then.
-         */
-        sharedBrowser: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that keeps the person's bookmarks
-         * (decision 0113) and serves `BookmarkRpcs`; a client shows and
-         * changes bookmarks only then.
-         */
-        bookmarks: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that keeps bot apps (decision 0131)
-         * and serves `BotAppRpcs`; a client shows apps, their Pinned tiles
-         * and the Apps page only then.
-         */
-        apps: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that serves `secrets.matchLogins`; a
-         * client tells a login it would bring in from one already saved
-         * only then.
-         */
-        loginMatches: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that connects the person's own T3 Code
-         * (decision 0116): it serves `T3CodeRpcs` and takes
-         * `connectors.subscribe`'s `withLoopback`. A client sends that
-         * payload only then, since an older server's `connectors.subscribe`
-         * takes none and refuses one.
-         */
-        t3Code: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that saves and fills the person's
-         * logins from a desktop's browser (decision 0114): it serves
-         * `secrets.matchOffer`, `secrets.saveFromTab`, `secrets.accountsForTab`
-         * and `secrets.fillTab`,
-         * and keeps whether a login is for the person. A client offers to
-         * save and fill logins, and the "for you" switch, only then.
-         */
-        personLogins: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that keeps addresses (decision 0144):
-         * it lists them to a client that asks (`secrets.list` with
-         * `withAddresses`), serves `secrets.revealAddress`,
-         * `secrets.autofillForTab`, `secrets.fillFormTab`,
-         * `secrets.matchFormOffer` and `secrets.saveFormFromTab`, and gives
-         * bots `fill_form`. A client shows addresses only then.
-         */
-        addresses: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that keeps cards (decision 0146): it
-         * lists them to a client that asks (`secrets.list` with
-         * `withCards`), serves `secrets.revealCard` and
-         * `secrets.importCards`, and takes `card` wherever a form's kind
-         * goes. A client shows cards only then.
-         */
-        cards: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that has Telegram as a channel
-         * (decision 0133): it serves `TelegramRpcs`, carries a bot's
-         * `telegram` summary, and serves a bot's Telegram conversation as an
-         * `EntryTarget` of its own. A client shows Telegram, and asks for a
-         * `telegram` target, only then.
-         */
-        telegram: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that searches the words of messages
-         * (decision 0153) and serves `messages.search`; a client offers the
-         * messages a search finds only then, and otherwise searches the
-         * names it holds alone.
-         */
-        messageSearch: Schema.optionalKey(Schema.Literal(true)),
-        /**
-         * Always `true` from a server that takes a typed answer to every
-         * `ask` question, beside a choice or instead of one, whatever the
-         * question's `acceptsText` says. A client offers the operator's own
-         * words on such a card only then; on an `engine` question it still
-         * follows `acceptsText`, which says whether the harness takes them.
-         */
-        freeAnswers: Schema.optionalKey(Schema.Literal(true)),
-      }),
+      RosterSnapshot,
       Schema.TaggedStruct("changed", {
         upsert: Schema.Array(RosterItem),
         remove: Schema.Array(RosterItemKey),

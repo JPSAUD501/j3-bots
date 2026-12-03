@@ -13,6 +13,7 @@ import {
   type AppTarget,
   type EntryTarget,
   HTTP_PATHS,
+  type RosterItem,
   J3Rpcs,
   MemoryPath,
   ModelId,
@@ -86,6 +87,7 @@ import {
   type ConversationState,
   Conversations,
   messageStatus,
+  RECENT_CONVERSATIONS,
 } from "../src/stores/Conversations.ts";
 import { targetKey } from "../src/presentation/targetKey.ts";
 import { Details, memorySaveKey } from "../src/stores/Details.ts";
@@ -93,6 +95,7 @@ import { Devices } from "../src/stores/Devices.ts";
 import { type DraftFile, Drafts, type WindowContext } from "../src/stores/Drafts.ts";
 import { Presence } from "../src/stores/Presence.ts";
 import { Roster } from "../src/stores/Roster.ts";
+import { CACHE_SIZE, CACHED_CONVERSATIONS, overflow } from "../src/stores/LocalCache.ts";
 import { type Look, Themes } from "../src/stores/Themes.ts";
 import { BotApps } from "../src/stores/BotApps.ts";
 import { Settings } from "../src/stores/Settings.ts";
@@ -2322,6 +2325,172 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
       yield* unread(false);
     }).pipe(Effect.scoped, Effect.provide(client())),
   );
+
+  it.effect(
+    "shows a conversation left a moment ago at once when it opens again, then what changed",
+    () =>
+      Effect.gen(function* () {
+        yield* pairAndConnect;
+        const conversations = yield* Conversations;
+        const botId = yield* createBot("Memo");
+        const target: EntryTarget = { _tag: "conversation", botId };
+        const one = yield* botSays(botId, "one");
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const left = yield* conversations.open(target);
+            yield* waitFor(left.state, (state) => entryIds(state).includes(one.id));
+          }),
+        );
+        const two = yield* botSays(botId, "two");
+
+        const again = yield* conversations.open(target);
+        const shown = again.state.get();
+        assert.strictEqual(shown.phase, "ready");
+        assert.include(entryIds(shown), one.id);
+        const resumed = yield* waitFor(
+          again.state,
+          (state) => !state.stale && entryIds(state).includes(two.id),
+        );
+        assert.deepStrictEqual(entryIds(resumed), [one.id, two.id]);
+      }).pipe(Effect.scoped, Effect.provide(client())),
+  );
+
+  it.effect("keeps only the conversations left most recently", () =>
+    Effect.gen(function* () {
+      yield* pairAndConnect;
+      const conversations = yield* Conversations;
+      const targets: Array<EntryTarget> = [];
+      for (let index = 0; index <= RECENT_CONVERSATIONS; index += 1) {
+        const botId = yield* createBot(`Bot ${index}`);
+        const said = yield* botSays(botId, "hello");
+        const target: EntryTarget = { _tag: "conversation", botId };
+        targets.push(target);
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const left = yield* conversations.open(target);
+            yield* waitFor(left.state, (state) => entryIds(state).includes(said.id));
+          }),
+        );
+      }
+      const [oldest, ...recent] = targets;
+      if (oldest === undefined) return assert.fail("No conversation was opened");
+      for (const target of recent.toReversed()) {
+        assert.strictEqual((yield* conversations.open(target)).state.get().phase, "ready");
+      }
+      assert.strictEqual((yield* conversations.open(oldest)).state.get().phase, "loading");
+    }).pipe(Effect.scoped, Effect.provide(client())),
+  );
+
+  it.effect(
+    "starts with the roster and a conversation the device kept, before the server answers, then resumes from them",
+    () =>
+      Effect.gen(function* () {
+        const { device, target, botId, credential } = yield* pairedDevice("Keeper");
+        const kept = yield* botSays(botId, "kept");
+        const inRoster = (items: ReadonlyArray<RosterItem>) =>
+          items.some((item) => item._tag === "bot" && item.bot.id === botId);
+
+        // A first launch shows both, and writes them as the app goes to the background.
+        yield* Effect.gen(function* () {
+          const conversation = yield* (yield* Conversations).open(target);
+          yield* waitFor(conversation.state, (state) => entryIds(state).includes(kept.id));
+          yield* waitFor(
+            (yield* Roster).state,
+            (state) => state._tag === "ready" && inRoster(state.value),
+          );
+          yield* (yield* TestPlatform.TestLifecycle).set("background");
+          yield* device.cache.list.pipe(
+            Effect.repeat({
+              until: (records) => records.length === 2,
+              schedule: Schedule.spaced("10 millis"),
+            }),
+          );
+        }).pipe(Effect.scoped, Effect.provide(client(credential, device)));
+        const since = yield* botSays(botId, "since");
+
+        // The next launch shows them before any socket opens, stale.
+        yield* Effect.gen(function* () {
+          const roster = yield* waitFor((yield* Roster).state, (state) => state._tag === "ready");
+          assert.isTrue(roster._tag === "ready" && roster.stale && inRoster(roster.value));
+          const conversation = yield* (yield* Conversations).open(target);
+          const shown = yield* waitFor(conversation.state, (state) => state.phase === "ready");
+          assert.isTrue(shown.stale);
+          assert.deepStrictEqual(entryIds(shown), [kept.id]);
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(client(credential, device, neverAnswers(HTTP_PATHS.socketTicket))),
+        );
+
+        // Once the server answers, it brings what changed since.
+        yield* Effect.gen(function* () {
+          const conversation = yield* (yield* Conversations).open(target);
+          const current = yield* waitFor(
+            conversation.state,
+            (state) => !state.stale && entryIds(state).includes(since.id),
+          );
+          assert.deepStrictEqual(entryIds(current), [kept.id, since.id]);
+        }).pipe(Effect.scoped, Effect.provide(client(credential, device)));
+      }),
+  );
+
+  it.effect("forgets what the device kept when it signs out", () =>
+    Effect.gen(function* () {
+      const { device, target, botId, credential } = yield* pairedDevice("Keeper");
+      const said = yield* botSays(botId, "kept");
+      yield* Effect.gen(function* () {
+        const conversation = yield* (yield* Conversations).open(target);
+        yield* waitFor(conversation.state, (state) => entryIds(state).includes(said.id));
+        yield* waitFor((yield* Roster).state, (state) => state._tag === "ready");
+        yield* (yield* TestPlatform.TestLifecycle).set("background");
+        yield* device.cache.list.pipe(
+          Effect.repeat({
+            until: (records) => records.length === 2,
+            schedule: Schedule.spaced("10 millis"),
+          }),
+        );
+        yield* (yield* TestPlatform.TestLifecycle).set("foreground");
+        yield* waitFor((yield* Connection).state, isConnected);
+        assert.deepStrictEqual(yield* (yield* SignOut).run, { _tag: "signed-out" });
+        yield* device.cache.list.pipe(
+          Effect.repeat({
+            until: (records) => records.length === 0,
+            schedule: Schedule.spaced("10 millis"),
+          }),
+        );
+      }).pipe(Effect.scoped, Effect.provide(client(credential, device)));
+    }),
+  );
+
+  it("keeps the roster and the conversations written last within the cache's bounds, of one pairing", () => {
+    const record = (key: string, owner: string, size: number, savedAt: number) => ({
+      key,
+      owner,
+      size,
+      savedAt,
+    });
+    const conversations = Array.from({ length: CACHED_CONVERSATIONS + 2 }, (_, index) =>
+      record(`conversation:${index}`, "mine", 10, index),
+    );
+    const gone = overflow(
+      [
+        record("roster", "mine", 10, 0),
+        ...conversations,
+        record("conversation:x", "theirs", 1, 99),
+      ],
+      "mine",
+    );
+    assert.sameMembers([...gone], ["conversation:x", "conversation:0", "conversation:1"]);
+    const large = overflow(
+      [
+        record("roster", "mine", 10, 0),
+        record("conversation:new", "mine", CACHE_SIZE - 10, 2),
+        record("conversation:old", "mine", 10, 1),
+      ],
+      "mine",
+    );
+    assert.deepStrictEqual([...large], ["conversation:old"]);
+    assert.sameMembers([...overflow([record("roster", "mine", 10, 0)], null)], ["roster"]);
+  });
 
   it.effect("resyncs a conversation after a reconnect, never blank and never doubled", () =>
     Effect.gen(function* () {

@@ -39,6 +39,7 @@ import { identityLayer } from "./identity";
 import { placeLayer } from "./place";
 import { browserNetwork, connectivityEvents } from "./network";
 import * as Idb from "./idb";
+import { cacheStorage } from "./cacheStorage";
 import { sealedCredential, storedProtection, type TokenSealer } from "./sealedCredential";
 import { credentialRecord, plainCredential } from "./storedCredential";
 
@@ -378,6 +379,7 @@ export const makePlatform = (server: URL): Layer.Layer<Platform> => {
     Layer.succeed(ServerAddress, { origin: server }),
     credentials(codec, cell, desktop === null ? () => Effect.void : browserLinking(server)),
     storage(codec),
+    cacheStorage,
     locks,
     Layer.succeed(FileTransfer, browserTransfer),
     Layer.succeed(Network, desktop === null ? browserNetwork : desktopNetwork(desktop)),
