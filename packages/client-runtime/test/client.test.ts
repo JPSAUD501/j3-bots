@@ -2830,37 +2830,88 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
     }),
   );
 
-  it.effect("takes no edits while the draft moves to the outbox, then clears it", () =>
+  it.effect(
+    "shows the message and clears the draft at Send, takes no edits and sends nothing until it is kept",
+    () =>
+      Effect.gen(function* () {
+        const commitGate = yield* Latch.make(true);
+        const committing = yield* Queue.unbounded<void>();
+        const device = TestPlatform.makeDevice({ commitGate, committing });
+        yield* Effect.gen(function* () {
+          yield* pairAndConnect;
+          const { sends } = yield* Taps;
+          const drafts = yield* Drafts;
+          const target: EntryTarget = { _tag: "conversation", botId: yield* createBot("Steady") };
+          const key = targetKey(target);
+          const conversation = yield* (yield* Conversations).open(target);
+          yield* waitFor(conversation.state, (state) => state.phase === "ready");
+          yield* drafts.setText(target, "as written");
+          yield* whenStored(device.storage, "drafts", key, present);
+          yield* commitGate.close;
+          yield* Queue.clear(committing);
+          yield* Queue.clear(sends);
+
+          const sending = yield* Effect.forkChild(drafts.send(target));
+          // The transaction that keeps it has started, and is held.
+          yield* Queue.take(committing);
+          const shown = conversation.state
+            .get()
+            .items.filter((item) => item._tag === "outgoing" && item.text === "as written");
+          assert.deepStrictEqual(
+            shown.map((item) => item._tag === "outgoing" && item.status._tag),
+            ["sending"],
+          );
+          yield* drafts.setText(target, "typed after Send");
+          yield* drafts.attach(target, [
+            { name: "late.txt", body: new Blob(["late"], { type: "text/plain" }) },
+          ]);
+          assert.deepStrictEqual(drafts.state.get().get(key), {
+            text: "",
+            mentions: [],
+            quotes: [],
+            pages: [],
+            files: [],
+            sending: true,
+          });
+          yield* Effect.sleep("50 millis");
+          assert.strictEqual(yield* Queue.size(sends), 0);
+
+          yield* commitGate.open;
+          assert.strictEqual(yield* Fiber.join(sending), "sent");
+          assert.isUndefined(drafts.state.get().get(key));
+          const [stored] = yield* unsent(device.storage);
+          assert.strictEqual(yield* Queue.take(sends), stored);
+          yield* waitFor(conversation.state, (state) =>
+            state.items.some((item) => item._tag === "message" && item.commandId === stored),
+          );
+          assert.strictEqual(yield* Queue.size(sends), 0);
+        }).pipe(Effect.scoped, Effect.provide(client(Option.none(), device)));
+      }),
+  );
+
+  it.effect("takes the message out and gives the draft back when the device cannot keep it", () =>
     Effect.gen(function* () {
-      const commitGate = yield* Latch.make(true);
-      const device = TestPlatform.makeDevice({ commitGate });
+      let refusing = false;
+      const device = TestPlatform.makeDevice({ refuseCommits: () => refusing });
       yield* Effect.gen(function* () {
         yield* pairAndConnect;
+        const { sends } = yield* Taps;
         const drafts = yield* Drafts;
-        const target: EntryTarget = { _tag: "conversation", botId: yield* createBot("Steady") };
+        const target: EntryTarget = { _tag: "conversation", botId: yield* createBot("Full") };
         const key = targetKey(target);
-        yield* drafts.setText(target, "as written");
+        const conversation = yield* (yield* Conversations).open(target);
+        yield* waitFor(conversation.state, (state) => state.phase === "ready");
+        yield* drafts.setText(target, "not lost");
         yield* whenStored(device.storage, "drafts", key, present);
-        yield* commitGate.close;
+        refusing = true;
+        yield* Queue.clear(sends);
 
-        const sending = yield* Effect.forkChild(drafts.send(target));
-        yield* waitFor(drafts.state, (state) => state.get(key)?.sending === true);
-        yield* drafts.setText(target, "typed after Send");
-        yield* drafts.attach(target, [
-          { name: "late.txt", body: new Blob(["late"], { type: "text/plain" }) },
-        ]);
-        assert.deepStrictEqual(drafts.state.get().get(key), {
-          text: "as written",
-          mentions: [],
-          quotes: [],
-          pages: [],
-          files: [],
-          sending: true,
-        });
-
-        yield* commitGate.open;
-        assert.strictEqual(yield* Fiber.join(sending), "sent");
-        assert.isUndefined(drafts.state.get().get(key));
+        assert.strictEqual(yield* drafts.send(target), "not-kept");
+        assert.strictEqual(drafts.state.get().get(key)?.text, "not lost");
+        assert.strictEqual(drafts.state.get().get(key)?.sending, false);
+        assert.isFalse(conversation.state.get().items.some((item) => item._tag === "outgoing"));
+        yield* Effect.sleep("50 millis");
+        assert.strictEqual(yield* Queue.size(sends), 0);
       }).pipe(Effect.scoped, Effect.provide(client(Option.none(), device)));
     }),
   );

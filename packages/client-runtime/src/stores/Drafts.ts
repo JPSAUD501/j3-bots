@@ -792,10 +792,10 @@ export const layer = Layer.effect(
     const stale = new Set<string>();
     const revision = random.randomBytes(12).pipe(Effect.map(Base64Url.encode));
 
-    /** Shows `draft` as the draft of `key`. */
+    /** Shows `draft` as the draft of `key`; an empty one, unless it is being sent, as none. */
     const show = (key: string, draft: Draft) => {
       const next = new Map(state.get());
-      if (isEmpty(draft)) next.delete(key);
+      if (isEmpty(draft) && !draft.sending) next.delete(key);
       else next.set(key, draft);
       state.set(next);
     };
@@ -1360,13 +1360,14 @@ export const layer = Layer.effect(
       const paged = sentPages(draft.pages, pagePlaces, text);
       const { files: drafted } = keptOf(draft);
       if (context === undefined && text === "" && drafted.length === 0) return "empty";
-      const pressed: Draft = { ...draft, sending: true };
+      // What this window shows while Send moves the draft to the outbox: the
+      // draft as pressed, then nothing from the moment the message shows.
+      let pressed: Draft = { ...draft, sending: true };
       show(key, pressed);
       // The pairing the draft is sent under, as the draft's files uploaded for it.
       const sentUnder = followed.get();
-      // Whether this window still shows the draft as Send held it: an empty
-      // one, which goes only with a picture, is shown as no draft at all.
-      const held = () => (state.get().get(key) ?? null) === (isEmpty(pressed) ? null : pressed);
+      /** Whether this window still shows the draft as Send holds it. */
+      const held = () => state.get().get(key) === pressed;
       /**
        * Nothing went: the draft is back as it was pressed, unless another
        * window's change replaced it meanwhile, which then stays.
@@ -1443,6 +1444,11 @@ export const layer = Layer.effect(
                 ...(quoted.length === 0 ? {} : { quotes: quoted }),
                 ...(paged.length === 0 ? {} : { pages: paged }),
                 ...addressing,
+                // The message shows in the conversation: the composer is clear with it.
+                onShown: () => {
+                  pressed = { ...empty, sending: true };
+                  show(key, pressed);
+                },
               },
               {
                 pairing,
@@ -1479,6 +1485,10 @@ export const layer = Layer.effect(
               }
               break;
             case "changed-elsewhere":
+              // Nothing went: the draft as pressed is what another window's
+              // change replaces, and is offered back when it differs.
+              pressed = { ...draft, sending: true };
+              show(key, pressed);
               // Unread, the draft stays as this window holds it, not saved, and nothing went.
               if (!(yield* reload(target, pairing))) return "not-kept";
               break;

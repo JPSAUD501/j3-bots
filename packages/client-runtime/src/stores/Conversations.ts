@@ -178,12 +178,16 @@ type KeptMessage = OutgoingMessage & {
  * An outgoing message as this window holds it, and the pairing it belongs to.
  * `kept` is the device's record of it as this window last read it, with the
  * stored value a claim on it expects; null for a message the device could
- * not keep, which this window alone holds and sends.
+ * not keep, which this window alone holds and sends, and for one being kept.
+ * `keeping` while the transaction that keeps it runs: it shows from the
+ * moment it is sent, and nothing sends it until it is kept, so it goes once,
+ * from the device's queue, in its order.
  */
 interface Held {
   readonly message: OutgoingMessage;
   readonly pairing: DeviceId;
   readonly kept: { readonly record: StoredMessage; readonly value: string } | null;
+  readonly keeping: boolean;
 }
 
 /**
@@ -430,7 +434,9 @@ export interface Conversation {
  * connection. Delivery, resend and discard act on the stored record, claimed
  * with the state they expect in one storage transaction, so a window that
  * missed a change does nothing rather than undo it. A window's memory is used
- * only for a message whose own persistence failed. A delivery runs only on a
+ * only for a message whose own persistence failed, and to show a message
+ * while the transaction that keeps it runs, which nothing sends until it is
+ * kept. A delivery runs only on a
  * live connection, and holds a conversation's lock only while that
  * connection lives.
  *
@@ -510,14 +516,16 @@ export class Conversations extends Context.Service<
       readonly onKept?: () => void;
     }) => Effect.Effect<IntentResult<EntryId>, InvalidMessage>;
     /**
-     * Keeps the message on the device, with the `claim`'s `alongside` in the
-     * same storage transaction, then shows it and starts sending it as `send`
-     * does, without waiting for the server. Succeeds with `false`, keeping,
-     * showing and sending nothing, when a record of `expected` no longer
-     * holds the value given; fails the same way when the device cannot keep
-     * it, with `NotPaired` without a pairing, with another than the claim's,
-     * or once the pairing ended, or with `InvalidMessage` when it breaks a
-     * limit of `message.send`.
+     * Shows the message at once and keeps it on the device, with the
+     * `claim`'s `alongside` in the same storage transaction, then starts
+     * sending it as `send` does, without waiting for the server: nothing
+     * sends it before it is kept. `onShown` hears it showing, before the
+     * transaction runs. Succeeds with `false`, keeping and sending nothing
+     * and showing it no more, when a record of `expected` no longer holds the
+     * value given; fails the same way when the device cannot keep it, with
+     * `NotPaired` without a pairing, with another than the claim's, or once
+     * the pairing ended, or with `InvalidMessage`, showing nothing, when it
+     * breaks a limit of `message.send`.
      */
     readonly enqueue: (
       input: {
@@ -531,6 +539,7 @@ export class Conversations extends Context.Service<
         readonly labels?: ReadonlyArray<MentionLabel>;
         readonly quotes?: ReadonlyArray<MessageQuote>;
         readonly pages?: ReadonlyArray<MessagePage>;
+        readonly onShown?: () => void;
       },
       claim?: {
         /** The pairing `alongside` belongs to: with another, it fails with `NotPaired`. */
@@ -659,7 +668,23 @@ export const layer = Layer.effect(
           return { phase, stale, items: [...sorted(), ...outgoing], hasOlder, loadingOlder };
         };
         const state = new Cell<ConversationState>(project());
-        const publish = () => state.set(project());
+        // A change that shows nothing new, as a message being kept turning
+        // into the device's record of it, draws nothing again.
+        const publish = () => {
+          const next = project();
+          const now = state.get();
+          if (
+            next.phase === now.phase &&
+            next.stale === now.stale &&
+            next.hasOlder === now.hasOlder &&
+            next.loadingOlder === now.loadingOlder &&
+            next.items.length === now.items.length &&
+            next.items.every((item, index) => item === now.items[index])
+          ) {
+            return;
+          }
+          state.set(next);
+        };
 
         const take = (entry: ReceivedEntry) => {
           entries.set(entry.id, entry);
@@ -973,9 +998,11 @@ export const layer = Layer.effect(
             : record.status,
       },
       kept: { record, value },
+      keeping: false,
     });
     const isDue = (held: Held): held is Due =>
-      held.message.status._tag === "sending" || held.message.status._tag === "unrecorded";
+      !held.keeping &&
+      (held.message.status._tag === "sending" || held.message.status._tag === "unrecorded");
     /** Changes the status of the held messages `which` picks. */
     const setStatus = (which: (held: Held) => boolean, status: OutgoingMessage["status"]) =>
       outbox.update((list) =>
@@ -1010,6 +1037,20 @@ export const layer = Layer.effect(
       const next: Array<Held> = [];
       for (const item of held) {
         const { message } = item;
+        if (item.keeping) {
+          // Kept since it showed: the device's record takes its place, and
+          // the message shown stays as it is while it says the same.
+          const kept = stored.get(message.commandId);
+          if (kept?.record._tag !== "message") {
+            next.push(item);
+            continue;
+          }
+          const current = heldOf(kept.record, kept.value);
+          next.push(
+            current.message.status._tag === message.status._tag ? { ...current, message } : current,
+          );
+          continue;
+        }
         if (item.kept === null || message.status._tag === "accepted") {
           next.push(item);
           continue;
@@ -1071,11 +1112,15 @@ export const layer = Layer.effect(
      * this window's own messages due.
      */
     const refreshLock = Semaphore.makeUnsafe(1);
+    // The queue's counter as this window last read or wrote it; undefined
+    // until it has. Keeping a message claims it, so a stale one costs a read.
+    let counterSeen: string | null | undefined = undefined;
     const refresh: Effect.Effect<ReadonlyArray<Due>> = refreshLock.withPermits(1)(
       Effect.gen(function* () {
         const read = ++reads;
         const pairing = followed;
         const records = yield* storage.readAll("outbox");
+        counterSeen = records.get(COUNTER_KEY) ?? null;
         const now = yield* DateTime.now;
         const stored = new Map<string, { record: StoredRecord; value: string }>();
         const expired: Array<LocalRecord> = [];
@@ -1131,10 +1176,11 @@ export const layer = Layer.effect(
     /**
      * Keeps `message` on the device as the last of its queue, as `pairing`'s,
      * with `alongside`, in one transaction that claims `expected`, the queue's
-     * counter, and the device's credential as `pairing`'s. Succeeds with
-     * `false`, writing nothing, when a record of `expected` no longer holds or
-     * the pairing ended; tries again when only the counter moved, taken by
-     * another window's message.
+     * counter, and the device's credential as `pairing`'s, and succeeds with
+     * the record kept. Succeeds with null, writing nothing, when a record of
+     * `expected` no longer holds or the pairing ended; tries again when only
+     * the counter moved, taken by another window's message. The counter is
+     * claimed as this window last saw it, and read only when that fails.
      */
     const keep = Effect.fnUntraced(function* (
       message: KeptMessage,
@@ -1142,10 +1188,15 @@ export const layer = Layer.effect(
       alongside: ReadonlyArray<LocalRecord>,
       expected: ReadonlyArray<LocalRecord>,
     ) {
-      const counterOf = storage
-        .readAll("outbox")
-        .pipe(Effect.map((records) => records.get(COUNTER_KEY) ?? null));
-      let counter = yield* counterOf;
+      const counterOf = storage.readAll("outbox").pipe(
+        Effect.map((records) => records.get(COUNTER_KEY) ?? null),
+        Effect.tap((counter) =>
+          Effect.sync(() => {
+            counterSeen = counter;
+          }),
+        ),
+      );
+      let counter = counterSeen === undefined ? yield* counterOf : counterSeen;
       while (true) {
         const sequence =
           counter === null
@@ -1159,21 +1210,80 @@ export const layer = Layer.effect(
           sequence,
           failures: [],
         }).pipe(Effect.orDie);
+        const next = encodeCounter({ next: sequence + 1 });
         const claimed = yield* storage.commit(
           [
             ...alongside,
             { table: "outbox", key: message.commandId, value },
-            { table: "outbox", key: COUNTER_KEY, value: encodeCounter({ next: sequence + 1 }) },
+            { table: "outbox", key: COUNTER_KEY, value: next },
           ],
           [...expected, { table: "outbox", key: COUNTER_KEY, value: counter }],
           pairing,
         );
-        if (claimed) return true;
+        if (claimed) {
+          counterSeen = next;
+          // Read back as a read of the outbox would, so the next one finds it unchanged.
+          const record = decodeRecord(value);
+          return Option.isSome(record) && record.value._tag === "message"
+            ? { record: record.value, value }
+            : yield* Effect.die("A message kept on the device does not read back");
+        }
         const now = yield* counterOf;
-        if (now === counter) return false;
+        if (now === counter) return null;
         counter = now;
       }
     });
+
+    /**
+     * Puts `next` in the place of the message `commandId` while it is being
+     * kept, or takes it out with null. A read of the outbox runs whole or not
+     * at all meanwhile: one that read before the message was kept leaves it
+     * showing, and one after finds it as `next` holds it.
+     */
+    const replaceKeeping = (commandId: CommandId, next: Held | null) =>
+      refreshLock.withPermits(1)(
+        Effect.sync(() => {
+          const list = outbox.get();
+          if (!list.some((held) => held.keeping && held.message.commandId === commandId)) return;
+          outbox.set(
+            list
+              .flatMap((held) =>
+                !held.keeping || held.message.commandId !== commandId
+                  ? [held]
+                  : next === null
+                    ? []
+                    : [next],
+              )
+              .toSorted(queueOrder),
+          );
+        }),
+      );
+
+    /**
+     * Keeps `message` as `keep` does, and shows it from the start: `onShown`
+     * hears it showing, before the transaction runs. Once kept, it shows as
+     * the device keeps it; refused, failed or interrupted, it goes.
+     */
+    const keepShown = (
+      message: KeptMessage,
+      pairing: DeviceId,
+      alongside: ReadonlyArray<LocalRecord>,
+      expected: ReadonlyArray<LocalRecord>,
+      onShown: (() => void) | undefined,
+    ) =>
+      Effect.suspend(() => {
+        outbox.update((list) => [...list, { message, pairing, kept: null, keeping: true }]);
+        onShown?.();
+        return keep(message, pairing, alongside, expected).pipe(
+          // The message shown stays as it is: the device keeps what it shows.
+          Effect.tap((kept) =>
+            kept === null
+              ? Effect.void
+              : replaceKeeping(message.commandId, { ...heldOf(kept.record, kept.value), message }),
+          ),
+          Effect.ensuring(replaceKeeping(message.commandId, null)),
+        );
+      });
 
     /** The answer to one `message.send`, or `disconnected` when the socket gave none. */
     const answerOf = (
@@ -1591,8 +1701,8 @@ export const layer = Layer.effect(
             Effect.suspend(() => {
               const pairing = followed;
               if (pairing === null) return Effect.succeed(null);
-              return keep(message, pairing, [], []).pipe(
-                Effect.map((kept) => ({ pairing, kept })),
+              return keepShown(message, pairing, [], [], undefined).pipe(
+                Effect.map((kept) => ({ pairing, kept: kept !== null })),
                 Effect.catchTag("LocalStorageError", (error) =>
                   Effect.logWarning("An unsent message is kept in memory only", error).pipe(
                     Effect.as({ pairing, kept: null }),
@@ -1603,9 +1713,11 @@ export const layer = Layer.effect(
           );
           if (keeping === null || keeping.kept === false) return null;
           const answer = awaitResult(message.commandId, 0);
-          if (keeping.kept) yield* refresh;
-          else {
-            outbox.update((list) => [...list, { message, pairing: keeping.pairing, kept: null }]);
+          if (keeping.kept === null) {
+            outbox.update((list) => [
+              ...list,
+              { message, pairing: keeping.pairing, kept: null, keeping: false },
+            ]);
           }
           yield* wake;
           input.onKept?.();
@@ -1617,7 +1729,7 @@ export const layer = Layer.effect(
     });
 
     const enqueue = Effect.fn("Conversations.enqueue")(function* (
-      input: Parameters<typeof outgoing>[0],
+      input: Parameters<typeof outgoing>[0] & { readonly onShown?: () => void },
       claim?: {
         readonly pairing: DeviceId;
         readonly alongside: ReadonlyArray<LocalRecord>;
@@ -1633,19 +1745,20 @@ export const layer = Layer.effect(
           if (pairing === null || (claim !== undefined && claim.pairing !== pairing)) {
             return yield* new NotPaired();
           }
-          const claimed = yield* keep(
+          const claimed = yield* keepShown(
             message,
             pairing,
             claim?.alongside ?? [],
             claim?.expected ?? [],
+            input.onShown,
           );
-          if (claimed) return true;
+          if (claimed !== null) return true;
           // Refused for another window's change, or for the pairing's end.
           if (!(yield* connection.stillPaired(pairing))) return yield* new NotPaired();
           return false;
         }),
       );
-      if (kept) yield* refresh.pipe(Effect.andThen(wake));
+      if (kept) yield* wake;
       return kept;
     });
 
