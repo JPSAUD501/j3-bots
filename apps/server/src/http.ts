@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   type AppTarget,
+  ATTACHMENT_PREVIEW_VERSION,
   Attachment,
   AttachmentId,
   BotId,
@@ -86,6 +87,7 @@ const serverInfo = Layer.unwrap(
       startedAt: yield* DateTime.now,
       updateApi: UPDATE_API_VERSION,
       diagnostics: DIAGNOSTICS_API_VERSION,
+      attachmentPreviews: ATTACHMENT_PREVIEW_VERSION,
     };
     const response = yield* HttpServerResponse.schemaJson(ServerInfo)(info).pipe(Effect.orDie);
     return HttpRouter.add("GET", HTTP_PATHS.server, Effect.succeed(response));
@@ -210,6 +212,41 @@ const download = HttpRouter.add(
       contentType: attachment.mediaType,
       headers: {
         "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
+        // An id names one blob, which is named by its digest, for as long as
+        // it exists: a device keeps what it downloaded for good.
+        "cache-control": "private, max-age=31536000, immutable",
+      },
+    }).pipe(Effect.orDie);
+  }),
+);
+
+/**
+ * A photo's preview for a bubble (decision 0156), at the version this server
+ * makes: lasting as the bytes it comes from, unless the photo shows as it is
+ * only while its preview could not be made.
+ */
+const preview = HttpRouter.add(
+  "GET",
+  `${HTTP_PATHS.attachments}/:id/preview/:version`,
+  Effect.gen(function* () {
+    if (Option.isNone(yield* requestDevice)) return unauthorized;
+    const params = yield* HttpRouter.schemaPathParams(
+      Schema.Struct({ id: AttachmentId, version: Schema.String }),
+    ).pipe(Effect.option);
+    const attachments = yield* Attachments;
+    const found =
+      Option.isSome(params) && params.value.version === String(ATTACHMENT_PREVIEW_VERSION)
+        ? yield* attachments.preview(params.value.id)
+        : Option.none();
+    if (Option.isNone(found)) return HttpServerResponse.empty({ status: 404 });
+    return yield* HttpServerResponse.file(found.value.path, {
+      contentType: found.value.mediaType,
+      headers: {
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; sandbox",
+        "cache-control": found.value.lasting
+          ? "private, max-age=31536000, immutable"
+          : "private, no-store",
       },
     }).pipe(Effect.orDie);
   }),
@@ -605,6 +642,7 @@ export const routes = Layer.mergeAll(
   pair,
   upload,
   download,
+  preview,
   beginRecording,
   recordingStatus,
   recordingPiece,

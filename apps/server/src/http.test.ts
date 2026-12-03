@@ -3,6 +3,7 @@
 import * as NodeHttp from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import {
+  ATTACHMENT_PREVIEW_VERSION,
   CommandId,
   DESKTOP_APP_ORIGINS,
   DIAGNOSTICS_API_VERSION,
@@ -178,6 +179,7 @@ it.layer(served((config) => config))("http", (it) => {
       );
       assert.strictEqual(info.protocolVersion, PROTOCOL_VERSION);
       assert.strictEqual(info.diagnostics, DIAGNOSTICS_API_VERSION);
+      assert.strictEqual(info.attachmentPreviews, ATTACHMENT_PREVIEW_VERSION);
     }),
   );
 

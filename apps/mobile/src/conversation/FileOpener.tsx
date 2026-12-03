@@ -11,7 +11,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useI18n } from "../i18n.ts";
 import { drawsPdfs } from "../platform/documents.ts";
-import { type ImageSource, useImage } from "../platform/images.ts";
+import { type OpenedImage, useImage } from "../platform/images.ts";
 import { openAttachment } from "../platform/openFile.ts";
 import { Text } from "../text.tsx";
 import { useColor } from "../theme.ts";
@@ -47,7 +47,7 @@ export function FileOpenerProvider({ children }: { readonly children: ReactNode 
   const { t } = useI18n();
   const client = useJ3Client();
   const say = useSay();
-  const [viewing, setViewing] = useState<ImageSource | null>(null);
+  const [viewing, setViewing] = useState<OpenedImage | null>(null);
   const [reading, setReading] = useState<Attachment | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const inSystem = (attachment: Attachment) => {
@@ -158,7 +158,7 @@ function ImageViewer({
   onClose,
   onShare,
 }: {
-  readonly source: ImageSource;
+  readonly source: OpenedImage;
   readonly onClose: () => void;
   readonly onShare: (attachment: Attachment) => void;
 }) {

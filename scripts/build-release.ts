@@ -119,9 +119,10 @@ interface ThirdParty {
   readonly version: string;
   readonly license: string;
   /**
-   * Each license or notice file the package ships at its root, and beside
-   * each file of it the bundle holds, by its path in the package. So a part
-   * under licenses of its own, as pdf.js's image decoders are, keeps them.
+   * Each license or notice file the package ships at its root, and in each
+   * folder between there and a file of it the bundle holds, by its path in
+   * the package. So a part under licenses of its own, as pdf.js's image
+   * decoders and jSquash's codecs are, keeps them.
    */
   readonly files: Map<string, string>;
   /** Where it is in the release: `server`, `web`. */
@@ -266,8 +267,11 @@ const thirdParties = (inputs: ReadonlyArray<{ readonly part: Part; readonly file
       }
       found.set(key, entry);
     }
-    const beside = NodePath.dirname(file);
-    if (beside !== folder) licenseFilesIn(folder, beside, entry.files);
+    // A license kept in a folder above the file, short of the package's own,
+    // covers it too: jSquash's codecs keep theirs over the folders of each codec.
+    for (let above = NodePath.dirname(file); above !== folder; above = NodePath.dirname(above)) {
+      licenseFilesIn(folder, above, entry.files);
+    }
   }
   return [...found.values()]
     .map((entry) => ({

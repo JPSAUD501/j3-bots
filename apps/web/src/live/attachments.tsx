@@ -5,7 +5,11 @@ import { showsImage } from "@j3-bots/client-runtime/presentation";
 import { type Attachment, INLINE_IMAGE_MEDIA_TYPES, type WorkImageId } from "@j3-bots/contracts";
 import { type ReactNode, useState } from "react";
 import { useI18n } from "../app/context";
-import { AttachmentImagesProvider, type ImageSource } from "../components/attachmentImages";
+import {
+  AttachmentImagesProvider,
+  type DrawnImage,
+  type ImageSource,
+} from "../components/attachmentImages";
 import { DocumentsProvider } from "../components/documents/documents";
 import { ImageViewer } from "../components/ImageViewer";
 import { deferred } from "../lib/deferred";
@@ -58,17 +62,21 @@ export function useAttachments(j3: J3Client, say: (text: string) => void): Attac
       );
     });
   // Only the image types a page draws without running anything get here: a
-  // file's by `showsImage`, and one a bot looked at as the server sends only those.
-  const imageOf = (source: ImageSource) =>
-    (source._tag === "file" ? j3.download(source.attachment) : j3.workImage(source.id)).then(
-      (result) => {
-        if (result._tag !== "done") return null;
-        const type = source._tag === "file" ? source.attachment.mediaType : result.value.mediaType;
-        return INLINE_IMAGE_MEDIA_TYPES.includes(type)
-          ? new Blob([result.value.bytes], { type })
-          : null;
-      },
-    );
+  // file's by `showsImage`, its preview and one a bot looked at as the server
+  // sends only those.
+  const imageOf = (source: DrawnImage) =>
+    (source._tag === "file"
+      ? j3.download(source.attachment)
+      : source._tag === "preview"
+        ? j3.preview(source.attachment)
+        : j3.workImage(source.id)
+    ).then((result) => {
+      if (result._tag !== "done") return null;
+      const type = source._tag === "file" ? source.attachment.mediaType : result.value.mediaType;
+      return INLINE_IMAGE_MEDIA_TYPES.includes(type)
+        ? new Blob([result.value.bytes], { type })
+        : null;
+    });
   // A document's bytes, which the page reads itself (components/documents).
   const documentOf = (attachment: Attachment) =>
     j3.download(attachment).then((result) => (result._tag === "done" ? result.value.bytes : null));
