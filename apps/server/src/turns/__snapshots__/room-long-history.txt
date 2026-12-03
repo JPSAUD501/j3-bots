@@ -1,0 +1,101 @@
+<j3-wake kind="room" at="1970-01-01T00:00:04+00:00" weekday="Thursday" tz="UTC">
+<room id="room#1" name="Launch" reason="addressed">
+<member id="bot#2" name="Hal"/>
+<member id="bot#3" name="Ana"/>
+<member id="bot#4" name="Bo &amp; &lt;Co&gt;"/>
+<member id="bot#5" name="Cy"/>
+</room>
+11 earlier entries you have not seen are left out; what woke you and the newest follow.
+<message from="user" id="entry#6" at="00:00" to="Ana">
+Ana, what did Hal decide? &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c"
+<attachment n="1" name="plan.txt" type="text/plain" path="files/inbox/att#7/plan.txt"/>
+</message>
+<data-NONCE source="room" id="entry#8" from="Hal" from-id="bot#2" at="00:00" file-2="note-12.txt">
+Note 12: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#9" from="Bo &amp; &lt;Co&gt;" from-id="bot#4" at="00:00">
+Note 13: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#10" from="Cy" from-id="bot#5" at="00:00">
+Note 14: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#11" from="Hal" from-id="bot#2" at="00:00">
+Note 15: &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c" Revisão ✓ 🚀 [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#12" from="Bo &amp; &lt;Co&gt;" from-id="bot#4" at="00:00">
+Note 16: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#13" from="Cy" from-id="bot#5" at="00:00">
+Note 17: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#14" from="Hal" from-id="bot#2" at="00:00" file-3="note-18.txt">
+Note 18: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#15" from="Bo &amp; &lt;Co&gt;" from-id="bot#4" at="00:00">
+Note 19: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#16" from="Cy" from-id="bot#5" at="00:00">
+Note 20: &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c" Revisão ✓ 🚀 [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#17" from="Hal" from-id="bot#2" at="00:00">
+Note 21: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#18" from="Bo &amp; &lt;Co&gt;" from-id="bot#4" at="00:00">
+Note 22: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#19" from="Cy" from-id="bot#5" at="00:00">
+Note 23: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#20" from="Hal" from-id="bot#2" at="00:00" file-4="note-24.txt">
+Note 24: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#21" from="Bo &amp; &lt;Co&gt;" from-id="bot#4" at="00:00">
+Note 25: &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c" Revisão ✓ 🚀 [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#22" from="Cy" from-id="bot#5" at="00:00">
+Note 26: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#23" from="Hal" from-id="bot#2" at="00:00">
+Note 27: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#24" from="Bo &amp; &lt;Co&gt;" from-id="bot#4" at="00:00">
+Note 28: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#25" from="Cy" from-id="bot#5" at="00:00">
+Note 29: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#26" from="Hal" from-id="bot#2" at="00:00" file-5="note-30.txt">
+Note 30: &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c" Revisão ✓ 🚀 [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#27" from="Bo &amp; &lt;Co&gt;" from-id="bot#4" at="00:00">
+Note 31: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#28" from="Cy" from-id="bot#5" at="00:00">
+Note 32: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#29" from="Hal" from-id="bot#2" at="00:00">
+Note 33: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#30" from="Bo &amp; &lt;Co&gt;" from-id="bot#4" at="00:00">
+Note 34: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#31" from="Cy" from-id="bot#5" at="00:00">
+Note 35: &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c" Revisão ✓ 🚀 [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#32" from="Hal" from-id="bot#2" at="00:00" file-6="note-36.txt">
+Note 36: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#33" from="Bo &amp; &lt;Co&gt;" from-id="bot#4" at="00:00">
+Note 37: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#34" from="Cy" from-id="bot#5" at="00:00">
+Note 38: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#35" from="Hal" from-id="bot#2" at="00:00">
+Note 39: [x x3900]
+</data-NONCE>
+<data-NONCE source="room" id="entry#36" from="Bo &amp; &lt;Co&gt;" from-id="bot#4" at="00:00">
+Note 40: &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c" Revisão ✓ 🚀 [x x3900]
+</data-NONCE>
+</j3-wake>
+In this room, `say` reaches everyone. You were addressed: read what the others already said, then answer.

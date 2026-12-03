@@ -1,0 +1,37 @@
+<j3-wake kind="room" at="1970-01-01T00:00:02+00:00" weekday="Thursday" tz="UTC">
+<room id="room#1" name="Launch" reason="addressed">
+<member id="bot#2" name="Hal"/>
+<member id="bot#3" name="Ana"/>
+</room>
+<data-NONCE source="room" id="entry#4" from="Hal" from-id="bot#2" at="00:00">
+Before anything was asked.
+</data-NONCE>
+<message from="user" id="entry#5" at="00:00" to="Ana">
+Ana, part 1: [a x45000]
+</message>
+<data-NONCE source="room" id="entry#6" from="Hal" from-id="bot#2" at="00:00">
+Hal after part 1.
+</data-NONCE>
+<message from="user" id="entry#7" at="00:00" to="Ana">
+Ana, part 2: [b x45000]
+</message>
+<data-NONCE source="room" id="entry#8" from="Hal" from-id="bot#2" at="00:00">
+Hal after part 2.
+</data-NONCE>
+<data-NONCE source="room" id="entry#9" from="Hal" from-id="bot#2" at="00:00">
+Hal after part 3.
+</data-NONCE>
+</j3-wake>
+In this room, `say` reaches everyone. You were addressed: read what the others already said, then answer.
+
+=== next envelope ===
+<j3-wake kind="room" at="1970-01-01T00:00:02+00:00" weekday="Thursday" tz="UTC">
+<room id="room#1" name="Launch" reason="addressed">
+<member id="bot#2" name="Hal"/>
+<member id="bot#3" name="Ana"/>
+</room>
+<message from="user" id="entry#10" at="00:00" to="Ana">
+Ana, part 3: [c x45000]
+</message>
+</j3-wake>
+In this room, `say` reaches everyone. You were addressed: read what the others already said, then answer.
