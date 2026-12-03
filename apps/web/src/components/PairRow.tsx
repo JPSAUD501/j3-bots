@@ -26,7 +26,7 @@ function PairRow({ pair, selected, render, ...props }: PairRowProps) {
   const ctx = usePresentation();
   const own: ComponentProps<"button"> & DataAttributes = {
     className:
-      "group/row pressable pressable-row flex h-(--layout-row-pointer) w-full items-center gap-3 rounded-lg px-2.5 text-start hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted pointer-coarse:h-(--layout-row-touch)",
+      "group/row pressable pressable-row flex h-(--layout-row-pointer) w-full items-center gap-3 rounded-lg px-3 text-start hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted pointer-coarse:h-(--layout-row-touch)",
     type: render ? undefined : "button",
     "data-selected": selected ? "" : undefined,
     "aria-current": selected ? "page" : undefined,
@@ -77,7 +77,7 @@ export function BetweenBots({
     <section aria-labelledby="roster-between-bots" className="mt-2">
       <h2
         id="roster-between-bots"
-        className="flex h-8 items-center ps-2.5 text-xs font-semibold text-muted-foreground"
+        className="flex h-8 items-center ps-3 text-xs font-semibold text-muted-foreground"
       >
         {t("pairs.section")}
       </h2>

@@ -415,11 +415,11 @@ export function Roster({
       onKeyDown={moveFocus}
     >
       {/* A phone shows the roster alone, so it is titled; beside a conversation it needs no title. */}
-      <h1 className="display-type window-row hidden window-px-4 pt-4 pb-1 text-3xl @max-tablet:block">
+      <h1 className="display-type window-row hidden window-px-5 pt-4 pb-1 text-3xl @max-tablet:block">
         {t("roster.label")}
       </h1>
       {/* Beside a conversation, its top row: the window's controls may share it. */}
-      <div className="flex items-center gap-2 px-3 pt-3 pb-2 @max-tablet:pt-2 @tablet:window-row @tablet:window-px-3">
+      <div className="flex items-center gap-2 px-2 pt-3 pb-2 @max-tablet:pt-2 @tablet:window-row @tablet:window-px-2">
         <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md bg-muted px-3 text-muted-foreground transition-colors duration-(--duration-fast) ease-out focus-within:outline-2 focus-within:outline-accent hover:bg-muted-strong focus-within:hover:bg-muted pointer-coarse:h-(--layout-touch-target)">
           <SearchIcon className="size-4 shrink-0" aria-hidden />
           <input

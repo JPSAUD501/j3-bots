@@ -16,6 +16,7 @@ import { Button } from "./ui/button";
 import { Hint } from "./ui/tooltip";
 import { cn } from "../lib/cn";
 import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { rosterEntry } from "./rosterEntry";
 
 /**
  * Settings' pages are not part of the app's first load: their code is fetched
@@ -112,7 +113,7 @@ export function SettingsButton({
         ) : (
           <Dialog.Trigger
             aria-keyshortcuts={shortcut.aria}
-            render={<Button variant="ghost-muted" className="w-full justify-start px-2" />}
+            render={<Button variant="ghost-muted" className={rosterEntry} />}
           >
             <SettingsIcon aria-hidden />
             {t("settings.title")}
