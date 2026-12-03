@@ -45,8 +45,9 @@ import type {
   TeammateMessage,
   TeammateRef,
   Wake,
+  WakeRenderer,
 } from "@j3-bots/prompts";
-import { renderWake, ROOM_CLOSING_LINES } from "@j3-bots/prompts";
+import { ROOM_CLOSING_LINES, wakeRenderer } from "@j3-bots/prompts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -79,7 +80,6 @@ import { admission } from "./admission.ts";
 import {
   askAnswer,
   fitsAlone,
-  fitsEngine,
   longestFitting,
   operatorMessage,
   relayedOf,
@@ -93,6 +93,7 @@ import {
   widestRoomHeader,
   widestSentFrom,
   widestTeammate,
+  withinEngine,
 } from "./envelopes.ts";
 import { Ledger, UNDELIVERED, WAKE_COLUMNS, WakeRow } from "./Ledger.ts";
 import { quietTurns } from "./quietTurns.ts";
@@ -1772,13 +1773,14 @@ export const layer = Layer.effect(
      * again. A room never fails a wake for its size: one entry always fits,
      * since every writer of the operator's room text checks it alone and a
      * bot's message is short. The files of the operator's entries it carries
-     * go with it.
+     * go with it. `fitsEngine` measures each candidate envelope.
      */
     const roomEnvelope = Effect.fn("Pipeline.roomEnvelope")(function* (
       plan: Plan,
       room: LiveRoom,
       carried: ReadonlyArray<Unseen>,
       base: { readonly at: DateTime.Utc; readonly timeZone: DateTime.TimeZone.Named },
+      fitsEngine: (wake: Wake) => boolean,
     ) {
       const sourceIds = plan.wakes.map((wake) => wake.source_entry_id);
       const unseen = yield* unseenEntries(
@@ -1936,6 +1938,7 @@ export const layer = Layer.effect(
       plan: Plan,
       unseen: ReadonlyArray<Unseen>,
       room: LiveRoom | null,
+      renderer: WakeRenderer,
     ) {
       const base = {
         at: yield* DateTime.now,
@@ -1958,6 +1961,7 @@ export const layer = Layer.effect(
         kind: "system",
         event,
       });
+      const fitsEngine = (wake: Wake) => withinEngine(renderer.forSize(wake));
       // The smallest envelope there is, one that cannot carry the item alone
       // never will: a system one, whose `first-run` event has the shortest
       // line (`eventLine` in the prompts package) and carries nothing else.
@@ -1975,7 +1979,7 @@ export const layer = Layer.effect(
         if (room === null) {
           return yield* Effect.die(new TurnsInvariant({ invariant: "A room plan has its room" }));
         }
-        const fitted = yield* roomEnvelope(plan, room, carried, base);
+        const fitted = yield* roomEnvelope(plan, room, carried, base, fitsEngine);
         return {
           wake: fitted.wake,
           wakes: plan.wakes.slice(0, fitted.wakes),
@@ -2148,10 +2152,13 @@ export const layer = Layer.effect(
             return null;
           }
           yield* reactionsRide(plan);
+          // Every envelope tried for the plan, and the one written, share their text.
+          const renderer = wakeRenderer();
           const fitted = yield* envelopeOf(
             plan,
             yield* sinceLastTurn(plan.botId, plan.audience),
             room,
+            renderer,
           );
           yield* dropUnseen(plan.botId, fitted.dropped);
           const { wake } = fitted;
@@ -2160,9 +2167,9 @@ export const layer = Layer.effect(
             yield* ledger.cancelWakes(fitted.wakes.map((row) => row.id));
             return null;
           }
-          const envelope = yield* renderWake(wake).pipe(
-            Effect.provideService(SecureRandom.SecureRandom, random),
-          );
+          const envelope = yield* renderer
+            .render(wake)
+            .pipe(Effect.provideService(SecureRandom.SecureRandom, random));
           const id = DispatchRowId.make(yield* ids.make("dispatch"));
           const at = timeText(yield* DateTime.now);
           const { audience, roomId } = audienceColumns(plan.audience);

@@ -68,9 +68,13 @@ export const longestFitting = (max: number, fits: (count: number) => boolean): n
   return low;
 };
 
+/** Whether an envelope's text is within the engine's input limit, less `reserve`. */
+export const withinEngine = (envelope: string, reserve = 0): boolean =>
+  engineInputLength(envelope) <= ENGINE_INPUT_LIMIT - reserve;
+
 /** Whether an envelope renders within the engine's input limit, less `reserve`. */
 export const fitsEngine = (wake: Wake, reserve = 0): boolean =>
-  engineInputLength(renderWakeForSize(wake)) <= ENGINE_INPUT_LIMIT - reserve;
+  withinEngine(renderWakeForSize(wake), reserve);
 
 /**
  * Whether a wake its writer is about to admit fits a dispatch alone, now and

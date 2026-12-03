@@ -50,6 +50,8 @@ export {
   type ReactionWho,
   renderWake,
   renderWakeForSize,
+  wakeRenderer,
+  type WakeRenderer,
   ROOM_BOTS_ONLY_CLOSING_NOTE,
   ROOM_BOTS_ONLY_LINE,
   ROOM_CLOSING_LINES,
