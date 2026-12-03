@@ -16,7 +16,7 @@ import { cn } from "../lib/cn";
 import { BigButton, FirstScreen, FormProblem } from "../onboarding/parts";
 import { Button } from "./ui/button";
 import { Confirm, ConfirmDialog } from "./ui/confirm";
-import { alertPanel, dialogBackdrop, DialogPortal, dialogTitle } from "./ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "./ui/dialog";
 import { lineField } from "./ui/field";
 import { Switch } from "./ui/switch";
 
@@ -496,7 +496,7 @@ export function MoveToAnotherServer({
       <Dialog.Trigger render={<Button size="sm" variant="secondary" />}>
         {t("local.move")}
       </Dialog.Trigger>
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup aria-labelledby={titleId} className={cn(alertPanel("md"), "gap-3")}>
           <Dialog.Title id={titleId} className={dialogTitle}>
@@ -576,7 +576,7 @@ export function MoveToAnotherServer({
             </div>
           </form>
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }

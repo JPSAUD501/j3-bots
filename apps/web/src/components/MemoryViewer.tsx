@@ -8,7 +8,7 @@ import { useI18n } from "../app/context";
 import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
 import { Button } from "./ui/button";
 import { SkeletonRows } from "./ui/skeleton";
-import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { cn } from "../lib/cn";
 import { textField } from "./ui/field";
 
@@ -203,7 +203,7 @@ export function MemoryViewer({
         if (!open) closed();
       }}
     >
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
@@ -222,7 +222,7 @@ export function MemoryViewer({
             />
           )}
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }

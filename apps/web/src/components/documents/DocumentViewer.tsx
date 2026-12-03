@@ -9,7 +9,6 @@ import { Button } from "../ui/button";
 import { DocumentContentView } from "./DocumentContentView";
 import { type DocumentState, factsOfState, shownPages, useDocument } from "./documents";
 import { PdfPages } from "./PdfPages";
-import { DialogPortal } from "../ui/dialog";
 import { Icon } from "../ui/icon";
 
 /**
@@ -39,7 +38,7 @@ export function DocumentViewer({
         if (!open) closed();
       }}
     >
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-viewer transition-opacity duration-(--duration-state) ease-out data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <Dialog.Popup className="fixed inset-0 z-40 flex flex-col pt-[max(env(safe-area-inset-top),var(--controls-height))] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-viewer-foreground outline-none transition-opacity duration-(--duration-state) ease-out data-ending-style:opacity-0 data-starting-style:opacity-0">
           {held !== null && (
@@ -52,7 +51,7 @@ export function DocumentViewer({
             />
           )}
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }

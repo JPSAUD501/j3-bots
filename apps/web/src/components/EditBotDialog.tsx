@@ -15,7 +15,7 @@ import type { ModelStars } from "./modelStars";
 import { BackstageSwitch } from "./Visibility";
 import { PermissionModeChoices } from "./PermissionModeChoices";
 import { Button } from "./ui/button";
-import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { lineField, textField } from "./ui/field";
 
 /** The props of the form, whatever frames it: the dialog in the app, a pane in the gallery. */
@@ -324,7 +324,7 @@ export function EditBotDialog({
         if (!open) closed();
       }}
     >
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
@@ -345,7 +345,7 @@ export function EditBotDialog({
             />
           )}
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }

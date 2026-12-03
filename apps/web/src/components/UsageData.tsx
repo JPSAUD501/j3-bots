@@ -13,7 +13,7 @@ import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
 import type { ShellIntents } from "../shell/data";
 import { SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
-import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { SkeletonRows } from "./ui/skeleton";
 import { Icon } from "./ui/icon";
 
@@ -105,7 +105,7 @@ function SentDialog({
         if (!open) closed();
       }}
     >
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
@@ -118,7 +118,7 @@ function SentDialog({
             onClose={onClose}
           />
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }

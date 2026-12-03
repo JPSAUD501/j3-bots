@@ -5,7 +5,7 @@ import { useId } from "react";
 import { useI18n } from "../app/context";
 import type { ModelStars } from "./modelStars";
 import { type NewBot, NewBotForm } from "./NewBotForm";
-import { alertPanel, dialogBackdrop, DialogPortal, dialogTitle } from "./ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "./ui/dialog";
 import { cn } from "../lib/cn";
 
 interface NewBotDialogProps {
@@ -36,7 +36,7 @@ export function NewBotDialog({
   const titleId = useId();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup aria-labelledby={titleId} className={cn(alertPanel("md"), "gap-3")}>
           <Dialog.Title id={titleId} className={dialogTitle}>
@@ -55,7 +55,7 @@ export function NewBotDialog({
             onUnsavedChange={onUnsavedChange}
           />
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }

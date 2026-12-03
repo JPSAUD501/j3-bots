@@ -13,7 +13,6 @@ import {
 import { cn } from "../lib/cn";
 import { useKeptWhileLeaving } from "../lib/useKeptWhileLeaving";
 import type { ShellLayout } from "../shell/layout";
-import { DialogPortal } from "./ui/dialog";
 
 export type Region = "roster" | "conversation" | "details";
 
@@ -240,7 +239,7 @@ export function AppShell({
             if (!open) pane.gone();
           }}
         >
-          <DialogPortal container={frame}>
+          <Dialog.Portal container={frame}>
             {/* Beside the details, the scrim closes them; a phone's details and a bot's browser cover everything. */}
             {!browser && (
               <Dialog.Backdrop className="absolute inset-0 z-10 hidden bg-scrim transition-opacity duration-(--duration-slow) ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 @tablet:block" />
@@ -260,7 +259,7 @@ export function AppShell({
             >
               {pane.shown}
             </Dialog.Popup>
-          </DialogPortal>
+          </Dialog.Portal>
         </Dialog.Root>
       </div>
     </div>

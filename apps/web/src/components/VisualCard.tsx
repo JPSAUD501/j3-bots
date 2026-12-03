@@ -13,7 +13,7 @@ import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { usePreferences } from "../preferences/preferences";
 import { Button } from "./ui/button";
-import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { useShownPalette } from "../themes/ThemeRuntime";
 import { VisualFramePage } from "./visualFramePage";
 import { Icon } from "./ui/icon";
@@ -185,7 +185,7 @@ export function VisualCard({ visual }: { readonly visual: Visual }) {
           >
             <Icon icon={Maximize2Icon} />
           </Dialog.Trigger>
-          <DialogPortal>
+          <Dialog.Portal>
             <Dialog.Backdrop className={dialogBackdrop} />
             <Dialog.Popup
               aria-labelledby={titleId}
@@ -197,7 +197,7 @@ export function VisualCard({ visual }: { readonly visual: Visual }) {
               <DialogHeader titleId={titleId} title={visual.title} closeLabel={t("visual.close")} />
               <VisualFrame key={theme} visual={visual} appearance={theme} fill />
             </Dialog.Popup>
-          </DialogPortal>
+          </Dialog.Portal>
         </Dialog.Root>
       </figcaption>
     </figure>

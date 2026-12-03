@@ -4,7 +4,6 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Button } from "./button";
 import {
-  AlertDialogPortal,
   alertPanel,
   dialogActions,
   dialogBackdrop,
@@ -54,7 +53,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
-      <AlertDialogPortal>
+      <AlertDialog.Portal>
         <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
         <AlertDialog.Popup className={cn(alertPanel("sm"), "z-50")}>
           <AlertDialog.Title className={dialogTitle}>{title}</AlertDialog.Title>
@@ -69,7 +68,7 @@ export function ConfirmDialog({
             </AlertDialog.Close>
           </div>
         </AlertDialog.Popup>
-      </AlertDialogPortal>
+      </AlertDialog.Portal>
     </AlertDialog.Root>
   );
 }
@@ -92,7 +91,7 @@ export function Confirm({
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => setOpen(next && !busy)}>
       <AlertDialog.Trigger render={trigger}>{children}</AlertDialog.Trigger>
-      <AlertDialogPortal>
+      <AlertDialog.Portal>
         <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
         <AlertDialog.Popup className={cn(alertPanel("sm"), "z-50")}>
           <AlertDialog.Title className={dialogTitle}>{title}</AlertDialog.Title>
@@ -104,7 +103,7 @@ export function Confirm({
             </AlertDialog.Close>
           </div>
         </AlertDialog.Popup>
-      </AlertDialogPortal>
+      </AlertDialog.Portal>
     </AlertDialog.Root>
   );
 }

@@ -5,10 +5,9 @@
 // popup's first and last frames (`data-starting-style`, `data-ending-style`);
 // the popup moves in on a spring and leaves on the quicker `out` ease, so a
 // closed dialog never lingers. Reduced motion drops the moves (index.css).
-import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Dialog } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
-import { createContext, type ComponentProps, type ReactNode, type RefObject, use } from "react";
+import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -103,27 +102,6 @@ export const panelDialog = ({
   );
 
 /**
- * Where dialogs open: the document's body, unless something gives them a
- * place of their own, as the gallery's frames do so an open dialog stays in
- * its frame.
- */
-export const DialogContainer = createContext<RefObject<HTMLElement | null> | null>(null);
-
-/** A dialog's portal: into its own `container`, else into `DialogContainer` when one is given. */
-export function DialogPortal(props: ComponentProps<typeof Dialog.Portal>) {
-  const container = use(DialogContainer);
-  return <Dialog.Portal {...(container === null ? {} : { container })} {...props} />;
-}
-
-/** An alert dialog's portal, into `DialogContainer` when one is given. */
-export function AlertDialogPortal(
-  props: Omit<ComponentProps<typeof AlertDialog.Portal>, "container">,
-) {
-  const container = use(DialogContainer);
-  return <AlertDialog.Portal {...props} {...(container === null ? {} : { container })} />;
-}
-
-/**
  * A panel dialog's header: what it is, and its close button at the trailing
  * edge, 48 px tall over a hairline. `start` stands before the title, as a
  * Back button does; `end` before the close button, as an action on what the
@@ -164,18 +142,3 @@ export function DialogHeader({
     </header>
   );
 }
-
-/**
- * A panel dialog's footer, under a hairline: a line of help over its answers,
- * when it has one, then the answers at the trailing edge (`dialogActions`).
- */
-export function DialogFooter({ children }: { readonly children: ReactNode }) {
-  return (
-    <footer className="flex shrink-0 flex-col gap-2 border-t border-border px-(--layout-overlay-padding) py-3">
-      {children}
-    </footer>
-  );
-}
-
-/** The answers of a `DialogFooter`. */
-export const footerActions = "flex flex-wrap items-center justify-end gap-2";

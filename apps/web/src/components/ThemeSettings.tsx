@@ -24,7 +24,7 @@ import {
 } from "../themes/ThemeRuntime";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
-import { alertPanel, dialogBackdrop, DialogPortal, dialogTitle } from "./ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "./ui/dialog";
 import { lineField } from "./ui/field";
 import { Icon } from "./ui/icon";
 
@@ -257,7 +257,7 @@ function ThemeFormDialog({
         if (!open) onClose();
       }}
     >
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
         <Dialog.Popup aria-labelledby={titleId} className={cn(alertPanel("md"), "z-50 gap-4")}>
           <Dialog.Title id={titleId} className={dialogTitle}>
@@ -274,7 +274,7 @@ function ThemeFormDialog({
             />
           )}
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }

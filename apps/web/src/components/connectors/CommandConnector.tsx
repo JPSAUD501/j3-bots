@@ -19,7 +19,7 @@ import { useId, useState } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
-import { AlertDialogPortal, alertPanel, dialogBackdrop, dialogTitle } from "../ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "../ui/dialog";
 import { textField } from "../ui/field";
 import { type KeyedPair, LineField, PageSection, PairRows } from "./parts";
 import type { ConnectorsIntents } from "./screen";
@@ -187,7 +187,7 @@ function CommandConsentDialog({
         if (!open) onAnswer(false);
       }}
     >
-      <AlertDialogPortal>
+      <AlertDialog.Portal>
         <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
         <AlertDialog.Popup className={cn(alertPanel("md"), "z-50 gap-3")}>
           <AlertDialog.Title className={dialogTitle}>
@@ -260,7 +260,7 @@ function CommandConsentDialog({
             </AlertDialog.Close>
           </div>
         </AlertDialog.Popup>
-      </AlertDialogPortal>
+      </AlertDialog.Portal>
     </AlertDialog.Root>
   );
 }

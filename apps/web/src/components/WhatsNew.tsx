@@ -7,7 +7,7 @@ import { useI18n } from "../app/context";
 import { deferred } from "../lib/deferred";
 import { Section, SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
-import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { rosterEntry } from "./rosterEntry";
 import { Icon } from "./ui/icon";
 
@@ -58,7 +58,7 @@ function WhatsNewDialog({
       }}
     >
       {trigger}
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
@@ -71,7 +71,7 @@ function WhatsNewDialog({
           />
           <ReleaseNotesPage view={whatsNew.view} onOpenAfterUpdate={whatsNew.setOpenAfterUpdate} />
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }

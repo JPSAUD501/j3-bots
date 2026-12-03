@@ -19,7 +19,7 @@ import { BotAvatar } from "./avatar/BotAvatar";
 import { BackstageSwitch } from "./Visibility";
 import { Button } from "./ui/button";
 import { ChoiceIndicator, choiceRow } from "./ui/choice";
-import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { lineField } from "./ui/field";
 import { Icon } from "./ui/icon";
 
@@ -292,7 +292,7 @@ export function RoomDialog({ mode, onClose, unsaved, onUnsavedChange, ...form }:
         if (!open) closed();
       }}
     >
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
@@ -310,7 +310,7 @@ export function RoomDialog({ mode, onClose, unsaved, onUnsavedChange, ...form }:
             />
           )}
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }

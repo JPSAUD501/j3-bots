@@ -17,7 +17,7 @@ import { useI18n, usePresentation } from "../app/context";
 import { cn } from "../lib/cn";
 import { MiniRail, RoutineTrackRest } from "./RoutineTrack";
 import { SkeletonRows } from "./ui/skeleton";
-import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { Icon } from "./ui/icon";
 
 const RUN_ICON: Record<RoutineRun["status"], readonly [LucideIcon, string]> = {
@@ -174,7 +174,7 @@ export function RoutineRunsDialog({
         if (!next) onClosed();
       }}
     >
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup aria-labelledby={titleId} className={panelDialog({ size: "lg" })}>
           <DialogHeader
@@ -187,7 +187,7 @@ export function RoutineRunsDialog({
             <RoutineRunList {...list} />
           </div>
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }

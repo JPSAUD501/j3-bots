@@ -16,7 +16,7 @@ import { cn } from "../lib/cn";
 import { CommandLine } from "./CommandLine";
 import { Working } from "./EmptyStates";
 import { Button } from "./ui/button";
-import { alertDialog, AlertDialogPortal, dialogBackdrop, dialogTitle } from "./ui/dialog";
+import { alertDialog, dialogBackdrop, dialogTitle } from "./ui/dialog";
 import { rosterEntry } from "./rosterEntry";
 import { Icon } from "./ui/icon";
 
@@ -68,7 +68,7 @@ export function UpdatePromptDialog({ view }: { view: UpdatePromptView }) {
         if (!open) dismiss(view);
       }}
     >
-      <AlertDialogPortal>
+      <AlertDialog.Portal>
         <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
         <AlertDialog.Popup
           aria-labelledby={title}
@@ -79,7 +79,7 @@ export function UpdatePromptDialog({ view }: { view: UpdatePromptView }) {
             <UpdatePromptPanel view={view} />
           </Ids>
         </AlertDialog.Popup>
-      </AlertDialogPortal>
+      </AlertDialog.Portal>
     </AlertDialog.Root>
   );
 }

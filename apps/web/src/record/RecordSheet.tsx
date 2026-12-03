@@ -11,7 +11,7 @@ import { CheckIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import { useI18n } from "../app/context";
 import { Button } from "../components/ui/button";
-import { alertPanel, dialogBackdrop, DialogPortal, dialogTitle } from "../components/ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "../components/ui/dialog";
 import { lineField } from "../components/ui/field";
 import type { Desktop } from "../live/desktop";
 import { type Level, streamLevel } from "./level";
@@ -248,12 +248,12 @@ function RecordSheetView({
         if (!next) body.onClose();
       }}
     >
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup aria-labelledby={titleId} className={cn(alertPanel("md"), "gap-4")}>
           <RecordSheetBody titleId={titleId} {...body} />
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }

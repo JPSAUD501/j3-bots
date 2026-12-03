@@ -33,14 +33,7 @@ import type { ModelStars } from "./modelStars";
 import { PermissionModeChoices } from "./PermissionModeChoices";
 import { TemplatePreview } from "./TemplatePreview";
 import { Button } from "./ui/button";
-import {
-  alertPanel,
-  dialogBackdrop,
-  DialogHeader,
-  DialogPortal,
-  dialogTitle,
-  panelDialog,
-} from "./ui/dialog";
+import { alertPanel, dialogBackdrop, DialogHeader, dialogTitle, panelDialog } from "./ui/dialog";
 import { lineField } from "./ui/field";
 import { cn } from "../lib/cn";
 import { Icon } from "./ui/icon";
@@ -93,12 +86,12 @@ function Sheet({
         if (!next) onClosed();
       }}
     >
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup aria-labelledby={titleId} className={panelDialog({ size: "lg" })}>
           {children(titleId)}
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }
@@ -431,7 +424,7 @@ export function NewFromTemplateDialog({
           if (!next) closed();
         }}
       >
-        <DialogPortal>
+        <Dialog.Portal>
           <Dialog.Backdrop className={dialogBackdrop} />
           <Dialog.Popup className={cn(alertPanel("sm"), "gap-3")}>
             <Dialog.Title className={dialogTitle}>{t("template.create.title")}</Dialog.Title>
@@ -442,7 +435,7 @@ export function NewFromTemplateDialog({
               <Button onClick={form.onClose}>{t("template.close")}</Button>
             </div>
           </Dialog.Popup>
-        </DialogPortal>
+        </Dialog.Portal>
       </Dialog.Root>
     );
   }

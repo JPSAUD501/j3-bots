@@ -22,13 +22,7 @@ import { cn } from "../../lib/cn";
 import { FaceOf } from "../avatar/FaceOf";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/confirm";
-import {
-  AlertDialogPortal,
-  alertPanel,
-  dialogBackdrop,
-  DialogPortal,
-  dialogTitle,
-} from "../ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "../ui/dialog";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import type { AppsPlace, BotAppAccess } from "./access";
 import { BotAppBlock } from "./BotAppCard";
@@ -330,7 +324,7 @@ export function DeleteAppDialog({
         if (!open) onClose();
       }}
     >
-      <AlertDialogPortal>
+      <AlertDialog.Portal>
         <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
         <AlertDialog.Popup className={cn(alertPanel("md"), "z-50")}>
           {shown !== null && (
@@ -365,7 +359,7 @@ export function DeleteAppDialog({
             </>
           )}
         </AlertDialog.Popup>
-      </AlertDialogPortal>
+      </AlertDialog.Portal>
     </AlertDialog.Root>
   );
 }
@@ -475,7 +469,7 @@ function VersionsDialog({
         if (!opening) onClose();
       }}
     >
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup className={cn(alertPanel("md"), "gap-3")}>
           <Dialog.Title className={dialogTitle}>
@@ -490,7 +484,7 @@ function VersionsDialog({
             <Dialog.Close render={<Button />}>{t("apps.versions.close")}</Dialog.Close>
           </div>
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
       <ConfirmDialog
         open={restoring !== null}
         onOpenChange={(opening) => {

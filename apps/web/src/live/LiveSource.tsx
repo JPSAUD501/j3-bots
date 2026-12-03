@@ -112,7 +112,7 @@ import {
   StopUsingComputer,
   WhereBotsLive,
 } from "../components/LocalMode";
-import { alertPanel, dialogBackdrop, DialogPortal, dialogTitle } from "../components/ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "../components/ui/dialog";
 import { onboarding } from "../onboarding/deferred";
 import { writeClipboard } from "../lib/clipboard";
 import { cn } from "../lib/cn";
@@ -953,7 +953,7 @@ function useLocalHere(origin: URL) {
 
   const details = (
     <Dialog.Root open={detailsOpen && explained !== null} onOpenChange={setDetailsOpen}>
-      <DialogPortal>
+      <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup className={cn(alertPanel("md"), "gap-3")}>
           {explained !== null && (
@@ -974,7 +974,7 @@ function useLocalHere(origin: URL) {
             </>
           )}
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 

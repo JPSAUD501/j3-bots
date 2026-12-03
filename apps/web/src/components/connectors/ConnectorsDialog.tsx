@@ -8,7 +8,7 @@ import { type ReactNode, useId, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
 import { useHeldWhileClosing } from "../../lib/useHeldWhileClosing";
 import { Button } from "../ui/button";
-import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "../ui/dialog";
+import { dialogBackdrop, DialogHeader, panelDialog } from "../ui/dialog";
 import { SkeletonRows } from "../ui/skeleton";
 import { ConnectorPage } from "./ConnectorPage";
 import { ConnectorTile, ServerLine } from "./parts";
@@ -56,7 +56,7 @@ export function ConnectorsDialog({ opening, aside, onClose, ...rest }: Connector
         if (!open) shown.closed();
       }}
     >
-      <DialogPortal keepMounted={opening !== null && aside}>
+      <Dialog.Portal keepMounted={opening !== null && aside}>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
@@ -72,7 +72,7 @@ export function ConnectorsDialog({ opening, aside, onClose, ...rest }: Connector
             />
           )}
         </Dialog.Popup>
-      </DialogPortal>
+      </Dialog.Portal>
     </Dialog.Root>
   );
 }
