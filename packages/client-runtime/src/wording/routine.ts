@@ -19,6 +19,7 @@ import { clockTime, millisBetween, shortDuration } from "../presentation/time.ts
 import { triggerInWords } from "./schedule.ts";
 import type { PresentationContext } from "./status.ts";
 import { timeInSentence } from "./time.ts";
+import { listFormat } from "../presentation/intl.ts";
 
 /** One run of the sentence: plain words, a bot's name, or "you". */
 export interface SentenceRun {
@@ -87,7 +88,7 @@ export function routineSentence(
   }
   // The clauses joined as the language lists things: "a, b, and c".
   const marks = clauses.map((_, at) => `\u0000${at}`);
-  const joined = new Intl.ListFormat(i18n.locale, { type: "conjunction" })
+  const joined = listFormat(i18n.locale, { type: "conjunction" })
     .formatToParts(marks)
     .flatMap((part): Clause => {
       if (part.type === "literal") return plain(part.value);
@@ -278,7 +279,7 @@ export function failureHelp(
   if (kept.length > 0) {
     lines.push(
       t("routine.failed.kept", {
-        kept: new Intl.ListFormat(ctx.i18n.locale, { type: "conjunction" }).format(kept),
+        kept: listFormat(ctx.i18n.locale, { type: "conjunction" }).format(kept),
       }),
     );
   }

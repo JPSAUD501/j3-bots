@@ -17,6 +17,7 @@ import { fileKind } from "../presentation/files.ts";
 import type { DraftFile } from "../stores/Drafts.ts";
 import type { MessageStatus } from "../stores/Conversations.ts";
 import { timeInSentence, type TimeContext } from "./time.ts";
+import { listFormat, numberFormat } from "../presentation/intl.ts";
 
 const failedKeys = {
   rejected: "message.failed.rejected",
@@ -102,7 +103,7 @@ export function deliveryLine(
         ? "message.notSent.left"
         : "message.notSent.notMentionable",
       names.length,
-      { names: new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(names) },
+      { names: listFormat(i18n.locale, { type: "conjunction" }).format(names) },
     );
   }
   if (status._tag === "queued" && status.behindOpening === true && openingHold !== null) {
@@ -124,7 +125,7 @@ export function fileSize(bytes: number, locale: string): string {
     value /= 1000;
     unit++;
   }
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: "unit",
     unit: units[unit],
     unitDisplay: unit === 0 ? "long" : "short",
@@ -160,7 +161,7 @@ export function fileDetail(
     return kind === "" ? size : t("file.kindAndSize", { kind, size });
   }
   const kind = t(documentKinds[document]);
-  const count = new Intl.NumberFormat(locale);
+  const count = numberFormat(locale);
   switch (facts._tag) {
     case "none":
       return t("file.kindAndSize", { kind, size });
@@ -210,7 +211,7 @@ export function fileProblemText(problem: FileProblem, { t, locale }: I18n): stri
 /** Why the message cannot go as it is, in one sentence. */
 export function messageProblemText(problem: MessageProblem, i18n: I18n): string {
   const { t, locale } = i18n;
-  const count = new Intl.NumberFormat(locale);
+  const count = numberFormat(locale);
   switch (problem) {
     case "too-long":
       return t("composer.tooLong", { count: count.format(MAX_MESSAGE_LENGTH) });
@@ -239,12 +240,12 @@ export function draftFileDetail(
     case "uploading":
       if (file.transcribing !== undefined) {
         return t("composer.file.transcribing", {
-          percent: new Intl.NumberFormat(locale, { style: "percent" }).format(file.transcribing),
+          percent: numberFormat(locale, { style: "percent" }).format(file.transcribing),
         });
       }
       return progress
         ? t("composer.file.uploading", {
-            percent: new Intl.NumberFormat(locale, { style: "percent" }).format(
+            percent: numberFormat(locale, { style: "percent" }).format(
               file.size === 0 ? 0 : file.sent / file.size,
             ),
           })

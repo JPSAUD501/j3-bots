@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { animate, type Running } from "./ticker";
+import { animate, holdAvatars, type Running } from "./ticker";
 
 const frames: Array<FrameRequestCallback> = [];
 let now = 0;
@@ -51,6 +51,31 @@ it("draws the new state of an avatar it holds over its cap, once", () => {
   expect(held.drawn).toEqual(["still idle", "still working"]);
 
   for (const each of [...large, held]) each.stop();
+});
+
+it("holds every avatar in its still form until each hold lets go, and draws a new state meanwhile", () => {
+  const face = avatar(96);
+  nextFrame();
+  expect(face.drawn).toEqual(["still idle", "moving idle"]);
+
+  const first = holdAvatars();
+  const second = holdAvatars();
+  nextFrame();
+  expect(face.drawn.at(-1)).toBe("still idle");
+  face.state = "working";
+  face.restate();
+  nextFrame();
+  expect(face.drawn.at(-1)).toBe("still working");
+
+  first();
+  first();
+  nextFrame();
+  expect(face.drawn.at(-1)).toBe("still working");
+  second();
+  nextFrame();
+  expect(face.drawn.at(-1)).toBe("moving working");
+
+  face.stop();
 });
 
 it("moves one that was asked to do something before the larger ones that only idle", () => {

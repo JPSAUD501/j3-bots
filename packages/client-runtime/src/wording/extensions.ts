@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserExtensionCard, BrowserExtensionReach } from "@j3-bots/contracts";
 import type { I18n, KeyWith } from "@j3-bots/i18n";
+import { listFormat } from "../presentation/intl.ts";
 
 // How the browser says what an extension can reach, in the person's words:
 // the sites it can read and change, and the APIs it asks for, each the way
@@ -56,8 +57,8 @@ const hostOfPattern = (pattern: string) => {
 /** What an extension can reach, in sentences, for one added, one under review, a newer version of one, or a bot's card. */
 export const extensionWords = (i18n: I18n) => {
   const { t, locale } = i18n;
-  const list = new Intl.ListFormat(locale, { type: "conjunction" });
-  const either = new Intl.ListFormat(locale, { type: "disjunction" });
+  const list = listFormat(locale, { type: "conjunction" });
+  const either = listFormat(locale, { type: "disjunction" });
   const wordsOf = (permissions: ReadonlyArray<string>) => [
     ...new Set(
       permissions.map((permission) => {

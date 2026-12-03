@@ -6,6 +6,7 @@ import {
   useReadable,
   useSettings,
 } from "@j3-bots/client-runtime/react";
+import { sameNames, useSettled } from "@j3-bots/client-runtime/react/settled";
 import type { PresentationContext } from "@j3-bots/client-runtime/wording";
 import type { J3Client, Synced } from "@j3-bots/client-runtime";
 import type {
@@ -73,20 +74,28 @@ const roomsOf = (roster: ReadonlyArray<RosterItem>): ReadonlyMap<RoomId, Room> =
     roster.flatMap((item) => (item._tag === "room" ? [[item.room.id, item.room] as const] : [])),
   );
 
+/** Every bot's name by id. */
+const botNamesOf = (bots: ReadonlyMap<BotId, Bot>): ReadonlyMap<BotId, string> =>
+  new Map([...bots.values()].map((bot) => [bot.id, bot.profile.name] as const));
+
+/** Every room's name by id. */
+const roomNamesOf = (rooms: ReadonlyMap<RoomId, Room>): ReadonlyMap<RoomId, string> =>
+  new Map([...rooms.values()].map((room) => [room.id, room.name] as const));
+
 const contextOf = (input: {
   readonly i18n: I18n;
   readonly now: DateTime.Utc;
   readonly timeZone: string;
-  readonly bots: ReadonlyMap<BotId, Bot>;
-  readonly rooms: ReadonlyMap<RoomId, Room>;
+  readonly botNames: ReadonlyMap<BotId, string>;
+  readonly roomNames: ReadonlyMap<RoomId, string>;
   readonly engine: EngineStatus | null;
   readonly apps: ReadonlyMap<BotAppId, BotAppSummary> | null;
 }): PresentationContext => ({
   i18n: input.i18n,
   now: input.now,
   timeZone: input.timeZone,
-  botName: (id: BotId) => input.bots.get(id)?.profile.name ?? null,
-  roomName: (id: RoomId) => input.rooms.get(id)?.name ?? null,
+  botName: (id: BotId) => input.botNames.get(id) ?? null,
+  roomName: (id: RoomId) => input.roomNames.get(id) ?? null,
   aiName: (bot: Bot) => aiNameOf(input.engine, bot.model.providerId),
   appName: (id: BotAppId) => input.apps?.get(id)?.name ?? null,
 });
@@ -104,8 +113,8 @@ export const presentationNow = (client: J3Client, i18n: I18n): PresentationConte
     i18n,
     now: DateTime.makeUnsafe(Date.now()),
     timeZone: timeZoneOf(settings._tag === "ready" ? settings.value.timeZone : null),
-    bots: botsOf(items),
-    rooms: roomsOf(items),
+    botNames: botNamesOf(botsOf(items)),
+    roomNames: roomNamesOf(roomsOf(items)),
     engine: engine._tag === "ready" ? engine.value : null,
     apps: appsOf(client.apps.supported.get(), client.apps.library.get()),
   });
@@ -132,9 +141,20 @@ export function PresentationProvider({ children }: { readonly children: ReactNod
   const bots = useMemo(() => botsOf(roster._tag === "ready" ? roster.value : []), [roster]);
   const rooms = useMemo(() => roomsOf(roster._tag === "ready" ? roster.value : []), [roster]);
   const apps = useMemo(() => appsOf(appsSupported, library), [appsSupported, library]);
+  // The roster changes with every entry of every conversation, and a bot with each step of its
+  // work; the names a sentence uses change far less. Kept apart, what only words a sentence, as
+  // every row of a conversation does, does not draw again with each.
+  const botNames = useSettled(
+    useMemo(() => botNamesOf(bots), [bots]),
+    sameNames,
+  );
+  const roomNames = useSettled(
+    useMemo(() => roomNamesOf(rooms), [rooms]),
+    sameNames,
+  );
   const context = useMemo(
-    () => contextOf({ i18n, now, timeZone, bots, rooms, engine, apps }),
-    [i18n, now, timeZone, bots, rooms, engine, apps],
+    () => contextOf({ i18n, now, timeZone, botNames, roomNames, engine, apps }),
+    [i18n, now, timeZone, botNames, roomNames, engine, apps],
   );
   return (
     <PresentationContextValue value={context}>

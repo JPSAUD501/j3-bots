@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as DateTime from "effect/DateTime";
 import { formatMoment, type LocalTime } from "./time.ts";
+import { dateTimeFormat, listFormat } from "./intl.ts";
 
 /** A time of day a schedule runs at, in the schedule's own time zone. */
 export interface TimeOfDay {
@@ -105,7 +106,7 @@ function weekdays(field: string): number[] | null {
 export function zoneName(timeZone: string, { i18n, now }: Pick<LocalTime, "i18n" | "now">): string {
   let parts: Intl.DateTimeFormatPart[];
   try {
-    parts = new Intl.DateTimeFormat(i18n.locale, {
+    parts = dateTimeFormat(i18n.locale, {
       timeZone,
       timeZoneName: "longGeneric",
     }).formatToParts(DateTime.toEpochMillis(now));
@@ -123,14 +124,14 @@ export const minuteText = (minute: number): string => String(minute).padStart(2,
 /** A schedule's time of day as the language writes it: "8:47 AM". */
 export const timeOfDayText = ({ hour, minute }: TimeOfDay, { i18n }: Pick<LocalTime, "i18n">) =>
   formatMoment(
-    new Intl.DateTimeFormat(i18n.locale, { timeStyle: "short", timeZone: "UTC" }),
+    dateTimeFormat(i18n.locale, { timeStyle: "short", timeZone: "UTC" }),
     Date.UTC(2000, 0, 1, hour, minute),
   );
 
 /** Days of the week, 0-6 from Sunday, as the language lists them: "Monday and Thursday". */
 export function weekdayList(days: ReadonlyArray<number>, { i18n }: Pick<LocalTime, "i18n">) {
-  const day = new Intl.DateTimeFormat(i18n.locale, { weekday: "long", timeZone: "UTC" });
+  const day = dateTimeFormat(i18n.locale, { weekday: "long", timeZone: "UTC" });
   // 2000-01-02 was a Sunday.
   const names = days.map((d) => day.format(Date.UTC(2000, 0, 2 + d)));
-  return new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(names);
+  return listFormat(i18n.locale, { type: "conjunction" }).format(names);
 }

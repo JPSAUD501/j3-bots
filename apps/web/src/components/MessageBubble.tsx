@@ -14,7 +14,7 @@ import {
   sentQuotesShown,
   type TimelineMessage,
 } from "@j3-bots/client-runtime/presentation";
-import { useBots, usePresentation } from "../app/context";
+import { useBotProfiles, usePresentation } from "../app/context";
 import { deliveryLine, type RefusedMentions } from "@j3-bots/client-runtime/wording";
 import { tintOf } from "../lib/botTint";
 import { cn } from "../lib/cn";
@@ -163,7 +163,7 @@ export function MessageBubble({
 }: MessageBubbleProps) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
-  const bots = useBots();
+  const bots = useBotProfiles();
   const speakerProfile = speaker === null ? null : (bots.get(speaker)?.profile ?? null);
   const speakerName = speaker === null ? null : (speakerProfile?.name ?? t("bot.unknown"));
   const fromOperator = message._tag === "outgoing" || message.author._tag === "operator";
