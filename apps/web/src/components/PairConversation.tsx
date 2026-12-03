@@ -159,7 +159,9 @@ export function PairConversation({
           </div>
         </div>
       )}
-      <ReadOnlyMark label={t("pairs.readOnly")} />
+      <div className="px-3 pt-1 pb-[max(--spacing(3),env(safe-area-inset-bottom))]">
+        <ReadOnlyMark label={t("pairs.readOnly")} />
+      </div>
     </>
   );
 }

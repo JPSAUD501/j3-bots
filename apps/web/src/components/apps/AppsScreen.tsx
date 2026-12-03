@@ -28,6 +28,7 @@ import type { AppsPlace, BotAppAccess } from "./access";
 import { BotAppBlock } from "./BotAppCard";
 import { AppTile } from "./parts";
 import { paneBar, paneTitle } from "../ui/paneBar";
+import { SkeletonRows } from "../ui/skeleton";
 
 // Every bot app the person has, and one app on its own screen (decision
 // 0131). An app is the person's, so the list is theirs, not each maker's:
@@ -117,9 +118,9 @@ function AppsList({
           <h1 className="display-type hidden text-3xl @tablet:block">{t("apps.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("apps.lead")}</p>
           {apps === null ? (
-            <p role="status" className="py-8 text-sm text-muted-foreground">
-              {t("apps.loading")}
-            </p>
+            <div className="mt-4">
+              <SkeletonRows count={3} />
+            </div>
           ) : apps.length === 0 ? (
             <p className="py-8 text-sm text-muted-foreground">{t("apps.empty")}</p>
           ) : (
