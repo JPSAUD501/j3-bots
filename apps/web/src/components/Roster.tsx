@@ -77,6 +77,7 @@ import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 import { Hint } from "./ui/tooltip";
 import { Icon } from "./ui/icon";
+import { EmptyState } from "./ui/empty";
 
 const sameKey = (item: RosterItem, key: RosterItemKey | null) =>
   key !== null &&
@@ -332,7 +333,7 @@ export function Roster({
     const noMessages = view._tag === "none" || (view._tag === "found" && view.groups.length === 0);
     body =
       rows.length === 0 && found.length === 0 && noMessages ? (
-        <RosterEmpty query={query.trim()} />
+        <RosterEmpty query={query.trim()} onNewBot={onNewBot} />
       ) : (
         <>
           {rows.length > 0 && list(rows, query.trim())}
@@ -351,7 +352,7 @@ export function Roster({
         </>
       );
   } else if (items.length === 0) {
-    body = <RosterEmpty query="" />;
+    body = <RosterEmpty query="" onNewBot={onNewBot} />;
   } else {
     body = (
       <>
@@ -470,20 +471,25 @@ export function Roster({
   );
 }
 
-/** What the roster says when it has no row to show: none yet, or none matching the search. */
-function RosterEmpty({ query }: { query: string }) {
+/**
+ * What the roster says when it has no row to show: no bot yet, with the way
+ * to make one, or nothing matching the search.
+ */
+function RosterEmpty({ query, onNewBot }: { query: string; onNewBot: () => void }) {
   const { t } = useI18n();
-  return (
-    <div className="appear flex flex-col items-center gap-2 px-6 py-10 text-center">
-      {query !== "" && (
-        <span className="flex size-10 items-center justify-center rounded-pill bg-muted text-muted-foreground">
-          <Icon icon={SearchXIcon} size="lg" />
-        </span>
-      )}
-      <p className="text-sm text-muted-foreground">
-        {query === "" ? t("roster.empty") : t("roster.noMatch", { query })}
-      </p>
-    </div>
+  return query === "" ? (
+    <EmptyState
+      icon={BotIcon}
+      title={t("roster.empty")}
+      body={t("roster.empty.body")}
+      action={
+        <Button variant="primary" onClick={onNewBot}>
+          {t("roster.newBot")}
+        </Button>
+      }
+    />
+  ) : (
+    <EmptyState icon={SearchXIcon} title={t("roster.noMatch", { query })} />
   );
 }
 

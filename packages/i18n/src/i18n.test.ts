@@ -6,7 +6,7 @@ import { i18nOf, resolveLocale } from "./i18n.ts";
 describe("createI18n", () => {
   it("fills placeholders, formatting numbers for the language", () => {
     expect(createI18n("en").t("roster.noMatch", { query: "Scout" })).toBe(
-      "Nothing matches “Scout”.",
+      "Nothing matches “Scout”",
     );
     expect(createI18n("en").plural("schedule.everyMinutes", 1234)).toBe("Every 1,234 minutes");
     expect(createI18n("pt-BR").plural("schedule.everyMinutes", 1234)).toBe("A cada 1.234 minutos");

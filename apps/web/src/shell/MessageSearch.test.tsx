@@ -120,7 +120,7 @@ describe("searching messages from the roster", () => {
   it("finds names alone with a server that does not search messages", async () => {
     act(() => root.render(<Harness openMessage={() => {}} older />));
     await search("detergent");
-    expect(container.textContent).toContain("Nothing matches “detergent”.");
+    expect(container.textContent).toContain("Nothing matches “detergent”");
 
     await search("Juniper");
     expect(container.querySelector("[data-roster-row]")?.textContent).toContain("Juniper");

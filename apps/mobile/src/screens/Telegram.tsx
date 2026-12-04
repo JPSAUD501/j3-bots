@@ -2,18 +2,16 @@
 import { telegramChatUrl } from "@j3-bots/client-runtime/presentation";
 import type { TelegramUsername } from "@j3-bots/contracts";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { ChevronLeft, ExternalLink, MessagesSquare } from "lucide-react-native";
-import { Pressable, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ExternalLink, MessagesSquare } from "lucide-react-native";
+import { View } from "react-native";
 import { Connecting } from "../components/ConnectionLine.tsx";
 import { Icon } from "../components/Icon.tsx";
+import { HeaderButton, ScreenHeader } from "../components/ScreenHeader.tsx";
 import { Gone } from "../conversation/ConversationView.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Screens } from "../navigation.tsx";
-import { PressScale } from "../press.tsx";
 import { openInTelegram } from "../telegram/telegram.ts";
 import { TelegramHistory } from "../telegram/TelegramHistory.tsx";
-import { Text } from "../text.tsx";
 import { useRosterItem } from "./rosterItem.ts";
 
 type Props = NativeStackScreenProps<Screens, "telegram">;
@@ -59,49 +57,27 @@ function TelegramHeader({
   readonly onBack: () => void;
 }) {
   const { t } = useI18n();
-  const insets = useSafeAreaInsets();
   return (
-    <View style={{ paddingTop: insets.top }}>
-      <View className="min-h-14 flex-row items-center gap-1 border-b border-border px-2">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("telegram.history.close")}
-          onPress={onBack}
-          className="size-11 items-center justify-center"
-        >
-          <Icon icon={ChevronLeft} size="lg" color="accent-foreground" />
-        </Pressable>
-        <View className="min-w-0 flex-1 flex-row items-center gap-2 px-1.5 py-1">
-          <View className="size-7 items-center justify-center rounded-md bg-muted">
-            <Icon icon={MessagesSquare} color="accent-muted-foreground" />
-          </View>
-          <View className="min-w-0 flex-1">
-            <Text
-              accessibilityRole="header"
-              numberOfLines={1}
-              className="text-base font-medium text-foreground"
-            >
-              {t("telegram.history.title", { name })}
-            </Text>
-            {username !== null && (
-              <Text numberOfLines={1} className="text-xs text-muted-foreground">
-                @{username}
-              </Text>
-            )}
-          </View>
+    <ScreenHeader
+      title={t("telegram.history.title", { name })}
+      subtitle={username === null ? null : `@${username}`}
+      picture={
+        <View className="size-7 items-center justify-center rounded-md bg-muted">
+          <Icon icon={MessagesSquare} color="accent-muted-foreground" />
         </View>
-        {username !== null && (
-          <PressScale
-            depth="round"
-            accessibilityRole="link"
-            accessibilityLabel={t("telegram.history.openInTelegram")}
+      }
+      onBack={onBack}
+      backLabel={t("telegram.history.close")}
+      actions={
+        username !== null && (
+          <HeaderButton
+            role="link"
+            icon={ExternalLink}
+            label={t("telegram.history.openInTelegram")}
             onPress={() => openInTelegram(telegramChatUrl(username))}
-            className="size-11 items-center justify-center rounded-pill active:bg-muted"
-          >
-            <Icon icon={ExternalLink} size="lg" color="accent-foreground" />
-          </PressScale>
-        )}
-      </View>
-    </View>
+          />
+        )
+      }
+    />
   );
 }

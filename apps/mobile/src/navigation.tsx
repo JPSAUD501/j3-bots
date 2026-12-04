@@ -19,7 +19,6 @@ import type {
 } from "@j3-bots/contracts";
 import { rosterKeyText, type SettingsPage } from "@j3-bots/client-runtime/presentation";
 import { settingsPageWords } from "@j3-bots/client-runtime/wording";
-import { fontFamilies } from "@j3-bots/design-tokens";
 import {
   CommonActions,
   DarkTheme,
@@ -66,6 +65,7 @@ import { NewFromTemplateScreen, ShareTemplateScreen, TemplateOpener } from "./te
 import { LiveScreen } from "./browser/LiveScreen.tsx";
 import { LittleOneScreen } from "./conversation/LittleOneScreen.tsx";
 import { useColor } from "./theme.ts";
+import { StackHeader } from "./components/ScreenHeader.tsx";
 import { SecretFormScreen } from "./secrets/SecretFormScreen.tsx";
 import { SecretScreen } from "./secrets/SecretScreen.tsx";
 import { SecretsScreen } from "./secrets/SecretsScreen.tsx";
@@ -321,14 +321,14 @@ function useNavigationTheme(): Theme {
 }
 
 /**
- * Every screen's header in the display face, flat on the canvas. A screen
- * pushed from another slides in over it as the one under it drifts back; one
- * that is a task of its own (a form, Settings, a routine's runs) rises from the
- * bottom like a sheet.
+ * Every screen's header is the one bar (`ScreenHeader`), 56 dp over a
+ * hairline, the screens that draw their own included. A screen pushed from
+ * another slides in over it as the one under it drifts back; one that is a
+ * task of its own (a form, Settings, a routine's runs) rises from the bottom
+ * like a sheet.
  */
 const screenOptions = {
-  headerTitleStyle: { fontFamily: fontFamilies.display, fontWeight: "700" },
-  headerShadowVisible: false,
+  header: StackHeader,
   animation: "ios_from_right",
 } as const satisfies NativeStackNavigationOptions;
 

@@ -11,7 +11,8 @@ import { AppUpdate, appUpdateWaiting } from "./AppUpdate";
 import { ServerBehind, serverUpdateOffered } from "./ServerUpdate";
 import { KeyRoundIcon, RefreshCwIcon } from "lucide-react";
 import { bigFieldClass, BigButton, FirstScreen, FormProblem } from "../onboarding/parts";
-import { Centered, Heading, StateMark } from "./EmptyStates";
+import { Centered, Heading } from "./EmptyStates";
+import { StateMark } from "./ui/empty";
 import { ChangeServer } from "./ServerAddress";
 import { Button } from "./ui/button";
 

@@ -11,8 +11,10 @@ import {
   ChevronRightIcon,
   EllipsisIcon,
   HistoryIcon,
+  LayoutGridIcon,
   PinIcon,
   PinOffIcon,
+  SearchXIcon,
   Trash2Icon,
 } from "lucide-react";
 import { useRender } from "@base-ui/react/use-render";
@@ -30,6 +32,7 @@ import { AppTile } from "./parts";
 import { paneBar, paneTitle } from "../ui/paneBar";
 import { SkeletonRows } from "../ui/skeleton";
 import { Icon } from "../ui/icon";
+import { EmptyState } from "../ui/empty";
 
 // Every bot app the person has, and one app on its own screen (decision
 // 0131). An app is the person's, so the list is theirs, not each maker's:
@@ -114,52 +117,60 @@ function AppsList({
       <div className="@tablet:hidden">
         <ScreenHeader title={t("apps.title")} backLabel={t("conversation.back")} onBack={onBack} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-3xl flex-col gap-1 px-4 py-6 @tablet:px-8 @tablet:py-10">
-          <h1 className="display-type hidden text-3xl @tablet:block">{t("apps.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("apps.lead")}</p>
-          {apps === null ? (
-            <div className="mt-4">
-              <SkeletonRows count={3} />
-            </div>
-          ) : apps.length === 0 ? (
-            <p className="py-8 text-sm text-muted-foreground">{t("apps.empty")}</p>
-          ) : (
-            <>
-              {inUse.length > 0 && (
-                <div className="mt-4">
-                  <AppRows apps={inUse} access={access} appLink={appLink} onDelete={setDeleting} />
-                </div>
-              )}
-              {archived.length > 0 && (
-                <section aria-label={t("apps.archivedGroup")} className="mt-5">
-                  <button
-                    type="button"
-                    aria-expanded={archivedOpen}
-                    onClick={() => setArchivedOpen(!archivedOpen)}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-sm py-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    {archivedOpen ? (
-                      <Icon icon={ChevronDownIcon} size="sm" />
-                    ) : (
-                      <Icon icon={ChevronRightIcon} size="sm" />
-                    )}
-                    {t("apps.archivedGroup")} · {archived.length}
-                  </button>
-                  {archivedOpen && (
+      {apps?.length === 0 ? (
+        // Nothing to list: the screen is the empty state, which says what the lead would.
+        <EmptyState icon={LayoutGridIcon} title={t("apps.empty")} body={t("apps.empty.body")} />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex max-w-3xl flex-col gap-1 px-4 py-6 @tablet:px-8 @tablet:py-10">
+            <h1 className="display-type hidden text-3xl @tablet:block">{t("apps.title")}</h1>
+            <p className="text-sm text-muted-foreground">{t("apps.lead")}</p>
+            {apps === null ? (
+              <div className="mt-4">
+                <SkeletonRows count={3} />
+              </div>
+            ) : (
+              <>
+                {inUse.length > 0 && (
+                  <div className="mt-4">
                     <AppRows
-                      apps={archived}
+                      apps={inUse}
                       access={access}
                       appLink={appLink}
                       onDelete={setDeleting}
                     />
-                  )}
-                </section>
-              )}
-            </>
-          )}
+                  </div>
+                )}
+                {archived.length > 0 && (
+                  <section aria-label={t("apps.archivedGroup")} className="mt-5">
+                    <button
+                      type="button"
+                      aria-expanded={archivedOpen}
+                      onClick={() => setArchivedOpen(!archivedOpen)}
+                      className="flex cursor-pointer items-center gap-1.5 rounded-sm py-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+                    >
+                      {archivedOpen ? (
+                        <Icon icon={ChevronDownIcon} size="sm" />
+                      ) : (
+                        <Icon icon={ChevronRightIcon} size="sm" />
+                      )}
+                      {t("apps.archivedGroup")} · {archived.length}
+                    </button>
+                    {archivedOpen && (
+                      <AppRows
+                        apps={archived}
+                        access={access}
+                        appLink={appLink}
+                        onDelete={setDeleting}
+                      />
+                    )}
+                  </section>
+                )}
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
       <DeleteAppDialog app={deleting} access={access} onClose={() => setDeleting(null)} />
     </section>
   );
@@ -415,10 +426,12 @@ function AppScreen({
               place="screen"
             />
           </div>
-        ) : (
+        ) : loading ? (
           <p role="status" className="px-4 py-10 text-center text-sm text-muted-foreground">
-            {loading ? t("apps.loading") : t("apps.notFound")}
+            {t("apps.loading")}
           </p>
+        ) : (
+          <EmptyState icon={SearchXIcon} title={t("apps.notFound")} />
         )}
       </div>
       {app !== null && (

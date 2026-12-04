@@ -615,14 +615,7 @@ export function ConversationView({
 
   return (
     <View className="flex-1 bg-background">
-      <View style={{ paddingTop: insets.top }}>
-        <ConversationHeader
-          item={item}
-          onBack={onBack}
-          onOpenDetails={onOpenDetails}
-          folds={folds}
-        />
-      </View>
+      <ConversationHeader item={item} onBack={onBack} onOpenDetails={onOpenDetails} folds={folds} />
       {/* A bot whose AI account was removed or turned off says so above what it said. */}
       {bot !== null && botAccountState(engineNow, bot.model) !== "ok" && (
         <View className="w-full self-center px-4 pt-2" style={{ maxWidth: layout.textColumn }}>

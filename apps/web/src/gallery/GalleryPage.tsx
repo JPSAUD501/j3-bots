@@ -5101,7 +5101,8 @@ function Frame({
         // What a frame shows stays in it: a sheet's scrim, fixed to the window in the app, is fixed
         // to the frame here, so one frame's open sheet never covers the rest of the gallery.
         className={cn(
-          "max-w-full overflow-hidden rounded-md border border-border [contain:layout]",
+          // A column, so a screen that fills the window (`flex-1`) fills the frame.
+          "flex max-w-full flex-col overflow-hidden rounded-md border border-border [contain:layout]",
           padded && "overflow-y-auto p-5",
         )}
         style={{ width: `${width / 16}rem`, height: `${height / 16}rem` }}

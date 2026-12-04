@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { LucideIcon } from "lucide-react-native";
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -12,10 +11,11 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { appear, useReducedMotion } from "../motion.ts";
-import { Icon } from "./Icon.tsx";
+import { Text, displaySpacing } from "../text.tsx";
+import { Icon, type IconGlyph } from "./Icon.tsx";
 
 /** The quiet mark over an empty or stopped state: an icon on a `muted` disc that arrives in place. */
-export function StateMark(props: { readonly icon: LucideIcon }) {
+export function StateMark(props: { readonly icon: IconGlyph }) {
   return (
     <Animated.View
       entering={appear}
@@ -23,6 +23,50 @@ export function StateMark(props: { readonly icon: LucideIcon }) {
     >
       <Icon icon={props.icon} size="xl" color="accent-muted-foreground" />
     </Animated.View>
+  );
+}
+
+/** What stands over an empty state: a drawing in the quiet disc, or a picture of who it is about. */
+type EmptyMark =
+  | { readonly icon: IconGlyph; readonly picture?: never }
+  | { readonly picture: ReactNode; readonly icon?: never };
+
+/**
+ * A screen with nothing in it yet, or nothing left, as on the web: its mark
+ * (a drawing in the quiet disc, or the bots it is about), a short title that
+ * says what is empty, at most one sentence on what fills it, and at most one
+ * thing to do about it, centred in the room the screen leaves. A part of a
+ * screen that has nothing to list says so in one `Quiet` sentence instead.
+ */
+export function EmptyState({
+  title,
+  body,
+  action,
+  ...mark
+}: EmptyMark & {
+  readonly title: string;
+  readonly body?: string;
+  /** The one thing to do about it. */
+  readonly action?: ReactNode;
+}) {
+  return (
+    <View className="flex-1 items-center justify-center gap-4 px-5 py-10">
+      {mark.icon === undefined ? mark.picture : <StateMark icon={mark.icon} />}
+      <View className="max-w-80 items-center gap-1">
+        <Text
+          accessibilityRole="header"
+          face="display"
+          className="text-center text-xl text-foreground"
+          style={{ letterSpacing: displaySpacing(20) }}
+        >
+          {title}
+        </Text>
+        {body !== undefined && (
+          <Text className="text-center text-sm text-muted-foreground">{body}</Text>
+        )}
+      </View>
+      {action}
+    </View>
   );
 }
 

@@ -263,6 +263,7 @@ export function AiAccountRow({
   ) : action !== null ? (
     <Button
       variant={state._tag === "missing" && !state.canGet ? "secondary" : "primary"}
+      size="sm"
       disabled={model.asking === "asking"}
       onClick={model.act}
     >
@@ -284,23 +285,26 @@ export function AiAccountRow({
   ) : null;
   return (
     <li className="flex flex-col gap-2 rounded-md border border-border bg-surface px-3 py-2 text-start">
-      <div className="flex min-h-11 items-center gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-sm font-semibold">{name}</span>
-            <span className="text-xs text-muted-foreground">{t("ai.by", { maker })}</span>
+      {/* The action stands beside the name, so the state under it has the row's whole width. */}
+      <div className="flex flex-col gap-0.5">
+        <div className="flex min-h-8 items-center gap-3">
+          <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+            <span className="text-sm font-semibold whitespace-nowrap">{name}</span>
+            <span className="text-xs whitespace-nowrap text-muted-foreground">
+              {t("ai.by", { maker })}
+            </span>
           </p>
-          <p
-            role="status"
-            className={cn(
-              "text-sm text-pretty",
-              stale ? "text-muted-foreground" : toneClass[text.tone],
-            )}
-          >
-            {text.line}
-          </p>
+          {trailing}
         </div>
-        {trailing}
+        <p
+          role="status"
+          className={cn(
+            "text-sm text-pretty",
+            stale ? "text-muted-foreground" : toneClass[text.tone],
+          )}
+        >
+          {text.line}
+        </p>
       </div>
       {!stale && (
         <>
