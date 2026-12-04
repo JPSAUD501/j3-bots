@@ -3561,7 +3561,7 @@ const sentences = {
   "whatsNew.title": "Novidades",
   "whatsNew.description": "O que cada atualização do J3 Bots trouxe, com imagens e vídeos.",
   "whatsNew.mark": "Novo na {version}",
-  "whatsNew.updated": "Atualizado para {version} — veja o que há de novo",
+  "whatsNew.updated": "Agora na {version} — novidades",
   "whatsNew.release": "J3 Bots {version}",
   "whatsNew.open": "Abre as novidades.",
   "whatsNew.close": "Fechar",

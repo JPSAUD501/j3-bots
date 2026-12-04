@@ -3503,7 +3503,7 @@ export const en = {
   "whatsNew.title": "What’s new",
   "whatsNew.description": "What each update of J3 Bots brought, with pictures and clips.",
   "whatsNew.mark": "New in {version}",
-  "whatsNew.updated": "Updated to {version} — see what’s new",
+  "whatsNew.updated": "Updated to {version} — what’s new",
   "whatsNew.release": "J3 Bots {version}",
   "whatsNew.open": "Opens what’s new.",
   "whatsNew.close": "Close",
