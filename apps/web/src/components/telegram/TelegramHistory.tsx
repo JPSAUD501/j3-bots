@@ -37,6 +37,7 @@ import { Hint } from "../ui/tooltip";
 import { CopyButton, TelegramLinkButton } from "./parts";
 import { paneBar, paneSubtitle, paneTitle } from "../ui/paneBar";
 import { Icon } from "../ui/icon";
+import { EmptyState } from "../ui/empty";
 
 /** What the history does: the timeline's intents, and its own over the conversation it shows and its Telegram bot. */
 type HistoryIntents = TimelineIntents &
@@ -205,18 +206,22 @@ export function TelegramHistory({
         </p>
       )}
       {empty ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto px-6 text-center [--avatar-cutout:var(--background)]">
-          <LiveBotAvatar bot={bot} size={96} />
-          <p className="display-type text-xl text-balance">{t("telegram.history.empty")}</p>
-          <p className="max-w-xs text-sm text-pretty text-muted-foreground">
-            {t("telegram.history.opening", { name })}
-          </p>
-          {chat !== null && (
-            <TelegramLinkButton href={chat} variant="outline">
-              {t("telegram.history.openInTelegram")}
-            </TelegramLinkButton>
-          )}
-        </div>
+        <EmptyState
+          picture={
+            <span className="[--avatar-cutout:var(--background)]">
+              <LiveBotAvatar bot={bot} size={96} />
+            </span>
+          }
+          title={t("telegram.history.empty")}
+          body={t("telegram.history.opening", { name })}
+          action={
+            chat === null ? undefined : (
+              <TelegramLinkButton href={chat} variant="outline">
+                {t("telegram.history.openInTelegram")}
+              </TelegramLinkButton>
+            )
+          }
+        />
       ) : (
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div

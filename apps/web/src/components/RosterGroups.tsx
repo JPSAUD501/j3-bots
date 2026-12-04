@@ -48,6 +48,7 @@ import { type RosterMenuContext, RosterItemRows, SectionRowsOf, WithMenu } from 
 import { RosterRow } from "./RosterRow";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
+import { EmptyLine } from "./ui/empty";
 
 const isSelected = (item: RosterItem, selected: RosterItemKey | null) =>
   item._tag === "bot"
@@ -572,9 +573,9 @@ export function Backstage({
         </h2>
       </div>
       {items.length === 0 && between === null ? (
-        <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-          {t("backstage.empty")}
-        </p>
+        <div className="px-5 py-2">
+          <EmptyLine>{t("backstage.empty")}</EmptyLine>
+        </div>
       ) : (
         items.map((item) => (
           <div key={rosterKeyText(rosterKeyOf(item))} className="flex items-center gap-1">

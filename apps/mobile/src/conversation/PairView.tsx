@@ -6,7 +6,7 @@ import {
   type PairTimelineItem,
 } from "@j3-bots/client-runtime/presentation";
 import { usePair } from "@j3-bots/client-runtime/react";
-import { dividerTime, handoffMarks, pairOrder } from "@j3-bots/client-runtime/wording";
+import { dividerTime, handoffMarks, pairOrder, pairTitle } from "@j3-bots/client-runtime/wording";
 import type { EntryId, PairBotIds, PairSeq, TeammateMessage } from "@j3-bots/contracts";
 import { layout } from "@j3-bots/design-tokens";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
@@ -17,7 +17,7 @@ import { AvatarStack } from "../components/avatar/BotAvatar.tsx";
 import { openIn } from "../motion.ts";
 import { useBots, usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
-import { Body, Centered } from "../ui.tsx";
+import { EmptyState } from "../components/States.tsx";
 import { AnimatedView } from "./animated.ts";
 import { markTone } from "./markTone.ts";
 import { MessageText } from "./MessageText.tsx";
@@ -98,10 +98,11 @@ export function PairView({
     >
       {ready && rows.length === 0 ? (
         <View className="flex-1" style={{ paddingBottom: footer }}>
-          <Centered>
-            <AvatarStack members={faces} size={96} />
-            <Body>{t("pairs.empty")}</Body>
-          </Centered>
+          <EmptyState
+            picture={<AvatarStack members={faces} size={96} />}
+            title={pairTitle(botIds, ctx)}
+            body={t("pairs.empty")}
+          />
         </View>
       ) : (
         <LegendList

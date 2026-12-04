@@ -66,7 +66,8 @@ import { usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { useSay } from "../toast.tsx";
-import { Body, Button, Centered, Title } from "../ui.tsx";
+import { Button } from "../ui.tsx";
+import { EmptyState } from "../components/States.tsx";
 import { historyActions, notReached, type Stopped, stoppedBy, waitsForAnswer } from "./history.ts";
 import { openInTelegram, useTelegram } from "./telegram.ts";
 
@@ -221,23 +222,27 @@ export function TelegramHistory({
                   <Reactions offered={false}>
                     {empty ? (
                       <View className="flex-1" style={{ paddingBottom: footer }}>
-                        <Centered>
-                          <BotAvatar
-                            avatar={bot.profile.avatar}
-                            seed={bot.id}
-                            state="idle"
-                            size={96}
-                          />
-                          <Title>{t("telegram.history.empty")}</Title>
-                          <Body>{t("telegram.history.opening", { name })}</Body>
-                          {chat !== null && (
-                            <Button
-                              variant="outline"
-                              label={t("telegram.history.openInTelegram")}
-                              onPress={() => openInTelegram(chat)}
+                        <EmptyState
+                          picture={
+                            <BotAvatar
+                              avatar={bot.profile.avatar}
+                              seed={bot.id}
+                              state="idle"
+                              size={96}
                             />
-                          )}
-                        </Centered>
+                          }
+                          title={t("telegram.history.empty")}
+                          body={t("telegram.history.opening", { name })}
+                          action={
+                            chat === null ? undefined : (
+                              <Button
+                                variant="outline"
+                                label={t("telegram.history.openInTelegram")}
+                                onPress={() => openInTelegram(chat)}
+                              />
+                            )
+                          }
+                        />
                       </View>
                     ) : (
                       <KeyboardAwareLegendList

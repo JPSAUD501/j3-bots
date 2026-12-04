@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BotAppSummary } from "@j3-bots/contracts";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { ChevronDown, ChevronRight, Ellipsis } from "lucide-react-native";
+import { ChevronDown, ChevronRight, Ellipsis, LayoutGrid } from "lucide-react-native";
+import { EmptyState } from "../components/States.tsx";
 import { type ComponentRef, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -59,19 +60,20 @@ export function AppsScreen({ navigation }: Props) {
     <>
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 24 }}
       >
-        <View className="gap-1 px-5 pt-4">
-          <Quiet>{t("apps.lead")}</Quiet>
-        </View>
+        {apps?.length !== 0 && (
+          <View className="gap-1 px-5 pt-4">
+            <Quiet>{t("apps.lead")}</Quiet>
+          </View>
+        )}
         {apps === null ? (
           <View className="px-5 pt-4">
             <SkeletonRows count={2} />
           </View>
         ) : apps.length === 0 ? (
-          <View className="px-5 pt-6">
-            <Quiet>{t("apps.empty")}</Quiet>
-          </View>
+          // Nothing to list: the screen is the empty state, which says what the lead would.
+          <EmptyState icon={LayoutGrid} title={t("apps.empty")} body={t("apps.empty.body")} />
         ) : (
           <>
             {inUse.length > 0 && <View className="px-3 pt-4">{rows(inUse)}</View>}

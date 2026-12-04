@@ -16,6 +16,7 @@ import { Button } from "./ui/button";
 import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { SkeletonRows } from "./ui/skeleton";
 import { Icon } from "./ui/icon";
+import { EmptyLine } from "./ui/empty";
 
 // The server's switch for anonymous usage data (decision 0099), in the About
 // page's privacy area: one sentence of what it is, where to read more, and
@@ -172,7 +173,7 @@ function SentList({ sent, onRetry }: { sent: SentRead | null; onRetry: () => voi
       );
     case "read":
       return sent.events.length === 0 ? (
-        <p className="text-sm">{t("usageData.sent.empty")}</p>
+        <EmptyLine>{t("usageData.sent.empty")}</EmptyLine>
       ) : (
         <ol className="flex flex-col gap-2">
           {sentAsJson(sent.events).map((json, index) => (

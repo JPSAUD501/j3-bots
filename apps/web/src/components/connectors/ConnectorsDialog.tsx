@@ -15,6 +15,7 @@ import { ConnectorTile, ServerLine } from "./parts";
 import type { ConnectorsIntents } from "./screen";
 import { skillAt, type SkillPlace, SkillPage, SkillsGroup, type SkillsIntents } from "./Skills";
 import { Icon } from "../ui/icon";
+import { EmptyLine } from "../ui/empty";
 
 interface ConnectorsDialogProps {
   /** Where it opens; null while it is closed. */
@@ -194,7 +195,7 @@ function Home({
         {connectors === null ? (
           <SkeletonRows />
         ) : connectors.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("connectors.none")}</p>
+          <EmptyLine>{t("connectors.none")}</EmptyLine>
         ) : (
           <ul className="-mx-2 flex flex-col">
             {connectors.map((connector) => (

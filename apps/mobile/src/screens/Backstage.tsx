@@ -25,14 +25,14 @@ import { Connecting } from "../components/ConnectionLine.tsx";
 import { PairMenu, type PressedPair } from "../components/PairMenu.tsx";
 import { PairRow } from "../components/PairRow.tsx";
 import { BetweenHeader } from "../components/SectionHeader.tsx";
-import { StateMark } from "../components/States.tsx";
+import { EmptyState } from "../components/States.tsx";
 import { useI18n } from "../i18n.ts";
 import { useTextLines } from "../lines.tsx";
 import { type Screens, useOpenConversation } from "../navigation.tsx";
 import { useBots } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
-import { Body, Button } from "../ui.tsx";
+import { Button } from "../ui.tsx";
 import { useBotPlacing, useRoomPlacing } from "./placing.ts";
 import { rosterSizes } from "./rosterEntries.ts";
 import { backstageItems, itemName } from "./rosterItem.ts";
@@ -78,12 +78,8 @@ export function BackstageScreen({ navigation }: NativeStackScreenProps<Screens, 
         {/* What was there as the screen opened appears in place; only what changes moves. */}
         <LayoutAnimationConfig skipEntering>
           {items.length === 0 && between.length === 0 ? (
-            <Animated.View
-              entering={FadeIn.duration(motion.state)}
-              className="flex-1 items-center justify-center gap-3 px-8"
-            >
-              <StateMark icon={Theater} />
-              <Body>{t("backstage.empty")}</Body>
+            <Animated.View entering={FadeIn.duration(motion.state)} className="flex-1">
+              <EmptyState icon={Theater} title={t("backstage.empty.title")} />
             </Animated.View>
           ) : (
             items.map((item) => (

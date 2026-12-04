@@ -20,6 +20,7 @@ import { SkeletonRows } from "../ui/skeleton";
 import { FieldFrame, PageSection } from "./parts";
 import { Failed } from "./screen";
 import { Icon } from "../ui/icon";
+import { EmptyLine } from "../ui/empty";
 
 /** What the skills pages ask of the client runtime. */
 export type SkillsIntents = Omit<SkillsClient, "state">;
@@ -58,7 +59,7 @@ export function SkillsGroup({
       {groups === null ? (
         <SkeletonRows count={2} />
       ) : groups.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("skills.none")}</p>
+        <EmptyLine>{t("skills.none")}</EmptyLine>
       ) : (
         groups.map((group) => (
           <div key={scopeKey(group.scope)}>

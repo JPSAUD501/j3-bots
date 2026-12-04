@@ -19,6 +19,7 @@ import { MiniRail, RoutineTrackRest } from "./RoutineTrack";
 import { SkeletonRows } from "./ui/skeleton";
 import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { Icon } from "./ui/icon";
+import { EmptyLine } from "./ui/empty";
 
 const RUN_ICON: Record<RoutineRun["status"], readonly [LucideIcon, string]> = {
   running: [CircleDotIcon, "text-accent"],
@@ -125,7 +126,7 @@ export function RoutineRunList({ routine, runs }: RoutineRunListProps) {
         {runs === null || runs._tag === "loading" ? (
           <SkeletonRows />
         ) : runs.value.runs.length === 0 ? (
-          <p className="text-xs text-muted-foreground">{t("routine.runs.empty")}</p>
+          <EmptyLine>{t("routine.runs.empty")}</EmptyLine>
         ) : (
           <>
             <ul className="flex flex-col divide-y divide-border">
