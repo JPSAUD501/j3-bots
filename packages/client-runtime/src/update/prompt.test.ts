@@ -27,7 +27,19 @@ const app = (version: string, how: AppRelease["how"] = "install"): AppRelease =>
   how,
 });
 
-const offer = (version: string): ServerOffer => ({ _tag: "release", release: release(version) });
+const offer = (version: string): ServerOffer => ({
+  _tag: "release",
+  release: release(version),
+  automatic: false,
+  stuck: null,
+});
+/** The server's release, which it updates itself to once no bot has work running. */
+const automatic = (version: string, stuck: UpdateResult | null = null): ServerOffer => ({
+  _tag: "release",
+  release: release(version),
+  automatic: true,
+  stuck,
+});
 const CURRENT: ServerOffer = { _tag: "current", version: "0.8.0" };
 const UNKNOWN: ServerOffer = { _tag: "unknown" };
 
@@ -287,6 +299,7 @@ describe("who sees the update prompt, and when", () => {
     blocked: false,
     server: offer("0.9.0"),
     app: null,
+    appAutomatic: false,
     now: NOW,
   };
 
@@ -354,5 +367,60 @@ describe("who sees the update prompt, and when", () => {
       step(underWay, { _tag: "later", now: NOW, server: "0.9.0", app: null }).next,
       underWay,
     );
+  });
+});
+
+describe("updates that come by themselves", () => {
+  const input: PromptInput = {
+    paired: true,
+    blocked: false,
+    server: automatic("0.9.0"),
+    app: null,
+    appAutomatic: true,
+    now: NOW,
+  };
+
+  it("opens nothing, and leaves no entry, while the server or the app updates by itself", () => {
+    assert.isFalse(shown(start, input));
+    assert.isNull(entry(start, input));
+    const appReady = { ...input, server: CURRENT, app: app("0.9.0") };
+    assert.isFalse(shown(start, appReady));
+    assert.isNull(entry(start, appReady));
+    // With the app's own switch off, its version still asks, as before.
+    assert.isTrue(shown(start, { ...appReady, appAutomatic: false }));
+  });
+
+  it("asks the operator once the server's update by itself did not go through", () => {
+    const stuck = { ...input, server: automatic("0.9.0", result("rolled-back")) };
+    assert.isTrue(shown(start, stuck));
+    // Try again is Update now: the server first, as any update.
+    assert.deepStrictEqual(
+      step(start, { _tag: "update-now", server: stuck.server, client: desktop, now: NOW }).action,
+      { _tag: "start-server", version: "0.9.0", stopWork: false },
+    );
+    // Later puts it away for a day, as any offer.
+    const later = step(start, { _tag: "later", now: NOW, server: "0.9.0", app: null }).next;
+    assert.isFalse(shown(later, stuck));
+    assert.deepStrictEqual(entry(later, stuck), { _tag: "offer", version: "0.9.0" });
+  });
+
+  it("opens for what would come by itself when the operator asks, until it is put away", () => {
+    const asked = step(start, { _tag: "reopen" }).next;
+    assert.isTrue(shown(asked, input));
+    const putAway = step(asked, { _tag: "later", now: NOW, server: "0.9.0", app: null }).next;
+    assert.isFalse(shown(putAway, input));
+  });
+
+  it("has the app look for its own version once the server moved, unless a sequence runs", () => {
+    assert.deepStrictEqual(step(start, { _tag: "server-moved" }).action, {
+      _tag: "check-client",
+    });
+    const underWay = step(start, {
+      _tag: "update-now",
+      server: offer("0.9.0"),
+      client: desktop,
+      now: NOW,
+    }).next;
+    assert.isNull(step(underWay, { _tag: "server-moved" }).action);
   });
 });

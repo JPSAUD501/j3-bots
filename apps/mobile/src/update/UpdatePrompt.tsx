@@ -21,7 +21,7 @@ import { OVERLAY_ELEVATION } from "../theme.ts";
 import { Button } from "../ui.tsx";
 import { appUpdate } from "./appUpdate.ts";
 import { phoneUpdateLine } from "./phoneWording.ts";
-import { ToneLine, useAppUpdateState } from "./UpdatePanels.tsx";
+import { ToneLine, useAppUpdateAutomatic, useAppUpdateState } from "./UpdatePanels.tsx";
 import { clientSideOf, updatePromptOf } from "./updatePrompt.ts";
 
 // The update prompt on the phone: one dialog in front of the app when a
@@ -59,12 +59,14 @@ function useUpdatePrompt(blocked: boolean) {
   const pairing = useReadable(client.pairing);
   const phone = useAppUpdateState();
   const side = clientSideOf(phone);
+  const automatic = useAppUpdateAutomatic();
   const now = useNow(state.snooze?.until ?? null);
   const input: UpdatePromptInput = {
     paired: pairing !== null,
     blocked,
     server: serverOffer(view),
     app: side.app,
+    appAutomatic: side.follow === "install" && automatic,
     now,
   };
   return {
@@ -163,6 +165,25 @@ function Body({ blocked, run }: { readonly blocked: boolean; readonly run: Updat
   const appLine = phone === null ? null : phoneUpdateLine(phone, i18n);
   switch (run._tag) {
     case "idle": {
+      // The server's update by itself did not end on its release: why, with Try again.
+      if (input.server._tag === "release" && input.server.stuck !== null) {
+        const line = serverFailureLine({ _tag: "ended", result: input.server.stuck }, i18n);
+        return (
+          <>
+            <Title>{t("updatePrompt.serverFailed.title")}</Title>
+            <ToneLine text={line.text} tone={line.tone} hint={line.hint} command={line.command} />
+            <Sentence>{t("updatePrompt.serverFailed.hint")}</Sentence>
+            <Actions>
+              <Button label={t("updatePrompt.later")} onPress={prompt.later} />
+              <Button
+                variant="primary"
+                label={t("updatePrompt.retry")}
+                onPress={prompt.updateNow}
+              />
+            </Actions>
+          </>
+        );
+      }
       const server = offeredRelease(input.server);
       const release = server ?? input.app;
       if (release === null) return null;

@@ -7601,6 +7601,10 @@ function UpdatesGallerySection() {
         />
         <PromptFrame label="Bots at work on the server" view={promptViews.workRunning} />
         <PromptFrame label="The server's update rolled back" view={promptViews.serverFailed} />
+        <PromptFrame
+          label="The server's update by itself rolled back: the dialog asks, with Try again"
+          view={promptViews.stuckAutomatic}
+        />
         <PromptFrame label="The server updated, the app did not" view={promptViews.appFailed} />
         <PromptFrame label="Done: the app was current" view={promptViews.done} />
       </div>
@@ -7616,14 +7620,14 @@ function UpdatesGallerySection() {
           />
         </div>
       </Labeled>
-      <Labeled label="The roster's footer after the server updated: What's new is marked">
+      <Labeled label="The roster's footer after an update: a quiet line, which opens What's new">
         <div className="w-72 rounded-md border border-border">
           <SettingsButton
             data={source.data}
             intents={{
               ...source.intents,
               whatsNew: {
-                view: whatsNewViews.marked,
+                view: whatsNewViews.quiet,
                 open: nothing,
                 openedItself: nothing,
                 setOpenAfterUpdate: nothing,

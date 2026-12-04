@@ -108,8 +108,18 @@ export function WhatsNewButton({
           }
         >
           <Icon icon={SparklesIcon} size="sm" />
-          {place === "footer" ? t("whatsNew.title") : t("whatsNew.see")}
-          {mark !== null && (
+          {place === "footer" && mark !== null ? (
+            // After an update, a quiet line in the footer says so, and opens What's new.
+            <>
+              <span className="min-w-0 truncate">
+                {t("whatsNew.updated", { version: releaseName(mark) })}
+              </span>
+              <span aria-hidden className="ms-auto size-1.5 shrink-0 rounded-full bg-accent" />
+            </>
+          ) : (
+            t(place === "footer" ? "whatsNew.title" : "whatsNew.see")
+          )}
+          {place === "about" && mark !== null && (
             <span className="ms-auto flex items-center gap-1.5 text-xs font-medium text-accent">
               <span aria-hidden className="size-1.5 rounded-full bg-accent" />
               {t("whatsNew.mark", { version: releaseName(mark) })}

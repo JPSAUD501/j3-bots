@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { isRunning, type Readable, type UpdateResult } from "@j3-bots/client-runtime";
 import {
+  useConnection,
   useJ3Client,
   useReadable,
   useServerUpdate,
   useServerUpdateEnded,
+  useSettings,
 } from "@j3-bots/client-runtime/react";
 import {
   type ServerUpdateLine,
@@ -235,6 +237,7 @@ export function ServerUpdatePanel(props: { readonly place: "settings" | "behind"
         </View>
       )}
       <Problem>{problem}</Problem>
+      {controls && status?.canUpdate._tag === "able" && <ServerAutomaticSwitch />}
       {controls && channel !== undefined && channel !== "unknown" && (
         <ChannelChoice
           value={channel}
@@ -251,6 +254,41 @@ export function ServerUpdatePanel(props: { readonly place: "settings" | "behind"
         </View>
       )}
       <Problem>{requestProblem}</Problem>
+    </View>
+  );
+}
+
+/**
+ * "Update the server automatically" (decision 0158): whether the server takes
+ * a verified release by itself once no bot is at work, for every device.
+ * Saves at once; only from a server whose settings carry it.
+ */
+function ServerAutomaticSwitch() {
+  const { t } = useI18n();
+  const client = useJ3Client();
+  const settings = useSettings();
+  const save = useReadable(client.settingsSaves["server-updates"]);
+  const connected = useConnection()._tag === "connected";
+  const current = settings._tag === "ready" ? settings.value.automaticUpdates : undefined;
+  if (current === undefined) return null;
+  const saving = save._tag === "saving";
+  const readOnly = saving || !connected;
+  return (
+    <View className="gap-1">
+      <SwitchRow
+        label={t("serverUpdate.automatic")}
+        hint={t("serverUpdate.automatic.hint")}
+        value={(saving ? save.changes.automaticUpdates : undefined) ?? current}
+        readOnly={readOnly}
+        onChange={(on) => {
+          if (readOnly) return;
+          void client.updateSettings({
+            section: "server-updates",
+            changes: { automaticUpdates: on },
+          });
+        }}
+      />
+      <Problem>{save._tag === "failed" ? t("settings.saveFailed") : null}</Problem>
     </View>
   );
 }

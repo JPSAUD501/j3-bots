@@ -89,6 +89,16 @@ export const runByDesktopApp = (view: ServerUpdateView): boolean => {
   return last?.canUpdate._tag === "unable" && last.canUpdate.reason === "desktop-managed";
 };
 
+/**
+ * Whether the server updates itself once no bot is at work (its settings'
+ * `automaticUpdates`, decision 0158), in what it said last. An update then
+ * comes without asking, and What's new does not open by itself after it.
+ */
+export const updatesItself = (view: ServerUpdateView): boolean => {
+  const last = view._tag === "status" ? view.status : view._tag === "unread" ? null : view.last;
+  return last?.automatic ?? false;
+};
+
 /** The last update's result, as the server reports it. */
 export type UpdateResult = NonNullable<ReceivedUpdateStatus["lastResult"]>;
 

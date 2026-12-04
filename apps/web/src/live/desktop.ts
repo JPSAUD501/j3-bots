@@ -8,6 +8,7 @@ import type {
 } from "@j3-bots/contracts";
 import {
   type Appearance,
+  AppUpdatedReport,
   BrowserAsk,
   BrowserAutofill,
   BrowserContextMenu,
@@ -200,6 +201,13 @@ export interface Desktop {
   readonly setAutomaticUpdates: (on: boolean) => Promise<UpdateStatus | null>;
   /** Tells the app whether a save is under way, which a restart waits for. */
   readonly reportSaving: (saving: boolean) => void;
+  /**
+   * Tells the app whether the server this page talks to runs its newest
+   * release: the app restarts into its own by itself only after the server.
+   */
+  readonly reportServerCurrent: (current: boolean) => void;
+  /** The update the app restarted into, once, for the page to tell its server; null otherwise. */
+  readonly takeAppUpdated: () => Promise<AppUpdatedReport | null>;
   /** Shows a notification with the system's own notifications. */
   readonly notify: (request: NotificationRequest) => void;
   /** Closes the notifications `pairing`, which ended, received. */
@@ -434,6 +442,7 @@ const decodeSeal = Schema.decodeUnknownOption(SealResult);
 const decodeOpen = Schema.decodeUnknownOption(OpenResult);
 const decodeNetwork = Schema.decodeUnknownOption(NetworkState);
 const decodeStatus = Schema.decodeUnknownOption(UpdateStatus);
+const decodeAppUpdated = Schema.decodeUnknownOption(Schema.NullOr(AppUpdatedReport));
 const decodeClick = Schema.decodeUnknownOption(NotificationClick);
 const decodeActed = Schema.decodeUnknownOption(NotificationActed);
 const decodeLink = Schema.decodeUnknownOption(AppLink);
@@ -679,6 +688,10 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
     reportSaving: (saving) => {
       bridge.reportSaving(saving);
     },
+    reportServerCurrent: (current) => {
+      bridge.reportServerCurrent(current);
+    },
+    takeAppUpdated: () => ask(() => bridge.takeAppUpdated(), decodeAppUpdated),
     localAvailable: bridge.state.localAvailable,
     localServer: bridge.state.localServer,
     startWithSystem: bridge.state.startWithSystem,

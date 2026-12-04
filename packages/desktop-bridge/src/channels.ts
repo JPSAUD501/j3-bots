@@ -46,6 +46,10 @@ export const IPC_CHANNELS = {
   setAutomaticUpdates: "j3bots:set-automatic-updates",
   /** `SavingReport`: whether a save is under way in the page. Not answered. */
   saving: "j3bots:saving",
+  /** `ServerCurrentReport`: whether the page's server runs its newest release. Not answered. */
+  serverCurrent: "j3bots:server-current",
+  /** Answers the `AppUpdatedReport` of the update the app restarted into, once, or null. */
+  takeAppUpdated: "j3bots:take-app-updated",
   /** `NotificationRequest`: shows a notification on the system's screen. Not answered. */
   notify: "j3bots:notify",
   /** `CloseNotificationsRequest`: closes those a pairing that ended received. Not answered. */
@@ -308,6 +312,10 @@ export interface DesktopBridge {
   /** Turns installing a verified version by itself on or off (an `AutomaticUpdatesRequest`). */
   readonly setAutomaticUpdates: (on: boolean) => Promise<unknown>;
   readonly reportSaving: (saving: boolean) => void;
+  /** Tells the app whether the page's server runs its newest release (a `ServerCurrentReport`). */
+  readonly reportServerCurrent: (current: boolean) => void;
+  /** Answers the update the app restarted into (an `AppUpdatedReport`), once, or null. */
+  readonly takeAppUpdated: () => Promise<unknown>;
   /** Shows a notification (a `NotificationRequest`) on the system's screen. */
   readonly notify: (request: unknown) => void;
   /** Closes the notifications a pairing that ended received (a `CloseNotificationsRequest`). */

@@ -287,7 +287,7 @@ describe("updating the app by itself", () => {
 
   it("restarts into a version that waits to install when the page asks for a restart", () => {
     const ready = run(automatic("install"), [...found, { _tag: "relaunch-requested" }]);
-    expect(ready.actions.at(-1)).toEqual({ _tag: "install" });
+    expect(ready.actions.at(-1)).toEqual({ _tag: "install", reason: "asked" });
     // Without one, it restarts as it is, and installs nothing found while it quits.
     const plain = run(automatic("install"), [
       ...found.slice(0, 4),
@@ -296,5 +296,67 @@ describe("updating the app by itself", () => {
       { _tag: "quitting" },
     ]);
     expect(plain.actions.slice(-3)).toEqual([{ _tag: "relaunch" }, null, null]);
+  });
+});
+
+describe("restarting into a version by itself while the operator is away", () => {
+  /** A ready version, the server the page talks to current, and the operator away. */
+  const away: ReadonlyArray<UpdateEvent> = [
+    ...found,
+    { _tag: "server-current", current: true },
+    { _tag: "presence", away: true },
+  ];
+
+  it("asks whether bots of this computer are at work, then restarts once none are", () => {
+    const { actions, state } = run(automatic("install"), [
+      ...away,
+      { _tag: "work-checked", running: false },
+    ]);
+    expect(actions.slice(-2)).toEqual([
+      { _tag: "check-work" },
+      { _tag: "install", reason: "away" },
+    ]);
+    expect(state.phase).toEqual({ _tag: "installing", version: "0.0.2" });
+  });
+
+  it("waits while bots are at work, and asks again at the next look", () => {
+    const busy = run(automatic("install"), [...away, { _tag: "work-checked", running: true }]);
+    expect(busy.installs).toBe(0);
+    expect(busy.actions.at(-1)).toBeNull();
+    const later = run(busy.state, [
+      { _tag: "presence", away: true },
+      { _tag: "work-checked", running: false },
+    ]);
+    expect(later.actions).toEqual([{ _tag: "check-work" }, { _tag: "install", reason: "away" }]);
+  });
+
+  it("never restarts by itself while the operator uses the app, or with the switch off", () => {
+    const using = run(automatic("install"), [...found, { _tag: "server-current", current: true }]);
+    expect(using.actions.at(-1)).toBeNull();
+    const off = run(initial("install"), away);
+    expect(off.installs + off.actions.filter((a) => a?._tag === "check-work").length).toBe(0);
+  });
+
+  it("follows the server: nothing by itself until the page says it is current", () => {
+    const behind = run(automatic("install"), [...found, { _tag: "presence", away: true }]);
+    expect(behind.actions.at(-1)).toBeNull();
+    expect(run(behind.state, [{ _tag: "server-current", current: true }]).actions).toEqual([
+      { _tag: "check-work" },
+    ]);
+  });
+
+  it("waits for a save under way, and for the operator who came back while it asked", () => {
+    const saving = run(automatic("install"), [{ _tag: "saving", saving: true }, ...away]);
+    expect(saving.actions.at(-1)).toBeNull();
+    expect(run(saving.state, [{ _tag: "saving", saving: false }]).actions).toEqual([
+      { _tag: "check-work" },
+    ]);
+    const back = run(automatic("install"), [
+      ...away,
+      { _tag: "presence", away: false },
+      { _tag: "work-checked", running: false },
+    ]);
+    expect(back.installs).toBe(0);
+    expect(back.state.phase._tag).toBe("downloaded");
   });
 });

@@ -156,6 +156,7 @@ export const layer = Layer.effect(
           saved.providerCheckMinutes ??
           DEFAULT_PROVIDER_CHECK_MINUTES,
         idleCompaction: changes.idleCompaction ?? saved.idleCompaction ?? "before-cache-expires",
+        automaticUpdates: changes.automaticUpdates ?? saved.automaticUpdates ?? true,
         ...(saved.telemetry === undefined
           ? {}
           : {

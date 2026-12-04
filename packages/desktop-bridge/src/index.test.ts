@@ -215,6 +215,8 @@ describe("the desktop bridge", () => {
       setUpdateChannel: call,
       setAutomaticUpdates: call,
       reportSaving: call,
+      reportServerCurrent: call,
+      takeAppUpdated: call,
       notify: call,
       closeNotifications: call,
       takeBackNotifications: call,

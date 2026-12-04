@@ -36,6 +36,7 @@ const upToDate: ReceivedUpdateStatus = {
   waitingForStable: false,
   refused: null,
   lastCheck: { at: minutesAgo(5), failure: null, nextAt: DateTime.add(SAMPLE_NOW, { hours: 6 }) },
+  automatic: false,
   canUpdate: { _tag: "able" },
   state: { _tag: "idle" },
   run: null,
@@ -89,6 +90,8 @@ const restartingStatus: ReceivedUpdateStatus = {
 export const serverStatuses = {
   upToDate,
   available,
+  /** A release the server takes by itself once no bot is at work (decision 0158). */
+  availableAutomatic: { ...available, automatic: true },
   checking: { ...upToDate, state: { _tag: "checking" } },
   checkFailed: {
     ...upToDate,
@@ -258,6 +261,7 @@ const promptView = (
   open: true,
   run,
   server: promptRelease,
+  stuck: null,
   app: null,
   follow: "install",
   local: false,
@@ -311,6 +315,15 @@ export const promptViews = {
     plan: promptPlan("install"),
     failure: { _tag: "ended", result: result("rolled-back", "health-check", null) },
   }),
+  stuckAutomatic: promptView(
+    { _tag: "idle" },
+    {
+      stuck: {
+        ...result("rolled-back", "health-check", null),
+        by: null,
+      },
+    },
+  ),
   appFailed: promptView(
     { _tag: "client-failed", plan: promptPlan("install") },
     { server: null, appLine: "Couldn’t get the latest version. J3 Bots tries again later." },
@@ -329,5 +342,7 @@ const view = { versions, fresh: versions.slice(0, 1), notes: read, openAfterUpda
 
 export const whatsNewViews = {
   marked: { ...view, mark: "0.18.0", opensItself: true },
+  /** After an update that came by itself: the quiet line, and no page opening. */
+  quiet: { ...view, mark: "0.18.0", opensItself: false },
   opened: { ...view, mark: null, opensItself: false },
 } satisfies Record<string, WhatsNewView>;

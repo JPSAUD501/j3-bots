@@ -1516,7 +1516,15 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     forceStopBot: (botId) => run.promise(services.roster.forceStop(botId)),
     forceStopRoom: (roomId) => run.promise(services.roster.forceStopRoom(roomId)),
 
-    updateSettings: (change) => run.promise(services.settings.update(change)),
+    updateSettings: (change) =>
+      run.promise(
+        services.settings.update(change).pipe(
+          // The update status says whether the server updates itself: it follows the setting.
+          Effect.tap(() =>
+            change.section === "server-updates" ? services.serverUpdate.refresh : Effect.void,
+          ),
+        ),
+      ),
     refreshSettings: () => fire(services.settings.refresh),
     openSignIns: () => {
       const { value, release } = hold(services.settings.openSignIns);

@@ -631,6 +631,12 @@ function PageBody({
         <>
           <UpdatesSection
             server={intents.serverUpdate}
+            automatic={{
+              settings: data.settings,
+              save: data.settingsSaves["server-updates"],
+              connected: data.connected,
+              onSave: intents.updateSettings,
+            }}
             app={intents.update}
             local={intents.local}
             channel={intents.updateChannel}
@@ -1535,12 +1541,15 @@ export function WhereSection({
  */
 export function UpdatesSection({
   server,
+  automatic,
   app,
   local,
   channel,
   onUpdate,
 }: {
   server: RemoteServerUpdate | undefined;
+  /** Whether the server updates itself, which every device shares; from a server whose settings carry it. */
+  automatic?: ServerAutomaticProps;
   app: DesktopUpdate | undefined;
   /** The one release channel the server and its apps follow, once the server said it. */
   channel: UpdateChannelSetting | undefined;
@@ -1556,6 +1565,7 @@ export function UpdatesSection({
         <div className="flex flex-col gap-3">
           <h4 className="text-xs font-medium text-muted-foreground">{t("serverUpdate.title")}</h4>
           <ServerUpdateRow update={server} onUpdate={onUpdate} />
+          {automatic !== undefined && <ServerAutomaticSwitch server={server} {...automatic} />}
         </div>
       )}
       {app !== undefined && (
@@ -1578,6 +1588,50 @@ export function UpdatesSection({
         />
       )}
     </Section>
+  );
+}
+
+interface ServerAutomaticProps {
+  readonly settings: Settings | null;
+  readonly save: SettingsSaves["server-updates"];
+  readonly connected: boolean;
+  readonly onSave: SettingsIntents["updateSettings"];
+}
+
+/**
+ * "Update the server automatically" (decision 0158): whether the server takes
+ * a verified release on its channel by itself once no bot is at work. Saves
+ * at once. Only for a server that updates itself and whose settings carry it.
+ */
+function ServerAutomaticSwitch({
+  server,
+  settings,
+  save,
+  connected,
+  onSave,
+}: ServerAutomaticProps & { readonly server: RemoteServerUpdate }) {
+  const { t } = useI18n();
+  const saving = save._tag === "saving";
+  const current = settings?.automaticUpdates;
+  const { view } = server;
+  const last = view._tag === "status" ? view.status : view._tag === "unread" ? null : view.last;
+  if (current === undefined || last?.canUpdate._tag !== "able") return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <SwitchRow
+        label={t("serverUpdate.automatic")}
+        hint={t("serverUpdate.automatic.hint")}
+        checked={(saving ? save.changes.automaticUpdates : undefined) ?? current}
+        readOnly={saving || !connected}
+        onChange={(on) => {
+          if (saving || !connected) return;
+          onSave({ section: "server-updates", changes: { automaticUpdates: on } });
+        }}
+      />
+      <p role="status" className="text-xs text-blocked empty:sr-only">
+        {save._tag === "failed" && t("settings.saveFailed")}
+      </p>
+    </div>
   );
 }
 

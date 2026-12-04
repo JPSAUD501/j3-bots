@@ -43,7 +43,8 @@ export type RunsView = Pick<UpdateStatus, "canUpdate" | "state" | "lastResult" |
 export interface StartRequest {
   readonly version: ReleaseVersion;
   readonly stopWork: boolean;
-  readonly device: DeviceId;
+  /** The paired device that asks; null when the server starts it by itself (`AutomaticUpdates.ts`). */
+  readonly device: DeviceId | null;
   /** The feed's verified release on the server's channel, newer than this one: the only one `start` installs. */
   readonly available: Option.Option<ReleaseVersion>;
 }
@@ -183,12 +184,15 @@ export const layer = Layer.effect(
             stage: { _tag: "downloading", receivedBytes: 0, totalBytes: null },
           };
           yield* writeRun(home, run).pipe(Effect.orDie);
-          yield* Effect.logInfo("Updating at a client's request", {
-            run: run.id,
-            from: run.from,
-            to: run.to,
-            device: run.by,
-          });
+          yield* Effect.logInfo(
+            run.by === null ? "Updating by itself" : "Updating at a client's request",
+            {
+              run: run.id,
+              from: run.from,
+              to: run.to,
+              device: run.by,
+            },
+          );
           yield* launcher
             .launch({
               id: run.id,

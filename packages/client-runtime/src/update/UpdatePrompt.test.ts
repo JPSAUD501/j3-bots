@@ -25,6 +25,7 @@ const offering: ReceivedUpdateStatus = {
   waitingForStable: false,
   refused: null,
   lastCheck: null,
+  automatic: false,
   canUpdate: { _tag: "able" },
   state: { _tag: "idle" },
   run: null,
@@ -90,6 +91,7 @@ const harness = (start: ServerUpdateStart = { _tag: "started" }) => {
         });
       },
       openDownload: (url) => asked.push(`download ${url}`),
+      check: () => asked.push("check"),
     },
     snooze: {
       read: () => kept,
@@ -116,6 +118,15 @@ const tick = async () => {
 };
 
 describe("the update prompt's runner", () => {
+  it("has the app look for its own version once the server updated by itself", () => {
+    const { view, asked } = harness();
+    // The server ran 0.8.0 when first read; it updated with no sequence here.
+    view.set({ _tag: "status", status: { ...offering, automatic: true } });
+    assert.deepStrictEqual(asked, []);
+    view.set({ _tag: "status", status: updated });
+    assert.deepStrictEqual(asked, ["check"]);
+  });
+
   it("starts the client only once the server answers that its update ended on the new version", async () => {
     const { prompt, view, ended, asked, settleClient } = harness();
     prompt.updateNow();

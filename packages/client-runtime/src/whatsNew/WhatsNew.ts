@@ -8,8 +8,9 @@ import type { ServerUpdateView } from "../update/ServerUpdate.ts";
 // "What's new", the same on every client (decision 0124): the notes of the
 // releases the person can use, up to the one their server runs, as far as
 // the notes shipped with this app go; the page opening by itself once after
-// an update, unless they turned that off; and the mark that points to it
-// until it is opened. It follows the server's version as this device last
+// an update, unless they turned that off or the update came by itself
+// (decision 0158), which a quiet line says instead; and the mark that points
+// to it until it is opened. It follows the server's version as this device last
 // saw it, kept on the device, since the server is what an update brings the
 // features to, and grows as an updated app brings newer notes. Each platform
 // supplies where it is kept, and when the page may open (not over the first
@@ -101,7 +102,11 @@ export interface WhatsNewView {
   readonly fresh: ReadonlyArray<ReleaseNumber>;
   /** The page opens by itself once after an update: the person's choice, on by default. */
   readonly openAfterUpdate: boolean;
-  /** Something is new and the person wants the page to open by itself: it should, once nothing is in front. */
+  /**
+   * Something is new and the person wants the page to open by itself: it
+   * should, once nothing is in front. Never while updates come by
+   * themselves: the mark's quiet line says so instead.
+   */
   readonly opensItself: boolean;
   /** The notes of `versions`' releases, in their order. */
   readonly notes: WhatsNewNotes;
@@ -206,6 +211,11 @@ export interface WhatsNewDeps {
   readonly versions: ReadonlyArray<ReleaseNumber>;
   /** Their notes, loaded once a mark is up or What's new is opened. */
   readonly load: () => Promise<ReadonlyArray<ReleaseNotes>>;
+  /**
+   * Whether updates come by themselves here (decision 0158): the server's
+   * automatic updates, or, for the desktop app's own server, the app's.
+   */
+  readonly quiet: Readable<boolean>;
 }
 
 export const makeWhatsNew = (deps: WhatsNewDeps): WhatsNew => {
@@ -225,7 +235,7 @@ export const makeWhatsNew = (deps: WhatsNewDeps): WhatsNew => {
       mark,
       fresh: fresh.length > 0 ? fresh : versions.slice(0, 1),
       openAfterUpdate: seen.openAfterUpdate,
-      opensItself: mark !== null && seen.openAfterUpdate,
+      opensItself: mark !== null && seen.openAfterUpdate && !deps.quiet.get(),
       notes: notesOf(versions, loaded),
     };
   };
@@ -262,6 +272,7 @@ export const makeWhatsNew = (deps: WhatsNewDeps): WhatsNew => {
     if (view.get().mark !== null) load();
   };
   deps.server.subscribe(follow);
+  deps.quiet.subscribe(show);
   follow();
   return {
     view,

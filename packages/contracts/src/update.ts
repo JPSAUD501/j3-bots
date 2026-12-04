@@ -185,6 +185,7 @@ export type UpdateInability = typeof UpdateInability.Type;
 
 const FAILURES = [
   "health-check",
+  "work-running",
   "download",
   "verification",
   "engine",
@@ -197,6 +198,9 @@ const FAILURES = [
  * Why an update did not end on the new version:
  *
  * - `health-check`: the new version did not become ready in time;
+ * - `work-running`: bots had work running when it was ready to stop the
+ *   service, and it was not to stop it, so nothing was changed; the server's
+ *   automatic update tries again once the work is done;
  * - `download`: the release could not be downloaded;
  * - `verification`: what was downloaded did not verify;
  * - `engine`: the new version's engine could not be fetched;
@@ -356,6 +360,15 @@ const statusOf = <
         nextAt: Schema.DateTimeUtc,
       }),
     ),
+    /**
+     * Whether the server updates itself to `available` once no bot has work
+     * running (decision 0158): its `Settings.automaticUpdates`, on a server
+     * that can update itself. Clients then open no prompt for the server's
+     * release unless its automatic update of it failed. Added after the
+     * routes' first version: false from an older server, which never
+     * updates by itself.
+     */
+    automatic: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
     /** Whether this server can update itself from a client, and if not why, with what to do instead. */
     canUpdate: Schema.Union([
       Schema.TaggedStruct("able", {}),
@@ -375,7 +388,7 @@ const statusOf = <
       Schema.Struct({
         from: ReleaseVersion,
         to: ReleaseVersion,
-        /** The device that asked for it; null when it was started on the server's machine. */
+        /** The device that asked for it; null when the server started it by itself. */
         by: Schema.NullOr(DeviceId),
         startedAt: Schema.DateTimeUtc,
       }),
@@ -387,7 +400,7 @@ const statusOf = <
         from: ReleaseVersion,
         to: ReleaseVersion,
         at: Schema.DateTimeUtc,
-        /** The device that asked for it; null when it was started on the server's machine. */
+        /** The device that asked for it; null when the server started it by itself. */
         by: Schema.NullOr(DeviceId),
         /** Why it did not end on `to`; null when it did. */
         reason: Schema.NullOr(sets.failure),

@@ -194,6 +194,14 @@ export const Settings = Schema.Struct({
    * compacted before the cache expires.
    */
   idleCompaction: Schema.optionalKey(IdleCompaction),
+  /**
+   * Whether the server updates itself to a verified, newer release on its
+   * channel once no bot has work running (decision 0158), on by default.
+   * Off, it waits for the operator, as the update prompt asks. Absent from a
+   * server of 0.24 or older, which never updates by itself: a client then
+   * shows no switch for it.
+   */
+  automaticUpdates: Schema.optionalKey(Schema.Boolean),
 });
 export type Settings = typeof Settings.Type;
 
@@ -242,5 +250,10 @@ export const SettingsChange = Schema.Struct({
    */
   providerCheckMinutes: Schema.optionalKey(ProviderCheckMinutes),
   idleCompaction: Schema.optionalKey(IdleCompaction),
+  /**
+   * Sent only to a server whose settings carry `automaticUpdates`: an older
+   * one would take the rest of the change and drop it.
+   */
+  automaticUpdates: Schema.optionalKey(Schema.Boolean),
 });
 export type SettingsChange = typeof SettingsChange.Type;

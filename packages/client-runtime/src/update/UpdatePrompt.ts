@@ -36,6 +36,11 @@ export interface PromptClient {
   readonly update: (how: "install" | "reload") => Promise<"current" | "failed">;
   /** Opens the page the app's new version is downloaded from. */
   readonly openDownload: (url: string) => void;
+  /**
+   * Looks for a newer version of this app now, as after the server moved to
+   * another version; does nothing where the app does not update itself.
+   */
+  readonly check: () => void;
 }
 
 /** Where "Later" is kept between launches; a store that fails keeps it for this launch only. */
@@ -152,7 +157,21 @@ export const makeUpdatePrompt = (deps: UpdatePromptDeps): UpdatePrompt => {
       case "open-download":
         client.openDownload(action.url);
         return;
+      case "check-client":
+        client.check();
+        return;
     }
+  };
+
+  /** The version the server ran when this client last read it, once read. */
+  let serverRuns: string | null = null;
+  const watchVersion = (): void => {
+    const view = server.view.get();
+    if (view._tag !== "status") return;
+    const runs = view.status.current.version;
+    const moved = serverRuns !== null && runs !== serverRuns;
+    serverRuns = runs;
+    if (moved) dispatch({ _tag: "server-moved" });
   };
 
   /**
@@ -196,6 +215,7 @@ export const makeUpdatePrompt = (deps: UpdatePromptDeps): UpdatePrompt => {
       return;
     }
     settled();
+    watchVersion();
     if (retryPending && serverOffer(view)._tag !== "unknown") {
       retryPending = false;
       dispatch({ _tag: "retry", ...offers() });

@@ -3440,6 +3440,11 @@ const sentences = {
   "serverUpdate.available": "O J3 Bots {version} está disponível.",
   "serverUpdate.available.hint":
     "Seus bots param por um ou dois minutos enquanto o servidor atualiza. Se a nova versão não iniciar, o servidor volta sozinho para a {current}.",
+  "serverUpdate.available.automaticHint":
+    "O servidor se atualiza sozinho depois de 10 minutos sem nenhum bot trabalhando, e volta sozinho para a {current} se a nova versão não iniciar.",
+  "serverUpdate.automatic": "Atualizar o servidor automaticamente",
+  "serverUpdate.automatic.hint":
+    "Uma nova versão é instalada sozinha depois de 10 minutos sem nenhum bot trabalhando, para todos os aparelhos. Desligado, ela espera você escolher Atualizar agora.",
   "serverUpdate.update": "Atualizar o servidor",
   "serverUpdate.whatsNew": "Novidades",
   "serverUpdate.checkFailed":
@@ -3479,6 +3484,8 @@ const sentences = {
     "A atualização para a {to} falhou, e voltar para a {from} também. Na máquina do servidor, rode:",
   "serverUpdate.result.unknown": "A atualização para a {version} terminou.",
   "serverUpdate.failure.healthCheck": "A nova versão não ficou pronta a tempo.",
+  "serverUpdate.failure.workRunning":
+    "Bots começaram a trabalhar enquanto ela rodava, então nada mudou.",
   "serverUpdate.failure.download": "Não deu para baixar a versão.",
   "serverUpdate.failure.verification": "O download não conferiu com a assinatura do projeto.",
   "serverUpdate.failure.engine": "Não deu para baixar uma parte da nova versão.",
@@ -3554,6 +3561,7 @@ const sentences = {
   "whatsNew.title": "Novidades",
   "whatsNew.description": "O que cada atualização do J3 Bots trouxe, com imagens e vídeos.",
   "whatsNew.mark": "Novo na {version}",
+  "whatsNew.updated": "Atualizado para {version} — veja o que há de novo",
   "whatsNew.release": "J3 Bots {version}",
   "whatsNew.open": "Abre as novidades.",
   "whatsNew.close": "Fechar",
@@ -3568,7 +3576,7 @@ const sentences = {
   "whatsNew.pause": "Pausar",
   "whatsNew.openAfterUpdate": "Mostrar as novidades depois de uma atualização",
   "whatsNew.openAfterUpdateHint":
-    "Abre as novidades uma vez, na primeira vez que você abre o J3 Bots depois que ele atualiza, neste aparelho.",
+    "Abre as novidades uma vez, na primeira vez que você abre o J3 Bots depois que ele atualiza, neste aparelho. Quando as atualizações vêm sozinhas, uma linha discreta na barra lateral avisa no lugar.",
   "whatsNew.allReleases": "Todas as versões no GitHub",
   "updatePrompt.title": "O J3 Bots {version} chegou",
   "updatePrompt.titleApp": "O J3 Bots {version} está pronto para este app",
@@ -3633,12 +3641,14 @@ const sentences = {
   "update.downloading": "Baixando a versão {version}… {percent}",
   "update.ready": "A versão {version} está pronta.",
   "update.readyOnQuit":
-    "A versão {version} está pronta. Ela é instalada quando você sair do J3 Bots.",
+    "A versão {version} está pronta. O J3 Bots reinicia nela quando você não estiver usando, ou quando você sair.",
   "update.automatic": "Atualizar automaticamente",
   "update.automatic.hint":
-    "Uma nova versão é baixada enquanto você trabalha e instalada quando você sai do J3 Bots. Desligado, ela espera por Reiniciar para atualizar.",
+    "Uma nova versão é baixada enquanto você trabalha. O J3 Bots reinicia nela quando você não estiver usando, com suas janelas onde estavam, ou quando você sair. Desligado, ela espera por Reiniciar para atualizar.",
   "update.waiting": "Reiniciando assim que suas alterações forem salvas…",
   "update.installing": "Reiniciando…",
+  "update.splash": "Atualizando o J3 Bots…",
+  "update.splash.hint": "Ele abre de novo em instantes.",
   "update.failed": "Não deu para obter a versão mais recente. O J3 Bots tenta de novo mais tarde.",
   "update.installFailed":
     "Não deu para instalar a versão {version}. Esta versão continua em uso; você pode baixar a nova.",

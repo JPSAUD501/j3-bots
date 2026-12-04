@@ -232,7 +232,29 @@ const EVERY_EVENT: {
   },
   "update.applied": {
     event: "update.applied",
-    properties: { from: "0.13.0", to: "0.14.0", outcome: "rolled-back", failure: "health-check" },
+    properties: {
+      from: "0.13.0",
+      to: "0.14.0",
+      outcome: "rolled-back",
+      failure: "health-check",
+      automatic: true,
+      downloadSeconds: 40,
+      verifySeconds: 1,
+      installSeconds: 30,
+      restartSeconds: 300,
+      durationSeconds: 371,
+    },
+  },
+  "app.updated": {
+    event: "app.updated",
+    properties: {
+      from: "0.13.0",
+      to: "0.14.0",
+      automatic: true,
+      downloadSeconds: 25,
+      verifySeconds: 1,
+      restartSeconds: 9,
+    },
   },
   "feature.used": used("voice-input"),
   "request.failed": {

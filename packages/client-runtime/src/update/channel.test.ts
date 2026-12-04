@@ -15,6 +15,7 @@ const statusOn = (channel: ReceivedUpdateStatus["channel"]): ServerUpdateView =>
     waitingForStable: false,
     refused: null,
     lastCheck: null,
+    automatic: false,
     canUpdate: { _tag: "able" },
     state: { _tag: "idle" },
     run: null,

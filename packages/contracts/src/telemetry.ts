@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { NonNegativeInt } from "./base.ts";
 import { FailureClass } from "./bot.ts";
@@ -280,15 +281,52 @@ const ConnectorRemoved = event("connector.removed", {
 const ConnectorAppShown = event("connector-app.shown", { displayMode: TelemetryDisplayMode });
 
 /**
+ * Seconds a step took, whole; null when it was not measured, as for an update
+ * made from a shell, or an event recorded before steps were timed.
+ */
+const StepSeconds = Schema.NullOr(TelemetryCount).pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed(null)),
+);
+
+/**
  * An update of the server ended: the server now runs another release, or an
- * update a client started was rolled back or failed, and why. Answers
- * whether updates work.
+ * update a client or the server itself started was rolled back or failed,
+ * and why. For an update the server ran (from a client or by itself), how
+ * long each step took: the download, its check against the signed
+ * checksums, putting the release and its engine in place, and the restart
+ * until the new release was ready, and the whole of it. Answers whether
+ * updates work, and where they are slow.
  */
 const UpdateApplied = event("update.applied", {
   from: TelemetryVersion,
   to: TelemetryVersion,
   outcome: Schema.Literals(["updated", "rolled-back", "failed"]),
   failure: Schema.NullOr(UpdateFailure),
+  /** Whether the server started it by itself (decision 0158). */
+  automatic: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  downloadSeconds: StepSeconds,
+  verifySeconds: StepSeconds,
+  installSeconds: StepSeconds,
+  restartSeconds: StepSeconds,
+  durationSeconds: StepSeconds,
+});
+
+/**
+ * The desktop app runs a newer version of itself after its own update,
+ * told by the new version once its window is ready: whether it restarted by
+ * itself while the person was away (decision 0158) or on their word, and how
+ * long the download, its check against the signed checksums, and the
+ * restart, from the old version starting its install to the new one's
+ * window being ready, took. Answers whether the app's updates land, and
+ * where they are slow.
+ */
+const AppUpdated = event("app.updated", {
+  from: TelemetryVersion,
+  to: TelemetryVersion,
+  automatic: Schema.Boolean,
+  downloadSeconds: Schema.NullOr(TelemetryCount),
+  verifySeconds: Schema.NullOr(TelemetryCount),
+  restartSeconds: Schema.NullOr(TelemetryCount),
 });
 
 /**
@@ -344,6 +382,7 @@ const EVENTS = [
   ConnectorRemoved,
   ConnectorAppShown,
   UpdateApplied,
+  AppUpdated,
   HarnessPrepared,
   FeatureUsed,
   RequestFailed,
@@ -353,10 +392,15 @@ const EVENTS = [
 export const TelemetryEvent = Schema.Union(EVENTS.map((each) => each.recorded));
 export type TelemetryEvent = typeof TelemetryEvent.Type;
 
-/** The events a client sends its server (`telemetry.record`); the server sends every other itself. */
+/**
+ * The events a client sends its server (`telemetry.record`); the server sends
+ * every other itself. `app.updated` goes only to a server whose settings
+ * carry `automaticUpdates`: an older one does not know it.
+ */
 export const ClientTelemetryEvent = Schema.Union([
   ConnectorAppShown.recorded,
   FeatureUsed.recorded,
+  AppUpdated.recorded,
 ]);
 export type ClientTelemetryEvent = typeof ClientTelemetryEvent.Type;
 

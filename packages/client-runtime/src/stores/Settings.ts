@@ -45,7 +45,9 @@ export type SettingsChange =
   | { readonly section: "voice"; readonly changes: VoiceSettingsChange }
   | { readonly section: "usage-data"; readonly changes: UsageDataChanges }
   /** Sent only to a server whose settings carry `favoriteModels`. */
-  | { readonly section: "favorites"; readonly changes: FavoriteChanges };
+  | { readonly section: "favorites"; readonly changes: FavoriteChanges }
+  /** Sent only to a server whose settings carry `automaticUpdates`. */
+  | { readonly section: "server-updates"; readonly changes: ServerUpdatesChanges };
 
 /** The starred models, whole, in the order the operator starred them. */
 export interface FavoriteChanges {
@@ -55,6 +57,11 @@ export interface FavoriteChanges {
 /** The operator's switch for usage data; only for a server whose settings carry `telemetry`. */
 export interface UsageDataChanges {
   readonly enabled: boolean;
+}
+
+/** Whether the server updates itself once no bot is at work (decision 0158). */
+export interface ServerUpdatesChanges {
+  readonly automaticUpdates: boolean;
 }
 
 /**
@@ -91,6 +98,7 @@ export interface SettingsSaves {
   readonly voice: SettingsSave<VoiceSettingsChange>;
   readonly "usage-data": SettingsSave<UsageDataChanges>;
   readonly favorites: SettingsSave<FavoriteChanges>;
+  readonly "server-updates": SettingsSave<ServerUpdatesChanges>;
 }
 
 /**
@@ -167,6 +175,7 @@ export const layer = Layer.effect(
       voice: new Cell<SettingsSaves["voice"]>({ _tag: "idle" }),
       "usage-data": new Cell<SettingsSaves["usage-data"]>({ _tag: "idle" }),
       favorites: new Cell<SettingsSaves["favorites"]>({ _tag: "idle" }),
+      "server-updates": new Cell<SettingsSaves["server-updates"]>({ _tag: "idle" }),
     };
 
     const latest = latestRead((settings: SettingsValue) => state.set(ready(settings)));
@@ -223,6 +232,7 @@ export const layer = Layer.effect(
           readonly voice?: VoiceSettingsChange;
           readonly telemetry?: boolean;
           readonly favoriteModels?: ReadonlyArray<ModelChoice>;
+          readonly automaticUpdates?: boolean;
         },
     ) {
       const commandId = yield* actions.commandId;
@@ -258,6 +268,8 @@ export const layer = Layer.effect(
           });
         case "favorites":
           return yield* save(saves.favorites, change.changes, change.changes);
+        case "server-updates":
+          return yield* save(saves["server-updates"], change.changes, change.changes);
       }
     });
 

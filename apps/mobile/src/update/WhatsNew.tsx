@@ -516,7 +516,7 @@ export function WhatsNewNotice() {
   if (mark === null) return null;
   return (
     <NoticeRow
-      text={t("whatsNew.mark", { version: releaseName(mark) })}
+      text={t("whatsNew.updated", { version: releaseName(mark) })}
       hint={t("whatsNew.open")}
       onOpen={() => {
         recordUse();

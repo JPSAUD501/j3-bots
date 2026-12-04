@@ -8,12 +8,14 @@ import {
   IPC_CHANNELS,
   releaseFile,
   SavingReport,
+  ServerCurrentReport,
   UpdateChannelRequest,
   UpdateStatus,
 } from "@j3-bots/desktop-bridge";
 import type { Candidate } from "@j3-bots/release";
 import { sha256File, signatureCheck } from "@j3-bots/release/node";
 import type * as Duration from "effect/Duration";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
@@ -21,7 +23,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import {
   app,
-  type BrowserWindow,
+  BrowserWindow,
   ipcMain,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -44,6 +46,7 @@ import {
   type ReleasesUnreadable,
 } from "./releaseChoice.ts";
 import { appImageRun, restartApp, runningAppImage } from "./restart.ts";
+import { InstalledUpdate } from "./restartState.ts";
 import { DesktopSettings } from "./settings.ts";
 import {
   type Action,
@@ -66,8 +69,9 @@ import {
 // streams the download to disk, and the checksum of the file is read as a
 // stream, so neither holds the main process, nor any window with it. The
 // operator restarts into the new version from the page; where "Update
-// automatically" is on, it also installs as the app quits (`updates.ts`
-// decides when).
+// automatically" is on, it also installs as the app quits, and restarts into
+// it by itself while the operator is away from the app (`updates.ts` decides
+// when; decision 0158).
 
 const CHECK_EVERY = "6 hours";
 
@@ -86,6 +90,21 @@ const encodeStatus = Schema.encodeSync(UpdateStatus);
 const decodeSaving = Schema.decodeUnknownOption(SavingReport);
 const decodeChannel = Schema.decodeUnknownOption(UpdateChannelRequest);
 const decodeAutomatic = Schema.decodeUnknownOption(AutomaticUpdatesRequest);
+const decodeServerCurrent = Schema.decodeUnknownOption(ServerCurrentReport);
+const decodeInstalled = Schema.decodeUnknownOption(InstalledUpdate);
+
+/** How often the updater looks at whether the operator is away from the app. */
+const LOOK_AWAY_EVERY = "30 seconds";
+
+/**
+ * How long the system has had no input before the operator counts as away
+ * from an app none of whose windows has the focus.
+ */
+const IDLE_AWAY_SECONDS = 10 * 60;
+
+/** Whole seconds from `from` to `to`, in ms since the epoch; null when either was not seen. */
+const secondsBetween = (from: number | null, to: number | null): number | null =>
+  from === null || to === null ? null : Math.max(0, Math.round((to - from) / 1000));
 
 /** The most GitHub's answer for a page of releases may hold; each release lists all its files. */
 const RELEASES_BODY_LIMIT = 8 * 1024 * 1024;
@@ -184,12 +203,28 @@ const updateMode = (): UpdateMode => {
   return installs ? "install" : "notify";
 };
 
-/** What installing an update does to the server this computer runs, if it runs one. */
+/** What the app does around an install, beyond the install itself. */
 export interface InstallSteps {
-  /** Stops it before the update replaces the app, whose runtime it may run. */
-  readonly beforeInstall: Effect.Effect<void>;
-  /** Starts it again when the install failed and the app stays. */
+  /**
+   * Gets the app ready to quit into `update` (null when its versions are not
+   * releases', as in a development build): keeps what the restart brings
+   * back, shows "Updating J3 Bots…" where the operator may be looking or
+   * asked for it, then stops the server this computer runs, whose runtime the
+   * update may replace. Answers whether it showed it.
+   */
+  readonly beforeInstall: (install: {
+    readonly update: InstalledUpdate | null;
+    readonly asked: boolean;
+  }) => Effect.Effect<boolean>;
+  /** Undoes `beforeInstall` when the install failed and the app stays: the server starts again. */
   readonly installFailed: Effect.Effect<void>;
+  /**
+   * Whether bots of the server this computer runs have work running, which a
+   * restart stops; true when it cannot say, false when it runs none.
+   */
+  readonly workRunning: Effect.Effect<boolean>;
+  /** Whether the operator is in the middle of something the app does for them, such as a recording. */
+  readonly busy: () => boolean;
 }
 
 /**
@@ -206,9 +241,10 @@ export const serve = Effect.fn("desktop.updates")(function* (
   const context = yield* Effect.context<never>();
   const runPromise = Effect.runPromiseWith(context);
   const runFork = Effect.runForkWith(context);
+  const nowMs = () => Effect.runSyncWith(context)(Clock.currentTimeMillis);
   const settings = yield* DesktopSettings;
   const { updateChannel, automaticUpdates } = yield* settings.get;
-  const { check } = yield* Effect.acquireRelease(
+  const { check, lookAway } = yield* Effect.acquireRelease(
     Effect.sync(() => {
       let state: Updates = initial(updateMode(), updateChannel, automaticUpdates);
       autoUpdater.allowDowngrade = false;
@@ -224,6 +260,30 @@ export const serve = Effect.fn("desktop.updates")(function* (
 
       // The file electron-updater downloaded last, which a verdict is about.
       let downloadedFile: string | null = null;
+
+      // When the version on its way was found, downloaded and verified, in ms
+      // since the epoch, for how long each took (`app.updated`).
+      let availableAt: number | null = null;
+      let downloadedAt: number | null = null;
+      let verifiedAt: number | null = null;
+
+      // Whether the screen is locked, as the system last said.
+      let locked = false;
+      /**
+       * Whether the operator is away from the app: the screen locked, none
+       * of its windows in sight, or the system idle with none of them
+       * focused. Never while the app does something for them, as recording.
+       */
+      const away = (): boolean => {
+        if (steps.busy()) return false;
+        if (locked) return true;
+        const windows = BrowserWindow.getAllWindows().filter((each) => !each.isDestroyed());
+        if (!windows.some((each) => each.isVisible() && !each.isMinimized())) return true;
+        return (
+          powerMonitor.getSystemIdleTime() >= IDLE_AWAY_SECONDS &&
+          !windows.some((each) => each.isFocused())
+        );
+      };
 
       // A check that failed to reach the release: how many retries it has had, and the next.
       let retries = 0;
@@ -280,7 +340,9 @@ export const serve = Effect.fn("desktop.updates")(function* (
       const act = (action: Action) => {
         switch (action._tag) {
           case "install":
-            return install();
+            return install(action.reason);
+          case "check-work":
+            return checkWork();
           case "install-on-quit":
             return installOnQuit();
           case "verify":
@@ -311,28 +373,57 @@ export const serve = Effect.fn("desktop.updates")(function* (
               );
         // A check that broke rather than refused refuses as well.
         void runPromise(verdict).then(
-          (matched) => dispatch({ _tag: "verified", version, matched }),
+          (matched) => {
+            verifiedAt = matched ? nowMs() : null;
+            dispatch({ _tag: "verified", version, matched });
+          },
           () => dispatch({ _tag: "verified", version, matched: false }),
         );
       };
+      /** Asks whether bots of the server this computer runs are at work, before a restart by itself. */
+      const checkWork = () => {
+        void runPromise(steps.workRunning).then(
+          (running) => dispatch({ _tag: "work-checked", running }),
+          () => dispatch({ _tag: "work-checked", running: true }),
+        );
+      };
       /**
-       * Installs silently and starts the new version once this one has quit:
-       * the NSIS installer starts it on Windows, and `restartApp` starts an
-       * AppImage, which electron-updater replaced. The server this computer
-       * runs is stopped first, as T3 Code's desktop stops its own (read at
-       * bc0f04d, `apps/desktop/src/updates/DesktopUpdates.ts`). A failure is
+       * Installs and starts the new version once this one has quit: the NSIS
+       * installer starts it on Windows, and `restartApp` starts an AppImage,
+       * which electron-updater replaced. What the restart brings back is kept
+       * and the server this computer runs is stopped first, as T3 Code's
+       * desktop stops its own (read at bc0f04d,
+       * `apps/desktop/src/updates/DesktopUpdates.ts`). Where "Updating J3
+       * Bots…" shows, the Windows installer shows its own progress after it
+       * rather than install silently, so nothing looks frozen until the new
+       * version opens (Assumed: electron-builder's one-click NSIS installer
+       * shows a progress window when not silent; not run here). A failure is
        * dispatched as an `error` before `quitAndInstall` returns, and the app
        * stays, with the server started again.
        */
-      const install = () => {
-        void runPromise(steps.beforeInstall).then(() => {
-          if (runningAppImage === null) autoUpdater.quitAndInstall(true, true);
-          else {
-            appImageRun(() => autoUpdater.quitAndInstall(true, false));
-            if (state.phase._tag === "installing") restartApp(installedTo ?? runningAppImage);
-          }
-          if (state.phase._tag === "failed") void runPromise(steps.installFailed);
-        });
+      const install = (reason: "asked" | "away") => {
+        const update =
+          state.phase._tag === "installing"
+            ? Option.getOrNull(
+                decodeInstalled({
+                  from: app.getVersion(),
+                  to: state.phase.version,
+                  automatic: reason === "away",
+                  downloadSeconds: secondsBetween(availableAt, downloadedAt),
+                  verifySeconds: secondsBetween(downloadedAt, verifiedAt),
+                }),
+              )
+            : null;
+        void runPromise(steps.beforeInstall({ update, asked: reason === "asked" })).then(
+          (shown) => {
+            if (runningAppImage === null) autoUpdater.quitAndInstall(!shown, true);
+            else {
+              appImageRun(() => autoUpdater.quitAndInstall(true, false));
+              if (state.phase._tag === "installing") restartApp(installedTo ?? runningAppImage);
+            }
+            if (state.phase._tag === "failed") void runPromise(steps.installFailed);
+          },
+        );
       };
       /**
        * Installs silently as the app goes, without starting the new version:
@@ -369,6 +460,9 @@ export const serve = Effect.fn("desktop.updates")(function* (
                 `The feed file of ${target.release.version} is not that release's own.`,
               );
             }
+            availableAt = nowMs();
+            downloadedAt = null;
+            verifiedAt = null;
             dispatch({ _tag: "available", version: result.updateInfo.version });
             if (state.installs) await autoUpdater.downloadUpdate();
           })
@@ -384,6 +478,7 @@ export const serve = Effect.fn("desktop.updates")(function* (
           dispatch({ _tag: "progress", percent: info.percent }),
         "update-downloaded": (info: UpdateDownloadedEvent) => {
           downloadedFile = info.downloadedFile;
+          downloadedAt = nowMs();
           dispatch({ _tag: "downloaded", version: info.version });
         },
         "update-cancelled": () => dispatch({ _tag: "failed" }),
@@ -493,25 +588,49 @@ export const serve = Effect.fn("desktop.updates")(function* (
         else pagesSaving.delete(page);
         savesChanged();
       });
+      // The page says whether its server is current: the app follows it, never goes first.
+      ipcMain.on(IPC_CHANNELS.serverCurrent, (event, report: unknown) => {
+        const decoded = decodeServerCurrent(report);
+        if (!fromApp(event) || Option.isNone(decoded) || event.sender !== window.webContents) {
+          return;
+        }
+        dispatch({ _tag: "server-current", current: decoded.value.current });
+      });
       // The network may be back after sleep: a check that could not reach the release tries again.
       const resumed = () => {
         if (checkFailed(state)) check();
       };
       powerMonitor.on("resume", resumed);
+      const lookAway = () => dispatch({ _tag: "presence", away: away() });
+      const lockScreen = () => {
+        locked = true;
+        lookAway();
+      };
+      const unlockScreen = () => {
+        locked = false;
+        lookAway();
+      };
+      powerMonitor.on("lock-screen", lockScreen);
+      powerMonitor.on("unlock-screen", unlockScreen);
 
       return {
         updater,
         quit,
         pagesWatched,
         resumed,
+        lockScreen,
+        unlockScreen,
+        lookAway,
         check,
         cancelRetry,
       };
     }),
-    ({ updater, quit, pagesWatched, resumed, cancelRetry }) =>
+    ({ updater, quit, pagesWatched, resumed, lockScreen, unlockScreen, cancelRetry }) =>
       Effect.sync(() => {
         cancelRetry();
         powerMonitor.off("resume", resumed);
+        powerMonitor.off("lock-screen", lockScreen);
+        powerMonitor.off("unlock-screen", unlockScreen);
         app.off("quit", quit);
         autoUpdater.off("update-not-available", updater["update-not-available"]);
         autoUpdater.off("download-progress", updater["download-progress"]);
@@ -527,6 +646,7 @@ export const serve = Effect.fn("desktop.updates")(function* (
         ipcMain.removeHandler(IPC_CHANNELS.setUpdateChannel);
         ipcMain.removeHandler(IPC_CHANNELS.setAutomaticUpdates);
         ipcMain.removeAllListeners(IPC_CHANNELS.saving);
+        ipcMain.removeAllListeners(IPC_CHANNELS.serverCurrent);
         for (const [page, pageGone] of pagesWatched) {
           if (page.isDestroyed()) continue;
           page.off("did-navigate", pageGone);
@@ -536,4 +656,8 @@ export const serve = Effect.fn("desktop.updates")(function* (
   );
   // At launch, then every six hours, for as long as the app runs.
   yield* Effect.forkScoped(Effect.sync(check).pipe(Effect.repeat(Schedule.spaced(CHECK_EVERY))));
+  // Whether the operator is away, which a version that waits restarts into by itself.
+  yield* Effect.forkScoped(
+    Effect.sync(lookAway).pipe(Effect.repeat(Schedule.spaced(LOOK_AWAY_EVERY))),
+  );
 });

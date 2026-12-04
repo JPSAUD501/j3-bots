@@ -2,6 +2,8 @@
 import {
   type J3Client,
   makeWhatsNew,
+  type Readable,
+  updatesItself,
   type WhatsNew,
   type WhatsNewView,
   whatsNewStore,
@@ -17,11 +19,21 @@ const SEEN_KEY = "j3:whatsNewSeen";
 
 const made = new WeakMap<J3Client, WhatsNew>();
 
+/**
+ * Whether the server updates itself, so What's new leaves its update to the
+ * quiet line rather than open by itself (decision 0158).
+ */
+const quietOf = (client: J3Client): Readable<boolean> => ({
+  get: () => updatesItself(client.serverUpdate.view.get()),
+  subscribe: client.serverUpdate.view.subscribe,
+});
+
 const whatsNewOf = (client: J3Client): WhatsNew => {
   const found = made.get(client);
   if (found !== undefined) return found;
   const whatsNew = makeWhatsNew({
     server: client.serverUpdate.view,
+    quiet: quietOf(client),
     versions: RELEASE_NOTES_VERSIONS,
     load: loadReleaseNotes,
     store: whatsNewStore({

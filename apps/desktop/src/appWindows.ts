@@ -58,6 +58,8 @@ export const serve = Effect.fn("desktop.appWindows.serve")(function* (options: O
   const settings = yield* DesktopSettings;
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const windows = oneEach<BrowserWindow>();
+  /** What each app's window shows, by its key, for a restart to open those open again. */
+  const targets = new Map<string, AppWindowTarget>();
   /** Where each app's window last closed, as the settings keep it. */
   let places = (yield* settings.get).appWindows;
   let quitting = false;
@@ -75,6 +77,7 @@ export const serve = Effect.fn("desktop.appWindows.serve")(function* (options: O
   };
 
   const make = (target: AppWindowTarget, key: string): BrowserWindow => {
+    targets.set(key, target);
     const placed = openingBounds(
       placeOf(places, key),
       screen.getAllDisplays().map((display) => display.workArea),
@@ -157,6 +160,17 @@ export const serve = Effect.fn("desktop.appWindows.serve")(function* (options: O
   );
 
   return {
+    /** Opens `target`'s window, or brings forward the one it has, as a page asks. */
+    open,
+    /** What the windows open now show, for a restart to open them again. */
+    openTargets: (): ReadonlyArray<AppWindowTarget> =>
+      windows
+        .all()
+        .filter(({ window }) => !window.isDestroyed())
+        .flatMap(({ key }) => {
+          const target = targets.get(key);
+          return target === undefined ? [] : [target];
+        }),
     /**
      * Closes every app's window now, its place kept: their pages share the
      * main window's storage, and one left open would write to what is cleared.

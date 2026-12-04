@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { countBucket, ReleaseVersion, type TelemetryEvent } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -29,8 +30,9 @@ const decodeVersion = Schema.decodeUnknownOption(ReleaseVersion);
 /**
  * The release the server runs now, against the one it ran when it last
  * started: `update.applied` when they differ, however the update was made (a
- * client, a shell, the desktop app). None the first time, or when either is
- * not a release (a checkout's).
+ * shell, the desktop app). None the first time, or when either is not a
+ * release (a checkout's). An update the server ran, from a client or by
+ * itself, is told by `endedRun` instead, with how long each step took.
  */
 export const versionChange = (
   lastVersion: string | null,
@@ -42,28 +44,67 @@ export const versionChange = (
   if (Option.isNone(from) || Option.isNone(to)) return Option.none();
   return Option.some({
     event: "update.applied",
-    properties: { from: from.value, to: to.value, outcome: "updated", failure: null },
+    properties: {
+      from: from.value,
+      to: to.value,
+      outcome: "updated",
+      failure: null,
+      automatic: false,
+      downloadSeconds: null,
+      verifySeconds: null,
+      installSeconds: null,
+      restartSeconds: null,
+      durationSeconds: null,
+    },
   });
 };
 
 /**
- * An update a client started that did not end on the new release, and was
- * not told yet. One that ended on it is told by `versionChange`, since the
- * new release starts.
+ * Whether `run`, not told yet, is what moved the server from or to `current`:
+ * its end tells it, so the change of version does not too.
  */
-export const failedRun = (run: UpdateRun, told: string | null): Option.Option<TelemetryEvent> => {
+export const runMoved = (run: UpdateRun, current: string, told: string | null): boolean =>
+  run.id !== told && (run.to === current || run.from === current);
+
+/** Whole seconds from `from` to `to`, when both are known. */
+const secondsBetween = (
+  from: DateTime.Utc | undefined,
+  to: DateTime.Utc | undefined,
+): number | null =>
+  from === undefined || to === undefined
+    ? null
+    : Math.max(0, Math.round(Duration.toSeconds(DateTime.distance(from, to))));
+
+/**
+ * An update the server ran, from a client or by itself, once it ended and
+ * was not told yet: how it ended, and how long each step took, as its record
+ * keeps when it reached each.
+ */
+export const endedRun = (run: UpdateRun, told: string | null): Option.Option<TelemetryEvent> => {
   const { outcome } = run;
-  if (outcome === undefined || outcome._tag === "done" || run.id === told) return Option.none();
+  if (outcome === undefined || run.id === told) return Option.none();
+  const reached = run.reached ?? {};
   return Option.some({
     event: "update.applied",
-    properties: { from: run.from, to: run.to, outcome: outcome._tag, failure: outcome.reason },
+    properties: {
+      from: run.from,
+      to: run.to,
+      outcome: outcome._tag === "done" ? "updated" : outcome._tag,
+      failure: outcome._tag === "done" ? null : outcome.reason,
+      automatic: run.by === null,
+      downloadSeconds: secondsBetween(run.startedAt, reached.verifying),
+      verifySeconds: secondsBetween(reached.verifying, reached.installing),
+      installSeconds: secondsBetween(reached.installing, reached.restarting),
+      restartSeconds: secondsBetween(reached.restarting, outcome.at),
+      durationSeconds: secondsBetween(run.startedAt, outcome.at),
+    },
   });
 };
 
 /**
  * Tells `server.started` once the server runs, then, for as long as it does,
- * `install.active` once each UTC day usage data is sent, and how a client's
- * update ended.
+ * `install.active` once each UTC day usage data is sent, and how an update
+ * the server ran ended.
  */
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -100,7 +141,7 @@ export const layer = Layer.effectDiscard(
       const recorded = yield* readRun(home).pipe(Effect.provideContext(files));
       if (recorded._tag !== "recorded" || recorded.run.outcome === undefined) return;
       if (recorded.run.id === marks.toldUpdateRun) return;
-      yield* Effect.forEach(Option.toArray(failedRun(recorded.run, marks.toldUpdateRun)), (event) =>
+      yield* Effect.forEach(Option.toArray(endedRun(recorded.run, marks.toldUpdateRun)), (event) =>
         telemetry.record(event),
       );
       yield* store.mark({ toldUpdateRun: recorded.run.id });
@@ -111,9 +152,11 @@ export const layer = Layer.effectDiscard(
       const { j3Version } = yield* config.server;
       const marks = yield* store.marks;
       yield* telemetry.record({ event: "server.started", properties: {} });
-      yield* Effect.forEach(Option.toArray(versionChange(marks.lastVersion, j3Version)), (event) =>
-        telemetry.record(event),
-      );
+      const recorded = yield* readRun(home).pipe(Effect.provideContext(files));
+      const byRun =
+        recorded._tag === "recorded" && runMoved(recorded.run, j3Version, marks.toldUpdateRun);
+      const change = byRun ? Option.none() : versionChange(marks.lastVersion, j3Version);
+      yield* Effect.forEach(Option.toArray(change), (event) => telemetry.record(event));
       yield* store.mark({ lastVersion: j3Version });
     });
 
