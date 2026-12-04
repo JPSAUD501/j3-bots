@@ -7,8 +7,8 @@
  * - `xs`: beside `2xs` text, such as a time or a status.
  * - `sm`: beside `xs` and `sm` text, such as a card's lines or a chip.
  * - `md`: beside `base` text, such as a menu row or a button's label.
- * - `lg`: alone in a round button.
- * - `xl`: a screen's header and the mark of an empty or failed state.
+ * - `lg`: alone in a round button, a header's Back and actions included.
+ * - `xl`: the mark of an empty or failed state.
  * - `2xl`: a large mark standing in for a picture, such as an extension's.
  *
  * docs/design/design-language.md has the reasoning.

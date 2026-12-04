@@ -3,13 +3,14 @@ import { useTurnAnnouncement } from "@j3-bots/client-runtime/react";
 import { memberList } from "@j3-bots/client-runtime/wording";
 import type { RosterItem, WorkFoldEntry } from "@j3-bots/contracts";
 import { layout } from "@j3-bots/design-tokens";
-import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import { ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { AccessibilityInfo, Pressable, View } from "react-native";
 import { Text } from "../text.tsx";
 import { AvatarStack, roomAvatarMembers } from "../components/avatar/BotAvatar.tsx";
 import { LiveBotAvatar, useOffline } from "../components/avatar/mood.tsx";
 import { Icon } from "../components/Icon.tsx";
+import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { useLandingSpot } from "../onboarding/handoff.tsx";
 import { useBots, usePresentation } from "../presentation.tsx";
 import { itemName } from "../screens/rosterItem.ts";
@@ -66,56 +67,53 @@ export function ConversationHeader({
   // The block with the name keeps 4 px above and below its lines, so a
   // second line clears the border at the largest font sizes, where the header grows.
   return (
-    <View className="min-h-14 flex-row items-center gap-1 border-b border-border px-2">
-      {onBack !== null && (
+    <ScreenHeader
+      onBack={onBack}
+      backLabel={t("conversation.back")}
+      actions={
+        item._tag === "bot" &&
+        item.telegram !== undefined && (
+          <TelegramButton botId={item.bot.id} name={name} summary={item.telegram} />
+        )
+      }
+      body={
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t("conversation.back")}
-          onPress={onBack}
-          className="size-11 items-center justify-center"
+          accessibilityLabel={t("conversation.openDetails", { name })}
+          {...(under === null ? {} : { accessibilityHint: under })}
+          onPress={onOpenDetails}
+          onPressIn={() => setPressed(true)}
+          onPressOut={() => setPressed(false)}
+          className="min-h-11 min-w-0 flex-1 flex-row items-center gap-2 rounded-md px-1.5 py-1 active:bg-muted"
         >
-          <Icon icon={ChevronLeft} size="lg" color="accent-foreground" />
-        </Pressable>
-      )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("conversation.openDetails", { name })}
-        {...(under === null ? {} : { accessibilityHint: under })}
-        onPress={onOpenDetails}
-        onPressIn={() => setPressed(true)}
-        onPressOut={() => setPressed(false)}
-        className="min-h-11 min-w-0 flex-1 flex-row items-center gap-2 rounded-md px-1.5 py-1 active:bg-muted"
-      >
-        {item._tag === "bot" ? (
-          <View onLayout={landing.onLayout} style={{ opacity: landing.hidden ? 0 : 1 }}>
-            <LiveBotAvatar
-              bot={item.bot}
-              lastEntry={item.lastEntry}
-              size={layout.headerAvatar}
-              ground={ground}
-              markPrimary
-            />
-          </View>
-        ) : (
-          <AvatarStack size={32} ground={ground} members={roomAvatarMembers(item.room, bots)} />
-        )}
-        <View className="min-w-0 flex-1">
-          <View className="flex-row items-center gap-0.5">
-            <Text numberOfLines={1} className="shrink text-base font-medium text-foreground">
-              {name}
-            </Text>
-            <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
-          </View>
-          {under !== null && (
-            <Text numberOfLines={1} className="text-xs text-muted-foreground">
-              {under}
-            </Text>
+          {item._tag === "bot" ? (
+            <View onLayout={landing.onLayout} style={{ opacity: landing.hidden ? 0 : 1 }}>
+              <LiveBotAvatar
+                bot={item.bot}
+                lastEntry={item.lastEntry}
+                size={layout.headerAvatar}
+                ground={ground}
+                markPrimary
+              />
+            </View>
+          ) : (
+            <AvatarStack size={32} ground={ground} members={roomAvatarMembers(item.room, bots)} />
           )}
-        </View>
-      </Pressable>
-      {item._tag === "bot" && item.telegram !== undefined && (
-        <TelegramButton botId={item.bot.id} name={name} summary={item.telegram} />
-      )}
-    </View>
+          <View className="min-w-0 flex-1">
+            <View className="flex-row items-center gap-0.5">
+              <Text numberOfLines={1} className="shrink text-base font-medium text-foreground">
+                {name}
+              </Text>
+              <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
+            </View>
+            {under !== null && (
+              <Text numberOfLines={1} className="text-xs text-muted-foreground">
+                {under}
+              </Text>
+            )}
+          </View>
+        </Pressable>
+      }
+    />
   );
 }

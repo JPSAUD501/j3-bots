@@ -2,12 +2,12 @@
 import type { BotAppSummary, BotAppVersion } from "@j3-bots/contracts";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ellipsis, SearchX } from "lucide-react-native";
+import { HeaderButton } from "../components/ScreenHeader.tsx";
 import { EmptyState } from "../components/States.tsx";
 import { type ComponentRef, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { BotAvatar } from "../components/avatar/BotAvatar.tsx";
 import { Quiet, SkeletonRows } from "../components/form.tsx";
-import { Icon } from "../components/Icon.tsx";
 import { Menu, type MenuAnchor } from "../components/Menu.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { useConfirm } from "../confirm.tsx";
@@ -15,7 +15,6 @@ import { OwnBotApp } from "../conversation/BotAppCard.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Screens } from "../navigation.tsx";
 import { useApps, useBots } from "../presentation.tsx";
-import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
 import { useBotAppIntents } from "./intents.ts";
@@ -90,18 +89,14 @@ function MoreButton({
 }) {
   const button = useRef<ComponentRef<typeof View>>(null);
   return (
-    <PressScale
+    <HeaderButton
       ref={button}
-      depth="round"
-      accessibilityRole="button"
-      accessibilityLabel={label}
+      icon={Ellipsis}
+      label={label}
       onPress={() =>
         button.current?.measureInWindow((x, y, width, height) => onOpen({ x, y, width, height }))
       }
-      className="size-11 items-center justify-center rounded-pill active:bg-muted"
-    >
-      <Icon icon={Ellipsis} size="lg" color="accent-foreground" />
-    </PressScale>
+    />
   );
 }
 
