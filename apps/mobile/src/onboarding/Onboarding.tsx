@@ -720,7 +720,7 @@ function StepFrame({
   readonly actions: ReactNode;
 }) {
   return (
-    <View className="flex-1 px-6 pb-2">
+    <View className="flex-1 px-5 pb-2">
       <ScrollView
         className="flex-1"
         keyboardShouldPersistTaps="handled"

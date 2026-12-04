@@ -180,7 +180,7 @@ function ConnectFromLink({
     <ScrollView
       keyboardShouldPersistTaps="handled"
       className="flex-1 bg-background"
-      contentContainerClassName="grow items-center justify-center gap-5 px-6"
+      contentContainerClassName="grow items-center justify-center gap-5 px-5"
       contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }}
     >
       <Cast compact />
@@ -279,7 +279,7 @@ function PairingForm(props: {
     >
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerClassName="grow items-center justify-center gap-5 px-6"
+        contentContainerClassName="grow items-center justify-center gap-5 px-5"
         contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }}
       >
         <Cast compact />
