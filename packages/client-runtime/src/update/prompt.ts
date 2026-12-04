@@ -3,7 +3,10 @@ import type { ReceivedUpdateRefused } from "@j3-bots/contracts";
 import { isRunning, type ServerUpdateView, type UpdateResult } from "./ServerUpdate.ts";
 
 // The update prompt, as a pure model: when the big "Update now" dialog opens
-// in front of the app, and what pressing it does, step by step. The server
+// in front of the app, and what pressing it does, step by step. Where updates
+// are automatic (decision 0158), the server and the app update by themselves
+// and the dialog opens only when the operator is needed: an update by itself
+// that did not go through, or the operator asking from Settings. The server
 // goes first and this client follows it, as decision 0051 sets: the server
 // updates through its own update (snapshot, health check, rollback), the
 // client waits until it answers on the new version, then updates itself, or
@@ -25,7 +28,10 @@ export interface Release {
 /**
  * What the server brings to the prompt, as this client last read it:
  *
- * - `release`: a release this client can start now;
+ * - `release`: a release this client can start now; `automatic` when the
+ *   server updates itself to it once no bot has work running, and `stuck`
+ *   with how its last update to it ended when that did not go through, which
+ *   the server does not try again by itself;
  * - `current`: nothing to start, and no update runs; `version` is what the
  *   server runs, null for a server from before the update routes;
  * - `unknown`: not read yet, not answering, or updating.
@@ -33,7 +39,12 @@ export interface Release {
  * Only a server known to be current lets the app's part run alone.
  */
 export type ServerOffer =
-  | { readonly _tag: "release"; readonly release: Release }
+  | {
+      readonly _tag: "release";
+      readonly release: Release;
+      readonly automatic: boolean;
+      readonly stuck: UpdateResult | null;
+    }
   | { readonly _tag: "current"; readonly version: string | null }
   | { readonly _tag: "unknown" };
 
@@ -146,9 +157,19 @@ export const SNOOZE_MS = 24 * 60 * 60 * 1000;
 export interface Prompt {
   readonly run: Run;
   readonly snooze: Snooze | null;
+  /**
+   * The operator asked for the dialog, from Settings' "Update now" or the
+   * quiet entry point: it opens for what is on offer, an update that would
+   * come by itself included, until it is put away.
+   */
+  readonly asked: boolean;
 }
 
-export const initial = (snooze: Snooze | null): Prompt => ({ run: { _tag: "idle" }, snooze });
+export const initial = (snooze: Snooze | null): Prompt => ({
+  run: { _tag: "idle" },
+  snooze,
+  asked: false,
+});
 
 export type PromptEvent =
   /** The operator pressed "Update now" at `now`, with what is on offer at that moment. */
@@ -199,8 +220,10 @@ export type PromptEvent =
     }
   /** The operator put the dialog aside while a part runs, or closed it once it ended. */
   | { readonly _tag: "hide" }
-  /** The operator opened it again from its quiet entry point. */
-  | { readonly _tag: "reopen" };
+  /** The operator opened it again from its quiet entry point, or from Settings. */
+  | { readonly _tag: "reopen" }
+  /** The server now runs another version than this client read before. */
+  | { readonly _tag: "server-moved" };
 
 export type PromptAction =
   /** Ask the server to update to `version`. */
@@ -208,7 +231,9 @@ export type PromptAction =
   /** Update this client: install what is newer, or reload. */
   | { readonly _tag: "update-client"; readonly how: "install" | "reload" }
   /** Open the page the app's new version is downloaded from. */
-  | { readonly _tag: "open-download"; readonly url: string };
+  | { readonly _tag: "open-download"; readonly url: string }
+  /** Look for a newer version of this app now, which follows the server's. */
+  | { readonly _tag: "check-client" };
 
 export interface Step {
   readonly next: Prompt;
@@ -219,6 +244,9 @@ const IDLE: Run = { _tag: "idle" };
 
 const stay = (prompt: Prompt): Step => ({ next: prompt, action: null });
 
+/** Back to nothing under way, the dialog no longer asked for. */
+const rest = (prompt: Prompt): Prompt => ({ ...prompt, run: IDLE, asked: false });
+
 /** This client's part, once the server's is over or not needed. */
 const clientPart = (
   prompt: Prompt,
@@ -227,7 +255,7 @@ const clientPart = (
   workItStops: number | null,
 ): Step => {
   if (plan.client === null) {
-    return stay({ ...prompt, run: plan.server === null ? IDLE : { _tag: "done", plan } });
+    return stay(plan.server === null ? rest(prompt) : { ...prompt, run: { _tag: "done", plan } });
   }
   if (plan.client === "install" && (workItStops === null || workItStops > 0) && !stopWork) {
     return stay({
@@ -257,6 +285,7 @@ const begin = (
       next: {
         run: IDLE,
         snooze: { until: event.now + SNOOZE_MS, server: null, app: client.app.version },
+        asked: false,
       },
       action: { _tag: "open-download", url: client.app.notesUrl },
     };
@@ -365,10 +394,11 @@ export const step = (prompt: Prompt, event: PromptEvent): Step => {
     }
     case "client-current":
       return run._tag === "client"
-        ? stay({
-            ...prompt,
-            run: run.plan.server === null ? IDLE : { _tag: "done", plan: run.plan },
-          })
+        ? stay(
+            run.plan.server === null
+              ? rest(prompt)
+              : { ...prompt, run: { _tag: "done", plan: run.plan } },
+          )
         : stay(prompt);
     case "client-failed":
       return run._tag === "client"
@@ -383,6 +413,7 @@ export const step = (prompt: Prompt, event: PromptEvent): Step => {
           return stay({
             run: IDLE,
             snooze: { until: event.now + SNOOZE_MS, server: event.server, app: event.app },
+            asked: false,
           });
         default:
           return stay(prompt);
@@ -393,20 +424,26 @@ export const step = (prompt: Prompt, event: PromptEvent): Step => {
         case "client":
           return stay({ ...prompt, run: { ...run, hidden: true } });
         case "done":
-          return stay({ ...prompt, run: IDLE });
+          return stay(rest(prompt));
         default:
           return stay(prompt);
       }
     case "reopen":
       switch (run._tag) {
         case "idle":
-          return stay({ ...prompt, snooze: null });
+          return stay({ ...prompt, snooze: null, asked: true });
         case "server":
         case "client":
           return stay({ ...prompt, run: { ...run, hidden: false } });
         default:
           return stay(prompt);
       }
+    case "server-moved":
+      // A sequence under way updates this client itself; otherwise the app
+      // looks for its own version now rather than at its next scheduled check.
+      return run._tag === "idle"
+        ? { next: prompt, action: { _tag: "check-client" } }
+        : stay(prompt);
   }
 };
 
@@ -427,6 +464,11 @@ export interface PromptInput {
   readonly server: ServerOffer;
   /** A newer version of this app ready for the operator. */
   readonly app: AppRelease | null;
+  /**
+   * Whether this app restarts into `app` by itself once the operator is not
+   * using it (the desktop app's "Update automatically", decision 0158).
+   */
+  readonly appAutomatic: boolean;
   readonly now: number;
 }
 
@@ -448,13 +490,28 @@ const snoozed = (snooze: Snooze | null, input: PromptInput): boolean => {
 const onOffer = (input: PromptInput): Release | null =>
   offeredRelease(input.server) ?? (input.server._tag === "current" ? input.app : null);
 
+/**
+ * What on offer needs the operator: a release that does not come by itself,
+ * or the server's whose update by itself did not go through. Null when
+ * nothing does: what is on offer, if anything, updates by itself.
+ */
+const needsOperator = (input: PromptInput): Release | null => {
+  const { server } = input;
+  if (server._tag === "release") {
+    return !server.automatic || server.stuck !== null ? server.release : null;
+  }
+  return server._tag === "current" && !input.appAutomatic ? input.app : null;
+};
+
 /** Whether the dialog is in front now. */
 export const shown = (prompt: Prompt, input: PromptInput): boolean => {
   if (!input.paired) return false;
   const { run } = prompt;
   switch (run._tag) {
     case "idle":
-      return !input.blocked && onOffer(input) !== null && !snoozed(prompt.snooze, input);
+      if (input.blocked) return false;
+      if (prompt.asked) return onOffer(input) !== null;
+      return needsOperator(input) !== null && !snoozed(prompt.snooze, input);
     case "server":
     case "client":
       return !run.hidden;
@@ -468,8 +525,9 @@ export const shown = (prompt: Prompt, input: PromptInput): boolean => {
 
 /**
  * What the quiet entry point says while the dialog is not in front: a
- * release waits (after "Later"), or an update runs behind it. Null when
- * there is nothing to come back to.
+ * release waits for the operator (after "Later"), or an update runs behind
+ * it. Null when there is nothing to come back to, as while what is on offer
+ * updates by itself.
  */
 export type Entry =
   | { readonly _tag: "offer"; readonly version: string }
@@ -480,7 +538,7 @@ export const entry = (prompt: Prompt, input: PromptInput): Entry | null => {
   const { run } = prompt;
   if (run._tag === "server" || run._tag === "client") return { _tag: "running" };
   if (run._tag !== "idle") return null;
-  const offer = onOffer(input);
+  const offer = needsOperator(input);
   return offer === null ? null : { _tag: "offer", version: offer.version };
 };
 
@@ -496,7 +554,7 @@ const UNKNOWN: ServerOffer = { _tag: "unknown" };
 export const serverOffer = (view: ServerUpdateView): ServerOffer => {
   switch (view._tag) {
     case "status": {
-      const { available, canUpdate, state, current } = view.status;
+      const { available, canUpdate, state, current, automatic, lastResult } = view.status;
       if (isRunning(state)) return UNKNOWN;
       if (available !== null && canUpdate._tag === "able") {
         return {
@@ -506,6 +564,15 @@ export const serverOffer = (view: ServerUpdateView): ServerOffer => {
             notesUrl: available.notesUrl,
             highlights: available.highlights,
           },
+          automatic,
+          stuck:
+            lastResult !== null &&
+            lastResult.to === available.version &&
+            lastResult.outcome !== "done" &&
+            // Work that began while it ran made it give up with nothing changed: it tries again.
+            lastResult.reason !== "work-running"
+              ? lastResult
+              : null,
         };
       }
       return { _tag: "current", version: current.version };

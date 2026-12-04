@@ -28,6 +28,7 @@ const running = (version: string): ServerUpdateView => {
     waitingForStable: false,
     refused: null,
     lastCheck: null,
+    automatic: false,
     canUpdate: { _tag: "able" },
     state: { _tag: "idle" },
     run: null,
@@ -42,11 +43,13 @@ const harness = (
   load: () => Promise<ReadonlyArray<ReleaseNotes>> = () => Promise.resolve(catalog),
 ) => {
   const server = new Cell<ServerUpdateView>({ _tag: "unread" });
+  const quiet = new Cell(false);
   const storage = { value: kept };
   const whatsNew = makeWhatsNew({
     server,
     versions,
     load,
+    quiet,
     store: whatsNewStore({
       get: () => storage.value,
       set: (value) => {
@@ -57,7 +60,7 @@ const harness = (
   const shown = () => whatsNew.view.get().versions;
   const notes = () => whatsNew.view.get().notes;
   const view = () => whatsNew.view.get();
-  return { server, storage, whatsNew, shown, notes, view, mark: () => view().mark };
+  return { server, quiet, storage, whatsNew, shown, notes, view, mark: () => view().mark };
 };
 
 const seen = (value: WhatsNewSeen) => JSON.stringify(value);
@@ -86,6 +89,16 @@ describe("What's new", () => {
     // A patch with nothing new of its own leaves it opened.
     server.set(running("0.16.1"));
     assert.isFalse(view().opensItself);
+  });
+
+  it("leaves the update that came by itself to its quiet mark, and opens once updates ask again", () => {
+    const { server, quiet, view } = harness(before("0.14.0", "0.14.0"));
+    quiet.set(true);
+    server.set(running("0.16.0"));
+    assert.isFalse(view().opensItself);
+    assert.strictEqual(view().mark, "0.16.0");
+    quiet.set(false);
+    assert.isTrue(view().opensItself);
   });
 
   it("opens on the newest release alone when nothing is new", () => {

@@ -95,6 +95,53 @@ const rosterOf = (j3: J3Client): ReadonlyArray<RosterItem> | null => {
 
 const SNOOZE_KEY = "j3:updatePromptSnooze";
 
+/** Whether the desktop app restarts into its own update by itself: its "Update automatically". */
+const appAutomatic = (status: UpdateStatus | null): boolean => status?.automatic === true;
+
+/**
+ * Tells the desktop app, as it changes, whether the server runs its newest
+ * release: the app restarts into its own by itself only after its server
+ * (decision 0158).
+ */
+const reportServerCurrent = (j3: J3Client) => {
+  const app = desktop;
+  if (app === null) return;
+  let last: boolean | null = null;
+  const report = () => {
+    const current = serverOffer(j3.serverUpdate.view.get())._tag === "current";
+    if (current === last) return;
+    last = current;
+    app.reportServerCurrent(current);
+  };
+  j3.serverUpdate.view.subscribe(report);
+  report();
+};
+
+/**
+ * Tells the server, once, the update the desktop app just restarted into,
+ * with how long each step took (`app.updated`), once its settings are read:
+ * only a server whose settings carry `automaticUpdates` knows the event.
+ */
+const tellAppUpdated = (j3: J3Client) => {
+  const app = desktop;
+  if (app === null) return;
+  void app.takeAppUpdated().then((report) => {
+    if (report === null) return;
+    let stop: (() => void) | null = null;
+    const tell = () => {
+      const settings = j3.settings.get();
+      if (settings._tag !== "ready") return;
+      stop?.();
+      stop = null;
+      if (settings.value.automaticUpdates !== undefined) {
+        j3.recordUsage({ event: "app.updated", properties: report });
+      }
+    };
+    stop = j3.settings.subscribe(tell);
+    tell();
+  });
+};
+
 const prompts = new WeakMap<J3Client, UpdatePrompt>();
 
 /** The update prompt's runner for `j3`, made on first use. */
@@ -118,6 +165,7 @@ const updatePromptOf = (j3: J3Client): UpdatePrompt => {
       openDownload: (url) => {
         window.open(url, "_blank", "noopener");
       },
+      check: () => desktop?.checkForUpdates(),
     },
     snooze: snoozeStore({
       get: () => window.localStorage.getItem(SNOOZE_KEY),
@@ -130,6 +178,8 @@ const updatePromptOf = (j3: J3Client): UpdatePrompt => {
   });
   // The app updates on the channel its server is on, kept for as long as the runner.
   if (desktopAppChannel !== null) followServerChannel(j3.serverUpdate.view, desktopAppChannel);
+  reportServerCurrent(j3);
+  tellAppUpdated(j3);
   prompts.set(j3, prompt);
   return prompt;
 };
@@ -178,6 +228,7 @@ export function useUpdatePrompt(blocked: boolean): UpdatePromptHandle {
     blocked,
     server: serverOffer(serverView),
     app: side.app,
+    appAutomatic: side.follow === "install" && appAutomatic(status),
     now,
   };
   return {
@@ -185,6 +236,7 @@ export function useUpdatePrompt(blocked: boolean): UpdatePromptHandle {
       open: updatePromptShown(state, input),
       run: state.run,
       server: offeredRelease(input.server),
+      stuck: input.server._tag === "release" ? input.server.stuck : null,
       app: side.app,
       follow: side.follow,
       local: desktop?.mode === "local",

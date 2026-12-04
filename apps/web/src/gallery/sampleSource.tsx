@@ -927,6 +927,15 @@ function sampleIntents(
                 favorites: { _tag: "saved", changes: change.changes },
               },
             };
+          case "server-updates":
+            return {
+              ...s,
+              settings: { ...s.settings, ...change.changes },
+              settingsSaves: {
+                ...s.settingsSaves,
+                "server-updates": { _tag: "saved", changes: change.changes },
+              },
+            };
         }
       }),
     setSettingsOpen: (open) => update((s) => ({ ...s, settingsOpen: open })),
@@ -1298,6 +1307,7 @@ export function useSampleSource({
         voice: { _tag: "idle" },
         "usage-data": { _tag: "idle" },
         favorites: { _tag: "idle" },
+        "server-updates": { _tag: "idle" },
       },
       settingsOpen: false,
       settingsPage: null,

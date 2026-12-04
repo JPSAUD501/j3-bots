@@ -6,6 +6,7 @@ import type {
   Release,
   UpdatePlan,
   UpdatePromptEntry,
+  UpdateResult,
   UpdateRun,
 } from "@j3-bots/client-runtime";
 import { type ServerUpdateLine, serverFailureLine } from "@j3-bots/client-runtime/wording";
@@ -33,6 +34,11 @@ export interface UpdatePromptView {
   readonly run: UpdateRun;
   /** The server's release on offer now. */
   readonly server: Release | null;
+  /**
+   * How the server's update by itself to `server` ended, when it did not end
+   * on it and waits for the operator: the dialog says why, with Try again.
+   */
+  readonly stuck: UpdateResult | null;
   /** This app's newer version ready now. */
   readonly app: AppRelease | null;
   readonly follow: ClientFollow;
@@ -113,14 +119,24 @@ function Body({ view }: { view: UpdatePromptView }) {
   const { run } = view;
   switch (run._tag) {
     case "idle":
-      return <Offer view={view} />;
+      return view.stuck === null ? (
+        <Offer view={view} />
+      ) : (
+        <ServerFailed
+          view={view}
+          line={serverFailureLine({ _tag: "ended", result: view.stuck }, i18n)}
+          retry={view.updateNow}
+        />
+      );
     case "server":
     case "client":
       return <Progress view={view} plan={run.plan} part={run._tag} />;
     case "work-running":
       return <WorkRunning view={view} side={run.side} count={run.runningBots} />;
     case "server-failed":
-      return <ServerFailed view={view} line={serverFailureLine(run.failure, i18n)} />;
+      return (
+        <ServerFailed view={view} line={serverFailureLine(run.failure, i18n)} retry={view.retry} />
+      );
     case "client-failed":
       return <ClientFailed view={view} plan={run.plan} />;
     case "done":
@@ -354,7 +370,15 @@ function WorkRunning({
 }
 
 /** The server's part did not go through: why, what to run when there is something, and Try again. */
-function ServerFailed({ view, line }: { view: UpdatePromptView; line: ServerUpdateLine }) {
+function ServerFailed({
+  view,
+  line,
+  retry,
+}: {
+  view: UpdatePromptView;
+  line: ServerUpdateLine;
+  retry: () => void;
+}) {
   const { t } = useI18n();
   return (
     <>
@@ -369,7 +393,7 @@ function ServerFailed({ view, line }: { view: UpdatePromptView; line: ServerUpda
       </div>
       <Actions>
         <Button onClick={view.later}>{t("updatePrompt.later")}</Button>
-        <Button variant="primary" onClick={view.retry}>
+        <Button variant="primary" onClick={retry}>
           {t("updatePrompt.retry")}
         </Button>
       </Actions>

@@ -3390,6 +3390,11 @@ export const en = {
   "serverUpdate.available": "J3 Bots {version} is available.",
   "serverUpdate.available.hint":
     "Your bots stop for a minute or two while the server updates. If the new version doesn’t start, the server goes back to {current} on its own.",
+  "serverUpdate.available.automaticHint":
+    "The server updates itself once no bot has worked for 10 minutes, and goes back to {current} on its own if the new version doesn’t start.",
+  "serverUpdate.automatic": "Update the server automatically",
+  "serverUpdate.automatic.hint":
+    "A new version installs by itself once no bot has worked for 10 minutes, for every device. Off, it waits for you to choose Update now.",
   "serverUpdate.update": "Update the server",
   "serverUpdate.whatsNew": "What’s new",
   "serverUpdate.checkFailed": "Couldn’t check for updates. The server tries again later.",
@@ -3427,6 +3432,7 @@ export const en = {
     "The update to {to} failed, and so did going back to {from}. On the server’s machine, run:",
   "serverUpdate.result.unknown": "The update to {version} has ended.",
   "serverUpdate.failure.healthCheck": "The new version didn’t become ready in time.",
+  "serverUpdate.failure.workRunning": "Bots started working while it ran, so nothing changed.",
   "serverUpdate.failure.download": "The release couldn’t be downloaded.",
   "serverUpdate.failure.verification":
     "The download didn’t check out against the project’s signature.",
@@ -3502,6 +3508,7 @@ export const en = {
   "whatsNew.title": "What’s new",
   "whatsNew.description": "What each update of J3 Bots brought, with pictures and clips.",
   "whatsNew.mark": "New in {version}",
+  "whatsNew.updated": "Updated to {version} — what’s new",
   "whatsNew.release": "J3 Bots {version}",
   "whatsNew.open": "Opens what’s new.",
   "whatsNew.close": "Close",
@@ -3515,7 +3522,7 @@ export const en = {
   "whatsNew.pause": "Pause",
   "whatsNew.openAfterUpdate": "Show what’s new after an update",
   "whatsNew.openAfterUpdateHint":
-    "Opens it once, the first time you open J3 Bots after it updates, on this device.",
+    "Opens it once, the first time you open J3 Bots after it updates, on this device. When updates come by themselves, a quiet line in the sidebar says so instead.",
   "whatsNew.allReleases": "Every release on GitHub",
   "updatePrompt.title": "J3 Bots {version} is here",
   "updatePrompt.titleApp": "J3 Bots {version} is ready for this app",
@@ -3577,12 +3584,15 @@ export const en = {
   "update.download": "Download",
   "update.downloading": "Downloading version {version}… {percent}",
   "update.ready": "Version {version} is ready.",
-  "update.readyOnQuit": "Version {version} is ready. It installs when you quit J3 Bots.",
+  "update.readyOnQuit":
+    "Version {version} is ready. J3 Bots restarts into it when you’re not using it, or when you quit.",
   "update.automatic": "Update automatically",
   "update.automatic.hint":
-    "A new version downloads while you work and installs when you quit J3 Bots. Off, it waits for Restart to update.",
+    "A new version downloads while you work. J3 Bots restarts into it when you’re not using it, with your windows where they were, or when you quit. Off, it waits for Restart to update.",
   "update.waiting": "Restarting once your changes are saved…",
   "update.installing": "Restarting…",
+  "update.splash": "Updating J3 Bots…",
+  "update.splash.hint": "It opens again in a moment.",
   "update.failed": "Couldn’t get the latest version. J3 Bots tries again later.",
   "update.installFailed":
     "Couldn’t install version {version}. This version keeps running; you can download the new one instead.",

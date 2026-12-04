@@ -44,6 +44,7 @@ const status = (
     waitingForStable: false,
     refused: null,
     lastCheck: null,
+    automatic: false,
     canUpdate: { _tag: "able" },
     state,
     run: null,

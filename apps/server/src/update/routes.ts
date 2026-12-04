@@ -89,11 +89,13 @@ const jsonBody = Effect.fn("update.jsonBody")(function* <A>(schema: Schema.Codec
 const status = Effect.gen(function* () {
   const feed = yield* (yield* ReleaseFeed).status;
   const runs = yield* (yield* UpdateRuns).view;
+  const { automaticUpdates } = yield* (yield* SettingsService).get;
   const { checking, ...releases } = feed;
   return {
     api: UPDATE_API_VERSION,
     ...releases,
     ...runs,
+    automatic: automaticUpdates !== false && runs.canUpdate._tag === "able",
     state: runs.state._tag === "idle" && checking ? { _tag: "checking" } : runs.state,
   } satisfies UpdateStatus;
 });

@@ -19,6 +19,8 @@ import {
   RoutineId,
   ServerOrigin,
   SIGN_IN_RETURN_MAX,
+  TelemetryCount,
+  TelemetryVersion,
   UpdateChannel,
 } from "@j3-bots/contracts";
 import { releaseTag } from "@j3-bots/release";
@@ -574,6 +576,30 @@ export type AutomaticUpdatesRequest = typeof AutomaticUpdatesRequest.Type;
 export const SavingReport = Schema.Struct({ saving: Schema.Boolean });
 export type SavingReport = typeof SavingReport.Type;
 
+/**
+ * Whether the server the page is connected to runs the newest release it can
+ * update to, as the page reports each change: the app restarts into a version
+ * by itself only once its server has, so the server goes first (decision 0158).
+ */
+export const ServerCurrentReport = Schema.Struct({ current: Schema.Boolean });
+export type ServerCurrentReport = typeof ServerCurrentReport.Type;
+
+/**
+ * The update the app restarted into, for the page to tell its server once
+ * (`app.updated`): the versions, whether it came by itself, and how long its
+ * download, its verification and the restart took, the last until the page
+ * asked. A time the app did not see is null.
+ */
+export const AppUpdatedReport = Schema.Struct({
+  from: TelemetryVersion,
+  to: TelemetryVersion,
+  automatic: Schema.Boolean,
+  downloadSeconds: Schema.NullOr(TelemetryCount),
+  verifySeconds: Schema.NullOr(TelemetryCount),
+  restartSeconds: Schema.NullOr(TelemetryCount),
+});
+export type AppUpdatedReport = typeof AppUpdatedReport.Type;
+
 /** The side, in px, of the icon a notification shows: the page draws avatars at this size. */
 export const NOTIFICATION_ICON_SIZE = 192;
 
@@ -1089,6 +1115,8 @@ export const HostedBridge = Schema.Struct({
   setUpdateChannel: Callable,
   setAutomaticUpdates: Callable,
   reportSaving: Callable,
+  reportServerCurrent: Callable,
+  takeAppUpdated: Callable,
   notify: Callable,
   closeNotifications: Callable,
   takeBackNotifications: Callable,

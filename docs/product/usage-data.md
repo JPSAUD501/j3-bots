@@ -4,7 +4,7 @@ J3 Bots sends anonymous usage data so the people who build it can see how it is 
 
 ## Who sends it
 
-Only your J3 Bots server sends it, to J3 Bots' project on PostHog (`us.i.posthog.com`). The web page, the desktop app and the Android app tell your server a few things only they see, such as that What's new was opened; they never send anything anywhere else.
+Only your J3 Bots server sends it, to J3 Bots' project on PostHog (`us.i.posthog.com`). The web page, the desktop app and the Android app tell your server a few things only they see, such as that What's new was opened or how long the desktop app took to update; they never send anything anywhere else.
 
 T3 Code, the engine J3 Bots runs, has analytics of its own. J3 Bots always turns them off, whatever else you set.
 
@@ -23,7 +23,8 @@ Each event is one of a fixed list, and each of its details is one word from a fi
 | `routine.ran` | A routine's run ends | Whether it said something, stayed silent, failed, was skipped or stopped |
 | `connector.added`, `connector.removed` | A connector is added or removed | From the catalog or your own; once removed, whether it had an app |
 | `connector-app.shown` | A connector's app is shown | In the reply, full screen or pinned |
-| `update.applied` | The server runs another release, or an update failed | The versions, and the kind of failure |
+| `update.applied` | The server runs another release, or an update failed | The versions, the kind of failure, whether the server updated by itself, and how many seconds the download, its check, the install, the restart and the whole update took |
+| `app.updated` | The desktop app restarted into a newer version | The versions, whether it updated by itself, and how many seconds the download, its check and the restart took |
 | `harness.prepared` | J3 Bots' own copy of Claude Code or Codex is installed or updated, or that failed or was cancelled | Which of the two, whether it was a first install or an update, how it ended and the kind of failure, and how many seconds it took |
 | `feature.used` | What's new is opened, a message is dictated, or a message goes with a screen recording | Which of the three |
 | `request.failed` | Something you asked for was refused | The kind of refusal and its code, never its message |

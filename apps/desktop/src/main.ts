@@ -27,6 +27,7 @@ import {
   SecretCopy,
   CONTROLS_ROW,
 } from "@j3-bots/desktop-bridge";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -90,6 +91,16 @@ import * as Notifier from "./notifier.ts";
 import { grants, holds } from "./permissions.ts";
 import * as QuickAccess from "./quickAccess.ts";
 import * as Recorder from "./recording/recorder.ts";
+import {
+  dropRestartState,
+  keepRestartState,
+  pageToRestore,
+  RESTART_FILE,
+  type RestartState,
+  takeRestartState,
+  updatedReport,
+} from "./restartState.ts";
+import { showSplash } from "./splash.ts";
 import * as SignInRelay from "./signInRelay.ts";
 import * as ServerChoice from "./serverChoice.ts";
 import { checkServer } from "./serverCheck.ts";
@@ -246,14 +257,19 @@ const program = Effect.gen(function* () {
   yield* Effect.promise(() => app.whenReady());
   session.defaultSession.setUserAgent(appAgent);
   yield* trustSystemCertificates;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  // Restarted into an update a moment ago: its windows come back as they were
+  // (`restartState.ts`). Otherwise null.
+  const restartFile = path.join(app.getPath("userData"), RESTART_FILE);
+  const restored = yield* takeRestartState(restartFile);
   // Started by the system as the operator signed in: the app opens in the
-  // tray, its window shown only when they ask for it.
-  const hidden = Autostart.launchedHidden();
+  // tray, its window shown only when they ask for it. A restart into an
+  // update keeps the window as it was.
+  const hidden = restored === null ? Autostart.launchedHidden() : restored.main === "hidden";
   // Started as J3 Browser, or with a web link: the browser's window opens, and the main one stays away.
   const startedWithLinks = webLinks.waiting();
   const asBrowser = opensBrowser(process.argv) || startedWithLinks;
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
   const settings = yield* Settings.DesktopSettings;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   const runPromise = Effect.runPromiseWith(context);
@@ -678,15 +694,96 @@ const program = Effect.gen(function* () {
   // A restart the page asks for, as once a keyring is unlocked (Chromium
   // keeps the encryption it set up for the process, so only a new one sees
   // the unlocked keyring), is the updater's: it may be into an update.
-  yield* Updater.serve(window, fromApp, {
-    // A move under way ends first: its export holds the data, and once it is
-    // kept the server does not start again.
-    beforeInstall: choice.settled.pipe(Effect.andThen(supervisor.stop)),
-    installFailed: choice.whileLocal(supervisor.start).pipe(Effect.asVoid),
+  const language = yield* Language.serve(fromApp);
+  // Filled in once each is there: the other windows a restart into an update
+  // opens again, and whether a recording runs, which no restart by itself cuts.
+  let otherWindows = (): Pick<RestartState, "browser" | "appWindows"> => ({
+    browser: false,
+    appWindows: [],
   });
+  let recording = () => false;
+  // "Updating J3 Bots…" while it shows, and the windows it took the place of.
+  let closeSplash: (() => void) | null = null;
+  let hiddenForInstall: ReadonlyArray<BrowserWindow> = [];
+  yield* Updater.serve(window, fromApp, {
+    beforeInstall: Effect.fn("desktop.beforeInstall")(
+      function* ({ update, asked }) {
+        yield* keepRestartState(restartFile, {
+          installStartedAt: yield* Clock.currentTimeMillis,
+          main: window.isMinimized() ? "minimized" : window.isVisible() ? "shown" : "hidden",
+          asked,
+          page: pageToRestore(window.webContents.getURL(), APP_ORIGIN),
+          ...otherWindows(),
+          update,
+        });
+        // Shown where the operator may be looking, or asked for it.
+        const inSight = BrowserWindow.getAllWindows().filter(
+          (each) => !each.isDestroyed() && each.isVisible() && !each.isMinimized(),
+        );
+        const shows = asked || inSight.length > 0;
+        if (shows) {
+          const { t } = language.i18n();
+          closeSplash = showSplash(
+            { title: t("update.splash"), hint: t("update.splash.hint") },
+            windowIcon,
+          );
+          hiddenForInstall = inSight;
+          for (const each of inSight) each.hide();
+        }
+        // A move under way ends first: its export holds the data, and once it
+        // is kept the server does not start again.
+        yield* choice.settled.pipe(Effect.andThen(supervisor.stop));
+        return shows;
+      },
+      Effect.provideService(FileSystem.FileSystem, fs),
+    ),
+    installFailed: Effect.gen(function* () {
+      closeSplash?.();
+      closeSplash = null;
+      for (const each of hiddenForInstall) if (!each.isDestroyed()) each.show();
+      hiddenForInstall = [];
+      yield* dropRestartState(restartFile);
+      yield* choice.whileLocal(supervisor.start);
+    }).pipe(Effect.provideService(FileSystem.FileSystem, fs)),
+    // The bots of the server this computer runs, when it answers; one that
+    // cannot say may have work running. Asked only right before a restart:
+    // a server with none holds new work back for a moment.
+    workRunning: Effect.gen(function* () {
+      if ((yield* supervisor.state).state !== "ready") return false;
+      const server = yield* supervisor.ready.pipe(Effect.option);
+      if (Option.isNone(server)) return false;
+      return yield* server.value.admin.runningWork.pipe(
+        Effect.map((bots) => bots > 0),
+        Effect.catch((error) =>
+          Effect.logWarning("Asking the server for its running work failed", error).pipe(
+            Effect.as(true),
+          ),
+        ),
+      );
+    }),
+    busy: () => recording(),
+  });
+  // The update the app restarted into, for its page to tell the server once.
+  let updateToTell = restored;
+  yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      ipcMain.handle(IPC_CHANNELS.takeAppUpdated, (event) => {
+        if (!fromApp(event) || event.sender !== window.webContents || updateToTell === null) {
+          return null;
+        }
+        const report = updatedReport(
+          updateToTell,
+          app.getVersion(),
+          runSync(Clock.currentTimeMillis),
+        );
+        updateToTell = null;
+        return report;
+      }),
+    ),
+    () => Effect.sync(() => ipcMain.removeHandler(IPC_CHANNELS.takeAppUpdated)),
+  );
   yield* Autostart.serve(fromApp);
   const preload = path.join(app.getAppPath(), "dist", "preload.cjs");
-  const language = yield* Language.serve(fromApp);
   const browserApp = yield* serveBrowser({
     main: window,
     appOrigin: APP_ORIGIN,
@@ -846,6 +943,16 @@ const program = Effect.gen(function* () {
     folder: path.join(app.getPath("userData"), "recordings"),
   });
   capturesScreens = recorder.capturesScreens;
+  recording = recorder.recording;
+  otherWindows = () => ({
+    browser: browserApp.windowOpen(),
+    appWindows: appWindows.openTargets(),
+  });
+  // A restart into an update opens again what was open beside the main window.
+  if (restored !== null) {
+    if (restored.browser && !asBrowser) browserApp.openWindow();
+    for (const target of restored.appWindows) appWindows.open(target);
+  }
   yield* Menus.serve({
     window,
     appearance,
@@ -897,6 +1004,14 @@ const program = Effect.gen(function* () {
   );
 
   window.once("ready-to-show", () => {
+    // Back from a restart into an update: as it was, and in front only when
+    // the operator asked for the restart.
+    if (restored !== null && restored.main !== "hidden" && !asBrowser && !launchedWhileStarting) {
+      if (restored.asked) window.show();
+      else window.showInactive();
+      if (restored.main === "minimized") window.minimize();
+      return;
+    }
     if ((hidden || asBrowser) && !launchedWhileStarting) return;
     window.show();
     if (launchedWhileStarting) window.focus();
@@ -916,7 +1031,7 @@ const program = Effect.gen(function* () {
   // A load that fails (the page navigating away first, or a build that will
   // not load) leaves the window open on what it shows: the app keeps running.
   const notLoaded = yield* Effect.promise(() =>
-    window.loadURL(`${APP_ORIGIN}/`).then(
+    window.loadURL(`${APP_ORIGIN}${restored?.page ?? "/"}`).then(
       () => null,
       (error: unknown) => ({ error }),
     ),

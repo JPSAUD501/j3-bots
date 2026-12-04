@@ -229,7 +229,7 @@ const reportOf = (result: UpdateResult): Report => {
       return {
         ending: {
           _tag: "rolled-back",
-          reason: "other",
+          reason: "work-running",
           detail:
             "Bots had work running when the update was ready to stop the service, and it was not to stop it, so nothing was changed. Update again once the work is done, or let the update stop it.",
         },

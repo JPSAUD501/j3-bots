@@ -260,7 +260,9 @@ An update records in `~/.j3-bots/state/runtime.json` the release that runs: befo
 
 ### From a client
 
-A client can update the server too. When the server finds a newer release ([Server: release feed](../architecture/server.md#release-feed)), every paired client opens the update prompt in front of the app, with the version, the release's highlights and "Update now" ([Clients: the update prompt](../architecture/clients.md#the-update-prompt)). "Later" puts it away for a day, and a line in the roster's footer, or over the roster on the phone, brings it back.
+By default the server updates itself: once it finds a newer release ([Server: release feed](../architecture/server.md#release-feed)) and none of its bots has had work running for ten minutes, it runs this same update, never stopping work ([Server: updating by itself](../architecture/server.md#updating-by-itself), [decision 0158](../decisions/0158-updates-come-by-themselves-while-no-one-is-at-work.md)). Work that begins while it downloads makes it give up with nothing changed and wait for quiet again. An update by itself that rolls back is not tried again on that release: every client then asks, with why and "Try again". "Update the server automatically" in Settings → About and updates turns it off for the server, from any device.
+
+With it off, a client updates the server. When the server finds a newer release, every paired client opens the update prompt in front of the app, with the version, the release's highlights and "Update now" ([Clients: the update prompt](../architecture/clients.md#the-update-prompt)). "Later" puts it away for a day, and a line in the roster's footer, or over the roster on the phone, brings it back. Settings' "Update now" opens it whether the server updates itself or not.
 
 "Update now" updates the server first and the client after it ([decision 0051](../decisions/0051-an-update-asks-in-front-and-goes-server-first.md)):
 

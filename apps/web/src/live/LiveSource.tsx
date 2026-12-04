@@ -1073,6 +1073,7 @@ function LiveShell({
   const voiceSave = useReadable(j3.settingsSaves.voice);
   const usageDataSave = useReadable(j3.settingsSaves["usage-data"]);
   const favoritesSave = useReadable(j3.settingsSaves.favorites);
+  const serverUpdatesSave = useReadable(j3.settingsSaves["server-updates"]);
   const devices = useDevices();
   const themes = useThemesView(j3);
   const conversation = useConversation(target);
@@ -1616,6 +1617,7 @@ function LiveShell({
       voice: voiceSave,
       "usage-data": usageDataSave,
       favorites: favoritesSave,
+      "server-updates": serverUpdatesSave,
     },
     settingsOpen,
     settingsPage,

@@ -9,9 +9,10 @@ import type { UpdatePhase } from "@j3-bots/desktop-bridge";
 // here and nowhere else: a version downloads and is checked in the
 // background, and the app stays as it is, fully usable, until the operator
 // restarts into it; it installs by itself only where "Update automatically"
-// is on, and then only as the app quits; never while the page reports a
-// save under way; and never a download that has not matched the release's
-// signed checksums.
+// is on, and then only as the app quits or while the operator is away from
+// it (decision 0158), with the server the app talks to current and no bot
+// of this computer at work; never while the page reports a save under way;
+// and never a download that has not matched the release's signed checksums.
 
 /**
  * How a build updates: it downloads and installs a newer version itself
@@ -32,6 +33,24 @@ export interface Updates {
   readonly automatic: boolean;
   /** Whether the app is restarting on the version it runs, which nothing installs into as it quits. */
   readonly relaunching: boolean;
+  /**
+   * Whether the operator is away from the app: every window of it hidden or
+   * minimized, the screen locked, or the system idle with none of its
+   * windows focused, as the updater last looked.
+   */
+  readonly away: boolean;
+  /**
+   * Whether the page last said the server it talks to is current, so the app
+   * may follow it by itself: the server goes first (decision 0051). False
+   * until the page says so.
+   */
+  readonly serverCurrent: boolean;
+  /**
+   * Whether bots of the server this computer runs are at work, which a
+   * restart by itself stops: not asked since the updater last looked
+   * (`unasked`), being asked, or found at work, which waits for its next look.
+   */
+  readonly work: "unasked" | "asking" | "running";
 }
 
 export type UpdateEvent =
@@ -59,14 +78,25 @@ export type UpdateEvent =
   /** The page asks the app to restart, as after a keyring is unlocked. */
   | { readonly _tag: "relaunch-requested" }
   /** The app quits for good: its window has closed, and the server it ran has stopped. */
-  | { readonly _tag: "quitting" };
+  | { readonly _tag: "quitting" }
+  /** Whether the operator is away from the app now (`Updates.away`). */
+  | { readonly _tag: "presence"; readonly away: boolean }
+  /** The page says whether the server it talks to is current (`Updates.serverCurrent`). */
+  | { readonly _tag: "server-current"; readonly current: boolean }
+  /** Whether bots of the server this computer runs have work running, asked before a restart by itself. */
+  | { readonly _tag: "work-checked"; readonly running: boolean };
 
 /** What the updater does after a step, besides reporting the new phase. */
 export type Action =
   /** Checks the download of `version` against the release's signed checksums. */
   | { readonly _tag: "verify"; readonly version: string }
-  /** Quits and installs the downloaded version now, then starts it. */
-  | { readonly _tag: "install" }
+  /**
+   * Quits and installs the downloaded version now, then starts it: as the
+   * operator asked (`asked`), or by itself while they are away (`away`).
+   */
+  | { readonly _tag: "install"; readonly reason: "asked" | "away" }
+  /** Asks the server this computer runs whether bots have work running, which a restart stops. */
+  | { readonly _tag: "check-work" }
   /** Installs the downloaded version as the app goes, without starting it. */
   | { readonly _tag: "install-on-quit" }
   /** Follows the channel now in `next`, and checks it. */
@@ -87,6 +117,9 @@ export const initial = (mode: UpdateMode, channel: UpdateChannel, automatic: boo
   installs: mode === "install",
   automatic,
   relaunching: false,
+  away: false,
+  serverCurrent: false,
+  work: "unasked",
 });
 
 /** Whether a check may start from `phase`: none is under way, and nothing is downloading or ready. */
@@ -117,10 +150,31 @@ const go = (current: Updates, phase: UpdatePhase): Step => ({
   next: { ...current, phase },
   action: null,
 });
-const install = (current: Updates, version: string): Step => ({
-  next: { ...current, phase: { _tag: "installing", version } },
-  action: { _tag: "install" },
+const install = (current: Updates, version: string, reason: "asked" | "away" = "asked"): Step => ({
+  next: { ...current, phase: { _tag: "installing", version }, work: "unasked" },
+  action: { _tag: "install", reason },
 });
+
+/**
+ * Whether the app may restart into the version that waits, by itself: the
+ * operator turned "Update automatically" on, is away from the app, has no
+ * save under way, and the server the page talks to is current. Whether bots
+ * of this computer are at work is asked last (`check-work`).
+ */
+const mayRestartAway = (current: Updates): boolean =>
+  current.automatic &&
+  current.away &&
+  current.serverCurrent &&
+  !current.saving &&
+  !current.relaunching &&
+  current.phase._tag === "downloaded" &&
+  current.phase.restart === "offered";
+
+/** `taken`, or, when it leaves the app free to restart by itself, the ask that comes first. */
+const orRestartAway = (taken: Step): Step =>
+  taken.action === null && taken.next.work === "unasked" && mayRestartAway(taken.next)
+    ? { next: { ...taken.next, work: "asking" }, action: { _tag: "check-work" } }
+    : taken;
 /** Restarts into `version` now, or as soon as no save is under way. */
 const restart = (current: Updates, version: string): Step =>
   current.saving
@@ -131,7 +185,10 @@ const restart = (current: Updates, version: string): Step =>
 const inFlight = (phase: UpdatePhase): boolean =>
   phase._tag === "checking" || phase._tag === "available" || phase._tag === "downloading";
 
-export const step = (current: Updates, event: UpdateEvent): Step => {
+export const step = (current: Updates, event: UpdateEvent): Step =>
+  orRestartAway(decide(current, event));
+
+const decide = (current: Updates, event: UpdateEvent): Step => {
   const { phase } = current;
   if (event._tag === "saving") {
     const next = { ...current, saving: event.saving };
@@ -221,5 +278,23 @@ export const step = (current: Updates, event: UpdateEvent): Step => {
             action: { _tag: "install-on-quit" },
           }
         : stay(current);
+    case "presence":
+      // Each look asks again about work found at the last one.
+      return stay({
+        ...current,
+        away: event.away,
+        work: current.work === "running" ? "unasked" : current.work,
+      });
+    case "server-current":
+      return stay({ ...current, serverCurrent: event.current });
+    case "work-checked": {
+      if (current.work !== "asking") return stay(current);
+      if (event.running) return stay({ ...current, work: "running" });
+      const asked: Updates = { ...current, work: "unasked" };
+      // Things may have changed while it asked.
+      return mayRestartAway(asked) && phase._tag === "downloaded"
+        ? install(asked, phase.version, "away")
+        : stay(asked);
+    }
   }
 };

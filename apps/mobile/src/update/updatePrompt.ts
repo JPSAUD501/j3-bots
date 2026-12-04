@@ -109,6 +109,8 @@ export const updatePromptOf = (client: J3Client): UpdatePrompt => {
       // The phone never reloads: it does not come with the server.
       update: () => (appUpdate === null ? Promise.resolve("current") : installPhone(appUpdate)),
       openDownload: (url) => void Linking.openURL(url),
+      // The server moved by itself: the phone looks for its own release now.
+      check: () => void appUpdate?.check(),
     },
     snooze: snoozeStore({
       get: () => Storage.getItemSync(SNOOZE_KEY),

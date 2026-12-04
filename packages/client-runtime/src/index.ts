@@ -203,6 +203,7 @@ export {
   type ProfileChanges,
   type SettingsChange,
   type SettingsSave,
+  type ServerUpdatesChanges,
   type UsageDataChanges,
   type SettingsSaves,
   type SignInsState,
@@ -247,6 +248,7 @@ export {
   type ServerUpdateView,
   type StartResult,
   type UpdateResult,
+  updatesItself,
 } from "./update/ServerUpdate.ts";
 export {
   type AppRelease,

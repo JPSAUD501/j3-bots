@@ -103,7 +103,11 @@ const restingLine = (status: ReceivedUpdateStatus, i18n: I18n): ServerUpdateLine
       });
     }
     return line(t("serverUpdate.available", { version: available.version }), "offer", {
-      hint: t("serverUpdate.available.hint", { current: status.current.version }),
+      // Coming by itself, it is still the operator's to start sooner from here.
+      hint: t(
+        status.automatic ? "serverUpdate.available.automaticHint" : "serverUpdate.available.hint",
+        { current: status.current.version },
+      ),
       offer: { version: available.version, notesUrl: available.notesUrl },
     });
   }
@@ -173,6 +177,7 @@ export function serverBehindLine(
 
 const FAILURES = {
   "health-check": "serverUpdate.failure.healthCheck",
+  "work-running": "serverUpdate.failure.workRunning",
   download: "serverUpdate.failure.download",
   verification: "serverUpdate.failure.verification",
   engine: "serverUpdate.failure.engine",

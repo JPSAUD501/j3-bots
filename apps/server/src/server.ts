@@ -54,6 +54,7 @@ import { CONNECTOR_CALL_DEADLINE } from "./tools/protocol.ts";
 import * as BridgeKey from "./tools/BridgeKey.ts";
 import * as ToolEndpoint from "./tools/ToolEndpoint.ts";
 import * as UpdateLauncher from "./update/UpdateLauncher.ts";
+import * as AutomaticUpdates from "./update/AutomaticUpdates.ts";
 import * as UpdateRuns from "./update/UpdateRuns.ts";
 import * as RefusedNames from "./web/RefusedNames.ts";
 import * as WebClient from "./web/WebClient.ts";
@@ -143,6 +144,8 @@ export const layer = (options: { readonly adminPipe: Option.Option<Pipe.Inherite
     AdminSocket.layer,
     // Usage data's own reports, once everything else runs.
     TelemetryReports.layer,
+    // The server updating itself once no bot has work running (decision 0158).
+    AutomaticUpdates.layer,
     Option.match(options.adminPipe, { onNone: () => Layer.empty, onSome: AdminSocket.pipeLayer }),
     logShutdown,
   ).pipe(

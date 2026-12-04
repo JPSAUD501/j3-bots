@@ -69,8 +69,8 @@ export const UpdateRun = Schema.Struct({
   from: ReleaseVersion,
   /** The release it installs. */
   to: ReleaseVersion,
-  /** The paired device that asked. */
-  by: DeviceId,
+  /** The paired device that asked; null when the server started it by itself (decision 0158). */
+  by: Schema.NullOr(DeviceId),
   /**
    * Whether the device let it stop the work bots have running. Work found
    * when the update is ready to stop the service, begun after the request
@@ -82,6 +82,18 @@ export const UpdateRun = Schema.Struct({
   stage: RunStage,
   /** How it ended, once it has. */
   outcome: Schema.optionalKey(RunOutcome),
+  /**
+   * When it first reached each stage after downloading, which began at
+   * `startedAt`: what usage data times each step by. Absent from a run an
+   * older release recorded.
+   */
+  reached: Schema.optionalKey(
+    Schema.Struct({
+      verifying: Schema.optionalKey(Schema.DateTimeUtc),
+      installing: Schema.optionalKey(Schema.DateTimeUtc),
+      restarting: Schema.optionalKey(Schema.DateTimeUtc),
+    }),
+  ),
 });
 export type UpdateRun = typeof UpdateRun.Type;
 
@@ -134,15 +146,39 @@ const underway = Effect.fn("update.underway")(function* (home: string, id: strin
     : Option.none<UpdateRun>();
 });
 
-/** Moves run `id` to `stage`, while it is underway. */
+/** Moves run `id` to `stage`, while it is underway, keeping when it first reached it. */
 export const advanceRun = Effect.fn("update.advanceRun")(function* (
   home: string,
   id: string,
   stage: RunStage,
 ) {
   const run = yield* underway(home, id);
-  if (Option.isSome(run)) yield* writeRun(home, { ...run.value, stage });
+  if (Option.isNone(run)) return;
+  yield* writeRun(home, {
+    ...run.value,
+    stage,
+    reached: reach(run.value, stage, yield* DateTime.now),
+  });
 });
+
+/** `run`'s stages reached, with `stage` at `at` if it had not reached it yet. */
+const reach = (
+  run: UpdateRun,
+  stage: RunStage,
+  at: DateTime.Utc,
+): NonNullable<UpdateRun["reached"]> => {
+  const reached = run.reached ?? {};
+  switch (stage._tag) {
+    case "downloading":
+      return reached;
+    case "verifying":
+      return { ...reached, verifying: reached.verifying ?? at };
+    case "installing":
+      return { ...reached, installing: reached.installing ?? at };
+    case "restarting":
+      return { ...reached, restarting: reached.restarting ?? at };
+  }
+};
 
 /** How a run ended, less when. */
 export type Ending =

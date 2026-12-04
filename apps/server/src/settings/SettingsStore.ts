@@ -47,6 +47,7 @@ const SettingsRow = Schema.Struct({
   favorite_models_json: json(Schema.Array(ModelChoice)),
   provider_check_minutes: ProviderCheckMinutes,
   idle_compaction: IdleCompaction,
+  automatic_updates: Flag,
 });
 
 const encodeWords = Schema.encodeSync(json(VoiceWords));
@@ -96,7 +97,7 @@ export const layer = Layer.effect(
           notifications_enabled, notification_previews, update_channel, auto_update_harnesses,
           suggest_replies, voice_place, voice_provider, voice_language, voice_words_json,
           voice_remove_fillers, voice_openrouter_model, telemetry, favorite_models_json,
-          provider_check_minutes, idle_compaction
+          provider_check_minutes, idle_compaction, automatic_updates
         FROM settings WHERE id = 1
       `,
     });
@@ -133,6 +134,7 @@ export const layer = Layer.effect(
           favoriteModels: row.favorite_models_json,
           providerCheckMinutes: row.provider_check_minutes,
           idleCompaction: row.idle_compaction,
+          automaticUpdates: row.automatic_updates,
         })),
       ),
       save: Effect.fn("SettingsStore.save")(function* (
@@ -164,6 +166,7 @@ export const layer = Layer.effect(
             favorite_models_json = ${encodeFavorites(settings.favoriteModels ?? [])},
             provider_check_minutes = ${settings.providerCheckMinutes ?? DEFAULT_PROVIDER_CHECK_MINUTES},
             idle_compaction = ${settings.idleCompaction ?? "before-cache-expires"},
+            automatic_updates = ${settings.automaticUpdates === false ? 0 : 1},
             updated_at = ${timeText(at)}
           WHERE id = 1
         `;

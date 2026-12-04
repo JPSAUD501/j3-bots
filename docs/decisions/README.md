@@ -56,7 +56,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0048](0048-a-servers-interface-runs-isolated-in-j3-bots-clients.md) | A server's interface runs isolated in J3 Bots' clients | Accepted; where an app shows and what it may tell its bot amended by [0093](0093-a-connectors-app-is-part-of-the-bots-reply.md) |
 | [0049](0049-the-bots-manage-mcp-servers-and-skills.md) | The bots manage MCP servers and skills | Accepted |
 | [0050](0050-bots-and-rooms-are-visible-or-hidden-and-the-operators-choice-wins.md) | Bots and rooms are visible or hidden, and the operator's choice wins | Accepted, amended by 0101 |
-| [0051](0051-an-update-asks-in-front-and-goes-server-first.md) | An update asks in front of the app, and goes server first, then the client | Accepted |
+| [0051](0051-an-update-asks-in-front-and-goes-server-first.md) | An update asks in front of the app, and goes server first, then the client | Accepted; amended by [0158](0158-updates-come-by-themselves-while-no-one-is-at-work.md) |
 | [0052](0052-motion-follows-palco.md) | Motion follows Palco: a stage for entrances, and motion that carries on | Accepted; the first run's steps, lights and finale amended by [0065](0065-the-first-run-tells-what-j3-bots-is-before-it-asks.md) |
 | [0055](0055-a-delegated-report-goes-back-to-its-audience.md) | A delegated task's report goes back to the audience that delegated it | Accepted |
 | [0062](0062-a-home-moves-as-an-export.md) | A home moves as an export: secrets sealed under a passphrase, sessions left behind | Accepted |
@@ -115,10 +115,10 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0118](0118-a-quoted-passage-stands-where-it-was-put.md) | A quoted passage stands where it was put in the message | Accepted for 0.17 |
 | [0119](0119-a-teammate-carries-the-operators-request.md) | A teammate carries the operator's request, and any bot changes a teammate's look | Accepted for 0.18 |
 | [0120](0120-conversations-the-operator-is-not-in-wait-behind-the-scenes.md) | Conversations the operator is not in wait behind the scenes | Accepted for 0.18 |
-| [0121](0121-an-update-waits-for-the-persons-restart-on-one-channel.md) | A desktop update waits for the operator's restart, and the apps follow their server's channel | Accepted for 0.18 |
+| [0121](0121-an-update-waits-for-the-persons-restart-on-one-channel.md) | A desktop update waits for the operator's restart, and the apps follow their server's channel | Accepted for 0.18; amended by [0158](0158-updates-come-by-themselves-while-no-one-is-at-work.md) |
 | [0122](0122-an-ai-accounts-variables-and-models-are-the-operators-and-j3-bots-checks-the-accounts-itself.md) | An AI account's variables and models are the operator's, and J3 Bots checks the accounts itself | Accepted for 0.18 |
 | [0123](0123-a-page-asked-about-stands-where-it-was-put.md) | A page asked about stands where it was put in the message | Accepted for 0.18 |
-| [0124](0124-a-releases-notes-are-one-typed-file-that-opens-after-an-update.md) | A release's notes are one typed file, with pictures and clips, that opens after an update | Accepted for 0.19 |
+| [0124](0124-a-releases-notes-are-one-typed-file-that-opens-after-an-update.md) | A release's notes are one typed file, with pictures and clips, that opens after an update | Accepted for 0.19; amended by [0158](0158-updates-come-by-themselves-while-no-one-is-at-work.md) |
 | [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md) | The browser is its own window, and its way in is in the sidebar | Accepted for 0.19; its one window has become as many as the person opens in [0142](0142-the-desktops-browser-has-windows-each-with-its-own-tabs.md) |
 | [0126](0126-j3-browsers-icon-is-the-mark-with-a-bots-pointer.md) | J3 Browser's icon is the mark with a bot's pointer over it | Accepted for 0.19 |
 | [0127](0127-a-routine-watches-a-part-of-a-page-and-runs-when-it-changes.md) | A routine watches a part of a page, and runs when it changes | Accepted for 0.19 |
@@ -152,5 +152,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0155](0155-a-client-starts-from-a-copy-of-what-it-last-showed.md) | A client starts from a copy of what it last showed | Accepted for 0.24 |
 | [0156](0156-the-server-makes-a-photos-preview-in-webassembly.md) | The server makes a photo's preview, in WebAssembly, and clients draw a photo from it | Accepted for 0.24 |
 | [0157](0157-the-roster-resumes-from-a-version-of-the-servers-run.md) | The roster resumes from a version of the server's run | Accepted for 0.24 |
+| [0158](0158-updates-come-by-themselves-while-no-one-is-at-work.md) | Updates come by themselves while no one is at work | Accepted for 0.25 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

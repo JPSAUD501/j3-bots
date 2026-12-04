@@ -11,6 +11,7 @@ const idle: Parameters<typeof savesUnderWay>[0] = {
     voice: { _tag: "idle" },
     "usage-data": { _tag: "idle" },
     favorites: { _tag: "idle" },
+    "server-updates": { _tag: "idle" },
   },
   bots: new Map(),
   memory: new Map(),

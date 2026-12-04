@@ -17,6 +17,7 @@ const nothingNewer: ReceivedUpdateStatus = {
   waitingForStable: false,
   refused: null,
   lastCheck: { at, failure: null, nextAt: DateTime.add(at, { hours: 6 }) },
+  automatic: false,
   canUpdate: { _tag: "able" },
   state: { _tag: "idle" },
   run: null,
