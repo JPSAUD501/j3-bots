@@ -32,7 +32,7 @@ const places = {
  * On the `edge` of what it is about (a pane, under its bar), a strip as wide
  * as it, its line centred in `xs` type; at the top of the `window`, the same
  * strip, sharing its row with the window's controls and taking the device's
- * top inset; `inset`, a block of the 12 px radius inside the margins, as over
+ * top inset; `inset`, a block of the 16 px radius inside the margins, as over
  * the composer, its line at the start in `sm` type. Its fill and words take the tone; an icon
  * may lead, and its actions, small and in the tone's color (`BannerAction`;
  * the text color on a quiet banner, where muted would read as disabled),

@@ -38,7 +38,7 @@ const Tone = createContext<BannerTone>("quiet");
  * as opposed to a toast, which tells of something that just happened and
  * goes by itself. On the `edge` of what it is about (the top of the app, or
  * a screen under its header), a strip as wide as it, its line centred; or
- * `inset`, a block of the 12 dp radius inside the margins, as over the
+ * `inset`, a block of the 16 dp radius inside the margins, as over the
  * composer, its line at the start in the text color. Its fill and words take
  * the tone; an icon may lead, and its actions (`BannerAction`) follow the
  * words. Screen readers hear its line once, as it comes and as it changes.
