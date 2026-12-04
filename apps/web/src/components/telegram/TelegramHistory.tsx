@@ -37,6 +37,7 @@ import { Hint } from "../ui/tooltip";
 import { CopyButton, TelegramLinkButton } from "./parts";
 import { paneBar, paneSubtitle, paneTitle } from "../ui/paneBar";
 import { Icon } from "../ui/icon";
+import { Banner } from "../ui/banner";
 import { EmptyState } from "../ui/empty";
 
 /** What the history does: the timeline's intents, and its own over the conversation it shows and its Telegram bot. */
@@ -200,10 +201,9 @@ export function TelegramHistory({
         </span>
       </header>
       {stopped !== null && (
-        <p className="flex shrink-0 items-start gap-2 bg-blocked-surface px-4 py-2.5 text-xs text-blocked">
-          <Icon icon={stopped.icon} size="sm" className="mt-px" />
+        <Banner tone="blocked" icon={stopped.icon}>
           {stopped.text}
-        </p>
+        </Banner>
       )}
       {empty ? (
         <EmptyState

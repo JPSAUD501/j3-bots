@@ -5,7 +5,7 @@ import * as DateTime from "effect/DateTime";
 import { createContext, use, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
-import { Button } from "./ui/button";
+import { Banner, BannerAction } from "./ui/banner";
 
 const unsubscribed = () => () => {};
 const everySecond = (tick: () => void) => {
@@ -153,6 +153,42 @@ export function ConnectionBanner({
   // The line keeps its last words while it folds away, so it never shrinks empty.
   const [lastText, setLastText] = useState(text);
   if (text !== null && text !== lastText) setLastText(text);
+  /** Changes every second, so it is shown and not announced. */
+  const countdown = (
+    <span aria-hidden className="tabular-nums">
+      {seconds > 0 ? t("connection.retryIn", { seconds }) : t("connection.retrying")}
+    </span>
+  );
+  const actions = (
+    <>
+      {updating === null && down?.server.state === "stopped" && (
+        <BannerAction onClick={down.onRetry}>{t("local.line.start")}</BannerAction>
+      )}
+      {updating === null && down?.server.state === "failed" && (
+        <BannerAction onClick={down.onDetails}>{t("local.failed.details")}</BannerAction>
+      )}
+      {updating === null && down?.server.state === "restarting" && (
+        <>
+          {countdown}
+          <BannerAction onClick={down.onRetry}>{t("connection.retryNow")}</BannerAction>
+        </>
+      )}
+      {local !== undefined && update?._tag === "rolled-back" && (
+        <>
+          <BannerAction onClick={local.onRetryUpdate}>{t("local.line.update.retry")}</BannerAction>
+          {updateHasDetails(update) && (
+            <BannerAction onClick={local.onDetails}>{t("local.failed.details")}</BannerAction>
+          )}
+        </>
+      )}
+      {updating === null && down === null && state._tag === "waiting" && (
+        <>
+          {countdown}
+          <BannerAction onClick={onRetryNow}>{t("connection.retryNow")}</BannerAction>
+        </>
+      )}
+    </>
+  );
   return (
     <div className="flex h-full flex-col">
       {/* Opens and folds on `slide`, so what lies under it moves rather than jumps. */}
@@ -163,76 +199,12 @@ export function ConnectionBanner({
         )}
       >
         <div className="min-h-0 overflow-hidden">
-          {/* The window's top row while it shows: its controls share it, and it is as tall as they are. */}
-          <div className="window-row flex min-h-[max(--spacing(8),var(--controls-height))] flex-wrap items-center justify-center gap-x-2 bg-muted window-px-3 pt-[calc(var(--inset-top)+--spacing(1))] pb-1 text-center text-xs text-muted-foreground">
+          <Banner place="window" actions={actions}>
             <span role="status" className="sr-only">
               {text}
             </span>
             <span aria-hidden>{text ?? lastText}</span>
-            {updating === null && down?.server.state === "stopped" && (
-              <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={down.onRetry}>
-                {t("local.line.start")}
-              </Button>
-            )}
-            {updating === null && down?.server.state === "failed" && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 px-2 text-xs"
-                onClick={down.onDetails}
-              >
-                {t("local.failed.details")}
-              </Button>
-            )}
-            {updating === null && down?.server.state === "restarting" && (
-              <>
-                <span aria-hidden className="tabular-nums">
-                  {seconds > 0 ? t("connection.retryIn", { seconds }) : t("connection.retrying")}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 px-2 text-xs"
-                  onClick={down.onRetry}
-                >
-                  {t("connection.retryNow")}
-                </Button>
-              </>
-            )}
-            {local !== undefined && update?._tag === "rolled-back" && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 px-2 text-xs"
-                  onClick={local.onRetryUpdate}
-                >
-                  {t("local.line.update.retry")}
-                </Button>
-                {updateHasDetails(update) && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 px-2 text-xs"
-                    onClick={local.onDetails}
-                  >
-                    {t("local.failed.details")}
-                  </Button>
-                )}
-              </>
-            )}
-            {updating === null && down === null && state._tag === "waiting" && (
-              <>
-                {/* Changes every second, so it is shown and not announced. */}
-                <span aria-hidden className="tabular-nums">
-                  {seconds > 0 ? t("connection.retryIn", { seconds }) : t("connection.retrying")}
-                </span>
-                <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={onRetryNow}>
-                  {t("connection.retryNow")}
-                </Button>
-              </>
-            )}
-          </div>
+          </Banner>
         </div>
       </div>
       <div

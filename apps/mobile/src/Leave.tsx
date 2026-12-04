@@ -7,6 +7,7 @@ import { Text } from "./text.tsx";
 import { useI18n } from "./i18n.ts";
 import { session } from "./platform/platform.ts";
 import { Button } from "./ui.tsx";
+import { BannerAction } from "./components/Banner.tsx";
 
 /**
  * A button that leaves this phone's pairing once the operator confirms, since
@@ -21,6 +22,8 @@ function Confirmed(props: {
   readonly body: string;
   readonly cancel: string;
   readonly leave: () => Promise<boolean>;
+  /** Drawn as one of a banner's actions, beside the others, rather than as a button of its own. */
+  readonly inBanner?: boolean;
 }) {
   const ask = useConfirm();
   const [status, setStatus] = useState<"idle" | "pending" | "failed">("idle");
@@ -38,11 +41,19 @@ function Confirmed(props: {
     });
   return (
     <View className="gap-1">
-      <Button
-        label={status === "pending" ? props.pendingLabel : props.label}
-        onPress={confirm}
-        disabled={status === "pending"}
-      />
+      {props.inBanner === true ? (
+        <BannerAction
+          label={status === "pending" ? props.pendingLabel : props.label}
+          onPress={confirm}
+          disabled={status === "pending"}
+        />
+      ) : (
+        <Button
+          label={status === "pending" ? props.pendingLabel : props.label}
+          onPress={confirm}
+          disabled={status === "pending"}
+        />
+      )}
       {status === "failed" && (
         <Text accessibilityLiveRegion="polite" role="alert" className="text-sm text-blocked">
           {props.failed}
@@ -57,7 +68,7 @@ function Confirmed(props: {
  * version: a server whose address changed would otherwise be retried for
  * good. The pairing screen then opens for a new address.
  */
-export function ChangeServer() {
+export function ChangeServer(props: { readonly inBanner?: boolean }) {
   const { t } = useI18n();
   const state = useReadable(session.state);
   if (state._tag !== "open") return null;
@@ -70,6 +81,7 @@ export function ChangeServer() {
       body={t("server.change.body", { address: state.origin.host })}
       cancel={t("server.change.cancel")}
       leave={session.changeServer}
+      inBanner={props.inBanner === true}
     />
   );
 }
