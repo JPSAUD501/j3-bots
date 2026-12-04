@@ -7,8 +7,8 @@
  * - `xs`: beside `2xs` text, such as a time or a status.
  * - `sm`: beside `xs` and `sm` text, such as a card's lines or a chip.
  * - `md`: beside `base` text, such as a menu row or a button's label.
- * - `lg`: alone in a round button.
- * - `xl`: a screen's header and the mark of an empty or failed state.
+ * - `lg`: alone in a round button, a header's Back and actions included.
+ * - `xl`: the mark of an empty or failed state.
  * - `2xl`: a large mark standing in for a picture, such as an extension's.
  *
  * docs/design/design-language.md has the reasoning.
@@ -40,3 +40,63 @@ export const iconStrokes = {
   xl: 1.75,
   "2xl": 2,
 } as const satisfies Record<IconSize, number>;
+
+/** How far an icon is moved to look centred, in units of Lucide's 24-unit box: right and down. */
+export type IconShift = readonly [x: number, y: number];
+
+/**
+ * The icons that look off centre when their box is centred, and how far each
+ * is moved, by its Lucide name. A glyph whose weight sits to one side, as a
+ * chevron's open arms or Share's two circles on one side, looks shifted that
+ * way. The rule: the point halfway between the centre of a glyph's box and
+ * the centre of its filled silhouette (the area its convex hull encloses)
+ * goes to the middle of the box, rounded to half a unit; a glyph is listed
+ * when that moves it at least half a unit. Measured from Lucide 0.564's
+ * drawings, every one this repository draws, at the default line; Lucide
+ * already places Play this way, so it needs none. At 20 px half a unit is
+ * 0.4 px. The `Icon` of each platform applies the shift, so a control never
+ * nudges its icon itself.
+ */
+export const iconShifts: ReadonlyMap<string, IconShift> = new Map<string, IconShift>([
+  ["Bike", [0, -1.5]],
+  ["Briefcase", [0, 0.5]],
+  ["Car", [0, -1]],
+  ["ChartColumn", [0.5, -0.5]],
+  ["Check", [0, 0.5]],
+  ["ChevronDown", [0, 0.5]],
+  ["ChevronLeft", [-0.5, 0]],
+  ["ChevronRight", [0.5, 0]],
+  ["ChevronsRight", [0.5, 0]],
+  ["ChevronUp", [0, -0.5]],
+  ["CornerDownRight", [0.5, 0]],
+  ["Download", [0, -1]],
+  ["FileInput", [1, 0]],
+  ["Laptop", [0, -0.5]],
+  ["ListPlus", [0.5, 0]],
+  ["Lock", [0, -0.5]],
+  ["MonitorSmartphone", [0, -0.5]],
+  ["Music", [-0.5, 0]],
+  ["NotebookText", [1, 0]],
+  ["PencilLine", [-1, -1]],
+  ["Plug", [0, 0.5]],
+  ["PlugZap", [1, -1]],
+  ["Reply", [0, -1]],
+  ["Share2", [-1, 0]],
+  ["Terminal", [1, -1]],
+  ["TriangleAlert", [0, -1]],
+  ["User", [0, -0.5]],
+  ["UserRound", [0, -0.5]],
+  ["UserRoundCheck", [0, -1]],
+]);
+
+/**
+ * The `viewBox` that draws a glyph named `name`: Lucide's own box, moved by
+ * the glyph's shift when it has one. Moving the box rather than the element
+ * keeps the shift in the drawing's own units, at every size, and leaves the
+ * element's transforms (a mirrored chevron, a spin) to the caller. Always a
+ * box, since a `viewBox` given to a Lucide icon replaces its default.
+ */
+export const iconViewBox = (name: string | undefined): string => {
+  const shift = name === undefined ? undefined : iconShifts.get(name);
+  return shift === undefined ? "0 0 24 24" : `${-shift[0]} ${-shift[1]} 24 24`;
+};

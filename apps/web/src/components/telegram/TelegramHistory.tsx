@@ -37,6 +37,8 @@ import { Hint } from "../ui/tooltip";
 import { CopyButton, TelegramLinkButton } from "./parts";
 import { paneBar, paneSubtitle, paneTitle } from "../ui/paneBar";
 import { Icon } from "../ui/icon";
+import { Banner } from "../ui/banner";
+import { EmptyState } from "../ui/empty";
 
 /** What the history does: the timeline's intents, and its own over the conversation it shows and its Telegram bot. */
 type HistoryIntents = TimelineIntents &
@@ -199,24 +201,27 @@ export function TelegramHistory({
         </span>
       </header>
       {stopped !== null && (
-        <p className="flex shrink-0 items-start gap-2 bg-blocked-surface px-4 py-2.5 text-xs text-blocked">
-          <Icon icon={stopped.icon} size="sm" className="mt-px" />
+        <Banner tone="blocked" icon={stopped.icon}>
           {stopped.text}
-        </p>
+        </Banner>
       )}
       {empty ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto px-6 text-center [--avatar-cutout:var(--background)]">
-          <LiveBotAvatar bot={bot} size={96} />
-          <p className="display-type text-xl text-balance">{t("telegram.history.empty")}</p>
-          <p className="max-w-xs text-sm text-pretty text-muted-foreground">
-            {t("telegram.history.opening", { name })}
-          </p>
-          {chat !== null && (
-            <TelegramLinkButton href={chat} variant="outline">
-              {t("telegram.history.openInTelegram")}
-            </TelegramLinkButton>
-          )}
-        </div>
+        <EmptyState
+          picture={
+            <span className="[--avatar-cutout:var(--background)]">
+              <LiveBotAvatar bot={bot} size={96} />
+            </span>
+          }
+          title={t("telegram.history.empty")}
+          body={t("telegram.history.opening", { name })}
+          action={
+            chat === null ? undefined : (
+              <TelegramLinkButton href={chat} variant="outline">
+                {t("telegram.history.openInTelegram")}
+              </TelegramLinkButton>
+            )
+          }
+        />
       ) : (
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div

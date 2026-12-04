@@ -8,10 +8,11 @@ import {
   isBookmarkRoot,
 } from "@j3-bots/contracts";
 import { siteOf } from "@j3-bots/client-runtime/presentation";
-import { EllipsisIcon, FolderIcon, FolderPlusIcon, SearchIcon } from "lucide-react";
+import { EllipsisIcon, FolderIcon, FolderPlusIcon, SearchIcon, SearchXIcon } from "lucide-react";
 import { type DragEvent, useState } from "react";
 import { useBots, useI18n } from "../../../app/context";
 import { Button } from "../../../components/ui/button";
+import { EmptyState } from "../../../components/ui/empty";
 import { ConfirmDialog } from "../../../components/ui/confirm";
 import { lineField } from "../../../components/ui/field";
 import { MenuItem, MenuPopup, MenuSeparator } from "../../../components/ui/menu";
@@ -204,11 +205,14 @@ function Manager({
           className="min-w-0 flex-1 overflow-y-auto p-2"
         >
           {rows.length === 0 ? (
-            <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-              {searching
-                ? t("desktopBrowser.library.noMatch", { text: query.trim() })
-                : t("desktopBrowser.library.empty")}
-            </p>
+            <EmptyState
+              icon={searching ? SearchXIcon : FolderIcon}
+              title={
+                searching
+                  ? t("desktopBrowser.library.noMatch", { text: query.trim() })
+                  : t("desktopBrowser.library.empty")
+              }
+            />
           ) : (
             <ul className="flex flex-col">
               {rows.map((row, index) => (

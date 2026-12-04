@@ -256,21 +256,27 @@ function AiAccountRow({
     />
   ) : null;
   return (
-    <View className="gap-2 rounded-lg border border-border bg-surface px-3 py-3">
-      <View className="min-h-11 flex-row items-center gap-3">
-        <View className="flex-1 gap-0.5">
-          <View className="flex-row flex-wrap items-baseline gap-x-2">
-            <Text className="text-sm font-semibold text-foreground">{name}</Text>
-            <Text className="text-xs text-muted-foreground">{t("ai.by", { maker })}</Text>
+    // A bordered row of a list, as a device or an account in Settings: the 12 dp radius.
+    <View className="gap-2 rounded-md border border-border bg-surface px-3 py-3">
+      {/* The action stands beside the name, so the state under it has the row's whole width. */}
+      <View className="gap-0.5">
+        <View className="min-h-11 flex-row items-center gap-3">
+          <View className="min-w-0 flex-1 flex-row flex-wrap items-baseline gap-x-2">
+            <Text numberOfLines={1} className="text-sm font-semibold text-foreground">
+              {name}
+            </Text>
+            <Text numberOfLines={1} className="text-xs text-muted-foreground">
+              {t("ai.by", { maker })}
+            </Text>
           </View>
-          <Text
-            accessibilityLiveRegion="polite"
-            className={`text-sm ${stale ? "text-muted-foreground" : toneClass[text.tone]}`}
-          >
-            {text.line}
-          </Text>
+          {trailing}
         </View>
-        {trailing}
+        <Text
+          accessibilityLiveRegion="polite"
+          className={`text-sm ${stale ? "text-muted-foreground" : toneClass[text.tone]}`}
+        >
+          {text.line}
+        </Text>
       </View>
       {!stale && (
         <>

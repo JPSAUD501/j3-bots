@@ -7,7 +7,7 @@ import {
   providerFix,
 } from "@j3-bots/client-runtime/presentation";
 import { avatarEnsemble, springs } from "@j3-bots/design-tokens";
-import { KeyRoundIcon, type LucideIcon, SearchXIcon } from "lucide-react";
+import { KeyRoundIcon, SearchXIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useBots, useI18n, usePresentation } from "../app/context";
 import { AiConnect, type ConnectPlace, useWebAiConnect } from "./AiConnect";
@@ -24,8 +24,8 @@ import { LiveBotAvatar } from "./avatar/mood";
 import { useConnectionLineShown } from "./ConnectionBanner";
 import { Button } from "./ui/button";
 import { Kbd } from "./ui/kbd";
+import { EmptyState, StateMark } from "./ui/empty";
 import type { ProviderActions } from "./ProviderFix";
-import { Icon } from "./ui/icon";
 
 /** Three idle bots: the picture for screens where the team is still to come. */
 function Ensemble() {
@@ -49,18 +49,6 @@ export function Centered({ children }: { children: ReactNode }) {
     <div className="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-6 py-10 text-center">
       {children}
     </div>
-  );
-}
-
-/**
- * A state's mark above its heading, where the screen is about something that
- * went wrong or is gone rather than about the bots: an icon in a quiet disc.
- */
-export function StateMark({ icon }: { icon: LucideIcon }) {
-  return (
-    <span className="appear flex size-14 items-center justify-center rounded-pill bg-muted text-muted-foreground">
-      <Icon icon={icon} size="xl" />
-    </span>
   );
 }
 
@@ -141,11 +129,12 @@ export function Connecting() {
 export function ConversationGone({ onBack }: { onBack: () => void }) {
   const { t } = useI18n();
   return (
-    <Centered>
-      <StateMark icon={SearchXIcon} />
-      <Heading title={t("empty.gone.title")} body={t("empty.gone.body")} />
-      <Button onClick={onBack}>{t("empty.gone.back")}</Button>
-    </Centered>
+    <EmptyState
+      icon={SearchXIcon}
+      title={t("empty.gone.title")}
+      body={t("empty.gone.body")}
+      action={<Button onClick={onBack}>{t("empty.gone.back")}</Button>}
+    />
   );
 }
 
@@ -222,15 +211,18 @@ export function ProviderRow({
 export function NoSelection({ nextShortcut }: { nextShortcut: string }) {
   const { t } = useI18n();
   return (
-    <Centered>
-      <Ensemble />
-      <Heading title={t("empty.noSelection.title")} body={t("empty.noSelection.body")} />
-      {/* A keyboard shortcut means nothing on a touch screen; only a coarse pointer hides it. */}
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground pointer-coarse:hidden">
-        <Kbd>{nextShortcut}</Kbd>
-        {t("empty.noSelection.shortcut")}
-      </p>
-    </Centered>
+    <EmptyState
+      picture={<Ensemble />}
+      title={t("empty.noSelection.title")}
+      body={t("empty.noSelection.body")}
+      action={
+        // A keyboard shortcut means nothing on a touch screen; only a coarse pointer hides it.
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground pointer-coarse:hidden">
+          <Kbd>{nextShortcut}</Kbd>
+          {t("empty.noSelection.shortcut")}
+        </p>
+      }
+    />
   );
 }
 

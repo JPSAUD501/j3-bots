@@ -2,6 +2,7 @@
 import { botAccountState } from "@j3-bots/client-runtime/presentation";
 import type { Bot, EngineStatus } from "@j3-bots/contracts";
 import { useI18n } from "../app/context";
+import { Banner } from "./ui/banner";
 import { Button } from "./ui/button";
 
 /**
@@ -27,18 +28,19 @@ export function BotAccountNotice({
     engine?.providers.find((provider) => provider.id === bot.model.providerId)?.name ??
     bot.model.providerId;
   return (
-    <div
-      role="status"
-      className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-muted px-3 py-2 text-sm"
-    >
-      <p className="min-w-0 flex-1 text-pretty">
+    <div role="status" className="mb-2">
+      <Banner
+        place="inset"
+        actions={
+          onChoose === undefined ? undefined : (
+            <Button size="sm" onClick={onChoose}>
+              {t("botAccount.choose")}
+            </Button>
+          )
+        }
+      >
         {state === "gone" ? t("botAccount.gone", { name }) : t("botAccount.off", { account, name })}
-      </p>
-      {onChoose !== undefined && (
-        <Button size="sm" onClick={onChoose}>
-          {t("botAccount.choose")}
-        </Button>
-      )}
+      </Banner>
     </div>
   );
 }

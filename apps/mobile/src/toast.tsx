@@ -56,7 +56,7 @@ export function Toasts({ children }: { readonly children: ReactNode }) {
           pointerEvents="none"
           className="absolute inset-x-4 items-center"
           // At the top, clear of the composer and the keyboard at the bottom.
-          style={{ top: insets.top + 8 }}
+          style={{ top: insets.top + 12 }}
           // Announced as it came; the visible copy is not read again.
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"

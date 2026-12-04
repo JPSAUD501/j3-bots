@@ -24,7 +24,7 @@ import {
   useReadable,
 } from "@j3-bots/client-runtime/react";
 import type { EntryId, RosterItem, RosterItemKey, Section } from "@j3-bots/contracts";
-import { layout, stage } from "@j3-bots/design-tokens";
+import { avatarEnsemble, layout, stage } from "@j3-bots/design-tokens";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import {
@@ -44,10 +44,10 @@ import { FlatList, type FlatListProps, useWindowDimensions, View } from "react-n
 import { useSharedValue } from "react-native-reanimated";
 import { displaySpacing, Text, TextInput } from "../text.tsx";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AvatarHold, AvatarRow, rowsOnScreen } from "../components/avatar/BotAvatar.tsx";
+import { AvatarHold, AvatarRow, BotAvatar, rowsOnScreen } from "../components/avatar/BotAvatar.tsx";
 import { Connecting, ConnectionLine } from "../components/ConnectionLine.tsx";
 import { Icon } from "../components/Icon.tsx";
-import { StateMark } from "../components/States.tsx";
+import { EmptyState } from "../components/States.tsx";
 import { BotMenu, type PressedBot } from "../components/BotMenu.tsx";
 import { PairMenu, type PressedPair } from "../components/PairMenu.tsx";
 import { type PressedRoom, RoomMenu } from "../components/RoomMenu.tsx";
@@ -90,7 +90,7 @@ import { useBots } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { useColor } from "../theme.ts";
 import { useAppLinks } from "../appLinks.ts";
-import { Body, Centered, Title } from "../ui.tsx";
+import { Button } from "../ui.tsx";
 import { useTextLines } from "../lines.tsx";
 import { toggleFolded, useFolded } from "./folded.ts";
 import { useSectionActions } from "./placing.ts";
@@ -538,11 +538,26 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
             keyExtractor={(entry) => entry.key}
             ListEmptyComponent={
               searching && !foundNoMessage ? undefined : (
-                <View className="items-center gap-3 px-6 py-12">
-                  <StateMark icon={searching ? SearchX : Bot} />
-                  <Body>
-                    {searching ? t("roster.noMatch", { query: query.trim() }) : t("roster.empty")}
-                  </Body>
+                <View className="min-h-80">
+                  {searching ? (
+                    <EmptyState
+                      icon={SearchX}
+                      title={t("roster.noMatch", { query: query.trim() })}
+                    />
+                  ) : (
+                    <EmptyState
+                      icon={Bot}
+                      title={t("roster.empty")}
+                      body={t("roster.empty.body")}
+                      action={
+                        <Button
+                          variant="primary"
+                          label={t("roster.newBot")}
+                          onPress={() => navigation.navigate("newBot")}
+                        />
+                      }
+                    />
+                  )}
                 </View>
               )
             }
@@ -749,9 +764,24 @@ function Pane({
 function NoSelection() {
   const { t } = useI18n();
   return (
-    <Centered>
-      <Title>{t("empty.noSelection.title")}</Title>
-      <Body>{t("empty.noSelection.body")}</Body>
-    </Centered>
+    <View className="flex-1 bg-background">
+      <EmptyState
+        picture={
+          <View className="flex-row items-end gap-2">
+            {avatarEnsemble.map(({ avatar, size }) => (
+              <BotAvatar
+                key={avatar.shape}
+                avatar={avatar}
+                seed={`welcome-${avatar.shape}`}
+                state="idle"
+                size={size}
+              />
+            ))}
+          </View>
+        }
+        title={t("empty.noSelection.title")}
+        body={t("empty.noSelection.body")}
+      />
+    </View>
   );
 }

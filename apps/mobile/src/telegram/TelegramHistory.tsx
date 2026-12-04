@@ -66,7 +66,9 @@ import { usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { useSay } from "../toast.tsx";
-import { Body, Button, Centered, Title } from "../ui.tsx";
+import { Button } from "../ui.tsx";
+import { Banner, BannerAction } from "../components/Banner.tsx";
+import { EmptyState } from "../components/States.tsx";
 import { historyActions, notReached, type Stopped, stoppedBy, waitsForAnswer } from "./history.ts";
 import { openInTelegram, useTelegram } from "./telegram.ts";
 
@@ -221,23 +223,27 @@ export function TelegramHistory({
                   <Reactions offered={false}>
                     {empty ? (
                       <View className="flex-1" style={{ paddingBottom: footer }}>
-                        <Centered>
-                          <BotAvatar
-                            avatar={bot.profile.avatar}
-                            seed={bot.id}
-                            state="idle"
-                            size={96}
-                          />
-                          <Title>{t("telegram.history.empty")}</Title>
-                          <Body>{t("telegram.history.opening", { name })}</Body>
-                          {chat !== null && (
-                            <Button
-                              variant="outline"
-                              label={t("telegram.history.openInTelegram")}
-                              onPress={() => openInTelegram(chat)}
+                        <EmptyState
+                          picture={
+                            <BotAvatar
+                              avatar={bot.profile.avatar}
+                              seed={bot.id}
+                              state="idle"
+                              size={96}
                             />
-                          )}
-                        </Centered>
+                          }
+                          title={t("telegram.history.empty")}
+                          body={t("telegram.history.opening", { name })}
+                          action={
+                            chat === null ? undefined : (
+                              <Button
+                                variant="outline"
+                                label={t("telegram.history.openInTelegram")}
+                                onPress={() => openInTelegram(chat)}
+                              />
+                            )
+                          }
+                        />
                       </View>
                     ) : (
                       <KeyboardAwareLegendList
@@ -414,35 +420,27 @@ function StoppedLine({ bot, stopped }: { readonly bot: Bot; readonly stopped: St
     telegram.value.bots.some((each) => each.botId === bot.id && each.managed);
   const reconnect = stopped === "token-revoked" && managed;
   return (
-    <View
-      accessibilityLiveRegion="polite"
-      className="flex-row items-center gap-2 border-b border-border bg-blocked-surface px-4 py-2"
+    <Banner
+      tone="blocked"
+      icon={stopIcons[stopped]}
+      actions={
+        reconnect && (
+          <BannerAction
+            label={t("telegram.details.reconnect")}
+            disabled={pending}
+            onPress={() => {
+              setPending(true);
+              void client.telegram.reconnectBot(bot.id).then((result) => {
+                setPending(false);
+                if (result._tag === "failed") say(t("telegram.failed"));
+              });
+            }}
+          />
+        )
+      }
     >
-      <Icon icon={stopIcons[stopped]} color="accent-blocked" />
-      <Text className="min-w-0 flex-1 text-sm text-blocked">{text}</Text>
-      {reconnect && (
-        <PressScale
-          accessibilityRole="button"
-          accessibilityState={{ disabled: pending }}
-          onPress={
-            pending
-              ? undefined
-              : () => {
-                  setPending(true);
-                  void client.telegram.reconnectBot(bot.id).then((result) => {
-                    setPending(false);
-                    if (result._tag === "failed") say(t("telegram.failed"));
-                  });
-                }
-          }
-          className={`min-h-11 justify-center px-1 ${pending ? "opacity-50" : ""}`}
-        >
-          <Text className="text-sm font-semibold text-blocked underline">
-            {t("telegram.details.reconnect")}
-          </Text>
-        </PressScale>
-      )}
-    </View>
+      {text}
+    </Banner>
   );
 }
 

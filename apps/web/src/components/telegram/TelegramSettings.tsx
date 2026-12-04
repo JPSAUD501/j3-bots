@@ -19,6 +19,7 @@ import { Confirm } from "../ui/confirm";
 import { SkeletonRows } from "../ui/skeleton";
 import { FailedLine, TokenField, useTelegramAction } from "./parts";
 import { TelegramSetup } from "./TelegramSetup";
+import { EmptyLine } from "../ui/empty";
 
 const states: Record<TelegramAccountState, KeyWith> = {
   active: "telegram.state.active",
@@ -66,7 +67,7 @@ export function TelegramSettings({
       {(setUp || bots.length > 0) && (
         <Section title={t("telegram.settings.bots")}>
           {bots.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("telegram.settings.noBots")}</p>
+            <EmptyLine>{t("telegram.settings.noBots")}</EmptyLine>
           ) : (
             <ul className="-mx-2 flex flex-col">
               {bots.map((bot) => (

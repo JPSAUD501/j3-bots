@@ -56,6 +56,7 @@ import {
 import { countryCodes } from "./countries";
 import { hideShownLater } from "./shown";
 import { Icon } from "../ui/icon";
+import { EmptyLine } from "../ui/empty";
 
 /** Runs one request at a time, saying how its last run failed. */
 function useRequest() {
@@ -208,7 +209,7 @@ function SecretList({
   return (
     <>
       {list.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("secrets.empty")}</p>
+        <EmptyLine>{t("secrets.empty")}</EmptyLine>
       ) : (
         <>
           <p className="text-xs text-muted-foreground">{plural("secrets.count", list.length)}</p>

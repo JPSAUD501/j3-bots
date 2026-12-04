@@ -2,10 +2,11 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { BrowserVisit, DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
 import { dateTimeFormat, siteOf } from "@j3-bots/client-runtime/presentation";
-import { EllipsisIcon, SearchIcon } from "lucide-react";
+import { EllipsisIcon, HistoryIcon, SearchIcon, SearchXIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { Button } from "../../../components/ui/button";
+import { EmptyState } from "../../../components/ui/empty";
 import { lineField } from "../../../components/ui/field";
 import { MenuItem, MenuPopup } from "../../../components/ui/menu";
 import { cn } from "../../../lib/cn";
@@ -117,11 +118,18 @@ export function HistoryPage({
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {visits !== null && visits.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-            {searching
-              ? t("desktopBrowser.library.history.noMatch", { text: query.trim() })
-              : t("desktopBrowser.library.history.empty")}
-          </p>
+          searching ? (
+            <EmptyState
+              icon={SearchXIcon}
+              title={t("desktopBrowser.library.history.noMatch", { text: query.trim() })}
+            />
+          ) : (
+            <EmptyState
+              icon={HistoryIcon}
+              title={t("desktopBrowser.library.history.empty.title")}
+              body={t("desktopBrowser.library.history.empty")}
+            />
+          )
         ) : (
           <div className="mx-auto flex max-w-3xl flex-col gap-5">
             {days.map((day) => (
