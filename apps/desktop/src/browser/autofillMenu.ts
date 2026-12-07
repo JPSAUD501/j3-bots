@@ -125,7 +125,11 @@ export const makeAutofillMenu = (options: {
     if (open === null || (tab !== undefined && open.tab !== tab)) return;
     shown = null;
     if (!open.window.isDestroyed()) open.window.contentView.removeChildView(open.view);
-    if (!open.view.webContents.isDestroyed()) open.view.webContents.close();
+    // Closed once the event that hid it is done: a pick hides it from inside its own
+    // navigation, while the click that made it is still being delivered to it.
+    options.afterNow(() => {
+      if (!open.view.webContents.isDestroyed()) open.view.webContents.close();
+    });
   };
 
   const mark = (row: number | null) => {
