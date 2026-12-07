@@ -232,7 +232,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         const audioUrl = `${audioSite}/`;
         yield* Effect.promise(async () => {
+          // The new tab in front has the address bar's cursor: what is typed goes to it.
           await page.keyboard.press("Control+T");
+          await page
+            .getByRole("tab", { name: "New tab", exact: true, selected: true })
+            .waitFor({ timeout: STEP });
           await page.keyboard.insertText(audioUrl);
           await page.keyboard.press("Enter");
           await page.getByRole("tab", { name: "Audio Page" }).first().waitFor({ timeout: STEP });
