@@ -24,7 +24,9 @@ import {
 // The person's own logins in the desktop's browser: they sign in on a fake
 // site on this computer, at a name under `localhost`, the strip offers to save the login, and it is saved in Secrets under
 // the page's exact origin, for them and no bot; back on the sign-in page, the
-// key in the address bar fills it. The password reaches the tab's page and
+// key in the address bar fills it, and so does the list under its fields. On a
+// sign-up, the list under the new password field puts a strong password in,
+// and the strip offers to save it once the form is sent. The password reaches the tab's page and
 // the server, never the app's own pages: neither what the app sends them nor
 // what they hear from the server holds it. Needs the web client built and a
 // display (`xvfb-run`), as the smoke does. No real site is touched.
@@ -33,15 +35,25 @@ const USERNAME = "ana@example.test";
 const PASSWORD = "fake-pass-7Hq2-only-in-the-tab";
 const NEW_PASSWORD = "fake-pass-9Wz4-changed-in-the-tab";
 
+const NEW_USERNAME = "bea@example.test";
+
 const page = (path: string) =>
-  path.startsWith("/login")
-    ? `<!doctype html><html><head><title>Fake sign in</title></head><body>
+  path.startsWith("/join")
+    ? `<!doctype html><html><head><title>Fake sign up</title></head><body>
+        <form method="post" action="/welcome">
+          <input id="new-user" name="username" autocomplete="username">
+          <input id="new-pass" name="password" type="password" autocomplete="new-password">
+          <input id="repeat" name="repeat" type="password" autocomplete="new-password">
+          <button type="submit">Sign up</button>
+        </form></body></html>`
+    : path.startsWith("/login")
+      ? `<!doctype html><html><head><title>Fake sign in</title></head><body>
         <form method="post" action="/welcome">
           <input id="user" name="username" autocomplete="username">
           <input id="pass" name="password" type="password" autocomplete="current-password">
           <button type="submit">Sign in</button>
         </form></body></html>`
-    : `<!doctype html><html><head><title>Fake welcome</title></head><body><h1>Signed in</h1></body></html>`;
+      : `<!doctype html><html><head><title>Fake welcome</title></head><body><h1>Signed in</h1></body></html>`;
 
 const RECORDED = "j3LoginsTestSent";
 const Recorded = Schema.Array(Schema.String);
@@ -299,7 +311,63 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await rows.filter({ hasText: login.name }).waitFor({ timeout: STEP });
           await rows.filter({ hasText: other }).waitFor({ timeout: STEP });
           assert.strictEqual(await rows.count(), 2);
+          await window.keyboard.press("Escape");
         });
+
+        // A sign-up: the list under the new password field puts in a strong password, made in
+        // the app's main process, into both of the form's new password fields.
+        yield* go(`${site}/join`);
+        const join = yield* tabAt(app, `${site}/join`);
+        yield* Effect.promise(async () => {
+          await join.fill("#new-user", NEW_USERNAME);
+          await join.click("#new-pass", { timeout: STEP });
+        });
+        const suggestions = yield* Effect.sync(() =>
+          app.windows().find((each) => each.url().startsWith("data:text/html")),
+        ).pipe(
+          Effect.filterOrFail(
+            (each): each is Page => each !== undefined,
+            () => "not yet",
+          ),
+          Effect.retry(Schedule.spaced("100 millis")),
+          Effect.timeout(STEP),
+          Effect.orDie,
+        );
+        const made = yield* Effect.promise(async () => {
+          await suggestions
+            .getByRole("option", { name: "Use a strong password" })
+            .click({ timeout: STEP });
+          await join.waitForFunction(
+            () => {
+              const value = (id: string) => {
+                const found = document.getElementById(id);
+                return found instanceof HTMLInputElement ? found.value : "";
+              };
+              return value("new-pass").length === 16 && value("repeat") === value("new-pass");
+            },
+            undefined,
+            { timeout: STEP },
+          );
+          return join.inputValue("#new-pass");
+        });
+        // Sent, it is offered to save, and saved for the person.
+        yield* Effect.promise(async () => {
+          await join.click("button", { timeout: STEP });
+          await offer.getByText(`${NEW_USERNAME} · ${host}`).waitFor({ timeout: STEP });
+          await offer.getByRole("button", { name: "Save" }).click();
+          await window.getByText("Login saved.", { exact: false }).waitFor({ timeout: STEP });
+        });
+        const joined = (yield* secrets.list.pipe(Effect.orDie)).filter(
+          (secret) =>
+            secret.kind._tag === "login" && secret.id !== login.id && secret.name !== other,
+        );
+        const [madeLogin] = joined;
+        if (madeLogin === undefined) return assert.fail("the suggested password was not saved");
+        const madeKept = yield* secrets.forPerson(madeLogin.id).pipe(Effect.orDie);
+        assert.strictEqual(Redacted.value(madeKept.password), made);
+        // Made in the app and put in the page: never sent to the app's own pages.
+        for (const heard of [...(yield* sentToWindows(app)), yield* stateRead(main)])
+          assert.notInclude(heard, made);
       }),
     240_000,
   );

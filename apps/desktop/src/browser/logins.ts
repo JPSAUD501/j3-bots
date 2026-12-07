@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { asksForPassword, fillSignIn, watchSignIns } from "@j3-bots/browser";
+import {
+  asksForPassword,
+  fillNewPassword,
+  fillSignIn,
+  newPasswordLength,
+  watchSignIns,
+} from "@j3-bots/browser";
 import {
   BrowserHostError,
   type BrowserLoginFillResult,
@@ -15,6 +21,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { WebContents } from "electron";
+import { strongPassword } from "./passwordGenerator.ts";
 
 // The person's logins in one shared tab (decision 0114). An isolated world
 // of the page's top frame hears the person send a sign-in and hands what it
@@ -67,6 +74,14 @@ const FillAnswer = Schema.Literals([
   "loading",
 ]);
 const isFillAnswer = Schema.is(FillAnswer);
+const NewPasswordAnswer = Schema.Literals(["filled", "field", "navigated", "loading"]);
+const isNewPasswordAnswer = Schema.is(NewPasswordAnswer);
+const decodeNewPasswordLength = Schema.decodeUnknownOption(
+  Schema.Union([Schema.NullOr(Schema.Int), Schema.Literals(["field", "navigated", "loading"])]),
+);
+
+/** What came of a strong password suggested for the new password field the person is in. */
+type SuggestedPassword = typeof NewPasswordAnswer.Type;
 
 /** An offer to save a login, as the app's windows show it: never its password. */
 export interface LoginOfferShown {
@@ -93,6 +108,13 @@ export interface TabLogins {
     origin: string,
     login: { readonly username: string; readonly password: string },
   ) => void;
+  /**
+   * Makes a strong password for the new password field the person is in on
+   * the page at `url`, as long as the field takes, and puts it there and in
+   * its form's other new password fields (`passwordGenerator.ts`). It is
+   * kept nowhere: the person saves it from the offer once they send the form.
+   */
+  readonly suggest: (url: string) => Effect.Effect<SuggestedPassword, BrowserHostError>;
   /** Puts a login the person picked into the page's sign-in fields (`tab.fillLogin`). */
   readonly fill: (input: {
     readonly url: string;
@@ -371,6 +393,19 @@ export const watchLogins = (
           return;
         offer({ origin, username, password });
       },
+      suggest: Effect.fn("logins.suggest")(function* (url) {
+        const length = decodeNewPasswordLength(
+          yield* inTopFrame(newPasswordLength.toString(), [url]),
+        );
+        if (Option.isNone(length)) return yield* failed("The page gave no answer about its field.");
+        if (typeof length.value === "string") return length.value;
+        const password = strongPassword(length.value);
+        if (password === null) return "field";
+        const answer = yield* inTopFrame(fillNewPassword.toString(), [url, password]);
+        if (!isNewPasswordAnswer(answer))
+          return yield* failed("The page gave no answer about its fields.");
+        return answer;
+      }),
       fill: Effect.fn("logins.fill")(function* ({ url, username, password }) {
         const answer = yield* inTopFrame(fillSignIn.toString(), [
           url,

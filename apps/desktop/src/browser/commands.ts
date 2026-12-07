@@ -336,6 +336,9 @@ export const makeCommand = (options: {
       case "fullscreen":
         if (from !== "main") options.fullscreen(from);
         return;
+      case "suggestPassword":
+        runFork(browser.suggestPassword(asked.tab));
+        return;
       case "dismissLoginOffer":
         browser.dismissLoginOffer(asked.tab, asked.offer);
         return;

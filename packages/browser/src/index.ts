@@ -21,7 +21,13 @@ export {
 } from "./driver/passkeys.ts";
 export { type HelloEvents, helloEvents } from "./helloEvents.ts";
 export { withoutBoxes, withoutFrameBoxes } from "./driver/frameBoxes.ts";
-export { asksForPassword, fillSignIn, watchSignIns } from "./driver/pageScripts.ts";
+export {
+  asksForPassword,
+  fillNewPassword,
+  fillSignIn,
+  newPasswordLength,
+  watchSignIns,
+} from "./driver/pageScripts.ts";
 export { formFillResultOf, pageValues } from "./driver/formFill.ts";
 export {
   type AddressPart,

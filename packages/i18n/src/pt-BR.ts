@@ -759,6 +759,8 @@ const sentences = {
   "desktopBrowser.addresses.forYou.hint":
     "Aparece sob os campos de endereço das páginas de lá. Quais bots podem usá-lo fica abaixo.",
   "desktopBrowser.logins.list": "Logins salvos",
+  "desktopBrowser.logins.suggested": "Usar uma senha forte",
+  "desktopBrowser.logins.suggested.list": "Senha sugerida",
   "desktopBrowser.logins.key": "Preencher um login",
   "desktopBrowser.logins.key.heading": "Seus logins em {site}",
   "desktopBrowser.logins.refused.origin": "Este login foi salvo para outro site.",

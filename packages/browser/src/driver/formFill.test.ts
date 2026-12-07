@@ -454,7 +454,7 @@ describe.skipIf(executablePath === undefined)("watchForms", () => {
   );
 
   it.live(
-    "says where the person clicked into the fields a login fills, and not into a new password's",
+    "says where the person clicked into the fields a login fills, and into a new password's",
     () =>
       Effect.gen(function* () {
         const { page } = yield* driven;
@@ -468,11 +468,11 @@ describe.skipIf(executablePath === undefined)("watchForms", () => {
         yield* open(page, "/sign-in");
         for (const field of ["#find", "#user", "#pass", "#new-user", "#new-pass"])
           yield* Effect.promise(() => page.click(field));
-        // The first password field shown and the name before it; the sign-up's are not a login's.
-        assert.deepStrictEqual(kinds(), ["login", "login"]);
+        // The first password field shown and the name before it; the sign-up's new password apart.
+        assert.deepStrictEqual(kinds(), ["login", "login", "newPassword"]);
         yield* open(page, "/name-first");
         yield* Effect.promise(() => page.click("#name"));
-        assert.deepStrictEqual(kinds(), ["login", "login", "login"]);
+        assert.deepStrictEqual(kinds(), ["login", "login", "newPassword", "login"]);
       }).pipe(Effect.scoped),
     60_000,
   );

@@ -417,7 +417,9 @@ const ROW_TEXT = 300;
  * the page (decision 0114): lists their logins for its origin, by user name
  * as the key does, and fills the one picked. Nothing is listed while they
  * have none for the page, nor in a private tab; a fill that is refused says
- * why.
+ * why. Under a field for a new password, where a login can be saved, it
+ * offers a strong password, which the app makes and puts in when picked:
+ * it never comes to this page.
  */
 export function useLoginAutofill({
   bridge,
@@ -437,12 +439,30 @@ export function useLoginAutofill({
   const failureText = useSecretsFailureText();
   /** What the latest ask listed, by row: what a pick names. */
   const listed = useRef(new Map<string, ReadonlyArray<SecretId>>());
+  /** The latest ask that listed a strong password to suggest, whose pick has the app make one. */
+  const suggesting = useRef<string | null>(null);
   const heard = useEffectEvent((autofill: BrowserAutofill) => {
     if (logins === undefined) return;
     switch (autofill._tag) {
       case "asked": {
-        if (autofill.kind !== "login") return;
         const { ask } = autofill;
+        if (autofill.kind === "newPassword") {
+          // Where a login can be saved for the person: the one made is offered to save once sent.
+          const tab = tabs.find((each) => each.ref === autofill.tab);
+          const origin = tab === undefined ? null : URL.parse(tab.url)?.origin;
+          if (tab === undefined || tab.private || origin === undefined || origin === null) return;
+          if (Option.isNone(siteOriginOf(origin))) return;
+          suggesting.current = ask;
+          listed.current = new Map();
+          command({
+            _tag: "showAutofill",
+            ask,
+            rows: [t("desktopBrowser.logins.suggested")],
+            look: lookNow(),
+          });
+          return;
+        }
+        if (autofill.kind !== "login") return;
         const tab = tabs.find((each) => each.ref === autofill.tab);
         const fitting = tab === undefined ? [] : loginsFor(logins, tab).slice(0, 50);
         if (tab === undefined || fitting.length === 0) return;
@@ -466,6 +486,11 @@ export function useLoginAutofill({
         return;
       }
       case "picked": {
+        if (suggesting.current === autofill.ask) {
+          suggesting.current = null;
+          command({ _tag: "suggestPassword", tab: autofill.tab });
+          return;
+        }
         const id = listed.current.get(autofill.ask)?.[autofill.row];
         listed.current = new Map();
         const url = tabs.find((each) => each.ref === autofill.tab)?.url;
