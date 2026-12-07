@@ -21,7 +21,7 @@ import { useViewerTabs } from "./tabs.ts";
  * bot, on its front tab. From a server before shared tabs it shows only
  * while a bot is on a tab. Its dot says a bot is on a tab, breathes while
  * the bot acts there, and turns amber while it waits for this phone's use of
- * its tab. The way to the tabs with the browsing bar turned off.
+ * its tab.
  */
 export function BrowserButton({ selected }: { readonly selected: BotId | null }) {
   const { t } = useI18n();

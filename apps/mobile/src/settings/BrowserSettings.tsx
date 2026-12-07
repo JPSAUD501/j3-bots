@@ -4,17 +4,15 @@ import type { BrowserSignIns, BrowserSite } from "@j3-bots/contracts";
 import { useIsFocused } from "@react-navigation/native";
 import { useState } from "react";
 import { View } from "react-native";
-import { Problem, Quiet, Section, SkeletonRows, SwitchRow } from "../components/form.tsx";
+import { Problem, Quiet, Section, SkeletonRows } from "../components/form.tsx";
 import { useConfirm } from "../confirm.tsx";
 import { useI18n } from "../i18n.ts";
-import { setBrowsingBarShown, usePreferences } from "../preferences.ts";
 import { Text } from "../text.tsx";
 import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
 
 /**
- * Settings' Browser page: whether a conversation says when a bot is in the
- * browser, with its browsing bar; the sites that keep data in J3 Bots' browser,
+ * Settings' Browser page: the sites that keep data in J3 Bots' browser,
  * which is how the person and their bots stay signed in, followed while the page is in front,
  * each with its own Clear data; then signing out of all of them, which asks
  * first since it ends every one at once. A server older than the list shows
@@ -25,7 +23,6 @@ export function BrowserSection({ connected }: { readonly connected: boolean }) {
   const signIns = useSignIns(useIsFocused());
   return (
     <>
-      <BrowsingBarSection />
       {signIns?._tag !== "unsupported" && (
         <SitesSection
           signIns={signIns?._tag === "ready" ? signIns.value : null}
@@ -36,22 +33,6 @@ export function BrowserSection({ connected }: { readonly connected: boolean }) {
         connected={connected && !(signIns?._tag === "ready" && signIns.value.status === "locked")}
       />
     </>
-  );
-}
-
-/** Whether the browsing bar shows on this phone: on until the person closes it, or turns it off here. */
-function BrowsingBarSection() {
-  const { t } = useI18n();
-  const { browsingBar } = usePreferences();
-  return (
-    <Section>
-      <SwitchRow
-        label={t("browser.bar.setting")}
-        hint={t("browser.bar.setting.hint")}
-        value={browsingBar}
-        onChange={setBrowsingBarShown}
-      />
-    </Section>
   );
 }
 

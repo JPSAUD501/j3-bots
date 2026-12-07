@@ -292,7 +292,6 @@ import {
   type TabLine,
   type ViewerTab,
 } from "@j3-bots/client-runtime/presentation";
-import { BrowsingBarView } from "../browser/BrowsingBar";
 import { CardBrowsingView } from "../browser/CardBrowsing";
 import { SecretRequestCard } from "../components/SecretRequestCard";
 import {
@@ -2534,54 +2533,21 @@ function BrowserEntrySamples() {
   );
 }
 
-function BrowsingBarSamples() {
+/** A bot's card, under what it does now, while it is on two tabs. */
+function CardBrowsingSamples() {
+  const bot = useBots().get(ids.scout);
+  if (bot === undefined) return null;
   const scout = sampleBrowsing(
     ids.scout,
     "https://www.trailhead.example/tents",
     "https://prices.example",
   );
-  const wren = sampleBrowsing(ids.wren, "https://shop.example/cart");
-  const bot = useBots().get(ids.scout);
-  const bars: ReadonlyArray<{
-    readonly label: string;
-    readonly browsing: ReadonlyArray<BotBrowsing>;
-    readonly short: boolean;
-  }> = [
-    { label: "A bot on two tabs", browsing: [scout], short: false },
-    {
-      label: "In a room, two bots on tabs: their names say who",
-      browsing: [scout, wren],
-      short: false,
-    },
-    { label: "At a phone's width", browsing: [scout], short: true },
-  ];
   return (
-    <>
-      <Labeled label="The browsing bar over the composer while a bot of the conversation is on a tab and its turn is under way, unless the person sees one of its tabs already. The icons open the tabs, See opens the bot's tab, and × turns the bar off for every conversation on this device, with no question; Settings turns it on again">
-        <div className="flex max-w-(--layout-text-column) flex-col gap-3">
-          {bars.map(({ label, browsing, short }) => (
-            <Only key={label} label={label}>
-              <div className={short ? "w-90" : "w-full"}>
-                <BrowsingBarView
-                  browsing={browsing}
-                  short={short}
-                  onSee={nothing}
-                  onTabs={nothing}
-                  onDismiss={nothing}
-                />
-              </div>
-            </Only>
-          ))}
-        </div>
-      </Labeled>
-      {bot !== undefined && (
-        <Labeled label="In the bot's card, under what it does now: the site, how many more tabs it is on, and See, which opens the tab, with the bar off as well">
-          <div className="w-80 rounded-lg border border-border px-3 py-2.5">
-            <CardBrowsingView bot={bot} browsing={scout} onSee={nothing} />
-          </div>
-        </Labeled>
-      )}
-    </>
+    <Labeled label="In the bot's card, under what it does now: the site, how many more tabs it is on, and See, which opens the tab">
+      <div className="w-80 rounded-lg border border-border px-3 py-2.5">
+        <CardBrowsingView bot={bot} browsing={scout} onSee={nothing} />
+      </div>
+    </Labeled>
   );
 }
 
@@ -2634,7 +2600,7 @@ function BrowserLineSection() {
           <PointerStage bots={[scout, wren]} />
         </Labeled>
       )}
-      <BrowsingBarSamples />
+      <CardBrowsingSamples />
       <BrowserEntrySamples />
     </Section>
   );

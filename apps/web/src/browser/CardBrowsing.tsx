@@ -49,10 +49,10 @@ export function CardBrowsingView({
         size="sm"
         variant="secondary"
         onClick={onSee}
-        aria-label={t("browser.bar.seeTab", { name: bot.profile.name, site })}
+        aria-label={t("card.browsing.seeTab", { name: bot.profile.name, site })}
         className="ms-auto shrink-0"
       >
-        {t("browser.bar.see")}
+        {t("card.browsing.see")}
       </Button>
     </div>
   );

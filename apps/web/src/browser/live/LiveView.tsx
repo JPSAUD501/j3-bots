@@ -83,10 +83,6 @@ interface LiveViewProps {
   readonly bot: Bot;
   /** The tab asked for, or the bot's own. */
   readonly target: BrowserTabRef | "front";
-  /** Opens at the tabs, over the tab, as the browsing bar's icons ask. */
-  readonly opensOn: "tabs" | null;
-  /** The view took `opensOn`: a view that opens later, as the window narrows again, opens at the tab. */
-  readonly onOpened: () => void;
   /** Wider than a phone: it leads with a way back to the conversation, which a phone pulls it down to. */
   readonly wayBack: boolean;
   /** The tab shown changed, as by a swipe or a closed tab's neighbor: the address keeps it. */
@@ -119,8 +115,6 @@ const NO_PICTURE: Readable<BrowserPicture | null> = {
 export function LiveView({
   bot,
   target,
-  opensOn,
-  onOpened,
   wayBack,
   onShown,
   onClose,
@@ -186,17 +180,6 @@ export function LiveView({
   };
 
   const pane = useRef<TabLiveHandle>(null);
-  // The tabs asked for as the view opens, or again while it is open, until they show.
-  const [showTabs, setShowTabs] = useState(opensOn === "tabs");
-  const [askedOn, setAskedOn] = useState(opensOn);
-  if (askedOn !== opensOn) {
-    setAskedOn(opensOn);
-    if (opensOn === "tabs") setShowTabs(true);
-  }
-  const opened = useEffectEvent(onOpened);
-  useEffect(() => {
-    if (opensOn !== null) opened();
-  }, [opensOn]);
   const close = (next: () => void = onClose) => {
     pane.current?.leave();
     next();
@@ -224,8 +207,6 @@ export function LiveView({
       send={send}
       headingRef={headingRef}
       headingId={headingId}
-      showTabs={showTabs}
-      onTabsShown={() => setShowTabs(false)}
       onShow={show}
       onRetry={() => setAttempt((n) => n + 1)}
       onOpenTab={openTab}
@@ -266,8 +247,6 @@ function TabLive({
   send,
   headingRef,
   headingId,
-  showTabs,
-  onTabsShown,
   onShow,
   onRetry,
   onOpenTab,
@@ -291,8 +270,6 @@ function TabLive({
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly headingId: string;
   /** Shows the tabs over the tab, as the view was asked to. */
-  readonly showTabs: boolean;
-  readonly onTabsShown: () => void;
   readonly onShow: (ref: BrowserTabRef) => void;
   /** Opens the tab's view again. */
   readonly onRetry: () => void;
@@ -352,18 +329,7 @@ function TabLive({
   const followed = tab === null ? null : followedBot(tab);
   const follow = following ? followed : null;
 
-  const [opened, setOpened] = useState<Opened>(showTabs ? "tabs" : null);
-  // Asked for again while this tab shows, the tabs show over it.
-  const [tabsAsked, setTabsAsked] = useState(showTabs);
-  if (tabsAsked !== showTabs) {
-    setTabsAsked(showTabs);
-    if (showTabs) setOpened("tabs");
-  }
-  // Asked for, the tabs show once, over the tab shown then: not again over the one picked.
-  const tabsShown = useEffectEvent(onTabsShown);
-  useEffect(() => {
-    if (showTabs) tabsShown();
-  }, [showTabs]);
+  const [opened, setOpened] = useState<Opened>(null);
   const nameOf = (botId: BotId) => bots.get(botId)?.profile.name ?? t("bot.unknown");
   const words = tabLineWords(use.line, nameOf, ctx.i18n);
   const site = siteOf(tab?.url ?? "");
