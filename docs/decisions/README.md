@@ -164,5 +164,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0167](0167-the-browsers-bubbles-lie-over-the-live-page-in-views-of-their-own.md) | The browser's bubbles lie over the live page in views of their own | Accepted for 0.26 |
 | [0168](0168-the-reading-list-is-the-servers-and-only-the-persons.md) | The reading list is the server's, and only the person's | Accepted for 0.26 |
 | [0169](0169-private-browsing-is-a-window-as-in-chrome.md) | Private browsing is a window, as in Chrome | Accepted for 0.26 |
+| [0170](0170-the-browser-has-no-profiles-and-no-guest-window.md) | The browser has no profiles and no guest window | Accepted for 0.26 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.
