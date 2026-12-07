@@ -3,6 +3,7 @@ import { browserIconArt } from "@j3-bots/design-tokens";
 import { desktopIcon, renderAppIcon } from "@j3-bots/design-tokens/raster";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
+import type { BrowserAppId } from "@j3-bots/desktop-bridge";
 import { app, type BrowserWindow, Menu, nativeImage } from "electron";
 import { BROWSER_SWITCH } from "./browserSwitch.ts";
 import { APP_ID } from "./identity.ts";
@@ -18,7 +19,8 @@ import { launchCommand, windowsCommandLine } from "./restart.ts";
 //   apart from J3 Bots' and pins as J3 Browser.
 // - Linux: an action of the deb's desktop entry (electron-builder.yml), which
 //   the dock's and the app grid's menu on the app offer.
-// - macOS: the dock's menu on the app.
+// - macOS: the dock's menu on the app, which lists the sites installed as
+//   apps too (decision 0175): a Mac has no shortcut of its own for one.
 //
 // The name is the product's, so it is not translated. Its icon is J3 Bots'
 // mark with a bot's pointer over it (packages/design-tokens, `browserIconArt`),
@@ -79,9 +81,17 @@ export const markBrowserWindow = (window: BrowserWindow, iconFile: string): void
  * Offers J3 Browser from the app's own place in the system for as long as the
  * scope lasts: the jump list's task on Windows, the dock's menu on macOS.
  * `open` is what the dock's item does; the jump list starts the app with the
- * switch, which a running app is handed.
+ * switch, which a running app is handed. The dock's menu lists `installed`'s
+ * apps after it, each of which opens a window of the app, as they change.
  */
-export const serve = Effect.fn("desktop.browserLaunch")(function* (open: () => void) {
+export const serve = Effect.fn("desktop.browserLaunch")(function* (
+  open: () => void,
+  installed: {
+    readonly apps: () => ReadonlyArray<{ readonly id: BrowserAppId; readonly name: string }>;
+    readonly launchApp: (app: BrowserAppId) => void;
+    readonly onAppsChanged: (listener: () => void) => void;
+  },
+) {
   const iconFile = yield* browserIconFile;
   yield* Effect.acquireRelease(
     Effect.sync(() => {
@@ -98,7 +108,18 @@ export const serve = Effect.fn("desktop.browserLaunch")(function* (open: () => v
           },
         ]);
       }
-      app.dock?.setMenu(Menu.buildFromTemplate([{ label: BROWSER_NAME, click: open }]));
+      const dockMenu = () => {
+        const apps = installed.apps();
+        app.dock?.setMenu(
+          Menu.buildFromTemplate([
+            { label: BROWSER_NAME, click: open },
+            ...(apps.length === 0 ? [] : [{ type: "separator" as const }]),
+            ...apps.map(({ id, name }) => ({ label: name, click: () => installed.launchApp(id) })),
+          ]),
+        );
+      };
+      dockMenu();
+      if (process.platform === "darwin") installed.onAppsChanged(dockMenu);
     }),
     () =>
       Effect.sync(() => {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -6,6 +7,7 @@ import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { app } from "electron";
 import { WEB_SCHEMES } from "./desktopEntry.ts";
 
 // The app as Linux's web browser: the desktop entry that opens web links in
@@ -41,6 +43,28 @@ const run = Effect.fn("DefaultBrowser.run")(
   Effect.map(Option.flatten),
 );
 
+/** The folder the user's own desktop entries are in: `$XDG_DATA_HOME/applications`. */
+export const userApplications: Effect.Effect<string, never, Path.Path> = Effect.gen(function* () {
+  const path = yield* Path.Path;
+  const dataHome = yield* Config.option(Config.NonEmptyString("XDG_DATA_HOME")).pipe(
+    Effect.orElseSucceed(() => Option.none<string>()),
+  );
+  return path.join(
+    Option.getOrElse(dataHome, () => path.join(app.getPath("home"), ".local", "share")),
+    "applications",
+  );
+});
+
+/**
+ * Has the desktop read the user's entries in `applications` again, as one is
+ * added or removed: GIO checks a scheme's handler against this cache, and an
+ * app grid lists what it holds. Without the tool, nothing is done.
+ */
+export const refreshDesktopEntries = (
+  applications: string,
+  env?: Readonly<Record<string, string>>,
+) => Effect.asVoid(run("update-desktop-database", [applications], env));
+
 export interface LinuxBrowserEntry {
   /** The folder the user's own desktop entries are in (`$XDG_DATA_HOME/applications`). */
   readonly applications: string;
@@ -68,8 +92,8 @@ export const makeDefaultOnLinux = Effect.fn("DefaultBrowser.makeDefaultOnLinux")
       yield* fs.makeDirectory(entry.applications, { recursive: true });
       yield* fs.writeFileString(file, entry.text);
     }
-    // GIO checks a scheme's handler against this cache; without the tool the default is still set.
-    yield* run("update-desktop-database", [entry.applications], entry.env);
+    // Without the tool the default is still set.
+    yield* refreshDesktopEntries(entry.applications, entry.env);
   }
   const set = yield* run(
     "xdg-mime",

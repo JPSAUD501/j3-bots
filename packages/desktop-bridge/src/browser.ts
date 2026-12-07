@@ -49,8 +49,11 @@ export type BrowserLink = typeof BrowserLink.Type;
 /**
  * A page the app draws in a tab in place of a site's: the bookmarks, the
  * history, the downloads, the site settings, the extensions, the search
- * engines. It belongs to the tab's blank page, so going back to that page
- * shows it again; the page the tab loads meanwhile stays the person's to see.
+ * engines, the
+ * installed apps. It belongs to the tab's blank page, so going back to that
+ * page
+ * shows it again; the page the tab loads meanwhile stays the person's
+ * to see.
  */
 export const BrowserInternalPage = Schema.Literals([
   "bookmarks",
@@ -59,6 +62,7 @@ export const BrowserInternalPage = Schema.Literals([
   "sites",
   "extensions",
   "search",
+  "apps",
 ]);
 export type BrowserInternalPage = typeof BrowserInternalPage.Type;
 
@@ -295,6 +299,50 @@ export type DesktopFormOffer = typeof DesktopFormOffer.Type;
 export const CertificateProceed = Schema.Literals(["checking", "offered", "hsts", "botOn"]);
 export type CertificateProceed = typeof CertificateProceed.Type;
 
+/**
+ * A site installed as an app (decision 0175): its id, made from its web app
+ * manifest's own id, so the same app installed again is the same app.
+ */
+export const BrowserAppId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/)).pipe(
+  Schema.brand("BrowserAppId"),
+);
+export type BrowserAppId = typeof BrowserAppId.Type;
+
+/** The longest name an installed app takes. */
+export const MAX_APP_NAME = 100;
+
+/** A color as `#rrggbb`. */
+const HexColor = Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/));
+
+/**
+ * A site installed as an app (decision 0175), as its window and the Apps page
+ * show it: its name, where it opens, the addresses it holds (`scope`), the
+ * color its window's title bar takes, and its icon.
+ */
+export const DesktopWebApp = Schema.Struct({
+  id: BrowserAppId,
+  name: Text(MAX_APP_NAME).check(Schema.isMinLength(1)),
+  start: Address,
+  scope: Address,
+  color: Schema.NullOr(HexColor),
+  icon: Schema.NullOr(BrowserTabIcon),
+});
+export type DesktopWebApp = typeof DesktopWebApp.Type;
+
+/**
+ * What a tab's page is as an app: one the person can install, under the
+ * name its manifest gives; or one of an installed app, which can open in
+ * the app's own window.
+ */
+export const DesktopTabWebApp = Schema.Union([
+  Schema.TaggedStruct("installable", { name: Text(MAX_APP_NAME).check(Schema.isMinLength(1)) }),
+  Schema.TaggedStruct("installed", { app: BrowserAppId }),
+]);
+export type DesktopTabWebApp = typeof DesktopTabWebApp.Type;
+
+/** The most apps the person can install: past it, one is uninstalled first. */
+export const MAX_APPS = 100;
+
 /** A group of tabs in the strip, as the person names it (`DesktopTabGroup`). */
 export const TabGroupId = Text(64).check(Schema.isMinLength(1));
 export type TabGroupId = typeof TabGroupId.Type;
@@ -517,6 +565,11 @@ export const DesktopBrowserTab = Schema.Struct({
    * extension sees.
    */
   extensionTab: Schema.NullOr(Schema.Int),
+  /**
+   * The page as an app (decision 0175): `null` for a private tab, and for a
+   * page that is no app's. An app before installed apps sends none.
+   */
+  webApp: Schema.NullOr(DesktopTabWebApp).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 });
 export type DesktopBrowserTab = typeof DesktopBrowserTab.Type;
 
@@ -612,6 +665,11 @@ export const DesktopBrowserWindow = Schema.Struct({
   fullScreen: Schema.Literals(["no", "window", "page"]).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed("no" as const)),
   ),
+  /**
+   * The installed app whose window it is (decision 0175): one tab, under the
+   * app's own title bar, with no tab strip; `null` for a window of the browser.
+   */
+  app: Schema.NullOr(BrowserAppId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 });
 export type DesktopBrowserWindow = typeof DesktopBrowserWindow.Type;
 
@@ -703,6 +761,10 @@ export const DesktopBrowserState = Schema.Struct({
   homeButton: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   /** Caret browsing (`BrowserCaret`). An app before it sends none. */
   caret: BrowserCaret.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ on: false, ask: true }))),
+  /** The sites installed as apps (decision 0175), the one installed first first. */
+  apps: Schema.Array(DesktopWebApp)
+    .check(Schema.isMaxLength(MAX_APPS))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 });
 export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
@@ -1134,6 +1196,23 @@ export const DesktopBrowserCommand = Schema.Union([
     scheme: AppScheme,
     tab: Schema.NullOr(BrowserTabRef),
   }),
+  // Installed apps' (decision 0175).
+  /**
+   * Installs the site of the tab's page as an app, named `name`: the tab
+   * moves to the app's own window, as Chrome's does.
+   */
+  Schema.TaggedStruct("installApp", {
+    ...OnTab,
+    name: Text(MAX_APP_NAME).check(Schema.isMinLength(1)),
+  }),
+  /** Moves the tab, on an installed app's page, to a window of that app of its own. */
+  Schema.TaggedStruct("openInApp", OnTab),
+  /** Moves the tab of an app's window to the browser's window the person used last. */
+  Schema.TaggedStruct("openInBrowser", OnTab),
+  /** Opens the app at its start, in a window of its own. */
+  Schema.TaggedStruct("launchApp", { app: BrowserAppId }),
+  /** Uninstalls the app: its windows close, and the system's shortcut to it goes. */
+  Schema.TaggedStruct("uninstallApp", { app: BrowserAppId }),
   // The extensions' (decision 0129).
   /** Turns the extension on or off, for every shared tab. */
   Schema.TaggedStruct("setExtension", { extension: BrowserExtensionId, on: Schema.Boolean }),

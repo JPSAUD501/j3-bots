@@ -90,6 +90,7 @@ export function BrowserMenu({
   share,
   onPrint,
   onNameWindow,
+  app,
 }: {
   readonly tab: DesktopBrowserTab | null;
   readonly command: (command: DesktopBrowserCommand) => void;
@@ -119,6 +120,8 @@ export function BrowserMenu({
   readonly onPrint: () => void;
   /** Asks the person for the window's name, as Chrome's "Name window". */
   readonly onNameWindow: () => void;
+  /** Installing the page as an app, or opening it in the app installed for it: what the row says and does. */
+  readonly app: { readonly label: string; readonly onClick: () => void } | null;
 }) {
   const { t } = useI18n();
   // The menu's button, under which the system's share menu opens.
@@ -205,6 +208,7 @@ export function BrowserMenu({
                           keys={keys(mac, "Ctrl", "S")}
                         />
                       </MenuItem>
+                      {app !== null && <MenuItem onClick={app.onClick}>{app.label}</MenuItem>}
                       <MenuSeparator />
                       <MenuItem onClick={share.onCopyLink}>
                         {t("desktopBrowser.share.copyLink")}
@@ -403,6 +407,12 @@ export function BrowserMenu({
         key: "extensions",
         label: t("desktopBrowser.extensions"),
         onClick: () => command({ _tag: "openPage", page: "extensions" }),
+      },
+      {
+        _tag: "item",
+        key: "apps",
+        label: t("desktopBrowser.apps"),
+        onClick: () => command({ _tag: "openPage", page: "apps" }),
       },
       ...(onSignIns === undefined
         ? []

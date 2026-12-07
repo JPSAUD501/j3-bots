@@ -6,6 +6,7 @@ import {
   HistoryIcon,
   type LucideIcon,
   PlusIcon,
+  LayoutGridIcon,
   PuzzleIcon,
   SearchIcon,
   SlidersHorizontalIcon,
@@ -38,6 +39,7 @@ const PAGE_MARKS: Readonly<Record<BrowserInternalPage | "newTab", LucideIcon>> =
   sites: SlidersHorizontalIcon,
   extensions: PuzzleIcon,
   search: SearchIcon,
+  apps: LayoutGridIcon,
   newTab: PlusIcon,
 };
 /** The space kept between the card and the window's edges. */

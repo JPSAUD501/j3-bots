@@ -1194,6 +1194,27 @@ const sentences = {
     "Você ainda não permitiu nem bloqueou nada para nenhum site.",
 
   // The extensions of the shared tabs: desktopBrowser.extensions.*
+  "desktopBrowser.apps": "Apps",
+  "desktopBrowser.apps.description":
+    "Sites que você instalou como apps. Cada um abre numa janela própria, e o sistema o lista com os seus outros apps.",
+  "desktopBrowser.apps.none":
+    "Nenhum app ainda. Num site que pode ser instalado, use o botão de instalar no fim do endereço.",
+  "desktopBrowser.apps.launch": "Abrir",
+  "desktopBrowser.apps.uninstall": "Desinstalar",
+  "desktopBrowser.apps.uninstall.menu": "Desinstalar {name}…",
+  "desktopBrowser.apps.uninstall.title": "Desinstalar {name}?",
+  "desktopBrowser.apps.uninstall.body":
+    "As janelas dele se fecham e o atalho dele sai do sistema. O site continua conectado, e você pode instalá-lo de novo.",
+  "desktopBrowser.apps.uninstall.cancel": "Cancelar",
+  "desktopBrowser.apps.uninstall.confirm": "Desinstalar",
+  "desktopBrowser.apps.install.title": "Instalar app",
+  "desktopBrowser.apps.install.name": "Nome do app",
+  "desktopBrowser.apps.install.cancel": "Cancelar",
+  "desktopBrowser.apps.install.install": "Instalar",
+  "desktopBrowser.apps.install.menu": "Instalar página como app…",
+  "desktopBrowser.apps.openIn": "Abrir em {name}",
+  "desktopBrowser.apps.openInBrowser": "Abrir no J3 Browser",
+  "desktopBrowser.apps.menu": "Menu do app",
   "desktopBrowser.extensions": "Extensões",
   "desktopBrowser.extensions.description":
     "As extensões rodam em todas as abas que você e seus bots compartilham, nunca numa janela privada. O uBlock Origin Lite vem com o J3 Bots e bloqueia anúncios e rastreadores. As que você adiciona da Chrome Web Store rodam também no navegador dos seus bots no servidor.",

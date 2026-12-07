@@ -112,3 +112,30 @@ export const renderAutostartEntry = ({ name, command }: AutostartEntry): string 
     "X-GNOME-Autostart-enabled=true",
     "",
   ].join("\n");
+
+interface InstalledAppEntry {
+  /** The app's name, as the system's applications list it. */
+  readonly name: string;
+  /** The program, then its arguments: the app, asked to open the installed app's window. */
+  readonly command: ReadonlyArray<string>;
+  /** The app's icon file, by its path. */
+  readonly icon: string;
+}
+
+/**
+ * The entry of a site installed as an app (decision 0175), listed among the
+ * system's applications under its own name and icon. It starts J3 Bots, or
+ * hands the running app the switch, which opens the app's window.
+ */
+export const renderInstalledAppEntry = ({ name, command, icon }: InstalledAppEntry): string =>
+  [
+    "[Desktop Entry]",
+    "Type=Application",
+    `Name=${escapeString(name)}`,
+    `Exec=${command.map(execWord).join(" ")}`,
+    `Icon=${escapeString(icon)}`,
+    "Terminal=false",
+    "StartupNotify=true",
+    "Categories=Network;",
+    "",
+  ].join("\n");

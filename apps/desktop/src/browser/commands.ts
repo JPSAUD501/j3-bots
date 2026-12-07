@@ -2,6 +2,7 @@
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type {
   OverlayLook,
+  BrowserAppId,
   BrowserWindowId,
   BrowserWindowKind,
   DesktopBrowserCommand,
@@ -170,6 +171,17 @@ export const makeCommand = (options: {
   readonly runFork: (effect: Effect.Effect<void>) => void;
   /** The extensions of the shared tabs, which carry out the person's commands on them. */
   readonly extensions: Pick<BrowserExtensions, "command">;
+  /** The sites installed as apps (decision 0175). */
+  readonly apps: {
+    /** Installs the site of `ref`'s page as an app, named `name`, and moves the tab to its window. */
+    readonly install: (ref: BrowserTabRef, name: string) => void;
+    /** Moves `ref`, on an installed app's page, to a window of the app. */
+    readonly openInApp: (ref: BrowserTabRef) => void;
+    /** Moves the tab of an app's window to the browser's window used last. */
+    readonly openInBrowser: (ref: BrowserTabRef) => void;
+    readonly launch: (app: BrowserAppId) => void;
+    readonly uninstall: (app: BrowserAppId) => void;
+  };
 }): {
   readonly command: (asked: DesktopBrowserCommand, from: Sender) => void;
   /**
@@ -179,8 +191,12 @@ export const makeCommand = (options: {
   readonly openFirstTab: (pages?: ReadonlyArray<string>) => void;
 } => {
   const { browser, permissions, strip, show, runFork } = options;
-  /** The window a tab asked for from `from` goes to: that window, or for the main window's page the shared one used last. */
-  const windowFor = (from: Sender) => (from === "main" ? options.personWindow() : from);
+  /**
+   * The window a tab asked for from `from` goes to: that window, or for the
+   * main window's page and an app's window the browser's shared one used last.
+   */
+  const windowFor = (from: Sender) =>
+    from === "main" || strip.appOf(from) !== null ? options.personWindow() : from;
   /** The kind of the window `id`; a window gone is taken for a shared one, as the main window's page asks. */
   const kindIn = (id: BrowserWindowId): BrowserWindowKind => strip.kindOf(id) ?? "shared";
   /** The app's page `ref` shows now, if any. */
@@ -641,6 +657,12 @@ export const makeCommand = (options: {
         options.changed();
         return;
       }
+      case "launchApp":
+        options.apps.launch(asked.app);
+        return;
+      case "uninstallApp":
+        options.apps.uninstall(asked.app);
+        return;
       default:
         break;
     }
@@ -681,6 +703,15 @@ export const makeCommand = (options: {
         return;
       case "dragTab":
         if (from !== "main") options.dragTab(asked, from);
+        return;
+      case "installApp":
+        options.apps.install(asked.tab, asked.name);
+        return;
+      case "openInApp":
+        options.apps.openInApp(asked.tab);
+        return;
+      case "openInBrowser":
+        options.apps.openInBrowser(asked.tab);
         return;
       default:
         break;

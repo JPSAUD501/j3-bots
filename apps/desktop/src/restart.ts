@@ -3,7 +3,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import { app } from "electron";
-import { BROWSER_SWITCH } from "./browserSwitch.ts";
+import { isBrowserSwitch } from "./browserSwitch.ts";
 import { appOrigin, schemeOf } from "./identity.ts";
 import { webLinksIn } from "./webLinkArgs.ts";
 
@@ -110,9 +110,9 @@ const START_ONCE_GONE = [
 /**
  * The arguments the app was started with, such as `--no-sandbox`, without a
  * link to the app it was started to follow (`appLinks.ts`), a web link the
- * system handed it (`webLinks.ts`) or J3 Browser's switch: a restart opens
- * nothing by itself, and shows the main window, with the browser's tabs
- * where they were.
+ * system handed it (`webLinks.ts`), or J3 Browser's or an installed app's
+ * switch: a restart opens nothing by itself, and shows the main window, with
+ * the browser's tabs where they were.
  */
 const restartArgs = (): Array<string> => {
   const scheme = schemeOf(appOrigin(app.isPackaged));
@@ -120,7 +120,7 @@ const restartArgs = (): Array<string> => {
     .slice(1)
     .filter(
       (arg) =>
-        arg !== BROWSER_SWITCH &&
+        !isBrowserSwitch(arg) &&
         !arg.toLowerCase().startsWith(`${scheme}:`) &&
         webLinksIn([arg]).length === 0,
     );

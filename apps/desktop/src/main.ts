@@ -26,6 +26,7 @@ import {
   type SealResult,
   SecretCopy,
   CONTROLS_ROW,
+  type BrowserAppId,
 } from "@j3-bots/desktop-bridge";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -59,7 +60,7 @@ import {
 } from "electron";
 import { secretClipboard } from "@j3-bots/client-runtime/presentation";
 import { desktopIcon, renderAppIcon } from "@j3-bots/design-tokens/raster";
-import { opensBrowser } from "./browserSwitch.ts";
+import { opensApp, opensBrowser } from "./browserSwitch.ts";
 import * as Appearance from "./appearance.ts";
 import * as AppWindows from "./appWindows.ts";
 import * as AppLinks from "./appLinks.ts";
@@ -232,6 +233,12 @@ let launchedWhileStarting = false;
  */
 let openBrowserWindow: (() => void) | null = null;
 let browserWhileStarting = false;
+/**
+ * Opens an installed app's window (decision 0175), once the browser is there.
+ * Until then, the apps a launch asked for are remembered.
+ */
+let launchBrowserApp: ((app: BrowserAppId) => void) | null = null;
+const appsWhileStarting: Array<BrowserAppId> = [];
 
 /** Keeps every web contents on the app's pages, and sends links out to the system. */
 const lockNavigation = (contents: WebContents) => {
@@ -270,7 +277,8 @@ const program = Effect.gen(function* () {
   const hidden = restored === null ? Autostart.launchedHidden() : restored.main === "hidden";
   // Started as J3 Browser, or with a web link: the browser's window opens, and the main one stays away.
   const startedWithLinks = webLinks.waiting();
-  const asBrowser = opensBrowser(process.argv) || startedWithLinks;
+  const startedApp = opensApp(process.argv);
+  const asBrowser = opensBrowser(process.argv) || startedWithLinks || startedApp !== null;
   const settings = yield* Settings.DesktopSettings;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   const runPromise = Effect.runPromiseWith(context);
@@ -891,12 +899,15 @@ const program = Effect.gen(function* () {
   yield* links.serve({ window, fromApp, bringForward: forward });
   yield* DefaultBrowser.serve(fromApp);
   webLinks.serve(browserApp.openFromSystem);
-  yield* BrowserLaunch.serve(browserApp.openWindow);
+  yield* BrowserLaunch.serve(browserApp.openWindow, browserApp);
   openBrowserWindow = browserApp.openWindow;
-  // A web link opens the browser's window by itself.
-  if ((asBrowser && !startedWithLinks) || browserWhileStarting) {
+  launchBrowserApp = browserApp.launchApp;
+  // A web link opens the browser's window by itself, and an app's shortcut opens the app's alone.
+  if ((asBrowser && !startedWithLinks && startedApp === null) || browserWhileStarting) {
     browserApp.openWindow();
   }
+  if (startedApp !== null) browserApp.launchApp(startedApp);
+  for (const asked of appsWhileStarting.splice(0)) browserApp.launchApp(asked);
   yield* SignInRelay.serve({ window, fromApp, bringForward: forward });
   yield* LinkHandler.register(SCHEME).pipe(Effect.forkScoped);
   const sendCommand = commandSender(window);
@@ -1055,6 +1066,13 @@ if (app.requestSingleInstanceLock()) {
     // The system starting the app again as the operator signs in shows nothing,
     // and a web link shows the browser's window, in front of this one.
     if (Autostart.startsHidden(argv) || webLinksIn(argv).length > 0) return;
+    // An installed app's shortcut opens a window of the app, and leaves the main one where it is.
+    const asked = opensApp(argv);
+    if (asked !== null) {
+      if (launchBrowserApp === null) appsWhileStarting.push(asked);
+      else launchBrowserApp(asked);
+      return;
+    }
     // J3 Browser opens the browser's window, or brings it forward, and leaves the main one where it is.
     if (opensBrowser(argv)) {
       if (openBrowserWindow === null) browserWhileStarting = true;
