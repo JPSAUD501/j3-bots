@@ -90,7 +90,8 @@ describe("the page's menu", () => {
     assert.deepStrictEqual(labels(items), [
       "Open link in new tab",
       "Open link in new window",
-      "Open link in private tab",
+      "Open link in new window",
+      "Open link in private window",
       "—",
       "Save link as…",
       "Copy link",
@@ -110,11 +111,12 @@ describe("the page's menu", () => {
     assert.deepStrictEqual(actionOf("Copy link text"), { _tag: "copyText", text: "The example" });
   });
 
-  it("asks no bot from a private tab, nor with no bot to ask, opens its links privately and learns no word", () => {
+  it("asks no bot from a private window, nor with no bot to ask, opens its links in it and learns no word", () => {
     const link = { ...NOTHING, linkURL: "https://example.com/a" };
     const inPrivate = pageMenu(link, { ...SHARED, private: true }, i18n);
     assert.deepStrictEqual(labels(inPrivate), [
       "Open link in new tab",
+      "Open link in new window",
       "—",
       "Save link as…",
       "Copy link",
@@ -125,7 +127,6 @@ describe("the page's menu", () => {
     assert.deepStrictEqual(open?._tag === "item" ? open.action : null, {
       _tag: "open",
       url: "https://example.com/a",
-      private: true,
     });
     const alone = pageMenu(link, { ...SHARED, askable: null }, i18n);
     assert.notInclude(labels(alone).join(" "), "Ask");

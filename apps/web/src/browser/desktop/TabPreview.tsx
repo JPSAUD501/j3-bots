@@ -3,7 +3,6 @@ import { siteOf } from "@j3-bots/client-runtime/presentation";
 import type { BrowserInternalPage, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import {
   ArrowDownToLineIcon,
-  EyeOffIcon,
   HistoryIcon,
   type LucideIcon,
   PlusIcon,
@@ -102,7 +101,6 @@ export function TabPreview({
           <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <SiteTile url={tab.url} title={tab.title} icon={tab.icon} className="size-4 rounded" />
             <span className="truncate">{site}</span>
-            {tab.private && <Icon icon={EyeOffIcon} size="sm" />}
           </p>
         )}
         {line !== null && line !== undefined && <div className="flex min-w-0 text-xs">{line}</div>}

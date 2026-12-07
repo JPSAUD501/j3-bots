@@ -382,7 +382,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     app !== null && item !== null && defaultBrowser?.state?.openLinks === true
       ? (href) => {
           if (!/^https?:\/\//i.test(href)) return false;
-          app.browser.command({ _tag: "open", input: href, private: false });
+          app.browser.command({ _tag: "open", input: href });
           return true;
         }
       : null;

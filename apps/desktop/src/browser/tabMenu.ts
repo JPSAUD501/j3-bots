@@ -25,7 +25,8 @@ const GROUPS_OFFERED = 8;
 
 /**
  * The menu of `tab`, with `here` every tab of its window in order and
- * `groups` that window's groups. `canReopen`: a closed tab can be opened again.
+ * `groups` that window's groups. `canReopen`: a tab closed in a window of its
+ * kind can be opened again.
  */
 export const tabMenuOf = (
   tab: DesktopBrowserTab,
@@ -48,12 +49,8 @@ export const tabMenuOf = (
   // Chrome's "Add tab to group" is a submenu; the drawn menu has none, so each group is a row.
   const others = groups.filter((group) => group.id !== tab.group).slice(0, GROUPS_OFFERED);
   return [
-    // A new tab beside it is as private as it is, as Chrome's beside an incognito one.
-    item(t("desktopBrowser.tabStrip.newTabAfter"), {
-      _tag: "open",
-      private: tab.private,
-      beside: tab.ref,
-    }),
+    // A new tab beside it is in its window, of that window's kind.
+    item(t("desktopBrowser.tabStrip.newTabAfter"), { _tag: "open", beside: tab.ref }),
     separator,
     item(t("desktopBrowser.reload"), { _tag: "reload", ...on }),
     item(t("desktopBrowser.tabStrip.duplicate"), { _tag: "duplicate", ...on }, tab.url !== ""),

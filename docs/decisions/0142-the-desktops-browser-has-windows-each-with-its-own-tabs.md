@@ -1,6 +1,6 @@
 # 0142: The desktop's browser has windows, each with its own tabs
 
-**Status:** Accepted for 0.21. Amends [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md): its one window with one strip becomes as many windows as the person opens, each with a strip of its own, and what it said of the window closing holds for each.
+**Status:** Accepted for 0.21. Amends [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md): its one window with one strip becomes as many windows as the person opens, each with a strip of its own, and what it said of the window closing holds for each shared one. Amended by [0159](0159-private-browsing-is-a-window-as-in-chrome.md): a window is shared or private, and a private one closes with its tabs.
 
 ## Context
 
@@ -31,7 +31,7 @@ The tabs are still the bots' as much as the person's. A bot opens tabs, works in
 
   A window whose last tab closes or moves away closes.
 - **Each window keeps its place.** A window reopens where it was and at its size. After a restart, the session file keeps each window's place next to its tabs. A new window opens where the last browser window closed (`browserWindow` in the app's settings), 32 px down and to the right of the window used last when one is open.
-- **The server sees tabs, not windows.** The windows exist only in the desktop app and its pages. The server and the bots know tabs, as before. Nothing about windows crosses the protocol, so no migration is needed. A private tab stays private in any window, and the session never keeps it.
+- **The server sees tabs, not windows.** The windows exist only in the desktop app and its pages. The server and the bots know tabs, as before. Nothing about windows crosses the protocol, so no migration is needed. A private window's tabs stay in private windows ([0159](0159-private-browsing-is-a-window-as-in-chrome.md)), and the session never keeps them.
 - **The tabs reach the top of the screen.** When a window fills its screen, maximized or full screen, its tabs reach the screen's top edge, as Chrome's do. A throw of the pointer to the top lands on a tab, not on a strip of empty frame above it.
 
 ## Consequences

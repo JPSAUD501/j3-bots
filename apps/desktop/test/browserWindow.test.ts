@@ -26,19 +26,28 @@ import {
 // the sidebar opens it in its own window, an address typed in its bar opens a
 // page of a fake site on the loopback, and the app lays the page's view over
 // the place the window's page leaves for it, under the find box, which lies
-// over the page while finding, and puts it away while a menu lies over it. A
-// private tab lives apart from the shared sign-ins. Closed, the window keeps
-// its tabs, and the globe brings them back. Quitting with that window open
-// ends the app. Needs the web client built and a display (`xvfb-run`), as the
+// over the page while finding, and puts it away while a menu lies over it.
+// Private windows open apart from the shared sign-ins, share one partition
+// among them, and close with their tabs. Closed, a shared window keeps its
+// tabs, and the globe brings them back. Quitting with that window open ends
+// the app. Needs the web client built and a display (`xvfb-run`), as the
 // smoke does. No real site is touched.
 
 const SITE_PAGE = `<!doctype html><html><head><title>Fake Shop</title></head>
 <body><h1>Fake Shop</h1><p>needle one</p><p>needle two</p><p>needle three</p></body></html>`;
 
-/** Where the views showing `site`'s pages are, by the path of the window holding each: none for the shelf. */
+/**
+ * Where the views showing `site`'s pages are, by the path of the window holding each: none for
+ * the shelf. `partition` numbers the views' partitions, the same number for the same one.
+ */
 const viewsOf = (app: ElectronApplication, site: string) =>
   app.evaluate(({ BaseWindow, BrowserWindow, WebContentsView, session }, site) => {
     const shared = session.fromPartition("persist:j3-browser");
+    const partitions: Array<typeof shared> = [];
+    const partitionOf = (each: typeof shared) => {
+      const known = partitions.indexOf(each);
+      return known === -1 ? partitions.push(each) - 1 : known;
+    };
     // A tab no window shows is in the browser's hidden shelf, a window with no page of its own.
     return BaseWindow.getAllWindows().flatMap((window) =>
       window.contentView.children.flatMap((view) =>
@@ -52,6 +61,7 @@ const viewsOf = (app: ElectronApplication, site: string) =>
                 bounds: view.getBounds(),
                 visible: view.getVisible(),
                 shared: view.webContents.session === shared,
+                partition: partitionOf(view.webContents.session),
               },
             ]
           : [],
@@ -89,7 +99,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("desktop app's browser", (it) => {
   it.effect(
-    "opens in its own window, lays the page below its toolbar, steps aside for a menu, keeps a private tab apart, keeps its tabs once closed, and ends the app on a quit",
+    "opens in its own window, lays the page below its toolbar, steps aside for a menu, keeps private windows apart and closes them together, keeps its tabs once closed, and ends the app on a quit",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -182,41 +192,65 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(() => find.keyboard.press("Escape"));
         yield* until(bubbles(), (now) => now.length === 0);
 
-        // A private tab, beside the shared one, in a partition of its own.
-        yield* Effect.promise(async () => {
-          await page.getByRole("combobox", { name: "Search or type an address" }).first().click();
-          await page.keyboard.press("Control+Shift+N");
-          // The new tab is in front once the bar says it is private.
-          await page.getByText("Private", { exact: true }).waitFor({ timeout: STEP });
-          await page.getByRole("combobox", { name: "Search or type an address" }).first().click();
-          await page.keyboard.insertText(`${site}/private`);
-          await page.keyboard.press("Enter");
-        });
-        // The private tab in front, the shared one put away in the shelf. The private view shows
-        // once its page arrives, which may be after both views are there.
-        const both = yield* until(
+        // Ctrl+Shift+N: a private window of its own, beside the shared one, in a partition apart.
+        /** Opens a private window from `from` with its keys, and a page of the site in it. */
+        const openPrivate = (from: Page, path: string) =>
+          Effect.promise(async () => {
+            const opened = app.waitForEvent("window", {
+              predicate: (each) => URL.parse(each.url())?.pathname === "/browser",
+              timeout: STEP,
+            });
+            await from.getByRole("combobox", { name: "Search or type an address" }).first().click();
+            await from.keyboard.press("Control+Shift+N");
+            const window = await opened;
+            await window.getByText("You’re browsing privately").waitFor({ timeout: STEP });
+            await window.getByRole("combobox", { name: "Search or type an address" }).first().click();
+            await window.keyboard.insertText(`${site}/${path}`);
+            await window.keyboard.press("Enter");
+            return window;
+          });
+        const first = yield* openPrivate(page, "private");
+        const apart = yield* until(
           views(),
           (now) => now.length === 2 && now.some((view) => !view.shared && view.visible),
         );
         assert.deepStrictEqual(
-          both.map((view) => `${view.shared ? "shared" : "private"} ${view.visible}`).toSorted(),
-          ["private true", "shared false"],
+          apart.map((view) => `${view.shared ? "shared" : "private"} ${view.visible}`).toSorted(),
+          ["private true", "shared true"],
         );
+        // A second private window shares the first's partition, as Chrome's Incognito windows do.
+        yield* openPrivate(first, "private-too");
+        const privately = yield* until(
+          views(),
+          (now) => now.filter((view) => !view.shared && view.visible).length === 2,
+        );
+        assert.strictEqual(
+          new Set(privately.filter((view) => !view.shared).map((view) => view.partition)).size,
+          1,
+        );
+        // Their mark closes them both, with their tabs: none goes to the shelf.
+        yield* Effect.promise(async () => {
+          await first.getByRole("button", { name: "Private window, 2 open" }).click({ timeout: STEP });
+          await first
+            .getByRole("menuitem", { name: "Close all 2 private windows" })
+            .click({ timeout: STEP });
+        });
+        yield* until(views(), (now) => now.length === 1 && now.every((view) => view.shared));
 
-        // Closed, the window keeps both tabs on the shelf, and the globe opens it on them again.
+        // Closed, the shared window keeps its tab on the shelf, and the globe opens it on it again.
         yield* Effect.promise(async () =>
           (await app.browserWindow(page)).evaluate((window) => window.close()),
         );
         yield* until(
           views(),
-          (now) => now.length === 2 && now.every((view) => view.window !== "/browser"),
+          (now) => now.length === 1 && now.every((view) => view.window !== "/browser"),
         );
         const again = yield* openBrowser(app, main);
         yield* Effect.promise(() =>
           again.getByRole("tab", { name: "Fake Shop" }).first().waitFor({ timeout: STEP }),
         );
         yield* until(views(), (now) =>
-          now.some((view) => view.window === "/browser" && !view.shared && view.visible),
+          now.some((view) => view.window === "/browser" && view.shared && view.visible),
         );
 
         // Quit with the browser's window open: the app ends.

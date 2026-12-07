@@ -237,7 +237,7 @@ export function DesktopBrowser({
   const coverShot = useCallback((covers: boolean) => onCover("screenshot", covers), [onCover]);
   const command = useCallback((asked: DesktopBrowserCommand) => bridge.command(asked), [bridge]);
 
-  // The tabs of this window's strip; the tab search finds every window's.
+  // The tabs of this window's strip; the tab search finds every window's of its kind.
   const tabs = state === null ? [] : tabsHere(state);
   const everyTab = state?.tabs ?? [];
   const groups = state === null ? [] : (windowHere(state)?.groups ?? []);
@@ -256,6 +256,11 @@ export function DesktopBrowser({
   }
   // Maximized or filling the screen, its tabs reach the top edge, as Chrome's do.
   const reachesTop = state !== null && windowHere(state)?.fills === true;
+  // A private window marks itself with how many are open: its page sees only the private ones.
+  const privateWindows =
+    state !== null && windowHere(state)?.kind === "private"
+      ? state.windows.filter((each) => each.kind === "private").length
+      : undefined;
   const ref = tab?.ref ?? null;
   // The tabs the strip shows: a collapsed group's are behind its chip, as in Chrome.
   const shown = tabs.filter(
@@ -404,7 +409,7 @@ export function DesktopBrowser({
     command({ _tag: "openPage", page });
   /** Opens a bookmark here, or in a new tab. */
   const openUrl = (url: string, inNewTab: boolean) => {
-    if (inNewTab || ref === null) command({ _tag: "open", input: url, private: false });
+    if (inNewTab || ref === null) command({ _tag: "open", input: url });
     else command({ _tag: "go", tab: ref, input: url });
   };
   // An empty bar would only take room: it shows once there is a bookmark on it, or among the others.
@@ -461,11 +466,11 @@ export function DesktopBrowser({
     }
     switch (pressed) {
       case "newTab":
-        return command({ _tag: "open", private: false });
-      case "newPrivateTab":
-        return command({ _tag: "open", private: true });
+        return command({ _tag: "open" });
+      case "newPrivateWindow":
+        return command({ _tag: "newWindow", kind: "private" });
       case "newWindow":
-        return command({ _tag: "newWindow" });
+        return command({ _tag: "newWindow", kind: "shared" });
       case "closeWindow":
         return command({ _tag: "closeWindow" });
       case "reopenTab":
@@ -777,6 +782,7 @@ export function DesktopBrowser({
               }}
               onSignIns={onSignIns}
               onLeave={leaveBar}
+              privateWindows={privateWindows}
               command={command}
             />
           )}

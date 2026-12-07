@@ -22,9 +22,12 @@ export type WritingDirection = "default" | "ltr" | "rtl";
 
 /** What an item of the menu does. */
 export type PageAction =
-  | { readonly _tag: "open"; readonly url: string; readonly private: boolean }
-  /** In a new window of the browser, in front. */
+  /** A new tab behind the person's, beside it in its window. */
+  | { readonly _tag: "open"; readonly url: string }
+  /** A new window of the tab's kind, in front. */
   | { readonly _tag: "openWindow"; readonly url: string }
+  /** A new tab in front in the private window used last, or in a new one. */
+  | { readonly _tag: "openPrivate"; readonly url: string }
   | { readonly _tag: "copyText"; readonly text: string }
   /** A link to the page that shows the selection highlighted when it opens (a text fragment). */
   | { readonly _tag: "copyHighlight" }
@@ -115,6 +118,7 @@ interface PageMenuSpelling {
 
 /** What the menu knows of the tab. */
 export interface PageMenuTab {
+  /** In a private window. */
   readonly private: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
@@ -122,7 +126,7 @@ export interface PageMenuTab {
   readonly searchEngine: string;
   /**
    * The row for translating the page, where an extension may (a web page's,
-   * outside a private tab, where extensions run): Translate this page with a
+   * outside a private window, where extensions run): Translate this page with a
    * translator added, Add a translator… with none, or no row.
    */
   readonly translation: "translate" | "addTranslator" | null;
@@ -188,7 +192,7 @@ export const pageMenu = (
   const separator = () => items.push({ _tag: "separator" });
   const submenu = (label: string, rows: ReadonlyArray<PageMenuLeaf>) =>
     items.push({ _tag: "submenu", label, items: tidy(rows) });
-  // A private tab's page is no bot's to see, even handed over.
+  // A private window's page is no bot's to see, even handed over.
   const ask = (label: string, about: MenuAsked) => {
     if (tab.askable !== null && !tab.private) item(label, { _tag: "ask", bot: tab.askable, about });
   };
@@ -208,7 +212,7 @@ export const pageMenu = (
     if (suggestions.length === 0) {
       items.push({ _tag: "note", label: t("desktopBrowser.inPage.noSuggestions") });
     }
-    // A word learned goes into a dictionary on disk, past what a private tab may leave behind.
+    // A word learned goes into a dictionary on disk, past what a private window may leave behind.
     if (!tab.private) {
       item(t("desktopBrowser.inPage.addToDictionary"), { _tag: "learnWord", word: misspelled });
     }
@@ -217,11 +221,11 @@ export const pageMenu = (
 
   const link = pageMayGo(params.linkURL) ? params.linkURL : "";
   if (link !== "") {
-    item(t("desktopBrowser.inPage.openLink"), { _tag: "open", url: link, private: tab.private });
-    // A private tab's window is the shared tabs' too: a new window would show the link outside it.
+    item(t("desktopBrowser.inPage.openLink"), { _tag: "open", url: link });
+    item(t("desktopBrowser.inPage.openLinkWindow"), { _tag: "openWindow", url: link });
+    // In a private window, a new window is private already.
     if (!tab.private) {
-      item(t("desktopBrowser.inPage.openLinkWindow"), { _tag: "openWindow", url: link });
-      item(t("desktopBrowser.inPage.openLinkPrivate"), { _tag: "open", url: link, private: true });
+      item(t("desktopBrowser.inPage.openLinkPrivate"), { _tag: "openPrivate", url: link });
     }
     separator();
     item(t("desktopBrowser.inPage.saveLinkAs"), { _tag: "saveAs", url: link });
@@ -239,7 +243,7 @@ export const pageMenu = (
 
   const image = params.mediaType === "image" && pageMayGo(params.srcURL) ? params.srcURL : "";
   if (image !== "") {
-    item(t("desktopBrowser.inPage.openImage"), { _tag: "open", url: image, private: tab.private });
+    item(t("desktopBrowser.inPage.openImage"), { _tag: "open", url: image });
     item(t("desktopBrowser.inPage.saveImageAs"), { _tag: "saveAs", url: image });
     item(t("desktopBrowser.inPage.copyImage"), { _tag: "copyImage" });
     item(t("desktopBrowser.inPage.copyImageAddress"), { _tag: "copyText", text: image });
@@ -276,7 +280,6 @@ export const pageMenu = (
       item(t(video ? "desktopBrowser.inPage.openVideo" : "desktopBrowser.inPage.openAudio"), {
         _tag: "open",
         url: file,
-        private: tab.private,
       });
       item(
         t(video ? "desktopBrowser.inPage.saveVideoAs" : "desktopBrowser.inPage.saveAudioAs"),
@@ -389,7 +392,7 @@ export const pageMenu = (
 /**
  * A field's spelling rows, as Chrome's: on a Mac, whether spelling is
  * checked as the person types; elsewhere, the languages it is checked in,
- * and the settings that choose them. A private tab changes no setting.
+ * and the settings that choose them. A private window changes no setting.
  */
 const spellingRows = (
   system: PageMenuSystem,

@@ -8,7 +8,7 @@
 /** The browser's shortcuts, by what each does. */
 export const BROWSER_SHORTCUTS = [
   "newTab",
-  "newPrivateTab",
+  "newPrivateWindow",
   "newWindow",
   "closeWindow",
   "closeTab",
@@ -76,7 +76,7 @@ export type BrowserShortcut = (typeof BROWSER_SHORTCUTS)[number];
  */
 const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   newTab: true,
-  newPrivateTab: true,
+  newPrivateWindow: false,
   newWindow: false,
   closeWindow: false,
   closeTab: false,
@@ -143,7 +143,7 @@ export const shortcutTakesTheKeys = (shortcut: BrowserShortcut): boolean =>
  */
 const RESERVED: Readonly<Record<BrowserShortcut, boolean>> = {
   newTab: true,
-  newPrivateTab: true,
+  newPrivateWindow: true,
   newWindow: true,
   closeWindow: true,
   closeTab: true,
@@ -320,7 +320,7 @@ export const browserShortcutOf = (
       case "r":
         return "reloadSkippingCache";
       case "n":
-        return "newPrivateTab";
+        return "newPrivateWindow";
       case "w":
         return "closeWindow";
       case "t":

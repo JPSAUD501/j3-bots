@@ -130,7 +130,7 @@ const withTwoTabs = (command: string, prefix: string) =>
     yield* Effect.promise(() => main.getByText(bot.profile.name).first().click({ timeout: STEP }));
     const one = yield* openBrowser(app, main);
     yield* go(one, `${site}/one`);
-    yield* ask(one, { _tag: "open", input: `${site}/two`, private: false });
+    yield* ask(one, { _tag: "open", input: `${site}/two` });
     const opened = yield* until(stateOf(one), (state) =>
       ["one", "two"].every((name) => state.tabs.some((tab) => tab.title === name)),
     );

@@ -17,7 +17,7 @@ import { Icon } from "../components/ui/icon";
  * The way into the browser, in the roster's footer above Settings: a row in
  * the whole roster, its globe alone on the rail. In the desktop app it opens
  * the app's browser in its own window, or brings that window forward, and a
- * right-click offers a new tab or a private one. Elsewhere it opens the
+ * right-click offers a new tab or a private window. Elsewhere it opens the
  * viewer at the tab a bot is on, the selected bot's when it browses. On a
  * server that shares its tabs it always shows, so the person can open the
  * server's browser and start a tab of their own: with no bot on a tab, it
@@ -98,16 +98,16 @@ export function BrowserEntry({
       {entry}
       <ContextMenuPopup>
         <MenuItem
-          onClick={() => bridge.command({ _tag: "open", private: false })}
+          onClick={() => bridge.command({ _tag: "open" })}
           icon={<Icon icon={PlusIcon} />}
         >
           {t("desktopBrowser.newTab")}
         </MenuItem>
         <MenuItem
-          onClick={() => bridge.command({ _tag: "open", private: true })}
+          onClick={() => bridge.command({ _tag: "newWindow", kind: "private" })}
           icon={<Icon icon={EyeOffIcon} />}
         >
-          {t("desktopBrowser.newPrivateTab")}
+          {t("desktopBrowser.newPrivateWindow")}
         </MenuItem>
       </ContextMenuPopup>
     </ContextMenu>

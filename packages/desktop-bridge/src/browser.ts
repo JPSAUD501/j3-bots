@@ -67,6 +67,16 @@ export const BrowserWindowId = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)
 export type BrowserWindowId = typeof BrowserWindowId.Type;
 
 /**
+ * What kind of window it is (decision 0159). `shared`: its tabs are in the
+ * partition the bots share, with the person's sign-ins. `private`: its tabs
+ * share one partition kept in memory with every other private window's,
+ * which no bot sees, and which is forgotten as the last private window
+ * closes. A tab stays in windows of its own kind.
+ */
+export const BrowserWindowKind = Schema.Literals(["shared", "private"]);
+export type BrowserWindowKind = typeof BrowserWindowKind.Type;
+
+/**
  * What a site may be allowed to use, and the person decides once for it:
  * the camera, the microphone, where the computer is, notifications, what
  * the clipboard holds, MIDI devices, windows on all the person's displays,
@@ -358,7 +368,7 @@ export const DesktopBrowserTab = Schema.Struct({
   canGoForward: Schema.Boolean,
   /** The page's zoom, which holds for its whole site. */
   zoom: Percent,
-  /** A private tab: no bot sees it, and it forgets everything as it closes. */
+  /** A tab of a private window: no bot sees it, and nothing of it is kept. */
   private: Schema.Boolean,
   /** A bot is typing a saved login into it: the page shows as a still, and takes no input. */
   held: Schema.Boolean,
@@ -517,6 +527,7 @@ export type DesktopDownload = typeof DesktopDownload.Type;
  */
 export const DesktopBrowserWindow = Schema.Struct({
   id: BrowserWindowId,
+  kind: BrowserWindowKind,
   tabs: Schema.Array(BrowserTabRef),
   /** The groups its tabs are in, in its strip's order. */
   groups: Schema.Array(DesktopTabGroup),
@@ -546,10 +557,13 @@ export const DownloadSettings = Schema.Struct({
 export type DownloadSettings = typeof DownloadSettings.Type;
 
 /**
- * The browser now. `tabs`: every tab, window by window, each in its strip's
- * order; `windows`: the windows, in the order they were made, which say which
- * tab is in which. `here`: the window whose page this is, `null` in any other
- * of the app's pages. `canReopen`: a closed tab can be opened again.
+ * The browser now, as one kind of window sees it: a private window's page
+ * the private windows, and any other page the shared ones. `tabs`: every tab
+ * of those windows, window by window, each in its strip's order; `windows`:
+ * those windows, in the order they were made, which say which tab is in
+ * which. `here`: the window whose page this is, `null` in any other of the
+ * app's pages. `canReopen`: a tab closed in a window of that kind can be
+ * opened again.
  * `downloads`: the recent ones the bubble lists, the latest first: every one
  * that has not ended, and those begun in the last day. `downloadsUnseen`: a
  * download began or ended since the person last had the bubble open.
@@ -655,31 +669,36 @@ export type OverlayLook = typeof OverlayLook.Type;
 export const DesktopBrowserCommand = Schema.Union([
   /**
    * A new tab in front, at what was typed (an address or words to search), or
-   * blank: in the window it is asked from, beside `beside` when given, or at
-   * `at`, as where a link is dropped between two tabs: at that index of the
-   * window's tabs, in that group or none; asked from another of the app's
-   * pages, in the window used last.
+   * blank: in the window it is asked from, of that window's kind, beside
+   * `beside` when given, or at `at`, as where a link is dropped between two
+   * tabs: at that index of the window's tabs, in that group or none; asked
+   * from another of the app's pages, in the shared window used last.
    */
   Schema.TaggedStruct("open", {
     input: Schema.optionalKey(Text(8192)),
-    private: Schema.Boolean,
     beside: Schema.optionalKey(BrowserTabRef),
     at: Schema.optionalKey(Schema.Struct({ index: Index, group: Schema.NullOr(TabGroupId) })),
   }),
   /**
-   * A new window of the browser, in front of the person: on what `input`
-   * goes to, an address typed or words to search for, as Shift+Enter in the
-   * address bar opens it, or on a new tab; private when `private`.
+   * A new window of the browser, of `kind`, in front of the person: on what
+   * `input` goes to, an address typed or words to search for, as Shift+Enter
+   * in the address bar opens it, or on a new tab.
    */
   Schema.TaggedStruct("newWindow", {
+    kind: BrowserWindowKind,
     input: Schema.optionalKey(Text(8192)),
-    private: Schema.optionalKey(Schema.Boolean),
   }),
-  /** The window it is asked from closes; its tabs are put away with it, for the bots on them. */
+  /**
+   * The window it is asked from closes. A shared window's tabs are put away
+   * with it, for the bots on them; a private window's close.
+   */
   Schema.TaggedStruct("closeWindow", {}),
+  /** Every window of `kind` closes, as `closeWindow` closes one. */
+  Schema.TaggedStruct("closeWindows", { kind: BrowserWindowKind }),
   /**
    * Moves the tab to the window `to`, at `index` of its tabs or last, or to a
-   * new window (`null`); in front there, the window brought forward.
+   * new window of its kind (`null`); in front there, the window brought
+   * forward. A window of another kind does not take it.
    */
   Schema.TaggedStruct("moveToWindow", {
     ...OnTab,
@@ -703,7 +722,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("reopen", {}),
   /**
    * Shows one of the app's own pages: the tab that already shows it, the new
-   * tab in front, or a new tab.
+   * tab in front, or a new tab. They are the shared windows' alone: asked
+   * from a private window, the page opens in the shared window used last.
    */
   Schema.TaggedStruct("openPage", { page: BrowserInternalPage }),
   /** Puts the tab in front of its window, which opens for it or comes forward. */
@@ -924,8 +944,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("endPasskey", OnTab),
   /**
    * Sets what `origin` may use; `resetSite` has it ask again. `tab` names
-   * the private tab the decision is for, which keeps its own; `null` is for
-   * the shared tabs.
+   * the private window's tab the decision is for, which the private windows
+   * keep apart; `null` is for the shared tabs.
    */
   Schema.TaggedStruct("decideSite", {
     origin: Address,

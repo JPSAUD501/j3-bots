@@ -29,6 +29,8 @@ import { cn } from "../../lib/cn";
 import { droppedInput, opensDropped } from "./drop";
 import { SiteTile } from "./SiteTile";
 import { useStillOf } from "./state";
+import { EyeOffIcon } from "lucide-react";
+import { Icon } from "../../components/ui/icon";
 
 // Where the tab in front is drawn. The page itself is the app's view, laid
 // over this area by the main process; the area tells it where it is. What
@@ -322,7 +324,8 @@ const TILES = 8;
 
 /**
  * A new tab: the address waits in the bar above, and here sit the bookmarks bar's
- * pages, then the sites used most.
+ * pages, then the sites used most. A private window's says what it keeps and
+ * what it does not (decision 0159), and lists no site.
  */
 function NewTab({
   bridge,
@@ -383,7 +386,7 @@ function NewTab({
   ].slice(0, TILES);
   const go = (url: string) =>
     tab === null
-      ? command({ _tag: "open", input: url, private: false })
+      ? command({ _tag: "open", input: url })
       : command({ _tag: "go", tab: tab.ref, input: url });
   // A link or text dropped here opens in this tab, as if typed in its address.
   const [dropping, setDropping] = useState(false);
@@ -411,9 +414,14 @@ function NewTab({
       }}
     >
       {tab?.private === true ? (
-        <p className="max-w-sm text-center text-sm text-muted-foreground">
-          {t("desktopBrowser.privateHint")}
-        </p>
+        <div className="flex max-w-md flex-col gap-3 text-sm text-muted-foreground">
+          <Icon icon={EyeOffIcon} size="2xl" className="text-foreground" />
+          <h1 className="text-lg font-medium text-foreground">
+            {t("desktopBrowser.privatePage.title")}
+          </h1>
+          <p>{t("desktopBrowser.privatePage.forgets")}</p>
+          <p>{t("desktopBrowser.privatePage.seen")}</p>
+        </div>
       ) : (
         <ul className="grid max-w-lg grid-cols-4 gap-2">
           {sites.map((site) => (

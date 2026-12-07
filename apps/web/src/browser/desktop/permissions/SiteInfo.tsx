@@ -180,7 +180,7 @@ export function SiteInfo({
               </button>
             </div>
             <div className="my-1 h-px bg-border" />
-            {/* A private tab's data goes with it: only a shared tab's site keeps any. */}
+            {/* The private windows' data goes with the last of them: only a shared tab's site keeps any. */}
             {!tab.private && <ClearSiteData key={site.site} site={site.site} />}
             <button
               type="button"

@@ -248,7 +248,7 @@ export function GroupEditor({
               <button
                 type="button"
                 className={row}
-                onClick={() => act({ _tag: "open", private: false, beside: last })}
+                onClick={() => act({ _tag: "open", beside: last })}
               >
                 {t("desktopBrowser.tabGroups.newTab")}
               </button>

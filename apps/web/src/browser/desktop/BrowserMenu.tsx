@@ -119,21 +119,21 @@ export function BrowserMenu({
         key: "newTab",
         label: t("desktopBrowser.newTab"),
         shortcut: ["Ctrl", "T"],
-        onClick: () => command({ _tag: "open", private: false }),
-      },
-      {
-        _tag: "item",
-        key: "newPrivateTab",
-        label: t("desktopBrowser.newPrivateTab"),
-        shortcut: ["Ctrl", "Shift", "N"],
-        onClick: () => command({ _tag: "open", private: true }),
+        onClick: () => command({ _tag: "open" }),
       },
       {
         _tag: "item",
         key: "newWindow",
         label: t("desktopBrowser.newWindow"),
         shortcut: ["Ctrl", "N"],
-        onClick: () => command({ _tag: "newWindow" }),
+        onClick: () => command({ _tag: "newWindow", kind: "shared" }),
+      },
+      {
+        _tag: "item",
+        key: "newPrivateWindow",
+        label: t("desktopBrowser.newPrivateWindow"),
+        shortcut: ["Ctrl", "Shift", "N"],
+        onClick: () => command({ _tag: "newWindow", kind: "private" }),
       },
       ...(canReopen
         ? [

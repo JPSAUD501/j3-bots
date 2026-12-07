@@ -26,8 +26,8 @@ import { Icon } from "../../../components/ui/icon";
 // extension's popup under its button, which the app draws, or tells the
 // extension, when it shows none. An extension that asks to show its popup
 // (`chrome.action.openPopup`) has it opened as a press would, under the
-// extensions menu when its button is not pinned. A private tab runs no
-// extension: there the menu says so.
+// extensions menu when its button is not pinned. A private window runs no
+// extension (decision 0129): there the menu says so.
 
 /** What an extension's button shows on the tab `tab`: what it set there, over its defaults. */
 type Shown = ExtensionActions["actions"][number];
@@ -158,7 +158,7 @@ export function ExtensionButtons({
             <MenuPrimitive.Popup className={cn(popup, "min-w-60")}>
               {tabId === null ? (
                 <p className="px-2.5 py-2 text-muted-foreground">
-                  {t("desktopBrowser.extensions.privateTab")}
+                  {t("desktopBrowser.extensions.privateWindow")}
                 </p>
               ) : withButton.length === 0 ? (
                 <p className="px-2.5 py-2 text-muted-foreground">

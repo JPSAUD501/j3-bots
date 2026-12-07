@@ -22,7 +22,7 @@ describe("the browser's shortcuts", () => {
     assert.isNull(browserShortcutOf(press("t", { meta: true }), pc));
     assert.strictEqual(
       browserShortcutOf(press("N", { ctrl: true, shift: true }), pc),
-      "newPrivateTab",
+      "newPrivateWindow",
     );
     assert.strictEqual(browserShortcutOf(press("T", { ctrl: true, shift: true }), pc), "reopenTab");
   });

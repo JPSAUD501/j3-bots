@@ -52,7 +52,7 @@ export function InternalPage({
   const open = (url: string, newTab: boolean) =>
     command(
       newTab
-        ? { _tag: "open", input: url, private: false }
+        ? { _tag: "open", input: url }
         : { _tag: "go", tab: tab.ref, input: url },
     );
   switch (page) {

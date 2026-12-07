@@ -2,12 +2,13 @@
 import type { SecretsHandle } from "@j3-bots/client-runtime";
 import { CONTROLS_ROW } from "@j3-bots/desktop-bridge";
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 import { RosterProvider } from "../../app/context";
 import { server, StartedClientProvider } from "../../live/client";
 import type { Desktop } from "../../live/desktop";
 import { desktopExtensions } from "../../live/desktopExtensions";
 import { themesIntents, useThemesView } from "../../live/themes";
+import { giveStockDark } from "../../preferences/preferences";
 import { ThemeRuntime } from "../../themes/ThemeRuntime";
 import { useReportWindowControls } from "../../live/windowControls";
 import { BrowserProvider, useBrowser } from "../context";
@@ -16,7 +17,7 @@ import { useBrowserForms } from "./forms";
 import { useBrowserLogins } from "./logins";
 import { useBarPresence } from "./presence/bar";
 import { usePageNamer } from "./internal/InternalPage";
-import { frontOf, tabName, useDesktopBrowser } from "./state";
+import { frontOf, tabName, useDesktopBrowser, windowHere } from "./state";
 
 /** The browser's own window, in the theme the main window shows, with who is on each tab. */
 export function BrowserWindowLive({ app }: { readonly app: Desktop }) {
@@ -42,6 +43,12 @@ function Themed({ app }: { readonly app: Desktop }) {
   useEffect(() => {
     document.title = title;
   }, [title]);
+  // A private window is drawn dark in the stock theme, whatever theme the
+  // person picked, so it never passes for one of their windows (decision 0159).
+  const privately = state !== null && windowHere(state)?.kind === "private";
+  useLayoutEffect(() => {
+    giveStockDark(privately);
+  }, [privately]);
   const roster = useReadable(j3.roster);
   return (
     <ThemeRuntime themes={themes} intents={intents}>

@@ -11,6 +11,7 @@ import {
   type BrowserTask,
   type BrowserTasks,
   BrowserWindowId,
+  type BrowserWindowKind,
   type DesktopBrowserCommand,
   type DesktopBrowserState,
   type DesktopBrowserTab,
@@ -62,18 +63,20 @@ const SAMPLE_ADDRESS_BAR: BrowserAddressBar = {
 const SAMPLE_WINDOW = BrowserWindowId.make(1);
 
 /**
- * The gallery's browser with `tabs`, in order, in its one window, and
- * `front` in front of it; `rest` sets the rest of the state.
+ * The gallery's browser with `tabs`, in order, in its one window, of `kind`,
+ * and `front` in front of it; `rest` sets the rest of the state.
  */
 export const sampleBrowserState = (
   tabs: ReadonlyArray<DesktopBrowserTab>,
   front: BrowserTabRef | null,
   rest: Partial<Omit<DesktopBrowserState, "tabs" | "windows" | "here">> = {},
+  kind: BrowserWindowKind = "shared",
 ): DesktopBrowserState => ({
   tabs,
   windows: [
     {
       id: SAMPLE_WINDOW,
+      kind,
       tabs: tabs.map((tab) => tab.ref),
       groups: [],
       front,
@@ -284,7 +287,7 @@ export function sampleDesktopBrowser(
           url: "",
           title: "",
           canGoBack: false,
-          private: asked.private,
+          private: state.windows[0]?.kind === "private",
         });
         set(withTabs(state, [...state.tabs, tab], tab.ref));
         return;

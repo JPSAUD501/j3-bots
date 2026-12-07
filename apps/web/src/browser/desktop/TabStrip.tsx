@@ -11,7 +11,6 @@ import {
   type TabGroupId,
 } from "@j3-bots/desktop-bridge";
 import {
-  EyeOffIcon,
   LoaderCircleIcon,
   PlusIcon,
   Volume2Icon,
@@ -65,8 +64,7 @@ import { Icon } from "../../components/ui/icon";
 // many, and then the strip scrolls. A tab is dragged to another place in the
 // strip; dragged off it, it leaves for a window of its own, or for another
 // window's strip, which shows where it would go (decision 0142). Its own menu
-// opens on a right-click. Pinned tabs come first, as their icon alone. A private tab
-// carries its own mark, in the text's color. In a window that fills the screen
+// opens on a right-click. Pinned tabs come first, as their icon alone. In a window that fills the screen
 // the tabs reach its top edge, so a press there still finds one, as in Chrome. A
 // group's tabs sit together after its chip, over a line in its color; a tab
 // dragged between two of them joins it, and one dragged past its edge leaves it. A link
@@ -705,10 +703,9 @@ export function TabStrip({
           ? {
               _tag: "open",
               input,
-              private: false,
               at: { index: target.index, group: groupAt(ordered, target.index, collapsed) },
             }
-          : { _tag: "open", input, private: false },
+          : { _tag: "open", input },
     );
   };
 
@@ -801,7 +798,7 @@ export function TabStrip({
         dropOn === "new" && "bg-muted text-foreground",
       )}
       aria-label={t("desktopBrowser.newTab")}
-      onClick={() => command({ _tag: "open", private: false })}
+      onClick={() => command({ _tag: "open" })}
     >
       <Icon icon={PlusIcon} />
     </button>
@@ -1053,7 +1050,6 @@ function Tab({
     using,
     tab.pinned ? t("desktopBrowser.tabStrip.pinned") : null,
     groupName === null ? null : t("desktopBrowser.tabGroups.in", { group: groupName }),
-    tab.private ? t("desktopBrowser.privateHint") : null,
   ]
     .filter((part) => part !== null)
     .join(" · ");
@@ -1138,14 +1134,6 @@ function Tab({
       </span>
       {!icon && <span className="pointer-events-none min-w-0 flex-1 truncate">{name}</span>}
       {!icon && <InUse using={tab.using} />}
-      {!icon && tab.private && (
-        <Icon
-          icon={EyeOffIcon}
-          size="sm"
-          className="pointer-events-none"
-          label={t("desktopBrowser.private")}
-        />
-      )}
       {!icon && sound && (
         <button
           type="button"
