@@ -10,6 +10,7 @@ import {
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { type DesktopExtensionsBridge, useDesktopExtensions } from "../../live/desktopExtensions";
+import { deferred } from "../../lib/deferred";
 import { toggleBarShown, useBarShown } from "./bookmarks/barShown";
 import { BookmarksBar } from "./bookmarks/BookmarksBar";
 import { BookmarkStar } from "./bookmarks/BookmarkStar";
@@ -43,7 +44,6 @@ import {
 } from "./logins";
 import { PageArea } from "./PageArea";
 import { PasskeyStrip } from "./PasskeyStrip";
-import { SiteSignInStrip } from "./SiteSignInStrip";
 import type { BarPresence } from "./presence/bar";
 import { SitePrompt, SitePromptStatus } from "./permissions/SitePrompt";
 import { frontOf, tabsHere, useDesktopBrowser, windowHere } from "./state";
@@ -56,6 +56,11 @@ import { Toolbar } from "./Toolbar";
 // who never used a bot sees an ordinary browser.
 
 const mac = onMac;
+
+/** Asked for only when a site or proxy asks for a login over HTTP, so it is fetched then. */
+const SiteSignInStrip = deferred(() =>
+  import("./SiteSignInStrip").then((module) => module.SiteSignInStrip),
+).Component;
 
 const TAB_SHORTCUTS: Partial<Record<BrowserShortcut, number>> = {
   tab1: 0,
