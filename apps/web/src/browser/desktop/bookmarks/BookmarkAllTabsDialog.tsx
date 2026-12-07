@@ -17,11 +17,14 @@ import { type DesktopBookmarks, folderChoices, type PageToBookmark } from "./lib
 export function BookmarkAllTabsDialog({
   bookmarks,
   pages,
+  selectedOnly,
   onClose,
 }: {
   readonly bookmarks: DesktopBookmarks;
   /** The window's pages while the dialog is open, each once; `null` while it is closed. */
   readonly pages: ReadonlyArray<PageToBookmark> | null;
+  /** The pages are those of the tabs selected, not of every tab. */
+  readonly selectedOnly: boolean;
   readonly onClose: () => void;
 }) {
   const titleId = useId();
@@ -44,6 +47,7 @@ export function BookmarkAllTabsDialog({
               key={held.opening}
               bookmarks={bookmarks}
               pages={held.value}
+              selectedOnly={selectedOnly}
               titleId={titleId}
               onClose={onClose}
             />
@@ -57,11 +61,13 @@ export function BookmarkAllTabsDialog({
 function Form({
   bookmarks: { library, client },
   pages,
+  selectedOnly,
   titleId,
   onClose,
 }: {
   readonly bookmarks: DesktopBookmarks;
   readonly pages: ReadonlyArray<PageToBookmark>;
+  readonly selectedOnly: boolean;
   readonly titleId: string;
   readonly onClose: () => void;
 }) {
@@ -122,7 +128,9 @@ function Form({
     >
       <div className="flex flex-col gap-1">
         <Dialog.Title id={titleId} className={dialogTitle}>
-          {t("desktopBrowser.library.allTabs")}
+          {t(
+            selectedOnly ? "desktopBrowser.library.selectedTabs" : "desktopBrowser.library.allTabs",
+          )}
         </Dialog.Title>
         <Dialog.Description className="text-sm text-muted-foreground">
           {plural("desktopBrowser.library.allTabs.count", pages.length)}

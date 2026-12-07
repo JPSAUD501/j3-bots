@@ -69,6 +69,7 @@ import {
   type MediaArtwork,
   type TabGroupId,
   type TabMedia,
+  type TabSelection,
 } from "@j3-bots/desktop-bridge";
 import {
   BrowserPrinter,
@@ -217,7 +218,7 @@ import {
   SESSION_TABS_KEPT,
   type SessionWindow,
 } from "./sessionStore.ts";
-import { type OtherWindow, type TabMenuLeaf, tabMenuOf } from "./tabMenu.ts";
+import { type OtherWindow, type TabMenuAction, type TabMenuLeaf, tabMenuOf } from "./tabMenu.ts";
 import { makeSiteBook } from "./siteStore.ts";
 import { type Closed, type ClosedTab, makeStrip } from "./strip.ts";
 import { historyOf, shownPage } from "./tabHistory.ts";
@@ -1238,6 +1239,7 @@ export const serveBrowser = (options: {
         tabs: strip.order(id).filter((ref) => listed.has(ref)),
         groups: strip.groups(id),
         front: front !== null && listed.has(front) ? front : null,
+        selected: strip.selected(id).filter((ref) => listed.has(ref)),
         open,
         focused: open && pane.window.isFocused(),
         fills: open && (pane.window.isMaximized() || pane.window.isFullScreen()),
@@ -1888,6 +1890,17 @@ export const serveBrowser = (options: {
       // A window on its way shows by itself, once its page lays out this tab.
       if (shown.revealed) bringForward(shown.window);
       focusOn(ref);
+    };
+
+    /** Selects `ref` as a click in its window's strip does, its window being where the person is. */
+    const select = (ref: BrowserTabRef, how: TabSelection) => {
+      const id = strip.windowOf(ref);
+      if (id === undefined) return;
+      const leaving = strip.front(id);
+      strip.select(ref, how);
+      const front = strip.front(id);
+      if (leaving !== null && leaving !== front) capturePreview(leaving);
+      if (front !== null) focusOn(front);
     };
 
     // -----------------------------------------------------------------------
@@ -3453,6 +3466,36 @@ export const serveBrowser = (options: {
       window.webContents.send(IPC_CHANNELS.browserShortcut, encodeShortcut({ shortcut, tab: ref }));
     };
 
+    /** Does what the tab menu's row `does`, opened on `ref` in the window `id`. */
+    const doTabMenu = (does: TabMenuAction, ref: BrowserTabRef, id: BrowserWindowId) => {
+      switch (does._tag) {
+        case "commands":
+          for (const each of does.commands) command(each, id);
+          return;
+        case "shortcut":
+          return pressFor(ref, does.shortcut);
+        case "toWindow": {
+          // The first goes, to a new window for none; the others after it, in their order.
+          const [first, ...rest] = does.tabs;
+          if (first === undefined) return;
+          strip.moveTo(first, does.to, null);
+          const into = strip.windowOf(first);
+          if (into === undefined) return;
+          for (const each of rest) strip.moveTo(each, into, null);
+          return show(first);
+        }
+        case "toGroup": {
+          // The first makes the group, for none, which the others join; a new one opens its editor.
+          const [first, ...rest] = does.tabs;
+          const group = first === undefined ? null : strip.group(first, does.group);
+          if (group === null) return;
+          for (const each of rest) strip.group(each, group);
+          if (does.group === null) editGroup(group);
+          return;
+        }
+      }
+    };
+
     /** Opens `ref`'s own menu `at`, in the browser's window. */
     const tabMenu: Parameters<typeof makeCommand>[0]["tabMenu"] = (ref, at) => {
       const tab = tabNow(ref);
@@ -3466,12 +3509,14 @@ export const serveBrowser = (options: {
               label: leaf.label,
               enabled: leaf.enabled,
               ...(leaf.swatch === undefined ? {} : { swatch: leaf.swatch }),
-              run: () =>
-                leaf.does._tag === "command"
-                  ? command(leaf.does.command, id)
-                  : pressFor(ref, leaf.does.shortcut),
+              run: () => doTabMenu(leaf.does, ref, id),
             };
       const here = strip.order(id).flatMap((each) => tabNow(each) ?? []);
+      const selected = strip.selected(id);
+      // A tab among those selected acts for them all, any other for itself, as in Chrome.
+      const selection = selected.includes(ref)
+        ? selected.flatMap((each) => tabNow(each) ?? [])
+        : [tab];
       const elsewhere = strip.byUse().flatMap((other): ReadonlyArray<OtherWindow> => {
         const pane = panes.get(other);
         // A tab goes only to a window of its own kind.
@@ -3494,6 +3539,7 @@ export const serveBrowser = (options: {
       });
       const entries = tabMenuOf(
         tab,
+        selection,
         here,
         strip.groups(id),
         elsewhere,
@@ -3602,6 +3648,7 @@ export const serveBrowser = (options: {
       },
       clearCache: () => electronSession.fromPartition(BROWSER_PARTITION).clearCache(),
       show,
+      select,
       reopenEarlier: (kept) =>
         runFork(
           bringBack(kept).pipe(

@@ -579,6 +579,12 @@ export const DesktopBrowserWindow = Schema.Struct({
   /** The groups its tabs are in, in its strip's order. */
   groups: Schema.Array(DesktopTabGroup),
   front: Schema.NullOr(BrowserTabRef),
+  /**
+   * The tabs selected, in its strip's order, as Chrome's Ctrl and Shift
+   * clicks select them: the tab in front and any others. A tab's menu, a
+   * drag and Ctrl+W act on them together.
+   */
+  selected: Schema.Array(BrowserTabRef),
   open: Schema.Boolean,
   focused: Schema.Boolean,
   fills: Schema.Boolean,
@@ -592,6 +598,16 @@ export const DesktopBrowserWindow = Schema.Struct({
   ),
 });
 export type DesktopBrowserWindow = typeof DesktopBrowserWindow.Type;
+
+/**
+ * How a click selects a tab, as in Chrome: `only` it, alone, in front;
+ * `toggle` it in or out of the tabs selected (Ctrl, or ⌘ on a Mac), in front
+ * when it goes in; `range`, every tab shown from the last one clicked to it
+ * (Shift), in front; or `keep` the tabs selected and put it, one of them, in
+ * front, as a press that may drag them all does.
+ */
+export const TabSelection = Schema.Literals(["only", "toggle", "range", "keep"]);
+export type TabSelection = typeof TabSelection.Type;
 
 /** One of the things the person closed that can be opened again (`DesktopClosed`). */
 export const ClosedId = Text(64).check(Schema.isMinLength(1));
@@ -828,6 +844,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("focusPage", OnTab),
   /** Turns caret browsing on or off in every tab, and sets whether turning it on asks first. */
   Schema.TaggedStruct("caret", BrowserCaret.fields),
+  /** Selects the tab in its window's strip as a click does (`TabSelection`). */
+  Schema.TaggedStruct("select", { ...OnTab, how: TabSelection }),
   /** What the person typed in the address bar: an address, or words to search. */
   Schema.TaggedStruct("go", { ...OnTab, input: Text(8192) }),
   /** Goes to what the clipboard holds, as the address bar's "Paste and go": an address, or words to search. */
@@ -977,6 +995,7 @@ export const DesktopBrowserCommand = Schema.Union([
   /**
    * Puts the tab at `index` in the strip, in `group` or in none. A pinned tab
    * stays among the pinned, any other after them; a group's tabs stay together.
+   * A tab selected with others takes them along, beside it in their order.
    */
   Schema.TaggedStruct("move", { ...OnTab, index: Index, group: Schema.NullOr(TabGroupId) }),
   Schema.TaggedStruct("pin", { ...OnTab, pinned: Schema.Boolean }),

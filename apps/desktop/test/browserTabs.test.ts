@@ -347,6 +347,79 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
     240_000,
   );
   it.effect(
+    "selects tabs with Ctrl and Shift, pins them together from the menu, and moves them together to a new window",
+    () =>
+      Effect.gen(function* () {
+        const { page, site, until, state, open } = yield* begin("selection", "Selection Bot");
+        yield* Effect.promise(() =>
+          page.getByRole("tab", { name: "New tab" }).waitFor({ timeout: STEP }),
+        );
+        yield* Effect.promise(async () => {
+          await page.keyboard.insertText(`${site}/one`);
+          await page.keyboard.press("Enter");
+        });
+        for (const name of ["two", "three", "four"]) {
+          yield* open(name);
+          yield* until(state(), (now) => tabNamed(now, name) !== undefined);
+        }
+        yield* until(stripOf(page), (names) => names.join() === "one,two,three,four");
+        const selectedNow = (now: DesktopBrowserState) =>
+          (now.windows[0]?.selected ?? []).map(
+            (ref) => now.tabs.find((tab) => tab.ref === ref)?.title ?? ref,
+          );
+        const click = (name: string, modifiers: Array<"Control" | "Shift">) =>
+          Effect.promise(() =>
+            page.getByRole("tab", { name }).first().click({ modifiers, timeout: STEP }),
+          );
+
+        // One alone, then three with Ctrl: both selected, three in front.
+        yield* click("one", []);
+        yield* click("three", ["Control"]);
+        yield* until(state(), (now) => selectedNow(now).join() === "one,three");
+
+        // Their menu pins both, first of the tabs.
+        yield* Effect.promise(async () => {
+          await page
+            .getByRole("tab", { name: "three" })
+            .first()
+            .click({ button: "right", timeout: STEP });
+          await page
+            .getByRole("menuitem", { name: "Pin tabs", exact: true })
+            .click({ timeout: STEP });
+        });
+        yield* until(
+          state(),
+          (now) =>
+            namesOf(now).join() === "one,three,two,four" &&
+            ["one", "three"].every((name) => tabNamed(now, name)?.pinned === true),
+        );
+
+        // Shift selects from three, the last clicked with Ctrl, to four.
+        yield* click("four", ["Shift"]);
+        yield* until(state(), (now) => selectedNow(now).join() === "three,two,four");
+
+        // Their menu moves them together to a new window, leaving one.
+        yield* Effect.promise(async () => {
+          await page
+            .getByRole("tab", { name: "two" })
+            .first()
+            .click({ button: "right", timeout: STEP });
+          await page
+            .getByRole("menuitem", { name: "Move tabs to new window", exact: true })
+            .click({ timeout: STEP });
+        });
+        const moved = yield* until(state(), (now) => now.windows.length === 2);
+        const names = (refs: ReadonlyArray<string>) =>
+          refs.map((ref) => moved.tabs.find((tab) => tab.ref === ref)?.title ?? ref);
+        assert.deepStrictEqual(moved.windows.map((window) => names(window.tabs)).toSorted(), [
+          ["one"],
+          ["three", "two", "four"],
+        ]);
+      }),
+    240_000,
+  );
+
+  it.effect(
     "groups tabs from a tab's menu, names the group, takes tabs in and out by drag, collapses it, and puts a bot's tabs for a task in a group of their own",
     () =>
       Effect.gen(function* () {

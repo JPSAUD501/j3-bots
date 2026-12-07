@@ -228,8 +228,12 @@ export function DesktopBrowser({
   // Caret browsing's question, open since F7 was pressed on that tab's page, or in the window (`null`).
   const [caretAsked, setCaretAsked] = useState<{ readonly on: BrowserTabRef | null } | null>(null);
   const [namingWindow, setNamingWindow] = useState(false);
-  /** The pages "Bookmark all tabs" is open on, or `null` while it is closed. */
-  const [bookmarkingAll, setBookmarkingAll] = useState<ReadonlyArray<PageToBookmark> | null>(null);
+  /** What "Bookmark all tabs" is open on, or `null` while it is closed. */
+  const [bookmarkingAll, setBookmarkingAll] = useState<{
+    readonly pages: ReadonlyArray<PageToBookmark>;
+    /** The tabs selected, rather than every tab. */
+    readonly selectedOnly: boolean;
+  } | null>(null);
   const onCover = useCallback((what: string, covers: boolean) => {
     setCovering((current) => {
       if (current.has(what) === covers) return current;
@@ -260,6 +264,8 @@ export function DesktopBrowser({
   const tabs = state === null ? [] : tabsHere(state);
   const everyTab = state?.tabs ?? [];
   const groups = state === null ? [] : (windowHere(state)?.groups ?? []);
+  /** The tabs selected with the one in front, in order. */
+  const selected = state === null ? [] : (windowHere(state)?.selected ?? []);
   const collapsed = (group: string) => groups.some((each) => each.id === group && each.collapsed);
   const tab = state === null ? null : frontOf(state);
   // A new tab asked for here, until the app has it: the address bar is its meanwhile, and has the
@@ -424,11 +430,17 @@ export function DesktopBrowser({
       }
     });
   };
-  /** Opens "Bookmark all tabs" on the window's pages, when there are any to bookmark. */
-  const bookmarkAll = () => {
-    const pages = pagesToBookmark(tabs);
+  /**
+   * Opens "Bookmark all tabs" on the window's pages, when there are any to
+   * bookmark: for `on`, a tab among several selected, on theirs alone.
+   */
+  const bookmarkAll = (on: BrowserTabRef | null) => {
+    const selectedOnly = on !== null && selected.length > 1 && selected.includes(on);
+    const pages = pagesToBookmark(
+      selectedOnly ? tabs.filter((each) => selected.includes(each.ref)) : tabs,
+    );
     if (bookmarks === null || pages.length === 0) return;
-    setBookmarkingAll(pages);
+    setBookmarkingAll({ pages, selectedOnly });
     onCover("bookmarkAllTabs", true);
   };
   // Another tab in front closes the editor: coming back does not open it again.
@@ -554,7 +566,7 @@ export function DesktopBrowser({
       case "bookmark":
         return star(target);
       case "bookmarkAllTabs":
-        return bookmarkAll();
+        return bookmarkAll(target?.ref ?? null);
       case "searchTabs":
         setSearching(true);
         onCover("search", true);
@@ -599,10 +611,17 @@ export function DesktopBrowser({
     if (target === null) return;
     const at = target.ref;
     switch (pressed) {
-      case "closeTab":
-        // A pinned tab is kept from a stray key: its menu closes it.
-        if (target.pinned) return;
-        return command({ _tag: "close", tab: at });
+      case "closeTab": {
+        // The tabs selected with it close with it, as in Chrome. A pinned tab is kept from a
+        // stray key: its menu closes it.
+        const closing = selected.length > 1 && selected.includes(at) ? selected : [at];
+        for (const each of closing) {
+          if (tabs.find((open) => open.ref === each)?.pinned === false) {
+            command({ _tag: "close", tab: each });
+          }
+        }
+        return;
+      }
       case "moveTabEarlier":
       case "moveTabLater": {
         const step = tabStep(tabs, at, pressed === "moveTabEarlier" ? -1 : 1, collapsed);
@@ -717,6 +736,7 @@ export function DesktopBrowser({
                   tabs={tabs}
                   everyTab={everyTab}
                   front={ref}
+                  selected={selected}
                   here={state?.here ?? null}
                   reachesTop={reachesTop}
                   groups={groups}
@@ -785,7 +805,8 @@ export function DesktopBrowser({
                     : {
                         onStar: () => star(tab),
                         canStar: tab !== null && canBookmark(tab.url),
-                        onAllTabs: pagesToBookmark(tabs).length === 0 ? null : bookmarkAll,
+                        onAllTabs:
+                          pagesToBookmark(tabs).length === 0 ? null : () => bookmarkAll(null),
                         barShown,
                         onBar: toggleBarShown,
                         onManager: () => openPage("bookmarks"),
@@ -1028,7 +1049,8 @@ export function DesktopBrowser({
           {bookmarks !== null && (
             <BookmarkAllTabsDialog
               bookmarks={bookmarks}
-              pages={bookmarkingAll}
+              pages={bookmarkingAll?.pages ?? null}
+              selectedOnly={bookmarkingAll?.selectedOnly ?? false}
               onClose={() => {
                 setBookmarkingAll(null);
                 onCover("bookmarkAllTabs", false);

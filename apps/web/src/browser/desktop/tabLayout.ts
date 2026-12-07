@@ -202,3 +202,29 @@ export const movedTo = <T extends { readonly ref: string }>(
   const rest = order.filter((each) => each.ref !== ref);
   return [...rest.slice(0, index), moving, ...rest.slice(index)];
 };
+
+/**
+ * `order` with the tabs selected with `ref` beside it, as the browser puts
+ * them once it is let go: `selected` in the strip's order before the drag,
+ * those before `ref` just before it, the others just after.
+ */
+export const gatheredAround = <T extends { readonly ref: string }>(
+  order: ReadonlyArray<T>,
+  ref: string,
+  selected: ReadonlyArray<string>,
+): ReadonlyArray<T> => {
+  const place = selected.indexOf(ref);
+  if (place === -1) return order;
+  const byRef = new Map(order.map((each) => [each.ref, each]));
+  const pick = (refs: ReadonlyArray<string>) => refs.flatMap((each) => byRef.get(each) ?? []);
+  const moving = new Set(selected.filter((each) => each !== ref));
+  const rest = order.filter((each) => !moving.has(each.ref));
+  const at = rest.findIndex((each) => each.ref === ref);
+  return [
+    ...rest.slice(0, at),
+    ...pick(selected.slice(0, place)),
+    ...rest.slice(at, at + 1),
+    ...pick(selected.slice(place + 1)),
+    ...rest.slice(at + 1),
+  ];
+};
