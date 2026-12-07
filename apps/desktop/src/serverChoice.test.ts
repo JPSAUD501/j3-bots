@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { type ConnectRefusal, ServerOrigin } from "@j3-bots/desktop-bridge";
+import { type ConnectRefusal, SearchEngineId, ServerOrigin } from "@j3-bots/desktop-bridge";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -353,6 +353,8 @@ describe("the settings file", () => {
     openLinks: false,
     computerLink: { off: false, byeTo: null },
     browserConnections: { secureDns: { _tag: "automatic" } },
+    browserSearchEngine: SearchEngineId.make("google"),
+    browserSearchEngines: [],
   } as const;
   const NONE = {
     mode: null,
@@ -374,6 +376,8 @@ describe("the settings file", () => {
     openLinks: false,
     computerLink: { off: false, byeTo: null },
     browserConnections: { secureDns: { _tag: "automatic" } },
+    browserSearchEngine: SearchEngineId.make("google"),
+    browserSearchEngines: [],
   } as const;
 
   it("reads the server, the window, the shortcut, the appearance, starting with the system, phone access, the update channel and updating by itself each on its own", () => {
@@ -552,6 +556,8 @@ describe("the settings file", () => {
         openLinks: false,
         computerLink: { off: false, byeTo: null },
         browserConnections: { secureDns: { _tag: "automatic" } },
+        browserSearchEngine: SearchEngineId.make("google"),
+        browserSearchEngines: [],
       },
     );
   });

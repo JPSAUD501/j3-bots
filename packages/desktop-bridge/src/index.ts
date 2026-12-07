@@ -36,6 +36,7 @@ import * as Schema from "effect/Schema";
 export { BRIDGE_KEY, type DesktopBridge, IPC_CHANNELS } from "./channels.ts";
 export { AppLink, AppLinkUrl, inAppScheme, ReadAppLink } from "./link.ts";
 export * from "./browser.ts";
+export * from "./search.ts";
 export * from "./presence.ts";
 export * from "./inPage.ts";
 export * from "./connections.ts";

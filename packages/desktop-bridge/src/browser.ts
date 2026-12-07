@@ -17,6 +17,7 @@ import {
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { BrowserAddressBar, SearchEngineDraft, SearchEngineId } from "./search.ts";
 import { BROWSER_SHORTCUTS } from "./shortcuts.ts";
 
 // The desktop app's own browser (decision 0110), as its window shows it: the
@@ -42,11 +43,17 @@ export type BrowserLink = typeof BrowserLink.Type;
 
 /**
  * A page the app draws in a tab in place of a site's: the bookmarks, the
- * history, the site settings, the extensions. It belongs to the tab's blank
+ * history, the site settings, the extensions, the search engines. It belongs to the tab's blank
  * page, so going back to that page shows it again; the page the tab loads
  * meanwhile stays the person's to see.
  */
-export const BrowserInternalPage = Schema.Literals(["bookmarks", "history", "sites", "extensions"]);
+export const BrowserInternalPage = Schema.Literals([
+  "bookmarks",
+  "history",
+  "sites",
+  "extensions",
+  "search",
+]);
 export type BrowserInternalPage = typeof BrowserInternalPage.Type;
 
 /**
@@ -407,6 +414,8 @@ export const DesktopBrowserState = Schema.Struct({
   history: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   /** The sites the person decided something for, in the shared tabs: what the site settings list. */
   sites: Schema.Array(SiteSettings),
+  /** How the address bar searches. */
+  addressBar: BrowserAddressBar,
 });
 export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
@@ -682,6 +691,13 @@ export const DesktopBrowserCommand = Schema.Union([
   }),
   /** Forgets every decision for `origin`: it asks again. `tab` as for `decideSite`. */
   Schema.TaggedStruct("resetSite", { origin: Address, tab: Schema.NullOr(BrowserTabRef) }),
+  // The address bar's search engines.
+  /** Words typed in the address bar go to `engine`. */
+  Schema.TaggedStruct("setSearchEngine", { engine: SearchEngineId }),
+  /** Adds the engine the person wrote in, or changes the one they added; none that is wrong. */
+  Schema.TaggedStruct("saveSearchEngine", { engine: SearchEngineDraft }),
+  /** Removes an engine the person added, unless it is the default. */
+  Schema.TaggedStruct("removeSearchEngine", { engine: SearchEngineId }),
   // The extensions' (decision 0129).
   /** Turns the extension on or off, for every shared tab. */
   Schema.TaggedStruct("setExtension", { extension: BrowserExtensionId, on: Schema.Boolean }),
@@ -889,7 +905,8 @@ export type BrowserVisitor = typeof BrowserVisitor.Type;
 
 /**
  * What the address bar suggests for what is typed, the one Enter takes first.
- * `go`: the address typed, as typed. `search`: searching for the words typed.
+ * `go`: the address typed, as typed. `search`: searching for `text` with
+ * `engine`, at `url`.
  */
 export const BrowserSuggestion = Schema.Union([
   Schema.TaggedStruct("tab", {
@@ -908,7 +925,7 @@ export const BrowserSuggestion = Schema.Union([
     at: Schema.Int,
   }),
   Schema.TaggedStruct("go", { url: Address }),
-  Schema.TaggedStruct("search", { text: Text(1024) }),
+  Schema.TaggedStruct("search", { text: Text(1024), engine: SearchEngineId, url: Address }),
 ]);
 export type BrowserSuggestion = typeof BrowserSuggestion.Type;
 
@@ -917,11 +934,14 @@ export type BrowserSuggestion = typeof BrowserSuggestion.Type;
  * stand for it as its completion; not after the person deleted some of it,
  * or typed short of its end, as in Chromium, so what is left is what they
  * meant. `on`: the tab it is typed on, which no "go to the tab" names.
+ * `keyword`: the engine the person is searching with by its shortcut, after
+ * Tab or a space; what is typed is then only the words to search for.
  */
 export const BrowserSuggestRequest = Schema.Struct({
   text: Text(1024),
   complete: Schema.Boolean,
   on: Schema.NullOr(BrowserTabRef),
+  keyword: Schema.NullOr(SearchEngineId),
 });
 export type BrowserSuggestRequest = typeof BrowserSuggestRequest.Type;
 

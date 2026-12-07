@@ -588,6 +588,8 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
   readonly connections?: DesktopConnections;
   /** In the desktop app, opens its browser's Site settings in the browser's window. Absent in a browser. */
   readonly openSiteSettings?: () => void;
+  /** In the desktop app, its browser, whose address bar's search engine Settings → Browser chooses. Absent in a browser. */
+  readonly browserSearch?: DesktopBrowserBridge;
   /** In the desktop app, its browser's extensions. Absent in a browser. */
   readonly browserExtensions?: DesktopBrowserExtensions;
   /**

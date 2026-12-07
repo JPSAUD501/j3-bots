@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type BrowserSuggestion, type BrowserVisit, BrowserVisitor } from "@j3-bots/desktop-bridge";
+import {
+  type BrowserSuggestion,
+  type BrowserVisit,
+  BrowserVisitor,
+  keywordIn,
+  type SearchEngine,
+} from "@j3-bots/desktop-bridge";
 import type { BrowserTabIcon, BrowserTabRef } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { addressTyped } from "./address.ts";
+import { addressTyped, searchFor } from "./address.ts";
 
 // Where the browser's shared tabs went, the person's and the bots' alike, for
 // the address bar's suggestions and the history page. A private tab's pages
@@ -270,11 +276,15 @@ type IconOf = (url: string) => BrowserTabIcon | null;
 
 /**
  * What the address bar suggests for `text`, the one Enter takes first, as
- * Chromium's does: a page visited at the address typed; else, when
+ * Chromium's does. While the person searches with an engine by its shortcut
+ * (`search.keyword`), only the search for `text` with it. Else, for an
+ * engine's shortcut followed by words, the search for those words with it;
+ * then a page visited at the address typed; else, when
  * `complete` allows one, the page the person visited that completes it,
  * the one they visited most, then last, or for a host typed alone that
  * page's site; else what was typed, to go to as an address or to search
- * for. Then what was typed, when a page came first; then the open tabs that
+ * for with the default engine (`search.engine`). Then what was typed, when a
+ * page came first; then the open tabs that
  * hold it ("go to the tab"), then the pages visited that hold it, which
  * never come first. A page only bots went to completes nothing. With
  * nothing typed, the sites visited most, for a new tab.
@@ -290,17 +300,35 @@ export const suggestionsFor = (
   }>,
   history: History,
   iconOf: IconOf,
+  search: {
+    readonly engines: ReadonlyArray<SearchEngine>;
+    readonly engine: SearchEngine;
+    readonly keyword: SearchEngine | null;
+  },
 ): ReadonlyArray<BrowserSuggestion> => {
   const shown = text.trim();
   const typed = shown.toLowerCase();
+  const searchWith = (engine: SearchEngine, words: string): BrowserSuggestion => ({
+    _tag: "search",
+    text: words,
+    engine: engine.id,
+    url: searchFor(engine.url, words),
+  });
+  if (search.keyword !== null) return typed === "" ? [] : [searchWith(search.keyword, shown)];
   if (typed === "") return mostVisited(history, iconOf);
+  // An engine's shortcut and words: Chromium ranks that search above every other row.
+  const named = keywordIn(search.engines, shown);
+  const byKeyword =
+    named === null || named.query === null || named.query.trim() === ""
+      ? []
+      : [searchWith(named.engine, named.query.trim())];
   const pages = visitedPages(history);
   const address = addressTyped(shown);
   const first = firstFor(shown, complete, address, pages, iconOf);
   const firstUrl = first?.url ?? null;
   const asTyped: ReadonlyArray<BrowserSuggestion> =
     address === null
-      ? [{ _tag: "search", text: shown }]
+      ? [searchWith(search.engine, shown)]
       : address === firstUrl
         ? []
         : [{ _tag: "go", url: address }];
@@ -320,6 +348,7 @@ export const suggestionsFor = (
     .toSorted((a, b) => matchOf(typed, b) - matchOf(typed, a) || b.at - a.at)
     .slice(0, VISITS_SUGGESTED);
   return [
+    ...byKeyword,
     ...(first === null ? [] : [first.suggestion]),
     ...asTyped,
     ...open.map((tab) => ({

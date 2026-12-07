@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { addressOf } from "@j3-bots/browser";
+import { searchUrl } from "@j3-bots/desktop-bridge";
 
 // What the person typed in the address bar: an address to open, or words to
 // search for, as an ordinary browser reads it.
 
-/** Where words typed in the address bar are searched for. */
-const SEARCH = "https://www.google.com/search";
-
 /** Hosts that need no dot to be an address: this machine's own. */
 const LOOPBACK = /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i;
 
-/** The search for `text`. */
-export const searchFor = (text: string): string => {
-  const url = new URL(SEARCH);
-  url.searchParams.set("q", text.trim());
-  return url.href;
-};
+/** The search for `text` with the engine whose search's address is `engine`, `%s` for the words. */
+export const searchFor = (engine: string, text: string): string => searchUrl(engine, text.trim());
 
 /**
  * The address typed in `input`, as an ordinary browser reads it: an `http:`
@@ -32,5 +26,6 @@ export const addressTyped = (input: string): string | null => {
   return typedScheme || hostname.includes(".") || LOOPBACK.test(hostname) ? address : null;
 };
 
-/** The address a tab opens for `input`: the address typed, or the search for it. */
-export const typedAddress = (input: string): string => addressTyped(input) ?? searchFor(input);
+/** The address a tab opens for `input`: the address typed, or the search for it with `engine`. */
+export const typedAddress = (input: string, engine: string): string =>
+  addressTyped(input) ?? searchFor(engine, input);

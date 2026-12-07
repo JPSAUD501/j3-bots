@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type {
+  BrowserAddressBar,
   BrowserScreenshotTaken,
   DesktopBrowserCommand,
   DesktopBrowserTab,
@@ -64,6 +65,8 @@ interface ToolbarProps {
   /** The browser's extensions, whose buttons sit beside the address. */
   readonly extensions: DesktopExtensionsBridge;
   readonly tab: DesktopBrowserTab | null;
+  /** The engines the address bar searches with; `null` until the browser has said. */
+  readonly addressBar: BrowserAddressBar | null;
   /** Every tab of the window, for the controls of their audio and video. */
   readonly tabs: ReadonlyArray<DesktopBrowserTab>;
   readonly downloads: ReadonlyArray<DesktopDownload>;
@@ -210,6 +213,7 @@ export function Toolbar(props: ToolbarProps) {
       <AddressBar
         bridge={props.bridge}
         tab={tab}
+        addressBar={props.addressBar}
         command={command}
         addressRef={props.addressRef}
         mac={mac}

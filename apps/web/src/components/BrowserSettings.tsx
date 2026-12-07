@@ -12,11 +12,13 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { LANGUAGE_NAMES } from "@j3-bots/i18n";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { setBrowsingBarShown, useBrowsingBarShown } from "../browser/browsingBarShown";
+import { useDesktopBrowser } from "../browser/desktop/state";
 import { cn } from "../lib/cn";
 import { deferred } from "../lib/deferred";
+import type { DesktopBrowserBridge } from "../live/desktop";
 import { useDesktopExtensions } from "../live/desktopExtensions";
 import type {
   DesktopBrowserExtensions,
@@ -37,6 +39,7 @@ import { Section, SwitchRow } from "./SettingsSection";
 import { Checkbox } from "./ui/checkbox";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
+import { Select } from "./ui/select";
 import { SkeletonRows } from "./ui/skeleton";
 
 /** J3 Link for Chrome's section, fetched as Settings → Browser first opens in the desktop app. */
@@ -47,7 +50,8 @@ const ChromeLink = deferred(() =>
 /**
  * Settings' Browser page. First whether a conversation says when a bot is
  * in the browser, with its browsing bar. In the desktop app, then the app
- * as the system's web browser, the spelling its pages check, the way to its Site
+ * as the system's web browser, the engine its address bar searches with and
+ * the way to its search engines, the spelling its pages check, the way to its Site
  * settings, what each site may use, how it connects to sites, and
  * the extensions that come with it, each to
  * turn on or off, with the way to every extension's page. Then the sites that keep data in J3
@@ -68,6 +72,7 @@ export function BrowserSection({
   spelling,
   connections,
   openSiteSettings,
+  search,
   extensions,
   secrets,
   addresses,
@@ -81,6 +86,8 @@ export function BrowserSection({
   spelling?: DesktopSpelling | undefined;
   connections?: DesktopConnections | undefined;
   openSiteSettings?: (() => void) | undefined;
+  /** The desktop app's browser, whose address bar's search engine the page chooses. */
+  search?: DesktopBrowserBridge | undefined;
   extensions?: DesktopBrowserExtensions | undefined;
   secrets: SecretsAccess;
   /** The server keeps addresses the person fills forms with (decision 0144). */
@@ -111,6 +118,7 @@ export function BrowserSection({
     <>
       <BrowsingBarSection />
       {desktop !== null && <DefaultBrowserSection handle={desktop.defaultBrowser} />}
+      {search !== undefined && <SearchSection browser={search} />}
       {spelling !== undefined && <SpellingSection spelling={spelling} />}
       {openSiteSettings !== undefined && <SiteSettingsSection open={openSiteSettings} />}
       {connections !== undefined && <ConnectionsSection connections={connections} />}
@@ -158,6 +166,48 @@ function BrowsingBarSection() {
         readOnly={false}
         onChange={setBrowsingBarShown}
       />
+    </Section>
+  );
+}
+
+/**
+ * The engine the address bar searches with, picked from every engine, and
+ * the way to the page that lists them, where the person adds their own.
+ */
+function SearchSection({ browser }: { browser: DesktopBrowserBridge }) {
+  const { t } = useI18n();
+  const id = useId();
+  const state = useDesktopBrowser(browser);
+  if (state === null) return null;
+  const { engines, engine } = state.addressBar;
+  return (
+    <Section title={t("desktopBrowser.search.setting")}>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={id} className="text-sm">
+          {t("desktopBrowser.search.setting.label")}
+        </label>
+        <Select
+          id={id}
+          value={engine}
+          onChange={(event) => {
+            const picked = engines.find((each) => each.id === event.currentTarget.value);
+            if (picked !== undefined)
+              browser.command({ _tag: "setSearchEngine", engine: picked.id });
+          }}
+          className="max-w-xs"
+        >
+          {engines.map((each) => (
+            <option key={each.id} value={each.id}>
+              {each.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div>
+        <Button size="sm" onClick={() => browser.command({ _tag: "openPage", page: "search" })}>
+          {t("desktopBrowser.search.manage")}
+        </Button>
+      </div>
     </Section>
   );
 }

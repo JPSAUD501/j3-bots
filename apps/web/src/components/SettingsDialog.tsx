@@ -170,6 +170,7 @@ export type SettingsIntents = Pick<
   | "spelling"
   | "connections"
   | "openSiteSettings"
+  | "browserSearch"
   | "browserExtensions"
   | "providerSetup"
   | "secrets"
@@ -580,6 +581,7 @@ function PageBody({
           spelling={intents.spelling}
           connections={intents.connections}
           openSiteSettings={intents.openSiteSettings}
+          search={intents.browserSearch}
           extensions={intents.browserExtensions}
           secrets={{ view: data.secrets, intents: intents.secrets }}
           addresses={data.addresses}

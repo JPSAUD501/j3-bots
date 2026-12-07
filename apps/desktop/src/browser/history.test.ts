@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
 import { BotId, BrowserTabRef } from "@j3-bots/contracts";
-import type { BrowserSuggestion, BrowserVisitor } from "@j3-bots/desktop-bridge";
+import {
+  type BrowserSuggestion,
+  type BrowserVisitor,
+  DEFAULT_SEARCH_ENGINE,
+  SearchEngineId,
+} from "@j3-bots/desktop-bridge";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -20,6 +25,7 @@ import {
   withTitle,
   withVisit,
 } from "./history.ts";
+import { addressBarOf, defaultEngine } from "./searchEngines.ts";
 
 const PERSON: BrowserVisitor = { _tag: "person" };
 const ROSA: BrowserVisitor = { _tag: "bot", bot: { id: BotId.make("bot-rosa"), name: "Rosa" } };
@@ -47,8 +53,11 @@ const named = (suggestion: BrowserSuggestion) =>
     ? `search:${suggestion.text}`
     : `${suggestion._tag}:${suggestion.url}`;
 
+const ADDRESS_BAR = addressBarOf({ engine: DEFAULT_SEARCH_ENGINE, custom: [] });
+const SEARCH = { engines: ADDRESS_BAR.engines, engine: defaultEngine(ADDRESS_BAR), keyword: null };
+
 const suggest = (text: string, history: History, complete = true) =>
-  suggestionsFor(text, complete, [], history, () => null).map(named);
+  suggestionsFor(text, complete, [], history, () => null, SEARCH).map(named);
 
 describe("what Enter in the address bar goes to", () => {
   it("goes to the address typed when a page visited holds it but is not its completion", () => {
@@ -152,8 +161,30 @@ describe("what Enter in the address bar goes to", () => {
       icon: null,
     };
     assert.deepStrictEqual(
-      suggestionsFor("vida", true, [tab], EMPTY_HISTORY, () => null).map(named),
+      suggestionsFor("vida", true, [tab], EMPTY_HISTORY, () => null, SEARCH).map(named),
       ["search:vida", "tab:https://docevida.example/"],
+    );
+  });
+
+  it("searches with an engine named by its shortcut, and only with it once the person chose it", () => {
+    const history = historyOf({ url: "https://bing.com.example/", at: 1 });
+    const bing = SEARCH.engines.find((engine) => engine.id === "bing") ?? null;
+    assert.deepStrictEqual(
+      suggestionsFor("bing.com  pão de queijo", true, [], history, () => null, SEARCH)[0],
+      {
+        _tag: "search",
+        text: "pão de queijo",
+        engine: SearchEngineId.make("bing"),
+        url: "https://www.bing.com/search?q=p%C3%A3o+de+queijo",
+      },
+    );
+    // The shortcut alone is a word to search for, or a page to complete, until Tab or a space.
+    assert.deepStrictEqual(suggest("bing.com", history)[0], "visited:https://bing.com.example/");
+    assert.deepStrictEqual(
+      suggestionsFor("bing.com", true, [], history, () => null, { ...SEARCH, keyword: bing }).map(
+        named,
+      ),
+      ["search:bing.com"],
     );
   });
 
@@ -184,7 +215,7 @@ describe("who visited a page", () => {
       ],
     );
     // The page is still the person's in the address bar, however recent the bot's visit.
-    const [suggested] = suggestionsFor("shop.ex", true, [], history, () => null);
+    const [suggested] = suggestionsFor("shop.ex", true, [], history, () => null, SEARCH);
     assert.deepStrictEqual(suggested?._tag === "visited" ? suggested.by : null, PERSON);
   });
 

@@ -38,6 +38,7 @@ const SHARED: PageMenuTab = {
   private: false,
   canGoBack: true,
   canGoForward: false,
+  searchEngine: "Google",
   translation: null,
   askable: SCOUT,
 };
@@ -204,7 +205,7 @@ describe("the page's menu", () => {
     const items = pageMenu({ ...NOTHING, selectionText: text }, SHARED, i18n);
     assert.deepStrictEqual(labels(items), [
       "Copy",
-      "Search for “A selection long enough that it…”",
+      "Search Google for “A selection long enough that it…”",
       "Ask Scout about this",
       "—",
       "Inspect",

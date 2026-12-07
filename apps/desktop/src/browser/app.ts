@@ -110,12 +110,20 @@ import { followFill, type WindowFill } from "../appearance.ts";
 import { electronFetch } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import type { Language } from "../language.ts";
-import { DesktopSettings, type WindowState } from "../settings.ts";
+import { DesktopSettings, type Settings, type WindowState } from "../settings.ts";
 import { BROWSER_NAME, browserIconFile, markBrowserWindow } from "../browserLaunch.ts";
 import { commandSender } from "../commands.ts";
 import { opensMenuFromKeys, windowWithControls } from "../windowControls.ts";
 import { BROWSER_WINDOW_SIZE, openingBounds } from "../window.ts";
 import { searchFor } from "./address.ts";
+import {
+  addressBarOf,
+  defaultEngine,
+  type SearchSettings,
+  withDefaultEngine,
+  withEngine,
+  withoutEngine,
+} from "./searchEngines.ts";
 import { makeAutofillMenu } from "./autofillMenu.ts";
 import { type Download, makeCommand, type Sender, zoomPage } from "./commands.ts";
 import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./contextMenu.ts";
@@ -1081,6 +1089,7 @@ export const serveBrowser = (options: {
         downloadsUnseen: [...downloads.values()].some((download) => !download.seen),
         history: history.revision(),
         sites: [...permissions.sites()],
+        addressBar,
       };
       return (here) => ({ ...rest, here });
     };
@@ -1276,6 +1285,38 @@ export const serveBrowser = (options: {
         if (scheduled) tell();
       });
     };
+
+    /** The engines the address bar searches with, as the app's settings keep them. */
+    const searchOf = (now: Settings): SearchSettings => ({
+      engine: now.browserSearchEngine,
+      custom: now.browserSearchEngines,
+    });
+    let addressBar = addressBarOf(searchOf(yield* settings.get));
+    yield* settings.changes.pipe(
+      Stream.map((now) => addressBarOf(searchOf(now))),
+      Stream.runForEach((now) =>
+        Effect.sync(() => {
+          addressBar = now;
+          changed();
+        }),
+      ),
+      Effect.forkScoped,
+    );
+    /** Keeps the engines `change` leaves; the windows hear of them once they are kept. */
+    const changeSearch = (change: (now: SearchSettings) => SearchSettings) =>
+      runFork(
+        settings
+          .update((now) => {
+            const next = change(searchOf(now));
+            return { ...now, browserSearchEngine: next.engine, browserSearchEngines: next.custom };
+          })
+          .pipe(
+            Effect.asVoid,
+            Effect.catch((error) =>
+              Effect.logWarning("Keeping the address bar's engines failed", error),
+            ),
+          ),
+      );
     // On Wayland a hidden tab may wait in the main window (`onScreen`), which it leaves as that hides.
     if (onWayland()) shelveWhileAway(options.main);
 
@@ -2542,7 +2583,11 @@ export const serveBrowser = (options: {
         case "open":
           return openBehind(action.url, action.private, ref);
         case "search":
-          return openBehind(searchFor(action.text), tab.private, ref);
+          return openBehind(
+            searchFor(defaultEngine(addressBar).url, action.text),
+            tab.private,
+            ref,
+          );
         case "copyText":
           return clipboard.writeText(action.text);
         case "download":
@@ -2732,6 +2777,7 @@ export const serveBrowser = (options: {
           private: tab.private,
           canGoBack: navigationHistory.canGoBack(),
           canGoForward: navigationHistory.canGoForward(),
+          searchEngine: defaultEngine(addressBar).name,
           translation:
             tab.private ||
             extensions.state().unavailable !== null ||
@@ -2937,6 +2983,12 @@ export const serveBrowser = (options: {
         changed();
       },
       history,
+      searchEngine: () => defaultEngine(addressBar).url,
+      searchEngines: {
+        setDefault: (engine) => changeSearch((now) => withDefaultEngine(now, engine)),
+        save: (draft) => changeSearch((now) => withEngine(now, draft)),
+        remove: (engine) => changeSearch((now) => withoutEngine(now, engine)),
+      },
       clearCache: () => electronSession.fromPartition(BROWSER_PARTITION).clearCache(),
       show,
       personWindow,
@@ -3229,6 +3281,7 @@ export const serveBrowser = (options: {
             const tab = ref === decoded.value.on ? null : tabNow(ref);
             return tab === null || tab.private ? [] : [tab];
           });
+          const { keyword } = decoded.value;
           return encodeSuggestions(
             suggestionsFor(
               decoded.value.text,
@@ -3236,6 +3289,11 @@ export const serveBrowser = (options: {
               shared,
               history.history(),
               browser.siteIcon,
+              {
+                engines: addressBar.engines,
+                engine: defaultEngine(addressBar),
+                keyword: addressBar.engines.find((engine) => engine.id === keyword) ?? null,
+              },
             ),
           );
         });

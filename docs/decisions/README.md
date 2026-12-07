@@ -157,5 +157,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0160](0160-the-person-may-go-past-a-certificate-error-and-a-bot-never-does.md) | The person may go past a certificate error, and a bot never does | Accepted for 0.26 |
 | [0161](0161-the-desktops-browser-looks-names-up-securely-as-chrome-does.md) | The desktop's browser looks names up securely as Chrome does | Accepted for 0.26 |
 | [0162](0162-a-site-that-asks-to-sign-in-over-http-asks-the-person.md) | A site that asks to sign in over HTTP asks the person, and never a bot | Accepted for 0.26 |
+| [0163](0163-the-address-bars-search-engines-are-the-computers.md) | The address bar's search engines are the computer's | Accepted for 0.26 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

@@ -7,6 +7,7 @@ import {
   type LucideIcon,
   PlusIcon,
   PuzzleIcon,
+  SearchIcon,
   SlidersHorizontalIcon,
   StarIcon,
 } from "lucide-react";
@@ -32,6 +33,7 @@ const PAGE_MARKS: Readonly<Record<BrowserInternalPage | "newTab", LucideIcon>> =
   history: HistoryIcon,
   sites: SlidersHorizontalIcon,
   extensions: PuzzleIcon,
+  search: SearchIcon,
   newTab: PlusIcon,
 };
 /** The space kept between the card and the window's edges. */
