@@ -211,9 +211,10 @@ export function TaskManager({
                             setChosen(selected ? null : task.pid);
                           }}
                         >
+                          {/* The pages' names are told once each, so each is its own key. */}
                           {names.map((name, index) => (
                             <span
-                              key={`${index}-${name}`}
+                              key={name}
                               className={cn("truncate", index > 0 && "text-muted-foreground")}
                             >
                               {name}
