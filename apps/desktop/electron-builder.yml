@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # The desktop app's packages: AppImage and deb on Linux, dmg and zip on macOS,
-# an NSIS installer on Windows (the targets T3 Code builds). The app is
-# unsigned for now, and the macOS and Windows artifacts say so in their names;
-# see docs/operations/releasing.md.
+# an NSIS installer on Windows (the targets T3 Code builds). The app is not
+# code-signed yet, and the macOS and Windows artifacts say so in their names;
+# the release signs those two for Widevine's VMP (scripts/vmp.ts). See
+# docs/operations/releasing.md.
 #
 # The names are the product's (docs/product/concepts.md, Names). The app id is
 # a development placeholder until the ids of a published build are chosen;
@@ -54,16 +55,22 @@ extraResources:
   - from: ../chrome-link/dist
     to: chrome-link/dist
 npmRebuild: false
-# Electron's switches built into the binary. Cookies are written encrypted
-# with the system's key store (the keychain on macOS, DPAPI on Windows, the
-# secret service on Linux), so the sign-ins of the app's own browser are not
-# plain text on disk (decision 0110). Cookies written before stay readable and
-# are encrypted as they are written again (docs/architecture/security.md).
-electronFuses:
-  enableCookieEncryption: true
-# Fails a package that lacks the server runtime its platform needs, or carries
-# one where local mode does not run.
+# Electron for Content Security (decision 0177), castlabs' build of the
+# Electron release package.json pins, with the Widevine CDM: each platform's
+# archive comes from castlabs' releases, checked against the SHA256SUMS
+# there. The version is the installed package's, `44.10.1+wvcus`.
+electronDownload:
+  mirror: https://github.com/castlabs/electron-releases/releases/download/
+# Writes Electron's switches built into the binary, the set castlabs' VMP
+# signing accepts (scripts/vmp.ts), and on macOS signs for VMP before the app
+# is code-signed; fails a package that lacks the server runtime its platform
+# needs, or carries one where local mode does not run. No `electronFuses`
+# here: electron-builder would write them after this hook, over a macOS VMP
+# signature.
 afterPack: ./scripts/afterPack.ts
+# On Windows, signs for VMP after the executable is edited and code-signed,
+# before the installer is built.
+afterSign: ./scripts/afterSign.ts
 # The app's icons, which the design tokens draw (packages/design-tokens,
 # `generate`): a set of sizes for Linux, an icon file holding each size
 # Windows draws, and one plate for macOS. Each platform names its own below.

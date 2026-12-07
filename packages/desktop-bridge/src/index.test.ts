@@ -337,6 +337,8 @@ describe("the desktop bridge", () => {
       openAppWindow: call,
       chromeLink: call,
       onChromeLink: call,
+      protectedMedia: call,
+      onProtectedMedia: call,
     };
     const state = { ...LOCAL_OFF, server: null, pairing: null };
     assert.isTrue(decodes(HostedBridge, { state, ...calls }));

@@ -4,6 +4,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import { app } from "electron";
 import { isBrowserSwitch } from "./browserSwitch.ts";
+import { RELAY_SWITCH } from "./chromeLink/relaySwitch.ts";
 import { appOrigin, schemeOf } from "./identity.ts";
 import { webLinksIn } from "./webLinkArgs.ts";
 
@@ -65,20 +66,6 @@ export const appImageRun = <A>(start: () => A): A => {
 };
 
 /**
- * What runs this app's executable as Node from outside it (with
- * `ELECTRON_RUN_AS_NODE`), as J3 Link's host does (chromeLink/host.ts): the
- * AppImage it runs from, with the environment it needs to start the same
- * way, or the executable it runs as.
- */
-export const nodeCommand = (): {
-  readonly program: string;
-  readonly environment: Readonly<Record<string, string>>;
-} =>
-  running === null
-    ? { program: process.execPath, environment: {} }
-    : { program: running.file, environment: running.unpacked ? UNPACK : {} };
-
-/**
  * What starts this app anew from outside it, as a link or the system's sign-in
  * does: the AppImage it runs from, whose launcher adds what it needs, or the
  * executable it runs as, which is the deb's or the installed app's; in
@@ -90,6 +77,28 @@ export const launchCommand = (): ReadonlyArray<string> => {
   if (app.isPackaged) return [process.execPath];
   const unsandboxed = app.commandLine.hasSwitch("no-sandbox") ? ["--no-sandbox"] : [];
   return [process.execPath, app.getAppPath(), ...unsandboxed];
+};
+
+/**
+ * What starts this app's executable as J3 Link's relay from outside it, as
+ * the host's launcher does (chromeLink/hostFiles.ts): the command that starts
+ * the app (`launchCommand`), with J3 Link's switch last, for the browser's
+ * own arguments to follow; on Linux without a display, which a browser's
+ * relay needs none of and may not have, and with the environment an
+ * AppImage that runs unpacked needs to start the same way.
+ */
+export const relayCommand = (): {
+  readonly program: string;
+  readonly args: ReadonlyArray<string>;
+  readonly environment: Readonly<Record<string, string>>;
+} => {
+  const [program = process.execPath, ...args] = launchCommand();
+  const headless = process.platform === "linux" ? ["--ozone-platform=headless"] : [];
+  return {
+    program,
+    args: [...args, ...headless, RELAY_SWITCH],
+    environment: running?.unpacked === true ? UNPACK : {},
+  };
 };
 
 /** `words`, a command such as `launchCommand()`'s, as a line Windows reads: each quoted. */

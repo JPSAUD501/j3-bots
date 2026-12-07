@@ -29,6 +29,11 @@ import { deferred } from "../lib/deferred";
 import type { DesktopBrowserBridge } from "../live/desktop";
 import { useDesktopExtensions } from "../live/desktopExtensions";
 import { useDesktopBrowserHere } from "../browser/desktop/state";
+import {
+  type DesktopProtectedMedia,
+  desktopProtectedMedia,
+  useProtectedMedia,
+} from "../live/desktopProtectedMedia";
 import type {
   DesktopBrowserExtensions,
   DesktopBrowserImportIntents,
@@ -70,7 +75,8 @@ const ChromeLink = deferred(() =>
  * settings, what each site may use, how it connects to sites, and
  * the extensions that come with it, each to
  * turn on or off, with the way to every extension's page, and where the
- * person's downloads are saved, or whether each asks. Then the sites that keep data in J3
+ * person's downloads are saved, or whether each asks; while protected video is
+ * being set up, or could not be, why. Then the sites that keep data in J3
  * Bots' browser, which is how the person and their bots stay signed in, each
  * with its own Clear data; in the desktop app, bringing in another browser's
  * history and sign-ins, and J3 Link for Chrome, which keeps the person's own
@@ -147,6 +153,7 @@ export function BrowserSection({
       {connections !== undefined && <ConnectionsSection connections={connections} />}
       {extensions !== undefined && <ExtensionsSection {...extensions} />}
       {downloads !== undefined && <DownloadsSection browser={downloads} />}
+      {desktopProtectedMedia !== null && <ProtectedMediaSection bridge={desktopProtectedMedia} />}
       {signIns?._tag !== "unsupported" && (
         <SitesSection
           signIns={signIns?._tag === "ready" ? signIns.value : null}
@@ -555,6 +562,29 @@ function HomeSection({ home }: { home: DesktopHome }) {
           )}
         </div>
       )}
+    </Section>
+  );
+}
+
+/**
+ * Protected video, such as streaming services' films, which the browser plays
+ * once it has set up what decrypts it (decision 0177): said only while that
+ * is under way, or when it failed, and why. Once it plays, there is nothing
+ * to say.
+ */
+function ProtectedMediaSection({ bridge }: { bridge: DesktopProtectedMedia }) {
+  const { t } = useI18n();
+  const state = useProtectedMedia(bridge);
+  if (state === null || state._tag === "ready") return null;
+  return (
+    <Section title={t("desktopBrowser.protectedMedia")}>
+      <p className="text-sm">
+        {state._tag === "settingUp"
+          ? t("desktopBrowser.protectedMedia.settingUp")
+          : state.reason === "unreachable"
+            ? t("desktopBrowser.protectedMedia.unreachable")
+            : t("desktopBrowser.protectedMedia.failed")}
+      </p>
     </Section>
   );
 }

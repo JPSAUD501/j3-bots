@@ -13,17 +13,24 @@ name: Release
 # pre-release. See docs/operations/releasing.md.
 #
 # Only a pushed `v*` tag or the nightly on `main` runs it, never a pull
-# request, so no code from a fork runs here. Every job but `android-sign` and
-# `sign` uses the run's own GITHUB_TOKEN and no other secret: the desktop
-# builds are unsigned, and `android` builds the APK unsigned. `android-sign`
-# reads the four secrets that hold the key that signs the APK, in the
-# `android-signing` environment; `sign` reads the key that signs SHA256SUMS,
-# in the `release-signing` environment. Both environments admit only `v*`
-# tags, which only admins may create (the "release tags" ruleset), and the
-# branch `main`, where the nightly runs. A nightly's tag is its bare version,
-# 1.2.4-nightly.20261124.57, outside `v*`: the workflow token that creates
-# and deletes nightly tags therefore opens neither environment. Neither job
-# runs code from the repository or the build. Only the two jobs that run no code from the repository may write:
+# request, so no code from a fork runs here. Every job but `desktop`,
+# `android-sign` and `sign` uses the run's own GITHUB_TOKEN and no other
+# secret: `android` builds the APK unsigned. `android-sign` reads the four
+# secrets that hold the key that signs the APK, in the `android-signing`
+# environment; `sign` reads the key that signs SHA256SUMS, in the
+# `release-signing` environment. Neither job runs code from the repository
+# or the build. `desktop` is not signed for Apple or Authenticode, but its
+# macOS and Windows builds are signed for Widevine's Verified Media Path
+# (decision 0177), with castlabs' EVS account, in the `vmp-signing`
+# environment: that signing happens inside electron-builder's packaging,
+# between its steps (apps/desktop/scripts/vmp.ts), so this job, which builds
+# from the repository, signs in to EVS; the password reaches only the step
+# that signs in, and the packaging uses the session that leaves. All three
+# environments admit only `v*` tags, which only admins may create (the
+# "release tags" ruleset), and the branch `main`, where the nightly runs. A
+# nightly's tag is its bare version, 1.2.4-nightly.20261124.57, outside
+# `v*`: the workflow token that creates and deletes nightly tags therefore
+# opens none of them. Only the two jobs that run no code from the repository may write:
 # `draft` creates the release and `publish` uploads to it. The jobs that build
 # read, and the last job of each build hands what it made to `checksums` and
 # `publish` as a `release-*` artifact; each such job is in the `needs` of
@@ -172,7 +179,7 @@ jobs:
             echo "A release for $TAG exists already; the files are uploaded to it only if it is a draft."
             exit 0
           fi
-          notes="The desktop builds are unsigned. macOS and Windows warn before opening an unsigned app. A Mac build and the deb say when a newer version is out; the AppImage and the Windows install update themselves. Linux packages need no signature. The server installs on x64 and arm64 Linux with systemd: \`curl -fsSL https://github.com/$GH_REPO/releases/download/$TAG/install.sh | sh -s -- --version $VERSION\`. SHA256SUMS holds the SHA-256 of every other file of the release, and SHA256SUMS.sig its Ed25519 signature with the J3 Bots release key (release-keys/ in the repository), which install.sh, the server and the apps check before they trust a digest. The Android app is j3-bots-$VERSION-android-arm64.apk: install it on the phone and allow installs from the app that opens it. Its signing certificate's SHA-256 is $ANDROID_CERT_SHA256. J3 Link for Chrome is j3-bots-$VERSION-chrome-link.zip, the extension the desktop app carries: the app's Settings, Browser, says how to load it."
+          notes="The desktop builds are not code-signed: macOS and Windows warn before opening them. The macOS and Windows builds are signed for Widevine's Verified Media Path, so streaming services' protected video plays in the app's browser. A Mac build and the deb say when a newer version is out; the AppImage and the Windows install update themselves. Linux packages need no signature. The server installs on x64 and arm64 Linux with systemd: \`curl -fsSL https://github.com/$GH_REPO/releases/download/$TAG/install.sh | sh -s -- --version $VERSION\`. SHA256SUMS holds the SHA-256 of every other file of the release, and SHA256SUMS.sig its Ed25519 signature with the J3 Bots release key (release-keys/ in the repository), which install.sh, the server and the apps check before they trust a digest. The Android app is j3-bots-$VERSION-android-arm64.apk: install it on the phone and allow installs from the app that opens it. Its signing certificate's SHA-256 is $ANDROID_CERT_SHA256. J3 Link for Chrome is j3-bots-$VERSION-chrome-link.zip, the extension the desktop app carries: the app's Settings, Browser, says how to load it."
           if [[ "$NIGHTLY" == true ]]; then
             gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" \
               --title "J3 Bots $VERSION (nightly)" \
@@ -205,6 +212,9 @@ jobs:
             runtime: win-unpacked/resources/server-runtime
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # The castlabs EVS account that signs the macOS and Windows builds for
+    # Widevine's VMP (decision 0177); the Linux build reads nothing from it.
+    environment: vmp-signing
     permissions:
       contents: read
     defaults:
@@ -221,6 +231,35 @@ jobs:
         with:
           node-version-file: package.json
           run-install: true
+
+      # Widevine's Verified Media Path (decision 0177): castlabs' EVS client,
+      # pinned with its hashes (apps/desktop/vmp/requirements.txt), signed in
+      # to the account in the `vmp-signing` environment. A release without it,
+      # or whose signature does not verify, fails: license servers refuse
+      # protected video to a build that carries only the development
+      # signature. Linux has no VMP.
+      - name: Setup Python
+        if: matrix.name != 'linux'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Sign in to castlabs EVS
+        if: matrix.name != 'linux'
+        env:
+          EVS_ACCOUNT_NAME: ${{ secrets.CASTLABS_EVS_ACCOUNT }}
+          EVS_PASSWD: ${{ secrets.CASTLABS_EVS_PASSWORD }}
+        run: |
+          if [[ -z "$EVS_ACCOUNT_NAME" || -z "$EVS_PASSWD" ]]; then
+            echo "::error::CASTLABS_EVS_ACCOUNT and CASTLABS_EVS_PASSWORD, in the vmp-signing environment, sign the build for Widevine's VMP; see docs/operations/releasing.md."
+            exit 1
+          fi
+          python -m pip install --require-hashes --no-deps -r apps/desktop/vmp/requirements.txt
+          python -m castlabs_evs.account --no-ask reauth
+          {
+            echo "J3_VMP_SIGNING=production"
+            echo "J3_EVS_PYTHON=$(python -c 'import sys; print(sys.executable)')"
+          } >> "$GITHUB_ENV"
 
       # The server runtime the package carries for local mode: the server
       # bundle and the pinned Node for this runner's platform, checked against
@@ -263,9 +302,11 @@ jobs:
         working-directory: apps/desktop
         run: node scripts/bundleExtensions.ts
 
-      # electron-builder signs nothing: no certificate is given, and on macOS
-      # it would otherwise look for one in the keychain. It publishes nothing
-      # either; it still writes the feed files, from its `publish` settings.
+      # electron-builder signs nothing with a certificate: none is given, and
+      # on macOS it would otherwise look for one in the keychain. On macOS and
+      # Windows its hooks sign for VMP with the session above
+      # (`J3_VMP_SIGNING`). It publishes nothing either; it still writes the
+      # feed files, from its `publish` settings.
       - name: Package
         working-directory: apps/desktop
         env:

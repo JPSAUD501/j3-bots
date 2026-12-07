@@ -37,6 +37,10 @@
       "types": "./src/reader.ts",
       "import": "./src/reader.ts"
     },
+    "./protectedMedia": {
+      "types": "./src/protectedMedia.ts",
+      "import": "./src/protectedMedia.ts"
+    },
     "./shortcuts": {
       "types": "./src/shortcuts.ts",
       "import": "./src/shortcuts.ts"

@@ -342,6 +342,10 @@ export const IPC_CHANNELS = {
   chromeLink: "j3bots:chrome-link",
   /** From the main process, each time J3 Link's state changes: `ChromeLinkState`. */
   chromeLinkChanged: "j3bots:chrome-link-changed",
+  /** Answers the `ProtectedMediaState` (`./protectedMedia`). */
+  protectedMedia: "j3bots:protected-media",
+  /** From the main process, each time protected video's state changes: `ProtectedMediaState`. */
+  protectedMediaChanged: "j3bots:protected-media-changed",
 } as const;
 
 /** What the preload script puts on `window[BRIDGE_KEY]`. Its answers are decoded by the page. */
@@ -625,4 +629,8 @@ export interface DesktopBridge {
   readonly chromeLink: (request: unknown) => Promise<unknown>;
   /** Calls `listener` with each `ChromeLinkState`; answers a function that stops it. */
   readonly onChromeLink: (listener: (state: unknown) => void) => () => void;
+  /** Whether the browser plays protected video: a `ProtectedMediaState`. */
+  readonly protectedMedia: () => Promise<unknown>;
+  /** Calls `listener` with each `ProtectedMediaState`; answers a function that stops it. */
+  readonly onProtectedMedia: (listener: (state: unknown) => void) => () => void;
 }

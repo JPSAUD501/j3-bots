@@ -9,7 +9,7 @@ import { posixLauncher, windowsLauncher } from "./hostFiles.ts";
 
 describe("J3 Link's launcher", () => {
   it.skipIf(process.platform === "win32")(
-    "starts the app as Node on the relay with the browser's arguments, whatever its path holds",
+    "starts the app as the relay with the browser's arguments, whatever its path holds",
     () => {
       const folder = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "j3-launcher-"));
       try {
@@ -17,18 +17,15 @@ describe("J3 Link's launcher", () => {
         NodeFs.mkdirSync(appFolder);
         // Stands for the app: says what it was started with.
         const program = NodePath.join(appFolder, "J3 Bots");
-        NodeFs.writeFileSync(
-          program,
-          '#!/bin/sh\nprintf \'%s\\n\' "$ELECTRON_RUN_AS_NODE" "$J3_CHROME_LINK" "$@"\n',
-          { mode: 0o755 },
-        );
-        const relay = NodePath.join(appFolder, "relay.cjs");
+        NodeFs.writeFileSync(program, '#!/bin/sh\nprintf \'%s\\n\' "$J3_CHROME_LINK" "$@"\n', {
+          mode: 0o755,
+        });
         const launcher = NodePath.join(folder, "host.sh");
         NodeFs.writeFileSync(
           launcher,
           posixLauncher({
             program,
-            relay,
+            args: [appFolder, "--j3-link-relay"],
             environment: { J3_CHROME_LINK: NodePath.join(appFolder, "link.json") },
           }),
           { mode: 0o755 },
@@ -38,9 +35,9 @@ describe("J3 Link's launcher", () => {
           "--parent-window=0",
         ]).toString("utf8");
         expect(said.split("\n").slice(0, -1)).toEqual([
-          "1",
           NodePath.join(appFolder, "link.json"),
-          relay,
+          appFolder,
+          "--j3-link-relay",
           "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
           "--parent-window=0",
         ]);
@@ -55,7 +52,8 @@ describe("J3 Link's launcher", () => {
     () => {
       const folder = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "j3-launcher-"));
       try {
-        // Stands for the app: Node, under a name that is not ASCII either.
+        // Stands for the app: Node on a script that says what it was started with, all under
+        // names that are not ASCII either.
         const appFolder = NodePath.join(folder, "Programas de João 100%");
         NodeFs.mkdirSync(appFolder);
         const program = NodePath.join(appFolder, "J3 Bots.exe");
@@ -63,12 +61,16 @@ describe("J3 Link's launcher", () => {
         // The person's own folder, as `userData` lies under it.
         const hostFolder = NodePath.join(folder, "Usuários", "João", "chrome-link");
         NodeFs.mkdirSync(hostFolder, { recursive: true });
+        const says = NodePath.join(appFolder, "says.cjs");
         NodeFs.writeFileSync(
-          NodePath.join(hostFolder, "relay.cjs"),
-          'process.stdout.write([process.env.ELECTRON_RUN_AS_NODE, process.env.J3_CHROME_LINK, __filename, ...process.argv.slice(2)].join("\\n") + "\\n");\n',
+          says,
+          'process.stdout.write([process.env.J3_CHROME_LINK, ...process.argv.slice(2)].join("\\n") + "\\n");\n',
         );
         const launcher = NodePath.join(hostFolder, "host.bat");
-        NodeFs.writeFileSync(launcher, windowsLauncher({ program, environment: {} }));
+        NodeFs.writeFileSync(
+          launcher,
+          windowsLauncher({ program, args: [says, "--j3-link-relay"], environment: {} }),
+        );
         // As Chrome starts a native messaging host.
         const said = NodeChildProcess.spawnSync(
           "cmd.exe",
@@ -81,9 +83,8 @@ describe("J3 Link's launcher", () => {
           { windowsVerbatimArguments: true },
         );
         expect(said.stdout.toString("utf8").split("\n").slice(0, -1)).toEqual([
-          "1",
           NodePath.join(hostFolder, "link.json"),
-          NodePath.join(hostFolder, "relay.cjs"),
+          "--j3-link-relay",
           "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
           "--parent-window=0",
         ]);

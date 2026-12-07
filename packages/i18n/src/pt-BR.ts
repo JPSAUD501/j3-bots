@@ -1240,6 +1240,13 @@ const sentences = {
     "{name} já está aqui: essa pasta tem a mesma extensão.",
   "desktopBrowser.extensions.noSandbox":
     "As extensões precisam da sandbox do Chromium, que está desligada nesta cópia do app, então nenhuma roda. Abra o app sem --no-sandbox para usá-las.",
+  "desktopBrowser.protectedMedia": "Vídeo protegido",
+  "desktopBrowser.protectedMedia.settingUp":
+    "O J3 Bots está preparando o navegador para reproduzir vídeo protegido, como filmes e séries de serviços de streaming. Isso só acontece uma vez.",
+  "desktopBrowser.protectedMedia.unreachable":
+    "O navegador não consegue reproduzir vídeo protegido, como filmes e séries de serviços de streaming: o J3 Bots não conseguiu acessar o Google para baixar o que o reproduz. Verifique sua conexão. O J3 Bots tenta de novo na próxima vez que abrir.",
+  "desktopBrowser.protectedMedia.failed":
+    "O navegador não consegue reproduzir vídeo protegido, como filmes e séries de serviços de streaming: a preparação falhou. O J3 Bots tenta de novo na próxima vez que abrir.",
   "desktopBrowser.extensions.bundled": "Vem com o J3 Bots",
   "desktopBrowser.extensions.unpacked": "Carregada de {path}",
   "desktopBrowser.extensions.failed": "Não carregou: {reason}",

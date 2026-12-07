@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# castlabs' EVS client, which signs the macOS and Windows packages for
+# Widevine's VMP in the release workflow (decision 0177). requirements.txt
+# pins it and everything it needs, each with its hashes:
+#   uv pip compile vmp/requirements.in --universal --python-version 3.13 --generate-hashes -o vmp/requirements.txt
+castlabs-evs==1.3.3

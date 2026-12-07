@@ -69,15 +69,16 @@ export const browserFolders = (
   return [];
 };
 
-/** The relay's file, beside the launcher. */
-export const RELAY_FILE = "relay.cjs";
 /** The link file, beside the launcher: where the app listens, and its secret. */
 export const LINK_FILE = "link.json";
 
-/** What starts the host: the program, its arguments, and the environment it needs. */
+/**
+ * What starts the host: the app's executable, the arguments that make it the
+ * relay (`relayCommand`, ending with its switch), and the environment it needs.
+ */
 export interface HostCommand {
   readonly program: string;
-  readonly relay: string;
+  readonly args: ReadonlyArray<string>;
   readonly environment: Readonly<Record<string, string>>;
 }
 
@@ -88,34 +89,34 @@ const shellWord = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 export const posixLauncher = (command: HostCommand): string =>
   [
     "#!/bin/sh",
-    "# J3 Link's native messaging host, which J3 Bots wrote: it starts J3 Bots as Node on its relay.",
-    ...Object.entries({ ...command.environment, ELECTRON_RUN_AS_NODE: "1" }).map(
+    "# J3 Link's native messaging host, which J3 Bots wrote: it starts J3 Bots as its relay.",
+    ...Object.entries(command.environment).map(
       ([name, value]) => `export ${name}=${shellWord(value)}`,
     ),
-    `exec ${shellWord(command.program)} ${shellWord(command.relay)} "$@"`,
+    `exec ${[command.program, ...command.args].map(shellWord).join(" ")} "$@"`,
     "",
   ].join("\n");
 
 /**
  * The launcher on Windows, a batch file the browser runs through `cmd.exe`
- * with its own arguments, in the folder of the relay and the link file.
- * `cmd.exe` reads a batch file in the console's code page, not as UTF-8, so
- * the launcher turns it to UTF-8 before any path, and names the files beside
- * it by its own folder (`%~dp0`), which `cmd.exe` gives whole, whatever the
- * person's name in it. A Windows path holds no `"`; a `%` in one is doubled,
- * as a batch file reads it once.
+ * with its own arguments, in the folder of the link file. `cmd.exe` reads a
+ * batch file in the console's code page, not as UTF-8, so the launcher turns
+ * it to UTF-8 before any path, and names the link file beside it by its own
+ * folder (`%~dp0`), which `cmd.exe` gives whole, whatever the person's name in
+ * it. A Windows path holds no `"`; a `%` in one is doubled, as a batch file
+ * reads it once.
  */
-export const windowsLauncher = (command: Omit<HostCommand, "relay">): string => {
+export const windowsLauncher = (command: HostCommand): string => {
   const literal = (text: string) => text.replaceAll("%", "%%");
   return [
     "@echo off",
     "chcp 65001 >nul",
-    "rem J3 Link's native messaging host, which J3 Bots wrote: it starts J3 Bots as Node on its relay.",
-    ...Object.entries({ ...command.environment, ELECTRON_RUN_AS_NODE: "1" }).map(
+    "rem J3 Link's native messaging host, which J3 Bots wrote: it starts J3 Bots as its relay.",
+    ...Object.entries(command.environment).map(
       ([name, value]) => `set "${name}=${literal(value)}"`,
     ),
     `set "J3_CHROME_LINK=%~dp0${LINK_FILE}"`,
-    `"${literal(command.program)}" "%~dp0${RELAY_FILE}" %*`,
+    `${[command.program, ...command.args].map((word) => `"${literal(word)}"`).join(" ")} %*`,
     "",
   ].join("\r\n");
 };

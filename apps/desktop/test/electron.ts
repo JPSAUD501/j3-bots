@@ -41,10 +41,20 @@ export const electronPath = (): string => {
 // Elsewhere, as in development, without it. The page's language follows the system's; the
 // steps read English.
 const SANDBOXED = sandboxInstalled(electronPath());
+
+/**
+ * Keeps Chromium's components, the Widevine CDM among them (decision 0177),
+ * from being downloaded: each check starts on a fresh profile, where a tab
+ * would first wait for the download. The check of protected video leaves it
+ * out (`launch`).
+ */
+const NO_COMPONENTS = "--disable-component-update";
+
 export const ARGS = [
   `${import.meta.dirname}/..`,
   ...(SANDBOXED ? [] : ["--no-sandbox"]),
   "--lang=en-US",
+  NO_COMPONENTS,
 ];
 
 /**
@@ -60,13 +70,24 @@ export const environment = (profile: string) => ({
   LC_ALL: "en_US.UTF-8",
 });
 
-/** The app on `profile`, started with `args` after the app's own, such as a link to the app. */
-export const launch = (profile: string, args: ReadonlyArray<string> = []) =>
+/**
+ * The app on `profile`, started with `args` after the app's own, such as a
+ * link to the app; with `protectedMedia`, it downloads the Widevine CDM as
+ * the app does.
+ */
+export const launch = (
+  profile: string,
+  args: ReadonlyArray<string> = [],
+  options: { readonly protectedMedia?: boolean } = {},
+) =>
   Effect.acquireRelease(
     Effect.promise(() =>
       _electron.launch({
         executablePath: electronPath(),
-        args: [...ARGS, ...args],
+        args: [
+          ...ARGS.filter((arg) => options.protectedMedia !== true || arg !== NO_COMPONENTS),
+          ...args,
+        ],
         // Playwright turns the sandbox off unless told it is there.
         chromiumSandbox: SANDBOXED,
         env: environment(profile),

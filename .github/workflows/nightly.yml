@@ -11,7 +11,8 @@ name: Nightly
 #
 # It runs on `main` only, from the schedule or by hand: never on a pull
 # request. The signing jobs it calls read their keys through the
-# `release-signing` and `android-signing` environments, which admit `main`.
+# `release-signing`, `android-signing` and `vmp-signing` environments, which
+# admit `main`.
 on:
   schedule:
     # Once a day at 04:41 UTC, off the hour that every other schedule takes.

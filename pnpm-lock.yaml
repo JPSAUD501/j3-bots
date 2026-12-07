@@ -259,6 +259,9 @@ importers:
       '@effect/vitest':
         specifier: 4.1.5
         version: 4.1.5(patch_hash=dd0bf2b1ae0f63aff0d620ebc67b82d19759b3fa69a608ef85e2a5b40b4d46c5)(@types/node@24.12.4)(@vitest/ui@5.0.5)(effect@4.1.5)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)
+      '@electron/fuses':
+        specifier: 1.8.0
+        version: 1.8.0
       '@j3-bots/browser':
         specifier: workspace:*
         version: link:../../packages/browser
@@ -302,8 +305,8 @@ importers:
         specifier: 4.1.5
         version: 4.1.5
       electron:
-        specifier: 44.10.1
-        version: 44.10.1(supports-color@7.2.0)
+        specifier: github:castlabs/electron-releases#v44.10.1+wvcus
+        version: https://codeload.github.com/castlabs/electron-releases/tar.gz/565f102561dc7a57a8e38c750939cc8a940b4f87(supports-color@7.2.0)
       electron-builder:
         specifier: 26.16.1
         version: 26.16.1(electron-builder-squirrel-windows@26.16.1)(supports-color@7.2.0)
@@ -3817,8 +3820,9 @@ packages:
     resolution: {integrity: sha512-bO3y10YikuUwUuDUQRM4KfwNkKhnpVO7IPdbsrejwN9/AABJzzTQ4GeHwyzNSrVO+tEH3/Np255a3sVZpZDjvg==}
     engines: {node: '>=8.0.0'}
 
-  electron@44.10.1:
-    resolution: {integrity: sha512-CTqxvx02P+xCR/xUxAWBexQEJ42g9Rzy1/0N+ofGAtI/atgSYZKQnTX9/juwzftocWbZtoF2ftEGMGJujJDeBw==}
+  electron@https://codeload.github.com/castlabs/electron-releases/tar.gz/565f102561dc7a57a8e38c750939cc8a940b4f87:
+    resolution: {gitHosted: true, integrity: sha512-eGJtuBoLXPSbC5oclY9TjJiZOFyFt3mVflys7cCeCHBbVXpCZEigku7XT+6PZXQn61BNa0zXjM1GGdLp4TdBkw==, tarball: https://codeload.github.com/castlabs/electron-releases/tar.gz/565f102561dc7a57a8e38c750939cc8a940b4f87}
+    version: 44.10.1+wvcus
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -9271,7 +9275,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@44.10.1(supports-color@7.2.0):
+  electron@https://codeload.github.com/castlabs/electron-releases/tar.gz/565f102561dc7a57a8e38c750939cc8a940b4f87(supports-color@7.2.0):
     dependencies:
       '@electron-internal/extract-zip': 1.0.8
       '@electron/get': 5.1.0(supports-color@7.2.0)
