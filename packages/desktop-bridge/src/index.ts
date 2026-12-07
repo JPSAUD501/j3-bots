@@ -1217,6 +1217,7 @@ export const HostedBridge = Schema.Struct({
   setBrowserHome: Callable,
   browserExtensions: Callable,
   onBrowserExtensions: Callable,
+  browserExtensionErrors: Callable,
   extensionActions: Callable,
   onExtensionActions: Callable,
   pressExtension: Callable,

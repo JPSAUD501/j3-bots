@@ -313,6 +313,7 @@ describe("the desktop bridge", () => {
       browserClipboard: call,
       browserExtensions: call,
       onBrowserExtensions: call,
+      browserExtensionErrors: call,
       extensionActions: call,
       onExtensionActions: call,
       pressExtension: call,

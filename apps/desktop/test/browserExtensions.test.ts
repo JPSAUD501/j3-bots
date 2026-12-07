@@ -177,6 +177,51 @@ const TEST_TOOLS = {
   "page.html": "<!doctype html><title>Test Tools page</title><p>Test Tools page</p>",
 };
 
+/**
+ * An extension whose service worker throws as it starts, and logs an error
+ * each time its own page asks it something.
+ */
+const ERROR_TOOLS = {
+  "manifest.json": JSON.stringify({
+    manifest_version: 3,
+    name: "Error Tools",
+    version: "1",
+    background: { service_worker: "worker.js" },
+    options_page: "page.html",
+  }),
+  "worker.js": `setTimeout(() => { throw new Error("Error Tools could not start"); }, 0);
+chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+  console.error("Error Tools was asked " + message);
+  reply("logged");
+});`,
+  "page.html": "<!doctype html><title>Error Tools page</title><p>Error Tools page</p>",
+};
+
+/** Writes `files` into a folder of the test's own and answers it, with the extension's id there. */
+const extensionFolder = (
+  prefix: string,
+  files: Readonly<Record<string, string>> & { readonly "manifest.json": string },
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const folder = yield* fs.makeTempDirectoryScoped({ prefix });
+    for (const [name, text] of Object.entries(files))
+      yield* fs.writeFileString(path.join(folder, name), text);
+    const manifest = yield* Schema.decodeEffect(ExtensionManifestJson)(files["manifest.json"]);
+    return { folder, id: unpackedExtensionIdOf(folder, manifest, process.platform === "win32") };
+  });
+
+/** Has the app's folder picker answer `folder`, as the person picking it would. */
+const pickFolder = (app: ElectronApplication, folder: string) =>
+  Effect.promise(() =>
+    app.evaluate(({ dialog }, folder) => {
+      Object.assign(dialog, {
+        showOpenDialog: () => Promise.resolve({ canceled: false, filePaths: [folder] }),
+      });
+    }, folder),
+  );
+
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("desktop app's browser extensions", (it) => {
@@ -488,6 +533,78 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // The same folder picked again is refused, plainly.
         yield* loadUnpacked;
         yield* until(said, (text) => text.includes("Test Tools is already here"));
+      }),
+    240_000,
+  );
+  it.effect(
+    "lists the errors an extension reports, counts one that comes again, and clears them",
+    () =>
+      Effect.gen(function* () {
+        const { folder, id } = yield* extensionFolder("j3-error-tools-", ERROR_TOOLS);
+        const site = yield* fakeSite("<!doctype html><title>Calm Page</title><h1>Calm Page</h1>");
+        const { app, step, until, visit, manageExtensions } = yield* openedBrowser(
+          "errors-bot",
+          [],
+        );
+        yield* visit(`${site}/`, "Calm Page");
+        yield* pickFolder(app, folder);
+        yield* manageExtensions;
+        yield* step((window) =>
+          window.getByRole("button", { name: "Load unpacked" }).click({ timeout: STEP }),
+        );
+
+        // Its worker threw as it started: the card says so, with the count.
+        const card = (window: Page) =>
+          window.getByRole("listitem").filter({ hasText: "Error Tools" });
+        yield* step((window) =>
+          card(window).getByRole("button", { name: "1 error" }).waitFor({ timeout: STEP }),
+        );
+
+        // Its own page asks its worker twice: the error it logs is one, counted twice.
+        yield* step((window) =>
+          card(window).getByRole("button", { name: "Options" }).click({ timeout: STEP }),
+        );
+        const own = `chrome-extension://${id}/page.html`;
+        const ask = until(
+          inPage(app, own, "chrome.runtime.sendMessage('again')"),
+          (answer) => answer === "logged",
+        );
+        yield* ask;
+        yield* ask;
+        yield* step(async (window) => {
+          await window.getByRole("tab", { name: "Extensions" }).click({ timeout: STEP });
+          await card(window).getByRole("button", { name: "2 errors" }).click({ timeout: STEP });
+          await window
+            .getByRole("heading", { name: "Errors in Error Tools" })
+            .waitFor({ timeout: STEP });
+        });
+        const rows = (window: Page) => window.getByRole("listitem");
+        yield* step(async (window) => {
+          const asked = rows(window).filter({ hasText: "Error Tools was asked again" });
+          await asked.getByText("2 times").waitFor({ timeout: STEP });
+          await asked.getByText("In its service worker").waitFor({ timeout: STEP });
+          await rows(window)
+            .filter({ hasText: "Uncaught Error: Error Tools could not start" })
+            .waitFor({ timeout: STEP });
+          // The latest first.
+          assert.include(await rows(window).first().innerText(), "Error Tools was asked again");
+        });
+
+        // One cleared, then the rest.
+        yield* step(async (window) => {
+          await rows(window)
+            .first()
+            .getByRole("button", { name: "Clear this error" })
+            .click({ timeout: STEP });
+          await rows(window)
+            .filter({ hasText: "Error Tools was asked again" })
+            .waitFor({ state: "detached", timeout: STEP });
+          await window.getByRole("button", { name: "Clear all" }).click({ timeout: STEP });
+          await window.getByText("No errors.").waitFor({ timeout: STEP });
+          await window.getByRole("button", { name: "Back to extensions" }).click({ timeout: STEP });
+          await card(window).getByRole("button", { name: "Options" }).waitFor({ timeout: STEP });
+          assert.strictEqual(await card(window).getByRole("button", { name: /error/ }).count(), 0);
+        });
       }),
     240_000,
   );

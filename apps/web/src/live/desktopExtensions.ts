@@ -4,9 +4,11 @@
 // Settings → Browser read them. Apart from `desktop.ts`, which every window
 // loads, so a window that shows no extension, such as quick access, carries
 // none of these schemas.
+import type { BrowserExtensionId } from "@j3-bots/contracts";
 import type { HostedBridge } from "@j3-bots/desktop-bridge";
 import {
   DesktopExtensions,
+  ExtensionErrors,
   ExtensionActions,
   ExtensionPress,
   ExtensionPressAsked,
@@ -20,6 +22,8 @@ export interface DesktopExtensionsBridge {
   readonly state: () => Promise<DesktopExtensions | null>;
   /** Calls `listener` with the extensions each time they change; answers a function that stops it. */
   readonly onChange: (listener: (extensions: DesktopExtensions) => void) => () => void;
+  /** The errors `extension` reported, the latest first; `null` when the app gave no answer the page understands. */
+  readonly errors: (extension: BrowserExtensionId) => Promise<ExtensionErrors | null>;
   /** The extensions' toolbar buttons now; `null` when the app gave no answer the page understands. */
   readonly actions: () => Promise<ExtensionActions | null>;
   /** Calls `listener` each time an extension's button changes; answers a function that stops it. */
@@ -35,6 +39,7 @@ export interface DesktopExtensionsBridge {
 }
 
 const decodeExtensions = Schema.decodeUnknownOption(DesktopExtensions);
+const decodeErrors = Schema.decodeUnknownOption(ExtensionErrors);
 const decodeActions = Schema.decodeUnknownOption(ExtensionActions);
 const encodePress = Schema.encodeSync(ExtensionPress);
 const decodePressAsked = Schema.decodeUnknownOption(ExtensionPressAsked);
@@ -42,6 +47,7 @@ const decodePressAsked = Schema.decodeUnknownOption(ExtensionPressAsked);
 const extensionsOf = (bridge: HostedBridge): DesktopExtensionsBridge => ({
   state: () => ask(() => bridge.browserExtensions(), decodeExtensions),
   onChange: following((listener) => bridge.onBrowserExtensions(listener), decodeExtensions),
+  errors: (extension) => ask(() => bridge.browserExtensionErrors(extension), decodeErrors),
   actions: () => ask(() => bridge.extensionActions(), decodeActions),
   onActions: (listener) => {
     const stop = bridge.onExtensionActions(listener);
