@@ -91,7 +91,12 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
 
         // From the menu: the panel opens beside the page, which is that much narrower.
         yield* click(page, "button", "Menu");
-        yield* click(page, "menuitem", "Reading list");
+        // Hovered, as a person reaches it: a click as it opens on the hover closes it again.
+        yield* Effect.promise(() =>
+          page
+            .getByRole("menuitem", { name: "Reading list", exact: true })
+            .hover({ timeout: STEP }),
+        );
         yield* click(page, "menuitem", "Add tab to reading list");
         const panel = page.getByRole("complementary", { name: "Reading list" });
         yield* Effect.promise(async () => {
