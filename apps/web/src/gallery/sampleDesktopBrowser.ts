@@ -437,6 +437,14 @@ export function sampleDesktopBrowser(
         ),
       });
     },
+    // A tab that can go back came from a new tab's blank page.
+    tabHistory: (ref) => {
+      const tab = state.tabs.find((each) => each.ref === ref);
+      if (tab === undefined) return Promise.resolve(null);
+      const here = { url: tab.url, title: tab.title, icon: tab.icon };
+      const entries = tab.canGoBack ? [{ url: "", title: "", icon: null }, here] : [here];
+      return Promise.resolve({ tab: ref, entries, active: entries.length - 1 });
+    },
     // The gallery draws no page: who is on a tab shows only around it.
     presence: () => {},
     preview: () => Promise.resolve(PAGE_DRAWING),

@@ -29,6 +29,7 @@ import {
   BrowserDownloadsPage,
   type BrowserDownloadsRequest,
   BrowserHistoryPage,
+  BrowserTabHistory,
   type BrowserHistoryRequest,
   BrowserSuggestion,
   type BrowserSuggestRequest,
@@ -135,6 +136,8 @@ export interface DesktopBrowserBridge {
   readonly history: (request: BrowserHistoryRequest) => Promise<BrowserHistoryPage | null>;
   /** The downloads page's downloads; `null` when the app gave no answer the page understands. */
   readonly downloads: (request: BrowserDownloadsRequest) => Promise<BrowserDownloadsPage | null>;
+  /** `tab`'s own history, for its back and forward lists; `null` when the app gave no answer. */
+  readonly tabHistory: (tab: BrowserTabRef) => Promise<BrowserTabHistory | null>;
   /** Tells the app who is on its tabs, for their pages to show the bots' pointers. */
   readonly presence: (presence: BrowserPresence) => void;
   /** The last picture of `tab` the app kept, for its preview; `null` when it has none. */
@@ -502,6 +505,7 @@ const decodeGroupId = Schema.decodeUnknownOption(TabGroupId);
 const decodeSuggestions = Schema.decodeUnknownOption(Schema.Array(BrowserSuggestion));
 const decodeHistoryPage = Schema.decodeUnknownOption(BrowserHistoryPage);
 const decodeDownloadsPage = Schema.decodeUnknownOption(BrowserDownloadsPage);
+const decodeTabHistory = Schema.decodeUnknownOption(BrowserTabHistory);
 const encodeCommand = Schema.encodeSync(DesktopBrowserCommand);
 const encodePresence = Schema.encodeSync(BrowserPresence);
 const encodeLastBot = Schema.encodeSync(BrowserLastBot);
@@ -581,6 +585,10 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         ask(() => bridge.browserSuggest(request), decodeSuggestions).then((answer) => answer ?? []),
       history: (request) => ask(() => bridge.browserHistory(request), decodeHistoryPage),
       downloads: (request) => ask(() => bridge.browserDownloads(request), decodeDownloadsPage),
+      tabHistory: (tab) =>
+        ask(() => bridge.browserTabHistory(tab), decodeTabHistory).then((history) =>
+          history === null || history.tab !== tab ? null : history,
+        ),
       presence: (presence) => {
         bridge.browserPresence(encodePresence(presence));
       },

@@ -667,6 +667,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("editField", { edit: FieldEdit }),
   Schema.TaggedStruct("back", OnTab),
   Schema.TaggedStruct("forward", OnTab),
+  /** Goes to the entry at `index` of the tab's history (`BrowserTabHistory`), as its back and forward lists do. */
+  Schema.TaggedStruct("goToEntry", { ...OnTab, index: Index }),
   /** Loads the page again, from the network alone when `skipCache`, as Chrome's Ctrl+Shift+R does. */
   Schema.TaggedStruct("reload", { ...OnTab, skipCache: Schema.optionalKey(Schema.Boolean) }),
   Schema.TaggedStruct("stop", OnTab),
@@ -1096,6 +1098,24 @@ export const BrowserFound = Schema.Struct({
   matches: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 export type BrowserFound = typeof BrowserFound.Type;
+
+/** The most entries a tab's history holds, as Chromium keeps (`kMaxSessionHistoryEntries`). */
+const MAX_HISTORY_ENTRIES = 50;
+
+/**
+ * A tab's own history, for the lists its back and forward buttons open:
+ * each page it went to, oldest first, with its title and its site's icon,
+ * and the one it shows now (`active`). A new tab's blank page is an entry
+ * with an empty address.
+ */
+export const BrowserTabHistory = Schema.Struct({
+  tab: BrowserTabRef,
+  entries: Schema.Array(
+    Schema.Struct({ url: Address, title: Text(1024), icon: Schema.NullOr(BrowserTabIcon) }),
+  ).check(Schema.isMaxLength(MAX_HISTORY_ENTRIES)),
+  active: Index,
+});
+export type BrowserTabHistory = typeof BrowserTabHistory.Type;
 
 /**
  * A browser shortcut pressed while a tab's page had the keys: the page of

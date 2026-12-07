@@ -555,6 +555,7 @@ export const en = {
   "desktopBrowser.otherTabs.other": "{count} more tabs",
   "desktopBrowser.back": "Back",
   "desktopBrowser.forward": "Forward",
+  "desktopBrowser.history.showAll": "Show full history",
   "desktopBrowser.reload": "Reload",
   "desktopBrowser.stop": "Stop",
   "desktopBrowser.address": "Search or type an address",
