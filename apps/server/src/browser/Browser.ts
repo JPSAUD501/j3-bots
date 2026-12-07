@@ -231,6 +231,8 @@ export interface TabHands {
   readonly forms: boolean;
   /** Whether its host fills forms with a saved card too (`cards`, decision 0146). */
   readonly cards: boolean;
+  /** Whether its host signs in with a saved login where a site asks over HTTP (`siteSignIns`, decision 0162). */
+  readonly siteSignIns: boolean;
   /** The bots on it now, the most recent first. */
   readonly onIt: ReadonlyArray<BotId>;
 }
@@ -2183,6 +2185,7 @@ export const layer = Layer.effect(
         logins: host?.hello.capabilities.logins === true,
         forms: host?.hello.capabilities.forms === true,
         cards: host?.hello.capabilities.cards === true,
+        siteSignIns: host?.hello.capabilities.siteSignIns === true,
         onIt: onItOf(tab, yield* now),
       });
     });
@@ -2355,7 +2358,7 @@ export const tabAccessLayer = Layer.effect(
     const personTab = Effect.fn("TabAccess.personTab")(function* (
       ref: BrowserTabRef,
       device: DeviceId,
-      needs: "logins" | "forms" | "cards",
+      needs: "logins" | "forms" | "cards" | "siteSignIns",
     ) {
       const found = yield* browser.handsOf(ref);
       if (Option.isNone(found)) return Option.none<PersonTab>();

@@ -180,6 +180,18 @@ export const DesktopLoginOffer = Schema.Struct({
 export type DesktopLoginOffer = typeof DesktopLoginOffer.Type;
 
 /**
+ * A site, or the proxy, asking for a user name and password over HTTP in a
+ * tab (decision 0162), while it waits for the person: Chrome's "Sign in"
+ * dialog. A site's names its origin, which the person's logins are offered
+ * for; a proxy's, its host and port.
+ */
+export const DesktopSiteSignIn = Schema.Union([
+  Schema.TaggedStruct("site", { id: Text(64), origin: Address }),
+  Schema.TaggedStruct("proxy", { id: Text(64), host: Text(300) }),
+]);
+export type DesktopSiteSignIn = typeof DesktopSiteSignIn.Type;
+
+/**
  * The app's offer to save an address the person sent in a tab (decision
  * 0144): the page's origin and the line that names the address, as the list
  * under a field would; its values stay in the main process until the server
@@ -318,6 +330,8 @@ export const DesktopBrowserTab = Schema.Struct({
   passkey: Schema.NullOr(
     Schema.Struct({ use: BrowserPasskey.fields.use, site: BrowserPasskey.fields.site }),
   ),
+  /** The sign-in a site or the proxy asks for over HTTP, while it waits for the person. */
+  signIn: Schema.NullOr(DesktopSiteSignIn),
   /**
    * The tab's id as the extensions know it (`chrome.tabs`), which their
    * toolbar buttons' state is kept by; `null` for a private tab, which no
@@ -562,6 +576,19 @@ export const DesktopBrowserCommand = Schema.Union([
     history: Schema.Boolean,
     cache: Schema.Boolean,
   }),
+  /**
+   * The person signs in where the tab's site or proxy asks (`signIn`), with
+   * what they typed in the window: never a saved password, which the server
+   * has the main process answer with.
+   */
+  Schema.TaggedStruct("answerSignIn", {
+    ...OnTab,
+    signIn: Text(64),
+    username: Text(1_000),
+    password: Text(10_000),
+  }),
+  /** The person cancelled the sign-in: the site gets no login, and shows its refusal. */
+  Schema.TaggedStruct("cancelSignIn", { ...OnTab, signIn: Text(64) }),
   /** The person turned down the tab's offer to save a login. */
   Schema.TaggedStruct("dismissLoginOffer", { ...OnTab, offer: BrowserLoginOffer }),
   /** The person turned down the tab's offer to save an address. */

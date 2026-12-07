@@ -110,6 +110,12 @@ export function usePersonLogins(): boolean {
   return useSyncExternalStore(source.personLogins.subscribe, source.personLogins.get);
 }
 
+/** Whether the server signs in with the person's logins where a site asks over HTTP (decision 0162). */
+export function useSiteSignIns(): boolean {
+  const { source } = useBrowser();
+  return useSyncExternalStore(source.siteSignIns.subscribe, source.siteSignIns.get);
+}
+
 /** Whether the server keeps the person's addresses, which their desktop's browser fills (decision 0144). */
 export function usePersonAddresses(): boolean {
   const { source } = useBrowser();

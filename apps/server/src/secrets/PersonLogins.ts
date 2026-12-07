@@ -10,6 +10,7 @@ import {
   type LoginSaveOutcome,
   NotFound,
   type PersonFillOutcome,
+  type PersonSignInOutcome,
   type Secret,
   type SecretId,
   type SiteOrigin,
@@ -30,7 +31,9 @@ import { Secrets } from "./Secrets.ts";
 // the desktop's window names the offer, and its page never holds the
 // password. Filling one checks the tab's committed page against the login's
 // origins and the bots on it, takes the tab for the person as their own use
-// of it does, and has the host put the values in; nothing is sent.
+// of it does, and has the host put the values in; nothing is sent. Signing
+// in where a site asks over HTTP (decision 0162) checks the site the host
+// says asks, and has the host answer it: no page holds the values.
 
 export class PersonLogins extends Context.Service<
   PersonLogins,
@@ -62,6 +65,12 @@ export class PersonLogins extends Context.Service<
       readonly tab: BrowserTabRef;
       readonly device: DeviceId;
     }) => Effect.Effect<PersonFillOutcome, Conflict | NotFound>;
+    /** `secrets.signInTab`, for the person on `device`. */
+    readonly signInTab: (input: {
+      readonly id: SecretId;
+      readonly tab: BrowserTabRef;
+      readonly device: DeviceId;
+    }) => Effect.Effect<PersonSignInOutcome, Conflict | NotFound>;
   }
 >()("@j3-bots/server/secrets/PersonLogins") {}
 
@@ -92,9 +101,13 @@ export const layer = Layer.effect(
     const secrets = yield* Secrets;
     const tabs = yield* TabAccess;
 
-    const personTab = (tab: BrowserTabRef, device: DeviceId) =>
+    const personTab = (
+      tab: BrowserTabRef,
+      device: DeviceId,
+      needs: "logins" | "siteSignIns" = "logins",
+    ) =>
       Effect.flatMap(
-        tabs.personTab(tab, device, "logins"),
+        tabs.personTab(tab, device, needs),
         Option.match({
           onNone: () => Effect.fail(new NotFound({ resource: "browser-tab" })),
           onSome: (found: PersonTab) => Effect.succeed(found),
@@ -203,6 +216,45 @@ export const layer = Layer.effect(
       return result satisfies PersonFillOutcome;
     });
 
-    return PersonLogins.of({ matchOffer, saveFromTab, accountsForTab, fillTab });
+    const signInTab = Effect.fn("PersonLogins.signInTab")(function* (input: {
+      readonly id: SecretId;
+      readonly tab: BrowserTabRef;
+      readonly device: DeviceId;
+    }) {
+      const { host } = yield* personTab(input.tab, input.device, "siteSignIns");
+      const listed = (yield* secrets.list).find((secret) => secret.id === input.id);
+      if (listed === undefined || !listed.forYou || listed.kind._tag !== "login")
+        return yield* new NotFound({ resource: "secret" });
+      const asked = yield* host.signInAsked({ tab: input.tab }).pipe(Effect.mapError(fromHost));
+      if (asked === null) return { _tag: "refused", reason: "gone" } satisfies PersonSignInOutcome;
+      const at = pageOrigin(asked.origin);
+      if ("refused" in at)
+        return { _tag: "refused", reason: at.refused } satisfies PersonSignInOutcome;
+      if (!listed.kind.origins.includes(at.origin))
+        return { _tag: "refused", reason: "origin" } satisfies PersonSignInOutcome;
+      // No bot is checked: the values go to the site, not into a page a bot can read. Whatever
+      // the site then lets the partition in with is the bots' too, as its cookies are.
+      if (!(yield* tabs.personUses(input.tab, input.device)))
+        return { _tag: "refused", reason: "held" } satisfies PersonSignInOutcome;
+      const login = yield* secrets.forPerson(input.id);
+      if (login.secret.kind._tag !== "login" || !login.secret.kind.origins.includes(at.origin))
+        return { _tag: "refused", reason: "origin" } satisfies PersonSignInOutcome;
+      const answered = yield* host
+        .answerSignIn({
+          tab: input.tab,
+          origin: at.origin,
+          username: login.username,
+          password: login.password,
+        })
+        .pipe(Effect.mapError(fromHost));
+      yield* Effect.logInfo(
+        answered ? "A site was signed in to for the person" : "A site was not signed in to",
+      ).pipe(Effect.annotateLogs({ secretId: input.id }));
+      return answered
+        ? ({ _tag: "signedIn" } satisfies PersonSignInOutcome)
+        : ({ _tag: "refused", reason: "gone" } satisfies PersonSignInOutcome);
+    });
+
+    return PersonLogins.of({ matchOffer, saveFromTab, accountsForTab, fillTab, signInTab });
   }),
 );

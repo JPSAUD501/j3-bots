@@ -21,7 +21,7 @@ import { useSecretsFailureText } from "../../components/secrets/parts";
 import { Button } from "../../components/ui/button";
 import { MenuItem } from "../../components/ui/menu";
 import { cn } from "../../lib/cn";
-import { usePersonLogins } from "../context";
+import { usePersonLogins, useSiteSignIns } from "../context";
 import { control, popup } from "./controls";
 import { PageStrip } from "./PageStrip";
 import { Icon } from "../../components/ui/icon";
@@ -41,6 +41,11 @@ export interface BrowserLogins {
   /** The person's logins on a tab's page, by their user names. */
   readonly accounts: SecretsIntents["accountsForTab"];
   readonly fill: SecretsIntents["fillTab"];
+  /**
+   * Signs in with a login where a site asks over HTTP (decision 0162); none
+   * while the server does not (`siteSignIns`).
+   */
+  readonly signIn: SecretsIntents["signInTab"] | null;
 }
 
 /**
@@ -52,10 +57,11 @@ export function useBrowserLogins(secrets: {
   readonly view: SecretsView;
   readonly intents: Pick<
     SecretsIntents,
-    "matchOffer" | "saveFromTab" | "accountsForTab" | "fillTab"
+    "matchOffer" | "saveFromTab" | "accountsForTab" | "fillTab" | "signInTab"
   >;
 }): BrowserLogins | undefined {
   const on = usePersonLogins();
+  const signIns = useSiteSignIns();
   const { view, intents } = secrets;
   const list = view._tag === "ready" && view.status.state === "ready" ? view.secrets : null;
   return useMemo(
@@ -68,8 +74,9 @@ export function useBrowserLogins(secrets: {
             save: intents.saveFromTab,
             accounts: intents.accountsForTab,
             fill: intents.fillTab,
+            signIn: signIns ? intents.signInTab : null,
           },
-    [on, list, intents],
+    [on, signIns, list, intents],
   );
 }
 

@@ -110,6 +110,7 @@ export const sampleDesktopTab = (
   site: null,
   botOn: false,
   loginOffer: null,
+  signIn: null,
   formOffer: null,
   cardOffer: null,
   passkey: null,

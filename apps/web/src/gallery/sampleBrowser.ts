@@ -201,6 +201,7 @@ export function sampleBrowser(
     pairing: new Cell<DeviceId | null>(shared ? SAMPLE_DEVICE : null),
     sharedBrowser: new Cell(shared),
     personLogins: new Cell(false),
+    siteSignIns: new Cell(false),
     addresses: new Cell(false),
     cards: new Cell(false),
     // The sample's tabs run on the server's browser: no computer is named.

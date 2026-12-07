@@ -43,6 +43,7 @@ import {
 } from "./logins";
 import { PageArea } from "./PageArea";
 import { PasskeyStrip } from "./PasskeyStrip";
+import { SiteSignInStrip } from "./SiteSignInStrip";
 import type { BarPresence } from "./presence/bar";
 import { SitePrompt, SitePromptStatus } from "./permissions/SitePrompt";
 import { frontOf, tabsHere, useDesktopBrowser, windowHere } from "./state";
@@ -435,6 +436,16 @@ export function DesktopBrowser({
                 )}
                 {tab.passkey !== null && (
                   <PasskeyStrip tab={tab} passkey={tab.passkey} command={command} />
+                )}
+                {tab.signIn !== null && (
+                  <SiteSignInStrip
+                    // Each sign-in its own: what was typed for one never goes to the next.
+                    key={tab.signIn.id}
+                    tab={tab}
+                    signIn={tab.signIn}
+                    logins={logins}
+                    command={command}
+                  />
                 )}
                 {finding ? (
                   <FindBar

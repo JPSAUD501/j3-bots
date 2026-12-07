@@ -54,6 +54,7 @@ const tab = (ref: BrowserTabRef, url: string): DesktopBrowserTab => ({
   botOn: false,
   pending: null,
   loginOffer: null,
+  signIn: null,
   formOffer: null,
   cardOffer: null,
   passkey: null,

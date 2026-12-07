@@ -96,6 +96,7 @@ import type {
   LoginOfferMatch,
   LoginSaveOutcome,
   PersonFillOutcome,
+  PersonSignInOutcome,
   Secret,
   SecretAccess,
   SecretChanges,
@@ -296,6 +297,11 @@ export interface SecretsHandle {
     tab: BrowserTabRef,
     id: SecretId,
   ) => Promise<Secrets.SecretsResult<PersonFillOutcome>>;
+  /** See `Secrets.signInTab`. */
+  readonly signInTab: (
+    tab: BrowserTabRef,
+    id: SecretId,
+  ) => Promise<Secrets.SecretsResult<PersonSignInOutcome>>;
   /** See `Secrets.revealAddress`. */
   readonly revealAddress: (id: SecretId) => Promise<Secrets.SecretsResult<SavedAddress>>;
   /** See `Secrets.revealCard`. */
@@ -1046,6 +1052,8 @@ export interface J3Client {
   readonly sharedBrowser: Readable<boolean>;
   /** See `Roster.personLogins`: whether the desktop's browser saves and fills the person's logins. */
   readonly personLogins: Readable<boolean>;
+  /** See `Roster.siteSignIns`: whether a site's sign-in over HTTP offers the person's logins. */
+  readonly siteSignIns: Readable<boolean>;
   /** See `Roster.addresses`: whether the server keeps addresses, which the desktop's browser fills. */
   readonly addresses: Readable<boolean>;
   /** See `Roster.cards`: whether the server keeps cards, which the desktop's browser fills. */
@@ -1580,6 +1588,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       saveFromTab: (tab, offer) => run.promise(services.secrets.saveFromTab(tab, offer)),
       accountsForTab: (tab) => run.promise(services.secrets.accountsForTab(tab)),
       fillTab: (tab, id) => run.promise(services.secrets.fillTab(tab, id)),
+      signInTab: (tab, id) => run.promise(services.secrets.signInTab(tab, id)),
       revealAddress: (id) => run.promise(services.secrets.revealAddress(id)),
       revealCard: (id) => run.promise(services.secrets.revealCard(id)),
       autofillForTab: (tab, kind) => run.promise(services.secrets.autofillForTab(tab, kind)),
@@ -1720,6 +1729,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     },
     sharedBrowser: services.roster.sharedBrowser,
     personLogins: services.roster.personLogins,
+    siteSignIns: services.roster.siteSignIns,
     addresses: services.roster.addresses,
     cards: services.roster.cards,
     computers: services.roster.computers,

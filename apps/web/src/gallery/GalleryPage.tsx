@@ -67,6 +67,10 @@ import {
   type TelegramStatus,
   type TelegramSummary,
   type QuestionEntry,
+  type Secret,
+  SecretId,
+  SecretName,
+  SiteOrigin,
 } from "@j3-bots/contracts";
 import type {
   BrowserContextMenu,
@@ -8636,6 +8640,7 @@ function LoginOfferFrame({ found }: { readonly found: "new" | "changed" }) {
     save: secrets.intents.saveFromTab,
     accounts: secrets.intents.accountsForTab,
     fill: secrets.intents.fillTab,
+    signIn: secrets.intents.signInTab,
   }));
   return (
     <DesktopBrowserFrame
@@ -8647,6 +8652,56 @@ function LoginOfferFrame({ found }: { readonly found: "new" | "changed" }) {
             origin: "https://bakery.example",
             username: "sam@bakery.example",
           },
+        }),
+      ])}
+    />
+  );
+}
+
+/**
+ * A site asks for a user name and password over HTTP: over HTTPS with a
+ * login of the person's saved for it, or over plain HTTP, whose connection
+ * is not private.
+ */
+function SiteSignInFrame({ secure }: { readonly secure: boolean }) {
+  const secrets = useSampleSecrets({ state: "ready", now: () => SAMPLE_NOW });
+  const origin = secure ? "https://files.bakery.example" : "http://printer.bakery.example";
+  const [logins] = useState((): BrowserLogins => {
+    const at = SAMPLE_NOW;
+    const saved: ReadonlyArray<Secret> = secure
+      ? [
+          {
+            id: SecretId.make("sec_samplefileshare00001"),
+            name: SecretName.make("bakery-file-share"),
+            kind: {
+              _tag: "login",
+              origins: [SiteOrigin.make("https://files.bakery.example")],
+              hasTotp: false,
+            },
+            access: { _tag: "bots", botIds: [] },
+            forYou: true,
+            createdAt: at,
+            updatedAt: at,
+            lastUse: null,
+            lastReveal: null,
+          },
+        ]
+      : [];
+    return {
+      saved,
+      match: secrets.intents.matchOffer,
+      save: secrets.intents.saveFromTab,
+      accounts: secrets.intents.accountsForTab,
+      fill: secrets.intents.fillTab,
+      signIn: secrets.intents.signInTab,
+    };
+  });
+  return (
+    <DesktopBrowserFrame
+      logins={logins}
+      state={desktopBrowserAt([
+        sampleDesktopTab("orders", {
+          signIn: { _tag: "site", id: `sign-in-${String(secure)}`, origin },
         }),
       ])}
     />
@@ -8963,6 +9018,22 @@ function DesktopBrowserSection() {
             height={220}
           >
             <LoginOfferFrame found="changed" />
+          </Frame>
+        </div>
+        <div className="flex flex-wrap gap-6">
+          <Frame
+            label="A site asks to sign in over HTTPS: a login saved for it, or a user name and password typed, Cancel and Sign in"
+            width={640}
+            height={260}
+          >
+            <SiteSignInFrame secure />
+          </Frame>
+          <Frame
+            label="A site asks to sign in over plain HTTP: the connection to it is not private"
+            width={640}
+            height={260}
+          >
+            <SiteSignInFrame secure={false} />
           </Frame>
         </div>
         <div className="flex flex-wrap gap-6">

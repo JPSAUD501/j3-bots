@@ -608,6 +608,21 @@ export const PersonFillOutcome = Schema.Union([
 export type PersonFillOutcome = typeof PersonFillOutcome.Type;
 
 /**
+ * How signing in for the person with a saved login went, where a site asks
+ * over HTTP (`secrets.signInTab`, decision 0162). `origin`: the site asking
+ * is not one of the login's. `insecure`: it is a plain `http:` site off the
+ * computer. `held`: a person on another device holds the tab. `gone`: the
+ * site no longer asks.
+ */
+export const PersonSignInOutcome = Schema.Union([
+  Schema.TaggedStruct("signedIn", {}),
+  Schema.TaggedStruct("refused", {
+    reason: Schema.Literals(["origin", "insecure", "held", "gone"]),
+  }),
+]);
+export type PersonSignInOutcome = typeof PersonSignInOutcome.Type;
+
+/**
  * A login for the person on a tab's page, as the key in the desktop's
  * address bar names it (`secrets.accountsForTab`): by its user name, as any
  * browser's list of saved logins does, empty for a login with none. Never

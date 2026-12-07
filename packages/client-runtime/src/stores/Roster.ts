@@ -168,6 +168,13 @@ export class Roster extends Context.Service<
      */
     readonly personLogins: Readable<boolean>;
     /**
+     * Whether the server signs in with the person's saved login where a site
+     * asks over HTTP in a desktop's browser (`siteSignIns`, decision 0162),
+     * as its latest roster snapshot says. Only then does the sign-in offer
+     * the person's logins.
+     */
+    readonly siteSignIns: Readable<boolean>;
+    /**
      * Whether the server keeps addresses (`addresses`, decision 0144), as
      * its latest roster snapshot says: Settings shows them, and the
      * desktop's browser fills and saves them, only then.
@@ -342,6 +349,7 @@ export const layer = Layer.effect(
     const bookmarks = new Cell(false);
     const telegram = new Cell(false);
     const personLogins = new Cell(false);
+    const siteSignIns = new Cell(false);
     const addresses = new Cell(false);
     const cards = new Cell(false);
     const computers = new Cell(false);
@@ -390,6 +398,7 @@ export const layer = Layer.effect(
       bookmarks.set(frame.bookmarks === true);
       telegram.set(frame.telegram === true);
       personLogins.set(frame.personLogins === true);
+      siteSignIns.set(frame.siteSignIns === true);
       addresses.set(frame.addresses === true);
       cards.set(frame.cards === true);
       computers.set(frame.computers === true);
@@ -708,6 +717,7 @@ export const layer = Layer.effect(
         return last?.t3Code === true;
       }),
       personLogins,
+      siteSignIns,
       addresses,
       addressesOn: Effect.fn("Roster.addressesOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);

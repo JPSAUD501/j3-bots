@@ -14,6 +14,7 @@ import {
   BrowserHostError,
   type BrowserLoginFillResult,
   type BrowserLoginTaken,
+  type BrowserSignInAsked,
   type BrowserHostEvent,
   type BrowserHostExtension,
   type BrowserHostHello,
@@ -115,6 +116,14 @@ export interface PageHost {
   readonly readLogin: (
     input: PageHostPayload<"logins.read">,
   ) => Effect.Effect<BrowserLoginTaken, BrowserHostError>;
+  /** For a host with `siteSignIns`: the site whose sign-in over HTTP the tab asks the person for. */
+  readonly signInAsked: (
+    input: PageHostPayload<"tab.signInAsked">,
+  ) => Effect.Effect<BrowserSignInAsked | null, BrowserHostError>;
+  /** For a host with `siteSignIns`: answers it with a login the person picked; whether it still asked. */
+  readonly answerSignIn: (
+    input: PageHostPayload<"tab.answerSignIn">,
+  ) => Effect.Effect<boolean, BrowserHostError>;
   /** For a host with `forms`: a bot's fill of the focused field's form with a saved address. */
   readonly fillForm: (
     input: PageHostPayload<"tab.fillForm">,
@@ -282,6 +291,8 @@ export const pageHostHandlers = (host: PageHost) =>
     "tab.fillLogin": (input) => host.fillLogin(input),
     "logins.take": (input) => host.takeLogin(input),
     "logins.read": (input) => host.readLogin(input),
+    "tab.signInAsked": (input) => host.signInAsked(input),
+    "tab.answerSignIn": (input) => host.answerSignIn(input),
     "tab.fillForm": (input) => host.fillForm(input),
     "tab.autofill": (input) => host.autofill(input),
     "tab.confirmCard": (input) => host.confirmCard(input),
@@ -402,6 +413,10 @@ export const remotePageHost = (client: PageHostClient): PageHost => ({
     client["tab.fillLogin"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   takeLogin: (input) => client["logins.take"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   readLogin: (input) => client["logins.read"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  signInAsked: (input) =>
+    client["tab.signInAsked"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  answerSignIn: (input) =>
+    client["tab.answerSignIn"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   fillForm: (input) => client["tab.fillForm"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   autofill: (input) => client["tab.autofill"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   confirmCard: (input) =>

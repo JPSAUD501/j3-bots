@@ -1018,6 +1018,7 @@ export const serveBrowser = (options: {
         site: permissions.siteOf(tab),
         botOn: tab.automated(),
         loginOffer: browser.loginOffer(ref),
+        signIn: browser.signIn(ref),
         formOffer: offerOf(browser.formOffer(ref), "address"),
         cardOffer: offerOf(browser.formOffer(ref), "card"),
         passkey: passkeyOf(ref),

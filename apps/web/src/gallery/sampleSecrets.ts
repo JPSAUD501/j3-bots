@@ -341,6 +341,7 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
     saveFromTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
     accountsForTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
     fillTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
+    signInTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
     autofillForTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
     fillFormTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
     matchFormOffer: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),

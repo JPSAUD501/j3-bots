@@ -23,6 +23,7 @@ import {
   type BrowserLoginFillResult,
   BrowserLoginOffer,
   BrowserLoginTaken,
+  BrowserSignInAsked,
   type BrowserOriginStorage,
   type BrowserPageState,
   type BrowserHeldExtension,
@@ -35,6 +36,7 @@ import {
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Redacted from "effect/Redacted";
@@ -108,6 +110,14 @@ export interface FakeLoginSent {
   readonly origin: string;
   readonly username: string;
   readonly password: string;
+}
+
+/** A login `tab.answerSignIn` answered a site's sign-in with, as the fake host took it. */
+interface FakeSignIn {
+  readonly tab: BrowserTabRef;
+  readonly origin: string;
+  readonly username: Redacted.Redacted<string> | null;
+  readonly password: Redacted.Redacted<string>;
 }
 
 /** A call the fake host was asked, by its name in the protocol. */
@@ -196,6 +206,10 @@ export interface FakePageHost extends PageHost {
   ) => Effect.Effect<BrowserLoginOffer>;
   /** Every login `tab.fillLogin` put into a page, in order. */
   readonly loginFills: Effect.Effect<ReadonlyArray<FakeLoginFill>>;
+  /** A site at `origin` asks the person to sign in over HTTP in the tab; `null`: nothing asks. */
+  readonly askSignIn: (tab: BrowserTabRef, origin: string | null) => Effect.Effect<void>;
+  /** Every login `tab.answerSignIn` answered a site with, in order. */
+  readonly signIns: Effect.Effect<ReadonlyArray<FakeSignIn>>;
   /** The person sends a form holding `form` in the tab: the host offers to save it, under the offer this gives. */
   readonly sendForm: (tab: BrowserTabRef, form: FakeFormSent) => Effect.Effect<BrowserFormOffer>;
   /** Every form `tab.fillForm` and `tab.autofill` filled, in order. */
@@ -276,6 +290,7 @@ const cookieKey = (cookie: BrowserCookieKey) =>
 const NATIVE_REF = /\[ref=((?:f\d+)?e\d+)\]/g;
 
 const decodeTaken = Schema.decodeUnknownEffect(BrowserLoginTaken);
+const decodeSignInAsked = Schema.decodeUnknownOption(BrowserSignInAsked);
 const decodeFormTaken = Schema.decodeUnknownEffect(BrowserFormTaken);
 
 export const makeFakePageHost = (
@@ -298,6 +313,8 @@ export const makeFakePageHost = (
     const acked: Array<{ readonly tab: BrowserTabRef; readonly frame: number }> = [];
     const fills: Array<FakeFill> = [];
     const loginFills: Array<FakeLoginFill> = [];
+    const signIns: Array<FakeSignIn> = [];
+    const signInsAsked = new Map<BrowserTabRef, string>();
     const formFills: Array<FakeFormFill> = [];
     const formOffers = new Map<
       BrowserFormOffer,
@@ -783,6 +800,22 @@ export const makeFakePageHost = (
             return { _tag: "filled", fields };
           }),
         ),
+      signInAsked: ({ tab }) =>
+        onTab("tab.signInAsked", tab, () =>
+          Effect.sync(() => {
+            const origin = signInsAsked.get(tab);
+            return origin === undefined ? null : Option.getOrNull(decodeSignInAsked({ origin }));
+          }),
+        ),
+      answerSignIn: ({ tab, origin, username, password }) =>
+        onTab("tab.answerSignIn", tab, () =>
+          Effect.sync(() => {
+            if (signInsAsked.get(tab) !== origin) return false;
+            signInsAsked.delete(tab);
+            signIns.push({ tab, origin, username, password });
+            return true;
+          }),
+        ),
       takeLogin: ({ tab, offer }) => offeredLogin("logins.take", tab, offer, true),
       readLogin: ({ tab, offer }) => offeredLogin("logins.read", tab, offer, false),
       fillForm: fillForm("bot"),
@@ -981,6 +1014,12 @@ export const makeFakePageHost = (
           return offer;
         }),
       loginFills: Effect.sync(() => [...loginFills]),
+      askSignIn: (tab, origin) =>
+        Effect.sync(() => {
+          if (origin === null) signInsAsked.delete(tab);
+          else signInsAsked.set(tab, origin);
+        }),
+      signIns: Effect.sync(() => [...signIns]),
       sendForm: (tab, form) =>
         Effect.sync(() => {
           const offer = BrowserFormOffer.make(`fake-form-offer-${(offersMade += 1)}`);

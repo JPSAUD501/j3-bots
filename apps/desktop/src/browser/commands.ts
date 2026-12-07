@@ -292,6 +292,15 @@ export const makeCommand = (options: {
       case "dismissLoginOffer":
         browser.dismissLoginOffer(asked.tab, asked.offer);
         return;
+      case "answerSignIn":
+        browser.answerSignIn(asked.tab, asked.signIn, {
+          username: asked.username,
+          password: asked.password,
+        });
+        return;
+      case "cancelSignIn":
+        browser.cancelSignIn(asked.tab, asked.signIn);
+        return;
       case "dismissFormOffer":
         browser.dismissFormOffer(asked.tab, asked.offer);
         return;
