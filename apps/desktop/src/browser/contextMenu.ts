@@ -266,8 +266,10 @@ export const pageMenu = (
       flags.isControlsVisible,
     );
     separator();
-    // A stream the page feeds itself (`blob:`, `data:`) has no address to open or save.
-    const file = pageMayGo(params.srcURL) ? params.srcURL : "";
+    // A stream the page feeds itself (`blob:`, `data:`) has no address to open or save: a
+    // file on the web has one.
+    const protocol = URL.parse(params.srcURL)?.protocol;
+    const file = protocol === "http:" || protocol === "https:" ? params.srcURL : "";
     if (file !== "") {
       const video = media === "video";
       item(t(video ? "desktopBrowser.inPage.openVideo" : "desktopBrowser.inPage.openAudio"), {
