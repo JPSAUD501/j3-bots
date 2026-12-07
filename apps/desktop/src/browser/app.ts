@@ -57,7 +57,9 @@ import {
   MAX_MENU_ROWS,
   TAB_STRIP_MAGNETISM,
   type SearchEngine,
+  type MediaArtwork,
   type TabGroupId,
+  type TabMedia,
 } from "@j3-bots/desktop-bridge";
 import {
   BrowserPrinter,
@@ -148,7 +150,7 @@ import {
   rowsOf,
 } from "./drawnMenu.ts";
 import { lensSearch } from "./lens.ts";
-import { mediaOf, type PageMedia, pictureInPictureAt, toggleMediaAt } from "./media.ts";
+import { artworkOf, mediaOf, type PageMedia, pictureInPictureAt, toggleMediaAt } from "./media.ts";
 import { writeDirection, writingDirectionOf } from "./writingDirection.ts";
 import { highlightLinkOf } from "./textFragment.ts";
 import { makePageReader } from "./reader.ts";
@@ -537,6 +539,53 @@ export const serveBrowser = (options: {
     const media = new Map<BrowserTabRef, PageMedia>();
     /** The tabs whose media is being read again, as some starts or stops. */
     const mediaReads = yield* FiberMap.make<BrowserTabRef>();
+    /** Each tab's media read again, as the media list asks while it shows where each is. */
+    const mediaReaders = new Map<BrowserTabRef, () => void>();
+    /** The artwork each tab's page names for what plays, as it was last asked for; drawn, once it is. */
+    const artworkAsked = new Map<BrowserTabRef, string>();
+    const artworks = new Map<BrowserTabRef, MediaArtwork>();
+    /** The tabs whose artwork is being fetched and drawn. */
+    const artworkReads = yield* FiberMap.make<BrowserTabRef>();
+    /** Forgets what `ref`'s page played: it went to another page, or closed. */
+    const forgetMedia = (ref: BrowserTabRef) => {
+      runFork(FiberMap.remove(mediaReads, ref));
+      runFork(FiberMap.remove(artworkReads, ref));
+      media.delete(ref);
+      artworkAsked.delete(ref);
+      artworks.delete(ref);
+    };
+    /**
+     * Draws the artwork at `src` for `ref`'s media, once: apart from the media's
+     * reads, which come each second while the list is open and would cut a
+     * slow one short. Empty `src` takes it away.
+     */
+    const wantArtwork = (ref: BrowserTabRef, contents: WebContents, src: string) => {
+      if (artworkAsked.get(ref) === src) return;
+      artworkAsked.set(ref, src);
+      artworks.delete(ref);
+      if (src === "") {
+        runFork(FiberMap.remove(artworkReads, ref));
+        return;
+      }
+      runFork(
+        FiberMap.run(
+          artworkReads,
+          ref,
+          Effect.map(artworkOf(contents, src), (drawn) => {
+            if (artworkAsked.get(ref) !== src || Option.isNone(drawn)) return;
+            artworks.set(ref, drawn.value);
+            changed();
+          }),
+        ).pipe(Effect.asVoid),
+      );
+    };
+    /** `ref`'s media as its window shows it. */
+    const tabMedia = (ref: BrowserTabRef): TabMedia | null => {
+      const read = media.get(ref);
+      if (read === undefined) return null;
+      const { playing, video, title, artist, position } = read;
+      return { playing, video, title, artist, position, artwork: artworks.get(ref) ?? null };
+    };
     /** Reader mode, run in the tabs' pages. */
     const pageReader = makePageReader(
       yield* Effect.cached(
@@ -1109,7 +1158,7 @@ export const serveBrowser = (options: {
         group: at.group,
         audible: contents.isCurrentlyAudible(),
         muted: contents.isAudioMuted(),
-        media: media.get(ref) ?? null,
+        media: tabMedia(ref),
         reader: !reading.has(ref) ? "unavailable" : reading.get(ref) === true ? "on" : "available",
         devTools: devTools.dockOf(ref),
         icon: browser.icon(ref),
@@ -1868,8 +1917,8 @@ export const serveBrowser = (options: {
             unseen.delete(event.tab);
             returning.delete(event.tab);
             runFork(FiberMap.remove(settling, event.tab));
-            runFork(FiberMap.remove(mediaReads, event.tab));
-            media.delete(event.tab);
+            forgetMedia(event.tab);
+            mediaReaders.delete(event.tab);
             runFork(FiberMap.remove(readerChecks, event.tab));
             reading.delete(event.tab);
             readerTurns.delete(event.tab);
@@ -1929,10 +1978,12 @@ export const serveBrowser = (options: {
             Effect.map(mediaOf(contents), (now) => {
               if (Option.isNone(now)) return;
               media.set(ref, now.value);
+              wantArtwork(ref, contents, now.value.artwork);
               changed();
             }),
           ).pipe(Effect.asVoid),
         );
+      mediaReaders.set(ref, readMedia);
       contents.on("media-started-playing", readMedia);
       contents.on("media-paused", readMedia);
       contents.on("page-title-updated", (_event, title) => {
@@ -1975,8 +2026,7 @@ export const serveBrowser = (options: {
       contents.on("did-navigate", (_event, url) => {
         strip.pending(ref, null);
         // The page that played is gone, and its media with it.
-        runFork(FiberMap.remove(mediaReads, ref));
-        media.delete(ref);
+        forgetMedia(ref);
         // A new page: the article of the last is gone with it, and this one is yet to be read.
         runFork(FiberMap.remove(readerChecks, ref));
         reading.delete(ref);
@@ -3219,6 +3269,9 @@ export const serveBrowser = (options: {
       endProcess,
       fullscreen,
       reader: readIn,
+      readMedia: () => {
+        for (const ref of media.keys()) mediaReaders.get(ref)?.();
+      },
       changed,
       runFork,
       extensions,

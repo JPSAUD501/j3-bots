@@ -21,7 +21,7 @@ import type { PageCertificates } from "./certificates.ts";
 import type { BrowserExtensions } from "./extensions.ts";
 import type { DesktopBrowser } from "./host.ts";
 import type { PagePermissions } from "./pagePermissions.ts";
-import { mediaAction } from "./media.ts";
+import { mediaAction, mediaSeek } from "./media.ts";
 import { pageMayGo } from "./policy.ts";
 import type { Strip } from "./strip.ts";
 
@@ -150,6 +150,8 @@ export const makeCommand = (options: {
   readonly fullscreen: (id: BrowserWindowId) => void;
   /** Shows `ref`'s page's article over it, or the page again. */
   readonly reader: (ref: BrowserTabRef, on: boolean) => void;
+  /** Reads every tab's media again. */
+  readonly readMedia: () => void;
   readonly changed: () => void;
   readonly runFork: (effect: Effect.Effect<void>) => void;
   /** The extensions of the shared tabs, which carry out the person's commands on them. */
@@ -336,6 +338,9 @@ export const makeCommand = (options: {
         return;
       case "signIns":
         options.signIns();
+        return;
+      case "readMedia":
+        options.readMedia();
         return;
       case "contextMenu":
         // Only a browser's window draws a menu.
@@ -547,6 +552,9 @@ export const makeCommand = (options: {
       case "media":
         // Like muting, it plays with the page's sound and video, not with the page: the bots go on.
         runFork(mediaAction(contents, asked.action));
+        return;
+      case "mediaSeek":
+        runFork(mediaSeek(contents, asked.time));
         return;
       case "reader":
         // Reading is looking, not using the page: the bots go on.
