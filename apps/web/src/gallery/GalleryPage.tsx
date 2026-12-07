@@ -8830,7 +8830,14 @@ function DesktopBrowserSection() {
                 title: "Live · Corner Radio",
                 pinned: true,
                 audible: true,
-                media: { playing: true, video: false },
+                media: {
+                  playing: true,
+                  video: false,
+                  title: "Morning show",
+                  artist: "Corner Radio",
+                  artwork: null,
+                  position: null,
+                },
               }),
               sampleDesktopTab("orders"),
               sampleDesktopTab("video", {
@@ -8838,7 +8845,14 @@ function DesktopBrowserSection() {
                 title: "Bread at home · Videos",
                 audible: true,
                 muted: true,
-                media: { playing: true, video: true },
+                media: {
+                  playing: true,
+                  video: true,
+                  title: "",
+                  artist: "",
+                  artwork: null,
+                  position: { time: 312, duration: 1104, rate: 0, at: 0 },
+                },
               }),
               ...[
                 "news",

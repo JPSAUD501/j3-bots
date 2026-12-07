@@ -22,8 +22,9 @@ import {
 // The audio and video of the desktop app's browser: the bar's media button
 // pauses and plays a tab's video, puts it in picture in picture and goes to
 // its tab, and the page's menu on the video puts it in picture in picture
-// too. Needs the web client built and a display (`xvfb-run`), as the smoke
-// does. No real site is touched.
+// too; for a track the page names, it shows its title, artist and artwork,
+// and its bar moves it. Needs the web client built and a display
+// (`xvfb-run`), as the smoke does. No real site is touched.
 
 /** A video that plays by itself, drawn by the page, with no file to fetch. */
 const VIDEO_PAGE = `<!doctype html><html><head><title>Video Page</title></head>
@@ -40,6 +41,61 @@ const VIDEO_PAGE = `<!doctype html><html><head><title>Video Page</title></head>
   }, 40);
   document.getElementById("video").srcObject = canvas.captureStream(25);
 </script></body></html>`;
+
+/** A red pixel, as a PNG: the track's artwork. */
+const ARTWORK_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/**
+ * A minute of silence that plays by itself, made by the page, with no file to
+ * fetch, which the page names as a track with its artist and artwork.
+ */
+const AUDIO_PAGE = `<!doctype html><html><head><title>Audio Page</title></head>
+<body><audio id="audio" autoplay muted></audio>
+<script>
+  const rate = 8000;
+  const samples = rate * 60;
+  const buffer = new ArrayBuffer(44 + samples);
+  const view = new DataView(buffer);
+  const text = (at, word) => [...word].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  text(36, "data");
+  view.setUint32(40, samples, true);
+  new Uint8Array(buffer, 44).fill(128);
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: "Test Song",
+    artist: "Test Artist",
+    artwork: [{ src: "/art.png", sizes: "96x96", type: "image/png" }],
+  });
+  document.getElementById("audio").src = URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+</script></body></html>`;
+
+const decodeSeconds = Schema.decodeUnknownSync(Schema.Finite);
+
+/** How far in the audio of the tab at `url` is, in seconds. */
+const audioTime = (app: ElectronApplication, url: string) =>
+  Effect.promise(() =>
+    app.evaluate(
+      ({ webContents }, url) =>
+        webContents
+          .getAllWebContents()
+          .find((each) => each.getURL() === url && !each.isDestroyed())
+          ?.executeJavaScript(`document.getElementById("audio").currentTime`),
+      url,
+    ),
+  ).pipe(Effect.map(decodeSeconds));
 
 const VideoState = Schema.Struct({ paused: Schema.Boolean, inPicture: Schema.Boolean });
 const decodeVideoState = Schema.decodeUnknownSync(VideoState);
@@ -169,6 +225,31 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             .first()
             .waitFor({ timeout: STEP });
         });
+
+        // A track the page names shows as the page says, with its artwork, and its bar moves it.
+        const audioSite = yield* fakeSite((path) =>
+          path === "/art.png" ? { type: "image/png", body: ARTWORK_PNG } : AUDIO_PAGE,
+        );
+        const audioUrl = `${audioSite}/`;
+        yield* Effect.promise(async () => {
+          await page.keyboard.press("Control+T");
+          await page.keyboard.insertText(audioUrl);
+          await page.keyboard.press("Enter");
+          await page.getByRole("tab", { name: "Audio Page" }).first().waitFor({ timeout: STEP });
+          await page.getByRole("button", { name: "Audio and video" }).click({ timeout: STEP });
+          const list = page.getByRole("dialog", { name: "Audio and video" });
+          const track = list.getByRole("button", { name: /Test Song/ });
+          await track.waitFor({ timeout: STEP });
+          await track.getByText("Test Artist").waitFor({ timeout: STEP });
+          await track.locator('img[src^="data:image/jpeg"]').waitFor({ timeout: STEP });
+          // The bar's End moves the track to its end.
+          await list.getByRole("slider", { name: "Position" }).focus({ timeout: STEP });
+          await page.keyboard.press("End");
+        });
+        yield* audioTime(app, audioUrl).pipe(
+          Effect.repeat({ until: (time) => time >= 59, schedule: Schedule.spaced("100 millis") }),
+          Effect.timeout(STEP),
+        );
       }),
     180_000,
   );

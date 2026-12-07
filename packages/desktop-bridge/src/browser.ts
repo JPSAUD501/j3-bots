@@ -248,6 +248,47 @@ export const DesktopTabGroup = Schema.Struct({
 });
 export type DesktopTabGroup = typeof DesktopTabGroup.Type;
 
+/** The longest artwork a tab's media carries, as its address: a small JPEG. */
+const MAX_MEDIA_ARTWORK_LENGTH = 24_000;
+/** What the page shows for what plays (its Media Session artwork), drawn small as a JPEG. */
+export const MediaArtwork = Schema.String.check(
+  Schema.isStartingWith("data:image/jpeg;base64,"),
+  Schema.isMaxLength(MAX_MEDIA_ARTWORK_LENGTH),
+);
+const Seconds = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1e9 }));
+
+/**
+ * Where what plays is in its length, as read at `at` (ms since the epoch),
+ * moving at `rate` while it plays: what the media list's bar draws, and goes on
+ * drawing as time passes.
+ */
+export const MediaPosition = Schema.Struct({
+  time: Seconds,
+  duration: Seconds,
+  /** How fast it moves on now: 0 while it is paused. */
+  rate: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 16 })),
+  at: Schema.Finite,
+});
+export type MediaPosition = typeof MediaPosition.Type;
+
+/**
+ * A page's audio or video, once some has played on it, as the media list
+ * shows it: whether it plays now and whether a video of it can go in picture
+ * in picture, and what the page says plays (its Media Session metadata).
+ */
+export const TabMedia = Schema.Struct({
+  playing: Schema.Boolean,
+  video: Schema.Boolean,
+  /** What the page calls what plays; empty when it says nothing. */
+  title: Text(1024),
+  /** Who made it, as the page says; empty when it says nothing. */
+  artist: Text(1024),
+  artwork: Schema.NullOr(MediaArtwork),
+  /** Where it is, for one that has an end: none for a live stream. */
+  position: Schema.NullOr(MediaPosition),
+});
+export type TabMedia = typeof TabMedia.Type;
+
 /** A tab, as the app's windows draw it. */
 /**
  * Where a tab's developer tools are, as Chrome's dock sides: beside its page
@@ -324,7 +365,7 @@ export const DesktopBrowserTab = Schema.Struct({
    * now, and whether a video of it can go in picture in picture. Gone as the
    * tab goes to another page.
    */
-  media: Schema.NullOr(Schema.Struct({ playing: Schema.Boolean, video: Schema.Boolean })),
+  media: Schema.NullOr(TabMedia),
   /**
    * Reader mode: `available` on a page that reads as an article, `on` while
    * the tab shows that article over the page.
@@ -691,6 +732,10 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("mute", { ...OnTab, muted: Schema.Boolean }),
   /** Plays or pauses the page's media, or puts its video in picture in picture or takes it out. */
   Schema.TaggedStruct("media", { ...OnTab, action: MediaAction }),
+  /** Moves what plays on the page to `time` seconds in, as its bar is dragged. */
+  Schema.TaggedStruct("mediaSeek", { ...OnTab, time: Seconds }),
+  /** Reads every tab's media again, while the media list shows where each is. */
+  Schema.TaggedStruct("readMedia", {}),
   /** Shows the page's article over it, or the page again. */
   Schema.TaggedStruct("reader", { ...OnTab, on: Schema.Boolean }),
   /** A new tab beside it, in front, at the same address. */

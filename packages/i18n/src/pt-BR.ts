@@ -838,6 +838,8 @@ const sentences = {
   "desktopBrowser.media.play": "Reproduzir",
   "desktopBrowser.media.pause": "Pausar",
   "desktopBrowser.media.pictureInPicture": "Picture in picture",
+  "desktopBrowser.media.position": "Posição",
+  "desktopBrowser.media.at": "{time} de {duration}",
   "desktopBrowser.reader": "Modo de leitura",
   "desktopBrowser.tabStrip.closeOthers": "Fechar as outras abas",
   "desktopBrowser.tabStrip.closeAfter": "Fechar as abas depois desta",
