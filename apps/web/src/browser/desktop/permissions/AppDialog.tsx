@@ -16,7 +16,7 @@ import { cn } from "../../../lib/cn";
 
 /**
  * The question a page's link for another app asks over the page, as
- * Chrome's does (decision 0162): open it in the app the system names, and,
+ * Chrome's does (decision 0166): open it in the app the system names, and,
  * for a secure site, whether to open such links from it always. Cancel is
  * where the keys start. Only the person is asked: a bot's link opens
  * nothing.

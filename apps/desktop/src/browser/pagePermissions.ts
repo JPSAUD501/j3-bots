@@ -509,7 +509,7 @@ export const makePagePermissions = (options: {
   };
 
   // -------------------------------------------------------------------------
-  // A link for another app (decision 0162)
+  // A link for another app (decision 0166)
 
   /**
    * A page asks to open a link in another app, as Electron asks once a frame

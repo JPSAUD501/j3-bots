@@ -3,7 +3,7 @@
 // Where a page of the app's browser may go on the person's machine. A link
 // for another app starts no page: the tab hands it to the system only once
 // the person said so (`pagePermissions.ts`), never for a bot (decision
-// 0162). The pages of the extensions the shared tabs run (decision 0129) are
+// 0166). The pages of the extensions the shared tabs run (decision 0129) are
 // let in while each is loaded; which of its files a website may show is
 // Chromium's to decide, by the extension's own `web_accessible_resources`.
 

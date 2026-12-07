@@ -21,7 +21,7 @@ import {
 } from "./permissions.ts";
 
 // What the person decided for each site, and which links of other apps it
-// opens without asking (decision 0162): for the shared tabs, kept between
+// opens without asking (decision 0166): for the shared tabs, kept between
 // launches in one file; for a private partition, in memory, gone with it.
 
 const decodeFile = Schema.decodeUnknownOption(Schema.fromJsonString(SiteDecisionsFile));

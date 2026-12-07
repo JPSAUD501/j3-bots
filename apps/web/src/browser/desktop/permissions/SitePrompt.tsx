@@ -32,7 +32,7 @@ import { Icon } from "../../../components/ui/icon";
 // What the site in the tab asks of the person, under the toolbar: the page
 // moves down for it and stays whole, and the person answers or lets it be.
 // A link for another app asks over the page instead, as Chrome's does
-// (decision 0162). A tab a bot is on is never asked (decision 0115).
+// (decision 0166). A tab a bot is on is never asked (decision 0115).
 
 /**
  * How long a prompt's buttons wait before they take a click: one meant for

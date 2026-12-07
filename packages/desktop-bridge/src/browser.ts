@@ -100,7 +100,7 @@ export type AppScheme = typeof AppScheme.Type;
  * A site as its settings show it: its origin, which the decisions are for;
  * the site the person signs out of to clear its data (`BrowserSite`); what
  * the person decided for it; and the schemes whose links it opens in their
- * app without asking (decision 0162).
+ * app without asking (decision 0166).
  */
 export const SiteSettings = Schema.Struct({
   origin: Address,

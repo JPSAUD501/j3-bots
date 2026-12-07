@@ -1,4 +1,4 @@
-# 0162: A link for another app opens only as the person says, and files stay out of the tabs
+# 0166: A link for another app opens only as the person says, and files stay out of the tabs
 
 **Status:** Accepted for 0.26. Amends [0115](0115-what-a-page-may-have-and-never-while-a-bot-drives-it.md) (a page may now ask to open a link in another app, which it never could).
 

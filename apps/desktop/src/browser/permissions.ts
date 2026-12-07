@@ -184,7 +184,7 @@ export const siteOrigin = (url: string): string | null => {
 };
 
 // ---------------------------------------------------------------------------
-// A link for another app (decision 0162)
+// A link for another app (decision 0166)
 
 /** A page's ask to open a link of `scheme` in another app, and where it comes from. */
 export interface AppAsk {

@@ -5,7 +5,7 @@ import { useI18n } from "../../../app/context";
 
 /**
  * Takes back the person's "always" for a site's links of another app: it
- * asks again before it opens the next (decision 0162). `tab` names the
+ * asks again before it opens the next (decision 0166). `tab` names the
  * private tab the decision is for; `null` is for the shared tabs.
  */
 export function AskFirst({
