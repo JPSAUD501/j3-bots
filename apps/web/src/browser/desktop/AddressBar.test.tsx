@@ -2,6 +2,8 @@
 // @vitest-environment happy-dom
 import { type Bookmark, BookmarkId, type BookmarkLibrary, BOOKMARKS_BAR } from "@j3-bots/contracts";
 import type {
+  BrowserAddressBar,
+  BrowserClipboard,
   BrowserSuggestion,
   BrowserSuggestRequest,
   DesktopBrowserCommand,
@@ -44,16 +46,23 @@ afterEach(() => {
 /**
  * The address bar on the sample tab, whose suggestions `answer` gives for
  * each text typed, and for the ask that waits for the engine's searches:
- * an answer left pending is one still on its way. What it asked for at once
- * (`asked`), what it asked once the typing paused (`searched`), and the
- * commands it sent are kept.
+ * an answer left pending is one still on its way; `clipboard` is what the
+ * app says the clipboard holds. What it asked for at once (`asked`), what it
+ * asked once the typing paused (`searched`), and the commands it sent are kept.
  */
 function mount(
   answer: (text: string, searches: boolean) => Promise<ReadonlyArray<BrowserSuggestion>>,
   {
     tab = TAB,
     bookmarks = null,
-  }: { tab?: DesktopBrowserTab; bookmarks?: BookmarkLibrary | null } = {},
+    addressBar = STATE.addressBar,
+    clipboard = "address",
+  }: {
+    tab?: DesktopBrowserTab;
+    bookmarks?: BookmarkLibrary | null;
+    addressBar?: BrowserAddressBar;
+    clipboard?: BrowserClipboard;
+  } = {},
 ) {
   const asked: Array<BrowserSuggestRequest> = [];
   const searched: Array<BrowserSuggestRequest> = [];
@@ -64,6 +73,7 @@ function mount(
       (request.searches ? searched : asked).push(request);
       return answer(request.text, request.searches);
     },
+    clipboard: () => Promise.resolve(clipboard),
   };
   const addressRef = createRef<HTMLInputElement>();
   act(() =>
@@ -73,7 +83,7 @@ function mount(
         tab={tab}
         bookmarks={bookmarks}
         command={(command) => commands.push(command)}
-        addressBar={STATE.addressBar}
+        addressBar={addressBar}
         addressRef={addressRef}
         mac={false}
         onCover={() => {}}
@@ -111,6 +121,24 @@ const pressEnter = (
   input: HTMLInputElement,
   held: { readonly altKey?: boolean; readonly ctrlKey?: boolean } = {},
 ) => press(input, "Enter", held);
+
+/** Opens the field's own menu, as a right-click on it does, once the app said what the clipboard holds. */
+const rightClick = async (input: HTMLInputElement) => {
+  await act(async () => {
+    input.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 20 }),
+    );
+  });
+};
+
+/** The row of the field's menu named `label`. */
+const row = (label: string) => {
+  const found = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+    (each) => each.textContent === label,
+  );
+  if (found === undefined) throw new Error(`The menu has no row "${label}".`);
+  return found;
+};
 
 /** Waits past the pause in the typing after which the engine is asked. */
 const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 150)));
@@ -266,6 +294,17 @@ describe("the address bar", () => {
     ]);
   });
 
+  it("opens what Shift+Enter takes in a new window, as private as the tab", async () => {
+    const { commands, input } = mount(() => Promise.resolve([SHOP_CART]), {
+      tab: { ...TAB, private: true },
+    });
+    await typeIn(input, "shop.example/ca");
+    press(input, "Enter", { shiftKey: true });
+    expect(commands).toEqual([
+      { _tag: "newWindow", input: "https://shop.example/cart", private: true },
+    ]);
+  });
+
   it("goes to the word typed as a .com site with Ctrl+Enter, whatever is suggested", async () => {
     const { commands, input } = mount(() => Promise.resolve([SHOP_CART]));
     await typeIn(input, "shop");
@@ -386,5 +425,41 @@ describe("the address bar", () => {
     );
     await typeIn(input, "(2+3)*4^2");
     expect(container.querySelector("[role=option]")?.textContent).toContain("(2+3)*4^2 = 80");
+  });
+
+  it("keeps what is typed while its menu is open, and has the app paste into it", async () => {
+    const { commands, input } = mount(() => Promise.resolve([]));
+    await typeIn(input, "bolo");
+    await rightClick(input);
+    expect(input.value).toBe("bolo");
+    await act(async () => row("Paste").click());
+    expect(commands).toEqual([{ _tag: "editField", edit: "paste" }]);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("bolo");
+  });
+
+  it("names the paste that goes by what the clipboard holds", async () => {
+    const { commands, input } = mount(() => Promise.resolve([]), { clipboard: "words" });
+    await typeIn(input, "bolo");
+    await rightClick(input);
+    await act(async () => row("Paste and search").click());
+    expect(commands).toEqual([{ _tag: "pasteAndGo", tab: TAB.ref }]);
+  });
+
+  it("offers no paste for a clipboard without text", async () => {
+    const { input } = mount(() => Promise.resolve([]), { clipboard: "none" });
+    await typeIn(input, "bolo");
+    await rightClick(input);
+    expect(row("Paste").getAttribute("aria-disabled")).toBe("true");
+    expect(row("Paste and go").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("shows the whole address only when the person asked for it", () => {
+    const tab = { ...TAB, url: "https://www.example.com/a?b=1" };
+    mount(() => Promise.resolve([]), { tab });
+    expect(container.textContent).toContain("example.com/a?b=1");
+    expect(container.textContent).not.toContain("https://");
+    mount(() => Promise.resolve([]), { tab, addressBar: { ...STATE.addressBar, fullUrls: true } });
+    expect(container.textContent).toContain("https://www.example.com/a?b=1");
   });
 });

@@ -5,6 +5,7 @@ import type {
   BrowserWindowId,
   DesktopBrowserCommand,
   DesktopDownload,
+  FieldEdit,
   SearchEngineDraft,
   SearchEngineId,
   TabGroupId,
@@ -91,6 +92,12 @@ export const makeCommand = (options: {
     readonly remove: (engine: SearchEngineId) => void;
     readonly suggest: (on: boolean) => void;
   };
+  /** Shows the whole address in the address bar while no one types, or no longer. */
+  readonly fullUrls: (on: boolean) => void;
+  /** The text the clipboard holds, as the address bar takes it pasted (`pastedText`): "" for none. */
+  readonly clipboardText: () => Promise<string>;
+  /** Edits the field focused in the page of `from`'s window. */
+  readonly editField: (from: Sender, edit: FieldEdit) => void;
   /** Empties the shared tabs' cache: the pages' files kept to load them faster. */
   readonly clearCache: () => Promise<void>;
   /** Puts the tab in front of its window, which opens for it or comes forward. */
@@ -229,8 +236,20 @@ export const makeCommand = (options: {
         );
         return;
       }
-      case "newWindow":
-        open({ url: null, private: false }, null, strip.newWindow());
+      case "newWindow": {
+        const { input } = asked;
+        const url =
+          input === undefined || input.trim() === ""
+            ? null
+            : typedAddress(input, options.searchEngine());
+        open({ url, private: asked.private ?? false }, null, strip.newWindow());
+        return;
+      }
+      case "editField":
+        options.editField(from, asked.edit);
+        return;
+      case "setFullUrls":
+        options.fullUrls(asked.on);
         return;
       case "closeWindow":
         if (from !== "main") options.closeWindow(from);
@@ -465,6 +484,18 @@ export const makeCommand = (options: {
         used(asked.tab);
         tab.navigationAsked();
         contents.loadURL(typedAddress(asked.input, options.searchEngine())).catch(() => undefined);
+        return;
+      case "pasteAndGo":
+        runFork(
+          Effect.promise(options.clipboardText).pipe(
+            Effect.map((input) => {
+              if (input === "" || contents.isDestroyed()) return;
+              used(asked.tab);
+              tab.navigationAsked();
+              contents.loadURL(typedAddress(input, options.searchEngine())).catch(() => undefined);
+            }),
+          ),
+        );
         return;
       case "back":
         used(asked.tab);

@@ -20,6 +20,7 @@ import {
   BrowserPresence,
   BrowserShortcutPressed,
   TabGroupId,
+  BrowserClipboard,
   BrowserSpelling,
   BrowserConnections,
   BrowserStill,
@@ -138,6 +139,8 @@ export interface DesktopBrowserBridge {
   readonly lastBot: (bot: BrowserLastBot) => void;
   /** Calls `listener` with what the person asks a bot about from a page; answers a function that stops it. */
   readonly onAsk: (listener: (ask: BrowserAsk) => void) => () => void;
+  /** What the clipboard holds, as the address bar's menu names its paste; none when the app gave no answer. */
+  readonly clipboard: () => Promise<BrowserClipboard>;
   /** The languages the browser checks spelling in; `null` when the app gave no answer. */
   readonly spelling: () => Promise<BrowserSpelling | null>;
   /** Chooses them, answering the ones kept. */
@@ -499,6 +502,7 @@ const encodePresence = Schema.encodeSync(BrowserPresence);
 const encodeLastBot = Schema.encodeSync(BrowserLastBot);
 const decodeAsk = Schema.decodeUnknownOption(BrowserAsk);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
+const decodeClipboard = Schema.decodeUnknownOption(BrowserClipboard);
 const encodeSpelling = Schema.encodeSync(BrowserSpelling);
 const decodeConnections = Schema.decodeUnknownOption(BrowserConnections);
 const encodeConnections = Schema.encodeSync(BrowserConnections);
@@ -582,6 +586,8 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         bridge.browserLastBot(encodeLastBot(bot));
       },
       onAsk: following((listener) => bridge.onBrowserAsk(listener), decodeAsk),
+      clipboard: () =>
+        ask(() => bridge.browserClipboard(), decodeClipboard).then((held) => held ?? "none"),
       spelling: () => ask(() => bridge.browserSpelling(), decodeSpelling),
       tasks: () => ask(() => bridge.browserTasks(), decodeTasks),
       setSpelling: (spelling) =>

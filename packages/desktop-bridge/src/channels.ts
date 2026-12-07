@@ -266,6 +266,8 @@ export const IPC_CHANNELS = {
   browserSpelling: "j3bots:browser-spelling",
   /** Answers `BrowserTasks`, to a browser window's page: the browser's processes now. */
   browserTasks: "j3bots:browser-tasks",
+  /** Answers the `BrowserClipboard`: what the clipboard holds, as the address bar's menu names its paste. */
+  browserClipboard: "j3bots:browser-clipboard",
   /** `BrowserSpelling`, answered with the `BrowserSpelling` after it. */
   setBrowserSpelling: "j3bots:set-browser-spelling",
   /** Answers `BrowserConnections`. */
@@ -508,6 +510,8 @@ export interface DesktopBridge {
   readonly browserSpelling: () => Promise<unknown>;
   /** The browser's processes now, for its task manager (`BrowserTasks`). */
   readonly browserTasks: () => Promise<unknown>;
+  /** What the clipboard holds, as the address bar's menu names its paste (a `BrowserClipboard`). */
+  readonly browserClipboard: () => Promise<unknown>;
   /** The extensions of the shared tabs (a `DesktopExtensions`), apart from the browser's state. */
   readonly browserExtensions: () => Promise<unknown>;
   /** Calls `listener` with each `DesktopExtensions`; answers a function that stops it. */

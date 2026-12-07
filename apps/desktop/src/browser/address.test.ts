@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
-import { searchFor, typedAddress } from "./address.ts";
+import { pastedText, searchFor, typedAddress } from "./address.ts";
 
 const ENGINE = "https://search.example/find?q=%s&src=bar";
 
@@ -32,5 +32,16 @@ describe("what the address bar opens", () => {
       "https://wiki.example/w/a%20b%2Fc",
       "in a path, a space is escaped as a path writes it",
     );
+  });
+});
+
+describe("what is pasted in the address bar", () => {
+  it("joins an address broken over lines, and words wrapped over lines with a space", () => {
+    assert.strictEqual(
+      pastedText("  https://receitas.example/bolo-\n  de-fuba?forno=180\n"),
+      "https://receitas.example/bolo-de-fuba?forno=180",
+    );
+    assert.strictEqual(pastedText("bolo de\r\nfubá  cremoso"), "bolo de fubá  cremoso");
+    assert.strictEqual(pastedText(" \n "), "");
   });
 });

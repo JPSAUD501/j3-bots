@@ -36,6 +36,7 @@ import {
   BrowserContextMenu,
   type BrowserMenuRow,
   BrowserSuggestRequest,
+  BrowserClipboard,
   type BrowserVisitor,
   BrowserWindowId,
   BrowserHistoryPage,
@@ -50,6 +51,7 @@ import {
   DesktopBrowserState,
   type DesktopBrowserWindow,
   DesktopDownload,
+  type FieldEdit,
   IPC_CHANNELS,
   CONTROLS_ROW,
   TAB_STRIP_MAGNETISM,
@@ -116,11 +118,11 @@ import { BROWSER_NAME, browserIconFile, markBrowserWindow } from "../browserLaun
 import { commandSender } from "../commands.ts";
 import { opensMenuFromKeys, windowWithControls } from "../windowControls.ts";
 import { BROWSER_WINDOW_SIZE, openingBounds } from "../window.ts";
-import { searchFor } from "./address.ts";
+import { addressTyped, pastedText, searchFor } from "./address.ts";
 import {
   addressBarOf,
   defaultEngine,
-  type SearchSettings,
+  type AddressBarSettings,
   suggestUrlOf,
   withDefaultEngine,
   withEngine,
@@ -207,6 +209,19 @@ const decodePrintRequest = Schema.decodeUnknownOption(PrintRequest);
 const encodePrintResult = Schema.encodeSync(PrintPreviewResult);
 const decodePrintPlace = Schema.decodeUnknownOption(PrintPreviewPlace);
 const encodeSuggestions = Schema.encodeSync(Schema.Array(BrowserSuggestion));
+const encodeClipboard = Schema.encodeSync(BrowserClipboard);
+
+/** The longest text the address bar takes pasted, as long as it takes typed. */
+const MAX_PASTED = 8192;
+
+/** Each edit of a field a menu's row makes, on the page whose field is focused. */
+const FIELD_EDITS: Readonly<Record<FieldEdit, (contents: WebContents) => void>> = {
+  undo: (contents) => contents.undo(),
+  cut: (contents) => contents.cut(),
+  copy: (contents) => contents.copy(),
+  paste: (contents) => contents.paste(),
+  delete: (contents) => contents.delete(),
+};
 const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
 const encodePressAsked = Schema.encodeSync(ExtensionPressAsked);
@@ -1297,10 +1312,11 @@ export const serveBrowser = (options: {
     };
 
     /** The engines the address bar searches with, as the app's settings keep them. */
-    const searchOf = (now: Settings): SearchSettings => ({
+    const searchOf = (now: Settings): AddressBarSettings => ({
       engine: now.browserSearchEngine,
       custom: now.browserSearchEngines,
       suggest: now.browserSearchSuggest,
+      fullUrls: now.browserFullUrls,
     });
     let addressBar = addressBarOf(searchOf(yield* settings.get));
     yield* settings.changes.pipe(
@@ -1314,7 +1330,7 @@ export const serveBrowser = (options: {
       Effect.forkScoped,
     );
     /** Keeps the engines `change` leaves; the windows hear of them once they are kept. */
-    const changeSearch = (change: (now: SearchSettings) => SearchSettings) =>
+    const changeSearch = (change: (now: AddressBarSettings) => AddressBarSettings) =>
       runFork(
         settings
           .update((now) => {
@@ -1324,6 +1340,7 @@ export const serveBrowser = (options: {
               browserSearchEngine: next.engine,
               browserSearchEngines: next.custom,
               browserSearchSuggest: next.suggest,
+              browserFullUrls: next.fullUrls,
             };
           })
           .pipe(
@@ -3006,6 +3023,18 @@ export const serveBrowser = (options: {
         remove: (engine) => changeSearch((now) => withoutEngine(now, engine)),
         suggest: (on) => changeSearch((now) => ({ ...now, suggest: on })),
       },
+      fullUrls: (on) => changeSearch((now) => ({ ...now, fullUrls: on })),
+      clipboardText: () =>
+        clipboard.readText().then(
+          (text) => pastedText(text).slice(0, MAX_PASTED),
+          () => "",
+        ),
+      editField: (from, edit) => {
+        const contents =
+          from === "main" ? options.main.webContents : panes.get(from)?.window.webContents;
+        if (contents === undefined || contents.isDestroyed()) return;
+        FIELD_EDITS[edit](contents);
+      },
       clearCache: () => electronSession.fromPartition(BROWSER_PARTITION).clearCache(),
       show,
       personWindow,
@@ -3439,6 +3468,14 @@ export const serveBrowser = (options: {
               : null,
           );
         });
+        ipcMain.handle(IPC_CHANNELS.browserClipboard, async (event) => {
+          if (senderOf(event) === null) return null;
+          // What the clipboard holds, never the text: the page names its paste by it.
+          const text = pastedText(await clipboard.readText().catch(() => ""));
+          return encodeClipboard(
+            text === "" ? "none" : addressTyped(text) === null ? "words" : "address",
+          );
+        });
         ipcMain.handle(IPC_CHANNELS.browserHistory, (event, raw: unknown) => {
           const decoded = decodeHistoryRequest(raw);
           if (senderOf(event) === null || Option.isNone(decoded)) return null;
@@ -3462,6 +3499,7 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserCommand);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPlace);
           ipcMain.removeHandler(IPC_CHANNELS.browserSuggest);
+          ipcMain.removeHandler(IPC_CHANNELS.browserClipboard);
           ipcMain.removeHandler(IPC_CHANNELS.browserHistory);
           ipcMain.removeHandler(IPC_CHANNELS.browserScreenshotTake);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserScreenshotKeep);

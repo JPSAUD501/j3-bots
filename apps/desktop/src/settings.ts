@@ -120,10 +120,11 @@ const ComputerLinkOf021 = Schema.Struct({
  * DNS service offers one, until the operator chooses otherwise (decision
  * 0161), and the engine the browser's address bar searches with
  * (`browserSearchEngine`), Google until the person picks another, with the
- * engines they added (`browserSearchEngines`), and whether what is typed
- * there goes to that engine for the searches it suggests
- * (`browserSearchSuggest`), on until the person turns it off. None is a
- * secret.
+ * engines they added (`browserSearchEngines`), whether what is typed there
+ * goes to that engine for the searches it suggests (`browserSearchSuggest`),
+ * on until the person turns it off, and whether it shows the whole address
+ * while no one types (`browserFullUrls`), off until the person turns it on.
+ * None is a secret.
  */
 export const Settings = Schema.Struct({
   mode: Schema.NullOr(DesktopMode),
@@ -151,6 +152,7 @@ export const Settings = Schema.Struct({
   browserSearchEngine: SearchEngineId,
   browserSearchEngines: Schema.Array(CustomSearchEngine),
   browserSearchSuggest: Schema.Boolean,
+  browserFullUrls: Schema.Boolean,
 });
 export type Settings = typeof Settings.Type;
 
@@ -180,6 +182,7 @@ const EMPTY: Settings = {
   browserSearchEngine: DEFAULT_SEARCH_ENGINE,
   browserSearchEngines: [],
   browserSearchSuggest: true,
+  browserFullUrls: false,
 };
 
 const decodeStored = Schema.decodeUnknownOption(
@@ -277,6 +280,7 @@ export const decodeSettings = (
     browserSearchEngine,
     browserSearchEngines,
     browserSearchSuggest,
+    browserFullUrls,
   } = stored.value;
   const keptServer = Option.flatMap(decodeServer(server), (origin) => {
     const checked = parseServerAddress(origin);
@@ -308,6 +312,7 @@ export const decodeSettings = (
   const keptSearchEngine = decodeSearchEngine(browserSearchEngine);
   const keptSearchEngines = decodeSearchEngines(browserSearchEngines);
   const keptSearchSuggest = decodeFlag(browserSearchSuggest);
+  const keptFullUrls = decodeFlag(browserFullUrls);
   const dropped: Array<keyof Settings> = [];
   if (mode !== undefined && mode !== null && Option.isNone(keptMode)) dropped.push("mode");
   if (server !== undefined && server !== null && Option.isNone(keptServer)) dropped.push("server");
@@ -358,6 +363,7 @@ export const decodeSettings = (
   if (browserSearchSuggest !== undefined && Option.isNone(keptSearchSuggest)) {
     dropped.push("browserSearchSuggest");
   }
+  if (browserFullUrls !== undefined && Option.isNone(keptFullUrls)) dropped.push("browserFullUrls");
   return {
     settings: {
       mode: Option.getOrNull(keptMode),
@@ -385,6 +391,7 @@ export const decodeSettings = (
       browserSearchEngine: Option.getOrElse(keptSearchEngine, () => EMPTY.browserSearchEngine),
       browserSearchEngines: Option.getOrElse(keptSearchEngines, () => EMPTY.browserSearchEngines),
       browserSearchSuggest: Option.getOrElse(keptSearchSuggest, () => EMPTY.browserSearchSuggest),
+      browserFullUrls: Option.getOrElse(keptFullUrls, () => EMPTY.browserFullUrls),
     },
     dropped,
   };

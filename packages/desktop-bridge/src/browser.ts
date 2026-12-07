@@ -428,6 +428,18 @@ const OnTab = { tab: BrowserTabRef };
  */
 export const MAX_QR_TEXT = 2_000;
 
+/** An edit of a field, as its menu's rows make one. */
+export const FieldEdit = Schema.Literals(["undo", "cut", "copy", "paste", "delete"]);
+export type FieldEdit = typeof FieldEdit.Type;
+
+/**
+ * What the clipboard holds, as the address bar's menu names its paste: an
+ * address ("Paste and go"), words ("Paste and search"), or no text. The text
+ * itself stays with the main process.
+ */
+export const BrowserClipboard = Schema.Literals(["address", "words", "none"]);
+export type BrowserClipboard = typeof BrowserClipboard.Type;
+
 /** Where a screenshot goes: the clipboard, or a file the person picks. */
 export const ScreenshotTo = Schema.Literals(["clipboard", "file"]);
 export type ScreenshotTo = typeof ScreenshotTo.Type;
@@ -484,8 +496,15 @@ export const DesktopBrowserCommand = Schema.Union([
     beside: Schema.optionalKey(BrowserTabRef),
     at: Schema.optionalKey(Schema.Struct({ index: Index, group: Schema.NullOr(TabGroupId) })),
   }),
-  /** A new window of the browser, on a new tab, in front of the person. */
-  Schema.TaggedStruct("newWindow", {}),
+  /**
+   * A new window of the browser, in front of the person: on what `input`
+   * goes to, an address typed or words to search for, as Shift+Enter in the
+   * address bar opens it, or on a new tab; private when `private`.
+   */
+  Schema.TaggedStruct("newWindow", {
+    input: Schema.optionalKey(Text(8192)),
+    private: Schema.optionalKey(Schema.Boolean),
+  }),
   /** The window it is asked from closes; its tabs are put away with it, for the bots on them. */
   Schema.TaggedStruct("closeWindow", {}),
   /**
@@ -521,6 +540,10 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("show", OnTab),
   /** What the person typed in the address bar: an address, or words to search. */
   Schema.TaggedStruct("go", { ...OnTab, input: Text(8192) }),
+  /** Goes to what the clipboard holds, as the address bar's "Paste and go": an address, or words to search. */
+  Schema.TaggedStruct("pasteAndGo", OnTab),
+  /** An edit of the field focused in the window it is asked from, as its menu's rows make it. */
+  Schema.TaggedStruct("editField", { edit: FieldEdit }),
   Schema.TaggedStruct("back", OnTab),
   Schema.TaggedStruct("forward", OnTab),
   /** Loads the page again, from the network alone when `skipCache`, as Chrome's Ctrl+Shift+R does. */
@@ -700,6 +723,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("removeSearchEngine", { engine: SearchEngineId }),
   /** Lets what is typed in the address bar go to the engine for its suggestions, or no longer. */
   Schema.TaggedStruct("setSearchSuggest", { on: Schema.Boolean }),
+  /** Shows the whole address in the address bar, its scheme and `www.` too, or no longer. */
+  Schema.TaggedStruct("setFullUrls", { on: Schema.Boolean }),
   // The extensions' (decision 0129).
   /** Turns the extension on or off, for every shared tab. */
   Schema.TaggedStruct("setExtension", { extension: BrowserExtensionId, on: Schema.Boolean }),

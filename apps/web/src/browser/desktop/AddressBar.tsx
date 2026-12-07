@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { ContextMenu } from "@base-ui/react/context-menu";
 import type { BookmarkLibrary, BrowserTabRef } from "@j3-bots/contracts";
 import {
   bookmarkHolds,
   type BrowserAddressBar,
+  type BrowserClipboard,
   type BrowserSuggestion,
   type BrowserSuggestRequest,
   type DesktopBrowserCommand,
   type DesktopBrowserTab,
   engineHome,
+  type FieldEdit,
   keywordIn,
   MAX_BOOKMARKS_SUGGESTED,
   type SearchEngine,
@@ -42,6 +45,7 @@ import { hostOf, notSecure } from "./loading";
 import { SiteTile } from "./SiteTile";
 import { Icon } from "../../components/ui/icon";
 import { Kbd } from "../../components/ui/kbd";
+import { MenuItem, MenuSeparator } from "../../components/ui/menu";
 
 // The address of the tab in front, and the suggestions as the person types
 // one. Away from it, the bar shows the address quieter than typed: no
@@ -55,6 +59,12 @@ import { Kbd } from "../../components/ui/kbd";
 // the field's start; Backspace at the field's start goes back to the text.
 // The list comes in two steps: what the computer knows at once, then, after
 // a pause in the typing, with the searches the engine suggests.
+//
+// A right-click on the field opens Chrome's menu for it. The page draws it,
+// as the field is the page's, but the clipboard stays with the app: the page
+// learns only whether it holds an address or words, to name "Paste and go",
+// and the edits are the app's, made on the field once the menu gives it the
+// keys back.
 
 /** How long the typing pauses before the engine is asked, as Chrome waits (Read, Chromium at 01f45cc8). */
 const ENGINE_DELAY_MS = 100;
@@ -74,15 +84,23 @@ const bookmarksHolding = (
   return held;
 };
 
-/** The address, as the bar shows it while no one types: no scheme, the path quieter. */
-function ShownAddress({ url }: { readonly url: string }) {
+/**
+ * The address, as the bar shows it while no one types: no scheme, the path
+ * quieter; or, when the person asked for it (`full`), all of it, as Chrome's
+ * "Always show full URLs" shows it, the scheme quieter too.
+ */
+function ShownAddress({ url, full }: { readonly url: string; readonly full: boolean }) {
   const host = hostOf(url);
   if (host === "") return <span className="truncate">{url}</span>;
   const parsed = new URL(url);
-  const name = parsed.hostname.startsWith("www.") ? parsed.hostname.slice(4) : parsed.hostname;
-  const rest = `${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
+  const name =
+    !full && parsed.hostname.startsWith("www.") ? parsed.hostname.slice(4) : parsed.hostname;
+  const rest = full
+    ? `${parsed.pathname}${parsed.search}${parsed.hash}`
+    : `${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
   return (
     <span className="flex min-w-0 overflow-hidden">
+      {full && <span className="shrink-0 text-muted-foreground">{`${parsed.protocol}//`}</span>}
       {/* Short of room, the path goes first, then the port, then the name's start: its end names the site. */}
       <span dir="rtl" className="max-w-full shrink-0 truncate text-foreground">
         <bdi dir="ltr">{name}</bdi>
@@ -228,6 +246,7 @@ export function AddressBar({
   useEffect(() => {
     onCover("suggestions", listed);
   }, [listed, onCover]);
+  useEffect(() => () => onCover("addressMenu", false), [onCover]);
   // A new tab waits for an address; the app's own pages have their own fields, and one already
   // on its way to a page waits for it.
   const blankTab =
@@ -330,8 +349,12 @@ export function AddressBar({
     setChosen((at) => Math.min(at, Math.max(list.length - 1, 0)));
     if (inline?.first === row) setInline(null);
   };
-  /** Goes to `suggestion`, or to `text`, here or in a new tab beside this one (`inNewTab`). */
-  const take = (suggestion: BrowserSuggestion | undefined, text: string, inNewTab: boolean) => {
+  /** Goes to `suggestion`, or to `text`: here, in a new tab beside this one, or in a new window. */
+  const take = (
+    suggestion: BrowserSuggestion | undefined,
+    text: string,
+    where: "here" | "newTab" | "newWindow",
+  ) => {
     if (suggestion?._tag === "tab") command({ _tag: "show", tab: suggestion.tab });
     else {
       const words = text.trim();
@@ -346,9 +369,11 @@ export function AddressBar({
               : searchUrl(searching.url, words);
       if (input.trim() === "" || tab === null) return;
       command(
-        inNewTab
+        where === "newTab"
           ? { _tag: "open", input, private: tab.private, beside: tab.ref }
-          : { _tag: "go", tab: tab.ref, input },
+          : where === "newWindow"
+            ? { _tag: "newWindow", input, private: tab.private }
+            : { _tag: "go", tab: tab.ref, input },
       );
     }
     done();
@@ -357,6 +382,44 @@ export function AddressBar({
   const focused = typing !== null;
   // The page on its way, or the one there.
   const address = tab === null ? "" : (tab.pending ?? tab.url);
+  // The field's own menu, open, with what it knew of the field as it opened: while it is open,
+  // and as it closes, the field keeps what is typed, though the menu has the keys.
+  const inMenu = useRef(false);
+  // A row that ends the typing: the keys stay away from the field as the menu closes.
+  const leaving = useRef(false);
+  const [field, setField] = useState<{
+    readonly edited: boolean;
+    readonly selected: boolean;
+    readonly filled: boolean;
+  } | null>(null);
+  // What the clipboard holds, as the menu names its paste; `null` until the app says.
+  const [clipboard, setClipboard] = useState<BrowserClipboard | null>(null);
+  const openMenu = () => {
+    const input = addressRef.current;
+    inMenu.current = true;
+    leaving.current = false;
+    setField({
+      edited: typing !== null && typing !== address,
+      selected: input !== null && input.selectionStart !== input.selectionEnd,
+      filled: input !== null && input.value !== "",
+    });
+    setClipboard(null);
+    void bridge.clipboard().then(setClipboard);
+  };
+  /** The field has the keys again, and `edit` is made on it by the app. */
+  const edit = (made: FieldEdit) => {
+    addressRef.current?.focus();
+    command({ _tag: "editField", edit: made });
+  };
+  /** A row that ends the typing, as Enter does. */
+  const leave = (then: () => void) => {
+    leaving.current = true;
+    then();
+    done();
+  };
+
+  const pasteable = clipboard === "address" || clipboard === "words";
+  const fullUrls = addressBar?.fullUrls === true;
   return (
     <div className="relative min-w-0 flex-1 px-1">
       <div
@@ -370,159 +433,247 @@ export function AddressBar({
         <Security tab={tab} led={leading !== undefined} />
         {/* The address takes the room it needs before what sits at the field's end, and keeps some
             of it however narrow: who is on the tab gives way first. */}
-        <span className="relative flex min-w-12 flex-auto items-center gap-1.5 self-stretch">
-          {searching !== null && (
-            <span className="shrink-0 rounded-sm bg-muted-strong px-1.5 py-0.5 text-xs font-medium">
-              {t("desktopBrowser.suggest.searchEngine", { engine: searching.name })}
-            </span>
-          )}
-          <input
-            ref={addressRef}
-            role="combobox"
-            aria-expanded={listed}
-            aria-controls={listId}
-            aria-autocomplete="list"
-            aria-label={
-              searching === null
-                ? t("desktopBrowser.address")
-                : t("desktopBrowser.suggest.searchEngine", { engine: searching.name })
+        <ContextMenu.Root
+          disabled={tab === null}
+          onOpenChange={(open) => {
+            if (open) openMenu();
+            onCover("addressMenu", open);
+          }}
+          onOpenChangeComplete={(open) => {
+            if (open) return;
+            // Whatever closed the menu, the field has the keys again, unless a row ended the typing.
+            if (!leaving.current) addressRef.current?.focus();
+            inMenu.current = false;
+          }}
+        >
+          <ContextMenu.Trigger
+            render={
+              <span className="relative flex min-w-12 flex-auto items-center gap-1.5 self-stretch" />
             }
-            placeholder={searching === null ? t("desktopBrowser.address") : ""}
-            spellCheck={false}
-            // The window has a tab in front while it is open: none only as its first one comes,
-            // and what was typed then would be lost as it comes in front.
-            disabled={tab === null}
-            // Away from it, the address is still its value, drawn by the shown address over it.
-            value={typing === null ? address : typing + rest}
-            onFocus={(event) => {
-              setTyping(address);
-              // Clicking the address takes all of it.
-              event.currentTarget.select();
-            }}
-            onBlur={() => {
-              asked.current += 1;
-              waitNoLonger();
-              setTyping(null);
-              setKeyword(null);
-              setSuggested(null);
-              setInline(null);
-            }}
-            onChange={(event) => {
-              const field = event.currentTarget;
-              const deleted =
-                event.nativeEvent instanceof InputEvent &&
-                event.nativeEvent.inputType.startsWith("delete");
-              const atEnd =
-                field.selectionStart === field.value.length &&
-                field.selectionEnd === field.value.length;
-              // A space typed right after an engine's shortcut searches with it, as in Chrome.
-              const named = searching === null ? keywordIn(engines, field.value) : null;
-              if (!deleted && atEnd && named !== null && named.query === "") {
-                searchWith(named.engine, "");
-                return;
-              }
-              type(
-                field.value,
-                !deleted && atEnd,
-                deleted || typing === null ? "" : completionKept(typing, rest, field.value),
-              );
-            }}
-            onSelect={(event) => {
-              // Moving the caret, or selecting other than the completion, takes what the field
-              // shows as typed, as Chromium does: Enter goes to it, and the caret stays put.
-              const field = event.currentTarget;
-              if (
-                typing === null ||
-                rest === "" ||
-                (field.selectionStart === typing.length &&
-                  field.selectionEnd === field.value.length)
-              ) {
-                return;
-              }
-              const atEnd =
-                field.selectionStart === field.value.length &&
-                field.selectionEnd === field.value.length;
-              type(field.value, atEnd, "");
-            }}
-            onKeyDown={(event) => {
-              const field = event.currentTarget;
-              if (
-                event.key === "Tab" &&
-                !event.shiftKey &&
-                tabTo !== null &&
-                (!current || chosen === 0)
-              ) {
-                event.preventDefault();
-                searchWith(tabTo.engine, tabTo.query?.trim() ?? "");
-                return;
-              }
-              if (
-                event.key === "Backspace" &&
-                searching !== null &&
-                field.selectionStart === 0 &&
-                field.selectionEnd === 0
-              ) {
-                event.preventDefault();
-                leaveKeyword(searching, field.value);
-                return;
-              }
-              // As Chrome's, Tab and Shift+Tab move through the rows, and out of the field past them.
-              if (event.key === "Tab" && current && !event.altKey && !event.ctrlKey) {
-                const next = chosen + (event.shiftKey ? -1 : 1);
-                if (next >= 0 && next < suggestions.length) {
-                  event.preventDefault();
-                  setChosen(next);
-                }
-                return;
-              }
-              // The rows move only in the list for what is typed now, which Enter takes from.
-              if (event.key === "ArrowDown" && current) {
-                event.preventDefault();
-                setChosen((at) => Math.min(at + 1, suggestions.length - 1));
-              } else if (event.key === "ArrowUp" && current) {
-                event.preventDefault();
-                setChosen((at) => Math.max(at - 1, 0));
-              } else if (event.key === "Delete" && event.shiftKey && current) {
-                const row = suggestions[chosen];
-                if (row?._tag === "visited") {
-                  event.preventDefault();
-                  forget(row);
-                }
-              } else if (event.key === "Enter") {
-                event.preventDefault();
-                const inNewTab = mac ? event.metaKey : event.altKey;
-                // Ctrl+Enter: the word typed, without the completion shown, as a .com site, whatever
-                // is suggested. Otherwise the row chosen, the first unless the person moved, in the
-                // list for what is typed now; before that list arrives, the page the completion
-                // shown stands for, or what is typed.
-                if (event.ctrlKey && searching === null) {
-                  take(undefined, asDotCom(typing ?? event.currentTarget.value), inNewTab);
-                } else {
-                  take(
-                    current ? suggestions[chosen] : rest !== "" ? inline?.first : undefined,
-                    event.currentTarget.value,
-                    inNewTab,
-                  );
-                }
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                done();
-              }
-            }}
-            className={cn(
-              "relative min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground",
-              !focused && address !== "" && "text-transparent",
+          >
+            {searching !== null && (
+              <span className="shrink-0 rounded-sm bg-muted-strong px-1.5 py-0.5 text-xs font-medium">
+                {t("desktopBrowser.suggest.searchEngine", { engine: searching.name })}
+              </span>
             )}
-          />
-          {!focused && address !== "" && (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 start-0.5 end-0 flex items-center"
-            >
-              <ShownAddress url={address} />
-            </span>
-          )}
-        </span>
+            <input
+              ref={addressRef}
+              role="combobox"
+              aria-expanded={listed}
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-label={
+                searching === null
+                  ? t("desktopBrowser.address")
+                  : t("desktopBrowser.suggest.searchEngine", { engine: searching.name })
+              }
+              placeholder={searching === null ? t("desktopBrowser.address") : ""}
+              spellCheck={false}
+              // The window has a tab in front while it is open: none only as its first one comes,
+              // and what was typed then would be lost as it comes in front.
+              disabled={tab === null}
+              // Away from it, the address is still its value, drawn by the shown address over it.
+              value={typing === null ? address : typing + rest}
+              onFocus={(event) => {
+                // Given back by its menu, the field keeps what it held.
+                if (inMenu.current) return;
+                setTyping(address);
+                // Clicking the address takes all of it.
+                event.currentTarget.select();
+              }}
+              onBlur={() => {
+                if (inMenu.current) return;
+                asked.current += 1;
+                waitNoLonger();
+                setTyping(null);
+                setKeyword(null);
+                setSuggested(null);
+                setInline(null);
+              }}
+              onChange={(event) => {
+                const field = event.currentTarget;
+                const deleted =
+                  event.nativeEvent instanceof InputEvent &&
+                  event.nativeEvent.inputType.startsWith("delete");
+                const atEnd =
+                  field.selectionStart === field.value.length &&
+                  field.selectionEnd === field.value.length;
+                // A space typed right after an engine's shortcut searches with it, as in Chrome.
+                const named = searching === null ? keywordIn(engines, field.value) : null;
+                if (!deleted && atEnd && named !== null && named.query === "") {
+                  searchWith(named.engine, "");
+                  return;
+                }
+                type(
+                  field.value,
+                  !deleted && atEnd,
+                  deleted || typing === null ? "" : completionKept(typing, rest, field.value),
+                );
+              }}
+              onSelect={(event) => {
+                // Moving the caret, or selecting other than the completion, takes what the field
+                // shows as typed, as Chromium does: Enter goes to it, and the caret stays put.
+                const field = event.currentTarget;
+                if (
+                  typing === null ||
+                  rest === "" ||
+                  (field.selectionStart === typing.length &&
+                    field.selectionEnd === field.value.length)
+                ) {
+                  return;
+                }
+                const atEnd =
+                  field.selectionStart === field.value.length &&
+                  field.selectionEnd === field.value.length;
+                type(field.value, atEnd, "");
+              }}
+              onKeyDown={(event) => {
+                const field = event.currentTarget;
+                if (
+                  event.key === "Tab" &&
+                  !event.shiftKey &&
+                  tabTo !== null &&
+                  (!current || chosen === 0)
+                ) {
+                  event.preventDefault();
+                  searchWith(tabTo.engine, tabTo.query?.trim() ?? "");
+                  return;
+                }
+                if (
+                  event.key === "Backspace" &&
+                  searching !== null &&
+                  field.selectionStart === 0 &&
+                  field.selectionEnd === 0
+                ) {
+                  event.preventDefault();
+                  leaveKeyword(searching, field.value);
+                  return;
+                }
+                // As Chrome's, Tab and Shift+Tab move through the rows, and out of the field past them.
+                if (event.key === "Tab" && current && !event.altKey && !event.ctrlKey) {
+                  const next = chosen + (event.shiftKey ? -1 : 1);
+                  if (next >= 0 && next < suggestions.length) {
+                    event.preventDefault();
+                    setChosen(next);
+                  }
+                  return;
+                }
+                // The rows move only in the list for what is typed now, which Enter takes from.
+                if (event.key === "ArrowDown" && current) {
+                  event.preventDefault();
+                  setChosen((at) => Math.min(at + 1, suggestions.length - 1));
+                } else if (event.key === "ArrowUp" && current) {
+                  event.preventDefault();
+                  setChosen((at) => Math.max(at - 1, 0));
+                } else if (event.key === "Delete" && event.shiftKey && current) {
+                  const row = suggestions[chosen];
+                  if (row?._tag === "visited") {
+                    event.preventDefault();
+                    forget(row);
+                  }
+                } else if (event.key === "Enter") {
+                  event.preventDefault();
+                  // As in Chrome: Shift+Enter in a new window, Alt+Enter (⌘Return) in a new tab.
+                  const where = event.shiftKey
+                    ? "newWindow"
+                    : (mac ? event.metaKey : event.altKey)
+                      ? "newTab"
+                      : "here";
+                  // Ctrl+Enter: the word typed, without the completion shown, as a .com site, whatever
+                  // is suggested. Otherwise the row chosen, the first unless the person moved, in the
+                  // list for what is typed now; before that list arrives, the page the completion
+                  // shown stands for, or what is typed.
+                  if (event.ctrlKey && searching === null) {
+                    take(undefined, asDotCom(typing ?? event.currentTarget.value), where);
+                  } else {
+                    take(
+                      current ? suggestions[chosen] : rest !== "" ? inline?.first : undefined,
+                      event.currentTarget.value,
+                      where,
+                    );
+                  }
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  done();
+                }
+              }}
+              className={cn(
+                "relative min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground",
+                !focused && address !== "" && "text-transparent",
+              )}
+            />
+            {!focused && address !== "" && (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-y-0 start-0.5 end-0 flex items-center"
+              >
+                <ShownAddress url={address} full={fullUrls} />
+              </span>
+            )}
+          </ContextMenu.Trigger>
+          <ContextMenu.Portal>
+            <ContextMenu.Positioner collisionPadding={8} className="z-50">
+              <ContextMenu.Popup
+                finalFocus={() =>
+                  leaving.current || addressRef.current === null ? false : addressRef.current
+                }
+                className={cn(popup, "max-w-80 min-w-56")}
+              >
+                <MenuItem disabled={field?.edited !== true} onClick={() => edit("undo")}>
+                  {t("desktopBrowser.inPage.undo")}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem disabled={field?.selected !== true} onClick={() => edit("cut")}>
+                  {t("desktopBrowser.inPage.cut")}
+                </MenuItem>
+                <MenuItem disabled={field?.selected !== true} onClick={() => edit("copy")}>
+                  {t("desktopBrowser.inPage.copy")}
+                </MenuItem>
+                <MenuItem disabled={!pasteable} onClick={() => edit("paste")}>
+                  {t("desktopBrowser.inPage.paste")}
+                </MenuItem>
+                <MenuItem
+                  disabled={!pasteable}
+                  onClick={() =>
+                    leave(() => {
+                      if (tab !== null) command({ _tag: "pasteAndGo", tab: tab.ref });
+                    })
+                  }
+                >
+                  {clipboard === "words"
+                    ? t("desktopBrowser.addressMenu.pasteAndSearch")
+                    : t("desktopBrowser.addressMenu.pasteAndGo")}
+                </MenuItem>
+                <MenuItem disabled={field?.selected !== true} onClick={() => edit("delete")}>
+                  {t("desktopBrowser.addressMenu.delete")}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  disabled={field?.filled !== true}
+                  onClick={() => {
+                    const input = addressRef.current;
+                    input?.focus();
+                    input?.select();
+                  }}
+                >
+                  {t("desktopBrowser.inPage.selectAll")}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  onClick={() => leave(() => command({ _tag: "openPage", page: "search" }))}
+                >
+                  {t("desktopBrowser.search.manage")}
+                </MenuItem>
+                <MenuItem
+                  checked={fullUrls}
+                  onClick={() => leave(() => command({ _tag: "setFullUrls", on: !fullUrls }))}
+                >
+                  {t("desktopBrowser.addressMenu.fullUrls")}
+                </MenuItem>
+              </ContextMenu.Popup>
+            </ContextMenu.Positioner>
+          </ContextMenu.Portal>
+        </ContextMenu.Root>
         {zoom !== undefined && <span className="relative flex shrink-0">{zoom}</span>}
         {presence !== undefined && (
           <span className="relative flex max-w-[45%] min-w-0 shrink-[100] items-center">
@@ -552,7 +703,7 @@ export function AddressBar({
               key={`${suggestion._tag}:${suggestion.url}`}
               role="option"
               aria-selected={index === chosen}
-              onClick={() => take(suggestion, typing, false)}
+              onClick={() => take(suggestion, typing, "here")}
               // Resting on a row only marks it, as in Chromium: the row chosen, and the field, stay.
               className="group flex h-10 cursor-default items-center gap-2.5 rounded-md px-2.5 hover:bg-muted/60 aria-selected:bg-muted"
             >
