@@ -255,6 +255,7 @@ export const MediaArtwork = Schema.String.check(
   Schema.isStartingWith("data:image/jpeg;base64,"),
   Schema.isMaxLength(MAX_MEDIA_ARTWORK_LENGTH),
 );
+export type MediaArtwork = typeof MediaArtwork.Type;
 const Seconds = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1e9 }));
 
 /**

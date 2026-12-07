@@ -194,21 +194,20 @@ export const mediaOf = (contents: WebContents): Effect.Effect<Option.Option<Page
           ),
   );
 
+/** The script that moves what plays to `time` seconds in, within its length. */
+const seekScript = (time: number) => `(() => {
+  const current = ${CURRENT}();
+  if (current === null || !Number.isFinite(current.duration)) return;
+  current.currentTime = Math.min(Math.max(${time}, 0), current.duration);
+})()`;
+
 /** Moves what plays on `contents`' page to `time` seconds in, within its length. */
 export const mediaSeek = (contents: WebContents, time: number): Effect.Effect<void> =>
   Effect.promise(() =>
     contents.isDestroyed()
       ? Promise.resolve()
       : contents
-          .executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.media, [
-            {
-              code: `(() => {
-                const current = ${CURRENT}();
-                if (current === null || !Number.isFinite(current.duration)) return;
-                current.currentTime = Math.min(Math.max(${JSON.stringify(time)}, 0), current.duration);
-              })()`,
-            },
-          ])
+          .executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.media, [{ code: seekScript(time) }])
           .then(
             () => undefined,
             () => undefined,
@@ -216,6 +215,47 @@ export const mediaSeek = (contents: WebContents, time: number): Effect.Effect<vo
   );
 
 const decodeArtwork = Schema.decodeUnknownOption(MediaArtwork);
+
+/**
+ * The script that draws an artwork file of `type` filling a square of
+ * `ARTWORK_SIZE` pixels, as a small JPEG `data:` address, or gives null when
+ * the browser cannot read it. Run where it touches nothing of the page: an
+ * isolated world.
+ */
+const drawArtworkScript = (bytes: Uint8Array, type: string) => `(async () => {
+  const size = ${ARTWORK_SIZE};
+  const bytes = Uint8Array.from(atob(${JSON.stringify(Buffer.from(bytes).toString("base64"))}), (c) => c.charCodeAt(0));
+  try {
+    const blob = new Blob([bytes], { type: ${JSON.stringify(type)} });
+    // A vector picture is no bitmap: it is read as an image instead.
+    const image = ${JSON.stringify(type === "image/svg+xml")} ? await (async () => {
+      const each = new Image();
+      each.src = URL.createObjectURL(blob);
+      try {
+        await each.decode();
+      } finally {
+        URL.revokeObjectURL(each.src);
+      }
+      return each;
+    })() : await createImageBitmap(blob);
+    const width = image.width || size;
+    const height = image.height || size;
+    const fill = Math.max(size / width, size / height);
+    const canvas = new OffscreenCanvas(size, size);
+    const context = canvas.getContext("2d");
+    if (context === null) return null;
+    context.imageSmoothingQuality = "high";
+    context.fillStyle = "#000";
+    context.fillRect(0, 0, size, size);
+    context.drawImage(image, (size - width * fill) / 2, (size - height * fill) / 2, width * fill, height * fill);
+    const jpeg = new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 })).arrayBuffer());
+    let text = "";
+    for (let at = 0; at < jpeg.length; at += 0x8000) text += String.fromCharCode(...jpeg.subarray(at, at + 0x8000));
+    return "data:image/jpeg;base64," + btoa(text);
+  } catch {
+    return null;
+  }
+})()`;
 
 /**
  * The artwork at `url`, fetched as `contents`' page fetches it and drawn in
@@ -244,40 +284,7 @@ export const artworkOf = (
         : contents
             .executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.media, [
               {
-                code: `(async () => {
-                  const size = ${ARTWORK_SIZE};
-                  const bytes = Uint8Array.from(atob(${JSON.stringify(Buffer.from(bytes).toString("base64"))}), (c) => c.charCodeAt(0));
-                  try {
-                    const blob = new Blob([bytes], { type: ${JSON.stringify(type)} });
-                    // A vector picture is no bitmap: it is read as an image instead.
-                    const image = ${JSON.stringify(type === "image/svg+xml")} ? await (async () => {
-                      const each = new Image();
-                      each.src = URL.createObjectURL(blob);
-                      try {
-                        await each.decode();
-                      } finally {
-                        URL.revokeObjectURL(each.src);
-                      }
-                      return each;
-                    })() : await createImageBitmap(blob);
-                    const width = image.width || size;
-                    const height = image.height || size;
-                    const fill = Math.max(size / width, size / height);
-                    const canvas = new OffscreenCanvas(size, size);
-                    const context = canvas.getContext("2d");
-                    if (context === null) return null;
-                    context.imageSmoothingQuality = "high";
-                    context.fillStyle = "#000";
-                    context.fillRect(0, 0, size, size);
-                    context.drawImage(image, (size - width * fill) / 2, (size - height * fill) / 2, width * fill, height * fill);
-                    const jpeg = new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 })).arrayBuffer());
-                    let text = "";
-                    for (let at = 0; at < jpeg.length; at += 0x8000) text += String.fromCharCode(...jpeg.subarray(at, at + 0x8000));
-                    return "data:image/jpeg;base64," + btoa(text);
-                  } catch {
-                    return null;
-                  }
-                })()`,
+                code: drawArtworkScript(bytes, type),
               },
             ])
             .catch(() => null),
