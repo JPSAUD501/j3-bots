@@ -497,7 +497,8 @@ export const makeCommand = (options: {
         strip.find(asked.tab, "");
         contents.stopFindInPage("keepSelection");
         return;
-      case "print":
+      case "systemPrint":
+        // The system's own dialog, which prints the page as it chooses.
         contents.print();
         return;
       case "devTools":

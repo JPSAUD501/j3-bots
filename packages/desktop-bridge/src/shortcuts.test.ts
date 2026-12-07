@@ -68,6 +68,21 @@ describe("the browser's shortcuts", () => {
     assert.strictEqual(browserShortcutOf(press("Escape"), { mac: false, loading: true }), "stop");
   });
 
+  it("previews printing with Ctrl+P, and prints through the system's dialog with Shift, ⌥⌘P on a Mac", () => {
+    assert.strictEqual(browserShortcutOf(press("p", { ctrl: true }), pc), "print");
+    assert.strictEqual(browserShortcutOf(press("p", { meta: true }), mac), "print");
+    assert.strictEqual(
+      browserShortcutOf(press("P", { ctrl: true, shift: true }), pc),
+      "systemPrint",
+    );
+    assert.isNull(browserShortcutOf(press("P", { meta: true, shift: true }), mac));
+    // Option makes P another character on a Mac: the key's place is what tells it.
+    assert.strictEqual(
+      browserShortcutOf(press("π", { meta: true, alt: true, code: "KeyP" }), mac),
+      "systemPrint",
+    );
+  });
+
   it("saves the page with Ctrl+S, and shows its source with Ctrl+U, ⌥⌘U on a Mac", () => {
     assert.strictEqual(browserShortcutOf(press("s", { ctrl: true }), pc), "savePage");
     assert.strictEqual(browserShortcutOf(press("s", { meta: true }), mac), "savePage");

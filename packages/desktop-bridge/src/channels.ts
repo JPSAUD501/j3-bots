@@ -244,6 +244,16 @@ export const IPC_CHANNELS = {
   browserSuggest: "j3bots:browser-suggest",
   /** `BrowserHistoryRequest`, answered with a `BrowserHistoryPage`. */
   browserHistory: "j3bots:browser-history",
+  /** Answered with the system's printers, `BrowserPrinter`s, for the print preview. */
+  browserPrinters: "j3bots:browser-printers",
+  /** `PrintRequest`, answered with a `PrintPreviewResult` once the preview shows it. */
+  browserPrintPreview: "j3bots:browser-print-preview",
+  /** `PrintRequest`: prints the page as the print preview set it. Not answered. */
+  browserPrint: "j3bots:browser-print",
+  /** `PrintPreviewPlace`: where the browser window's page draws the print preview. Not answered. */
+  browserPrintPlace: "j3bots:browser-print-place",
+  /** From the main process: Escape was pressed in the print preview's pages, which closes it. */
+  browserPrintEscape: "j3bots:browser-print-escape",
   /** `BrowserPresence`, from the main window's page: who is on the browser's tabs. Not answered. */
   browserPresence: "j3bots:browser-presence",
   /** A `BrowserTabRef`, answered with the last `BrowserStill` the app kept of it, or `null`. */
@@ -476,6 +486,16 @@ export interface DesktopBridge {
   readonly browserSuggest: (request: unknown) => Promise<unknown>;
   /** The history page's visits (a `BrowserHistoryRequest`). */
   readonly browserHistory: (request: unknown) => Promise<unknown>;
+  /** The system's printers (`BrowserPrinter`s). */
+  readonly browserPrinters: () => Promise<unknown>;
+  /** Shows a tab's page in the print preview as it would print (a `PrintRequest`). */
+  readonly browserPrintPreview: (request: unknown) => Promise<unknown>;
+  /** Prints a tab's page as the print preview set it (a `PrintRequest`). */
+  readonly browserPrint: (request: unknown) => void;
+  /** Where this window draws the print preview (a `PrintPreviewPlace`). */
+  readonly placePrintPreview: (place: unknown) => void;
+  /** Calls `listener` each time Escape is pressed in the print preview's pages; answers a function that stops it. */
+  readonly onBrowserPrintEscape: (listener: () => void) => () => void;
   /** Tells the app who is on the browser's tabs (a `BrowserPresence`), for their pages to show. */
   readonly browserPresence: (presence: unknown) => void;
   /** The last picture of a tab (a `BrowserTabRef`) the app kept, for its preview. */
