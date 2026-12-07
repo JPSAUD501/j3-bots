@@ -284,8 +284,8 @@ import { DesktopBrowser } from "../browser/desktop/DesktopBrowser";
 import type { BrowserLogins } from "../browser/desktop/logins";
 import { BrowserHelpCard } from "../components/BrowserHelpCard";
 import { PointerStage } from "./PointerStage";
-import { Faces } from "../browser/Faces";
-import { QuietLine } from "../browser/QuietLine";
+import type { BarPresence, TabFace } from "../browser/desktop/presence/bar";
+import { TabHold } from "../browser/TabHold";
 import {
   type BotBrowsing,
   type PinStrip,
@@ -2557,11 +2557,7 @@ function BrowserLineSection() {
     readonly label: string;
     readonly line: Exclude<TabLine, { readonly _tag: "empty" }>;
   }> = [
-    { label: "Bots on the tab, none acting", line: { _tag: "on-it", bots: [ids.scout, ids.wren] } },
-    {
-      label: "One acting",
-      line: { _tag: "acting", bots: [ids.scout, ids.wren], acting: ids.scout },
-    },
+    { label: "Bots on the tab", line: { _tag: "on-it", bots: [ids.scout, ids.wren] } },
     { label: "The person uses the page", line: { _tag: "waits-for-you", bots: [ids.scout] } },
     { label: "The person stopped", line: { _tag: "back-in", bots: [ids.scout], seconds: 3 } },
     {
@@ -2574,24 +2570,15 @@ function BrowserLineSection() {
   const scout = bots.get(ids.scout);
   const wren = bots.get(ids.wren);
   return (
-    <Section title="The browser: faces, the line and the bots' pointers">
-      <Labeled label="The tab's one quiet line, with the faces of its bots: lit for the one acting, amber for one that waits for the person. Only the words change; Now skips the countdown, Continue ends Wait for me">
+    <Section title="The browser: who has a tab and the bots' pointers">
+      <Labeled label="At the end of the viewer's toolbar: Wait for me while bots are on the tab, who waits for the person, the countdown with Now once the person stops, Continue after Wait for me, and what holds the tab elsewhere. Nothing says what a bot is doing">
         <div className="flex max-w-xl flex-col divide-y divide-border rounded-lg border border-border bg-surface">
           {lines.map(({ label, line }) => (
-            <div key={label} className="flex min-h-12 items-center gap-2 px-3 py-2">
-              <Faces
-                faces={line.bots.map((botId) => ({
-                  botId,
-                  light:
-                    line._tag === "acting" && line.acting === botId
-                      ? "acting"
-                      : line._tag === "waits-for-you"
-                        ? "waiting"
-                        : "still",
-                }))}
-              />
-              <QuietLine line={line} onNow={nothing} onContinue={nothing} className="flex-1" />
-            </div>
+            <Only key={label} label={label}>
+              <div className="flex min-h-11 items-center justify-end gap-1 px-2 py-1.5">
+                <TabHold line={line} onWait={nothing} onGiveBack={nothing} />
+              </div>
+            </Only>
           ))}
         </div>
       </Labeled>
@@ -8513,27 +8500,9 @@ function ShellFrame({
   );
 }
 
-/** A tab's line while bots are on it. */
-type BotsLine = Exclude<TabLine, { readonly _tag: "empty" }>;
-
-/** The faces on each of `onTabs` and the line of the one in front, as the app's bar shows them. */
-const samplePresence = (onTabs: ReadonlyMap<BrowserTabRef, BotsLine>) => ({
-  faces: (ref: BrowserTabRef) => {
-    const line = onTabs.get(ref);
-    return line === undefined ? null : (
-      <Faces
-        faces={line.bots.map((botId) => ({
-          botId,
-          light: line._tag === "acting" && line.acting === botId ? "acting" : "still",
-        }))}
-        size={16}
-      />
-    );
-  },
-  line: (ref: BrowserTabRef) => {
-    const line = onTabs.get(ref);
-    return line === undefined ? null : <QuietLine line={line} className="min-w-0 shrink" />;
-  },
+/** The bot on each of `onTabs`, as the badge on the tab's icon shows it. */
+const samplePresence = (onTabs: ReadonlyMap<BrowserTabRef, TabFace>): BarPresence => ({
+  face: (ref) => onTabs.get(ref) ?? null,
   names: () => [],
 });
 
@@ -8548,8 +8517,8 @@ function DesktopBrowserFrame({
   logins,
 }: {
   readonly state: DesktopBrowserState;
-  /** Who is on each tab: its faces, and the line by the address while it is in front. */
-  readonly onTabs?: ReadonlyMap<BrowserTabRef, BotsLine>;
+  /** The bot on each tab, whose badge is on its icon. */
+  readonly onTabs?: ReadonlyMap<BrowserTabRef, TabFace>;
   readonly menu?: BrowserContextMenu;
   readonly logins?: BrowserLogins;
 }) {
@@ -8761,7 +8730,7 @@ function DesktopBrowserSection() {
           />
         </Frame>
         <Frame
-          label="Bots on its tabs: their faces on each tab, and by the address the line of the tab in front, counting down as the person stops using the page here, with no Now: only stopping gives it back. In the page itself each bot's pointer shows as in a view of the tab"
+          label="Bots on its tabs: the badge of the bot on each on its icon, amber while it waits for the person, and nothing else of them in the bar. In the page itself each bot's pointer shows as in a view of the tab"
           width={640}
           height={520}
         >
@@ -8774,12 +8743,9 @@ function DesktopBrowserSection() {
               }),
             ])}
             onTabs={
-              new Map<BrowserTabRef, BotsLine>([
-                [sampleTabRef("orders"), { _tag: "back-in", bots: [ids.scout], seconds: 3 }],
-                [
-                  sampleTabRef("tickets"),
-                  { _tag: "acting", bots: [ids.wren, ids.scout], acting: ids.wren },
-                ],
+              new Map<BrowserTabRef, TabFace>([
+                [sampleTabRef("orders"), { botId: ids.scout, light: "waiting" }],
+                [sampleTabRef("tickets"), { botId: ids.wren, light: "acting" }],
               ])
             }
           />

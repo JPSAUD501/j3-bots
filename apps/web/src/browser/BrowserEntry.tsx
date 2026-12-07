@@ -111,10 +111,8 @@ export function BrowserEntry({
   );
 }
 
-/** How the bots stand in the browser: one waits for the person, one acts, or one is on a tab. */
+/** How the bots stand in the browser: one waits for the person, or one is on a tab. */
 const markOf = (on: ReadonlyArray<BotBrowsing>): TabMark | null => {
   if (on.length === 0) return null;
-  if (on.some(({ tab }) => tab.holder._tag === "you")) return "waits";
-  if (on.some(({ botId, tab }) => tab.acting === botId)) return "acting";
-  return "on";
+  return on.some(({ tab }) => tab.holder._tag === "you") ? "waits" : "on";
 };

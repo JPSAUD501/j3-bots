@@ -90,7 +90,11 @@ export const botNames = (
   { locale }: I18n,
 ): string => listFormat(locale, { type: "conjunction" }).format(bots.map(nameOf));
 
-/** What a tab's line says. `nameOf` names a bot by its name, never its title. */
+/**
+ * What a tab's line says: who is on the tab, that they wait for the person,
+ * the countdown, or what holds the tab, never what a bot is doing.
+ * `nameOf` names a bot by its name, never its title.
+ */
 export const tabLineWords = (
   line: TabLine,
   nameOf: (botId: BotId) => string,
@@ -102,24 +106,16 @@ export const tabLineWords = (
       return { text: "", action: null };
     case "on-it":
       return { text: botNames(line.bots, nameOf, i18n), action: null };
-    case "acting":
-      return { text: t("browser.line.acting", { name: nameOf(line.acting) }), action: null };
     case "waits-for-you":
+    case "waits-until-continue":
       return {
         text: plural("browser.line.waitsForYou", line.bots.length, {
           names: botNames(line.bots, nameOf, i18n),
         }),
-        action: null,
+        action: line._tag === "waits-until-continue" ? "continue" : null,
       };
     case "back-in":
       return { text: t("browser.line.backIn", { seconds: String(line.seconds) }), action: "now" };
-    case "waits-until-continue":
-      return {
-        text: plural("browser.line.waitsUntilContinue", line.bots.length, {
-          names: botNames(line.bots, nameOf, i18n),
-        }),
-        action: "continue",
-      };
     case "elsewhere":
       return { text: t("browser.line.elsewhere"), action: null };
     case "signing-in":

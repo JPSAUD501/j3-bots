@@ -14,7 +14,6 @@ import { LoaderCircleIcon, PlusIcon, Volume2Icon, VolumeXIcon, XIcon } from "luc
 import {
   type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -29,7 +28,7 @@ import { cn } from "../../lib/cn";
 import { usePageNamer } from "./internal/InternalPage";
 import { reducedMotion } from "../../lib/motion";
 import type { DesktopBrowserBridge } from "../../live/desktop";
-import type { BarPresence } from "./presence/bar";
+import { type BarPresence, ListedTabIcon, TabBadge, type TabFace } from "./presence/bar";
 import { InUse, useInUse } from "./permissions/InUse";
 import { droppedInput, dropsInto, opensDropped } from "./drop";
 import { SiteTile } from "./SiteTile";
@@ -52,10 +51,10 @@ import { TabPreview } from "./TabPreview";
 import { TabSearch } from "./TabSearch";
 import { Icon } from "../../components/ui/icon";
 
-// The browser's tabs, as a browser shows them: the site's icon, the title,
-// the sound a page plays, the faces of who is on the tab and the close
-// button. They share the strip's width, shrink to their icons when there are
-// many, and then the strip scrolls. A tab is dragged to another place in the
+// The browser's tabs, as a browser shows them: the site's icon, with the
+// badge of the bot on the tab on it, the title, the sound a page plays and
+// the close button. They share the strip's width, shrink to their icons when
+// there are many, and then the strip scrolls. A tab is dragged to another place in the
 // strip; dragged off it, it leaves for a window of its own, or for another
 // window's strip, which shows where it would go (decision 0142). Its own menu
 // opens on a right-click. Pinned tabs come first, as their icon alone. In a window that fills the screen
@@ -74,7 +73,6 @@ const ASKED_ORDER_MS = 1000;
 /** At these widths and up, a tab shows its title; its close button too, but on the tab in front. */
 const TITLE_FROM = 64;
 const CLOSE_FROM = 96;
-const FACES_FROM = 128;
 
 const popup =
   "min-w-56 origin-(--transform-origin) rounded-lg border border-border bg-surface p-1.5 text-sm shadow-overlay outline-none transition-[opacity,scale] duration-(--duration-pop) ease-pop data-starting-style:scale-90 data-starting-style:opacity-0 motion-reduce:transition-none";
@@ -747,7 +745,7 @@ export function TabStrip({
         held={drag?.ref === tab.ref}
         dropOn={dropOn === tab.ref}
         closing={closing}
-        faces={presence?.faces(tab.ref)}
+        face={presence?.face(tab.ref) ?? null}
         ref={(element) => motion.tab(tab.ref, element)}
         onShow={() => command({ _tag: "show", tab: tab.ref })}
         onClose={(byPointer) => close(tab, byPointer)}
@@ -852,12 +850,9 @@ export function TabStrip({
                       <MenuItem
                         key={tab.ref}
                         onClick={() => command({ _tag: "show", tab: tab.ref })}
-                        icon={<SiteTile url={tab.url} title={tab.title} icon={tab.icon} />}
+                        icon={<ListedTabIcon tab={tab} face={presence?.face(tab.ref) ?? null} />}
                       >
-                        <span className="flex items-center gap-2">
-                          <span className="max-w-56 truncate">{tabName(tab, named)}</span>
-                          {presence?.faces(tab.ref)}
-                        </span>
+                        <span className="max-w-56 truncate">{tabName(tab, named)}</span>
                       </MenuItem>
                     ))}
                   </MenuPrimitive.Popup>
@@ -951,7 +946,6 @@ export function TabStrip({
           tab={previewed}
           inFront={previewed.ref === front}
           anchor={previewing.anchor}
-          line={presence?.line(previewed.ref)}
         />
       )}
     </div>
@@ -993,7 +987,7 @@ function Tab({
   closing,
   folded,
   groupName,
-  faces,
+  face,
   ref,
   onShow,
   onClose,
@@ -1020,7 +1014,8 @@ function Tab({
   readonly folded: boolean;
   /** The name of its group, for assistive technology. */
   readonly groupName: string | null;
-  readonly faces: ReactNode;
+  /** The bot on the tab, whose badge is on its icon. */
+  readonly face: TabFace | null;
   readonly ref: (element: HTMLDivElement | null) => void;
   readonly onShow: () => void;
   /** Closes the tab; `byPointer` when the pointer did, not a key. */
@@ -1108,6 +1103,20 @@ function Tab({
         ) : (
           <SiteTile url={tab.url} title={tab.title} icon={tab.icon} />
         )}
+        {face !== null && (
+          // On a narrow tab whose sound shows on the icon's end, it takes the other corner.
+          <TabBadge
+            face={face}
+            narrow={icon}
+            className={cn(
+              "-bottom-1.5",
+              icon && sound ? "-start-1.5" : "-end-1.5",
+              inFront || held
+                ? "[--avatar-cutout:var(--background)]"
+                : "[--avatar-cutout:var(--sidebar)]",
+            )}
+          />
+        )}
         {icon && (
           // Too narrow for the dot of its own, it shows on the icon.
           <InUse using={tab.using} className="absolute -end-1 -top-0.5 ring-2 ring-background" />
@@ -1144,9 +1153,6 @@ function Tab({
             <Icon icon={Volume2Icon} size="sm" />
           )}
         </button>
-      )}
-      {!icon && fits >= FACES_FROM && faces !== undefined && faces !== null && (
-        <span className="pointer-events-none shrink-0">{faces}</span>
       )}
       {closable && (
         <button

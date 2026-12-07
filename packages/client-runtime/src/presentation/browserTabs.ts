@@ -164,16 +164,14 @@ export const NO_PAGE_USE: PageUse = { lastInputAt: null, waiting: false, keyboar
 export const COUNTDOWN_SECONDS = 3;
 
 /**
- * The one quiet line by a tab's address (or under its page on a phone).
- * Only the words change: nothing else on the screen moves.
+ * Who has a tab now, as the live view's bar names it and the viewer's
+ * toolbar offers Wait for me, Now or Continue: never what a bot is doing.
  */
 export type TabLine =
   /** No bot on the tab: the line is empty. */
   | { readonly _tag: "empty" }
-  /** Bots on the tab, none acting now. */
+  /** Bots on the tab, and nothing holds it for the person. */
   | { readonly _tag: "on-it"; readonly bots: ReadonlyArray<BotId> }
-  /** `acting` acts on the page now. */
-  | { readonly _tag: "acting"; readonly bots: ReadonlyArray<BotId>; readonly acting: BotId }
   /** The person here uses the page: the bots wait. */
   | { readonly _tag: "waits-for-you"; readonly bots: ReadonlyArray<BotId> }
   /** The person here stopped: the bots go on in `seconds`, which Now skips. */
@@ -221,10 +219,7 @@ export const tabLine = (tab: ViewerTab, use: PageUse, now: number): TabLine => {
       ? { _tag: "back-in", bots, seconds }
       : { _tag: "waits-for-you", bots };
   }
-  if (bots.length === 0) return { _tag: "empty" };
-  return tab.acting !== null
-    ? { _tag: "acting", bots, acting: tab.acting }
-    : { _tag: "on-it", bots };
+  return bots.length === 0 ? { _tag: "empty" } : { _tag: "on-it", bots };
 };
 
 /**

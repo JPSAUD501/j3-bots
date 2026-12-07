@@ -39,7 +39,8 @@ import { Icon } from "../../components/ui/icon";
 // history), a page that failed to open, and
 // a still picture of the page while something of the window lies over it:
 // the browser's own menus and lists, which `covered` tells, or any of the
-// app's dialogs, which leave the area hidden from assistive technology.
+// app's dialogs, which leave the area hidden from assistive technology; and
+// while a bot types a saved login into it, which the address bar says.
 // The page's developer tools, docked, take a side of the area, as Chrome's:
 // the main process lays their view there too, and the edge between them
 // moves with the pointer or the arrow keys.
@@ -274,23 +275,16 @@ export function PageArea({
           ) : tab.failed !== null ? (
             <Failed key={tab.failed.url} tab={tab} failed={tab.failed} command={command} />
           ) : (
-            <>
-              {/* Under the view once it is back, until its first frame is drawn. */}
-              {stillShown && still !== null && (
-                <img
-                  src={still.image}
-                  alt=""
-                  draggable={false}
-                  className="absolute inset-0 size-full object-cover object-top-left"
-                />
-              )}
-              {tab.held && (
-                // No live region here: the area must hold none for `useCovered` to see a dialog over it.
-                <p className="absolute inset-x-0 top-3 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-full bg-foreground px-3 py-1.5 text-center text-xs text-background shadow-raised">
-                  {t("desktopBrowser.held")}
-                </p>
-              )}
-            </>
+            // Under the view once it is back, until its first frame is drawn.
+            stillShown &&
+            still !== null && (
+              <img
+                src={still.image}
+                alt=""
+                draggable={false}
+                className="absolute inset-0 size-full object-cover object-top-left"
+              />
+            )
           )}
         </div>
         {edge}

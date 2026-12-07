@@ -349,6 +349,11 @@ function TabLive({
       tabs={tabs}
       shown={tab?.ref ?? null}
       needsYou={needsYouElsewhere(tabs, tab?.ref ?? null, waitsForPerson)}
+      follow={
+        showsPage && !following && followed !== null
+          ? { name: nameOf(followed), onFollow: () => setFollowing(true) }
+          : null
+      }
       more={more}
       onClose={() => navigation.goBack()}
       onBack={() => use.send({ type: "back" })}
@@ -399,22 +404,6 @@ function TabLive({
               onShowHere={onRetry}
               onNewTab={shared ? () => setOpened("new") : null}
             />
-          )}
-          {showsPage && !following && followed !== null && (
-            <View className="absolute inset-x-0 bottom-3 items-center" pointerEvents="box-none">
-              <PressScale
-                depth="control"
-                accessibilityRole="button"
-                onPress={() => setFollowing(true)}
-                className="min-h-11 flex-row items-center gap-2 rounded-pill border border-border bg-surface px-4"
-                style={{ elevation: OVERLAY_ELEVATION }}
-              >
-                <Icon icon={Crosshair} color="accent-foreground" />
-                <Text className="text-sm font-medium text-foreground">
-                  {t("browser.live.follow", { name: nameOf(followed) })}
-                </Text>
-              </PressScale>
-            </View>
           )}
           {/* Lying, the rail has no room for words: why the page takes nothing shows over it. */}
           {lying && (frozen._tag === "away" || refused !== null) && (
@@ -589,6 +578,7 @@ function LiveBar({
   tabs,
   shown,
   needsYou,
+  follow,
   more,
   onClose,
   onBack,
@@ -608,6 +598,8 @@ function LiveBar({
   readonly tabs: ReadonlyArray<ViewerTab>;
   readonly shown: BrowserTabRef | null;
   readonly needsYou: boolean;
+  /** The view stopped following the bot at work: the way back to it. */
+  readonly follow: { readonly name: string; readonly onFollow: () => void } | null;
   readonly more: RefObject<ComponentRef<typeof View> | null>;
   readonly onClose: () => void;
   readonly onBack: () => void;
@@ -679,6 +671,10 @@ function LiveBar({
       <Icon icon={icon} size="lg" color="accent-foreground" />
     </PressScale>
   );
+  const followButton =
+    follow === null
+      ? null
+      : button(Crosshair, t("browser.live.follow", { name: follow.name }), follow.onFollow);
   const moreButton = (
     <View ref={more} collapsable={false}>
       {button(Ellipsis, t("browser.live.more"), onMore)}
@@ -717,6 +713,7 @@ function LiveBar({
       >
         {button(ChevronDown, t("browser.live.close"), onClose)}
         {button(ChevronLeft, t("browser.live.back"), onBack, !live)}
+        {followButton}
         {line}
         {actionButton}
         {tabsButton}
@@ -742,6 +739,7 @@ function LiveBar({
       <View className="flex-row items-center gap-0.5 px-1">
         {button(ChevronDown, t("browser.live.close"), onClose)}
         {button(ChevronLeft, t("browser.live.back"), onBack, !live)}
+        {followButton}
         <View className="min-w-0 flex-1 flex-row justify-center">
           {tabs.length > 1 && index !== -1 && (
             <View

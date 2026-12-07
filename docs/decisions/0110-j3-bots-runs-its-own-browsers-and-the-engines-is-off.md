@@ -34,7 +34,7 @@ The owner wants a browser that is well made and works with real sites, for bots 
 - **A lease decides who acts.** An action takes the tab's lease, and others wait in a short queue. Reading never waits. Nobody hands a tab over.
 - **The person always wins.** Their input takes the tab at once. Their hold ends 10 s after their last input, and bots may act again. "Wait for me" holds the tab until the person says to go on.
 - **Reading is not using.** A bot's snapshot or wait never takes the tab, and the person moving the pointer over it does not either. Their click, scroll, key, typing or address does.
-- **The person sees who is there:** the faces of the bots on the tab, the acting bot's own cursor with its name, and one quiet line by the address bar. No coloured frames or bands.
+- **The person sees who is there,** as a browser would show it: a bot's face on the tab's icon, and each bot's own pointer on the page with its name. Nothing says what a bot is doing: the conversation keeps its steps. No coloured frames, bands or banners.
 
 ### The person's browser
 

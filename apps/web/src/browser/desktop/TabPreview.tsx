@@ -11,7 +11,7 @@ import {
   SlidersHorizontalIcon,
   StarIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { SiteTile } from "./SiteTile";
@@ -20,10 +20,9 @@ import { tabName } from "./state";
 import { Icon } from "../../components/ui/icon";
 
 // What a tab holds, shown as the pointer rests on it: its whole title, its
-// site with the port, who is on it and what they do, and the page as it
-// last looked. The tab in front shows no picture: its page is right there.
-// The app's own pages, and a new tab, are drawn by the window, not by a
-// page: their mark stands for the picture.
+// site with the port, and the page as it last looked. The tab in front shows
+// no picture: its page is right there. The app's own pages, and a new tab,
+// are drawn by the window, not by a page: their mark stands for the picture.
 
 const WIDTH = 240;
 
@@ -52,15 +51,12 @@ export function TabPreview({
   tab,
   inFront,
   anchor,
-  line,
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab;
   readonly inFront: boolean;
   /** The tab's box on the screen, which the card hangs from. */
   readonly anchor: DOMRect;
-  /** Who is on the tab and what they do. */
-  readonly line: ReactNode;
 }) {
   const named = usePageNamer();
   const [picture, setPicture] = useState<{ readonly tab: string; readonly image: string } | null>(
@@ -103,7 +99,6 @@ export function TabPreview({
             <span className="truncate">{site}</span>
           </p>
         )}
-        {line !== null && line !== undefined && <div className="flex min-w-0 text-xs">{line}</div>}
       </div>
       {image !== null && (
         <img

@@ -146,7 +146,6 @@ export function AddressBar({
   onCover,
   leading,
   zoom,
-  presence,
   trailing,
 }: {
   readonly bridge: DesktopBrowserBridge;
@@ -165,8 +164,6 @@ export function AddressBar({
   readonly leading?: ReactNode;
   /** The zoom's magnifier, at the end of the bar, when the zoom is not 100%. */
   readonly zoom?: ReactNode;
-  /** Who is on the tab, at the end of the bar: the first to give way in a narrow one. */
-  readonly presence?: ReactNode;
   /** At the end of the bar. */
   readonly trailing?: ReactNode;
 }) {
@@ -422,7 +419,7 @@ export function AddressBar({
         {leading !== undefined && <span className="relative flex shrink-0">{leading}</span>}
         <Security tab={tab} led={leading !== undefined} />
         {/* The address takes the room it needs before what sits at the field's end, and keeps some
-            of it however narrow: who is on the tab gives way first. */}
+            of it however narrow. */}
         <ContextMenu.Root
           disabled={tab === null}
           onOpenChange={(open) => {
@@ -665,9 +662,14 @@ export function AddressBar({
           </ContextMenu.Portal>
         </ContextMenu.Root>
         {zoom !== undefined && <span className="relative flex shrink-0">{zoom}</span>}
-        {presence !== undefined && (
-          <span className="relative flex max-w-[45%] min-w-0 shrink-[100] items-center">
-            {presence}
+        {tab?.held === true && (
+          // The page shows as a still and takes nothing until the login is typed.
+          <span
+            role="status"
+            className="relative shrink-0 rounded-full border border-border px-1.5 text-2xs text-muted-foreground"
+            title={t("desktopBrowser.held.hint")}
+          >
+            {t("desktopBrowser.held")}
           </span>
         )}
         {trailing !== undefined && <span className="relative flex shrink-0">{trailing}</span>}
