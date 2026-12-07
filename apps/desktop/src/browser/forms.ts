@@ -25,6 +25,7 @@ import {
   isCard,
   loginMayGoTo,
 } from "@j3-bots/contracts";
+import { AutofillKind } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
 import * as Option from "effect/Option";
@@ -73,7 +74,7 @@ const Box = Schema.Struct({
 const Seen = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("focus"),
-    kind: Schema.Literals(["address", "card"]),
+    kind: AutofillKind,
     rect: Box,
     origin: Schema.String.check(Schema.isMaxLength(2_048)),
   }),
@@ -138,7 +139,7 @@ export type FieldBox = typeof Box.Type;
 
 /** A field the person is in that saved values fill: their kind, and the field's box in the tab's viewport. */
 export interface FieldAsked {
-  readonly kind: FormKind;
+  readonly kind: AutofillKind;
   readonly box: FieldBox;
 }
 
@@ -320,7 +321,7 @@ export const watchForms = (
     let asked: {
       readonly session: string;
       readonly frame: string;
-      readonly kind: FormKind;
+      readonly kind: AutofillKind;
       readonly origin: string;
       readonly confirmed: string | null;
     } | null = null;
@@ -448,7 +449,7 @@ export const watchForms = (
     const focused = (
       session: string,
       frame: string,
-      field: { readonly kind: FormKind; readonly rect: FieldBox; readonly origin: string },
+      field: { readonly kind: AutofillKind; readonly rect: FieldBox; readonly origin: string },
     ) => {
       const { kind, rect, origin } = field;
       moves += 1;

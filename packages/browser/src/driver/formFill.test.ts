@@ -29,6 +29,21 @@ const ADDRESS: AddressFields = {
 
 /** Fake pages, served by the test itself: nothing leaves the machine. */
 const PAGES: Readonly<Record<string, string>> = {
+  // A sign-in, a search beside it, and a sign-up that asks for a new password.
+  [`${SITE}/sign-in`]: `<html lang="en"><title>Sign in</title>
+    <input id="find" type="search" aria-label="Search">
+    <form action="/done">
+      <input id="user" type="text" aria-label="Email or user name">
+      <input id="pass" type="password" aria-label="Password">
+      <button>Sign in</button>
+    </form>
+    <form action="/done">
+      <input id="new-user" type="email" aria-label="Email" autocomplete="username">
+      <input id="new-pass" type="password" aria-label="New password" autocomplete="new-password">
+    </form></html>`,
+  // A sign-in that asks for the name first, on a page of its own.
+  [`${SITE}/name-first`]: `<html lang="en"><title>Sign in</title>
+    <form action="/done"><input id="name" type="email" aria-label="Email"><button>Next</button></form></html>`,
   // A checkout whose fields say what they take, as `autocomplete` tokens.
   [`${SITE}/checkout`]: `<html lang="en"><title>Checkout</title>
     <form id="ship" action="/done">
@@ -434,6 +449,30 @@ describe.skipIf(executablePath === undefined)("watchForms", () => {
             email: "",
           },
         });
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "says where the person clicked into the fields a login fills, and not into a new password's",
+    () =>
+      Effect.gen(function* () {
+        const { page } = yield* driven;
+        const seen = yield* watched(page);
+        const kinds = () =>
+          seen.flatMap((message) =>
+            typeof message === "object" && message !== null && "kind" in message
+              ? [message.kind]
+              : [],
+          );
+        yield* open(page, "/sign-in");
+        for (const field of ["#find", "#user", "#pass", "#new-user", "#new-pass"])
+          yield* Effect.promise(() => page.click(field));
+        // The first password field shown and the name before it; the sign-up's are not a login's.
+        assert.deepStrictEqual(kinds(), ["login", "login"]);
+        yield* open(page, "/name-first");
+        yield* Effect.promise(() => page.click("#name"));
+        assert.deepStrictEqual(kinds(), ["login", "login", "login"]);
       }).pipe(Effect.scoped),
     60_000,
   );

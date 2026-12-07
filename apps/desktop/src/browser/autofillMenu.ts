@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserTabRef, FormKind } from "@j3-bots/contracts";
-import type { AutofillLook } from "@j3-bots/desktop-bridge";
+import type { BrowserTabRef } from "@j3-bots/contracts";
+import type { AutofillKind, AutofillLook } from "@j3-bots/desktop-bridge";
 import { type BaseWindow, type Input, WebContentsView, type WebContents } from "electron";
 import type { FieldBox } from "./forms.ts";
 
@@ -31,15 +31,22 @@ const escaped = (text: string) =>
     (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? "",
   );
 
-/** What each row of a list of `kind` shows before its line: a pin for an address, a card for a card. */
-const ICONS: Readonly<Record<FormKind, string>> = {
+/** What each row of a list of `kind` shows before its line: a pin for an address, a card for a card, a key for a login. */
+const ICONS: Readonly<Record<AutofillKind, string>> = {
   address:
     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
   card: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19"/></svg>',
+  login:
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l2.5 2.5M14.5 8.5 17 11"/></svg>',
 };
 
 /** The list's page: its rows as links, each with its kind's icon, in `look`. */
-const pageOf = (rows: ReadonlyArray<string>, look: AutofillLook, label: string, kind: FormKind) => {
+const pageOf = (
+  rows: ReadonlyArray<string>,
+  look: AutofillLook,
+  label: string,
+  kind: AutofillKind,
+) => {
   const pin = ICONS[kind];
   const links = rows
     .map(
@@ -65,7 +72,7 @@ export interface AutofillMenu {
    * the page's CSS pixels: a new ask, which `show` answers, or null while a
    * list for that field is shown already.
    */
-  readonly asked: (tab: BrowserTabRef, box: FieldBox, kind: FormKind) => string | null;
+  readonly asked: (tab: BrowserTabRef, box: FieldBox, kind: AutofillKind) => string | null;
   /** The window's page's rows for `ask`, drawn in `look`, if the field still asks. */
   readonly show: (ask: string, rows: ReadonlyArray<string>, look: AutofillLook) => void;
   /** Closes the list, if it is `tab`'s, or whichever is open. */
@@ -85,7 +92,7 @@ export const makeAutofillMenu = (options: {
   /** The zoom of the page of the window that shows `tab`: the list is drawn at the size of the app's own menus. */
   readonly uiZoom: (tab: BrowserTabRef) => number;
   /** The words a list of `kind` is named by, for a screen reader. */
-  readonly label: (kind: FormKind) => string;
+  readonly label: (kind: AutofillKind) => string;
   /** The person picked `row` of the list for `ask`. */
   readonly picked: (ask: string, tab: BrowserTabRef, row: number) => void;
   readonly mintId: () => string;
@@ -97,7 +104,7 @@ export const makeAutofillMenu = (options: {
     readonly ask: string;
     readonly tab: BrowserTabRef;
     readonly box: FieldBox;
-    readonly kind: FormKind;
+    readonly kind: AutofillKind;
   } | null = null;
   let shown: {
     readonly ask: string;

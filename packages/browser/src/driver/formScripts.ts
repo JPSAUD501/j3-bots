@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Functions that run in an isolated world of a page's frame, for saved
-// addresses and cards (decisions 0144 and 0146). The host sends each one's
-// source, so none may use anything outside its own body: the fills and the
-// watcher take the classifiers, `addressPartOf` and `cardPartOf`, as
+// addresses and cards (decisions 0144 and 0146), and the person's logins
+// (decision 0114). The host sends each one's source, so none may use
+// anything outside its own body: the fills and the watcher take the
+// classifiers, `addressPartOf`, `cardPartOf` and `loginFieldOf`, as
 // arguments, composed by the sources below.
 //
 // As in `pageScripts.ts`, the page's own names are declared here for this module
@@ -657,13 +658,51 @@ const fillAddress = (
 };
 
 /**
+ * Whether `field` is one a saved login fills, as `fillSignIn` finds them
+ * among the fields shown: the first password field, or the user name field
+ * before it; on a page that asks for the name first, with no password
+ * field, its one field for a user name or an email. A page that asks for a
+ * new password, as a sign-up does, has none.
+ */
+const loginFieldOf = (field: unknown): boolean => {
+  if (!(field instanceof HTMLInputElement)) return false;
+  const tokens = (element: FormElement) =>
+    (element.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
+  const shown: Array<FormInput> = [];
+  for (const each of Array.from(document.querySelectorAll("input"))) {
+    if (!(each instanceof HTMLInputElement) || each.disabled || each.readOnly) continue;
+    const box = each.getBoundingClientRect();
+    if (box.width >= 1 && box.height >= 1 && getComputedStyle(each).visibility === "visible")
+      shown.push(each);
+  }
+  const isName = (input: FormInput) =>
+    ["text", "email", "tel"].includes(input.type) ||
+    tokens(input).some((token) => token === "username" || token === "email");
+  const password = shown.find((input) => input.type === "password");
+  if (password === undefined) {
+    const names = shown.filter(isName);
+    return (
+      names.length === 1 &&
+      names[0] === field &&
+      (field.type === "email" ||
+        tokens(field).some((token) => token === "username" || token === "email"))
+    );
+  }
+  if (tokens(password).includes("new-password")) return false;
+  return (
+    field === password || shown.slice(0, shown.indexOf(password)).filter(isName).at(-1) === field
+  );
+};
+
+/**
  * Watches a frame's document for the person's address and card fields, for
  * as long as it lives, and hands `binding` (a function the host put in this
  * world) what it sees, as JSON:
  *
  * - `{ type: "focus", kind, rect, origin }` when the person clicks a field
- *   that takes part of an address (`kind` "address", in the top frame alone)
- *   or of a card ("card", in any frame), or presses the down arrow in one,
+ *   that takes part of an address (`kind` "address", in the top frame alone),
+ *   of a card ("card", in any frame) or a login ("login", in the top frame
+ *   alone, where a login is filled), or presses the down arrow in one,
  *   as a browser's own list opens: the field's box in the frame's viewport,
  *   where the host lists the saved ones, and the frame's origin then, which
  *   a card is filled into only while it stays. No value of the page goes
@@ -678,6 +717,7 @@ const fillAddress = (
 const watchForms = (
   addressPartOf: (field: unknown) => AddressPart | null,
   cardPartOf: (field: unknown) => CardPart | null,
+  loginFieldOf: (field: unknown) => boolean,
   binding: string,
 ): void => {
   const atTop = self === top;
@@ -696,6 +736,7 @@ const watchForms = (
     )
       return null;
     if (cardPartOf(target) !== null) return { field: target, kind: "card" as const };
+    if (atTop && loginFieldOf(target)) return { field: target, kind: "login" as const };
     if (atTop && partOf(target) !== null) return { field: target, kind: "address" as const };
     return null;
   };
@@ -707,7 +748,7 @@ const watchForms = (
   };
   const show = (asked: {
     readonly field: FormInput | FormTextArea | FormSelect;
-    readonly kind: "address" | "card";
+    readonly kind: "address" | "card" | "login";
   }) => {
     const { field, kind } = asked;
     if (field instanceof HTMLSelectElement || field.disabled || field.readOnly) return;
@@ -927,4 +968,4 @@ export const cardFrameDeclaration = `function () { return (${cardFrame.toString(
 
 /** `watchForms` with its classifiers, as a script for a world that holds `binding`. */
 export const watchFormsSource = (binding: string): string =>
-  `(${watchForms.toString()})(${addressPartOf.toString()}, ${cardPartOf.toString()}, ${JSON.stringify(binding)})`;
+  `(${watchForms.toString()})(${addressPartOf.toString()}, ${cardPartOf.toString()}, ${loginFieldOf.toString()}, ${JSON.stringify(binding)})`;

@@ -211,6 +211,47 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           );
         });
 
+        // Loaded again, a click into its password field lists the login under it, by its
+        // account; the row picked fills the page's fields as the key does.
+        yield* go(`${site}/login`);
+        const listed = yield* tabAt(app, `${site}/login`);
+        yield* Effect.promise(async () => {
+          await listed.waitForFunction(
+            () => {
+              const found = document.getElementById("pass");
+              return found instanceof HTMLInputElement && found.value === "";
+            },
+            undefined,
+            { timeout: STEP },
+          );
+          await listed.click("#pass", { timeout: STEP });
+        });
+        const list = yield* Effect.sync(() =>
+          app.windows().find((each) => each.url().startsWith("data:text/html")),
+        ).pipe(
+          Effect.filterOrFail(
+            (each): each is Page => each !== undefined,
+            () => "not yet",
+          ),
+          Effect.retry(Schedule.spaced("100 millis")),
+          Effect.timeout(STEP),
+          Effect.orDie,
+        );
+        yield* Effect.promise(async () => {
+          await list.getByRole("option", { name: USERNAME, exact: true }).click({ timeout: STEP });
+          await listed.waitForFunction(
+            ([username, password]) => {
+              const field = (id: string) => {
+                const found = document.getElementById(id);
+                return found instanceof HTMLInputElement ? found.value : null;
+              };
+              return field("user") === username && field("pass") === password;
+            },
+            [USERNAME, PASSWORD],
+            { timeout: STEP },
+          );
+        });
+
         // A new password for it, signed in with: the strip offers to update the saved one.
         yield* Effect.promise(async () => {
           await again.fill("#pass", NEW_PASSWORD);
