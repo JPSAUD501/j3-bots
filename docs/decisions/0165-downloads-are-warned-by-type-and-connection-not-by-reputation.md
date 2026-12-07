@@ -1,4 +1,4 @@
-# 0159: Downloads are warned by type and connection, not by reputation
+# 0165: Downloads are warned by type and connection, not by reputation
 
 **Status:** Accepted for 0.26.
 

@@ -159,6 +159,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0162](0162-a-site-that-asks-to-sign-in-over-http-asks-the-person.md) | A site that asks to sign in over HTTP asks the person, and never a bot | Accepted for 0.26 |
 | [0163](0163-the-address-bars-search-engines-are-the-computers.md) | The address bar's search engines are the computer's | Accepted for 0.26 |
 | [0164](0164-what-is-typed-goes-to-the-engine-only-as-chrome-sends-it.md) | What is typed goes to the engine only as Chrome sends it | Accepted for 0.26 |
-| [0159](0159-downloads-are-warned-by-type-and-connection-not-by-reputation.md) | Downloads are warned by type and connection, not by reputation | Accepted for 0.26 |
+| [0165](0165-downloads-are-warned-by-type-and-connection-not-by-reputation.md) | Downloads are warned by type and connection, not by reputation | Accepted for 0.26 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.
