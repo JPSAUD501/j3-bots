@@ -214,6 +214,7 @@ const bridge: DesktopBridge = {
   onBrowserAsk: (listener) => listen(IPC_CHANNELS.browserAsk, listener),
   browserSpelling: () => ipcRenderer.invoke(IPC_CHANNELS.browserSpelling),
   browserTasks: () => ipcRenderer.invoke(IPC_CHANNELS.browserTasks),
+  browserClipboard: () => ipcRenderer.invoke(IPC_CHANNELS.browserClipboard),
   browserExtensions: () => ipcRenderer.invoke(IPC_CHANNELS.browserExtensions),
   onBrowserExtensions: (listener) => listen(IPC_CHANNELS.browserExtensionsChanged, listener),
   extensionActions: () =>

@@ -35,7 +35,12 @@ const named = (suggestion: BrowserSuggestion) =>
     ? `search:${suggestion.text}`
     : `${suggestion._tag}:${suggestion.url}`;
 
-const ADDRESS_BAR = addressBarOf({ engine: DEFAULT_SEARCH_ENGINE, custom: [], suggest: true });
+const ADDRESS_BAR = addressBarOf({
+  engine: DEFAULT_SEARCH_ENGINE,
+  custom: [],
+  suggest: true,
+  fullUrls: false,
+});
 const SEARCH = { engines: ADDRESS_BAR.engines, engine: defaultEngine(ADDRESS_BAR), keyword: null };
 
 const FROM: SuggestFrom = {

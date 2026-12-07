@@ -704,6 +704,10 @@ const sentences = {
   "desktopBrowser.suggest.remove": "Remover do histórico",
   "desktopBrowser.suggest.answer": "{text} = {answer}",
   "desktopBrowser.suggest.searchEngine": "Pesquisar em {engine}",
+  "desktopBrowser.addressMenu.pasteAndGo": "Colar e acessar",
+  "desktopBrowser.addressMenu.pasteAndSearch": "Colar e pesquisar",
+  "desktopBrowser.addressMenu.delete": "Excluir",
+  "desktopBrowser.addressMenu.fullUrls": "Sempre mostrar URLs completos",
   "desktopBrowser.search.title": "Mecanismos de pesquisa",
   "desktopBrowser.search.description":
     "O que você digita na barra de endereço é pesquisado no mecanismo de pesquisa padrão. Para pesquisar em outro, digite o atalho dele e aperte Tab.",

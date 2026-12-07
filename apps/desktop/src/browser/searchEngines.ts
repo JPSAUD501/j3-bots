@@ -97,12 +97,14 @@ const SUGGEST = new Map<SearchEngineId, string>(
 export const suggestUrlOf = (engine: SearchEngine): string | null =>
   engine.custom ? null : (SUGGEST.get(engine.id) ?? null);
 
-/** The search settings as the app's settings keep them. */
-export interface SearchSettings {
+/** The address bar's settings as the app's settings keep them. */
+export interface AddressBarSettings {
   readonly engine: SearchEngineId;
   readonly custom: ReadonlyArray<CustomSearchEngine>;
   /** Whether what is typed goes to the engine for its suggestions. */
   readonly suggest: boolean;
+  /** Whether the bar shows the whole address while no one types. */
+  readonly fullUrls: boolean;
 }
 
 /** Every engine: those that come with the browser, then the person's. */
@@ -112,7 +114,7 @@ const enginesOf = (custom: ReadonlyArray<CustomSearchEngine>): ReadonlyArray<Sea
 ];
 
 /** How the address bar searches, as the pages read it: the default an engine that is there. */
-export const addressBarOf = (settings: SearchSettings): BrowserAddressBar => {
+export const addressBarOf = (settings: AddressBarSettings): BrowserAddressBar => {
   const engines = enginesOf(settings.custom);
   return {
     engines,
@@ -120,6 +122,7 @@ export const addressBarOf = (settings: SearchSettings): BrowserAddressBar => {
       ? settings.engine
       : DEFAULT_SEARCH_ENGINE,
     suggest: settings.suggest,
+    fullUrls: settings.fullUrls,
   };
 };
 
@@ -128,7 +131,7 @@ export const defaultEngine = (addressBar: BrowserAddressBar): SearchEngine =>
   addressBar.engines.find((engine) => engine.id === addressBar.engine) ?? GOOGLE.engine;
 
 /** `settings` with `engine` the default, when it is one of the engines. */
-export const withDefaultEngine = (settings: SearchSettings, engine: SearchEngineId) =>
+export const withDefaultEngine = (settings: AddressBarSettings, engine: SearchEngineId) =>
   enginesOf(settings.custom).some((each) => each.id === engine)
     ? { ...settings, engine }
     : settings;
@@ -139,7 +142,10 @@ export const withDefaultEngine = (settings: SearchSettings, engine: SearchEngine
  * unchanged for one that is wrong (`searchEngineProblem`) or names an engine
  * that comes with the browser.
  */
-export const withEngine = (settings: SearchSettings, draft: SearchEngineDraft): SearchSettings => {
+export const withEngine = (
+  settings: AddressBarSettings,
+  draft: SearchEngineDraft,
+): AddressBarSettings => {
   if (searchEngineProblem(draft, enginesOf(settings.custom)) !== null) return settings;
   const written = { name: draft.name.trim(), keyword: draft.keyword.trim(), url: draft.url.trim() };
   if (draft.id !== null) {
@@ -156,7 +162,10 @@ export const withEngine = (settings: SearchSettings, draft: SearchEngineDraft): 
 };
 
 /** `settings` without the engine the person added as `engine`, unless it is the default. */
-export const withoutEngine = (settings: SearchSettings, engine: SearchEngineId): SearchSettings =>
+export const withoutEngine = (
+  settings: AddressBarSettings,
+  engine: SearchEngineId,
+): AddressBarSettings =>
   engine === settings.engine
     ? settings
     : { ...settings, custom: settings.custom.filter((each) => each.id !== engine) };

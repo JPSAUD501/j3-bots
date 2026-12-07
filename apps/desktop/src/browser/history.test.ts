@@ -28,7 +28,12 @@ const ROSA: BrowserVisitor = { _tag: "bot", bot: { id: BotId.make("bot-rosa"), n
 /** A moment of a day whose minute either side stays on that day in every time zone, -12 to +14. */
 const ON_A_DAY = Date.UTC(2026, 0, 10, 11);
 
-const ADDRESS_BAR = addressBarOf({ engine: DEFAULT_SEARCH_ENGINE, custom: [], suggest: true });
+const ADDRESS_BAR = addressBarOf({
+  engine: DEFAULT_SEARCH_ENGINE,
+  custom: [],
+  suggest: true,
+  fullUrls: false,
+});
 
 /** The page the address bar puts first for `text` from `history` alone, if a visited one. */
 const visitedFirst = (text: string, history: History) => {

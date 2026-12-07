@@ -710,6 +710,10 @@ export const en = {
   "desktopBrowser.suggest.remove": "Remove from history",
   "desktopBrowser.suggest.answer": "{text} = {answer}",
   "desktopBrowser.suggest.searchEngine": "Search {engine}",
+  "desktopBrowser.addressMenu.pasteAndGo": "Paste and go",
+  "desktopBrowser.addressMenu.pasteAndSearch": "Paste and search",
+  "desktopBrowser.addressMenu.delete": "Delete",
+  "desktopBrowser.addressMenu.fullUrls": "Always show full URLs",
   "desktopBrowser.search.title": "Search engines",
   "desktopBrowser.search.description":
     "Words you type in the address bar are searched with the default search engine. To search with another, type its shortcut and press Tab.",

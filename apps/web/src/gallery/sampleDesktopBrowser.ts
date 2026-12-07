@@ -55,6 +55,7 @@ const SAMPLE_ADDRESS_BAR: BrowserAddressBar = {
   ],
   engine: SearchEngineId.make("google"),
   suggest: true,
+  fullUrls: false,
 };
 
 /** The gallery's browser has one window, whose page the gallery draws. */
@@ -413,6 +414,7 @@ export function sampleDesktopBrowser(
     // Nor a page's menu, from which a bot is asked.
     lastBot: () => {},
     onAsk: () => () => {},
+    clipboard: () => Promise.resolve("address"),
     spelling: () => Promise.resolve({ chosen: null }),
     setSpelling: (spelling) => Promise.resolve(spelling),
     connections: () => Promise.resolve({ secureDns: { _tag: "automatic" } }),

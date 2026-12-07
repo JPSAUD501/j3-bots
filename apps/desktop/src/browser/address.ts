@@ -26,6 +26,23 @@ export const addressTyped = (input: string): string | null => {
   return typedScheme || hostname.includes(".") || LOOPBACK.test(hostname) ? address : null;
 };
 
+/**
+ * Text pasted in the address bar, as Chrome's takes it (Read,
+ * `SanitizeTextForPaste` in Chromium's `omnibox_text_util.cc` at 01f45cc8):
+ * without its whitespace at either end, and with each line break, and the
+ * whitespace around it, made a space when the text has spaces elsewhere, so
+ * words wrapped over lines stay words, or nothing, so an address broken over
+ * lines is whole again.
+ */
+export const pastedText = (text: string): string => {
+  const parts = text.trim().split(/(\s+)/);
+  const breaks = (gap: string) => /[\r\n]/.test(gap);
+  const spaced = parts.some((part, at) => at % 2 === 1 && !breaks(part));
+  return parts
+    .map((part, at) => (at % 2 === 0 || !breaks(part) ? part : spaced ? " " : ""))
+    .join("");
+};
+
 /** The address a tab opens for `input`: the address typed, or the search for it with `engine`. */
 export const typedAddress = (input: string, engine: string): string =>
   addressTyped(input) ?? searchFor(engine, input);
