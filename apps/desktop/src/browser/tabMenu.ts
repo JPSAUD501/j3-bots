@@ -23,16 +23,23 @@ export type TabMenuEntry =
 /** How many other groups the menu offers to move a tab to, before the strip's own drag. */
 const GROUPS_OFFERED = 8;
 
+/** What reopening opens again, by what was closed last. */
+const REOPEN = {
+  tab: "desktopBrowser.menu.reopen",
+  group: "desktopBrowser.menu.reopenGroup",
+  window: "desktopBrowser.menu.reopenWindow",
+} as const;
+
 /**
  * The menu of `tab`, with `here` every tab of its window in order and
- * `groups` that window's groups. `canReopen`: a tab closed in a window of its
- * kind can be opened again.
+ * `groups` that window's groups. `lastClosed`: what was closed last in a
+ * window of its kind, which can be opened again, if anything.
  */
 export const tabMenuOf = (
   tab: DesktopBrowserTab,
   here: ReadonlyArray<DesktopBrowserTab>,
   groups: ReadonlyArray<DesktopTabGroup>,
-  canReopen: boolean,
+  lastClosed: keyof typeof REOPEN | null,
   { t }: I18n,
 ): ReadonlyArray<TabMenuEntry> => {
   const item = (label: string, command: DesktopBrowserCommand, enabled = true): TabMenuEntry => ({
@@ -96,6 +103,6 @@ export const tabMenuOf = (
       here.slice(index + 1).some(closable),
     ),
     separator,
-    item(t("desktopBrowser.menu.reopen"), { _tag: "reopen" }, canReopen),
+    item(t(REOPEN[lastClosed ?? "tab"]), { _tag: "reopen" }, lastClosed !== null),
   ];
 };

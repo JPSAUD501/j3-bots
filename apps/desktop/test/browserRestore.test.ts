@@ -25,10 +25,12 @@ import {
 // The desktop's browser across a restart of the app: the shared tabs open
 // again, under the refs the server knows them by, in their order, a pinned
 // one pinned, a muted one muted, grouped ones in their group, named, colored
-// and collapsed as it was, the history page as itself, and the server
-// takes them back where they were, none parked; a private window's tab does
-// not come back, nor a new tab that never went anywhere. Needs the web client built and a display (`xvfb-run`), as
-// the smoke does. No real site is touched.
+// and collapsed as it was, each with its pages to go back to, the history
+// page as itself, and the server takes them back where they were, none
+// parked; a private window's tab does
+// not come back, nor a new tab that never went
+// anywhere. Needs the web client built and a display (`xvfb-run`), as the
+// smoke does. No real site is touched.
 
 const page = (path: string) =>
   `<!doctype html><html><head><title>Fake ${path.slice(1) || "home"}</title></head><body><h1>${path}</h1></body></html>`;
@@ -73,7 +75,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("desktop app's browser across a restart", (it) => {
   it.effect(
-    "opens the shared tabs again under their refs, in order, pinned and muted as they were, the history page as itself, where the server takes them back, and not the private one or a new tab",
+    "opens the shared tabs again under their refs, in order, pinned and muted as they were, with their pages to go back to, the history page as itself, where the server takes them back, and not the private one or a new tab",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -102,7 +104,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(async () => {
           const address = window.getByRole("combobox", { name: "Search or type an address" });
           await address.first().click({ timeout: STEP });
-          await window.keyboard.insertText(`${site}/one`);
+          await window.keyboard.insertText(`${site}/start`);
           await window.keyboard.press("Enter");
         });
         /** The browser's state once `count` tabs show the fake site, each opened in its turn. */
@@ -113,7 +115,14 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
               state !== null &&
               state.tabs.filter((tab) => tab.url.startsWith(site)).length === count,
           );
-        yield* showing(1);
+        // The first tab goes on from the start page to one, so the start page is behind it.
+        const started = (yield* showing(1))?.tabs.find((tab) => tab.url === `${site}/start`);
+        assert.isDefined(started);
+        yield* ask(main, { _tag: "go", tab: started.ref, input: `${site}/one` });
+        yield* until(
+          stateOf(main),
+          (state) => state?.tabs.find((tab) => tab.ref === started.ref)?.url === `${site}/one`,
+        );
         for (const [index, path] of ["/two", "/three"].entries()) {
           yield* ask(main, { _tag: "open", input: `${site}${path}` });
           yield* showing(index + 2);
@@ -243,6 +252,12 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           onSite(shared)
             .map((tab) => tab.ref)
             .toSorted(),
+        );
+        // The first tab came back with its pages: Back goes to the start page.
+        yield* ask(again, { _tag: "back", tab: started.ref });
+        yield* until(
+          stateOf(again),
+          (state) => state?.tabs.find((tab) => tab.ref === started.ref)?.url === `${site}/start`,
         );
       }),
     240_000,

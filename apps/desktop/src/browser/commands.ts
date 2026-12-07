@@ -10,6 +10,7 @@ import type {
   SearchEngineId,
   DevToolsDock,
   DevToolsSize,
+  DesktopTabGroup,
   TabGroupId,
 } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
@@ -25,7 +26,8 @@ import type { DesktopTab } from "./tab.ts";
 import type { PagePermissions } from "./pagePermissions.ts";
 import { mediaAction, mediaSeek } from "./media.ts";
 import { pageMayGo } from "./policy.ts";
-import type { Strip } from "./strip.ts";
+import type { Closed, ClosedTab, Strip } from "./strip.ts";
+import { historyOf, type TabHistory } from "./tabHistory.ts";
 
 // What the person asks of the browser: from its windows' toolbars, menus, tab
 // strips and shortcuts, and from the main window's page.
@@ -173,26 +175,39 @@ export const makeCommand = (options: {
     const tab = browser.tab(ref);
     return tab !== undefined && blankPage(tab.contents) ? (strip.at(ref)?.internal ?? null) : null;
   };
+  /** The pages of `ref` now, to go back and forward to: none for a tab that is gone. */
+  const pagesOf = (ref: BrowserTabRef) => {
+    const tab = browser.tab(ref);
+    return tab === undefined ? null : historyOf(tab.contents);
+  };
   /**
    * A new tab of the person's, of `kind`, in front of `into`, beside `beside`
-   * when it is there, at `url` or blank. A copy of a shared tab is the
-   * person's alone, with no bot on it.
+   * when it is there, at `url` or blank, or on the pages of `history`. A copy
+   * of a shared tab is the person's alone, with no bot on it.
    */
   const opening = Effect.fn("DesktopBrowser.openForPerson")(
     function* (
-      input: { readonly url: string | null; readonly kind: BrowserWindowKind },
+      input: {
+        readonly url: string | null;
+        readonly kind: BrowserWindowKind;
+        readonly history?: TabHistory | null;
+      },
       beside: BrowserTabRef | null,
       into: BrowserWindowId,
       at: { readonly index: number; readonly group: TabGroupId | null } | null = null,
     ) {
+      const history = input.history ?? null;
       const tab = yield* browser
-        .openForPerson({ private: input.kind === "private" })
+        .openForPerson({
+          private: input.kind === "private",
+          ...(history === null ? {} : { history }),
+        })
         // A new window its first tab never came to is gone with it.
         .pipe(Effect.onError(() => Effect.sync(() => strip.dropEmpty(into))));
       strip.openedByPerson(tab.ref, input.kind, beside, into);
       if (at !== null) strip.move(tab.ref, at.index, at.group);
       show(tab.ref);
-      if (input.url !== null) {
+      if (input.url !== null && history === null) {
         tab.navigationAsked();
         tab.contents.loadURL(input.url).catch(() => undefined);
       }
@@ -211,6 +226,61 @@ export const makeCommand = (options: {
         Effect.sync(() => {
           firstTab = false;
         }),
+      ),
+    );
+  };
+  /**
+   * The closed tab `closed` as it was, in `into`, a window of `kind`: at `index` there, pinned or
+   * in `group` as it was, which comes back with it, on its pages or the app's
+   * own page it showed. Answers its new ref.
+   */
+  const reopenTab = Effect.fn("DesktopBrowser.reopenTab")(function* (
+    kind: BrowserWindowKind,
+    closed: ClosedTab,
+    into: BrowserWindowId,
+    index: number,
+    group: DesktopTabGroup | null,
+  ) {
+    const tab = yield* browser.openForPerson({
+      private: kind === "private",
+      ...(closed.history === null
+        ? closed.url === ""
+          ? {}
+          : { url: closed.url }
+        : { history: closed.history }),
+    });
+    strip.openedByPerson(tab.ref, kind, null, into);
+    if (closed.pinned) strip.pin(tab.ref, true);
+    else if (group !== null) strip.join(tab.ref, group);
+    strip.move(tab.ref, index, closed.pinned ? null : (group?.id ?? null));
+    // Drawn while the tab is on its blank page, as it was.
+    if (closed.internal !== null) strip.showPage(tab.ref, closed.internal);
+    return tab.ref;
+  });
+  /**
+   * Opens again what was closed in a window of `kind`, as Chrome does: a tab
+   * or a group in the window it was in, or `asking` once that is gone, in
+   * front; a window put away, on the screen again.
+   */
+  const reopen = (kind: BrowserWindowKind, entry: Closed, asking: BrowserWindowId) => {
+    if (entry.kind === "window") {
+      const inFront = strip.front(entry.window) ?? strip.order(entry.window)[0];
+      if (inFront !== undefined) show(inFront);
+      return;
+    }
+    const into =
+      entry.window !== null && strip.windows().includes(entry.window) ? entry.window : asking;
+    const tabs = entry.kind === "tab" ? [entry.tab] : entry.tabs;
+    runFork(
+      Effect.forEach(tabs, (tab, at) =>
+        reopenTab(kind, tab, into, entry.index + at, entry.group),
+      ).pipe(
+        Effect.andThen(([first]) =>
+          Effect.sync(() => {
+            if (first !== undefined) show(first);
+          }),
+        ),
+        Effect.catch((error) => Effect.logWarning("Opening a closed tab again failed", error)),
       ),
     );
   };
@@ -279,15 +349,19 @@ export const makeCommand = (options: {
       case "ungroup":
         strip.dissolve(asked.group);
         return;
-      case "closeGroup":
-        for (const each of strip.tabsOf(asked.group)) runFork(browser.close(each));
+      case "closeGroup": {
+        // Kept whole, to open again as the group it was.
+        const tabs = strip.tabsOf(asked.group);
+        strip.closingGroup(asked.group, pagesOf);
+        for (const each of tabs) runFork(browser.close(each));
         return;
+      }
       case "reopen": {
-        // A closed tab opens again in a window of the kind it was closed in.
+        // What was closed opens again in a window of the kind it was closed in.
         const into = windowFor(from);
         const kind = kindIn(into);
-        const url = strip.reopen(kind);
-        if (url !== undefined) open({ url, kind }, null, into);
+        const entry = strip.reopen(kind, asked.entry ?? null);
+        if (entry !== undefined) reopen(kind, entry, into);
         return;
       }
       case "openPage": {
@@ -565,10 +639,12 @@ export const makeCommand = (options: {
         return;
       }
       case "duplicate": {
+        // On the same pages, to go back and forward to as the tab does.
+        const history = historyOf(contents);
         const url = strip.at(asked.tab)?.failed?.url ?? (contents.getURL() || null);
-        if (url === null || url === "about:blank") return;
+        if (history === null && (url === null || url === "about:blank")) return;
         open(
-          { url, kind: kindOfTab(tab) },
+          { url, kind: kindOfTab(tab), history },
           asked.tab,
           strip.windowOf(asked.tab) ?? windowFor(from),
         );

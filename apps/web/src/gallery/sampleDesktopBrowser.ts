@@ -87,7 +87,7 @@ export const sampleBrowserState = (
     },
   ],
   here: SAMPLE_WINDOW,
-  canReopen: false,
+  closed: [],
   homeButton: false,
   caret: { on: false, ask: true },
   downloads: [],
@@ -295,8 +295,27 @@ export function sampleDesktopBrowser(
       }
       case "close": {
         const tabs = state.tabs.filter((tab) => tab.ref !== asked.tab);
+        const gone = state.tabs.find((tab) => tab.ref === asked.tab);
         const front = frontIn(state) === asked.tab ? (tabs.at(-1)?.ref ?? null) : frontIn(state);
-        set({ ...withTabs(state, tabs, front), canReopen: true });
+        set({
+          ...withTabs(state, tabs, front),
+          closed:
+            gone === undefined || gone.private
+              ? state.closed
+              : [
+                  {
+                    _tag: "tab",
+                    id: `closed_${gone.ref}`,
+                    tab: {
+                      url: gone.url,
+                      title: gone.title,
+                      icon: gone.icon,
+                      internal: gone.internal,
+                    },
+                  },
+                  ...state.closed,
+                ],
+        });
         return;
       }
       case "show":

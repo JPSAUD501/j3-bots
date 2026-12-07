@@ -551,6 +551,40 @@ export const DesktopBrowserWindow = Schema.Struct({
 });
 export type DesktopBrowserWindow = typeof DesktopBrowserWindow.Type;
 
+/** One of the things the person closed that can be opened again (`DesktopClosed`). */
+export const ClosedId = Text(64).check(Schema.isMinLength(1));
+export type ClosedId = typeof ClosedId.Type;
+
+/** A tab the person closed, as the lists of what was closed show it: the page it was on. */
+export const DesktopClosedTab = Schema.Struct({
+  /** Empty for a tab on one of the app's own pages (`internal`). */
+  url: Address,
+  title: Text(1024),
+  icon: Schema.NullOr(BrowserTabIcon),
+  internal: Schema.NullOr(BrowserInternalPage),
+});
+export type DesktopClosedTab = typeof DesktopClosedTab.Type;
+
+/**
+ * Something closed that can be opened again, as Chrome's recently closed
+ * lists it: a tab; a group closed whole, with its name, its color and its
+ * tabs; or a window put away with the tabs it holds.
+ */
+export const DesktopClosed = Schema.Union([
+  Schema.TaggedStruct("tab", { id: ClosedId, tab: DesktopClosedTab }),
+  Schema.TaggedStruct("group", {
+    id: ClosedId,
+    title: Text(MAX_TAB_GROUP_TITLE),
+    color: TabGroupColor,
+    tabs: Schema.Array(DesktopClosedTab).check(Schema.isMinLength(1)),
+  }),
+  Schema.TaggedStruct("window", {
+    id: ClosedId,
+    tabs: Schema.Array(DesktopClosedTab).check(Schema.isMinLength(1)),
+  }),
+]);
+export type DesktopClosed = typeof DesktopClosed.Type;
+
 /**
  * Where the person's downloads go: `folder`, the one they picked or the
  * system's downloads folder; and whether each asks where to save it first.
@@ -567,8 +601,8 @@ export type DownloadSettings = typeof DownloadSettings.Type;
  * of those windows, window by window, each in its strip's order; `windows`:
  * those windows, in the order they were made, which say which tab is in
  * which. `here`: the window whose page this is, `null` in any other of the
- * app's pages. `canReopen`: a tab closed in a window of that kind can be
- * opened again.
+ * app's pages. `closed`: what was closed in a window of that kind and can be
+ * opened again, the last closed first.
  * `downloads`: the recent ones the bubble lists, the latest first: every one
  * that has not ended, and those begun in the last day. `downloadsUnseen`: a
  * download began or ended since the person last had the bubble open.
@@ -577,7 +611,7 @@ export const DesktopBrowserState = Schema.Struct({
   tabs: Schema.Array(DesktopBrowserTab),
   windows: Schema.Array(DesktopBrowserWindow),
   here: Schema.NullOr(BrowserWindowId),
-  canReopen: Schema.Boolean,
+  closed: Schema.Array(DesktopClosed),
   downloads: Schema.Array(DesktopDownload),
   downloadsUnseen: Schema.Boolean,
   /** Moves whenever a download is added, ends or is taken off the list, so the downloads page reads it again. */
@@ -724,7 +758,12 @@ export const DesktopBrowserCommand = Schema.Union([
     anchor: Point,
   }),
   Schema.TaggedStruct("close", OnTab),
-  Schema.TaggedStruct("reopen", {}),
+  /**
+   * Opens again what was closed: `entry`, or the last thing closed. A tab
+   * comes back with its pages to go back and forward to, where it was, pinned
+   * or in its group as it was; a group, with its tabs; a window put away, open.
+   */
+  Schema.TaggedStruct("reopen", { entry: Schema.optionalKey(ClosedId) }),
   /**
    * Shows one of the app's own pages: the tab that already shows it, the new
    * tab in front, or a new tab. They are the shared windows' alone: asked
@@ -898,7 +937,7 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("readMedia", {}),
   /** Shows the page's article over it, or the page again. */
   Schema.TaggedStruct("reader", { ...OnTab, on: Schema.Boolean }),
-  /** A new tab beside it, in front, at the same address. */
+  /** A new tab beside it, in front, on the same page, with the same pages to go back and forward to. */
   Schema.TaggedStruct("duplicate", OnTab),
   /** Closes the other tabs, but the pinned ones. */
   Schema.TaggedStruct("closeOthers", OnTab),

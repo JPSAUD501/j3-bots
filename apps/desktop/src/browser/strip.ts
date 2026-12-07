@@ -10,12 +10,14 @@ import type {
   TabGroupColor,
   TabGroupId,
 } from "@j3-bots/desktop-bridge";
+import type { TabHistory } from "./tabHistory.ts";
 
 // The desktop's tabs as the browser's windows hold them (decision 0142):
 // which window each is in, in what order, which one is in front of each
-// window, which window the person used last, and the closed tabs that can be
-// opened again. A window here is its strip of tabs, open on the screen or put
-// away: nothing here knows of either. The app draws what this says, and
+// window, which window the person used last, and what was closed that can be
+// opened again: tabs, groups and windows, as Chrome's recently closed. A
+// window here is its strip of tabs, open on the screen or put away: nothing
+// here knows of either. The app draws what this says, and
 // changes a tab's record only through what this offers.
 //
 // A window is shared or private, and so is each tab, which never goes to a
@@ -29,8 +31,8 @@ import type {
 // lives while it holds a tab: one whose last tab closes, or goes to another
 // window, is gone.
 
-/** How many closed tabs can be opened again. */
-const CLOSED_KEPT = 25;
+/** How many closed things can be opened again, as Chromium's `TabRestoreService` keeps. */
+export const CLOSED_KEPT = 25;
 
 /** A page that did not load: the address it was going to, and Chromium's network error. */
 interface Failed {
@@ -63,6 +65,46 @@ type HeldGroup = { -readonly [K in keyof DesktopTabGroup]: DesktopTabGroup[K] };
 
 /** What changes of a group: its name, its color, whether it is collapsed. */
 type GroupChange = Partial<Pick<DesktopTabGroup, "title" | "color" | "collapsed">>;
+
+/** A tab as it closed, to open again as it was. */
+export interface ClosedTab {
+  /** The last address it showed; empty for one on the app's own page alone. */
+  readonly url: string;
+  readonly internal: BrowserInternalPage | null;
+  readonly pinned: boolean;
+  /** Its pages to go back and forward to, the one shown among them. */
+  readonly history: TabHistory | null;
+}
+
+/**
+ * Something closed that can be opened again: a tab, where it was in its
+ * window and its group; a group closed whole, with its tabs; or a window put
+ * away with its tabs, which stay open there. `window` is `null` for one of
+ * an earlier launch, whose windows are not this one's.
+ */
+export type Closed =
+  | {
+      readonly kind: "tab";
+      readonly id: string;
+      readonly window: BrowserWindowId | null;
+      readonly index: number;
+      readonly group: DesktopTabGroup | null;
+      readonly tab: ClosedTab;
+    }
+  | {
+      readonly kind: "group";
+      readonly id: string;
+      readonly window: BrowserWindowId | null;
+      readonly index: number;
+      readonly group: DesktopTabGroup;
+      readonly tabs: ReadonlyArray<ClosedTab>;
+    }
+  | { readonly kind: "window"; readonly id: string; readonly window: BrowserWindowId };
+
+/** What an earlier launch could open again: a tab or a group, of none of this launch's windows. */
+type ClosedBefore =
+  | Omit<Extract<Closed, { readonly kind: "tab" }>, "id" | "window">
+  | Omit<Extract<Closed, { readonly kind: "group" }>, "id" | "window">;
 
 /** A window's strip: its kind, its tabs in order, and the one in front. */
 interface Window {
@@ -190,16 +232,34 @@ export interface Strip {
   /** Finding in the page looks for `text` now; answers whether it looked for that already. */
   readonly find: (ref: BrowserTabRef, text: string) => boolean;
   /**
-   * Forgets a closed tab, keeping it to open again in a window of its kind.
-   * Answers the window it was in and whether it was in front there, where
-   * another tab now is; `null` for a tab that was not here.
+   * Forgets a closed tab, keeping one that went somewhere to open again in a
+   * window of its kind, with its pages (`history`), unless its group was kept
+   * whole as it closed. Answers the window it was in and whether it was in
+   * front there, where another tab now is; `null` for a tab that was not here.
    */
   readonly closed: (
     ref: BrowserTabRef,
+    history: TabHistory | null,
   ) => { readonly window: BrowserWindowId; readonly wasFront: boolean } | null;
-  /** The address of the last tab closed in a window of `kind`, taken from those to open again. */
-  readonly reopen: (kind: BrowserWindowKind) => string | undefined;
-  readonly canReopen: (kind: BrowserWindowKind) => boolean;
+  /**
+   * The group `id` is closing whole: it is kept to open again as one, in a
+   * window of its kind, with its tabs and their pages as `historyOf` tells
+   * them now, and its tabs as they close are not kept on their own.
+   */
+  readonly closingGroup: (
+    id: TabGroupId,
+    historyOf: (ref: BrowserTabRef) => TabHistory | null,
+  ) => void;
+  /** The person put the shared `window` away with its tabs: it can be opened again, as a closed window. */
+  readonly windowAway: (window: BrowserWindowId) => void;
+  /** `window` opened again: it is no longer one to open. */
+  readonly windowBack: (window: BrowserWindowId) => void;
+  /** What can be opened again in a window of `kind`, the last closed first. */
+  readonly recentlyClosed: (kind: BrowserWindowKind) => ReadonlyArray<Closed>;
+  /** Takes `id`, or the last thing closed, from what can be opened again in a window of `kind`. */
+  readonly reopen: (kind: BrowserWindowKind, id: string | null) => Closed | undefined;
+  /** Keeps `closed`, the last closed first, as what an earlier launch could open again in a shared window. */
+  readonly keepClosed: (closed: ReadonlyArray<ClosedBefore>) => void;
 }
 
 /**
@@ -212,8 +272,22 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
   const groups = new Map<TabGroupId, HeldGroup>();
   /** The windows, the one used last first. */
   const recent: Array<BrowserWindowId> = [];
-  /** The closed tabs' addresses, by the kind of window they were in. */
-  const reopenable: Record<BrowserWindowKind, Array<string>> = { shared: [], private: [] };
+  /** What can be opened again, by the kind of window it was in, the last closed last. */
+  const closedOnes: Record<BrowserWindowKind, Array<Closed>> = { shared: [], private: [] };
+  /** The tabs of a group closing whole, kept with it rather than on their own. */
+  const closingWhole = new Set<BrowserTabRef>();
+  const closedId = () => Buffer.from(SecureRandom.randomBytesUnsafe(12)).toString("base64url");
+  /** Keeps `entry` to open again in a window of `kind`, the oldest past what is kept forgotten. */
+  const keep = (kind: BrowserWindowKind, entry: Closed) => {
+    const kept = closedOnes[kind];
+    kept.push(entry);
+    kept.splice(0, Math.max(0, kept.length - CLOSED_KEPT));
+  };
+  /** A tab as it closes, or `null` for one that leaves nothing to open again. */
+  const closedTab = (at: Held, history: TabHistory | null): ClosedTab | null =>
+    at.url === "" && at.internal === null && history === null
+      ? null
+      : { url: at.url, internal: at.internal, pinned: at.pinned, history };
 
   const pinned = (ref: BrowserTabRef) => held.get(ref)?.pinned === true;
   const groupOf = (ref: BrowserTabRef | null | undefined) =>
@@ -244,8 +318,18 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     windows.delete(id);
     const at = recent.indexOf(id);
     if (at !== -1) recent.splice(at, 1);
+    dropWindowEntries(id);
     // The private windows' closed tabs go with the last of them: nothing of them is kept.
-    if (kind === "private" && lastOf(kind) === null) reopenable.private.length = 0;
+    if (kind === "private" && lastOf(kind) === null) closedOnes.private.length = 0;
+  };
+
+  /** `id` is no longer a window to open again. */
+  const dropWindowEntries = (id: BrowserWindowId) => {
+    const kept = closedOnes.shared;
+    for (let index = kept.length - 1; index >= 0; index--) {
+      const entry = kept[index];
+      if (entry?.kind === "window" && entry.window === id) kept.splice(index, 1);
+    }
   };
 
   /** The tab of `order` nearest `ref` that `skip` passes over: after it, else before it. */
@@ -628,22 +712,79 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       at.finding = text;
       return again;
     },
-    closed: (ref) => {
+    closed: (ref, history) => {
       const at = held.get(ref);
       if (at === undefined) return null;
+      const window = windows.get(at.window);
+      const index = window?.order.indexOf(ref) ?? -1;
+      const group = at.group === null ? undefined : groups.get(at.group);
       const wasFront = take(ref);
       held.delete(ref);
-      const window = windows.get(at.window);
       if (window !== undefined) settle(window);
-      if (at.url !== "") {
-        const kept = reopenable[at.kind];
-        kept.push(at.url);
-        kept.splice(0, Math.max(0, kept.length - CLOSED_KEPT));
+      const tab = closedTab(at, history);
+      if (!closingWhole.delete(ref) && tab !== null) {
+        keep(at.kind, {
+          kind: "tab",
+          id: closedId(),
+          window: at.window,
+          index: Math.max(0, index),
+          group: group === undefined ? null : { ...group, collapsed: false },
+          tab,
+        });
       }
       dropIfEmpty(at.window);
       return { window: at.window, wasFront };
     },
-    reopen: (kind) => reopenable[kind].pop(),
-    canReopen: (kind) => reopenable[kind].length > 0,
+    closingGroup: (id, historyOf) => {
+      const group = groups.get(id);
+      const window = windowOfGroup(id);
+      const kind = window === undefined ? undefined : windows.get(window)?.kind;
+      const order = window === undefined ? [] : (windows.get(window)?.order ?? []);
+      const refs = order.filter((ref) => groupOf(ref) === id);
+      const [first] = refs;
+      if (group === undefined || window === undefined || kind === undefined || first === undefined)
+        return;
+      for (const ref of refs) closingWhole.add(ref);
+      const tabs = refs.flatMap((ref) => {
+        const at = held.get(ref);
+        return (at === undefined ? null : closedTab(at, historyOf(ref))) ?? [];
+      });
+      if (tabs.length === 0) return;
+      keep(kind, {
+        kind: "group",
+        id: closedId(),
+        window,
+        index: order.indexOf(first),
+        group: { ...group, collapsed: false },
+        tabs,
+      });
+      changed();
+    },
+    windowAway: (id) => {
+      const window = windows.get(id);
+      // Only a shared window is put away: a private one's tabs close with it.
+      if (window?.kind !== "shared" || window.order.length === 0) return;
+      dropWindowEntries(id);
+      keep("shared", { kind: "window", id: closedId(), window: id });
+      changed();
+    },
+    windowBack: (id) => {
+      const before = closedOnes.shared.length;
+      dropWindowEntries(id);
+      if (closedOnes.shared.length !== before) changed();
+    },
+    recentlyClosed: (kind) => closedOnes[kind].toReversed(),
+    reopen: (kind, id) => {
+      const kept = closedOnes[kind];
+      const index = id === null ? kept.length - 1 : kept.findIndex((each) => each.id === id);
+      if (index === -1) return undefined;
+      const [entry] = kept.splice(index, 1);
+      changed();
+      return entry;
+    },
+    keepClosed: (kept) => {
+      for (const entry of kept.toReversed())
+        keep("shared", { ...entry, id: closedId(), window: null });
+    },
   };
 };

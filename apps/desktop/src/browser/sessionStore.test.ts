@@ -14,24 +14,80 @@ const TAB = {
 const PLACE = { x: 40, y: 60, width: 1200, height: 800, maximized: false };
 const GROUP = { id: "group-one", title: "Trip", color: "teal", collapsed: true };
 
+const HISTORY = {
+  pages: [
+    { url: "about:blank", title: "" },
+    { url: "https://example.com/", title: "Example", pageState: "AAAA" },
+    { url: "https://example.com/next", title: "Next" },
+  ],
+  index: 1,
+};
+
 describe("the browser's kept session", () => {
-  it("reads each window's tabs, groups, front and place", () => {
+  it("reads each window's tabs with their pages, groups, front and place, and what was closed", () => {
     const session = {
       windows: [
-        { tabs: [{ ...TAB, group: GROUP.id }], groups: [GROUP], front: TAB.ref, place: PLACE },
+        {
+          tabs: [{ ...TAB, group: GROUP.id, history: HISTORY }],
+          groups: [GROUP],
+          front: TAB.ref,
+          place: PLACE,
+        },
+      ],
+      closed: [
+        {
+          _tag: "group",
+          index: 1,
+          group: GROUP,
+          tabs: [{ url: TAB.url, internal: null, pinned: false, history: HISTORY }],
+        },
+        {
+          _tag: "tab",
+          index: 0,
+          group: null,
+          tab: { url: "", internal: "history", pinned: true, history: null },
+        },
       ],
     };
     expect(readSession(JSON.stringify(session))).toEqual(session);
   });
 
+  it("reads a tab an earlier release kept, with no pages, and nothing closed", () => {
+    const session = { windows: [{ tabs: [TAB], groups: [], front: TAB.ref, place: PLACE }] };
+    expect(readSession(JSON.stringify(session))).toEqual({
+      windows: [
+        {
+          tabs: [{ ...TAB, group: null, history: null }],
+          groups: [],
+          front: TAB.ref,
+          place: PLACE,
+        },
+      ],
+      closed: [],
+    });
+  });
+
   it("reads the one window 0.20.0 kept, with no place or group of its own", () => {
     expect(readSession(JSON.stringify({ tabs: [TAB], front: TAB.ref }))).toEqual({
-      windows: [{ tabs: [{ ...TAB, group: null }], groups: [], front: TAB.ref, place: null }],
+      windows: [
+        {
+          tabs: [{ ...TAB, group: null, history: null }],
+          groups: [],
+          front: TAB.ref,
+          place: null,
+        },
+      ],
+      closed: [],
     });
   });
 
   it("reads nothing from a file it cannot make out", () => {
     expect(readSession("{")).toBeNull();
     expect(readSession(JSON.stringify({ windows: [{ tabs: "none" }] }))).toBeNull();
+    // A page shown past the pages kept.
+    const beyond = { ...TAB, history: { ...HISTORY, index: 3 } };
+    expect(
+      readSession(JSON.stringify({ windows: [{ tabs: [beyond], front: null, place: null }] })),
+    ).toBeNull();
   });
 });

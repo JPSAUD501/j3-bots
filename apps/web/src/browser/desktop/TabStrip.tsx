@@ -6,6 +6,7 @@ import {
   type BrowserWindowId,
   type DesktopBrowserCommand,
   type DesktopBrowserTab,
+  type DesktopClosed,
   type DesktopTabGroup,
   TAB_STRIP_MAGNETISM,
   type TabGroupId,
@@ -154,6 +155,7 @@ export function TabStrip({
   onCover,
   searching,
   onSearching,
+  closed = [],
 }: {
   readonly bridge: DesktopBrowserBridge;
   /** The window's tabs, in order. */
@@ -173,6 +175,8 @@ export function TabStrip({
   readonly onCover: (what: string, covers: boolean) => void;
   readonly searching: boolean;
   readonly onSearching: (open: boolean) => void;
+  /** What was closed that can be opened again, which the tab search lists after the tabs. */
+  readonly closed?: ReadonlyArray<DesktopClosed> | undefined;
 }) {
   const { t, plural } = useI18n();
   const named = usePageNamer();
@@ -947,6 +951,7 @@ export function TabStrip({
         {newTab}
         <TabSearch
           tabs={everyTab}
+          closed={closed}
           front={front}
           presence={presence}
           open={searching}

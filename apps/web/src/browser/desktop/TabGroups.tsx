@@ -30,7 +30,7 @@ const CHIP_WIDEST = 160;
 
 /** The group's colors, for a chip and its tabs' line: `--group`, and `--group-soft` behind a name. */
 export const groupTint = (
-  group: DesktopTabGroup,
+  group: Pick<DesktopTabGroup, "color">,
 ): CSSProperties & Record<"--group" | "--group-soft", string> => ({
   "--group": `var(--bot-${group.color})`,
   "--group-soft": `var(--bot-bubble-${group.color})`,
@@ -47,7 +47,7 @@ const chip =
 /** What a group is called, for a chip with no name and the tab menu: its color. */
 export const useGroupName = () => {
   const i18n = useI18n();
-  return (group: DesktopTabGroup) =>
+  return (group: Pick<DesktopTabGroup, "title" | "color">) =>
     group.title === ""
       ? i18n.t("desktopBrowser.tabGroups.unnamed", { color: botColorText(group.color, i18n) })
       : group.title;

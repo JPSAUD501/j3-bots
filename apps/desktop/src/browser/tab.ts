@@ -14,6 +14,7 @@ import type { WebContents, WebContentsView } from "electron";
 import { makeInputHold } from "./hold.ts";
 import { frameMayStart } from "./policy.ts";
 import { relayPage } from "./relay.ts";
+import { restoreHistory, shownPage, type TabHistory } from "./tabHistory.ts";
 
 /** A protocol version the debugger of Electron 44's Chromium speaks. */
 const DEBUGGER_PROTOCOL = "1.3";
@@ -148,12 +149,28 @@ const settled = (contents: WebContents) =>
   });
 
 /**
+ * Resolves once `contents`' first page has come, its document there to load
+ * in its own time, or its load has ended, as one that failed.
+ */
+const committed = (contents: WebContents) =>
+  Effect.callback<void>((resume) => {
+    const done = () => resume(Effect.void);
+    contents.once("did-navigate", done);
+    contents.once("did-stop-loading", done);
+    return Effect.sync(() => {
+      contents.off("did-navigate", done);
+      contents.off("did-stop-loading", done);
+    });
+  });
+
+/**
  * Takes `view`'s page as the tab `ref` for as long as the scope lives:
  * keeps it on the schemes a tab may show, and once its first load ends
  * attaches its debugger and connects the driver. A view of its own loads a
- * blank page here; a pop-up's first page, which its opener is loading, is
- * waited for. `automated`: a bot is on it from the start, so the first page
- * of a view of its own already says it is under automation.
+ * blank page here, or the pages of `history`, once the one shown comes; a
+ * pop-up's first page, which its opener is loading, is waited for.
+ * `automated`: a bot is on it from the start, so the first page of a view of
+ * its own already says it is under automation.
  */
 export const takeTab = (options: {
   readonly ref: BrowserTabRef;
@@ -161,6 +178,8 @@ export const takeTab = (options: {
   readonly view: WebContentsView;
   readonly adopted: boolean;
   readonly automated: boolean;
+  /** The pages it had, as a tab opened again or duplicated takes them; `null` for none. */
+  readonly history: TabHistory | null;
   readonly events: DesktopTabEvents;
 }): Effect.Effect<DesktopTab, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
@@ -238,14 +257,17 @@ export const takeTab = (options: {
       if (pressesInFlight === 0 && POINTING.has(input.type)) personUsing();
     });
 
-    // A tab of its own loads its blank page first; a pop-up, the address its opener gave.
-    if (!options.adopted) {
+    // A tab of its own loads its blank page first, or the pages it had; a pop-up, the address
+    // its opener gave. Chromium takes a tab's pages only before it has loaded any.
+    const { history } = options;
+    const restored = !options.adopted && history !== null && restoreHistory(contents, history);
+    if (!options.adopted && !restored) {
       yield* Effect.tryPromise({
         try: () => contents.loadURL("about:blank"),
         catch: (cause) => failed(`The tab did not open: ${String(cause)}`),
       });
     }
-    yield* settled(contents);
+    yield* restored ? committed(contents) : settled(contents);
     // Attached only now: a debugger attached before a view's first load
     // leaves it drawing no frames at all (verified on Electron 44).
     yield* Effect.acquireRelease(
@@ -261,6 +283,12 @@ export const takeTab = (options: {
           if (!contents.isDestroyed() && contents.debugger.isAttached()) contents.debugger.detach();
         }),
     );
+    // Pages Chromium would not take back open as the one shown alone.
+    const shown = history === null || restored ? undefined : shownPage(history);
+    if (shown !== undefined && shown.url !== "about:blank") {
+      navigationAsked = true;
+      contents.loadURL(shown.url).catch(() => undefined);
+    }
 
     // Under automation while a bot is on the tab. The page's setting holds
     // across its navigations, but a frame of another site runs in a process

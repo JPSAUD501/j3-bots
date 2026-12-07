@@ -677,6 +677,7 @@ export function DesktopBrowser({
                   onCover={onCover}
                   searching={searching}
                   onSearching={setSearching}
+                  closed={state?.closed ?? []}
                 />
               </div>
             </div>
@@ -692,7 +693,7 @@ export function DesktopBrowser({
                 tabs={state?.tabs ?? []}
                 downloads={state?.downloads ?? []}
                 downloadsUnseen={state?.downloadsUnseen ?? false}
-                canReopen={state?.canReopen ?? false}
+                closed={state?.closed ?? []}
                 homeButton={state?.homeButton ?? false}
                 mac={mac}
                 addressRef={addressRef}
