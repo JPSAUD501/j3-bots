@@ -28,7 +28,10 @@ export const entriesInOrder = (
 ): ReadonlyArray<DrawnMenuEntry> =>
   entries.flatMap((entry) => (entry._tag === "submenu" ? [entry, ...entry.rows] : [entry]));
 
-const leafRow = (entry: DrawnMenuLeaf): BrowserMenuRow =>
+/** A row a submenu holds: any but another submenu. */
+type LeafRow = Extract<BrowserMenuRow, { readonly _tag: "submenu" }>["rows"][number];
+
+const leafRow = (entry: DrawnMenuLeaf): LeafRow =>
   entry._tag !== "item"
     ? entry
     : entry.checked === undefined
