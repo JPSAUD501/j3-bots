@@ -2200,8 +2200,11 @@ export const serveBrowser = (options: {
     /** The browser's processes now, each named by the pages in it, for the task manager. */
     const tasksNow = () => {
       const tabs = new Set(browser.tabs().map((tab) => tab.contents));
+      // By the host of their pages' addresses, which is the extension's id.
       const extensionNames = new Map(
-        extensions.state().extensions.map((extension) => [extension.id, extension.name] as const),
+        extensions
+          .state()
+          .extensions.map((extension): readonly [string, string] => [extension.id, extension.name]),
       );
       const windows = new Set(
         [options.main, ...[...panes.values()].map((pane) => pane.window)].flatMap((window) =>
