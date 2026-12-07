@@ -5,6 +5,8 @@ import type {
   BrowserWindowId,
   DesktopBrowserCommand,
   DesktopDownload,
+  SearchEngineDraft,
+  SearchEngineId,
   TabGroupId,
 } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
@@ -77,6 +79,14 @@ export const makeCommand = (options: {
   /** Every download on the list is seen. */
   readonly seeDownloads: () => void;
   readonly history: HistoryStore;
+  /** The address the default engine searches at, `%s` for the words: what words typed go to. */
+  readonly searchEngine: () => string;
+  /** Changes the address bar's engines: the default, one the person adds or changes, one they remove. */
+  readonly searchEngines: {
+    readonly setDefault: (engine: SearchEngineId) => void;
+    readonly save: (draft: SearchEngineDraft) => void;
+    readonly remove: (engine: SearchEngineId) => void;
+  };
   /** Empties the shared tabs' cache: the pages' files kept to load them faster. */
   readonly clearCache: () => Promise<void>;
   /** Puts the tab in front of its window, which opens for it or comes forward. */
@@ -200,7 +210,10 @@ export const makeCommand = (options: {
     switch (asked._tag) {
       case "open": {
         const { input } = asked;
-        const url = input === undefined || input.trim() === "" ? null : typedAddress(input);
+        const url =
+          input === undefined || input.trim() === ""
+            ? null
+            : typedAddress(input, options.searchEngine());
         // Beside a tab, in that tab's window.
         const beside = asked.beside ?? null;
         const besideIn = beside === null ? undefined : strip.windowOf(beside);
@@ -277,6 +290,15 @@ export const makeCommand = (options: {
       }
       case "openWindow":
         options.openWindow();
+        return;
+      case "setSearchEngine":
+        options.searchEngines.setDefault(asked.engine);
+        return;
+      case "saveSearchEngine":
+        options.searchEngines.save(asked.engine);
+        return;
+      case "removeSearchEngine":
+        options.searchEngines.remove(asked.engine);
         return;
       case "signIns":
         options.signIns();
@@ -435,7 +457,7 @@ export const makeCommand = (options: {
       case "go":
         used(asked.tab);
         tab.navigationAsked();
-        contents.loadURL(typedAddress(asked.input)).catch(() => undefined);
+        contents.loadURL(typedAddress(asked.input, options.searchEngine())).catch(() => undefined);
         return;
       case "back":
         used(asked.tab);

@@ -4,8 +4,11 @@ import {
   Accelerator,
   Appearance,
   BrowserConnections,
+  CustomSearchEngine,
+  DEFAULT_SEARCH_ENGINE,
   DesktopMode,
   MovedAway,
+  SearchEngineId,
   ServerOrigin,
   ThemeWindowColors,
 } from "@j3-bots/desktop-bridge";
@@ -112,10 +115,12 @@ const ComputerLinkOf021 = Schema.Struct({
  * the language the app shows, none when the person turned it off, and
  * whether links in conversations open in the app's own browser
  * (`openLinks`), off until the operator turns it on, whether bots may
- * use this computer (`computerLink`), and how the app looks sites' names
- * up (`browserConnections`): over an encrypted connection when the
- * computer's DNS service offers one, until the operator chooses otherwise
- * (decision 0161). None is a secret.
+ * use this computer (`computerLink`), how the app looks sites' names up
+ * (`browserConnections`): over an encrypted connection when the computer's
+ * DNS service offers one, until the operator chooses otherwise (decision
+ * 0161), and the engine the browser's address bar searches with
+ * (`browserSearchEngine`), Google until the person picks another, with the
+ * engines they added (`browserSearchEngines`). None is a secret.
  */
 export const Settings = Schema.Struct({
   mode: Schema.NullOr(DesktopMode),
@@ -140,6 +145,8 @@ export const Settings = Schema.Struct({
   openLinks: Schema.Boolean,
   computerLink: ComputerLinkSettings,
   browserConnections: BrowserConnections,
+  browserSearchEngine: SearchEngineId,
+  browserSearchEngines: Schema.Array(CustomSearchEngine),
 });
 export type Settings = typeof Settings.Type;
 
@@ -166,6 +173,8 @@ const EMPTY: Settings = {
   openLinks: false,
   computerLink: { off: false, byeTo: null },
   browserConnections: { secureDns: { _tag: "automatic" } },
+  browserSearchEngine: DEFAULT_SEARCH_ENGINE,
+  browserSearchEngines: [],
 };
 
 const decodeStored = Schema.decodeUnknownOption(
@@ -187,6 +196,8 @@ const decodeSpelling = Schema.decodeUnknownOption(Schema.Array(Language));
 const decodeComputerLinkNow = Schema.decodeUnknownOption(ComputerLinkSettings);
 const decodeComputerLinkOf021 = Schema.decodeUnknownOption(ComputerLinkOf021);
 const decodeConnections = Schema.decodeUnknownOption(BrowserConnections);
+const decodeSearchEngine = Schema.decodeUnknownOption(SearchEngineId);
+const decodeSearchEngines = Schema.decodeUnknownOption(Schema.Array(CustomSearchEngine));
 
 /**
  * The computer link as kept now, or as 0.21 kept it: on, as it is now by
@@ -258,6 +269,8 @@ export const decodeSettings = (
     openLinks,
     computerLink,
     browserConnections,
+    browserSearchEngine,
+    browserSearchEngines,
   } = stored.value;
   const keptServer = Option.flatMap(decodeServer(server), (origin) => {
     const checked = parseServerAddress(origin);
@@ -286,6 +299,8 @@ export const decodeSettings = (
   const keptOpenLinks = decodeFlag(openLinks);
   const keptComputerLink = decodeComputerLink(computerLink);
   const keptConnections = decodeConnections(browserConnections);
+  const keptSearchEngine = decodeSearchEngine(browserSearchEngine);
+  const keptSearchEngines = decodeSearchEngines(browserSearchEngines);
   const dropped: Array<keyof Settings> = [];
   if (mode !== undefined && mode !== null && Option.isNone(keptMode)) dropped.push("mode");
   if (server !== undefined && server !== null && Option.isNone(keptServer)) dropped.push("server");
@@ -327,6 +342,12 @@ export const decodeSettings = (
   if (browserConnections !== undefined && Option.isNone(keptConnections)) {
     dropped.push("browserConnections");
   }
+  if (browserSearchEngine !== undefined && Option.isNone(keptSearchEngine)) {
+    dropped.push("browserSearchEngine");
+  }
+  if (browserSearchEngines !== undefined && Option.isNone(keptSearchEngines)) {
+    dropped.push("browserSearchEngines");
+  }
   return {
     settings: {
       mode: Option.getOrNull(keptMode),
@@ -351,6 +372,8 @@ export const decodeSettings = (
       openLinks: Option.getOrElse(keptOpenLinks, () => EMPTY.openLinks),
       computerLink: Option.getOrElse(keptComputerLink, () => EMPTY.computerLink),
       browserConnections: Option.getOrElse(keptConnections, () => EMPTY.browserConnections),
+      browserSearchEngine: Option.getOrElse(keptSearchEngine, () => EMPTY.browserSearchEngine),
+      browserSearchEngines: Option.getOrElse(keptSearchEngines, () => EMPTY.browserSearchEngines),
     },
     dropped,
   };

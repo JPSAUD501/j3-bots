@@ -404,6 +404,7 @@ export function DesktopBrowser({
           bridge={bridge}
           extensions={extensions}
           tab={tab}
+          addressBar={state?.addressBar ?? null}
           tabs={state?.tabs ?? []}
           downloads={state?.downloads ?? []}
           downloadsUnseen={state?.downloadsUnseen ?? false}

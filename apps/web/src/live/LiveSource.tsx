@@ -2023,6 +2023,7 @@ function LiveShell({
     ...(connections === undefined ? {} : { connections }),
     ...(browserExtensions === null ? {} : { browserExtensions }),
     ...(openSiteSettings === null ? {} : { openSiteSettings }),
+    ...(desktop === null ? {} : { browserSearch: desktop.browser }),
     ...(providerSetup === undefined ? {} : { providerSetup }),
   };
 

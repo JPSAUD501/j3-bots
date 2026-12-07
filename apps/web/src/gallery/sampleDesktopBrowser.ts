@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BotId, BrowserTabRef } from "@j3-bots/contracts";
 import {
+  type BrowserAddressBar,
   type BrowserContextMenu,
   type BrowserFound,
   type BrowserVisit,
@@ -13,6 +14,8 @@ import {
   type DesktopBrowserCommand,
   type DesktopBrowserState,
   type DesktopBrowserTab,
+  SearchEngineId,
+  searchUrl,
 } from "@j3-bots/desktop-bridge";
 import type { DesktopBrowserBridge } from "../live/desktop";
 import type { DesktopExtensionsBridge } from "../live/desktopExtensions";
@@ -24,6 +27,34 @@ import type { DesktopExtensions } from "@j3-bots/desktop-bridge/extensions";
 // never part of the window's page.
 
 export const sampleTabRef = (name: string) => BrowserTabRef.make(`tab_desktop_${name}`);
+
+/** The gallery's search engines: two that come with a browser, and one the person added. */
+const SAMPLE_ADDRESS_BAR: BrowserAddressBar = {
+  engines: [
+    {
+      id: SearchEngineId.make("google"),
+      name: "Google",
+      keyword: "google.com",
+      url: "https://www.google.com/search?q=%s",
+      custom: false,
+    },
+    {
+      id: SearchEngineId.make("bing"),
+      name: "Bing",
+      keyword: "bing.com",
+      url: "https://www.bing.com/search?q=%s",
+      custom: false,
+    },
+    {
+      id: SearchEngineId.make("custom-1"),
+      name: "Receitas da Vó",
+      keyword: "vo",
+      url: "https://receitas.example/busca?q=%s",
+      custom: true,
+    },
+  ],
+  engine: SearchEngineId.make("google"),
+};
 
 /** The gallery's browser has one window, whose page the gallery draws. */
 const SAMPLE_WINDOW = BrowserWindowId.make(1);
@@ -55,6 +86,7 @@ export const sampleBrowserState = (
   downloadsUnseen: false,
   history: 0,
   sites: [],
+  addressBar: SAMPLE_ADDRESS_BAR,
   ...rest,
 });
 
@@ -349,7 +381,12 @@ export function sampleDesktopBrowser(
         text === ""
           ? SITES
           : [
-              { _tag: "search", text },
+              {
+                _tag: "search",
+                text,
+                engine: SAMPLE_ADDRESS_BAR.engine,
+                url: searchUrl("https://www.google.com/search?q=%s", text),
+              },
               ...SITES.filter(
                 (site) => site._tag === "visited" && site.url.includes(text.toLowerCase()),
               ),

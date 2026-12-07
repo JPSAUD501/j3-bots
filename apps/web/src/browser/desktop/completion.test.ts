@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserSuggestion } from "@j3-bots/desktop-bridge";
+import { type BrowserSuggestion, SearchEngineId } from "@j3-bots/desktop-bridge";
 import { describe, expect, it } from "vite-plus/test";
 import { asDotCom, completionKept, completionOf } from "./completion";
 
@@ -34,7 +34,14 @@ describe("the completion shown in the address", () => {
   it("is none for a page that does not continue what was typed", () => {
     expect(completionOf("http://sh", visited("https://shop.example/"))).toBe("");
     expect(completionOf("shop ", visited("https://shop.example/"))).toBe("");
-    expect(completionOf("shop", { _tag: "search", text: "shop" })).toBe("");
+    expect(
+      completionOf("shop", {
+        _tag: "search",
+        text: "shop",
+        engine: SearchEngineId.make("google"),
+        url: "https://www.google.com/search?q=shop",
+      }),
+    ).toBe("");
   });
 
   it("completes a host typed alone to the site the first row goes to", () => {

@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabRef } from "@j3-bots/contracts";
-import type {
-  BrowserSuggestion,
-  DesktopBrowserCommand,
-  DesktopBrowserTab,
+import {
+  type BrowserAddressBar,
+  type BrowserSuggestion,
+  type DesktopBrowserCommand,
+  type DesktopBrowserTab,
+  engineHome,
+  keywordIn,
+  type SearchEngine,
+  type SearchEngineId,
+  searchUrl,
 } from "@j3-bots/desktop-bridge";
 import { siteOf } from "@j3-bots/client-runtime/presentation";
 import { EyeOffIcon, GlobeIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
@@ -24,6 +30,7 @@ import { popup } from "./controls";
 import { hostOf, notSecure } from "./loading";
 import { SiteTile } from "./SiteTile";
 import { Icon } from "../../components/ui/icon";
+import { Kbd } from "../../components/ui/kbd";
 
 // The address of the tab in front, and the suggestions as the person types
 // one. Away from it, the bar shows the address quieter than typed: no
@@ -31,6 +38,10 @@ import { Icon } from "../../components/ui/icon";
 // the person or a bot asked for is on its way, its address shows at once.
 // Whatever else the bar holds sits inside it, at its end: the bar keeps its
 // width whatever appears there.
+//
+// As in Chrome, an engine's shortcut typed there offers to search with it:
+// Tab, or a space right after the shortcut, does, with the engine named at
+// the field's start; Backspace at the field's start goes back to the text.
 
 /** The address, as the bar shows it while no one types: no scheme, the path quieter. */
 function ShownAddress({ url }: { readonly url: string }) {
@@ -88,6 +99,7 @@ function Security({
 export function AddressBar({
   bridge,
   tab,
+  addressBar,
   command,
   addressRef,
   mac,
@@ -99,6 +111,8 @@ export function AddressBar({
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab | null;
+  /** The engines it searches with; `null` until the browser has said. */
+  readonly addressBar: BrowserAddressBar | null;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly addressRef: RefObject<HTMLInputElement | null>;
   /** On a Mac, where ⌘Return opens the address in a new tab, as Alt+Enter does elsewhere. */
@@ -123,6 +137,18 @@ export function AddressBar({
   } | null>(null);
   const typing = typed !== null && typed.on === ref ? typed.text : null;
   const setTyping = (text: string | null) => setTyped(text === null ? null : { on: ref, text });
+  const engines = addressBar?.engines ?? [];
+  // The engine the person searches with by its shortcut, on the tab they chose it on.
+  const [keyword, setKeyword] = useState<{
+    readonly on: BrowserTabRef | null;
+    readonly engine: SearchEngineId;
+  } | null>(null);
+  const searching =
+    keyword !== null && keyword.on === ref && typing !== null
+      ? (engines.find((engine) => engine.id === keyword.engine) ?? null)
+      : null;
+  // Where the caret goes once the field shows the text given back as a search by shortcut ends.
+  const caret = useRef<number | null>(null);
   // The suggestions, with the text they are for: Enter takes one only for the text typed now.
   const [suggested, setSuggested] = useState<{
     readonly text: string;
@@ -164,11 +190,16 @@ export function AddressBar({
    * a deletion, which leaves what the person meant, nor with the caret short of its end, as in
    * Chromium. `kept`: what is left of the completion shown, while the one for `text` is on its way.
    */
-  const type = (text: string, complete: boolean, kept: string) => {
+  const type = (
+    text: string,
+    complete: boolean,
+    kept: string,
+    engine: SearchEngine | null = searching,
+  ) => {
     setTyping(text);
     setInline(kept === "" || inline === null ? null : { text, rest: kept, first: inline.first });
     const mine = ++asked.current;
-    void bridge.suggest({ text, complete, on: ref }).then((found) => {
+    void bridge.suggest({ text, complete, on: ref, keyword: engine?.id ?? null }).then((found) => {
       if (mine !== asked.current) return;
       setSuggested({ text, list: found });
       setChosen(0);
@@ -186,10 +217,29 @@ export function AddressBar({
       );
     });
   };
+  /** Searches with `engine` by its shortcut, for `words`, the field holding only them. */
+  const searchWith = (engine: SearchEngine, words: string) => {
+    setKeyword({ on: ref, engine: engine.id });
+    type(words, false, "", engine);
+  };
+  /** Ends searching with an engine by its shortcut: the field holds the shortcut and the words again. */
+  const leaveKeyword = (engine: SearchEngine, words: string) => {
+    setKeyword(null);
+    caret.current = engine.keyword.length;
+    type(words === "" ? engine.keyword : `${engine.keyword} ${words}`, false, "", null);
+  };
+  useLayoutEffect(() => {
+    if (caret.current === null) return;
+    addressRef.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  });
+  // The engine whose shortcut starts what is typed, which Tab searches with.
+  const tabTo = searching === null && typing !== null ? keywordIn(engines, typing) : null;
   const done = () => {
     // Suggestions still on their way are for text no longer typed.
     asked.current += 1;
     setTyping(null);
+    setKeyword(null);
     setSuggested(null);
     setInline(null);
     addressRef.current?.blur();
@@ -198,8 +248,16 @@ export function AddressBar({
   const take = (suggestion: BrowserSuggestion | undefined, text: string, inNewTab: boolean) => {
     if (suggestion?._tag === "tab") command({ _tag: "show", tab: suggestion.tab });
     else {
+      const words = text.trim();
+      // Before its list arrives, a search by shortcut goes to that engine, or with no words to its site.
       const input =
-        suggestion?._tag === "visited" || suggestion?._tag === "go" ? suggestion.url : text;
+        suggestion !== undefined
+          ? suggestion.url
+          : searching === null
+            ? text
+            : words === ""
+              ? (engineHome(searching.url) ?? "")
+              : searchUrl(searching.url, words);
       if (input.trim() === "" || tab === null) return;
       command(
         inNewTab
@@ -226,15 +284,24 @@ export function AddressBar({
         <Security tab={tab} led={leading !== undefined} />
         {/* The address takes the room it needs before what sits at the field's end, and keeps some
             of it however narrow: who is on the tab gives way first. */}
-        <span className="relative flex min-w-12 flex-auto items-center self-stretch">
+        <span className="relative flex min-w-12 flex-auto items-center gap-1.5 self-stretch">
+          {searching !== null && (
+            <span className="shrink-0 rounded-sm bg-muted-strong px-1.5 py-0.5 text-xs font-medium">
+              {t("desktopBrowser.suggest.searchEngine", { engine: searching.name })}
+            </span>
+          )}
           <input
             ref={addressRef}
             role="combobox"
             aria-expanded={listed}
             aria-controls={listId}
             aria-autocomplete="list"
-            aria-label={t("desktopBrowser.address")}
-            placeholder={t("desktopBrowser.address")}
+            aria-label={
+              searching === null
+                ? t("desktopBrowser.address")
+                : t("desktopBrowser.suggest.searchEngine", { engine: searching.name })
+            }
+            placeholder={searching === null ? t("desktopBrowser.address") : ""}
             spellCheck={false}
             // The window has a tab in front while it is open: none only as its first one comes,
             // and what was typed then would be lost as it comes in front.
@@ -249,6 +316,7 @@ export function AddressBar({
             onBlur={() => {
               asked.current += 1;
               setTyping(null);
+              setKeyword(null);
               setSuggested(null);
               setInline(null);
             }}
@@ -260,6 +328,12 @@ export function AddressBar({
               const atEnd =
                 field.selectionStart === field.value.length &&
                 field.selectionEnd === field.value.length;
+              // A space typed right after an engine's shortcut searches with it, as in Chrome.
+              const named = searching === null ? keywordIn(engines, field.value) : null;
+              if (!deleted && atEnd && named !== null && named.query === "") {
+                searchWith(named.engine, "");
+                return;
+              }
               type(
                 field.value,
                 !deleted && atEnd,
@@ -284,6 +358,36 @@ export function AddressBar({
               type(field.value, atEnd, "");
             }}
             onKeyDown={(event) => {
+              const field = event.currentTarget;
+              if (
+                event.key === "Tab" &&
+                !event.shiftKey &&
+                tabTo !== null &&
+                (!current || chosen === 0)
+              ) {
+                event.preventDefault();
+                searchWith(tabTo.engine, tabTo.query?.trim() ?? "");
+                return;
+              }
+              if (
+                event.key === "Backspace" &&
+                searching !== null &&
+                field.selectionStart === 0 &&
+                field.selectionEnd === 0
+              ) {
+                event.preventDefault();
+                leaveKeyword(searching, field.value);
+                return;
+              }
+              // As Chrome's, Tab and Shift+Tab move through the rows, and out of the field past them.
+              if (event.key === "Tab" && current && !event.altKey && !event.ctrlKey) {
+                const next = chosen + (event.shiftKey ? -1 : 1);
+                if (next >= 0 && next < suggestions.length) {
+                  event.preventDefault();
+                  setChosen(next);
+                }
+                return;
+              }
               // The rows move only in the list for what is typed now, which Enter takes from.
               if (event.key === "ArrowDown" && current) {
                 event.preventDefault();
@@ -298,7 +402,7 @@ export function AddressBar({
                 // is suggested. Otherwise the row chosen, the first unless the person moved, in the
                 // list for what is typed now; before that list arrives, the page the completion
                 // shown stands for, or what is typed.
-                if (event.ctrlKey) {
+                if (event.ctrlKey && searching === null) {
                   take(undefined, asDotCom(typing ?? event.currentTarget.value), inNewTab);
                 } else {
                   take(
@@ -359,7 +463,19 @@ export function AddressBar({
               // Resting on a row only marks it, as in Chromium: the row chosen, and the field, stay.
               className="flex h-10 cursor-default items-center gap-2.5 rounded-md px-2.5 hover:bg-muted/60 aria-selected:bg-muted"
             >
-              <Suggestion suggestion={suggestion} />
+              <Suggestion suggestion={suggestion} engines={engines} />
+              {index === 0 && tabTo !== null && (
+                <span
+                  className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    searchWith(tabTo.engine, tabTo.query?.trim() ?? "");
+                  }}
+                >
+                  <Kbd>{t("desktopBrowser.suggest.tabKey")}</Kbd>
+                  {t("desktopBrowser.suggest.searchEngine", { engine: tabTo.engine.name })}
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -369,14 +485,26 @@ export function AddressBar({
 }
 
 /** One row of the suggestions: the site, its title, and where it comes from. */
-function Suggestion({ suggestion }: { readonly suggestion: BrowserSuggestion }) {
+function Suggestion({
+  suggestion,
+  engines,
+}: {
+  readonly suggestion: BrowserSuggestion;
+  readonly engines: ReadonlyArray<SearchEngine>;
+}) {
   const { t } = useI18n();
   if (suggestion._tag === "search") {
+    const engine = engines.find((each) => each.id === suggestion.engine);
     return (
       <>
         <Icon icon={SearchIcon} className="text-muted-foreground" />
-        <span className="truncate">
-          {t("desktopBrowser.suggest.search", { text: suggestion.text })}
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+          <span className="truncate">{suggestion.text}</span>
+          {engine !== undefined && (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {t("desktopBrowser.suggest.engineSearch", { engine: engine.name })}
+            </span>
+          )}
         </span>
       </>
     );

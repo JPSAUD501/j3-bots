@@ -60,6 +60,7 @@ function mount(answer: (text: string) => Promise<ReadonlyArray<BrowserSuggestion
         bridge={bridge}
         tab={TAB}
         command={(command) => commands.push(command)}
+        addressBar={STATE.addressBar}
         addressRef={addressRef}
         mac={false}
         onCover={() => {}}
@@ -84,13 +85,19 @@ const typeIn = async (input: HTMLInputElement, text: string, inputType = "insert
   });
 };
 
+const press = (
+  input: HTMLInputElement,
+  key: string,
+  held: { readonly altKey?: boolean; readonly ctrlKey?: boolean; readonly shiftKey?: boolean } = {},
+) =>
+  act(() => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...held }));
+  });
+
 const pressEnter = (
   input: HTMLInputElement,
   held: { readonly altKey?: boolean; readonly ctrlKey?: boolean } = {},
-) =>
-  act(() => {
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...held }));
-  });
+) => press(input, "Enter", held);
 
 const SHOP_CART: BrowserSuggestion = {
   _tag: "visited",
@@ -115,7 +122,12 @@ describe("the address bar", () => {
                 by: { _tag: "person" },
                 at: 1,
               },
-              { _tag: "search", text: "shop" },
+              {
+                _tag: "search",
+                text: "shop",
+                engine: STATE.addressBar.engine,
+                url: "https://www.google.com/search?q=shop",
+              },
             ]
           : [],
       ),
@@ -168,7 +180,7 @@ describe("the address bar", () => {
   it("names the tab typed on, which no row offers to go to", async () => {
     const { asked, input } = mount(() => Promise.resolve([]));
     await typeIn(input, "s");
-    expect(asked).toEqual([{ text: "s", complete: true, on: TAB.ref }]);
+    expect(asked).toEqual([{ text: "s", complete: true, on: TAB.ref, keyword: null }]);
   });
 
   it("shows the completion after what is typed, selected, and goes where it shows", async () => {
@@ -224,5 +236,38 @@ describe("the address bar", () => {
     await typeIn(input, "shop");
     pressEnter(input, { ctrlKey: true });
     expect(commands).toEqual([{ _tag: "go", tab: TAB.ref, input: "www.shop.com" }]);
+  });
+
+  it("searches with an engine by its shortcut after Tab, and goes back to the text on Backspace", async () => {
+    const { asked, commands, input } = mount(() => Promise.resolve([]));
+    await typeIn(input, "bing.com");
+    press(input, "Tab");
+    expect(input.value).toBe("");
+    expect(container.textContent).toContain("Search Bing");
+    await typeIn(input, "pão de queijo");
+    expect(asked.at(-1)).toEqual({
+      text: "pão de queijo",
+      complete: true,
+      on: TAB.ref,
+      keyword: "bing",
+    });
+    // Before the list arrives, Enter searches with that engine.
+    pressEnter(input);
+    expect(commands).toEqual([
+      { _tag: "go", tab: TAB.ref, input: "https://www.bing.com/search?q=p%C3%A3o+de+queijo" },
+    ]);
+  });
+
+  it("searches with an engine as a space is typed after its shortcut, until Backspace at the start", async () => {
+    const { asked, input } = mount(() => Promise.resolve([]));
+    await typeIn(input, "vo ");
+    expect(input.value).toBe("");
+    expect(asked.at(-1)?.keyword).toBe("custom-1");
+    await typeIn(input, "bolo");
+    act(() => input.setSelectionRange(0, 0));
+    press(input, "Backspace");
+    expect(input.value).toBe("vo bolo");
+    expect([input.selectionStart, input.selectionEnd]).toEqual([2, 2]);
+    expect(asked.at(-1)).toEqual({ text: "vo bolo", complete: false, on: TAB.ref, keyword: null });
   });
 });

@@ -73,6 +73,8 @@ export interface PageMenuTab {
   readonly private: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
+  /** The name of the engine a selection is searched with: the address bar's default. */
+  readonly searchEngine: string;
   /**
    * The row for translating the page, where an extension may (a web page's,
    * outside a private tab, where extensions run): Translate this page with a
@@ -172,7 +174,7 @@ export const pageMenu = (
   if (selection !== "") {
     // A field's own Copy is with its other edits, below.
     if (!params.isEditable) item(t("desktopBrowser.inPage.copy"), { _tag: "edit", edit: "copy" });
-    item(t("desktopBrowser.inPage.search", { text: quoted(selection) }), {
+    item(t("desktopBrowser.inPage.search", { text: quoted(selection), engine: tab.searchEngine }), {
       _tag: "search",
       text: selection,
     });
