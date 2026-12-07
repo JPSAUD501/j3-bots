@@ -348,6 +348,13 @@ export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
 const OnTab = { tab: BrowserTabRef };
 
+/**
+ * The most text a QR code is asked for, in characters: a code of version 40
+ * at the lowest correction holds 2,953 bytes, and past this a code is too
+ * dense for most cameras to read.
+ */
+export const MAX_QR_TEXT = 2_000;
+
 /** What a screenshot takes: what the tab shows, or the whole page. */
 export const ScreenshotArea = Schema.Literals(["visible", "page"]);
 export type ScreenshotArea = typeof ScreenshotArea.Type;
@@ -466,6 +473,20 @@ export const DesktopBrowserCommand = Schema.Union([
   }),
   /** Asks where to save the page as a PDF, and saves it there. */
   Schema.TaggedStruct("savePdf", OnTab),
+  /**
+   * The QR code of `text`, as a picture: copied, or saved where the person
+   * picks, named for the page's site (`site`, empty for none).
+   */
+  Schema.TaggedStruct("qrCode", {
+    text: Text(MAX_QR_TEXT).check(Schema.isMinLength(1)),
+    site: Text(256),
+    to: ScreenshotTo,
+  }),
+  /**
+   * The system's share menu for the page, at `at` in the page of the window
+   * that sends it: on a Mac, the only system Electron reaches it on.
+   */
+  Schema.TaggedStruct("share", { ...OnTab, at: Point }),
   /** Asks where to save the page, as a web page with its files or as one file, and saves it there. */
   Schema.TaggedStruct("savePage", OnTab),
   /** Opens the page's source in a new tab beside it. */

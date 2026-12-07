@@ -83,6 +83,7 @@ import {
   ipcMain,
   type NativeImage,
   screen,
+  ShareMenu,
   type Session,
   session as electronSession,
   systemPreferences,
@@ -106,6 +107,7 @@ import { makePageReader } from "./reader.ts";
 import { savedAs, savedName } from "./files.ts";
 import { ISOLATED_WORLD } from "./worlds.ts";
 import type { FormOfferShown } from "./forms.ts";
+import { qrPng } from "./qrCode.ts";
 import { screenshotOf } from "./screenshot.ts";
 import { HISTORY_FILE, HISTORY_FILE_OF_016, historyPage, suggestionsFor } from "./history.ts";
 import { makeHistoryStore } from "./historyStore.ts";
@@ -2094,6 +2096,57 @@ export const serveBrowser = (options: {
       );
     };
 
+    /**
+     * The QR code of `text` as a PNG, black on white with its quiet zone,
+     * copied, or saved where the person picks, over `from`'s window, named
+     * for `site` as Chrome names it (`qrcode_<site>.png`).
+     */
+    const qrCode: Parameters<typeof makeCommand>[0]["qrCode"] = ({ text, site, to }, from) => {
+      const window = panes.get(from)?.window;
+      if (window === undefined || window.isDestroyed()) return;
+      runFork(
+        Effect.gen(function* () {
+          const png = yield* Effect.try({ try: () => qrPng(text), catch: pageFailed });
+          if (to === "clipboard") {
+            const image = new Blob([new Uint8Array(png)], { type: "image/png" });
+            return yield* Effect.tryPromise({
+              try: () => clipboard.write([new ClipboardItem({ "image/png": image })]),
+              catch: pageFailed,
+            });
+          }
+          const name = savedName(site === "" ? "qrcode" : `qrcode_${site}`);
+          const chosen = yield* Effect.tryPromise({
+            try: () =>
+              dialog.showSaveDialog(window, {
+                defaultPath: path.join(app.getPath("downloads"), `${name}.png`),
+                filters: [{ name: "PNG", extensions: ["png"] }],
+              }),
+            catch: pageFailed,
+          });
+          if (chosen.canceled || chosen.filePath === undefined) return;
+          yield* fs.writeFile(chosen.filePath, png);
+        }).pipe(Effect.catch((error) => Effect.logWarning("Keeping a QR code failed", error))),
+      );
+    };
+
+    /**
+     * The system's share menu for `ref`'s page, at `at` in its window's page:
+     * a Mac's, which Electron reaches; elsewhere none is offered.
+     */
+    const share = (ref: BrowserTabRef, at: { readonly x: number; readonly y: number }) => {
+      const tab = browser.tab(ref);
+      const pane = paneOf(ref);
+      if (process.platform !== "darwin" || tab === undefined || pane === undefined) return;
+      const url = shownUrl(tab.contents);
+      if (url === "" || pane.window.isDestroyed()) return;
+      const zoom = pane.window.webContents.getZoomFactor();
+      new ShareMenu({ urls: [url] }).popup({
+        window: pane.window,
+        x: Math.round(at.x * zoom),
+        y: Math.round(at.y * zoom),
+      });
+    };
+
     /** Asks where to save `ref`'s page as a PDF, and saves it there. */
     const savePdf = (ref: BrowserTabRef) =>
       saveOfPage(ref, {
@@ -2679,6 +2732,8 @@ export const serveBrowser = (options: {
       zoomed,
       savePage,
       savePdf,
+      qrCode,
+      share,
       screenshot,
       fullscreen,
       reader: readIn,

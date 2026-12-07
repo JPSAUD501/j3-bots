@@ -581,6 +581,22 @@ const sentences = {
   "desktopBrowser.screenshot.copied": "Captura copiada",
   "desktopBrowser.screenshot.saved": "Captura salva",
   "desktopBrowser.screenshot.failed": "Não foi possível fazer a captura.",
+
+  // Saving and sharing the page: desktopBrowser.share.*
+  "desktopBrowser.share.menu": "Salvar e compartilhar",
+  "desktopBrowser.share.copyLink": "Copiar link",
+  "desktopBrowser.share.linkCopied": "Link copiado",
+  "desktopBrowser.share.qrCode": "Criar QR code",
+  "desktopBrowser.share.share": "Compartilhar…",
+  "desktopBrowser.share.qrTitle": "Escaneie o QR code",
+  "desktopBrowser.share.qrLabel": "QR code de {text}",
+  "desktopBrowser.share.qrText": "Endereço ou texto",
+  "desktopBrowser.share.qrEmpty": "Digite um endereço ou texto.",
+  "desktopBrowser.share.qrTooLong": "Longo demais para um QR code.",
+  "desktopBrowser.share.copy": "Copiar",
+  "desktopBrowser.share.copied": "Copiado",
+  "desktopBrowser.share.download": "Baixar",
+
   "desktopBrowser.menu.history": "Histórico",
   "desktopBrowser.menu.signIns": "Sites em que você entrou",
   "desktopBrowser.find": "Buscar na página",

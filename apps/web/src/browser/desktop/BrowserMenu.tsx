@@ -2,7 +2,7 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import { EllipsisIcon } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useRef } from "react";
 import { useI18n } from "../../app/context";
 import { Kbd } from "../../components/ui/kbd";
 import { MenuItem, MenuSeparator, MenuSubmenu } from "../../components/ui/menu";
@@ -57,6 +57,7 @@ export function BrowserMenu({
   onFind,
   onSignIns,
   onScreenshot,
+  share,
 }: {
   readonly tab: DesktopBrowserTab | null;
   readonly command: (command: DesktopBrowserCommand) => void;
@@ -72,8 +73,15 @@ export function BrowserMenu({
   readonly onSignIns?: (() => void) | undefined;
   /** Opens the screenshot panel. */
   readonly onScreenshot: () => void;
+  /** What Save and share does beside saving: copying the page's link, and its QR code. */
+  readonly share: {
+    readonly onCopyLink: () => void;
+    readonly onQrCode: () => void;
+  };
 }) {
   const { t } = useI18n();
+  // The menu's button, under which the system's share menu opens.
+  const trigger = useRef<HTMLButtonElement>(null);
   const groups: ReadonlyArray<ReadonlyArray<MenuEntry>> = [
     [
       {
@@ -145,15 +153,45 @@ export function BrowserMenu({
             shortcut: ["Ctrl", "F"],
             onClick: onFind,
           },
-          ...(tab.url === ""
+          ...(tab.url === "" || tab.internal !== null
             ? []
             : [
                 {
-                  _tag: "item",
-                  key: "savePage",
-                  label: t("desktopBrowser.menu.savePage"),
-                  shortcut: ["Ctrl", "S"],
-                  onClick: () => command({ _tag: "savePage", tab: tab.ref }),
+                  _tag: "row",
+                  key: "share",
+                  row: (
+                    // Chrome's Cast, save and share, with no casting to offer.
+                    <MenuSubmenu label={t("desktopBrowser.share.menu")}>
+                      <MenuItem onClick={() => command({ _tag: "savePage", tab: tab.ref })}>
+                        <Labelled
+                          label={t("desktopBrowser.menu.savePage")}
+                          keys={keys(mac, "Ctrl", "S")}
+                        />
+                      </MenuItem>
+                      <MenuSeparator />
+                      <MenuItem onClick={share.onCopyLink}>
+                        {t("desktopBrowser.share.copyLink")}
+                      </MenuItem>
+                      <MenuItem onClick={share.onQrCode}>
+                        {t("desktopBrowser.share.qrCode")}
+                      </MenuItem>
+                      {/* The system's share menu: a Mac's, the one the app can open. */}
+                      {mac && (
+                        <MenuItem
+                          onClick={() => {
+                            const box = trigger.current?.getBoundingClientRect();
+                            command({
+                              _tag: "share",
+                              tab: tab.ref,
+                              at: { x: box?.left ?? 0, y: box?.bottom ?? 0 },
+                            });
+                          }}
+                        >
+                          {t("desktopBrowser.share.share")}
+                        </MenuItem>
+                      )}
+                    </MenuSubmenu>
+                  ),
                 } satisfies MenuEntry,
               ]),
           {
@@ -269,7 +307,11 @@ export function BrowserMenu({
   const shown = groups.filter((group) => group.length > 0);
   return (
     <MenuPrimitive.Root onOpenChange={onOpen}>
-      <MenuPrimitive.Trigger className={control} aria-label={t("desktopBrowser.menu")}>
+      <MenuPrimitive.Trigger
+        ref={trigger}
+        className={control}
+        aria-label={t("desktopBrowser.menu")}
+      >
         <Icon icon={EllipsisIcon} />
       </MenuPrimitive.Trigger>
       <MenuPrimitive.Portal>
