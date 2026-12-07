@@ -3,6 +3,7 @@ import { DeviceId, Language, UpdateChannel } from "@j3-bots/contracts";
 import {
   Accelerator,
   Appearance,
+  BrowserConnections,
   DesktopMode,
   MovedAway,
   ServerOrigin,
@@ -110,8 +111,11 @@ const ComputerLinkOf021 = Schema.Struct({
  * browser checks spelling in (`browserSpelling`), `null` while they follow
  * the language the app shows, none when the person turned it off, and
  * whether links in conversations open in the app's own browser
- * (`openLinks`), off until the operator turns it on, and whether bots may
- * use this computer (`computerLink`). None is a secret.
+ * (`openLinks`), off until the operator turns it on, whether bots may
+ * use this computer (`computerLink`), and how the app looks sites' names
+ * up (`browserConnections`): over an encrypted connection when the
+ * computer's DNS service offers one, until the operator chooses otherwise
+ * (decision 0161). None is a secret.
  */
 export const Settings = Schema.Struct({
   mode: Schema.NullOr(DesktopMode),
@@ -135,6 +139,7 @@ export const Settings = Schema.Struct({
   browserSpelling: Schema.NullOr(Schema.Array(Language)),
   openLinks: Schema.Boolean,
   computerLink: ComputerLinkSettings,
+  browserConnections: BrowserConnections,
 });
 export type Settings = typeof Settings.Type;
 
@@ -160,6 +165,7 @@ const EMPTY: Settings = {
   browserSpelling: null,
   openLinks: false,
   computerLink: { off: false, byeTo: null },
+  browserConnections: { secureDns: { _tag: "automatic" } },
 };
 
 const decodeStored = Schema.decodeUnknownOption(
@@ -180,6 +186,7 @@ const decodeQuickAccess = Schema.decodeUnknownOption(Schema.Array(QuickAccessPla
 const decodeSpelling = Schema.decodeUnknownOption(Schema.Array(Language));
 const decodeComputerLinkNow = Schema.decodeUnknownOption(ComputerLinkSettings);
 const decodeComputerLinkOf021 = Schema.decodeUnknownOption(ComputerLinkOf021);
+const decodeConnections = Schema.decodeUnknownOption(BrowserConnections);
 
 /**
  * The computer link as kept now, or as 0.21 kept it: on, as it is now by
@@ -250,6 +257,7 @@ export const decodeSettings = (
     browserSpelling,
     openLinks,
     computerLink,
+    browserConnections,
   } = stored.value;
   const keptServer = Option.flatMap(decodeServer(server), (origin) => {
     const checked = parseServerAddress(origin);
@@ -277,6 +285,7 @@ export const decodeSettings = (
   const keptSpelling = decodeSpelling(browserSpelling);
   const keptOpenLinks = decodeFlag(openLinks);
   const keptComputerLink = decodeComputerLink(computerLink);
+  const keptConnections = decodeConnections(browserConnections);
   const dropped: Array<keyof Settings> = [];
   if (mode !== undefined && mode !== null && Option.isNone(keptMode)) dropped.push("mode");
   if (server !== undefined && server !== null && Option.isNone(keptServer)) dropped.push("server");
@@ -315,6 +324,9 @@ export const decodeSettings = (
   }
   if (openLinks !== undefined && Option.isNone(keptOpenLinks)) dropped.push("openLinks");
   if (computerLink !== undefined && Option.isNone(keptComputerLink)) dropped.push("computerLink");
+  if (browserConnections !== undefined && Option.isNone(keptConnections)) {
+    dropped.push("browserConnections");
+  }
   return {
     settings: {
       mode: Option.getOrNull(keptMode),
@@ -338,6 +350,7 @@ export const decodeSettings = (
       browserSpelling: Option.getOrNull(keptSpelling),
       openLinks: Option.getOrElse(keptOpenLinks, () => EMPTY.openLinks),
       computerLink: Option.getOrElse(keptComputerLink, () => EMPTY.computerLink),
+      browserConnections: Option.getOrElse(keptConnections, () => EMPTY.browserConnections),
     },
     dropped,
   };

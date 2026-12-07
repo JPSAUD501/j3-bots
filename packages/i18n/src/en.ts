@@ -803,6 +803,16 @@ export const en = {
   "desktopBrowser.inPage.spelling.hint":
     "Marks misspelled words as you type in a page. It follows the app’s language until you pick others.",
   "desktopBrowser.inPage.spelling.languages": "Languages to check",
+  "desktopBrowser.connections": "Security",
+  "desktopBrowser.connections.secureDns": "Use secure DNS",
+  "desktopBrowser.connections.secureDns.hint":
+    "Looks up the sites you visit over an encrypted connection. It applies to the whole app.",
+  "desktopBrowser.connections.service": "Look up with",
+  "desktopBrowser.connections.service.automatic": "This computer’s DNS service, when it can",
+  "desktopBrowser.connections.service.custom": "Another service",
+  "desktopBrowser.connections.service.address": "The service’s address",
+  "desktopBrowser.connections.service.use": "Use",
+  "desktopBrowser.connections.service.wrong": "Enter the service’s https:// address.",
 
   // What a site may use: desktopBrowser.permissions.*
   "desktopBrowser.permissions.camera": "Camera",

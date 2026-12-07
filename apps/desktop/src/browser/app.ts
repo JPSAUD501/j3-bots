@@ -22,6 +22,7 @@ import {
   MAX_ASKED_ADDRESS,
   MAX_ASKED_SELECTION,
   BrowserSpelling,
+  BrowserConnections,
   BrowserPlacement,
   BrowserPresence,
   BrowserShortcutPressed,
@@ -117,6 +118,7 @@ import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from 
 import { linkToServer, type ServerLink } from "./link.ts";
 import { makePageCertificates } from "./certificates.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
+import { hostResolverOf, sameSecureDns } from "./connections.ts";
 import { makeExtensions } from "./extensions.ts";
 import { servePageKeys } from "./pageKeys.ts";
 import { serveStorePage } from "./storePage.ts";
@@ -168,6 +170,8 @@ const encodePressAsked = Schema.encodeSync(ExtensionPressAsked);
 const decodeType = Schema.decodeUnknownOption(Schema.String);
 
 const encodeSpelling = Schema.encodeSync(BrowserSpelling);
+const decodeConnections = Schema.decodeUnknownOption(BrowserConnections);
+const encodeConnections = Schema.encodeSync(BrowserConnections);
 /** An ask as the main window's page takes it, checked first: an address too long for it is none. */
 const checkAsk = Schema.decodeUnknownOption(BrowserAsk);
 const encodeAsk = Schema.encodeSync(BrowserAsk);
@@ -527,6 +531,21 @@ export const serveBrowser = (options: {
         onScreen(pane.window)
       );
     };
+    // How the app looks sites' names up (decision 0161), as the person chose.
+    let connections = (yield* settings.get).browserConnections;
+    app.configureHostResolver(hostResolverOf(connections.secureDns));
+    yield* settings.changes.pipe(
+      Stream.map((now) => now.browserConnections),
+      Stream.runForEach((chosen) =>
+        Effect.sync(() => {
+          if (!sameSecureDns(chosen.secureDns, connections.secureDns))
+            app.configureHostResolver(hostResolverOf(chosen.secureDns));
+          connections = chosen;
+        }),
+      ),
+      Effect.forkScoped,
+    );
+
     const permissions = makePagePermissions({
       shared: yield* makeSiteBook(path.join(userData, "browser-sites.json")),
       tabOf: (contents) => browser.tabOf(contents),
@@ -3001,6 +3020,26 @@ export const serveBrowser = (options: {
               ),
           );
         });
+        ipcMain.handle(IPC_CHANNELS.browserConnections, (event) =>
+          senderOf(event) === "main" ? encodeConnections(connections) : null,
+        );
+        ipcMain.handle(IPC_CHANNELS.setBrowserConnections, (event, raw: unknown) => {
+          const decoded = decodeConnections(raw);
+          if (senderOf(event) !== "main" || Option.isNone(decoded)) return null;
+          return runPromise(
+            settings
+              .update((now) => ({ ...now, browserConnections: decoded.value }))
+              .pipe(
+                Effect.map((now) => encodeConnections(now.browserConnections)),
+                Effect.catch((error) =>
+                  Effect.as(
+                    Effect.logWarning("Keeping how the browser connects failed", error),
+                    encodeConnections(connections),
+                  ),
+                ),
+              ),
+          );
+        });
         ipcMain.handle(IPC_CHANNELS.browserSuggest, (event, raw: unknown) => {
           const decoded = decodeSuggest(raw);
           if (senderOf(event) === null || Option.isNone(decoded)) return null;
@@ -3036,6 +3075,8 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLastBot);
           ipcMain.removeHandler(IPC_CHANNELS.browserSpelling);
           ipcMain.removeHandler(IPC_CHANNELS.setBrowserSpelling);
+          ipcMain.removeHandler(IPC_CHANNELS.browserConnections);
+          ipcMain.removeHandler(IPC_CHANNELS.setBrowserConnections);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserCommand);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPlace);
           ipcMain.removeHandler(IPC_CHANNELS.browserSuggest);

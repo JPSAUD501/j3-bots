@@ -76,6 +76,7 @@ import type {
 import type {
   Accelerator,
   BrowserSpelling,
+  BrowserConnections,
   LocalExportResult,
   LocalPairingLink,
   LookingAtChange,
@@ -583,6 +584,8 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
   readonly lookingAt?: DesktopLookingAt;
   /** In the desktop app, the languages its browser checks spelling in. Absent in a browser. */
   readonly spelling?: DesktopSpelling;
+  /** In the desktop app, how it connects to sites (decision 0161). Absent in a browser. */
+  readonly connections?: DesktopConnections;
   /** In the desktop app, opens its browser's Site settings in the browser's window. Absent in a browser. */
   readonly openSiteSettings?: () => void;
   /** In the desktop app, its browser's extensions. Absent in a browser. */
@@ -699,6 +702,13 @@ export interface DesktopSpelling {
   readonly chosen: ReadonlyArray<Language> | null;
   /** Chooses them; `null` when the app gave no answer the page understands. */
   readonly change: (chosen: ReadonlyArray<Language> | null) => Promise<BrowserSpelling | null>;
+}
+
+/** How the desktop app connects to sites: how it looks their names up. */
+export interface DesktopConnections {
+  readonly chosen: BrowserConnections;
+  /** Chooses it; `null` when the app gave no answer the page understands. */
+  readonly change: (chosen: BrowserConnections) => Promise<BrowserConnections | null>;
 }
 
 /** What quick access reads of the window the operator was in as they opened it. */
