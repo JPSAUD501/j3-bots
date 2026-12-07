@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { serveLinkOnSocket } from "@j3-bots/browser";
-import type { LinkedBrowser } from "@j3-bots/chrome-link/protocol";
+import { type LinkedBrowser, NO_SYNC } from "@j3-bots/chrome-link/protocol";
 import { HTTP_PATHS, type ServerOrigin } from "@j3-bots/contracts";
 import type { ChromeLinkRequest, ChromeLinkState } from "@j3-bots/desktop-bridge/chromeLink";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -14,11 +14,12 @@ import type * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { app, type BrowserWindow, dialog, shell } from "electron";
+import type { HistoryStore } from "../browser/historyStore.ts";
 import { makeKept } from "../browser/kept.ts";
 import { linkToServer, type ServerLink } from "../browser/link.ts";
 import type { Language } from "../language.ts";
 import { nodeCommand } from "../restart.ts";
-import type { ExtensionLink } from "./extensionLink.ts";
+import { type ExtensionLink, syncs } from "./extensionLink.ts";
 import {
   copyExtension,
   extensionVersion,
@@ -37,7 +38,8 @@ import { isOlder } from "./versions.ts";
 // the server: "Link Chrome?" (`links.ts`). A linked browser is relayed to
 // that server, on a link socket of its own, as a host of the shared
 // sign-ins with no tabs, for as long as it stays connected and the app
-// signed in there.
+// signed in there, its bookmarks kept in step there while the person has
+// them on, and its history with this computer's (decision 0159).
 
 /** The browsers' names, as the person knows them. */
 const BROWSER_NAMES: Record<LinkedBrowser, string> = {
@@ -46,6 +48,10 @@ const BROWSER_NAMES: Record<LinkedBrowser, string> = {
   brave: "Brave",
   chromium: "Chromium",
 };
+
+/** A linked browser as the person knows it: "Chrome", or "Chrome · Work" for a profile they named. */
+const browserName = (browser: LinkedBrowser, name: string) =>
+  name === "" ? BROWSER_NAMES[browser] : `${BROWSER_NAMES[browser]} · ${name}`;
 
 export interface ChromeLink {
   readonly state: SubscriptionRef.SubscriptionRef<ChromeLinkState>;
@@ -63,6 +69,8 @@ export const serveChromeLink = Effect.fn("ChromeLink.serve")(function* (options:
   readonly bundled: string;
   /** The relay the app's build carries, a script. */
   readonly relaySource: string;
+  /** Where the person went, which a linked browser with its history on brings its visits to. */
+  readonly history: HistoryStore;
 }): Effect.fn.Return<
   ChromeLink,
   never,
@@ -95,7 +103,7 @@ export const serveChromeLink = Effect.fn("ChromeLink.serve")(function* (options:
         if (window.isMinimized()) window.restore();
         window.show();
         const i18n = options.language.i18n();
-        const browser = BROWSER_NAMES[link.hello.browser.kind];
+        const browser = browserName(link.hello.browser.kind, link.name());
         const where = new URL(server).host;
         return dialog
           .showMessageBox(window, {
@@ -127,21 +135,28 @@ export const serveChromeLink = Effect.fn("ChromeLink.serve")(function* (options:
         ended: (end) => Effect.logDebug("A linked browser's link to the server ended", end),
       }),
     changed: () => changed(),
+    history: (link, pages, whole) => options.history.linked(link, pages, whole),
+    historyForgotten: (link, urls) => options.history.linkedForgotten(link, urls),
   });
 
   const stateNow = (): ChromeLinkState => ({
     setUp,
     bundled: Option.getOrNull(bundled),
-    browsers: kept.get().links.map(({ id, browser, sites }) => {
+    browsers: kept.get().links.map(({ id, browser, sites, name, sync }) => {
       const link = links.live.get(id);
       const extension = link?.hello.extension ?? null;
+      const now = link?.sync() ?? sync ?? NO_SYNC;
       return {
         id,
         browser,
+        name: link?.name() ?? name ?? "",
         sites: link?.scope() ?? sites,
         connected: link !== undefined,
         extension,
         outdated: extension !== null && Option.isSome(bundled) && isOlder(extension, bundled.value),
+        syncable: link !== undefined && syncs(link.hello),
+        bookmarks: now.bookmarks !== null,
+        history: now.history,
       };
     }),
     unlinked: kept.get().unlinked,
@@ -209,6 +224,12 @@ export const serveChromeLink = Effect.fn("ChromeLink.serve")(function* (options:
           break;
         case "settled":
           links.settled(request.id);
+          break;
+        case "setSync":
+          links.setSync(request.id, {
+            ...(request.bookmarks === undefined ? {} : { bookmarks: request.bookmarks }),
+            ...(request.history === undefined ? {} : { history: request.history }),
+          });
           break;
       }
       return stateNow();

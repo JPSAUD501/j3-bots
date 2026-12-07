@@ -192,7 +192,7 @@ import {
   suggestedIn,
 } from "./searchSuggest.ts";
 import { suggestionsFor } from "./suggestions.ts";
-import { makeHistoryStore } from "./historyStore.ts";
+import { type HistoryStore, makeHistoryStore } from "./historyStore.ts";
 import { serveImport } from "./import/importer.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
 import { makeKept } from "./kept.ts";
@@ -407,6 +407,8 @@ export interface BrowserApp {
    * browser is linked to it: what J3 Link's browsers dial it as.
    */
   readonly serverLink: SubscriptionRef.SubscriptionRef<ServerLink | null>;
+  /** Where the person went, which a linked Chrome with its history on brings its visits to. */
+  readonly history: HistoryStore;
 }
 
 /** One of the browser's windows, while it is open. */
@@ -4027,5 +4029,6 @@ export const serveBrowser = (options: {
         windowClosed.add(listener);
       },
       serverLink,
+      history,
     };
   });

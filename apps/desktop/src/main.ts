@@ -808,6 +808,7 @@ const program = Effect.gen(function* () {
     serverLink: browserApp.serverLink,
     bundled: path.join(app.getAppPath(), "..", "chrome-link", "dist"),
     relaySource: path.join(app.getAppPath(), "dist", "chromeLinkRelay.cjs"),
+    history: browserApp.history,
   });
   yield* serveChromeLinkPage({ chromeLink, main: window, fromApp });
   // Bots on the person's server use this computer while they let them, the window closed or not.

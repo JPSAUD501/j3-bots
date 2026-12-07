@@ -11,7 +11,11 @@ import * as Schema from "effect/Schema";
 // are never kept. As in Chromium, a page has one row, with the title it had
 // last, and each visit to it is kept apart, with who made it: a bot's visit
 // never stands for the person's. A reload is listed at its time but, as in
-// Chromium, adds nothing to how often the page was visited.
+// Chromium, adds nothing to how often the page was visited. The person's
+// own Chrome, linked through J3 Link with its history on (decision 0159),
+// brings its visits too, each marked with the link: the browser's are the
+// ones it holds, so a visit it removes goes here too, and one the person
+// forgets here is not brought again.
 
 const Url = Schema.String.check(Schema.isMaxLength(8192));
 const Title = Schema.String.check(Schema.isMaxLength(1024));
@@ -19,6 +23,9 @@ const Title = Schema.String.check(Schema.isMaxLength(1024));
 /** A page a shared tab went to: its address, and the title it had last. */
 const Page = Schema.Struct({ url: Url, title: Title });
 type Page = typeof Page.Type;
+
+/** A browser linked through J3 Link, by the id the extension minted for its link. */
+const Link = Schema.String.check(Schema.isMinLength(16), Schema.isMaxLength(200));
 
 /** One visit to a page. */
 const Visit = Schema.Struct({
@@ -28,11 +35,22 @@ const Visit = Schema.Struct({
   by: BrowserVisitor,
   /** The page loaded again: it counts for no visit, as Chromium's `PAGE_TRANSITION_RELOAD`. */
   reload: Schema.optionalKey(Schema.Literal(true)),
+  /** The linked browser the person made it in, which holds it. */
+  link: Schema.optionalKey(Link),
 });
 export type Visit = typeof Visit.Type;
 
+/** A linked browser's visit the person forgot here: the browser still holds it, and it stays out. */
+const Dropped = Schema.Struct({ link: Link, url: Url, at: Schema.Int });
+type Dropped = typeof Dropped.Type;
+
 /** The history as it is kept on disk: a row for each page, and its visits, the latest first. */
-export const History = Schema.Struct({ pages: Schema.Array(Page), visits: Schema.Array(Visit) });
+export const History = Schema.Struct({
+  pages: Schema.Array(Page),
+  visits: Schema.Array(Visit),
+  /** The linked browsers' visits the person forgot here. */
+  dropped: Schema.optionalKey(Schema.Array(Dropped)),
+});
 export type History = typeof History.Type;
 
 /** The history as 0.16 kept it: the latest visit to each address, and whether a bot made it. */
@@ -104,19 +122,30 @@ const latestOf = (latest: ReadonlyArray<Visit>): ReadonlyArray<Visit> => {
 };
 
 /**
- * `pages` and `visits` as the history keeps them, the latest visits first.
- * The person's visits and the bots' keep apart what `latestOf` keeps, so
+ * `pages` and `visits` as the history keeps them, the latest visits first,
+ * and the linked browsers' visits `dropped`, the `VISITS_KEPT` latest. The
+ * person's visits and the bots' keep apart what `latestOf` keeps, so
  * however much a bot browses, none of the person's visits goes for it; a
  * page keeps its row while either has a visit to it.
  */
-const kept = (pages: ReadonlyArray<Page>, visits: ReadonlyArray<Visit>): History => {
+const kept = (
+  pages: ReadonlyArray<Page>,
+  visits: ReadonlyArray<Visit>,
+  dropped: ReadonlyArray<Dropped> = [],
+): History => {
   const latest = visits.toSorted((a, b) => b.at - a.at);
   const left = [
     ...latestOf(latest.filter((visit) => visit.by._tag === "person")),
     ...latestOf(latest.filter((visit) => visit.by._tag === "bot")),
   ].toSorted((a, b) => b.at - a.at);
   const urls = new Set(left.map((visit) => visit.url));
-  return { pages: pages.filter((page) => urls.has(page.url)), visits: left };
+  return {
+    pages: pages.filter((page) => urls.has(page.url)),
+    visits: left,
+    ...(dropped.length === 0
+      ? {}
+      : { dropped: dropped.toSorted((a, b) => b.at - a.at).slice(0, VISITS_KEPT) }),
+  };
 };
 
 /**
@@ -140,6 +169,7 @@ export const withVisit = (history: History, visit: BrowserVisit, reload: boolean
       { url: visit.url, at: visit.at, by: visit.by, ...(counted ? {} : { reload: true }) },
       ...history.visits,
     ],
+    history.dropped,
   );
 };
 
@@ -152,12 +182,106 @@ export const withTitle = (history: History, url: string, title: string): History
       }
     : history;
 
-/** `history` without the visits `forgotten` names, nor the pages left with none. */
-export const withoutVisits = (history: History, forgotten: (visit: Visit) => boolean): History =>
-  kept(
-    history.pages,
-    history.visits.filter((visit) => !forgotten(visit)),
+/**
+ * `history` without the visits `forgotten` names, nor the pages left with
+ * none. A linked browser's visit forgotten stays out as the browser tells
+ * its visits again.
+ */
+export const withoutVisits = (history: History, forgotten: (visit: Visit) => boolean): History => {
+  const dropped: Array<Dropped> = [...(history.dropped ?? [])];
+  const left: Array<Visit> = [];
+  for (const visit of history.visits) {
+    if (!forgotten(visit)) left.push(visit);
+    else if (visit.link !== undefined)
+      dropped.push({ link: visit.link, url: visit.url, at: visit.at });
+  }
+  return kept(history.pages, left, dropped);
+};
+
+/** A page of a linked browser's history, with every visit it holds there. */
+export interface LinkedPage {
+  readonly url: string;
+  readonly title: string;
+  readonly visits: ReadonlyArray<{ readonly at: number; readonly reload?: true }>;
+}
+
+const visitKey = (url: string, at: number) => `${at} ${url}`;
+
+/**
+ * `history` with `pages` as the browser of `link` holds them: its visits to
+ * them, or to any page when it told them all (`whole`), are the ones it
+ * holds now. A visit the history has already, as one brought in by an
+ * import, becomes the browser's, so it goes as the browser removes it; one
+ * the person forgot here stays out. A page takes the browser's title when
+ * its latest visit is the browser's.
+ */
+export const withLinkedPages = (
+  history: History,
+  link: string,
+  pages: ReadonlyArray<LinkedPage>,
+  whole: boolean,
+): History => {
+  const told = new Set(pages.map((page) => page.url));
+  const holds = new Set(
+    pages.flatMap((page) => page.visits.map((visit) => visitKey(page.url, visit.at))),
   );
+  const ours = (visit: Visit) => visit.link === link && (whole || told.has(visit.url));
+  // Of a whole, what the browser no longer holds will not come again.
+  const dropped = (history.dropped ?? []).filter(
+    (each) => each.link !== link || !whole || holds.has(visitKey(each.url, each.at)),
+  );
+  const out = new Set(
+    dropped.filter((each) => each.link === link).map((each) => visitKey(each.url, each.at)),
+  );
+  const others = history.visits.filter((visit) => !ours(visit));
+  const unclaimed = new Map(
+    others
+      .filter((visit) => visit.by._tag === "person" && visit.link === undefined)
+      .map((visit) => [visitKey(visit.url, visit.at), visit]),
+  );
+  const claimed = new Set<Visit>();
+  const brought: Array<Visit> = [];
+  for (const page of pages)
+    for (const { at, reload } of page.visits) {
+      const key = visitKey(page.url, at);
+      if (out.has(key)) continue;
+      const had = unclaimed.get(key);
+      if (had !== undefined) claimed.add(had);
+      brought.push({
+        url: page.url,
+        at,
+        by: PERSON,
+        ...(reload === undefined ? {} : { reload }),
+        link,
+      });
+    }
+  const visits = [...others.filter((visit) => !claimed.has(visit)), ...brought];
+  /** The latest visit to each page, as the browser's visits are mixed in. */
+  const latest = new Map<string, Visit>();
+  for (const visit of visits) {
+    const was = latest.get(visit.url);
+    if (was === undefined || visit.at > was.at) latest.set(visit.url, visit);
+  }
+  const titles = new Map(
+    pages
+      .filter((page) => page.title !== "" && latest.get(page.url)?.link === link)
+      .map((page) => [page.url, page.title]),
+  );
+  const had = new Set(history.pages.map((page) => page.url));
+  return kept(
+    [
+      ...history.pages.map((page) => {
+        const title = titles.get(page.url);
+        return title === undefined ? page : { url: page.url, title };
+      }),
+      ...pages
+        .filter((page) => !had.has(page.url))
+        .map((page) => ({ url: page.url, title: page.title })),
+    ],
+    visits,
+    dropped,
+  );
+};
 
 /**
  * `history` with `imported` brought in from another browser, as the
@@ -185,6 +309,7 @@ export const withImported = (
   const merged = kept(
     [...history.pages, ...[...titles].map(([url, { title }]) => ({ url, title }))],
     [...history.visits, ...visits],
+    history.dropped,
   );
   return {
     history: merged,

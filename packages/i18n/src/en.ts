@@ -1371,6 +1371,12 @@ export const en = {
     "No site shared yet. Share one from J3 Link’s button in {browser}.",
   "desktopBrowser.chromeLink.outdated":
     "A newer J3 Link came with J3 Bots. Open the folder, then press Reload on J3 Link in {browser}’s extensions page.",
+  "desktopBrowser.chromeLink.bookmarks": "Bookmarks",
+  "desktopBrowser.chromeLink.bookmarks.hint":
+    "The bookmarks bar and other bookmarks stay the same in {browser} and in J3 Bots.",
+  "desktopBrowser.chromeLink.history": "History",
+  "desktopBrowser.chromeLink.history.hint":
+    "Pages you visit in {browser} show in J3 Browser’s history on this computer.",
   "desktopBrowser.chromeLink.unlink": "Unlink",
   "desktopBrowser.chromeLink.unlink.label": "Unlink {browser}",
   "desktopBrowser.chromeLink.unlinked":

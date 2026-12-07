@@ -1376,6 +1376,12 @@ const sentences = {
     "Nenhum site compartilhado ainda. Compartilhe um pelo botão do J3 Link no {browser}.",
   "desktopBrowser.chromeLink.outdated":
     "Um J3 Link mais novo veio com o J3 Bots. Abra a pasta e clique em Recarregar no J3 Link, na página de extensões do {browser}.",
+  "desktopBrowser.chromeLink.bookmarks": "Favoritos",
+  "desktopBrowser.chromeLink.bookmarks.hint":
+    "A barra de favoritos e os outros favoritos ficam iguais no {browser} e no J3 Bots.",
+  "desktopBrowser.chromeLink.history": "Histórico",
+  "desktopBrowser.chromeLink.history.hint":
+    "As páginas que você visita no {browser} aparecem no histórico do J3 Browser neste computador.",
   "desktopBrowser.chromeLink.unlink": "Desvincular",
   "desktopBrowser.chromeLink.unlink.label": "Desvincular o {browser}",
   "desktopBrowser.chromeLink.unlinked":
