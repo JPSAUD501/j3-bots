@@ -233,6 +233,13 @@ export const BrowserLoginFillResult = Schema.Union([
 ]);
 export type BrowserLoginFillResult = typeof BrowserLoginFillResult.Type;
 
+/**
+ * The site that asks the person for a user name and password over HTTP in a
+ * tab, as `tab.signInAsked` gives it (decision 0162): its origin.
+ */
+export const BrowserSignInAsked = Schema.Struct({ origin: SiteOrigin });
+export type BrowserSignInAsked = typeof BrowserSignInAsked.Type;
+
 /** A login the person sent in a tab, as `logins.take` gives it: the page's origin and the values. */
 export const BrowserLoginTaken = Schema.Struct({
   origin: SiteOrigin,
@@ -335,6 +342,9 @@ export type BrowserFormTaken = typeof BrowserFormTaken.Type;
  * - `extensionSites`: it says which extensions it runs and, for one with a
  *   switch of its own for a site, whether it is on there
  *   (`extensions.read`), and turns that switch (`extensions.site`).
+ * - `siteSignIns`: its app asks the person when a site asks for a user name and
+ *   password over HTTP, and answers with a login of theirs that the server
+ *   sends (decision 0162): `tab.signInAsked` and `tab.answerSignIn`.
  * - `snapshotBoxes`: its snapshot's tree carries boxes only when `boxes`
  *   asks for them, with what a frame holds in the viewport's coordinates,
  *   and it says the viewport and its picture's scale. A host without it
@@ -361,6 +371,7 @@ export const BrowserHostCapabilities = Schema.Struct({
   extensionChanges: Schema.optionalKey(Schema.Literal(true)),
   extensionSites: Schema.optionalKey(Schema.Literal(true)),
   snapshotBoxes: Schema.optionalKey(Schema.Literal(true)),
+  siteSignIns: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BrowserHostCapabilities = typeof BrowserHostCapabilities.Type;
 
@@ -911,6 +922,32 @@ export const BrowserHostRpcs = RpcGroup.make(
       password: LoginPassword,
     },
     success: BrowserLoginFillResult,
+    error: BrowserHostError,
+  }),
+  /**
+   * The site whose sign-in over HTTP the tab shows the person now (decision
+   * 0162), for a login of theirs they pick: none when nothing asks, or only
+   * a proxy, or a site no login is kept for.
+   */
+  Rpc.make("tab.signInAsked", {
+    payload: tab,
+    success: Schema.NullOr(BrowserSignInAsked),
+    error: BrowserHostError,
+  }),
+  /**
+   * Answers the sign-in the tab shows with a login the person picked,
+   * checked beside the site right before: the tab still asks for `origin`.
+   * Whether it did, and was answered. The values are never logged, returned
+   * or kept.
+   */
+  Rpc.make("tab.answerSignIn", {
+    payload: {
+      ...tab,
+      origin: SiteOrigin,
+      username: Schema.NullOr(LoginUsername),
+      password: LoginPassword,
+    },
+    success: Schema.Boolean,
     error: BrowserHostError,
   }),
   /**

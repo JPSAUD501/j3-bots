@@ -149,6 +149,7 @@ import {
   LoginOfferMatch,
   LoginSaveOutcome,
   PersonFillOutcome,
+  PersonSignInOutcome,
   PersonFormOutcome,
   SavedAddress,
   SavedCard,
@@ -366,6 +367,13 @@ const rosterWhole = {
    * save and fill logins, and the "for you" switch, only then.
    */
   personLogins: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that signs in with the person's saved login
+   * where a site asks over HTTP in a desktop's browser (decision 0162): it
+   * serves `secrets.signInTab`. A client offers the person's logins in the
+   * sign-in only then.
+   */
+  siteSignIns: Schema.optionalKey(Schema.Literal(true)),
   /**
    * Always `true` from a server that keeps addresses (decision 0144):
    * it lists them to a client that asks (`secrets.list` with
@@ -1810,6 +1818,21 @@ export const SecretsRpcs = RpcGroup.make(
   Rpc.make("secrets.fillTab", {
     payload: { id: SecretId, tab: BrowserTabRef },
     success: PersonFillOutcome,
+    error: CommandError,
+  }),
+  /**
+   * Signs in for the person with a saved login where a site asks for a user
+   * name and password over HTTP in a tab of this desktop's browser (decision
+   * 0162). The server checks that the login is for the person and that the
+   * site the tab asks for is one of its origins, takes the tab for the
+   * person on this device, and has the host answer the site with it. Fails
+   * with `NotFound("secret")` for a login that is not for the person, and
+   * `NotFound("browser-tab")` for a tab not on the caller's desktop. Served
+   * when the roster says `siteSignIns`.
+   */
+  Rpc.make("secrets.signInTab", {
+    payload: { id: SecretId, tab: BrowserTabRef },
+    success: PersonSignInOutcome,
     error: CommandError,
   }),
   /**

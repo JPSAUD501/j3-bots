@@ -85,6 +85,14 @@ export interface TabLogins {
   readonly read: (offer: BrowserLoginOffer) => BrowserLoginTaken | null;
   /** The person turned the offer down. */
   readonly dismiss: (offer: BrowserLoginOffer) => void;
+  /**
+   * A site took a login the person typed where it asked for one over HTTP
+   * (decision 0162): offered to save as one sent in a page is.
+   */
+  readonly signedIn: (
+    origin: string,
+    login: { readonly username: string; readonly password: string },
+  ) => void;
   /** Puts a login the person picked into the page's sign-in fields (`tab.fillLogin`). */
   readonly fill: (input: {
     readonly url: string;
@@ -351,6 +359,17 @@ export const watchLogins = (
       read: offeredLogin,
       dismiss: (id) => {
         if (offered?.id === id) clearOffer();
+      },
+      signedIn: (url, { username, password }) => {
+        const origin = loginOrigin(url);
+        if (origin === null) return;
+        if (
+          offered?.origin === origin &&
+          offered.username === username &&
+          offered.password === password
+        )
+          return;
+        offer({ origin, username, password });
       },
       fill: Effect.fn("logins.fill")(function* ({ url, username, password }) {
         const answer = yield* inTopFrame(fillSignIn.toString(), [

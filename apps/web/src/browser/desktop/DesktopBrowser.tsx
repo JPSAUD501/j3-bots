@@ -10,6 +10,7 @@ import {
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { type DesktopExtensionsBridge, useDesktopExtensions } from "../../live/desktopExtensions";
+import { deferred } from "../../lib/deferred";
 import { toggleBarShown, useBarShown } from "./bookmarks/barShown";
 import { BookmarksBar } from "./bookmarks/BookmarksBar";
 import { BookmarkStar } from "./bookmarks/BookmarkStar";
@@ -55,6 +56,11 @@ import { Toolbar } from "./Toolbar";
 // who never used a bot sees an ordinary browser.
 
 const mac = onMac;
+
+/** Asked for only when a site or proxy asks for a login over HTTP, so it is fetched then. */
+const SiteSignInStrip = deferred(() =>
+  import("./SiteSignInStrip").then((module) => module.SiteSignInStrip),
+).Component;
 
 const TAB_SHORTCUTS: Partial<Record<BrowserShortcut, number>> = {
   tab1: 0,
@@ -435,6 +441,16 @@ export function DesktopBrowser({
                 )}
                 {tab.passkey !== null && (
                   <PasskeyStrip tab={tab} passkey={tab.passkey} command={command} />
+                )}
+                {tab.signIn !== null && (
+                  <SiteSignInStrip
+                    // Each sign-in its own: what was typed for one never goes to the next.
+                    key={tab.signIn.id}
+                    tab={tab}
+                    signIn={tab.signIn}
+                    logins={logins}
+                    command={command}
+                  />
                 )}
                 {finding ? (
                   <FindBar

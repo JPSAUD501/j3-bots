@@ -25,6 +25,7 @@ import {
   type BrowserHostHello,
   type BrowserFormOffer,
   type BrowserLoginOffer,
+  BrowserSignInAsked,
   BrowserPageState,
   type BrowserHeldExtension,
   type BrowserTabGroupAsked,
@@ -39,6 +40,8 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as PubSub from "effect/PubSub";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -55,7 +58,7 @@ import {
   WebContentsView,
   webContents as allWebContents,
 } from "electron";
-import type { BrowserPresence } from "@j3-bots/desktop-bridge";
+import type { BrowserPresence, DesktopSiteSignIn } from "@j3-bots/desktop-bridge";
 import { cookieKeyOf, makeCookieLedger } from "./cookies.ts";
 import { freeName, savedName } from "./files.ts";
 import { followIcon } from "./icons.ts";
@@ -64,6 +67,7 @@ import { makeTabDrawing, type TabDrawing } from "./presence.ts";
 import { makeSignIns, type SignIns } from "./probe.ts";
 import { type FieldAsked, type FormOfferShown, type TabForms, watchForms } from "./forms.ts";
 import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
+import { type SignInLogin, type TabSignIn, watchSiteSignIn } from "./siteSignIn.ts";
 import { type DesktopTab, takeTab } from "./tab.ts";
 import { makeViewerArea, type ViewerArea } from "./viewerArea.ts";
 import { appUserAgent, chromiumUserAgent } from "./userAgent.ts";
@@ -162,6 +166,12 @@ export interface DesktopBrowser {
   readonly loginOffer: (ref: BrowserTabRef) => LoginOfferShown | null;
   /** The person turned the tab's offer down. */
   readonly dismissLoginOffer: (ref: BrowserTabRef, offer: BrowserLoginOffer) => void;
+  /** The sign-in a site or the proxy asks for over HTTP in the tab (decision 0162), while it waits. */
+  readonly signIn: (ref: BrowserTabRef) => DesktopSiteSignIn | null;
+  /** The person signs in where the tab asks, with what they typed. */
+  readonly answerSignIn: (ref: BrowserTabRef, id: string, login: SignInLogin) => void;
+  /** The person cancelled the tab's sign-in: the site shows its refusal. */
+  readonly cancelSignIn: (ref: BrowserTabRef, id: string) => void;
   /** The tab's offer to save an address the person sent there (decision 0144), as the line that names it. */
   readonly formOffer: (ref: BrowserTabRef) => FormOfferShown | null;
   /** The person turned the tab's offer to save an address down. */
@@ -228,6 +238,7 @@ const SHELF_SIZE = { width: 1280, height: 800 };
 const mintRef = () => BrowserTabRef.make(randomId());
 const mintDownload = () => BrowserDownloadId.make(randomId());
 const samePage = Schema.toEquivalence(BrowserPageState);
+const decodeSignInAsked = Schema.decodeUnknownOption(BrowserSignInAsked);
 
 /** A file call of Node's that failed: its `code`, as `EXDEV`, and what it said. */
 interface FileFailure {
@@ -334,6 +345,8 @@ interface Entry {
   readonly logins: TabLogins | null;
   /** The person's addresses in it: a shared tab's alone. */
   readonly forms: TabForms | null;
+  /** Sign-ins a site or the proxy asks for over HTTP in it (decision 0162). */
+  readonly signIn: TabSignIn;
   ended: boolean;
 }
 
@@ -936,6 +949,12 @@ export const makeDesktopBrowser = (options: {
                   confirmCard: (label) => options.confirmCard(tab.ref, label),
                   mintId: () => randomId(),
                 }).pipe(Scope.provide(scope)),
+          signIn: yield* watchSiteSignIn(tab, {
+            changed: () => run(tellApp({ type: "offered", tab: tab.ref })),
+            // What the person typed, once the site took it, is offered to save as a sent login is.
+            signedIn: (origin, login) => current?.logins?.signedIn(origin, login),
+            mintId: () => randomId(),
+          }).pipe(Scope.provide(scope)),
           ended: false,
         };
         current = entry;
@@ -1205,6 +1224,7 @@ export const makeDesktopBrowser = (options: {
               snapshotBoxes: true,
               forms: true,
               cards: true,
+              siteSignIns: true,
               ...(options.storeExtensions === undefined
                 ? {}
                 : { storeExtensions: true, extensionChanges: true }),
@@ -1311,6 +1331,27 @@ export const makeDesktopBrowser = (options: {
             return read === null
               ? Effect.fail(new BrowserHostError({ reason: "invalid-target" }))
               : Effect.succeed(read);
+          }),
+        signInAsked: ({ tab }) =>
+          Effect.suspend(() => {
+            const entry = entries.get(tab);
+            if (entry === undefined) return Effect.fail(new BrowserHostError({ reason: "no-tab" }));
+            const origin = entry.signIn.siteOrigin();
+            return Effect.succeed(
+              origin === null ? null : Option.getOrNull(decodeSignInAsked({ origin })),
+            );
+          }),
+        answerSignIn: ({ tab, origin, username, password }) =>
+          Effect.suspend(() => {
+            const entry = entries.get(tab);
+            return entry === undefined
+              ? Effect.fail(new BrowserHostError({ reason: "no-tab" }))
+              : Effect.succeed(
+                  entry.signIn.answerSaved(origin, {
+                    username: username === null ? "" : Redacted.value(username),
+                    password: Redacted.value(password),
+                  }),
+                );
           }),
         autofill: ({ tab, ...form }) =>
           Effect.suspend(() => {
@@ -1659,6 +1700,11 @@ export const makeDesktopBrowser = (options: {
       }),
       loginOffer: (ref) => entries.get(ref)?.logins?.offer() ?? null,
       dismissLoginOffer: (ref, offer) => entries.get(ref)?.logins?.dismiss(offer),
+      signIn: (ref) => entries.get(ref)?.signIn.shown() ?? null,
+      answerSignIn: (ref, id, login) => {
+        entries.get(ref)?.signIn.answer(id, login);
+      },
+      cancelSignIn: (ref, id) => entries.get(ref)?.signIn.cancel(id),
       formOffer: (ref) => entries.get(ref)?.forms?.offer() ?? null,
       dismissFormOffer: (ref, offer) => entries.get(ref)?.forms?.dismiss(offer),
       presence: (tabs) =>

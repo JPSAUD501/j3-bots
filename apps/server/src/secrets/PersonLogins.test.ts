@@ -33,7 +33,13 @@ const desktopWith = (pages: ReadonlyArray<readonly [string, LoginFillFields | nu
     const browser = yield* Browser;
     const host = yield* makeFakePageHost({
       host: { kind: "desktop", device: laptop },
-      capabilities: { screencast: true, input: true, nativeView: true, logins: true },
+      capabilities: {
+        screencast: true,
+        input: true,
+        nativeView: true,
+        logins: true,
+        siteSignIns: true,
+      },
     });
     yield* browser
       .attachHost(host, yield* host.hello.pipe(Effect.orDie))
@@ -336,5 +342,61 @@ it.effect(
         .accountsForTab({ tab: login, device: phone })
         .pipe(Effect.flip);
       assert.strictEqual(elsewhere._tag, "NotFound");
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "signs in with the person's login only where the site that asks over HTTP is one of its origins",
+  () =>
+    Effect.gen(function* () {
+      const logins = yield* PersonLogins;
+      const secrets = yield* Secrets;
+      const { host, tabs } = yield* desktopWith([[`${SHOP}/files`, null]]);
+      const [tab] = tabs;
+      if (tab === undefined) return assert.fail("no tab");
+      const id = SecretId.make("sec_signinaaaaaaaaaa");
+      yield* secrets
+        .add({
+          id,
+          name: SecretName.make("shop"),
+          draft: {
+            _tag: "login",
+            origins: [SiteOrigin.make(SHOP)],
+            username: Redacted.make("ana@example.test"),
+            password: Redacted.make("shop-password"),
+            totp: null,
+          },
+          access: { _tag: "bots", botIds: [] },
+        })
+        .pipe(Effect.orDie);
+      yield* secrets.setForYou(id, true).pipe(Effect.orDie);
+      const signIn = logins.signInTab({ id, tab, device: laptop }).pipe(Effect.orDie);
+
+      // Nothing asks; another site of the same name asks; the site asks over plain http, away
+      // from this computer: the login goes nowhere.
+      assert.deepStrictEqual(yield* signIn, { _tag: "refused", reason: "gone" });
+      yield* host.askSignIn(tab, "https://account.shop.example.test");
+      assert.deepStrictEqual(yield* signIn, { _tag: "refused", reason: "origin" });
+      yield* host.askSignIn(tab, "http://shop.example.test");
+      assert.deepStrictEqual(yield* signIn, { _tag: "refused", reason: "insecure" });
+      assert.lengthOf(yield* host.signIns, 0);
+
+      yield* host.askSignIn(tab, SHOP);
+      assert.deepStrictEqual(yield* signIn, { _tag: "signedIn" });
+      assert.deepStrictEqual(
+        (yield* host.signIns).map((signedIn) => [
+          signedIn.tab,
+          signedIn.origin,
+          signedIn.username === null ? null : Redacted.value(signedIn.username),
+          Redacted.value(signedIn.password),
+        ]),
+        [[tab, SHOP, "ana@example.test", "shop-password"]],
+      );
+
+      // Only for the person on the desktop that runs the tab.
+      yield* host.askSignIn(tab, SHOP);
+      const elsewhere = yield* logins.signInTab({ id, tab, device: phone }).pipe(Effect.flip);
+      assert.strictEqual(elsewhere._tag, "NotFound");
+      assert.lengthOf(yield* host.signIns, 1);
     }).pipe(Effect.provide(TestDomain.layer)),
 );

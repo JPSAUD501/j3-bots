@@ -88,12 +88,13 @@ export class TabAccess extends Context.Service<
      * `tab`, when it runs now in the app of the desktop `device`, whose host
      * saves and fills the person's logins (`logins`, decision 0114), or
      * their addresses (`forms`, decision 0144), or their cards too
-     * (`cards`, decision 0146), as `needs` says. None otherwise.
+     * (`cards`, decision 0146), or signs in where a site asks over HTTP
+     * (`siteSignIns`, decision 0162), as `needs` says. None otherwise.
      */
     readonly personTab: (
       tab: BrowserTabRef,
       device: DeviceId,
-      needs: "logins" | "forms" | "cards",
+      needs: "logins" | "forms" | "cards" | "siteSignIns",
     ) => Effect.Effect<Option.Option<PersonTab>>;
     /**
      * Whether `tab`'s host fills forms with a saved address (`forms`,

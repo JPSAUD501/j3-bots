@@ -1026,6 +1026,9 @@ export const launchServerHost = (input: {
       fillLogin: () => personsOnly,
       takeLogin: () => personsOnly,
       readLogin: () => personsOnly,
+      // No person is at it to be asked for a sign-in: the site's request is refused (decision 0162).
+      signInAsked: () => personsOnly,
+      answerSignIn: () => personsOnly,
       // A bot's fill of a form runs here, through the tab's driver (`tabCalls.fillForm`); the
       // person's addresses are saved and filled only in the app (decision 0144).
       autofill: () => personsOnly,

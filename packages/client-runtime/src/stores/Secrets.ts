@@ -19,6 +19,7 @@ import {
   type LoginOfferMatch,
   type LoginSaveOutcome,
   type PersonFillOutcome,
+  type PersonSignInOutcome,
   type Secret,
   type SecretAccess,
   type SecretChanges,
@@ -177,6 +178,14 @@ export class Secrets extends Context.Service<
       tab: BrowserTabRef,
       id: SecretId,
     ) => Effect.Effect<SecretsResult<PersonFillOutcome>>;
+    /**
+     * Signs in for the person with a saved login where a site asks over HTTP
+     * in a tab of this desktop's browser (decision 0162).
+     */
+    readonly signInTab: (
+      tab: BrowserTabRef,
+      id: SecretId,
+    ) => Effect.Effect<SecretsResult<PersonSignInOutcome>>;
     /** An address's values, which the server records as shown on this device (decision 0144). */
     readonly revealAddress: (id: SecretId) => Effect.Effect<SecretsResult<SavedAddress>>;
     /** A card's values, which the server records as shown on this device (decision 0146). */
@@ -394,6 +403,9 @@ export const layer = Layer.effect(
       }),
       fillTab: Effect.fn("Secrets.fillTab")(function* (tab: BrowserTabRef, id: SecretId) {
         return yield* request((client) => client["secrets.fillTab"]({ id, tab }));
+      }),
+      signInTab: Effect.fn("Secrets.signInTab")(function* (tab: BrowserTabRef, id: SecretId) {
+        return yield* request((client) => client["secrets.signInTab"]({ id, tab }));
       }),
       revealAddress: Effect.fn("Secrets.revealAddress")(function* (id: SecretId) {
         return yield* request((client) => client["secrets.revealAddress"]({ id }));
