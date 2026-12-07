@@ -152,11 +152,7 @@ export const SERVER_BROWSER_LACKS: ReadonlySet<string> = new Set(["userScripts"]
  * on Electron 44.10.1.
  */
 export const DESKTOP_BROWSER_LACKS: ReadonlySet<string> = new Set([
-  "bookmarks",
-  "browsingData",
   "debugger",
-  "downloads",
-  "history",
   "identity",
   "idle",
   "proxy",

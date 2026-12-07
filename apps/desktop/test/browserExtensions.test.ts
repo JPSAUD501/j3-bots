@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { CommandId, ServerOrigin } from "@j3-bots/contracts";
+import { BOOKMARKS_BAR, CommandId, OTHER_BOOKMARKS, ServerOrigin } from "@j3-bots/contracts";
 import {
   ExtensionManifestJson,
   SwitchableSite,
@@ -46,10 +46,14 @@ import {
 // groups the site's tabs, names, moves and ungroups the group, is refused a
 // side panel it asks for with no press, has its panel open beside the tab
 // from a press of its button and close from the panel's header, and opens it
-// itself after a press on its own page. Runs sandboxed where CI installs
-// Chromium's sandbox helper: without the sandbox the browser runs no
-// extension. Needs the web client built and a display (`xvfb-run`), as the
-// smoke does. No real site is touched.
+// itself after a press on its own page. A third reads and changes the
+// person's bookmarks, kept on the test's server, and hears one added there;
+// hears the person's visit and finds it; downloads a file into a folder of
+// the downloads, hearing it through to its end; and clears the history as
+// Clear browsing data does. Runs sandboxed where CI installs Chromium's
+// sandbox helper: without the sandbox the browser runs no extension. Needs
+// the web client built and a display (`xvfb-run`), as the smoke does. No real
+// site is touched.
 
 const ADDRESS = "Search or type an address";
 const UBOL = "uBlock Origin Lite";
@@ -346,6 +350,43 @@ const PANEL = {
     chrome.tabGroups.onRemoved.addListener((group) => heard("group removed", group.id, null));
     chrome.sidePanel.onOpened.addListener((info) => heard("panel opened", null, info.path));
     chrome.sidePanel.onClosed.addListener((info) => heard("panel closed", null, info.path));
+  `,
+};
+
+/**
+ * An extension of the test's that reads and changes the person's bookmarks,
+ * history and downloads, and keeps what it heard of them, as the probe does.
+ */
+const LIBRARY = {
+  "manifest.json": JSON.stringify({
+    manifest_version: 3,
+    name: "Harbor Library",
+    version: "1",
+    permissions: ["bookmarks", "history", "downloads", "browsingData", "storage"],
+    background: { service_worker: "worker.js" },
+    options_page: "page.html",
+  }),
+  "page.html": "<!doctype html><title>Library page</title><p>Library page</p>",
+  "worker.js": `
+    let kept = Promise.resolve();
+    const heard = (what, tab, url) => {
+      kept = kept.then(async () => {
+        const { seen = [] } = await chrome.storage.local.get("seen");
+        await chrome.storage.local.set({ seen: [...seen, { what, tab, url }] });
+      });
+    };
+    chrome.bookmarks.onCreated.addListener((id, node) => heard("bookmark created " + node.title, null, node.url ?? null));
+    chrome.bookmarks.onChanged.addListener((id, info) => heard("bookmark changed " + info.title, null, info.url ?? null));
+    chrome.bookmarks.onMoved.addListener((id, info) => heard("bookmark moved " + info.oldParentId + " " + info.parentId + " " + info.index, null, null));
+    chrome.bookmarks.onRemoved.addListener((id, info) => heard("bookmark removed " + info.node.title, null, info.node.url ?? null));
+    chrome.history.onVisited.addListener((item) => heard("visited", null, item.url));
+    chrome.history.onVisitRemoved.addListener((removed) => heard("visits removed " + removed.allHistory, null, null));
+    chrome.downloads.onCreated.addListener((item) => heard("download created", null, item.url));
+    chrome.downloads.onChanged.addListener((delta) => {
+      if (delta.state !== undefined) heard("download " + delta.state.current, null, null);
+    });
+    chrome.downloads.onErased.addListener(() => heard("download erased", null, null));
+    heard("ready", null, null);
   `,
 };
 
@@ -1096,6 +1137,140 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           (answer) => answer === "opened",
         );
         yield* until(popupText(app, panel), (text) => text.includes("Harbor panel here"));
+      }),
+    240_000,
+  );
+
+  it.effect(
+    "gives an extension the person's bookmarks from the server, their history and downloads, and Clear browsing data's, as Chrome does",
+    () =>
+      Effect.gen(function* () {
+        const folder = yield* folderOf("j3-library-", LIBRARY);
+        const manifest = yield* Schema.decodeEffect(ExtensionManifestJson)(
+          LIBRARY["manifest.json"],
+        );
+        const id = unpackedExtensionIdOf(folder, manifest, process.platform === "win32");
+        const own = `chrome-extension://${id}/page.html`;
+        const site = yield* fakeSite((path) =>
+          path === "/tides.txt"
+            ? { type: "text/plain", body: "High tide at noon." }
+            : "<!doctype html><title>Quiet Harbor</title><h1>Quiet Harbor</h1>",
+        );
+        const { app, profile, until, step, visit, manageExtensions } = yield* openedBrowser(
+          "library-bot",
+          [],
+        );
+        const path = yield* Path.Path;
+        const downloads = path.join(profile, "downloads");
+        yield* Effect.promise(() =>
+          app.evaluate(({ app }, folder) => {
+            // The person's downloads stay in the check's own profile.
+            app.setPath("downloads", folder);
+          }, downloads),
+        );
+        yield* pickingFolder(app, folder);
+        yield* manageExtensions;
+        yield* step(async (window) => {
+          await window.getByRole("button", { name: "Load unpacked" }).click({ timeout: STEP });
+          const item = window.getByRole("listitem").filter({ hasText: "Harbor Library" });
+          await item.getByRole("button", { name: "Options" }).click({ timeout: STEP });
+          await window.getByRole("tab", { name: "Library page" }).waitFor({ timeout: STEP });
+        });
+        const ask = (code: string) => until(inPage(app, own, code), (answer) => answer !== "");
+        const seen = seenIn(app, own);
+        const heard = (what: string, url: string | null) =>
+          until(seen, (all) => all.some((each) => each.what === what && each.url === url));
+        yield* heard("ready", null);
+
+        // The person's visit is heard, and found.
+        const page = `${site}/`;
+        yield* visit(page, "Quiet Harbor");
+        yield* heard("visited", page);
+        assert.strictEqual(
+          yield* ask(
+            `chrome.history.search({ text: "Quiet Harbor" }).then((found) => found.map((item) => item.url).join(" ") || "none")`,
+          ),
+          page,
+        );
+
+        // The bookmarks are the server's: the bar and the other bookmarks as Chrome numbers them,
+        // one the extension adds is kept there, and one added on the server is heard.
+        assert.strictEqual(
+          yield* ask(
+            `chrome.bookmarks.getTree().then(([root]) => root.children.map((node) => node.id + " " + node.folderType).join(", "))`,
+          ),
+          "1 bookmarks-bar, 2 other",
+        );
+        const harbor = yield* ask(
+          `chrome.bookmarks.create({ parentId: "1", title: "Quiet Harbor", url: ${JSON.stringify(page)} }).then((node) => node.id)`,
+        );
+        yield* heard("bookmark created Quiet Harbor", page);
+        const bookmarks = yield* Server.Bookmarks;
+        const saved = (yield* bookmarks.library).bookmarks.find((each) => each.id === harbor);
+        assert.strictEqual(saved?.parent, BOOKMARKS_BAR);
+        assert.strictEqual(saved?._tag === "link" ? saved.url : null, page);
+        yield* bookmarks.add({
+          commandId: CommandId.make("library-tides"),
+          parent: OTHER_BOOKMARKS,
+          bookmark: { _tag: "link", title: "Tide tables", url: `${site}/tides.txt` },
+        });
+        yield* heard("bookmark created Tide tables", `${site}/tides.txt`);
+        yield* ask(
+          `chrome.bookmarks.update(${JSON.stringify(harbor)}, { title: "Harbor" }).then((node) => node.title)`,
+        );
+        yield* heard("bookmark changed Harbor", page);
+        yield* ask(
+          `chrome.bookmarks.move(${JSON.stringify(harbor)}, { parentId: "2", index: 0 }).then((node) => node.parentId)`,
+        );
+        yield* heard("bookmark moved 1 2 0", null);
+        assert.strictEqual(
+          yield* ask(
+            `chrome.bookmarks.remove("1").then(() => "removed", (cause) => cause.message)`,
+          ),
+          "Can't modify the root bookmark folders.",
+        );
+        yield* ask(`chrome.bookmarks.remove(${JSON.stringify(harbor)}).then(() => "removed")`);
+        yield* heard("bookmark removed Harbor", page);
+        assert.isFalse((yield* bookmarks.library).bookmarks.some((each) => each.id === harbor));
+
+        // A download it begins goes where the person's go, in the folder it names, and is
+        // heard through to its end; taken off the list, its file stays.
+        const download = yield* ask(
+          `chrome.downloads.download({ url: ${JSON.stringify(`${site}/tides.txt`)}, filename: "harbor/tides.txt" }).then(String)`,
+        );
+        yield* heard("download created", `${site}/tides.txt`);
+        yield* heard("download complete", null);
+        const found = yield* ask(
+          `chrome.downloads.search({ id: ${download} }).then(([item]) => JSON.stringify([item.filename, item.state, item.exists, item.byExtensionName]))`,
+        );
+        const file = path.join(downloads, "harbor", "tides.txt");
+        assert.strictEqual(found, JSON.stringify([file, "complete", true, "Harbor Library"]));
+        const fs = yield* FileSystem.FileSystem;
+        assert.strictEqual(yield* fs.readFileString(file), "High tide at noon.");
+        yield* ask(`chrome.downloads.erase({ id: ${download} }).then(String)`);
+        yield* heard("download erased", null);
+        assert.isTrue(yield* fs.exists(file));
+
+        // Clear browsing data's history, as the person's own: a filter by site is refused for it,
+        // as Chrome refuses one, and the whole history goes; the cookies are not the extension's.
+        assert.strictEqual(
+          yield* ask(
+            `chrome.browsingData.removeHistory({ origins: [${JSON.stringify(site)}] }).then(() => "removed", (cause) => cause.message)`,
+          ),
+          "At least one data type doesn't support filtering by origin.",
+        );
+        assert.strictEqual(
+          yield* ask(
+            `chrome.browsingData.settings().then((settings) => JSON.stringify([settings.dataRemovalPermitted.history, settings.dataRemovalPermitted.cookies]))`,
+          ),
+          "[true,false]",
+        );
+        yield* ask(`chrome.browsingData.removeHistory({}).then(() => "removed")`);
+        yield* heard("visits removed true", null);
+        assert.strictEqual(
+          yield* ask(`chrome.history.search({ text: "" }).then((found) => String(found.length))`),
+          "0",
+        );
       }),
     240_000,
   );

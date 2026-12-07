@@ -20,6 +20,14 @@ import { makeKept } from "./kept.ts";
 
 // Where the shared tabs went, kept between launches in one file.
 
+/**
+ * A change to the history, as its watchers hear it: a visit kept, or visits
+ * forgotten, with the pages left with none (`gone`), and whether none is left.
+ */
+type HistoryChange =
+  | { readonly _tag: "visited"; readonly visit: Visit }
+  | { readonly _tag: "forgotten"; readonly gone: ReadonlyArray<string>; readonly emptied: boolean };
+
 export interface HistoryStore {
   /** The pages and their visits, the latest first. */
   readonly history: () => History;
@@ -40,6 +48,8 @@ export interface HistoryStore {
   readonly linked: (link: string, pages: ReadonlyArray<LinkedPage>, whole: boolean) => void;
   /** The browser linked as `link` removed every visit to `urls`. */
   readonly linkedForgotten: (link: string, urls: ReadonlyArray<string>) => void;
+  /** Tells `listener` each visit kept and each forgetting, until the answer is called. */
+  readonly watch: (listener: (change: HistoryChange) => void) => () => void;
 }
 
 /**
@@ -56,6 +66,10 @@ export const makeHistoryStore = (
     const kept = yield* makeKept(file, History, first ?? EMPTY_HISTORY);
     if (first !== null && first.visits.length > 0) kept.set(first);
     let revision = 0;
+    const listeners = new Set<(change: HistoryChange) => void>();
+    const tell = (change: HistoryChange) => {
+      for (const listener of listeners) listener(change);
+    };
     const set = (next: History) => {
       if (next === kept.get()) return;
       revision += 1;
@@ -63,12 +77,25 @@ export const makeHistoryStore = (
     };
     return {
       history: kept.get,
-      visited: (visit, reload) => set(withVisit(kept.get(), visit, reload)),
+      visited: (visit, reload) => {
+        const next = withVisit(kept.get(), visit, reload);
+        set(next);
+        const made = next.visits[0];
+        if (made !== undefined && made.url === visit.url && made.at === visit.at)
+          tell({ _tag: "visited", visit: made });
+      },
       retitled: (url, title) => set(withTitle(kept.get(), url, title)),
       forget: (forgotten) => {
         const history = kept.get();
         const left = withoutVisits(history, forgotten);
-        if (left.visits.length !== history.visits.length) set(left);
+        if (left.visits.length === history.visits.length) return;
+        set(left);
+        const still = new Set(left.pages.map((page) => page.url));
+        tell({
+          _tag: "forgotten",
+          gone: history.pages.filter((page) => !still.has(page.url)).map((page) => page.url),
+          emptied: left.visits.length === 0,
+        });
       },
       revision: () => revision,
       imported: (brought) => {
@@ -86,5 +113,9 @@ export const makeHistoryStore = (
             false,
           ),
         ),
+      watch: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
     };
   });
