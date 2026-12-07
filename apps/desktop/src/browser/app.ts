@@ -53,6 +53,7 @@ import {
   IPC_CHANNELS,
   CONTROLS_ROW,
   TAB_STRIP_MAGNETISM,
+  type SearchEngine,
   type TabGroupId,
 } from "@j3-bots/desktop-bridge";
 import {
@@ -107,7 +108,7 @@ import {
   webContents as allContents,
 } from "electron";
 import { followFill, type WindowFill } from "../appearance.ts";
-import { electronFetch } from "../electronFetch.ts";
+import { electronFetch, electronFetchUpTo } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import type { Language } from "../language.ts";
 import { DesktopSettings, type Settings, type WindowState } from "../settings.ts";
@@ -120,6 +121,7 @@ import {
   addressBarOf,
   defaultEngine,
   type SearchSettings,
+  suggestUrlOf,
   withDefaultEngine,
   withEngine,
   withoutEngine,
@@ -136,7 +138,15 @@ import { qrPng } from "./qrCode.ts";
 import { screenshotOf } from "./screenshot.ts";
 import { type PageProcess, tasksOf } from "./tasks.ts";
 import { makePrintPreview, printedOf } from "./printPreview.ts";
-import { HISTORY_FILE, HISTORY_FILE_OF_016, historyPage, suggestionsFor } from "./history.ts";
+import { HISTORY_FILE, HISTORY_FILE_OF_016, historyPage } from "./history.ts";
+import {
+  mayAsk,
+  SUGGEST_BODY_LIMIT,
+  SUGGEST_TIMEOUT_MS,
+  suggestAddress,
+  suggestedIn,
+} from "./searchSuggest.ts";
+import { suggestionsFor } from "./suggestions.ts";
 import { makeHistoryStore } from "./historyStore.ts";
 import { serveImport } from "./import/importer.ts";
 import { makeKept } from "./kept.ts";
@@ -1290,6 +1300,7 @@ export const serveBrowser = (options: {
     const searchOf = (now: Settings): SearchSettings => ({
       engine: now.browserSearchEngine,
       custom: now.browserSearchEngines,
+      suggest: now.browserSearchSuggest,
     });
     let addressBar = addressBarOf(searchOf(yield* settings.get));
     yield* settings.changes.pipe(
@@ -1308,7 +1319,12 @@ export const serveBrowser = (options: {
         settings
           .update((now) => {
             const next = change(searchOf(now));
-            return { ...now, browserSearchEngine: next.engine, browserSearchEngines: next.custom };
+            return {
+              ...now,
+              browserSearchEngine: next.engine,
+              browserSearchEngines: next.custom,
+              browserSearchSuggest: next.suggest,
+            };
           })
           .pipe(
             Effect.asVoid,
@@ -2988,6 +3004,7 @@ export const serveBrowser = (options: {
         setDefault: (engine) => changeSearch((now) => withDefaultEngine(now, engine)),
         save: (draft) => changeSearch((now) => withEngine(now, draft)),
         remove: (engine) => changeSearch((now) => withoutEngine(now, engine)),
+        suggest: (on) => changeSearch((now) => ({ ...now, suggest: on })),
       },
       clearCache: () => electronSession.fromPartition(BROWSER_PARTITION).clearCache(),
       show,
@@ -3167,6 +3184,41 @@ export const serveBrowser = (options: {
       return null;
     };
 
+    /** The engine's suggestions each window waits for, which its next ask calls off. */
+    const asking = new Map<Sender, AbortController>();
+    const calledOff = (from: Sender) => {
+      asking.get(from)?.abort();
+      asking.delete(from);
+    };
+    const suggestFetch = electronFetchUpTo(SUGGEST_BODY_LIMIT);
+    /**
+     * What `engine` suggests for `text`, asked for `from`, without its
+     * cookies: none for an engine with no suggestions, and when it does not
+     * answer in time, or at all.
+     */
+    const askEngine = async (
+      from: Sender,
+      engine: SearchEngine,
+      text: string,
+    ): Promise<ReadonlyArray<string>> => {
+      calledOff(from);
+      const template = suggestUrlOf(engine);
+      if (template === null) return [];
+      const controller = new AbortController();
+      asking.set(from, controller);
+      try {
+        const response = await suggestFetch(suggestAddress(template, text), {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(SUGGEST_TIMEOUT_MS)]),
+        });
+        return response.ok ? suggestedIn(await response.json()) : [];
+      } catch {
+        // Offline, slow, called off or answered in another shape: the list does without them.
+        return [];
+      } finally {
+        if (asking.get(from) === controller) asking.delete(from);
+      }
+    };
+
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         ipcMain.on(IPC_CHANNELS.browserLink, (event, raw: unknown) => {
@@ -3273,28 +3325,39 @@ export const serveBrowser = (options: {
               ),
           );
         });
-        ipcMain.handle(IPC_CHANNELS.browserSuggest, (event, raw: unknown) => {
+        ipcMain.handle(IPC_CHANNELS.browserSuggest, async (event, raw: unknown) => {
           const decoded = decodeSuggest(raw);
-          if (senderOf(event) === null || Option.isNone(decoded)) return null;
+          const from = senderOf(event);
+          if (from === null || Option.isNone(decoded)) return null;
+          const asked = decoded.value;
+          const engine = defaultEngine(addressBar);
+          const keyword = addressBar.engines.find((each) => each.id === asked.keyword) ?? null;
+          // Nothing typed in a private tab goes to the engine, as Chrome sends none from Incognito.
+          const typedOn = asked.on === null ? null : tabNow(asked.on);
+          // What may be private goes only to an engine the person chose by its shortcut, as in Chrome.
+          const mayAskEngine =
+            asked.searches &&
+            addressBar.suggest &&
+            typedOn !== null &&
+            !typedOn.private &&
+            asked.text.trim() !== "" &&
+            (keyword !== null || mayAsk(asked.text));
+          if (!mayAskEngine) calledOff(from);
+          const searches = mayAskEngine ? await askEngine(from, keyword ?? engine, asked.text) : [];
           // The tab typed on is where the person already is: no row offers to go to it.
-          const shared = strip.all().flatMap((ref) => {
-            const tab = ref === decoded.value.on ? null : tabNow(ref);
+          const tabs = strip.all().flatMap((ref) => {
+            const tab = ref === asked.on ? null : tabNow(ref);
             return tab === null || tab.private ? [] : [tab];
           });
-          const { keyword } = decoded.value;
           return encodeSuggestions(
-            suggestionsFor(
-              decoded.value.text,
-              decoded.value.complete,
-              shared,
-              history.history(),
-              browser.siteIcon,
-              {
-                engines: addressBar.engines,
-                engine: defaultEngine(addressBar),
-                keyword: addressBar.engines.find((engine) => engine.id === keyword) ?? null,
-              },
-            ),
+            suggestionsFor(asked.text, asked.complete, {
+              tabs,
+              history: history.history(),
+              bookmarks: asked.bookmarks,
+              iconOf: browser.siteIcon,
+              search: { engines: addressBar.engines, engine, keyword },
+              searches,
+            }),
           );
         });
         // Only a browser window's page takes a screenshot, of a tab of its own.

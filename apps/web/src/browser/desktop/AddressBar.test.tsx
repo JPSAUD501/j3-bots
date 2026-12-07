@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
+import { type Bookmark, BookmarkId, type BookmarkLibrary, BOOKMARKS_BAR } from "@j3-bots/contracts";
 import type {
   BrowserSuggestion,
   BrowserSuggestRequest,
   DesktopBrowserCommand,
+  DesktopBrowserTab,
 } from "@j3-bots/desktop-bridge";
+import * as DateTime from "effect/DateTime";
 import { act, createRef } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
@@ -40,17 +43,26 @@ afterEach(() => {
 
 /**
  * The address bar on the sample tab, whose suggestions `answer` gives for
- * each text typed: an answer left pending is one still on its way. What it
- * asked for and the commands it sent are kept.
+ * each text typed, and for the ask that waits for the engine's searches:
+ * an answer left pending is one still on its way. What it asked for at once
+ * (`asked`), what it asked once the typing paused (`searched`), and the
+ * commands it sent are kept.
  */
-function mount(answer: (text: string) => Promise<ReadonlyArray<BrowserSuggestion>>) {
+function mount(
+  answer: (text: string, searches: boolean) => Promise<ReadonlyArray<BrowserSuggestion>>,
+  {
+    tab = TAB,
+    bookmarks = null,
+  }: { tab?: DesktopBrowserTab; bookmarks?: BookmarkLibrary | null } = {},
+) {
   const asked: Array<BrowserSuggestRequest> = [];
+  const searched: Array<BrowserSuggestRequest> = [];
   const commands: Array<DesktopBrowserCommand> = [];
   const bridge = {
     ...sampleDesktopBrowser(STATE),
     suggest: (request: BrowserSuggestRequest) => {
-      asked.push(request);
-      return answer(request.text);
+      (request.searches ? searched : asked).push(request);
+      return answer(request.text, request.searches);
     },
   };
   const addressRef = createRef<HTMLInputElement>();
@@ -58,7 +70,8 @@ function mount(answer: (text: string) => Promise<ReadonlyArray<BrowserSuggestion
     root.render(
       <AddressBar
         bridge={bridge}
-        tab={TAB}
+        tab={tab}
+        bookmarks={bookmarks}
         command={(command) => commands.push(command)}
         addressBar={STATE.addressBar}
         addressRef={addressRef}
@@ -69,7 +82,7 @@ function mount(answer: (text: string) => Promise<ReadonlyArray<BrowserSuggestion
   );
   const input = container.querySelector("input");
   if (input === null) throw new Error("The address bar has no field.");
-  return { asked, commands, input };
+  return { asked, searched, commands, input };
 }
 
 /**
@@ -98,6 +111,26 @@ const pressEnter = (
   input: HTMLInputElement,
   held: { readonly altKey?: boolean; readonly ctrlKey?: boolean } = {},
 ) => press(input, "Enter", held);
+
+/** Waits past the pause in the typing after which the engine is asked. */
+const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+
+const bookmark = (id: string, title: string, url: string): Bookmark => ({
+  _tag: "link",
+  id: BookmarkId.make(id),
+  parent: BOOKMARKS_BAR,
+  addedBy: { _tag: "person" },
+  addedAt: DateTime.makeUnsafe("2026-03-02T09:00:00Z"),
+  title,
+  url,
+});
+
+const LIBRARY: BookmarkLibrary = {
+  bookmarks: [
+    bookmark("b1", "Bolo da vó", "https://receitas.example/bolo"),
+    bookmark("b2", "Bolo de cenoura", "https://receitas.example/cenoura"),
+  ],
+};
 
 const SHOP_CART: BrowserSuggestion = {
   _tag: "visited",
@@ -180,7 +213,9 @@ describe("the address bar", () => {
   it("names the tab typed on, which no row offers to go to", async () => {
     const { asked, input } = mount(() => Promise.resolve([]));
     await typeIn(input, "s");
-    expect(asked).toEqual([{ text: "s", complete: true, on: TAB.ref, keyword: null }]);
+    expect(asked).toEqual([
+      { text: "s", complete: true, on: TAB.ref, keyword: null, bookmarks: [], searches: false },
+    ]);
   });
 
   it("shows the completion after what is typed, selected, and goes where it shows", async () => {
@@ -250,6 +285,8 @@ describe("the address bar", () => {
       complete: true,
       on: TAB.ref,
       keyword: "bing",
+      bookmarks: [],
+      searches: false,
     });
     // Before the list arrives, Enter searches with that engine.
     pressEnter(input);
@@ -268,6 +305,86 @@ describe("the address bar", () => {
     press(input, "Backspace");
     expect(input.value).toBe("vo bolo");
     expect([input.selectionStart, input.selectionEnd]).toEqual([2, 2]);
-    expect(asked.at(-1)).toEqual({ text: "vo bolo", complete: false, on: TAB.ref, keyword: null });
+    expect(asked.at(-1)).toEqual({
+      text: "vo bolo",
+      complete: false,
+      on: TAB.ref,
+      keyword: null,
+      bookmarks: [],
+      searches: false,
+    });
+  });
+
+  it("sends the bookmarks that hold what is typed, and none while searching by a shortcut", async () => {
+    const { asked, input } = mount(() => Promise.resolve([]), { bookmarks: LIBRARY });
+    await typeIn(input, "bolo vó");
+    expect(asked.at(-1)?.bookmarks).toEqual([
+      { url: "https://receitas.example/bolo", title: "Bolo da vó" },
+    ]);
+    await typeIn(input, "vo ");
+    await typeIn(input, "bolo");
+    expect(asked.at(-1)?.bookmarks).toEqual([]);
+  });
+
+  it("lists the engine's searches once the typing pauses, unless the person moved in the list", async () => {
+    const verbatim: BrowserSuggestion = {
+      _tag: "search",
+      text: "pão",
+      engine: STATE.addressBar.engine,
+      url: "https://www.google.com/search?q=p%C3%A3o",
+    };
+    const suggested: BrowserSuggestion = {
+      ...verbatim,
+      text: "pão de queijo",
+      url: "https://www.google.com/search?q=p%C3%A3o+de+queijo",
+    };
+    const { searched, input } = mount((_, searches) =>
+      Promise.resolve(searches ? [verbatim, suggested] : [verbatim, SHOP_CART]),
+    );
+    await typeIn(input, "pão");
+    expect(searched).toEqual([]);
+    await pause();
+    expect(searched.map(({ text }) => text)).toEqual(["pão"]);
+    expect(container.textContent).toContain("pão de queijo");
+    // Moved to a row, the person keeps the list they move in.
+    await typeIn(input, "pãoz");
+    press(input, "ArrowDown");
+    await pause();
+    expect(searched.map(({ text }) => text)).toEqual(["pão", "pãoz"]);
+    expect(container.textContent).not.toContain("pão de queijo");
+  });
+
+  it("never asks the engine from a private tab", async () => {
+    const { searched, input } = mount(() => Promise.resolve([]), {
+      tab: { ...TAB, private: true },
+    });
+    await typeIn(input, "pão");
+    await pause();
+    expect(searched).toEqual([]);
+  });
+
+  it("forgets a page visited with Shift+Delete, which leaves the list", async () => {
+    const other: BrowserSuggestion = { ...SHOP_CART, url: "https://shop.example/a", title: "A" };
+    const { commands, input } = mount(() => Promise.resolve([SHOP_CART, other]));
+    await typeIn(input, "shop.example/");
+    press(input, "ArrowDown");
+    press(input, "Delete", { shiftKey: true });
+    expect(commands).toEqual([{ _tag: "forgetVisit", url: "https://shop.example/a" }]);
+    expect(container.querySelectorAll("[role=option]")).toHaveLength(1);
+  });
+
+  it("answers arithmetic typed on the search for it", async () => {
+    const { input } = mount((text) =>
+      Promise.resolve([
+        {
+          _tag: "search",
+          text,
+          engine: STATE.addressBar.engine,
+          url: "https://www.google.com/search?q=x",
+        },
+      ]),
+    );
+    await typeIn(input, "(2+3)*4^2");
+    expect(container.querySelector("[role=option]")?.textContent).toContain("(2+3)*4^2 = 80");
   });
 });

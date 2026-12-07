@@ -81,11 +81,15 @@ export const makeCommand = (options: {
   readonly history: HistoryStore;
   /** The address the default engine searches at, `%s` for the words: what words typed go to. */
   readonly searchEngine: () => string;
-  /** Changes the address bar's engines: the default, one the person adds or changes, one they remove. */
+  /**
+   * Changes the address bar's engines: the default, one the person adds or
+   * changes, one they remove; and whether what is typed goes to the engine for its suggestions.
+   */
   readonly searchEngines: {
     readonly setDefault: (engine: SearchEngineId) => void;
     readonly save: (draft: SearchEngineDraft) => void;
     readonly remove: (engine: SearchEngineId) => void;
+    readonly suggest: (on: boolean) => void;
   };
   /** Empties the shared tabs' cache: the pages' files kept to load them faster. */
   readonly clearCache: () => Promise<void>;
@@ -299,6 +303,9 @@ export const makeCommand = (options: {
         return;
       case "removeSearchEngine":
         options.searchEngines.remove(asked.engine);
+        return;
+      case "setSearchSuggest":
+        options.searchEngines.suggest(asked.on);
         return;
       case "signIns":
         options.signIns();

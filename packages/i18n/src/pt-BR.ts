@@ -700,6 +700,9 @@ const sentences = {
   "desktopBrowser.suggest.byBotNamed": "Visitado por {name}",
   "desktopBrowser.suggest.engineSearch": "Pesquisa {engine}",
   "desktopBrowser.suggest.tabKey": "Tab",
+  "desktopBrowser.suggest.bookmark": "Favorito",
+  "desktopBrowser.suggest.remove": "Remover do histórico",
+  "desktopBrowser.suggest.answer": "{text} = {answer}",
   "desktopBrowser.suggest.searchEngine": "Pesquisar em {engine}",
   "desktopBrowser.search.title": "Mecanismos de pesquisa",
   "desktopBrowser.search.description":
@@ -729,6 +732,9 @@ const sentences = {
   "desktopBrowser.search.setting": "Mecanismo de pesquisa",
   "desktopBrowser.search.setting.label": "Mecanismo de pesquisa usado na barra de endereço",
   "desktopBrowser.search.manage": "Gerenciar mecanismos de pesquisa e pesquisa em sites",
+  "desktopBrowser.search.suggest": "Preenchimento automático de pesquisas e URLs",
+  "desktopBrowser.search.suggest.hint":
+    "Envia o que você digita na barra de endereço ao seu mecanismo de pesquisa, para as pesquisas que ele sugere. Nunca de uma aba privada.",
   "desktopBrowser.logins.offer.label": "Salvar login",
   "desktopBrowser.logins.offer": "Salvar este login?",
   "desktopBrowser.logins.offer.detail": "{username} · {site}",
