@@ -29,7 +29,7 @@ const lastStill = new WeakMap<
   { readonly still: BrowserStill; readonly url: string }
 >();
 
-/** The still picture of `tab` the app sent while the page covers it. */
+/** The still pictures of `tab`, and of its docked developer tools, the app sent while the page covers them. */
 export function useStillOf(bridge: DesktopBrowserBridge, tab: DesktopBrowserTab | null) {
   const [still, setStill] = useState<BrowserStill | null>(() => {
     const kept = lastStill.get(bridge);
@@ -53,7 +53,7 @@ export function useStillOf(bridge: DesktopBrowserBridge, tab: DesktopBrowserTab 
       }),
     [bridge],
   );
-  return still !== null && still.tab === tab?.ref ? still.image : null;
+  return still !== null && still.tab === tab?.ref ? still : null;
 }
 
 /** How finding in `tab` went, the last the app said. */

@@ -249,6 +249,26 @@ export const DesktopTabGroup = Schema.Struct({
 export type DesktopTabGroup = typeof DesktopTabGroup.Type;
 
 /** A tab, as the app's windows draw it. */
+/**
+ * Where a tab's developer tools are, as Chrome's dock sides: beside its page
+ * on the right or the left, under it, or in a window of their own.
+ */
+export const DevToolsDock = Schema.Literals(["right", "bottom", "left", "undocked"]);
+export type DevToolsDock = typeof DevToolsDock.Type;
+
+/** The fewest CSS pixels docked developer tools, or the page beside them, keep. */
+export const DEVTOOLS_MIN = 160;
+
+/**
+ * The docked developer tools' size, the same for every tab, as Chrome keeps
+ * it: their width beside the page, and their height under it.
+ */
+export const DevToolsSize = Schema.Struct({
+  width: Schema.Finite.check(Schema.isBetween({ minimum: DEVTOOLS_MIN, maximum: 100_000 })),
+  height: Schema.Finite.check(Schema.isBetween({ minimum: DEVTOOLS_MIN, maximum: 100_000 })),
+});
+export type DevToolsSize = typeof DevToolsSize.Type;
+
 export const DesktopBrowserTab = Schema.Struct({
   ref: BrowserTabRef,
   /** Empty for a new tab that has not loaded a page. */
@@ -310,6 +330,8 @@ export const DesktopBrowserTab = Schema.Struct({
    * the tab shows that article over the page.
    */
   reader: Schema.Literals(["unavailable", "available", "on"]),
+  /** Where its developer tools are, while they are open. */
+  devTools: Schema.NullOr(DevToolsDock),
   /** Its site's icon, once the page named one the browser could draw. */
   icon: Schema.NullOr(BrowserTabIcon),
   /** What the site in it asks the person now; never while a bot is on it. */
@@ -416,6 +438,8 @@ export const DesktopBrowserState = Schema.Struct({
   sites: Schema.Array(SiteSettings),
   /** How the address bar searches. */
   addressBar: BrowserAddressBar,
+  /** The docked developer tools' size, which the page lays them out at. */
+  devTools: DevToolsSize,
 });
 export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
@@ -565,6 +589,10 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("systemPrint", OnTab),
   /** Opens the page's developer tools, in a window of their own, or closes them. */
   Schema.TaggedStruct("devTools", OnTab),
+  /** The tab's developer tools move to `dock`, and the next opened go there too. */
+  Schema.TaggedStruct("devToolsDock", { ...OnTab, dock: DevToolsDock }),
+  /** The docked developer tools' size, as the person left it dragging their edge. */
+  Schema.TaggedStruct("devToolsSize", { size: DevToolsSize }),
   /** Ends a process of tabs the task manager listed: its tabs close, as a page that crashed does. */
   Schema.TaggedStruct("endProcess", { pid: Schema.Int.check(Schema.isGreaterThan(0)) }),
   /** Asks where to save the page as a PDF, and saves it there. */
@@ -780,10 +808,13 @@ const Bounds = Box;
  * CSS pixels, or `null` when it shows none. `covered`: something of the page
  * lies over that area (a menu, the suggestions), so the tab is drawn as a
  * still picture until it is not. `tab`: the tab the page lays out there,
- * which the window waits for before it shows.
+ * which the window waits for before it shows. `devTools`: where the page
+ * wants that tab's docked developer tools, beside `bounds`; `null` when it
+ * lays out none.
  */
 export const BrowserPlacement = Schema.Struct({
   bounds: Schema.NullOr(Bounds),
+  devTools: Schema.NullOr(Bounds),
   covered: Schema.Boolean,
   tab: Schema.NullOr(BrowserTabRef),
 });
@@ -844,10 +875,19 @@ export type BrowserTask = typeof BrowserTask.Type;
 export const BrowserTasks = Schema.Array(BrowserTask).check(Schema.isMaxLength(1024));
 export type BrowserTasks = typeof BrowserTasks.Type;
 
-/** A still picture of a tab, for the page to draw while it covers the tab. */
+const StillImage = Schema.String.check(
+  Schema.isStartingWith("data:image/"),
+  Schema.isMaxLength(20_000_000),
+);
+
+/**
+ * A still picture of a tab, for the page to draw while it covers the tab,
+ * and of its docked developer tools (`devTools`) while they are open.
+ */
 export const BrowserStill = Schema.Struct({
   tab: BrowserTabRef,
-  image: Schema.String.check(Schema.isStartingWith("data:image/"), Schema.isMaxLength(20_000_000)),
+  image: StillImage,
+  devTools: Schema.optionalKey(StillImage),
 });
 export type BrowserStill = typeof BrowserStill.Type;
 

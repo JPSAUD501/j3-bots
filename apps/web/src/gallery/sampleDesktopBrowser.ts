@@ -89,6 +89,7 @@ export const sampleBrowserState = (
   history: 0,
   sites: [],
   addressBar: SAMPLE_ADDRESS_BAR,
+  devTools: { width: 480, height: 320 },
   ...rest,
 });
 
@@ -137,6 +138,7 @@ export const sampleDesktopTab = (
   muted: false,
   media: null,
   reader: "unavailable",
+  devTools: null,
   // Only the bakery has an icon: every other site shows its letter.
   icon: (change.url ?? "https://bakery.example/").startsWith("https://bakery.example/")
     ? BAKERY_ICON

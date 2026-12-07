@@ -157,6 +157,7 @@ import { ISOLATED_WORLD } from "./worlds.ts";
 import type { FormOfferShown } from "./forms.ts";
 import { qrPng } from "./qrCode.ts";
 import { screenshotOf } from "./screenshot.ts";
+import { makeDevTools } from "./devTools.ts";
 import { type PageProcess, tasksOf } from "./tasks.ts";
 import { makePrintPreview, printedOf } from "./printPreview.ts";
 import { HISTORY_FILE, HISTORY_FILE_OF_016, historyPage } from "./history.ts";
@@ -360,7 +361,7 @@ const REVEAL_WAIT = "5 seconds";
 const RESTORE_WAIT = "10 seconds";
 
 /** Where a window's page has laid nothing out yet. */
-const NOWHERE: BrowserPlacement = { bounds: null, covered: false, tab: null };
+const NOWHERE: BrowserPlacement = { bounds: null, devTools: null, covered: false, tab: null };
 
 /** The desktop's browser in the app, as the rest of the app reaches it. */
 export interface BrowserApp {
@@ -883,6 +884,21 @@ export const serveBrowser = (options: {
     };
 
     let spelling = (yield* settings.get).browserSpelling;
+    /** Where the developer tools open, and their docked size, as the person left them. */
+    let devToolsKept = (yield* settings.get).browserDevTools;
+    const keepDevTools = (kept: typeof devToolsKept) => {
+      devToolsKept = kept;
+      runFork(
+        settings
+          .update((now) => ({ ...now, browserDevTools: kept }))
+          .pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("Keeping where the developer tools are failed", error),
+            ),
+          ),
+      );
+    };
+    const devTools = makeDevTools({ changed: () => changed() });
     const shared = electronSession.fromPartition(BROWSER_PARTITION);
     /** Checks spelling in `session` in the languages chosen, or none. */
     const spellIn = (session: Session) => {
@@ -1095,6 +1111,7 @@ export const serveBrowser = (options: {
         muted: contents.isAudioMuted(),
         media: media.get(ref) ?? null,
         reader: !reading.has(ref) ? "unavailable" : reading.get(ref) === true ? "on" : "available",
+        devTools: devTools.dockOf(ref),
         icon: browser.icon(ref),
         asking: permissions.asking(ref),
         using: [...permissions.using(ref)],
@@ -1139,6 +1156,7 @@ export const serveBrowser = (options: {
         history: history.revision(),
         sites: [...permissions.sites()],
         addressBar,
+        devTools: devToolsKept.size,
       };
       return (here) => ({ ...rest, here });
     };
@@ -1206,6 +1224,17 @@ export const serveBrowser = (options: {
       const filling = pane.filling === ref && pane.window.isFullScreen();
       // Something of the window over it, or a bot typing a login into it: a still, and no input.
       const covered = pane.placement.covered || held.has(ref);
+      // The page's CSS pixels, in the window's own: the page may be zoomed.
+      const scale = pane.window.webContents.getZoomFactor();
+      const scaled = (box: { x: number; y: number; width: number; height: number }) => ({
+        x: Math.round(box.x * scale),
+        y: Math.round(box.y * scale),
+        width: Math.max(0, Math.round(box.width * scale)),
+        height: Math.max(0, Math.round(box.height * scale)),
+      });
+      // Its docked developer tools, where the page laid them out beside it; none over a page
+      // that fills the window.
+      const toolsAt = pane.placement.devTools === null || filling ? null : pane.placement.devTools;
       const shows =
         strip.front(pane.id) === ref &&
         onScreen(pane.window) &&
@@ -1220,7 +1249,10 @@ export const serveBrowser = (options: {
         // A view that has not drawn its page, as a new tab's whose page came while something
         // lay over it, has no picture of it: the window draws nothing of the page until it is
         // uncovered.
-        if (unseen.has(ref)) return;
+        if (unseen.has(ref)) {
+          devTools.place(ref, null);
+          return;
+        }
         // The picture first, then the view goes: the page never shows a hole.
         // Either way, only while it is still to be covered: what covered it may be gone by then.
         const stillCovered = () =>
@@ -1229,7 +1261,9 @@ export const serveBrowser = (options: {
           pane.still === ref &&
           pane.coverings === covering;
         const cover = () => {
-          if (stillCovered()) browser.cover(ref);
+          if (!stillCovered()) return;
+          browser.cover(ref);
+          devTools.place(ref, null);
         };
         // A page that arrived but has not painted yet gives its picture only once it paints,
         // which a slow page takes seconds to (verified on Linux, Electron 44): while it loads,
@@ -1238,14 +1272,21 @@ export const serveBrowser = (options: {
         if (tab.contents.isLoading()) {
           runFork(Effect.andThen(Effect.sleep(STILL_WAIT_MS), Effect.sync(cover)));
         }
-        void tab.contents.capturePage().then((image) => {
+        void Promise.all([
+          tab.contents.capturePage(),
+          toolsAt === null ? Promise.resolve(null) : devTools.capture(ref),
+        ]).then(([image, tools]) => {
           keepPreview(ref, image);
           if (!stillCovered()) return;
           // A view that has not painted yet gives an empty picture: the page keeps what it has.
           if (!image.isEmpty()) {
             window.webContents.send(
               IPC_CHANNELS.browserStill,
-              encodeStill({ tab: ref, image: stillOf(image) }),
+              encodeStill({
+                tab: ref,
+                image: stillOf(image),
+                ...(tools === null ? {} : { devTools: stillOf(tools) }),
+              }),
             );
           }
           cover();
@@ -1255,23 +1296,15 @@ export const serveBrowser = (options: {
       if (pane.still === ref) pane.still = null;
       if (!shows || bounds === null) {
         browser.hide(ref);
+        devTools.place(ref, null);
         return;
       }
-      // The page's CSS pixels, in the window's own: the page may be zoomed.
-      const scale = pane.window.webContents.getZoomFactor();
       const { width, height } = pane.window.getContentBounds();
       unseen.delete(ref);
-      browser.show(
+      browser.show(ref, pane.window, filling ? { x: 0, y: 0, width, height } : scaled(bounds));
+      devTools.place(
         ref,
-        pane.window,
-        filling
-          ? { x: 0, y: 0, width, height }
-          : {
-              x: Math.round(bounds.x * scale),
-              y: Math.round(bounds.y * scale),
-              width: Math.max(0, Math.round(bounds.width * scale)),
-              height: Math.max(0, Math.round(bounds.height * scale)),
-            },
+        toolsAt === null ? null : { window: pane.window, bounds: scaled(toolsAt) },
       );
       // Someone typing in the page as a bot's fill began has the keys there again.
       if (refocus.delete(ref) && pane.window.isFocused()) tab.contents.focus();
@@ -1285,8 +1318,10 @@ export const serveBrowser = (options: {
       }
       for (const ref of strip.all()) {
         const pane = paneOf(ref);
-        if (pane === undefined) browser.hide(ref);
-        else drawIn(pane, ref);
+        if (pane === undefined) {
+          browser.hide(ref);
+          devTools.place(ref, null);
+        } else drawIn(pane, ref);
       }
     };
 
@@ -2760,6 +2795,7 @@ export const serveBrowser = (options: {
         }
         case "inspect":
           // Opens the developer tools where they last were, on the element under the pointer.
+          devTools.open(ref, contents, devToolsKept.dock);
           return contents.inspectElement(params.x, params.y);
         case "ask":
           return ask(ref, action.bot, action.about);
@@ -3165,6 +3201,20 @@ export const serveBrowser = (options: {
       savePdf,
       qrCode,
       share,
+      devTools: (ref) => {
+        const tab = browser.tab(ref);
+        if (tab === undefined) return;
+        if (devTools.dockOf(ref) === null) devTools.open(ref, tab.contents, devToolsKept.dock);
+        else devTools.close(ref);
+      },
+      devToolsDock: (ref, dock) => {
+        keepDevTools({ ...devToolsKept, dock });
+        devTools.dock(ref, dock);
+      },
+      devToolsSize: (size) => {
+        keepDevTools({ ...devToolsKept, size });
+        changed();
+      },
       endProcess,
       fullscreen,
       reader: readIn,

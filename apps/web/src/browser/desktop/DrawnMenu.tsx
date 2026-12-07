@@ -94,7 +94,7 @@ export function DrawnMenu({
           // Black until the still comes: the page itself covers the window until then.
           <div aria-hidden data-slot="filled-still" className="fixed inset-0 z-50 bg-black">
             {still !== null && (
-              <img src={still} alt="" draggable={false} className="size-full object-contain" />
+              <img src={still.image} alt="" draggable={false} className="size-full object-contain" />
             )}
           </div>
         )}

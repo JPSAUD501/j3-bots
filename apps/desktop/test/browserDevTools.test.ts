@@ -21,8 +21,9 @@ import {
 } from "./electron.ts";
 
 // The page's developer tools, in the desktop app's browser: F12, Ctrl+Shift+I
-// and the page menu's Inspect open them, and a bot driving the tab goes on
-// while they are open, its driver beside them on the page's debugger. Needs
+// and the page menu's Inspect open them, docked beside the page at first and
+// moved by the menu's Dock side, and a bot driving the tab goes on while they
+// are open, its driver beside them on the page's debugger. Needs
 // the web client built and a display (`xvfb-run`), as the smoke does. No real
 // site is touched.
 
@@ -31,19 +32,34 @@ const FORM_PAGE = `<!doctype html><html><head><title>Fake Form</title></head>
 onclick="document.title = 'Pressed'">Press</button></body></html>`;
 
 const decodeOpen = Schema.decodeUnknownSync(Schema.Boolean);
+const decodeCount = Schema.decodeUnknownSync(Schema.Int);
 
-/** Whether the developer tools of the tab at `url` are open. */
+/**
+ * Whether the developer tools of the tab at `url` are open: the browser
+ * gives each its own front end, which the tab keeps while they are.
+ */
 const toolsOpen = (app: ElectronApplication, url: string) =>
   Effect.promise(() =>
-    app.evaluate(
-      ({ webContents }, url) =>
-        webContents
-          .getAllWebContents()
-          .find((each) => each.getURL() === url && !each.isDestroyed())
-          ?.isDevToolsOpened() ?? false,
-      url,
-    ),
+    app.evaluate(({ webContents }, url) => {
+      const tools = webContents
+        .getAllWebContents()
+        .find((each) => each.getURL() === url && !each.isDestroyed())?.devToolsWebContents;
+      return tools !== undefined && tools !== null && !tools.isDestroyed();
+    }, url),
   ).pipe(Effect.map(decodeOpen));
+
+/** How many windows the app has open. */
+const windowCount = (app: ElectronApplication) =>
+  Effect.promise(() =>
+    app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().filter((each) => !each.isDestroyed()).length),
+  ).pipe(Effect.map(decodeCount));
+
+/** Waits until the app has `count` windows open. */
+const windowsBecome = (app: ElectronApplication, count: number) =>
+  windowCount(app).pipe(
+    Effect.repeat({ until: (now) => now === count, schedule: Schedule.spaced("100 millis") }),
+    Effect.timeout(STEP),
+  );
 
 /** Waits until the tools of the tab at `url` are open, or closed. */
 const toolsBecome = (app: ElectronApplication, url: string, open: boolean) =>
@@ -138,7 +154,23 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
 
         // F12 in the page opens the tools: a browser shortcut, not the person using the page.
+        // They open docked, in the browser's window: no window of their own.
+        const windows = yield* windowCount(app);
         yield* pressInPage(app, url, "F12", []);
+        yield* toolsBecome(app, url, true);
+        assert.strictEqual(yield* windowCount(app), windows);
+
+        // The menu's Dock side moves them into a window of their own, and back beside the page.
+        const dockTo = (side: string) =>
+          Effect.promise(async () => {
+            await page.getByRole("button", { name: "Menu" }).first().click({ timeout: STEP });
+            await page.getByRole("button", { name: side, exact: true }).click({ timeout: STEP });
+            await page.keyboard.press("Escape");
+          });
+        yield* dockTo("Undock into a separate window");
+        yield* windowsBecome(app, windows + 1);
+        yield* dockTo("Dock to bottom");
+        yield* windowsBecome(app, windows);
         yield* toolsBecome(app, url, true);
 
         // With them open, the bot types, clicks and reads the page as it would without.
