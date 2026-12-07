@@ -27,6 +27,7 @@ import {
   BrowserPresence,
   BrowserShortcutPressed,
   BrowserStill,
+  BrowserTasks,
   BrowserSuggestion,
   BrowserFound,
   BrowserAutofill,
@@ -89,6 +90,7 @@ import {
   session as electronSession,
   systemPreferences,
   type WebContents,
+  webContents as allContents,
 } from "electron";
 import { followFill, type WindowFill } from "../appearance.ts";
 import { electronFetch } from "../electronFetch.ts";
@@ -110,6 +112,7 @@ import { ISOLATED_WORLD } from "./worlds.ts";
 import type { FormOfferShown } from "./forms.ts";
 import { qrPng } from "./qrCode.ts";
 import { screenshotOf } from "./screenshot.ts";
+import { type PageProcess, tasksOf } from "./tasks.ts";
 import { HISTORY_FILE, HISTORY_FILE_OF_016, historyPage, suggestionsFor } from "./history.ts";
 import { makeHistoryStore } from "./historyStore.ts";
 import { serveImport } from "./import/importer.ts";
@@ -172,6 +175,7 @@ const decodeType = Schema.decodeUnknownOption(Schema.String);
 const encodeSpelling = Schema.encodeSync(BrowserSpelling);
 const decodeConnections = Schema.decodeUnknownOption(BrowserConnections);
 const encodeConnections = Schema.encodeSync(BrowserConnections);
+const encodeTasks = Schema.encodeSync(BrowserTasks);
 /** An ask as the main window's page takes it, checked first: an address too long for it is none. */
 const checkAsk = Schema.decodeUnknownOption(BrowserAsk);
 const encodeAsk = Schema.encodeSync(BrowserAsk);
@@ -2193,6 +2197,48 @@ export const serveBrowser = (options: {
       });
     };
 
+    /** The browser's processes now, each named by the pages in it, for the task manager. */
+    const tasksNow = () => {
+      const tabs = new Set(browser.tabs().map((tab) => tab.contents));
+      const extensionNames = new Map(
+        extensions.state().extensions.map((extension) => [extension.id, extension.name] as const),
+      );
+      const windows = new Set(
+        [options.main, ...[...panes.values()].map((pane) => pane.window)].flatMap((window) =>
+          window.isDestroyed() ? [] : [window.webContents],
+        ),
+      );
+      const pages = allContents.getAllWebContents().flatMap((contents): Array<PageProcess> => {
+        if (contents.isDestroyed() || contents.isCrashed()) return [];
+        const pid = contents.getOSProcessId();
+        if (tabs.has(contents)) {
+          const name =
+            contents.getTitle() || shownUrl(contents) || i18n().t("desktopBrowser.newTab");
+          return [{ pid, kind: "tab", name }];
+        }
+        if (windows.has(contents)) return [{ pid, kind: "app", name: "" }];
+        const url = URL.parse(contents.getURL());
+        if (url?.protocol === "chrome-extension:") {
+          return [{ pid, kind: "extension", name: extensionNames.get(url.host) ?? url.host }];
+        }
+        return [];
+      });
+      return tasksOf(app.getAppMetrics(), pages);
+    };
+
+    /**
+     * Ends the process `pid` when it runs the browser's tabs alone, as Chrome's
+     * End process does: its tabs close, as a page that crashed does.
+     */
+    const endProcess = (pid: number) => {
+      const task = tasksNow().find((each) => each.pid === pid);
+      if (task === undefined || !task.endable) return;
+      const tab = browser
+        .tabs()
+        .find((each) => !each.contents.isDestroyed() && each.contents.getOSProcessId() === pid);
+      tab?.contents.forcefullyCrashRenderer();
+    };
+
     /** Asks where to save `ref`'s page as a PDF, and saves it there. */
     const savePdf = (ref: BrowserTabRef) =>
       saveOfPage(ref, {
@@ -2781,6 +2827,7 @@ export const serveBrowser = (options: {
       savePdf,
       qrCode,
       share,
+      endProcess,
       screenshot,
       fullscreen,
       reader: readIn,
@@ -3001,6 +3048,11 @@ export const serveBrowser = (options: {
           const decoded = decodeLastBot(raw);
           if (senderOf(event) === "main" && Option.isSome(decoded)) lastBot = decoded.value;
         });
+        // Only a browser window's page: its task manager.
+        ipcMain.handle(IPC_CHANNELS.browserTasks, (event) => {
+          const from = senderOf(event);
+          return from === null || from === "main" ? null : encodeTasks(tasksNow());
+        });
         ipcMain.handle(IPC_CHANNELS.browserSpelling, (event) =>
           senderOf(event) === "main" ? encodeSpelling({ chosen: spelling }) : null,
         );
@@ -3075,6 +3127,7 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPresence);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLastBot);
           ipcMain.removeHandler(IPC_CHANNELS.browserSpelling);
+          ipcMain.removeHandler(IPC_CHANNELS.browserTasks);
           ipcMain.removeHandler(IPC_CHANNELS.setBrowserSpelling);
           ipcMain.removeHandler(IPC_CHANNELS.browserConnections);
           ipcMain.removeHandler(IPC_CHANNELS.setBrowserConnections);

@@ -53,6 +53,7 @@ export function BrowserMenu({
   onOpen,
   onDownloads,
   onHistory,
+  onTaskManager,
   library,
   onFind,
   onSignIns,
@@ -67,6 +68,8 @@ export function BrowserMenu({
   readonly onOpen: (open: boolean) => void;
   readonly onDownloads: () => void;
   readonly onHistory: () => void;
+  /** Opens the task manager. */
+  readonly onTaskManager: () => void;
   /** The bookmark rows; `null` for a server that keeps no bookmarks. */
   readonly library: BookmarkRows | null;
   readonly onFind: () => void;
@@ -231,6 +234,13 @@ export function BrowserMenu({
             label: t("desktopBrowser.menu.devTools"),
             shortcut: mac ? ["⌥", "Ctrl", "I"] : ["Ctrl", "Shift", "I"],
             onClick: () => command({ _tag: "devTools", tab: tab.ref }),
+          },
+          {
+            _tag: "item",
+            key: "taskManager",
+            label: t("desktopBrowser.menu.taskManager"),
+            ...(mac ? {} : { shortcut: ["Shift", "Esc"] }),
+            onClick: onTaskManager,
           },
         ],
     [

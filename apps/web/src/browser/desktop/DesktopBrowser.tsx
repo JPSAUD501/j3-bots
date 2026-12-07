@@ -8,9 +8,9 @@ import {
   type DesktopBrowserTab,
 } from "@j3-bots/desktop-bridge";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { deferred } from "../../lib/deferred";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { type DesktopExtensionsBridge, useDesktopExtensions } from "../../live/desktopExtensions";
-import { deferred } from "../../lib/deferred";
 import { toggleBarShown, useBarShown } from "./bookmarks/barShown";
 import { BookmarksBar } from "./bookmarks/BookmarksBar";
 import { BookmarkStar } from "./bookmarks/BookmarkStar";
@@ -62,6 +62,12 @@ const SiteSignInStrip = deferred(() =>
   import("./SiteSignInStrip").then((module) => module.SiteSignInStrip),
 ).Component;
 
+/** The task manager, fetched the first time it opens. */
+const TaskManager = deferred(
+  () => import("./TaskManager").then((module) => module.TaskManager),
+  (props) => props.open,
+).Component;
+
 const TAB_SHORTCUTS: Partial<Record<BrowserShortcut, number>> = {
   tab1: 0,
   tab2: 1,
@@ -108,6 +114,7 @@ export function DesktopBrowser({
   const [findingIn, setFindingIn] = useState<BrowserTabRef | null>(null);
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   const [screenshotOpen, setScreenshotOpen] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(false);
   // The bookmark the star's editor is open on, and the tab it is on: another
   // tab in front, and it closes. `fresh` once the star has just kept it.
   const [starred, setStarred] = useState<{
@@ -252,6 +259,8 @@ export function DesktopBrowser({
         return;
       case "downloads":
         return openDownloads(true);
+      case "taskManager":
+        return setTasksOpen(true);
       case "screenshot":
         // A page, not a new tab's empty one, and still the one the panel is over.
         if (target !== null && target.ref === ref && target.url !== "") openScreenshot(true);
@@ -420,6 +429,7 @@ export function DesktopBrowser({
                 }
           }
           onHistory={() => openPage("history")}
+          onTaskManager={() => setTasksOpen(true)}
           onFind={() => setFindingIn(ref)}
           onSignIns={onSignIns}
           command={command}
@@ -499,6 +509,7 @@ export function DesktopBrowser({
       </div>
       <DrawnMenu bridge={bridge} tabs={tabs} command={command} onCover={onCover} />
       <ExtensionReviewDialog review={review} command={command} />
+      <TaskManager bridge={bridge} open={tasksOpen} onOpen={setTasksOpen} command={command} />
     </div>
   );
 }

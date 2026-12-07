@@ -116,6 +116,8 @@ export const makeCommand = (options: {
   ) => void;
   /** The system's share menu for `ref`'s page, at `at` in its window's page. */
   readonly share: (ref: BrowserTabRef, at: { readonly x: number; readonly y: number }) => void;
+  /** Ends the process `pid`, when it runs the browser's tabs alone. */
+  readonly endProcess: (pid: number) => void;
   /** Takes a picture of `ref`'s page and copies it, or saves it where the person picks. */
   readonly screenshot: (ref: BrowserTabRef, area: ScreenshotArea, to: "clipboard" | "file") => void;
   /** `id`'s window fills the screen, or stops filling it. */
@@ -330,6 +332,9 @@ export const makeCommand = (options: {
         return;
       case "clearDownloads":
         options.clearDownloads();
+        return;
+      case "endProcess":
+        options.endProcess(asked.pid);
         return;
       case "seeDownloads":
         options.seeDownloads();

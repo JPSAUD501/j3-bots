@@ -49,6 +49,7 @@ export const BROWSER_SHORTCUTS = [
   "fullscreen",
   "devTools",
   "screenshot",
+  "taskManager",
 ] as const;
 export type BrowserShortcut = (typeof BROWSER_SHORTCUTS)[number];
 
@@ -104,6 +105,7 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   fullscreen: false,
   devTools: false,
   screenshot: true,
+  taskManager: true,
 };
 
 /** Whether `shortcut` opens browser controls that need the window's page to have the keys. */
@@ -160,6 +162,7 @@ const RESERVED: Readonly<Record<BrowserShortcut, boolean>> = {
   fullscreen: false,
   devTools: false,
   screenshot: false,
+  taskManager: false,
 };
 
 /**
@@ -248,6 +251,9 @@ export const browserShortcutOf = (
     if (shift && !ctrl && !meta && !alt && key === "F5" && !options.mac) {
       return "reloadSkippingCache";
     }
+    // Chrome's task manager (Read in `accelerator_table.cc`, at 1e4f04e4), which a Mac's
+    // Chrome reaches from its menus alone.
+    if (shift && !ctrl && !meta && !alt && key === "Escape" && !options.mac) return "taskManager";
     return null;
   }
   // A Mac shows a page's source with ⌥⌘U, and moves between tabs with ⌥⌘→ and ⌥⌘←.
