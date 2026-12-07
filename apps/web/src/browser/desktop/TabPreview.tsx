@@ -2,6 +2,7 @@
 import { siteOf } from "@j3-bots/client-runtime/presentation";
 import type { BrowserInternalPage, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import {
+  ArrowDownToLineIcon,
   EyeOffIcon,
   HistoryIcon,
   type LucideIcon,
@@ -31,6 +32,7 @@ const WIDTH = 240;
 const PAGE_MARKS: Readonly<Record<BrowserInternalPage | "newTab", LucideIcon>> = {
   bookmarks: StarIcon,
   history: HistoryIcon,
+  downloads: ArrowDownToLineIcon,
   sites: SlidersHorizontalIcon,
   extensions: PuzzleIcon,
   search: SearchIcon,
