@@ -758,11 +758,7 @@ export const makeDesktopBrowser = (options: {
       });
     };
     // Electron's types promise a page, which a download no page began has not.
-    const onDownload = (
-      _event: Electron.Event,
-      item: DownloadItem,
-      source: WebContents | null,
-    ) => {
+    const onDownload = (_event: Electron.Event, item: DownloadItem, source: WebContents | null) => {
       const entry = source === null ? undefined : entryOf(source);
       if (entry === undefined || !entry.reported || entry.tab.private || !entry.tab.botLed()) {
         personDownload(item, shared, source, entry?.tab.private ?? false);

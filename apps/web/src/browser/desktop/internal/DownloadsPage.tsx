@@ -50,17 +50,28 @@ export function DownloadsPage({
   const [found, setFound] = useState<ReadonlyArray<DesktopDownload> | null>(null);
   // The fresh read asked for: an answer to an older one is not shown.
   const asked = useRef(0);
-  const list = state?.downloadList ?? null;
   // The downloads found, once typing rests, and again whenever one is added, ends or goes.
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    const read = () => {
       const mine = ++asked.current;
       void bridge.downloads({ text: query.trim() }).then((page) => {
         if (mine === asked.current) setFound(page?.downloads ?? []);
       });
-    }, TYPING_MS);
-    return () => window.clearTimeout(timer);
-  }, [bridge, query, list]);
+    };
+    const timer = window.setTimeout(read, TYPING_MS);
+    let seen: number | null = null;
+    void bridge.state().then((now) => {
+      seen ??= now?.downloadList ?? null;
+    });
+    const stop = bridge.onChange((now) => {
+      if (seen !== null && now.downloadList !== seen) read();
+      seen = now.downloadList;
+    });
+    return () => {
+      window.clearTimeout(timer);
+      stop();
+    };
+  }, [bridge, query]);
 
   // Those coming in, as the browser says how far they are now.
   const now = new Map((state?.downloads ?? []).map((download) => [download.id, download]));
@@ -241,10 +252,7 @@ function PageRow({
                 {t("desktopBrowser.downloads.copyLink")}
               </MenuItem>
             )}
-            <MenuItem
-              disabled={coming}
-              onClick={() => command({ _tag: "removeDownload", id })}
-            >
+            <MenuItem disabled={coming} onClick={() => command({ _tag: "removeDownload", id })}>
               {t("desktopBrowser.downloads.remove")}
             </MenuItem>
           </MenuPopup>

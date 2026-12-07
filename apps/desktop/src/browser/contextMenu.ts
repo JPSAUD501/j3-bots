@@ -279,8 +279,8 @@ export const pageMenu = (
         private: tab.private,
       });
       item(
-        t(video ? "desktopBrowser.inPage.downloadVideo" : "desktopBrowser.inPage.downloadAudio"),
-        { _tag: "download", url: file },
+        t(video ? "desktopBrowser.inPage.saveVideoAs" : "desktopBrowser.inPage.saveAudioAs"),
+        { _tag: "saveAs", url: file },
         flags.canSave,
       );
       item(

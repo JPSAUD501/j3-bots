@@ -336,7 +336,8 @@ export const makeDownloads = (options: {
           return;
         }
         read(download, item);
-        if (state === "completed" && download.entry.by === "person") download.file = item.getSavePath();
+        if (state === "completed" && download.entry.by === "person")
+          download.file = item.getSavePath();
         // How it ended is news, unless the bubble is open to see it, which says so as it closes.
         download.seen = false;
         changed(true);
@@ -562,7 +563,8 @@ export const makeDownloads = (options: {
           return;
         case "retryDownload": {
           const { url } = download.entry;
-          const ended = download.entry.state === "cancelled" || download.entry.state === "interrupted";
+          const ended =
+            download.entry.state === "cancelled" || download.entry.state === "interrupted";
           if (!mine || !ended || url === "" || live(download)) return;
           if (download.private && download.session === null) return;
           remove(download.path);
@@ -621,9 +623,7 @@ export const makeDownloads = (options: {
         return latestFirst()
           .filter(
             (download) =>
-              live(download) ||
-              download.entry.danger !== null ||
-              download.entry.at >= since,
+              live(download) || download.entry.danger !== null || download.entry.at >= since,
           )
           .slice(0, BUBBLE)
           .map((download) => download.entry);

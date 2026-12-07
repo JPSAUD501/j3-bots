@@ -37,9 +37,9 @@ describe("the downloads button", () => {
   });
 
   it("stays while a download is paused, or waits on the person's answer to a warning", () => {
-    expect(
-      downloadsShown({ downloads: [download("paused")], downloadsUnseen: false }, false),
-    ).toBe(true);
+    expect(downloadsShown({ downloads: [download("paused")], downloadsUnseen: false }, false)).toBe(
+      true,
+    );
     expect(
       downloadsShown(
         { downloads: [download("completed", { danger: "file" })], downloadsUnseen: false },

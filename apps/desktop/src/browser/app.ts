@@ -80,6 +80,7 @@ import { browserIconArt } from "@j3-bots/design-tokens";
 import { desktopIcon, renderAppIcon } from "@j3-bots/design-tokens/raster";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
 import * as FiberMap from "effect/FiberMap";
@@ -176,7 +177,6 @@ import {
 import { suggestionsFor } from "./suggestions.ts";
 import { makeHistoryStore } from "./historyStore.ts";
 import { serveImport } from "./import/importer.ts";
-import { makeKept } from "./kept.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
 import { linkToServer, type ServerLink } from "./link.ts";
 import { makePageCertificates } from "./certificates.ts";
@@ -315,7 +315,6 @@ const fetchImage = (contents: WebContents, url: string): Effect.Effect<AskedImag
           : { name: imageName(url, type), type, bytes },
     }),
   );
-
 
 /** How wide a tab's kept picture is, for its preview in the strip: twice the preview's own width. */
 const PREVIEW_WIDTH = 480;

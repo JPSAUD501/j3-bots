@@ -295,7 +295,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // lists the download.
         yield* pressInPage(app, site, "J");
         yield* Effect.promise(async () => {
-          await page.getByRole("tab", { name: "Downloads", exact: true }).waitFor({ timeout: STEP });
+          await page
+            .getByRole("tab", { name: "Downloads", exact: true })
+            .waitFor({ timeout: STEP });
           await page
             .getByRole("button", { name: "receipt.txt", exact: true })
             .waitFor({ timeout: STEP });

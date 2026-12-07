@@ -137,7 +137,11 @@ export function DownloadBar({ download }: { readonly download: DesktopDownload }
             ? "transition-[width] duration-(--duration-state) ease-out motion-reduce:transition-none"
             : "w-1/3 animate-[download-sweep_1.4s_linear_infinite] motion-reduce:animate-none rtl:[animation-direction:reverse]",
         )}
-        style={known ? { width: `${Math.min(100, (download.received / download.total) * 100)}%` } : undefined}
+        style={
+          known
+            ? { width: `${Math.min(100, (download.received / download.total) * 100)}%` }
+            : undefined
+        }
       />
     </span>
   );

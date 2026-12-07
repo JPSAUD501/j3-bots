@@ -388,7 +388,11 @@ export const decodeSettings = (
     dropped.push("browserSearchSuggest");
   }
   if (browserFullUrls !== undefined && Option.isNone(keptFullUrls)) dropped.push("browserFullUrls");
-  if (downloadFolder !== undefined && downloadFolder !== null && Option.isNone(keptDownloadFolder)) {
+  if (
+    downloadFolder !== undefined &&
+    downloadFolder !== null &&
+    Option.isNone(keptDownloadFolder)
+  ) {
     dropped.push("downloadFolder");
   }
   if (askWhereToSave !== undefined && Option.isNone(keptAskWhereToSave)) {

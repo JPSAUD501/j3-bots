@@ -290,7 +290,7 @@ describe("the page's menu", () => {
       "Show controls",
       "—",
       "Open video in new tab",
-      "Save video",
+      "Save video as…",
       "Copy video address",
       "—",
       "Picture in picture",

@@ -357,6 +357,15 @@ export const makeCommand = (options: {
         // Only a browser's window lists them, under its tab's field: the one told of the ask.
         if (from !== "main") options.showAutofill(asked.ask, asked.rows, asked.look);
         return;
+      case "qrCode":
+        if (from !== "main") options.qrCode(asked, from);
+        return;
+      case "endProcess":
+        options.endProcess(asked.pid);
+        return;
+      case "devToolsSize":
+        options.devToolsSize(asked.size);
+        return;
       case "openDownload":
       case "showDownload":
       case "pauseDownload":
@@ -367,15 +376,6 @@ export const makeCommand = (options: {
       case "discardDownload":
       case "removeDownload":
       case "dragDownload":
-      case "qrCode":
-        if (from !== "main") options.qrCode(asked, from);
-        return;
-      case "endProcess":
-        options.endProcess(asked.pid);
-        return;
-      case "devToolsSize":
-        options.devToolsSize(asked.size);
-        return;
       case "seeDownloads":
       case "clearDownloads":
       case "chooseDownloadFolder":
