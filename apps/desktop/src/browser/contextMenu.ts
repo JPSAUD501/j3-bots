@@ -104,7 +104,7 @@ export type PageMenuParams = Pick<
 >;
 
 /** Where spelling is checked, as the menu of a field offers to change it. */
-export interface PageMenuSpelling {
+interface PageMenuSpelling {
   /**
    * The languages it is checked in now; none while it is off. A Mac's own
    * checker finds the language by itself: the menu only turns it on or off.
