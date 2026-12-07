@@ -128,13 +128,11 @@ export function DesktopBrowser({
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   // The screenshot asked for, of the tab it is of; another tab in front, and it ends.
   const [shooting, setShooting] = useState<ScreenshotAsk | null>(null);
-  // Where the tab's page lies, which the screenshot's editor fills.
+  // Where the tab's page lies, which the screenshot's editor and the print preview fill.
   const [pageArea, setPageArea] = useState<HTMLElement | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
   // The tab whose page the print preview shows; another tab in front, and it closes.
   const [printing, setPrinting] = useState<BrowserTabRef | null>(null);
-  // Where the tab's page lies, which the print preview fills.
-  const [pageArea, setPageArea] = useState<HTMLElement | null>(null);
   // The bookmark the star's editor is open on, and the tab it is on: another
   // tab in front, and it closes. `fresh` once the star has just kept it.
   const [starred, setStarred] = useState<{
