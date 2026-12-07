@@ -460,6 +460,13 @@ const MenuId = Text(64);
 const AutofillAsk = Text(64);
 
 /**
+ * What a field the person is in takes, as the list under it names: an
+ * address, a card (`FormKind`), or a login (decision 0114).
+ */
+export const AutofillKind = Schema.Literals([...FormKind.literals, "login"]);
+export type AutofillKind = typeof AutofillKind.Type;
+
+/**
  * The colors and type the list under a field is drawn in, from the window's
  * page, so it looks as the app's own menus do in its theme. Each is a CSS
  * value: a color, a font family, a length.
@@ -864,13 +871,14 @@ export const BrowserContextMenu = Schema.Struct({
 export type BrowserContextMenu = typeof BrowserContextMenu.Type;
 
 /**
- * From the main process, for the person's saved addresses and cards
- * (decisions 0144 and 0146):
+ * From the main process, for the person's saved addresses, cards and
+ * logins (decisions 0144, 0146 and 0114):
  *
  * - `asked`: the person is in a field of `tab`'s page that an address fills,
- *   or a card does, as `kind` says. The page answers with the ones to list
- *   (`showAutofill`), or not at all when there are none. A page before cards
- *   reads a card's ask as nothing.
+ *   a card or a login does, as `kind` says. The page answers with the ones
+ *   to list (`showAutofill`), or not at all when there are none. A page
+ *   before cards reads a card's ask as nothing, and one before logins a
+ *   login's.
  * - `picked`: the person picked the row `row` of the list for `ask`. The
  *   page has the server fill it into the tab.
  */
@@ -878,7 +886,7 @@ export const BrowserAutofill = Schema.Union([
   Schema.TaggedStruct("asked", {
     ask: AutofillAsk,
     tab: BrowserTabRef,
-    kind: FormKind,
+    kind: AutofillKind,
   }),
   Schema.TaggedStruct("picked", { ask: AutofillAsk, tab: BrowserTabRef, row: Index }),
 ]);

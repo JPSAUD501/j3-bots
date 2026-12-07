@@ -758,6 +758,7 @@ const sentences = {
     "Salvo ao entrar num site por lá, um login é seu e de nenhum bot até você permitir um abaixo.",
   "desktopBrowser.addresses.forYou.hint":
     "Aparece sob os campos de endereço das páginas de lá. Quais bots podem usá-lo fica abaixo.",
+  "desktopBrowser.logins.list": "Logins salvos",
   "desktopBrowser.logins.key": "Preencher um login",
   "desktopBrowser.logins.key.heading": "Seus logins em {site}",
   "desktopBrowser.logins.refused.origin": "Este login foi salvo para outro site.",

@@ -10,27 +10,34 @@ import {
   type SecretId,
   siteOriginOf,
 } from "@j3-bots/contracts";
-import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
+import type {
+  BrowserAutofill,
+  DesktopBrowserCommand,
+  DesktopBrowserTab,
+} from "@j3-bots/desktop-bridge";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { KeyRoundIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import type { SecretsIntents } from "../../components/secrets/parts";
 import { useSecretsFailureText } from "../../components/secrets/parts";
 import { Button } from "../../components/ui/button";
 import { MenuItem } from "../../components/ui/menu";
+import type { DesktopBrowserBridge } from "../../live/desktop";
 import { cn } from "../../lib/cn";
 import { usePersonLogins, useSiteSignIns } from "../context";
 import { control, popup } from "./controls";
+import { lookNow } from "./forms";
 import { PageStrip } from "./PageStrip";
 import { Icon } from "../../components/ui/icon";
 
 // The person's own logins in the desktop's browser (decision 0114): after
 // they sign in on a site, the strip above the page offers to save the login
-// in Secrets, for them; on a page of a site they saved one for, a key in the
-// address bar fills it. The app takes what they sent, and the server has the
-// app type it; neither value ever comes to this page.
+// in Secrets, for them; on a page of a site they saved one for, the app lists
+// them under the sign-in field the person is in, and a key in the address bar
+// does too, and the one picked is filled. The app takes what they sent, and
+// the server has the app type it; neither value ever comes to this page.
 
 /** What the desktop's browser asks of the person's logins. */
 export interface BrowserLogins {
@@ -400,4 +407,78 @@ function useAccounts(
     };
   }, [read, ref, asked]);
   return accounts !== null && accounts.asked === asked ? accounts.names : null;
+}
+
+/** The most a row under a field may say, as the app takes it. */
+const ROW_TEXT = 300;
+
+/**
+ * Answers the app's asks for the person's logins under a sign-in field of
+ * the page (decision 0114): lists their logins for its origin, by user name
+ * as the key does, and fills the one picked. Nothing is listed while they
+ * have none for the page, nor in a private tab; a fill that is refused says
+ * why.
+ */
+export function useLoginAutofill({
+  bridge,
+  logins,
+  tabs,
+  command,
+  onNotice,
+}: {
+  readonly bridge: DesktopBrowserBridge;
+  readonly logins: BrowserLogins | undefined;
+  /** The browser's tabs now: what the page asking is, and the notice's page. */
+  readonly tabs: ReadonlyArray<DesktopBrowserTab>;
+  readonly command: (command: DesktopBrowserCommand) => void;
+  readonly onNotice: (notice: LoginNotice) => void;
+}): void {
+  const { t } = useI18n();
+  const failureText = useSecretsFailureText();
+  /** What the latest ask listed, by row: what a pick names. */
+  const listed = useRef(new Map<string, ReadonlyArray<SecretId>>());
+  const heard = useEffectEvent((autofill: BrowserAutofill) => {
+    if (logins === undefined) return;
+    switch (autofill._tag) {
+      case "asked": {
+        if (autofill.kind !== "login") return;
+        const { ask } = autofill;
+        const tab = tabs.find((each) => each.ref === autofill.tab);
+        const fitting = tab === undefined ? [] : loginsFor(logins, tab).slice(0, 50);
+        if (tab === undefined || fitting.length === 0) return;
+        void logins.accounts(tab.ref).then((result) => {
+          const rows = loginRows(
+            fitting,
+            result._tag === "done"
+              ? new Map(result.value.map((account) => [account.id, account.username]))
+              : null,
+          );
+          listed.current = new Map([[ask, rows.map((row) => row.id)]]);
+          command({
+            _tag: "showAutofill",
+            ask,
+            rows: rows.map(({ label, aside }) =>
+              (aside === null ? label : `${label} · ${aside}`).slice(0, ROW_TEXT),
+            ),
+            look: lookNow(),
+          });
+        });
+        return;
+      }
+      case "picked": {
+        const id = listed.current.get(autofill.ask)?.[autofill.row];
+        listed.current = new Map();
+        const url = tabs.find((each) => each.ref === autofill.tab)?.url;
+        if (id === undefined || url === undefined) return;
+        const { tab } = autofill;
+        void logins.fill(tab, id).then((result) => {
+          const text =
+            result._tag === "done" ? filledText(result.value, t) : failureText(result.failure);
+          if (text !== null) onNotice({ tab, url, text });
+        });
+        return;
+      }
+    }
+  });
+  useEffect(() => bridge.onAutofill(heard), [bridge]);
 }

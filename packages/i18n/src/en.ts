@@ -763,6 +763,7 @@ export const en = {
     "Saved from a sign-in there, a login is for you and no bot until you allow one below.",
   "desktopBrowser.addresses.forYou.hint":
     "Listed under the address fields of pages there. Which bots may use it is set below.",
+  "desktopBrowser.logins.list": "Saved logins",
   "desktopBrowser.logins.key": "Fill a login",
   "desktopBrowser.logins.key.heading": "Your logins for {site}",
   "desktopBrowser.logins.refused.origin": "This login is saved for another site.",

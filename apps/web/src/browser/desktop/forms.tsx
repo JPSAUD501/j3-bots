@@ -237,7 +237,7 @@ export function FormOfferStrip({
 }
 
 /** The app's menus' colors and type now, for the list the app draws under a field. */
-const lookNow = (): AutofillLook => {
+export const lookNow = (): AutofillLook => {
   const root = getComputedStyle(document.documentElement);
   const token = (name: string, fallback: string) => {
     const value = root.getPropertyValue(name).trim();
@@ -286,7 +286,8 @@ export function useAutofill({
     switch (autofill._tag) {
       case "asked": {
         const { ask, tab, kind } = autofill;
-        if (kind === "card" && !forms.cards) return;
+        // A login's field is the logins' to answer (`useLoginAutofill`).
+        if (kind === "login" || (kind === "card" && !forms.cards)) return;
         void forms.entries(tab, kind).then((result) => {
           if (result._tag !== "done" || result.value.length === 0) return;
           const entries = result.value.slice(0, 50);

@@ -845,7 +845,13 @@ export const serveBrowser = (options: {
       },
       uiZoom: (ref) => windowOf(ref)?.webContents.getZoomFactor() ?? 1,
       label: (kind) =>
-        i18n().t(kind === "card" ? "desktopBrowser.cards.list" : "desktopBrowser.addresses.list"),
+        i18n().t(
+          kind === "card"
+            ? "desktopBrowser.cards.list"
+            : kind === "login"
+              ? "desktopBrowser.logins.list"
+              : "desktopBrowser.addresses.list",
+        ),
       picked: (ask, tab, row) => tellAutofill({ _tag: "picked", ask, tab, row }),
       mintId: () => `autofill-${(autofillAsks += 1)}`,
       afterNow: (then) => runFork(Effect.andThen(Effect.yieldNow, Effect.sync(then))),

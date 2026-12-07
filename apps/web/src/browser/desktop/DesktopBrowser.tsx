@@ -39,6 +39,7 @@ import {
   LoginKey,
   type LoginNotice,
   LoginNoticeStrip,
+  useLoginAutofill,
   LoginOfferStrip,
   loginsFor,
 } from "./logins";
@@ -240,6 +241,7 @@ export function DesktopBrowser({
   const shownFormNotice =
     tab !== null && formNotice?.tab === tab.ref && formNotice.url === tab.url ? formNotice : null;
   useAutofill({ bridge, forms, tabs, command, onNotice: setFormNotice });
+  useLoginAutofill({ bridge, logins, tabs, command, onNotice: setLoginNotice });
   const formOffer = tab === null || forms === undefined ? null : offerOf(tab, forms);
   const fitting = tab === null || logins === undefined ? [] : loginsFor(logins, tab);
 
