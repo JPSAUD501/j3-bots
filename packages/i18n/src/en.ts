@@ -834,6 +834,9 @@ export const en = {
   "desktopBrowser.permissions.device.none":
     "No device found. Plug one in, then ask the site again.",
   "desktopBrowser.permissions.device.connect": "Connect",
+  "desktopBrowser.permissions.certificate.asks": "{site} asks for a certificate to identify you",
+  "desktopBrowser.permissions.certificate.detail": "Issued by {issuer}, expires {expires}",
+  "desktopBrowser.permissions.certificate.send": "Send",
   "desktopBrowser.permissions.cancel": "Cancel",
   "desktopBrowser.permissions.using": "Using {what}",
   "desktopBrowser.permissions.info": "About this site",

@@ -110,10 +110,24 @@ export const SiteChoice = Schema.Struct({
 });
 export type SiteChoice = typeof SiteChoice.Type;
 
+/** A certificate of the person's that a site may be sent to identify them: its fingerprint, as its id. */
+export const CertificateChoice = Schema.Struct({
+  id: Text(256),
+  /** Whom it names: its subject's common name, or its whole subject. */
+  subject: Text(256),
+  /** Who issued it. */
+  issuer: Text(256),
+  /** When it expires, in milliseconds since the epoch. */
+  expires: Schema.Int,
+});
+export type CertificateChoice = typeof CertificateChoice.Type;
+
 /**
  * What the site in a tab asks of the person, under the toolbar: to use some
- * of `SitePermission`, to see a screen or a window they choose, or to
- * connect to a device they choose. A tab a bot is on is never asked.
+ * of `SitePermission`, to see a screen or a window they choose, to connect
+ * to a device they choose, or to be sent a certificate of theirs that
+ * identifies them. A tab a bot is on is never asked to use anything; a
+ * certificate is asked of the person on any tab, since only they can answer.
  */
 export const SitePrompt = Schema.Struct({
   id: Text(64),
@@ -131,11 +145,20 @@ export const SitePrompt = Schema.Struct({
       device: SiteDevice,
       choices: Schema.Array(SiteChoice).check(Schema.isMaxLength(100)),
     }),
+    Schema.TaggedStruct("certificate", {
+      choices: Schema.Array(CertificateChoice).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(100),
+      ),
+    }),
   ]),
 });
 export type SitePrompt = typeof SitePrompt.Type;
 
-/** How the person answers a prompt: allowed or blocked for the site, not now, or the one chosen. */
+/**
+ * How the person answers a prompt: allowed or blocked for the site, not now,
+ * or the one chosen. For a certificate, `block` sends none.
+ */
 export const SiteAnswer = Schema.Union([
   Schema.TaggedStruct("allow", {}),
   Schema.TaggedStruct("block", {}),

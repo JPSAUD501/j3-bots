@@ -17,6 +17,7 @@ import {
   MonitorIcon,
   MusicIcon,
   BellIcon,
+  IdCardIcon,
 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../../../app/context";
@@ -90,7 +91,8 @@ export function SitePrompt({
   readonly prompt: Prompt;
   readonly command: (command: DesktopBrowserCommand) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
   const armed = useArmed(prompt.id);
   const { label, sentence } = useAsked(prompt);
   const answer = (given: SiteAnswer) =>
@@ -128,9 +130,30 @@ export function SitePrompt({
           label={label}
           sentence={sentence}
           choices={ask.choices}
-          screen={ask._tag === "screen"}
+          kind={ask._tag}
           armed={armed}
           onAnswer={answer}
+        />
+      );
+    case "certificate":
+      return (
+        <Chooser
+          key={prompt.id}
+          icon={<Icon icon={IdCardIcon} />}
+          label={label}
+          sentence={sentence}
+          choices={ask.choices.map((choice) => ({
+            id: choice.id,
+            name: choice.subject,
+            detail: t("desktopBrowser.permissions.certificate.detail", {
+              issuer: choice.issuer,
+              expires: dateFormat.format(choice.expires),
+            }),
+          }))}
+          kind="certificate"
+          armed={armed}
+          // Let be, the site is sent none, as Chrome's Cancel does: it holds for the site.
+          onAnswer={(given) => answer(given._tag === "dismiss" ? { _tag: "block" } : given)}
         />
       );
   }
@@ -148,9 +171,11 @@ function useAsked(prompt: Prompt): { readonly label: string; readonly sentence: 
       ? "desktopBrowser.permissions.screen.asks"
       : ask._tag === "device"
         ? `desktopBrowser.permissions.device.asks.${ask.device}`
-        : ask.permissions.length === 1
-          ? (ASKED_ALONE[ask.permissions[0]] ?? null)
-          : null;
+        : ask._tag === "certificate"
+          ? "desktopBrowser.permissions.certificate.asks"
+          : ask.permissions.length === 1
+            ? (ASKED_ALONE[ask.permissions[0]] ?? null)
+            : null;
   if (key !== null) return { label: t(key, { site: host }), sentence: shown(parts(key, { site })) };
   const what = ask._tag === "use" ? words(ask.permissions) : "";
   return {
@@ -183,6 +208,7 @@ function Strip({
   label,
   sentence,
   onDismiss,
+  closeLabel,
   children,
   below,
 }: {
@@ -190,6 +216,7 @@ function Strip({
   readonly label: string;
   readonly sentence: ReactNode;
   readonly onDismiss: () => void;
+  readonly closeLabel?: string | undefined;
   readonly children: ReactNode;
   readonly below?: ReactNode;
 }) {
@@ -200,7 +227,7 @@ function Strip({
       label={label}
       actions={children}
       onDismiss={onDismiss}
-      closeLabel={t("desktopBrowser.permissions.notNow")}
+      closeLabel={closeLabel ?? t("desktopBrowser.permissions.notNow")}
       below={below}
     >
       {sentence}
@@ -208,27 +235,39 @@ function Strip({
   );
 }
 
-/** A screen, a window or a device to choose for the site: one, or none. */
+/** One of a chooser's rows: a screen or a window, a device, a certificate with what tells it apart. */
+interface Choice {
+  readonly id: string;
+  readonly name: string;
+  readonly kind?: "screen" | "window";
+  readonly detail?: string;
+}
+
+/** A screen, a window, a device or a certificate to choose for the site: one, or none. */
 function Chooser({
   icon,
   label,
   sentence,
   choices,
-  screen,
+  kind,
   armed,
   onAnswer,
 }: {
   readonly icon: ReactNode;
   readonly label: string;
   readonly sentence: ReactNode;
-  readonly choices: Extract<Prompt["ask"], { readonly choices: unknown }>["choices"];
-  readonly screen: boolean;
+  readonly choices: ReadonlyArray<Choice>;
+  readonly kind: "screen" | "device" | "certificate";
   readonly armed: boolean;
   readonly onAnswer: (answer: SiteAnswer) => void;
 }) {
+  const screen = kind === "screen";
   const { t } = useI18n();
   const id = useId();
-  const [chosen, setChosen] = useState<string | null>(null);
+  // Chrome's picker has the first certificate chosen; a screen or a device waits for the person's pick.
+  const [chosen, setChosen] = useState<string | null>(
+    kind === "certificate" ? (choices[0]?.id ?? null) : null,
+  );
   const picked = choices.some((choice) => choice.id === chosen) ? chosen : null;
   const radios = useRef(new Map<string, HTMLButtonElement>());
   const groups = screen
@@ -267,6 +306,8 @@ function Chooser({
       label={label}
       sentence={sentence}
       onDismiss={() => onAnswer({ _tag: "dismiss" })}
+      // Closing it sends the site no certificate, and that holds: it is Chrome's Cancel, not a "not now".
+      closeLabel={kind === "certificate" ? t("desktopBrowser.permissions.cancel") : undefined}
       below={
         <div className="flex flex-col gap-2 pt-2 ps-9.5">
           {choices.length === 0 ? (
@@ -311,14 +352,23 @@ function Chooser({
                           if (armed) onAnswer({ _tag: "choose", choice: choice.id });
                         }}
                         className={cn(
-                          "pressable flex h-8 items-center gap-2 rounded-md px-2 text-start outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent",
+                          "pressable flex min-h-8 items-center gap-2 rounded-md px-2 py-1 text-start outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent",
                           checked && "bg-muted font-medium",
                         )}
                       >
                         {screen && (
                           <Icon icon={choice.kind === "window" ? AppWindowIcon : MonitorIcon} />
                         )}
-                        <span className="truncate">{choice.name}</span>
+                        {choice.detail === undefined ? (
+                          <span className="truncate">{choice.name}</span>
+                        ) : (
+                          <span className="flex min-w-0 flex-col leading-tight">
+                            <span className="truncate">{choice.name}</span>
+                            <span className="truncate text-xs font-normal text-muted-foreground">
+                              {choice.detail}
+                            </span>
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -341,7 +391,9 @@ function Chooser({
           {t(
             screen
               ? "desktopBrowser.permissions.screen.share"
-              : "desktopBrowser.permissions.device.connect",
+              : kind === "certificate"
+                ? "desktopBrowser.permissions.certificate.send"
+                : "desktopBrowser.permissions.device.connect",
           )}
         </Button>
       )}

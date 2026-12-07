@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
+  type Certificate,
   desktopCapturer,
   nativeImage,
   Notification,
@@ -81,6 +82,17 @@ export interface PagePermissions {
     decision: SiteDecision,
   ) => void;
   readonly forget: (tab: PermissionTab | null, origin: string) => void;
+  /**
+   * The site at `url` asks `tab`'s page for a certificate of the person's
+   * among `certificates`: the one they chose for the site this run, or the
+   * one they choose now, or none (`null`).
+   */
+  readonly chooseCertificate: (
+    tab: PermissionTab,
+    url: string,
+    certificates: ReadonlyArray<Certificate>,
+    answer: (certificate: Certificate | null) => void,
+  ) => void;
 }
 
 /** How many of a site's notifications the app shows in a minute; a site that sends more loses them. */
@@ -197,6 +209,8 @@ interface Pending {
    * they changed elsewhere. Whether it did.
    */
   readonly recheck?: () => boolean;
+  /** Stays as a bot comes on the tab: only the person answers it, on any tab (a certificate). */
+  readonly forPerson?: boolean;
 }
 
 /** What follows a tab. */
@@ -243,6 +257,12 @@ export const makePagePermissions = (options: {
   const checking = new Set<WebContents>();
   /** The devices the person chose for each origin this run, by partition and `deviceKey`. */
   const devices = new WeakMap<Session, Set<string>>();
+  /**
+   * The certificate the person chose for each site this run, by partition and
+   * the site's host and port, as Chromium keeps one: its fingerprint, or
+   * `null` for none.
+   */
+  const certificates = new WeakMap<Session, Map<string, string | null>>();
   /** When the app showed each site's latest notifications. */
   const shownAt = new Map<string, Array<number>>();
   const icon = nativeImage.createFromPath(options.appIcon);
@@ -303,11 +323,20 @@ export const makePagePermissions = (options: {
     changed();
     return true;
   };
-  /** Ends every prompt of the tab as not answered: the page went, a bot came, or the tab closed. */
-  const dismissAll = (entry: Followed) => {
-    const waiting = entry.pending.splice(0);
+  /**
+   * Ends every prompt of the tab as not answered: the page went, or the tab
+   * closed; or, but for those only the person answers, a bot came.
+   */
+  const dismissAll = (entry: Followed, botCame = false) => {
+    const waiting = entry.pending.filter((pending) => !botCame || pending.forPerson !== true);
+    if (waiting.length === 0) return;
+    entry.pending.splice(
+      0,
+      entry.pending.length,
+      ...entry.pending.filter((pending) => !waiting.includes(pending)),
+    );
     for (const pending of waiting) pending.settle({ _tag: "dismiss" });
-    if (waiting.length > 0) changed();
+    changed();
   };
   /** Settles the prompts the decisions for `origin` now answer. */
   const recheck = (origin: string) => {
@@ -706,7 +735,7 @@ export const makePagePermissions = (options: {
         changed();
         const entry = followed.get(tab.ref);
         if (!automated || entry === undefined) return resume(Effect.void);
-        dismissAll(entry);
+        dismissAll(entry, true);
         if (!overHolds(entry)) return resume(Effect.void);
         const { contents } = entry.tab;
         const done = () => resume(Effect.void);
@@ -745,6 +774,47 @@ export const makePagePermissions = (options: {
       // Taken back, it goes from the site's pages that hold it.
       enforceSite(book, origin);
       recheck(origin);
+    },
+    chooseCertificate: (tab, url, offered, answer) => {
+      const parsed = URL.parse(url);
+      if (parsed === null || offered.length === 0) return answer(null);
+      const site = parsed.host;
+      const { session } = tab.contents;
+      const kept = certificates.get(session) ?? new Map<string, string | null>();
+      certificates.set(session, kept);
+      const byId = (id: string | null) =>
+        offered.find((certificate) => certificate.fingerprint === id) ?? null;
+      const chosen = kept.get(site);
+      if (chosen !== undefined && (chosen === null || byId(chosen) !== null))
+        return answer(byId(chosen));
+      const entry = follow(tab);
+      let settled = false;
+      const queued = queue(entry, {
+        prompt: {
+          id: randomId(),
+          origin: parsed.origin,
+          ask: {
+            _tag: "certificate",
+            choices: offered.slice(0, 100).map((certificate) => ({
+              id: certificate.fingerprint.slice(0, 256),
+              subject: (certificate.subject.commonName || certificate.subjectName).slice(0, 256),
+              issuer: (certificate.issuer.commonName || certificate.issuerName).slice(0, 256),
+              expires: Math.round(certificate.validExpiry * 1000),
+            })),
+          },
+        },
+        forPerson: true,
+        settle: (given) => {
+          if (settled) return;
+          settled = true;
+          const picked = given._tag === "choose" ? byId(given.choice) : null;
+          // Chosen or turned down by the person, it holds for the site until the app quits.
+          if (picked !== null || given._tag === "block")
+            kept.set(site, picked?.fingerprint ?? null);
+          answer(picked);
+        },
+      });
+      if (!queued) answer(null);
     },
     forget: (tab, origin) => {
       if (siteOrigin(origin) !== origin) return;

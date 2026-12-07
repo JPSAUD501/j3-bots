@@ -833,6 +833,9 @@ const sentences = {
   "desktopBrowser.permissions.device.none":
     "Nenhum dispositivo encontrado. Conecte um e tente de novo no site.",
   "desktopBrowser.permissions.device.connect": "Conectar",
+  "desktopBrowser.permissions.certificate.asks": "{site} pede um certificado para identificar você",
+  "desktopBrowser.permissions.certificate.detail": "Emitido por {issuer}, expira em {expires}",
+  "desktopBrowser.permissions.certificate.send": "Enviar",
   "desktopBrowser.permissions.cancel": "Cancelar",
   "desktopBrowser.permissions.using": "Usando {what}",
   "desktopBrowser.permissions.info": "Sobre este site",
