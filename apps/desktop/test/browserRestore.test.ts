@@ -226,7 +226,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           ],
         );
         assert.deepStrictEqual(before?.windows[0]?.groups, [
-          { id: trip, title: "Trip", color: "teal", collapsed: true },
+          { id: trip, title: "Trip", color: "teal", collapsed: true, saved: null },
         ]);
         const onSite = <T extends { readonly url: string }>(tabs: ReadonlyArray<T>) =>
           tabs.filter((tab) => tab.url.startsWith(site));

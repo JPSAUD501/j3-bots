@@ -403,6 +403,51 @@ export const makeCommand = (options: {
       case "ungroup":
         strip.dissolve(asked.group);
         return;
+      case "linkGroup":
+        strip.linkGroup(asked.group, asked.saved);
+        return;
+      case "openSavedGroup": {
+        // As a group closed whole opens again: its tabs last of the window, its first in front.
+        // A saved group is the server's, so its tabs are shared ones: a private window opens none.
+        const asking = windowFor(from);
+        const into = asked.newWindow
+          ? strip.newWindow("shared")
+          : kindIn(asking) === "shared"
+            ? asking
+            : (strip.lastUsed("shared") ?? strip.newWindow("shared"));
+        const group: DesktopTabGroup = {
+          id: strip.newGroupId(),
+          title: asked.title,
+          color: asked.color,
+          collapsed: false,
+          saved: asked.saved,
+        };
+        const start = strip.order(into).length;
+        runFork(
+          Effect.forEach(asked.urls, (url, at) =>
+            reopenTab(
+              "shared",
+              { url, internal: null, pinned: false, history: null },
+              into,
+              start + at,
+              group,
+            ),
+          ).pipe(
+            Effect.andThen(([first]) =>
+              Effect.sync(() => {
+                if (first !== undefined) show(first);
+                else strip.dropEmpty(into);
+              }),
+            ),
+            Effect.catch((error) =>
+              Effect.logWarning("Opening a saved group failed", error).pipe(
+                Effect.andThen(Effect.sync(() => strip.dropEmpty(into))),
+              ),
+            ),
+          ),
+        );
+        return;
+      }
       case "moveGroup": {
         // Moved to another window, it opens there, on its tab in front.
         const shown = strip.moveGroup(asked.group, asked.to, asked.index ?? null);

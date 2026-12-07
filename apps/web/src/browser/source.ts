@@ -8,7 +8,7 @@ import type { BrowserViewState, J3Client } from "@j3-bots/client-runtime";
  * says whether the server shares its tabs, which lists every tab, lets the
  * person open and close them, and changes what using a page sends
  * (`usePageUse`). `devices` names the computer a tab runs on; `bookmarks`
- * are the person's, which the server keeps. `signOutSite` clears what a
+ * and `tabGroups`, the saved tab groups, are the person's, which the server keeps. `signOutSite` clears what a
  * site keeps in the browser, in its settings.
  * `personLogins` says whether the server saves and fills the person's own
  * logins in a desktop's browser, `siteSignIns` whether it signs in with them
@@ -31,6 +31,7 @@ export type BrowserSource = Pick<
   | "devices"
   | "bookmarks"
   | "readingList"
+  | "tabGroups"
   | "signOutSite"
 >;
 

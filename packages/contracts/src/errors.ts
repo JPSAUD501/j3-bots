@@ -54,6 +54,8 @@ export const Resource = Schema.Literals([
   "browser-tab",
   /** A bookmark or a folder of them, which only bookmark requests, new in 0.17.0, name. */
   "bookmark",
+  /** A saved tab group, which only tab group requests, new in 0.26.0, name. */
+  "tab-group",
   /** A bot app, which only app requests, new in 0.19.0, name. */
   "bot-app",
   /** A page on the reading list, which only reading list requests, new in 0.26.0, name. */
@@ -128,6 +130,11 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
      * Only reading list requests, new in 0.26.0, answer it.
      */
     "reading-list-full",
+    /**
+     * The server keeps as many saved tab groups as it takes
+     * (`MAX_SAVED_TAB_GROUPS`). Only `tabGroup.save`, new in 0.26.0, answers it.
+     */
+    "tab-groups-full",
     /**
      * The server holds as many page watches of that kind that are on as it
      * takes (decision 0127). Only a page routine's resume answers it, which

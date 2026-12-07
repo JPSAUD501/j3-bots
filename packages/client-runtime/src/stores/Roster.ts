@@ -152,6 +152,14 @@ export class Roster extends Context.Service<
     /** `themesOn` for `readingList`: whether the server behind `client` keeps the reading list. */
     readonly readingListOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /**
+     * Whether the server keeps the person's saved tab groups (`tabGroups`,
+     * decision 0174), as its latest roster snapshot says. Only then does a
+     * client save a group or show the saved ones.
+     */
+    readonly tabGroups: Readable<boolean>;
+    /** `themesOn` for `tabGroups`: whether the server behind `client` keeps saved tab groups. */
+    readonly tabGroupsOn: (client: J3RpcClient) => Effect.Effect<boolean>;
+    /**
      * Whether the server has Telegram as a channel to the person's bots
      * (`telegram`, decision 0133): only then is Telegram offered, and a bot's
      * Telegram conversation shown.
@@ -355,6 +363,7 @@ export const layer = Layer.effect(
     const sharedBrowser = new Cell(false);
     const bookmarks = new Cell(false);
     const readingList = new Cell(false);
+    const tabGroups = new Cell(false);
     const telegram = new Cell(false);
     const personLogins = new Cell(false);
     const siteSignIns = new Cell(false);
@@ -378,6 +387,7 @@ export const layer = Layer.effect(
       readonly sharedBrowser: boolean;
       readonly bookmarks: boolean;
       readonly readingList: boolean;
+      readonly tabGroups: boolean;
       readonly telegram: boolean;
       readonly loginMatches: boolean;
       readonly t3Code: boolean;
@@ -406,6 +416,7 @@ export const layer = Layer.effect(
       sharedBrowser.set(frame.sharedBrowser === true);
       bookmarks.set(frame.bookmarks === true);
       readingList.set(frame.readingList === true);
+      tabGroups.set(frame.tabGroups === true);
       telegram.set(frame.telegram === true);
       personLogins.set(frame.personLogins === true);
       siteSignIns.set(frame.siteSignIns === true);
@@ -452,6 +463,7 @@ export const layer = Layer.effect(
         sharedBrowser: frame.sharedBrowser === true,
         bookmarks: frame.bookmarks === true,
         readingList: frame.readingList === true,
+        tabGroups: frame.tabGroups === true,
         telegram: frame.telegram === true,
         loginMatches: frame.loginMatches === true,
         t3Code: frame.t3Code === true,
@@ -718,6 +730,11 @@ export const layer = Layer.effect(
       readingListOn: Effect.fn("Roster.readingListOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
         return last?.readingList === true;
+      }),
+      tabGroups,
+      tabGroupsOn: Effect.fn("Roster.tabGroupsOn")(function* (client: J3RpcClient) {
+        const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
+        return last?.tabGroups === true;
       }),
       telegram,
       telegramOn: Effect.fn("Roster.telegramOn")(function* (client: J3RpcClient) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
-import { BrowserTabRef } from "@j3-bots/contracts";
+import { BrowserTabRef, SavedTabGroupId } from "@j3-bots/contracts";
 import { BrowserWindowId } from "@j3-bots/desktop-bridge";
 import { makeStrip, type Strip } from "./strip.ts";
 
@@ -478,7 +478,13 @@ describe("groups of tabs", () => {
 
   it("opens the last run's tabs in their groups again, as they were kept", () => {
     const { strip, id } = withTabs("one", "two", "three");
-    const kept = { id: "kept-group", title: "trip", color: "teal", collapsed: true } as const;
+    const kept = {
+      id: "kept-group",
+      title: "trip",
+      color: "teal",
+      collapsed: true,
+      saved: null,
+    } as const;
     strip.join(one, kept);
     strip.join(three, kept);
     assert.deepStrictEqual(grouped(strip, id), ["one:trip", "three:trip", "two"]);
@@ -489,7 +495,13 @@ describe("groups of tabs", () => {
 
   it("opens a collapsed group again rather than hide the only tab to show in it", () => {
     const { strip, id } = withTabs("one");
-    strip.join(one, { id: "kept-group", title: "trip", color: "teal", collapsed: true });
+    strip.join(one, {
+      id: "kept-group",
+      title: "trip",
+      color: "teal",
+      collapsed: true,
+      saved: null,
+    });
     assert.strictEqual(strip.front(id), one);
     assert.isFalse(strip.groupAt("kept-group")?.collapsed);
   });
@@ -507,7 +519,13 @@ describe("groups of tabs", () => {
   it("keeps a group the last run kept in one window out of another a file names it in", () => {
     const { strip, id } = withTabs("one", "two");
     const other = windowWith(strip, "three");
-    const kept = { id: "kept-group", title: "trip", color: "teal", collapsed: false } as const;
+    const kept = {
+      id: "kept-group",
+      title: "trip",
+      color: "teal",
+      collapsed: false,
+      saved: null,
+    } as const;
     strip.join(one, kept);
     strip.join(three, kept);
     assert.deepStrictEqual(grouped(strip, id), ["one:trip", "two"]);
@@ -584,6 +602,28 @@ describe("groups of tabs", () => {
   });
 });
 
+describe("saved groups", () => {
+  it("has a saved group open once: the group that was it, or that comes back as it, is no longer", () => {
+    const { strip } = withTabs("one", "two", "three");
+    const saved = SavedTabGroupId.make("saved-trip");
+    const trip = groupOf(strip, "trip", one);
+    const work = groupOf(strip, "work", two);
+    strip.linkGroup(trip, saved);
+    strip.linkGroup(work, saved);
+    assert.isNull(strip.groupAt(trip)?.saved);
+    assert.strictEqual(strip.groupAt(work)?.saved, saved);
+    // A closed group opened again, as it was, while that saved group is open.
+    strip.join(three, {
+      id: "closed-trip",
+      title: "trip",
+      color: "teal",
+      collapsed: false,
+      saved,
+    });
+    assert.isNull(strip.groupAt("closed-trip")?.saved);
+  });
+});
+
 describe("what was closed", () => {
   const pages = (path: string) => ({
     pages: [
@@ -618,7 +658,7 @@ describe("what was closed", () => {
       kind: "tab",
       window: id,
       index: 1,
-      group: { id: trip, title: "trip", color, collapsed: false },
+      group: { id: trip, title: "trip", color, collapsed: false, saved: null },
       tab: { url: "https://example.com/two", internal: null, pinned: false, history: pages("two") },
     });
     assert.strictEqual(strip.reopen("shared", null)?.id, last?.id);

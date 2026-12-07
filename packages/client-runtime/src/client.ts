@@ -48,6 +48,10 @@ import type {
   ReadingList as ReadingListData,
   ReadingListEntry,
   ReadingListEntryId,
+  NewSavedTabGroup,
+  SavedTabGroup,
+  SavedTabGroupId,
+  SavedTabGroups,
   BotFile,
   BotId,
   BrowserInput,
@@ -170,6 +174,7 @@ import * as Skills from "./stores/Skills.ts";
 import * as Themes from "./stores/Themes.ts";
 import * as Bookmarks from "./stores/Bookmarks.ts";
 import * as ReadingList from "./stores/ReadingList.ts";
+import * as TabGroups from "./stores/TabGroups.ts";
 import * as BotApps from "./stores/BotApps.ts";
 import * as Telegram from "./stores/Telegram.ts";
 import * as Conversations from "./stores/Conversations.ts";
@@ -213,14 +218,15 @@ export type Platform =
 /** Every service of the client runtime, for applications that use Effect directly. */
 export const layer = SignOut.layer.pipe(
   // Above the roster, whose snapshot says whether the server keeps themes, shares its tabs,
-  // keeps bookmarks, a reading list and bot apps, has Telegram, compares logins and connects
-  // the person's T3 Code.
+  // keeps bookmarks, a reading list, saved tab groups and bot apps, has Telegram, compares logins
+  // and connects the person's T3 Code.
   Layer.provideMerge(
     Layer.mergeAll(
       Themes.layer,
       Browser.layer,
       Bookmarks.layer,
       ReadingList.layer,
+      TabGroups.layer,
       BotApps.layer,
       Telegram.layer,
       Secrets.layer,
@@ -525,6 +531,18 @@ export interface ReadingListClient {
   readonly add: (url: string, title: string) => Promise<Actions.IntentResult<ReadingListEntry>>;
   readonly mark: (entryId: ReadingListEntryId, read: boolean) => Promise<Actions.IntentResult>;
   readonly remove: (entryId: ReadingListEntryId) => Promise<Actions.IntentResult>;
+}
+
+/** The person's saved tab groups, which the server keeps; see `TabGroups`. */
+export interface TabGroupsClient {
+  readonly supported: Readable<boolean>;
+  readonly state: Readable<Synced<SavedTabGroups>>;
+  readonly save: (group: NewSavedTabGroup) => Promise<Actions.IntentResult<SavedTabGroup>>;
+  readonly update: (
+    savedGroupId: SavedTabGroupId,
+    group: NewSavedTabGroup,
+  ) => Promise<Actions.IntentResult<SavedTabGroup>>;
+  readonly remove: (savedGroupId: SavedTabGroupId) => Promise<Actions.IntentResult>;
 }
 
 /** One bot app's records, live until `release`; see `BotApps.data`. */
@@ -1055,6 +1073,7 @@ export interface J3Client {
   readonly themes: ThemesClient;
   readonly bookmarks: BookmarksClient;
   readonly readingList: ReadingListClient;
+  readonly tabGroups: TabGroupsClient;
   readonly apps: BotAppsClient;
   readonly telegram: TelegramClient;
   /** Connects the providers to an endpoint, restarting the engine. */
@@ -1195,6 +1214,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
         themes: yield* Themes.Themes,
         bookmarks: yield* Bookmarks.Bookmarks,
         readingList: yield* ReadingList.ReadingList,
+        tabGroups: yield* TabGroups.TabGroups,
         apps: yield* BotApps.BotApps,
         telegram: yield* Telegram.Telegram,
         voice: yield* Voice.Voice,
@@ -1696,6 +1716,13 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       add: (url, title) => run.promise(services.readingList.add(url, title)),
       mark: (entryId, read) => run.promise(services.readingList.mark(entryId, read)),
       remove: (entryId) => run.promise(services.readingList.remove(entryId)),
+    },
+    tabGroups: {
+      supported: services.tabGroups.supported,
+      state: services.tabGroups.state,
+      save: (group) => run.promise(services.tabGroups.save(group)),
+      update: (savedGroupId, group) => run.promise(services.tabGroups.update(savedGroupId, group)),
+      remove: (savedGroupId) => run.promise(services.tabGroups.remove(savedGroupId)),
     },
     telegram: {
       supported: services.telegram.supported,

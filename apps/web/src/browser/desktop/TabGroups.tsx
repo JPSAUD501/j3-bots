@@ -22,8 +22,10 @@ import {
 } from "react";
 import { useI18n } from "../../app/context";
 import { lineField } from "../../components/ui/field";
+import { Switch } from "../../components/ui/switch";
 import { cn } from "../../lib/cn";
 import { popup } from "./controls";
+import type { GroupSaving } from "./savedGroups";
 
 // A group of tabs in the strip, as Chrome's: a chip before its tabs, in the
 // group's color and with its name, which collapses the group or opens it
@@ -172,13 +174,14 @@ export function GroupChip({
 
 /**
  * The editor of a group, under its chip: its name, which changes as it is
- * typed, its color, and a new tab in it, ungrouping it, closing it or moving
- * it to a new window, as Chrome's.
+ * typed, its color, whether it is saved, and a new tab in it, ungrouping it,
+ * closing it or moving it to a new window, as Chrome's.
  */
 export function GroupEditor({
   group,
   last,
   alone,
+  saving,
   anchor,
   onClose,
   command,
@@ -188,6 +191,8 @@ export function GroupEditor({
   readonly last: BrowserTabRef;
   /** It holds every tab of its window, which a new window would only repeat. */
   readonly alone: boolean;
+  /** Its switch to save it, or `null` where the server keeps no saved groups. */
+  readonly saving: GroupSaving | null;
   readonly anchor: Element;
   readonly onClose: () => void;
   readonly command: (command: DesktopBrowserCommand) => void;
@@ -195,8 +200,21 @@ export function GroupEditor({
   const i18n = useI18n();
   const { t } = i18n;
   const nameId = useId();
+  const saveId = useId();
   // Typed here, so the field never waits on the app to say what it holds.
   const [title, setTitle] = useState(group.title);
+  // Turned on or off, the switch shows it at once, and goes back if the server says no.
+  const [asked, setAsked] = useState<boolean | null>(null);
+  const [failed, setFailed] = useState(false);
+  const toggle = (on: boolean) => {
+    if (saving === null || asked !== null) return;
+    setAsked(on);
+    setFailed(false);
+    void saving.toggle().then((done) => {
+      setAsked(null);
+      setFailed(!done);
+    });
+  };
   const act = (asked: DesktopBrowserCommand) => {
     command(asked);
     onClose();
@@ -266,6 +284,26 @@ export function GroupEditor({
                 </Radio.Root>
               ))}
             </RadioGroup>
+            {saving !== null && (
+              <div className="flex flex-col gap-1 border-t border-border pt-3">
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor={saveId} className="text-sm">
+                    {t("desktopBrowser.tabGroups.save")}
+                  </label>
+                  <Switch
+                    id={saveId}
+                    checked={asked ?? saving.saved}
+                    disabled={!saving.canSave || asked !== null}
+                    onCheckedChange={toggle}
+                  />
+                </div>
+                {failed && (
+                  <p role="alert" className="text-xs text-blocked">
+                    {t("desktopBrowser.tabGroups.saveFailed")}
+                  </p>
+                )}
+              </div>
+            )}
             <div className="-mx-1.5 flex flex-col border-t border-border pt-1.5">
               <button
                 type="button"

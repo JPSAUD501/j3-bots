@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserTabGroupAsked, BrowserTabRef } from "@j3-bots/contracts";
+import type { BrowserTabGroupAsked, BrowserTabRef, SavedTabGroupId } from "@j3-bots/contracts";
 import { botColors } from "@j3-bots/design-tokens/names";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import type {
@@ -241,7 +241,8 @@ export interface Strip {
   readonly group: (ref: BrowserTabRef, into: TabGroupId | null) => TabGroupId | null;
   /**
    * Puts `ref`, where it stands, in `group` as the app kept it from the last
-   * run, which comes back with its first tab.
+   * run, or as it was closed, which comes back with its first tab: no longer
+   * a saved group another group open already is.
    */
   readonly join: (ref: BrowserTabRef, group: DesktopTabGroup) => void;
   /**
@@ -261,6 +262,13 @@ export interface Strip {
   readonly editGroup: (id: TabGroupId, change: GroupChange) => boolean;
   /** Ends the group `id`: its tabs stay, in no group. */
   readonly dissolve: (id: TabGroupId) => void;
+  /** An id for a new group, never one in use. */
+  readonly newGroupId: () => TabGroupId;
+  /**
+   * Makes the group `id` the saved group `saved`, or none (`null`); a group
+   * that was that saved group is no longer, so it is open once.
+   */
+  readonly linkGroup: (id: TabGroupId, saved: SavedTabGroupId | null) => void;
   /** The page failed to load, or a new one is on its way (`null`). */
   readonly failed: (ref: BrowserTabRef, failed: Failed | null) => void;
   /** The tab is opening `url`, which the person or a bot asked for, or no longer is (`null`). */
@@ -465,6 +473,15 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     }
   };
 
+  const newGroupId = (): TabGroupId =>
+    Buffer.from(SecureRandom.randomBytesUnsafe(12)).toString("base64url");
+
+  /** `saved` for the group `id`, unless another group is that saved group: none then. */
+  const savedFree = (id: TabGroupId, saved: SavedTabGroupId | null) =>
+    saved !== null && [...groups.values()].some((each) => each.id !== id && each.saved === saved)
+      ? null
+      : saved;
+
   /** The next color no group has, or the next in turn once every one is used. */
   const nextColor = (): TabGroupColor => {
     const used = new Set([...groups.values()].map((group) => group.color));
@@ -496,8 +513,8 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     const window = at === undefined ? undefined : windows.get(at.window);
     if (at === undefined || window === undefined) return null;
     if (into !== null && windowOfGroup(into) !== at.window) return null;
-    const id = into ?? Buffer.from(SecureRandom.randomBytesUnsafe(12)).toString("base64url");
-    if (into === null) groups.set(id, { id, ...made(), collapsed: false });
+    const id = into ?? newGroupId();
+    if (into === null) groups.set(id, { id, ...made(), collapsed: false, saved: null });
     const { order } = window;
     const was = order.indexOf(ref);
     const wasFront = window.front === ref;
@@ -839,7 +856,9 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       // A group is one window's: one another window holds, as a file edited by hand may say, is not joined.
       const home = windowOfGroup(group.id);
       if (home !== undefined && home !== at.window) return;
-      if (!groups.has(group.id)) groups.set(group.id, { ...group });
+      if (!groups.has(group.id)) {
+        groups.set(group.id, { ...group, saved: savedFree(group.id, group.saved) });
+      }
       at.group = group.id;
       settle(window);
     },
@@ -878,6 +897,16 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       if (change.collapsed !== undefined) at.collapsed = change.collapsed;
       changed();
       return true;
+    },
+    newGroupId,
+    linkGroup: (id, saved) => {
+      const at = groups.get(id);
+      if (at === undefined || at.saved === saved) return;
+      // A saved group is open once: the group that was it is no longer.
+      if (saved !== null)
+        for (const each of groups.values()) if (each.saved === saved) each.saved = null;
+      at.saved = saved;
+      changed();
     },
     dissolve: (id) => {
       for (const tab of held.values()) if (tab.group === id) tab.group = null;

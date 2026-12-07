@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BookmarksClient, ReadingListClient } from "@j3-bots/client-runtime";
-import { BOOKMARKS_BAR, BrowserTabRef, OTHER_BOOKMARKS } from "@j3-bots/contracts";
+import type { BookmarksClient, ReadingListClient, TabGroupsClient } from "@j3-bots/client-runtime";
+import {
+  BOOKMARKS_BAR,
+  BrowserTabRef,
+  OTHER_BOOKMARKS,
+  type SavedTabGroup,
+} from "@j3-bots/contracts";
 import {
   type BrowserShortcut,
   browserShortcutOf,
@@ -15,7 +20,7 @@ import { type DesktopBrowserBridge, hostedBridge } from "../../live/desktop";
 import { type DesktopExtensionsBridge, useDesktopExtensions } from "../../live/desktopExtensions";
 import { toggleBarShown, useBarShown } from "./bookmarks/barShown";
 import { BookmarkAllTabsDialog } from "./bookmarks/BookmarkAllTabsDialog";
-import { BookmarksBar } from "./bookmarks/BookmarksBar";
+import { type BarSavedGroups, BookmarksBar } from "./bookmarks/BookmarksBar";
 import { BookmarkStar } from "./bookmarks/BookmarkStar";
 import {
   type BookmarkLink,
@@ -52,6 +57,7 @@ import {
   LoginOfferStrip,
   loginsFor,
 } from "./logins";
+import { groupSaving, useSavedGroups, useSavedGroupsInStep } from "./savedGroups";
 import { PageArea } from "./PageArea";
 import { BubbleWindows } from "./PageBubble";
 import { barShows, barWithKeys, focusBar } from "./panes";
@@ -141,12 +147,15 @@ export function DesktopBrowser({
   onBotConversation,
   bookmarks: bookmarksClient,
   readingList,
+  tabGroups: tabGroupsClient,
 }: {
   readonly bridge: DesktopBrowserBridge;
   /** The browser's extensions, apart from its state: only the views that show them read them. */
   readonly extensions: DesktopExtensionsBridge;
   /** The person's bookmarks, which the server keeps. */
   readonly bookmarks: BookmarksClient;
+  /** The person's saved tab groups, which the server keeps. */
+  readonly tabGroups: TabGroupsClient;
   /** The reading list, which the server keeps, in the side panel. */
   readonly readingList: ReadingListClient;
   /** The page shows as its still, never as the app's view: the gallery's, which has none. */
@@ -223,6 +232,7 @@ export function DesktopBrowser({
   // The page the star is keeping now, so a second press meanwhile keeps it once.
   const starring = useRef<string | null>(null);
   const bookmarks = useBookmarks(bookmarksClient);
+  const savedGroups = useSavedGroups(tabGroupsClient);
   const barShown = useBarShown();
   const [searching, setSearching] = useState(false);
   // Caret browsing's question, open since F7 was pressed on that tab's page, or in the window (`null`).
@@ -413,6 +423,7 @@ export function DesktopBrowser({
   // An extension from the store waiting for the person's yes, asked over the page.
   const review = useDesktopExtensions(extensions)?.review ?? null;
   const newTab = tab === null || (tab.url === "" && tab.internal === null);
+  useSavedGroupsInStep(groups, tabs, savedGroups);
 
   /** Keeps `keep`'s page on the bar if it is not kept yet, and opens the star's editor on it. */
   const star = (keep: DesktopBrowserTab | null) => {
@@ -472,12 +483,60 @@ export function DesktopBrowser({
     if (inNewTab || ref === null) command({ _tag: "open", input: url });
     else command({ _tag: "go", tab: ref, input: url });
   };
-  // An empty bar would only take room: it shows once there is a bookmark on it, or among the others.
+  /** The saved group `saved` where it is open, in whichever window, if it is. */
+  const openFrom = (saved: SavedTabGroup) => {
+    for (const each of state?.windows ?? []) {
+      const group = each.groups.find((open) => open.saved === saved.id);
+      if (group !== undefined) return { window: each, group };
+    }
+    return null;
+  };
+  const barSaved: BarSavedGroups | null =
+    savedGroups === null
+      ? null
+      : {
+          groups: savedGroups.groups,
+          isOpen: (saved) => openFrom(saved) !== null,
+          onOpen: (saved, newWindow) => {
+            const open = openFrom(saved);
+            if (open === null) {
+              return command({
+                _tag: "openSavedGroup",
+                saved: saved.id,
+                title: saved.title,
+                color: saved.color,
+                urls: saved.tabs.map((each) => each.url),
+                newWindow,
+              });
+            }
+            const { window: where, group } = open;
+            if (newWindow) return command({ _tag: "moveGroup", group: group.id, to: null });
+            // Open already: it comes forward where it is, open, at the tab of it last in front.
+            const members = (state?.tabs ?? []).filter((each) => each.group === group.id);
+            const to =
+              members.find((each) => each.ref === where.front) ??
+              where.tabs.flatMap((ref) => members.filter((each) => each.ref === ref))[0];
+            if (group.collapsed) command({ _tag: "editGroup", group: group.id, collapsed: false });
+            if (to !== undefined) command({ _tag: "show", tab: to.ref });
+          },
+          onDelete: (saved) => {
+            const open = openFrom(saved);
+            void savedGroups.client.remove(saved.id).then((removed) => {
+              // The group stays open, no longer saved.
+              if (removed._tag === "done" && open !== null) {
+                command({ _tag: "linkGroup", group: open.group.id, saved: null });
+              }
+            });
+          },
+        };
+  // An empty bar would only take room: it shows once there is a bookmark on it, among the
+  // others, or a saved group.
   const bar =
     bookmarks !== null &&
     (newTab || barShown) &&
     (childrenOf(bookmarks.library, BOOKMARKS_BAR).length > 0 ||
-      childrenOf(bookmarks.library, OTHER_BOOKMARKS).length > 0);
+      childrenOf(bookmarks.library, OTHER_BOOKMARKS).length > 0 ||
+      (savedGroups?.groups.length ?? 0) > 0);
   // A line about a login on the page in front, until the tab moves on.
   const [loginNotice, setLoginNotice] = useState<LoginNotice | null>(null);
   const notice =
@@ -747,6 +806,7 @@ export function DesktopBrowser({
                   onSearching={setSearching}
                   closed={state?.closed ?? []}
                   onNewTab={openNewTab}
+                  saving={(group) => groupSaving(group, tabs, savedGroups, command)}
                 />
               </div>
             </div>
@@ -874,6 +934,7 @@ export function DesktopBrowser({
             {!bare && bar && bookmarks !== null && (
               <BookmarksBar
                 bookmarks={bookmarks}
+                saved={barSaved}
                 onOpen={openUrl}
                 onCover={onCover}
                 onLeave={leaveBar}

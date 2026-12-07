@@ -41,6 +41,7 @@ J3 Bots keeps two kinds of state, in two places, for two different readers.
 | Theme background | A saved theme's one background image: its bytes, its media type and its revision, deleted with its theme |
 | Bookmark | A bookmark or a folder of the person's, or one of the two roots: its folder and place in it, its name, a bookmark's address, who added it (the person, or a bot while that bot exists), the bot whose own folder a folder is, and when it was added and last changed ([Bookmarks](#bookmarks)) |
 | Reading list page | A page on the person's reading list: its address, the title it had when added, when it was added, and when it was marked read ([Reading list](#reading-list)) |
+| Saved tab group | A group of tabs the person saved in the desktop's browser: its name, its color, its tabs' titles and addresses in order, and when it was saved and last changed ([Saved tab groups](#saved-tab-groups)) |
 | Engine instance | The engine the sessions and the bots' projects belong to, recorded at each time the engine becomes ready, or none: an engine this home does not have, as after an import ([Another engine](#another-engine)). One row |
 | Device | A paired client: its token hash, when it was revoked |
 | Phone link | One phone's link to the server ([decision 0128](../decisions/0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md)), while its link is on: the language its notifications are worded in, when it was linked and when it was last heard from. One per device at most, deleted when the phone says goodbye and with the device's revocation |
@@ -523,6 +524,17 @@ The server keeps the person's reading list, pages to read later, so every paired
 - **What clients read.** `readingList.subscribe` streams the whole list, the last added first, on every change; the server says it has it with `readingList: true` in the roster snapshot.
 
 The data is migration 0098: the `reading_list` table.
+
+## Saved tab groups
+
+The server keeps the groups of tabs the person saves in the desktop's browser, as it keeps their bookmarks, so every desktop shows the same ones ([decision 0174](../decisions/0174-saved-tab-groups-are-the-servers.md)). The `SavedTabGroups` service in `apps/server/src/tabGroups` holds them.
+
+- **What one is.** A name, which may be empty, of at most 64 characters, one of the bots' colors, and from 1 to 100 tabs (`MAX_SAVED_GROUP_TABS`), each a bookmark's title and `http` or `https` address, in order. The server keeps at most 200 (`MAX_SAVED_TAB_GROUPS`), in the order they were saved: past that a save is `Conflict("tab-groups-full")`.
+- **What the person does.** `tabGroup.save` keeps a group, last; `tabGroup.update` replaces what a saved group is with what the open group became; `tabGroup.delete` forgets one. Each names a group that is not there with `NotFound("tab-group")`, and each is a command with an id, applied once under its receipt. Whichever desktop changed a group last wins.
+- **What clients read.** `tabGroups.subscribe` streams every saved group, and all of them again after each change, whoever made it; the server says it has them with `tabGroups: true` in the roster snapshot.
+- **No bot reads them.** No tool lists, opens or changes a saved group.
+
+The data is migration 0100: the `saved_tab_groups` table, each group's tabs a JSON array in it.
 
 ## Sessions
 
