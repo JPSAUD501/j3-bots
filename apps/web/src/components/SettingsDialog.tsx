@@ -169,6 +169,7 @@ export type SettingsIntents = Pick<
   | "lookingAt"
   | "spelling"
   | "connections"
+  | "home"
   | "openSiteSettings"
   | "browserSearch"
   | "browserExtensions"
@@ -581,6 +582,7 @@ function PageBody({
           onSignOut={intents.signOutBrowser}
           spelling={intents.spelling}
           connections={intents.connections}
+          home={intents.home}
           openSiteSettings={intents.openSiteSettings}
           search={intents.browserSearch}
           extensions={intents.browserExtensions}

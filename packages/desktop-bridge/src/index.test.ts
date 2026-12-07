@@ -313,6 +313,8 @@ describe("the desktop bridge", () => {
       setBrowserSpelling: call,
       browserConnections: call,
       setBrowserConnections: call,
+      browserHome: call,
+      setBrowserHome: call,
       importSources: call,
       importPreview: call,
       importSignIns: call,

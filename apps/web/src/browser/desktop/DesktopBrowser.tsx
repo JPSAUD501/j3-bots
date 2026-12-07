@@ -334,6 +334,8 @@ export function DesktopBrowser({
         return command({ _tag: "back", tab: at });
       case "forward":
         return command({ _tag: "forward", tab: at });
+      case "home":
+        return command({ _tag: "home", tab: at });
       case "reload":
         return command({ _tag: "reload", tab: at });
       case "reloadSkippingCache":
@@ -446,6 +448,7 @@ export function DesktopBrowser({
           downloads={state?.downloads ?? []}
           downloadsUnseen={state?.downloadsUnseen ?? false}
           canReopen={state?.canReopen ?? false}
+          homeButton={state?.homeButton ?? false}
           mac={mac}
           addressRef={addressRef}
           presence={ref === null ? undefined : presence?.line(ref)}

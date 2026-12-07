@@ -138,6 +138,8 @@ export const makeCommand = (options: {
   readonly reader: (ref: BrowserTabRef, on: boolean) => void;
   /** Reads every tab's media again. */
   readonly readMedia: () => void;
+  /** The browser's home page: an address the person gave, or `null` for a new tab's. */
+  readonly homePage: () => string | null;
   readonly changed: () => void;
   readonly runFork: (effect: Effect.Effect<void>) => void;
   /** The extensions of the shared tabs, which carry out the person's commands on them. */
@@ -506,6 +508,19 @@ export const makeCommand = (options: {
         tab.navigationAsked();
         contents.navigationHistory.goForward();
         return;
+      case "home": {
+        used(asked.tab);
+        const page = options.homePage();
+        if (page !== null) {
+          tab.navigationAsked();
+          contents.loadURL(typedAddress(page, options.searchEngine())).catch(() => undefined);
+          return;
+        }
+        // A new tab's page is the tab's blank one, with none of the app's pages on it.
+        strip.showPage(asked.tab, null);
+        if (!blankPage(contents)) contents.loadURL("about:blank").catch(() => undefined);
+        return;
+      }
       case "goToEntry": {
         const { navigationHistory } = contents;
         if (asked.index >= navigationHistory.length()) return;

@@ -171,6 +171,7 @@ import { channelSetting, useRemoteServerUpdate } from "./serverUpdate";
 import { useUpdatePrompt } from "./updatePrompt";
 import { useWhatsNew } from "./whatsNew";
 import {
+  useDesktopHome,
   useDesktopLookingAt,
   useDesktopSpelling,
   useDesktopConnections,
@@ -1167,6 +1168,7 @@ function LiveShell({
   const lookingAt = useDesktopLookingAt();
   const spelling = useDesktopSpelling();
   const connections = useDesktopConnections();
+  const home = useDesktopHome();
   useReportSaving(useSavesUnderWay(j3));
   const openMemoryKey =
     memoryView === null ? null : memorySaveKey(memoryScopeOf(memoryView), memoryView.path);
@@ -2021,6 +2023,7 @@ function LiveShell({
     ...(lookingAt === undefined ? {} : { lookingAt }),
     ...(spelling === undefined ? {} : { spelling }),
     ...(connections === undefined ? {} : { connections }),
+    ...(home === undefined ? {} : { home }),
     ...(browserExtensions === null ? {} : { browserExtensions }),
     ...(openSiteSettings === null ? {} : { openSiteSettings }),
     ...(desktop === null ? {} : { browserSearch: desktop.browser }),

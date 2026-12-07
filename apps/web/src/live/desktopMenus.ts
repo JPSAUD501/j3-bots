@@ -2,6 +2,7 @@
 import type { DeviceId, Language, RosterItem } from "@j3-bots/contracts";
 import type {
   BrowserConnections,
+  BrowserHome,
   LookingAtSettings,
   ShortcutStatus,
 } from "@j3-bots/desktop-bridge";
@@ -10,6 +11,7 @@ import { useI18n } from "../app/context";
 import { usePreferences } from "../preferences/preferences";
 import type {
   DesktopConnections,
+  DesktopHome,
   DesktopLookingAt,
   DesktopShortcut,
   DesktopSpelling,
@@ -123,6 +125,30 @@ export function useDesktopConnections(): DesktopConnections | undefined {
     change: (asked) =>
       app.browser.setConnections(asked).then((kept) => {
         if (kept !== null) setChosen(kept);
+        return kept;
+      }),
+  };
+}
+
+/** The browser's home, read once; absent in a browser, and until the app answers. */
+export function useDesktopHome(): DesktopHome | undefined {
+  const [home, setHome] = useState<BrowserHome | null>(null);
+  useEffect(() => {
+    let current = true;
+    void desktop?.browser.home().then((read) => {
+      if (current && read !== null) setHome(read);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+  const app = desktop;
+  if (app === null || home === null) return undefined;
+  return {
+    home,
+    change: (asked) =>
+      app.browser.setHome(asked).then((kept) => {
+        if (kept !== null) setHome(kept);
         return kept;
       }),
   };

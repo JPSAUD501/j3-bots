@@ -167,8 +167,8 @@ export interface Strip {
   readonly pending: (ref: BrowserTabRef, url: string | null) => void;
   /** The tab showed `url`, which is opened again if it closes. */
   readonly navigated: (ref: BrowserTabRef, url: string) => void;
-  /** The tab draws the app's `page` while it is on its blank page. */
-  readonly showPage: (ref: BrowserTabRef, page: BrowserInternalPage) => void;
+  /** The tab draws the app's `page` while it is on its blank page; `null`, a new tab's. */
+  readonly showPage: (ref: BrowserTabRef, page: BrowserInternalPage | null) => void;
   /** Finding in the page looks for `text` now; answers whether it looked for that already. */
   readonly find: (ref: BrowserTabRef, text: string) => boolean;
   /**

@@ -203,6 +203,12 @@ describe("the browser's shortcuts", () => {
     );
   });
 
+  it("goes home with Alt+Home, and with ⇧⌘H on a Mac", () => {
+    assert.strictEqual(browserShortcutOf(press("Home", { alt: true }), pc), "home");
+    assert.strictEqual(browserShortcutOf(press("H", { meta: true, shift: true }), mac), "home");
+    assert.isNull(browserShortcutOf(press("H", { ctrl: true, shift: true }), pc));
+  });
+
   it("goes to the address with Alt+D and F6 as well as Ctrl+L", () => {
     assert.strictEqual(browserShortcutOf(press("d", { alt: true }), pc), "address");
     assert.strictEqual(browserShortcutOf(press("F6"), pc), "address");

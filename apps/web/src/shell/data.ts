@@ -77,6 +77,7 @@ import type {
   Accelerator,
   BrowserSpelling,
   BrowserConnections,
+  BrowserHome,
   LocalExportResult,
   LocalPairingLink,
   LookingAtChange,
@@ -586,6 +587,8 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
   readonly spelling?: DesktopSpelling;
   /** In the desktop app, how it connects to sites (decision 0161). Absent in a browser. */
   readonly connections?: DesktopConnections;
+  /** In the desktop app, its browser's home button and page. Absent in a browser. */
+  readonly home?: DesktopHome;
   /** In the desktop app, opens its browser's Site settings in the browser's window. Absent in a browser. */
   readonly openSiteSettings?: () => void;
   /** In the desktop app, its browser, whose address bar's search engine Settings → Browser chooses. Absent in a browser. */
@@ -713,6 +716,13 @@ export interface DesktopConnections {
   readonly chosen: BrowserConnections;
   /** Chooses it; `null` when the app gave no answer the page understands. */
   readonly change: (chosen: BrowserConnections) => Promise<BrowserConnections | null>;
+}
+
+/** The desktop app's browser's home: whether its bar shows the button, and the page it goes to. */
+export interface DesktopHome {
+  readonly home: BrowserHome;
+  /** Sets it; `null` when the app gave no answer the page understands. */
+  readonly change: (home: BrowserHome) => Promise<BrowserHome | null>;
 }
 
 /** What quick access reads of the window the operator was in as they opened it. */

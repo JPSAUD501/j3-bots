@@ -84,6 +84,7 @@ export const sampleBrowserState = (
   ],
   here: SAMPLE_WINDOW,
   canReopen: false,
+  homeButton: false,
   downloads: [],
   downloadsUnseen: false,
   downloadList: 0,
@@ -471,6 +472,8 @@ export function sampleDesktopBrowser(
           endable: true,
         })),
       ]),
+    home: () => Promise.resolve({ button: false, page: null }),
+    setHome: (home) => Promise.resolve(home),
   };
 }
 
