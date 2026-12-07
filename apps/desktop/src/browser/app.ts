@@ -1603,6 +1603,17 @@ export const serveBrowser = (options: {
             // A bot's tab for a task goes with its other tabs of that task.
             if (event.group !== null) strip.joinNamed(tab.ref, event.group);
             if (!tab.private) extensions.tabOpened(tab.contents);
+            // A site asks for a certificate of the person's: they choose, as Chrome asks, where
+            // Electron would send the first one there is.
+            tab.contents.on("select-client-certificate", (asked, url, offered, send) => {
+              asked.preventDefault();
+              permissions.chooseCertificate(tab, url, offered, (certificate) => {
+                if (certificate !== null) send(certificate);
+                // Electron's typings ask for a certificate; called with none, it sends none
+                // (**Read** in Electron 44's `electron_api_app.cc`, `OnClientCertificateSelected`).
+                else Reflect.apply(send, undefined, []);
+              });
+            });
             watch(tab.ref, tab.contents);
             spellIn(tab.contents.session);
             // A page the person opened from their tab comes in front of them.

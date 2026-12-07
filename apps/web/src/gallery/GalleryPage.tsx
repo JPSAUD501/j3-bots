@@ -8995,6 +8995,42 @@ function DesktopBrowserSection() {
             />
           </Frame>
           <Frame
+            label="A site asks for a certificate that identifies the person"
+            width={640}
+            height={300}
+          >
+            <DesktopBrowserFrame
+              state={desktopBrowserAt([
+                sampleDesktopTab("certificate", {
+                  url: "https://intranet.example/",
+                  title: "Intranet",
+                  asking: {
+                    id: "ask-certificate",
+                    origin: "https://intranet.example",
+                    ask: {
+                      _tag: "certificate",
+                      choices: [
+                        {
+                          id: "sha256/one",
+                          subject: "Ana Souza",
+                          issuer: "Example Staff CA",
+                          expires: DateTime.toEpochMillis(SAMPLE_NOW) + 200 * 86_400_000,
+                        },
+                        {
+                          id: "sha256/two",
+                          subject: "ana@lab.example",
+                          issuer: "Lab Devices CA",
+                          expires: DateTime.toEpochMillis(SAMPLE_NOW) + 30 * 86_400_000,
+                        },
+                      ],
+                    },
+                  },
+                  site: { origin: "https://intranet.example", site: "intranet.example", rules: [] },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
             label="Site settings: what was allowed or blocked for each site"
             width={640}
             height={460}
