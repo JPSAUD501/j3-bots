@@ -9,7 +9,9 @@ import {
   type SitePermission,
   SiteRule,
 } from "@j3-bots/desktop-bridge";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { appScheme } from "./policy.ts";
 
 // What a page of the desktop's browser may have (decision 0115): what it
 // has without asking, what the person decides for its site, what is chosen
@@ -182,6 +184,56 @@ export const siteOrigin = (url: string): string | null => {
 };
 
 // ---------------------------------------------------------------------------
+// A link for another app (decision 0162)
+
+/** A page's ask to open a link of `scheme` in another app, and where it comes from. */
+export interface AppAsk {
+  readonly scheme: string;
+  /**
+   * The app the system opens such links in, by name; empty when it has
+   * none. Asked only of what the person's own use may open: the system
+   * answers it from another process.
+   */
+  readonly app: () => string;
+  /** This app opens such links itself: the system would hand the link back. Asked as `app` is. */
+  readonly ours: () => boolean;
+  /** A bot is on the tab (decision 0112). */
+  readonly botOn: boolean;
+  /** The person used the page or the tab just before, and no bot's hand on it since. */
+  readonly personLed: boolean;
+  /**
+   * The person used it since the tab last handed a link over or asked to:
+   * each use opens one at most, as Chrome lets a page ask once per gesture.
+   */
+  readonly freshUse: boolean;
+  /** The person told the page's site to open such links without asking. */
+  readonly always: boolean;
+}
+
+/**
+ * What becomes of a page's ask to open a link in another app: opened,
+ * asked of the person first, or refused. Only the person's own use of the
+ * page opens one, never a bot's, whatever they allowed for the site; a
+ * scheme with no app, or this app's own, opens nothing. `mailto:` opens
+ * without asking, as in Chrome, where every system has an app for it.
+ */
+export const ruleApp = (ask: AppAsk): "open" | "ask" | "refuse" => {
+  if (ask.botOn || !ask.personLed || !ask.freshUse) return "refuse";
+  if (ask.app() === "" || ask.ours()) return "refuse";
+  return ask.always || ask.scheme === "mailto" ? "open" : "ask";
+};
+
+/** How many schemes a site keeps opening without asking; beyond, it asks each time. */
+export const MAX_APPS_PER_SITE = 32;
+
+/** The longest scheme a site keeps opening without asking: a longer one asks each time. */
+const MAX_KEPT_SCHEME = 64;
+
+/** Whether the site may be told to open links of `scheme` without asking. */
+export const keepsApp = (scheme: string) =>
+  scheme.length <= MAX_KEPT_SCHEME && appScheme(`${scheme}:`) === scheme;
+
+// ---------------------------------------------------------------------------
 // The decisions kept for the shared tabs, in a file of the app's
 
 /** What the person decided, by origin. */
@@ -190,6 +242,8 @@ export const SiteDecisionsFile = Schema.Struct({
     Schema.Struct({
       origin: Schema.String.check(Schema.isMaxLength(8192)),
       rules: Schema.Array(SiteRule),
+      /** The schemes whose links the site opens in their app without asking. A file before them has none. */
+      apps: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
     }),
   ),
 });
@@ -204,6 +258,20 @@ export const decisionsOf = (file: SiteDecisionsFile): Decisions =>
     file.sites.flatMap(({ origin, rules }) =>
       siteOrigin(origin) === origin && rules.length > 0 ? [[origin, rules] as const] : [],
     ),
+  );
+
+/** The schemes each origin opens in their app without asking, by origin. */
+export type AppsKept = ReadonlyMap<string, ReadonlyArray<string>>;
+
+/** The schemes a file keeps for each site, what is not a site's origin or such a scheme left out. */
+export const appsOf = (file: SiteDecisionsFile): AppsKept =>
+  new Map(
+    file.sites.flatMap(({ origin, apps }) => {
+      const kept = [...new Set(apps.filter(keepsApp))];
+      return siteOrigin(origin) === origin && kept.length > 0
+        ? [[origin, kept.slice(0, MAX_APPS_PER_SITE)] as const]
+        : [];
+    }),
   );
 
 /** The decisions with `permission` decided as `decision` for `origin`. */

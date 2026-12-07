@@ -420,12 +420,14 @@ export const makeCommand = (options: {
         options.extensions.command(asked);
         return;
       case "decideSite":
-      case "resetSite": {
+      case "resetSite":
+      case "askSiteApp": {
         // A private tab's site keeps its own decisions; with no tab, the shared tabs' are changed.
         const tab = asked.tab === null ? null : browser.tab(asked.tab);
         if (tab === undefined) return;
         if (asked._tag === "decideSite")
           permissions.decide(tab, asked.origin, asked.permission, asked.decision);
+        else if (asked._tag === "askSiteApp") permissions.askApp(tab, asked.origin, asked.scheme);
         else permissions.forget(tab, asked.origin);
         options.changed();
         return;

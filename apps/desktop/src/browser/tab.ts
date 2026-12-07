@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { WebContents, WebContentsView } from "electron";
 import { makeInputHold } from "./hold.ts";
-import { frameMayGo } from "./policy.ts";
+import { frameMayStart } from "./policy.ts";
 import { relayPage } from "./relay.ts";
 
 /** A protocol version the debugger of Electron 44's Chromium speaks. */
@@ -106,6 +106,8 @@ export interface DesktopTab {
   readonly personKeyTaken: () => void;
   /** Whether the person used the page after a bot last drove it. */
   readonly personLatest: () => boolean;
+  /** When the person last used the page or the tab (`performance.now()`), or never (`-Infinity`). */
+  readonly personUsedAt: () => number;
   /**
    * Whether a bot is on the tab (decision 0112): while one is, its page and
    * every frame in it say they are under automation (`navigator.webdriver`),
@@ -170,7 +172,7 @@ export const takeTab = (options: {
       readonly isMainFrame: boolean;
       preventDefault: () => void;
     }) => {
-      if (!frameMayGo(event.url, event.isMainFrame)) event.preventDefault();
+      if (!frameMayStart(event.url, event.isMainFrame)) event.preventDefault();
     };
     contents.on("will-navigate", guard);
     contents.on("will-frame-navigate", guard);
@@ -182,7 +184,7 @@ export const takeTab = (options: {
     // it was (verified on Electron 44: stopped within the event itself, the
     // load is never told it ended).
     contents.on("did-start-navigation", (details) => {
-      if (frameMayGo(details.url, details.isMainFrame)) return;
+      if (frameMayStart(details.url, details.isMainFrame)) return;
       setImmediate(() => {
         if (!contents.isDestroyed()) contents.stop();
       });
@@ -415,6 +417,7 @@ export const takeTab = (options: {
       },
       personKeyTaken: personUsing,
       personLatest: () => personAt > botAt,
+      personUsedAt: () => personAt,
       automation,
       automated: () => automated,
       navigationAsked: () => {

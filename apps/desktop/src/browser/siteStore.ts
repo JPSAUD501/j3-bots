@@ -9,9 +9,19 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { app } from "electron";
-import { type Decisions, decisionsOf, SiteDecisionsFile, withDecision } from "./permissions.ts";
+import {
+  type AppsKept,
+  appsOf,
+  type Decisions,
+  decisionsOf,
+  keepsApp,
+  MAX_APPS_PER_SITE,
+  SiteDecisionsFile,
+  withDecision,
+} from "./permissions.ts";
 
-// What the person decided for each site: for the shared tabs, kept between
+// What the person decided for each site, and which links of other apps it
+// opens without asking (decision 0162): for the shared tabs, kept between
 // launches in one file; for a private partition, in memory, gone with it.
 
 const decodeFile = Schema.decodeUnknownOption(Schema.fromJsonString(SiteDecisionsFile));
@@ -24,21 +34,47 @@ const WRITE_DELAY = Duration.seconds(1);
 export interface SiteBook {
   readonly decisions: () => Decisions;
   readonly decide: (origin: string, permission: SitePermission, decision: SiteDecision) => void;
+  /** The schemes each site opens in their app without asking. */
+  readonly apps: () => AppsKept;
+  /** `origin` opens links of `scheme` without asking from now on: not past `MAX_APPS_PER_SITE`. */
+  readonly keepApp: (origin: string, scheme: string) => void;
+  /** `origin` asks again before it opens links of `scheme`. */
+  readonly dropApp: (origin: string, scheme: string) => void;
+  /** Forgets all of `origin`'s: its decisions and its links. */
   readonly forget: (origin: string) => void;
 }
 
 /** Decisions kept in memory only, as a private partition keeps them. */
 export const makeMemoryBook = (): SiteBook => {
   let decisions: Decisions = new Map();
+  let apps: AppsKept = new Map();
+  const withApps = (origin: string, schemes: ReadonlyArray<string>) => {
+    const next = new Map(apps);
+    if (schemes.length === 0) next.delete(origin);
+    else next.set(origin, schemes);
+    apps = next;
+  };
   return {
     decisions: () => decisions,
     decide: (origin, permission, decision) => {
       decisions = withDecision(decisions, origin, permission, decision);
     },
+    apps: () => apps,
+    keepApp: (origin, scheme) => {
+      const kept = apps.get(origin) ?? [];
+      if (!keepsApp(scheme) || kept.includes(scheme) || kept.length >= MAX_APPS_PER_SITE) return;
+      withApps(origin, [...kept, scheme]);
+    },
+    dropApp: (origin, scheme) =>
+      withApps(
+        origin,
+        (apps.get(origin) ?? []).filter((kept) => kept !== scheme),
+      ),
     forget: (origin) => {
       const next = new Map(decisions);
       next.delete(origin);
       decisions = next;
+      withApps(origin, []);
     },
   };
 };
@@ -52,17 +88,26 @@ export const makeSiteBook = (
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
     const book = makeMemoryBook();
     const kept = yield* fs.readFileString(file).pipe(
-      Effect.map((text) => Option.map(decodeFile(text), decisionsOf)),
-      Effect.orElseSucceed(() => Option.none<Decisions>()),
+      Effect.map(decodeFile),
+      Effect.orElseSucceed(() => Option.none<SiteDecisionsFile>()),
     );
     if (Option.isSome(kept)) {
-      for (const [origin, rules] of kept.value)
+      for (const [origin, rules] of decisionsOf(kept.value))
         for (const { permission, decision } of rules) book.decide(origin, permission, decision);
+      for (const [origin, schemes] of appsOf(kept.value))
+        for (const scheme of schemes) book.keepApp(origin, scheme);
     }
-    const text = () =>
-      encodeFile({
-        sites: [...book.decisions()].map(([origin, rules]) => ({ origin, rules })),
+    const text = () => {
+      const decisions = book.decisions();
+      const apps = book.apps();
+      return encodeFile({
+        sites: [...new Set([...decisions.keys(), ...apps.keys()])].map((origin) => ({
+          origin,
+          rules: decisions.get(origin) ?? [],
+          apps: apps.get(origin) ?? [],
+        })),
       });
+    };
     let writing = false;
     const save = Effect.gen(function* () {
       writing = false;
@@ -102,6 +147,15 @@ export const makeSiteBook = (
       decisions: book.decisions,
       decide: (origin, permission, decision) => {
         book.decide(origin, permission, decision);
+        changed();
+      },
+      apps: book.apps,
+      keepApp: (origin, scheme) => {
+        book.keepApp(origin, scheme);
+        changed();
+      },
+      dropApp: (origin, scheme) => {
+        book.dropApp(origin, scheme);
         changed();
       },
       forget: (origin) => {

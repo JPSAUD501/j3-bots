@@ -572,7 +572,12 @@ export function DesktopBrowser({
           extensions={extensions}
           tab={tab}
           covered={
-            held || covering.size > 0 || editingStar !== null || review !== null || printed !== null
+            held ||
+            covering.size > 0 ||
+            editingStar !== null ||
+            review !== null ||
+            printed !== null ||
+            tab?.asking?.ask._tag === "app"
           }
           strip={
             tab !== null && (
