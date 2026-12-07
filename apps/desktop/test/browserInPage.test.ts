@@ -17,8 +17,9 @@ import { makeDictionary, makePdf } from "./pageFiles.ts";
 
 // Inside a page of the development build's browser, as the person uses it: a
 // PDF shows, and find in page finds its text, while a page cannot frame the
-// PDF viewer itself; the page's menu offers a link's actions, copies it, and
-// hands it to a bot's composer; a misspelled word in a
+// PDF viewer itself; the page's menu offers a link's actions, copies it and
+// its text, hands it to a bot's composer, and copies a link to the highlight
+// of a selection; a misspelled word in a
 // field has the spell checker's suggestions, from a dictionary the fake site
 // serves; the page's full screen, asked by the person, fills the window; and a
 // site zoomed to 125% is at 125% after the app starts again.
@@ -27,6 +28,8 @@ import { makeDictionary, makePdf } from "./pageFiles.ts";
 
 const START = `<!doctype html><html><head><title>Garden</title></head><body>
 <p><a id="link" href="/next">The next page</a></p>
+<p>Roses are red.</p>
+<p><span id="rhyme">Roses are red</span>, my love.</p>
 <p><img id="picture" src="/rose.svg" width="80" height="80" alt="A rose"></p>
 <textarea id="notes" spellcheck="true" style="font: 32px sans-serif; width: 480px; height: 80px"></textarea>
 <p><button id="whole" onclick="document.documentElement.requestFullscreen()">Full screen</button></p>
@@ -340,16 +343,53 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             const linkMenu = yield* rightClick(app, page, site, "#link");
             for (const label of [
               "Open link in new tab",
+              "Open link in new window",
               "Copy link",
+              "Copy link text",
               "Ask Garden Bot about this link",
             ]) {
               assert.include(linkMenu, label);
             }
-            yield* choose(page, "Copy link");
-            const copied = yield* Effect.promise(() =>
+            const clipboardText = Effect.promise(() =>
               app.evaluate(({ clipboard }) => clipboard.readText()),
             ).pipe(Effect.map(decodeText));
-            assert.strictEqual(copied, `${site}/next`);
+            yield* choose(page, "Copy link");
+            assert.strictEqual(yield* clipboardText, `${site}/next`);
+            yield* rightClick(app, page, site, "#link");
+            yield* choose(page, "Copy link text");
+            assert.strictEqual(yield* clipboardText, "The next page");
+
+            // A link to the highlight of a selection found twice on the page: the words right
+            // after it set it apart from the first.
+            yield* Effect.promise(() =>
+              app.evaluate(async ({ webContents }, site) => {
+                await webContents
+                  .getAllWebContents()
+                  .find((each) => each.getURL().startsWith(site))
+                  ?.executeJavaScript(
+                    `getSelection().selectAllChildren(document.getElementById("rhyme"))`,
+                  );
+              }, site),
+            );
+            assert.include(yield* rightClick(app, page, site, "#rhyme"), "Copy link to highlight");
+            yield* choose(page, "Copy link to highlight");
+            const highlighted = yield* clipboardText.pipe(
+              Effect.repeat({
+                until: (text) => text.includes(":~:"),
+                schedule: Schedule.spaced("100 millis"),
+              }),
+              Effect.timeout(STEP),
+            );
+            assert.strictEqual(highlighted, `${site}/#:~:text=Roses%20are%20red,-%2C`);
+            // Nothing selected for the menus after it.
+            yield* Effect.promise(() =>
+              app.evaluate(async ({ webContents }, site) => {
+                await webContents
+                  .getAllWebContents()
+                  .find((each) => each.getURL().startsWith(site))
+                  ?.executeJavaScript(`getSelection().removeAllRanges()`);
+              }, site),
+            );
             yield* rightClick(app, page, site, "#link");
             // The link as a chip in the draft: its words and the page's title, not its address.
             yield* choose(page, "Ask Garden Bot about this link");

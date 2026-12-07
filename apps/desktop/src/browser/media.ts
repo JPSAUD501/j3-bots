@@ -7,11 +7,11 @@ import type { WebContents } from "electron";
 import { ISOLATED_WORLD } from "./worlds.ts";
 
 // What the person does to a tab's audio and video from the browser's own
-// controls (docs/architecture/browser.md, "Audio and video"): play and pause it, and
-// put a video in a picture-in-picture window. It runs in the page's renderer
-// in a world apart from the page's, which shares the page's elements but none
-// of its scripts, as the person's own press: playing and picture in picture
-// both want one. Media inside another site's frame is out of its reach.
+// controls (docs/architecture/browser.md, "Audio and video"): play and pause it,
+// loop it or show its own controls, and put a video in a picture-in-picture
+// window. It runs in the page's renderer in a world apart from the page's,
+// which shares the page's elements but none of its scripts, as the person's
+// own press: playing and picture in picture both want one. Media inside another site's frame is out of its reach.
 
 /**
  * Pauses what plays, and keeps which it paused, in this world alone, so
@@ -80,6 +80,36 @@ export const pictureInPictureAt = (contents: WebContents, x: number, y: number) 
             () => undefined,
             () => undefined,
           ),
+  );
+
+/**
+ * Turns the loop, or the own controls, of the audio or video at `x`, `y` of
+ * the page on or off: what the page's menu does for it, as Chromium's
+ * player actions do.
+ */
+export const toggleMediaAt = (
+  contents: WebContents,
+  x: number,
+  y: number,
+  toggle: "loop" | "controls",
+) =>
+  inMediaWorld(
+    contents,
+    `(() => {
+      const media = document.elementsFromPoint(${Math.round(x)}, ${Math.round(y)}).find((each) => each instanceof HTMLMediaElement);
+      if (media !== undefined) media.${toggle === "loop" ? "loop" : "controls"} = !media.${toggle === "loop" ? "loop" : "controls"};
+    })()`,
+  );
+
+/** Runs `code` in the page's media world, as the person's own press, and forgets what it answers. */
+const inMediaWorld = (contents: WebContents, code: string) =>
+  Effect.promise(() =>
+    contents.isDestroyed()
+      ? Promise.resolve()
+      : contents.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.media, [{ code }], true).then(
+          () => undefined,
+          () => undefined,
+        ),
   );
 
 const PageMedia = Schema.Struct({ playing: Schema.Boolean, video: Schema.Boolean });

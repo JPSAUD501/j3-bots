@@ -851,13 +851,42 @@ export const BrowserStill = Schema.Struct({
 });
 export type BrowserStill = typeof BrowserStill.Type;
 
-/** A row of a `BrowserContextMenu`. A note does nothing, as "No spelling suggestions". */
-export const BrowserMenuRow = Schema.Union([
-  Schema.TaggedStruct("item", { label: Text(512), enabled: Schema.Boolean }),
+/**
+ * A row of a menu of a `BrowserContextMenu` that is not a submenu. A note
+ * does nothing, as "No spelling suggestions". An item with `checked` is one
+ * that is on or off, as a video's Loop, and shows which.
+ */
+const BrowserMenuLeaf = Schema.Union([
+  Schema.TaggedStruct("item", {
+    label: Text(512),
+    enabled: Schema.Boolean,
+    checked: Schema.optionalKey(Schema.Boolean),
+  }),
   Schema.TaggedStruct("note", { label: Text(512) }),
   Schema.TaggedStruct("separator", {}),
 ]);
+
+/** A row of a `BrowserContextMenu`: a leaf, or a submenu of leaves beside it, as Chrome's Spell check. */
+export const BrowserMenuRow = Schema.Union([
+  ...BrowserMenuLeaf.members,
+  Schema.TaggedStruct("submenu", {
+    label: Text(512),
+    rows: Schema.Array(BrowserMenuLeaf).check(Schema.isMinLength(1), Schema.isMaxLength(32)),
+  }),
+]);
 export type BrowserMenuRow = typeof BrowserMenuRow.Type;
+
+/** How many rows a `BrowserContextMenu` holds in all, a submenu's counted. */
+export const MAX_MENU_ROWS = 64;
+
+/**
+ * A menu's rows in the order they are counted, each submenu's own after it:
+ * a row's place there is what `contextMenu` answers with.
+ */
+export const menuRowsInOrder = (
+  rows: ReadonlyArray<BrowserMenuRow>,
+): ReadonlyArray<BrowserMenuRow> =>
+  rows.flatMap((row) => (row._tag === "submenu" ? [row, ...row.rows] : [row]));
 
 /**
  * From the main process: a menu for the window's page to draw, in the app's
@@ -872,7 +901,13 @@ export const BrowserContextMenu = Schema.Struct({
   tab: BrowserTabRef,
   at: Point,
   fills: Schema.Boolean,
-  rows: Schema.Array(BrowserMenuRow).check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+  rows: Schema.Array(BrowserMenuRow).check(
+    Schema.isMinLength(1),
+    Schema.makeFilter(
+      (rows: ReadonlyArray<BrowserMenuRow>) =>
+        menuRowsInOrder(rows).length <= MAX_MENU_ROWS || "at most 64 rows, a submenu's counted",
+    ),
+  ),
 });
 export type BrowserContextMenu = typeof BrowserContextMenu.Type;
 

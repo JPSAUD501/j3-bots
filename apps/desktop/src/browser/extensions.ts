@@ -67,6 +67,7 @@ import {
   WebContentsView,
 } from "electron";
 import type { Language } from "../language.ts";
+import type { DrawnMenuEntry, DrawnMenuLeaf } from "./drawnMenu.ts";
 import { askedAnew, type Fetched, makeStoreExtensions, storeFolder } from "./extensionStore.ts";
 import { makeKept } from "./kept.ts";
 import { BROWSER_PARTITION, extensionLoaded, pageMayGo } from "./policy.ts";
@@ -133,16 +134,6 @@ const POPUP_TOGGLE_MS = 400;
 const EXTENSION_PAGE = "15 seconds";
 
 /** A row an extension adds to a page's menu, as the app's drawn menu shows it. */
-export type ExtensionMenuRow =
-  | {
-      readonly _tag: "item";
-      readonly label: string;
-      readonly enabled: boolean;
-      readonly run: () => void;
-    }
-  | { readonly _tag: "note"; readonly label: string }
-  | { readonly _tag: "separator" };
-
 export interface BrowserExtensions {
   readonly state: () => DesktopExtensions;
   /** The extensions now run in `tab`'s pages, which they count among their tabs. */
@@ -155,7 +146,7 @@ export interface BrowserExtensions {
   readonly menuRows: (
     contents: WebContents,
     params: ContextMenuParams,
-  ) => ReadonlyArray<ExtensionMenuRow>;
+  ) => ReadonlyArray<DrawnMenuEntry>;
   /** Carries out one of the person's extension commands. */
   readonly command: (
     asked: Extract<
@@ -1107,22 +1098,34 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     };
   };
 
-  /** Turns an extension's menu items into the drawn menu's flat rows: a submenu's title over its items. */
-  const rowsOf = (items: ReadonlyArray<MenuItem>): Array<ExtensionMenuRow> =>
-    items.flatMap((item): Array<ExtensionMenuRow> => {
-      if (!item.visible) return [];
-      if (item.type === "separator") return [{ _tag: "separator" }];
-      if (item.submenu !== undefined && item.submenu.items.length > 0)
-        return [{ _tag: "note", label: text(item.label, 512) }, ...rowsOf(item.submenu.items)];
-      const checked = (item.type === "checkbox" || item.type === "radio") && item.checked;
+  /** An extension's menu item as a row of the drawn menu, or none when it is hidden. */
+  const leafOf = (item: MenuItem): ReadonlyArray<DrawnMenuLeaf> => {
+    if (!item.visible) return [];
+    if (item.type === "separator") return [{ _tag: "separator" }];
+    // A submenu within a submenu, which the drawn menu has no room beside for: its title over its items.
+    if (item.submenu !== undefined && item.submenu.items.length > 0)
       return [
-        {
-          _tag: "item",
-          label: text(checked ? `✓ ${item.label}` : item.label, 512),
-          enabled: item.enabled,
-          run: () => item.click(),
-        },
+        { _tag: "note", label: text(item.label, 512) },
+        ...item.submenu.items.flatMap(leafOf),
       ];
+    return [
+      {
+        _tag: "item",
+        label: text(item.label, 512),
+        enabled: item.enabled,
+        ...(item.type === "checkbox" || item.type === "radio" ? { checked: item.checked } : {}),
+        run: () => item.click(),
+      },
+    ];
+  };
+
+  /** Turns an extension's menu items into the drawn menu's rows, its submenus beside them. */
+  const rowsOf = (items: ReadonlyArray<MenuItem>): ReadonlyArray<DrawnMenuEntry> =>
+    items.flatMap((item): ReadonlyArray<DrawnMenuEntry> => {
+      if (!item.visible || item.submenu === undefined || item.submenu.items.length === 0)
+        return leafOf(item);
+      const rows = item.submenu.items.flatMap(leafOf).slice(0, 32);
+      return rows.length === 0 ? [] : [{ _tag: "submenu", label: text(item.label, 512), rows }];
     });
 
   return {
