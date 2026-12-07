@@ -513,7 +513,7 @@ export const makeCommand = (options: {
         const page = options.homePage();
         if (page !== null) {
           tab.navigationAsked();
-          contents.loadURL(typedAddress(page)).catch(() => undefined);
+          contents.loadURL(typedAddress(page, options.searchEngine())).catch(() => undefined);
           return;
         }
         // A new tab's page is the tab's blank one, with none of the app's pages on it.
