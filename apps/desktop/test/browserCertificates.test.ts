@@ -20,7 +20,7 @@ import {
   STEP,
 } from "./electron.ts";
 
-// A site that asks for a certificate of the person's (decision 0160), as the
+// A site that asks for a certificate of the person's (decision 0159), as the
 // person meets it: the picker comes under the toolbar with the certificates
 // that fit, the one sent holds for the site, and a prompt on a tab a bot
 // comes on stays for the person, whose Cancel sends none and holds too. The

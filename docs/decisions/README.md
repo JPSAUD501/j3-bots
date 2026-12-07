@@ -153,6 +153,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0156](0156-the-server-makes-a-photos-preview-in-webassembly.md) | The server makes a photo's preview, in WebAssembly, and clients draw a photo from it | Accepted for 0.24 |
 | [0157](0157-the-roster-resumes-from-a-version-of-the-servers-run.md) | The roster resumes from a version of the server's run | Accepted for 0.24 |
 | [0158](0158-updates-come-by-themselves-while-no-one-is-at-work.md) | Updates come by themselves while no one is at work | Accepted for 0.25 |
-| [0160](0160-a-site-that-asks-for-a-certificate-is-answered-by-the-person.md) | A site that asks for a certificate is answered by the person | Accepted for 0.26 |
+| [0159](0159-a-site-that-asks-for-a-certificate-is-answered-by-the-person.md) | A site that asks for a certificate is answered by the person | Accepted for 0.26 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

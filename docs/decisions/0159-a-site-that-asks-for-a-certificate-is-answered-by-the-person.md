@@ -1,4 +1,4 @@
-# 0160: A site that asks for a certificate is answered by the person
+# 0159: A site that asks for a certificate is answered by the person
 
 **Status:** Accepted for 0.26. Builds on [0115](0115-what-a-page-may-have-and-never-while-a-bot-drives-it.md), whose prompts under the toolbar it uses, and follows [0145](0145-a-page-that-asks-for-a-passkey-is-seen-and-never-left-hanging.md) in asking the person on a bot's tab too.
 
