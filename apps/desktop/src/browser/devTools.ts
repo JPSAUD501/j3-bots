@@ -34,6 +34,8 @@ interface Open {
   home: BaseWindow | null;
   /** Their own window, while they are undocked. */
   own: BaseWindow | null;
+  /** The view shows: a hidden one never paints, so it gives no picture. */
+  shown: boolean;
 }
 
 export interface DevTools {
@@ -53,7 +55,7 @@ export interface DevTools {
     ref: BrowserTabRef,
     at: { readonly window: BaseWindow; readonly bounds: Rectangle } | null,
   ) => void;
-  /** A picture of `ref`'s docked tools as they show, for a still; `null` for none. */
+  /** A picture of `ref`'s docked tools as they show, for a still; `null` for none, or while they are hidden. */
   readonly capture: (ref: BrowserTabRef) => Promise<NativeImage | null>;
 }
 
@@ -62,6 +64,11 @@ export const makeDevTools = (options: {
   readonly changed: () => void;
 }): DevTools => {
   const open = new Map<BrowserTabRef, Open>();
+
+  const show = (tools: Open, shown: boolean) => {
+    tools.shown = shown;
+    tools.view.setVisible(shown);
+  };
 
   const leaveHome = (tools: Open) => {
     if (tools.home !== null && !tools.home.isDestroyed()) {
@@ -98,7 +105,7 @@ export const makeDevTools = (options: {
     });
     tools.own = window;
     moveTo(tools, window);
-    tools.view.setVisible(true);
+    show(tools, true);
     fit();
   };
 
@@ -134,7 +141,7 @@ export const makeDevTools = (options: {
       if (contents.isDestroyed()) return;
       const view = new WebContentsView();
       const gone = () => close(ref);
-      const tools: Open = { contents, view, gone, dock, home: null, own: null };
+      const tools: Open = { contents, view, gone, dock, home: null, own: null, shown: false };
       open.set(ref, tools);
       // A front end that has never loaded anything, given before every opening: Electron keeps
       // the one it was given, and opens none of its own while it has one.
@@ -159,7 +166,7 @@ export const makeDevTools = (options: {
       });
       contents.once("destroyed", gone);
       if (dock === "undocked") ownWindow(ref, tools);
-      else view.setVisible(false);
+      else show(tools, false);
       options.changed();
     },
     close,
@@ -170,7 +177,7 @@ export const makeDevTools = (options: {
       if (dock === "undocked") ownWindow(ref, tools);
       else {
         leaveOwnWindow(tools);
-        tools.view.setVisible(false);
+        show(tools, false);
       }
       options.changed();
     },
@@ -178,12 +185,12 @@ export const makeDevTools = (options: {
       const tools = open.get(ref);
       if (tools === undefined || tools.dock === "undocked") return;
       if (at === null || at.window.isDestroyed()) {
-        tools.view.setVisible(false);
+        show(tools, false);
         return;
       }
       moveTo(tools, at.window);
       tools.view.setBounds(at.bounds);
-      tools.view.setVisible(true);
+      show(tools, true);
     },
     capture: (ref) => {
       const tools = open.get(ref);
@@ -191,6 +198,7 @@ export const makeDevTools = (options: {
         tools === undefined ||
         tools.dock === "undocked" ||
         tools.home === null ||
+        !tools.shown ||
         tools.view.webContents.isDestroyed()
       )
         return Promise.resolve(null);

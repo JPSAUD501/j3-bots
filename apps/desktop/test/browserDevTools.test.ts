@@ -54,7 +54,7 @@ const windowCount = (app: ElectronApplication) =>
     app.evaluate(
       ({ BaseWindow }) => BaseWindow.getAllWindows().filter((each) => !each.isDestroyed()).length,
     ),
-  ).pipe(Effect.map(decodeCount));
+  ).pipe(Effect.map(decodeCount), Effect.timeout(STEP));
 
 /** Waits until the app has `count` windows open. */
 const windowsBecome = (app: ElectronApplication, count: number) =>
@@ -90,7 +90,7 @@ const pressInPage = (
       },
       { url, keyCode, modifiers },
     ),
-  );
+  ).pipe(Effect.timeout(STEP));
 
 /** The person right-clicks the page of the tab at `url`, near its corner. */
 const rightClick = (app: ElectronApplication, url: string) =>
@@ -103,7 +103,7 @@ const rightClick = (app: ElectronApplication, url: string) =>
         contents?.sendInputEvent({ type, x: 200, y: 200, button: "right", clickCount: 1 });
       }
     }, url),
-  );
+  ).pipe(Effect.timeout(STEP));
 
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
@@ -168,7 +168,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             await page.getByRole("button", { name: "Menu" }).first().click({ timeout: STEP });
             await page.getByRole("button", { name: side, exact: true }).click({ timeout: STEP });
             await page.keyboard.press("Escape");
-          });
+          }).pipe(Effect.timeout(STEP));
         yield* dockTo("Undock into a separate window");
         yield* windowsBecome(app, windows + 1);
         yield* dockTo("Dock to bottom");
@@ -176,19 +176,27 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* toolsBecome(app, url, true);
 
         // With them open, the bot types, clicks and reads the page as it would without.
-        yield* browser.tools.act(bot.id, form.ref, {
-          action: "type",
-          locator: "#field",
-          text: "hello",
-        });
-        yield* browser.tools.act(bot.id, form.ref, { action: "click", locator: "#press" });
+        yield* browser.tools
+          .act(bot.id, form.ref, {
+            action: "type",
+            locator: "#field",
+            text: "hello",
+          })
+          .pipe(Effect.timeout(STEP));
+        yield* browser.tools
+          .act(bot.id, form.ref, { action: "click", locator: "#press" })
+          .pipe(Effect.timeout(STEP));
         yield* listed(url, (tab) => tab.title === "Pressed");
-        const typed = yield* browser.tools.evaluate(bot.id, {
-          tab: form.ref,
-          expression: `document.getElementById("field").value`,
-        });
+        const typed = yield* browser.tools
+          .evaluate(bot.id, {
+            tab: form.ref,
+            expression: `document.getElementById("field").value`,
+          })
+          .pipe(Effect.timeout(STEP));
         assert.strictEqual(typed.value, "hello");
-        const read = yield* browser.tools.snapshot(bot.id, { tab: form.ref });
+        const read = yield* browser.tools
+          .snapshot(bot.id, { tab: form.ref })
+          .pipe(Effect.timeout(STEP));
         assert.include(JSON.stringify(read), "Press");
 
         // Ctrl+Shift+I closes them, and the menu's Inspect opens them again.
@@ -202,16 +210,20 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
 
         // The bot goes on with them open again, once the person's right-click lets go of the tab.
         yield* listed(url, (tab) => tab.heldBy === null);
-        yield* browser.tools.act(bot.id, form.ref, {
-          action: "type",
-          locator: "#field",
-          text: "again",
-          clear: true,
-        });
-        const again = yield* browser.tools.evaluate(bot.id, {
-          tab: form.ref,
-          expression: `document.getElementById("field").value`,
-        });
+        yield* browser.tools
+          .act(bot.id, form.ref, {
+            action: "type",
+            locator: "#field",
+            text: "again",
+            clear: true,
+          })
+          .pipe(Effect.timeout(STEP));
+        const again = yield* browser.tools
+          .evaluate(bot.id, {
+            tab: form.ref,
+            expression: `document.getElementById("field").value`,
+          })
+          .pipe(Effect.timeout(STEP));
         assert.strictEqual(again.value, "again");
       }),
     180_000,
