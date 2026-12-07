@@ -297,6 +297,7 @@ import {
 } from "../components/TemplateDialogs";
 import { type QuoteDrafting, Timeline, type TimelineIntents } from "../components/Timeline";
 import { ConnectorsSection, EngineSection } from "../components/SettingsDialog";
+import { ConnectionsSection } from "../components/ConnectionsSection";
 import type { LocalProviderSetup } from "../components/ProviderSetup";
 import { UsageSection } from "../components/UsageSection";
 import { SecretAskCard } from "../components/SecretAskCard";
@@ -5867,6 +5868,34 @@ function SettingsPagesSection() {
             connected
             onSave={nothing}
             voice={sampleVoice}
+          />
+        </Frame>
+        <Frame
+          padded
+          label="Browser → Security in the desktop app: secure DNS through the computer's own service"
+          width={480}
+          height={300}
+        >
+          <ConnectionsSection
+            connections={{
+              chosen: { secureDns: { _tag: "automatic" } },
+              change: (chosen) => Promise.resolve(chosen),
+            }}
+          />
+        </Frame>
+        <Frame
+          padded
+          label="Browser → Security: another DNS service, by its address"
+          width={480}
+          height={340}
+        >
+          <ConnectionsSection
+            connections={{
+              chosen: {
+                secureDns: { _tag: "service", template: "https://dns.example/dns-query" },
+              },
+              change: (chosen) => Promise.resolve(chosen),
+            }}
           />
         </Frame>
         <Frame padded label="Voice: the test, step by step" width={480} height={260}>

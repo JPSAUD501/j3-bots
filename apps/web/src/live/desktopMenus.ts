@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { DeviceId, Language, RosterItem } from "@j3-bots/contracts";
-import type { LookingAtSettings, ShortcutStatus } from "@j3-bots/desktop-bridge";
+import type {
+  BrowserConnections,
+  LookingAtSettings,
+  ShortcutStatus,
+} from "@j3-bots/desktop-bridge";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../app/context";
 import { usePreferences } from "../preferences/preferences";
-import type { DesktopLookingAt, DesktopShortcut, DesktopSpelling } from "../shell/data";
+import type {
+  DesktopConnections,
+  DesktopLookingAt,
+  DesktopShortcut,
+  DesktopSpelling,
+} from "../shell/data";
 import { desktop } from "./desktop";
 import { trayReport } from "./tray";
 
@@ -90,6 +99,30 @@ export function useDesktopSpelling(): DesktopSpelling | undefined {
     change: (asked) =>
       app.browser.setSpelling({ chosen: asked }).then((kept) => {
         if (kept !== null) setChosen(kept.chosen);
+        return kept;
+      }),
+  };
+}
+
+/** How the desktop app connects to sites; absent in a browser, and until the app answers. */
+export function useDesktopConnections(): DesktopConnections | undefined {
+  const [chosen, setChosen] = useState<BrowserConnections | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    void desktop?.browser.connections().then((read) => {
+      if (current && read !== null) setChosen(read);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+  const app = desktop;
+  if (app === null || chosen === undefined) return undefined;
+  return {
+    chosen,
+    change: (asked) =>
+      app.browser.setConnections(asked).then((kept) => {
+        if (kept !== null) setChosen(kept);
         return kept;
       }),
   };

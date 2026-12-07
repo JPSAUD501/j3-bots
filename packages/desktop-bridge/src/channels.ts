@@ -252,6 +252,10 @@ export const IPC_CHANNELS = {
   browserSpelling: "j3bots:browser-spelling",
   /** `BrowserSpelling`, answered with the `BrowserSpelling` after it. */
   setBrowserSpelling: "j3bots:set-browser-spelling",
+  /** Answers `BrowserConnections`. */
+  browserConnections: "j3bots:browser-connections",
+  /** `BrowserConnections`, answered with the `BrowserConnections` after it. */
+  setBrowserConnections: "j3bots:set-browser-connections",
   /** Answers the `ImportSource`s: the other browsers' profiles on this computer. */
   importSources: "j3bots:import-sources",
   /** An `ImportSourceId`, answered with its `ImportPreview`. */
@@ -498,6 +502,10 @@ export interface DesktopBridge {
   readonly onExtensionPressAsked: (listener: (asked: unknown) => void) => () => void;
   /** Chooses the languages the browser checks spelling in (a `BrowserSpelling`). */
   readonly setBrowserSpelling: (spelling: unknown) => Promise<unknown>;
+  /** How the app connects to sites (a `BrowserConnections`). */
+  readonly browserConnections: () => Promise<unknown>;
+  /** Chooses how the app connects to sites (a `BrowserConnections`). */
+  readonly setBrowserConnections: (connections: unknown) => Promise<unknown>;
   /** The other browsers' profiles on this computer. */
   readonly importSources: () => Promise<unknown>;
   /** What a profile holds (an `ImportSourceId`). */

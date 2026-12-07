@@ -374,6 +374,8 @@ export function sampleDesktopBrowser(
     onAsk: () => () => {},
     spelling: () => Promise.resolve({ chosen: null }),
     setSpelling: (spelling) => Promise.resolve(spelling),
+    connections: () => Promise.resolve({ secureDns: { _tag: "automatic" } }),
+    setConnections: (connections) => Promise.resolve(connections),
   };
 }
 

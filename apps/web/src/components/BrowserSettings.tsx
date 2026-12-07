@@ -21,8 +21,10 @@ import { useDesktopExtensions } from "../live/desktopExtensions";
 import type {
   DesktopBrowserExtensions,
   DesktopBrowserImportIntents,
+  DesktopConnections,
   DesktopSpelling,
 } from "../shell/data";
+import { ConnectionsSection } from "./ConnectionsSection";
 import { DefaultBrowserSection } from "./browserImport/DefaultBrowserSection";
 import {
   type AddressesWriter,
@@ -46,7 +48,8 @@ const ChromeLink = deferred(() =>
  * Settings' Browser page. First whether a conversation says when a bot is
  * in the browser, with its browsing bar. In the desktop app, then the app
  * as the system's web browser, the spelling its pages check, the way to its Site
- * settings, what each site may use, and the extensions that come with it, each to
+ * settings, what each site may use, how it connects to sites, and
+ * the extensions that come with it, each to
  * turn on or off, with the way to every extension's page. Then the sites that keep data in J3
  * Bots' browser, which is how the person and their bots stay signed in, each
  * with its own Clear data; in the desktop app, bringing in another browser's
@@ -63,6 +66,7 @@ export function BrowserSection({
   onSignOutSite,
   onSignOut,
   spelling,
+  connections,
   openSiteSettings,
   extensions,
   secrets,
@@ -75,6 +79,7 @@ export function BrowserSection({
   onSignOutSite: (site: BrowserSite) => Promise<boolean>;
   onSignOut: () => Promise<boolean>;
   spelling?: DesktopSpelling | undefined;
+  connections?: DesktopConnections | undefined;
   openSiteSettings?: (() => void) | undefined;
   extensions?: DesktopBrowserExtensions | undefined;
   secrets: SecretsAccess;
@@ -108,6 +113,7 @@ export function BrowserSection({
       {desktop !== null && <DefaultBrowserSection handle={desktop.defaultBrowser} />}
       {spelling !== undefined && <SpellingSection spelling={spelling} />}
       {openSiteSettings !== undefined && <SiteSettingsSection open={openSiteSettings} />}
+      {connections !== undefined && <ConnectionsSection connections={connections} />}
       {extensions !== undefined && <ExtensionsSection {...extensions} />}
       {signIns?._tag !== "unsupported" && (
         <SitesSection

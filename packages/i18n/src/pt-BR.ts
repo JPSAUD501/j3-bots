@@ -802,6 +802,16 @@ const sentences = {
   "desktopBrowser.inPage.spelling.hint":
     "Marca as palavras com erro enquanto você digita numa página. Segue o idioma do app até você escolher outros.",
   "desktopBrowser.inPage.spelling.languages": "Idiomas a verificar",
+  "desktopBrowser.connections": "Segurança",
+  "desktopBrowser.connections.secureDns": "Usar DNS seguro",
+  "desktopBrowser.connections.secureDns.hint":
+    "Consulta os sites que você visita por uma conexão criptografada. Vale para o app inteiro.",
+  "desktopBrowser.connections.service": "Consultar com",
+  "desktopBrowser.connections.service.automatic": "O serviço de DNS deste computador, quando puder",
+  "desktopBrowser.connections.service.custom": "Outro serviço",
+  "desktopBrowser.connections.service.address": "Endereço do serviço",
+  "desktopBrowser.connections.service.use": "Usar",
+  "desktopBrowser.connections.service.wrong": "Digite o endereço https:// do serviço.",
 
   // What a site may use: desktopBrowser.permissions.*
   "desktopBrowser.permissions.camera": "Câmera",

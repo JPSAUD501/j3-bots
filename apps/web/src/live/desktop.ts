@@ -21,6 +21,7 @@ import {
   BrowserShortcutPressed,
   TabGroupId,
   BrowserSpelling,
+  BrowserConnections,
   BrowserStill,
   BrowserTabDragOver,
   BrowserHistoryPage,
@@ -140,6 +141,10 @@ export interface DesktopBrowserBridge {
   readonly spelling: () => Promise<BrowserSpelling | null>;
   /** Chooses them, answering the ones kept. */
   readonly setSpelling: (spelling: BrowserSpelling) => Promise<BrowserSpelling | null>;
+  /** How the app connects to sites; `null` when the app gave no answer. */
+  readonly connections: () => Promise<BrowserConnections | null>;
+  /** Chooses it, answering what was kept. */
+  readonly setConnections: (connections: BrowserConnections) => Promise<BrowserConnections | null>;
 }
 
 /** What the desktop app offers the page it hosts. */
@@ -491,6 +496,8 @@ const encodeLastBot = Schema.encodeSync(BrowserLastBot);
 const decodeAsk = Schema.decodeUnknownOption(BrowserAsk);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
 const encodeSpelling = Schema.encodeSync(BrowserSpelling);
+const decodeConnections = Schema.decodeUnknownOption(BrowserConnections);
+const encodeConnections = Schema.encodeSync(BrowserConnections);
 const encodeAppWindow = Schema.encodeSync(AppWindowTarget);
 const hosted: unknown = Reflect.get(window, BRIDGE_KEY);
 
@@ -574,6 +581,9 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
       spelling: () => ask(() => bridge.browserSpelling(), decodeSpelling),
       setSpelling: (spelling) =>
         ask(() => bridge.setBrowserSpelling(encodeSpelling(spelling)), decodeSpelling),
+      connections: () => ask(() => bridge.browserConnections(), decodeConnections),
+      setConnections: (connections) =>
+        ask(() => bridge.setBrowserConnections(encodeConnections(connections)), decodeConnections),
     },
     server: bridge.state.server === null ? null : new URL(bridge.state.server),
     pairing: bridge.state.pairing,

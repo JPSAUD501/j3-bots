@@ -38,6 +38,7 @@ export { AppLink, AppLinkUrl, inAppScheme, ReadAppLink } from "./link.ts";
 export * from "./browser.ts";
 export * from "./presence.ts";
 export * from "./inPage.ts";
+export * from "./connections.ts";
 export * from "./recording.ts";
 // The server, as the desktop app keeps it: the origin the contract defines.
 export { ServerOrigin } from "@j3-bots/contracts";
@@ -1200,6 +1201,8 @@ export const HostedBridge = Schema.Struct({
   pressExtension: Callable,
   onExtensionPressAsked: Callable,
   setBrowserSpelling: Callable,
+  browserConnections: Callable,
+  setBrowserConnections: Callable,
   importSources: Callable,
   importPreview: Callable,
   importSignIns: Callable,
