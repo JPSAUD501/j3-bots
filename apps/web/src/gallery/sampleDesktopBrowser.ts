@@ -85,6 +85,7 @@ export const sampleBrowserState = (
   here: SAMPLE_WINDOW,
   canReopen: false,
   homeButton: false,
+  caret: { on: false, ask: true },
   downloads: [],
   downloadsUnseen: false,
   downloadList: 0,

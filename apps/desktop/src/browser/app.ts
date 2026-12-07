@@ -899,6 +899,8 @@ export const serveBrowser = (options: {
 
     // The browser's home, as the person set it in Settings → Browser.
     let home = (yield* settings.get).browserHome;
+    // Caret browsing, which F7 turns on or off in every tab.
+    let caret = (yield* settings.get).browserCaret;
 
     let spelling = (yield* settings.get).browserSpelling;
     /** Where the developer tools open, and their docked size, as the person left them. */
@@ -1177,6 +1179,7 @@ export const serveBrowser = (options: {
         addressBar,
         devTools: devToolsKept.size,
         homeButton: home.button,
+        caret,
       };
       return (here) => ({ ...rest, here });
     };
@@ -1437,6 +1440,20 @@ export const serveBrowser = (options: {
       Stream.runForEach((now) =>
         Effect.sync(() => {
           home = now;
+          changed();
+        }),
+      ),
+      Effect.forkScoped,
+    );
+    yield* settings.changes.pipe(
+      Stream.map((now) => now.browserCaret),
+      Stream.changesWith((a, b) => a.on === b.on && a.ask === b.ask),
+      Stream.runForEach((now) =>
+        Effect.sync(() => {
+          caret = now;
+          for (const tab of browser.tabs()) {
+            if (!tab.contents.isDestroyed()) tab.contents.setCaretBrowsingEnabled(now.on);
+          }
           changed();
         }),
       ),
@@ -2116,6 +2133,7 @@ export const serveBrowser = (options: {
         );
       });
       contents.on("blur", () => autofill.tabBlurred(ref));
+      contents.setCaretBrowsingEnabled(caret.on);
       contents.on("update-target-url", (_event, url) => statusBubble.target(ref, url));
       contents.on("before-mouse-event", (_event, mouse) => {
         if (mouse.type === "mouseMove") statusBubble.pointer(ref, mouse.x, mouse.y);
@@ -3280,6 +3298,17 @@ export const serveBrowser = (options: {
         for (const ref of media.keys()) mediaReaders.get(ref)?.();
       },
       homePage: () => home.page,
+      focusPage,
+      caret: (asked) => {
+        runFork(
+          settings
+            .update((now) => ({ ...now, browserCaret: asked }))
+            .pipe(
+              Effect.asVoid,
+              Effect.catch((error) => Effect.logWarning("Keeping caret browsing failed", error)),
+            ),
+        );
+      },
       changed,
       runFork,
       extensions,

@@ -23,6 +23,7 @@ import {
   useBookmarks,
 } from "./bookmarks/library";
 import { onMac } from "./controls";
+import { CaretDialog } from "./CaretDialog";
 import { DrawnMenu } from "./DrawnMenu";
 import {
   type BrowserForms,
@@ -46,6 +47,7 @@ import {
   loginsFor,
 } from "./logins";
 import { PageArea } from "./PageArea";
+import { barShows, barWithKeys, focusBar } from "./panes";
 import { PasskeyStrip } from "./PasskeyStrip";
 import type { ScreenshotAsk } from "./screenshot/ScreenshotEditor";
 import type { BarPresence } from "./presence/bar";
@@ -150,6 +152,8 @@ export function DesktopBrowser({
   const bookmarks = useBookmarks(bookmarksClient);
   const barShown = useBarShown();
   const [searching, setSearching] = useState(false);
+  // Caret browsing's question, open since F7 was pressed on that tab's page, or in the window (`null`).
+  const [caretAsked, setCaretAsked] = useState<{ readonly on: BrowserTabRef | null } | null>(null);
   const onCover = useCallback((what: string, covers: boolean) => {
     setCovering((current) => {
       if (current.has(what) === covers) return current;
@@ -259,12 +263,29 @@ export function DesktopBrowser({
   const fitting = tab === null || logins === undefined ? [] : loginsFor(logins, tab);
 
   /**
+   * The keys leave the window's own controls for `ref`'s page: the tab's, or
+   * one of the app's pages this window draws in its place.
+   */
+  const leaveForPage = (ref: BrowserTabRef) => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const page = tabs.find((each) => each.ref === ref);
+    if (page !== undefined && page.internal === null) command({ _tag: "focusPage", tab: page.ref });
+  };
+  const leaveBar = () => {
+    if (ref !== null) leaveForPage(ref);
+  };
+
+  /**
    * Acts on `pressed`, pressed on `on`'s page, or in this window's own page
    * (`null`), which is about the tab in front. A key a tab's page left is
    * that tab's, though another came in front as the page had it.
    */
   const shortcut = useEffectEvent((pressed: BrowserShortcut, on: BrowserTabRef | null) => {
     const target = on === null ? tab : (tabs.find((each) => each.ref === on) ?? null);
+    /** The keys back to the page they were pressed on, which the window took for the shortcut. */
+    const backTo = (page: BrowserTabRef | null) => {
+      if (page !== null) command({ _tag: "focusPage", tab: page });
+    };
     const index = TAB_SHORTCUTS[pressed];
     if (index !== undefined || pressed === "lastTab") {
       const to = pressed === "lastTab" ? shown.at(-1) : shown[index ?? 0];
@@ -316,6 +337,40 @@ export function DesktopBrowser({
         setSearching(true);
         onCover("search", true);
         return;
+      case "focusToolbar":
+        if (!focusBar("toolbar")) backTo(on);
+        return;
+      case "focusBookmarksBar":
+        // Only while the bar shows, as in Chrome.
+        if (!focusBar("bookmarks")) backTo(on);
+        return;
+      case "nextPane":
+      case "previousPane": {
+        const order: ReadonlyArray<"address" | "bookmarks" | "page"> = barShows("bookmarks")
+          ? ["address", "bookmarks", "page"]
+          : ["address", "page"];
+        const inBar = barWithKeys();
+        const now = on !== null ? "page" : inBar === "toolbar" ? "address" : (inBar ?? "page");
+        const step = pressed === "nextPane" ? 1 : order.length - 1;
+        const to = order[(order.indexOf(now) + step) % order.length];
+        if (to === "address") {
+          addressRef.current?.focus();
+          addressRef.current?.select();
+        } else if (to === "bookmarks") focusBar("bookmarks");
+        else if (target !== null) leaveForPage(target.ref);
+        return;
+      }
+      case "caretBrowsing": {
+        const caret = state?.caret ?? { on: false, ask: true };
+        if (caret.on || !caret.ask) {
+          command({ _tag: "caret", on: !caret.on, ask: caret.ask });
+          backTo(on);
+          return;
+        }
+        setCaretAsked({ on });
+        onCover("caret", true);
+        return;
+      }
       default:
         break;
     }
@@ -501,10 +556,16 @@ export function DesktopBrowser({
           onTaskManager={() => setTasksOpen(true)}
           onFind={() => setFindingIn(ref)}
           onSignIns={onSignIns}
+          onLeave={leaveBar}
           command={command}
         />
         {bar && bookmarks !== null && (
-          <BookmarksBar bookmarks={bookmarks} onOpen={openUrl} onCover={onCover} />
+          <BookmarksBar
+            bookmarks={bookmarks}
+            onOpen={openUrl}
+            onCover={onCover}
+            onLeave={leaveBar}
+          />
         )}
         <PageArea
           bridge={bridge}
@@ -606,6 +667,16 @@ export function DesktopBrowser({
       />
       <ExtensionReviewDialog review={review} command={command} />
       <TaskManager bridge={bridge} open={tasksOpen} onOpen={setTasksOpen} command={command} />
+      <CaretDialog
+        open={caretAsked !== null}
+        onAnswer={(answer) => {
+          const from = caretAsked?.on ?? null;
+          setCaretAsked(null);
+          onCover("caret", false);
+          if (answer !== null) command({ _tag: "caret", on: true, ask: answer.ask });
+          if (from !== null) leaveForPage(from);
+        }}
+      />
     </div>
   );
 }

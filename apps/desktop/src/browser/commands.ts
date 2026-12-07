@@ -142,6 +142,10 @@ export const makeCommand = (options: {
   readonly readMedia: () => void;
   /** The browser's home page: an address the person gave, or `null` for a new tab's. */
   readonly homePage: () => string | null;
+  /** Gives `ref`'s page the keys, once its window has them. */
+  readonly focusPage: (ref: BrowserTabRef) => void;
+  /** Turns caret browsing on or off, and keeps whether turning it on asks first. */
+  readonly caret: (caret: { readonly on: boolean; readonly ask: boolean }) => void;
   readonly changed: () => void;
   readonly runFork: (effect: Effect.Effect<void>) => void;
   /** The extensions of the shared tabs, which carry out the person's commands on them. */
@@ -364,6 +368,9 @@ export const makeCommand = (options: {
       case "overlayLook":
         options.overlayLook(asked.look);
         return;
+      case "caret":
+        options.caret({ on: asked.on, ask: asked.ask });
+        return;
       case "qrCode":
         if (from !== "main") options.qrCode(asked, from);
         return;
@@ -485,6 +492,9 @@ export const makeCommand = (options: {
         return;
       case "show":
         show(asked.tab);
+        return;
+      case "focusPage":
+        options.focusPage(asked.tab);
         return;
       case "go":
         used(asked.tab);

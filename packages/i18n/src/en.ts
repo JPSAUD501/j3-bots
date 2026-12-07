@@ -559,6 +559,13 @@ export const en = {
   "desktopBrowser.reload": "Reload",
   "desktopBrowser.stop": "Stop",
   "desktopBrowser.home": "Home",
+  "desktopBrowser.toolbar": "Browser controls",
+  "desktopBrowser.caret.title": "Turn on caret browsing?",
+  "desktopBrowser.caret.body":
+    "A text cursor shows in pages, and the arrow keys move it, so you can select text with the keyboard. F7 turns it off again.",
+  "desktopBrowser.caret.dontAsk": "Don't ask again",
+  "desktopBrowser.caret.cancel": "Cancel",
+  "desktopBrowser.caret.turnOn": "Turn on",
   "desktopBrowser.address": "Search or type an address",
   "desktopBrowser.zoomReset": "Zoom {percent}%. Back to 100%",
   "desktopBrowser.downloads": "Downloads",

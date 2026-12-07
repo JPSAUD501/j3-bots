@@ -553,6 +553,13 @@ const sentences = {
   "desktopBrowser.reload": "Recarregar",
   "desktopBrowser.stop": "Parar",
   "desktopBrowser.home": "Página inicial",
+  "desktopBrowser.toolbar": "Controles do navegador",
+  "desktopBrowser.caret.title": "Ativar a navegação por cursor?",
+  "desktopBrowser.caret.body":
+    "Um cursor de texto aparece nas páginas e as setas o movem, para você selecionar texto pelo teclado. F7 desativa de novo.",
+  "desktopBrowser.caret.dontAsk": "Não perguntar de novo",
+  "desktopBrowser.caret.cancel": "Cancelar",
+  "desktopBrowser.caret.turnOn": "Ativar",
   "desktopBrowser.address": "Pesquisar ou digitar um endereço",
   "desktopBrowser.zoomReset": "Zoom {percent}%. Voltar para 100%",
   "desktopBrowser.downloads": "Arquivos baixados",
