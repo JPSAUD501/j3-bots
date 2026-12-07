@@ -11,6 +11,7 @@ import { useI18n } from "../../../app/context";
 import { Switch } from "../../../components/ui/switch";
 import { cn } from "../../../lib/cn";
 import { popup } from "../controls";
+import { AskFirst } from "./AskFirst";
 import { ClearSiteData } from "./ClearSiteData";
 import { hostOf, PERMISSIONS, usePermissionWords } from "./words";
 import { Icon } from "../../../components/ui/icon";
@@ -85,12 +86,25 @@ export function SiteInfo({
                 {t("desktopBrowser.permissions.info.botOn")}
               </p>
             )}
-            {rules.length === 0 ? (
+            {rules.length === 0 && site.apps.length === 0 ? (
               <p className="px-2.5 py-1.5 text-muted-foreground">
                 {t("desktopBrowser.permissions.info.none")}
               </p>
             ) : (
               <ul className="flex flex-col">
+                {site.apps.map((scheme) => (
+                  <li key={`app:${scheme}`} className={row}>
+                    <span className="min-w-0 flex-1 truncate">
+                      {t("desktopBrowser.apps.kept", { scheme: `${scheme}:` })}
+                    </span>
+                    <AskFirst
+                      origin={site.origin}
+                      scheme={scheme}
+                      tab={tab.ref}
+                      command={command}
+                    />
+                  </li>
+                ))}
                 {rules.map((rule) => (
                   <li key={rule.permission} className={row}>
                     <div className="flex min-w-0 flex-1 flex-col leading-tight">
@@ -123,7 +137,7 @@ export function SiteInfo({
                 ))}
               </ul>
             )}
-            {rules.length > 0 && (
+            {(rules.length > 0 || site.apps.length > 0) && (
               <button
                 type="button"
                 className="pressable mx-1 h-8 self-start rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"

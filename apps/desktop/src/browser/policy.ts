@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Where a page of the app's browser may go on the person's machine. Every
-// external protocol is refused: a bot's page cannot ask to open another app,
-// and the person's has no one to ask. The pages of the extensions the shared
-// tabs run (decision 0129) are let in while each is loaded; which of its
-// files a website may show is Chromium's to decide, by the extension's own
-// `web_accessible_resources`.
+// Where a page of the app's browser may go on the person's machine. A link
+// for another app starts no page: the tab hands it to the system only once
+// the person said so (`pagePermissions.ts`), never for a bot (decision
+// 0166). The pages of the extensions the shared tabs run (decision 0129) are
+// let in while each is loaded; which of its files a website may show is
+// Chromium's to decide, by the extension's own `web_accessible_resources`.
 
 /** The partition every shared tab of the desktop's browser lives in: the shared sign-ins. */
 export const BROWSER_PARTITION = "persist:j3-browser";
@@ -50,6 +50,54 @@ export const pageMayGo = (url: string): boolean => {
 };
 
 /**
+ * The schemes no page hands to another app: those Chrome never does
+ * (`kDeniedSchemes` in `chrome/browser/external_protocol/
+ * external_protocol_handler.cc`, read at Chromium b39e1e15), the machine's
+ * files among them, and the browser's own.
+ */
+const NEVER_TO_APPS = new Set([
+  "afp",
+  "applescript",
+  "data",
+  "disk",
+  "disks",
+  "file",
+  "hcp",
+  "ie.http",
+  "javascript",
+  "mk",
+  "ms-help",
+  "nntp",
+  "res",
+  "shell",
+  "vbscript",
+  "view-source",
+  "vnd.ms.radio",
+  "about",
+  "blob",
+  "chrome",
+  "chrome-extension",
+  "chrome-untrusted",
+  "devtools",
+  "filesystem",
+  "http",
+  "https",
+  "ws",
+  "wss",
+]);
+
+/**
+ * The scheme of `url`, without its colon, when it is a link a page may ask
+ * to open in another app, as `mailto:` or `zoommtg:`; `null` for what a tab
+ * shows itself or never hands over. A scheme of one letter is a drive on
+ * Windows (`C:/Windows/…`), as Chrome takes it.
+ */
+export const appScheme = (url: string): string | null => {
+  const scheme = URL.parse(url)?.protocol.slice(0, -1);
+  return scheme === undefined || scheme.length <= 1 || NEVER_TO_APPS.has(scheme) ? null : scheme;
+};
+
+/**
  * The built-in PDF viewer: an extension of Chromium's, whose page shows a
  * PDF inside a frame of the tab's own (verified on Electron 44).
  */
@@ -70,3 +118,11 @@ export const isPdfViewer = (url: string): boolean => {
   const parsed = URL.parse(url);
   return parsed?.protocol === "chrome-extension:" && parsed.host === PDF_VIEWER;
 };
+
+/**
+ * Whether a tab's frame may start for `url`: to a page it may show, or for
+ * a link of another app, which starts no page and opens only as the person
+ * says (the `openExternal` a page asks for, `pagePermissions.ts`).
+ */
+export const frameMayStart = (url: string, isMainFrame: boolean): boolean =>
+  frameMayGo(url, isMainFrame) || appScheme(url) !== null;

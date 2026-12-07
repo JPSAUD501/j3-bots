@@ -9024,7 +9024,7 @@ function DesktopBrowserSection() {
                   origin: "https://meet.example",
                   ask: { _tag: "use", permissions: ["camera", "microphone"] },
                 },
-                site: { origin: "https://meet.example", site: "meet.example", rules: [] },
+                site: { origin: "https://meet.example", site: "meet.example", rules: [], apps: [] },
               }),
               sampleDesktopTab("radio", {
                 url: "https://radio.example/live",
@@ -9049,7 +9049,12 @@ function DesktopBrowserSection() {
                   origin: "https://slides.example",
                   ask: { _tag: "use", permissions: ["windows"] },
                 },
-                site: { origin: "https://slides.example", site: "slides.example", rules: [] },
+                site: {
+                  origin: "https://slides.example",
+                  site: "slides.example",
+                  rules: [],
+                  apps: [],
+                },
               }),
             ])}
           />
@@ -9112,7 +9117,12 @@ function DesktopBrowserSection() {
                       ],
                     },
                   },
-                  site: { origin: "https://meet.example", site: "meet.example", rules: [] },
+                  site: {
+                    origin: "https://meet.example",
+                    site: "meet.example",
+                    rules: [],
+                    apps: [],
+                  },
                 }),
               ])}
             />
@@ -9139,7 +9149,12 @@ function DesktopBrowserSection() {
                       ],
                     },
                   },
-                  site: { origin: "https://keys.example", site: "keys.example", rules: [] },
+                  site: {
+                    origin: "https://keys.example",
+                    site: "keys.example",
+                    rules: [],
+                    apps: [],
+                  },
                 }),
               ])}
             />
@@ -9163,7 +9178,12 @@ function DesktopBrowserSection() {
                       choices: [],
                     },
                   },
-                  site: { origin: "https://keys.example", site: "keys.example", rules: [] },
+                  site: {
+                    origin: "https://keys.example",
+                    site: "keys.example",
+                    rules: [],
+                    apps: [],
+                  },
                 }),
               ])}
             />
@@ -9199,13 +9219,18 @@ function DesktopBrowserSection() {
                       ],
                     },
                   },
-                  site: { origin: "https://intranet.example", site: "intranet.example", rules: [] },
+                  site: {
+                    origin: "https://intranet.example",
+                    site: "intranet.example",
+                    rules: [],
+                    apps: [],
+                  },
                 }),
               ])}
             />
           </Frame>
           <Frame
-            label="Site settings: what was allowed or blocked for each site"
+            label="Site settings: what was allowed or blocked for each site, and the links of another app one opens without asking"
             width={640}
             height={460}
           >
@@ -9221,11 +9246,13 @@ function DesktopBrowserSection() {
                         { permission: "camera", decision: "allow" },
                         { permission: "microphone", decision: "allow" },
                       ],
+                      apps: ["zoommtg"],
                     },
                     {
                       origin: "https://news.example",
                       site: "news.example",
                       rules: [{ permission: "notifications", decision: "block" }],
+                      apps: [],
                     },
                   ],
                 },

@@ -5,12 +5,14 @@ import { useI18n } from "../../../app/context";
 import { Segmented } from "../../../components/ui/segmented";
 import type { InternalPageProps } from "../internal/InternalPage";
 import { useDesktopBrowser } from "../state";
+import { AskFirst } from "./AskFirst";
 import { ClearSiteData } from "./ClearSiteData";
 import { hostOf, PERMISSIONS, usePermissionWords } from "./words";
 
 // Every site the person allowed or blocked something for, in the shared
-// tabs: each decision to change or take back, and the site's data to clear.
-// A private tab's decisions are in its site info, and go with it.
+// tabs, or told to open links of another app without asking: each decision
+// to change or take back, and the site's data to clear. A private tab's
+// decisions are in its site info, and go with it.
 
 export function SitesPage({ bridge, command }: InternalPageProps) {
   const { t } = useI18n();
@@ -91,6 +93,14 @@ function Site({
               }
             />
           </div>
+        </div>
+      ))}
+      {site.apps.map((scheme) => (
+        <div key={`app:${scheme}`} className="flex items-center gap-3 py-1">
+          <span className="min-w-0 flex-1 truncate">
+            {t("desktopBrowser.apps.kept", { scheme: `${scheme}:` })}
+          </span>
+          <AskFirst origin={site.origin} scheme={scheme} tab={null} command={command} />
         </div>
       ))}
       <div className="-mx-2.5 pt-1">

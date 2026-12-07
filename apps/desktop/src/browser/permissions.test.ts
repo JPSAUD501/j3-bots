@@ -3,6 +3,8 @@ import { assert, describe, it } from "@effect/vitest";
 import type { SiteDecision } from "@j3-bots/desktop-bridge";
 import {
   askOf,
+  appsOf,
+  type AppAsk,
   decisionsOf,
   holds,
   keeps,
@@ -11,6 +13,7 @@ import {
   type Ruling,
   type Situation,
   type Use,
+  ruleApp,
   withDecision,
 } from "./permissions.ts";
 
@@ -220,13 +223,18 @@ describe("the decisions kept for the shared tabs", () => {
   it("drops what is not a site's origin, and an origin left with no decision", () => {
     const kept = decisionsOf({
       sites: [
-        { origin: "https://studio.example", rules: [{ permission: "camera", decision: "allow" }] },
+        {
+          origin: "https://studio.example",
+          rules: [{ permission: "camera", decision: "allow" }],
+          apps: [],
+        },
         {
           origin: "https://studio.example/path",
           rules: [{ permission: "camera", decision: "allow" }],
+          apps: [],
         },
-        { origin: "file://", rules: [{ permission: "camera", decision: "allow" }] },
-        { origin: "https://empty.example", rules: [] },
+        { origin: "file://", rules: [{ permission: "camera", decision: "allow" }], apps: [] },
+        { origin: "https://empty.example", rules: [], apps: [] },
       ],
     });
     assert.deepStrictEqual([...kept.keys()], ["https://studio.example"]);
@@ -245,5 +253,64 @@ describe("the decisions kept for the shared tabs", () => {
       { permission: "microphone", decision: "block" },
       { permission: "camera", decision: "block" },
     ]);
+  });
+});
+
+describe("a page's link for another app", () => {
+  const ask = (overrides: Partial<AppAsk>): AppAsk => ({
+    scheme: "zoommtg",
+    app: () => "Zoom",
+    ours: () => false,
+    botOn: false,
+    personLed: true,
+    freshUse: true,
+    always: false,
+    ...overrides,
+  });
+
+  it("asks the person first, after their own use of the page", () => {
+    assert.strictEqual(ruleApp(ask({})), "ask");
+    assert.strictEqual(ruleApp(ask({ always: true })), "open");
+    assert.strictEqual(ruleApp(ask({ scheme: "mailto", app: () => "Mail" })), "open");
+  });
+
+  it("never opens one for a bot, whatever the person allowed for the site", () => {
+    assert.strictEqual(ruleApp(ask({ botOn: true, always: true })), "refuse");
+    assert.strictEqual(ruleApp(ask({ personLed: false, always: true })), "refuse");
+    assert.strictEqual(ruleApp(ask({ personLed: false, scheme: "mailto" })), "refuse");
+  });
+
+  it("opens one link per use of the page", () => {
+    assert.strictEqual(ruleApp(ask({ freshUse: false, always: true })), "refuse");
+  });
+
+  it("opens nothing without an app, or in this app itself", () => {
+    assert.strictEqual(ruleApp(ask({ app: () => "" })), "refuse");
+    assert.strictEqual(ruleApp(ask({ ours: () => true, always: true })), "refuse");
+  });
+
+  it("asks the system for the app only for the person's own use", () => {
+    let asked = false;
+    ruleApp(
+      ask({
+        botOn: true,
+        app: () => {
+          asked = true;
+          return "Zoom";
+        },
+      }),
+    );
+    assert.isFalse(asked);
+  });
+
+  it("keeps a site's links only for its origin, and only of schemes an app may open", () => {
+    const kept = appsOf({
+      sites: [
+        { origin: "https://meet.example", rules: [], apps: ["zoommtg", "zoommtg", "file", "x"] },
+        { origin: "https://meet.example/path", rules: [], apps: ["zoommtg"] },
+        { origin: "https://none.example", rules: [], apps: ["javascript"] },
+      ],
+    });
+    assert.deepStrictEqual([...kept], [["https://meet.example", ["zoommtg"]]]);
   });
 });

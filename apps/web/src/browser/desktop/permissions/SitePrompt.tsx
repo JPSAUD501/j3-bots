@@ -25,12 +25,14 @@ import { useI18n } from "../../../app/context";
 import { Button } from "../../../components/ui/button";
 import { cn } from "../../../lib/cn";
 import { PageStrip } from "../PageStrip";
+import { AppDialog } from "./AppDialog";
 import { hostOf, usePermissionWords } from "./words";
 import { Icon } from "../../../components/ui/icon";
 
 // What the site in the tab asks of the person, under the toolbar: the page
 // moves down for it and stays whole, and the person answers or lets it be.
-// A tab a bot is on is never asked (decision 0115).
+// A link for another app asks over the page instead, as Chrome's does
+// (decision 0166). A tab a bot is on is never asked (decision 0115).
 
 /**
  * How long a prompt's buttons wait before they take a click: one meant for
@@ -126,6 +128,16 @@ export function SitePrompt({
         </Strip>
       );
     }
+    case "app":
+      return (
+        <AppDialog
+          key={prompt.id}
+          site={hostOf(prompt.origin)}
+          app={ask.app}
+          always={ask.always}
+          onAnswer={answer}
+        />
+      );
     case "screen":
     case "device":
       return (
@@ -171,6 +183,10 @@ function useAsked(prompt: Prompt): { readonly label: string; readonly sentence: 
   const host = hostOf(prompt.origin);
   const site: Part = { strong: true, text: host };
   const { ask } = prompt;
+  if (ask._tag === "app") {
+    const label = t("desktopBrowser.apps.title", { app: ask.app });
+    return { label, sentence: label };
+  }
   const key: KeyWith<"site"> | null =
     ask._tag === "screen"
       ? "desktopBrowser.permissions.screen.asks"
@@ -193,12 +209,12 @@ function useAsked(prompt: Prompt): { readonly label: string; readonly sentence: 
 
 /**
  * Says what the site in the tab asks, for a screen reader: there before the
- * strip comes, so it is told as the strip comes.
+ * strip comes, so it is told as the strip comes. A dialog says itself.
  */
 export function SitePromptStatus({ prompt }: { readonly prompt: Prompt | null }) {
   return (
     <span role="status" className="sr-only">
-      {prompt !== null && <Asked prompt={prompt} />}
+      {prompt !== null && prompt.ask._tag !== "app" && <Asked prompt={prompt} />}
     </span>
   );
 }

@@ -92,15 +92,24 @@ export type SiteDecision = typeof SiteDecision.Type;
 export const SiteRule = Schema.Struct({ permission: SitePermission, decision: SiteDecision });
 export type SiteRule = typeof SiteRule.Type;
 
+/** The scheme of a link another app opens, as `zoommtg`: without its colon. */
+export const AppScheme = Text(64).check(Schema.isMinLength(2));
+export type AppScheme = typeof AppScheme.Type;
+
 /**
  * A site as its settings show it: its origin, which the decisions are for;
- * the site the person signs out of to clear its data (`BrowserSite`); and
- * what the person decided for it.
+ * the site the person signs out of to clear its data (`BrowserSite`); what
+ * the person decided for it; and the schemes whose links it opens in their
+ * app without asking (decision 0166).
  */
 export const SiteSettings = Schema.Struct({
   origin: Address,
   site: BrowserSite,
   rules: Schema.Array(SiteRule).check(Schema.isMaxLength(SitePermission.literals.length)),
+  /** An app before them sends none. */
+  apps: Schema.Array(AppScheme)
+    .check(Schema.isMaxLength(32))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 });
 export type SiteSettings = typeof SiteSettings.Type;
 
@@ -137,8 +146,11 @@ export type CertificateChoice = typeof CertificateChoice.Type;
  * What the site in a tab asks of the person, under the toolbar: to use some
  * of `SitePermission`, to see a screen or a window they choose, to connect
  * to a device they choose, or to be sent a certificate of theirs that
- * identifies them. A tab a bot is on is never asked to use anything; a
- * certificate is asked of the person on any tab, since only they can answer.
+ * identifies them; or, over the page, to open a link in another app (`app`:
+ * the app's name, and whether the site may be told to open such links
+ * always, which only a secure origin may). A tab a bot is on is never asked
+ * to use anything; a certificate is asked of the person on any tab, since
+ * only they can answer.
  */
 export const SitePrompt = Schema.Struct({
   id: Text(64),
@@ -162,19 +174,27 @@ export const SitePrompt = Schema.Struct({
         Schema.isMaxLength(100),
       ),
     }),
+    Schema.TaggedStruct("app", {
+      app: Text(256),
+      scheme: Text(256),
+      always: Schema.Boolean,
+    }),
   ]),
 });
 export type SitePrompt = typeof SitePrompt.Type;
 
 /**
- * How the person answers a prompt: allowed or blocked for the site, not now,
- * or the one chosen. For a certificate, `block` sends none.
+ * How the person answers a prompt: allowed or blocked for the site, not
+ * now, the one chosen, or the link opened in its app, and whether the site
+ * opens such links without asking from now on. For a certificate, `block`
+ * sends none.
  */
 export const SiteAnswer = Schema.Union([
   Schema.TaggedStruct("allow", {}),
   Schema.TaggedStruct("block", {}),
   Schema.TaggedStruct("dismiss", {}),
   Schema.TaggedStruct("choose", { choice: Text(256) }),
+  Schema.TaggedStruct("open", { always: Schema.Boolean }),
 ]);
 export type SiteAnswer = typeof SiteAnswer.Type;
 
@@ -900,7 +920,7 @@ export const DesktopBrowserCommand = Schema.Union([
     decision: SiteDecision,
     tab: Schema.NullOr(BrowserTabRef),
   }),
-  /** Forgets every decision for `origin`: it asks again. `tab` as for `decideSite`. */
+  /** Forgets every decision for `origin`, and its links: it asks again. `tab` as for `decideSite`. */
   Schema.TaggedStruct("resetSite", { origin: Address, tab: Schema.NullOr(BrowserTabRef) }),
   // The address bar's search engines.
   /** Words typed in the address bar go to `engine`. */
@@ -913,6 +933,12 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("setSearchSuggest", { on: Schema.Boolean }),
   /** Shows the whole address in the address bar, its scheme and `www.` too, or no longer. */
   Schema.TaggedStruct("setFullUrls", { on: Schema.Boolean }),
+  /** `origin` asks again before it opens a link of `scheme` in its app. `tab` as for `decideSite`. */
+  Schema.TaggedStruct("askSiteApp", {
+    origin: Address,
+    scheme: AppScheme,
+    tab: Schema.NullOr(BrowserTabRef),
+  }),
   // The extensions' (decision 0129).
   /** Turns the extension on or off, for every shared tab. */
   Schema.TaggedStruct("setExtension", { extension: BrowserExtensionId, on: Schema.Boolean }),

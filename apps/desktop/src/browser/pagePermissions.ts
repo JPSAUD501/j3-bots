@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { siteOfHost } from "@j3-bots/browser";
-import type { BrowserTabRef } from "@j3-bots/contracts";
+import { type BrowserTabRef, loginMayGoTo } from "@j3-bots/contracts";
 import type {
   BrowserCapture,
   SiteAnswer,
@@ -17,6 +17,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   type Certificate,
+  app,
   desktopCapturer,
   nativeImage,
   Notification,
@@ -25,13 +26,17 @@ import {
   webContents as allWebContents,
   type WebFrameMain,
 } from "electron";
+import { appScheme } from "./policy.ts";
 import {
+  type AppAsk,
   askOf,
   deviceOf,
   holds,
   keeps,
+  keepsApp,
   rule,
   ruleAll,
+  ruleApp,
   type Situation,
   siteOrigin,
   type Use,
@@ -53,6 +58,10 @@ export interface PermissionTab {
   readonly contents: WebContents;
   /** A bot is on the tab (decision 0112). */
   readonly automated: () => boolean;
+  /** The person used the page or the tab just before, and no bot's hand on it since. */
+  readonly personLed: () => boolean;
+  /** When the person last used the page or the tab (`performance.now()`). */
+  readonly personUsedAt: () => number;
 }
 
 export interface PagePermissions {
@@ -93,6 +102,8 @@ export interface PagePermissions {
     certificates: ReadonlyArray<Certificate>,
     answer: (certificate: Certificate | null) => void,
   ) => void;
+  /** `origin` asks again before it opens a link of `scheme` in its app, in `tab`'s partition or the shared one. */
+  readonly askApp: (tab: PermissionTab | null, origin: string, scheme: string) => void;
 }
 
 /** How many of a site's notifications the app shows in a minute; a site that sends more loses them. */
@@ -108,6 +119,35 @@ const randomId = () => Buffer.from(SecureRandom.randomBytesUnsafe(12)).toString(
 
 /** The site the person signs out of for `origin`'s data. */
 const siteOfOrigin = (origin: string) => siteOfHost(new URL(origin).hostname);
+
+/** `origin` as its settings show it, from `book`. */
+const settingsOf = (book: SiteBook, origin: string): SiteSettings => ({
+  origin,
+  site: siteOfOrigin(origin),
+  rules: book.decisions().get(origin) ?? [],
+  apps: book.apps().get(origin) ?? [],
+});
+
+/**
+ * Whether `origin` may be told to open links of `scheme` always: only a
+ * secure one, the origins Chromium counts as potentially trustworthy, as
+ * Chrome offers it (`MayRememberAllowDecisionsForThisOrigin` in
+ * `external_protocol_handler.cc`, read at Chromium b39e1e15); a login's are
+ * the same.
+ */
+const mayKeepApp = (origin: string, scheme: string) =>
+  keepsApp(scheme) && loginMayGoTo(new URL(origin));
+
+/**
+ * The app the system opens `url` in, by name: Electron gives a Linux
+ * desktop entry's file name, `.desktop` and all, for some.
+ */
+const appName = (url: string) =>
+  app
+    .getApplicationNameForProtocol(url)
+    .replace(/\.desktop$/i, "")
+    .trim()
+    .slice(0, 256);
 
 // ---------------------------------------------------------------------------
 // The page's own objects, read through its debugger
@@ -229,6 +269,8 @@ interface Followed {
   reading: Promise<void>;
   /** The read waiting to start, if one is: it reads what any later one would. */
   nextRead: Promise<void> | null;
+  /** The person's use the page last handed a link to an app on, or asked to (`personUsedAt`). */
+  appAt: number;
 }
 
 const CAPTURES: ReadonlySet<Use> = new Set<Use>(["camera", "microphone", "screen"]);
@@ -291,6 +333,7 @@ export const makePagePermissions = (options: {
       shown: new Map(),
       reading: Promise.resolve(),
       nextRead: null,
+      appAt: Number.NEGATIVE_INFINITY,
     };
     followed.set(tab.ref, entry);
     // A new document asks anew, and holds nothing yet.
@@ -466,14 +509,84 @@ export const makePagePermissions = (options: {
   };
 
   // -------------------------------------------------------------------------
+  // A link for another app (decision 0166)
+
+  /**
+   * A page asks to open a link in another app, as Electron asks once a frame
+   * goes to a scheme no page shows (verified on Electron 44, clicked or not,
+   * from the top frame or one inside it). Granted, Electron hands it to the
+   * system. Only the person's own use of the page, once per use, and never
+   * while a bot is on the tab; the person is asked first, but for a site
+   * they told to open such links always, and for `mailto:`. A frame of
+   * another site than the page's asks nothing.
+   */
+  const openApp = (
+    contents: WebContents,
+    grant: (granted: boolean) => void,
+    details: Electron.PermissionRequest | Electron.OpenExternalPermissionRequest,
+  ) => {
+    const url = "externalURL" in details ? details.externalURL : undefined;
+    const scheme = url === undefined ? null : appScheme(url);
+    const tab = options.tabOf(contents);
+    const origin = originFor(contents, details.requestingUrl, details.isMainFrame);
+    if (url === undefined || scheme === null || tab === undefined || origin === null)
+      return grant(false);
+    const entry = follow(tab);
+    const book = bookOf(tab);
+    let name = "";
+    const ask: AppAsk = {
+      scheme,
+      app: () => (name = appName(url)),
+      ours: () => app.isDefaultProtocolClient(scheme),
+      botOn: tab.automated(),
+      personLed: tab.personLed(),
+      freshUse: tab.personUsedAt() > entry.appAt,
+      always: book.apps().get(origin)?.includes(scheme) === true,
+    };
+    const ruling = ruleApp(ask);
+    if (ruling === "refuse") return grant(false);
+    entry.appAt = tab.personUsedAt();
+    if (ruling === "open") return grant(true);
+    // One at a time: a page asking for another while the person decides is refused.
+    if (entry.pending.some((pending) => pending.prompt.ask._tag === "app")) return grant(false);
+    let settled = false;
+    const queued = queue(entry, {
+      prompt: {
+        id: randomId(),
+        origin,
+        ask: {
+          _tag: "app",
+          app: name,
+          scheme: scheme.slice(0, 256),
+          always: mayKeepApp(origin, scheme),
+        },
+      },
+      settle: (answer) => {
+        if (settled) return;
+        settled = true;
+        // Opened only while no bot came on meanwhile.
+        const open = answer._tag === "open" && !tab.automated();
+        if (open && answer.always && mayKeepApp(origin, scheme)) book.keepApp(origin, scheme);
+        grant(open);
+      },
+    });
+    if (!queued) grant(false);
+  };
+
+  // -------------------------------------------------------------------------
   // What pages ask
 
   const request = (
     contents: WebContents,
     permission: string,
     grant: (granted: boolean) => void,
-    details: Electron.PermissionRequest | Electron.MediaAccessPermissionRequest,
+    details:
+      | Electron.PermissionRequest
+      | Electron.MediaAccessPermissionRequest
+      | Electron.OpenExternalPermissionRequest,
   ) => {
+    if (permission === "openExternal" && !("mediaTypes" in details))
+      return openApp(contents, grant, details);
     const ask = askOf(permission, "mediaTypes" in details ? details.mediaTypes : undefined);
     if (ask._tag === "page") return grant(true);
     const tab = options.tabOf(contents);
@@ -751,13 +864,11 @@ export const makePagePermissions = (options: {
     using: (ref) => [...(followed.get(ref)?.held ?? [])].filter(isCapture),
     siteOf: (tab) => {
       const origin = siteOrigin(tab.contents.getURL());
-      return origin === null
-        ? null
-        : { origin, site: siteOfOrigin(origin), rules: bookOf(tab).decisions().get(origin) ?? [] };
+      return origin === null ? null : settingsOf(bookOf(tab), origin);
     },
     sites: () =>
-      [...shared.decisions()]
-        .map(([origin, rules]) => ({ origin, site: siteOfOrigin(origin), rules }))
+      [...new Set([...shared.decisions().keys(), ...shared.apps().keys()])]
+        .map((origin) => settingsOf(shared, origin))
         .toSorted((a, b) => a.origin.localeCompare(b.origin)),
     answer: (ref, prompt, answer) => {
       const entry = followed.get(ref);
@@ -822,6 +933,10 @@ export const makePagePermissions = (options: {
       book.forget(origin);
       enforceSite(book, origin);
       recheck(origin);
+    },
+    askApp: (tab, origin, scheme) => {
+      (tab === null ? shared : bookOf(tab)).dropApp(origin, scheme);
+      changed();
     },
   };
 };
