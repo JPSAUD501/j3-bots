@@ -61,6 +61,13 @@ const program = Effect.gen(function* () {
     // No check here fills a card.
     confirmCard: () => Effect.succeed(false),
     scratch: `${folder}/scratch`,
+    // The person's download goes to the check's downloads folder, by its name, as the app's does.
+    downloads: {
+      person: (item) => item.setSavePath(`${app.getPath("downloads")}/${item.getFilename()}`),
+      bot: () => undefined,
+      folder: () => app.getPath("downloads"),
+      handedOver: () => undefined,
+    },
     // The web client's build, which the check builds first.
     drawing: `${import.meta.dirname}/../../web/dist-presence/presence.js`,
   });

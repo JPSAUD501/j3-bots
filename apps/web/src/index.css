@@ -1941,3 +1941,17 @@ html[data-recorder="solid"] #root {
     background-size: cover;
   }
 }
+
+/*
+ * A download of no known size, on the downloads page: a stretch of its bar sweeps across it, as
+ * Chrome's indeterminate bar does. Reduced motion holds it still at the start.
+ */
+@keyframes download-sweep {
+  from {
+    translate: -100% 0;
+  }
+
+  to {
+    translate: 300% 0;
+  }
+}

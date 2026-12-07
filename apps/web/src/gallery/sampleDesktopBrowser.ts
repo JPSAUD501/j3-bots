@@ -86,6 +86,8 @@ export const sampleBrowserState = (
   canReopen: false,
   downloads: [],
   downloadsUnseen: false,
+  downloadList: 0,
+  downloadSettings: { folder: "/home/you/Downloads", ask: false },
   history: 0,
   sites: [],
   addressBar: SAMPLE_ADDRESS_BAR,
@@ -344,8 +346,21 @@ export function sampleDesktopBrowser(
       case "clearDownloads":
         set({
           ...state,
-          downloads: state.downloads.filter((download) => download.state === "progressing"),
+          downloads: state.downloads.filter(
+            (download) => download.state === "progressing" || download.state === "paused",
+          ),
+          downloadList: state.downloadList + 1,
         });
+        return;
+      case "removeDownload":
+        set({
+          ...state,
+          downloads: state.downloads.filter((download) => download.id !== asked.id),
+          downloadList: state.downloadList + 1,
+        });
+        return;
+      case "askWhereToSave":
+        set({ ...state, downloadSettings: { ...state.downloadSettings, ask: asked.ask } });
         return;
       default:
         return;
@@ -408,6 +423,18 @@ export function sampleDesktopBrowser(
             words.every((word) => `${visit.title} ${visit.url}`.toLowerCase().includes(word)),
         ),
         more: false,
+      });
+    },
+    // The gallery keeps no more downloads than the bubble lists.
+    downloads: ({ text }) => {
+      const words = text
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((word) => word !== "");
+      return Promise.resolve({
+        downloads: state.downloads.filter((download) =>
+          words.every((word) => `${download.name} ${download.url}`.toLowerCase().includes(word)),
+        ),
       });
     },
     // The gallery draws no page: who is on a tab shows only around it.

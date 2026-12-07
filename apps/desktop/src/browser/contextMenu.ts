@@ -28,7 +28,8 @@ export type PageAction =
   | { readonly _tag: "copyText"; readonly text: string }
   /** A link to the page that shows the selection highlighted when it opens (a text fragment). */
   | { readonly _tag: "copyHighlight" }
-  | { readonly _tag: "download"; readonly url: string }
+  /** Downloads `url`, asking where to save it first. */
+  | { readonly _tag: "saveAs"; readonly url: string }
   | { readonly _tag: "copyImage" }
   /** The image under the pointer, searched for with Google Lens in a new tab. */
   | { readonly _tag: "searchImage"; readonly url: string }
@@ -223,7 +224,7 @@ export const pageMenu = (
       item(t("desktopBrowser.inPage.openLinkPrivate"), { _tag: "open", url: link, private: true });
     }
     separator();
-    item(t("desktopBrowser.inPage.downloadLink"), { _tag: "download", url: link });
+    item(t("desktopBrowser.inPage.saveLinkAs"), { _tag: "saveAs", url: link });
     item(t("desktopBrowser.inPage.copyLink"), { _tag: "copyText", text: link });
     const words = params.linkText.replace(/\s+/g, " ").trim();
     if (words !== "")
@@ -239,7 +240,7 @@ export const pageMenu = (
   const image = params.mediaType === "image" && pageMayGo(params.srcURL) ? params.srcURL : "";
   if (image !== "") {
     item(t("desktopBrowser.inPage.openImage"), { _tag: "open", url: image, private: tab.private });
-    item(t("desktopBrowser.inPage.downloadImage"), { _tag: "download", url: image });
+    item(t("desktopBrowser.inPage.saveImageAs"), { _tag: "saveAs", url: image });
     item(t("desktopBrowser.inPage.copyImage"), { _tag: "copyImage" });
     item(t("desktopBrowser.inPage.copyImageAddress"), { _tag: "copyText", text: image });
     item(t("desktopBrowser.inPage.searchImage"), { _tag: "searchImage", url: image });

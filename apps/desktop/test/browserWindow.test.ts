@@ -205,7 +205,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   );
 
   it.effect(
-    "opens on a new tab, closes once its last tab closes by the person or a bot, comes forward from the globe, shows the downloads button only while it matters, and gives what a shortcut opens from the page the keys",
+    "opens on a new tab, closes once its last tab closes by the person or a bot, comes forward from the globe, shows the downloads button only while it matters, opens the downloads bubble as a download begins and the downloads page from its shortcut, and gives what a shortcut opens from the page the keys",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -277,39 +277,43 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           assert.strictEqual(await page.getByRole("tab").count(), 1);
         });
 
-        // A download brings the button; once the list has shown it, the button goes as the list closes.
+        // A download brings the button and opens its bubble by itself, which closes on its own
+        // a few seconds later; the download seen, the button goes with it.
+        const recent = page.getByText("Recent downloads");
         yield* Effect.promise(async () => {
           const tab = app.windows().find((window) => window.url().startsWith(site));
           if (tab === undefined) throw new Error("the tab's page was not found");
-          await tab.getByRole("link", { name: "Receipt" }).click({ timeout: STEP });
-          await downloads.waitFor({ timeout: STEP });
-          await downloads.click({ timeout: STEP });
-          await page.getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: STEP });
-          await page.keyboard.press("Escape");
-          // It stays while the pointer and the keys are on it, then goes.
-          assert.strictEqual(await downloads.count(), 1);
           await page.mouse.move(8, 8);
-          await page.keyboard.press("Control+l");
+          await tab.getByRole("link", { name: "Receipt" }).click({ timeout: STEP });
+          await recent.waitFor({ timeout: STEP });
+          assert.strictEqual(await downloads.count(), 1);
+          await recent.waitFor({ state: "detached", timeout: STEP });
           await downloads.waitFor({ state: "detached", timeout: STEP });
         });
 
-        // Opened from the page with its shortcut, the downloads list and the star's editor take
-        // the keys from the page, so Escape closes them.
+        // Its shortcut, pressed in the page, opens the downloads page in a tab of its own, which
+        // lists the download.
+        yield* pressInPage(app, site, "J");
+        yield* Effect.promise(async () => {
+          await page.getByRole("tab", { name: "Downloads", exact: true }).waitFor({ timeout: STEP });
+          await page
+            .getByRole("button", { name: "receipt.txt", exact: true })
+            .waitFor({ timeout: STEP });
+        });
+        yield* Effect.promise(async () => {
+          await page.getByRole("button", { name: "Close tab" }).last().click({ timeout: STEP });
+          await page.getByRole("tab", { name: "Downloads", exact: true }).waitFor({
+            state: "detached",
+            timeout: STEP,
+          });
+        });
+
+        // Opened from the page with its shortcut, the star's editor takes the keys from the
+        // page, so Escape closes it.
         const keysIn = Effect.promise(() =>
           app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.getURL() ?? ""),
         );
         const inWindow = (url: string) => URL.parse(url)?.pathname === "/browser";
-        yield* pressInPage(app, site, "J");
-        yield* Effect.promise(() =>
-          page.getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: STEP }),
-        );
-        yield* until(keysIn, inWindow);
-        yield* Effect.promise(async () => {
-          await page.keyboard.press("Escape");
-          await page
-            .getByRole("button", { name: "Open", exact: true })
-            .waitFor({ state: "detached", timeout: STEP });
-        });
         yield* pressInPage(app, site, "D");
         yield* Effect.promise(() => page.getByText("Bookmark added").waitFor({ timeout: STEP }));
         yield* until(keysIn, inWindow);

@@ -4,7 +4,6 @@ import type {
   AutofillLook,
   BrowserWindowId,
   DesktopBrowserCommand,
-  DesktopDownload,
   FieldEdit,
   SearchEngineDraft,
   SearchEngineId,
@@ -13,7 +12,8 @@ import type {
   TabGroupId,
 } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
-import { type DownloadItem, shell, type WebContents } from "electron";
+import type { WebContents } from "electron";
+import type { DownloadCommand } from "./downloads.ts";
 import { typedAddress } from "./address.ts";
 import { siteOfVisit } from "./history.ts";
 import type { HistoryStore } from "./historyStore.ts";
@@ -54,19 +54,6 @@ const blankPage = (contents: WebContents) => {
   return url === "" || url === "about:blank";
 };
 
-/** A download the list shows, with the file behind it. */
-export interface Download {
-  /** The download, while this launch of the app runs it; `null` for one listed from before. */
-  readonly item: DownloadItem | null;
-  entry: DesktopDownload;
-  /** Where the file is in the person's downloads folder, once it is there. */
-  file: string | null;
-  /** A private tab's: listed while the app runs, never kept for the next launch. */
-  readonly private: boolean;
-  /** The person had the list open since it began, or since it ended. */
-  seen: boolean;
-}
-
 /**
  * Carries out the person's commands on `browser`, each from the window it
  * came from; and opens a first tab, as the browser's window opens with none.
@@ -76,11 +63,10 @@ export const makeCommand = (options: {
   readonly permissions: PagePermissions;
   readonly certificates: Pick<PageCertificates, "proceed" | "warnAgain">;
   readonly strip: Strip;
-  readonly downloads: ReadonlyMap<string, Download>;
-  /** Takes every download that is no longer coming in off the list. */
-  readonly clearDownloads: () => void;
-  /** Every download on the list is seen. */
-  readonly seeDownloads: () => void;
+  /** Carries out a command on the downloads, from `from`'s window. */
+  readonly downloads: (asked: DownloadCommand, from: Sender) => void;
+  /** Forgets the downloads that ended and began since `since` (`null`: all of them). */
+  readonly forgetDownloads: (since: number | null) => void;
   readonly history: HistoryStore;
   /** The address the default engine searches at, `%s` for the words: what words typed go to. */
   readonly searchEngine: () => string;
@@ -161,7 +147,7 @@ export const makeCommand = (options: {
   /** A new window on a new tab, in front; asked again while it opens, one is enough. */
   readonly openFirstTab: () => void;
 } => {
-  const { browser, permissions, strip, downloads, show, runFork } = options;
+  const { browser, permissions, strip, show, runFork } = options;
   /** The window a tab asked for from `from` goes to: that window, or for the main window's page the one used last. */
   const windowFor = (from: Sender) => (from === "main" ? options.personWindow() : from);
   /** The app's page `ref` shows now, if any. */
@@ -373,26 +359,16 @@ export const makeCommand = (options: {
         return;
       case "openDownload":
       case "showDownload":
-      case "cancelDownload": {
-        const download = downloads.get(asked.id);
-        if (download === undefined) return;
-        if (asked._tag === "cancelDownload") download.item?.cancel();
-        else if (
-          download.entry.inDownloads &&
-          download.entry.state === "completed" &&
-          download.file !== null
-        ) {
-          // Only files in the person's downloads folder: a bot's is the server's.
-          if (asked._tag === "showDownload") shell.showItemInFolder(download.file);
-          else void shell.openPath(download.file);
-        }
-        return;
-      }
+      case "pauseDownload":
+      case "resumeDownload":
+      case "cancelDownload":
+      case "retryDownload":
+      case "keepDownload":
+      case "discardDownload":
+      case "removeDownload":
+      case "dragDownload":
       case "qrCode":
         if (from !== "main") options.qrCode(asked, from);
-        return;
-      case "clearDownloads":
-        options.clearDownloads();
         return;
       case "endProcess":
         options.endProcess(asked.pid);
@@ -401,7 +377,10 @@ export const makeCommand = (options: {
         options.devToolsSize(asked.size);
         return;
       case "seeDownloads":
-        options.seeDownloads();
+      case "clearDownloads":
+      case "chooseDownloadFolder":
+      case "askWhereToSave":
+        options.downloads(asked, from);
         return;
       case "forgetVisit":
         options.history.forget((visit) => visit.url === asked.url);
@@ -440,6 +419,7 @@ export const makeCommand = (options: {
       case "clearData": {
         const { since } = asked;
         if (asked.history) options.history.forget((visit) => since === null || visit.at >= since);
+        if (asked.downloads) options.forgetDownloads(since);
         if (asked.cache) {
           options
             .clearCache()

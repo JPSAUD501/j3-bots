@@ -9,8 +9,9 @@ import { Checkbox } from "../../../components/ui/checkbox";
 import { alertPanel, dialogBackdrop, dialogTitle } from "../../../components/ui/dialog";
 import { lineField } from "../../../components/ui/field";
 
-// What the browser forgets of the person's browsing: the visits of a span
-// of time, and the pages' cached files. The sign-ins stay, since the bots
+// What the browser forgets of the person's browsing: the visits and the
+// downloads list of a span of time, and the pages' cached files. The
+// downloaded files stay, as in Chrome. The sign-ins stay, since the bots
 // browse with them too; the dialog says where they are listed instead.
 
 const HOUR = 60 * 60 * 1000;
@@ -66,6 +67,7 @@ function Form({
   const spanId = useId();
   const [span, setSpan] = useState(SPANS.length - 1);
   const [history, setHistory] = useState(true);
+  const [downloads, setDownloads] = useState(true);
   const [cache, setCache] = useState(true);
   return (
     <form
@@ -73,7 +75,13 @@ function Form({
       onSubmit={(event) => {
         event.preventDefault();
         const ms = SPANS[span]?.ms ?? null;
-        command({ _tag: "clearData", since: ms === null ? null : Date.now() - ms, history, cache });
+        command({
+          _tag: "clearData",
+          since: ms === null ? null : Date.now() - ms,
+          history,
+          downloads,
+          cache,
+        });
         onClose();
       }}
     >
@@ -104,6 +112,17 @@ function Form({
             {t("desktopBrowser.library.clear.history")}
             <span className="text-xs text-muted-foreground">
               {t("desktopBrowser.library.clear.historyHint")}
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
+          <span className="pt-0.5">
+            <Checkbox checked={downloads} onCheckedChange={setDownloads} />
+          </span>
+          <span className="flex flex-col">
+            {t("desktopBrowser.library.clear.downloads")}
+            <span className="text-xs text-muted-foreground">
+              {t("desktopBrowser.library.clear.downloadsHint")}
             </span>
           </span>
         </label>
@@ -141,7 +160,7 @@ function Form({
         <Dialog.Close render={<Button type="button" />}>
           {t("desktopBrowser.library.cancel")}
         </Dialog.Close>
-        <Button type="submit" variant="destructive" disabled={!history && !cache}>
+        <Button type="submit" variant="destructive" disabled={!history && !downloads && !cache}>
           {t("desktopBrowser.library.clear.confirm")}
         </Button>
       </div>

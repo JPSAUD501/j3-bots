@@ -1197,6 +1197,7 @@ export const HostedBridge = Schema.Struct({
   browserPrint: Callable,
   placePrintPreview: Callable,
   onBrowserPrintEscape: Callable,
+  browserDownloads: Callable,
   browserPresence: Callable,
   browserPreview: Callable,
   browserLastBot: Callable,

@@ -92,7 +92,7 @@ describe("the page's menu", () => {
       "Open link in new window",
       "Open link in private tab",
       "—",
-      "Download linked file",
+      "Save link as…",
       "Copy link",
       "Copy link text",
       "Ask Scout about this link",
@@ -116,7 +116,7 @@ describe("the page's menu", () => {
     assert.deepStrictEqual(labels(inPrivate), [
       "Open link in new tab",
       "—",
-      "Download linked file",
+      "Save link as…",
       "Copy link",
       "—",
       "Inspect",

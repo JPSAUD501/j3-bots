@@ -254,6 +254,8 @@ export const IPC_CHANNELS = {
   browserPrintPlace: "j3bots:browser-print-place",
   /** From the main process: Escape was pressed in the print preview's pages, which closes it. */
   browserPrintEscape: "j3bots:browser-print-escape",
+  /** `BrowserDownloadsRequest`, answered with a `BrowserDownloadsPage`. */
+  browserDownloads: "j3bots:browser-downloads",
   /** `BrowserPresence`, from the main window's page: who is on the browser's tabs. Not answered. */
   browserPresence: "j3bots:browser-presence",
   /** A `BrowserTabRef`, answered with the last `BrowserStill` the app kept of it, or `null`. */
@@ -498,6 +500,8 @@ export interface DesktopBridge {
   readonly placePrintPreview: (place: unknown) => void;
   /** Calls `listener` each time Escape is pressed in the print preview's pages; answers a function that stops it. */
   readonly onBrowserPrintEscape: (listener: () => void) => () => void;
+  /** The downloads page's downloads (a `BrowserDownloadsRequest`). */
+  readonly browserDownloads: (request: unknown) => Promise<unknown>;
   /** Tells the app who is on the browser's tabs (a `BrowserPresence`), for their pages to show. */
   readonly browserPresence: (presence: unknown) => void;
   /** The last picture of a tab (a `BrowserTabRef`) the app kept, for its preview. */

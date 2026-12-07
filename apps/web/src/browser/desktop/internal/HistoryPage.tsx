@@ -14,6 +14,7 @@ import type { DesktopBrowserBridge } from "../../../live/desktop";
 import type { OpenBookmark } from "../bookmarks/BookmarksBar";
 import { SiteTile } from "../SiteTile";
 import { ClearDataDialog } from "./ClearDataDialog";
+import { byDay, useDayName } from "./days";
 import { Icon } from "../../../components/ui/icon";
 
 // The history, a page of the app's own in a tab: where the shared tabs
@@ -138,7 +139,7 @@ export function HistoryPage({
                   {dayName(day.at)}
                 </h2>
                 <ul className="flex flex-col">
-                  {day.visits.map((visit) => (
+                  {day.rows.map((visit) => (
                     <li
                       key={visitKey(visit)}
                       className="flex items-center gap-1 rounded-md hover:bg-muted"
@@ -215,44 +216,3 @@ export function HistoryPage({
 /** A visit as the page tells it from another. */
 const visitKey = (visit: BrowserVisit) =>
   `${visit.url} ${visit.at} ${visit.by._tag === "bot" ? (visit.by.bot?.id ?? "bot") : "person"}`;
-
-interface Day {
-  /** The day's own key, as the system's calendar has it. */
-  readonly key: string;
-  /** A moment in the day. */
-  readonly at: number;
-  readonly visits: ReadonlyArray<BrowserVisit>;
-}
-
-/** `visits`, the latest first, in the days of the system's calendar. */
-const byDay = (visits: ReadonlyArray<BrowserVisit>): ReadonlyArray<Day> => {
-  const days: Array<{ key: string; at: number; visits: Array<BrowserVisit> }> = [];
-  for (const visit of visits) {
-    const date = new Date(visit.at);
-    const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-    const last = days.at(-1);
-    if (last?.key === key) last.visits.push(visit);
-    else days.push({ key, at: visit.at, visits: [visit] });
-  }
-  return days;
-};
-
-/** A day as the history heads it: today, yesterday, or its date. */
-function useDayName() {
-  const { t, locale } = useI18n();
-  const date = dateTimeFormat(locale, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-  return (at: number) => {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const today = start.getTime();
-    start.setDate(start.getDate() - 1);
-    if (at >= today) return t("desktopBrowser.library.history.today");
-    if (at >= start.getTime()) return t("desktopBrowser.library.history.yesterday");
-    return date.format(at);
-  };
-}

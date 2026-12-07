@@ -1,39 +1,53 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Popover } from "@base-ui/react/popover";
 import type { DesktopBrowserCommand, DesktopDownload } from "@j3-bots/desktop-bridge";
-import { DownloadIcon, FolderOpenIcon } from "lucide-react";
+import { ArrowDownToLineIcon, FileIcon, FolderOpenIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
+import { Icon } from "../../components/ui/icon";
 import { cn } from "../../lib/cn";
 import { control, popup } from "./controls";
-import { downloadsShown, sizeText } from "./state";
-import { Icon } from "../../components/ui/icon";
+import { DownloadControls, DownloadRing, openable, useDownloadStatus } from "./downloads";
+import { downloadsProgress, downloadsShown } from "./state";
 
-// The downloads, the person's and the bots', from the bar's button, its
-// shortcut or the menu: each with how far it came, what can be done with
-// it, and the list cleared of what is done. The app keeps the list between
-// launches. The button is there only while it matters, as Chrome's is
-// (`downloadsShown`): its place in the bar opens and closes smoothly, and
-// the address beside it gives way.
+// The downloads bubble, the person's downloads and the bots', from the bar's
+// button, as Chrome's is. The button is there only while it matters
+// (`downloadsShown`): its place in the bar opens and closes smoothly, and the
+// address beside it gives way. While a download comes in a ring around it
+// fills, or turns while the size is not known. A download the person begins
+// opens the bubble by itself, which closes again a few seconds later unless
+// the pointer or the keys are in it, as Chrome's does. Each row says how far
+// its download came and how long it has left, and has what can be done with
+// it; the whole list is the downloads page's.
+
+/** How long the bubble that opened by itself stays, as Chrome's partial view does. */
+const OPENED_ALONE_MS = 5_000;
 
 export function DownloadsButton({
   downloads,
   unseen,
   command,
   open,
+  alone,
   onOpen,
+  onAll,
 }: {
   readonly downloads: ReadonlyArray<DesktopDownload>;
-  /** A download began or ended since the person last had the list open: a dot says so. */
+  /** A download began or ended since the person last had the bubble open: a dot says so. */
   readonly unseen: boolean;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly open: boolean;
-  /** The list opens or closes, over the page. */
+  /** It opened by itself, as a download began: it takes no keys, and closes on its own. */
+  readonly alone: boolean;
+  /** The bubble opens or closes, over the page. */
   readonly onOpen: (open: boolean) => void;
+  /** Opens the downloads page. */
+  readonly onAll: () => void;
 }) {
-  const { t, locale } = useI18n();
-  // The list still on screen as it closes, the pointer on the button, and the keys on it, as
-  // the list gives them back as it closes: it stays for each.
+  const { t } = useI18n();
+  const status = useDownloadStatus();
+  // The bubble still on screen as it closes, the pointer on the button, and the keys on it, as
+  // the bubble gives them back as it closes: it stays for each.
   const [closing, setClosing] = useState(false);
   const [pointed, setPointed] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -41,17 +55,30 @@ export function DownloadsButton({
     { downloads, downloadsUnseen: unseen },
     open || closing || pointed || focused,
   );
-  // Every download the list shows is seen: as it opens, and as it closes, which takes in
+  const progress = downloadsProgress(downloads);
+  const warned = downloads.some((download) => download.danger !== null);
+  // Every download the bubble shows is seen: as it opens, and as it closes, which takes in
   // one that ended while it was open.
   useEffect(() => {
     if (open) command({ _tag: "seeDownloads" });
   }, [open, command]);
+  // Opened by itself, it closes a moment after the pointer and the keys last left it.
+  const [pointerIn, setPointerIn] = useState(false);
+  const [keysIn, setKeysIn] = useState(false);
+  const held = pointerIn || keysIn;
+  useEffect(() => {
+    if (!open || !alone || held) return;
+    const timer = window.setTimeout(() => onOpen(false), OPENED_ALONE_MS);
+    return () => window.clearTimeout(timer);
+  }, [open, alone, held, onOpen]);
   return (
     <Popover.Root
       open={open}
       onOpenChange={(next) => {
         onOpen(next);
         if (!next) {
+          setPointerIn(false);
+          setKeysIn(false);
           setClosing(true);
           command({ _tag: "seeDownloads" });
         }
@@ -75,11 +102,12 @@ export function DownloadsButton({
       >
         <div className="min-w-0 overflow-hidden">
           <Popover.Trigger
-            className={cn(control, "relative")}
+            className={cn(control, "relative", warned && "text-destructive")}
             aria-label={t("desktopBrowser.downloads")}
           >
-            <Icon icon={DownloadIcon} />
-            {unseen && (
+            <Icon icon={warned ? TriangleAlertIcon : ArrowDownToLineIcon} />
+            {progress !== null && <DownloadRing progress={progress} size={28} />}
+            {progress === null && unseen && !warned && (
               <span
                 aria-hidden
                 className="absolute end-1.5 top-1.5 size-1.5 rounded-full bg-foreground"
@@ -90,98 +118,48 @@ export function DownloadsButton({
       </div>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
-          <Popover.Popup className={cn(popup, "w-80")}>
+          <Popover.Popup
+            className={cn(popup, "w-88")}
+            // Opened by itself, it leaves the keys where they were.
+            initialFocus={!alone}
+            onPointerEnter={() => setPointerIn(true)}
+            onPointerLeave={() => setPointerIn(false)}
+            onFocus={() => setKeysIn(true)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setKeysIn(false);
+            }}
+          >
             <Popover.Title className="px-2.5 pt-1.5 pb-2 font-medium">
-              {t("desktopBrowser.downloads")}
+              {t("desktopBrowser.downloads.recent")}
             </Popover.Title>
             {downloads.length === 0 ? (
               <p className="px-2.5 pb-2 text-muted-foreground">
                 {t("desktopBrowser.downloads.empty")}
               </p>
             ) : (
-              <ul className="flex max-h-80 flex-col overflow-y-auto">
-                {downloads.map((download) => {
-                  const size =
-                    download.state === "progressing"
-                      ? t("desktopBrowser.downloads.progress", {
-                          received: sizeText(download.received, locale),
-                          total: download.total > 0 ? sizeText(download.total, locale) : "…",
-                        })
-                      : download.state === "completed"
-                        ? sizeText(download.total || download.received, locale)
-                        : t(
-                            download.state === "cancelled"
-                              ? "desktopBrowser.downloads.cancelled"
-                              : "desktopBrowser.downloads.interrupted",
-                          );
-                  const mine = download.by === "person";
-                  return (
-                    <li key={download.id} className="flex flex-col gap-1.5 rounded-md px-2.5 py-2">
-                      <div className="flex items-center gap-2">
-                        <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                          <span className="truncate">{download.name}</span>
-                          <span className="truncate text-xs text-muted-foreground">
-                            {t(
-                              mine
-                                ? "desktopBrowser.downloads.byYou"
-                                : "desktopBrowser.downloads.byBot",
-                              { size },
-                            )}
-                          </span>
-                        </span>
-                        {download.state === "progressing" ? (
-                          <button
-                            type="button"
-                            className="pressable h-7 rounded-full px-2.5 text-xs hover:bg-muted"
-                            onClick={() => command({ _tag: "cancelDownload", id: download.id })}
-                          >
-                            {t("desktopBrowser.downloads.stop")}
-                          </button>
-                        ) : (
-                          download.inDownloads &&
-                          download.state === "completed" && (
-                            <>
-                              <button
-                                type="button"
-                                className="pressable h-7 rounded-full px-2.5 text-xs hover:bg-muted"
-                                onClick={() => command({ _tag: "openDownload", id: download.id })}
-                              >
-                                {t("desktopBrowser.downloads.open")}
-                              </button>
-                              <button
-                                type="button"
-                                className={cn(control, "size-7")}
-                                aria-label={t("desktopBrowser.library.downloads.showIn", {
-                                  name: download.name,
-                                })}
-                                title={t("desktopBrowser.downloads.show")}
-                                onClick={() => command({ _tag: "showDownload", id: download.id })}
-                              >
-                                <Icon icon={FolderOpenIcon} />
-                              </button>
-                            </>
-                          )
-                        )}
-                      </div>
-                      {download.state === "progressing" && (
-                        <Progress received={download.received} total={download.total} />
-                      )}
-                    </li>
-                  );
-                })}
+              <ul className="flex max-h-96 flex-col overflow-y-auto">
+                {downloads.map((download) => (
+                  <BubbleRow
+                    key={download.id}
+                    download={download}
+                    status={status(download)}
+                    command={command}
+                  />
+                ))}
               </ul>
             )}
-            {downloads.some((download) => download.state !== "progressing") && (
-              <div className="flex justify-end border-t border-border px-1 pt-1.5">
-                <button
-                  type="button"
-                  className="pressable h-7 rounded-full px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-                  onClick={() => command({ _tag: "clearDownloads" })}
-                >
-                  {t("desktopBrowser.library.downloads.clear")}
-                </button>
-              </div>
-            )}
+            <div className="mt-1 border-t border-border px-1 pt-1.5">
+              <button
+                type="button"
+                className="pressable flex h-8 w-full items-center rounded-md px-1.5 text-start hover:bg-muted"
+                onClick={() => {
+                  onOpen(false);
+                  onAll();
+                }}
+              >
+                {t("desktopBrowser.downloads.all")}
+              </button>
+            </div>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -189,24 +167,81 @@ export function DownloadsButton({
   );
 }
 
-/** How far a download came; moving to and fro while the site gave no size. */
-function Progress({ received, total }: { readonly received: number; readonly total: number }) {
-  const known = total > 0;
-  return (
-    <span
-      role="progressbar"
-      aria-valuemin={0}
-      aria-valuemax={known ? total : undefined}
-      aria-valuenow={known ? received : undefined}
-      className="relative h-1 overflow-hidden rounded-full bg-muted"
-    >
+/**
+ * A download in the bubble: its file's mark, with the ring of how far it came
+ * while it comes in, its name and its line, and what can be done with it. A
+ * file the person may open opens from the row.
+ */
+function BubbleRow({
+  download,
+  status,
+  command,
+}: {
+  readonly download: DesktopDownload;
+  readonly status: string;
+  readonly command: (command: DesktopBrowserCommand) => void;
+}) {
+  const { t } = useI18n();
+  const canOpen = openable(download);
+  const coming = download.state === "progressing" || download.state === "paused";
+  const what = (
+    <>
       <span
         className={cn(
-          "absolute inset-y-0 start-0 rounded-full bg-foreground transition-[width] duration-(--duration-state) ease-out",
-          !known && "w-1/3 animate-pulse",
+          "relative flex size-8 shrink-0 items-center justify-center",
+          download.danger === null ? "text-muted-foreground" : "text-destructive",
         )}
-        style={known ? { width: `${Math.min(100, (received / total) * 100)}%` } : undefined}
-      />
-    </span>
+      >
+        <Icon icon={download.danger === null ? FileIcon : TriangleAlertIcon} />
+        {coming && download.danger === null && (
+          <DownloadRing
+            progress={download.total > 0 ? download.received / download.total : "unknown"}
+            size={32}
+            muted={download.state === "paused"}
+          />
+        )}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col leading-tight">
+        <span className={cn("truncate", download.state === "cancelled" && "line-through")}>
+          {download.name}
+        </span>
+        <span
+          className={cn(
+            "truncate text-xs",
+            download.danger === null ? "text-muted-foreground" : "text-destructive",
+          )}
+        >
+          {status}
+        </span>
+      </span>
+    </>
+  );
+  return (
+    <li className="flex items-center gap-1 rounded-md pe-1 hover:bg-muted">
+      {canOpen ? (
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1.5 text-start outline-none focus-visible:outline-2 focus-visible:outline-accent"
+          title={t("desktopBrowser.downloads.open")}
+          onClick={() => command({ _tag: "openDownload", id: download.id })}
+        >
+          {what}
+        </button>
+      ) : (
+        <span className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5">{what}</span>
+      )}
+      <DownloadControls download={download} command={command} />
+      {canOpen && (
+        <button
+          type="button"
+          className={cn(control, "size-7")}
+          aria-label={t("desktopBrowser.library.downloads.showIn", { name: download.name })}
+          title={t("desktopBrowser.downloads.show")}
+          onClick={() => command({ _tag: "showDownload", id: download.id })}
+        >
+          <Icon icon={FolderOpenIcon} size="sm" />
+        </button>
+      )}
+    </li>
   );
 }

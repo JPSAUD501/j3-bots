@@ -6,6 +6,7 @@ import type {
   DesktopBrowserState,
   DesktopBrowserTab,
   DesktopBrowserWindow,
+  DesktopDownload,
 } from "@j3-bots/desktop-bridge";
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import { numberFormat, siteOf } from "@j3-bots/client-runtime/presentation";
@@ -65,9 +66,11 @@ export function useFoundIn(bridge: DesktopBrowserBridge, tab: BrowserTabRef | nu
 
 /**
  * Whether the bar shows its downloads button, as Chrome's does: while a
- * download comes in, while one that began or ended is unseen, and while the
- * person `holds` the list (open, closing, the pointer or the keys on its
- * button), so it never goes from under them. Elsewhere the menu and its shortcut reach it.
+ * download comes in or is paused, while one waits on the person's answer to
+ * a warning, while one that began or ended is unseen, and while the person
+ * `holds` the bubble (open, closing, the pointer or the keys on its button),
+ * so it never goes from under them. Elsewhere the menu and its shortcut
+ * reach the downloads page.
  */
 export const downloadsShown = (
   state: Pick<DesktopBrowserState, "downloads" | "downloadsUnseen">,
@@ -75,7 +78,44 @@ export const downloadsShown = (
 ) =>
   holds ||
   state.downloadsUnseen ||
-  state.downloads.some((download) => download.state === "progressing");
+  state.downloads.some(
+    (download) =>
+      download.state === "progressing" || download.state === "paused" || download.danger !== null,
+  );
+
+/**
+ * How far the downloads coming in are together, for the ring around the
+ * bar's button, as Chrome draws it: their share received, from 0 to 1;
+ * `"unknown"` while one of them has no size, which turns a quarter ring;
+ * `null` while none comes in.
+ */
+export const downloadsProgress = (
+  downloads: ReadonlyArray<DesktopDownload>,
+): number | "unknown" | null => {
+  const coming = downloads.filter((download) => download.state === "progressing");
+  if (coming.length === 0) return null;
+  if (coming.some((download) => download.total === 0)) return "unknown";
+  const total = coming.reduce((sum, download) => sum + download.total, 0);
+  const received = coming.reduce((sum, download) => sum + download.received, 0);
+  return Math.min(1, received / total);
+};
+
+/** How many seconds `download` still takes at the speed it comes in now; `null` when that is not known. */
+export const secondsLeft = (download: DesktopDownload): number | null =>
+  download.state === "progressing" && download.speed > 0 && download.total > download.received
+    ? Math.ceil((download.total - download.received) / download.speed)
+    : null;
+
+/** A time as long as `seconds`, as a person reads it: in seconds, minutes, or hours. */
+export const durationText = (seconds: number, locale: string) => {
+  const [value, unit] =
+    seconds < 60
+      ? [seconds, "second"]
+      : seconds < 3600
+        ? [Math.round(seconds / 60), "minute"]
+        : [Math.round(seconds / 3600), "hour"];
+  return numberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(value);
+};
 
 /** The browser's window whose page this is; `null` in another of the app's pages. */
 export const windowHere = (state: DesktopBrowserState): DesktopBrowserWindow | null =>

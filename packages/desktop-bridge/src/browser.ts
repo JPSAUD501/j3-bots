@@ -43,13 +43,14 @@ export type BrowserLink = typeof BrowserLink.Type;
 
 /**
  * A page the app draws in a tab in place of a site's: the bookmarks, the
- * history, the site settings, the extensions, the search engines. It belongs to the tab's blank
- * page, so going back to that page shows it again; the page the tab loads
- * meanwhile stays the person's to see.
+ * history, the downloads, the site settings, the extensions, the search
+ * engines. It belongs to the tab's blank page, so going back to that page
+ * shows it again; the page the tab loads meanwhile stays the person's to see.
  */
 export const BrowserInternalPage = Schema.Literals([
   "bookmarks",
   "history",
+  "downloads",
   "sites",
   "extensions",
   "search",
@@ -416,17 +417,48 @@ export const DesktopBrowserTab = Schema.Struct({
 export type DesktopBrowserTab = typeof DesktopBrowserTab.Type;
 
 /**
- * A download, as the downloads list shows it. `bot`: a bot's, which the
- * server takes into the bot's conversation; `tab` names the tab it came
+ * Where a download is. `paused`: the person paused it, or it waits for their
+ * answer to a warning (`danger`). `interrupted`: it failed, or the app quit
+ * while it came in; `resumable` says whether it can carry on from where it
+ * stopped rather than start again.
+ */
+export const DownloadState = Schema.Literals([
+  "progressing",
+  "paused",
+  "completed",
+  "cancelled",
+  "interrupted",
+]);
+export type DownloadState = typeof DownloadState.Type;
+
+/**
+ * Why a download waits for the person to keep it or discard it, as Chrome
+ * warns: `file`, a type of file that runs code when opened; `insecure`, sent
+ * over plain HTTP to a page that came over HTTPS.
+ */
+export const DownloadDanger = Schema.Literals(["file", "insecure"]);
+export type DownloadDanger = typeof DownloadDanger.Type;
+
+/**
+ * A download, as the downloads bubble and page show it. `bot`: a bot's, which
+ * the server takes into the bot's conversation; `tab` names the tab it came
  * from, so the page can say which bot was on it.
  */
 export const DesktopDownload = Schema.Struct({
   id: Text(64),
   name: Text(1024),
+  /** Where the file came from, after any redirect: what Copy link copies. */
+  url: Address,
   received: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   /** 0 when the site did not say. */
   total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  state: Schema.Literals(["progressing", "completed", "cancelled", "interrupted"]),
+  /** How fast it comes in now, in bytes a second; 0 when it does not. */
+  speed: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  state: DownloadState,
+  /** What it waits for the person to keep or discard it for; `null` when nothing. */
+  danger: Schema.NullOr(DownloadDanger),
+  /** An interrupted one can carry on from where it stopped (Resume), not only start again (Retry). */
+  resumable: Schema.Boolean,
   by: Schema.Literals(["person", "bot"]),
   tab: Schema.NullOr(BrowserTabRef),
   /** When it began, in milliseconds since the epoch. */
@@ -460,12 +492,23 @@ export const DesktopBrowserWindow = Schema.Struct({
 export type DesktopBrowserWindow = typeof DesktopBrowserWindow.Type;
 
 /**
+ * Where the person's downloads go: `folder`, the one they picked or the
+ * system's downloads folder; and whether each asks where to save it first.
+ */
+export const DownloadSettings = Schema.Struct({
+  folder: Text(4096),
+  ask: Schema.Boolean,
+});
+export type DownloadSettings = typeof DownloadSettings.Type;
+
+/**
  * The browser now. `tabs`: every tab, window by window, each in its strip's
  * order; `windows`: the windows, in the order they were made, which say which
  * tab is in which. `here`: the window whose page this is, `null` in any other
  * of the app's pages. `canReopen`: a closed tab can be opened again.
- * `downloadsUnseen`: a download began or ended since the person last had the
- * downloads list open.
+ * `downloads`: the recent ones the bubble lists, the latest first: every one
+ * that has not ended, and those begun in the last day. `downloadsUnseen`: a
+ * download began or ended since the person last had the bubble open.
  */
 export const DesktopBrowserState = Schema.Struct({
   tabs: Schema.Array(DesktopBrowserTab),
@@ -474,6 +517,9 @@ export const DesktopBrowserState = Schema.Struct({
   canReopen: Schema.Boolean,
   downloads: Schema.Array(DesktopDownload),
   downloadsUnseen: Schema.Boolean,
+  /** Moves whenever a download is added, ends or is taken off the list, so the downloads page reads it again. */
+  downloadList: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  downloadSettings: DownloadSettings,
   /** Moves whenever the history changes, so a page that lists it reads it again. */
   history: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   /** The sites the person decided something for, in the shared tabs: what the site settings list. */
@@ -486,6 +532,7 @@ export const DesktopBrowserState = Schema.Struct({
 export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
 const OnTab = { tab: BrowserTabRef };
+const OnDownload = { id: Text(64) };
 
 /**
  * The most text a QR code is asked for, in characters: a code of version 40
@@ -659,26 +706,45 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("viewSource", OnTab),
   /** The browser's window fills the screen, or stops filling it. */
   Schema.TaggedStruct("fullscreen", {}),
-  Schema.TaggedStruct("openDownload", { id: Text(64) }),
-  Schema.TaggedStruct("showDownload", { id: Text(64) }),
-  Schema.TaggedStruct("cancelDownload", { id: Text(64) }),
-  /** The person has the downloads list open, or just closed it: every download in it is seen. */
+  // The downloads'. Each acts on the download `id` when it can, and is ignored otherwise.
+  Schema.TaggedStruct("openDownload", OnDownload),
+  Schema.TaggedStruct("showDownload", OnDownload),
+  Schema.TaggedStruct("pauseDownload", OnDownload),
+  Schema.TaggedStruct("resumeDownload", OnDownload),
+  Schema.TaggedStruct("cancelDownload", OnDownload),
+  /** Downloads the file again from its address, in place of one that failed or was cancelled. */
+  Schema.TaggedStruct("retryDownload", OnDownload),
+  /** The person keeps a download the browser warned about (`danger`): it carries on. */
+  Schema.TaggedStruct("keepDownload", OnDownload),
+  /** The person discards a download the browser warned about: it stops, and its file is deleted. */
+  Schema.TaggedStruct("discardDownload", OnDownload),
+  /** Takes a download that is no longer coming in off the list; its file stays. */
+  Schema.TaggedStruct("removeDownload", OnDownload),
+  /** The person drags a finished file out of the window it is asked from. */
+  Schema.TaggedStruct("dragDownload", OnDownload),
+  /** The person has the downloads bubble open, or just closed it: every download in it is seen. */
   Schema.TaggedStruct("seeDownloads", {}),
   /** Takes every download that is no longer coming in off the list; the files stay. */
   Schema.TaggedStruct("clearDownloads", {}),
+  /** Asks the person for the folder downloads go to, over the window it is asked from. */
+  Schema.TaggedStruct("chooseDownloadFolder", {}),
+  /** Whether each download asks where to save it first. */
+  Schema.TaggedStruct("askWhereToSave", { ask: Schema.Boolean }),
   /** Forgets the visit to `url`. */
   Schema.TaggedStruct("forgetVisit", { url: Address }),
   /** Forgets every visit to the site `url` is on. */
   Schema.TaggedStruct("forgetSite", { url: Address }),
   /**
-   * Forgets what the browser kept of the person's browsing: the visits since
-   * `since` (milliseconds since the epoch; `null` for all of them) and the
-   * pages' cached files, all of them. The sign-ins are the bots' too, and
-   * stay: Settings → Browser lists them.
+   * Forgets what the browser kept of the person's browsing: the visits and
+   * the downloads listed since `since` (milliseconds since the epoch; `null`
+   * for all of them), the downloaded files staying, and the pages' cached
+   * files, all of them. The sign-ins are the bots' too, and stay: Settings →
+   * Browser lists them.
    */
   Schema.TaggedStruct("clearData", {
     since: Schema.NullOr(Schema.Int),
     history: Schema.Boolean,
+    downloads: Schema.Boolean,
     cache: Schema.Boolean,
   }),
   /**
@@ -1156,6 +1222,14 @@ export const BrowserHistoryRequest = Schema.Struct({
   before: Schema.optionalKey(Schema.Int),
 });
 export type BrowserHistoryRequest = typeof BrowserHistoryRequest.Type;
+
+/** What the downloads page asks for: the downloads whose name or address holds the words of `text`. */
+export const BrowserDownloadsRequest = Schema.Struct({ text: Text(1024) });
+export type BrowserDownloadsRequest = typeof BrowserDownloadsRequest.Type;
+
+/** Every download the browser keeps that the request found, the latest first. */
+export const BrowserDownloadsPage = Schema.Struct({ downloads: Schema.Array(DesktopDownload) });
+export type BrowserDownloadsPage = typeof BrowserDownloadsPage.Type;
 
 /** The visits found, the latest first, and whether there are more before them. */
 export const BrowserHistoryPage = Schema.Struct({

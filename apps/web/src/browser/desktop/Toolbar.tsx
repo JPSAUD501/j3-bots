@@ -71,8 +71,9 @@ interface ToolbarProps {
   readonly bookmarks: BookmarkLibrary | null;
   /** Every tab of the window, for the controls of their audio and video. */
   readonly tabs: ReadonlyArray<DesktopBrowserTab>;
+  /** The recent downloads, which the bubble lists. */
   readonly downloads: ReadonlyArray<DesktopDownload>;
-  /** A download began or ended since the person last had the list open. */
+  /** A download began or ended since the person last had the bubble open. */
   readonly downloadsUnseen: boolean;
   readonly canReopen: boolean;
   readonly mac: boolean;
@@ -84,8 +85,12 @@ interface ToolbarProps {
   /** Something of the bar lies over the page, or no longer does. */
   readonly onCover: (what: string, covers: boolean) => void;
   readonly downloadsOpen: boolean;
-  /** The downloads open or close, over the page. */
+  /** The bubble opened by itself, as a download began. */
+  readonly downloadsAlone: boolean;
+  /** The downloads bubble opens or closes, over the page. */
   readonly onDownloads: (open: boolean) => void;
+  /** Opens the downloads page. */
+  readonly onDownloadsPage: () => void;
   /** Takes a screenshot of the page in front, for its editor. */
   readonly onScreenshot: () => void;
   /** Opens the print preview of the tab in front. */
@@ -268,7 +273,9 @@ export function Toolbar(props: ToolbarProps) {
         unseen={props.downloadsUnseen}
         command={command}
         open={props.downloadsOpen}
+        alone={props.downloadsAlone}
         onOpen={props.onDownloads}
+        onAll={props.onDownloadsPage}
       />
       <span role="status" className="contents">
         {said !== null && (
@@ -296,7 +303,7 @@ export function Toolbar(props: ToolbarProps) {
         onScreenshot={props.onScreenshot}
         share={{ onCopyLink: copyLink, onQrCode: () => setQrOf(tab?.ref ?? null) }}
         onPrint={props.onPrint}
-        onDownloads={() => props.onDownloads(true)}
+        onDownloads={props.onDownloadsPage}
         onHistory={props.onHistory}
         onTaskManager={props.onTaskManager}
         library={props.library}
