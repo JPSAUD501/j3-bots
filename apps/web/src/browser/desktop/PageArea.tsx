@@ -101,12 +101,12 @@ export function PageArea({
   readonly extensions: DesktopExtensionsBridge;
   readonly tab: DesktopBrowserTab | null;
   readonly covered: boolean;
-  /** Above the page, which moves down for it: finding in the page, and the prompts about it. */
+  /** Above the page, which moves down for it: the offers to save a login or an address, a passkey's ask, a site's sign-in. */
   readonly strip?: ReactNode;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly bookmarks: DesktopBookmarks | null;
   readonly onSignIns?: (() => void) | undefined;
-  /** Hears the element the page lies in, for what fills it over the page, as the print preview. */
+  /** Hears the element the page lies in, for what fills it over the page, as the print preview, and the bubbles in its corners. */
   readonly onArea?: ((area: HTMLElement | null) => void) | undefined;
   /** The docked developer tools' size, as the person left it. */
   readonly devToolsSize: DevToolsSize | null;

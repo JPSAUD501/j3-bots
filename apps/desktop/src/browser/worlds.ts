@@ -21,4 +21,6 @@ export const ISOLATED_WORLD = {
   highlight: 1_715,
   /** The way a field's text runs, as its menu sets it on a Mac (`writingDirection.ts`). */
   writing: 1_716,
+  /** The text selected in the page, which the find box starts from (`app.ts`). */
+  find: 1_715,
 } as const;

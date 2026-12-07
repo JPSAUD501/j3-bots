@@ -161,5 +161,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0164](0164-what-is-typed-goes-to-the-engine-only-as-chrome-sends-it.md) | What is typed goes to the engine only as Chrome sends it | Accepted for 0.26 |
 | [0165](0165-downloads-are-warned-by-type-and-connection-not-by-reputation.md) | Downloads are warned by type and connection, not by reputation | Accepted for 0.26 |
 | [0166](0166-a-link-for-another-app-opens-only-as-the-person-says.md) | A link for another app opens only as the person says, and files stay out of the tabs | Accepted for 0.26 |
+| [0167](0167-the-browsers-bubbles-lie-over-the-live-page-in-views-of-their-own.md) | The browser's bubbles lie over the live page in views of their own | Accepted for 0.26 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

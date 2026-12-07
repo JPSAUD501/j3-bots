@@ -35,7 +35,8 @@ import {
 } from "./forms";
 import { useOverlayLook } from "./overlayLook";
 import { ExtensionReviewDialog } from "./extensions/ExtensionReview";
-import { FindBar } from "./FindBar";
+import { CLOSED_FIND, FindBar, type FindBox } from "./FindBar";
+import { FullScreenNotice } from "./FullScreenNotice";
 import { ClearDataDialog } from "./internal/ClearDataDialog";
 import {
   type BrowserLogins,
@@ -47,21 +48,30 @@ import {
   loginsFor,
 } from "./logins";
 import { PageArea } from "./PageArea";
+import { BubbleWindows } from "./PageBubble";
 import { barShows, barWithKeys, focusBar } from "./panes";
 import { PasskeyStrip } from "./PasskeyStrip";
 import type { ScreenshotAsk } from "./screenshot/ScreenshotEditor";
 import type { BarPresence } from "./presence/bar";
-import { SitePrompt, SitePromptStatus } from "./permissions/SitePrompt";
+import { inBubble, SitePrompt, SitePromptChip, SitePromptStatus } from "./permissions/SitePrompt";
 import { frontOf, tabsHere, useDesktopBrowser, windowHere } from "./state";
 import { tabStep } from "./tabLayout";
 import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
+import { ZoomBubble, ZoomIcon, type ZoomShown } from "./ZoomBubble";
+import { useCovered } from "../../lib/covered";
 
 // The desktop app's own browser, filling its own window. Nothing in it is
 // there only for bots but the faces and the line of who is on a tab: someone
 // who never used a bot sees an ordinary browser.
 
 const mac = onMac;
+
+/**
+ * How soon after the zoom's bubble lost the keys a press on the magnifier is
+ * the same click: the one that closed it, which does not open it again.
+ */
+const ZOOM_CLOSED_BY_PRESS_MS = 300;
 
 /** Asked for only when a site or proxy asks for a login over HTTP, so it is fetched then. */
 const SiteSignInStrip = deferred(() =>
@@ -128,14 +138,37 @@ export function DesktopBrowser({
   const state = useDesktopBrowser(bridge);
   const addressRef = useRef<HTMLInputElement>(null);
   const [covering, setCovering] = useState<ReadonlySet<string>>(new Set());
-  // The tab being searched; another in front, and finding ends.
-  const [findingIn, setFindingIn] = useState<BrowserTabRef | null>(null);
+  // Each tab's find box, as Chrome keeps one for each tab: open or not, and what it looks for.
+  const [finds, setFinds] = useState<ReadonlyMap<BrowserTabRef, FindBox>>(new Map());
+  // What was looked for last, in any tab: a box opened with nothing selected starts from it.
+  const lastFound = useRef("");
+  // The zoom's bubble, the magnifier it hangs under, and each ask for it to take the keys.
+  const [zoomShown, setZoomShown] = useState<ZoomShown | null>(null);
+  const [zoomAnchor, setZoomAnchor] = useState<HTMLButtonElement | null>(null);
+  const [zoomFocus, setZoomFocus] = useState<number | null>(null);
+  const zoomLeftAt = useRef(Number.NEGATIVE_INFINITY);
+  // What a site asks: the ask folded away under its icon, the icon, and each ask for its keys.
+  const [folded, setFolded] = useState<string | null>(null);
+  const [chipAnchor, setChipAnchor] = useState<HTMLButtonElement | null>(null);
+  const [promptFocus, setPromptFocus] = useState<number | null>(null);
+  // The bubbles' own windows, whose keys are the browser's too.
+  const [bubbleWindows, setBubbleWindows] = useState<ReadonlySet<Window>>(new Set());
+  const onBubbleWindow = useCallback((bubble: Window, here: boolean) => {
+    setBubbleWindows((current) => {
+      if (current.has(bubble) === here) return current;
+      const next = new Set(current);
+      if (here) next.add(bubble);
+      else next.delete(bubble);
+      return next;
+    });
+  }, []);
   // The downloads bubble: closed, opened by the person, or opened by itself as a download began.
   const [downloadsOpen, setDownloadsOpen] = useState<"asked" | "alone" | null>(null);
   const [clearing, setClearing] = useState(false);
   // The screenshot asked for, of the tab it is of; another tab in front, and it ends.
   const [shooting, setShooting] = useState<ScreenshotAsk | null>(null);
-  // Where the tab's page lies, which the screenshot's editor and the print preview fill.
+  // Where the tab's page lies, which the screenshot's editor and the print preview fill, and
+  // the bubbles lie over.
   const [pageArea, setPageArea] = useState<HTMLElement | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
   // The tab whose page the print preview shows; another tab in front, and it closes.
@@ -193,7 +226,91 @@ export function DesktopBrowser({
   const shown = tabs.filter(
     (each) => each.ref === ref || each.group === null || !collapsed(each.group),
   );
-  const finding = ref !== null && findingIn === ref;
+  const findBox = (at: BrowserTabRef) => finds.get(at) ?? CLOSED_FIND;
+  const changeFind = (at: BrowserTabRef, change: (box: FindBox) => FindBox) =>
+    setFinds((all) => new Map(all).set(at, change(all.get(at) ?? CLOSED_FIND)));
+  const findIn = (at: BrowserTabRef, text: string, forward: boolean) => {
+    if (text !== "") command({ _tag: "find", tab: at, text, forward });
+  };
+  /**
+   * Opens `at`'s find box, as Chrome's Ctrl+F does (`open`): on the text
+   * selected in the page, or what it looked for last, or what any tab did;
+   * or finds the next match or the one before, opening it first if it is
+   * closed, as F3 and Ctrl+G do.
+   */
+  const openFind = (at: BrowserTabRef, how: "open" | "next" | "previous") => {
+    const box = findBox(at);
+    if (how !== "open" && box.open && box.text !== "") {
+      findIn(at, box.text, how === "next");
+      return;
+    }
+    void (how === "open" ? bridge.selection(at) : Promise.resolve("")).then((selected) => {
+      const text = selected !== "" ? selected : box.text !== "" ? box.text : lastFound.current;
+      changeFind(at, (was) => ({ text, open: true, asked: was.asked + 1 }));
+      // Asked for again on the text it shows, it only takes the keys.
+      if (text === "" || (how === "open" && box.open && text === box.text)) return;
+      lastFound.current = text;
+      findIn(at, text, how !== "previous");
+    });
+  };
+  const typeFind = (at: BrowserTabRef, text: string) => {
+    changeFind(at, (was) => ({ ...was, text }));
+    if (text === "") {
+      command({ _tag: "stopFinding", tab: at, closed: false });
+      return;
+    }
+    lastFound.current = text;
+    findIn(at, text, true);
+  };
+  const closeFind = (at: BrowserTabRef) => {
+    changeFind(at, (was) => ({ ...was, open: false }));
+    command({ _tag: "stopFinding", tab: at, closed: true });
+  };
+  /** Zooms `at`'s page and shows the zoom's bubble a moment, as a key or the wheel does. */
+  const zoomBy = (at: BrowserTabRef, to: "in" | "out" | "reset") => {
+    command({ _tag: "zoom", tab: at, to });
+    setZoomShown((was) => ({
+      tab: at,
+      kept: was?.tab === at && was.kept,
+      times: (was?.times ?? 0) + 1,
+    }));
+  };
+  const closeZoom = useCallback(() => {
+    zoomLeftAt.current = performance.now();
+    setZoomShown(null);
+  }, []);
+  /** The magnifier pressed: its bubble opens until the person clicks elsewhere, or closes. */
+  const pressZoom = (keys: boolean) => {
+    if (ref === null) return;
+    const kept = zoomShown?.tab === ref && zoomShown.kept;
+    if (!keys && (kept || performance.now() - zoomLeftAt.current < ZOOM_CLOSED_BY_PRESS_MS)) {
+      setZoomShown(null);
+      return;
+    }
+    setZoomShown((was) => ({ tab: ref, kept: true, times: (was?.times ?? 0) + 1 }));
+    setZoomFocus((was) => (was ?? 0) + 1);
+  };
+  const zoomOpen = zoomShown !== null && zoomShown.tab === ref;
+  // What the site in front asks: a link for another app in a dialog over the page, anything else
+  // in a bubble, unless folded away, or under the site's info while that is open.
+  const asking = tab?.asking ?? null;
+  const bubbled = asking !== null && inBubble(asking) ? asking : null;
+  const appAsked = asking !== null && bubbled === null;
+  const promptOpen = bubbled !== null && folded !== bubbled.id && !covering.has("siteInfo");
+  const pressChip = (keys: boolean) => {
+    if (bubbled === null) return;
+    // From the keyboard it opens with the keys in it, which reach it no other way.
+    if (keys) {
+      setFolded(null);
+      setPromptFocus((was) => (was ?? 0) + 1);
+      return;
+    }
+    setFolded(promptOpen ? bubbled.id : null);
+  };
+  // What fills the screen: a window the person put there hides its tabs and toolbar on Windows
+  // and Linux, as Chrome's does; a Mac's keeps them, as Chrome's toolbar in full screen.
+  const fullScreen = state === null ? "no" : (windowHere(state)?.fullScreen ?? "no");
+  const bare = fullScreen === "window" && !mac;
   if (shooting !== null && shooting.tab !== ref) setShooting(null);
   const shot = shooting !== null && shooting.tab === ref ? shooting : null;
   /** A screenshot of `on`'s page: a page, in front, not a new tab's empty one, and one at a time. */
@@ -233,6 +350,12 @@ export function DesktopBrowser({
     setStarred(null);
   }
   const editingStar = starred !== null && starred.on === ref ? starred : null;
+  // The bubbles are drawn in this page while something of it lies over the tab, which shows as a
+  // still, so they stay under that menu or dialog; otherwise each lies over the live page.
+  const underDialog = useCovered(pageArea);
+  const overPage =
+    covering.size > 0 || editingStar !== null || review !== null || printed !== null || appAsked;
+  const bubblesInPage = overPage || underDialog;
   const openPage = (page: "bookmarks" | "history" | "downloads") =>
     command({ _tag: "openPage", page });
   /** Opens a bookmark here, or in a new tab. */
@@ -400,13 +523,17 @@ export function DesktopBrowser({
       case "stop":
         return command({ _tag: "stop", tab: at });
       case "find":
-        return setFindingIn(at);
+        return openFind(at, "open");
+      case "findNext":
+        return openFind(at, "next");
+      case "findPrevious":
+        return openFind(at, "previous");
       case "zoomIn":
-        return command({ _tag: "zoom", tab: at, to: "in" });
+        return zoomBy(at, "in");
       case "zoomOut":
-        return command({ _tag: "zoom", tab: at, to: "out" });
+        return zoomBy(at, "out");
       case "zoomReset":
-        return command({ _tag: "zoom", tab: at, to: "reset" });
+        return zoomBy(at, "reset");
       case "savePage":
         return command({ _tag: "savePage", tab: at });
       case "viewSource":
@@ -451,6 +578,7 @@ export function DesktopBrowser({
     () => bridge.onShortcut(({ shortcut: pressed, tab: on }) => shortcut(pressed, on)),
     [bridge],
   );
+  // In the window's page, or in one of its bubbles' windows over the tab.
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
       // The window is all browser: its keys are the browser's wherever the focus is.
@@ -469,219 +597,273 @@ export function DesktopBrowser({
       event.preventDefault();
       shortcut(found, null);
     };
-    window.addEventListener("keydown", pressed);
-    return () => window.removeEventListener("keydown", pressed);
-  }, []);
+    const targets = [window, ...bubbleWindows];
+    for (const target of targets) target.addEventListener("keydown", pressed);
+    return () => {
+      for (const target of targets) target.removeEventListener("keydown", pressed);
+    };
+  }, [bubbleWindows]);
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-sidebar">
-      {/* The top row, which the window's controls may share. */}
-      <div className="window-row flex items-end window-px-0">
-        <div className="min-w-0 flex-1">
-          <TabStrip
-            bridge={bridge}
-            tabs={tabs}
-            everyTab={everyTab}
-            front={ref}
-            here={state?.here ?? null}
-            reachesTop={reachesTop}
-            groups={groups}
-            presence={presence}
-            command={command}
-            onCover={onCover}
-            searching={searching}
-            onSearching={setSearching}
-          />
-        </div>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col bg-background">
-        <Toolbar
-          bridge={bridge}
-          extensions={extensions}
-          tab={tab}
-          addressBar={state?.addressBar ?? null}
-          bookmarks={bookmarks?.library ?? null}
-          tabs={state?.tabs ?? []}
-          downloads={state?.downloads ?? []}
-          downloadsUnseen={state?.downloadsUnseen ?? false}
-          canReopen={state?.canReopen ?? false}
-          homeButton={state?.homeButton ?? false}
-          mac={mac}
-          addressRef={addressRef}
-          presence={ref === null ? undefined : presence?.line(ref)}
-          address={
-            tab === null || logins === undefined || fitting.length === 0 ? undefined : (
-              <LoginKey
-                tab={tab}
-                logins={logins}
-                fitting={fitting}
-                onNotice={setLoginNotice}
-                onOpen={(open) => onCover("logins", open)}
+    <BubbleWindows value={onBubbleWindow}>
+      <div className="flex h-full min-h-0 w-full flex-col bg-sidebar">
+        {/* The top row, which the window's controls may share. */}
+        {!bare && (
+          <div className="window-row flex items-end window-px-0">
+            <div className="min-w-0 flex-1">
+              <TabStrip
+                bridge={bridge}
+                tabs={tabs}
+                everyTab={everyTab}
+                front={ref}
+                here={state?.here ?? null}
+                reachesTop={reachesTop}
+                groups={groups}
+                presence={presence}
+                command={command}
+                onCover={onCover}
+                searching={searching}
+                onSearching={setSearching}
               />
-            )
-          }
-          onCover={onCover}
-          downloadsOpen={downloadsOpen !== null}
-          downloadsAlone={downloadsOpen === "alone"}
-          onDownloads={openDownloads}
-          onDownloadsPage={() => openPage("downloads")}
-          onScreenshot={() => shoot(tab)}
-          onPrint={() => print(tab)}
-          star={
-            bookmarks !== null && tab !== null ? (
-              <BookmarkStar
-                key={tab.ref}
-                bookmarks={bookmarks}
-                tab={tab}
-                editing={editingStar?.bookmark ?? null}
-                fresh={editingStar?.fresh ?? false}
-                onStar={() => star(tab)}
-                onDone={() => setStarred(null)}
-                mac={mac}
-              />
-            ) : undefined
-          }
-          library={
-            bookmarks === null
-              ? null
-              : {
-                  onStar: () => star(tab),
-                  canStar: tab !== null && canBookmark(tab.url),
-                  barShown,
-                  onBar: toggleBarShown,
-                  onManager: () => openPage("bookmarks"),
-                }
-          }
-          onHistory={() => openPage("history")}
-          onTaskManager={() => setTasksOpen(true)}
-          onFind={() => setFindingIn(ref)}
-          onSignIns={onSignIns}
-          onLeave={leaveBar}
-          command={command}
-        />
-        {bar && bookmarks !== null && (
-          <BookmarksBar
-            bookmarks={bookmarks}
-            onOpen={openUrl}
-            onCover={onCover}
-            onLeave={leaveBar}
-          />
+            </div>
+          </div>
         )}
-        <PageArea
-          bridge={bridge}
-          extensions={extensions}
-          tab={tab}
-          covered={
-            held ||
-            covering.size > 0 ||
-            editingStar !== null ||
-            review !== null ||
-            printed !== null ||
-            tab?.asking?.ask._tag === "app"
-          }
-          strip={
-            tab !== null && (
-              <>
-                <SitePromptStatus prompt={tab.asking} />
-                {tab.asking !== null && (
-                  <SitePrompt tab={tab} prompt={tab.asking} command={command} />
-                )}
-                {tab.passkey !== null && (
-                  <PasskeyStrip tab={tab} passkey={tab.passkey} command={command} />
-                )}
-                {tab.signIn !== null && (
-                  <SiteSignInStrip
-                    // Each sign-in its own: what was typed for one never goes to the next.
-                    key={tab.signIn.id}
-                    tab={tab}
-                    signIn={tab.signIn}
-                    logins={logins}
-                    command={command}
-                  />
-                )}
-                {finding ? (
-                  <FindBar
-                    bridge={bridge}
-                    tab={tab}
-                    command={command}
-                    onClose={() => setFindingIn(null)}
-                  />
-                ) : logins !== undefined && tab.loginOffer !== null ? (
-                  <LoginOfferStrip
-                    // Each offer its own: a save under way stays with the offer it was for.
-                    key={tab.loginOffer.id}
+        <div className="flex min-h-0 flex-1 flex-col bg-background">
+          {!bare && (
+            <Toolbar
+              bridge={bridge}
+              extensions={extensions}
+              tab={tab}
+              addressBar={state?.addressBar ?? null}
+              bookmarks={bookmarks?.library ?? null}
+              tabs={state?.tabs ?? []}
+              downloads={state?.downloads ?? []}
+              downloadsUnseen={state?.downloadsUnseen ?? false}
+              canReopen={state?.canReopen ?? false}
+              homeButton={state?.homeButton ?? false}
+              mac={mac}
+              addressRef={addressRef}
+              presence={ref === null ? undefined : presence?.line(ref)}
+              address={
+                tab === null || logins === undefined || fitting.length === 0 ? undefined : (
+                  <LoginKey
                     tab={tab}
                     logins={logins}
-                    command={command}
+                    fitting={fitting}
                     onNotice={setLoginNotice}
+                    onOpen={(open) => onCover("logins", open)}
                   />
-                ) : forms !== undefined && formOffer !== null ? (
-                  <FormOfferStrip
-                    key={formOffer.offer.id}
+                )
+              }
+              onCover={onCover}
+              downloadsOpen={downloadsOpen !== null}
+              downloadsAlone={downloadsOpen === "alone"}
+              onDownloads={openDownloads}
+              onDownloadsPage={() => openPage("downloads")}
+              onScreenshot={() => shoot(tab)}
+              onPrint={() => print(tab)}
+              star={
+                bookmarks !== null && tab !== null ? (
+                  <BookmarkStar
+                    key={tab.ref}
+                    bookmarks={bookmarks}
                     tab={tab}
-                    kind={formOffer.kind}
-                    offer={formOffer.offer}
-                    forms={forms}
-                    command={command}
-                    onNotice={setFormNotice}
+                    editing={editingStar?.bookmark ?? null}
+                    fresh={editingStar?.fresh ?? false}
+                    onStar={() => star(tab)}
+                    onDone={() => setStarred(null)}
+                    mac={mac}
                   />
-                ) : notice !== null ? (
-                  <LoginNoticeStrip text={notice} onClose={() => setLoginNotice(null)} />
-                ) : (
-                  shownFormNotice !== null && (
-                    <FormNoticeStrip
-                      kind={shownFormNotice.kind}
-                      text={shownFormNotice.text}
-                      onClose={() => setFormNotice(null)}
+                ) : undefined
+              }
+              library={
+                bookmarks === null
+                  ? null
+                  : {
+                      onStar: () => star(tab),
+                      canStar: tab !== null && canBookmark(tab.url),
+                      barShown,
+                      onBar: toggleBarShown,
+                      onManager: () => openPage("bookmarks"),
+                    }
+              }
+              zoom={
+                tab === null || (tab.zoom === 100 && !zoomOpen) ? undefined : (
+                  <ZoomIcon tab={tab} open={zoomOpen} anchor={setZoomAnchor} onPress={pressZoom} />
+                )
+              }
+              chip={
+                bubbled === null ? undefined : (
+                  <SitePromptChip
+                    prompt={bubbled}
+                    open={promptOpen}
+                    anchor={setChipAnchor}
+                    onPress={pressChip}
+                  />
+                )
+              }
+              onHistory={() => openPage("history")}
+              onTaskManager={() => setTasksOpen(true)}
+              onFind={() => {
+                if (ref !== null) openFind(ref, "open");
+              }}
+              onSignIns={onSignIns}
+              onLeave={leaveBar}
+              command={command}
+            />
+          )}
+          {!bare && bar && bookmarks !== null && (
+            <BookmarksBar
+              bookmarks={bookmarks}
+              onOpen={openUrl}
+              onCover={onCover}
+              onLeave={leaveBar}
+            />
+          )}
+          <PageArea
+            bridge={bridge}
+            extensions={extensions}
+            tab={tab}
+            covered={held || overPage}
+            strip={
+              tab !== null && (
+                <>
+                  <SitePromptStatus prompt={tab.asking} />
+                  {tab.passkey !== null && (
+                    <PasskeyStrip tab={tab} passkey={tab.passkey} command={command} />
+                  )}
+                  {tab.signIn !== null && (
+                    <SiteSignInStrip
+                      // Each sign-in its own: what was typed for one never goes to the next.
+                      key={tab.signIn.id}
+                      tab={tab}
+                      signIn={tab.signIn}
+                      logins={logins}
+                      command={command}
                     />
-                  )
-                )}
-              </>
-            )
-          }
-          command={command}
-          bookmarks={bookmarks}
-          onSignIns={onSignIns}
-          onArea={setPageArea}
-          devToolsSize={state?.devTools ?? null}
-        />
-        {pageArea !== null && (
-          <ScreenshotEditor
-            asked={shot}
-            container={pageArea}
-            onCover={coverShot}
-            onClose={() => setShooting(null)}
-          />
-        )}
-        {pageArea !== null && (
-          <PrintPreview
-            tab={printed}
-            container={pageArea}
-            onClose={() => setPrinting(null)}
+                  )}
+                  {logins !== undefined && tab.loginOffer !== null ? (
+                    <LoginOfferStrip
+                      // Each offer its own: a save under way stays with the offer it was for.
+                      key={tab.loginOffer.id}
+                      tab={tab}
+                      logins={logins}
+                      command={command}
+                      onNotice={setLoginNotice}
+                    />
+                  ) : forms !== undefined && formOffer !== null ? (
+                    <FormOfferStrip
+                      key={formOffer.offer.id}
+                      tab={tab}
+                      kind={formOffer.kind}
+                      offer={formOffer.offer}
+                      forms={forms}
+                      command={command}
+                      onNotice={setFormNotice}
+                    />
+                  ) : notice !== null ? (
+                    <LoginNoticeStrip text={notice} onClose={() => setLoginNotice(null)} />
+                  ) : (
+                    shownFormNotice !== null && (
+                      <FormNoticeStrip
+                        kind={shownFormNotice.kind}
+                        text={shownFormNotice.text}
+                        onClose={() => setFormNotice(null)}
+                      />
+                    )
+                  )}
+                </>
+              )
+            }
             command={command}
-            mac={mac}
+            bookmarks={bookmarks}
+            onSignIns={onSignIns}
+            onArea={setPageArea}
+            devToolsSize={state?.devTools ?? null}
+          />
+          {pageArea !== null && (
+            <ScreenshotEditor
+              asked={shot}
+              container={pageArea}
+              onCover={coverShot}
+              onClose={() => setShooting(null)}
+            />
+          )}
+          {pageArea !== null && (
+            <PrintPreview
+              tab={printed}
+              container={pageArea}
+              onClose={() => setPrinting(null)}
+              command={command}
+              mac={mac}
+            />
+          )}
+        </div>
+        {tab !== null && (
+          <FindBar
+            // Each tab its own box, as in Chrome.
+            key={tab.ref}
+            bridge={bridge}
+            tab={tab.ref}
+            box={findBox(tab.ref)}
+            area={pageArea}
+            inPage={bubblesInPage}
+            onText={(text) => typeFind(tab.ref, text)}
+            onStep={(forward) => findIn(tab.ref, findBox(tab.ref).text, forward)}
+            onClose={() => closeFind(tab.ref)}
           />
         )}
+        <ZoomBubble
+          bridge={bridge}
+          tab={tab}
+          shown={zoomShown}
+          anchor={zoomAnchor}
+          area={pageArea}
+          inPage={bubblesInPage}
+          focus={zoomFocus}
+          command={command}
+          onClose={closeZoom}
+        />
+        {tab !== null && asking !== null && (
+          <SitePrompt
+            key={asking.id}
+            bridge={bridge}
+            tab={tab}
+            prompt={asking}
+            command={command}
+            open={promptOpen}
+            anchor={chipAnchor}
+            area={pageArea}
+            inPage={bubblesInPage}
+            focus={promptFocus}
+          />
+        )}
+        <FullScreenNotice
+          bridge={bridge}
+          fullScreen={fullScreen}
+          mac={mac}
+          inPage={bubblesInPage}
+        />
+        <DrawnMenu bridge={bridge} tabs={tabs} command={command} onCover={onCover} />
+        <ClearDataDialog
+          open={clearing}
+          onClose={() => openClearing(false)}
+          command={command}
+          onSignIns={onSignIns}
+        />
+        <ExtensionReviewDialog review={review} command={command} />
+        <TaskManager bridge={bridge} open={tasksOpen} onOpen={setTasksOpen} command={command} />
+        <CaretDialog
+          open={caretAsked !== null}
+          onAnswer={(answer) => {
+            const from = caretAsked?.on ?? null;
+            setCaretAsked(null);
+            onCover("caret", false);
+            if (answer !== null) command({ _tag: "caret", on: true, ask: answer.ask });
+            if (from !== null) leaveForPage(from);
+          }}
+        />
       </div>
-      <DrawnMenu bridge={bridge} tabs={tabs} command={command} onCover={onCover} />
-      <ClearDataDialog
-        open={clearing}
-        onClose={() => openClearing(false)}
-        command={command}
-        onSignIns={onSignIns}
-      />
-      <ExtensionReviewDialog review={review} command={command} />
-      <TaskManager bridge={bridge} open={tasksOpen} onOpen={setTasksOpen} command={command} />
-      <CaretDialog
-        open={caretAsked !== null}
-        onAnswer={(answer) => {
-          const from = caretAsked?.on ?? null;
-          setCaretAsked(null);
-          onCover("caret", false);
-          if (answer !== null) command({ _tag: "caret", on: true, ask: answer.ask });
-          if (from !== null) leaveForPage(from);
-        }}
-      />
-    </div>
+    </BubbleWindows>
   );
 }

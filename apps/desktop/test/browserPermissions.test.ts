@@ -11,6 +11,7 @@ import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication } from "playwright-core";
 import {
+  bubbleOf,
   fakeSite,
   launch,
   linkTo,
@@ -22,8 +23,8 @@ import {
 
 // What a site may use in the desktop app's browser (decision 0115), as the
 // person meets it: a page of a fake site asks for the camera and the
-// microphone, the prompt comes under the toolbar and the page moves down for
-// it, the person allows, and the page has them, after a reload too, until
+// microphone, the prompt hangs from a chip at the start of the address, over
+// the page, the person allows, and the page has them, after a reload too, until
 // the site info blocks the camera, which loads the page again without it.
 // Notifications the person allowed come through the app, named with the
 // site. A bot on the tab: the page that watched the location loads again,
@@ -111,7 +112,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("what a site may use in the desktop app's browser", (it) => {
   it.effect(
-    "asks under the toolbar, keeps the answer for the site, blocks from the site info, notifies through the app, and gives a bot's tab none of the person's camera, microphone or location",
+    "asks from the address, keeps the answer for the site, blocks from the site info, notifies through the app, and gives a bot's tab none of the person's camera, microphone or location",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -169,7 +170,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           main.getByText(bot.profile.name).first().click({ timeout: STEP }),
         );
         const page = yield* openBrowser(app, main);
-        const prompt = page.getByRole("region", { name: new RegExp(`^${host} wants to `) });
+        const asking = { name: new RegExp(`^${host} wants to `) };
         yield* Effect.promise(async () => {
           const address = page.getByRole("combobox", { name: "Search or type an address" });
           await address.first().click({ timeout: STEP });
@@ -182,14 +183,19 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // Nothing decided yet: Electron has no "would ask", so the page reads denied.
         assert.strictEqual(yield* states(), "denied denied denied denied");
 
-        // The page asks: the prompt comes under the toolbar, and the page moves down for it.
+        // The page asks: the prompt hangs from the chip at the start of the address, over the
+        // page, which stays where it is.
         yield* inPage(app, site, "media()");
-        yield* Effect.promise(() => prompt.waitFor({ timeout: STEP }));
+        const prompt = (yield* bubbleOf(app, "site")).getByRole("dialog", asking);
+        yield* Effect.promise(async () => {
+          await prompt.waitFor({ timeout: STEP });
+          await page.getByRole("button", asking).waitFor({ timeout: STEP });
+        });
         assert.include(
           yield* Effect.promise(() => prompt.getAttribute("aria-label")),
           "your camera and your microphone",
         );
-        yield* until(viewOf(app, site), (view) => view !== null && view.y > before.y);
+        assert.deepStrictEqual(yield* viewOf(app, site), before);
         yield* Effect.promise(() =>
           prompt.getByRole("button", { name: "Allow" }).click({ timeout: STEP }),
         );

@@ -12,7 +12,15 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
-import { launch, linkTo, mainWindow, openBrowser, pairFromLink, STEP } from "./electron.ts";
+import {
+  bubbleOf,
+  launch,
+  linkTo,
+  mainWindow,
+  openBrowser,
+  pairFromLink,
+  STEP,
+} from "./electron.ts";
 import { makeDictionary, makePdf } from "./pageFiles.ts";
 
 // Inside a page of the development build's browser, as the person uses it: a
@@ -668,12 +676,15 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             yield* Effect.promise(async () => {
               await address.first().click({ timeout: STEP });
               await page.keyboard.press("Control+f");
-              await page.getByPlaceholder("Find in page").fill("needle", { timeout: STEP });
             });
+            const find = yield* bubbleOf(app, "find");
+            yield* Effect.promise(() =>
+              find.getByRole("textbox", { name: "Find in page" }).fill("needle", { timeout: STEP }),
+            );
             // The viewer reads the document as it draws it: until it has, it finds nothing.
             yield* Effect.promise(async () => {
-              await page.keyboard.press("Enter");
-              return page.getByText("1 of 1").isVisible();
+              await find.keyboard.press("Enter");
+              return find.getByText("1 of 1").isVisible();
             }).pipe(
               Effect.repeat({ until: (found) => found, schedule: Schedule.spaced("500 millis") }),
               Effect.timeout(STEP),

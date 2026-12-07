@@ -598,7 +598,12 @@ export const makeCommand = (options: {
       }
       case "stopFinding":
         strip.find(asked.tab, "");
+        if (!asked.closed) {
+          contents.stopFindInPage("clearSelection");
+          return;
+        }
         contents.stopFindInPage("keepSelection");
+        contents.focus();
         return;
       case "systemPrint":
         // The system's own dialog, which prints the page as it chooses.

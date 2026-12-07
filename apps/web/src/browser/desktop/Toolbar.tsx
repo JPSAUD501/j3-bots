@@ -28,12 +28,13 @@ import { SiteInfo } from "./permissions/SiteInfo";
 import { Icon } from "../../components/ui/icon";
 
 // The browser's top bar, left to right as the design has it: back, forward,
-// reload, home if the person asked for it, the address (with the site's info at its start, and at its end the
-// zoom when it is not 100%, who is on the tab, reader mode on an article and
-// the star), the extensions' buttons and their menu, the tabs' audio and
-// video, the downloads, and the menu. Under it, the line of a page loading.
-// The QR code hangs under the bar, and a screenshot copied or saved, or the
-// page's link copied, says so for a moment before the menu.
+// reload, home if the person asked for it, the address (with the site's info
+// at its start, and what the site asks while it waits, and at its end the
+// zoom's magnifier when it is not 100%, who is on the tab, reader mode on an
+// article and the star), the extensions' buttons and their menu, the tabs'
+// audio and video, the downloads, and the menu. Under it, the line of a page
+// loading. The QR code hangs under the bar, and a screenshot copied or saved,
+// or the page's link copied, says so for a moment before the menu.
 
 /** Create QR code's panel, fetched the first time it opens: few pages are ever made a QR code. */
 const QrPanel = deferred(
@@ -79,6 +80,10 @@ interface ToolbarProps {
   readonly presence?: ReactNode;
   /** At the end of the address, as the key that fills a login. */
   readonly address?: ReactNode;
+  /** The zoom's magnifier, at the end of the address. */
+  readonly zoom?: ReactNode;
+  /** What the site asks while it waits, its icon after the site's info at the address's start. */
+  readonly chip?: ReactNode;
   /** Something of the bar lies over the page, or no longer does. */
   readonly onCover: (what: string, covers: boolean) => void;
   readonly downloadsOpen: boolean;
@@ -240,18 +245,7 @@ export function Toolbar(props: ToolbarProps) {
         addressRef={props.addressRef}
         mac={mac}
         onCover={props.onCover}
-        zoom={
-          tab !== null && tab.zoom !== 100 ? (
-            <button
-              type="button"
-              className="pressable -me-1.5 h-6 shrink-0 rounded-full px-1.5 text-xs tabular-nums text-muted-foreground hover:bg-muted-strong hover:text-foreground"
-              aria-label={t("desktopBrowser.zoomReset", { percent: String(tab.zoom) })}
-              onClick={() => command({ _tag: "zoom", tab: tab.ref, to: "reset" })}
-            >
-              {tab.zoom}%
-            </button>
-          ) : undefined
-        }
+        zoom={props.zoom}
         presence={props.presence ?? undefined}
         trailing={
           reader === null && props.address === undefined && props.star === undefined ? undefined : (
@@ -263,15 +257,20 @@ export function Toolbar(props: ToolbarProps) {
           )
         }
         leading={
-          tab !== null && site !== null ? (
-            <SiteInfo
-              key={tab.ref}
-              tab={tab}
-              site={site}
-              command={command}
-              open={siteInfo}
-              onOpen={(open) => setSiteInfoOf(open ? tab.ref : null)}
-            />
+          (tab !== null && site !== null) || props.chip !== undefined ? (
+            <>
+              {tab !== null && site !== null && (
+                <SiteInfo
+                  key={tab.ref}
+                  tab={tab}
+                  site={site}
+                  command={command}
+                  open={siteInfo}
+                  onOpen={(open) => setSiteInfoOf(open ? tab.ref : null)}
+                />
+              )}
+              {props.chip}
+            </>
           ) : undefined
         }
       />

@@ -2,7 +2,14 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Electron's package answers its executable's path only to require(), and a fake site is a plain node:http server.
 import * as NodeHttp from "node:http";
 import * as NodeModule from "node:module";
-import { AppLinkUrl, BRIDGE_KEY, OpenResult, TokenProtection } from "@j3-bots/desktop-bridge";
+import {
+  AppLinkUrl,
+  BRIDGE_KEY,
+  type BrowserBubble,
+  bubbleFrameName,
+  OpenResult,
+  TokenProtection,
+} from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
@@ -99,6 +106,36 @@ const browserWindowOf = (app: ElectronApplication) =>
   Effect.sync(() =>
     app.windows().find((page) => URL.parse(page.url())?.pathname === "/browser"),
   ).pipe(
+    Effect.filterOrFail(
+      (page): page is Page => page !== undefined,
+      () => "not yet",
+    ),
+    Effect.retry(Schedule.spaced("100 millis")),
+    Effect.timeout(STEP),
+    Effect.orDie,
+  );
+
+/**
+ * A bubble of the browser's window, as its find box or a site's prompt: a
+ * page of its own the window opened, which lies over the tab's in a view, and
+ * which answers to the window's name for it.
+ */
+export const bubbleOf = (app: ElectronApplication, bubble: BrowserBubble) =>
+  Effect.tryPromise({
+    try: async () => {
+      for (const page of app.windows()) {
+        if (
+          page.url() === "about:blank" &&
+          (await page.evaluate(() => window.name)) === bubbleFrameName(bubble)
+        ) {
+          return page;
+        }
+      }
+      return undefined;
+    },
+    // A page that closed as it was asked its name: look again.
+    catch: () => "not yet",
+  }).pipe(
     Effect.filterOrFail(
       (page): page is Page => page !== undefined,
       () => "not yet",
