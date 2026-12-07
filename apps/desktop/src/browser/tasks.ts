@@ -74,7 +74,8 @@ export const tasksOf = (
     return {
       pid: metric.pid,
       kind,
-      names: names.slice(0, NAMES_MAX).map((name) => name.slice(0, NAME_MAX)),
+      // Told once each, cut to what the bridge carries.
+      names: [...new Set(names.map((name) => name.slice(0, NAME_MAX)))].slice(0, NAMES_MAX),
       memory: Math.max(0, Math.round(metric.memory.workingSetSize)),
       cpu: Math.max(0, metric.cpu.percentCPUUsage),
       endable: kind === "tab",
