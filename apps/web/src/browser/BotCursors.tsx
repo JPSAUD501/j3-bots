@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { pointerThinks } from "@j3-bots/client-runtime/presentation";
 import type { BotId, BrowserTabRef } from "@j3-bots/contracts";
 import { useBots } from "../app/context";
 import type { Size } from "./input";
@@ -34,10 +33,7 @@ export function BotCursors({
       source={view}
       place={`${tab} ${address}`}
       viewport={viewport}
-      bots={onIt.flatMap((botId) => {
-        const bot = bots.get(botId);
-        return bot === undefined ? [] : [{ ...bot, thinking: pointerThinks(bot.state) }];
-      })}
+      bots={onIt.flatMap((botId) => bots.get(botId) ?? [])}
       held={held}
     />
   );

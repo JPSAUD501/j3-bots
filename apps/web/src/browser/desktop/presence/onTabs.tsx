@@ -3,7 +3,6 @@ import {
   holdEnd,
   nextLineChange,
   NO_PAGE_USE,
-  pointerThinks,
   type ViewerTab,
 } from "@j3-bots/client-runtime/presentation";
 import type { BrowserTabRef } from "@j3-bots/contracts";
@@ -59,7 +58,6 @@ export function PagePresence({ bridge }: { readonly bridge: DesktopBrowserBridge
                 {
                   id: bot.id,
                   profile: { name: bot.profile.name, avatar: bot.profile.avatar },
-                  thinking: pointerThinks(bot.state),
                 },
               ];
         });

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
  * A bot's pointer over a page it browses, the same on every platform: a
- * rounded arrow in the bot's color, and beside it a tag with the bot's face
- * and name. Its colors are not the theme's: a pointer is drawn over a web
- * page, which keeps its own colors whatever the app's theme, so it is white
- * edged and reads on any page, as a system pointer does.
+ * rounded arrow in the bot's color, and, while a mouse rests on it, a tag
+ * with the bot's name. Its colors are not the theme's: a pointer is drawn
+ * over a web page, which keeps its own colors whatever the app's theme, so
+ * it is white edged and reads on any page, as a system pointer does.
  */
 export const pointer = {
   /** The arrow, in a 32-unit box, rounded at every corner. */
@@ -26,30 +26,22 @@ export const pointer = {
   tagShadow: "0px 2px 5px 0px rgba(0, 0, 0, 0.2)",
   /** Where the tag's corner is from the point, in px: below the arrow and to its right. */
   tagAt: { x: 18, y: 24 },
-  /** The tag's height and its edge in the bot's color, in px. */
-  tagHeight: 22,
+  /** The tag's edge in the bot's color, in px. */
   tagEdge: 1.5,
-  /** The face on the tag, in px. */
-  face: 16,
-  /** The tag grows from this scale as it opens. */
-  tagFrom: 0.7,
-  /** How long the tag stays once the pointer arrives, in ms. */
-  tagLinger: 500,
-  /** How long a click's answer lasts, the bot's face smiling, in ms; the tag stays this long and then `tagLinger`. */
-  clickAnswer: 900,
-  /** How long the face is surprised once the person takes the tab, before it waits, in ms. */
-  surprise: 700,
+  /** The widest the tag gets, in px: a longer name wraps, to two lines at most. */
+  tagWidest: 220,
+  /** How far around the arrow's box a resting mouse shows the tag, in px. */
+  hoverReach: 4,
   /**
    * How long the ring of a click lasts, in ms: it spreads and keeps its full
-   * strength for `ringHold`, then fades over the rest, so it reads for a
-   * moment rather than a frame or two.
+   * strength for `ringHold`, then fades over the rest.
    */
-  ring: 340,
-  ringHold: 230,
-  /** A click squashes the arrow to this scale, from its point, and it springs back on `pop`. */
-  pressScale: 0.82,
-  /** A click's ring spreads to this scale, over a soft disc of the bot's color at `bloomOpacity`. */
-  ringTo: 1.7,
+  ring: 180,
+  ringHold: 90,
+  /** A click's ring, `ringSize` px across, spreads from `ringFrom` to `ringTo` of it. */
+  ringSize: 20,
+  ringFrom: 0.5,
+  ringTo: 1.2,
   /**
    * The ring's white edges, outside and in, and a dark line beyond the outer
    * one, as the arrow has its white edge and shadow: it reads on a page of the
@@ -58,7 +50,6 @@ export const pointer = {
    */
   ringEdge:
     "0px 0px 0px 1.5px #ffffff, 0px 0px 0px 2.5px rgba(0, 0, 0, 0.35), inset 0px 0px 0px 1.5px #ffffff",
-  bloomOpacity: 0.28,
   /** While the person holds the tab, the pointer moves this far aside, in px, to where the page has room, and fades to `heldOpacity`. */
   aside: { x: 80, y: 36 },
   heldOpacity: 0.4,
@@ -84,8 +75,6 @@ export const pointer = {
   arriveResponse: 0.5,
   /** Its move aside answers in this many seconds. */
   asideResponse: 0.5,
-  /** Thinking before it acts, the tip drifts in a figure eight this many px across each way, 0.55 of it up and down, once in `period` ms, easing in and out over `ease` ms. */
-  drift: { size: 6, period: 2400, ease: 400 },
   /** The tag keeps this far from the page's edges, in px. */
   tagMargin: 6,
   /** A tag flipped to the left of the point or above it sits this far from it, in px. */

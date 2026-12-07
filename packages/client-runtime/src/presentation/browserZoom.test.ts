@@ -35,12 +35,7 @@ const stepUntilArrived = (response: number): number => {
     pointerBounds(page),
   );
   for (let frames = 1; frames < 600; frames += 1) {
-    const step = stepPointer(motion, frame, {
-      thinking: false,
-      driftBudget: 0,
-      lean: true,
-      reduced: false,
-    });
+    const step = stepPointer(motion, frame, { lean: true, reduced: false });
     if (step.arrived) return frames * frame;
     motion = step.motion;
   }
