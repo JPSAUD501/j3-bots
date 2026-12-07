@@ -146,7 +146,7 @@ export class Roster extends Context.Service<
     readonly bookmarksOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /**
      * Whether the server keeps the reading list (`readingList`, decision
-     * 0159), as its latest roster snapshot says. Only then does a client show it.
+     * 0168), as its latest roster snapshot says. Only then does a client show it.
      */
     readonly readingList: Readable<boolean>;
     /** `themesOn` for `readingList`: whether the server behind `client` keeps the reading list. */

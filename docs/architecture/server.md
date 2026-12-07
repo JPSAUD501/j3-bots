@@ -503,7 +503,7 @@ The data is migration 0073: the `bookmarks` table, with the two roots in it.
 
 ## Reading list
 
-The server keeps the person's reading list, pages to read later, so every paired desktop shows the same one ([decision 0159](../decisions/0159-the-reading-list-is-the-servers-and-only-the-persons.md)).
+The server keeps the person's reading list, pages to read later, so every paired desktop shows the same one ([decision 0168](../decisions/0168-the-reading-list-is-the-servers-and-only-the-persons.md)).
 
 - **What the person does.** `readingList.add` puts a page first, to read; a page already on the list (its address is unique) is that one, to read again, under the new title, first again. `readingList.mark` marks a page read, keeping when it was read if it already was, or to read again; `readingList.delete` takes it off. Each is a command with a receipt. Past `MAX_READING_LIST` (1,000) pages, an add of a new page fails with `Conflict("reading-list-full")`; a page not on the list is `NotFound("reading-list-entry")`.
 - **No bot.** No tool reaches the list: it is the person's reading, not a place for a bot's finds.

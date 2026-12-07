@@ -15,7 +15,7 @@ import { Roster } from "./Roster.ts";
 import { loading, markStale, ready, type Synced } from "./synced.ts";
 
 /**
- * The reading list, which the server keeps (decision 0159), live on every
+ * The reading list, which the server keeps (decision 0168), live on every
  * socket of a server whose roster snapshot says it has one, and the person's
  * changes to it.
  */

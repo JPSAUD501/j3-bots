@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * The reading list (decision 0159): pages the person keeps to read later, as
+ * The reading list (decision 0168): pages the person keeps to read later, as
  * in Chrome, read or not yet. The server keeps it, so every paired desktop
  * app shows the same list in its browser's side panel. Only the person adds
  * to it, marks and deletes; no bot tool touches it.

@@ -56,7 +56,7 @@ const SERVES = {
   sharedBrowser: true,
   /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0113). */
   bookmarks: true,
-  /** The server keeps the reading list (`ReadingListRpcs`, decision 0159). */
+  /** The server keeps the reading list (`ReadingListRpcs`, decision 0168). */
   readingList: true,
   /** The server keeps bot apps (`BotAppRpcs`, decision 0131). */
   apps: true,

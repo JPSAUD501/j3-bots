@@ -1,4 +1,4 @@
-# 0159: The reading list is the server's, and only the person's
+# 0168: The reading list is the server's, and only the person's
 
 **Status:** Accepted for 0.26.
 

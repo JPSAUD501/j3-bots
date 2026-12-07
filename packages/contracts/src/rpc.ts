@@ -342,7 +342,7 @@ const rosterWhole = {
   bookmarks: Schema.optionalKey(Schema.Literal(true)),
   /**
    * Always `true` from a server that keeps the reading list (decision
-   * 0159) and serves `ReadingListRpcs`; a client shows it only then.
+   * 0168) and serves `ReadingListRpcs`; a client shows it only then.
    */
   readingList: Schema.optionalKey(Schema.Literal(true)),
   /**

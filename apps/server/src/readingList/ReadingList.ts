@@ -40,7 +40,7 @@ const toEntry = (row: Row): ReadingListEntry => ({
 });
 
 /**
- * The reading list (decision 0159), which every paired client shows and
+ * The reading list (decision 0168), which every paired client shows and
  * changes. Only the person's clients reach it: no bot tool does.
  */
 export class ReadingList extends Context.Service<
