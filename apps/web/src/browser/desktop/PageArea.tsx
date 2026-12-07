@@ -57,6 +57,7 @@ export function PageArea({
   command,
   bookmarks,
   onSignIns,
+  onArea,
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly extensions: DesktopExtensionsBridge;
@@ -67,9 +68,12 @@ export function PageArea({
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly bookmarks: DesktopBookmarks | null;
   readonly onSignIns?: (() => void) | undefined;
+  /** Hears the element the page lies in, for what fills it over the page, as the print preview. */
+  readonly onArea?: ((area: HTMLElement | null) => void) | undefined;
 }) {
   const { t } = useI18n();
   const [area, setArea] = useState<HTMLDivElement | null>(null);
+  useEffect(() => onArea?.(area), [onArea, area]);
   const underDialog = useCovered(area);
   const hidden = covered || underDialog || tab?.held === true;
   const stillShown = useLingering(hidden, STILL_LINGERS_MS);

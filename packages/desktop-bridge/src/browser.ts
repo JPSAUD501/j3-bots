@@ -419,11 +419,9 @@ const OnTab = { tab: BrowserTabRef };
  */
 export const MAX_QR_TEXT = 2_000;
 
-/** What a screenshot takes: what the tab shows, or the whole page. */
-export const ScreenshotArea = Schema.Literals(["visible", "page"]);
-export type ScreenshotArea = typeof ScreenshotArea.Type;
 /** Where a screenshot goes: the clipboard, or a file the person picks. */
-const ScreenshotTo = Schema.Literals(["clipboard", "file"]);
+export const ScreenshotTo = Schema.Literals(["clipboard", "file"]);
+export type ScreenshotTo = typeof ScreenshotTo.Type;
 /** What the person does to a page's audio and video from the browser's controls. */
 export const MediaAction = Schema.Literals(["play", "pause", "pictureInPicture"]);
 export type MediaAction = typeof MediaAction.Type;
@@ -528,15 +526,6 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("devTools", OnTab),
   /** Ends a process of tabs the task manager listed: its tabs close, as a page that crashed does. */
   Schema.TaggedStruct("endProcess", { pid: Schema.Int.check(Schema.isGreaterThan(0)) }),
-  /**
-   * A picture of the page: of what the tab shows (`visible`), or of all of it
-   * (`page`), copied, or saved where the person picks.
-   */
-  Schema.TaggedStruct("screenshot", {
-    ...OnTab,
-    area: ScreenshotArea,
-    to: ScreenshotTo,
-  }),
   /** Asks where to save the page as a PDF, and saves it there. */
   Schema.TaggedStruct("savePdf", OnTab),
   /**

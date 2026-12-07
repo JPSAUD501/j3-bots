@@ -228,6 +228,10 @@ export const IPC_CHANNELS = {
   browserFound: "j3bots:browser-found",
   /** From the main process: `BrowserScreenshotTaken`, once a screenshot is copied or saved. */
   browserScreenshot: "j3bots:browser-screenshot",
+  /** `ScreenshotRequest`, answered with a `ScreenshotTaken`: the page's picture, for the editor. */
+  browserScreenshotTake: "j3bots:browser-screenshot-take",
+  /** `ScreenshotKeep`: the picture the editor made, to copy or save. Not answered. */
+  browserScreenshotKeep: "j3bots:browser-screenshot-keep",
   /** From the main process: `BrowserContextMenu`, a page's menu or a tab's for the page to draw. */
   browserContextMenu: "j3bots:browser-context-menu",
   /** From the main process: `BrowserAutofill`, a field's ask for the saved addresses, or the one picked. */
@@ -456,6 +460,10 @@ export interface DesktopBridge {
   readonly onBrowserFound: (listener: (found: unknown) => void) => () => void;
   /** Calls `listener` with each `BrowserScreenshotTaken`; answers a function that stops it. */
   readonly onBrowserScreenshot: (listener: (taken: unknown) => void) => () => void;
+  /** Takes a picture of a tab's page (a `ScreenshotRequest`), for the screenshot's editor. */
+  readonly browserScreenshotTake: (request: unknown) => Promise<unknown>;
+  /** Copies or saves the picture the screenshot's editor made (a `ScreenshotKeep`). */
+  readonly browserScreenshotKeep: (keep: unknown) => void;
   /** Calls `listener` with each `BrowserContextMenu`; answers a function that stops it. */
   readonly onBrowserContextMenu: (listener: (menu: unknown) => void) => () => void;
   /** Calls `listener` with each `BrowserAutofill`; answers a function that stops it. */

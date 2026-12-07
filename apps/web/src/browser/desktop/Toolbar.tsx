@@ -29,7 +29,6 @@ import { ExtensionButtons } from "./extensions/ExtensionButtons";
 import { LoadingLine } from "./LoadingLine";
 import { MediaButton } from "./MediaButton";
 import { SiteInfo } from "./permissions/SiteInfo";
-import { ScreenshotPanel } from "./ScreenshotPanel";
 import { Icon } from "../../components/ui/icon";
 
 // The browser's top bar, left to right as the design has it: back, forward,
@@ -37,9 +36,8 @@ import { Icon } from "../../components/ui/icon";
 // zoom when it is not 100%, who is on the tab, reader mode on an article and
 // the star), the extensions' buttons and their menu, the tabs' audio and
 // video, the downloads, and the menu. Under it, the line of a page loading.
-// The screenshot panel and the QR code hang under the bar, and a screenshot
-// copied or saved, or the page's link copied, says so for a moment before the
-// menu.
+// The QR code hangs under the bar, and a screenshot copied or saved, or the
+// page's link copied, says so for a moment before the menu.
 
 /** Create QR code's panel, fetched the first time it opens: few pages are ever made a QR code. */
 const QrPanel = deferred(
@@ -83,9 +81,8 @@ interface ToolbarProps {
   readonly downloadsOpen: boolean;
   /** The downloads open or close, over the page. */
   readonly onDownloads: (open: boolean) => void;
-  readonly screenshotOpen: boolean;
-  /** The screenshot panel opens or closes, over the page. */
-  readonly onScreenshot: (open: boolean) => void;
+  /** Takes a screenshot of the page in front, for its editor. */
+  readonly onScreenshot: () => void;
   /** The star, at the end of the address: only for a server that keeps bookmarks. */
   readonly star?: ReactNode;
   /** The menu's bookmark rows; `null` for a server that keeps no bookmarks. */
@@ -116,7 +113,7 @@ export function Toolbar(props: ToolbarProps) {
     onCover("siteInfo", siteInfo);
     return () => onCover("siteInfo", false);
   }, [onCover, siteInfo]);
-  // The bar, which the screenshot panel hangs under.
+  // The bar, which the QR code's panel hangs under.
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   // What was just copied or saved, said for a moment: each anew.
   const [said, setSaid] = useState<Said | null>(null);
@@ -272,15 +269,6 @@ export function Toolbar(props: ToolbarProps) {
           </span>
         )}
       </span>
-      {tab !== null && bar !== null && (
-        <ScreenshotPanel
-          tab={tab.ref}
-          anchor={bar}
-          open={props.screenshotOpen}
-          onOpen={props.onScreenshot}
-          command={command}
-        />
-      )}
       {tab !== null && bar !== null && tab.url !== "" && (
         <QrPanel
           url={tab.url}
@@ -296,7 +284,7 @@ export function Toolbar(props: ToolbarProps) {
         canReopen={props.canReopen}
         mac={mac}
         onOpen={(open) => props.onCover("menu", open)}
-        onScreenshot={() => props.onScreenshot(true)}
+        onScreenshot={props.onScreenshot}
         share={{ onCopyLink: copyLink, onQrCode: () => setQrOf(tab?.ref ?? null) }}
         onDownloads={() => props.onDownloads(true)}
         onHistory={props.onHistory}

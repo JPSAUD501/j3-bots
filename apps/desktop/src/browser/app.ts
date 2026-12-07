@@ -32,7 +32,7 @@ import {
   BrowserFound,
   BrowserAutofill,
   BrowserScreenshotTaken,
-  type ScreenshotArea,
+  type ScreenshotTo,
   BrowserContextMenu,
   type BrowserMenuRow,
   BrowserSuggestRequest,
@@ -56,6 +56,12 @@ import {
   type TabGroupId,
 } from "@j3-bots/desktop-bridge";
 import { DesktopExtensions, ExtensionPressAsked } from "@j3-bots/desktop-bridge/extensions";
+import {
+  type ScreenshotArea,
+  ScreenshotKeep,
+  ScreenshotRequest,
+  ScreenshotTaken,
+} from "@j3-bots/desktop-bridge/screenshot";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -84,6 +90,7 @@ import {
   type IpcMainInvokeEvent,
   ipcMain,
   type NativeImage,
+  nativeImage,
   screen,
   ShareMenu,
   type Session,
@@ -155,6 +162,9 @@ const encodeExtensions = Schema.encodeSync(DesktopExtensions);
 const encodeStill = Schema.encodeSync(BrowserStill);
 const encodeFound = Schema.encodeSync(BrowserFound);
 const encodeScreenshot = Schema.encodeSync(BrowserScreenshotTaken);
+const decodeScreenshotRequest = Schema.decodeUnknownOption(ScreenshotRequest);
+const encodeScreenshotTaken = Schema.encodeSync(ScreenshotTaken);
+const decodeScreenshotKeep = Schema.decodeUnknownOption(ScreenshotKeep);
 /** A menu as the window's page takes it, checked first: one it would refuse is drawn nowhere. */
 const checkMenu = Schema.decodeUnknownOption(BrowserContextMenu);
 const encodeMenu = Schema.encodeSync(BrowserContextMenu);
@@ -2087,11 +2097,43 @@ export const serveBrowser = (options: {
     };
 
     /**
-     * Takes a picture of `ref`'s page, what it shows or all of it, and copies
-     * it, or asks where to save it and saves it there. The window hears that
-     * it is done, and says so; one that fails says so in a dialog.
+     * Takes a picture of `ref`'s page, what it shows or all of it, for the
+     * screenshot's editor. Looking at the page, not using it: a bot on the
+     * tab goes on. One that fails says so in a dialog, and the editor closes.
      */
-    const screenshot = (ref: BrowserTabRef, area: ScreenshotArea, to: "clipboard" | "file") => {
+    const takeScreenshot = (
+      ref: BrowserTabRef,
+      area: ScreenshotArea,
+    ): Effect.Effect<ScreenshotTaken> => {
+      const tab = browser.tab(ref);
+      if (tab === undefined) return Effect.succeed({ _tag: "failed" });
+      return screenshotOf(tab.contents, area).pipe(
+        Effect.map((png): ScreenshotTaken => ({ _tag: "taken", png: new Uint8Array(png) })),
+        Effect.catch((error) =>
+          Effect.as(
+            Effect.andThen(
+              Effect.logWarning("Taking a screenshot of a page failed", error),
+              Effect.sync(() => {
+                const window = paneOf(ref)?.window;
+                if (window === undefined || window.isDestroyed()) return;
+                void dialog.showMessageBox(window, {
+                  type: "error",
+                  message: i18n().t("desktopBrowser.screenshot.failed"),
+                });
+              }),
+            ),
+            { _tag: "failed" as const },
+          ),
+        ),
+      );
+    };
+
+    /**
+     * Copies the picture the screenshot's editor made of `ref`'s page, or asks
+     * where to save it and saves it there. The window hears that it is done,
+     * and says so; one that fails says so in a dialog.
+     */
+    const keepScreenshot = (ref: BrowserTabRef, png: Uint8Array, to: ScreenshotTo) => {
       const tab = browser.tab(ref);
       const window = paneOf(ref)?.window;
       if (tab === undefined || window === undefined || window.isDestroyed()) return;
@@ -2107,12 +2149,14 @@ export const serveBrowser = (options: {
       };
       runFork(
         Effect.gen(function* () {
-          // Taken first: the save dialog may lie over the page.
-          const png = yield* screenshotOf(tab.contents, area);
+          // Read as a picture and written again: what is kept is a PNG the app made.
+          const image = nativeImage.createFromBuffer(Buffer.from(png));
+          if (image.isEmpty()) return yield* pageFailed("The editor's picture is no PNG.");
+          const made = image.toPNG();
           if (to === "clipboard") {
-            const image = new Blob([new Uint8Array(png)], { type: "image/png" });
+            const blob = new Blob([new Uint8Array(made)], { type: "image/png" });
             yield* Effect.tryPromise({
-              try: () => clipboard.write([new ClipboardItem({ "image/png": image })]),
+              try: () => clipboard.write([new ClipboardItem({ "image/png": blob })]),
               catch: pageFailed,
             });
             return taken();
@@ -2126,13 +2170,13 @@ export const serveBrowser = (options: {
             catch: pageFailed,
           });
           if (chosen.canceled || chosen.filePath === undefined) return;
-          yield* fs.writeFile(chosen.filePath, png);
+          yield* fs.writeFile(chosen.filePath, made);
           taken();
         }).pipe(
           // The person asked for the picture, and is told it is not there.
           Effect.catch((error) =>
             Effect.andThen(
-              Effect.logWarning("Taking a screenshot of a page failed", error),
+              Effect.logWarning("Keeping a screenshot of a page failed", error),
               Effect.sync(() => {
                 if (window.isDestroyed()) return;
                 void dialog.showMessageBox(window, {
@@ -2831,7 +2875,6 @@ export const serveBrowser = (options: {
       qrCode,
       share,
       endProcess,
-      screenshot,
       fullscreen,
       reader: readIn,
       changed,
@@ -3114,6 +3157,27 @@ export const serveBrowser = (options: {
             ),
           );
         });
+        // Only a browser window's page takes a screenshot, of a tab of its own.
+        const tabOfSender = (event: IpcMainEvent | IpcMainInvokeEvent, ref: BrowserTabRef) => {
+          const from = senderOf(event);
+          const pane = from === null || from === "main" ? undefined : panes.get(from);
+          return pane !== undefined && paneOf(ref) === pane;
+        };
+        ipcMain.handle(IPC_CHANNELS.browserScreenshotTake, (event, raw: unknown) => {
+          const decoded = decodeScreenshotRequest(raw);
+          if (Option.isNone(decoded) || !tabOfSender(event, decoded.value.tab)) return null;
+          return runPromise(
+            takeScreenshot(decoded.value.tab, decoded.value.area).pipe(
+              Effect.map(encodeScreenshotTaken),
+            ),
+          );
+        });
+        ipcMain.on(IPC_CHANNELS.browserScreenshotKeep, (event, raw: unknown) => {
+          const decoded = decodeScreenshotKeep(raw);
+          if (Option.isNone(decoded) || !tabOfSender(event, decoded.value.tab)) return;
+          const { tab, png, to } = decoded.value;
+          keepScreenshot(tab, png, to);
+        });
         ipcMain.handle(IPC_CHANNELS.browserHistory, (event, raw: unknown) => {
           const decoded = decodeHistoryRequest(raw);
           if (senderOf(event) === null || Option.isNone(decoded)) return null;
@@ -3138,6 +3202,8 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPlace);
           ipcMain.removeHandler(IPC_CHANNELS.browserSuggest);
           ipcMain.removeHandler(IPC_CHANNELS.browserHistory);
+          ipcMain.removeHandler(IPC_CHANNELS.browserScreenshotTake);
+          ipcMain.removeAllListeners(IPC_CHANNELS.browserScreenshotKeep);
           ipcMain.removeHandler(IPC_CHANNELS.browserPreview);
         }),
     );

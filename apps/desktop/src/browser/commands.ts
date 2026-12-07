@@ -6,7 +6,6 @@ import type {
   DesktopBrowserCommand,
   DesktopDownload,
   TabGroupId,
-  ScreenshotArea,
 } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
 import { type DownloadItem, shell, type WebContents } from "electron";
@@ -118,8 +117,6 @@ export const makeCommand = (options: {
   readonly share: (ref: BrowserTabRef, at: { readonly x: number; readonly y: number }) => void;
   /** Ends the process `pid`, when it runs the browser's tabs alone. */
   readonly endProcess: (pid: number) => void;
-  /** Takes a picture of `ref`'s page and copies it, or saves it where the person picks. */
-  readonly screenshot: (ref: BrowserTabRef, area: ScreenshotArea, to: "clipboard" | "file") => void;
   /** `id`'s window fills the screen, or stops filling it. */
   readonly fullscreen: (id: BrowserWindowId) => void;
   /** Shows `ref`'s page's article over it, or the page again. */
@@ -514,10 +511,6 @@ export const makeCommand = (options: {
         return;
       case "share":
         if (!blankPage(contents)) options.share(asked.tab, asked.at);
-        return;
-      case "screenshot":
-        // Looking at the page, not using it: a bot on the tab goes on.
-        options.screenshot(asked.tab, asked.area, asked.to);
         return;
       case "savePage":
         if (!blankPage(contents)) options.savePage(asked.tab);
