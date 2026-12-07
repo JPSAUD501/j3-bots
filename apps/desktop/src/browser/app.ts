@@ -115,6 +115,7 @@ import { serveImport } from "./import/importer.ts";
 import { makeKept } from "./kept.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
 import { linkToServer, type ServerLink } from "./link.ts";
+import { makePageCertificates } from "./certificates.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { makeExtensions } from "./extensions.ts";
 import { servePageKeys } from "./pageKeys.ts";
@@ -534,6 +535,8 @@ export const serveBrowser = (options: {
       toTab: (ref) => show(ref),
       appIcon: options.appIcon,
     });
+    /** The certificate errors of the tabs' pages, and the ones the person went past. */
+    const certificates = makePageCertificates({ changed: () => changed(), runFork });
 
     /** A tab an extension opens (`chrome.tabs.create`), the person's, at `url`: once the last run's tabs are back. */
     const openForExtension = Effect.fn("DesktopBrowser.openForExtension")(function* (
@@ -612,7 +615,15 @@ export const serveBrowser = (options: {
     });
 
     const browser = yield* makeDesktopBrowser({
-      permissions,
+      permissions: {
+        prepare: permissions.prepare,
+        // A page loads again without what a bot may not have, and fails on a certificate error.
+        automation: (tab, automated) =>
+          Effect.andThen(
+            permissions.automation(tab, automated),
+            certificates.automation(tab, automated),
+          ),
+      },
       // A bot sees and acts on the page itself: the article over it goes before the bot's step.
       driving: (tab) => Effect.suspend(() => leaveReader(tab.ref, tab.contents)),
       // A card is filled once the person says so here: with Touch ID where this Mac has it, or
@@ -972,7 +983,9 @@ export const serveBrowser = (options: {
                 url: at.failed.url.slice(0, 8192),
                 code: at.failed.code,
                 error: at.failed.error.slice(0, 256),
+                proceed: certificates.proceedOf(tab, at.failed.url),
               },
+        unsafe: at.failed === null && certificates.unsafe(tab),
         internal: url === "" ? at.internal : null,
         pinned: at.pinned,
         group: at.group,
@@ -1614,6 +1627,7 @@ export const serveBrowser = (options: {
                 else Reflect.apply(send, undefined, []);
               });
             });
+            certificates.watch(tab);
             watch(tab.ref, tab.contents);
             spellIn(tab.contents.session);
             // A page the person opened from their tab comes in front of them.
@@ -1667,6 +1681,7 @@ export const serveBrowser = (options: {
           }
           case "closed": {
             permissions.closed(event.tab);
+            certificates.closed(event.tab);
             const left = strip.closed(event.tab);
             previews.delete(event.tab);
             passkeys.delete(event.tab);
@@ -2710,6 +2725,7 @@ export const serveBrowser = (options: {
     const { command, openFirstTab } = makeCommand({
       browser,
       permissions,
+      certificates,
       strip,
       downloads,
       clearDownloads: () => {

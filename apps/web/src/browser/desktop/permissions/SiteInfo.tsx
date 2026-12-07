@@ -5,7 +5,7 @@ import type {
   DesktopBrowserTab,
   SiteSettings,
 } from "@j3-bots/desktop-bridge";
-import { BotIcon, SlidersHorizontalIcon } from "lucide-react";
+import { BotIcon, SlidersHorizontalIcon, TriangleAlertIcon } from "lucide-react";
 import { useId } from "react";
 import { useI18n } from "../../../app/context";
 import { Switch } from "../../../components/ui/switch";
@@ -60,6 +60,25 @@ export function SiteInfo({
             <Popover.Title className="truncate px-2.5 pt-1.5 pb-1 font-medium">
               {hostOf(site.origin)}
             </Popover.Title>
+            {tab.unsafe && (
+              <div className="flex flex-col items-start gap-1 px-2.5 py-1.5">
+                <p className="flex items-center gap-1.5 font-medium text-destructive">
+                  <Icon icon={TriangleAlertIcon} size="sm" />
+                  {t("desktopBrowser.permissions.info.unsafe")}
+                </p>
+                <button
+                  type="button"
+                  className="pressable -mx-1.5 h-8 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={() => {
+                    onOpen(false);
+                    command({ _tag: "certificateWarnings", tab: tab.ref });
+                  }}
+                >
+                  {t("desktopBrowser.permissions.info.warnAgain")}
+                </button>
+                <div className="-mx-2.5 my-1 h-px self-stretch bg-border" />
+              </div>
+            )}
             {tab.botOn && (
               <p className="mx-1 my-1 flex gap-2 rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">
                 <Icon icon={BotIcon} size="sm" className="mt-px" />

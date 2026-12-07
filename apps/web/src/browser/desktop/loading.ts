@@ -21,12 +21,15 @@ const isCertificateError = (code: number) => code <= -200 && code > -300;
 /**
  * Whether the bar says "Not secure" for the tab, as Chromium does: a plain
  * `http:` page anywhere but this computer, and an address whose certificate
- * this browser could not trust.
+ * this browser could not trust, failed or gone past (`dangerous`, in red).
  */
-export const notSecure = (tab: DesktopBrowserTab): boolean => {
-  if (tab.failed !== null) return isCertificateError(tab.failed.code);
+export const notSecure = (tab: DesktopBrowserTab): "plain" | "dangerous" | null => {
+  if (tab.failed !== null) return isCertificateError(tab.failed.code) ? "dangerous" : null;
+  if (tab.unsafe && tab.pending === null) return "dangerous";
   const parsed = URL.parse(tab.pending ?? tab.url);
-  return parsed !== null && parsed.protocol === "http:" && !LOOPBACK.test(parsed.hostname);
+  return parsed !== null && parsed.protocol === "http:" && !LOOPBACK.test(parsed.hostname)
+    ? "plain"
+    : null;
 };
 
 /** Why a page did not open, in the words the page area has for it. */

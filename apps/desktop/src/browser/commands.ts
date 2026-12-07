@@ -13,6 +13,7 @@ import { type DownloadItem, shell, type WebContents } from "electron";
 import { typedAddress } from "./address.ts";
 import { siteOfVisit } from "./history.ts";
 import type { HistoryStore } from "./historyStore.ts";
+import type { PageCertificates } from "./certificates.ts";
 import type { BrowserExtensions } from "./extensions.ts";
 import type { DesktopBrowser } from "./host.ts";
 import type { PagePermissions } from "./pagePermissions.ts";
@@ -69,6 +70,7 @@ export interface Download {
 export const makeCommand = (options: {
   readonly browser: DesktopBrowser;
   readonly permissions: PagePermissions;
+  readonly certificates: Pick<PageCertificates, "proceed" | "warnAgain">;
   readonly strip: Strip;
   readonly downloads: ReadonlyMap<string, Download>;
   /** Takes every download that is no longer coming in off the list. */
@@ -518,6 +520,21 @@ export const makeCommand = (options: {
         }
         return;
       }
+      case "proceedUnsafe": {
+        // The person's alone: never while a bot is on the tab.
+        const url = options.certificates.proceed(tab);
+        if (url === null) return;
+        used(asked.tab);
+        tab.navigationAsked();
+        contents.loadURL(url).catch(() => undefined);
+        return;
+      }
+      case "certificateWarnings":
+        if (!options.certificates.warnAgain(tab)) return;
+        used(asked.tab);
+        tab.navigationAsked();
+        contents.reload();
+        return;
       case "answerSite":
         permissions.answer(asked.tab, asked.prompt, asked.answer);
         return;

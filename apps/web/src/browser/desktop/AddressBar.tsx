@@ -63,12 +63,13 @@ function Security({
   readonly led: boolean;
 }) {
   const { t } = useI18n();
-  if (tab !== null && notSecure(tab)) {
+  const insecure = tab === null ? null : notSecure(tab);
+  if (insecure !== null) {
     return (
       <span
         className={cn(
           "relative flex shrink-0 items-center gap-1 text-xs font-medium",
-          tab.failed === null ? "text-muted-foreground" : "text-destructive",
+          insecure === "plain" ? "text-muted-foreground" : "text-destructive",
         )}
         title={t("desktopBrowser.loading.notSecureHint")}
       >

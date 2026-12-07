@@ -8807,13 +8807,14 @@ function DesktopBrowserSection() {
                     url: "https://bakery.example/orders",
                     code: -105,
                     error: "ERR_NAME_NOT_RESOLVED",
+                    proceed: null,
                   },
                 }),
               ])}
             />
           </Frame>
           <Frame
-            label="A certificate this browser cannot trust: Not secure, and only the way back"
+            label="A certificate this browser cannot trust: Not secure, the way back, and Advanced, which offers the way past it"
             width={480}
             height={520}
           >
@@ -8825,7 +8826,23 @@ function DesktopBrowserSection() {
                     url: "https://tickets.example/",
                     code: -202,
                     error: "ERR_CERT_AUTHORITY_INVALID",
+                    proceed: "offered",
                   },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
+            label="A site the person went past a certificate error for: Not secure in red"
+            width={480}
+            height={520}
+          >
+            <DesktopBrowserFrame
+              state={desktopBrowserAt([
+                sampleDesktopTab("unsafe", {
+                  url: "https://tickets.example/",
+                  title: "Tickets",
+                  unsafe: true,
                 }),
               ])}
             />

@@ -192,6 +192,16 @@ export const DesktopFormOffer = Schema.Struct({
 });
 export type DesktopFormOffer = typeof DesktopFormOffer.Type;
 
+/**
+ * Whether the person may go on to a site whose certificate this browser
+ * could not trust, as Chrome's "Proceed to the site (unsafe)" lets them:
+ * `offered`; not for a site that asks to be reached securely alone (`hsts`,
+ * HTTP Strict Transport Security), nor while a bot is on the tab (`botOn`),
+ * since a bot never goes past one; `checking` until the browser knows.
+ */
+export const CertificateProceed = Schema.Literals(["checking", "offered", "hsts", "botOn"]);
+export type CertificateProceed = typeof CertificateProceed.Type;
+
 /** A group of tabs in the strip, as the person names it (`DesktopTabGroup`). */
 export const TabGroupId = Text(64).check(Schema.isMinLength(1));
 export type TabGroupId = typeof TabGroupId.Type;
@@ -241,8 +251,22 @@ export const DesktopBrowserTab = Schema.Struct({
   /**
    * The page failed to load: the address it was going to, and Chromium's
    * network error (`code`, negative, and its name, as `ERR_CONNECTION_REFUSED`).
+   * `proceed`, for a certificate error, says whether the person may go on to
+   * the site anyway (`CertificateProceed`); `null` for any other error.
    */
-  failed: Schema.NullOr(Schema.Struct({ url: Address, code: Schema.Int, error: Text(256) })),
+  failed: Schema.NullOr(
+    Schema.Struct({
+      url: Address,
+      code: Schema.Int,
+      error: Text(256),
+      proceed: Schema.NullOr(CertificateProceed),
+    }),
+  ),
+  /**
+   * The page came past a certificate error the person chose to go past:
+   * the bar says the site is not secure, as for one that failed.
+   */
+  unsafe: Schema.Boolean,
   /** The app's own page the tab shows, while it is on its blank page; `null` for a site or a new tab. */
   internal: Schema.NullOr(BrowserInternalPage),
   /** Kept first in the strip, drawn as its icon alone; closing it takes its menu, never a key. */
@@ -614,6 +638,13 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("contextMenu", { menu: MenuId, chosen: Schema.NullOr(Index) }),
   /** The person's answer to what the site in the tab asks (`SitePrompt`). */
   Schema.TaggedStruct("answerSite", { ...OnTab, prompt: Text(64), answer: SiteAnswer }),
+  /**
+   * The person goes on to the site of the tab's certificate error anyway: the
+   * browser lets that certificate through for the site until the app quits.
+   */
+  Schema.TaggedStruct("proceedUnsafe", OnTab),
+  /** Forgets the certificates the person let through for the tab's site, and loads its page again. */
+  Schema.TaggedStruct("certificateWarnings", OnTab),
   /** The person cancels the passkey request the tab's page waits on: the page is told no. */
   Schema.TaggedStruct("endPasskey", OnTab),
   /**
