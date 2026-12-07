@@ -212,7 +212,8 @@ export function PageArea({
           setMoved({ size: sizeAt(event.clientX, event.clientY), held: true });
         }}
         onPointerMove={(event: PointerEvent<HTMLDivElement>) => {
-          if (moved?.held === true) setMoved({ size: sizeAt(event.clientX, event.clientY), held: true });
+          if (moved?.held !== true) return;
+          setMoved({ size: sizeAt(event.clientX, event.clientY), held: true });
         }}
         onLostPointerCapture={() => {
           if (moved?.held === true) keep(moved.size);

@@ -51,7 +51,9 @@ const toolsOpen = (app: ElectronApplication, url: string) =>
 /** How many windows the app has open. */
 const windowCount = (app: ElectronApplication) =>
   Effect.promise(() =>
-    app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().filter((each) => !each.isDestroyed()).length),
+    app.evaluate(
+      ({ BaseWindow }) => BaseWindow.getAllWindows().filter((each) => !each.isDestroyed()).length,
+    ),
   ).pipe(Effect.map(decodeCount));
 
 /** Waits until the app has `count` windows open. */
