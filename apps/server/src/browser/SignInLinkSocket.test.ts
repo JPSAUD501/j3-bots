@@ -103,6 +103,9 @@ const fakeLink = (
           for (const key of changes.removed) held.delete(`${key.domain} ${key.name}`);
           for (const each of changes.set) held.set(`${each.domain} ${each.name}`, each);
         }),
+      // Its hello names no link: the server never asks for its bookmarks.
+      bookmarkEvents: Stream.die("The server asked a link that keeps no bookmarks for them."),
+      writeBookmarks: () => Effect.die("The server wrote bookmarks to a link that keeps none."),
     };
     return { link, held, siteChanges, afterRead };
   });

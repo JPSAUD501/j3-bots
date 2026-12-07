@@ -7,6 +7,9 @@ import {
   type BrowserLinkHello,
   type BrowserLinkScope,
   BrowserLinkRpcs,
+  type LinkedBookmarkChange,
+  type LinkedBookmarksEvent,
+  type LinkedBookmarksWritten,
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import type * as RpcClient from "effect/rpc/RpcClient";
@@ -28,6 +31,11 @@ export interface LinkHost {
     BrowserHostError
   >;
   readonly writeCookies: (changes: BrowserCookieChanges) => Effect.Effect<void, BrowserHostError>;
+  /** Its bookmarks as they change: asked only of a link whose hello names it (decision 0159). */
+  readonly bookmarkEvents: Stream.Stream<LinkedBookmarksEvent, BrowserHostError>;
+  readonly writeBookmarks: (
+    changes: ReadonlyArray<LinkedBookmarkChange>,
+  ) => Effect.Effect<LinkedBookmarksWritten, BrowserHostError>;
 }
 
 /** The handlers that answer `BrowserLinkRpcs` with `host`, for the side that relays the browser. */
@@ -37,6 +45,8 @@ export const linkHostHandlers = (host: LinkHost) =>
     "link.events": () => host.events,
     "cookies.read": () => host.readCookies,
     "cookies.write": ({ changes }) => host.writeCookies(changes),
+    "bookmarks.events": () => host.bookmarkEvents,
+    "bookmarks.write": ({ changes }) => host.writeBookmarks(changes),
   });
 
 /** A link's client, as the server holds one: a call the connection loses fails as `closed`. */
@@ -57,4 +67,9 @@ export const remoteLinkHost = (client: LinkHostClient): LinkHost => ({
   readCookies: client["cookies.read"]().pipe(Effect.catchTag("RpcClientError", lost)),
   writeCookies: (changes) =>
     client["cookies.write"]({ changes }).pipe(Effect.catchTag("RpcClientError", lost)),
+  bookmarkEvents: client["bookmarks.events"]().pipe(
+    Stream.catchTag("RpcClientError", (cause) => Stream.fromEffect(lost(cause))),
+  ),
+  writeBookmarks: (changes) =>
+    client["bookmarks.write"]({ changes }).pipe(Effect.catchTag("RpcClientError", lost)),
 });

@@ -16,6 +16,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { DeviceAuth } from "../auth/DeviceAuth.ts";
+import { LinkedBookmarks } from "../bookmarks/LinkedBookmarks.ts";
 import { credentialOf } from "../RpcSocket.ts";
 import { SignIns, type SignInsAttachment, type SignInsHost } from "./signins/SignIns.ts";
 
@@ -79,8 +80,10 @@ const syncLink = Effect.fn("SignInLinkSocket.syncLink")(function* (
  * the person linked on that computer, and relays the server's calls to that
  * browser's extension. A link that says it is another device's, or speaks
  * another version of the protocol, is closed before anything is synced; so
- * is one whose device is revoked. Nothing the socket carries is logged, but
- * the protocol version of a hello that speaks another.
+ * is one whose device is revoked. A link that names itself in its hello also
+ * keeps the browser's bookmarks in step with J3 Bots' (decision 0159).
+ * Nothing the socket carries is logged, but the protocol version of a hello
+ * that speaks another.
  */
 export const route = HttpRouter.add(
   "GET",
@@ -89,6 +92,7 @@ export const route = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const auth = yield* DeviceAuth;
     const signIns = yield* SignIns;
+    const linkedBookmarks = yield* LinkedBookmarks;
     const credential = credentialOf(request).pipe(
       Option.filter((found) => found._tag === "bearer"),
     );
@@ -113,8 +117,23 @@ export const route = HttpRouter.add(
             },
           );
         }
+        // A link that names itself keeps the browser's bookmarks in step too (decision 0159).
+        const bookmarks =
+          hello.link === undefined
+            ? Effect.void
+            : linkedBookmarks.sync({
+                link: hello.link,
+                events: link.bookmarkEvents,
+                write: link.writeBookmarks,
+              });
         yield* Effect.raceFirst(
-          syncLink(link, hello).pipe(Effect.provideService(SignIns, signIns)),
+          Effect.all(
+            [syncLink(link, hello).pipe(Effect.provideService(SignIns, signIns)), bookmarks],
+            {
+              concurrency: "unbounded",
+              discard: true,
+            },
+          ),
           auth.revoked(device.value),
         );
       }),

@@ -26,6 +26,8 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { CommandReceipts } from "../commands/CommandReceipts.ts";
 import { Ids } from "../Ids.ts";
 import { Time, timeText } from "../persistence/columns.ts";
+import { transactional } from "../persistence/transaction.ts";
+import type { LibraryChange, PlanKey } from "./linkedPlan.ts";
 
 const Row = Schema.Struct({
   id: BookmarkId,
@@ -111,6 +113,25 @@ export class Bookmarks extends Context.Service<
      * folder and what it added to the person, and the library now says so.
      */
     readonly botRemoved: Effect.Effect<void>;
+    /**
+     * Brings a linked browser's bookmarks in (decision 0159), in one
+     * transaction: `plan` reads the library as it is, and gives the changes
+     * to make, in order, and what to do in the same transaction once they
+     * are made (`whenMade`), with the bookmarks made by their key. A bookmark the library
+     * has no room for is not made, and neither is what goes in it; a change
+     * to one that is not there is passed over. The clients are told once,
+     * when anything changed.
+     */
+    readonly linked: <A, R>(
+      plan: (library: BookmarkLibrary) => Effect.Effect<
+        {
+          readonly changes: ReadonlyArray<LibraryChange>;
+          readonly whenMade: (made: ReadonlyMap<PlanKey, BookmarkId>) => Effect.Effect<A, never, R>;
+        },
+        never,
+        R
+      >,
+    ) => Effect.Effect<A, never, R>;
   }
 >()("@j3-bots/server/bookmarks/Bookmarks") {}
 
@@ -406,7 +427,134 @@ export const layer = Layer.effect(
       return added;
     });
 
+    /** The rows as a text that changes with anything a client sees. */
+    const fingerprint = (rows: ReadonlyArray<Row>) =>
+      rows.map((row) => `${row.id} ${row.parent_id} ${row.title} ${row.url}`).join("\n");
+
+    const linked = <A, R>(
+      plan: (library: BookmarkLibrary) => Effect.Effect<
+        {
+          readonly changes: ReadonlyArray<LibraryChange>;
+          readonly whenMade: (made: ReadonlyMap<PlanKey, BookmarkId>) => Effect.Effect<A, never, R>;
+        },
+        never,
+        R
+      >,
+    ): Effect.Effect<A, never, R> =>
+      Effect.gen(function* () {
+        const { result, changed } = yield* transactional(sql)(
+          Effect.gen(function* () {
+            const rows = yield* rowsNow;
+            const { changes, whenMade } = yield* plan(libraryOf(rows));
+            const kind = new Map<BookmarkId, Row["kind"]>(rows.map((row) => [row.id, row.kind]));
+            const parentOf = new Map<BookmarkId, BookmarkId | null>(
+              rows.map((row) => [row.id, row.parent_id]),
+            );
+            const last = new Map<BookmarkId, number>();
+            const positions = yield* SqlSchema.findAll({
+              Request: Schema.Void,
+              Result: Schema.Struct({ id: BookmarkId, position: Schema.Number }),
+              execute: () => sql`SELECT id, position FROM bookmarks`,
+            })(undefined).pipe(Effect.orDie);
+            const positionOf = new Map(positions.map((row) => [row.id, row.position]));
+            for (const row of rows) {
+              if (row.parent_id === null) continue;
+              const at = positionOf.get(row.id) ?? 0;
+              last.set(row.parent_id, Math.max(last.get(row.parent_id) ?? -1, at));
+            }
+            let count = rows.filter((row) => row.kind !== "root").length;
+            const made = new Map<PlanKey, BookmarkId>();
+            const idOf = (key: PlanKey): BookmarkId | undefined => {
+              const found = made.get(key);
+              if (found !== undefined) return found;
+              const id = BookmarkId.make(key);
+              return kind.has(id) ? id : undefined;
+            };
+            /** Whether `id` is `ancestor` or lies under it, as the changes so far left the tree. */
+            const within = (id: BookmarkId, ancestor: BookmarkId) => {
+              for (
+                let at: BookmarkId | null | undefined = id;
+                at !== null && at !== undefined;
+                at = parentOf.get(at)
+              )
+                if (at === ancestor) return true;
+              return false;
+            };
+            const at = timeText(yield* DateTime.now);
+            for (const change of changes) {
+              switch (change._tag) {
+                case "add": {
+                  const parent = idOf(change.parent);
+                  if (parent === undefined || kind.get(parent) === "link") break;
+                  if (count >= MAX_BOOKMARKS) break;
+                  if (change.url === null && !isFolderTitle(change.title)) break;
+                  const id = BookmarkId.make(yield* ids.make("bookmark"));
+                  const position = (last.get(parent) ?? -1) + 1;
+                  const added = change.url === null ? "folder" : "link";
+                  yield* sql`
+                    INSERT INTO bookmarks (
+                      id, parent_id, position, kind, title, url, added_by, created_at, updated_at
+                    ) VALUES (
+                      ${id}, ${parent}, ${position}, ${added}, ${change.title}, ${change.url},
+                      'person', ${at}, ${at}
+                    )
+                  `.pipe(Effect.orDie);
+                  last.set(parent, position);
+                  kind.set(id, added);
+                  parentOf.set(id, parent);
+                  made.set(change.key, id);
+                  count += 1;
+                  break;
+                }
+                case "edit": {
+                  const known = kind.get(change.id);
+                  if (known === undefined || known === "root") break;
+                  if (known === "folder" && (change.url !== null || !isFolderTitle(change.title)))
+                    break;
+                  if (known === "link" && change.url === null) break;
+                  yield* sql`
+                    UPDATE bookmarks SET title = ${change.title}, url = ${change.url},
+                      updated_at = ${at}
+                    WHERE id = ${change.id}
+                  `.pipe(Effect.orDie);
+                  break;
+                }
+                case "arrange": {
+                  const parent = idOf(change.parent);
+                  if (parent === undefined || kind.get(parent) === "link") break;
+                  const children = change.children.flatMap((key) => {
+                    const id = idOf(key);
+                    // A root stays where it is, and a folder never goes into itself.
+                    return id === undefined || kind.get(id) === "root" || within(parent, id)
+                      ? []
+                      : [id];
+                  });
+                  yield* order(parent, children);
+                  for (const id of children) parentOf.set(id, parent);
+                  last.set(parent, Math.max(last.get(parent) ?? -1, children.length - 1));
+                  break;
+                }
+                case "remove": {
+                  const known = kind.get(change.id);
+                  if (known === undefined || known === "root") break;
+                  // What a folder holds goes with it (`ON DELETE CASCADE`).
+                  yield* sql`DELETE FROM bookmarks WHERE id = ${change.id}`.pipe(Effect.orDie);
+                  for (const id of kind.keys()) if (within(id, change.id)) kind.delete(id);
+                  break;
+                }
+              }
+            }
+            const result = yield* whenMade(made);
+            const after = yield* rowsNow;
+            return { result, changed: fingerprint(after) !== fingerprint(rows) };
+          }),
+        );
+        if (changed) yield* publish;
+        return result;
+      });
+
     return Bookmarks.of({
+      linked,
       library: SubscriptionRef.get(current),
       changes: SubscriptionRef.changes(current),
       add,
