@@ -26,24 +26,32 @@ export type PageAsk =
 
 /**
  * What a page may have without asking: writing to the clipboard, full
- * screen and pointer lock inside its view, and reaching the machine's own
+ * screen and pointer lock inside its view, reaching the machine's own
  * loopback, which Electron allows anyway and some sign-in widgets query
- * first.
+ * first, and the motion sensors, which Chrome gives a site unless the
+ * person blocks it.
  */
 const PAGE = new Set([
   "clipboard-sanitized-write",
   "fullscreen",
   "pointerLock",
   "loopback-network",
+  "sensors",
 ]);
 
-/** The person's decisions, by Electron's name of what a page asks. */
+/**
+ * The person's decisions, by Electron's name of what a page asks. A page's
+ * fonts are not among them: Electron only checks `local-fonts`, never asks
+ * for it, so a site would have no moment to be asked in, and has none.
+ */
 const SITE: Readonly<Record<string, SitePermission>> = {
   geolocation: "location",
   notifications: "notifications",
   "clipboard-read": "clipboard",
   midi: "midi",
   midiSysex: "midi",
+  "window-management": "windows",
+  "idle-detection": "idle",
 };
 
 /**
@@ -79,8 +87,10 @@ export type Use = SitePermission | "screen" | SiteDevice;
 /**
  * What a page never has while a bot drives its tab, whatever the person
  * decided for its site: what would let the bot see, hear or locate the
- * person, read what they copied, or reach their devices. Notifications go
- * on: they come named with the site (`siteNotification`).
+ * person, read what they copied, tell when they are away, or reach their
+ * devices. Notifications go on: they come named with the site
+ * (`siteNotification`). So do windows on all the displays, which tell the
+ * page about the computer's screens, not the person.
  */
 const NEVER_WHILE_BOT: ReadonlySet<Use> = new Set<Use>([
   "camera",
@@ -89,6 +99,7 @@ const NEVER_WHILE_BOT: ReadonlySet<Use> = new Set<Use>([
   "location",
   "clipboard",
   "midi",
+  "idle",
   "hid",
   "usb",
   "serial",

@@ -8998,6 +8998,26 @@ function DesktopBrowserSection() {
           />
         </Frame>
         <Frame
+          label="A slides site asks to manage windows on all the person's displays, to show the slides on one and the notes on another: the same strip, in a sentence of its own"
+          width={640}
+          height={260}
+        >
+          <DesktopBrowserFrame
+            state={desktopBrowserAt([
+              sampleDesktopTab("slides", {
+                url: "https://slides.example/deck/spring",
+                title: "Spring menu · Slides",
+                asking: {
+                  id: "ask-windows",
+                  origin: "https://slides.example",
+                  ask: { _tag: "use", permissions: ["windows"] },
+                },
+                site: { origin: "https://slides.example", site: "slides.example", rules: [] },
+              }),
+            ])}
+          />
+        </Frame>
+        <Frame
           label="The page's menu, at the person's right-click on a link: the app draws it in its own look, over a still of the page, and the app does what the row picked says"
           width={640}
           height={460}

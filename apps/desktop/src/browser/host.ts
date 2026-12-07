@@ -287,13 +287,21 @@ const browserSessions = new WeakSet<Session>();
  * Without it the API is truthfully absent, and such buttons fall back to
  * their pop-up, as in browsers without FedCM.
  *
+ * So are the File System Access pickers (decision 0115): Electron answers
+ * whether a site may read or write a file it was given from the
+ * permission check alone, called with no page, so what the person picked
+ * could not be told from what a site kept from before, nor a bot's tab
+ * from theirs. Without them sites open a file with the file chooser and
+ * save it as a download, as in Firefox and Safari. A site's own private
+ * files (`navigator.storage.getDirectory`) stay.
+ *
  * Every session's agent is the one Chromium sends (decision 0151), so the
  * browser's partitions, their extensions' workers and the Web Store's
  * requests name no `Electron/`. Returns the app's own agent (`userAgent.ts`),
  * which the app's default session takes once the app is ready.
  */
 export const setBrowserSwitches = (): string => {
-  app.commandLine.appendSwitch("disable-blink-features", "FedCm");
+  app.commandLine.appendSwitch("disable-blink-features", "FedCm,FileSystemAccessLocal");
   const own = appUserAgent(app.userAgentFallback, app.getVersion());
   app.userAgentFallback = chromiumUserAgent(process.platform, process.versions.chrome);
   return own;

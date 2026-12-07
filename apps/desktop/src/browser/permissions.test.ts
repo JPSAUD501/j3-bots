@@ -26,6 +26,8 @@ const USES: ReadonlyArray<Use> = [
   "notifications",
   "clipboard",
   "midi",
+  "windows",
+  "idle",
   "screen",
   "hid",
   "usb",
@@ -48,6 +50,8 @@ describe("what a page of the desktop's browser may have (decision 0115)", () => 
       notifications: "ask",
       clipboard: "ask",
       midi: "ask",
+      windows: "ask",
+      idle: "ask",
       screen: "ask",
       hid: "ask",
       usb: "ask",
@@ -66,6 +70,8 @@ describe("what a page of the desktop's browser may have (decision 0115)", () => 
       notifications: "grant",
       clipboard: "grant",
       midi: "grant",
+      windows: "grant",
+      idle: "grant",
       screen: "ask",
       hid: "ask",
       usb: "ask",
@@ -78,6 +84,8 @@ describe("what a page of the desktop's browser may have (decision 0115)", () => 
       notifications: "grant",
       clipboard: "grant",
       midi: "grant",
+      windows: "grant",
+      idle: "grant",
       screen: "refuse",
       hid: "refuse",
       usb: "refuse",
@@ -85,7 +93,7 @@ describe("what a page of the desktop's browser may have (decision 0115)", () => 
     });
   });
 
-  it("gives a bot's tab none of what lets it see, hear or locate the person, though they allowed it", () => {
+  it("gives a bot's tab none of what lets it see, hear, locate or watch the person, though they allowed it", () => {
     assert.deepStrictEqual(table("allow", bot), {
       camera: "refuse",
       microphone: "refuse",
@@ -93,6 +101,8 @@ describe("what a page of the desktop's browser may have (decision 0115)", () => 
       notifications: "grant",
       clipboard: "refuse",
       midi: "refuse",
+      windows: "grant",
+      idle: "refuse",
       screen: "refuse",
       hid: "refuse",
       usb: "refuse",
@@ -116,6 +126,8 @@ describe("what a page of the desktop's browser may have (decision 0115)", () => 
       notifications: true,
       clipboard: true,
       midi: true,
+      windows: true,
+      idle: true,
       screen: true,
       hid: true,
       usb: true,
@@ -130,6 +142,8 @@ describe("what a page of the desktop's browser may have (decision 0115)", () => 
         notifications: false,
         clipboard: false,
         midi: false,
+        windows: false,
+        idle: false,
         screen: true,
         hid: true,
         usb: true,
@@ -142,6 +156,8 @@ describe("what a page of the desktop's browser may have (decision 0115)", () => 
       notifications: true,
       clipboard: false,
       midi: false,
+      windows: true,
+      idle: false,
       screen: false,
       hid: false,
       usb: false,
@@ -192,7 +208,11 @@ describe("what a page of the desktop's browser may have (decision 0115)", () => 
     assert.deepStrictEqual(askOf("geolocation"), { _tag: "site", permissions: ["location"] });
     assert.deepStrictEqual(askOf("midiSysex"), { _tag: "site", permissions: ["midi"] });
     assert.deepStrictEqual(askOf("openExternal"), { _tag: "never" });
-    assert.deepStrictEqual(askOf("idle-detection"), { _tag: "never" });
+    assert.deepStrictEqual(askOf("window-management"), { _tag: "site", permissions: ["windows"] });
+    assert.deepStrictEqual(askOf("idle-detection"), { _tag: "site", permissions: ["idle"] });
+    assert.deepStrictEqual(askOf("sensors"), { _tag: "page" });
+    // Electron only checks a page's fonts, and never asks: nothing the person could answer.
+    assert.deepStrictEqual(askOf("local-fonts"), { _tag: "never" });
   });
 });
 
