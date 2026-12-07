@@ -54,6 +54,7 @@ const SAMPLE_ADDRESS_BAR: BrowserAddressBar = {
     },
   ],
   engine: SearchEngineId.make("google"),
+  suggest: true,
 };
 
 /** The gallery's browser has one window, whose page the gallery draws. */

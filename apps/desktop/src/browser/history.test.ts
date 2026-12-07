@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
-import { BotId, BrowserTabRef } from "@j3-bots/contracts";
-import {
-  type BrowserSuggestion,
-  type BrowserVisitor,
-  DEFAULT_SEARCH_ENGINE,
-  SearchEngineId,
-} from "@j3-bots/desktop-bridge";
+import { BotId } from "@j3-bots/contracts";
+import { type BrowserVisitor, DEFAULT_SEARCH_ENGINE } from "@j3-bots/desktop-bridge";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -19,19 +14,34 @@ import {
   type History,
   historyPage,
   historyToStart,
-  suggestionsFor,
   withImported,
   withoutVisits,
   withTitle,
   withVisit,
 } from "./history.ts";
 import { addressBarOf, defaultEngine } from "./searchEngines.ts";
+import { suggestionsFor } from "./suggestions.ts";
 
 const PERSON: BrowserVisitor = { _tag: "person" };
 const ROSA: BrowserVisitor = { _tag: "bot", bot: { id: BotId.make("bot-rosa"), name: "Rosa" } };
 
 /** A moment of a day whose minute either side stays on that day in every time zone, -12 to +14. */
 const ON_A_DAY = Date.UTC(2026, 0, 10, 11);
+
+const ADDRESS_BAR = addressBarOf({ engine: DEFAULT_SEARCH_ENGINE, custom: [], suggest: true });
+
+/** The page the address bar puts first for `text` from `history` alone, if a visited one. */
+const visitedFirst = (text: string, history: History) => {
+  const [first] = suggestionsFor(text, true, {
+    tabs: [],
+    history,
+    bookmarks: [],
+    iconOf: () => null,
+    search: { engines: ADDRESS_BAR.engines, engine: defaultEngine(ADDRESS_BAR), keyword: null },
+    searches: [],
+  });
+  return first?._tag === "visited" ? first : null;
+};
 
 /** A history of `visits`, the latest last, as the tabs made them. */
 const historyOf = (
@@ -47,160 +57,6 @@ const historyOf = (
     EMPTY_HISTORY,
   );
 
-/** What a suggestion goes to, as one word and an address. */
-const named = (suggestion: BrowserSuggestion) =>
-  suggestion._tag === "search"
-    ? `search:${suggestion.text}`
-    : `${suggestion._tag}:${suggestion.url}`;
-
-const ADDRESS_BAR = addressBarOf({ engine: DEFAULT_SEARCH_ENGINE, custom: [] });
-const SEARCH = { engines: ADDRESS_BAR.engines, engine: defaultEngine(ADDRESS_BAR), keyword: null };
-
-const suggest = (text: string, history: History, complete = true) =>
-  suggestionsFor(text, complete, [], history, () => null, SEARCH).map(named);
-
-describe("what Enter in the address bar goes to", () => {
-  it("goes to the address typed when a page visited holds it but is not its completion", () => {
-    // The 0.17 demo: one visit to `apadaria…` took Enter away from `padaria…`.
-    const history = historyOf({ url: "http://apadaria.localhost:4792/devagar", at: 1 });
-    assert.deepStrictEqual(suggest("padaria.localhost:4792/devagar", history), [
-      "go:http://padaria.localhost:4792/devagar",
-      "visited:http://apadaria.localhost:4792/devagar",
-    ]);
-  });
-
-  it("goes to the page visited that completes what was typed, past its scheme and www.", () => {
-    const history = historyOf(
-      { url: "https://www.docesdavovo.example/", at: 1 },
-      { url: "https://example.org/docesdavovo", at: 2 },
-    );
-    assert.deepStrictEqual(suggest("doces", history), [
-      "visited:https://www.docesdavovo.example/",
-      "search:doces",
-      "visited:https://example.org/docesdavovo",
-    ]);
-    assert.deepStrictEqual(
-      suggest("https://www.doces", history)[0],
-      "visited:https://www.docesdavovo.example/",
-    );
-    // Another scheme typed is another address.
-    assert.deepStrictEqual(suggest("http://doces", history)[0], "go:http://doces/");
-  });
-
-  it("completes with the page the person visited most, then the one visited last", () => {
-    const history = historyOf(
-      { url: "https://shop.example/a", at: 1 },
-      { url: "https://shop.example/a", at: 2 },
-      { url: "https://shop.example/b", at: 3 },
-      { url: "https://shop.example/b", at: 4, by: ROSA },
-      { url: "https://shop.example/b", at: 5, by: ROSA },
-    );
-    assert.strictEqual(suggest("shop.example/", history)[0], "visited:https://shop.example/a");
-  });
-
-  it("completes a host typed alone to its site, as Chromium promotes the site's root", () => {
-    // The 0.17 demo again: the person had only visited a page of the bakery.
-    const history = historyOf({ url: "http://padaria.localhost:4792/devagar", at: 1 });
-    assert.deepStrictEqual(suggest("padaria.localhost:4792", history), [
-      "go:http://padaria.localhost:4792/",
-      "visited:http://padaria.localhost:4792/devagar",
-    ]);
-  });
-
-  it("goes to the address typed when it is a page visited, over a longer one visited more", () => {
-    const history = historyOf(
-      { url: "https://shop.example/", at: 1 },
-      { url: "https://shop.example/a", at: 2 },
-      { url: "https://shop.example/a", at: 3 },
-      { url: "https://shop.example/a", at: 4 },
-    );
-    assert.strictEqual(suggest("shop.example", history)[0], "visited:https://shop.example/");
-    assert.strictEqual(
-      suggest("https://shop.example/", history)[0],
-      "visited:https://shop.example/",
-    );
-    assert.deepStrictEqual(suggest("shop.example/a", history), ["visited:https://shop.example/a"]);
-  });
-
-  it("completes with no page only bots went to", () => {
-    const history = historyOf({ url: "https://code.example/org/repo/issues/5", at: 1, by: ROSA });
-    assert.deepStrictEqual(suggest("code.example/org", history), [
-      "go:https://code.example/org",
-      "visited:https://code.example/org/repo/issues/5",
-    ]);
-  });
-
-  it("completes past a page's www. but not past one typed, and keeps the case of its path", () => {
-    const history = historyOf({ url: "https://example.com/Shop", at: 1 });
-    assert.strictEqual(suggest("example.com/S", history)[0], "visited:https://example.com/Shop");
-    assert.strictEqual(suggest("www.example.com/S", history)[0], "go:https://www.example.com/S");
-    assert.strictEqual(suggest("example.com/s", history)[0], "go:https://example.com/s");
-  });
-
-  it("searches for what is no address, and lists the pages that hold it after", () => {
-    const history = historyOf({ url: "https://example.org/", at: 1, title: "Bolo de fubá" });
-    assert.deepStrictEqual(suggest("bolo de fubá", history), [
-      "search:bolo de fubá",
-      "visited:https://example.org/",
-    ]);
-  });
-
-  it("completes nothing once the person deleted some of what they typed", () => {
-    const history = historyOf({ url: "https://shop.example/basket", at: 1 });
-    assert.deepStrictEqual(suggest("shop.example/b", history, false), [
-      "go:https://shop.example/b",
-      "visited:https://shop.example/basket",
-    ]);
-  });
-
-  it("offers an open tab that holds it after what Enter goes to", () => {
-    const tab = {
-      ref: BrowserTabRef.make("t1"),
-      url: "https://docevida.example/",
-      title: "Doce Vida",
-      icon: null,
-    };
-    assert.deepStrictEqual(
-      suggestionsFor("vida", true, [tab], EMPTY_HISTORY, () => null, SEARCH).map(named),
-      ["search:vida", "tab:https://docevida.example/"],
-    );
-  });
-
-  it("searches with an engine named by its shortcut, and only with it once the person chose it", () => {
-    const history = historyOf({ url: "https://bing.com.example/", at: 1 });
-    const bing = SEARCH.engines.find((engine) => engine.id === "bing") ?? null;
-    assert.deepStrictEqual(
-      suggestionsFor("bing.com  pão de queijo", true, [], history, () => null, SEARCH)[0],
-      {
-        _tag: "search",
-        text: "pão de queijo",
-        engine: SearchEngineId.make("bing"),
-        url: "https://www.bing.com/search?q=p%C3%A3o+de+queijo",
-      },
-    );
-    // The shortcut alone is a word to search for, or a page to complete, until Tab or a space.
-    assert.deepStrictEqual(suggest("bing.com", history)[0], "visited:https://bing.com.example/");
-    assert.deepStrictEqual(
-      suggestionsFor("bing.com", true, [], history, () => null, { ...SEARCH, keyword: bing }).map(
-        named,
-      ),
-      ["search:bing.com"],
-    );
-  });
-
-  it("offers the sites visited most when nothing is typed", () => {
-    const history = historyOf(
-      { url: "https://b.example/1", at: 3 },
-      { url: "https://a.example/", at: 4 },
-      { url: "https://b.example/2", at: 5 },
-    );
-    assert.deepStrictEqual(suggest(" ", history), [
-      "visited:https://b.example/2",
-      "visited:https://a.example/",
-    ]);
-  });
-});
-
 describe("who visited a page", () => {
   it("keeps the person's visit and a bot's apart, the bot under its name", () => {
     const history = historyOf(
@@ -215,8 +71,7 @@ describe("who visited a page", () => {
       ],
     );
     // The page is still the person's in the address bar, however recent the bot's visit.
-    const [suggested] = suggestionsFor("shop.ex", true, [], history, () => null, SEARCH);
-    assert.deepStrictEqual(suggested?._tag === "visited" ? suggested.by : null, PERSON);
+    assert.deepStrictEqual(visitedFirst("shop.ex", history)?.by, PERSON);
   });
 
   it("shows a page once a day for each who went there, at their latest visit", () => {
@@ -292,7 +147,7 @@ describe("who visited a page", () => {
       ],
     );
     // Reloading b, visited once, does not make it visited as often as a.
-    assert.strictEqual(suggest("shop.example/", history)[0], "visited:https://shop.example/a");
+    assert.strictEqual(visitedFirst("shop.example/", history)?.url, "https://shop.example/a");
   });
 
   it("counts the reload of a page its visitor has no visit to kept", () => {
@@ -301,7 +156,7 @@ describe("who visited a page", () => {
       { url: "https://shop.example/", title: "", at: 2, by: PERSON },
       true,
     );
-    assert.strictEqual(suggest("shop", history)[0], "visited:https://shop.example/");
+    assert.strictEqual(visitedFirst("shop", history)?.url, "https://shop.example/");
   });
 
   it("forgets a page with its visits", () => {

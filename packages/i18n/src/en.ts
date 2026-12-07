@@ -706,6 +706,9 @@ export const en = {
   "desktopBrowser.suggest.byBotNamed": "Visited by {name}",
   "desktopBrowser.suggest.engineSearch": "{engine} Search",
   "desktopBrowser.suggest.tabKey": "Tab",
+  "desktopBrowser.suggest.bookmark": "Bookmark",
+  "desktopBrowser.suggest.remove": "Remove from history",
+  "desktopBrowser.suggest.answer": "{text} = {answer}",
   "desktopBrowser.suggest.searchEngine": "Search {engine}",
   "desktopBrowser.search.title": "Search engines",
   "desktopBrowser.search.description":
@@ -735,6 +738,9 @@ export const en = {
   "desktopBrowser.search.setting": "Search engine",
   "desktopBrowser.search.setting.label": "Search engine used in the address bar",
   "desktopBrowser.search.manage": "Manage search engines and site search",
+  "desktopBrowser.search.suggest": "Autocomplete searches and URLs",
+  "desktopBrowser.search.suggest.hint":
+    "Sends what you type in the address bar to your search engine, for the searches it suggests. Never from a private tab.",
   "desktopBrowser.logins.offer.label": "Save login",
   "desktopBrowser.logins.offer": "Save this login?",
   "desktopBrowser.logins.offer.detail": "{username} · {site}",

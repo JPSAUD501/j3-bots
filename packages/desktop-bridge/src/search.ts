@@ -49,11 +49,14 @@ export type SearchEngine = typeof SearchEngine.Type;
 
 /**
  * How the address bar searches: every engine, those that come with the
- * browser first, and the one words typed there go to.
+ * browser first, and the one words typed there go to. `suggest`: whether
+ * what is typed there goes to the engine for the searches it suggests,
+ * Chrome's "Autocomplete searches and URLs".
  */
 export const BrowserAddressBar = Schema.Struct({
   engines: Schema.Array(SearchEngine),
   engine: SearchEngineId,
+  suggest: Schema.Boolean,
 });
 export type BrowserAddressBar = typeof BrowserAddressBar.Type;
 

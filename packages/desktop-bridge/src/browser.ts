@@ -698,6 +698,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("saveSearchEngine", { engine: SearchEngineDraft }),
   /** Removes an engine the person added, unless it is the default. */
   Schema.TaggedStruct("removeSearchEngine", { engine: SearchEngineId }),
+  /** Lets what is typed in the address bar go to the engine for its suggestions, or no longer. */
+  Schema.TaggedStruct("setSearchSuggest", { on: Schema.Boolean }),
   // The extensions' (decision 0129).
   /** Turns the extension on or off, for every shared tab. */
   Schema.TaggedStruct("setExtension", { extension: BrowserExtensionId, on: Schema.Boolean }),
@@ -903,10 +905,26 @@ export const BrowserVisitor = Schema.Union([
 ]);
 export type BrowserVisitor = typeof BrowserVisitor.Type;
 
+/** How many of the bookmarks that hold what is typed a window sends with it. */
+export const MAX_BOOKMARKS_SUGGESTED = 50;
+
+/** Whether a bookmark's title or address holds every word of `text`, in any case. */
+export const bookmarkHolds = (
+  text: string,
+  bookmark: { readonly url: string; readonly title: string },
+): boolean => {
+  const words = text
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word !== "");
+  const held = `${bookmark.title} ${bookmark.url}`.toLowerCase();
+  return words.length > 0 && words.every((word) => held.includes(word));
+};
+
 /**
  * What the address bar suggests for what is typed, the one Enter takes first.
  * `go`: the address typed, as typed. `search`: searching for `text` with
- * `engine`, at `url`.
+ * `engine`, at `url`: what was typed, or what the engine suggests.
  */
 export const BrowserSuggestion = Schema.Union([
   Schema.TaggedStruct("tab", {
@@ -924,6 +942,12 @@ export const BrowserSuggestion = Schema.Union([
     by: BrowserVisitor,
     at: Schema.Int,
   }),
+  /** A page the person bookmarked, by the title they gave it. */
+  Schema.TaggedStruct("bookmark", {
+    url: Address,
+    title: Text(1024),
+    icon: Schema.NullOr(BrowserTabIcon),
+  }),
   Schema.TaggedStruct("go", { url: Address }),
   Schema.TaggedStruct("search", { text: Text(1024), engine: SearchEngineId, url: Address }),
 ]);
@@ -936,12 +960,20 @@ export type BrowserSuggestion = typeof BrowserSuggestion.Type;
  * meant. `on`: the tab it is typed on, which no "go to the tab" names.
  * `keyword`: the engine the person is searching with by its shortcut, after
  * Tab or a space; what is typed is then only the words to search for.
+ * `bookmarks`: the person's bookmarks that hold what is typed, which the
+ * window has from the server. `searches`: whether to wait for the searches
+ * the engine suggests, when the person lets it be asked; the window asks
+ * first without them, so what the computer knows shows at once.
  */
 export const BrowserSuggestRequest = Schema.Struct({
   text: Text(1024),
   complete: Schema.Boolean,
   on: Schema.NullOr(BrowserTabRef),
   keyword: Schema.NullOr(SearchEngineId),
+  bookmarks: Schema.Array(Schema.Struct({ url: Address, title: Text(1024) })).check(
+    Schema.isMaxLength(MAX_BOOKMARKS_SUGGESTED),
+  ),
+  searches: Schema.Boolean,
 });
 export type BrowserSuggestRequest = typeof BrowserSuggestRequest.Type;
 

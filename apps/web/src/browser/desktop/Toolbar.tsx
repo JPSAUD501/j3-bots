@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserTabRef } from "@j3-bots/contracts";
+import type { BookmarkLibrary, BrowserTabRef } from "@j3-bots/contracts";
 import type {
   BrowserAddressBar,
   BrowserScreenshotTaken,
@@ -67,6 +67,8 @@ interface ToolbarProps {
   readonly tab: DesktopBrowserTab | null;
   /** The engines the address bar searches with; `null` until the browser has said. */
   readonly addressBar: BrowserAddressBar | null;
+  /** The person's bookmarks, which the address bar suggests; `null` while they load, or from a server with none. */
+  readonly bookmarks: BookmarkLibrary | null;
   /** Every tab of the window, for the controls of their audio and video. */
   readonly tabs: ReadonlyArray<DesktopBrowserTab>;
   readonly downloads: ReadonlyArray<DesktopDownload>;
@@ -214,6 +216,7 @@ export function Toolbar(props: ToolbarProps) {
         bridge={props.bridge}
         tab={tab}
         addressBar={props.addressBar}
+        bookmarks={props.bookmarks}
         command={command}
         addressRef={props.addressRef}
         mac={mac}

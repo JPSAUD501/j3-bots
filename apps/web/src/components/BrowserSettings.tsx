@@ -171,8 +171,9 @@ function BrowsingBarSection() {
 }
 
 /**
- * The engine the address bar searches with, picked from every engine, and
- * the way to the page that lists them, where the person adds their own.
+ * The engine the address bar searches with, picked from every engine, the
+ * way to the page that lists them, where the person adds their own, and
+ * whether what is typed there goes to the engine for its suggestions.
  */
 function SearchSection({ browser }: { browser: DesktopBrowserBridge }) {
   const { t } = useI18n();
@@ -208,6 +209,13 @@ function SearchSection({ browser }: { browser: DesktopBrowserBridge }) {
           {t("desktopBrowser.search.manage")}
         </Button>
       </div>
+      <SwitchRow
+        label={t("desktopBrowser.search.suggest")}
+        hint={t("desktopBrowser.search.suggest.hint")}
+        checked={state.addressBar.suggest}
+        readOnly={false}
+        onChange={(on) => browser.command({ _tag: "setSearchSuggest", on })}
+      />
     </Section>
   );
 }

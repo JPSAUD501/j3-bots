@@ -1,18 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserTabRef } from "@j3-bots/contracts";
+import type { BookmarkLibrary, BrowserTabRef } from "@j3-bots/contracts";
 import {
+  bookmarkHolds,
   type BrowserAddressBar,
   type BrowserSuggestion,
+  type BrowserSuggestRequest,
   type DesktopBrowserCommand,
   type DesktopBrowserTab,
   engineHome,
   keywordIn,
+  MAX_BOOKMARKS_SUGGESTED,
   type SearchEngine,
   type SearchEngineId,
   searchUrl,
 } from "@j3-bots/desktop-bridge";
 import { siteOf } from "@j3-bots/client-runtime/presentation";
-import { EyeOffIcon, GlobeIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  CalculatorIcon,
+  EyeOffIcon,
+  GlobeIcon,
+  SearchIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
@@ -25,6 +35,7 @@ import {
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import type { DesktopBrowserBridge } from "../../live/desktop";
+import { calculate } from "./calculator";
 import { asDotCom, completionKept, completionOf } from "./completion";
 import { popup } from "./controls";
 import { hostOf, notSecure } from "./loading";
@@ -42,6 +53,26 @@ import { Kbd } from "../../components/ui/kbd";
 // As in Chrome, an engine's shortcut typed there offers to search with it:
 // Tab, or a space right after the shortcut, does, with the engine named at
 // the field's start; Backspace at the field's start goes back to the text.
+// The list comes in two steps: what the computer knows at once, then, after
+// a pause in the typing, with the searches the engine suggests.
+
+/** How long the typing pauses before the engine is asked, as Chrome waits (Read, Chromium at 01f45cc8). */
+const ENGINE_DELAY_MS = 100;
+
+/** The person's bookmarks that hold `text`, as many as the browser weighs. */
+const bookmarksHolding = (
+  library: BookmarkLibrary | null,
+  text: string,
+): BrowserSuggestRequest["bookmarks"] => {
+  if (library === null) return [];
+  const held: Array<BrowserSuggestRequest["bookmarks"][number]> = [];
+  for (const bookmark of library.bookmarks) {
+    if (bookmark._tag !== "link" || !bookmarkHolds(text, bookmark)) continue;
+    held.push({ url: bookmark.url, title: bookmark.title });
+    if (held.length === MAX_BOOKMARKS_SUGGESTED) break;
+  }
+  return held;
+};
 
 /** The address, as the bar shows it while no one types: no scheme, the path quieter. */
 function ShownAddress({ url }: { readonly url: string }) {
@@ -100,6 +131,7 @@ export function AddressBar({
   bridge,
   tab,
   addressBar,
+  bookmarks,
   command,
   addressRef,
   mac,
@@ -113,6 +145,8 @@ export function AddressBar({
   readonly tab: DesktopBrowserTab | null;
   /** The engines it searches with; `null` until the browser has said. */
   readonly addressBar: BrowserAddressBar | null;
+  /** The person's bookmarks, which the server keeps; `null` while they load, or from one with none. */
+  readonly bookmarks: BookmarkLibrary | null;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly addressRef: RefObject<HTMLInputElement | null>;
   /** On a Mac, where ⌘Return opens the address in a new tab, as Alt+Enter does elsewhere. */
@@ -165,6 +199,23 @@ export function AddressBar({
   } | null>(null);
   const listId = useId();
   const asked = useRef(0);
+  // The ask that waits for the engine's searches, until the typing pauses.
+  const later = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const waitNoLonger = () => {
+    if (later.current !== null) clearTimeout(later.current);
+    later.current = null;
+  };
+  useEffect(() => {
+    const timer = later;
+    return () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    };
+  }, []);
+  // The row the person moved to, which the engine's searches arriving later leave chosen.
+  const chosenNow = useRef(chosen);
+  useEffect(() => {
+    chosenNow.current = chosen;
+  }, [chosen]);
   const listed = typing !== null && typing.trim() !== "" && suggestions.length > 0;
   const current = listed && suggested?.text === typing;
   const rest = inline !== null && inline.text === typing && chosen === 0 ? inline.rest : "";
@@ -199,10 +250,35 @@ export function AddressBar({
     setTyping(text);
     setInline(kept === "" || inline === null ? null : { text, rest: kept, first: inline.first });
     const mine = ++asked.current;
-    void bridge.suggest({ text, complete, on: ref, keyword: engine?.id ?? null }).then((found) => {
+    const request = {
+      text,
+      complete,
+      on: ref,
+      keyword: engine?.id ?? null,
+      // While the person searches with an engine by its shortcut, only its searches are listed.
+      bookmarks: engine === null ? bookmarksHolding(bookmarks, text) : [],
+    };
+    waitNoLonger();
+    // Whether the list with the engine's searches came first, which the one without them then keeps.
+    let searched = false;
+    // The engine is asked only when the person lets it be, and never from a private tab.
+    if (addressBar?.suggest === true && tab?.private !== true && text.trim() !== "") {
+      later.current = setTimeout(() => {
+        later.current = null;
+        void bridge.suggest({ ...request, searches: true }).then((found) => {
+          // Not once the person moved through the rows: the list stays as they move in it.
+          if (mine !== asked.current || chosenNow.current !== 0) return;
+          searched = true;
+          setSuggested({ text, list: found });
+        });
+      }, ENGINE_DELAY_MS);
+    }
+    void bridge.suggest({ ...request, searches: false }).then((found) => {
       if (mine !== asked.current) return;
-      setSuggested({ text, list: found });
-      setChosen(0);
+      if (!searched) {
+        setSuggested({ text, list: found });
+        setChosen(0);
+      }
       // Not once the person moved the caret off the end while the list was on its way.
       const field = addressRef.current;
       const atEnd =
@@ -238,11 +314,21 @@ export function AddressBar({
   const done = () => {
     // Suggestions still on their way are for text no longer typed.
     asked.current += 1;
+    waitNoLonger();
     setTyping(null);
     setKeyword(null);
     setSuggested(null);
     setInline(null);
     addressRef.current?.blur();
+  };
+  /** Forgets the visits to the page `row` stands for, as Shift+Delete does in Chrome: it leaves the list. */
+  const forget = (row: Extract<BrowserSuggestion, { readonly _tag: "visited" }>) => {
+    command({ _tag: "forgetVisit", url: row.url });
+    if (suggested === null) return;
+    const list = suggested.list.filter((each) => each !== row);
+    setSuggested({ text: suggested.text, list });
+    setChosen((at) => Math.min(at, Math.max(list.length - 1, 0)));
+    if (inline?.first === row) setInline(null);
   };
   /** Goes to `suggestion`, or to `text`, here or in a new tab beside this one (`inNewTab`). */
   const take = (suggestion: BrowserSuggestion | undefined, text: string, inNewTab: boolean) => {
@@ -315,6 +401,7 @@ export function AddressBar({
             }}
             onBlur={() => {
               asked.current += 1;
+              waitNoLonger();
               setTyping(null);
               setKeyword(null);
               setSuggested(null);
@@ -395,6 +482,12 @@ export function AddressBar({
               } else if (event.key === "ArrowUp" && current) {
                 event.preventDefault();
                 setChosen((at) => Math.max(at - 1, 0));
+              } else if (event.key === "Delete" && event.shiftKey && current) {
+                const row = suggestions[chosen];
+                if (row?._tag === "visited") {
+                  event.preventDefault();
+                  forget(row);
+                }
               } else if (event.key === "Enter") {
                 event.preventDefault();
                 const inNewTab = mac ? event.metaKey : event.altKey;
@@ -456,14 +549,14 @@ export function AddressBar({
         >
           {suggestions.map((suggestion, index) => (
             <li
-              key={suggestion._tag === "search" ? "search" : `${suggestion._tag}:${suggestion.url}`}
+              key={`${suggestion._tag}:${suggestion.url}`}
               role="option"
               aria-selected={index === chosen}
               onClick={() => take(suggestion, typing, false)}
               // Resting on a row only marks it, as in Chromium: the row chosen, and the field, stay.
-              className="flex h-10 cursor-default items-center gap-2.5 rounded-md px-2.5 hover:bg-muted/60 aria-selected:bg-muted"
+              className="group flex h-10 cursor-default items-center gap-2.5 rounded-md px-2.5 hover:bg-muted/60 aria-selected:bg-muted"
             >
-              <Suggestion suggestion={suggestion} engines={engines} />
+              <Suggestion suggestion={suggestion} engines={engines} typed={typing} />
               {index === 0 && tabTo !== null && (
                 <span
                   className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
@@ -476,6 +569,22 @@ export function AddressBar({
                   {t("desktopBrowser.suggest.searchEngine", { engine: tabTo.engine.name })}
                 </span>
               )}
+              {suggestion._tag === "visited" && (
+                // Shift+Delete does it from the keyboard; this is for the pointer, on the row under it.
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={t("desktopBrowser.suggest.remove")}
+                  title={t("desktopBrowser.suggest.remove")}
+                  className="pressable-round -me-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 group-hover:opacity-100 group-aria-selected:opacity-100 hover:bg-muted-strong hover:text-foreground"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    forget(suggestion);
+                  }}
+                >
+                  <Icon icon={XIcon} size="sm" />
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -484,22 +593,49 @@ export function AddressBar({
   );
 }
 
-/** One row of the suggestions: the site, its title, and where it comes from. */
+/** An answer of the calculator as the person's language writes numbers, long ones in powers of ten. */
+const answerIn = (locale: string, answer: number) => {
+  const size = Math.abs(answer);
+  const scientific = size >= 1e15 || (size !== 0 && size < 1e-6);
+  return new Intl.NumberFormat(locale, {
+    notation: scientific ? "scientific" : "standard",
+    maximumSignificantDigits: scientific ? 10 : 12,
+  }).format(answer);
+};
+
+/**
+ * One row of the suggestions: the site, its title, and where it comes from;
+ * or a search, and for arithmetic typed (`typed`) its answer, as Chrome's
+ * calculator gives it.
+ */
 function Suggestion({
   suggestion,
   engines,
+  typed,
 }: {
   readonly suggestion: BrowserSuggestion;
   readonly engines: ReadonlyArray<SearchEngine>;
+  readonly typed: string;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   if (suggestion._tag === "search") {
     const engine = engines.find((each) => each.id === suggestion.engine);
+    const answer = suggestion.text === typed.trim() ? calculate(suggestion.text) : null;
     return (
       <>
-        <Icon icon={SearchIcon} className="text-muted-foreground" />
+        <Icon
+          icon={answer === null ? SearchIcon : CalculatorIcon}
+          className="text-muted-foreground"
+        />
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          <span className="truncate">{suggestion.text}</span>
+          <span className="truncate">
+            {answer === null
+              ? suggestion.text
+              : t("desktopBrowser.suggest.answer", {
+                  text: suggestion.text,
+                  answer: answerIn(locale, answer),
+                })}
+          </span>
           {engine !== undefined && (
             <span className="shrink-0 text-xs text-muted-foreground">
               {t("desktopBrowser.suggest.engineSearch", { engine: engine.name })}
@@ -520,11 +656,13 @@ function Suggestion({
   const note =
     suggestion._tag === "tab"
       ? t("desktopBrowser.suggest.goToTab")
-      : suggestion.by._tag === "bot"
-        ? suggestion.by.bot === null
-          ? t("desktopBrowser.suggest.byBot")
-          : t("desktopBrowser.suggest.byBotNamed", { name: suggestion.by.bot.name })
-        : null;
+      : suggestion._tag === "bookmark"
+        ? t("desktopBrowser.suggest.bookmark")
+        : suggestion.by._tag === "bot"
+          ? suggestion.by.bot === null
+            ? t("desktopBrowser.suggest.byBot")
+            : t("desktopBrowser.suggest.byBotNamed", { name: suggestion.by.bot.name })
+          : null;
   return (
     <>
       <SiteTile url={suggestion.url} title={suggestion.title} icon={suggestion.icon} />

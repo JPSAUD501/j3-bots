@@ -405,6 +405,7 @@ export function DesktopBrowser({
           extensions={extensions}
           tab={tab}
           addressBar={state?.addressBar ?? null}
+          bookmarks={bookmarks?.library ?? null}
           tabs={state?.tabs ?? []}
           downloads={state?.downloads ?? []}
           downloadsUnseen={state?.downloadsUnseen ?? false}
