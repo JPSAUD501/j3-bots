@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { SecretsResult, SecretsView } from "@j3-bots/client-runtime";
 import {
+  type BrowserLoginOffer,
   type BrowserTabRef,
   type LoginOfferMatch,
   type LoginSaveOutcome,
+  type OfferLeak,
   type PersonFillOutcome,
   type Secret,
   type SecretId,
@@ -23,10 +26,17 @@ import { useI18n } from "../../app/context";
 import type { SecretsIntents } from "../../components/secrets/parts";
 import { useSecretsFailureText } from "../../components/secrets/parts";
 import { Button } from "../../components/ui/button";
+import {
+  alertPanel,
+  dialogActions,
+  dialogBackdrop,
+  dialogDescription,
+  dialogTitle,
+} from "../../components/ui/dialog";
 import { MenuItem } from "../../components/ui/menu";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { cn } from "../../lib/cn";
-import { usePersonLogins, useSiteSignIns } from "../context";
+import { usePasswordCheckup, usePersonLogins, useSiteSignIns } from "../context";
 import { control, popup } from "./controls";
 import { lookNow } from "./overlayLook";
 import { PageStrip } from "./PageStrip";
@@ -37,7 +47,9 @@ import { Icon } from "../../components/ui/icon";
 // in Secrets, for them; on a page of a site they saved one for, the app lists
 // them under the sign-in field the person is in, and a key in the address bar
 // does too, and the one picked is filled. The app takes what they sent, and
-// the server has the app type it; neither value ever comes to this page.
+// the server has the app type it; neither value ever comes to this page. A
+// sign-in with a password found in a data breach is warned about, as Chrome
+// does (decision 0176): the server checks it, from what the app holds.
 
 /** What the desktop's browser asks of the person's logins. */
 export interface BrowserLogins {
@@ -53,6 +65,11 @@ export interface BrowserLogins {
    * while the server does not (`siteSignIns`).
    */
   readonly signIn: SecretsIntents["signInTab"] | null;
+  /**
+   * Whether a sign-in's password was found in a data breach (decision 0176);
+   * none while the server does not check (`passwordCheckup`).
+   */
+  readonly checkLeak: SecretsIntents["checkOffer"] | null;
 }
 
 /**
@@ -64,11 +81,12 @@ export function useBrowserLogins(secrets: {
   readonly view: SecretsView;
   readonly intents: Pick<
     SecretsIntents,
-    "matchOffer" | "saveFromTab" | "accountsForTab" | "fillTab" | "signInTab"
+    "matchOffer" | "checkOffer" | "saveFromTab" | "accountsForTab" | "fillTab" | "signInTab"
   >;
 }): BrowserLogins | undefined {
   const on = usePersonLogins();
   const signIns = useSiteSignIns();
+  const checkup = usePasswordCheckup();
   const { view, intents } = secrets;
   const list = view._tag === "ready" && view.status.state === "ready" ? view.secrets : null;
   return useMemo(
@@ -82,8 +100,9 @@ export function useBrowserLogins(secrets: {
             accounts: intents.accountsForTab,
             fill: intents.fillTab,
             signIn: signIns ? intents.signInTab : null,
+            checkLeak: checkup ? intents.checkOffer : null,
           },
-    [on, signIns, list, intents],
+    [on, signIns, checkup, list, intents],
   );
 }
 
@@ -108,6 +127,15 @@ export interface LoginNotice {
   readonly tab: BrowserTabRef;
   readonly url: string;
   readonly text: string;
+}
+
+/** A sign-in on a tab with a password found in a data breach, to warn the person of. */
+export interface LeakWarning {
+  readonly tab: BrowserTabRef;
+  /** The offer the sign-in made: each is warned about once. */
+  readonly offer: BrowserLoginOffer;
+  /** The site it was sent to. */
+  readonly origin: string;
 }
 
 /** The sentence for what saving a login did. */
@@ -151,18 +179,22 @@ const filledText = (
  * the app noticed it: the site and the username, Save and Not now. The
  * server compares it with the saved logins first: one saved already is not
  * offered, and a new password for a saved one is offered as an update. A
- * comparison that fails offers to save it.
+ * comparison that fails offers to save it. Meanwhile the server checks its
+ * password for leaks, saved or not, and one found in a breach is warned
+ * about (`onLeak`).
  */
 export function LoginOfferStrip({
   tab,
   logins,
   command,
   onNotice,
+  onLeak,
 }: {
   readonly tab: DesktopBrowserTab;
   readonly logins: BrowserLogins;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly onNotice: (notice: LoginNotice) => void;
+  readonly onLeak: (warning: LeakWarning) => void;
 }) {
   const { t } = useI18n();
   const failureText = useSecretsFailureText();
@@ -170,21 +202,42 @@ export function LoginOfferStrip({
   const [match, setMatch] = useState<LoginOfferMatch | null>(null);
   const offer = tab.loginOffer;
   const offerId = offer?.id ?? null;
+  const origin = offer?.origin ?? null;
+  // The strip is drawn anew for each offer, whose password is checked once.
+  const leakCheck = useRef<Promise<OfferLeak | null> | null>(null);
+  const warn = useEffectEvent(onLeak);
   // Each offer is compared once: the strip is drawn anew for the next one.
   useEffect(() => {
-    if (offerId === null) return;
+    if (offerId === null || origin === null) return;
     let current = true;
+    const { checkLeak } = logins;
+    if (leakCheck.current === null) {
+      leakCheck.current =
+        checkLeak === null
+          ? Promise.resolve(null)
+          : checkLeak(tab.ref, offerId).then((result) =>
+              result._tag === "done" ? result.value : null,
+            );
+      void leakCheck.current.then((leak) => {
+        if (leak === "leaked") warn({ tab: tab.ref, offer: offerId, origin });
+      });
+    }
+    const checked = leakCheck.current;
     void logins.match(tab.ref, offerId).then((result) => {
       if (!current) return;
       const found = result._tag === "done" ? result.value : "new";
-      // Saved already: nothing to ask, and the app forgets it now.
-      if (found === "same") command({ _tag: "dismissLoginOffer", tab: tab.ref, offer: offerId });
+      // Saved already: nothing to ask, and the app forgets it once its password is checked.
+      if (found === "same") {
+        void checked.then(() =>
+          command({ _tag: "dismissLoginOffer", tab: tab.ref, offer: offerId }),
+        );
+      }
       setMatch(found);
     });
     return () => {
       current = false;
     };
-  }, [logins, command, tab.ref, offerId]);
+  }, [logins, command, tab.ref, offerId, origin]);
   if (offer === null || match === null || match === "same") return null;
   const updating = match === "changed";
   const notice = (text: string) => onNotice({ tab: tab.ref, url: tab.url, text });
@@ -235,6 +288,62 @@ export function LoginOfferStrip({
         })}
       </span>
     </PageStrip>
+  );
+}
+
+/**
+ * Chrome's warning after a sign-in with a password found in a data breach
+ * (decision 0176), over the browser's window: Change password opens the
+ * site's page for changing it, by the address sites keep for that
+ * (`/.well-known/change-password`), in a new tab beside this one.
+ */
+export function LeakDialog({
+  warning,
+  onClose,
+  command,
+}: {
+  readonly warning: LeakWarning | null;
+  readonly onClose: () => void;
+  readonly command: (command: DesktopBrowserCommand) => void;
+}) {
+  const { t } = useI18n();
+  // The last one warned about, which the dialog keeps showing as it closes.
+  const [last, setLast] = useState(warning);
+  if (warning !== null && warning !== last) setLast(warning);
+  const shown = warning ?? last;
+  const change = () => {
+    if (warning === null) return;
+    command({
+      _tag: "open",
+      input: new URL("/.well-known/change-password", warning.origin).href,
+      beside: warning.tab,
+    });
+    onClose();
+  };
+  return (
+    <AlertDialog.Root open={warning !== null} onOpenChange={(open) => !open && onClose()}>
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
+        <AlertDialog.Popup className={cn(alertPanel("sm"), "z-50")}>
+          <AlertDialog.Title className={dialogTitle}>
+            {t("desktopBrowser.logins.leak.title")}
+          </AlertDialog.Title>
+          <AlertDialog.Description className={dialogDescription}>
+            {t("desktopBrowser.logins.leak.body", {
+              site: shown === null ? "" : hostOf(shown.origin),
+            })}
+          </AlertDialog.Description>
+          <div className={dialogActions}>
+            <AlertDialog.Close render={<Button />}>
+              {t("desktopBrowser.logins.leak.close")}
+            </AlertDialog.Close>
+            <Button variant="primary" onClick={change}>
+              {t("desktopBrowser.logins.leak.change")}
+            </Button>
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }
 

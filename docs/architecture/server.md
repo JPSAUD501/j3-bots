@@ -427,6 +427,20 @@ and otherwise takes the tab for the person, as their own use of the page does, s
 
 A bot's fills keep their own rules ([Filling a login](#filling-a-login)): `forYou` gives no bot a login.
 
+**Checking a sign-in for leaks** ([Password Checkup](#password-checkup)). While the offer is compared, the window's page sends `secrets.checkOffer` with the tab and the offer. The server reads the offer's values from the host, as for `secrets.matchOffer`, and answers `leaked`, `safe` or `unknown` when the leak service could not be asked. When the offer matches a saved login exactly (`same`), the result is recorded for that login.
+
+## Password Checkup
+
+The server checks the operator's saved logins, the person's and the bots', as Chrome's Password Checkup does ([decision 0176](../decisions/0176-the-persons-logins-are-checked-for-leaks-weak-and-reused-passwords.md)). The roster snapshot says it does (`passwordCheckup`). `PasswordCheckup` serves it, over the secrets (`Secrets.checkupLogins`, `Secrets.recordLeaks`) and `PwnedPasswords`.
+
+- **Leaked.** A login's password is hashed with SHA-1, and the first 5 hex characters are sent to Pwned Passwords' range API (`PwnedPasswords.range`), with `Add-Padding: true`; the rest is looked for in the answer, whose lines with a count of 0 are padding. Logins whose hashes share a prefix share one request, at most four at a time. A request that fails, times out after 10 seconds or does not decode leaves its logins unknown, and keeps what was recorded before.
+- **Weak.** zxcvbn-ts (`@zxcvbn-ts/core` with its common and English dictionaries), loaded on first use, scores the first 40 characters; a score of 2 or less is weak, as in Chromium's `weak_check_utility.cc` (**Read** at main, December 2026). A login's verdict is kept in memory while its change time stays the same.
+- **Reused.** A password shared by logins of which at least two have no site in common, a site being an origin's registrable domain (tldts, with private suffixes), or its host when it has none.
+
+**What is kept.** Secrets migration 0006 adds `checkups`: per login (`record_id`, deleted with it), whether its password was found (`leaked`), when (`checked_at`) and the nonce of the sealed password it was found for (`password_nonce`). A result whose nonce is not the password's current one is not read: the password changed since. Weak and reused are worked out from the logins each time.
+
+**Requests.** `secrets.checkup` answers every login with its leak result, or none, and whether it is weak or reused, without asking the leak service. `secrets.runCheckup` checks every login's password for leaks now and answers the same. Both need the secrets `ready`. The server also checks, on its own, each login added or whose password changed, in the order they come (`Secrets.passwordsSaved`); one check runs at a time. A result recorded changes the secrets' revision, which tells clients to read the checkup again. Only counts are logged.
+
 ## The person's addresses and cards
 
 The desktop app's browser saves the person's own addresses and cards and fills them, from the same secrets as the bots' ([decision 0144](../decisions/0144-the-persons-addresses-are-secrets-filled-from-a-list-under-the-field.md), [decision 0146](../decisions/0146-the-persons-cards-are-secrets-filled-after-they-confirm-and-only-where-chrome-would.md), [Browser: the desktop host](browser.md#the-desktop-host)). The roster snapshot says the server does (`addresses`, and `cards` for cards). Four requests serve it, each only for the person on the desktop whose app runs the tab, as for the person's logins: one from another device, for a tab of the server's own browser, a tab gone, or a host that does not fill forms (`forms` in its hello), or cards for a card (`cards`), gives `NotFound("browser-tab")` (`PersonForms`, `TabAccess.personTab`). What follows says it of an address; a card goes the same way, where it differs as said.

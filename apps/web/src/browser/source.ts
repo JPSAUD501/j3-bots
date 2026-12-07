@@ -12,8 +12,9 @@ import type { BrowserViewState, J3Client } from "@j3-bots/client-runtime";
  * site keeps in the browser, in its settings.
  * `personLogins` says whether the server saves and fills the person's own
  * logins in a desktop's browser, `siteSignIns` whether it signs in with them
- * where a site asks over HTTP, `addresses` their addresses and `cards` their
- * cards.
+ * where a site asks over HTTP, `passwordCheckup` whether it warns after a
+ * sign-in with a leaked password, `addresses` their addresses and `cards`
+ * their cards.
  */
 export type BrowserSource = Pick<
   J3Client,
@@ -26,6 +27,7 @@ export type BrowserSource = Pick<
   | "sharedBrowser"
   | "personLogins"
   | "siteSignIns"
+  | "passwordCheckup"
   | "addresses"
   | "cards"
   | "devices"

@@ -136,6 +136,7 @@ import {
 } from "./provider.ts";
 import {
   AutofillEntry,
+  CheckupReport,
   FormKind,
   FormOfferMatch,
   FormSaveOutcome,
@@ -150,6 +151,7 @@ import {
   MAX_LOGIN_MATCHES,
   LoginOfferMatch,
   LoginSaveOutcome,
+  OfferLeak,
   PersonFillOutcome,
   PersonSignInOutcome,
   PersonFormOutcome,
@@ -389,6 +391,13 @@ const rosterWhole = {
    * sign-in only then.
    */
   siteSignIns: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that runs Password Checkup (decision
+   * 0176): it serves `secrets.checkup`, `secrets.runCheckup` and
+   * `secrets.checkOffer`. A client shows the checkup, and warns after a
+   * sign-in with a leaked password, only then.
+   */
+  passwordCheckup: Schema.optionalKey(Schema.Literal(true)),
   /**
    * Always `true` from a server that keeps addresses (decision 0144):
    * it lists them to a client that asks (`secrets.list` with
@@ -1807,6 +1816,22 @@ export const SecretsRpcs = RpcGroup.make(
     error: CommandError,
   }),
   /**
+   * Whether the password of the login the person sent in a tab of this
+   * desktop's browser, which the app offers as `offer`, was found in a data
+   * breach (decision 0176), for the app to warn them as Chrome does. The
+   * server takes the values from the app, as `secrets.matchOffer` does, and
+   * asks the leaked passwords service with the first five hex digits of the
+   * password's SHA-1 alone. A saved login of that site with that user name
+   * and password keeps the result. `unknown` when the service could not be
+   * asked. The offer stays. Fails as `secrets.saveFromTab` does. Served when
+   * the roster says `passwordCheckup`.
+   */
+  Rpc.make("secrets.checkOffer", {
+    payload: { tab: BrowserTabRef, offer: BrowserLoginOffer },
+    success: OfferLeak,
+    error: CommandError,
+  }),
+  /**
    * The logins for the person on the page a tab of this desktop's browser
    * has committed (decision 0114), each with its user name, for the key in
    * the address bar to name them by their accounts. The server opens no
@@ -1929,6 +1954,22 @@ export const SecretsRpcs = RpcGroup.make(
     success: AddressesImported,
     error: CommandError,
   }),
+  /**
+   * Password Checkup over every login (decision 0176): whether its password
+   * was found in a data breach when last checked, whether it is weak, and
+   * whether a login of another site has the same one. The server measures
+   * and compares the passwords itself and asks nothing over the network: no
+   * value is answered and none counts as shown. Served when the roster says
+   * `passwordCheckup`.
+   */
+  Rpc.make("secrets.checkup", { success: CheckupReport, error: CommandError }),
+  /**
+   * Checks every login's password against the leaked passwords service now,
+   * keeps each result, and answers as `secrets.checkup` does. Only the first
+   * five hex digits of each password's SHA-1 leave the server. A login the
+   * service could not be asked about has no `leak`.
+   */
+  Rpc.make("secrets.runCheckup", { success: CheckupReport, error: CommandError }),
   /**
    * A login's one-time code now, so the operator can check it against the
    * site's. Fails with `NotFound("secret")` for a secret without one.

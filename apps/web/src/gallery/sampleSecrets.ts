@@ -15,6 +15,7 @@ import {
 import {
   type AddressFields,
   type CardFields,
+  type CheckupReport,
   Conflict,
   DeviceId,
   type EntryId,
@@ -54,6 +55,9 @@ interface Options {
   readonly onSaved?: (request: EntryId) => void;
   readonly now: () => DateTime.Utc;
 }
+
+/** Passwords the sample's Password Checkup finds in a breach. */
+const SAMPLE_BREACH: ReadonlyArray<string> = ["correct-staple-42"];
 
 const done = <A>(value: A): Promise<SecretsResult<A>> => Promise.resolve({ _tag: "done", value });
 const failed = (failure: SecretsFailure): Promise<SecretsResult<never>> =>
@@ -179,6 +183,29 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
     saved.set(secret.id, { secret, values });
     changed();
     return secret;
+  };
+
+  const sampleCheckup = (): CheckupReport => {
+    const logins = [...saved.values()]
+      .flatMap(({ secret, values }) =>
+        secret.kind._tag === "login" && values._tag === "login"
+          ? [{ id: secret.id, name: secret.name, origins: secret.kind.origins, ...values }]
+          : [],
+      )
+      .toSorted((a, b) => a.name.localeCompare(b.name));
+    return {
+      logins: logins.map((login) => ({
+        id: login.id,
+        leak: { leaked: SAMPLE_BREACH.includes(login.password), checkedAt: now() },
+        weak: login.password.length < 12,
+        reused: logins.some(
+          (other) =>
+            other.id !== login.id &&
+            other.password === login.password &&
+            !other.origins.some((origin) => login.origins.includes(origin)),
+        ),
+      })),
+    };
   };
 
   return {
@@ -336,7 +363,12 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
         }),
       );
     },
+    // As the server reads them, roughly: a short password is weak, one of the sample's breach is
+    // compromised, and one on logins that share no site is reused.
+    checkup: () => unavailable() ?? done(sampleCheckup()),
+    runCheckup: () => unavailable() ?? done(sampleCheckup()),
     // The sample has no desktop browser, so no tab to save a login from or fill one into.
+    checkOffer: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
     matchOffer: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
     saveFromTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
     accountsForTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),

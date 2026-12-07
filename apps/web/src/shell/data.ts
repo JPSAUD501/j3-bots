@@ -284,6 +284,8 @@ export interface ShellData {
   readonly telegram: TelegramView;
   /** The server saves and fills the person's own logins in the desktop's browser (decision 0114). */
   readonly personLogins: boolean;
+  /** The server runs Password Checkup over the operator's logins (decision 0176). */
+  readonly passwordCheckup: boolean;
   /** The server keeps addresses the person fills forms with (decision 0144). */
   readonly addresses: boolean;
   /** The server keeps cards the person fills forms with (decision 0146). */

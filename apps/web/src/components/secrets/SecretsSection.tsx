@@ -54,6 +54,7 @@ import {
   useSecretsFailureText,
 } from "./parts";
 import { countryCodes } from "./countries";
+import { CheckupEntry, CheckupPage, useCheckup } from "./Checkup";
 import { hideShownLater } from "./shown";
 import { Icon } from "../ui/icon";
 import { EmptyLine } from "../ui/empty";
@@ -84,7 +85,9 @@ function useRequest() {
 type Screen =
   | { readonly _tag: "list" }
   | { readonly _tag: "add" }
-  | { readonly _tag: "secret"; readonly id: SecretId };
+  | { readonly _tag: "checkup" }
+  /** One secret, opened from the list or from the checkup, which Back returns to. */
+  | { readonly _tag: "secret"; readonly id: SecretId; readonly from: "list" | "checkup" };
 
 /**
  * Settings' Secrets page: what stands in the way while secrets cannot be used,
@@ -95,12 +98,15 @@ type Screen =
 export function SecretsSection({
   secrets,
   personLogins,
+  checkup: checkupOn,
   addresses,
   cards,
 }: {
   readonly secrets: SecretsAccess;
   /** The server fills the person's own logins: a login can be for them. */
   readonly personLogins: boolean;
+  /** The server runs Password Checkup over the logins (decision 0176). */
+  readonly checkup: boolean;
   /** The server keeps addresses the person fills forms with (decision 0144): one can be added. */
   readonly addresses: boolean;
   /** The server keeps cards the person fills forms with (decision 0146): one can be added. */
@@ -111,6 +117,12 @@ export function SecretsSection({
   const [screen, setScreen] = useState<Screen>({ _tag: "list" });
   const { view } = secrets;
   const list = () => setScreen({ _tag: "list" });
+  const logins =
+    view._tag === "ready" && view.secrets !== null
+      ? view.secrets.filter((secret) => secret.kind._tag === "login")
+      : [];
+  const checkupShown = checkupOn && logins.length > 0;
+  const checkup = useCheckup(secrets, checkupShown);
 
   const body = () => {
     if (view._tag === "loading") return <SkeletonRows />;
@@ -134,6 +146,16 @@ export function SecretsSection({
           onDone={list}
         />
       );
+    if (screen._tag === "checkup" && checkupShown) {
+      return (
+        <CheckupPage
+          checkup={checkup}
+          logins={logins}
+          onBack={list}
+          onOpen={(id) => setScreen({ _tag: "secret", id, from: "checkup" })}
+        />
+      );
+    }
     if (screen._tag === "secret") {
       const shown = view.secrets.find((secret) => secret.id === screen.id);
       // Deleted elsewhere: the list shows it is gone.
@@ -144,17 +166,24 @@ export function SecretsSection({
             secret={shown}
             secrets={secrets}
             personLogins={personLogins}
-            onBack={list}
+            onBack={() =>
+              setScreen(screen.from === "checkup" ? { _tag: "checkup" } : { _tag: "list" })
+            }
           />
         );
       }
     }
     return (
-      <SecretList
-        list={view.secrets}
-        onOpen={(id) => setScreen({ _tag: "secret", id })}
-        onAdd={() => setScreen({ _tag: "add" })}
-      />
+      <>
+        {checkupShown && (
+          <CheckupEntry checkup={checkup} onOpen={() => setScreen({ _tag: "checkup" })} />
+        )}
+        <SecretList
+          list={view.secrets}
+          onOpen={(id) => setScreen({ _tag: "secret", id, from: "list" })}
+          onAdd={() => setScreen({ _tag: "add" })}
+        />
+      </>
     );
   };
 

@@ -190,6 +190,13 @@ export class Roster extends Context.Service<
      */
     readonly siteSignIns: Readable<boolean>;
     /**
+     * Whether the server runs Password Checkup (`passwordCheckup`, decision
+     * 0176), as its latest roster snapshot says: Settings shows the checkup,
+     * and the desktop's browser warns after a sign-in with a leaked
+     * password, only then.
+     */
+    readonly passwordCheckup: Readable<boolean>;
+    /**
      * Whether the server keeps addresses (`addresses`, decision 0144), as
      * its latest roster snapshot says: Settings shows them, and the
      * desktop's browser fills and saves them, only then.
@@ -367,6 +374,7 @@ export const layer = Layer.effect(
     const telegram = new Cell(false);
     const personLogins = new Cell(false);
     const siteSignIns = new Cell(false);
+    const passwordCheckup = new Cell(false);
     const addresses = new Cell(false);
     const cards = new Cell(false);
     const computers = new Cell(false);
@@ -420,6 +428,7 @@ export const layer = Layer.effect(
       telegram.set(frame.telegram === true);
       personLogins.set(frame.personLogins === true);
       siteSignIns.set(frame.siteSignIns === true);
+      passwordCheckup.set(frame.passwordCheckup === true);
       addresses.set(frame.addresses === true);
       cards.set(frame.cards === true);
       computers.set(frame.computers === true);
@@ -751,6 +760,7 @@ export const layer = Layer.effect(
       }),
       personLogins,
       siteSignIns,
+      passwordCheckup,
       addresses,
       addressesOn: Effect.fn("Roster.addressesOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);

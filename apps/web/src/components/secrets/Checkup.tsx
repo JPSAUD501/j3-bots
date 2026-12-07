@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { SecretsFailure, SecretsResult } from "@j3-bots/client-runtime";
+import { activityTime } from "@j3-bots/client-runtime/wording";
+import type { CheckupReport, LoginCheckup, Secret, SecretId } from "@j3-bots/contracts";
+import * as DateTime from "effect/DateTime";
+import { ChevronLeftIcon, ChevronRightIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useI18n, usePresentation } from "../../app/context";
+import { Button } from "../ui/button";
+import { Icon } from "../ui/icon";
+import { SkeletonRows } from "../ui/skeleton";
+import { Problem, type SecretsAccess, useSecretsFailureText } from "./parts";
+
+// Password Checkup (decision 0176), as Chrome's: the saved logins whose
+// password was found in a data breach, is used on another site too, or is
+// weak, each group leading to the logins to change. The server works it all
+// out; this shows what it says.
+
+/** Password Checkup as this screen keeps it: the last report, and a check under way. */
+export interface Checkup {
+  /** The last report; null until one is read. */
+  readonly report: CheckupReport | null;
+  /** Every login is being checked for leaks now. */
+  readonly running: boolean;
+  /**
+   * How many logins the last check of them all could not check for leaks,
+   * once one finished while the screen was open.
+   */
+  readonly unchecked: number | null;
+  readonly failure: SecretsFailure | null;
+  /** Checks every login for leaks now. */
+  readonly run: () => void;
+}
+
+/**
+ * The checkup, read while `on` and again each time the secrets change, as a
+ * check after a save does. Nothing is checked over the network until `run`.
+ */
+export function useCheckup(secrets: SecretsAccess, on: boolean): Checkup {
+  const { view, intents } = secrets;
+  const revision =
+    view._tag === "ready" && view.status.state === "ready" ? view.status.revision : null;
+  const [report, setReport] = useState<CheckupReport | null>(null);
+  const [running, setRunning] = useState(false);
+  const [unchecked, setUnchecked] = useState<number | null>(null);
+  const [failure, setFailure] = useState<SecretsFailure | null>(null);
+  const answered = (result: SecretsResult<CheckupReport>) => {
+    if (result._tag === "done") setReport(result.value);
+    else setFailure(result.failure);
+  };
+  useEffect(() => {
+    if (!on || revision === null) return;
+    let current = true;
+    void intents.checkup().then((result) => {
+      if (!current) return;
+      if (result._tag === "done") setReport(result.value);
+      else setFailure(result.failure);
+    });
+    return () => {
+      current = false;
+    };
+  }, [on, revision, intents]);
+  const run = () => {
+    if (running) return;
+    setRunning(true);
+    setFailure(null);
+    // A login the check could not ask about keeps the time it was last checked.
+    const before = new Map(report?.logins.map((login) => [login.id, login.leak?.checkedAt]));
+    void intents.runCheckup().then((result) => {
+      setRunning(false);
+      answered(result);
+      if (result._tag !== "done") return;
+      setUnchecked(
+        result.value.logins.filter((login) => {
+          if (login.leak === null) return true;
+          const was = before.get(login.id);
+          return was !== undefined && DateTime.Equivalence(was, login.leak.checkedAt);
+        }).length,
+      );
+    });
+  };
+  return { report, running, unchecked, failure, run };
+}
+
+/** The logins in each of the checkup's groups, as Chrome orders them. */
+const groupsOf = (logins: ReadonlyArray<LoginCheckup>) => ({
+  compromised: logins.filter((login) => login.leak?.leaked === true),
+  reused: logins.filter((login) => login.reused),
+  weak: logins.filter((login) => login.weak),
+});
+
+/** How many issues the checkup found: a login counts once in each group it is in. */
+const issuesIn = (report: CheckupReport): number => {
+  const groups = groupsOf(report.logins);
+  return groups.compromised.length + groups.reused.length + groups.weak.length;
+};
+
+/** The entry to the checkup at the top of the secrets, with what it found. */
+export function CheckupEntry({
+  checkup,
+  onOpen,
+}: {
+  readonly checkup: Checkup;
+  readonly onOpen: () => void;
+}) {
+  const { t, plural } = useI18n();
+  const { report } = checkup;
+  const issues = report === null ? null : issuesIn(report);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="-mx-2 flex min-w-0 items-center gap-3 rounded-lg px-2 py-2 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <Icon
+        icon={issues !== null && issues > 0 ? ShieldAlertIcon : ShieldCheckIcon}
+        className={issues !== null && issues > 0 ? "text-blocked" : "text-muted-foreground"}
+      />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-sm font-medium">{t("secrets.checkup")}</span>
+        {issues !== null && (
+          <span className="text-xs text-muted-foreground">
+            {issues === 0
+              ? t("secrets.checkup.noIssues")
+              : plural("secrets.checkup.issues", issues)}
+          </span>
+        )}
+      </span>
+      <Icon icon={ChevronRightIcon} size="sm" className="text-muted-foreground" />
+    </button>
+  );
+}
+
+/**
+ * The checkup's page: when it last checked, and the three groups, each
+ * listing its logins, one tap from the login's own page to change it. Opened,
+ * it checks the logins it knows nothing of yet; Check again checks them all.
+ */
+export function CheckupPage({
+  checkup,
+  logins,
+  onBack,
+  onOpen,
+}: {
+  readonly checkup: Checkup;
+  /** Every saved login, which the report names by id. */
+  readonly logins: ReadonlyArray<Secret>;
+  readonly onBack: () => void;
+  readonly onOpen: (id: SecretId) => void;
+}) {
+  const ctx = usePresentation();
+  const { t, plural } = ctx.i18n;
+  const failureText = useSecretsFailureText();
+  const { report, running, unchecked, failure, run } = checkup;
+  // Opened with logins never checked for leaks, it checks them, once.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || report === null) return;
+    started.current = true;
+    if (report.logins.some((login) => login.leak === null)) run();
+  }, [report, run]);
+
+  const back = (
+    <Button size="sm" variant="ghost-muted" className="self-start" onClick={onBack}>
+      <Icon icon={ChevronLeftIcon} size="sm" />
+      {t("secrets.back")}
+    </Button>
+  );
+  if (report === null) {
+    return (
+      <div className="flex flex-col gap-3">
+        {back}
+        {failure === null ? <SkeletonRows /> : <Problem>{failureText(failure)}</Problem>}
+      </div>
+    );
+  }
+  const checked = report.logins.flatMap((login) =>
+    login.leak === null ? [] : [login.leak.checkedAt],
+  );
+  // Everything was checked by the oldest of them.
+  const since = checked.length === 0 ? null : checked.reduce((a, b) => DateTime.min(a, b));
+  const groups = groupsOf(report.logins);
+  const secretOf = (id: SecretId) => logins.find((secret) => secret.id === id);
+  return (
+    <div className="flex flex-col gap-4">
+      {back}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex min-w-0 flex-col">
+          <h4 className="text-sm font-medium">{t("secrets.checkup")}</h4>
+          <span className="text-xs text-muted-foreground" aria-live="polite">
+            {running
+              ? t("secrets.checkup.checking")
+              : since !== null
+                ? t("secrets.checkup.checked", { when: activityTime(since, ctx) })
+                : null}
+          </span>
+        </div>
+        {report.logins.length > 0 && (
+          <Button size="sm" aria-disabled={running} onClick={run}>
+            {t("secrets.checkup.checkAgain")}
+          </Button>
+        )}
+      </div>
+      {!running && unchecked !== null && unchecked > 0 && (
+        <p role="alert" className="text-xs text-blocked">
+          {plural("secrets.checkup.unknown", unchecked)}
+        </p>
+      )}
+      {failure !== null && <Problem>{failureText(failure)}</Problem>}
+      {report.logins.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("secrets.checkup.empty")}</p>
+      ) : (
+        <>
+          <CheckupGroup
+            title={t("secrets.checkup.compromised")}
+            hint={t("secrets.checkup.compromised.hint")}
+            none={t("secrets.checkup.compromised.none")}
+            alert
+            logins={groups.compromised}
+            secretOf={secretOf}
+            onOpen={onOpen}
+          />
+          <CheckupGroup
+            title={t("secrets.checkup.reused")}
+            hint={t("secrets.checkup.reused.hint")}
+            none={t("secrets.checkup.reused.none")}
+            logins={groups.reused}
+            secretOf={secretOf}
+            onOpen={onOpen}
+          />
+          <CheckupGroup
+            title={t("secrets.checkup.weak")}
+            hint={t("secrets.checkup.weak.hint")}
+            none={t("secrets.checkup.weak.none")}
+            logins={groups.weak}
+            secretOf={secretOf}
+            onOpen={onOpen}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** One of the checkup's groups: its logins and what to do with them, or that it has none. */
+function CheckupGroup({
+  title,
+  hint,
+  none,
+  alert = false,
+  logins,
+  secretOf,
+  onOpen,
+}: {
+  readonly title: string;
+  readonly hint: string;
+  readonly none: string;
+  /** Its logins are a danger now, not a habit to fix. */
+  readonly alert?: boolean;
+  readonly logins: ReadonlyArray<LoginCheckup>;
+  readonly secretOf: (id: SecretId) => Secret | undefined;
+  readonly onOpen: (id: SecretId) => void;
+}) {
+  const found = logins.length > 0;
+  return (
+    <section className="flex flex-col gap-1">
+      <div className="flex items-start gap-2">
+        <span className="flex h-5 items-center">
+          <Icon
+            icon={found ? ShieldAlertIcon : ShieldCheckIcon}
+            size="sm"
+            className={found && alert ? "text-blocked" : "text-muted-foreground"}
+          />
+        </span>
+        <div className="flex min-w-0 flex-col">
+          <h5 className="text-sm font-medium">{title}</h5>
+          <span className="text-xs text-muted-foreground">{found ? hint : none}</span>
+        </div>
+      </div>
+      {found && (
+        <ul className="-mx-2 flex flex-col ps-6">
+          {logins.map((login) => {
+            const secret = secretOf(login.id);
+            if (secret === undefined || secret.kind._tag !== "login") return null;
+            return (
+              <li key={login.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(login.id)}
+                  className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="font-mono text-sm break-all">{secret.name}</span>
+                    <span className="text-xs break-all text-muted-foreground">
+                      {secret.kind.origins
+                        .map((origin) => URL.parse(origin)?.host ?? origin)
+                        .join(", ")}
+                    </span>
+                  </span>
+                  <Icon icon={ChevronRightIcon} size="sm" className="text-muted-foreground" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

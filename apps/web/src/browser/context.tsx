@@ -116,6 +116,12 @@ export function useSiteSignIns(): boolean {
   return useSyncExternalStore(source.siteSignIns.subscribe, source.siteSignIns.get);
 }
 
+/** Whether the server checks a sign-in's password for leaks (decision 0176). */
+export function usePasswordCheckup(): boolean {
+  const { source } = useBrowser();
+  return useSyncExternalStore(source.passwordCheckup.subscribe, source.passwordCheckup.get);
+}
+
 /** Whether the server keeps the person's addresses, which their desktop's browser fills (decision 0144). */
 export function usePersonAddresses(): boolean {
   const { source } = useBrowser();

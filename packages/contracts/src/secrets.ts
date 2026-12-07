@@ -648,6 +648,41 @@ export type LoginOfferMatch = typeof LoginOfferMatch.Type;
 export const LoginSaveOutcome = Schema.Literals(["added", "updated", "unchanged"]);
 export type LoginSaveOutcome = typeof LoginSaveOutcome.Type;
 
+// ---------------------------------------------------------------------------
+// Password Checkup (decision 0176): which logins have a password found in a
+// data breach, a weak one, or one a login of another site has too. Nothing
+// below carries a value.
+// ---------------------------------------------------------------------------
+
+/**
+ * How one login stands in Password Checkup (`secrets.checkup`):
+ *
+ * - `leak`: whether its password was found in a data breach, and when that
+ *   was checked; null when it was not checked since the password was saved,
+ *   or the check could not be made;
+ * - `weak`: its password is easy to guess;
+ * - `reused`: a login that shares none of its sites has the same password.
+ */
+export const LoginCheckup = Schema.Struct({
+  id: SecretId,
+  leak: Schema.NullOr(Schema.Struct({ leaked: Schema.Boolean, checkedAt: Schema.DateTimeUtc })),
+  weak: Schema.Boolean,
+  reused: Schema.Boolean,
+});
+export type LoginCheckup = typeof LoginCheckup.Type;
+
+/** Password Checkup over every login, in their names' order. */
+export const CheckupReport = Schema.Struct({ logins: Schema.Array(LoginCheckup) });
+export type CheckupReport = typeof CheckupReport.Type;
+
+/**
+ * Whether the password of a login the person just signed in with was found
+ * in a data breach (`secrets.checkOffer`): `unknown` when that could not be
+ * checked, which is never taken as safe.
+ */
+export const OfferLeak = Schema.Literals(["leaked", "safe", "unknown"]);
+export type OfferLeak = typeof OfferLeak.Type;
+
 /** A refusal's reason as a client receives it: one added after this build decodes as `unknown`. */
 const ReceivedFillOutcome = Schema.Union([
   Schema.TaggedStruct("filled", { submitted: Schema.Boolean }),
