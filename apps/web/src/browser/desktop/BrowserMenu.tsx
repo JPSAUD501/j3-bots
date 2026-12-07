@@ -172,7 +172,9 @@ export function BrowserMenu({
                       <MenuItem onClick={share.onCopyLink}>
                         {t("desktopBrowser.share.copyLink")}
                       </MenuItem>
-                      <MenuItem onClick={share.onQrCode}>{t("desktopBrowser.share.qrCode")}</MenuItem>
+                      <MenuItem onClick={share.onQrCode}>
+                        {t("desktopBrowser.share.qrCode")}
+                      </MenuItem>
                       {/* The system's share menu: a Mac's, the one the app can open. */}
                       {mac && (
                         <MenuItem

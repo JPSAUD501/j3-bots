@@ -81,7 +81,9 @@ export function QrPanel({
           className="z-50"
         >
           <Popover.Popup className={cn(popup, "flex w-80 flex-col gap-3 p-4")}>
-            <Popover.Title className="font-medium">{t("desktopBrowser.share.qrTitle")}</Popover.Title>
+            <Popover.Title className="font-medium">
+              {t("desktopBrowser.share.qrTitle")}
+            </Popover.Title>
             <div className="flex size-56 items-center justify-center self-center">
               {held ? (
                 <PairingQr
@@ -91,7 +93,9 @@ export function QrPanel({
                 />
               ) : (
                 <p className="text-center text-sm text-muted-foreground">
-                  {t(text === "" ? "desktopBrowser.share.qrEmpty" : "desktopBrowser.share.qrTooLong")}
+                  {t(
+                    text === "" ? "desktopBrowser.share.qrEmpty" : "desktopBrowser.share.qrTooLong",
+                  )}
                 </p>
               )}
             </div>

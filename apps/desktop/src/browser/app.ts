@@ -2125,9 +2125,7 @@ export const serveBrowser = (options: {
           });
           if (chosen.canceled || chosen.filePath === undefined) return;
           yield* fs.writeFile(chosen.filePath, png);
-        }).pipe(
-          Effect.catch((error) => Effect.logWarning("Keeping a QR code failed", error)),
-        ),
+        }).pipe(Effect.catch((error) => Effect.logWarning("Keeping a QR code failed", error))),
       );
     };
 
