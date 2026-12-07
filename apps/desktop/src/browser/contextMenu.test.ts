@@ -249,8 +249,8 @@ describe("the page's menu", () => {
     const items = pageMenu({ ...NOTHING, selectionText: text }, SHARED, i18n);
     assert.deepStrictEqual(labels(items), [
       "Copy",
-      "Search Google for “A selection long enough that it…”",
       "Copy link to highlight",
+      "Search Google for “A selection long enough that it…”",
       "Ask Scout about this",
       "—",
       "Inspect",
