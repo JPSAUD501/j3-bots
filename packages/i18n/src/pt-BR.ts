@@ -924,13 +924,17 @@ const sentences = {
   "desktopBrowser.tabStrip.closeOthers": "Fechar as outras abas",
   "desktopBrowser.tabStrip.closeAfter": "Fechar as abas depois desta",
   "desktopBrowser.tabStrip.toNewWindow": "Mover aba para uma nova janela",
+  "desktopBrowser.tabStrip.toOtherWindow": "Mover aba para outra janela",
+  "desktopBrowser.tabStrip.windowWith.one": "{tab} e mais {count} aba",
+  "desktopBrowser.tabStrip.windowWith.other": "{tab} e mais {count} abas",
   "desktopBrowser.tabStrip.search": "Buscar abas",
   "desktopBrowser.tabStrip.search.field": "Buscar nas suas abas",
   "desktopBrowser.tabStrip.search.none": "Nenhuma aba encontrada",
 
   // Grupos de abas: desktopBrowser.tabGroups.*
   "desktopBrowser.tabGroups.addToNew": "Adicionar aba a um novo grupo",
-  "desktopBrowser.tabGroups.addTo": "Adicionar aba a “{group}”",
+  "desktopBrowser.tabGroups.addToGroup": "Adicionar aba ao grupo",
+  "desktopBrowser.tabGroups.newGroup": "Novo grupo",
   "desktopBrowser.tabGroups.remove": "Remover do grupo",
   "desktopBrowser.tabGroups.unnamed": "Grupo {color}",
   "desktopBrowser.tabGroups.in": "Em {group}",

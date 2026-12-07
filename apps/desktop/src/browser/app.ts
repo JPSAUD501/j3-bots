@@ -216,7 +216,7 @@ import {
   SESSION_TABS_KEPT,
   type SessionWindow,
 } from "./sessionStore.ts";
-import { tabMenuOf } from "./tabMenu.ts";
+import { type OtherWindow, type TabMenuLeaf, tabMenuOf } from "./tabMenu.ts";
 import { makeSiteBook } from "./siteStore.ts";
 import { type Closed, type ClosedTab, makeStrip } from "./strip.ts";
 import { historyOf, shownPage } from "./tabHistory.ts";
@@ -3457,11 +3457,42 @@ export const serveBrowser = (options: {
       const tab = tabNow(ref);
       const id = strip.windowOf(ref);
       if (tab === null || id === undefined) return;
+      const tabMenuLeaf = (leaf: TabMenuLeaf): DrawnMenuLeaf =>
+        leaf.kind === "separator"
+          ? { _tag: "separator" }
+          : {
+              _tag: "item",
+              label: leaf.label,
+              enabled: leaf.enabled,
+              ...(leaf.swatch === undefined ? {} : { swatch: leaf.swatch }),
+              run: () => command(leaf.command, id),
+            };
       const here = strip.order(id).flatMap((each) => tabNow(each) ?? []);
+      const elsewhere = strip.byUse().flatMap((other): ReadonlyArray<OtherWindow> => {
+        const pane = panes.get(other);
+        // A tab goes only to a window of its own kind.
+        if (
+          other === id ||
+          strip.kindOf(other) !== strip.kindOf(id) ||
+          pane === undefined ||
+          pane.window.isDestroyed()
+        )
+          return [];
+        const front = strip.front(other);
+        return [
+          {
+            id: other,
+            name: strip.nameOf(other),
+            front: front === null ? null : tabNow(front),
+            tabs: strip.order(other).length,
+          },
+        ];
+      });
       const entries = tabMenuOf(
         tab,
         here,
         strip.groups(id),
+        elsewhere,
         // A window of an earlier launch is a window, as the person reopens it.
         lastClosedKind(strip.recentlyClosed(strip.kindOf(id) ?? "shared")[0]),
         options.language.i18n(),
@@ -3470,14 +3501,9 @@ export const serveBrowser = (options: {
         ref,
         at,
         entries.map((entry): MenuEntry =>
-          entry.kind === "separator"
-            ? { _tag: "separator" }
-            : {
-                _tag: "item",
-                label: entry.label,
-                enabled: entry.enabled,
-                run: () => command(entry.command, id),
-              },
+          entry.kind === "submenu"
+            ? { _tag: "submenu", label: entry.label, rows: entry.entries.map(tabMenuLeaf) }
+            : tabMenuLeaf(entry),
         ),
         () => undefined,
       );

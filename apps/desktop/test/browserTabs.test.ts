@@ -367,13 +367,19 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* until(stripOf(page), (names) => names.join() === "one,two,three,four");
 
         // The tab's menu makes a group of it, and the group's editor opens on its name.
-        const groupFromMenu = (tab: string, row: string) =>
+        // A row in a submenu is reached through the row that opens it.
+        const groupFromMenu = (tab: string, ...rows: ReadonlyArray<string>) =>
           Effect.promise(async () => {
             await page
               .getByRole("tab", { name: tab })
               .first()
               .click({ button: "right", timeout: STEP });
-            await page.getByRole("menuitem", { name: row }).click({ timeout: STEP });
+            for (const [index, row] of rows.entries()) {
+              const item = page.getByRole("menuitem", { name: row, exact: true });
+              await (index < rows.length - 1
+                ? item.hover({ timeout: STEP })
+                : item.click({ timeout: STEP }));
+            }
           });
         yield* groupFromMenu("two", "Add tab to new group");
         yield* Effect.promise(async () => {
@@ -391,7 +397,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const made = yield* until(state(), (now) => now.windows[0]?.groups[0]?.title === "Trip");
         const trip = made.windows[0]?.groups[0]?.id;
         if (trip === undefined) return assert.fail("no group was made");
-        yield* groupFromMenu("three", "Add tab to “Trip”");
+        yield* groupFromMenu("three", "Add tab to group", "Trip");
         yield* until(state(), (now) => now.tabs.filter((tab) => tab.group === trip).length === 2);
 
         // Four, dragged between two and three, joins the group.

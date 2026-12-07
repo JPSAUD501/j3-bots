@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserMenuRow } from "@j3-bots/desktop-bridge";
+import type { BrowserMenuRow, TabGroupColor } from "@j3-bots/desktop-bridge";
 
 // A menu the browser's window draws over a tab (`BrowserContextMenu`), as the
 // main process holds it: each row with what picking it does.
@@ -12,6 +12,8 @@ export type DrawnMenuLeaf =
       readonly enabled: boolean;
       /** A row that is on or off: which it is now. */
       readonly checked?: boolean;
+      /** The color of the tab group the row is, shown before its label. */
+      readonly swatch?: TabGroupColor;
       readonly run: () => void;
     }
   | { readonly _tag: "note"; readonly label: string }
@@ -38,9 +40,13 @@ type LeafRow = Extract<BrowserMenuRow, { readonly _tag: "submenu" }>["rows"][num
 const leafRow = (entry: DrawnMenuLeaf): LeafRow =>
   entry._tag !== "item"
     ? entry
-    : entry.checked === undefined
-      ? { _tag: "item", label: entry.label, enabled: entry.enabled }
-      : { _tag: "item", label: entry.label, enabled: entry.enabled, checked: entry.checked };
+    : {
+        _tag: "item",
+        label: entry.label,
+        enabled: entry.enabled,
+        ...(entry.checked === undefined ? {} : { checked: entry.checked }),
+        ...(entry.swatch === undefined ? {} : { swatch: entry.swatch }),
+      };
 
 /** The rows the window draws for `entries`. */
 export const rowsOf = (entries: ReadonlyArray<DrawnMenuEntry>): ReadonlyArray<BrowserMenuRow> =>

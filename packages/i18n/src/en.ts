@@ -926,13 +926,17 @@ export const en = {
   "desktopBrowser.tabStrip.closeOthers": "Close other tabs",
   "desktopBrowser.tabStrip.closeAfter": "Close tabs after this one",
   "desktopBrowser.tabStrip.toNewWindow": "Move tab to new window",
+  "desktopBrowser.tabStrip.toOtherWindow": "Move tab to another window",
+  "desktopBrowser.tabStrip.windowWith.one": "{tab} and {count} more tab",
+  "desktopBrowser.tabStrip.windowWith.other": "{tab} and {count} more tabs",
   "desktopBrowser.tabStrip.search": "Search tabs",
   "desktopBrowser.tabStrip.search.field": "Search your tabs",
   "desktopBrowser.tabStrip.search.none": "No tab matches",
 
   // Groups of tabs: desktopBrowser.tabGroups.*
   "desktopBrowser.tabGroups.addToNew": "Add tab to new group",
-  "desktopBrowser.tabGroups.addTo": "Add tab to “{group}”",
+  "desktopBrowser.tabGroups.addToGroup": "Add tab to group",
+  "desktopBrowser.tabGroups.newGroup": "New group",
   "desktopBrowser.tabGroups.remove": "Remove from group",
   "desktopBrowser.tabGroups.unnamed": "{color} group",
   "desktopBrowser.tabGroups.in": "In {group}",
