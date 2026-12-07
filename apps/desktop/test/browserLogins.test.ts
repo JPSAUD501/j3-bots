@@ -13,6 +13,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
 import {
   fakeSite,
+  isFieldList,
   launch,
   linkTo,
   mainWindow,
@@ -238,9 +239,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           );
           await listed.click("#pass", { timeout: STEP });
         });
-        const list = yield* Effect.sync(() =>
-          app.windows().find((each) => each.url().startsWith("data:text/html")),
-        ).pipe(
+        const list = yield* Effect.sync(() => app.windows().find(isFieldList)).pipe(
           Effect.filterOrFail(
             (each): each is Page => each !== undefined,
             () => "not yet",
@@ -322,9 +321,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await join.fill("#new-user", NEW_USERNAME);
           await join.click("#new-pass", { timeout: STEP });
         });
-        const suggestions = yield* Effect.sync(() =>
-          app.windows().find((each) => each.url().startsWith("data:text/html")),
-        ).pipe(
+        const suggestions = yield* Effect.sync(() => app.windows().find(isFieldList)).pipe(
           Effect.filterOrFail(
             (each): each is Page => each !== undefined,
             () => "not yet",

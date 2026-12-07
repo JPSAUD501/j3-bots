@@ -120,6 +120,14 @@ export const openBrowser = (app: ElectronApplication, main: Page) =>
 /** A link to the development build, which takes `j3bots-dev:` links. */
 export const linkTo = Schema.encodeSync(AppLinkUrl("j3bots-dev"));
 
+/**
+ * The list the app draws under a field (`autofillMenu.ts`), apart from the
+ * other pages it draws over a tab, as a link's address at the foot of the page.
+ */
+export const isFieldList = (page: Page) =>
+  page.url().startsWith("data:text/html") &&
+  decodeURIComponent(page.url()).includes('role="listbox"');
+
 /** The page's stored credential record, as JSON. */
 export const storedCredential = (page: Page) =>
   page.evaluate(

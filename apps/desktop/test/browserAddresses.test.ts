@@ -13,6 +13,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
 import {
   fakeSite,
+  isFieldList,
   launch,
   linkTo,
   mainWindow,
@@ -105,9 +106,6 @@ const pageWhere = (app: ElectronApplication, found: (page: Page) => boolean) =>
     Effect.timeout(STEP),
     Effect.orDie,
   );
-
-/** The list of saved addresses the app draws under a field. */
-const isList = (each: Page) => each.url().startsWith("data:text/html");
 
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
@@ -220,7 +218,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // The same tab, at the checkout again.
         const again = yield* pageWhere(app, (each) => each.url() === `${site}/checkout`);
         yield* Effect.promise(() => again.click("#zip", { timeout: STEP }));
-        const list = yield* pageWhere(app, isList);
+        const list = yield* pageWhere(app, isFieldList);
         yield* Effect.promise(async () => {
           const row = list.getByRole("option", { name: "Ana Souza, 12 Example Street" });
           await row.click({ timeout: STEP });
