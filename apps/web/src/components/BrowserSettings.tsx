@@ -20,6 +20,7 @@ import { cn } from "../lib/cn";
 import { deferred } from "../lib/deferred";
 import type { DesktopBrowserBridge } from "../live/desktop";
 import { useDesktopExtensions } from "../live/desktopExtensions";
+import { useDesktopBrowserHere } from "../browser/desktop/state";
 import type {
   DesktopBrowserExtensions,
   DesktopBrowserImportIntents,
@@ -54,7 +55,8 @@ const ChromeLink = deferred(() =>
  * the way to its search engines, the spelling its pages check, the way to its Site
  * settings, what each site may use, how it connects to sites, and
  * the extensions that come with it, each to
- * turn on or off, with the way to every extension's page. Then the sites that keep data in J3
+ * turn on or off, with the way to every extension's page, and where the
+ * person's downloads are saved, or whether each asks. Then the sites that keep data in J3
  * Bots' browser, which is how the person and their bots stay signed in, each
  * with its own Clear data; in the desktop app, bringing in another browser's
  * history and sign-ins, and J3 Link for Chrome, which keeps the person's own
@@ -74,6 +76,7 @@ export function BrowserSection({
   openSiteSettings,
   search,
   extensions,
+  downloads,
   secrets,
   addresses,
   cards,
@@ -89,6 +92,7 @@ export function BrowserSection({
   /** The desktop app's browser, whose address bar's search engine the page chooses. */
   search?: DesktopBrowserBridge | undefined;
   extensions?: DesktopBrowserExtensions | undefined;
+  downloads?: DesktopBrowserBridge | undefined;
   secrets: SecretsAccess;
   /** The server keeps addresses the person fills forms with (decision 0144). */
   addresses: boolean;
@@ -123,6 +127,7 @@ export function BrowserSection({
       {openSiteSettings !== undefined && <SiteSettingsSection open={openSiteSettings} />}
       {connections !== undefined && <ConnectionsSection connections={connections} />}
       {extensions !== undefined && <ExtensionsSection {...extensions} />}
+      {downloads !== undefined && <DownloadsSection browser={downloads} />}
       {signIns?._tag !== "unsupported" && (
         <SitesSection
           signIns={signIns?._tag === "ready" ? signIns.value : null}
@@ -268,6 +273,38 @@ function ExtensionsSection({ extensions, browser }: DesktopBrowserExtensions) {
           {t("desktopBrowser.extensions.manage")}
         </Button>
       </div>
+    </Section>
+  );
+}
+
+/**
+ * Where the person's downloads are saved, chosen with the system's folder
+ * picker, and whether each download asks where instead, as Chrome's settings do.
+ */
+function DownloadsSection({ browser }: { browser: DesktopBrowserBridge }) {
+  const { t } = useI18n();
+  const settings = useDesktopBrowserHere(browser)?.downloadSettings ?? null;
+  if (settings === null) return null;
+  return (
+    <Section title={t("desktopBrowser.downloads")}>
+      <div className="flex items-start gap-3">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-sm">{t("desktopBrowser.downloads.location")}</span>
+          <span className="truncate text-2xs text-muted-foreground" title={settings.folder}>
+            {settings.folder}
+          </span>
+        </span>
+        <Button size="sm" onClick={() => browser.command({ _tag: "chooseDownloadFolder" })}>
+          {t("desktopBrowser.downloads.change")}
+        </Button>
+      </div>
+      <SwitchRow
+        label={t("desktopBrowser.downloads.ask")}
+        hint={t("desktopBrowser.downloads.askHint")}
+        checked={settings.ask}
+        readOnly={false}
+        onChange={(ask) => browser.command({ _tag: "askWhereToSave", ask })}
+      />
     </Section>
   );
 }

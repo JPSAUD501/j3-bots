@@ -36,6 +36,7 @@ export const BROWSER_SHORTCUTS = [
   "zoomReset",
   "downloads",
   "history",
+  "clearData",
   "print",
   "systemPrint",
   "savePage",
@@ -56,13 +57,13 @@ export type BrowserShortcut = (typeof BROWSER_SHORTCUTS)[number];
 
 /**
  * Whether a shortcut opens a part of the browser's own controls that takes
- * the keys as it opens: the address, the find bar, the downloads list, the
+ * the keys as it opens: the address, the find bar, Clear browsing data, the
  * star's editor, the search of the tabs, the print preview, and a new tab's
  * address. Pressed
  * while a page has the keys, the window's page takes them for it, or that
- * part's keys (Escape, the arrows, typing) stay with the page. The history
- * and bookmarks pages take no focus as they open, so the keys there would go
- * to whatever of the window had them last, as the composer.
+ * part's keys (Escape, the arrows, typing) stay with the page. The history,
+ * downloads and bookmarks pages take no focus as they open, so the keys there
+ * would go to whatever of the window had them last, as the composer.
  */
 const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   newTab: true,
@@ -92,8 +93,9 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   zoomIn: false,
   zoomOut: false,
   zoomReset: false,
-  downloads: true,
+  downloads: false,
   history: false,
+  clearData: true,
   print: true,
   systemPrint: false,
   savePage: false,
@@ -152,6 +154,7 @@ const RESERVED: Readonly<Record<BrowserShortcut, boolean>> = {
   zoomReset: false,
   downloads: false,
   history: false,
+  clearData: false,
   print: false,
   systemPrint: false,
   savePage: false,
@@ -268,6 +271,8 @@ export const browserShortcutOf = (
     return key === "ArrowRight" ? "nextTab" : "previousTab";
   }
   if (alt) return null;
+  // Chrome's Clear browsing data: Ctrl+Shift+Delete, and ⇧⌘⌫ on a Mac, whose Delete is Backspace.
+  if (shift && key === (options.mac ? "Backspace" : "Delete")) return "clearData";
   if (shift) {
     // And with ⇧⌘] and ⇧⌘[, read by the key's place: Shift makes them braces.
     if (options.mac && pressed.code === "BracketRight") return "nextTab";

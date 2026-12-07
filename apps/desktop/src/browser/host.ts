@@ -3,8 +3,8 @@
 // Placing a download by who began it follows T3 Code v0.1.13,
 // apps/desktop/src/preview/DesktopBrowserHost.ts (`placeDownload`, MIT License,
 // Copyright (c) 2026 T3 Tools Inc.; see apps/desktop/NOTICE). Changed here: a bot's
-// download is kept for the server to take, and the person's goes to their downloads
-// folder without a dialog.
+// download is kept for the server to take, and the person's is the app's to place
+// (`downloads.ts`).
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import {
@@ -60,6 +60,7 @@ import {
 } from "electron";
 import type { BrowserPresence, DesktopSiteSignIn } from "@j3-bots/desktop-bridge";
 import { cookieKeyOf, makeCookieLedger } from "./cookies.ts";
+import type { DownloadSource } from "./downloads.ts";
 import { freeName, savedName } from "./files.ts";
 import { followIcon } from "./icons.ts";
 import { BROWSER_PARTITION, PRIVATE_PARTITION_PREFIX, pageMayGo } from "./policy.ts";
@@ -363,6 +364,22 @@ interface Entry {
   ended: boolean;
 }
 
+/** The downloads of the browser the app takes: the person's, and a bot's the server does not keep. */
+export interface HostDownloads {
+  /** Places and lists the person's download as it begins (`downloads.ts`). */
+  readonly person: (item: DownloadItem, from: DownloadSource) => void;
+  /** Lists a bot's download on `tab` as it begins: the server keeps it. */
+  readonly bot: (item: DownloadItem, tab: BrowserTabRef) => void;
+  /** The folder the person's downloads go to, where a bot's file too large for the server goes too. */
+  readonly folder: () => string;
+  /**
+   * Told that a bot's download, too large for the server, is now the
+   * person's: at `file`, in their downloads; null when it could not be put
+   * there, and is gone.
+   */
+  readonly handedOver: (item: DownloadItem, file: string | null) => void;
+}
+
 /**
  * The desktop's browser, for as long as the scope lives. A tab is born
  * hidden in a window that is never shown, and the app shows it where it
@@ -374,19 +391,8 @@ export const makeDesktopBrowser = (options: {
   readonly scratch: string;
   /** The script that draws the bots' pointers in a page: the web client's `presence.js`. */
   readonly drawing: string;
-  /** Told of each download as it begins: the person's, or a bot's on `tab`; `privately` from a private tab. */
-  readonly downloading?: (
-    item: DownloadItem,
-    by: "person" | "bot",
-    tab: BrowserTabRef | null,
-    privately: boolean,
-  ) => void;
-  /**
-   * Told that a bot's download, too large for the server, is now the
-   * person's: at `file`, in their downloads; null when it could not be put
-   * there, and is gone.
-   */
-  readonly handedOver?: (item: DownloadItem, file: string | null) => void;
+  /** What the app does with the downloads the server does not take. */
+  readonly downloads: HostDownloads;
   /**
    * The app's windows on the person's screen, where no window can be on
    * screen out of their sight: on Wayland, the compositor places every
@@ -733,25 +739,32 @@ export const makeDesktopBrowser = (options: {
     const entryOf = (contents: WebContents) =>
       [...entries.values()].find((entry) => entry.tab.contents === contents);
 
-    const personDownload = (item: DownloadItem, tab: BrowserTabRef | null, privately: boolean) => {
-      options.downloading?.(item, "person", tab, privately);
-      const folder = app.getPath("downloads");
-      item.setSavePath(
-        NodePath.join(
-          folder,
-          freeName(savedName(item.getFilename()), (name) =>
-            NodeFS.existsSync(NodePath.join(folder, name)),
-          ),
-        ),
-      );
+    /**
+     * The person's download, in `session`, from `source`: none for one Retry
+     * or a resume after a restart began, which no page did.
+     */
+    const personDownload = (
+      item: DownloadItem,
+      session: Session,
+      source: WebContents | null,
+      privately: boolean,
+    ) => {
+      const entry = source === null ? undefined : entryOf(source);
+      options.downloads.person(item, {
+        tab: entry?.tab.ref ?? null,
+        private: privately,
+        session,
+        page: source === null || source.isDestroyed() ? "" : source.getURL(),
+      });
     };
-    const onDownload = (_event: Electron.Event, item: DownloadItem, source: WebContents) => {
-      const entry = entryOf(source);
+    // Electron's types promise a page, which a download no page began has not.
+    const onDownload = (_event: Electron.Event, item: DownloadItem, source: WebContents | null) => {
+      const entry = source === null ? undefined : entryOf(source);
       if (entry === undefined || !entry.reported || entry.tab.private || !entry.tab.botLed()) {
-        personDownload(item, entry?.tab.ref ?? null, entry?.tab.private ?? false);
+        personDownload(item, shared, source, entry?.tab.private ?? false);
         return;
       }
-      options.downloading?.(item, "bot", entry.tab.ref, false);
+      options.downloads.bot(item, entry.tab.ref);
       const download = mintDownload();
       // The server decides now whose it is, so a bot that acts on the tab later never takes it.
       run(tell({ type: "download.started", tab: entry.tab.ref, download }));
@@ -785,11 +798,11 @@ export const makeDesktopBrowser = (options: {
                 ),
               ),
           ),
-          Effect.andThen(Effect.sync(() => options.handedOver?.(item, target))),
+          Effect.andThen(Effect.sync(() => options.downloads.handedOver(item, target))),
           Effect.tapError((cause) =>
             Effect.andThen(
               Effect.logWarning("A bot's download could not be kept", cause),
-              Effect.sync(() => options.handedOver?.(item, null)),
+              Effect.sync(() => options.downloads.handedOver(item, null)),
             ),
           ),
           Effect.ensuring(letGo),
@@ -800,7 +813,7 @@ export const makeDesktopBrowser = (options: {
         // One too large is told too, by its size, for the server to tell the bot it is not kept.
         yield* tell({ type: "download.finished", tab: entry.tab.ref, download, name, size });
         if (size <= MAX_ATTACHMENT_SIZE) return;
-        const mine = app.getPath("downloads");
+        const mine = options.downloads.folder();
         yield* handOver(
           NodePath.join(
             mine,
@@ -1070,8 +1083,8 @@ export const makeDesktopBrowser = (options: {
     const newPrivateSession = () => {
       const session = electronSession.fromPartition(`${PRIVATE_PARTITION_PREFIX}${randomId()}`);
       prepareSession(session, true);
-      session.on("will-download", (_event, item, source) =>
-        personDownload(item, entryOf(source)?.tab.ref ?? null, true),
+      session.on("will-download", (_event, item, source: WebContents | null) =>
+        personDownload(item, session, source, true),
       );
       return session;
     };

@@ -64,3 +64,104 @@ export const savedAs = (
   const subtype = /^[a-z]+\/([a-z0-9]{1,8})$/.exec(type)?.[1];
   return { _tag: "file", extension: named ?? EXTENSIONS[type] ?? subtype ?? "bin" };
 };
+
+/**
+ * The types of file each system runs as a program, an installer or a script
+ * when the person opens one, which the browser warns about before it keeps
+ * one, as Chrome does: its programs, installers, disk images, shortcuts and
+ * scripts, and Java archives everywhere.
+ */
+const RUNNABLE: Readonly<Record<"win32" | "darwin" | "linux", ReadonlySet<string>>> = {
+  win32: new Set([
+    "exe",
+    "com",
+    "scr",
+    "pif",
+    "bat",
+    "cmd",
+    "msi",
+    "msp",
+    "msix",
+    "msixbundle",
+    "appx",
+    "appxbundle",
+    "appinstaller",
+    "application",
+    "cpl",
+    "hta",
+    "js",
+    "jse",
+    "vbs",
+    "vbe",
+    "wsf",
+    "wsh",
+    "ps1",
+    "psm1",
+    "reg",
+    "lnk",
+    "inf",
+    "scf",
+    "chm",
+    "msc",
+    "gadget",
+    "jar",
+  ]),
+  darwin: new Set([
+    "app",
+    "pkg",
+    "mpkg",
+    "dmg",
+    "command",
+    "tool",
+    "terminal",
+    "workflow",
+    "action",
+    "scpt",
+    "applescript",
+    "sh",
+    "jar",
+  ]),
+  linux: new Set([
+    "sh",
+    "bash",
+    "csh",
+    "ksh",
+    "zsh",
+    "run",
+    "bin",
+    "appimage",
+    "deb",
+    "rpm",
+    "desktop",
+    "flatpakref",
+    "snap",
+    "jar",
+  ]),
+};
+
+/** Whether a file named `name` runs as a program on `platform` when opened, by its last extension. */
+export const runnableFile = (name: string, platform: NodeJS.Platform): boolean => {
+  const types = platform === "win32" || platform === "darwin" ? RUNNABLE[platform] : RUNNABLE.linux;
+  const extension = /\.([^./\\]+)[.\s]*$/.exec(name)?.[1]?.toLowerCase();
+  return extension !== undefined && types.has(extension);
+};
+
+/** The addresses a page may download over plain HTTP from without a warning: the computer's own. */
+const LOOPBACK = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i;
+
+/**
+ * Whether a file from `file`, downloaded by the page at `page`, came over a
+ * connection the page's own was not: plain HTTP to a page that came over
+ * HTTPS, as Chrome blocks an insecure download. The computer's own addresses
+ * are secure as Chromium counts them.
+ */
+export const insecureDownload = (page: string, file: string): boolean => {
+  const from = URL.parse(page);
+  const to = URL.parse(file);
+  return (
+    from?.protocol === "https:" &&
+    to?.protocol === "http:" &&
+    !LOOPBACK.test(to.hostname) &&
+    !to.hostname.toLowerCase().endsWith(".localhost")
+  );
+};

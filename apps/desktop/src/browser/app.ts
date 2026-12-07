@@ -39,6 +39,8 @@ import {
   BrowserClipboard,
   type BrowserVisitor,
   BrowserWindowId,
+  BrowserDownloadsPage,
+  BrowserDownloadsRequest,
   BrowserHistoryPage,
   BrowserHistoryRequest,
   browserShortcutOf,
@@ -50,7 +52,6 @@ import {
   type DesktopFormOffer,
   DesktopBrowserState,
   type DesktopBrowserWindow,
-  DesktopDownload,
   type FieldEdit,
   IPC_CHANNELS,
   CONTROLS_ROW,
@@ -75,6 +76,8 @@ import {
   ScreenshotRequest,
   ScreenshotTaken,
 } from "@j3-bots/desktop-bridge/screenshot";
+import { browserIconArt } from "@j3-bots/design-tokens";
+import { desktopIcon, renderAppIcon } from "@j3-bots/design-tokens/raster";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -133,7 +136,8 @@ import {
   withoutEngine,
 } from "./searchEngines.ts";
 import { makeAutofillMenu } from "./autofillMenu.ts";
-import { type Download, makeCommand, type Sender, zoomPage } from "./commands.ts";
+import { makeCommand, type Sender, zoomPage } from "./commands.ts";
+import { makeDownloads } from "./downloads.ts";
 import {
   type MenuAsked,
   type PageAction,
@@ -173,7 +177,6 @@ import {
 import { suggestionsFor } from "./suggestions.ts";
 import { makeHistoryStore } from "./historyStore.ts";
 import { serveImport } from "./import/importer.ts";
-import { makeKept } from "./kept.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
 import { linkToServer, type ServerLink } from "./link.ts";
 import { makePageCertificates } from "./certificates.ts";
@@ -206,6 +209,8 @@ const decodePlacement = Schema.decodeUnknownOption(BrowserPlacement);
 const decodeSuggest = Schema.decodeUnknownOption(BrowserSuggestRequest);
 const decodeHistoryRequest = Schema.decodeUnknownOption(BrowserHistoryRequest);
 const encodeHistoryPage = Schema.encodeSync(BrowserHistoryPage);
+const decodeDownloadsRequest = Schema.decodeUnknownOption(BrowserDownloadsRequest);
+const encodeDownloadsPage = Schema.encodeSync(BrowserDownloadsPage);
 const decodePresence = Schema.decodeUnknownOption(BrowserPresence);
 const encodeState = Schema.encodeSync(DesktopBrowserState);
 const encodeExtensions = Schema.encodeSync(DesktopExtensions);
@@ -311,26 +316,10 @@ const fetchImage = (contents: WebContents, url: string): Effect.Effect<AskedImag
     }),
   );
 
-/** How many downloads the list keeps. */
-const DOWNLOADS_KEPT = 20;
 /** How wide a tab's kept picture is, for its preview in the strip: twice the preview's own width. */
 const PREVIEW_WIDTH = 480;
 /** How long a page shown in front settles after it loads before its picture is kept. */
 const PREVIEW_SETTLE_MS = 500;
-
-/**
- * The downloads list as it is kept between launches, with where each file is
- * and whether the person saw it end; one kept before that was known was seen.
- */
-const KeptDownloads = Schema.Struct({
-  downloads: Schema.Array(
-    Schema.Struct({
-      entry: DesktopDownload,
-      file: Schema.NullOr(Schema.String),
-      seen: Schema.optionalKey(Schema.Boolean),
-    }),
-  ),
-});
 
 /** An address as a tab shows it: empty for a page not loaded yet. */
 const shown = (url: string) => (url === "about:blank" ? "" : url);
@@ -479,28 +468,17 @@ export const serveBrowser = (options: {
     const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
     const mac = process.platform === "darwin";
 
-    const downloads = new Map<string, Download>();
-    // The list as an earlier launch left it, a private tab's downloads aside: one still coming in then did not finish.
-    const keptDownloads = yield* makeKept(
-      path.join(userData, "browser-downloads.json"),
-      KeptDownloads,
-      { downloads: [] },
-    );
-    for (const { entry, file, seen } of keptDownloads.get().downloads) {
-      downloads.set(entry.id, {
-        item: null,
-        file,
-        entry: entry.state === "progressing" ? { ...entry, state: "interrupted" } : entry,
-        private: false,
-        seen: seen ?? true,
-      });
-    }
-    const keepDownloads = () =>
-      keptDownloads.set({
-        downloads: [...downloads.values()]
-          .filter((download) => !download.private)
-          .map(({ entry, file, seen }) => ({ entry, file, seen })),
-      });
+    const clock = yield* Clock.Clock;
+    // The person's downloads, and the bots' the server does not keep, listed until the person clears them.
+    const downloads = yield* makeDownloads({
+      file: path.join(userData, "browser-downloads.json"),
+      shared: electronSession.fromPartition(BROWSER_PARTITION),
+      icon: nativeImage.createFromBuffer(
+        Buffer.from(renderAppIcon(desktopIcon(64), browserIconArt)),
+      ),
+      now: () => clock.currentTimeMillisUnsafe(),
+      changed: () => changed(),
+    });
     /** The browser's open windows, and those on their way, by the strip each shows. */
     const panes = new Map<BrowserWindowId, Pane>();
     /** Where a browser's window was as it last closed, kept between launches: where a new one opens. */
@@ -824,61 +802,11 @@ export const serveBrowser = (options: {
         : {}),
       scratch,
       drawing: options.drawing,
-      downloading: (item, by, tab, privately) => {
-        const id = Buffer.from(SecureRandom.randomBytesUnsafe(12)).toString("base64url");
-        const download: Download = {
-          item,
-          file: null,
-          private: privately,
-          seen: false,
-          entry: {
-            id,
-            name: item.getFilename().slice(0, 1024),
-            received: 0,
-            total: Math.max(0, item.getTotalBytes()),
-            state: "progressing",
-            by,
-            tab,
-            at: Math.floor(item.getStartTime() * 1000),
-            inDownloads: by === "person",
-          },
-        };
-        downloads.set(id, download);
-        for (const old of [...downloads.keys()].slice(0, -DOWNLOADS_KEPT)) downloads.delete(old);
-        const update = (state: DesktopDownload["state"]) => {
-          download.entry = {
-            ...download.entry,
-            received: Math.max(0, item.getReceivedBytes()),
-            total: Math.max(0, item.getTotalBytes()),
-            state,
-          };
-          keepDownloads();
-          changed();
-        };
-        item.on("updated", (_event, state) =>
-          update(state === "interrupted" ? "interrupted" : "progressing"),
-        );
-        item.once("done", (_event, state) => {
-          // The person's file is in their downloads folder; a bot's is the server's until handed over.
-          if (state === "completed" && by === "person") download.file = item.getSavePath();
-          // How it ended is news, unless the list is open to see it, which says so as it closes.
-          download.seen = false;
-          update(state);
-        });
-        keepDownloads();
-        changed();
-      },
-      handedOver: (item, file) => {
-        const download = [...downloads.values()].find((download) => download.item === item);
-        if (download === undefined) return;
-        download.file = file;
-        // One that could not be put there is lost: the list says it did not finish.
-        download.entry =
-          file === null
-            ? { ...download.entry, state: "interrupted" }
-            : { ...download.entry, inDownloads: true };
-        keepDownloads();
-        changed();
+      downloads: {
+        person: downloads.person,
+        bot: downloads.bot,
+        folder: () => downloads.settings().folder,
+        handedOver: downloads.handedOver,
       },
     }).pipe(Effect.orDie);
 
@@ -1200,8 +1128,10 @@ export const serveBrowser = (options: {
         tabs,
         windows,
         canReopen: strip.canReopen(),
-        downloads: [...downloads.values()].map((download) => download.entry).toReversed(),
-        downloadsUnseen: [...downloads.values()].some((download) => !download.seen),
+        downloads: downloads.bubble(),
+        downloadsUnseen: downloads.unseen(),
+        downloadList: downloads.revision(),
+        downloadSettings: downloads.settings(),
         history: history.revision(),
         sites: [...permissions.sites()],
         addressBar,
@@ -2795,9 +2725,10 @@ export const serveBrowser = (options: {
           );
         case "copyText":
           return clipboard.writeText(action.text);
-        case "download":
-          // The person's: it goes to their downloads folder.
+        case "saveAs":
+          // The person's, which asks where to save it.
           runFork(browser.personUsed(ref));
+          downloads.saveAs(action.url);
           return contents.downloadURL(action.url);
         case "copyImage":
           return contents.copyImageAt(params.x, params.y);
@@ -3199,20 +3130,12 @@ export const serveBrowser = (options: {
       permissions,
       certificates,
       strip,
-      downloads,
-      clearDownloads: () => {
-        for (const [id, download] of downloads) {
-          if (download.entry.state !== "progressing") downloads.delete(id);
-        }
-        keepDownloads();
-        changed();
-      },
-      seeDownloads: () => {
-        if ([...downloads.values()].every((download) => download.seen)) return;
-        for (const download of downloads.values()) download.seen = true;
-        keepDownloads();
-        changed();
-      },
+      downloads: (asked, from) =>
+        downloads.command(
+          asked,
+          from === "main" ? options.main : (panes.get(from)?.window ?? null),
+        ),
+      forgetDownloads: downloads.forget,
       history,
       searchEngine: () => defaultEngine(addressBar).url,
       searchEngines: {
@@ -3698,6 +3621,11 @@ export const serveBrowser = (options: {
             historyPage(history.history(), decoded.value.text, decoded.value.before),
           );
         });
+        ipcMain.handle(IPC_CHANNELS.browserDownloads, (event, raw: unknown) => {
+          const decoded = decodeDownloadsRequest(raw);
+          if (senderOf(event) === null || Option.isNone(decoded)) return null;
+          return encodeDownloadsPage({ downloads: downloads.find(decoded.value.text) });
+        });
       }),
       () =>
         Effect.sync(() => {
@@ -3722,6 +3650,7 @@ export const serveBrowser = (options: {
           ipcMain.removeHandler(IPC_CHANNELS.browserPrintPreview);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPrint);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPrintPlace);
+          ipcMain.removeHandler(IPC_CHANNELS.browserDownloads);
           ipcMain.removeHandler(IPC_CHANNELS.browserPreview);
         }),
     );

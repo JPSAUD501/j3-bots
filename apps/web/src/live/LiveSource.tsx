@@ -2024,6 +2024,7 @@ function LiveShell({
     ...(browserExtensions === null ? {} : { browserExtensions }),
     ...(openSiteSettings === null ? {} : { openSiteSettings }),
     ...(desktop === null ? {} : { browserSearch: desktop.browser }),
+    ...(desktop === null ? {} : { browserDownloads: desktop.browser }),
     ...(providerSetup === undefined ? {} : { providerSetup }),
   };
 

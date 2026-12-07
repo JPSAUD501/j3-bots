@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
 import { MAX_ATTACHMENT_NAME_LENGTH } from "@j3-bots/contracts";
-import { freeName, savedAs, savedName } from "./files.ts";
+import { freeName, insecureDownload, runnableFile, savedAs, savedName } from "./files.ts";
 
 describe("the names of the browser's downloads", () => {
   it("keeps a site's name out of other folders", () => {
@@ -56,5 +56,30 @@ describe("what Save page as saves", () => {
       _tag: "file",
       extension: "txt",
     });
+  });
+});
+
+describe("the downloads the browser warns about", () => {
+  it("warns of a program or a script each system runs when it is opened", () => {
+    assert.isTrue(runnableFile("setup.EXE", "win32"));
+    assert.isTrue(runnableFile("report.pdf.js", "win32"));
+    assert.isFalse(runnableFile("report.pdf", "win32"));
+    assert.isTrue(runnableFile("Tool.dmg", "darwin"));
+    assert.isFalse(runnableFile("Tool.exe", "darwin"));
+    assert.isTrue(runnableFile("install.sh", "linux"));
+    assert.isTrue(runnableFile("App.AppImage", "linux"));
+    // Windows drops a trailing dot or space, which would hide the type.
+    assert.isTrue(runnableFile("setup.exe. ", "win32"));
+    assert.isFalse(runnableFile("exe", "win32"));
+  });
+
+  it("warns of a file sent over plain HTTP to a page that came over HTTPS", () => {
+    assert.isTrue(insecureDownload("https://shop.example/", "http://cdn.example/a.zip"));
+    assert.isFalse(insecureDownload("https://shop.example/", "https://cdn.example/a.zip"));
+    assert.isFalse(insecureDownload("http://shop.example/", "http://cdn.example/a.zip"));
+    // The computer's own addresses are secure, as Chromium counts them.
+    assert.isFalse(insecureDownload("https://shop.example/", "http://localhost:8080/a.zip"));
+    assert.isFalse(insecureDownload("https://shop.example/", "http://127.0.0.1/a.zip"));
+    assert.isFalse(insecureDownload("https://shop.example/", "http://[::1]/a.zip"));
   });
 });

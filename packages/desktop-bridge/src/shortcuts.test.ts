@@ -96,6 +96,19 @@ describe("the browser's shortcuts", () => {
     assert.isNull(browserShortcutOf(press("u", { ctrl: true, alt: true, code: "KeyU" }), pc));
   });
 
+  it("clears browsing data with Shift and Delete, which is Backspace on a Mac", () => {
+    assert.strictEqual(
+      browserShortcutOf(press("Delete", { ctrl: true, shift: true }), pc),
+      "clearData",
+    );
+    assert.strictEqual(
+      browserShortcutOf(press("Backspace", { meta: true, shift: true }), mac),
+      "clearData",
+    );
+    assert.isNull(browserShortcutOf(press("Backspace", { ctrl: true, shift: true }), pc));
+    assert.isNull(browserShortcutOf(press("Delete", { ctrl: true }), pc));
+  });
+
   it("keeps the system's own keys: ⌘H hides the app on a Mac", () => {
     assert.isNull(browserShortcutOf(press("h", { meta: true }), mac));
     assert.strictEqual(browserShortcutOf(press("y", { meta: true }), mac), "history");

@@ -592,6 +592,8 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
   readonly browserSearch?: DesktopBrowserBridge;
   /** In the desktop app, its browser's extensions. Absent in a browser. */
   readonly browserExtensions?: DesktopBrowserExtensions;
+  /** In the desktop app, its browser, where the person's downloads are saved and how. Absent in a browser. */
+  readonly browserDownloads?: DesktopBrowserBridge;
   /**
    * In the desktop app, while the bots live on this computer: signing the
    * providers in from here. Absent elsewhere, where the command connects them.

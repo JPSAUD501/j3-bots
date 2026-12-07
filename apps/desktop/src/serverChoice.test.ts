@@ -358,6 +358,8 @@ describe("the settings file", () => {
     browserSearchEngines: [],
     browserSearchSuggest: true,
     browserFullUrls: false,
+    downloadFolder: null,
+    askWhereToSave: false,
   } as const;
   const NONE = {
     mode: null,
@@ -384,6 +386,8 @@ describe("the settings file", () => {
     browserSearchEngines: [],
     browserSearchSuggest: true,
     browserFullUrls: false,
+    downloadFolder: null,
+    askWhereToSave: false,
   } as const;
 
   it("reads the server, the window, the shortcut, the appearance, starting with the system, phone access, the update channel and updating by itself each on its own", () => {
@@ -567,6 +571,8 @@ describe("the settings file", () => {
         browserSearchEngines: [],
         browserSearchSuggest: true,
         browserFullUrls: false,
+        downloadFolder: null,
+        askWhereToSave: false,
       },
     );
   });

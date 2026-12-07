@@ -26,6 +26,8 @@ import {
   BrowserStill,
   BrowserTasks,
   BrowserTabDragOver,
+  BrowserDownloadsPage,
+  type BrowserDownloadsRequest,
   BrowserHistoryPage,
   type BrowserHistoryRequest,
   BrowserSuggestion,
@@ -131,6 +133,8 @@ export interface DesktopBrowserBridge {
   readonly suggest: (request: BrowserSuggestRequest) => Promise<ReadonlyArray<BrowserSuggestion>>;
   /** The history page's visits; `null` when the app gave no answer the page understands. */
   readonly history: (request: BrowserHistoryRequest) => Promise<BrowserHistoryPage | null>;
+  /** The downloads page's downloads; `null` when the app gave no answer the page understands. */
+  readonly downloads: (request: BrowserDownloadsRequest) => Promise<BrowserDownloadsPage | null>;
   /** Tells the app who is on its tabs, for their pages to show the bots' pointers. */
   readonly presence: (presence: BrowserPresence) => void;
   /** The last picture of `tab` the app kept, for its preview; `null` when it has none. */
@@ -497,6 +501,7 @@ const decodeBrowserShortcut = Schema.decodeUnknownOption(BrowserShortcutPressed)
 const decodeGroupId = Schema.decodeUnknownOption(TabGroupId);
 const decodeSuggestions = Schema.decodeUnknownOption(Schema.Array(BrowserSuggestion));
 const decodeHistoryPage = Schema.decodeUnknownOption(BrowserHistoryPage);
+const decodeDownloadsPage = Schema.decodeUnknownOption(BrowserDownloadsPage);
 const encodeCommand = Schema.encodeSync(DesktopBrowserCommand);
 const encodePresence = Schema.encodeSync(BrowserPresence);
 const encodeLastBot = Schema.encodeSync(BrowserLastBot);
@@ -575,6 +580,7 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
       suggest: (request) =>
         ask(() => bridge.browserSuggest(request), decodeSuggestions).then((answer) => answer ?? []),
       history: (request) => ask(() => bridge.browserHistory(request), decodeHistoryPage),
+      downloads: (request) => ask(() => bridge.browserDownloads(request), decodeDownloadsPage),
       presence: (presence) => {
         bridge.browserPresence(encodePresence(presence));
       },

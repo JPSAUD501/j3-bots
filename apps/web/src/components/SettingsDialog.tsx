@@ -172,6 +172,7 @@ export type SettingsIntents = Pick<
   | "openSiteSettings"
   | "browserSearch"
   | "browserExtensions"
+  | "browserDownloads"
   | "providerSetup"
   | "secrets"
   | "telegram"
@@ -583,6 +584,7 @@ function PageBody({
           openSiteSettings={intents.openSiteSettings}
           search={intents.browserSearch}
           extensions={intents.browserExtensions}
+          downloads={intents.browserDownloads}
           secrets={{ view: data.secrets, intents: intents.secrets }}
           addresses={data.addresses}
           cards={data.cards}

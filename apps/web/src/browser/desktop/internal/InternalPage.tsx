@@ -10,6 +10,7 @@ import type { DesktopBrowserBridge } from "../../../live/desktop";
 import type { DesktopExtensionsBridge } from "../../../live/desktopExtensions";
 import type { DesktopBookmarks } from "../bookmarks/library";
 import { BookmarksPage } from "./BookmarksPage";
+import { DownloadsPage } from "./DownloadsPage";
 import { HistoryPage } from "./HistoryPage";
 import { SitesPage } from "../permissions/SitesPage";
 import { ExtensionsPage } from "../extensions/ExtensionsPage";
@@ -22,6 +23,7 @@ import { SearchEnginesPage } from "../search/SearchEnginesPage";
 const PAGE_NAMES: Readonly<Record<BrowserInternalPage, KeyWith>> = {
   bookmarks: "desktopBrowser.library.bookmarks",
   history: "desktopBrowser.library.history",
+  downloads: "desktopBrowser.downloads",
   sites: "desktopBrowser.permissions.settings",
   extensions: "desktopBrowser.extensions",
   search: "desktopBrowser.search.title",
@@ -62,6 +64,8 @@ export function InternalPage({
       return <SearchEnginesPage {...props} />;
     case "bookmarks":
       return <BookmarksPage bookmarks={props.bookmarks} onOpen={open} />;
+    case "downloads":
+      return <DownloadsPage bridge={props.bridge} command={command} onOpen={open} />;
     case "history":
       return (
         <HistoryPage

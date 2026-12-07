@@ -34,6 +34,7 @@ import {
 } from "./forms";
 import { ExtensionReviewDialog } from "./extensions/ExtensionReview";
 import { FindBar } from "./FindBar";
+import { ClearDataDialog } from "./internal/ClearDataDialog";
 import {
   type BrowserLogins,
   LoginKey,
@@ -126,7 +127,9 @@ export function DesktopBrowser({
   const [covering, setCovering] = useState<ReadonlySet<string>>(new Set());
   // The tab being searched; another in front, and finding ends.
   const [findingIn, setFindingIn] = useState<BrowserTabRef | null>(null);
-  const [downloadsOpen, setDownloadsOpen] = useState(false);
+  // The downloads bubble: closed, opened by the person, or opened by itself as a download began.
+  const [downloadsOpen, setDownloadsOpen] = useState<"asked" | "alone" | null>(null);
+  const [clearing, setClearing] = useState(false);
   // The screenshot asked for, of the tab it is of; another tab in front, and it ends.
   const [shooting, setShooting] = useState<ScreenshotAsk | null>(null);
   // Where the tab's page lies, which the screenshot's editor and the print preview fill.
@@ -156,9 +159,16 @@ export function DesktopBrowser({
     });
   }, []);
   const openDownloads = useCallback(
-    (next: boolean) => {
-      setDownloadsOpen(next);
+    (next: boolean, alone = false) => {
+      setDownloadsOpen(next ? (alone ? "alone" : "asked") : null);
       onCover("downloads", next);
+    },
+    [onCover],
+  );
+  const openClearing = useCallback(
+    (next: boolean) => {
+      setClearing(next);
+      onCover("clearData", next);
     },
     [onCover],
   );
@@ -218,7 +228,8 @@ export function DesktopBrowser({
     setStarred(null);
   }
   const editingStar = starred !== null && starred.on === ref ? starred : null;
-  const openPage = (page: "bookmarks" | "history") => command({ _tag: "openPage", page });
+  const openPage = (page: "bookmarks" | "history" | "downloads") =>
+    command({ _tag: "openPage", page });
   /** Opens a bookmark here, or in a new tab. */
   const openUrl = (url: string, inNewTab: boolean) => {
     if (inNewTab || ref === null) command({ _tag: "open", input: url, private: false });
@@ -284,7 +295,9 @@ export function DesktopBrowser({
         addressRef.current?.select();
         return;
       case "downloads":
-        return openDownloads(true);
+        return openPage("downloads");
+      case "clearData":
+        return openClearing(true);
       case "taskManager":
         return setTasksOpen(true);
       case "screenshot":
@@ -353,6 +366,27 @@ export function DesktopBrowser({
         return;
     }
   });
+  // A download the person began from a tab of this window, or from nowhere while this window is
+  // the one they use, opens the bubble here by itself, as Chrome's does; one this window's page
+  // first heard of as it opened does not.
+  const known = useRef<ReadonlySet<string> | null>(null);
+  const downloadsNow = state?.downloads ?? null;
+  useEffect(() => {
+    if (state === null || downloadsNow === null) return;
+    const before = known.current;
+    known.current = new Set(downloadsNow.map((download) => download.id));
+    if (before === null || downloadsOpen !== null) return;
+    const mineHere = tabsHere(state).map((each) => each.ref);
+    const focused = windowHere(state)?.focused === true;
+    const began = downloadsNow.some(
+      (download) =>
+        !before.has(download.id) &&
+        download.by === "person" &&
+        (download.tab === null ? focused : mineHere.includes(download.tab)),
+    );
+    if (began) openDownloads(true, true);
+  }, [state, downloadsNow, downloadsOpen, openDownloads]);
+
   // Pressed while the page had the keys, or in the browser's own controls.
   useEffect(
     () => bridge.onShortcut(({ shortcut: pressed, tab: on }) => shortcut(pressed, on)),
@@ -427,8 +461,10 @@ export function DesktopBrowser({
             )
           }
           onCover={onCover}
-          downloadsOpen={downloadsOpen}
+          downloadsOpen={downloadsOpen !== null}
+          downloadsAlone={downloadsOpen === "alone"}
           onDownloads={openDownloads}
+          onDownloadsPage={() => openPage("downloads")}
           onScreenshot={() => shoot(tab)}
           onPrint={() => print(tab)}
           star={
@@ -557,6 +593,12 @@ export function DesktopBrowser({
         )}
       </div>
       <DrawnMenu bridge={bridge} tabs={tabs} command={command} onCover={onCover} />
+      <ClearDataDialog
+        open={clearing}
+        onClose={() => openClearing(false)}
+        command={command}
+        onSignIns={onSignIns}
+      />
       <ExtensionReviewDialog review={review} command={command} />
       <TaskManager bridge={bridge} open={tasksOpen} onOpen={setTasksOpen} command={command} />
     </div>
