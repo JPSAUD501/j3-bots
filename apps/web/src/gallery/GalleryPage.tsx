@@ -9049,7 +9049,12 @@ function DesktopBrowserSection() {
                   origin: "https://slides.example",
                   ask: { _tag: "use", permissions: ["windows"] },
                 },
-                site: { origin: "https://slides.example", site: "slides.example", rules: [] },
+                site: {
+                  origin: "https://slides.example",
+                  site: "slides.example",
+                  rules: [],
+                  apps: [],
+                },
               }),
             ])}
           />
@@ -9214,7 +9219,12 @@ function DesktopBrowserSection() {
                       ],
                     },
                   },
-                  site: { origin: "https://intranet.example", site: "intranet.example", rules: [] },
+                  site: {
+                    origin: "https://intranet.example",
+                    site: "intranet.example",
+                    rules: [],
+                    apps: [],
+                  },
                 }),
               ])}
             />
