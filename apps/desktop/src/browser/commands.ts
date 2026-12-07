@@ -107,6 +107,13 @@ export const makeCommand = (options: {
   readonly savePage: (ref: BrowserTabRef) => void;
   /** Asks where to save `ref`'s page as a PDF, and saves it there. */
   readonly savePdf: (ref: BrowserTabRef) => void;
+  /** The QR code of `text`, copied or saved where the person picks, over `from`'s window. */
+  readonly qrCode: (
+    asked: Extract<DesktopBrowserCommand, { readonly _tag: "qrCode" }>,
+    from: BrowserWindowId,
+  ) => void;
+  /** The system's share menu for `ref`'s page, at `at` in its window's page. */
+  readonly share: (ref: BrowserTabRef, at: { readonly x: number; readonly y: number }) => void;
   /** Takes a picture of `ref`'s page and copies it, or saves it where the person picks. */
   readonly screenshot: (ref: BrowserTabRef, area: ScreenshotArea, to: "clipboard" | "file") => void;
   /** `id`'s window fills the screen, or stops filling it. */
@@ -307,6 +314,9 @@ export const makeCommand = (options: {
         }
         return;
       }
+      case "qrCode":
+        if (from !== "main") options.qrCode(asked, from);
+        return;
       case "clearDownloads":
         options.clearDownloads();
         return;
@@ -485,6 +495,9 @@ export const makeCommand = (options: {
         return;
       case "savePdf":
         options.savePdf(asked.tab);
+        return;
+      case "share":
+        if (!blankPage(contents)) options.share(asked.tab, asked.at);
         return;
       case "screenshot":
         // Looking at the page, not using it: a bot on the tab goes on.

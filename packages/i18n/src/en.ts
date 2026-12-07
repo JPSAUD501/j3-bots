@@ -587,6 +587,22 @@ export const en = {
   "desktopBrowser.screenshot.copied": "Screenshot copied",
   "desktopBrowser.screenshot.saved": "Screenshot saved",
   "desktopBrowser.screenshot.failed": "The screenshot could not be taken.",
+
+  // Saving and sharing the page: desktopBrowser.share.*
+  "desktopBrowser.share.menu": "Save and share",
+  "desktopBrowser.share.copyLink": "Copy link",
+  "desktopBrowser.share.linkCopied": "Link copied",
+  "desktopBrowser.share.qrCode": "Create QR code",
+  "desktopBrowser.share.share": "Share…",
+  "desktopBrowser.share.qrTitle": "Scan QR code",
+  "desktopBrowser.share.qrLabel": "QR code of {text}",
+  "desktopBrowser.share.qrText": "Address or text",
+  "desktopBrowser.share.qrEmpty": "Type an address or text.",
+  "desktopBrowser.share.qrTooLong": "Too long for a QR code.",
+  "desktopBrowser.share.copy": "Copy",
+  "desktopBrowser.share.copied": "Copied",
+  "desktopBrowser.share.download": "Download",
+
   "desktopBrowser.menu.history": "History",
   "desktopBrowser.menu.signIns": "Sites you signed in to",
   "desktopBrowser.find": "Find in page",

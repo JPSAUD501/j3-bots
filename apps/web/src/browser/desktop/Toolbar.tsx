@@ -17,6 +17,7 @@ import {
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
+import { writeClipboard } from "../../lib/clipboard";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import type { DesktopExtensionsBridge } from "../../live/desktopExtensions";
 import { AddressBar } from "./AddressBar";
@@ -27,6 +28,7 @@ import { ExtensionButtons } from "./extensions/ExtensionButtons";
 import { LoadingLine } from "./LoadingLine";
 import { MediaButton } from "./MediaButton";
 import { SiteInfo } from "./permissions/SiteInfo";
+import { QrPanel } from "./QrPanel";
 import { ScreenshotPanel } from "./ScreenshotPanel";
 import { Icon } from "../../components/ui/icon";
 
@@ -35,11 +37,23 @@ import { Icon } from "../../components/ui/icon";
 // zoom when it is not 100%, who is on the tab, reader mode on an article and
 // the star), the extensions' buttons and their menu, the tabs' audio and
 // video, the downloads, and the menu. Under it, the line of a page loading.
-// The screenshot panel hangs under the bar, and a screenshot copied or saved
-// says so for a moment before the menu.
+// The screenshot panel and the QR code hang under the bar, and a screenshot
+// copied or saved, or the page's link copied, says so for a moment before the
+// menu.
 
-/** How long the bar says a screenshot was copied or saved. */
+/** How long the bar says a screenshot or a link was copied or saved. */
 const TAKEN_SHOWN_MS = 2_500;
+
+/** What the bar says was just done, for a moment. */
+interface Said {
+  readonly what: "screenshotCopied" | "screenshotSaved" | "linkCopied";
+}
+
+const SAID = {
+  screenshotCopied: "desktopBrowser.screenshot.copied",
+  screenshotSaved: "desktopBrowser.screenshot.saved",
+  linkCopied: "desktopBrowser.share.linkCopied",
+} as const;
 
 interface ToolbarProps {
   readonly bridge: DesktopBrowserBridge;
@@ -96,14 +110,35 @@ export function Toolbar(props: ToolbarProps) {
   }, [onCover, siteInfo]);
   // The bar, which the screenshot panel hangs under.
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
-  // A screenshot just copied or saved, said for a moment: each one anew.
-  const [taken, setTaken] = useState<BrowserScreenshotTaken | null>(null);
-  useEffect(() => props.bridge.onScreenshot(setTaken), [props.bridge]);
+  // What was just copied or saved, said for a moment: each anew.
+  const [said, setSaid] = useState<Said | null>(null);
+  useEffect(
+    () =>
+      props.bridge.onScreenshot((taken: BrowserScreenshotTaken) =>
+        setSaid({ what: taken.to === "clipboard" ? "screenshotCopied" : "screenshotSaved" }),
+      ),
+    [props.bridge],
+  );
   useEffect(() => {
-    if (taken === null) return;
-    const timer = setTimeout(() => setTaken(null), TAKEN_SHOWN_MS);
+    if (said === null) return;
+    const timer = setTimeout(() => setSaid(null), TAKEN_SHOWN_MS);
     return () => clearTimeout(timer);
-  }, [taken]);
+  }, [said]);
+  // The QR code, under the bar, for the tab it was opened on while that tab shows a page,
+  // as the site info is.
+  const [qrOf, setQrOf] = useState<BrowserTabRef | null>(null);
+  const qr = tab !== null && tab.url !== "" && qrOf === tab.ref;
+  if (qrOf !== null && !qr) setQrOf(null);
+  useEffect(() => {
+    onCover("qrCode", qr);
+    return () => onCover("qrCode", false);
+  }, [onCover, qr]);
+  const copyLink = () => {
+    if (tab === null || tab.url === "") return;
+    void writeClipboard(tab.url).then((copied) => {
+      if (copied) setSaid({ what: "linkCopied" });
+    });
+  };
   // Reader mode, on a page that reads as an article: never while a bot drives the page.
   const reading = tab?.reader === "on";
   const reader =
@@ -222,14 +257,10 @@ export function Toolbar(props: ToolbarProps) {
         onOpen={props.onDownloads}
       />
       <span role="status" className="contents">
-        {taken !== null && (
+        {said !== null && (
           <span className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 text-xs font-medium text-foreground starting:opacity-0 transition-opacity duration-(--duration-state) motion-reduce:transition-none">
             <Icon icon={CheckIcon} size="sm" />
-            {t(
-              taken.to === "clipboard"
-                ? "desktopBrowser.screenshot.copied"
-                : "desktopBrowser.screenshot.saved",
-            )}
+            {t(SAID[said.what])}
           </span>
         )}
       </span>
@@ -242,6 +273,15 @@ export function Toolbar(props: ToolbarProps) {
           command={command}
         />
       )}
+      {tab !== null && bar !== null && tab.url !== "" && (
+        <QrPanel
+          url={tab.url}
+          anchor={bar}
+          open={qr}
+          onOpen={(open) => setQrOf(open ? tab.ref : null)}
+          command={command}
+        />
+      )}
       <BrowserMenu
         tab={tab}
         command={command}
@@ -249,6 +289,7 @@ export function Toolbar(props: ToolbarProps) {
         mac={mac}
         onOpen={(open) => props.onCover("menu", open)}
         onScreenshot={() => props.onScreenshot(true)}
+        share={{ onCopyLink: copyLink, onQrCode: () => setQrOf(tab?.ref ?? null) }}
         onDownloads={() => props.onDownloads(true)}
         onHistory={props.onHistory}
         library={props.library}

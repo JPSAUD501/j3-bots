@@ -323,6 +323,9 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      lean-qr:
+        specifier: 2.7.4
+        version: 2.7.4
       ms:
         specifier: 2.1.3
         version: 2.1.3
