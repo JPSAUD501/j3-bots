@@ -121,7 +121,7 @@ export function PageArea({
         ) : tab === null || tab.url === "" ? (
           <NewTab bridge={bridge} tab={tab} command={command} bookmarks={bookmarks} />
         ) : tab.failed !== null ? (
-          <Failed tab={tab} failed={tab.failed} command={command} />
+          <Failed key={tab.failed.url} tab={tab} failed={tab.failed} command={command} />
         ) : (
           <>
             {/* Under the view once it is back, until its first frame is drawn. */}
@@ -285,7 +285,9 @@ const FAILED_BODY: Record<FailedCause, KeyWith> = {
 /**
  * A page that did not open, in everyday words for its cause, with Chromium's
  * own error for whoever wants it. A site whose certificate this browser
- * cannot trust offers only the way back: no way past it.
+ * cannot trust offers the way back first and, under Advanced, a way past it,
+ * as Chrome's does: not for a site that uses HSTS, nor while a bot is on the
+ * tab.
  */
 function Failed({
   tab,
@@ -297,8 +299,16 @@ function Failed({
   readonly command: (command: DesktopBrowserCommand) => void;
 }) {
   const { t } = useI18n();
+  const [advanced, setAdvanced] = useState(false);
   const cause = failedCause(failed.code);
   const site = hostOf(failed.url) || failed.url;
+  const error = (
+    <p className="font-mono break-all">
+      {failed.error} ({failed.code})
+      <br />
+      {failed.url}
+    </p>
+  );
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
       <h2 className="max-w-md text-lg font-semibold text-balance">
@@ -308,31 +318,62 @@ function Failed({
       </h2>
       <p className="max-w-sm text-sm text-pretty text-muted-foreground">{t(FAILED_BODY[cause])}</p>
       {cause === "certificate" ? (
-        <Button
-          onClick={() =>
-            // A tab opened at the site has nowhere to go back to: it closes.
-            command(
-              tab.canGoBack ? { _tag: "back", tab: tab.ref } : { _tag: "close", tab: tab.ref },
-            )
-          }
-        >
-          {t("desktopBrowser.loading.backToSafety")}
-        </Button>
+        <>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button variant="ghost-muted" onClick={() => setAdvanced((open) => !open)}>
+              {advanced
+                ? t("desktopBrowser.loading.certificate.hideAdvanced")
+                : t("desktopBrowser.loading.certificate.advanced")}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() =>
+                // A tab opened at the site has nowhere to go back to: it closes.
+                command(
+                  tab.canGoBack ? { _tag: "back", tab: tab.ref } : { _tag: "close", tab: tab.ref },
+                )
+              }
+            >
+              {t("desktopBrowser.loading.backToSafety")}
+            </Button>
+          </div>
+          {advanced && (
+            <div className="mt-2 flex max-w-sm flex-col gap-2 text-left text-xs text-muted-foreground">
+              <p className="text-pretty">
+                {t("desktopBrowser.loading.certificate.advancedBody", { site })}
+              </p>
+              {error}
+              {failed.proceed === "offered" ? (
+                <button
+                  type="button"
+                  className="w-fit cursor-default text-left text-foreground underline underline-offset-2 hover:decoration-2"
+                  onClick={() => command({ _tag: "proceedUnsafe", tab: tab.ref })}
+                >
+                  {t("desktopBrowser.loading.certificate.proceed", { site })}
+                </button>
+              ) : failed.proceed === "hsts" ? (
+                <p className="text-pretty">
+                  {t("desktopBrowser.loading.certificate.hsts", { site })}
+                </p>
+              ) : failed.proceed === "botOn" ? (
+                <p className="text-pretty">{t("desktopBrowser.loading.certificate.botOn")}</p>
+              ) : null}
+            </div>
+          )}
+        </>
       ) : (
-        <Button onClick={() => command({ _tag: "reload", tab: tab.ref })}>
-          {t("desktopBrowser.loading.retry")}
-        </Button>
+        <>
+          <Button onClick={() => command({ _tag: "reload", tab: tab.ref })}>
+            {t("desktopBrowser.loading.retry")}
+          </Button>
+          <details className="group mt-2 max-w-sm text-xs text-muted-foreground">
+            <summary className="pressable mx-auto w-fit cursor-default rounded-full px-2 py-1 hover:bg-muted hover:text-foreground">
+              {t("desktopBrowser.loading.details")}
+            </summary>
+            <div className="mt-2">{error}</div>
+          </details>
+        </>
       )}
-      <details className="group mt-2 max-w-sm text-xs text-muted-foreground">
-        <summary className="pressable mx-auto w-fit cursor-default rounded-full px-2 py-1 hover:bg-muted hover:text-foreground">
-          {t("desktopBrowser.loading.details")}
-        </summary>
-        <p className="mt-2 font-mono break-all">
-          {failed.error} ({failed.code})
-          <br />
-          {failed.url}
-        </p>
-      </details>
     </div>
   );
 }

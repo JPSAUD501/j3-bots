@@ -731,6 +731,15 @@ const sentences = {
   "desktopBrowser.loading.certificate.body":
     "Este navegador não pode confiar no certificado do site, então alguém pode estar se passando por ele para ver o que você envia. Nada foi enviado.",
   "desktopBrowser.loading.backToSafety": "Voltar à segurança",
+  "desktopBrowser.loading.certificate.advanced": "Avançado",
+  "desktopBrowser.loading.certificate.hideAdvanced": "Ocultar avançado",
+  "desktopBrowser.loading.certificate.advancedBody":
+    "Este servidor não conseguiu provar que é {site}: o certificado dele não é confiável para este computador. Ele pode estar mal configurado, ou alguém pode estar interceptando sua conexão.",
+  "desktopBrowser.loading.certificate.proceed": "Ir para {site} (não seguro)",
+  "desktopBrowser.loading.certificate.hsts":
+    "Não é possível acessar {site} agora porque ele pede para ser acessado só de forma segura (HSTS). Erros de rede e ataques costumam ser temporários, então esta página provavelmente vai funcionar mais tarde.",
+  "desktopBrowser.loading.certificate.botOn":
+    "Um bot está nesta aba, ou esteve nos últimos 30 minutos, e bots nunca passam deste aviso. Abra o site em outra aba para continuar.",
   "desktopBrowser.loading.notFound.title": "Não deu para achar {site}",
   "desktopBrowser.loading.notFound.body":
     "Nenhum endereço foi encontrado para este site. Confira como está escrito, ou a internet do computador.",
@@ -845,6 +854,8 @@ const sentences = {
     "Numa aba privada, o que você decidir vale até ela fechar.",
   "desktopBrowser.permissions.info.botOn":
     "Um bot está nesta aba, ou esteve nos últimos 30 minutos. Enquanto isso, o site não recebe câmera, microfone, tela, localização, área de transferência, MIDI nem outros dispositivos, nem os que você permitiu.",
+  "desktopBrowser.permissions.info.unsafe": "Sua conexão com este site não é segura",
+  "desktopBrowser.permissions.info.warnAgain": "Ativar avisos",
   "desktopBrowser.permissions.reset": "Redefinir permissões",
   "desktopBrowser.permissions.clearData": "Limpar os dados deste site",
   "desktopBrowser.permissions.clearData.confirm":

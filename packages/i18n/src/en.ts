@@ -733,6 +733,15 @@ export const en = {
   "desktopBrowser.loading.certificate.body":
     "This browser can’t trust the site’s certificate, so someone could be posing as it to see what you send. Nothing was sent.",
   "desktopBrowser.loading.backToSafety": "Back to safety",
+  "desktopBrowser.loading.certificate.advanced": "Advanced",
+  "desktopBrowser.loading.certificate.hideAdvanced": "Hide advanced",
+  "desktopBrowser.loading.certificate.advancedBody":
+    "This server couldn’t prove that it’s {site}: its certificate isn’t trusted by this computer. It may be set up wrong, or someone may be intercepting your connection.",
+  "desktopBrowser.loading.certificate.proceed": "Proceed to {site} (unsafe)",
+  "desktopBrowser.loading.certificate.hsts":
+    "You can’t visit {site} right now because it asks to be reached securely alone (HSTS). Network errors and attacks are usually temporary, so this page will probably work later.",
+  "desktopBrowser.loading.certificate.botOn":
+    "A bot is on this tab, or was in the last 30 minutes, and bots never go past this warning. Open the site in another tab to go on.",
   "desktopBrowser.loading.notFound.title": "Can’t find {site}",
   "desktopBrowser.loading.notFound.body":
     "No address was found for this site. Check how it’s spelled, or the computer’s internet.",
@@ -846,6 +855,8 @@ export const en = {
     "In a private tab, what you decide lasts until it closes.",
   "desktopBrowser.permissions.info.botOn":
     "A bot is on this tab, or was in the last 30 minutes. Meanwhile the site gets no camera, microphone, screen, location, clipboard, MIDI or other devices, even ones you allowed.",
+  "desktopBrowser.permissions.info.unsafe": "Your connection to this site isn’t secure",
+  "desktopBrowser.permissions.info.warnAgain": "Turn on warnings",
   "desktopBrowser.permissions.reset": "Reset permissions",
   "desktopBrowser.permissions.clearData": "Clear this site’s data",
   "desktopBrowser.permissions.clearData.confirm":

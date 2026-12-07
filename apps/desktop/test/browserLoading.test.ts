@@ -18,7 +18,8 @@ import { launch, linkTo, mainWindow, openBrowser, pairFromLink, STEP } from "./e
 // open: the bar shows the address asked for at once, says "Not secure" for
 // a plain http: site, keeps its width whatever the page's zoom and the bots
 // on it add, and a page that did not open says why, in a title of its own
-// for each cause. The names are the test's own:
+// for each cause. A certificate no one trusts can be gone past by the person,
+// not by a bot, and not for a site that uses HSTS. The names are the test's own:
 // Chromium's resolver sends `*.test` to the loopback and finds no
 // `nowhere.test`. Needs the web client built and a display (`xvfb-run`), as
 // the smoke does. No real site is touched.
@@ -75,23 +76,27 @@ const fakeShop = Effect.gen(function* () {
   };
 });
 
-/** A site over https whose certificate is self-signed: no browser trusts it. */
-const untrustedSite = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const cert = yield* fs.readFileString(Server.TEST_TLS.cert);
-  const key = yield* fs.readFileString(Server.TEST_TLS.key);
-  return yield* listening(
-    NodeHttps.createServer({ cert, key }, (_request, response) =>
-      response.writeHead(200, { "content-type": "text/html" }).end(page("Untrusted")),
-    ),
-  );
-});
+/**
+ * A site over https whose certificate is self-signed: no browser trusts it.
+ * With `headers`, it sends them with its page, as HTTP Strict Transport Security.
+ */
+const untrustedSite = (title: string, headers: Readonly<Record<string, string>> = {}) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const cert = yield* fs.readFileString(Server.TEST_TLS.cert);
+    const key = yield* fs.readFileString(Server.TEST_TLS.key);
+    return yield* listening(
+      NodeHttps.createServer({ cert, key }, (_request, response) =>
+        response.writeHead(200, { "content-type": "text/html", ...headers }).end(page(title)),
+      ),
+    );
+  });
 
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("the desktop app's browser as pages load", (it) => {
   it.effect(
-    "shows the address on its way and how safe it is, keeps the bar's width, and says why a page failed",
+    "shows the address on its way and how safe it is, keeps the bar's width, says why a page failed, and lets the person alone past a certificate error",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -104,7 +109,10 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-loading-" });
         const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
         const shop = yield* fakeShop;
-        const untrusted = yield* untrustedSite;
+        const untrusted = yield* untrustedSite("Untrusted");
+        const strict = yield* untrustedSite("Strict", {
+          "strict-transport-security": "max-age=600; includeSubDomains",
+        });
         const refused = yield* closedPort;
         const browser = yield* Server.Browser;
         const shopHost = `shop.test:${shop.port}`;
@@ -133,6 +141,15 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             await window.keyboard.insertText(url);
             await window.keyboard.press("Enter");
           });
+        /** The person opens a tab of theirs, which no bot has been on. */
+        const newTab = Effect.promise(async () => {
+          await address.click({ timeout: STEP });
+          await window.keyboard.press("Control+t");
+          await window
+            .getByRole("tab", { name: "New tab", selected: true })
+            .first()
+            .waitFor({ timeout: STEP });
+        });
         const heading = (name: string | RegExp) =>
           Effect.promise(() => window.getByRole("heading", { name }).waitFor({ timeout: STEP }));
         /** The tab at `url` as the server lists it, once `done` takes it. */
@@ -200,12 +217,68 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* heading(`127.0.0.1:${refused} turned the connection away`);
         yield* goTo("http://nowhere.test/");
         yield* heading("Can’t find nowhere.test");
-        // A certificate no one trusts: the way back, and no way past it.
-        yield* goTo(`https://j3-bots.test:${untrusted}/`);
-        yield* heading(`Your connection to j3-bots.test:${untrusted} isn’t private`);
+        // A certificate no one trusts: the way back, and under Advanced the way past it, in a
+        // tab of the person's (the bot drove the first one).
+        yield* newTab;
+        const unsafeSite = `j3-bots.test:${untrusted}`;
+        const unsafeUrl = `https://${unsafeSite}/`;
+        yield* goTo(unsafeUrl);
+        yield* heading(`Your connection to ${unsafeSite} isn’t private`);
+        const proceed = window.getByRole("button", { name: `Proceed to ${unsafeSite} (unsafe)` });
         yield* Effect.promise(async () => {
           await window.getByRole("button", { name: "Back to safety" }).waitFor({ timeout: STEP });
           assert.strictEqual(await window.getByRole("button", { name: "Try again" }).count(), 0);
+          await window.getByRole("button", { name: "Advanced" }).click({ timeout: STEP });
+          await proceed.click({ timeout: STEP });
+          // The site's page, which the bar says in red is not secure.
+          await window.getByRole("tab", { name: "Untrusted" }).waitFor({ timeout: STEP });
+          await field
+            .locator(".text-destructive", { hasText: "Not secure" })
+            .waitFor({ timeout: STEP });
+        });
+
+        // A bot never goes past it: as one comes on, the page loads again and fails for it.
+        const passed = yield* listed(unsafeUrl, (tab) => tab.heldBy === null);
+        const seen = yield* Effect.exit(browser.tools.snapshot(bot.id, { tab: passed.ref }));
+        if (seen._tag === "Success") assert.notStrictEqual(seen.value.title, "Untrusted");
+        yield* heading(`Your connection to ${unsafeSite} isn’t private`);
+        yield* Effect.promise(async () => {
+          await window.getByRole("button", { name: "Advanced" }).click({ timeout: STEP });
+          await window
+            .getByText("bots never go past this warning", { exact: false })
+            .waitFor({ timeout: STEP });
+          assert.strictEqual(await proceed.count(), 0);
+        });
+
+        // A site that asked to be reached securely alone (HSTS) offers no way past it. Trusted
+        // for a moment, it sends the header, which holds for its subdomains too; a subdomain,
+        // whose certificate no one trusts, then fails as any would.
+        const partition = (trust: boolean) =>
+          Effect.promise(async () =>
+            app.evaluate(({ session }, trusted) => {
+              const shared = session.fromPartition("persist:j3-browser");
+              shared.setCertificateVerifyProc(trusted ? (_request, callback) => callback(0) : null);
+            }, trust),
+          );
+        yield* partition(true);
+        yield* goTo(`https://hsts.test:${strict}/`);
+        yield* Effect.promise(() =>
+          window.getByRole("tab", { name: "Strict" }).waitFor({ timeout: STEP }),
+        );
+        yield* partition(false);
+        yield* newTab;
+        const strictSite = `sub.hsts.test:${strict}`;
+        yield* goTo(`https://${strictSite}/`);
+        yield* heading(`Your connection to ${strictSite} isn’t private`);
+        yield* Effect.promise(async () => {
+          await window.getByRole("button", { name: "Advanced" }).click({ timeout: STEP });
+          await window
+            .getByText(`You can’t visit ${strictSite} right now`, { exact: false })
+            .waitFor({ timeout: STEP });
+          assert.strictEqual(
+            await window.getByRole("button", { name: `Proceed to ${strictSite} (unsafe)` }).count(),
+            0,
+          );
         });
       }),
     180_000,
