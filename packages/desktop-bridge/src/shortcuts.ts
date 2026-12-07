@@ -53,18 +53,24 @@ export const BROWSER_SHORTCUTS = [
   "devTools",
   "screenshot",
   "taskManager",
+  "nextPane",
+  "previousPane",
+  "focusToolbar",
+  "focusBookmarksBar",
+  "caretBrowsing",
 ] as const;
 export type BrowserShortcut = (typeof BROWSER_SHORTCUTS)[number];
 
 /**
  * Whether a shortcut opens a part of the browser's own controls that takes
  * the keys as it opens: the address, the find bar, Clear browsing data, the
- * star's editor, the search of the tabs, the print preview, and a new tab's
- * address. Pressed
- * while a page has the keys, the window's page takes them for it, or that
- * part's keys (Escape, the arrows, typing) stay with the page. The history,
- * downloads and bookmarks pages take no focus as they open, so the keys there
- * would go to whatever of the window had them last, as the composer.
+ * star's editor, the search of the tabs, the print preview, a new tab's
+ * address, the toolbar, the bookmarks bar, and caret browsing's question.
+ * Pressed while a page has the keys, the window's page takes them for it, or
+ * that part's keys (Escape, the arrows, typing) stay with the page. The
+ * history, downloads and bookmarks pages take no focus as they open, so the
+ * keys there would go to whatever of the window had them last, as the
+ * composer.
  */
 const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   newTab: true,
@@ -113,6 +119,11 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   devTools: false,
   screenshot: true,
   taskManager: true,
+  nextPane: true,
+  previousPane: true,
+  focusToolbar: true,
+  focusBookmarksBar: true,
+  caretBrowsing: true,
 };
 
 /** Whether `shortcut` opens browser controls that need the window's page to have the keys. */
@@ -173,6 +184,11 @@ const RESERVED: Readonly<Record<BrowserShortcut, boolean>> = {
   devTools: false,
   screenshot: false,
   taskManager: false,
+  nextPane: false,
+  previousPane: false,
+  focusToolbar: false,
+  focusBookmarksBar: false,
+  caretBrowsing: false,
 };
 
 /**
@@ -244,6 +260,11 @@ export const browserShortcutOf = (
     return key === "PageDown" ? "nextTab" : "previousTab";
   }
   if (!command) {
+    // The toolbar and the bookmarks bar take the keys with Alt+Shift+T and Alt+Shift+B.
+    if (alt && shift && !ctrl && !meta && !options.mac) {
+      if (key === "t") return "focusToolbar";
+      if (key === "b") return "focusBookmarksBar";
+    }
     if (alt && !ctrl && !meta && !shift && !options.mac) {
       if (key === "ArrowLeft") return "back";
       if (key === "ArrowRight") return "forward";
@@ -253,7 +274,8 @@ export const browserShortcutOf = (
     if (!ctrl && !meta && !alt && !shift) {
       if (key === "F5") return "reload";
       if (key === "F12") return "devTools";
-      if (key === "F6" && !options.mac) return "address";
+      if (key === "F7") return "caretBrowsing";
+      if (key === "F6" && !options.mac) return "nextPane";
       if (key === "F11" && !options.mac) return "fullscreen";
       if (key === "Escape" && options.loading) return "stop";
     }
@@ -265,6 +287,7 @@ export const browserShortcutOf = (
     // Chrome's task manager (Read in `accelerator_table.cc`, at 1e4f04e4), which a Mac's
     // Chrome reaches from its menus alone.
     if (shift && !ctrl && !meta && !alt && key === "Escape" && !options.mac) return "taskManager";
+    if (shift && !ctrl && !meta && !alt && key === "F6" && !options.mac) return "previousPane";
     return null;
   }
   // A Mac shows a page's source with ⌥⌘U, prints through the system's dialog with ⌥⌘P,
@@ -273,6 +296,10 @@ export const browserShortcutOf = (
   if (options.mac && alt && !shift && pressed.code === "KeyP") return "systemPrint";
   if (options.mac && alt && !shift && (key === "ArrowRight" || key === "ArrowLeft")) {
     return key === "ArrowRight" ? "nextTab" : "previousTab";
+  }
+  // And between the address, the bookmarks bar and the page with ⌥⌘↓ and ⌥⌘↑, as F6 elsewhere.
+  if (options.mac && alt && !shift && (key === "ArrowDown" || key === "ArrowUp")) {
+    return key === "ArrowDown" ? "nextPane" : "previousPane";
   }
   if (alt) return null;
   // Chrome's Clear browsing data: Ctrl+Shift+Delete, and ⇧⌘⌫ on a Mac, whose Delete is Backspace.
@@ -332,6 +359,8 @@ export const browserShortcutOf = (
       return "reload";
     case "F5":
       return options.mac ? null : "reloadSkippingCache";
+    case "F4":
+      return options.mac ? null : "closeTab";
     case "f":
       return "find";
     case "=":

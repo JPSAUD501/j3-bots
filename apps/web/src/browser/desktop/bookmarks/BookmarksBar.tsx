@@ -14,6 +14,7 @@ import {
 } from "react";
 import { useI18n } from "../../../app/context";
 import { MenuItem, MenuPopup, MenuSubmenu } from "../../../components/ui/menu";
+import { barKeyDown } from "../panes";
 import { SiteTile } from "../SiteTile";
 import { type BookmarkLink, childrenOf, type DesktopBookmarks } from "./library";
 import { Icon } from "../../../components/ui/icon";
@@ -34,11 +35,14 @@ export function BookmarksBar({
   bookmarks,
   onOpen,
   onCover,
+  onLeave,
 }: {
   readonly bookmarks: DesktopBookmarks;
   readonly onOpen: OpenBookmark;
   /** One of its menus lies over the page, or no longer does. */
   readonly onCover: (what: string, covers: boolean) => void;
+  /** Escape in the bar: the page takes the keys again. */
+  readonly onLeave: () => void;
 }) {
   const { t } = useI18n();
   const { library } = bookmarks;
@@ -78,6 +82,8 @@ export function BookmarksBar({
       className="flex h-8 shrink-0 items-center gap-0.5 border-b border-border px-1.5 text-xs"
       aria-label={t("desktopBrowser.library.bar")}
       role="toolbar"
+      data-browser-pane="bookmarks"
+      onKeyDown={(event) => barKeyDown(event, onLeave)}
     >
       <ul ref={list} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
         {items.map((item, index) => (

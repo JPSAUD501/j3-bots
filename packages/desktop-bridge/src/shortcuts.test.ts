@@ -209,10 +209,37 @@ describe("the browser's shortcuts", () => {
     assert.isNull(browserShortcutOf(press("H", { ctrl: true, shift: true }), pc));
   });
 
-  it("goes to the address with Alt+D and F6 as well as Ctrl+L", () => {
+  it("goes to the address with Alt+D as well as Ctrl+L", () => {
     assert.strictEqual(browserShortcutOf(press("d", { alt: true }), pc), "address");
-    assert.strictEqual(browserShortcutOf(press("F6"), pc), "address");
     assert.isNull(browserShortcutOf(press("d", { alt: true }), mac));
+  });
+
+  it("moves between the address, the bookmarks bar and the page with F6, ⌥⌘↓ on a Mac", () => {
+    assert.strictEqual(browserShortcutOf(press("F6"), pc), "nextPane");
+    assert.strictEqual(browserShortcutOf(press("F6", { shift: true }), pc), "previousPane");
+    assert.strictEqual(
+      browserShortcutOf(press("ArrowDown", { meta: true, alt: true }), mac),
+      "nextPane",
+    );
+    assert.strictEqual(
+      browserShortcutOf(press("ArrowUp", { meta: true, alt: true }), mac),
+      "previousPane",
+    );
+    assert.isNull(browserShortcutOf(press("F6"), mac));
+  });
+
+  it("takes the keys to the toolbar and the bookmarks bar with Alt+Shift+T and Alt+Shift+B", () => {
+    const altShift = { alt: true, shift: true };
+    assert.strictEqual(browserShortcutOf(press("T", altShift), pc), "focusToolbar");
+    assert.strictEqual(browserShortcutOf(press("B", altShift), pc), "focusBookmarksBar");
+    assert.isNull(browserShortcutOf(press("T", { ...altShift, ctrl: true }), pc));
+  });
+
+  it("closes the tab with Ctrl+F4 and turns caret browsing on or off with F7", () => {
+    assert.strictEqual(browserShortcutOf(press("F4", { ctrl: true }), pc), "closeTab");
+    assert.isNull(browserShortcutOf(press("F4", { meta: true }), mac));
+    assert.strictEqual(browserShortcutOf(press("F7"), pc), "caretBrowsing");
+    assert.strictEqual(browserShortcutOf(press("F7"), mac), "caretBrowsing");
   });
 
   it("reloads from the network with Ctrl+Shift+R, Shift+F5 and Ctrl+F5", () => {

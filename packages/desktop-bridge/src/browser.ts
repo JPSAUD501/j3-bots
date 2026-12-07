@@ -299,6 +299,14 @@ export type TabMedia = typeof TabMedia.Type;
 export const BrowserHome = Schema.Struct({ button: Schema.Boolean, page: Schema.NullOr(Address) });
 export type BrowserHome = typeof BrowserHome.Type;
 
+/**
+ * Caret browsing, as Chrome's: a movable cursor in every tab's page, which
+ * the person turns on or off with F7, and whether turning it on asks first
+ * (off once they ticked "Don't ask again").
+ */
+export const BrowserCaret = Schema.Struct({ on: Schema.Boolean, ask: Schema.Boolean });
+export type BrowserCaret = typeof BrowserCaret.Type;
+
 /** A tab, as the app's windows draw it. */
 /**
  * Where a tab's developer tools are, as Chrome's dock sides: beside its page
@@ -538,6 +546,8 @@ export const DesktopBrowserState = Schema.Struct({
   devTools: DevToolsSize,
   /** The bar shows the home button (`BrowserHome`). An app before it sends none. */
   homeButton: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  /** Caret browsing (`BrowserCaret`). An app before it sends none. */
+  caret: BrowserCaret.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ on: false, ask: true }))),
 });
 export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
@@ -670,6 +680,10 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("openPage", { page: BrowserInternalPage }),
   /** Puts the tab in front of its window, which opens for it or comes forward. */
   Schema.TaggedStruct("show", OnTab),
+  /** Gives the tab's page the keys, from the window's own controls. */
+  Schema.TaggedStruct("focusPage", OnTab),
+  /** Turns caret browsing on or off in every tab, and sets whether turning it on asks first. */
+  Schema.TaggedStruct("caret", BrowserCaret.fields),
   /** What the person typed in the address bar: an address, or words to search. */
   Schema.TaggedStruct("go", { ...OnTab, input: Text(8192) }),
   /** Goes to what the clipboard holds, as the address bar's "Paste and go": an address, or words to search. */

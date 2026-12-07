@@ -23,6 +23,7 @@ import { HistoryButton } from "./HistoryButton";
 import { ExtensionButtons } from "./extensions/ExtensionButtons";
 import { LoadingLine } from "./LoadingLine";
 import { MediaButton } from "./MediaButton";
+import { barKeyDown } from "./panes";
 import { SiteInfo } from "./permissions/SiteInfo";
 import { Icon } from "../../components/ui/icon";
 
@@ -100,6 +101,8 @@ interface ToolbarProps {
   readonly onTaskManager: () => void;
   readonly onFind: () => void;
   readonly onSignIns?: (() => void) | undefined;
+  /** Escape in the bar: the page takes the keys again. */
+  readonly onLeave: () => void;
   readonly command: (command: DesktopBrowserCommand) => void;
 }
 
@@ -175,6 +178,10 @@ export function Toolbar(props: ToolbarProps) {
   return (
     <div
       ref={setBar}
+      role="toolbar"
+      aria-label={t("desktopBrowser.toolbar")}
+      data-browser-pane="toolbar"
+      onKeyDown={(event) => barKeyDown(event, props.onLeave)}
       className="relative flex h-11 shrink-0 items-center gap-0.5 border-b border-border px-1.5"
     >
       <HistoryButton
