@@ -3,8 +3,8 @@
 // addresses and cards (decisions 0144 and 0146), and the person's logins
 // (decision 0114). The host sends each one's source, so none may use
 // anything outside its own body: the fills and the watcher take the
-// classifiers, `addressPartOf`, `cardPartOf` and `loginFieldOf`, as
-// arguments, composed by the sources below.
+// classifiers, `addressPartOf`, `cardPartOf`, `loginFieldOf` and
+// `newPasswordFieldOf`, as arguments, composed by the sources below.
 //
 // As in `pageScripts.ts`, the page's own names are declared here for this module
 // alone: a program that imports the driver, such as the server's, has no DOM
@@ -694,6 +694,12 @@ const loginFieldOf = (field: unknown): boolean => {
   );
 };
 
+/** Whether `field` asks for a new password, as its `autocomplete` says: one a strong password is suggested for. */
+const newPasswordFieldOf = (field: unknown): boolean =>
+  field instanceof HTMLInputElement &&
+  field.type === "password" &&
+  (field.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/).includes("new-password");
+
 /**
  * Watches a frame's document for the person's address and card fields, for
  * as long as it lives, and hands `binding` (a function the host put in this
@@ -701,8 +707,9 @@ const loginFieldOf = (field: unknown): boolean => {
  *
  * - `{ type: "focus", kind, rect, origin }` when the person clicks a field
  *   that takes part of an address (`kind` "address", in the top frame alone),
- *   of a card ("card", in any frame) or a login ("login", in the top frame
- *   alone, where a login is filled), or presses the down arrow in one,
+ *   of a card ("card", in any frame), a login ("login", in the top frame
+ *   alone, where a login is filled) or a new password ("newPassword", in
+ *   the top frame alone), or presses the down arrow in one,
  *   as a browser's own list opens: the field's box in the frame's viewport,
  *   where the host lists the saved ones, and the frame's origin then, which
  *   a card is filled into only while it stays. No value of the page goes
@@ -718,6 +725,7 @@ const watchForms = (
   addressPartOf: (field: unknown) => AddressPart | null,
   cardPartOf: (field: unknown) => CardPart | null,
   loginFieldOf: (field: unknown) => boolean,
+  newPasswordFieldOf: (field: unknown) => boolean,
   binding: string,
 ): void => {
   const atTop = self === top;
@@ -737,6 +745,7 @@ const watchForms = (
       return null;
     if (cardPartOf(target) !== null) return { field: target, kind: "card" as const };
     if (atTop && loginFieldOf(target)) return { field: target, kind: "login" as const };
+    if (atTop && newPasswordFieldOf(target)) return { field: target, kind: "newPassword" as const };
     if (atTop && partOf(target) !== null) return { field: target, kind: "address" as const };
     return null;
   };
@@ -748,7 +757,7 @@ const watchForms = (
   };
   const show = (asked: {
     readonly field: FormInput | FormTextArea | FormSelect;
-    readonly kind: "address" | "card" | "login";
+    readonly kind: "address" | "card" | "login" | "newPassword";
   }) => {
     const { field, kind } = asked;
     if (field instanceof HTMLSelectElement || field.disabled || field.readOnly) return;
@@ -968,4 +977,4 @@ export const cardFrameDeclaration = `function () { return (${cardFrame.toString(
 
 /** `watchForms` with its classifiers, as a script for a world that holds `binding`. */
 export const watchFormsSource = (binding: string): string =>
-  `(${watchForms.toString()})(${addressPartOf.toString()}, ${cardPartOf.toString()}, ${loginFieldOf.toString()}, ${JSON.stringify(binding)})`;
+  `(${watchForms.toString()})(${addressPartOf.toString()}, ${cardPartOf.toString()}, ${loginFieldOf.toString()}, ${newPasswordFieldOf.toString()}, ${JSON.stringify(binding)})`;

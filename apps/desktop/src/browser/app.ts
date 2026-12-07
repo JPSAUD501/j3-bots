@@ -850,7 +850,9 @@ export const serveBrowser = (options: {
             ? "desktopBrowser.cards.list"
             : kind === "login"
               ? "desktopBrowser.logins.list"
-              : "desktopBrowser.addresses.list",
+              : kind === "newPassword"
+                ? "desktopBrowser.logins.suggested.list"
+                : "desktopBrowser.addresses.list",
         ),
       picked: (ask, tab, row) => tellAutofill({ _tag: "picked", ask, tab, row }),
       mintId: () => `autofill-${(autofillAsks += 1)}`,

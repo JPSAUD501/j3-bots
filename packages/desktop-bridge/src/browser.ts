@@ -461,9 +461,10 @@ const AutofillAsk = Text(64);
 
 /**
  * What a field the person is in takes, as the list under it names: an
- * address, a card (`FormKind`), or a login (decision 0114).
+ * address, a card (`FormKind`), a login, or a new password, which the app
+ * suggests (decision 0114).
  */
-export const AutofillKind = Schema.Literals([...FormKind.literals, "login"]);
+export const AutofillKind = Schema.Literals([...FormKind.literals, "login", "newPassword"]);
 export type AutofillKind = typeof AutofillKind.Type;
 
 /**
@@ -625,6 +626,11 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("cancelSignIn", { ...OnTab, signIn: Text(64) }),
   /** The person turned down the tab's offer to save a login. */
   Schema.TaggedStruct("dismissLoginOffer", { ...OnTab, offer: BrowserLoginOffer }),
+  /**
+   * The person picked a strong password from the list under the new password
+   * field they are in: the app makes one and puts it there (decision 0114).
+   */
+  Schema.TaggedStruct("suggestPassword", OnTab),
   /** The person turned down the tab's offer to save an address. */
   Schema.TaggedStruct("dismissFormOffer", { ...OnTab, offer: BrowserFormOffer }),
   /**

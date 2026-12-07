@@ -172,6 +172,11 @@ export interface DesktopBrowser {
   readonly answerSignIn: (ref: BrowserTabRef, id: string, login: SignInLogin) => void;
   /** The person cancelled the tab's sign-in: the site shows its refusal. */
   readonly cancelSignIn: (ref: BrowserTabRef, id: string) => void;
+  /**
+   * Puts a strong password, made here, into the new password field the
+   * person is in on the tab's page, from the list under it (decision 0114).
+   */
+  readonly suggestPassword: (ref: BrowserTabRef) => Effect.Effect<void>;
   /** The tab's offer to save an address the person sent there (decision 0144), as the line that names it. */
   readonly formOffer: (ref: BrowserTabRef) => FormOfferShown | null;
   /** The person turned the tab's offer to save an address down. */
@@ -1713,6 +1718,17 @@ export const makeDesktopBrowser = (options: {
         entries.get(ref)?.signIn.answer(id, login);
       },
       cancelSignIn: (ref, id) => entries.get(ref)?.signIn.cancel(id),
+      suggestPassword: (ref) =>
+        Effect.suspend(() => {
+          const entry = entries.get(ref);
+          if (entry?.logins === null || entry?.logins === undefined) return Effect.void;
+          return entry.logins.suggest(entry.tab.contents.getURL()).pipe(
+            Effect.flatMap((answer) =>
+              answer === "filled" ? tellApp({ type: "filled", tab: ref }) : Effect.void,
+            ),
+            Effect.ignore,
+          );
+        }),
       formOffer: (ref) => entries.get(ref)?.forms?.offer() ?? null,
       dismissFormOffer: (ref, offer) => entries.get(ref)?.forms?.dismiss(offer),
       presence: (tabs) =>

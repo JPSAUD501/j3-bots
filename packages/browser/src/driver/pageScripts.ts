@@ -48,6 +48,8 @@ interface PageInputElement extends PageHTMLElement {
   dispatchEvent(event: PageEvent): boolean;
   readonly form: { querySelectorAll(selectors: string): ArrayLike<unknown> } | null;
   readonly autocomplete: string;
+  /** -1 when the field sets no limit. */
+  readonly maxLength: number;
   readonly name: string;
   readonly id: string;
 }
@@ -439,6 +441,75 @@ export const asksForPassword = (): boolean =>
     const box = input.getBoundingClientRect();
     return box.width >= 1 && box.height >= 1 && getComputedStyle(input).visibility === "visible";
   });
+
+/**
+ * The most characters the field the person is in takes for a new password,
+ * once the page is at `url` and loaded: the focused field of the top frame,
+ * a password field whose `autocomplete` asks for a new one. Null when the
+ * field sets no limit; otherwise why there is none to fill.
+ */
+export const newPasswordLength = (
+  url: string,
+): number | null | "field" | "navigated" | "loading" => {
+  if (location.href !== url) return "navigated";
+  if (document.readyState !== "complete") return "loading";
+  const focused = document.activeElement;
+  if (
+    !(focused instanceof HTMLInputElement) ||
+    focused.type !== "password" ||
+    focused.disabled ||
+    focused.readOnly ||
+    !focused.autocomplete.toLowerCase().split(/\s+/).includes("new-password")
+  )
+    return "field";
+  return focused.maxLength > 0 ? focused.maxLength : null;
+};
+
+/**
+ * Puts `password`, made for the person, into the new password field they
+ * are in, and into each other field of its form, shown, that asks for a new
+ * password, as a sign-up's repeat does, once the page is at `url` and
+ * loaded. Each value goes in through the document's own editing, as
+ * `fillSignIn` puts one. Nothing is sent. Answers whether it was filled, or
+ * why not.
+ */
+export const fillNewPassword = (
+  url: string,
+  password: string,
+): "filled" | "field" | "navigated" | "loading" => {
+  if (location.href !== url) return "navigated";
+  if (document.readyState !== "complete") return "loading";
+  const asksNew = (input: PageInputElement) =>
+    input.type === "password" &&
+    !input.disabled &&
+    !input.readOnly &&
+    input.autocomplete.toLowerCase().split(/\s+/).includes("new-password");
+  const focused = document.activeElement;
+  if (!(focused instanceof HTMLInputElement) || !asksNew(focused)) return "field";
+  const shown = (input: PageInputElement) => {
+    const box = input.getBoundingClientRect();
+    return box.width >= 1 && box.height >= 1 && getComputedStyle(input).visibility === "visible";
+  };
+  const scope = Array.from((focused.form ?? document).querySelectorAll("input"));
+  const fields = scope.filter(
+    (input): input is PageInputElement =>
+      input instanceof HTMLInputElement && input !== focused && asksNew(input) && shown(input),
+  );
+  const put = (field: PageInputElement) => {
+    field.focus();
+    field.select();
+    if (!document.execCommand("insertText", false, password) || field.value !== password) {
+      field.value = password;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    return field.value === password;
+  };
+  const others = fields.map(put);
+  // The person's own field last, so the keys stay where they were.
+  const own = put(focused);
+  return own && others.every(Boolean) ? "filled" : "field";
+};
 
 /**
  * Puts a login the person picked into the page's sign-in fields, in one call

@@ -764,6 +764,8 @@ export const en = {
   "desktopBrowser.addresses.forYou.hint":
     "Listed under the address fields of pages there. Which bots may use it is set below.",
   "desktopBrowser.logins.list": "Saved logins",
+  "desktopBrowser.logins.suggested": "Use a strong password",
+  "desktopBrowser.logins.suggested.list": "Suggested password",
   "desktopBrowser.logins.key": "Fill a login",
   "desktopBrowser.logins.key.heading": "Your logins for {site}",
   "desktopBrowser.logins.refused.origin": "This login is saved for another site.",
