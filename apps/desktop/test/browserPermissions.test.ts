@@ -27,9 +27,10 @@ import {
 // the site info blocks the camera, which loads the page again without it.
 // Notifications the person allowed come through the app, named with the
 // site. A bot on the tab: the page that watched the location loads again,
-// asks nothing, and has no camera, microphone or location though the person
-// allowed them. Chromium's fake camera and microphone stand in for real ones. Needs
-// the web client built and a display (`xvfb-run`), as the smoke does.
+// asks nothing, and has no camera, microphone, location or idle detection
+// though the person allowed them. Chromium's fake camera and microphone
+// stand in for real ones. Needs the web client built and a display
+// (`xvfb-run`), as the smoke does.
 
 const ASKING_PAGE = `<!doctype html><html><head><title>Fake Studio</title></head>
 <body><h1>Fake Studio</h1><script>
@@ -53,6 +54,13 @@ const ASKING_PAGE = `<!doctype html><html><head><title>Fake Studio</title></head
     MediaStreamTrack.prototype.stop = () => {};
     window.addEventListener("beforeunload", (event) => { event.preventDefault(); });
   };
+  window.idle = () => {
+    results.idle = "waiting";
+    IdleDetector.requestPermission().then(
+      (state) => { results.idle = state; },
+      (error) => { results.idle = error.name; },
+    );
+  };
   window.notifications = () => {
     results.notifications = "waiting";
     Notification.requestPermission().then((state) => { results.notifications = state; });
@@ -63,23 +71,27 @@ const ASKING_PAGE = `<!doctype html><html><head><title>Fake Studio</title></head
     )).then((states) => states.join(" "));
 </script></body></html>`;
 
-/** Runs `code` in the main world of the tab showing `site`, and answers what it gives. */
-const inPage = (app: ElectronApplication, site: string, code: string) =>
+/**
+ * Runs `code` in the main world of the tab showing `site`, and answers what
+ * it gives; with `gesture`, as the person's click would, for what a page may
+ * ask only then.
+ */
+const inPage = (app: ElectronApplication, site: string, code: string, gesture = false) =>
   Effect.promise(() =>
     app.evaluate(
-      ({ webContents }, { site, code }) => {
+      ({ webContents }, { site, code, gesture }) => {
         const page = webContents
           .getAllWebContents()
           .find((contents) => contents.getURL().startsWith(site));
         if (page === undefined) return Promise.resolve("");
-        const answer: Promise<unknown> = page.executeJavaScript(code);
+        const answer: Promise<unknown> = page.executeJavaScript(code, gesture);
         // A page between two documents answers nothing.
         return answer.then(
           (value) => (typeof value === "string" ? value : JSON.stringify(value)),
           () => "",
         );
       },
-      { site, code },
+      { site, code, gesture },
     ),
   );
 
@@ -247,6 +259,18 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
         yield* until(states(), (now) => now === "granted granted granted granted");
 
+        // Knowing when the person uses the computer, asked in a sentence of its own.
+        // Found by its own sentence: the location's prompt may still be on its way out.
+        yield* inPage(app, site, "idle()", true);
+        yield* Effect.promise(async () => {
+          const idle = page.getByRole("region", {
+            name: `${host} wants to know when you’re actively using this device`,
+          });
+          await idle.waitFor({ timeout: STEP });
+          await idle.getByRole("button", { name: "Allow" }).click({ timeout: STEP });
+        });
+        yield* until(result("idle"), (idle) => idle === "granted");
+
         // A bot on the tab: none of it while it is there, and nothing is asked. The
         // address the person typed held the tab for them until the server published
         // that their hold ended, 10 s on (`BROWSER_PERSON_HOLD_MS`).
@@ -269,6 +293,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* until(result("media"), (media) => media === "NotAllowedError");
         yield* inPage(app, site, "locate()");
         yield* until(result("location"), (location) => location === "denied");
+        yield* inPage(app, site, "idle()", true);
+        yield* until(result("idle"), (idle) => idle === "denied");
         assert.isFalse(yield* Effect.promise(() => prompt.isVisible()));
         // What the person decided stays theirs: the site info still says it, and why it is refused.
         yield* Effect.promise(async () => {

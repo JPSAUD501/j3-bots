@@ -15,6 +15,7 @@ import {
   MapPinIcon,
   MicIcon,
   MonitorIcon,
+  MonitorSmartphoneIcon,
   MusicIcon,
   BellIcon,
   IdCardIcon,
@@ -54,12 +55,16 @@ const ICONS = {
   notifications: BellIcon,
   clipboard: ClipboardIcon,
   midi: MusicIcon,
+  windows: AppWindowIcon,
+  idle: MonitorSmartphoneIcon,
 } as const;
 
 /** What reads better asked on its own than as "wants to use …". */
 const ASKED_ALONE: Partial<Record<SitePermission, KeyWith<"site">>> = {
   notifications: "desktopBrowser.permissions.asks.notifications",
   clipboard: "desktopBrowser.permissions.asks.clipboard",
+  windows: "desktopBrowser.permissions.asks.windows",
+  idle: "desktopBrowser.permissions.asks.idle",
 };
 
 /** A piece of a prompt's sentence: the site stands out. */

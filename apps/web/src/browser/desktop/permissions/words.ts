@@ -15,6 +15,8 @@ export const PERMISSIONS: ReadonlyArray<SitePermission> = [
   "notifications",
   "clipboard",
   "midi",
+  "windows",
+  "idle",
 ];
 
 const NAMES: Readonly<Record<SitePermission, KeyWith>> = {
@@ -24,6 +26,8 @@ const NAMES: Readonly<Record<SitePermission, KeyWith>> = {
   notifications: "desktopBrowser.permissions.notifications",
   clipboard: "desktopBrowser.permissions.clipboard",
   midi: "desktopBrowser.permissions.midi",
+  windows: "desktopBrowser.permissions.windows",
+  idle: "desktopBrowser.permissions.idle",
 };
 
 const IN_A_SENTENCE: Readonly<Record<SitePermission | BrowserCapture, KeyWith>> = {
@@ -33,6 +37,8 @@ const IN_A_SENTENCE: Readonly<Record<SitePermission | BrowserCapture, KeyWith>> 
   notifications: "desktopBrowser.permissions.use.notifications",
   clipboard: "desktopBrowser.permissions.use.clipboard",
   midi: "desktopBrowser.permissions.use.midi",
+  windows: "desktopBrowser.permissions.use.windows",
+  idle: "desktopBrowser.permissions.use.idle",
   screen: "desktopBrowser.permissions.use.screen",
 };
 

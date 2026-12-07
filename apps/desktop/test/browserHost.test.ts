@@ -430,6 +430,7 @@ const decodeIdentity = Schema.decodeUnknownSync(
     fullVersions: Schema.Array(Schema.Struct({ brand: Schema.String, version: Schema.String })),
     webdriver: Schema.Boolean,
     fedCm: Schema.Boolean,
+    filePickers: Schema.Boolean,
     sent: Schema.Record(Schema.String, Schema.String),
     fetched: Schema.Record(Schema.String, Schema.String),
   }),
@@ -995,6 +996,7 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
                   .fullVersionList,
                 webdriver: navigator.webdriver,
                 fedCm: typeof IdentityCredential !== "undefined",
+                filePickers: typeof showOpenFilePicker !== "undefined",
                 sent: JSON.parse(document.getElementById("h").textContent),
                 fetched: JSON.parse(
                   new DOMParser()
@@ -1032,6 +1034,8 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
           assert.isFalse(seen.webdriver);
           // FedCM is absent, so a "Sign in with Google" button falls back to its pop-up.
           assert.isFalse(seen.fedCm);
+          // So are the file pickers: sites open a file with the chooser and save it as a download.
+          assert.isFalse(seen.filePickers);
           // A shop that keeps its sign-in from crawlers offers it to this browser.
           yield* host.navigate({ tab: person, to: { kind: "url", url: `${site}/shop-sign-in` } });
           assert.strictEqual(

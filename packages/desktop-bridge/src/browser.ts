@@ -61,8 +61,9 @@ export type BrowserWindowId = typeof BrowserWindowId.Type;
 /**
  * What a site may be allowed to use, and the person decides once for it:
  * the camera, the microphone, where the computer is, notifications, what
- * the clipboard holds, and MIDI devices. A screen and a device are chosen
- * each time instead (`SitePrompt`).
+ * the clipboard holds, MIDI devices, windows on all the person's displays,
+ * and whether the person is using the computer. A screen and a device are
+ * chosen each time instead (`SitePrompt`).
  */
 export const SitePermission = Schema.Literals([
   "camera",
@@ -71,6 +72,8 @@ export const SitePermission = Schema.Literals([
   "notifications",
   "clipboard",
   "midi",
+  "windows",
+  "idle",
 ]);
 export type SitePermission = typeof SitePermission.Type;
 
