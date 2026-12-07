@@ -55,6 +55,13 @@ import {
   TAB_STRIP_MAGNETISM,
   type TabGroupId,
 } from "@j3-bots/desktop-bridge";
+import {
+  BrowserPrinter,
+  PrintPreviewPlace,
+  PrintPreviewResult,
+  PrintRequest,
+  type PrintSettings,
+} from "@j3-bots/desktop-bridge/print";
 import { DesktopExtensions, ExtensionPressAsked } from "@j3-bots/desktop-bridge/extensions";
 import {
   type ScreenshotArea,
@@ -120,6 +127,7 @@ import type { FormOfferShown } from "./forms.ts";
 import { qrPng } from "./qrCode.ts";
 import { screenshotOf } from "./screenshot.ts";
 import { type PageProcess, tasksOf } from "./tasks.ts";
+import { makePrintPreview, printedOf } from "./printPreview.ts";
 import { HISTORY_FILE, HISTORY_FILE_OF_016, historyPage, suggestionsFor } from "./history.ts";
 import { makeHistoryStore } from "./historyStore.ts";
 import { serveImport } from "./import/importer.ts";
@@ -176,6 +184,10 @@ const offerOf = (offer: FormOfferShown | null, kind: FormKind): DesktopFormOffer
     ? null
     : { id: offer.id, origin: offer.origin, label: offer.label };
 const encodeShortcut = Schema.encodeSync(BrowserShortcutPressed);
+const encodePrinters = Schema.encodeSync(Schema.Array(BrowserPrinter));
+const decodePrintRequest = Schema.decodeUnknownOption(PrintRequest);
+const encodePrintResult = Schema.encodeSync(PrintPreviewResult);
+const decodePrintPlace = Schema.decodeUnknownOption(PrintPreviewPlace);
 const encodeSuggestions = Schema.encodeSync(Schema.Array(BrowserSuggestion));
 const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
@@ -2300,6 +2312,66 @@ export const serveBrowser = (options: {
           }).pipe(Effect.flatMap((pdf) => fs.writeFile(to, pdf))),
       });
 
+    /** The print preview of each browser window: Escape in its pages closes it, as in the page. */
+    const printPreview = makePrintPreview({
+      escape: (window) => {
+        if (window.isDestroyed()) return;
+        window.webContents.focus();
+        window.webContents.send(IPC_CHANNELS.browserPrintEscape);
+      },
+    });
+
+    /**
+     * Prints `ref`'s page as the print preview set it: to a PDF saved where
+     * the person picks, or to its printer, without the system's dialog. One
+     * that fails says so in a dialog; one the person called off at the
+     * printer's own prompt does not.
+     */
+    const printTo = (ref: BrowserTabRef, settings: PrintSettings) => {
+      if (settings.destination._tag === "pdf") {
+        return saveOfPage(ref, {
+          what: "a page as a PDF",
+          extension: "pdf",
+          filters: [{ name: "PDF", extensions: ["pdf"] }],
+          failed: i18n().t("desktopBrowser.inPage.savePdfFailed"),
+          write: (contents, to) =>
+            printedOf(contents, settings).pipe(
+              Effect.flatMap((printed) =>
+                printed._tag === "pdf"
+                  ? fs.writeFile(to, printed.pdf).pipe(Effect.mapError(pageFailed))
+                  : Effect.fail(pageFailed("No page to save.")),
+              ),
+            ),
+        });
+      }
+      const tab = browser.tab(ref);
+      const window = paneOf(ref)?.window;
+      if (tab === undefined || window === undefined || window.isDestroyed()) return;
+      const notPrinted = () => {
+        if (window.isDestroyed()) return;
+        void dialog.showMessageBox(window, {
+          type: "error",
+          message: i18n().t("desktopBrowser.print.failed"),
+        });
+      };
+      runFork(
+        printPreview
+          .print(tab.contents, settings, (sent, reason) => {
+            if (sent || reason === "cancelled") return;
+            runFork(Effect.logWarning("Printing a page failed", reason));
+            notPrinted();
+          })
+          .pipe(
+            Effect.catch((error) =>
+              Effect.andThen(
+                Effect.logWarning("Printing a page failed", error),
+                Effect.sync(notPrinted),
+              ),
+            ),
+          ),
+      );
+    };
+
     /**
      * Asks where to save `ref`'s HTML page, and saves it there: with its files
      * in a folder beside it, or as one MHTML file. The save dialog does not say
@@ -2509,9 +2581,19 @@ export const serveBrowser = (options: {
         case "reload":
         case "savePage":
         case "viewSource":
-        case "print":
         case "savePdf":
           return command({ _tag: action._tag, tab: ref }, strip.windowOf(ref) ?? "main");
+        case "print": {
+          // The tab's window opens its print preview, as Ctrl+P there does.
+          const window = paneOf(ref)?.window;
+          if (window === undefined || window.isDestroyed()) return;
+          window.webContents.focus();
+          window.webContents.send(
+            IPC_CHANNELS.browserShortcut,
+            encodeShortcut({ shortcut: "print", tab: ref }),
+          );
+          return;
+        }
         case "inspect":
           // Opens the developer tools where they last were, on the element under the pointer.
           return contents.inspectElement(params.x, params.y);
@@ -3178,6 +3260,64 @@ export const serveBrowser = (options: {
           const { tab, png, to } = decoded.value;
           keepScreenshot(tab, png, to);
         });
+        // Only a browser window's page previews a print, of a tab of its own.
+        const printPane = (event: IpcMainEvent | IpcMainInvokeEvent) => {
+          const from = senderOf(event);
+          return from === null || from === "main" ? undefined : panes.get(from);
+        };
+        ipcMain.handle(IPC_CHANNELS.browserPrinters, (event) => {
+          const pane = printPane(event);
+          const front = pane === undefined ? null : strip.front(pane.id);
+          const tab = front === null ? undefined : browser.tab(front);
+          if (tab === undefined) return encodePrinters([]);
+          return runPromise(printPreview.printers(tab.contents).pipe(Effect.map(encodePrinters)));
+        });
+        ipcMain.handle(IPC_CHANNELS.browserPrintPreview, (event, raw: unknown) => {
+          const decoded = decodePrintRequest(raw);
+          const pane = printPane(event);
+          if (pane === undefined || Option.isNone(decoded)) return null;
+          const { tab: ref, settings } = decoded.value;
+          const tab = browser.tab(ref);
+          if (tab === undefined || paneOf(ref) !== pane)
+            return encodePrintResult({ _tag: "failed" });
+          // Looking at the page, not using it: a bot on the tab goes on.
+          return runPromise(
+            printPreview
+              .show(pane.window, tab.contents, settings)
+              .pipe(Effect.map(encodePrintResult)),
+          );
+        });
+        ipcMain.on(IPC_CHANNELS.browserPrint, (event, raw: unknown) => {
+          const decoded = decodePrintRequest(raw);
+          const pane = printPane(event);
+          if (pane === undefined || Option.isNone(decoded)) return;
+          const { tab, settings } = decoded.value;
+          if (paneOf(tab) === pane) printTo(tab, settings);
+        });
+        ipcMain.on(IPC_CHANNELS.browserPrintPlace, (event, raw: unknown) => {
+          const decoded = decodePrintPlace(raw);
+          const pane = printPane(event);
+          if (pane === undefined || Option.isNone(decoded)) return;
+          const place = decoded.value;
+          if (place === null || paneOf(place.tab) !== pane) {
+            printPreview.close(pane.window);
+            return;
+          }
+          // The page's CSS pixels, in the window's own: the page may be zoomed.
+          const scale = pane.window.webContents.getZoomFactor();
+          const { bounds } = place;
+          printPreview.place(
+            pane.window,
+            bounds.width > 0 && bounds.height > 0
+              ? {
+                  x: Math.round(bounds.x * scale),
+                  y: Math.round(bounds.y * scale),
+                  width: Math.round(bounds.width * scale),
+                  height: Math.round(bounds.height * scale),
+                }
+              : null,
+          );
+        });
         ipcMain.handle(IPC_CHANNELS.browserHistory, (event, raw: unknown) => {
           const decoded = decodeHistoryRequest(raw);
           if (senderOf(event) === null || Option.isNone(decoded)) return null;
@@ -3204,6 +3344,10 @@ export const serveBrowser = (options: {
           ipcMain.removeHandler(IPC_CHANNELS.browserHistory);
           ipcMain.removeHandler(IPC_CHANNELS.browserScreenshotTake);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserScreenshotKeep);
+          ipcMain.removeHandler(IPC_CHANNELS.browserPrinters);
+          ipcMain.removeHandler(IPC_CHANNELS.browserPrintPreview);
+          ipcMain.removeAllListeners(IPC_CHANNELS.browserPrint);
+          ipcMain.removeAllListeners(IPC_CHANNELS.browserPrintPlace);
           ipcMain.removeHandler(IPC_CHANNELS.browserPreview);
         }),
     );

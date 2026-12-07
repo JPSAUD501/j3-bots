@@ -40,6 +40,10 @@
     "./screenshot": {
       "types": "./src/screenshot.ts",
       "import": "./src/screenshot.ts"
+    },
+    "./print": {
+      "types": "./src/print.ts",
+      "import": "./src/print.ts"
     }
   },
   "scripts": {

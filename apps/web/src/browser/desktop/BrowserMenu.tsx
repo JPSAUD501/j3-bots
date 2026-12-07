@@ -59,6 +59,7 @@ export function BrowserMenu({
   onSignIns,
   onScreenshot,
   share,
+  onPrint,
 }: {
   readonly tab: DesktopBrowserTab | null;
   readonly command: (command: DesktopBrowserCommand) => void;
@@ -81,6 +82,8 @@ export function BrowserMenu({
     readonly onCopyLink: () => void;
     readonly onQrCode: () => void;
   };
+  /** Opens the print preview of the tab's page. */
+  readonly onPrint: () => void;
 }) {
   const { t } = useI18n();
   // The menu's button, under which the system's share menu opens.
@@ -202,7 +205,7 @@ export function BrowserMenu({
             key: "print",
             label: t("desktopBrowser.menu.print"),
             shortcut: ["Ctrl", "P"],
-            onClick: () => command({ _tag: "print", tab: tab.ref }),
+            onClick: onPrint,
           },
           {
             _tag: "item",

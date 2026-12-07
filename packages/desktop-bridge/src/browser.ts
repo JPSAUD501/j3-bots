@@ -521,7 +521,8 @@ export const DesktopBrowserCommand = Schema.Union([
   /** Finds `text` in the page, the next match (`forward`) or the one before. */
   Schema.TaggedStruct("find", { ...OnTab, text: Text(1024), forward: Schema.Boolean }),
   Schema.TaggedStruct("stopFinding", OnTab),
-  Schema.TaggedStruct("print", OnTab),
+  /** Prints the page through the system's own print dialog, as Chrome's Ctrl+Shift+P does. */
+  Schema.TaggedStruct("systemPrint", OnTab),
   /** Opens the page's developer tools, in a window of their own, or closes them. */
   Schema.TaggedStruct("devTools", OnTab),
   /** Ends a process of tabs the task manager listed: its tabs close, as a page that crashed does. */

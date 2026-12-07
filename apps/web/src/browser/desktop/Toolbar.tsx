@@ -83,6 +83,8 @@ interface ToolbarProps {
   readonly onDownloads: (open: boolean) => void;
   /** Takes a screenshot of the page in front, for its editor. */
   readonly onScreenshot: () => void;
+  /** Opens the print preview of the tab in front. */
+  readonly onPrint: () => void;
   /** The star, at the end of the address: only for a server that keeps bookmarks. */
   readonly star?: ReactNode;
   /** The menu's bookmark rows; `null` for a server that keeps no bookmarks. */
@@ -286,6 +288,7 @@ export function Toolbar(props: ToolbarProps) {
         onOpen={(open) => props.onCover("menu", open)}
         onScreenshot={props.onScreenshot}
         share={{ onCopyLink: copyLink, onQrCode: () => setQrOf(tab?.ref ?? null) }}
+        onPrint={props.onPrint}
         onDownloads={() => props.onDownloads(true)}
         onHistory={props.onHistory}
         onTaskManager={props.onTaskManager}

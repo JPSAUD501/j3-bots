@@ -37,6 +37,7 @@ export const BROWSER_SHORTCUTS = [
   "downloads",
   "history",
   "print",
+  "systemPrint",
   "savePage",
   "viewSource",
   "botConversation",
@@ -56,7 +57,8 @@ export type BrowserShortcut = (typeof BROWSER_SHORTCUTS)[number];
 /**
  * Whether a shortcut opens a part of the browser's own controls that takes
  * the keys as it opens: the address, the find bar, the downloads list, the
- * star's editor, the search of the tabs, and a new tab's address. Pressed
+ * star's editor, the search of the tabs, the print preview, and a new tab's
+ * address. Pressed
  * while a page has the keys, the window's page takes them for it, or that
  * part's keys (Escape, the arrows, typing) stay with the page. The history
  * and bookmarks pages take no focus as they open, so the keys there would go
@@ -92,7 +94,8 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   zoomReset: false,
   downloads: true,
   history: false,
-  print: false,
+  print: true,
+  systemPrint: false,
   savePage: false,
   viewSource: false,
   botConversation: false,
@@ -150,6 +153,7 @@ const RESERVED: Readonly<Record<BrowserShortcut, boolean>> = {
   downloads: false,
   history: false,
   print: false,
+  systemPrint: false,
   savePage: false,
   viewSource: false,
   botConversation: false,
@@ -256,8 +260,10 @@ export const browserShortcutOf = (
     if (shift && !ctrl && !meta && !alt && key === "Escape" && !options.mac) return "taskManager";
     return null;
   }
-  // A Mac shows a page's source with ⌥⌘U, and moves between tabs with ⌥⌘→ and ⌥⌘←.
+  // A Mac shows a page's source with ⌥⌘U, prints through the system's dialog with ⌥⌘P,
+  // and moves between tabs with ⌥⌘→ and ⌥⌘←.
   if (options.mac && alt && !shift && pressed.code === "KeyU") return "viewSource";
+  if (options.mac && alt && !shift && pressed.code === "KeyP") return "systemPrint";
   if (options.mac && alt && !shift && (key === "ArrowRight" || key === "ArrowLeft")) {
     return key === "ArrowRight" ? "nextTab" : "previousTab";
   }
@@ -285,6 +291,8 @@ export const browserShortcutOf = (
         return "searchTabs";
       case "i":
         return options.mac ? null : "devTools";
+      case "p":
+        return options.mac ? null : "systemPrint";
       case "s":
         return "screenshot";
       case "PageUp":

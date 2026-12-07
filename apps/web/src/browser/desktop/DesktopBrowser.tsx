@@ -75,6 +75,12 @@ const ScreenshotEditor = deferred(
   (props) => props.asked !== null,
 ).Component;
 
+// Fetched the first time a page is printed: most windows never print one.
+const PrintPreview = deferred(
+  () => import("./print/PrintPreview").then((m) => m.PrintPreview),
+  (props) => props.tab !== null,
+).Component;
+
 const TAB_SHORTCUTS: Partial<Record<BrowserShortcut, number>> = {
   tab1: 0,
   tab2: 1,
@@ -122,9 +128,11 @@ export function DesktopBrowser({
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   // The screenshot asked for, of the tab it is of; another tab in front, and it ends.
   const [shooting, setShooting] = useState<ScreenshotAsk | null>(null);
-  // Where the tab's page lies, which the screenshot's editor fills.
+  // Where the tab's page lies, which the screenshot's editor and the print preview fill.
   const [pageArea, setPageArea] = useState<HTMLElement | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
+  // The tab whose page the print preview shows; another tab in front, and it closes.
+  const [printing, setPrinting] = useState<BrowserTabRef | null>(null);
   // The bookmark the star's editor is open on, and the tab it is on: another
   // tab in front, and it closes. `fresh` once the star has just kept it.
   const [starred, setStarred] = useState<{
@@ -176,6 +184,11 @@ export function DesktopBrowser({
   const shoot = (on: DesktopBrowserTab | null) => {
     if (on === null || on.ref !== ref || on.url === "" || shot !== null) return;
     setShooting({ tab: on.ref, at: Date.now() });
+  };
+  const printed = ref !== null && printing === ref ? ref : null;
+  /** Opens the print preview of `on`'s page: a page, in front, not a new tab's empty one. */
+  const print = (on: DesktopBrowserTab | null) => {
+    if (on !== null && on.ref === ref && on.url !== "") setPrinting(on.ref);
   };
   // An extension from the store waiting for the person's yes, asked over the page.
   const review = useDesktopExtensions(extensions)?.review ?? null;
@@ -325,7 +338,9 @@ export function DesktopBrowser({
       case "viewSource":
         return command({ _tag: "viewSource", tab: at });
       case "print":
-        return command({ _tag: "print", tab: at });
+        return print(target);
+      case "systemPrint":
+        return command({ _tag: "systemPrint", tab: at });
       case "devTools":
         return command({ _tag: "devTools", tab: at });
       case "fullscreen":
@@ -411,6 +426,7 @@ export function DesktopBrowser({
           downloadsOpen={downloadsOpen}
           onDownloads={openDownloads}
           onScreenshot={() => shoot(tab)}
+          onPrint={() => print(tab)}
           star={
             bookmarks !== null && tab !== null ? (
               <BookmarkStar
@@ -449,7 +465,9 @@ export function DesktopBrowser({
           bridge={bridge}
           extensions={extensions}
           tab={tab}
-          covered={held || covering.size > 0 || editingStar !== null || review !== null}
+          covered={
+            held || covering.size > 0 || editingStar !== null || review !== null || printed !== null
+          }
           strip={
             tab !== null && (
               <>
@@ -521,6 +539,15 @@ export function DesktopBrowser({
             container={pageArea}
             onCover={coverShot}
             onClose={() => setShooting(null)}
+          />
+        )}
+        {pageArea !== null && (
+          <PrintPreview
+            tab={printed}
+            container={pageArea}
+            onClose={() => setPrinting(null)}
+            command={command}
+            mac={mac}
           />
         )}
       </div>

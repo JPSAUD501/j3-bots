@@ -70,6 +70,7 @@ import { inlineScriptSources, policyFor, resolveAsset } from "./assets.ts";
 import { serveBrowser } from "./browser/app.ts";
 import * as Computer from "./computer/serve.ts";
 import { isBrowserSession, setBrowserSwitches } from "./browser/host.ts";
+import { isPrintPreviewSession } from "./browser/printPreview.ts";
 import { trustSystemCertificates } from "./browser/link.ts";
 import { serveChromeLinkPage } from "./chromeLink/page.ts";
 import { serveChromeLink } from "./chromeLink/service.ts";
@@ -644,9 +645,12 @@ const program = Effect.gen(function* () {
       details.isMainFrame &&
       isAppUrl(requestingOrigin, APP_ORIGIN),
   );
-  // The browser's tabs keep their own rules (`browser/tab.ts`): they show the web, not the app.
+  // The browser's tabs keep their own rules (`browser/tab.ts`): they show the
+  // web, not the app. So does the print preview (`browser/printPreview.ts`),
+  // whose PDF viewer draws the pages in frames of its own.
   app.on("web-contents-created", (_event, contents) => {
-    if (!isBrowserSession(contents.session)) lockNavigation(contents);
+    const own = isBrowserSession(contents.session) || isPrintPreviewSession(contents.session);
+    if (!own) lockNavigation(contents);
   });
 
   const placed = openingBounds(
