@@ -36,6 +36,10 @@
     "./shortcuts": {
       "types": "./src/shortcuts.ts",
       "import": "./src/shortcuts.ts"
+    },
+    "./screenshot": {
+      "types": "./src/screenshot.ts",
+      "import": "./src/screenshot.ts"
     }
   },
   "scripts": {

@@ -194,6 +194,9 @@ const bridge: DesktopBridge = {
   onBrowserTabDragOver: (listener) => listen(IPC_CHANNELS.browserTabDragOver, listener),
   onBrowserFound: (listener) => listen(IPC_CHANNELS.browserFound, listener),
   onBrowserScreenshot: (listener) => listen(IPC_CHANNELS.browserScreenshot, listener),
+  browserScreenshotTake: (request) =>
+    ipcRenderer.invoke(IPC_CHANNELS.browserScreenshotTake, request),
+  browserScreenshotKeep: (keep) => ipcRenderer.send(IPC_CHANNELS.browserScreenshotKeep, keep),
   onBrowserContextMenu: (listener) => listen(IPC_CHANNELS.browserContextMenu, listener),
   onBrowserAutofill: (listener) => listen(IPC_CHANNELS.browserAutofill, listener),
   onBrowserShortcut: (listener) => listen(IPC_CHANNELS.browserShortcut, listener),

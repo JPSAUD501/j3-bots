@@ -1183,6 +1183,8 @@ export const HostedBridge = Schema.Struct({
   onBrowserTabDragOver: Callable,
   onBrowserFound: Callable,
   onBrowserScreenshot: Callable,
+  browserScreenshotTake: Callable,
+  browserScreenshotKeep: Callable,
   onBrowserContextMenu: Callable,
   onBrowserAutofill: Callable,
   onBrowserShortcut: Callable,

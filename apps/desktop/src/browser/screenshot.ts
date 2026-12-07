@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BrowserHostError } from "@j3-bots/contracts";
-import type { ScreenshotArea } from "@j3-bots/desktop-bridge";
+import type { ScreenshotArea } from "@j3-bots/desktop-bridge/screenshot";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { WebContents } from "electron";

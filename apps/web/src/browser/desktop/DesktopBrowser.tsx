@@ -44,6 +44,7 @@ import {
 } from "./logins";
 import { PageArea } from "./PageArea";
 import { PasskeyStrip } from "./PasskeyStrip";
+import type { ScreenshotAsk } from "./screenshot/ScreenshotEditor";
 import type { BarPresence } from "./presence/bar";
 import { SitePrompt, SitePromptStatus } from "./permissions/SitePrompt";
 import { frontOf, tabsHere, useDesktopBrowser, windowHere } from "./state";
@@ -66,6 +67,12 @@ const SiteSignInStrip = deferred(() =>
 const TaskManager = deferred(
   () => import("./TaskManager").then((module) => module.TaskManager),
   (props) => props.open,
+).Component;
+
+// Fetched the first time a screenshot is taken: most windows never take one.
+const ScreenshotEditor = deferred(
+  () => import("./screenshot/ScreenshotEditor").then((m) => m.ScreenshotEditor),
+  (props) => props.asked !== null,
 ).Component;
 
 const TAB_SHORTCUTS: Partial<Record<BrowserShortcut, number>> = {
@@ -113,7 +120,10 @@ export function DesktopBrowser({
   // The tab being searched; another in front, and finding ends.
   const [findingIn, setFindingIn] = useState<BrowserTabRef | null>(null);
   const [downloadsOpen, setDownloadsOpen] = useState(false);
-  const [screenshotOpen, setScreenshotOpen] = useState(false);
+  // The screenshot asked for, of the tab it is of; another tab in front, and it ends.
+  const [shooting, setShooting] = useState<ScreenshotAsk | null>(null);
+  // Where the tab's page lies, which the screenshot's editor fills.
+  const [pageArea, setPageArea] = useState<HTMLElement | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
   // The bookmark the star's editor is open on, and the tab it is on: another
   // tab in front, and it closes. `fresh` once the star has just kept it.
@@ -143,13 +153,7 @@ export function DesktopBrowser({
     },
     [onCover],
   );
-  const openScreenshot = useCallback(
-    (next: boolean) => {
-      setScreenshotOpen(next);
-      onCover("screenshot", next);
-    },
-    [onCover],
-  );
+  const coverShot = useCallback((covers: boolean) => onCover("screenshot", covers), [onCover]);
   const command = useCallback((asked: DesktopBrowserCommand) => bridge.command(asked), [bridge]);
 
   // The tabs of this window's strip; the tab search finds every window's.
@@ -166,6 +170,13 @@ export function DesktopBrowser({
     (each) => each.ref === ref || each.group === null || !collapsed(each.group),
   );
   const finding = ref !== null && findingIn === ref;
+  if (shooting !== null && shooting.tab !== ref) setShooting(null);
+  const shot = shooting !== null && shooting.tab === ref ? shooting : null;
+  /** A screenshot of `on`'s page: a page, in front, not a new tab's empty one, and one at a time. */
+  const shoot = (on: DesktopBrowserTab | null) => {
+    if (on === null || on.ref !== ref || on.url === "" || shot !== null) return;
+    setShooting({ tab: on.ref, at: Date.now() });
+  };
   // An extension from the store waiting for the person's yes, asked over the page.
   const review = useDesktopExtensions(extensions)?.review ?? null;
   const newTab = tab === null || (tab.url === "" && tab.internal === null);
@@ -262,9 +273,7 @@ export function DesktopBrowser({
       case "taskManager":
         return setTasksOpen(true);
       case "screenshot":
-        // A page, not a new tab's empty one, and still the one the panel is over.
-        if (target !== null && target.ref === ref && target.url !== "") openScreenshot(true);
-        return;
+        return shoot(target);
       case "history":
         return openPage("history");
       case "bookmarks":
@@ -401,8 +410,7 @@ export function DesktopBrowser({
           onCover={onCover}
           downloadsOpen={downloadsOpen}
           onDownloads={openDownloads}
-          screenshotOpen={screenshotOpen}
-          onScreenshot={openScreenshot}
+          onScreenshot={() => shoot(tab)}
           star={
             bookmarks !== null && tab !== null ? (
               <BookmarkStar
@@ -505,7 +513,16 @@ export function DesktopBrowser({
           command={command}
           bookmarks={bookmarks}
           onSignIns={onSignIns}
+          onArea={setPageArea}
         />
+        {pageArea !== null && (
+          <ScreenshotEditor
+            asked={shot}
+            container={pageArea}
+            onCover={coverShot}
+            onClose={() => setShooting(null)}
+          />
+        )}
       </div>
       <DrawnMenu bridge={bridge} tabs={tabs} command={command} onCover={onCover} />
       <ExtensionReviewDialog review={review} command={command} />
