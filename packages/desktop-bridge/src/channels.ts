@@ -256,6 +256,8 @@ export const IPC_CHANNELS = {
   browserPrintEscape: "j3bots:browser-print-escape",
   /** `BrowserDownloadsRequest`, answered with a `BrowserDownloadsPage`. */
   browserDownloads: "j3bots:browser-downloads",
+  /** A `BrowserTabRef`, answered with its `BrowserTabHistory`, or `null`. */
+  browserTabHistory: "j3bots:browser-tab-history",
   /** `BrowserPresence`, from the main window's page: who is on the browser's tabs. Not answered. */
   browserPresence: "j3bots:browser-presence",
   /** A `BrowserTabRef`, answered with the last `BrowserStill` the app kept of it, or `null`. */
@@ -502,6 +504,8 @@ export interface DesktopBridge {
   readonly onBrowserPrintEscape: (listener: () => void) => () => void;
   /** The downloads page's downloads (a `BrowserDownloadsRequest`). */
   readonly browserDownloads: (request: unknown) => Promise<unknown>;
+  /** A tab's own history (a `BrowserTabRef`), for its back and forward lists. */
+  readonly browserTabHistory: (tab: unknown) => Promise<unknown>;
   /** Tells the app who is on the browser's tabs (a `BrowserPresence`), for their pages to show. */
   readonly browserPresence: (presence: unknown) => void;
   /** The last picture of a tab (a `BrowserTabRef`) the app kept, for its preview. */

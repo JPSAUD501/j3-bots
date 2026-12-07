@@ -506,6 +506,15 @@ export const makeCommand = (options: {
         tab.navigationAsked();
         contents.navigationHistory.goForward();
         return;
+      case "goToEntry": {
+        const { navigationHistory } = contents;
+        if (asked.index >= navigationHistory.length()) return;
+        if (asked.index === navigationHistory.getActiveIndex()) return;
+        used(asked.tab);
+        tab.navigationAsked();
+        navigationHistory.goToIndex(asked.index);
+        return;
+      }
       case "reload": {
         used(asked.tab);
         const failed = strip.at(asked.tab)?.failed ?? null;

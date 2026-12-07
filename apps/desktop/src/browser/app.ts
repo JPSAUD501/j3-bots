@@ -42,6 +42,7 @@ import {
   BrowserDownloadsPage,
   BrowserDownloadsRequest,
   BrowserHistoryPage,
+  BrowserTabHistory,
   BrowserHistoryRequest,
   browserShortcutOf,
   shortcutIsReserved,
@@ -183,6 +184,7 @@ import { makePageCertificates } from "./certificates.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { hostResolverOf, sameSecureDns } from "./connections.ts";
 import { makeExtensions } from "./extensions.ts";
+import { servePageGestures } from "./pageGestures.ts";
 import { servePageKeys } from "./pageKeys.ts";
 import { serveStorePage } from "./storePage.ts";
 import { fetchThroughPage } from "./pageFetch.ts";
@@ -211,6 +213,7 @@ const decodeHistoryRequest = Schema.decodeUnknownOption(BrowserHistoryRequest);
 const encodeHistoryPage = Schema.encodeSync(BrowserHistoryPage);
 const decodeDownloadsRequest = Schema.decodeUnknownOption(BrowserDownloadsRequest);
 const encodeDownloadsPage = Schema.encodeSync(BrowserDownloadsPage);
+const encodeTabHistory = Schema.encodeSync(BrowserTabHistory);
 const decodePresence = Schema.decodeUnknownOption(BrowserPresence);
 const encodeState = Schema.encodeSync(DesktopBrowserState);
 const encodeExtensions = Schema.encodeSync(DesktopExtensions);
@@ -735,6 +738,22 @@ export const serveBrowser = (options: {
     const pageKeys = yield* servePageKeys({
       preload: path.join(path.dirname(options.preload), "pageKeys.cjs"),
     });
+    // The person's swipes between pages, and a Mac mouse's back and forward buttons.
+    const pageGestures = yield* servePageGestures({
+      preload: path.join(path.dirname(options.preload), "pageGestures.cjs"),
+      ways: (contents) => {
+        const tab = browser.tabOf(contents);
+        // Never for a bot: its scrolling past a page's edge takes the tab nowhere.
+        if (tab === undefined || tab.botLed()) return null;
+        const { navigationHistory } = contents;
+        return { back: navigationHistory.canGoBack(), forward: navigationHistory.canGoForward() };
+      },
+      go: (contents, way) => {
+        const tab = browser.tabOf(contents);
+        const id = tab === undefined ? undefined : strip.windowOf(tab.ref);
+        if (tab !== undefined && id !== undefined) command({ _tag: way, tab: tab.ref }, id);
+      },
+    });
 
     const browser = yield* makeDesktopBrowser({
       permissions: {
@@ -780,7 +799,10 @@ export const serveBrowser = (options: {
               : await dialog.showMessageBox(window, asking);
           return response === 0;
         }),
-      sessionReady: pageKeys.prepare,
+      sessionReady: (session) => {
+        pageKeys.prepare(session);
+        pageGestures.prepare(session);
+      },
       // Where extensions cannot run, the server follows none from here and hands here no change.
       ...(extensions.state().unavailable === null
         ? {
@@ -1488,6 +1510,25 @@ export const serveBrowser = (options: {
         changed();
       });
       window.on("blur", changed);
+      // A mouse's back and forward buttons, and a keyboard's, take the tab in front back or
+      // forward, wherever in the window the pointer is, as in Chrome. Windows and Linux tell
+      // the window (read in Electron 44.10.1's `NativeWindowViews`: on Linux a handler on the
+      // window hears the press over its tab's view too); a Mac's page tells its tab
+      // (pageGestures.preload.ts).
+      window.on("app-command", (_event, name) => {
+        const way =
+          name === "browser-backward" ? "back" : name === "browser-forward" ? "forward" : null;
+        const front = strip.front(id);
+        if (way !== null && front !== null) command({ _tag: way, tab: front }, id);
+      });
+      // A Mac's swipe between pages with three fingers, where its trackpad is set so: one to
+      // the left goes back, as Chrome's (read in Chromium's `bridged_content_view.mm` and
+      // `GetGestureCommand`); Electron names it by AppKit's own sign of the swipe.
+      window.on("swipe", (_event, direction) => {
+        const way = direction === "left" ? "back" : direction === "right" ? "forward" : null;
+        const front = strip.front(id);
+        if (way !== null && front !== null) command({ _tag: way, tab: front }, id);
+      });
       // Maximized, as it is kept: in full screen too, which leaves it maximized beneath.
       window.on("maximize", () => {
         opened.maximized = true;
@@ -3614,6 +3655,28 @@ export const serveBrowser = (options: {
             text === "" ? "none" : addressTyped(text) === null ? "words" : "address",
           );
         });
+        ipcMain.handle(IPC_CHANNELS.browserTabHistory, (event, raw: unknown) => {
+          const decoded = decodeRef(raw);
+          const tab = Option.isNone(decoded) ? undefined : browser.tab(decoded.value);
+          if (senderOf(event) === null || tab === undefined || tab.contents.isDestroyed()) {
+            return null;
+          }
+          const { navigationHistory } = tab.contents;
+          // Only for the lists' rows: an address too long to show whole is still gone to by its place.
+          const entries = navigationHistory.getAllEntries().map((entry) => {
+            const url = shown(entry.url).slice(0, 8192);
+            return {
+              url,
+              title: entry.title.slice(0, 1024),
+              icon: url === "" ? null : browser.siteIcon(url),
+            };
+          });
+          return encodeTabHistory({
+            tab: tab.ref,
+            entries,
+            active: Math.max(0, navigationHistory.getActiveIndex()),
+          });
+        });
         ipcMain.handle(IPC_CHANNELS.browserHistory, (event, raw: unknown) => {
           const decoded = decodeHistoryRequest(raw);
           if (senderOf(event) === null || Option.isNone(decoded)) return null;
@@ -3651,6 +3714,7 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPrint);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPrintPlace);
           ipcMain.removeHandler(IPC_CHANNELS.browserDownloads);
+          ipcMain.removeHandler(IPC_CHANNELS.browserTabHistory);
           ipcMain.removeHandler(IPC_CHANNELS.browserPreview);
         }),
     );

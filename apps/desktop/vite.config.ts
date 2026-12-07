@@ -102,13 +102,14 @@ export default defineConfig({
     },
     {
       ...shared(),
-      // The app's windows' preload, the tabs' pages' (pageKeys), the Chrome Web Store
+      // The app's windows' preload, the tabs' pages' (pageKeys, pageGestures), the Chrome Web Store
       // page's (decision 0129), and J3 Link's relay (decision 0141), which the app runs
       // as Node for the browsers.
       entry: {
         preload: "src/preload.ts",
         storePage: "src/browser/storePage.preload.ts",
         pageKeys: "src/browser/pageKeys.preload.ts",
+        pageGestures: "src/browser/pageGestures.preload.ts",
         chromeLinkRelay: "src/chromeLink/relay.ts",
       },
       format: "cjs",

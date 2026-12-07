@@ -549,6 +549,7 @@ const sentences = {
   "desktopBrowser.otherTabs.other": "Mais {count} abas",
   "desktopBrowser.back": "Voltar",
   "desktopBrowser.forward": "Avançar",
+  "desktopBrowser.history.showAll": "Mostrar histórico completo",
   "desktopBrowser.reload": "Recarregar",
   "desktopBrowser.stop": "Parar",
   "desktopBrowser.address": "Pesquisar ou digitar um endereço",

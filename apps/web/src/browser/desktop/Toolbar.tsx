@@ -7,15 +7,8 @@ import type {
   DesktopBrowserTab,
   DesktopDownload,
 } from "@j3-bots/desktop-bridge";
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  BookOpenIcon,
-  CheckIcon,
-  RotateCwIcon,
-  XIcon,
-} from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useState } from "react";
+import { BookOpenIcon, CheckIcon, RotateCwIcon, XIcon } from "lucide-react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { writeClipboard } from "../../lib/clipboard";
@@ -26,6 +19,7 @@ import { AddressBar } from "./AddressBar";
 import { type BookmarkRows, BrowserMenu } from "./BrowserMenu";
 import { control } from "./controls";
 import { DownloadsButton } from "./DownloadsButton";
+import { HistoryButton } from "./HistoryButton";
 import { ExtensionButtons } from "./extensions/ExtensionButtons";
 import { LoadingLine } from "./LoadingLine";
 import { MediaButton } from "./MediaButton";
@@ -121,6 +115,8 @@ export function Toolbar(props: ToolbarProps) {
   const siteInfo = tab !== null && site !== null && siteInfoOf === tab.ref;
   if (siteInfoOf !== null && !siteInfo) setSiteInfoOf(null);
   const { onCover } = props;
+  const onBackList = useCallback((open: boolean) => onCover("backList", open), [onCover]);
+  const onForwardList = useCallback((open: boolean) => onCover("forwardList", open), [onCover]);
   useEffect(() => {
     onCover("siteInfo", siteInfo);
     return () => onCover("siteInfo", false);
@@ -179,24 +175,22 @@ export function Toolbar(props: ToolbarProps) {
       ref={setBar}
       className="relative flex h-11 shrink-0 items-center gap-0.5 border-b border-border px-1.5"
     >
-      <button
-        type="button"
-        className={control}
-        aria-label={t("desktopBrowser.back")}
-        disabled={tab?.canGoBack !== true}
-        onClick={on((ref) => ({ _tag: "back", tab: ref }))}
-      >
-        <Icon icon={ArrowLeftIcon} className="rtl:-scale-x-100" />
-      </button>
-      <button
-        type="button"
-        className={control}
-        aria-label={t("desktopBrowser.forward")}
-        disabled={tab?.canGoForward !== true}
-        onClick={on((ref) => ({ _tag: "forward", tab: ref }))}
-      >
-        <Icon icon={ArrowRightIcon} className="rtl:-scale-x-100" />
-      </button>
+      <HistoryButton
+        way="back"
+        bridge={props.bridge}
+        tab={tab}
+        command={command}
+        onHistory={props.onHistory}
+        onOpen={onBackList}
+      />
+      <HistoryButton
+        way="forward"
+        bridge={props.bridge}
+        tab={tab}
+        command={command}
+        onHistory={props.onHistory}
+        onOpen={onForwardList}
+      />
       {tab?.loading === true ? (
         <button
           type="button"
