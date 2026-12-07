@@ -18,6 +18,7 @@ import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { writeClipboard } from "../../lib/clipboard";
+import { deferred } from "../../lib/deferred";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import type { DesktopExtensionsBridge } from "../../live/desktopExtensions";
 import { AddressBar } from "./AddressBar";
@@ -28,7 +29,6 @@ import { ExtensionButtons } from "./extensions/ExtensionButtons";
 import { LoadingLine } from "./LoadingLine";
 import { MediaButton } from "./MediaButton";
 import { SiteInfo } from "./permissions/SiteInfo";
-import { QrPanel } from "./QrPanel";
 import { ScreenshotPanel } from "./ScreenshotPanel";
 import { Icon } from "../../components/ui/icon";
 
@@ -40,6 +40,12 @@ import { Icon } from "../../components/ui/icon";
 // The screenshot panel and the QR code hang under the bar, and a screenshot
 // copied or saved, or the page's link copied, says so for a moment before the
 // menu.
+
+/** Create QR code's panel, fetched the first time it opens: few pages are ever made a QR code. */
+const QrPanel = deferred(
+  () => import("./QrPanel").then((module) => module.QrPanel),
+  (props) => props.open,
+).Component;
 
 /** How long the bar says a screenshot or a link was copied or saved. */
 const TAKEN_SHOWN_MS = 2_500;

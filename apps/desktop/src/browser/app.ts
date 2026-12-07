@@ -82,7 +82,6 @@ import {
   type IpcMainInvokeEvent,
   ipcMain,
   type NativeImage,
-  nativeImage,
   screen,
   ShareMenu,
   type Session,
@@ -2109,8 +2108,11 @@ export const serveBrowser = (options: {
         Effect.gen(function* () {
           const png = yield* Effect.try({ try: () => qrPng(text), catch: pageFailed });
           if (to === "clipboard") {
-            clipboard.writeImage(nativeImage.createFromBuffer(png));
-            return;
+            const image = new Blob([new Uint8Array(png)], { type: "image/png" });
+            return yield* Effect.tryPromise({
+              try: () => clipboard.write([new ClipboardItem({ "image/png": image })]),
+              catch: pageFailed,
+            });
           }
           const name = savedName(site === "" ? "qrcode" : `qrcode_${site}`);
           const chosen = yield* Effect.tryPromise({
