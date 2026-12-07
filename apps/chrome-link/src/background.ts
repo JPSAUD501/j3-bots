@@ -2,9 +2,11 @@
 // @effect-diagnostics globalTimers:off -- the extension's service worker hands the link the browser's own timers; no Effect program runs here.
 // @effect-diagnostics globalDate:off -- and the browser's wall clock, which cookie expiry dates are in.
 import * as Schema from "effect/Schema";
+import type { ChromeBookmark } from "./bookmarks.ts";
+import { type HistoryQueue, NOTHING_QUEUED } from "./history.ts";
 import { makeLink, NOTHING_SAVED, type Saved } from "./link.ts";
 import { decodePopupRequest } from "./popupRequest.ts";
-import { type LinkedBrowser, NATIVE_HOST_NAME } from "./protocol.ts";
+import { type LinkedBrowser, LinkSync, NATIVE_HOST_NAME } from "./protocol.ts";
 import { siteOfAccess } from "./sites.ts";
 
 // J3 Link's service worker: the link over the browser's own APIs. An open
@@ -12,6 +14,7 @@ import { siteOfAccess } from "./sites.ts";
 // later); without one, an alarm wakes it to reach the app again.
 
 const SAVED_KEY = "link";
+const HISTORY_KEY = "history";
 const RUN_KEY = "run";
 const RETRY_ALARM = "reach-the-app";
 
@@ -25,8 +28,30 @@ const SavedSchema = Schema.Struct({
   unheard: Schema.optional(
     Schema.Struct({ link: Schema.String, sites: Schema.Array(Schema.String) }),
   ),
+  sync: Schema.optional(LinkSync),
+  name: Schema.optional(Schema.String),
 });
 const decodeSaved = Schema.decodeUnknownOption(SavedSchema);
+
+const HistoryQueueSchema = Schema.Struct({
+  whole: Schema.Boolean,
+  urls: Schema.Array(Schema.String),
+  forgotten: Schema.Array(Schema.String),
+});
+const decodeHistoryQueue = Schema.decodeUnknownOption(HistoryQueueSchema);
+
+/** A node of the browser's bookmarks, with `folderType`, which Chrome 134 added. */
+const bookmarkOf = (node: chrome.bookmarks.BookmarkTreeNode): ChromeBookmark => {
+  const folderType: unknown = Reflect.get(node, "folderType");
+  return {
+    id: node.id,
+    index: node.index,
+    title: node.title,
+    url: node.url,
+    folderType: typeof folderType === "string" ? folderType : undefined,
+    children: node.children?.map(bookmarkOf),
+  };
+};
 
 const Brands = Schema.Struct({
   brands: Schema.Array(Schema.Struct({ brand: Schema.String, version: Schema.String })),
@@ -78,6 +103,38 @@ const link = makeLink({
     },
     write: (saved) => chrome.storage.local.set({ [SAVED_KEY]: saved }),
   },
+  bookmarks: {
+    tree: async () => (await chrome.bookmarks.getTree()).map(bookmarkOf),
+    place: async (id) => {
+      try {
+        const [node] = await chrome.bookmarks.get(id);
+        return node?.parentId === undefined || node.index === undefined
+          ? undefined
+          : { parentId: node.parentId, index: node.index };
+      } catch {
+        return undefined;
+      }
+    },
+    create: async (details) => (await chrome.bookmarks.create(details)).id,
+    update: async (id, changes) => {
+      await chrome.bookmarks.update(id, changes);
+    },
+    move: async (id, to) => {
+      await chrome.bookmarks.move(id, to);
+    },
+    removeTree: (id) => chrome.bookmarks.removeTree(id),
+  },
+  history: {
+    search: (query) => chrome.history.search(query),
+    visits: (url) => chrome.history.getVisits({ url }),
+  },
+  historyQueue: {
+    read: async (): Promise<HistoryQueue> => {
+      const found = decodeHistoryQueue((await chrome.storage.local.get(HISTORY_KEY))[HISTORY_KEY]);
+      return found._tag === "Some" ? found.value : NOTHING_QUEUED;
+    },
+    write: (queue) => chrome.storage.local.set({ [HISTORY_KEY]: queue }),
+  },
   run: {
     read: async () => {
       const run: unknown = (await chrome.storage.session.get(RUN_KEY))[RUN_KEY];
@@ -108,6 +165,30 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 chrome.cookies.onChanged.addListener((change) => link.cookieChanged(change));
 
+// The bookmarks' changes, but those an import makes one by one: it is told once done.
+let importing = false;
+const bookmarksChanged = () => {
+  if (!importing) link.bookmarksChanged();
+};
+chrome.bookmarks.onCreated.addListener(bookmarksChanged);
+chrome.bookmarks.onRemoved.addListener(bookmarksChanged);
+chrome.bookmarks.onChanged.addListener(bookmarksChanged);
+chrome.bookmarks.onMoved.addListener(bookmarksChanged);
+chrome.bookmarks.onChildrenReordered.addListener(bookmarksChanged);
+chrome.bookmarks.onImportBegan.addListener(() => {
+  importing = true;
+});
+chrome.bookmarks.onImportEnded.addListener(() => {
+  importing = false;
+  link.bookmarksChanged();
+});
+chrome.history.onVisited.addListener((item) => {
+  if (item.url !== undefined) link.visited(item.url);
+});
+chrome.history.onVisitRemoved.addListener((removed) =>
+  link.visitsRemoved({ allHistory: removed.allHistory, urls: removed.urls ?? [] }),
+);
+
 /**
  * Access the person gives a site, from the popup's Share or the browser's
  * own settings, shares it (`siteOfAccess`: never an address or
@@ -134,7 +215,11 @@ chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
         ? link.unlink()
         : asked._tag === "relink"
           ? link.relink()
-          : Promise.resolve();
+          : asked._tag === "setSync"
+            ? link.setSync(asked)
+            : asked._tag === "rename"
+              ? link.rename(asked.name)
+              : Promise.resolve();
   void done.then(link.view).then(respond);
   return true;
 });

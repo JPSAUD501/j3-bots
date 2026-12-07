@@ -14,6 +14,13 @@ interface Strings {
   readonly botsToo: string;
   readonly unlink: string;
   readonly link: string;
+  readonly profileName: string;
+  readonly profilePlaceholder: string;
+  readonly syncTitle: string;
+  readonly bookmarks: string;
+  readonly history: string;
+  readonly tooManyBookmarks: string;
+  readonly historyHere: string;
 }
 
 const en: Strings = {
@@ -38,6 +45,13 @@ const en: Strings = {
   botsToo: "A shared site's sign-in is in J3 Bots too, and your bots browse it signed in as you.",
   unlink: "Unlink",
   link: "Link to J3 Bots",
+  profileName: "This profile's name in J3 Bots",
+  profilePlaceholder: "Work, Personal…",
+  syncTitle: "Sync",
+  bookmarks: "Bookmarks",
+  history: "History",
+  tooManyBookmarks: "This browser has more than 20,000 bookmarks, more than J3 Link keeps in sync.",
+  historyHere: "Your history stays on this computer.",
 };
 
 const ptBR: Strings = {
@@ -63,6 +77,14 @@ const ptBR: Strings = {
     "O login de um site compartilhado fica no J3 Bots também, e seus bots navegam nele com a sua conta.",
   unlink: "Desvincular",
   link: "Vincular ao J3 Bots",
+  profileName: "Nome deste perfil no J3 Bots",
+  profilePlaceholder: "Trabalho, Pessoal…",
+  syncTitle: "Sincronizar",
+  bookmarks: "Favoritos",
+  history: "Histórico",
+  tooManyBookmarks:
+    "Este navegador tem mais de 20.000 favoritos, mais do que o J3 Link sincroniza.",
+  historyHere: "Seu histórico fica neste computador.",
 };
 
 /** The words for the browser's language. */

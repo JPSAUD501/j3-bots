@@ -3,8 +3,9 @@ import { decodeLinkView, type LinkView, type PopupRequest } from "./popupRequest
 import { originsOf, shareableSite } from "./sites.ts";
 import { stringsFor } from "./strings.ts";
 
-// The popup: where the link stands, the sites shared, a button to share the
-// site of the page in front, and Unlink. Sharing asks the browser for access
+// The popup: where the link stands, the profile's name as J3 Bots shows it,
+// whether the bookmarks and the history are kept in sync, the sites shared,
+// a button to share the site of the page in front, and Unlink. Sharing asks the browser for access
 // to the site, with its own prompt; the service worker shares a site as the
 // browser gives access to it, so a prompt that closes the popup still shares.
 
@@ -17,6 +18,11 @@ const element = <T extends HTMLElement>(id: string, kind: new () => T): T => {
 };
 
 const state = element("state", HTMLParagraphElement);
+const sync = element("sync", HTMLElement);
+const name = element("name", HTMLInputElement);
+const bookmarks = element("bookmarks", HTMLInputElement);
+const history = element("history", HTMLInputElement);
+const tooMany = element("too-many", HTMLParagraphElement);
 const sharing = element("sharing", HTMLElement);
 const share = element("share", HTMLButtonElement);
 const cannotShare = element("cannot-share", HTMLParagraphElement);
@@ -33,6 +39,13 @@ bots.textContent = words.botsToo;
 cannotShare.textContent = words.cannotShare;
 unlink.textContent = words.unlink;
 relink.textContent = words.link;
+element("name-label", HTMLSpanElement).textContent = words.profileName;
+name.placeholder = words.profilePlaceholder;
+element("sync-title", HTMLHeadingElement).textContent = words.syncTitle;
+element("bookmarks-label", HTMLLabelElement).textContent = words.bookmarks;
+element("history-label", HTMLLabelElement).textContent = words.history;
+element("history-here", HTMLParagraphElement).textContent = words.historyHere;
+tooMany.textContent = words.tooManyBookmarks;
 
 const ask = async (request: PopupRequest): Promise<LinkView | undefined> => {
   const answer: unknown = await chrome.runtime.sendMessage(request);
@@ -53,6 +66,11 @@ const draw = async (view: LinkView | undefined) => {
     view.state === "unlinked" || view.state === "declined" || view.state === "otherProtocol";
   const reaching = view.state === "connecting" || view.state === "noHost";
   sharing.hidden = stopped || reaching;
+  sync.hidden = stopped || reaching;
+  if (document.activeElement !== name) name.value = view.name;
+  bookmarks.checked = view.bookmarks !== "off";
+  history.checked = view.history;
+  tooMany.hidden = view.bookmarks !== "tooMany";
   relink.hidden = !(view.state === "unlinked" || view.state === "declined");
   unlink.hidden = stopped || view.state === "noHost";
 
@@ -87,6 +105,18 @@ const draw = async (view: LinkView | undefined) => {
 };
 
 unlink.addEventListener("click", () => void ask({ _tag: "unlink" }).then(draw));
+name.addEventListener("change", () => void ask({ _tag: "rename", name: name.value }).then(draw));
+name.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") name.blur();
+});
+bookmarks.addEventListener(
+  "change",
+  () => void ask({ _tag: "setSync", bookmarks: bookmarks.checked }).then(draw),
+);
+history.addEventListener(
+  "change",
+  () => void ask({ _tag: "setSync", history: history.checked }).then(draw),
+);
 relink.addEventListener("click", () => void ask({ _tag: "relink" }).then(draw));
 
 void ask({ _tag: "view" }).then(draw);
