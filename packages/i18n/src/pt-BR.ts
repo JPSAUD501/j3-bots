@@ -1000,6 +1000,10 @@ const sentences = {
   "desktopBrowser.loading.other.title": "Não deu para abrir {site}",
   "desktopBrowser.loading.other.body": "Algo deu errado no caminho até esta página.",
   "desktopBrowser.loading.retry": "Tentar de novo",
+  "desktopBrowser.crashed.title": "Algo deu errado ao mostrar esta página",
+  "desktopBrowser.crashed.body":
+    "A página parou de funcionar. Recarregue para tentar de novo; o que você digitou nela pode ter se perdido.",
+  "desktopBrowser.crashed.reload": "Recarregar",
   "desktopBrowser.loading.details": "Detalhes",
 
   // Inside the page: its menu, zoom, fullscreen and saving: desktopBrowser.inPage.*

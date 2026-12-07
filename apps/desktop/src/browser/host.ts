@@ -93,8 +93,18 @@ export type LocalBrowserEvent =
       readonly group: BrowserTabGroupAsked | null;
     }
   | { readonly type: "changed"; readonly tab: DesktopTab; readonly page: BrowserPageState }
-  /** The tab closed: `history`, its pages as it closed, for a shared tab to open again. */
-  | { readonly type: "closed"; readonly tab: BrowserTabRef; readonly history: TabHistory | null }
+  /**
+   * The tab closed: `history`, its pages as it closed, for a shared tab to
+   * open again. `crashed` when its page's process went, which the person
+   * did not ask for; `title`, its page's as it went.
+   */
+  | {
+      readonly type: "closed";
+      readonly tab: BrowserTabRef;
+      readonly history: TabHistory | null;
+      readonly crashed: boolean;
+      readonly title: string;
+    }
   /** A bot is filling the tab's page with a secret: the person's input there waits until it ends. */
   | { readonly type: "held"; readonly tab: BrowserTabRef; readonly held: boolean }
   /** The tab's offer to save a login or an address the person sent came or went (decisions 0114, 0144). */
@@ -151,6 +161,17 @@ export interface DesktopBrowser {
     readonly history: TabHistory | null;
     readonly automated: boolean;
     readonly device: DeviceId | null;
+  }) => Effect.Effect<DesktopTab, BrowserHostError>;
+  /**
+   * A tab whose page crashed, opened again under its ref, on the pages of
+   * `history`, else at `url`, in a page of its own: the server, which kept a
+   * shared one for the bots on it, takes it back as it is told it opened.
+   */
+  readonly revive: (options: {
+    readonly ref: BrowserTabRef;
+    readonly private: boolean;
+    readonly url: string;
+    readonly history: TabHistory | null;
   }) => Effect.Effect<DesktopTab, BrowserHostError>;
   readonly close: (ref: BrowserTabRef) => Effect.Effect<void>;
   /** The tab the person has in front of them, or none. */
@@ -716,10 +737,11 @@ export const makeDesktopBrowser = (options: {
     };
     /**
      * The origins `contents`' frames show now, by each frame's own origin: one
-     * on `about:blank` or `srcdoc` has its maker's.
+     * on `about:blank` or `srcdoc` has its maker's. A crashed page shows none:
+     * its frames are gone, and reading one throws (verified on Electron 44).
      */
     const showing = (contents: WebContents) =>
-      contents.isDestroyed()
+      contents.isDestroyed() || contents.isCrashed()
         ? []
         : contents.mainFrame.framesInSubtree.map((frame) => originOf(frame.origin));
     /** Whether a frame of a shared tab shows `origin`: a page of it may hold its databases open. */
@@ -893,6 +915,7 @@ export const makeDesktopBrowser = (options: {
       const { contents } = entry.tab;
       // Its pages, before they go with it: a private tab leaves nothing behind.
       const history = entry.tab.private ? null : historyOf(contents);
+      const title = contents.isDestroyed() ? "" : contents.getTitle();
       if (!entry.tab.private) yield* tellStorage(framesOrigins(entry));
       yield* Scope.close(entry.scope, Exit.void);
       const home = homes.get(entry.tab.view);
@@ -909,7 +932,7 @@ export const makeDesktopBrowser = (options: {
         yield* Effect.promise(() => entry.session.clearData().catch(() => undefined));
       }
       if (entry.reported) yield* tell({ type: "tab.closed", tab: entry.tab.ref, crashed });
-      yield* tellApp({ type: "closed", tab: entry.tab.ref, history });
+      yield* tellApp({ type: "closed", tab: entry.tab.ref, history, crashed, title });
     });
 
     /** Makes `view` the tab `ref` and tells who should hear of it. */
@@ -1669,6 +1692,32 @@ export const makeDesktopBrowser = (options: {
         // The tabs open together: each page loads in its own time, and one that fails shows its error.
         if (history === null && url !== "" && pageMayGo(url))
           void tab.contents.loadURL(url).catch(() => undefined);
+        return tab;
+      }),
+      revive: Effect.fn("DesktopBrowser.revive")(function* ({
+        ref,
+        private: isPrivate,
+        url,
+        history,
+      }) {
+        if (entries.has(ref) || opening.has(ref))
+          return yield* failed("refused", "That tab is open already.");
+        const tab = yield* openTab({
+          ref,
+          private: isPrivate,
+          reported: !isPrivate,
+          background: true,
+          announce: true,
+          // The server tells it again whether a bot is on it, as it takes it back.
+          automated: false,
+          group: null,
+          restoredFor: null,
+          history,
+        });
+        if (history === null && url !== "" && pageMayGo(url)) {
+          tab.navigationAsked();
+          void tab.contents.loadURL(url).catch(() => undefined);
+        }
         return tab;
       }),
       close: (ref) =>

@@ -270,6 +270,8 @@ export function PageArea({
               bookmarks={bookmarks}
               onSignIns={onSignIns}
             />
+          ) : tab !== null && tab.crashed ? (
+            <Crashed tab={tab} command={command} />
           ) : tab === null || tab.url === "" ? (
             <NewTab bridge={bridge} tab={tab} command={command} bookmarks={bookmarks} />
           ) : tab.failed !== null ? (
@@ -463,6 +465,33 @@ const FAILED_BODY: Record<FailedCause, KeyWith> = {
   insecure: "desktopBrowser.loading.insecure.body",
   other: "desktopBrowser.loading.other.body",
 };
+
+/**
+ * A tab whose page crashed, as Chrome draws one: what happened, in everyday
+ * words, and Reload, which opens the page again in a process of its own.
+ */
+function Crashed({
+  tab,
+  command,
+}: {
+  readonly tab: DesktopBrowserTab;
+  readonly command: (command: DesktopBrowserCommand) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+      <h2 className="max-w-md text-lg font-semibold text-balance">
+        {t("desktopBrowser.crashed.title")}
+      </h2>
+      <p className="max-w-sm text-sm text-pretty text-muted-foreground">
+        {t("desktopBrowser.crashed.body")}
+      </p>
+      <Button autoFocus onClick={() => command({ _tag: "reload", tab: tab.ref })}>
+        {t("desktopBrowser.crashed.reload")}
+      </Button>
+    </div>
+  );
+}
 
 /**
  * A page that did not open, in everyday words for its cause, with Chromium's
