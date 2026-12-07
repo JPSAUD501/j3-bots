@@ -8,7 +8,6 @@ import type {
   SecretId,
 } from "@j3-bots/contracts";
 import type {
-  AutofillLook,
   BrowserAutofill,
   DesktopBrowserCommand,
   DesktopBrowserTab,
@@ -21,6 +20,7 @@ import { useSecretsFailureText } from "../../components/secrets/parts";
 import { Button } from "../../components/ui/button";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { usePersonAddresses, usePersonCards } from "../context";
+import { lookNow } from "./overlayLook";
 import { PageStrip } from "./PageStrip";
 import { Icon } from "../../components/ui/icon";
 
@@ -235,25 +235,6 @@ export function FormOfferStrip({
     </PageStrip>
   );
 }
-
-/** The app's menus' colors and type now, for the list the app draws under a field. */
-export const lookNow = (): AutofillLook => {
-  const root = getComputedStyle(document.documentElement);
-  const token = (name: string, fallback: string) => {
-    const value = root.getPropertyValue(name).trim();
-    return value === "" ? fallback : value;
-  };
-  return {
-    background: token("--surface", "Canvas"),
-    foreground: token("--foreground", "CanvasText"),
-    muted: token("--muted-foreground", "GrayText"),
-    highlight: token("--muted", "Highlight"),
-    highlightForeground: token("--foreground", "HighlightText"),
-    border: token("--border", "GrayText"),
-    font: getComputedStyle(document.body).fontFamily || "system-ui",
-    radius: "8px",
-  };
-};
 
 /**
  * Answers the app's asks for the person's saved addresses and cards: lists

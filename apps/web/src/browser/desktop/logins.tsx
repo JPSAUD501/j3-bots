@@ -28,7 +28,7 @@ import type { DesktopBrowserBridge } from "../../live/desktop";
 import { cn } from "../../lib/cn";
 import { usePersonLogins, useSiteSignIns } from "../context";
 import { control, popup } from "./controls";
-import { lookNow } from "./forms";
+import { lookNow } from "./overlayLook";
 import { PageStrip } from "./PageStrip";
 import { Icon } from "../../components/ui/icon";
 

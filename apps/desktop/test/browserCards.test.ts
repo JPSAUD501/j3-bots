@@ -13,6 +13,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
 import {
   fakeSite,
+  isFieldList,
   launch,
   linkTo,
   mainWindow,
@@ -190,9 +191,6 @@ const pageWhere = (app: ElectronApplication, found: (page: Page) => boolean) =>
     Effect.orDie,
   );
 
-/** The list of saved cards the app draws under a field. */
-const isList = (each: Page) => each.url().startsWith("data:text/html");
-
 /** The values of the checkout's fields: the top page's, and each frame's card number. */
 const checkoutValues = (checkout: Page) =>
   Effect.promise(async () => ({
@@ -320,7 +318,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* go(`${shop}/checkout`);
         const checkout = yield* pageWhere(app, (each) => each.url() === `${shop}/checkout`);
         yield* Effect.promise(() => checkout.click("#holder", { timeout: STEP }));
-        const fromShop = yield* pageWhere(app, isList);
+        const fromShop = yield* pageWhere(app, isFieldList);
         yield* Effect.promise(() =>
           fromShop.getByRole("option", { name: LABEL }).click({ timeout: STEP }),
         );
@@ -344,7 +342,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(() =>
           checkout.frameLocator("#kept").locator("#number").click({ timeout: STEP }),
         );
-        const fromFrame = yield* pageWhere(app, isList);
+        const fromFrame = yield* pageWhere(app, isFieldList);
         yield* Effect.promise(() =>
           fromFrame.getByRole("option", { name: LABEL }).click({ timeout: STEP }),
         );
@@ -363,7 +361,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(() =>
           again.frameLocator("#own").locator("#number").click({ timeout: STEP }),
         );
-        const fromOwn = yield* pageWhere(app, isList);
+        const fromOwn = yield* pageWhere(app, isFieldList);
         yield* Effect.promise(() =>
           fromOwn.getByRole("option", { name: LABEL }).click({ timeout: STEP }),
         );

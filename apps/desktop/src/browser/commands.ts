@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type {
-  AutofillLook,
+  OverlayLook,
   BrowserWindowId,
   DesktopBrowserCommand,
   FieldEdit,
@@ -99,7 +99,9 @@ export const makeCommand = (options: {
   /** The person is done with the menu `menu` in a browser's window (`contextMenu`). */
   readonly menuDone: (menu: string, chosen: number | null) => void;
   /** Lists the saved addresses `rows` under the field that asked as `ask`, in `look`. */
-  readonly showAutofill: (ask: string, rows: ReadonlyArray<string>, look: AutofillLook) => void;
+  readonly showAutofill: (ask: string, rows: ReadonlyArray<string>, look: OverlayLook) => void;
+  /** The app's menus' look, for what the app draws over a tab. */
+  readonly overlayLook: (look: OverlayLook) => void;
   /** Opens the browser's windows, or brings the one used last forward (`openWindow`). */
   readonly openWindow: () => void;
   /** Closes `id`'s window, its tabs put away with it. */
@@ -358,6 +360,9 @@ export const makeCommand = (options: {
       case "showAutofill":
         // Only a browser's window lists them, under its tab's field: the one told of the ask.
         if (from !== "main") options.showAutofill(asked.ask, asked.rows, asked.look);
+        return;
+      case "overlayLook":
+        options.overlayLook(asked.look);
         return;
       case "qrCode":
         if (from !== "main") options.qrCode(asked, from);
