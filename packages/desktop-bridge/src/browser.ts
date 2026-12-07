@@ -291,6 +291,14 @@ export const TabMedia = Schema.Struct({
 });
 export type TabMedia = typeof TabMedia.Type;
 
+/**
+ * The browser's home, as Chrome's: whether the bar shows a home button, off
+ * until the person turns it on, and the page home is, a new tab's (`null`)
+ * or an address they gave. `Alt+Home` (`⇧⌘H` on a Mac) goes there either way.
+ */
+export const BrowserHome = Schema.Struct({ button: Schema.Boolean, page: Schema.NullOr(Address) });
+export type BrowserHome = typeof BrowserHome.Type;
+
 /** A tab, as the app's windows draw it. */
 /**
  * Where a tab's developer tools are, as Chrome's dock sides: beside its page
@@ -528,6 +536,8 @@ export const DesktopBrowserState = Schema.Struct({
   addressBar: BrowserAddressBar,
   /** The docked developer tools' size, which the page lays them out at. */
   devTools: DevToolsSize,
+  /** The bar shows the home button (`BrowserHome`). An app before it sends none. */
+  homeButton: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 });
 export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
@@ -667,6 +677,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("editField", { edit: FieldEdit }),
   Schema.TaggedStruct("back", OnTab),
   Schema.TaggedStruct("forward", OnTab),
+  /** Goes to the browser's home page (`BrowserHome`) in the tab. */
+  Schema.TaggedStruct("home", OnTab),
   /** Goes to the entry at `index` of the tab's history (`BrowserTabHistory`), as its back and forward lists do. */
   Schema.TaggedStruct("goToEntry", { ...OnTab, index: Index }),
   /** Loads the page again, from the network alone when `skipCache`, as Chrome's Ctrl+Shift+R does. */

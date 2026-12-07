@@ -7,7 +7,7 @@ import type {
   DesktopBrowserTab,
   DesktopDownload,
 } from "@j3-bots/desktop-bridge";
-import { BookOpenIcon, CheckIcon, RotateCwIcon, XIcon } from "lucide-react";
+import { BookOpenIcon, CheckIcon, HouseIcon, RotateCwIcon, XIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
@@ -27,7 +27,7 @@ import { SiteInfo } from "./permissions/SiteInfo";
 import { Icon } from "../../components/ui/icon";
 
 // The browser's top bar, left to right as the design has it: back, forward,
-// reload, the address (with the site's info at its start, and at its end the
+// reload, home if the person asked for it, the address (with the site's info at its start, and at its end the
 // zoom when it is not 100%, who is on the tab, reader mode on an article and
 // the star), the extensions' buttons and their menu, the tabs' audio and
 // video, the downloads, and the menu. Under it, the line of a page loading.
@@ -70,6 +70,8 @@ interface ToolbarProps {
   /** A download began or ended since the person last had the bubble open. */
   readonly downloadsUnseen: boolean;
   readonly canReopen: boolean;
+  /** The person asked for the Home button in Settings → Browser. */
+  readonly homeButton: boolean;
   readonly mac: boolean;
   readonly addressRef: RefObject<HTMLInputElement | null>;
   /** Who is on the tab, from the server: the faces and what they do. */
@@ -211,6 +213,17 @@ export function Toolbar(props: ToolbarProps) {
           <Icon icon={RotateCwIcon} />
         </button>
       )}
+      {props.homeButton ? (
+        <button
+          type="button"
+          className={control}
+          aria-label={t("desktopBrowser.home")}
+          disabled={tab === null}
+          onClick={on((ref) => ({ _tag: "home", tab: ref }))}
+        >
+          <Icon icon={HouseIcon} />
+        </button>
+      ) : null}
       <AddressBar
         bridge={props.bridge}
         tab={tab}

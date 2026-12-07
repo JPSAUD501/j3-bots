@@ -266,6 +266,10 @@ export const IPC_CHANNELS = {
   browserLastBot: "j3bots:browser-last-bot",
   /** From the main process, to the main window's page: `BrowserAsk`, from a page's menu. */
   browserAsk: "j3bots:browser-ask",
+  /** Answers `BrowserHome`. */
+  browserHome: "j3bots:browser-home",
+  /** `BrowserHome`, answered with the `BrowserHome` after it. */
+  setBrowserHome: "j3bots:set-browser-home",
   /** Answers `BrowserSpelling`. */
   browserSpelling: "j3bots:browser-spelling",
   /** Answers `BrowserTasks`, to a browser window's page: the browser's processes now. */
@@ -514,6 +518,10 @@ export interface DesktopBridge {
   readonly browserLastBot: (bot: unknown) => void;
   /** Calls `listener` with each `BrowserAsk`; answers a function that stops it. */
   readonly onBrowserAsk: (listener: (ask: unknown) => void) => () => void;
+  /** The browser's home button and page (a `BrowserHome`). */
+  readonly browserHome: () => Promise<unknown>;
+  /** Sets the browser's home button and page (a `BrowserHome`). */
+  readonly setBrowserHome: (home: unknown) => Promise<unknown>;
   /** The languages the browser checks spelling in (a `BrowserSpelling`). */
   readonly browserSpelling: () => Promise<unknown>;
   /** The browser's processes now, for its task manager (`BrowserTasks`). */

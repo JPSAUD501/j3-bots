@@ -24,6 +24,7 @@ import {
   MAX_ASKED_SELECTION,
   BrowserSpelling,
   BrowserConnections,
+  BrowserHome,
   BrowserPlacement,
   BrowserPresence,
   BrowserShortcutPressed,
@@ -261,6 +262,8 @@ const encodeSpelling = Schema.encodeSync(BrowserSpelling);
 const decodeConnections = Schema.decodeUnknownOption(BrowserConnections);
 const encodeConnections = Schema.encodeSync(BrowserConnections);
 const encodeTasks = Schema.encodeSync(BrowserTasks);
+const decodeHome = Schema.decodeUnknownOption(BrowserHome);
+const encodeHome = Schema.encodeSync(BrowserHome);
 /** An ask as the main window's page takes it, checked first: an address too long for it is none. */
 const checkAsk = Schema.decodeUnknownOption(BrowserAsk);
 const encodeAsk = Schema.encodeSync(BrowserAsk);
@@ -882,6 +885,9 @@ export const serveBrowser = (options: {
       );
     };
 
+    // The browser's home, as the person set it in Settings → Browser.
+    let home = (yield* settings.get).browserHome;
+
     let spelling = (yield* settings.get).browserSpelling;
     /** Where the developer tools open, and their docked size, as the person left them. */
     let devToolsKept = (yield* settings.get).browserDevTools;
@@ -1158,6 +1164,7 @@ export const serveBrowser = (options: {
         sites: [...permissions.sites()],
         addressBar,
         devTools: devToolsKept.size,
+        homeButton: home.button,
       };
       return (here) => ({ ...rest, here });
     };
@@ -1410,6 +1417,18 @@ export const serveBrowser = (options: {
             ),
           ),
       );
+    // The window's page shows the Home button as the person's setting changes.
+    yield* settings.changes.pipe(
+      Stream.map((now) => now.browserHome),
+      Stream.changesWith((a, b) => a.button === b.button && a.page === b.page),
+      Stream.runForEach((now) =>
+        Effect.sync(() => {
+          home = now;
+          changed();
+        }),
+      ),
+      Effect.forkScoped,
+    );
     // On Wayland a hidden tab may wait in the main window (`onScreen`), which it leaves as that hides.
     if (onWayland()) shelveWhileAway(options.main);
 
@@ -1516,10 +1535,16 @@ export const serveBrowser = (options: {
       // window hears the press over its tab's view too); a Mac's page tells its tab
       // (pageGestures.preload.ts).
       window.on("app-command", (_event, name) => {
-        const way =
-          name === "browser-backward" ? "back" : name === "browser-forward" ? "forward" : null;
+        const asked =
+          name === "browser-backward"
+            ? "back"
+            : name === "browser-forward"
+              ? "forward"
+              : name === "browser-home"
+                ? "home"
+                : null;
         const front = strip.front(id);
-        if (way !== null && front !== null) command({ _tag: way, tab: front }, id);
+        if (asked !== null && front !== null) command({ _tag: asked, tab: front }, id);
       });
       // A Mac's swipe between pages with three fingers, where its trackpad is set so: one to
       // the left goes back, as Chrome's (read in Chromium's `bridged_content_view.mm` and
@@ -3236,6 +3261,7 @@ export const serveBrowser = (options: {
       readMedia: () => {
         for (const ref of media.keys()) mediaReaders.get(ref)?.();
       },
+      homePage: () => home.page,
       changed,
       runFork,
       extensions,
@@ -3493,6 +3519,26 @@ export const serveBrowser = (options: {
           const from = senderOf(event);
           return from === null || from === "main" ? null : encodeTasks(tasksNow());
         });
+        ipcMain.handle(IPC_CHANNELS.browserHome, (event) =>
+          senderOf(event) === "main" ? encodeHome(home) : null,
+        );
+        ipcMain.handle(IPC_CHANNELS.setBrowserHome, (event, raw: unknown) => {
+          const decoded = decodeHome(raw);
+          if (senderOf(event) !== "main" || Option.isNone(decoded)) return null;
+          return runPromise(
+            settings
+              .update((now) => ({ ...now, browserHome: decoded.value }))
+              .pipe(
+                Effect.map((now) => encodeHome(now.browserHome)),
+                Effect.catch((error) =>
+                  Effect.as(
+                    Effect.logWarning("Keeping the browser's home failed", error),
+                    encodeHome(home),
+                  ),
+                ),
+              ),
+          );
+        });
         ipcMain.handle(IPC_CHANNELS.browserSpelling, (event) =>
           senderOf(event) === "main" ? encodeSpelling({ chosen: spelling }) : null,
         );
@@ -3699,6 +3745,8 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLastBot);
           ipcMain.removeHandler(IPC_CHANNELS.browserSpelling);
           ipcMain.removeHandler(IPC_CHANNELS.browserTasks);
+          ipcMain.removeHandler(IPC_CHANNELS.browserHome);
+          ipcMain.removeHandler(IPC_CHANNELS.setBrowserHome);
           ipcMain.removeHandler(IPC_CHANNELS.setBrowserSpelling);
           ipcMain.removeHandler(IPC_CHANNELS.browserConnections);
           ipcMain.removeHandler(IPC_CHANNELS.setBrowserConnections);

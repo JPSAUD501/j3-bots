@@ -6,6 +6,7 @@ import {
   BrowserConnections,
   CustomSearchEngine,
   DEFAULT_SEARCH_ENGINE,
+  BrowserHome,
   DesktopMode,
   DevToolsDock,
   DevToolsSize,
@@ -122,7 +123,9 @@ const ComputerLinkOf021 = Schema.Struct({
  * use this computer (`computerLink`), the folder the browser's downloads go
  * to (`downloadFolder`), `null` for the system's downloads folder, whether
  * each download asks where to save it first (`askWhereToSave`), off until
- * the person turns it on, how the app looks sites' names up
+ * the person turns it on, the browser's home button and page
+ * (`browserHome`), the button off and home a new tab until the person
+ * changes them, how the app looks sites' names up
  * (`browserConnections`): over an encrypted connection when the computer's
  * DNS service offers one, until the operator chooses otherwise (decision
  * 0161), and the engine the browser's address bar searches with
@@ -163,6 +166,7 @@ export const Settings = Schema.Struct({
   browserFullUrls: Schema.Boolean,
   downloadFolder: Schema.NullOr(Schema.String.check(Schema.isMaxLength(4096))),
   askWhereToSave: Schema.Boolean,
+  browserHome: BrowserHome,
 });
 export type Settings = typeof Settings.Type;
 
@@ -196,6 +200,7 @@ const EMPTY: Settings = {
   browserFullUrls: false,
   downloadFolder: null,
   askWhereToSave: false,
+  browserHome: { button: false, page: null },
 };
 
 const decodeStored = Schema.decodeUnknownOption(
@@ -216,6 +221,7 @@ const decodeQuickAccess = Schema.decodeUnknownOption(Schema.Array(QuickAccessPla
 const decodeSpelling = Schema.decodeUnknownOption(Schema.Array(Language));
 const decodeDevTools = Schema.decodeUnknownOption(Settings.fields.browserDevTools);
 const decodeFolder = Schema.decodeUnknownOption(Settings.fields.downloadFolder);
+const decodeHome = Schema.decodeUnknownOption(BrowserHome);
 const decodeComputerLinkNow = Schema.decodeUnknownOption(ComputerLinkSettings);
 const decodeComputerLinkOf021 = Schema.decodeUnknownOption(ComputerLinkOf021);
 const decodeConnections = Schema.decodeUnknownOption(BrowserConnections);
@@ -299,6 +305,7 @@ export const decodeSettings = (
     browserFullUrls,
     downloadFolder,
     askWhereToSave,
+    browserHome,
   } = stored.value;
   const keptServer = Option.flatMap(decodeServer(server), (origin) => {
     const checked = parseServerAddress(origin);
@@ -334,6 +341,7 @@ export const decodeSettings = (
   const keptFullUrls = decodeFlag(browserFullUrls);
   const keptDownloadFolder = decodeFolder(downloadFolder);
   const keptAskWhereToSave = decodeFlag(askWhereToSave);
+  const keptHome = decodeHome(browserHome);
   const dropped: Array<keyof Settings> = [];
   if (mode !== undefined && mode !== null && Option.isNone(keptMode)) dropped.push("mode");
   if (server !== undefined && server !== null && Option.isNone(keptServer)) dropped.push("server");
@@ -398,6 +406,7 @@ export const decodeSettings = (
   if (askWhereToSave !== undefined && Option.isNone(keptAskWhereToSave)) {
     dropped.push("askWhereToSave");
   }
+  if (browserHome !== undefined && Option.isNone(keptHome)) dropped.push("browserHome");
   return {
     settings: {
       mode: Option.getOrNull(keptMode),
@@ -429,6 +438,7 @@ export const decodeSettings = (
       browserFullUrls: Option.getOrElse(keptFullUrls, () => EMPTY.browserFullUrls),
       downloadFolder: Option.getOrNull(keptDownloadFolder),
       askWhereToSave: Option.getOrElse(keptAskWhereToSave, () => EMPTY.askWhereToSave),
+      browserHome: Option.getOrElse(keptHome, () => EMPTY.browserHome),
     },
     dropped,
   };

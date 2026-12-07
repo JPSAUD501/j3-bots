@@ -27,6 +27,7 @@ export const BROWSER_SHORTCUTS = [
   "address",
   "back",
   "forward",
+  "home",
   "reload",
   "reloadSkippingCache",
   "stop",
@@ -86,6 +87,7 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   address: true,
   back: false,
   forward: false,
+  home: false,
   reload: false,
   reloadSkippingCache: false,
   stop: false,
@@ -145,6 +147,7 @@ const RESERVED: Readonly<Record<BrowserShortcut, boolean>> = {
   address: false,
   back: false,
   forward: false,
+  home: false,
   reload: false,
   reloadSkippingCache: false,
   stop: false,
@@ -244,6 +247,7 @@ export const browserShortcutOf = (
     if (alt && !ctrl && !meta && !shift && !options.mac) {
       if (key === "ArrowLeft") return "back";
       if (key === "ArrowRight") return "forward";
+      if (key === "Home") return "home";
       if (key === "d") return "address";
     }
     if (!ctrl && !meta && !alt && !shift) {
@@ -294,6 +298,9 @@ export const browserShortcutOf = (
         return "bookmarks";
       case "a":
         return "searchTabs";
+      case "h":
+        // A Mac's way home: elsewhere, Alt+Home.
+        return options.mac ? "home" : null;
       case "i":
         return options.mac ? null : "devTools";
       case "p":

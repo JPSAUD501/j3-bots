@@ -552,6 +552,7 @@ const sentences = {
   "desktopBrowser.history.showAll": "Mostrar histórico completo",
   "desktopBrowser.reload": "Recarregar",
   "desktopBrowser.stop": "Parar",
+  "desktopBrowser.home": "Página inicial",
   "desktopBrowser.address": "Pesquisar ou digitar um endereço",
   "desktopBrowser.zoomReset": "Zoom {percent}%. Voltar para 100%",
   "desktopBrowser.downloads": "Arquivos baixados",
@@ -985,6 +986,14 @@ const sentences = {
   "desktopBrowser.inPage.spellCheck": "Verificação ortográfica",
   "desktopBrowser.inPage.languageSettings": "Configurações de idioma",
   "desktopBrowser.inPage.fullscreen": "Tela cheia",
+  "desktopBrowser.home.setting": "Mostrar o botão Página inicial",
+  "desktopBrowser.home.setting.hint":
+    "Ele fica ao lado de Recarregar e abre a página que você escolher.",
+  "desktopBrowser.home.page": "Página inicial",
+  "desktopBrowser.home.newTab": "Página de nova aba",
+  "desktopBrowser.home.address": "Um endereço",
+  "desktopBrowser.home.address.label": "Endereço da página inicial",
+  "desktopBrowser.home.address.placeholder": "exemplo.com.br",
   "desktopBrowser.inPage.spelling": "Verificar ortografia",
   "desktopBrowser.inPage.spelling.hint":
     "Marca as palavras com erro enquanto você digita numa página. Segue o idioma do app até você escolher outros.",

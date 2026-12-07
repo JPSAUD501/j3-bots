@@ -80,3 +80,23 @@ describe("whether bots may use this computer, as 0.21 kept it", () => {
     });
   });
 });
+
+describe("the browser's home", () => {
+  it("is a new tab, with no button, until the person sets it", () => {
+    assert.deepStrictEqual(decodeSettings(JSON.stringify({ server: home })).settings.browserHome, {
+      button: false,
+      page: null,
+    });
+  });
+
+  it("keeps the person's button and address, and drops only a home it cannot read", () => {
+    const kept = decodeSettings(
+      JSON.stringify({ server: home, browserHome: { button: true, page: "example.com" } }),
+    );
+    assert.deepStrictEqual(kept.settings.browserHome, { button: true, page: "example.com" });
+    const unread = decodeSettings(JSON.stringify({ server: home, browserHome: { button: "yes" } }));
+    assert.deepStrictEqual(unread.settings.browserHome, { button: false, page: null });
+    assert.deepStrictEqual(unread.dropped, ["browserHome"]);
+    assert.strictEqual(unread.settings.server, home);
+  });
+});

@@ -12,6 +12,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { LANGUAGE_NAMES } from "@j3-bots/i18n";
+import type { BrowserHome } from "@j3-bots/desktop-bridge";
 import { useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { setBrowsingBarShown, useBrowsingBarShown } from "../browser/browsingBarShown";
@@ -25,6 +26,7 @@ import type {
   DesktopBrowserExtensions,
   DesktopBrowserImportIntents,
   DesktopConnections,
+  DesktopHome,
   DesktopSpelling,
 } from "../shell/data";
 import { ConnectionsSection } from "./ConnectionsSection";
@@ -41,6 +43,8 @@ import { Checkbox } from "./ui/checkbox";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 import { Select } from "./ui/select";
+import { lineField } from "./ui/field";
+import { Segmented } from "./ui/segmented";
 import { SkeletonRows } from "./ui/skeleton";
 
 /** J3 Link for Chrome's section, fetched as Settings → Browser first opens in the desktop app. */
@@ -51,7 +55,7 @@ const ChromeLink = deferred(() =>
 /**
  * Settings' Browser page. First whether a conversation says when a bot is
  * in the browser, with its browsing bar. In the desktop app, then the app
- * as the system's web browser, the engine its address bar searches with and
+ * as the system's web browser, its Home button, the engine its address bar searches with and
  * the way to its search engines, the spelling its pages check, the way to its Site
  * settings, what each site may use, how it connects to sites, and
  * the extensions that come with it, each to
@@ -73,6 +77,7 @@ export function BrowserSection({
   onSignOut,
   spelling,
   connections,
+  home,
   openSiteSettings,
   search,
   extensions,
@@ -88,6 +93,7 @@ export function BrowserSection({
   onSignOut: () => Promise<boolean>;
   spelling?: DesktopSpelling | undefined;
   connections?: DesktopConnections | undefined;
+  home?: DesktopHome | undefined;
   openSiteSettings?: (() => void) | undefined;
   /** The desktop app's browser, whose address bar's search engine the page chooses. */
   search?: DesktopBrowserBridge | undefined;
@@ -123,6 +129,7 @@ export function BrowserSection({
       <BrowsingBarSection />
       {desktop !== null && <DefaultBrowserSection handle={desktop.defaultBrowser} />}
       {search !== undefined && <SearchSection browser={search} />}
+      {home !== undefined && <HomeSection home={home} />}
       {spelling !== undefined && <SpellingSection spelling={spelling} />}
       {openSiteSettings !== undefined && <SiteSettingsSection open={openSiteSettings} />}
       {connections !== undefined && <ConnectionsSection connections={connections} />}
@@ -305,6 +312,81 @@ function DownloadsSection({ browser }: { browser: DesktopBrowserBridge }) {
         readOnly={false}
         onChange={(ask) => browser.command({ _tag: "askWhereToSave", ask })}
       />
+    </Section>
+  );
+}
+
+/**
+ * The browser's Home button, off until the person turns it on, as Chrome's,
+ * and the page it goes to: a new tab's, or an address they type. The address
+ * is kept as they leave the field or press Enter.
+ */
+function HomeSection({ home }: { home: DesktopHome }) {
+  const { t } = useI18n();
+  const labelId = useId();
+  const [changing, setChanging] = useState(false);
+  const [custom, setCustom] = useState(home.home.page !== null);
+  const [typed, setTyped] = useState(home.home.page ?? "");
+  const change = (asked: BrowserHome) => {
+    setChanging(true);
+    void home.change(asked).finally(() => setChanging(false));
+  };
+  const keepTyped = () => {
+    const page = typed.trim();
+    if (page !== "" && page !== home.home.page) change({ ...home.home, page });
+  };
+  return (
+    <Section>
+      <SwitchRow
+        label={t("desktopBrowser.home.setting")}
+        hint={t("desktopBrowser.home.setting.hint")}
+        checked={home.home.button}
+        readOnly={changing}
+        onChange={(button) => change({ ...home.home, button })}
+      />
+      {home.home.button && (
+        <div className="flex flex-col gap-1.5">
+          <span id={labelId} className="text-xs">
+            {t("desktopBrowser.home.page")}
+          </span>
+          <Segmented
+            value={custom ? "address" : "newTab"}
+            options={[
+              { value: "newTab", label: t("desktopBrowser.home.newTab") },
+              { value: "address", label: t("desktopBrowser.home.address") },
+            ]}
+            onChange={(picked) => {
+              setCustom(picked === "address");
+              if (picked === "newTab" && home.home.page !== null) {
+                change({ ...home.home, page: null });
+              }
+              if (picked === "address" && typed.trim() !== "") {
+                change({ ...home.home, page: typed.trim() });
+              }
+            }}
+            labelledBy={labelId}
+            disabled={changing}
+          />
+          {custom && (
+            <input
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={8192}
+              className={lineField}
+              aria-label={t("desktopBrowser.home.address.label")}
+              placeholder={t("desktopBrowser.home.address.placeholder")}
+              value={typed}
+              onChange={(event) => setTyped(event.currentTarget.value)}
+              onBlur={keepTyped}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") keepTyped();
+              }}
+            />
+          )}
+        </div>
+      )}
     </Section>
   );
 }
