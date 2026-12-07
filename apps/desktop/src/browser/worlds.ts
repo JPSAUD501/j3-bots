@@ -17,4 +17,8 @@ export const ISOLATED_WORLD = {
   reader: 1_713,
   /** Save page as, reading the page's type (`savePage` in `app.ts`). */
   save: 1_714,
+  /** Copy link to highlight, reading the page's text and selection (`textFragment.ts`). */
+  highlight: 1_715,
+  /** The way a field's text runs, as its menu sets it on a Mac (`writingDirection.ts`). */
+  writing: 1_716,
 } as const;

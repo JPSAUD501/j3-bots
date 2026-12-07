@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import type {
-  BrowserContextMenu,
-  DesktopBrowserCommand,
-  DesktopBrowserTab,
+import {
+  type BrowserContextMenu,
+  type BrowserMenuRow,
+  type DesktopBrowserCommand,
+  type DesktopBrowserTab,
+  menuRowsInOrder,
 } from "@j3-bots/desktop-bridge";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { MenuItem, MenuSeparator } from "../../components/ui/menu";
+import { MenuItem, MenuSeparator, MenuSubmenu } from "../../components/ui/menu";
 import { cn } from "../../lib/cn";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { popup } from "./controls";
@@ -70,6 +72,9 @@ export function DrawnMenu({
 
   if (menu === null) return null;
   const { x, y } = menu.at;
+  // Rows are positional: the app is answered with a row's place, a submenu's rows counted after it.
+  const places = new Map(menuRowsInOrder(menu.rows).map((row, place) => [row, place]));
+  const placeOf = (row: BrowserMenuRow) => places.get(row) ?? -1;
   // The point the menu opens at, as a box of no size for it to hang from.
   const anchor = { getBoundingClientRect: () => new DOMRect(x, y, 0, 0) };
   return (
@@ -103,24 +108,57 @@ export function DrawnMenu({
         >
           {/* The app gives the keys back, to the page or wherever the row takes the person. */}
           <MenuPrimitive.Popup finalFocus={false} className={cn(popup, "max-w-80 min-w-56")}>
-            {menu.rows.map((row, index) =>
-              row._tag === "separator" ? (
-                // oxlint-disable-next-line react/no-array-index-key -- rows are positional: the app is answered with a row's place
-                <MenuSeparator key={index} />
-              ) : (
-                <MenuItem
-                  // oxlint-disable-next-line react/no-array-index-key -- see above
-                  key={index}
-                  disabled={row._tag === "note" || !row.enabled}
-                  onClick={() => answer(menu.id, index)}
-                >
-                  <span className="truncate">{row.label}</span>
-                </MenuItem>
-              ),
-            )}
+            {menu.rows.map((row) => (
+              <Row
+                key={placeOf(row)}
+                row={row}
+                placeOf={placeOf}
+                onPick={(place) => answer(menu.id, place)}
+              />
+            ))}
           </MenuPrimitive.Popup>
         </MenuPrimitive.Positioner>
       </MenuPrimitive.Portal>
     </MenuPrimitive.Root>
   );
+}
+
+/** A row of a drawn menu, a submenu's with its own rows beside it. */
+function Row({
+  row,
+  placeOf,
+  onPick,
+}: {
+  readonly row: BrowserMenuRow;
+  readonly placeOf: (row: BrowserMenuRow) => number;
+  readonly onPick: (place: number) => void;
+}) {
+  switch (row._tag) {
+    case "separator":
+      return <MenuSeparator />;
+    case "note":
+      return (
+        <MenuItem disabled onClick={() => undefined}>
+          <span className="truncate">{row.label}</span>
+        </MenuItem>
+      );
+    case "item":
+      return (
+        <MenuItem
+          disabled={!row.enabled}
+          onClick={() => onPick(placeOf(row))}
+          {...(row.checked === undefined ? {} : { checked: row.checked })}
+        >
+          <span className="truncate">{row.label}</span>
+        </MenuItem>
+      );
+    case "submenu":
+      return (
+        <MenuSubmenu label={row.label}>
+          {row.rows.map((each) => (
+            <Row key={placeOf(each)} row={each} placeOf={placeOf} onPick={onPick} />
+          ))}
+        </MenuSubmenu>
+      );
+  }
 }

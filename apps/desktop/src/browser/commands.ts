@@ -251,6 +251,7 @@ export const makeCommand = (options: {
       case "setFullUrls":
         options.fullUrls(asked.on);
         return;
+      }
       case "closeWindow":
         if (from !== "main") options.closeWindow(from);
         return;

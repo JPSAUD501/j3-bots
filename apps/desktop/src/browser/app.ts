@@ -8,6 +8,7 @@ import {
   type FormKind,
   HTTP_PATHS,
   type Language as Locale,
+  LANGUAGES,
   MAX_ATTACHMENT_SIZE,
   MAX_PAGE_TITLE_LENGTH,
   type ServerOrigin,
@@ -34,7 +35,6 @@ import {
   BrowserScreenshotTaken,
   type ScreenshotTo,
   BrowserContextMenu,
-  type BrowserMenuRow,
   BrowserSuggestRequest,
   BrowserClipboard,
   type BrowserVisitor,
@@ -54,6 +54,7 @@ import {
   type FieldEdit,
   IPC_CHANNELS,
   CONTROLS_ROW,
+  MAX_MENU_ROWS,
   TAB_STRIP_MAGNETISM,
   type SearchEngine,
   type TabGroupId,
@@ -94,6 +95,7 @@ import {
   clipboard,
   ClipboardItem,
   type ContextMenuParams,
+  type LoadURLOptions,
   dialog,
   type FileFilter,
   type IpcMainEvent,
@@ -130,8 +132,19 @@ import {
 } from "./searchEngines.ts";
 import { makeAutofillMenu } from "./autofillMenu.ts";
 import { type Download, makeCommand, type Sender, zoomPage } from "./commands.ts";
-import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./contextMenu.ts";
-import { mediaOf, type PageMedia, pictureInPictureAt } from "./media.ts";
+import {
+  type MenuAsked,
+  type PageAction,
+  type PageMenuItem,
+  type PageMenuLeaf,
+  pageMenu,
+  type WritingDirection,
+} from "./contextMenu.ts";
+import { type DrawnMenuEntry, type DrawnMenuLeaf, entriesInOrder, fitted, rowsOf } from "./drawnMenu.ts";
+import { lensSearch } from "./lens.ts";
+import { mediaOf, type PageMedia, pictureInPictureAt, toggleMediaAt } from "./media.ts";
+import { writeDirection, writingDirectionOf } from "./writingDirection.ts";
+import { highlightLinkOf } from "./textFragment.ts";
 import { makePageReader } from "./reader.ts";
 import { savedAs, savedName } from "./files.ts";
 import { ISOLATED_WORLD } from "./worlds.ts";
@@ -288,9 +301,6 @@ const fetchImage = (contents: WebContents, url: string): Effect.Effect<AskedImag
           : { name: imageName(url, type), type, bytes },
     }),
   );
-
-/** How many rows a drawn menu holds (`BrowserContextMenu`). */
-const MENU_ROWS = 64;
 
 /** How many downloads the list keeps. */
 const DOWNLOADS_KEPT = 20;
@@ -2540,7 +2550,12 @@ export const serveBrowser = (options: {
     // The page's menu
 
     /** Opens `url` in a new tab behind the person's, beside `opener`. */
-    const openBehind = (url: string, isPrivate: boolean, opener: BrowserTabRef) =>
+    const openBehind = (
+      url: string,
+      isPrivate: boolean,
+      opener: BrowserTabRef,
+      load: LoadURLOptions = {},
+    ) =>
       runFork(
         Effect.gen(function* () {
           const tab = yield* browser.openForPerson({ private: isPrivate });
@@ -2552,7 +2567,7 @@ export const serveBrowser = (options: {
           );
           yield* browser.personUsed(tab.ref);
           tab.navigationAsked();
-          tab.contents.loadURL(url).catch(() => undefined);
+          tab.contents.loadURL(url, load).catch(() => undefined);
         }).pipe(Effect.catch((error) => Effect.logWarning("Opening a tab failed", error))),
       );
 
@@ -2623,6 +2638,55 @@ export const serveBrowser = (options: {
       switch (action._tag) {
         case "open":
           return openBehind(action.url, action.private, ref);
+        case "openWindow":
+          return command({ _tag: "newWindow", input: action.url }, strip.windowOf(ref) ?? "main");
+        case "copyHighlight":
+          return runFork(
+            Effect.map(highlightLinkOf(contents), (link) =>
+              // With no highlight that names the selection alone, the page's own address.
+              clipboard.writeText(link ?? contents.getURL()),
+            ),
+          );
+        case "searchImage":
+          return runFork(
+            Effect.gen(function* () {
+              const image = yield* fetchImage(contents, action.url);
+              if (image === null || contents.isDestroyed()) return;
+              const boundary = Buffer.from(SecureRandom.randomBytesUnsafe(18)).toString("hex");
+              const search = lensSearch(image, `----j3${boundary}`);
+              openBehind(search.url, tab.private, ref, search.options);
+            }),
+          );
+        case "media":
+          return runFork(toggleMediaAt(contents, params.x, params.y, action.toggle));
+        case "emoji":
+          return app.showEmojiPanel();
+        case "writingDirection":
+          return runFork(writeDirection(contents, action.direction));
+        case "spellLanguage":
+        case "spellCheck": {
+          const now = spelling ?? [i18n().locale];
+          const chosen =
+            action._tag === "spellCheck"
+              ? action.on
+                ? null
+                : []
+              : LANGUAGES.filter((each) =>
+                  each === action.language ? action.on : now.includes(each),
+                );
+          return runFork(
+            settings
+              .update((kept) => ({ ...kept, browserSpelling: chosen }))
+              .pipe(
+                Effect.asVoid,
+                Effect.catch((error) =>
+                  Effect.logWarning("Keeping the browser's spelling failed", error),
+                ),
+              ),
+          );
+        }
+        case "spellSettings":
+          return signIns();
         case "search":
           return openBehind(
             searchFor(defaultEngine(addressBar).url, action.text),
@@ -2719,15 +2783,7 @@ export const serveBrowser = (options: {
     // the person picked. One is open at a time: a newer one takes its place.
 
     /** A row of a drawn menu, with what picking it does. */
-    type MenuEntry =
-      | {
-          readonly _tag: "item";
-          readonly label: string;
-          readonly enabled: boolean;
-          readonly run: () => void;
-        }
-      | { readonly _tag: "note"; readonly label: string }
-      | { readonly _tag: "separator" };
+    type MenuEntry = DrawnMenuEntry;
 
     let menus = 0;
     let drawnMenu: {
@@ -2757,11 +2813,7 @@ export const serveBrowser = (options: {
         tab: ref,
         at: { x: Math.round(at.x), y: Math.round(at.y) },
         fills: pane.filling === ref && pane.window.isFullScreen(),
-        rows: entries.map((entry): BrowserMenuRow =>
-          entry._tag === "item"
-            ? { _tag: "item", label: entry.label, enabled: entry.enabled }
-            : entry,
-        ),
+        rows: rowsOf(entries),
       });
       if (Option.isNone(menu)) {
         drawnMenu = null;
@@ -2787,7 +2839,7 @@ export const serveBrowser = (options: {
       const menu = drawnMenu;
       if (menu === null || menu.id !== id) return;
       drawnMenu = null;
-      const entry = chosen === null ? undefined : menu.entries[chosen];
+      const entry = chosen === null ? undefined : entriesInOrder(menu.entries)[chosen];
       const picked = entry?._tag === "item" && entry.enabled ? entry : null;
       picked?.run();
       menu.done(picked);
@@ -2811,7 +2863,30 @@ export const serveBrowser = (options: {
       const pane = paneOf(ref);
       if (tab === undefined || pane === undefined || pane.window.isDestroyed()) return;
       if (!tab.personLed()) return;
+      // On a Mac, a field's menu sets the way its text runs, checked as it runs now, as Chrome's.
+      if (process.platform === "darwin" && params.isEditable) {
+        runFork(
+          Effect.map(writingDirectionOf(tab.contents), (direction) =>
+            drawPageMenu(ref, params, direction),
+          ),
+        );
+        return;
+      }
+      drawPageMenu(ref, params, null);
+    };
+
+    /** Draws the page's menu for `params` in `ref`'s window, the way the field's text runs given on a Mac. */
+    const drawPageMenu = (
+      ref: BrowserTabRef,
+      params: ContextMenuParams,
+      writingDirection: WritingDirection | null,
+    ) => {
+      const tab = browser.tab(ref);
+      const pane = paneOf(ref);
+      if (tab === undefined || pane === undefined || pane.window.isDestroyed()) return;
+      if (tab.contents.isDestroyed()) return;
       const { navigationHistory } = tab.contents;
+      const platform = process.platform;
       const items = pageMenu(
         params,
         {
@@ -2831,24 +2906,33 @@ export const serveBrowser = (options: {
                 ? "addTranslator"
                 : "translate",
           askable: askableOn(ref),
+          topFrame: params.frame === null || params.frame.parent === null,
+        },
+        {
+          platform: platform === "darwin" || platform === "win32" ? platform : "linux",
+          emoji: app.isEmojiPanelSupported(),
+          spelling: { languages: spelling ?? [i18n().locale] },
+          writingDirection,
         },
         i18n(),
       );
       const extensionRows = extensions.menuRows(tab.contents, params);
       /**
        * The rows after which the page does not take the keys back: an ask, which takes the
-       * person to their conversation, and the translation row, whose popup, extensions page or
-       * new tab takes them, and which gives them back itself when none can come.
+       * person to their conversation, the translation row, whose popup, extensions page or
+       * new tab takes them, and which gives them back itself when none can come, and the
+       * system's emoji picker, which types into the field once the page has them.
        */
       const away = new Set<MenuEntry>();
-      const entries = items.map((item: PageMenuItem): MenuEntry => {
+      const entryOf = (item: PageMenuLeaf): DrawnMenuLeaf => {
         if (item._tag !== "item") return item;
         const { action } = item;
         const leaves = action._tag === "ask" || action._tag === "translate";
-        const entry: MenuEntry = {
+        const entry: DrawnMenuLeaf = {
           _tag: "item",
           label: item.label,
           enabled: item.enabled,
+          ...(item.checked === undefined ? {} : { checked: item.checked }),
           run: () => {
             // An edit is the focused field's: the page has the keys back before it.
             if (!leaves && !tab.contents.isDestroyed()) tab.contents.focus();
@@ -2857,7 +2941,13 @@ export const serveBrowser = (options: {
         };
         if (leaves) away.add(entry);
         return entry;
-      });
+      };
+      const entries = items.map(
+        (item: PageMenuItem): MenuEntry =>
+          item._tag === "submenu"
+            ? { _tag: "submenu", label: item.label, rows: item.items.map(entryOf) }
+            : entryOf(item),
+      );
       // At the point the person clicked, or the one the page gives for their menu key: the
       // page's point is in its view, which lies where the window draws the tab, in the window's
       // pixels; the window's page counts in its own CSS pixels.
@@ -2867,7 +2957,7 @@ export const serveBrowser = (options: {
         ref,
         { x: (view.x + params.x) / zoom, y: (view.y + params.y) / zoom },
         // The extensions' rows after the app's own, as many as the drawn menu holds.
-        [...entries, ...extensionRows].slice(0, MENU_ROWS),
+        fitted([...entries, ...extensionRows], MAX_MENU_ROWS),
         // The person stays on the page, but for an ask: the page has the keys again.
         (picked) => {
           if (picked === null || !away.has(picked)) focusPage(ref);
