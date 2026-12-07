@@ -32,6 +32,7 @@ import {
   offerOf,
   useAutofill,
 } from "./forms";
+import { useOverlayLook } from "./overlayLook";
 import { ExtensionReviewDialog } from "./extensions/ExtensionReview";
 import { FindBar } from "./FindBar";
 import { ClearDataDialog } from "./internal/ClearDataDialog";
@@ -253,6 +254,7 @@ export function DesktopBrowser({
     tab !== null && formNotice?.tab === tab.ref && formNotice.url === tab.url ? formNotice : null;
   useAutofill({ bridge, forms, tabs, command, onNotice: setFormNotice });
   useLoginAutofill({ bridge, logins, tabs, command, onNotice: setLoginNotice });
+  useOverlayLook(command);
   const formOffer = tab === null || forms === undefined ? null : offerOf(tab, forms);
   const fitting = tab === null || logins === undefined ? [] : loginsFor(logins, tab);
 

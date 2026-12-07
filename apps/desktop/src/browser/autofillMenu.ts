@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabRef } from "@j3-bots/contracts";
-import type { AutofillKind, AutofillLook } from "@j3-bots/desktop-bridge";
+import type { AutofillKind, OverlayLook } from "@j3-bots/desktop-bridge";
 import { type BaseWindow, type Input, WebContentsView, type WebContents } from "electron";
 import type { FieldBox } from "./forms.ts";
 
@@ -45,7 +45,7 @@ const ICONS: Readonly<Record<AutofillKind, string>> = {
 /** The list's page: its rows as links, each with its kind's icon, in `look`. */
 const pageOf = (
   rows: ReadonlyArray<string>,
-  look: AutofillLook,
+  look: OverlayLook,
   label: string,
   kind: AutofillKind,
 ) => {
@@ -76,7 +76,7 @@ export interface AutofillMenu {
    */
   readonly asked: (tab: BrowserTabRef, box: FieldBox, kind: AutofillKind) => string | null;
   /** The window's page's rows for `ask`, drawn in `look`, if the field still asks. */
-  readonly show: (ask: string, rows: ReadonlyArray<string>, look: AutofillLook) => void;
+  readonly show: (ask: string, rows: ReadonlyArray<string>, look: OverlayLook) => void;
   /** Closes the list, if it is `tab`'s, or whichever is open. */
   readonly hide: (tab?: BrowserTabRef) => void;
   /** A key typed in `tab`'s page: whether the list took it, so the page does not. */

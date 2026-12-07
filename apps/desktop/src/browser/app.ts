@@ -138,6 +138,7 @@ import {
   withoutEngine,
 } from "./searchEngines.ts";
 import { makeAutofillMenu } from "./autofillMenu.ts";
+import { makeStatusBubble } from "./statusBubble.ts";
 import { makeCommand, type Sender, zoomPage } from "./commands.ts";
 import { makeDownloads } from "./downloads.ts";
 import {
@@ -877,6 +878,17 @@ export const serveBrowser = (options: {
       mintId: () => `autofill-${(autofillAsks += 1)}`,
       afterNow: (then) => runFork(Effect.andThen(Effect.yieldNow, Effect.sync(then))),
     });
+    // A link's address at the foot of the page, as the pointer is on the link (statusBubble.ts).
+    const statusBubble = makeStatusBubble({
+      window: windowOf,
+      place: (ref) => {
+        const tab = browser.tab(ref);
+        const pane = paneOf(ref);
+        if (tab === undefined || pane === undefined || pane.window.isDestroyed()) return null;
+        return strip.front(pane.id) === ref && tab.view.getVisible() ? tab.view.getBounds() : null;
+      },
+      uiZoom: (ref) => windowOf(ref)?.webContents.getZoomFactor() ?? 1,
+    });
     /** Tells the page of the window that shows the tab of a field's ask, or of the row picked for it. */
     const tellAutofill = (autofilled: BrowserAutofill) => {
       windowOf(autofilled.tab)?.webContents.send(
@@ -1331,6 +1343,7 @@ export const serveBrowser = (options: {
           devTools.place(ref, null);
         } else drawIn(pane, ref);
       }
+      statusBubble.redraw();
     };
 
     /** The tab the person now has in front of them, which the server and the extensions hear of. */
@@ -2103,6 +2116,10 @@ export const serveBrowser = (options: {
         );
       });
       contents.on("blur", () => autofill.tabBlurred(ref));
+      contents.on("update-target-url", (_event, url) => statusBubble.target(ref, url));
+      contents.on("before-mouse-event", (_event, mouse) => {
+        if (mouse.type === "mouseMove") statusBubble.pointer(ref, mouse.x, mouse.y);
+      });
       // The browser's shortcuts, pressed while the page has the keys, go to its
       // window's page. The page hears one first, unless Chrome keeps it for
       // itself, and the browser acts on it once the page leaves it (pageKeys.ts).
@@ -3229,6 +3246,7 @@ export const serveBrowser = (options: {
       tabMenu,
       menuDone,
       showAutofill: autofill.show,
+      overlayLook: statusBubble.look,
       openWindow: openOwnWindow,
       closeWindow: (id) => {
         const pane = panes.get(id);

@@ -591,12 +591,13 @@ export const AutofillKind = Schema.Literals([...FormKind.literals, "login", "new
 export type AutofillKind = typeof AutofillKind.Type;
 
 /**
- * The colors and type the list under a field is drawn in, from the window's
+ * The colors and type of what the app draws over a tab, the list under a
+ * field and a link's address at the foot of the page, from the window's
  * page, so it looks as the app's own menus do in its theme. Each is a CSS
  * value: a color, a font family, a length.
  */
 const CssValue = Text(200).check(Schema.isPattern(/^[^<>{};\\]*$/));
-export const AutofillLook = Schema.Struct({
+export const OverlayLook = Schema.Struct({
   background: CssValue,
   foreground: CssValue,
   muted: CssValue,
@@ -606,7 +607,7 @@ export const AutofillLook = Schema.Struct({
   font: CssValue,
   radius: CssValue,
 });
-export type AutofillLook = typeof AutofillLook.Type;
+export type OverlayLook = typeof OverlayLook.Type;
 
 /**
  * What the person asks of the browser: from its window's controls, and from
@@ -792,8 +793,14 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("showAutofill", {
     ask: AutofillAsk,
     rows: Schema.Array(Text(300)).check(Schema.isMinLength(1), Schema.isMaxLength(50)),
-    look: AutofillLook,
+    look: OverlayLook,
   }),
+  /**
+   * The app's menus' look now (`OverlayLook`), which the window's page sends
+   * as it starts and each time its theme changes, for a link's address the
+   * app shows at the foot of a tab's page.
+   */
+  Schema.TaggedStruct("overlayLook", { look: OverlayLook }),
   /**
    * The browser, as J3 Bots' globe and J3 Browser open it: the window used
    * last comes forward, restored if it was minimized, when one is open;

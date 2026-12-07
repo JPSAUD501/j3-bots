@@ -46,3 +46,22 @@ export const pastedText = (text: string): string => {
 /** The address a tab opens for `input`: the address typed, or the search for it with `engine`. */
 export const typedAddress = (input: string, engine: string): string =>
   addressTyped(input) ?? searchFor(engine, input);
+
+/**
+ * A link's address as the foot of the page shows it, as Chrome's status
+ * bubble formats it (`kFormatUrlOmitDefaults` with spaces unescaped, Read in
+ * Chromium's `elide_url.cc` at b39e1e15): without a user name and password,
+ * a plain `http:` address without its scheme, a site's bare address without
+ * the slash after it, and `%20` as a space.
+ */
+export const linkShown = (url: string): string => {
+  const parsed = URL.parse(url);
+  if (parsed === null) return url;
+  parsed.username = "";
+  parsed.password = "";
+  const bare = parsed.pathname === "/" && parsed.search === "" && parsed.hash === "";
+  const whole = parsed.href;
+  const text = bare && whole.endsWith("/") ? whole.slice(0, -1) : whole;
+  const shown = parsed.protocol === "http:" ? text.replace(/^http:\/\//, "") : text;
+  return shown.replaceAll("%20", " ");
+};

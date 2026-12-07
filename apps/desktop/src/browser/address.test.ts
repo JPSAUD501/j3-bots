@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
-import { pastedText, searchFor, typedAddress } from "./address.ts";
+import { linkShown, pastedText, searchFor, typedAddress } from "./address.ts";
 
 const ENGINE = "https://search.example/find?q=%s&src=bar";
 
@@ -43,5 +43,20 @@ describe("what is pasted in the address bar", () => {
     );
     assert.strictEqual(pastedText("bolo de\r\nfubá  cremoso"), "bolo de fubá  cremoso");
     assert.strictEqual(pastedText(" \n "), "");
+  });
+});
+
+describe("a link's address at the foot of the page", () => {
+  it("leaves out a plain http: scheme and a bare site's slash, as Chrome does", () => {
+    assert.strictEqual(linkShown("http://example.com/"), "example.com");
+    assert.strictEqual(linkShown("http://example.com/a/"), "example.com/a/");
+    assert.strictEqual(linkShown("https://example.com/"), "https://example.com");
+    assert.strictEqual(linkShown("https://example.com/?q=1"), "https://example.com/?q=1");
+    assert.strictEqual(linkShown("mailto:ana@example.com"), "mailto:ana@example.com");
+  });
+
+  it("never shows a user name or password the link carries, and shows spaces", () => {
+    assert.strictEqual(linkShown("https://ana:secret@example.com/a"), "https://example.com/a");
+    assert.strictEqual(linkShown("http://example.com/a%20b"), "example.com/a b");
   });
 });
