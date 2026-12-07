@@ -1548,6 +1548,7 @@ export const serveBrowser = (options: {
         }
         // Its tabs stay open, hidden, for the bots on them; their views go to the shelf first.
         browser.evacuate(window);
+        devTools.windowClosing(window);
         if (panes.get(id) === opened) panes.delete(id);
         // Its page held the pointer of a drag: no more of it comes.
         if (dragging?.source === opened) dragging = null;

@@ -57,6 +57,11 @@ export interface DevTools {
   ) => void;
   /** A picture of `ref`'s docked tools as they show, for a still; `null` for none, or while they are hidden. */
   readonly capture: (ref: BrowserTabRef) => Promise<NativeImage | null>;
+  /**
+   * `window` closes: the tools docked in it close with it, as Chrome's do with
+   * their window, though its tabs stay open, hidden, for the bots on them.
+   */
+  readonly windowClosing: (window: BaseWindow) => void;
 }
 
 export const makeDevTools = (options: {
@@ -206,6 +211,11 @@ export const makeDevTools = (options: {
         (image) => (image.isEmpty() ? null : image),
         () => null,
       );
+    },
+    windowClosing: (window) => {
+      for (const [ref, tools] of open) {
+        if (tools.own === null && tools.home === window) close(ref);
+      }
     },
   };
 };
