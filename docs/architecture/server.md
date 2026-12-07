@@ -40,6 +40,7 @@ J3 Bots keeps two kinds of state, in two places, for two different readers.
 | Theme | A saved theme's definition (`ThemeDefinition`, as JSON), who made it (the operator, or a bot while that bot exists), and when it was made and last changed ([Themes](#themes)) |
 | Theme background | A saved theme's one background image: its bytes, its media type and its revision, deleted with its theme |
 | Bookmark | A bookmark or a folder of the person's, or one of the two roots: its folder and place in it, its name, a bookmark's address, who added it (the person, or a bot while that bot exists), the bot whose own folder a folder is, and when it was added and last changed ([Bookmarks](#bookmarks)) |
+| Reading list page | A page on the person's reading list: its address, the title it had when added, when it was added, and when it was marked read ([Reading list](#reading-list)) |
 | Engine instance | The engine the sessions and the bots' projects belong to, recorded at each time the engine becomes ready, or none: an engine this home does not have, as after an import ([Another engine](#another-engine)). One row |
 | Device | A paired client: its token hash, when it was revoked |
 | Phone link | One phone's link to the server ([decision 0128](../decisions/0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md)), while its link is on: the language its notifications are worded in, when it was linked and when it was last heard from. One per device at most, deleted when the phone says goodbye and with the device's revocation |
@@ -499,6 +500,16 @@ The server keeps the person's bookmarks, so every paired client lists the same o
 - **What clients read.** `bookmarks.subscribe` streams the library, every bookmark and folder but the roots in each folder's order, on every change, whoever made it; the server says it has it with `bookmarks: true` in the roster snapshot.
 
 The data is migration 0073: the `bookmarks` table, with the two roots in it.
+
+## Reading list
+
+The server keeps the person's reading list, pages to read later, so every paired desktop shows the same one ([decision 0159](../decisions/0159-the-reading-list-is-the-servers-and-only-the-persons.md)).
+
+- **What the person does.** `readingList.add` puts a page first, to read; a page already on the list (its address is unique) is that one, to read again, under the new title, first again. `readingList.mark` marks a page read, keeping when it was read if it already was, or to read again; `readingList.delete` takes it off. Each is a command with a receipt. Past `MAX_READING_LIST` (1,000) pages, an add of a new page fails with `Conflict("reading-list-full")`; a page not on the list is `NotFound("reading-list-entry")`.
+- **No bot.** No tool reaches the list: it is the person's reading, not a place for a bot's finds.
+- **What clients read.** `readingList.subscribe` streams the whole list, the last added first, on every change; the server says it has it with `readingList: true` in the roster snapshot.
+
+The data is migration 0098: the `reading_list` table.
 
 ## Sessions
 

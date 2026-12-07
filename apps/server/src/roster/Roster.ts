@@ -56,6 +56,8 @@ const SERVES = {
   sharedBrowser: true,
   /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0113). */
   bookmarks: true,
+  /** The server keeps the reading list (`ReadingListRpcs`, decision 0159). */
+  readingList: true,
   /** The server keeps bot apps (`BotAppRpcs`, decision 0131). */
   apps: true,
   /** The server serves the computer link (`HTTP_PATHS.computerLink`, decision 0143). */

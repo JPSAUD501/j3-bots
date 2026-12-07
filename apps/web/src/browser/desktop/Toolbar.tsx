@@ -7,7 +7,14 @@ import type {
   DesktopBrowserTab,
   DesktopDownload,
 } from "@j3-bots/desktop-bridge";
-import { BookOpenIcon, CheckIcon, HouseIcon, RotateCwIcon, XIcon } from "lucide-react";
+import {
+  BookOpenIcon,
+  CheckIcon,
+  HouseIcon,
+  PanelRightIcon,
+  RotateCwIcon,
+  XIcon,
+} from "lucide-react";
 import { type ReactNode, type RefObject, useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
@@ -16,7 +23,7 @@ import { deferred } from "../../lib/deferred";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import type { DesktopExtensionsBridge } from "../../live/desktopExtensions";
 import { AddressBar } from "./AddressBar";
-import { type BookmarkRows, BrowserMenu } from "./BrowserMenu";
+import { type BookmarkRows, BrowserMenu, type ReadingListRows } from "./BrowserMenu";
 import { control } from "./controls";
 import { DownloadsButton } from "./DownloadsButton";
 import { HistoryButton } from "./HistoryButton";
@@ -101,6 +108,10 @@ interface ToolbarProps {
   readonly star?: ReactNode;
   /** The menu's bookmark rows; `null` for a server that keeps no bookmarks. */
   readonly library: BookmarkRows | null;
+  /** The menu's reading list rows; `null` for a server that keeps no reading list. */
+  readonly readingList: ReadingListRows | null;
+  /** The side panel's button: whether it is open, and opening or closing it; `null` with no panel to show. */
+  readonly sidePanel: { readonly open: boolean; readonly onToggle: () => void } | null;
   readonly onHistory: () => void;
   /** Opens the task manager. */
   readonly onTaskManager: () => void;
@@ -290,6 +301,18 @@ export function Toolbar(props: ToolbarProps) {
         onOpen={props.onDownloads}
         onAll={props.onDownloadsPage}
       />
+      {props.sidePanel !== null && (
+        <button
+          type="button"
+          className={cn(control, "aria-pressed:bg-muted-strong aria-pressed:text-foreground")}
+          aria-label={t("desktopBrowser.sidePanel.toggle")}
+          title={t("desktopBrowser.sidePanel.toggle")}
+          aria-pressed={props.sidePanel.open}
+          onClick={props.sidePanel.onToggle}
+        >
+          <Icon icon={PanelRightIcon} className="rtl:-scale-x-100" />
+        </button>
+      )}
       <span role="status" className="contents">
         {said !== null && (
           <span className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 text-xs font-medium text-foreground starting:opacity-0 transition-opacity duration-(--duration-state) motion-reduce:transition-none">
@@ -320,6 +343,7 @@ export function Toolbar(props: ToolbarProps) {
         onHistory={props.onHistory}
         onTaskManager={props.onTaskManager}
         library={props.library}
+        readingList={props.readingList}
         onFind={props.onFind}
         onSignIns={props.onSignIns}
       />

@@ -6,6 +6,7 @@ export {
   type SkillsClient,
   type ThemesClient,
   type BookmarksClient,
+  type ReadingListClient,
   type BotAppDataHandle,
   type BotAppsClient,
   type TelegramClient,

@@ -48,6 +48,14 @@ export interface BookmarkRows {
   readonly onManager: () => void;
 }
 
+/** What the menu's reading list rows do. */
+export interface ReadingListRows {
+  /** The page in front can go on the reading list. */
+  readonly canAdd: boolean;
+  readonly onAdd: () => void;
+  readonly onShow: () => void;
+}
+
 /** A row's words, and the keys that do the same at its end. */
 function Labelled({ label, keys: shown }: { readonly label: string; readonly keys: string }) {
   return (
@@ -68,6 +76,7 @@ export function BrowserMenu({
   onHistory,
   onTaskManager,
   library,
+  readingList,
   onFind,
   onSignIns,
   onScreenshot,
@@ -86,6 +95,8 @@ export function BrowserMenu({
   readonly onTaskManager: () => void;
   /** The bookmark rows; `null` for a server that keeps no bookmarks. */
   readonly library: BookmarkRows | null;
+  /** The reading list rows; `null` for a server that keeps no reading list. */
+  readonly readingList: ReadingListRows | null;
   readonly onFind: () => void;
   readonly onSignIns?: (() => void) | undefined;
   /** Opens the screenshot panel. */
@@ -310,6 +321,26 @@ export function BrowserMenu({
                       label={t("desktopBrowser.library.manager")}
                       keys={keys(mac, "Ctrl", "Shift", "O")}
                     />
+                  </MenuItem>
+                </MenuSubmenu>
+              ),
+            } satisfies MenuEntry,
+          ]),
+      ...(readingList === null
+        ? []
+        : [
+            {
+              _tag: "row",
+              key: "readingList",
+              row: (
+                <MenuSubmenu label={t("desktopBrowser.readingList.title")}>
+                  {readingList.canAdd && (
+                    <MenuItem onClick={readingList.onAdd}>
+                      {t("desktopBrowser.readingList.add")}
+                    </MenuItem>
+                  )}
+                  <MenuItem onClick={readingList.onShow}>
+                    {t("desktopBrowser.readingList.show")}
                   </MenuItem>
                 </MenuSubmenu>
               ),

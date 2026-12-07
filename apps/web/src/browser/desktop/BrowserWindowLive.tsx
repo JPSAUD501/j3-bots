@@ -75,6 +75,7 @@ function WindowBrowser({
       bridge={app.browser}
       extensions={desktopExtensions}
       bookmarks={source.bookmarks}
+      readingList={source.readingList}
       presence={presence}
       logins={logins}
       forms={forms}

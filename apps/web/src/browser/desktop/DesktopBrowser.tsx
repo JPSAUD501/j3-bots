@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BookmarksClient } from "@j3-bots/client-runtime";
+import type { BookmarksClient, ReadingListClient } from "@j3-bots/client-runtime";
 import { BOOKMARKS_BAR, type BrowserTabRef, OTHER_BOOKMARKS } from "@j3-bots/contracts";
 import {
   type BrowserShortcut,
@@ -7,6 +7,7 @@ import {
   type DesktopBrowserCommand,
   type DesktopBrowserTab,
 } from "@j3-bots/desktop-bridge";
+import { useReadable } from "@j3-bots/client-runtime/react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { deferred } from "../../lib/deferred";
 import type { DesktopBrowserBridge } from "../../live/desktop";
@@ -51,6 +52,7 @@ import { PageArea } from "./PageArea";
 import { BubbleWindows } from "./PageBubble";
 import { barShows, barWithKeys, focusBar } from "./panes";
 import { PasskeyStrip } from "./PasskeyStrip";
+import type { SidePanelKind } from "./sidePanel/SidePanel";
 import type { ScreenshotAsk } from "./screenshot/ScreenshotEditor";
 import type { BarPresence } from "./presence/bar";
 import { inBubble, SitePrompt, SitePromptChip, SitePromptStatus } from "./permissions/SitePrompt";
@@ -90,6 +92,11 @@ const ScreenshotEditor = deferred(
   (props) => props.asked !== null,
 ).Component;
 
+// Fetched the first time the side panel opens: most windows never show it.
+const SidePanel = deferred(() =>
+  import("./sidePanel/SidePanel").then((m) => m.SidePanel),
+).Component;
+
 // Fetched the first time a page is printed: most windows never print one.
 const PrintPreview = deferred(
   () => import("./print/PrintPreview").then((m) => m.PrintPreview),
@@ -117,12 +124,15 @@ export function DesktopBrowser({
   onSignIns,
   onBotConversation,
   bookmarks: bookmarksClient,
+  readingList,
 }: {
   readonly bridge: DesktopBrowserBridge;
   /** The browser's extensions, apart from its state: only the views that show them read them. */
   readonly extensions: DesktopExtensionsBridge;
   /** The person's bookmarks, which the server keeps. */
   readonly bookmarks: BookmarksClient;
+  /** The reading list, which the server keeps, in the side panel. */
+  readonly readingList: ReadingListClient;
   /** The page shows as its still, never as the app's view: the gallery's, which has none. */
   readonly held?: boolean | undefined;
   /** Who is on a tab, from the server: the faces on its tab, and the line in the bar. */
@@ -165,6 +175,11 @@ export function DesktopBrowser({
   // The downloads bubble: closed, opened by the person, or opened by itself as a download began.
   const [downloadsOpen, setDownloadsOpen] = useState<"asked" | "alone" | null>(null);
   const [clearing, setClearing] = useState(false);
+  // What the side panel shows; closed, nothing.
+  const [sidePanel, setSidePanel] = useState<SidePanelKind | null>(null);
+  // The page last asked to go on the reading list could not be added.
+  const [readingFailed, setReadingFailed] = useState(false);
+  const reading = useReadable(readingList.supported);
   // The screenshot asked for, of the tab it is of; another tab in front, and it ends.
   const [shooting, setShooting] = useState<ScreenshotAsk | null>(null);
   // Where the tab's page lies, which the screenshot's editor and the print preview fill, and
@@ -356,6 +371,15 @@ export function DesktopBrowser({
   const overPage =
     covering.size > 0 || editingStar !== null || review !== null || printed !== null || appAsked;
   const bubblesInPage = overPage || underDialog;
+  /** Adds `on`'s page to the reading list, and shows the list. */
+  const readLater = (on: DesktopBrowserTab | null) => {
+    if (on === null || !canBookmark(on.url)) return;
+    setSidePanel("readingList");
+    setReadingFailed(false);
+    void readingList
+      .add(on.url, bookmarkTitle(on.title))
+      .then((result) => setReadingFailed(result._tag === "failed"));
+  };
   const openPage = (page: "bookmarks" | "history" | "downloads") =>
     command({ _tag: "openPage", page });
   /** Opens a bookmark here, or in a new tab. */
@@ -702,6 +726,23 @@ export function DesktopBrowser({
                   />
                 )
               }
+              readingList={
+                reading
+                  ? {
+                      canAdd: tab !== null && canBookmark(tab.url),
+                      onAdd: () => readLater(tab),
+                      onShow: () => setSidePanel("readingList"),
+                    }
+                  : null
+              }
+              sidePanel={
+                reading
+                  ? {
+                      open: sidePanel !== null,
+                      onToggle: () => setSidePanel(sidePanel === null ? "readingList" : null),
+                    }
+                  : null
+              }
               onHistory={() => openPage("history")}
               onTaskManager={() => setTasksOpen(true)}
               onFind={() => {
@@ -720,67 +761,80 @@ export function DesktopBrowser({
               onLeave={leaveBar}
             />
           )}
-          <PageArea
-            bridge={bridge}
-            extensions={extensions}
-            tab={tab}
-            covered={held || overPage}
-            strip={
-              tab !== null && (
-                <>
-                  <SitePromptStatus prompt={tab.asking} />
-                  {tab.passkey !== null && (
-                    <PasskeyStrip tab={tab} passkey={tab.passkey} command={command} />
-                  )}
-                  {tab.signIn !== null && (
-                    <SiteSignInStrip
-                      // Each sign-in its own: what was typed for one never goes to the next.
-                      key={tab.signIn.id}
-                      tab={tab}
-                      signIn={tab.signIn}
-                      logins={logins}
-                      command={command}
-                    />
-                  )}
-                  {logins !== undefined && tab.loginOffer !== null ? (
-                    <LoginOfferStrip
-                      // Each offer its own: a save under way stays with the offer it was for.
-                      key={tab.loginOffer.id}
-                      tab={tab}
-                      logins={logins}
-                      command={command}
-                      onNotice={setLoginNotice}
-                    />
-                  ) : forms !== undefined && formOffer !== null ? (
-                    <FormOfferStrip
-                      key={formOffer.offer.id}
-                      tab={tab}
-                      kind={formOffer.kind}
-                      offer={formOffer.offer}
-                      forms={forms}
-                      command={command}
-                      onNotice={setFormNotice}
-                    />
-                  ) : notice !== null ? (
-                    <LoginNoticeStrip text={notice} onClose={() => setLoginNotice(null)} />
-                  ) : (
-                    shownFormNotice !== null && (
-                      <FormNoticeStrip
-                        kind={shownFormNotice.kind}
-                        text={shownFormNotice.text}
-                        onClose={() => setFormNotice(null)}
+          <div className="flex min-h-0 flex-1">
+            <PageArea
+              bridge={bridge}
+              extensions={extensions}
+              tab={tab}
+              covered={held || overPage}
+              strip={
+                tab !== null && (
+                  <>
+                    <SitePromptStatus prompt={tab.asking} />
+                    {tab.passkey !== null && (
+                      <PasskeyStrip tab={tab} passkey={tab.passkey} command={command} />
+                    )}
+                    {tab.signIn !== null && (
+                      <SiteSignInStrip
+                        // Each sign-in its own: what was typed for one never goes to the next.
+                        key={tab.signIn.id}
+                        tab={tab}
+                        signIn={tab.signIn}
+                        logins={logins}
+                        command={command}
                       />
-                    )
-                  )}
-                </>
-              )
-            }
-            command={command}
-            bookmarks={bookmarks}
-            onSignIns={onSignIns}
-            onArea={setPageArea}
-            devToolsSize={state?.devTools ?? null}
-          />
+                    )}
+                    {logins !== undefined && tab.loginOffer !== null ? (
+                      <LoginOfferStrip
+                        // Each offer its own: a save under way stays with the offer it was for.
+                        key={tab.loginOffer.id}
+                        tab={tab}
+                        logins={logins}
+                        command={command}
+                        onNotice={setLoginNotice}
+                      />
+                    ) : forms !== undefined && formOffer !== null ? (
+                      <FormOfferStrip
+                        key={formOffer.offer.id}
+                        tab={tab}
+                        kind={formOffer.kind}
+                        offer={formOffer.offer}
+                        forms={forms}
+                        command={command}
+                        onNotice={setFormNotice}
+                      />
+                    ) : notice !== null ? (
+                      <LoginNoticeStrip text={notice} onClose={() => setLoginNotice(null)} />
+                    ) : (
+                      shownFormNotice !== null && (
+                        <FormNoticeStrip
+                          kind={shownFormNotice.kind}
+                          text={shownFormNotice.text}
+                          onClose={() => setFormNotice(null)}
+                        />
+                      )
+                    )}
+                  </>
+                )
+              }
+              command={command}
+              bookmarks={bookmarks}
+              onSignIns={onSignIns}
+              onArea={setPageArea}
+              devToolsSize={state?.devTools ?? null}
+            />
+            {reading && sidePanel !== null && (
+              <SidePanel
+                panel={sidePanel}
+                tab={tab}
+                readingList={readingList}
+                addFailed={readingFailed}
+                onAdd={() => readLater(tab)}
+                onOpen={openUrl}
+                onClose={() => setSidePanel(null)}
+              />
+            )}
+          </div>
           {pageArea !== null && (
             <ScreenshotEditor
               asked={shot}

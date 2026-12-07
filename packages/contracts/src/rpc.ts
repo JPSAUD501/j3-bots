@@ -115,6 +115,7 @@ import {
   MemoryText,
 } from "./memory.ts";
 import { PairBotIds, PairSeq, TeammateMessage, TeammatePair } from "./pair.ts";
+import { ReadingListRpcs } from "./readingList.ts";
 import { Room, RoomMembers, RoomName } from "./room.ts";
 import {
   OwnTrigger,
@@ -208,7 +209,8 @@ import { BotTemplate, TemplateTooLarge } from "./template.ts";
 // `quoteComments`, to record the screen only once it carries
 // `screenRecordings`, writes down a recording's voice only once it carries
 // `recordingTranscripts`, offers saved themes only once it carries `themes`,
-// bookmarks only once it carries `bookmarks`, bot apps only once it
+// bookmarks only once it carries `bookmarks`, the reading list only once
+// it carries `readingList`, bot apps only once it
 // carries `apps`, the messages a search finds only once it carries
 // `messageSearch`, its own words on any bot's question only once it carries
 // `freeAnswers`, and the desktop app lets bots use its computer only once it
@@ -338,6 +340,11 @@ const rosterWhole = {
    * changes bookmarks only then.
    */
   bookmarks: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that keeps the reading list (decision
+   * 0159) and serves `ReadingListRpcs`; a client shows it only then.
+   */
+  readingList: Schema.optionalKey(Schema.Literal(true)),
   /**
    * Always `true` from a server that keeps bot apps (decision 0131)
    * and serves `BotAppRpcs`; a client shows apps, their Pinned tiles
@@ -2209,6 +2216,7 @@ export const J3Rpcs = RosterRpcs.merge(
   VoiceRpcs,
   ThemeRpcs,
   BookmarkRpcs,
+  ReadingListRpcs,
   BotAppRpcs,
   TailscaleRpcs,
   MessageSearchRpcs,
