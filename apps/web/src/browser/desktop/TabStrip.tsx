@@ -42,6 +42,8 @@ import {
   gatheredAround,
   ICON_WIDTH,
   groupAfterMove,
+  groupIndexAt,
+  groupMovedTo,
   groupAt,
   indexAt,
   layoutStrip,
@@ -143,6 +145,11 @@ interface Press {
   x: number;
   /** Pressed among other tabs selected, which a drag takes along and a click leaves. */
   readonly among: boolean;
+  /**
+   * A group's chip pressed: the group is dragged whole, along the strip only,
+   * with `ref` its first tab; `from` and `index` count the other tabs.
+   */
+  readonly group: TabGroupId | null;
 }
 
 export function TabStrip({
@@ -273,15 +280,22 @@ export function TabStrip({
     readonly index: number;
     readonly group: TabGroupId | null;
   } | null>(null);
+  // A group dragged by its chip, and where among the other tabs it would go.
+  const [groupDrag, setGroupDrag] = useState<{
+    readonly group: TabGroupId;
+    readonly index: number;
+  } | null>(null);
   const press = useRef<Press | null>(null);
 
-  /** `order` with the dragged tab where it is held, in the group it would end in. */
+  /** `order` with the dragged tab where it is held, in the group it would end in, or the dragged group. */
   const dragged = (order: ReadonlyArray<DesktopBrowserTab>) =>
-    drag === null
-      ? order
-      : movedTo(order, drag.ref, drag.index).map((tab) =>
-          tab.ref === drag.ref ? { ...tab, group: drag.group } : tab,
-        );
+    groupDrag !== null
+      ? groupMovedTo(order, groupDrag.group, groupDrag.index)
+      : drag === null
+        ? order
+        : movedTo(order, drag.ref, drag.index).map((tab) =>
+            tab.ref === drag.ref ? { ...tab, group: drag.group } : tab,
+          );
   const shownOrder = dragged(ordered);
   const items = itemsOf(ordered, byId, chipWidths);
   const base = layoutStrip(items, room, { frozen });
@@ -339,7 +353,13 @@ export function TabStrip({
   const arrange = () => {
     const targets = new Map<string, Room>();
     if (lists) {
-      motion.arrange({ targets, leaving: new Set(), folded: new Set(), held: null, front: null });
+      motion.arrange({
+        targets,
+        leaving: new Set(),
+        folded: new Set(),
+        held: new Map(),
+        front: null,
+      });
       return;
     }
     const folded = new Set<string>();
@@ -373,13 +393,25 @@ export function TabStrip({
       closing.add(tab.ref);
     }
     const held = press.current;
-    motion.arrange({
-      targets,
-      leaving: closing,
-      folded,
-      held: held?.dragging === true && !held.away ? { ref: held.ref, x: held.x } : null,
-      front,
-    });
+    const holding = new Map<string, number>();
+    if (held?.dragging === true && !held.away) {
+      if (held.group === null) holding.set(held.ref, held.x);
+      else {
+        // The group's chip, tabs and line, laid out where it would go, drawn from where the chip is held.
+        const { group } = held;
+        const shift = held.x - (targets.get(chipKey(group))?.x ?? held.x);
+        const members = [
+          chipKey(group),
+          lineKey(group),
+          ...ordered.filter((tab) => tab.group === group).map((tab) => tab.ref),
+        ];
+        for (const key of members) {
+          const room = targets.get(key);
+          if (room !== undefined) holding.set(key, room.x + shift);
+        }
+      }
+    }
+    motion.arrange({ targets, leaving: closing, folded, held: holding, front });
   };
   useLayoutEffect(arrange);
 
@@ -530,6 +562,36 @@ export function TabStrip({
       index: from,
       x: drawnAt.x,
       among,
+      group: null,
+    };
+  };
+
+  /** A press on `group`'s chip: a click collapses it or opens it, a drag moves it whole. */
+  const beginGroup = (group: TabGroupId, event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || here === null) return;
+    stopPreview();
+    const element = strip.current;
+    const drawnAt = motion.drawnAt(chipKey(group));
+    const first = ordered.findIndex((tab) => tab.group === group);
+    const ref = ordered[first]?.ref;
+    if (element === null || layer === null || drawnAt === null || ref === undefined) return;
+    const start = { x: event.clientX, y: event.clientY };
+    press.current = {
+      pointer: event.pointerId,
+      ref,
+      element,
+      start,
+      grab: toStrip(layer, event.clientX) - drawnAt.x,
+      // Its tabs are together: as many others are before it as tabs before its first.
+      from: first,
+      dragging: false,
+      away: false,
+      anchor: start,
+      last: start,
+      index: first,
+      x: drawnAt.x,
+      among: false,
+      group,
     };
   };
 
@@ -562,6 +624,14 @@ export function TabStrip({
     if (held.element.hasPointerCapture(held.pointer)) {
       held.element.releasePointerCapture(held.pointer);
     }
+    if (held.group !== null) {
+      setGroupDrag(null);
+      if (!dropped || held.index === held.from || here === null) return;
+      const order = groupMovedTo(ordered, held.group, held.index);
+      setAsked({ order: order.map((tab) => tab.ref), tab: held.ref, group: held.group });
+      command({ _tag: "moveGroup", group: held.group, to: here, index: held.index });
+      return;
+    }
     if (held.away) return dragTab(held, dropped ? "drop" : "cancel");
     setDrag(null);
     const was = ordered.find((tab) => tab.ref === held.ref)?.group ?? null;
@@ -580,6 +650,28 @@ export function TabStrip({
     if (held !== null) end({ pointerId: held.pointer }, false);
   };
 
+  /** A group dragged by its chip goes along the strip as one, where its start is. */
+  const followGroup = (held: Press, group: TabGroupId) => {
+    if (layer === null) return;
+    const members = new Set<string>([
+      chipKey(group),
+      ...ordered.filter((tab) => tab.group === group).map((tab) => tab.ref),
+    ]);
+    const own = base.slots.filter((slot) => members.has(slot.ref) && !slot.folded);
+    const startX = own[0]?.x ?? 0;
+    const width = Math.max(0, ...own.map((slot) => slot.x + slot.width)) - startX;
+    held.x = Math.min(
+      Math.max(0, base.width - width),
+      Math.max(0, toStrip(layer, held.last.x) - held.grab),
+    );
+    held.index = groupIndexAt(ordered, base.slots, members, held.x);
+    if (groupDrag === null || groupDrag.index !== held.index) {
+      setGroupDrag({ group, index: held.index });
+    } else {
+      arrange();
+    }
+  };
+
   const follow = useEffectEvent((event: PointerEvent) => {
     const held = press.current;
     if (held === null || held.pointer !== event.pointerId || layer === null) return;
@@ -595,6 +687,7 @@ export function TabStrip({
       held.dragging = true;
       held.element.setPointerCapture(event.pointerId);
     }
+    if (held.group !== null) return followGroup(held, held.group);
     // Off the strip, or the window's only tab, which takes its window along: the main process
     // takes it on. In a window of its own it is the first tab, where the pointer holds it as here.
     if (ordered.length === 1 || offStrip(event.clientY)) {
@@ -800,6 +893,7 @@ export function TabStrip({
         selected={tab.ref === front || selected.includes(tab.ref)}
         reachesTop={reachesTop && !lists}
         held={drag?.ref === tab.ref}
+        raised={groupDrag !== null && tab.group === groupDrag.group}
         dropOn={dropOn === tab.ref}
         closing={closing}
         face={presence?.face(tab.ref) ?? null}
@@ -822,6 +916,8 @@ export function TabStrip({
       key={chipKey(group.id)}
       group={group}
       count={count}
+      raised={groupDrag?.group === group.id}
+      onPointerDown={(event) => beginGroup(group.id, event)}
       ref={(element) => {
         motion.tab(chipKey(group.id), element);
         if (element !== null && group.id === editing && anchor?.element !== element) {
@@ -996,6 +1092,7 @@ export function TabStrip({
           key={editingGroup.id}
           group={editingGroup}
           last={editingLast}
+          alone={ordered.every((tab) => tab.group === editingGroup.id)}
           anchor={editingAnchor}
           onClose={() => setEditing(null)}
           command={command}
@@ -1071,6 +1168,7 @@ function Tab({
   selected,
   reachesTop,
   held,
+  raised,
   dropOn,
   closing,
   folded,
@@ -1096,6 +1194,8 @@ function Tab({
   readonly reachesTop: boolean;
   /** Dragged along the strip: it lies over the tabs it passes. */
   readonly held: boolean;
+  /** Its group is dragged by its chip: it lies over the tabs it passes, as it looks. */
+  readonly raised: boolean;
   /** A link or text dragged over it opens in it when dropped. */
   readonly dropOn: boolean;
   /** Drawn closing: it no longer answers. */
@@ -1162,6 +1262,7 @@ function Tab({
             ? "bg-background/60 text-foreground"
             : "text-muted-foreground transition-[background-color] duration-(--browser-tab-hover) ease-browser-in hover:bg-muted hover:ease-browser-out motion-reduce:transition-none",
         held && "z-10 bg-background",
+        raised && "z-10",
         dropOn && "bg-muted text-foreground outline-2 -outline-offset-2 outline-accent",
       )}
     >

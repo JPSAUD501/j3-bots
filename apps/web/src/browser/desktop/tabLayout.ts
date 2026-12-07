@@ -191,6 +191,51 @@ export const tabStep = (
   return moved((step > 0 ? members.at(-1) : members[0]) ?? at, null);
 };
 
+/**
+ * Where a group dragged whole by its chip goes among the tabs of `order`
+ * not in it, its chip's start at `x`, as the others are laid out without it
+ * (`slots`; `members`, its chip and its tabs, are passed over): after every
+ * tab whose middle its start passed, after the pinned tabs, and never
+ * between two tabs of another group, but at that group's nearer end. A group
+ * is wider than a tab: by its start, it reaches either end of the strip, and
+ * moves on past a tab as its leading edge passes that tab's middle.
+ */
+export const groupIndexAt = (
+  order: ReadonlyArray<Grouped>,
+  slots: ReadonlyArray<Slot>,
+  members: ReadonlySet<string>,
+  x: number,
+) => {
+  let passed = 0;
+  let start = 0;
+  for (const slot of slots) {
+    if (members.has(slot.ref)) continue;
+    if (!slot.chip && start + slot.width / 2 < x) passed += 1;
+    if (!slot.folded) start += slot.width + GAP;
+  }
+  const rest = order.filter((tab) => !members.has(tab.ref));
+  const at = Math.max(passed, rest.filter((tab) => tab.pinned).length);
+  const split = rest[at - 1]?.group ?? null;
+  if (split === null || rest[at]?.group !== split) return at;
+  const first = rest.findIndex((tab) => tab.group === split);
+  const end = rest.findLastIndex((tab) => tab.group === split) + 1;
+  return at - first <= end - at ? first : end;
+};
+
+/** `order` with the tabs of `group` taken out and put together, in their order, at `index` among the rest. */
+export const groupMovedTo = <T extends Grouped>(
+  order: ReadonlyArray<T>,
+  group: TabGroupId,
+  index: number,
+): ReadonlyArray<T> => {
+  const rest = order.filter((tab) => tab.group !== group);
+  return [
+    ...rest.slice(0, index),
+    ...order.filter((tab) => tab.group === group),
+    ...rest.slice(index),
+  ];
+};
+
 /** `order` with `ref` taken out and put at `index` among the rest. */
 export const movedTo = <T extends { readonly ref: string }>(
   order: ReadonlyArray<T>,

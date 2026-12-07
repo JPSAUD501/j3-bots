@@ -502,7 +502,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
 
         // Its chip collapses it: its tabs go to no width, and the chip opens it again.
-        const chip = page.getByRole("button", { name: "Trip · 2 tabs" });
+        const chip = page.getByRole("button", { name: "Trip · 2 tabs", exact: true });
         yield* Effect.promise(() => chip.click({ timeout: STEP }));
         yield* until(state(), (now) => now.windows[0]?.groups[0]?.collapsed === true);
         yield* until(widthOf(page, "three"), (width) => width < 1);
@@ -529,6 +529,47 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(() =>
           page.getByRole("button", { name: "Lisbon trip · 2 tabs" }).waitFor({ timeout: STEP }),
         );
+
+        // Trip's chip, dragged before two, takes its tabs along, and the drag leaves it open.
+        const tripTabs = (now: DesktopBrowserState) =>
+          now.tabs.filter((tab) => tab.group === trip).map((tab) => tab.title);
+        const firstWindow = (now: DesktopBrowserState) =>
+          (now.windows[0]?.tabs ?? []).map(
+            (ref) => now.tabs.find((tab) => tab.ref === ref)?.title ?? ref,
+          );
+        const chipBox = yield* Effect.promise(() => chip.boundingBox({ timeout: STEP }));
+        if (chipBox === null) return assert.fail("Trip's chip is not drawn");
+        const before = yield* tabBox(page, "two");
+        yield* Effect.promise(async () => {
+          const from = middle(chipBox);
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          await page.mouse.move(before.x + 4, from.y, { steps: 16 });
+          await page.mouse.up();
+        });
+        const dragged = yield* until(state(), (now) =>
+          firstWindow(now).join().startsWith("four,three,two,one"),
+        );
+        assert.strictEqual(
+          dragged.windows[0]?.groups.find((each) => each.id === trip)?.collapsed,
+          false,
+        );
+
+        // Its editor moves it to a new window, whole, and the first window keeps the rest.
+        yield* Effect.promise(async () => {
+          await chip.click({ button: "right", timeout: STEP });
+          await page.getByRole("button", { name: "Move group to new window" }).click({
+            timeout: STEP,
+          });
+        });
+        const moved = yield* until(state(), (now) => now.windows.length === 2);
+        const away = moved.windows.find((window) => window.groups.some((each) => each.id === trip));
+        assert.deepStrictEqual(
+          away?.tabs.map((ref) => moved.tabs.find((tab) => tab.ref === ref)?.title),
+          ["four", "three"],
+        );
+        assert.deepStrictEqual(tripTabs(moved), ["four", "three"]);
+        assert.isFalse(firstWindow(moved).includes("four"));
       }),
     240_000,
   );

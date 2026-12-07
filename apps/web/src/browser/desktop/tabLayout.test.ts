@@ -5,6 +5,8 @@ import {
   GAP,
   groupAfterMove,
   groupAt,
+  groupIndexAt,
+  groupMovedTo,
   ICON_WIDTH,
   indexAt,
   layoutStrip,
@@ -133,6 +135,57 @@ describe("a strip with groups", () => {
     expect(indexAt(items, slots, { ref: c, pinned: false }, WIDEST + GAP + 60 + GAP + 1)).toBe(2);
     // Short of the chip's middle, it is past the first tab alone.
     expect(indexAt(items, slots, { ref: c, pinned: false }, WIDEST + GAP + 10)).toBe(1);
+  });
+});
+
+describe("where a group dragged by its chip goes", () => {
+  const ref = (name: string) => BrowserTabRef.make(`tab_${name}`);
+  const tab = (name: string, group: string | null = null, pinned = false) => ({
+    ref: ref(name),
+    pinned,
+    group,
+  });
+  // A pinned tab, then a group of three, then the group dragged, of two.
+  const order = [
+    tab("pin", null, true),
+    tab("w1", "work"),
+    tab("w2", "work"),
+    tab("w3", "work"),
+    tab("t1", "trip"),
+    tab("t2", "trip"),
+  ];
+  const items = [
+    { ref: ref("pin"), pinned: true },
+    { ref: "group:work", pinned: false, chip: 50 },
+    ...["w1", "w2", "w3", "t1"].map((name) => ({ ref: ref(name), pinned: false })),
+  ];
+  const all = [
+    ...items.slice(0, 5),
+    { ref: "group:trip", pinned: false, chip: 50 },
+    ...items.slice(5),
+  ];
+  const { slots } = layoutStrip([...all, { ref: ref("t2"), pinned: false }], 2000);
+  const members = new Set<string>(["group:trip", ref("t1"), ref("t2")]);
+  const middleOf = (name: string) => {
+    const slot = slots.find((each) => each.ref === ref(name));
+    return slot === undefined ? 0 : slot.x + slot.width / 2;
+  };
+
+  it("never goes before the pinned tabs", () => {
+    expect(groupIndexAt(order, slots, members, 0)).toBe(1);
+  });
+
+  it("goes to the nearer end of another group it is let go inside", () => {
+    // Just past w1's middle: nearer the group's start.
+    expect(groupIndexAt(order, slots, members, middleOf("w1") + 1)).toBe(1);
+    // Past w2's: nearer its end.
+    expect(groupIndexAt(order, slots, members, middleOf("w2") + 1)).toBe(4);
+  });
+
+  it("moves the group's tabs together, in their order", () => {
+    expect(groupMovedTo(order, "trip", 1).map((each) => each.ref)).toStrictEqual(
+      ["pin", "t1", "t2", "w1", "w2", "w3"].map(ref),
+    );
   });
 });
 

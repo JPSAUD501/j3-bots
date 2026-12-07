@@ -958,6 +958,7 @@ export const en = {
   "desktopBrowser.tabGroups.newTab": "New tab in group",
   "desktopBrowser.tabGroups.ungroup": "Ungroup",
   "desktopBrowser.tabGroups.close": "Close group",
+  "desktopBrowser.tabGroups.toNewWindow": "Move group to new window",
 
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
   "desktopBrowser.loading.notSecure": "Not secure",

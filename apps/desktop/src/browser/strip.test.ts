@@ -527,6 +527,61 @@ describe("groups of tabs", () => {
     assert.deepStrictEqual(grouped(strip, id), ["one:trip"]);
     assert.deepStrictEqual(strip.tabsOf(trip), [one]);
   });
+
+  it("moves a group whole along its strip, after the pinned tabs and never into another group", () => {
+    const five = ref("five");
+    const { strip, id } = withTabs("one", "two", "three", "four", "five");
+    strip.pin(one, true);
+    const trip = groupOf(strip, "trip", four, five);
+    groupOf(strip, "work", two, three);
+    strip.moveGroup(trip, id, 0);
+    assert.deepStrictEqual(grouped(strip, id), [
+      "one",
+      "four:trip",
+      "five:trip",
+      "two:work",
+      "three:work",
+    ]);
+    // Let go between two and three, it goes after their group.
+    strip.moveGroup(trip, id, 2);
+    assert.deepStrictEqual(grouped(strip, id), [
+      "one",
+      "two:work",
+      "three:work",
+      "four:trip",
+      "five:trip",
+    ]);
+  });
+
+  it("moves a group to a new window, on its tab in front, and the window it left shows its neighbour", () => {
+    const { strip, id } = withTabs("one", "two", "three", "four");
+    const trip = groupOf(strip, "trip", two, three);
+    strip.put(three);
+    const shown = strip.moveGroup(trip, null, null);
+    assert.strictEqual(shown, three);
+    const away = strip.windowOf(three);
+    assert.isDefined(away);
+    if (away === undefined) return;
+    assert.notStrictEqual(away, id);
+    assert.deepStrictEqual(grouped(strip, away), ["two:trip", "three:trip"]);
+    assert.strictEqual(strip.front(away), three);
+    assert.deepStrictEqual(grouped(strip, id), ["one", "four"]);
+    assert.strictEqual(strip.front(id), four);
+    // Its last group moved on, the window is gone.
+    strip.moveGroup(trip, id, null);
+    assert.deepStrictEqual(grouped(strip, id), ["one", "four", "two:trip", "three:trip"]);
+    assert.notInclude(strip.windows(), away);
+  });
+
+  it("keeps a group out of a window of the other kind", () => {
+    const { strip, id } = withTabs("one", "two");
+    const trip = groupOf(strip, "trip", one, two);
+    const hidden = strip.newWindow("private");
+    strip.openedByPerson(three, "private", null, hidden);
+    assert.isNull(strip.moveGroup(trip, hidden, null));
+    assert.deepStrictEqual(grouped(strip, id), ["one:trip", "two:trip"]);
+    assert.deepStrictEqual(names(strip.order(hidden)), ["three"]);
+  });
 });
 
 describe("what was closed", () => {
