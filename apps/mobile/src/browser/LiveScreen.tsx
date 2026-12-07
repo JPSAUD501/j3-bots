@@ -71,7 +71,7 @@ import { Working } from "../components/States.tsx";
 import { useI18n } from "../i18n.ts";
 import { type Navigation, type Screens, useOpenConversation } from "../navigation.tsx";
 import { useBots, usePresentation } from "../presentation.tsx";
-import { PressScale } from "../press.tsx";
+import { InkPress } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { OVERLAY_ELEVATION } from "../theme.ts";
 import { useSay } from "../toast.tsx";
@@ -550,14 +550,13 @@ function UndoLine({
       className="mx-3 mb-2 flex-row items-center gap-2 rounded-lg bg-foreground ps-4"
     >
       <Text className="min-w-0 flex-1 py-2.5 text-sm text-background">{text}</Text>
-      <PressScale
-        depth="control"
+      <InkPress
         accessibilityRole="button"
         onPress={onUndo}
         className="min-h-11 justify-center px-4"
       >
         <Text className="text-sm font-semibold text-background">{t("browser.grid.undo")}</Text>
-      </PressScale>
+      </InkPress>
     </View>
   );
 }
@@ -620,8 +619,7 @@ function LiveBar({
   const live = frozen._tag === "live";
   const actionButton =
     action === null ? null : (
-      <PressScale
-        depth="control"
+      <InkPress
         accessibilityRole="button"
         onPress={use.giveBack}
         className="min-h-11 justify-center rounded-pill border border-input px-3"
@@ -629,7 +627,7 @@ function LiveBar({
         <Text className="text-sm font-semibold text-foreground">
           {t(action === "now" ? "browser.line.now" : "browser.line.continue")}
         </Text>
-      </PressScale>
+      </InkPress>
     );
   const line = (
     <Pressable
@@ -645,8 +643,8 @@ function LiveBar({
   );
   const index = tabs.findIndex((tab) => tab.ref === shown);
   const tabsButton = (
-    <PressScale
-      depth="round"
+    <InkPress
+      round
       accessibilityRole="button"
       accessibilityLabel={`${plural("browser.live.tabs", tabs.length)}${needsYou ? `, ${t("browser.live.needsYou")}` : ""}`}
       onPress={onTabs}
@@ -656,11 +654,11 @@ function LiveBar({
         <Text className="text-2xs font-semibold text-foreground">{tabs.length}</Text>
       </View>
       {needsYou && <View className="absolute end-1.5 top-1.5 size-2.5 rounded-pill bg-waiting" />}
-    </PressScale>
+    </InkPress>
   );
   const button = (icon: typeof X, label: string, onPress: () => void, disabled = false) => (
-    <PressScale
-      depth="round"
+    <InkPress
+      round
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
@@ -669,7 +667,7 @@ function LiveBar({
       className={`size-11 items-center justify-center ${disabled ? "opacity-50" : ""}`}
     >
       <Icon icon={icon} size="lg" color="accent-foreground" />
-    </PressScale>
+    </InkPress>
   );
   const followButton =
     follow === null
@@ -692,14 +690,13 @@ function LiveBar({
         >
           {text}
         </Text>
-        <PressScale
-          depth="control"
+        <InkPress
           accessibilityRole="button"
           onPress={onDoneTyping}
           className="min-h-11 justify-center rounded-pill px-4"
         >
           <Text className="text-sm font-semibold text-foreground">{t("browser.keys.done")}</Text>
-        </PressScale>
+        </InkPress>
       </View>
     );
   }

@@ -6,6 +6,7 @@ import {
   typeEntries,
   type Entry,
 } from "./themeEntries.ts";
+import { browserCurves, browserEasing, browserHoverCard, browserMotion } from "./browserMotion.ts";
 import { eases, lift, press, springs } from "./springs.ts";
 import { pictureVeil } from "./theme.ts";
 import { THEME_VEIL_VARIABLE } from "./themeCss.ts";
@@ -108,6 +109,14 @@ ${lines([
   ["press-scale-round", String(press.roundScale)],
   ["press-scale-row", String(press.rowScale)],
   ["lift-scale", String(lift.scale)],
+  ["browser-move", `${browserMotion.move}ms`],
+  ["browser-tab-hover", `${browserMotion.tabHover}ms`],
+  ["browser-ink", `${browserMotion.ink}ms`],
+  ["browser-ink-release", `${browserMotion.inkRelease}ms`],
+  ["browser-icon-grow", `${browserMotion.iconGrow}ms`],
+  ["browser-card-in", `${browserHoverCard.fadeIn}ms`],
+  ["browser-card-out", `${browserHoverCard.fadeOut}ms`],
+  ["browser-card-slide", `${browserHoverCard.slide}ms`],
   ["display-tracking", `${displayTracking}em`],
   ["layout-roster-width", rem(layout.rosterWidth)],
   ["layout-rail-width", rem(layout.railWidth)],
@@ -149,6 +158,10 @@ ${lines([
   ["spacing", rem(spacingUnit)],
   ["ease-out", eases.out],
   ...Object.entries(springs).map(([name, spring]): Entry => [`ease-${name}`, spring.easing]),
+  ...Object.entries(browserCurves).map(([name, curve]): Entry => [
+    `ease-browser-${name}`,
+    browserEasing(curve),
+  ]),
   ["breakpoint-tablet", rem(layout.breakpoints.tablet)],
   ["breakpoint-wide", rem(layout.breakpoints.wide)],
   // The app shell lays out by its own width, so a frame can show any layout.

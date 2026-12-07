@@ -66,7 +66,7 @@ function Site({
         <h2 className="min-w-0 flex-1 truncate font-medium">{hostOf(site.origin)}</h2>
         <button
           type="button"
-          className="pressable h-7 rounded-full px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="ink h-7 rounded-full px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={() => command({ _tag: "resetSite", origin: site.origin, tab: null })}
         >
           {t("desktopBrowser.permissions.reset")}

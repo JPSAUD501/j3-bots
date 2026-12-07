@@ -9,7 +9,7 @@ import { Icon } from "../components/Icon.tsx";
 import { QuickMessage } from "../components/QuickMessage.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { useBots, usePresentation } from "../presentation.tsx";
-import { PressScale } from "../press.tsx";
+import { InkPress } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
 import { Faces } from "./Faces.tsx";
@@ -145,8 +145,7 @@ function OnTab({
           </Text>
         )}
       </View>
-      <PressScale
-        depth="control"
+      <InkPress
         accessibilityRole="button"
         accessibilityLabel={`${ctx.i18n.t("browser.sheet.conversation")}, ${bot.profile.name}`}
         onPress={onConversation}
@@ -156,7 +155,7 @@ function OnTab({
         <Text className="text-sm font-medium text-foreground">
           {ctx.i18n.t("browser.sheet.conversation")}
         </Text>
-      </PressScale>
+      </InkPress>
     </View>
   );
 }

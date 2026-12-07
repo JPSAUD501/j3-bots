@@ -131,6 +131,7 @@ export const sampleDesktopTab = (
   url: "https://bakery.example/orders",
   title: "Orders · Corner Bakery",
   loading: false,
+  waiting: false,
   canGoBack: true,
   canGoForward: false,
   zoom: 100,

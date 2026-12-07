@@ -241,7 +241,7 @@ function PageRow({
         <DownloadControls download={download} command={command} />
         <MenuPrimitive.Root>
           <MenuPrimitive.Trigger
-            className="pressable-round inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground"
+            className="ink inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground"
             aria-label={t("desktopBrowser.library.actions", { name })}
           >
             <Icon icon={EllipsisIcon} />

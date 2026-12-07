@@ -167,7 +167,7 @@ function EntryAction({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="pressable-round inline-flex size-7 items-center justify-center rounded-full bg-muted text-muted-foreground outline-none hover:bg-muted-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+      className="ink inline-flex size-7 items-center justify-center rounded-full bg-muted text-muted-foreground outline-none hover:bg-muted-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
     >
       <Icon icon={icon} size="sm" />
     </button>

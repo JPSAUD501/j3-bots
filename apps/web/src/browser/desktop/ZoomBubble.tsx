@@ -48,7 +48,7 @@ export function ZoomIcon({
       ref={anchor}
       type="button"
       className={cn(
-        "pressable-round inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent",
+        "ink inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent",
         open && "bg-muted-strong text-foreground",
       )}
       aria-label={label}

@@ -55,6 +55,7 @@ import { useBots, useI18n, usePresentation } from "../../app/context";
 import { DocsLink } from "../../components/DocsLink";
 import { Button } from "../../components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../components/ui/menu";
+import { MotionProfileContext } from "../../components/ui/motionProfile";
 import { cn } from "../../lib/cn";
 import type { BrowserViewerHandle } from "../BrowserViewer";
 import { PageDialog } from "../BrowserViewer";
@@ -356,6 +357,8 @@ function TabLive({
     );
 
   return (
+    // The browser's controls move as Chrome's, the shared menus and buttons in it too (decision 0172).
+    <MotionProfileContext value="browser">
     <section aria-labelledby={headingId} className="flex h-full min-h-0 flex-col bg-background">
       <SiteLine
         where={where}
@@ -395,38 +398,76 @@ function TabLive({
             preparing={preparing}
             state={state}
             frozen={frozen}
-            onShowHere={tabView?.reopen ?? onRetry}
-            onNewTab={shared ? () => setOpened("new") : null}
-          />
-        )}
-        {dialog !== null && (
-          <PageDialog
-            // Each dialog the page opens starts with its own default value.
-            key={`${dialog.kind}:${dialog.message}:${dialog.defaultValue}`}
-            site={where}
-            dialog={dialog}
-            onAnswer={(accept, promptText) =>
-              use.send({
-                type: "dialog",
-                accept,
-                ...(promptText === undefined ? {} : { promptText }),
-              })
+            faces={tab === null ? [] : tabFaces(tab, waitsForPerson)}
+            text={liveLine({ frozen, line: words.text, refused, computer }, ctx.i18n)}
+            action={live ? words.action : null}
+            tabs={tabs}
+            shown={tab?.ref ?? null}
+            needsYou={needsYouElsewhere(tabs, tab?.ref ?? null, waitsForPerson)}
+            closeButton={closeButton}
+            menu={
+              <MenuPopup side="top" align="end">
+                {/* A frozen page takes nothing: the menu offers only what is not the page's. */}
+                {live && (
+                  <>
+                    <MenuItem
+                      icon={<Icon icon={ArrowRightIcon} />}
+                      onClick={() => use.send({ type: "forward" })}
+                    >
+                      {t("browser.live.forward")}
+                    </MenuItem>
+                    <MenuItem
+                      icon={<Icon icon={RotateCwIcon} />}
+                      onClick={() => use.send({ type: "reload" })}
+                    >
+                      {t("browser.live.reload")}
+                    </MenuItem>
+                    <MenuItem icon={<Icon icon={GlobeIcon} />} onClick={() => setOpened("address")}>
+                      {t("browser.live.goTo")}
+                    </MenuItem>
+                  </>
+                )}
+                {shared && (
+                  <MenuItem icon={<Icon icon={PlusIcon} />} onClick={() => setOpened("new")}>
+                    {t("browser.live.newTab")}
+                  </MenuItem>
+                )}
+                {shared && tab !== null && (
+                  <MenuItem icon={<Icon icon={XIcon} />} destructive onClick={() => closeTab(tab)}>
+                    {t("browser.live.closeTab")}
+                  </MenuItem>
+                )}
+              </MenuPopup>
             }
+            onClose={onClose}
+            onBack={() => use.send({ type: "back" })}
+            onSheet={() => setOpened("sheet")}
+            onTabs={() => setOpened("tabs")}
+            onStep={step}
+            onField={(direction) => page.current?.field(direction)}
+            onDoneTyping={() => page.current?.doneTyping()}
+          />
+        </div>
+
+        {tab !== null && (
+          <TabSheet
+            open={opened === "sheet"}
+            tab={tab}
+            from={from.id}
+            waiting={use.line._tag === "waits-until-continue"}
+            waitsForPerson={waitsForPerson}
+            send={send}
+            onClose={() => setOpened(null)}
+            onWaitForMe={use.waitForMe}
+            onContinue={use.giveBack}
+            onConversation={(botId) => {
+              setOpened(null);
+              onConversation(botId);
+            }}
           />
         )}
-      </div>
-      {/* Where a phone's keyboard covers the window's bottom, the bar stands on it. */}
-      <div
-        className="relative z-10 flex shrink-0 flex-col"
-        style={keyboardInset === 0 ? undefined : { translate: `0 ${-keyboardInset}px` }}
-      >
-        {opened !== "tabs" && undo}
-        <LiveBar
-          use={use}
-          frozen={frozen}
-          faces={tab === null ? [] : tabFaces(tab, waitsForPerson)}
-          text={liveLine({ frozen, line: words.text, refused, computer }, ctx.i18n)}
-          action={live ? words.action : null}
+        <TabGrid
+          open={opened === "tabs"}
           tabs={tabs}
           shown={tab?.ref ?? null}
           needsYou={needsYouElsewhere(tabs, tab?.ref ?? null, waitsForPerson)}
@@ -487,42 +528,27 @@ function TabLive({
           from={from.id}
           waiting={use.line._tag === "waits-until-continue"}
           waitsForPerson={waitsForPerson}
-          send={send}
+          undo={undo}
           onClose={() => setOpened(null)}
-          onWaitForMe={use.waitForMe}
-          onContinue={use.giveBack}
-          onConversation={(botId) => {
+          onShow={(ref) => {
             setOpened(null);
-            onConversation(botId);
+            showTab(ref);
+          }}
+          onCloseTab={closeTab}
+          onNew={() => setOpened("new")}
+        />
+        <AddressSheet
+          open={opened === "address" || opened === "new"}
+          title={opened === "new" ? t("browser.live.newTab") : t("browser.live.goTo")}
+          onClose={() => setOpened(null)}
+          onGo={(url) => {
+            if (opened === "new") onOpenTab(url);
+            else use.send({ type: "navigate", url });
+            setOpened(null);
           }}
         />
-      )}
-      <TabGrid
-        open={opened === "tabs"}
-        tabs={tabs}
-        shown={tab?.ref ?? null}
-        canChange={shared}
-        waitsForPerson={waitsForPerson}
-        undo={undo}
-        onClose={() => setOpened(null)}
-        onShow={(ref) => {
-          setOpened(null);
-          showTab(ref);
-        }}
-        onCloseTab={closeTab}
-        onNew={() => setOpened("new")}
-      />
-      <AddressSheet
-        open={opened === "address" || opened === "new"}
-        title={opened === "new" ? t("browser.live.newTab") : t("browser.live.goTo")}
-        onClose={() => setOpened(null)}
-        onGo={(url) => {
-          if (opened === "new") onOpenTab(url);
-          else use.send({ type: "navigate", url });
-          setOpened(null);
-        }}
-      />
-    </section>
+      </section>
+    </MotionProfileContext>
   );
 }
 

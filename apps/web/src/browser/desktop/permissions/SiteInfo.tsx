@@ -42,12 +42,12 @@ export function SiteInfo({
   );
   const row = "flex min-h-10 items-center gap-2 px-2.5 py-1";
   const step =
-    "pressable-round inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground";
+    "ink inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground";
   return (
     <Popover.Root open={open} onOpenChange={onOpen}>
       <Popover.Trigger
         className={cn(
-          "pressable-round -ms-1.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent",
+          "ink -ms-1.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent",
           open && "bg-muted-strong text-foreground",
         )}
         aria-label={t("desktopBrowser.permissions.info")}
@@ -69,7 +69,7 @@ export function SiteInfo({
                 </p>
                 <button
                   type="button"
-                  className="pressable -mx-1.5 h-8 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="ink -mx-1.5 h-8 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                   onClick={() => {
                     onOpen(false);
                     command({ _tag: "certificateWarnings", tab: tab.ref });
@@ -140,7 +140,7 @@ export function SiteInfo({
             {(rules.length > 0 || site.apps.length > 0) && (
               <button
                 type="button"
-                className="pressable mx-1 h-8 self-start rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="ink mx-1 h-8 self-start rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                 onClick={() => command({ _tag: "resetSite", origin: site.origin, tab: tab.ref })}
               >
                 {t("desktopBrowser.permissions.reset")}
@@ -164,7 +164,7 @@ export function SiteInfo({
               </button>
               <button
                 type="button"
-                className="pressable h-7 w-12 rounded-full text-center tabular-nums hover:bg-muted"
+                className="ink h-7 w-12 rounded-full text-center tabular-nums hover:bg-muted"
                 aria-label={t("desktopBrowser.zoomReset", { percent: String(tab.zoom) })}
                 onClick={() => command({ _tag: "zoom", tab: tab.ref, to: "reset" })}
               >
@@ -184,7 +184,7 @@ export function SiteInfo({
             {!tab.private && <ClearSiteData key={site.site} site={site.site} />}
             <button
               type="button"
-              className="pressable flex h-8 w-full items-center rounded-md px-2.5 text-start hover:bg-muted"
+              className="ink flex h-8 w-full items-center rounded-md px-2.5 text-start hover:bg-muted"
               onClick={() => {
                 onOpen(false);
                 command({ _tag: "openPage", page: "sites" });

@@ -44,7 +44,7 @@ const clock = (seconds: number) => {
 };
 
 const action =
-  "pressable-round inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground";
+  "ink inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground";
 
 export function MediaList({
   playing,
@@ -85,7 +85,7 @@ export function MediaList({
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    className="pressable flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1 text-start hover:bg-muted"
+                    className="ink flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1 text-start hover:bg-muted"
                     onClick={() => {
                       command({ _tag: "show", tab: tab.ref });
                       onClose();

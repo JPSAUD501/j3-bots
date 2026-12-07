@@ -47,7 +47,7 @@ export function ClearSiteData({ site }: { readonly site: BrowserSite }) {
       <button
         ref={aim}
         type="button"
-        className="pressable flex h-8 w-full items-center rounded-md px-2.5 text-start text-blocked hover:bg-muted"
+        className="ink flex h-8 w-full items-center rounded-md px-2.5 text-start text-blocked hover:bg-muted"
         onClick={() => go("confirming")}
       >
         {t("desktopBrowser.permissions.clearData")}

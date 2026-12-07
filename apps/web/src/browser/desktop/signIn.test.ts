@@ -34,6 +34,7 @@ const tab = (ref: BrowserTabRef, url: string): DesktopBrowserTab => ({
   url,
   title: "",
   loading: false,
+  waiting: false,
   canGoBack: false,
   canGoForward: false,
   zoom: 100,

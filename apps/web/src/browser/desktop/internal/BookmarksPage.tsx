@@ -391,7 +391,7 @@ function RowMenu({
   return (
     <MenuPrimitive.Root>
       <MenuPrimitive.Trigger
-        className="pressable-round me-1 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground"
+        className="ink me-1 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground"
         aria-label={t("desktopBrowser.library.actions", { name })}
       >
         <Icon icon={EllipsisIcon} />

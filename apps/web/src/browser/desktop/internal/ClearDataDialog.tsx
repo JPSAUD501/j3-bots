@@ -7,6 +7,7 @@ import { useI18n } from "../../../app/context";
 import { Button } from "../../../components/ui/button";
 import { Checkbox } from "../../../components/ui/checkbox";
 import { alertPanel, dialogBackdrop, dialogTitle } from "../../../components/ui/dialog";
+import { cn } from "../../../lib/cn";
 import { lineField } from "../../../components/ui/field";
 
 // What the browser forgets of the person's browsing: the visits and the
@@ -45,8 +46,8 @@ export function ClearDataDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className={dialogBackdrop} />
-        <Dialog.Popup className={alertPanel("md")}>
+        <Dialog.Backdrop className={cn(dialogBackdrop, "transition-none")} />
+        <Dialog.Popup className={cn(alertPanel("md"), "transition-none")}>
           {open && <Form command={command} onClose={onClose} onSignIns={onSignIns} />}
         </Dialog.Popup>
       </Dialog.Portal>

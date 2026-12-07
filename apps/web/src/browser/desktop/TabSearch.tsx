@@ -72,7 +72,7 @@ export function TabSearch({
   return (
     <Popover.Root open={open} onOpenChange={onOpen}>
       <Popover.Trigger
-        className="pressable-round mb-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground"
+        className="ink mb-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground"
         aria-label={t("desktopBrowser.tabStrip.search")}
         title={`${t("desktopBrowser.tabStrip.search")} (${keys(onMac, "Ctrl", "Shift", "A")})`}
       >

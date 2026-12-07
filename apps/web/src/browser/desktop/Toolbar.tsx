@@ -28,7 +28,6 @@ import { control } from "./controls";
 import { DownloadsButton } from "./DownloadsButton";
 import { HistoryButton } from "./HistoryButton";
 import { ExtensionButtons } from "./extensions/ExtensionButtons";
-import { LoadingLine } from "./LoadingLine";
 import { MediaButton } from "./MediaButton";
 import { barKeyDown } from "./panes";
 import { PrivateWindows } from "./PrivateWindows";
@@ -182,7 +181,7 @@ export function Toolbar(props: ToolbarProps) {
       <button
         type="button"
         className={cn(
-          "pressable-round inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground",
+          "ink inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground",
           reading && "bg-muted-strong text-foreground",
         )}
         aria-label={t("desktopBrowser.reader")}
@@ -351,7 +350,6 @@ export function Toolbar(props: ToolbarProps) {
         onFind={props.onFind}
         onSignIns={props.onSignIns}
       />
-      <LoadingLine tab={tab} />
     </div>
   );
 }

@@ -147,7 +147,7 @@ export function SitePromptChip({
       ref={anchor}
       type="button"
       className={cn(
-        "pressable-round inline-flex size-6 shrink-0 items-center justify-center rounded-full text-foreground outline-none hover:bg-muted-strong focus-visible:outline-2 focus-visible:outline-accent",
+        "ink inline-flex size-6 shrink-0 items-center justify-center rounded-full text-foreground outline-none hover:bg-muted-strong focus-visible:outline-2 focus-visible:outline-accent",
         open && "bg-muted-strong",
       )}
       aria-label={label}
@@ -522,7 +522,7 @@ function Chooser({
                           if (armed) onAnswer({ _tag: "choose", choice: choice.id });
                         }}
                         className={cn(
-                          "pressable flex min-h-8 items-center gap-2 rounded-md px-2 py-1 text-start outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent",
+                          "ink flex min-h-8 items-center gap-2 rounded-md px-2 py-1 text-start outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent",
                           checked && "bg-muted font-medium",
                         )}
                       >

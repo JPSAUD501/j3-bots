@@ -415,7 +415,7 @@ function Editor({
                   aria-checked={color === each.color}
                   aria-label={t(each.label)}
                   onClick={() => setColor(each.color)}
-                  className="pressable-round flex size-7 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent aria-checked:bg-muted-strong"
+                  className="ink flex size-7 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent aria-checked:bg-muted-strong"
                 >
                   <span
                     className="size-4 rounded-full border border-border"
@@ -564,7 +564,7 @@ function ToolButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className="pressable-round inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 aria-pressed:bg-muted-strong aria-pressed:text-foreground"
+      className="ink inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 aria-pressed:bg-muted-strong aria-pressed:text-foreground"
     >
       <Icon icon={icon} />
     </button>

@@ -12,6 +12,7 @@ import {
   StarIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { cn } from "../../lib/cn";
 import { createPortal } from "react-dom";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { SiteTile } from "./SiteTile";
@@ -23,6 +24,9 @@ import { Icon } from "../../components/ui/icon";
 // site with the port, and the page as it last looked. The tab in front shows
 // no picture: its page is right there. The app's own pages, and a new tab,
 // are drawn by the window, not by a page: their mark stands for the picture.
+// It moves as Chrome's hover card does (decision 0172): it fades in, slides
+// from tab to tab as the pointer runs along the strip, what it says
+// crossfading as it goes, and fades out.
 
 const WIDTH = 240;
 
@@ -51,30 +55,80 @@ export function TabPreview({
   tab,
   inFront,
   anchor,
+  fades,
+  leaving,
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab;
   readonly inFront: boolean;
   /** The tab's box on the screen, which the card hangs from. */
   readonly anchor: DOMRect;
+  /** It fades in as it first shows; shown again soon after it went, it is just there. */
+  readonly fades: boolean;
+  /** It fades out, to be gone once it has. */
+  readonly leaving: boolean;
 }) {
-  const named = usePageNamer();
-  const [picture, setPicture] = useState<{ readonly tab: string; readonly image: string } | null>(
-    null,
-  );
-  // The app draws the page: no picture of a site's is ever of it.
+  // Each tab's picture, as the card fetched it, so what the card leaves keeps its own as it fades.
+  const [pictures, setPictures] = useState<ReadonlyMap<string, string>>(new Map());
   const drawnByApp = tab.url === "";
   useEffect(() => {
     if (inFront || drawnByApp) return;
     let live = true;
     void bridge.preview(tab.ref).then((image) => {
-      if (live && image !== null) setPicture({ tab: tab.ref, image });
+      if (live && image !== null) setPictures((kept) => new Map(kept).set(tab.ref, image));
     });
     return () => {
       live = false;
     };
   }, [bridge, tab.ref, inFront, drawnByApp]);
-  const image = !inFront && !drawnByApp && picture?.tab === tab.ref ? picture.image : null;
+  // What the card said for the tab it showed before, fading out as it slides to this one.
+  const said: Said = { tab, inFront };
+  const [seen, setSeen] = useState(said);
+  const [before, setBefore] = useState<Said | null>(null);
+  if (seen.tab !== tab || seen.inFront !== inFront) {
+    if (seen.tab.ref !== tab.ref) setBefore(seen);
+    setSeen(said);
+  }
+  const left = Math.min(Math.max(EDGE, anchor.left), window.innerWidth - WIDTH - EDGE);
+  return createPortal(
+    <div
+      aria-hidden
+      style={{ translate: `${left}px ${anchor.bottom + 6}px`, width: WIDTH }}
+      className={cn(
+        "tab-card pointer-events-none fixed top-0 left-0 z-50 overflow-hidden rounded-lg border border-border bg-surface text-sm text-foreground shadow-overlay",
+        fades && "tab-card-fades",
+        leaving && "tab-card-leaving",
+      )}
+    >
+      <div key={tab.ref} className={cn(before !== null && "tab-card-after")}>
+        <CardSays said={said} picture={pictures.get(tab.ref) ?? null} />
+      </div>
+      {before !== null && (
+        <div
+          key={before.tab.ref}
+          className="tab-card-before absolute inset-x-0 top-0 bg-surface"
+          onAnimationEnd={() => setBefore(null)}
+        >
+          <CardSays said={before} picture={pictures.get(before.tab.ref) ?? null} />
+        </div>
+      )}
+    </div>,
+    document.body,
+  );
+}
+
+/** What the card says of a tab. */
+interface Said {
+  readonly tab: DesktopBrowserTab;
+  readonly inFront: boolean;
+}
+
+function CardSays({ said, picture }: { readonly said: Said; readonly picture: string | null }) {
+  const named = usePageNamer();
+  const { tab, inFront } = said;
+  // The app draws the page: no picture of a site's is ever of it.
+  const drawnByApp = tab.url === "";
+  const image = !inFront && !drawnByApp ? picture : null;
   // A tab on its way to its first page, or that failed to reach it, is no new tab: it has neither.
   const Mark = !drawnByApp
     ? null
@@ -84,13 +138,8 @@ export function TabPreview({
         ? PAGE_MARKS.newTab
         : null;
   const site = hostOf(tab.url);
-  const left = Math.min(Math.max(EDGE, anchor.left), window.innerWidth - WIDTH - EDGE);
-  return createPortal(
-    <div
-      aria-hidden
-      style={{ left, top: anchor.bottom + 6, width: WIDTH }}
-      className="pointer-events-none fixed z-50 overflow-hidden rounded-lg border border-border bg-surface text-sm text-foreground shadow-overlay origin-top motion-safe:animate-[tab-preview-in_var(--duration-soft)_var(--ease-soft)_backwards]"
-    >
+  return (
+    <>
       <div className="flex flex-col gap-1 p-2.5">
         <p className="line-clamp-2 font-medium break-words">{tabName(tab, named)}</p>
         {site !== "" && (
@@ -113,7 +162,6 @@ export function TabPreview({
           <Icon icon={Mark} size="2xl" />
         </div>
       )}
-    </div>,
-    document.body,
+    </>
   );
 }

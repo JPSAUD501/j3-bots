@@ -444,7 +444,7 @@ function Preview({
                 type="button"
                 aria-expanded={more}
                 onClick={() => setMore((now) => !now)}
-                className="pressable -mx-2 flex items-center justify-between rounded-md px-2 py-1.5 text-sm font-medium hover:bg-muted"
+                className="ink -mx-2 flex items-center justify-between rounded-md px-2 py-1.5 text-sm font-medium hover:bg-muted"
               >
                 {t("desktopBrowser.print.more")}
                 <Icon
@@ -572,7 +572,7 @@ function Preview({
               <button
                 type="button"
                 onClick={systemPrint}
-                className="pressable -mx-2 mt-auto flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted"
+                className="ink -mx-2 mt-auto flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted"
               >
                 {t("desktopBrowser.print.system")}
                 <Kbd>{mac ? "⌥⌘P" : "Ctrl+Shift+P"}</Kbd>

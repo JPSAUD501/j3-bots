@@ -117,7 +117,7 @@ function EngineRow({
       {!chosen && onEdit === null && (
         <button
           type="button"
-          className="pressable h-7 shrink-0 rounded-full px-2.5 text-xs text-muted-foreground hover:bg-muted-strong hover:text-foreground"
+          className="ink h-7 shrink-0 rounded-full px-2.5 text-xs text-muted-foreground hover:bg-muted-strong hover:text-foreground"
           onClick={onDefault}
         >
           {t("desktopBrowser.search.makeDefault")}
@@ -126,7 +126,7 @@ function EngineRow({
       {onEdit !== null && (
         <MenuPrimitive.Root>
           <MenuPrimitive.Trigger
-            className="pressable-round inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground"
+            className="ink inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground"
             aria-label={t("desktopBrowser.search.actions", { name: engine.name })}
           >
             <Icon icon={EllipsisIcon} />

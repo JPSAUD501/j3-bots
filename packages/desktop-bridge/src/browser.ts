@@ -364,6 +364,11 @@ export const DesktopBrowserTab = Schema.Struct({
   url: Address,
   title: Text(1024),
   loading: Schema.Boolean,
+  /**
+   * Loading, and the site has not answered yet (Chromium's waiting state):
+   * the tab shows its throbber alone, without the site's icon.
+   */
+  waiting: Schema.Boolean,
   canGoBack: Schema.Boolean,
   canGoForward: Schema.Boolean,
   /** The page's zoom, which holds for its whole site. */
