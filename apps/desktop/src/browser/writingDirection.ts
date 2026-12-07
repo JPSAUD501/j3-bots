@@ -66,4 +66,3 @@ export const writeDirection = (contents: WebContents, direction: WritingDirectio
             () => undefined,
           ),
   );
-

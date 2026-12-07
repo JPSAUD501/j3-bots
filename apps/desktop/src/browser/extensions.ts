@@ -1104,7 +1104,10 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     if (item.type === "separator") return [{ _tag: "separator" }];
     // A submenu within a submenu, which the drawn menu has no room beside for: its title over its items.
     if (item.submenu !== undefined && item.submenu.items.length > 0)
-      return [{ _tag: "note", label: text(item.label, 512) }, ...item.submenu.items.flatMap(leafOf)];
+      return [
+        { _tag: "note", label: text(item.label, 512) },
+        ...item.submenu.items.flatMap(leafOf),
+      ];
     return [
       {
         _tag: "item",

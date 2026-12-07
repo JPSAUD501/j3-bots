@@ -80,7 +80,11 @@ export type PageMenuLeaf =
 export type PageMenuItem =
   | PageMenuLeaf
   /** A row that opens a menu of its own beside it, as Spell check. */
-  | { readonly _tag: "submenu"; readonly label: string; readonly items: ReadonlyArray<PageMenuLeaf> };
+  | {
+      readonly _tag: "submenu";
+      readonly label: string;
+      readonly items: ReadonlyArray<PageMenuLeaf>;
+    };
 
 /** What the page says of the point the person right-clicked. */
 export type PageMenuParams = Pick<
@@ -169,7 +173,12 @@ export const pageMenu = (
   { t }: I18n,
 ): ReadonlyArray<PageMenuItem> => {
   const items: Array<PageMenuItem> = [];
-  const leaf = (label: string, action: PageAction, enabled = true, checked?: boolean): PageMenuLeaf =>
+  const leaf = (
+    label: string,
+    action: PageAction,
+    enabled = true,
+    checked?: boolean,
+  ): PageMenuLeaf =>
     checked === undefined
       ? { _tag: "item", label, action, enabled }
       : { _tag: "item", label, action, enabled, checked };
@@ -217,7 +226,8 @@ export const pageMenu = (
     item(t("desktopBrowser.inPage.downloadLink"), { _tag: "download", url: link });
     item(t("desktopBrowser.inPage.copyLink"), { _tag: "copyText", text: link });
     const words = params.linkText.replace(/\s+/g, " ").trim();
-    if (words !== "") item(t("desktopBrowser.inPage.copyLinkText"), { _tag: "copyText", text: words });
+    if (words !== "")
+      item(t("desktopBrowser.inPage.copyLinkText"), { _tag: "copyText", text: words });
     ask(t("desktopBrowser.inPage.askLink", { name }), {
       _tag: "link",
       url: link,
@@ -239,10 +249,16 @@ export const pageMenu = (
 
   // As Chromium's for audio and a video: loop and controls, its file, and for a video, the
   // window it can go in.
-  const media = params.mediaType === "video" || params.mediaType === "audio" ? params.mediaType : null;
+  const media =
+    params.mediaType === "video" || params.mediaType === "audio" ? params.mediaType : null;
   if (media !== null) {
     const flags = params.mediaFlags;
-    item(t("desktopBrowser.inPage.loop"), { _tag: "media", toggle: "loop" }, flags.canLoop, flags.isLooping);
+    item(
+      t("desktopBrowser.inPage.loop"),
+      { _tag: "media", toggle: "loop" },
+      flags.canLoop,
+      flags.isLooping,
+    );
     item(
       t("desktopBrowser.inPage.showControls"),
       { _tag: "media", toggle: "controls" },
@@ -265,7 +281,11 @@ export const pageMenu = (
         flags.canSave,
       );
       item(
-        t(video ? "desktopBrowser.inPage.copyVideoAddress" : "desktopBrowser.inPage.copyAudioAddress"),
+        t(
+          video
+            ? "desktopBrowser.inPage.copyVideoAddress"
+            : "desktopBrowser.inPage.copyAudioAddress",
+        ),
         { _tag: "copyText", text: file },
       );
       separator();
@@ -389,15 +409,13 @@ const spellingRows = (
     return;
   }
   submenu(t("desktopBrowser.inPage.spellCheck"), [
-    ...LANGUAGES.map(
-      (language): PageMenuLeaf => ({
-        _tag: "item",
-        label: LANGUAGE_NAMES[language],
-        action: { _tag: "spellLanguage", language, on: !languages.includes(language) },
-        enabled: true,
-        checked: languages.includes(language),
-      }),
-    ),
+    ...LANGUAGES.map((language): PageMenuLeaf => ({
+      _tag: "item",
+      label: LANGUAGE_NAMES[language],
+      action: { _tag: "spellLanguage", language, on: !languages.includes(language) },
+      enabled: true,
+      checked: languages.includes(language),
+    })),
     { _tag: "separator" },
     {
       _tag: "item",

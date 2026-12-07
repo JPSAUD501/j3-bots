@@ -11,7 +11,10 @@ const directiveFor = (text: string, selected: string, after = 0) => {
 /** What a directive's parts are, decoded. */
 const parts = (directive: string | null) => {
   assert.isNotNull(directive);
-  const terms = (directive ?? "").replace(/^text=/, "").split(",").map(decodeURIComponent);
+  const terms = (directive ?? "")
+    .replace(/^text=/, "")
+    .split(",")
+    .map(decodeURIComponent);
   const prefix = terms[0]?.endsWith("-") === true ? (terms.shift() ?? "").slice(0, -1) : "";
   const suffix = terms.at(-1)?.startsWith("-") === true ? (terms.pop() ?? "").slice(1) : "";
   return { prefix, start: terms[0] ?? "", end: terms[1] ?? "", suffix };

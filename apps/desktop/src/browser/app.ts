@@ -140,7 +140,13 @@ import {
   pageMenu,
   type WritingDirection,
 } from "./contextMenu.ts";
-import { type DrawnMenuEntry, type DrawnMenuLeaf, entriesInOrder, fitted, rowsOf } from "./drawnMenu.ts";
+import {
+  type DrawnMenuEntry,
+  type DrawnMenuLeaf,
+  entriesInOrder,
+  fitted,
+  rowsOf,
+} from "./drawnMenu.ts";
 import { lensSearch } from "./lens.ts";
 import { mediaOf, type PageMedia, pictureInPictureAt, toggleMediaAt } from "./media.ts";
 import { writeDirection, writingDirectionOf } from "./writingDirection.ts";
@@ -2642,9 +2648,17 @@ export const serveBrowser = (options: {
           return command({ _tag: "newWindow", input: action.url }, strip.windowOf(ref) ?? "main");
         case "copyHighlight":
           return runFork(
-            Effect.map(highlightLinkOf(contents), (link) =>
-              // With no highlight that names the selection alone, the page's own address.
-              clipboard.writeText(link ?? contents.getURL()),
+            highlightLinkOf(contents).pipe(
+              Effect.flatMap((link) =>
+                Effect.tryPromise({
+                  // With no highlight that names the selection alone, the page's own address.
+                  try: () => clipboard.writeText(link ?? contents.getURL()),
+                  catch: pageFailed,
+                }),
+              ),
+              Effect.catch((error) =>
+                Effect.logWarning("Copying a link to highlight failed", error),
+              ),
             ),
           );
         case "searchImage":
@@ -2942,11 +2956,10 @@ export const serveBrowser = (options: {
         if (leaves) away.add(entry);
         return entry;
       };
-      const entries = items.map(
-        (item: PageMenuItem): MenuEntry =>
-          item._tag === "submenu"
-            ? { _tag: "submenu", label: item.label, rows: item.items.map(entryOf) }
-            : entryOf(item),
+      const entries = items.map((item: PageMenuItem): MenuEntry =>
+        item._tag === "submenu"
+          ? { _tag: "submenu", label: item.label, rows: item.items.map(entryOf) }
+          : entryOf(item),
       );
       // At the point the person clicked, or the one the page gives for their menu key: the
       // page's point is in its view, which lies where the window draws the tab, in the window's

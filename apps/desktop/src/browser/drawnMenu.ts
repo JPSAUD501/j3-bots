@@ -20,7 +20,11 @@ export type DrawnMenuLeaf =
 /** A row of a drawn menu: a leaf, or a submenu of leaves. */
 export type DrawnMenuEntry =
   | DrawnMenuLeaf
-  | { readonly _tag: "submenu"; readonly label: string; readonly rows: ReadonlyArray<DrawnMenuLeaf> };
+  | {
+      readonly _tag: "submenu";
+      readonly label: string;
+      readonly rows: ReadonlyArray<DrawnMenuLeaf>;
+    };
 
 /** The entries in the order the window counts its rows (`menuRowsInOrder`). */
 export const entriesInOrder = (

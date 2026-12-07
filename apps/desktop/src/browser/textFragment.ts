@@ -85,7 +85,11 @@ export const firstMatch = (
 /** The `count` words of `text` before `at`, within its block; fewer where the block starts. */
 const wordsBefore = (text: string, at: number, count: number) => {
   const block = text.lastIndexOf("\n", at - 1) + 1;
-  const words = text.slice(block, at).trim().split(" ").filter((word) => word !== "");
+  const words = text
+    .slice(block, at)
+    .trim()
+    .split(" ")
+    .filter((word) => word !== "");
   return words.slice(Math.max(0, words.length - count)).join(" ");
 };
 
