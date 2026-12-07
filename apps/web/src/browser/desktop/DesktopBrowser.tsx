@@ -59,6 +59,7 @@ import type { BarPresence } from "./presence/bar";
 import { inBubble, SitePrompt, SitePromptChip, SitePromptStatus } from "./permissions/SitePrompt";
 import { frontOf, tabsHere, useDesktopBrowser, windowHere } from "./state";
 import { tabStep } from "./tabLayout";
+import { NameWindowDialog } from "./NameWindowDialog";
 import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
 import { ZoomBubble, ZoomIcon, type ZoomShown } from "./ZoomBubble";
@@ -223,6 +224,7 @@ export function DesktopBrowser({
   const [searching, setSearching] = useState(false);
   // Caret browsing's question, open since F7 was pressed on that tab's page, or in the window (`null`).
   const [caretAsked, setCaretAsked] = useState<{ readonly on: BrowserTabRef | null } | null>(null);
+  const [namingWindow, setNamingWindow] = useState(false);
   const onCover = useCallback((what: string, covers: boolean) => {
     setCovering((current) => {
       if (current.has(what) === covers) return current;
@@ -824,6 +826,10 @@ export function DesktopBrowser({
                   if (ref !== null) openFind(ref, "open");
                 }}
                 onSignIns={onSignIns}
+                onNameWindow={() => {
+                  setNamingWindow(true);
+                  onCover("nameWindow", true);
+                }}
                 onLeave={leaveBar}
                 privateWindows={privateWindows}
                 command={command}
@@ -995,6 +1001,14 @@ export function DesktopBrowser({
               if (answer !== null) command({ _tag: "caret", on: true, ask: answer.ask });
               if (from !== null) leaveForPage(from);
             }}
+          />
+          <NameWindowDialog
+            name={namingWindow && state !== null ? (windowHere(state)?.name ?? "") : null}
+            onClose={() => {
+              setNamingWindow(false);
+              onCover("nameWindow", false);
+            }}
+            command={command}
           />
         </div>
       </BubbleWindows>

@@ -24,12 +24,13 @@ const HISTORY = {
 };
 
 describe("the browser's kept session", () => {
-  it("reads each window's tabs with their pages, groups, front and place, and what was closed", () => {
+  it("reads each window's tabs with their pages, groups, front, place and name, and what was closed", () => {
     const window = {
       tabs: [{ ...TAB, group: GROUP.id, history: HISTORY }],
       groups: [GROUP],
       front: TAB.ref,
       place: PLACE,
+      name: "Work",
     };
     const session = {
       windows: [window],
@@ -52,7 +53,7 @@ describe("the browser's kept session", () => {
     expect(readSession(JSON.stringify(session))).toEqual(session);
   });
 
-  it("reads a tab an earlier release kept, with no pages, and nothing closed", () => {
+  it("reads a tab an earlier release kept, with no pages, no window name, and nothing closed", () => {
     const session = { windows: [{ tabs: [TAB], groups: [], front: TAB.ref, place: PLACE }] };
     expect(readSession(JSON.stringify(session))).toEqual({
       windows: [
@@ -61,6 +62,7 @@ describe("the browser's kept session", () => {
           groups: [],
           front: TAB.ref,
           place: PLACE,
+          name: "",
         },
       ],
       closed: [],
@@ -75,6 +77,7 @@ describe("the browser's kept session", () => {
           groups: [],
           front: TAB.ref,
           place: null,
+          name: "",
         },
       ],
       closed: [],

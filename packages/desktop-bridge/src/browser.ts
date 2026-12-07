@@ -559,6 +559,9 @@ export const DesktopDownload = Schema.Struct({
 });
 export type DesktopDownload = typeof DesktopDownload.Type;
 
+/** The longest name the person gives a window. */
+export const MAX_WINDOW_NAME = 100;
+
 /**
  * One of the browser's windows (decision 0142): its tabs in its strip's
  * order and the one in front, which it shows while it is open. `open`: on
@@ -570,6 +573,8 @@ export type DesktopDownload = typeof DesktopDownload.Type;
 export const DesktopBrowserWindow = Schema.Struct({
   id: BrowserWindowId,
   kind: BrowserWindowKind,
+  /** The name the person gave it, as Chrome's "Name window": empty for none. */
+  name: Text(MAX_WINDOW_NAME),
   tabs: Schema.Array(BrowserTabRef),
   /** The groups its tabs are in, in its strip's order. */
   groups: Schema.Array(DesktopTabGroup),
@@ -776,6 +781,11 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("closeWindow", {}),
   /** Every window of `kind` closes, as `closeWindow` closes one. */
   Schema.TaggedStruct("closeWindows", { kind: BrowserWindowKind }),
+  /**
+   * Names the window it is asked from, as Chrome's "Name window": its title
+   * on the screen and in the lists of windows. An empty name takes it off.
+   */
+  Schema.TaggedStruct("nameWindow", { name: Text(MAX_WINDOW_NAME) }),
   /**
    * Moves the tab to the window `to`, at `index` of its tabs or last, or to a
    * new window of its kind (`null`); in front there, the window brought

@@ -119,6 +119,8 @@ interface Window {
   readonly kind: BrowserWindowKind;
   readonly order: Array<BrowserTabRef>;
   front: BrowserTabRef | null;
+  /** The name the person gave it: empty for none. */
+  name: string;
 }
 
 export interface Strip {
@@ -130,6 +132,10 @@ export interface Strip {
   readonly order: (window: BrowserWindowId) => ReadonlyArray<BrowserTabRef>;
   /** The tab in front in `window`, if it has any. */
   readonly front: (window: BrowserWindowId) => BrowserTabRef | null;
+  /** The name the person gave `window`: empty for none. */
+  readonly nameOf: (window: BrowserWindowId) => string;
+  /** Names `window`, as the person asked; an empty name takes it off. */
+  readonly name: (window: BrowserWindowId, name: string) => void;
   /** The window `ref` is in. */
   readonly windowOf: (ref: BrowserTabRef) => BrowserWindowId | undefined;
   /** What kind of window `window` is; `undefined` for one that is gone. */
@@ -312,7 +318,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
 
   const makeWindow = (kind: BrowserWindowKind) => {
     const id = windowId();
-    windows.set(id, { kind, order: [], front: null });
+    windows.set(id, { kind, order: [], front: null, name: "" });
     recent.unshift(id);
     return id;
   };
@@ -524,6 +530,13 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     all: () => [...windows.values()].flatMap((window) => window.order),
     order: (id) => windows.get(id)?.order ?? [],
     front: (id) => windows.get(id)?.front ?? null,
+    nameOf: (id) => windows.get(id)?.name ?? "",
+    name: (id, name) => {
+      const window = windows.get(id);
+      if (window === undefined || window.name === name) return;
+      window.name = name;
+      changed();
+    },
     windowOf: (ref) => held.get(ref)?.window,
     kindOf: (id) => windows.get(id)?.kind,
     byUse: () => [...recent],

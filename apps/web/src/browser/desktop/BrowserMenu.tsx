@@ -87,6 +87,7 @@ export function BrowserMenu({
   onScreenshot,
   share,
   onPrint,
+  onNameWindow,
 }: {
   readonly tab: DesktopBrowserTab | null;
   readonly command: (command: DesktopBrowserCommand) => void;
@@ -114,6 +115,8 @@ export function BrowserMenu({
   };
   /** Opens the print preview of the tab's page. */
   readonly onPrint: () => void;
+  /** Asks the person for the window's name, as Chrome's "Name window". */
+  readonly onNameWindow: () => void;
 }) {
   const { t } = useI18n();
   // The menu's button, under which the system's share menu opens.
@@ -141,6 +144,12 @@ export function BrowserMenu({
         label: t("desktopBrowser.newPrivateWindow"),
         shortcut: ["Ctrl", "Shift", "N"],
         onClick: () => command({ _tag: "newWindow", kind: "private" }),
+      },
+      {
+        _tag: "item",
+        key: "nameWindow",
+        label: t("desktopBrowser.nameWindow"),
+        onClick: onNameWindow,
       },
     ],
     tab === null

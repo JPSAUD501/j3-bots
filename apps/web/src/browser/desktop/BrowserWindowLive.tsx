@@ -37,9 +37,10 @@ function Themed({ app }: { readonly app: Desktop }) {
   // Its tab strip is its top row, which its controls share.
   useReportWindowControls(app, CONTROLS_ROW.browserStrip);
   const state = useDesktopBrowser(app.browser);
-  // The window is named by its tab in front, as a browser's is.
+  // The window goes by the name the person gave it, else by its tab in front, as Chrome's does.
   const front = state === null ? null : frontOf(state);
-  const title = front === null ? "J3 Browser" : tabName(front, named);
+  const name = state === null ? "" : (windowHere(state)?.name ?? "");
+  const title = name !== "" ? name : front === null ? "J3 Browser" : tabName(front, named);
   useEffect(() => {
     document.title = title;
   }, [title]);

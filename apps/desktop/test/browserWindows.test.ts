@@ -27,7 +27,8 @@ import {
 
 // The desktop's browser in more than one window, as the person uses it: Ctrl+N
 // opens a window with a tab of its own, and each window's strip draws its own
-// tabs. A tab moved to a new window leaves the one it was in. A bot's new tab
+// tabs. A window the person names goes by its name, on the screen too, and
+// keeps it. A tab moved to a new window leaves the one it was in. A bot's new tab
 // goes to the window used last. A window closed keeps its tabs for the bots on
 // them. After a restart, the launcher opens every window again with the tabs it
 // had. Needs the web client built and a display (`xvfb-run`), as the smoke
@@ -197,6 +198,18 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* until(stripOf(other), (names) => names.join() === "three");
         assert.deepStrictEqual(yield* stripOf(one), ["one", "two"]);
 
+        // Named from its menu, the second window goes by its name, on the screen too.
+        yield* Effect.promise(async () => {
+          await other.getByRole("button", { name: "Menu" }).click({ timeout: STEP });
+          await other.getByRole("menuitem", { name: "Name window…" }).click({ timeout: STEP });
+          await other.getByRole("textbox", { name: "Name this window" }).fill("Research");
+          await other.getByRole("button", { name: "Save" }).click({ timeout: STEP });
+        });
+        yield* until(
+          Effect.promise(() => other.title()),
+          (title) => title === "Research",
+        );
+
         // The tab two goes to a new window of its own, in front there; the first keeps one.
         yield* ask(one, { _tag: "moveToWindow", tab: two.ref, to: null });
         const three = yield* until(browserPages(first), (pages) => pages.length === 3);
@@ -241,6 +254,15 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             tabs: after.tabs.map((tab) => ({ ...tab, title: new URL(tab.url).pathname.slice(1) })),
           }),
           [["one"], ["three"], ["two", "bot"]],
+        );
+        // The second window kept its name.
+        const research = after.windows.find((window) =>
+          window.tabs.some((ref) => after.tabs.find((tab) => tab.ref === ref)?.title === "three"),
+        );
+        assert.strictEqual(research?.name, "Research");
+        assert.deepStrictEqual(
+          after.windows.filter((window) => window !== research).map((window) => window.name),
+          ["", ""],
         );
       }),
     240_000,
