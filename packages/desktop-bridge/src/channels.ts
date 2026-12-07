@@ -296,6 +296,10 @@ export const IPC_CHANNELS = {
   browserConnections: "j3bots:browser-connections",
   /** `BrowserConnections`, answered with the `BrowserConnections` after it. */
   setBrowserConnections: "j3bots:set-browser-connections",
+  /** Answers `BrowserStartup`. */
+  browserStartup: "j3bots:browser-startup",
+  /** `BrowserStartup`, answered with the `BrowserStartup` after it. */
+  setBrowserStartup: "j3bots:set-browser-startup",
   /** Answers the `ImportSource`s: the other browsers' profiles on this computer. */
   importSources: "j3bots:import-sources",
   /** An `ImportSourceId`, answered with its `ImportPreview`. */
@@ -586,6 +590,10 @@ export interface DesktopBridge {
   readonly browserConnections: () => Promise<unknown>;
   /** Chooses how the app connects to sites (a `BrowserConnections`). */
   readonly setBrowserConnections: (connections: unknown) => Promise<unknown>;
+  /** What the browser shows as the app starts (a `BrowserStartup`). */
+  readonly browserStartup: () => Promise<unknown>;
+  /** Chooses what the browser shows as the app starts (a `BrowserStartup`). */
+  readonly setBrowserStartup: (startup: unknown) => Promise<unknown>;
   /** The other browsers' profiles on this computer. */
   readonly importSources: () => Promise<unknown>;
   /** What a profile holds (an `ImportSourceId`). */

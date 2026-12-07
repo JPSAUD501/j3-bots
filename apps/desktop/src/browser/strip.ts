@@ -10,6 +10,7 @@ import type {
   TabGroupColor,
   TabGroupId,
 } from "@j3-bots/desktop-bridge";
+import type { SessionWindow } from "./sessionStore.ts";
 import type { TabHistory } from "./tabHistory.ts";
 
 // The desktop's tabs as the browser's windows hold them (decision 0142):
@@ -78,9 +79,11 @@ export interface ClosedTab {
 
 /**
  * Something closed that can be opened again: a tab, where it was in its
- * window and its group; a group closed whole, with its tabs; or a window put
- * away with its tabs, which stay open there. `window` is `null` for one of
- * an earlier launch, whose windows are not this one's.
+ * window and its group; a group closed whole, with its tabs; a window put
+ * away with its tabs, which stay open there; or a window of an earlier
+ * launch the person did not continue in (`earlier`), with its tabs as that
+ * launch left them, under their refs. `window` is `null` for one of an
+ * earlier launch, whose windows are not this one's.
  */
 export type Closed =
   | {
@@ -99,12 +102,17 @@ export type Closed =
       readonly group: DesktopTabGroup;
       readonly tabs: ReadonlyArray<ClosedTab>;
     }
-  | { readonly kind: "window"; readonly id: string; readonly window: BrowserWindowId };
+  | { readonly kind: "window"; readonly id: string; readonly window: BrowserWindowId }
+  | { readonly kind: "earlier"; readonly id: string; readonly kept: SessionWindow };
 
-/** What an earlier launch could open again: a tab or a group, of none of this launch's windows. */
+/**
+ * What an earlier launch could open again: a tab or a group, of none of
+ * this launch's windows, or one of its windows.
+ */
 type ClosedBefore =
   | Omit<Extract<Closed, { readonly kind: "tab" }>, "id" | "window">
-  | Omit<Extract<Closed, { readonly kind: "group" }>, "id" | "window">;
+  | Omit<Extract<Closed, { readonly kind: "group" }>, "id" | "window">
+  | Omit<Extract<Closed, { readonly kind: "earlier" }>, "id">;
 
 /** A window's strip: its kind, its tabs in order, and the one in front. */
 interface Window {
@@ -783,8 +791,14 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       return entry;
     },
     keepClosed: (kept) => {
-      for (const entry of kept.toReversed())
-        keep("shared", { ...entry, id: closedId(), window: null });
+      for (const entry of kept.toReversed()) {
+        keep(
+          "shared",
+          entry.kind === "earlier"
+            ? { ...entry, id: closedId() }
+            : { ...entry, id: closedId(), window: null },
+        );
+      }
     },
   };
 };

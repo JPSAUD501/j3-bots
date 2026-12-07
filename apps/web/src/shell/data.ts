@@ -78,6 +78,7 @@ import type {
   BrowserSpelling,
   BrowserConnections,
   BrowserHome,
+  BrowserStartup,
   LocalExportResult,
   LocalPairingLink,
   LookingAtChange,
@@ -589,6 +590,8 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
   readonly connections?: DesktopConnections;
   /** In the desktop app, its browser's home button and page. Absent in a browser. */
   readonly home?: DesktopHome;
+  /** In the desktop app, what its browser shows as the app starts. Absent in a browser. */
+  readonly startup?: DesktopStartup;
   /** In the desktop app, opens its browser's Site settings in the browser's window. Absent in a browser. */
   readonly openSiteSettings?: () => void;
   /** In the desktop app, its browser, whose address bar's search engine Settings → Browser chooses. Absent in a browser. */
@@ -723,6 +726,15 @@ export interface DesktopHome {
   readonly home: BrowserHome;
   /** Sets it; `null` when the app gave no answer the page understands. */
   readonly change: (home: BrowserHome) => Promise<BrowserHome | null>;
+}
+
+/** What the desktop app's browser shows as the app starts, as Chrome's "On startup". */
+export interface DesktopStartup {
+  readonly chosen: BrowserStartup;
+  /** Chooses it; `null` when the app gave no answer the page understands. */
+  readonly change: (chosen: BrowserStartup) => Promise<BrowserStartup | null>;
+  /** The addresses of the browser's shared tabs now, window by window, for "Use current pages". */
+  readonly currentPages: () => Promise<ReadonlyArray<string>>;
 }
 
 /** What quick access reads of the window the operator was in as they opened it. */

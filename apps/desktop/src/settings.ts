@@ -8,6 +8,7 @@ import {
   DEFAULT_SEARCH_ENGINE,
   BrowserCaret,
   BrowserHome,
+  BrowserStartup,
   DesktopMode,
   DevToolsDock,
   DevToolsSize,
@@ -116,13 +117,15 @@ const ComputerLinkOf021 = Schema.Struct({
  * whether macOS has asked the operator for Screen Recording on the app's
  * behalf (`screenAsked`), which it does only once, the languages the
  * browser checks spelling in (`browserSpelling`), `null` while they follow
- * the language the app shows, none when the person turned it off, where
- * the browser's developer tools open and the size they are docked at
- * (`browserDevTools`), beside the page on the right at first, as Chrome's,
- * and whether links in conversations open in the app's own browser
- * (`openLinks`), off until the operator turns it on, whether bots may
- * use this computer (`computerLink`), the folder the browser's downloads go
- * to (`downloadFolder`), `null` for the system's downloads folder, whether
+ * the language the app shows, none when the person turned it off, what
+ * the browser shows as the app starts (`browserStartup`), the windows it
+ * had until the person chooses otherwise, where the browser's developer
+ * tools open and the size they are docked at (`browserDevTools`), beside
+ * the page on the right at first, as Chrome's, and whether links in
+ * conversations open in the app's own browser (`openLinks`), off until the
+ * operator turns it on, whether bots may use this computer
+ * (`computerLink`), the folder the browser's downloads go to
+ * (`downloadFolder`), `null` for the system's downloads folder, whether
  * each download asks where to save it first (`askWhereToSave`), off until
  * the person turns it on, the browser's home button and page
  * (`browserHome`), the button off and home a new tab until the person
@@ -159,6 +162,7 @@ export const Settings = Schema.Struct({
   screenAsked: Schema.Boolean,
   browserSpelling: Schema.NullOr(Schema.Array(Language)),
   browserDevTools: Schema.Struct({ dock: DevToolsDock, size: DevToolsSize }),
+  browserStartup: BrowserStartup,
   openLinks: Schema.Boolean,
   computerLink: ComputerLinkSettings,
   browserConnections: BrowserConnections,
@@ -194,6 +198,7 @@ const EMPTY: Settings = {
   screenAsked: false,
   browserSpelling: null,
   browserDevTools: { dock: "right", size: { width: 480, height: 320 } },
+  browserStartup: { _tag: "continue" },
   openLinks: false,
   computerLink: { off: false, byeTo: null },
   browserConnections: { secureDns: { _tag: "automatic" } },
@@ -227,6 +232,7 @@ const decodeDevTools = Schema.decodeUnknownOption(Settings.fields.browserDevTool
 const decodeFolder = Schema.decodeUnknownOption(Settings.fields.downloadFolder);
 const decodeHome = Schema.decodeUnknownOption(BrowserHome);
 const decodeCaret = Schema.decodeUnknownOption(BrowserCaret);
+const decodeStartup = Schema.decodeUnknownOption(BrowserStartup);
 const decodeComputerLinkNow = Schema.decodeUnknownOption(ComputerLinkSettings);
 const decodeComputerLinkOf021 = Schema.decodeUnknownOption(ComputerLinkOf021);
 const decodeConnections = Schema.decodeUnknownOption(BrowserConnections);
@@ -301,6 +307,7 @@ export const decodeSettings = (
     screenAsked,
     browserSpelling,
     browserDevTools,
+    browserStartup,
     openLinks,
     computerLink,
     browserConnections,
@@ -338,6 +345,7 @@ export const decodeSettings = (
   const keptScreenAsked = decodeFlag(screenAsked);
   const keptSpelling = decodeSpelling(browserSpelling);
   const keptDevTools = decodeDevTools(browserDevTools);
+  const keptStartup = decodeStartup(browserStartup);
   const keptOpenLinks = decodeFlag(openLinks);
   const keptComputerLink = decodeComputerLink(computerLink);
   const keptConnections = decodeConnections(browserConnections);
@@ -388,6 +396,7 @@ export const decodeSettings = (
   if (browserDevTools !== undefined && Option.isNone(keptDevTools)) {
     dropped.push("browserDevTools");
   }
+  if (browserStartup !== undefined && Option.isNone(keptStartup)) dropped.push("browserStartup");
   if (openLinks !== undefined && Option.isNone(keptOpenLinks)) dropped.push("openLinks");
   if (computerLink !== undefined && Option.isNone(keptComputerLink)) dropped.push("computerLink");
   if (browserConnections !== undefined && Option.isNone(keptConnections)) {
@@ -437,6 +446,7 @@ export const decodeSettings = (
       screenAsked: Option.getOrElse(keptScreenAsked, () => EMPTY.screenAsked),
       browserSpelling: Option.getOrNull(keptSpelling),
       browserDevTools: Option.getOrElse(keptDevTools, () => EMPTY.browserDevTools),
+      browserStartup: Option.getOrElse(keptStartup, () => EMPTY.browserStartup),
       openLinks: Option.getOrElse(keptOpenLinks, () => EMPTY.openLinks),
       computerLink: Option.getOrElse(keptComputerLink, () => EMPTY.computerLink),
       browserConnections: Option.getOrElse(keptConnections, () => EMPTY.browserConnections),

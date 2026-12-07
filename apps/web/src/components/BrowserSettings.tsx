@@ -8,11 +8,19 @@ import {
   SavedAddress,
   SavedCard,
 } from "@j3-bots/contracts";
+import { Radio } from "@base-ui/react/radio";
+import { RadioGroup } from "@base-ui/react/radio-group";
+import {
+  type BrowserHome,
+  type BrowserStartup,
+  MAX_STARTUP_PAGES,
+  StartupPage,
+} from "@j3-bots/desktop-bridge";
+import { XIcon } from "lucide-react";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { LANGUAGE_NAMES } from "@j3-bots/i18n";
-import type { BrowserHome } from "@j3-bots/desktop-bridge";
 import { useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { useDesktopBrowser } from "../browser/desktop/state";
@@ -27,6 +35,7 @@ import type {
   DesktopConnections,
   DesktopHome,
   DesktopSpelling,
+  DesktopStartup,
 } from "../shell/data";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { DefaultBrowserSection } from "./browserImport/DefaultBrowserSection";
@@ -39,10 +48,12 @@ import { PasswordsSection } from "./browserImport/PasswordsSection";
 import { type SecretsAccess, secretsReady } from "./secrets/parts";
 import { Section, SwitchRow } from "./SettingsSection";
 import { Checkbox } from "./ui/checkbox";
+import { ChoiceIndicator, choiceRow } from "./ui/choice";
+import { lineField } from "./ui/field";
+import { Icon } from "./ui/icon";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 import { Select } from "./ui/select";
-import { lineField } from "./ui/field";
 import { Segmented } from "./ui/segmented";
 import { SkeletonRows } from "./ui/skeleton";
 
@@ -54,7 +65,8 @@ const ChromeLink = deferred(() =>
 /**
  * Settings' Browser page. In the desktop app, first the app as the system's web browser,
  * its Home button, the engine its address bar searches with and
- * the way to its search engines, the spelling its pages check, the way to its Site
+ * the way to its search engines, what the browser shows as the app starts, the
+ * spelling its pages check, the way to its Site
  * settings, what each site may use, how it connects to sites, and
  * the extensions that come with it, each to
  * turn on or off, with the way to every extension's page, and where the
@@ -76,6 +88,7 @@ export function BrowserSection({
   spelling,
   connections,
   home,
+  startup,
   openSiteSettings,
   search,
   extensions,
@@ -92,6 +105,7 @@ export function BrowserSection({
   spelling?: DesktopSpelling | undefined;
   connections?: DesktopConnections | undefined;
   home?: DesktopHome | undefined;
+  startup?: DesktopStartup | undefined;
   openSiteSettings?: (() => void) | undefined;
   /** The desktop app's browser, whose address bar's search engine the page chooses. */
   search?: DesktopBrowserBridge | undefined;
@@ -127,6 +141,7 @@ export function BrowserSection({
       {desktop !== null && <DefaultBrowserSection handle={desktop.defaultBrowser} />}
       {search !== undefined && <SearchSection browser={search} />}
       {home !== undefined && <HomeSection home={home} />}
+      {startup !== undefined && <StartupSection startup={startup} />}
       {spelling !== undefined && <SpellingSection spelling={spelling} />}
       {openSiteSettings !== undefined && <SiteSettingsSection open={openSiteSettings} />}
       {connections !== undefined && <ConnectionsSection connections={connections} />}
@@ -261,6 +276,179 @@ function ExtensionsSection({ extensions, browser }: DesktopBrowserExtensions) {
         </Button>
       </div>
     </Section>
+  );
+}
+
+const STARTUP_CHOICES = ["continue", "newTab", "pages"] as const;
+type StartupChoice = (typeof STARTUP_CHOICES)[number];
+const isStartupChoice = (value: unknown): value is StartupChoice =>
+  STARTUP_CHOICES.some((choice) => choice === value);
+const isStartupPage = Schema.is(StartupPage);
+
+/** The page an address typed for the browser to start on stands for: one with no scheme is `https:`. */
+const startupPageOf = (typed: string): string | null => {
+  const text = typed.trim();
+  if (text === "") return null;
+  const page = /^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`;
+  return isStartupPage(page) ? page : null;
+};
+
+/**
+ * What the browser shows as the app starts, as Chrome's "On startup": the
+ * windows it had, a new tab, or pages the person lists, which they add by
+ * address, remove, or take from the tabs open now.
+ */
+function StartupSection({ startup }: { startup: DesktopStartup }) {
+  const { t } = useI18n();
+  const [changing, setChanging] = useState(false);
+  /** The pages listed, kept while another choice is picked, as Chrome keeps them. */
+  const [pages, setPages] = useState<ReadonlyArray<string>>(
+    startup.chosen._tag === "pages" ? startup.chosen.pages : [],
+  );
+  const change = (chosen: BrowserStartup) => {
+    setChanging(true);
+    void startup.change(chosen).finally(() => setChanging(false));
+  };
+  const changePages = (next: ReadonlyArray<string>) => {
+    setPages(next);
+    change({ _tag: "pages", pages: next });
+  };
+  return (
+    <Section title={t("desktopBrowser.startup")}>
+      <RadioGroup
+        aria-label={t("desktopBrowser.startup")}
+        value={startup.chosen._tag}
+        readOnly={changing}
+        onValueChange={(picked: unknown) => {
+          if (!isStartupChoice(picked)) return;
+          change(picked === "pages" ? { _tag: "pages", pages } : { _tag: picked });
+        }}
+        className="flex flex-col gap-2"
+      >
+        {STARTUP_CHOICES.map((choice) => (
+          <Radio.Root
+            key={choice}
+            value={choice}
+            className={cn(
+              choiceRow,
+              "group/option hover:bg-muted data-checked:border-foreground/60 data-checked:bg-muted data-readonly:hover:bg-transparent",
+            )}
+          >
+            <ChoiceIndicator shape="round">
+              <Radio.Indicator className="size-2 rounded-pill bg-background" />
+            </ChoiceIndicator>
+            <span>{t(`desktopBrowser.startup.${choice}`)}</span>
+          </Radio.Root>
+        ))}
+      </RadioGroup>
+      {startup.chosen._tag === "pages" && (
+        <StartupPages
+          pages={pages}
+          busy={changing}
+          onChange={changePages}
+          currentPages={startup.currentPages}
+        />
+      )}
+    </Section>
+  );
+}
+
+/** The pages the browser starts on, each to remove, and the ways to add some. */
+function StartupPages({
+  pages,
+  busy,
+  onChange,
+  currentPages,
+}: {
+  pages: ReadonlyArray<string>;
+  busy: boolean;
+  onChange: (pages: ReadonlyArray<string>) => void;
+  currentPages: () => Promise<ReadonlyArray<string>>;
+}) {
+  const { t } = useI18n();
+  const fieldId = useId();
+  const [typed, setTyped] = useState("");
+  const [bad, setBad] = useState(false);
+  const full = pages.length >= MAX_STARTUP_PAGES;
+  const add = () => {
+    const page = startupPageOf(typed);
+    if (page === null) {
+      setBad(true);
+      return;
+    }
+    setTyped("");
+    if (!pages.includes(page)) onChange([...pages, page]);
+  };
+  return (
+    <div className="flex flex-col gap-2 ps-6">
+      {pages.length > 0 && (
+        <ul className="flex flex-col">
+          {pages.map((page) => (
+            <li key={page} className="flex min-h-9 items-center gap-2 pointer-coarse:min-h-11">
+              <span className="min-w-0 flex-1 truncate text-sm">{page}</span>
+              <Button
+                size="icon-sm"
+                variant="ghost-muted"
+                aria-label={t("desktopBrowser.startup.remove", { page })}
+                disabled={busy}
+                onClick={() => onChange(pages.filter((each) => each !== page))}
+              >
+                <Icon icon={XIcon} size="sm" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex flex-col gap-1.5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          add();
+        }}
+      >
+        <label htmlFor={fieldId} className="text-xs text-muted-foreground">
+          {t("desktopBrowser.startup.add")}
+        </label>
+        <div className="flex gap-2">
+          <input
+            id={fieldId}
+            className={lineField}
+            value={typed}
+            maxLength={2048}
+            spellCheck={false}
+            inputMode="url"
+            disabled={full}
+            aria-invalid={bad || undefined}
+            aria-describedby={bad ? `${fieldId}-problem` : undefined}
+            onChange={(event) => {
+              setTyped(event.currentTarget.value);
+              setBad(false);
+            }}
+          />
+          <Button type="submit" size="default" disabled={busy || full || typed.trim() === ""}>
+            {t("desktopBrowser.startup.addButton")}
+          </Button>
+        </div>
+        {bad && (
+          <p id={`${fieldId}-problem`} className="text-xs text-blocked">
+            {t("desktopBrowser.startup.badAddress")}
+          </p>
+        )}
+      </form>
+      <div>
+        <Button
+          size="sm"
+          disabled={busy}
+          onClick={() => {
+            void currentPages().then((current) => {
+              if (current.length > 0) onChange(current);
+            });
+          }}
+        >
+          {t("desktopBrowser.startup.useCurrent")}
+        </Button>
+      </div>
+    </div>
   );
 }
 

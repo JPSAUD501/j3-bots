@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { DeviceId, Language, RosterItem } from "@j3-bots/contracts";
-import type {
-  BrowserConnections,
-  BrowserHome,
-  LookingAtSettings,
-  ShortcutStatus,
+import {
+  type BrowserConnections,
+  type BrowserHome,
+  type BrowserStartup,
+  type LookingAtSettings,
+  MAX_STARTUP_PAGES,
+  type ShortcutStatus,
+  StartupPage,
 } from "@j3-bots/desktop-bridge";
+import * as Schema from "effect/Schema";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../app/context";
 import { usePreferences } from "../preferences/preferences";
@@ -15,6 +19,7 @@ import type {
   DesktopLookingAt,
   DesktopShortcut,
   DesktopSpelling,
+  DesktopStartup,
 } from "../shell/data";
 import { desktop } from "./desktop";
 import { trayReport } from "./tray";
@@ -151,6 +156,41 @@ export function useDesktopHome(): DesktopHome | undefined {
         if (kept !== null) setHome(kept);
         return kept;
       }),
+  };
+}
+
+const isStartupPage = Schema.is(StartupPage);
+
+/** What the browser shows as the app starts, read once; absent in a browser, and until the app answers. */
+export function useDesktopStartup(): DesktopStartup | undefined {
+  const [chosen, setChosen] = useState<BrowserStartup | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    void desktop?.browser.startup().then((read) => {
+      if (current && read !== null) setChosen(read);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+  const app = desktop;
+  if (app === null || chosen === undefined) return undefined;
+  return {
+    chosen,
+    change: (asked) =>
+      app.browser.setStartup(asked).then((kept) => {
+        if (kept !== null) setChosen(kept);
+        return kept;
+      }),
+    // The pages of the shared tabs, as Chrome's "Use current pages": no private tab's.
+    currentPages: () =>
+      app.browser
+        .state()
+        .then((state) =>
+          [...new Set((state?.tabs ?? []).filter((tab) => !tab.private).map((tab) => tab.url))]
+            .filter(isStartupPage)
+            .slice(0, MAX_STARTUP_PAGES),
+        ),
   };
 }
 

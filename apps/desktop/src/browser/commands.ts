@@ -26,6 +26,7 @@ import type { DesktopTab } from "./tab.ts";
 import type { PagePermissions } from "./pagePermissions.ts";
 import { mediaAction, mediaSeek } from "./media.ts";
 import { pageMayGo } from "./policy.ts";
+import type { SessionWindow } from "./sessionStore.ts";
 import type { Closed, ClosedTab, Strip } from "./strip.ts";
 import { historyOf, type TabHistory } from "./tabHistory.ts";
 
@@ -98,6 +99,8 @@ export const makeCommand = (options: {
   readonly clearCache: () => Promise<void>;
   /** Puts the tab in front of its window, which opens for it or comes forward. */
   readonly show: (ref: BrowserTabRef) => void;
+  /** Opens a window of an earlier launch again, in front, its tabs under their refs. */
+  readonly reopenEarlier: (kept: SessionWindow) => void;
   /** The window a tab the main window's page asks for goes to: the shared one used last, or a new one. */
   readonly personWindow: () => BrowserWindowId;
   /** Opens the editor of the group `group`, new, in its window. */
@@ -162,8 +165,11 @@ export const makeCommand = (options: {
   readonly extensions: Pick<BrowserExtensions, "command">;
 }): {
   readonly command: (asked: DesktopBrowserCommand, from: Sender) => void;
-  /** A new window on a new tab, in front; asked again while it opens, one is enough. */
-  readonly openFirstTab: () => void;
+  /**
+   * A new window in front, on `pages`, the first in front, or on a new tab
+   * when there are none; asked again while it opens, one is enough.
+   */
+  readonly openFirstTab: (pages?: ReadonlyArray<string>) => void;
 } => {
   const { browser, permissions, strip, show, runFork } = options;
   /** The window a tab asked for from `from` goes to: that window, or for the main window's page the shared one used last. */
@@ -181,9 +187,10 @@ export const makeCommand = (options: {
     return tab === undefined ? null : historyOf(tab.contents);
   };
   /**
-   * A new tab of the person's, of `kind`, in front of `into`, beside `beside`
-   * when it is there, at `url` or blank, or on the pages of `history`. A copy
-   * of a shared tab is the person's alone, with no bot on it.
+   * A new tab of the person's, of `kind`, in front of `into` unless
+   * `behind`, beside `beside` when it is there, at `url` or blank, or on the
+   * pages of `history`. A copy of a shared tab is the person's alone, with no
+   * bot on it.
    */
   const opening = Effect.fn("DesktopBrowser.openForPerson")(
     function* (
@@ -191,6 +198,7 @@ export const makeCommand = (options: {
         readonly url: string | null;
         readonly kind: BrowserWindowKind;
         readonly history?: TabHistory | null;
+        readonly behind?: boolean;
       },
       beside: BrowserTabRef | null,
       into: BrowserWindowId,
@@ -206,7 +214,7 @@ export const makeCommand = (options: {
         .pipe(Effect.onError(() => Effect.sync(() => strip.dropEmpty(into))));
       strip.openedByPerson(tab.ref, input.kind, beside, into);
       if (at !== null) strip.move(tab.ref, at.index, at.group);
-      show(tab.ref);
+      if (input.behind !== true) show(tab.ref);
       if (input.url !== null && history === null) {
         tab.navigationAsked();
         tab.contents.loadURL(input.url).catch(() => undefined);
@@ -217,12 +225,24 @@ export const makeCommand = (options: {
   );
   const open = (...args: Parameters<typeof opening>) => runFork(opening(...args));
   let firstTab = false;
-  const openFirstTab = () => {
+  const openFirstTab = (pages: ReadonlyArray<string> = []) => {
     if (firstTab) return;
     firstTab = true;
+    const into = strip.newWindow("shared");
+    const [first, ...rest] = pages;
     runFork(
       Effect.ensuring(
-        opening({ url: null, kind: "shared" }, null, strip.newWindow("shared")),
+        first === undefined
+          ? opening({ url: null, kind: "shared" }, null, into)
+          : // The first shows the window; the others open after it, behind it, in their order.
+            Effect.andThen(
+              opening({ url: first, kind: "shared" }, null, into),
+              Effect.forEach(
+                rest,
+                (url) => opening({ url, kind: "shared", behind: true }, null, into),
+                { discard: true },
+              ),
+            ),
         Effect.sync(() => {
           firstTab = false;
         }),
@@ -260,9 +280,13 @@ export const makeCommand = (options: {
   /**
    * Opens again what was closed in a window of `kind`, as Chrome does: a tab
    * or a group in the window it was in, or `asking` once that is gone, in
-   * front; a window put away, on the screen again.
+   * front; a window put away, on the screen again; an earlier launch's, whole again.
    */
   const reopen = (kind: BrowserWindowKind, entry: Closed, asking: BrowserWindowId) => {
+    if (entry.kind === "earlier") {
+      options.reopenEarlier(entry.kept);
+      return;
+    }
     if (entry.kind === "window") {
       const inFront = strip.front(entry.window) ?? strip.order(entry.window)[0];
       if (inFront !== undefined) show(inFront);

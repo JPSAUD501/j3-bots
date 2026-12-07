@@ -25,6 +25,7 @@ import {
   BrowserSpelling,
   BrowserConnections,
   BrowserHome,
+  BrowserStartup,
   BrowserStill,
   BrowserTasks,
   BrowserTabDragOver,
@@ -174,6 +175,10 @@ export interface DesktopBrowserBridge {
   readonly home: () => Promise<BrowserHome | null>;
   /** Sets it, answering the home kept. */
   readonly setHome: (home: BrowserHome) => Promise<BrowserHome | null>;
+  /** What the browser shows as the app starts; `null` when the app gave no answer. */
+  readonly startup: () => Promise<BrowserStartup | null>;
+  /** Chooses it, answering the one kept. */
+  readonly setStartup: (startup: BrowserStartup) => Promise<BrowserStartup | null>;
 }
 
 /** What the desktop app offers the page it hosts. */
@@ -534,6 +539,8 @@ const decodeConnections = Schema.decodeUnknownOption(BrowserConnections);
 const encodeConnections = Schema.encodeSync(BrowserConnections);
 const decodeHome = Schema.decodeUnknownOption(BrowserHome);
 const encodeHome = Schema.encodeSync(BrowserHome);
+const decodeStartup = Schema.decodeUnknownOption(BrowserStartup);
+const encodeStartup = Schema.encodeSync(BrowserStartup);
 const encodeAppWindow = Schema.encodeSync(AppWindowTarget);
 const hosted: unknown = Reflect.get(window, BRIDGE_KEY);
 
@@ -636,6 +643,9 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         ask(() => bridge.setBrowserConnections(encodeConnections(connections)), decodeConnections),
       home: () => ask(() => bridge.browserHome(), decodeHome),
       setHome: (home) => ask(() => bridge.setBrowserHome(encodeHome(home)), decodeHome),
+      startup: () => ask(() => bridge.browserStartup(), decodeStartup),
+      setStartup: (startup) =>
+        ask(() => bridge.setBrowserStartup(encodeStartup(startup)), decodeStartup),
     },
     server: bridge.state.server === null ? null : new URL(bridge.state.server),
     pairing: bridge.state.pairing,

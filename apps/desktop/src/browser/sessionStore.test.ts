@@ -25,16 +25,16 @@ const HISTORY = {
 
 describe("the browser's kept session", () => {
   it("reads each window's tabs with their pages, groups, front and place, and what was closed", () => {
+    const window = {
+      tabs: [{ ...TAB, group: GROUP.id, history: HISTORY }],
+      groups: [GROUP],
+      front: TAB.ref,
+      place: PLACE,
+    };
     const session = {
-      windows: [
-        {
-          tabs: [{ ...TAB, group: GROUP.id, history: HISTORY }],
-          groups: [GROUP],
-          front: TAB.ref,
-          place: PLACE,
-        },
-      ],
+      windows: [window],
       closed: [
+        { _tag: "window", window },
         {
           _tag: "group",
           index: 1,

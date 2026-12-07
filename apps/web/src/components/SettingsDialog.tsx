@@ -170,6 +170,7 @@ export type SettingsIntents = Pick<
   | "spelling"
   | "connections"
   | "home"
+  | "startup"
   | "openSiteSettings"
   | "browserSearch"
   | "browserExtensions"
@@ -583,6 +584,7 @@ function PageBody({
           spelling={intents.spelling}
           connections={intents.connections}
           home={intents.home}
+          startup={intents.startup}
           openSiteSettings={intents.openSiteSettings}
           search={intents.browserSearch}
           extensions={intents.browserExtensions}
