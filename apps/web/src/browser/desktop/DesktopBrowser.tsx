@@ -536,6 +536,7 @@ export function DesktopBrowser({
           bookmarks={bookmarks}
           onSignIns={onSignIns}
           onArea={setPageArea}
+          devToolsSize={state?.devTools ?? null}
         />
         {pageArea !== null && (
           <ScreenshotEditor

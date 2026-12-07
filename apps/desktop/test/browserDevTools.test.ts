@@ -21,8 +21,9 @@ import {
 } from "./electron.ts";
 
 // The page's developer tools, in the desktop app's browser: F12, Ctrl+Shift+I
-// and the page menu's Inspect open them, and a bot driving the tab goes on
-// while they are open, its driver beside them on the page's debugger. Needs
+// and the page menu's Inspect open them, docked beside the page at first and
+// moved by the menu's Dock side, and a bot driving the tab goes on while they
+// are open, its driver beside them on the page's debugger. Needs
 // the web client built and a display (`xvfb-run`), as the smoke does. No real
 // site is touched.
 
@@ -31,19 +32,36 @@ const FORM_PAGE = `<!doctype html><html><head><title>Fake Form</title></head>
 onclick="document.title = 'Pressed'">Press</button></body></html>`;
 
 const decodeOpen = Schema.decodeUnknownSync(Schema.Boolean);
+const decodeCount = Schema.decodeUnknownSync(Schema.Int);
 
-/** Whether the developer tools of the tab at `url` are open. */
+/**
+ * Whether the developer tools of the tab at `url` are open: the browser
+ * gives each its own front end, which the tab keeps while they are.
+ */
 const toolsOpen = (app: ElectronApplication, url: string) =>
   Effect.promise(() =>
-    app.evaluate(
-      ({ webContents }, url) =>
-        webContents
-          .getAllWebContents()
-          .find((each) => each.getURL() === url && !each.isDestroyed())
-          ?.isDevToolsOpened() ?? false,
-      url,
-    ),
+    app.evaluate(({ webContents }, url) => {
+      const tools = webContents
+        .getAllWebContents()
+        .find((each) => each.getURL() === url && !each.isDestroyed())?.devToolsWebContents;
+      return tools !== undefined && tools !== null && !tools.isDestroyed();
+    }, url),
   ).pipe(Effect.map(decodeOpen));
+
+/** How many windows the app has open. */
+const windowCount = (app: ElectronApplication) =>
+  Effect.promise(() =>
+    app.evaluate(
+      ({ BaseWindow }) => BaseWindow.getAllWindows().filter((each) => !each.isDestroyed()).length,
+    ),
+  ).pipe(Effect.map(decodeCount), Effect.timeout(STEP));
+
+/** Waits until the app has `count` windows open. */
+const windowsBecome = (app: ElectronApplication, count: number) =>
+  windowCount(app).pipe(
+    Effect.repeat({ until: (now) => now === count, schedule: Schedule.spaced("100 millis") }),
+    Effect.timeout(STEP),
+  );
 
 /** Waits until the tools of the tab at `url` are open, or closed. */
 const toolsBecome = (app: ElectronApplication, url: string, open: boolean) =>
@@ -72,7 +90,7 @@ const pressInPage = (
       },
       { url, keyCode, modifiers },
     ),
-  );
+  ).pipe(Effect.timeout(STEP));
 
 /** The person right-clicks the page of the tab at `url`, near its corner. */
 const rightClick = (app: ElectronApplication, url: string) =>
@@ -85,7 +103,7 @@ const rightClick = (app: ElectronApplication, url: string) =>
         contents?.sendInputEvent({ type, x: 200, y: 200, button: "right", clickCount: 1 });
       }
     }, url),
-  );
+  ).pipe(Effect.timeout(STEP));
 
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
@@ -138,23 +156,47 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
 
         // F12 in the page opens the tools: a browser shortcut, not the person using the page.
+        // They open docked, in the browser's window: no window of their own.
+        const windows = yield* windowCount(app);
         yield* pressInPage(app, url, "F12", []);
+        yield* toolsBecome(app, url, true);
+        assert.strictEqual(yield* windowCount(app), windows);
+
+        // The menu's Dock side moves them into a window of their own, and back beside the page.
+        const dockTo = (side: string) =>
+          Effect.promise(async () => {
+            await page.getByRole("button", { name: "Menu" }).first().click({ timeout: STEP });
+            await page.getByRole("button", { name: side, exact: true }).click({ timeout: STEP });
+            await page.keyboard.press("Escape");
+          }).pipe(Effect.timeout(STEP));
+        yield* dockTo("Undock into a separate window");
+        yield* windowsBecome(app, windows + 1);
+        yield* dockTo("Dock to bottom");
+        yield* windowsBecome(app, windows);
         yield* toolsBecome(app, url, true);
 
         // With them open, the bot types, clicks and reads the page as it would without.
-        yield* browser.tools.act(bot.id, form.ref, {
-          action: "type",
-          locator: "#field",
-          text: "hello",
-        });
-        yield* browser.tools.act(bot.id, form.ref, { action: "click", locator: "#press" });
+        yield* browser.tools
+          .act(bot.id, form.ref, {
+            action: "type",
+            locator: "#field",
+            text: "hello",
+          })
+          .pipe(Effect.timeout(STEP));
+        yield* browser.tools
+          .act(bot.id, form.ref, { action: "click", locator: "#press" })
+          .pipe(Effect.timeout(STEP));
         yield* listed(url, (tab) => tab.title === "Pressed");
-        const typed = yield* browser.tools.evaluate(bot.id, {
-          tab: form.ref,
-          expression: `document.getElementById("field").value`,
-        });
+        const typed = yield* browser.tools
+          .evaluate(bot.id, {
+            tab: form.ref,
+            expression: `document.getElementById("field").value`,
+          })
+          .pipe(Effect.timeout(STEP));
         assert.strictEqual(typed.value, "hello");
-        const read = yield* browser.tools.snapshot(bot.id, { tab: form.ref });
+        const read = yield* browser.tools
+          .snapshot(bot.id, { tab: form.ref })
+          .pipe(Effect.timeout(STEP));
         assert.include(JSON.stringify(read), "Press");
 
         // Ctrl+Shift+I closes them, and the menu's Inspect opens them again.
@@ -168,16 +210,20 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
 
         // The bot goes on with them open again, once the person's right-click lets go of the tab.
         yield* listed(url, (tab) => tab.heldBy === null);
-        yield* browser.tools.act(bot.id, form.ref, {
-          action: "type",
-          locator: "#field",
-          text: "again",
-          clear: true,
-        });
-        const again = yield* browser.tools.evaluate(bot.id, {
-          tab: form.ref,
-          expression: `document.getElementById("field").value`,
-        });
+        yield* browser.tools
+          .act(bot.id, form.ref, {
+            action: "type",
+            locator: "#field",
+            text: "again",
+            clear: true,
+          })
+          .pipe(Effect.timeout(STEP));
+        const again = yield* browser.tools
+          .evaluate(bot.id, {
+            tab: form.ref,
+            expression: `document.getElementById("field").value`,
+          })
+          .pipe(Effect.timeout(STEP));
         assert.strictEqual(again.value, "again");
       }),
     180_000,

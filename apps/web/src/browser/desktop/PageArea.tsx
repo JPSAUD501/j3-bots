@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type {
-  BrowserSuggestion,
-  DesktopBrowserCommand,
-  DesktopBrowserTab,
+import {
+  type BrowserSuggestion,
+  DEVTOOLS_MIN,
+  type DesktopBrowserCommand,
+  type DesktopBrowserTab,
+  type DevToolsSize,
 } from "@j3-bots/desktop-bridge";
 import type { KeyWith } from "@j3-bots/i18n";
-import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useI18n } from "../../app/context";
 import { Button } from "../../components/ui/button";
 import { useCovered } from "../../lib/covered";
@@ -28,9 +38,15 @@ import { useStillOf } from "./state";
 // a still picture of the page while something of the window lies over it:
 // the browser's own menus and lists, which `covered` tells, or any of the
 // app's dialogs, which leave the area hidden from assistive technology.
+// The page's developer tools, docked, take a side of the area, as Chrome's:
+// the main process lays their view there too, and the edge between them
+// moves with the pointer or the arrow keys.
 
 /** How long the still stays under the view once the view is back, while the view's first frame comes. */
 const STILL_LINGERS_MS = 250;
+
+/** How far an arrow key moves the developer tools' edge. */
+const EDGE_STEP = 16;
 
 /** True while `hidden` is, and for a moment after it ends. */
 function useLingering(hidden: boolean, ms: number): boolean {
@@ -48,6 +64,27 @@ function useLingering(hidden: boolean, ms: number): boolean {
   return hidden || lingering;
 }
 
+/**
+ * Which way `key` moves the edge of tools docked at `dock`: towards the page
+ * grows them (`1`), away shrinks them (`-1`); `0` for any other key.
+ */
+const stepOf = (dock: "right" | "bottom" | "left", key: string) => {
+  const [grow, shrink] =
+    dock === "bottom"
+      ? ["ArrowUp", "ArrowDown"]
+      : dock === "right"
+        ? ["ArrowLeft", "ArrowRight"]
+        : ["ArrowRight", "ArrowLeft"];
+  return key === grow ? 1 : key === shrink ? -1 : 0;
+};
+
+/** An element's box, in the page's CSS pixels; `null` for none, or one with no area. */
+const boxOf = (element: HTMLElement | null) => {
+  if (element === null) return null;
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return width > 0 && height > 0 ? { x: left, y: top, width, height } : null;
+};
+
 export function PageArea({
   bridge,
   extensions,
@@ -58,6 +95,7 @@ export function PageArea({
   bookmarks,
   onSignIns,
   onArea,
+  devToolsSize,
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly extensions: DesktopExtensionsBridge;
@@ -70,28 +108,47 @@ export function PageArea({
   readonly onSignIns?: (() => void) | undefined;
   /** Hears the element the page lies in, for what fills it over the page, as the print preview. */
   readonly onArea?: ((area: HTMLElement | null) => void) | undefined;
+  /** The docked developer tools' size, as the person left it. */
+  readonly devToolsSize: DevToolsSize | null;
 }) {
   const { t } = useI18n();
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   useEffect(() => onArea?.(area), [onArea, area]);
+  const [toolsArea, setToolsArea] = useState<HTMLDivElement | null>(null);
   const underDialog = useCovered(area);
   const hidden = covered || underDialog || tab?.held === true;
   const stillShown = useLingering(hidden, STILL_LINGERS_MS);
   const still = useStillOf(bridge, tab);
   const ref = tab?.ref ?? null;
+  // The page drawn as the tab's own view, which its docked developer tools lie beside.
+  const page = tab !== null && tab.internal === null && tab.url !== "" && tab.failed === null;
+  const dock =
+    page && devToolsSize !== null && tab.devTools !== null && tab.devTools !== "undocked"
+      ? tab.devTools
+      : null;
+  const kept =
+    devToolsSize === null ? 0 : dock === "bottom" ? devToolsSize.height : devToolsSize.width;
+  // The size the person moves the edge to: while they drag it (`held`), and once let go, until
+  // the app keeps it.
+  const [moved, setMoved] = useState<{ readonly size: number; readonly held: boolean } | null>(
+    null,
+  );
+  const [keptWas, setKeptWas] = useState(kept);
+  if (keptWas !== kept) {
+    setKeptWas(kept);
+    if (moved !== null && !moved.held) setMoved(null);
+  }
+  const size = moved?.size ?? kept;
 
   useLayoutEffect(() => {
     const element = area;
     if (element === null) return;
     let last = "";
     const report = () => {
-      const { left, top, width, height } = element.getBoundingClientRect();
-      const placement = {
-        bounds: width > 0 && height > 0 ? { x: left, y: top, width, height } : null,
-        covered: hidden,
-        tab: ref,
-      };
-      const said = `${left} ${top} ${width} ${height} ${hidden} ${ref}`;
+      const bounds = boxOf(element);
+      const devTools = boxOf(toolsArea);
+      const placement = { bounds, devTools, covered: hidden, tab: ref };
+      const said = JSON.stringify(placement);
       if (said === last) return;
       last = said;
       bridge.place(placement);
@@ -99,51 +156,161 @@ export function PageArea({
     report();
     const observer = new ResizeObserver(report);
     observer.observe(element);
+    if (toolsArea !== null) observer.observe(toolsArea);
     window.addEventListener("resize", report);
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", report);
     };
-  }, [bridge, area, hidden, ref]);
+  }, [bridge, area, toolsArea, hidden, ref]);
   // Gone, the tab is drawn nowhere in this window.
-  useEffect(() => () => bridge.place({ bounds: null, covered: false, tab: null }), [bridge]);
+  useEffect(
+    () => () => bridge.place({ bounds: null, devTools: null, covered: false, tab: null }),
+    [bridge],
+  );
+
+  // The edge between the page and its tools: dragged, or moved with the arrow keys.
+  const split = useRef<HTMLDivElement>(null);
+  /** The tools' size for the pointer at (`x`, `y`), within what leaves the page its least. */
+  const sizeAt = (x: number, y: number) => {
+    const box = split.current?.getBoundingClientRect();
+    if (box === undefined || dock === null) return size;
+    const most = (dock === "bottom" ? box.height : box.width) - DEVTOOLS_MIN;
+    const wanted =
+      dock === "bottom" ? box.bottom - y : dock === "right" ? box.right - x : x - box.left;
+    return Math.round(Math.max(DEVTOOLS_MIN, Math.min(most, wanted)));
+  };
+  const keep = (to: number) => {
+    if (devToolsSize === null || dock === null || to === kept) {
+      setMoved(null);
+      return;
+    }
+    setMoved({ size: to, held: false });
+    command({
+      _tag: "devToolsSize",
+      size: dock === "bottom" ? { ...devToolsSize, height: to } : { ...devToolsSize, width: to },
+    });
+  };
+  const edge =
+    dock === null ? null : (
+      <div
+        role="separator"
+        tabIndex={0}
+        aria-orientation={dock === "bottom" ? "horizontal" : "vertical"}
+        aria-label={t("desktopBrowser.devTools.edge")}
+        aria-valuenow={size}
+        aria-valuemin={DEVTOOLS_MIN}
+        className={cn(
+          "relative shrink-0 bg-background outline-none after:absolute after:bg-border focus-visible:after:bg-ring",
+          dock === "bottom"
+            ? "h-1 cursor-row-resize after:inset-x-0 after:top-1/2 after:h-px"
+            : "w-1 cursor-col-resize after:inset-y-0 after:left-1/2 after:w-px",
+        )}
+        onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
+          if (event.button !== 0) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setMoved({ size: sizeAt(event.clientX, event.clientY), held: true });
+        }}
+        onPointerMove={(event: PointerEvent<HTMLDivElement>) => {
+          if (moved?.held !== true) return;
+          setMoved({ size: sizeAt(event.clientX, event.clientY), held: true });
+        }}
+        onLostPointerCapture={() => {
+          if (moved?.held === true) keep(moved.size);
+        }}
+        onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+          const by = stepOf(dock, event.key);
+          if (by === 0) return;
+          event.preventDefault();
+          const box = split.current?.getBoundingClientRect();
+          if (box === undefined) return;
+          const most = (dock === "bottom" ? box.height : box.width) - DEVTOOLS_MIN;
+          keep(Math.max(DEVTOOLS_MIN, Math.min(most, size + by * EDGE_STEP)));
+        }}
+      />
+    );
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-background">
       {strip}
-      <div ref={setArea} className="relative min-h-0 flex-1">
-        {tab !== null && tab.internal !== null ? (
-          <InternalPage
-            page={tab.internal}
-            bridge={bridge}
-            extensions={extensions}
-            tab={tab}
-            command={command}
-            bookmarks={bookmarks}
-            onSignIns={onSignIns}
-          />
-        ) : tab === null || tab.url === "" ? (
-          <NewTab bridge={bridge} tab={tab} command={command} bookmarks={bookmarks} />
-        ) : tab.failed !== null ? (
-          <Failed key={tab.failed.url} tab={tab} failed={tab.failed} command={command} />
-        ) : (
-          <>
-            {/* Under the view once it is back, until its first frame is drawn. */}
-            {stillShown && still !== null && (
+      <div
+        ref={split}
+        // The sides are the screen's, as Chrome's: the tools on the right stay on the right in a
+        // language written right to left.
+        className={cn(
+          "flex min-h-0 flex-1",
+          dock === "bottom"
+            ? "flex-col"
+            : dock === "left"
+              ? "flex-row-reverse rtl:flex-row"
+              : "flex-row rtl:flex-row-reverse",
+        )}
+      >
+        <div
+          ref={setArea}
+          className="relative min-h-0 min-w-0 flex-1"
+          style={
+            dock === null
+              ? undefined
+              : dock === "bottom"
+                ? { minHeight: DEVTOOLS_MIN }
+                : { minWidth: DEVTOOLS_MIN }
+          }
+        >
+          {tab !== null && tab.internal !== null ? (
+            <InternalPage
+              page={tab.internal}
+              bridge={bridge}
+              extensions={extensions}
+              tab={tab}
+              command={command}
+              bookmarks={bookmarks}
+              onSignIns={onSignIns}
+            />
+          ) : tab === null || tab.url === "" ? (
+            <NewTab bridge={bridge} tab={tab} command={command} bookmarks={bookmarks} />
+          ) : tab.failed !== null ? (
+            <Failed key={tab.failed.url} tab={tab} failed={tab.failed} command={command} />
+          ) : (
+            <>
+              {/* Under the view once it is back, until its first frame is drawn. */}
+              {stillShown && still !== null && (
+                <img
+                  src={still.image}
+                  alt=""
+                  draggable={false}
+                  className="absolute inset-0 size-full object-cover object-top-left"
+                />
+              )}
+              {tab.held && (
+                // No live region here: the area must hold none for `useCovered` to see a dialog over it.
+                <p className="absolute inset-x-0 top-3 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-full bg-foreground px-3 py-1.5 text-center text-xs text-background shadow-raised">
+                  {t("desktopBrowser.held")}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+        {edge}
+        {dock !== null && (
+          <div
+            ref={setToolsArea}
+            className="relative min-h-0 min-w-0 shrink"
+            style={
+              dock === "bottom"
+                ? { flexBasis: size, minHeight: DEVTOOLS_MIN }
+                : { flexBasis: size, minWidth: DEVTOOLS_MIN }
+            }
+          >
+            {stillShown && still?.devTools !== undefined && (
               <img
-                src={still}
+                src={still.devTools}
                 alt=""
                 draggable={false}
                 className="absolute inset-0 size-full object-cover object-top-left"
               />
             )}
-            {tab.held && (
-              // No live region here: the area must hold none for `useCovered` to see a dialog over it.
-              <p className="absolute inset-x-0 top-3 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-full bg-foreground px-3 py-1.5 text-center text-xs text-background shadow-raised">
-                {t("desktopBrowser.held")}
-              </p>
-            )}
-          </>
+          </div>
         )}
       </div>
     </div>

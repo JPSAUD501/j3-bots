@@ -8,6 +8,8 @@ import type {
   FieldEdit,
   SearchEngineDraft,
   SearchEngineId,
+  DevToolsDock,
+  DevToolsSize,
   TabGroupId,
 } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
@@ -136,6 +138,12 @@ export const makeCommand = (options: {
   ) => void;
   /** The system's share menu for `ref`'s page, at `at` in its window's page. */
   readonly share: (ref: BrowserTabRef, at: { readonly x: number; readonly y: number }) => void;
+  /** Opens `ref`'s developer tools where they were last docked, or closes them. */
+  readonly devTools: (ref: BrowserTabRef) => void;
+  /** Moves `ref`'s developer tools to `dock`, where the next open too. */
+  readonly devToolsDock: (ref: BrowserTabRef, dock: DevToolsDock) => void;
+  /** The docked developer tools' size, for every tab. */
+  readonly devToolsSize: (size: DevToolsSize) => void;
   /** Ends the process `pid`, when it runs the browser's tabs alone. */
   readonly endProcess: (pid: number) => void;
   /** `id`'s window fills the screen, or stops filling it. */
@@ -384,6 +392,9 @@ export const makeCommand = (options: {
       case "endProcess":
         options.endProcess(asked.pid);
         return;
+      case "devToolsSize":
+        options.devToolsSize(asked.size);
+        return;
       case "seeDownloads":
         options.seeDownloads();
         return;
@@ -566,9 +577,11 @@ export const makeCommand = (options: {
         return;
       case "devTools":
         // Looking at the page, not using it: a bot on the tab goes on, its
-        // driver beside the tools on the page's debugger.
-        if (contents.isDevToolsOpened()) contents.closeDevTools();
-        else contents.openDevTools({ mode: "detach" });
+        // driver beside the tools on the page's debugger. A tab with no page has none to look at.
+        if (!blankPage(contents)) options.devTools(asked.tab);
+        return;
+      case "devToolsDock":
+        options.devToolsDock(asked.tab, asked.dock);
         return;
       case "savePdf":
         options.savePdf(asked.tab);

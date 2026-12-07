@@ -1,8 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
-import { EllipsisIcon } from "lucide-react";
-import { Fragment, type ReactNode, useRef } from "react";
+import type { BrowserTabRef } from "@j3-bots/contracts";
+import type {
+  DesktopBrowserCommand,
+  DesktopBrowserTab,
+  DevToolsDock,
+} from "@j3-bots/desktop-bridge";
+import type { KeyWith } from "@j3-bots/i18n";
+import {
+  AppWindowIcon,
+  EllipsisIcon,
+  type LucideIcon,
+  PanelBottomIcon,
+  PanelLeftIcon,
+  PanelRightIcon,
+} from "lucide-react";
+import { Fragment, type ReactNode, useId, useRef } from "react";
 import { useI18n } from "../../app/context";
 import { Kbd } from "../../components/ui/kbd";
 import { MenuItem, MenuSeparator, MenuSubmenu } from "../../components/ui/menu";
@@ -245,6 +258,15 @@ export function BrowserMenu({
             ...(mac ? {} : { shortcut: ["Shift", "Esc"] }),
             onClick: onTaskManager,
           },
+          ...(tab.devTools === null
+            ? []
+            : [
+                {
+                  _tag: "row",
+                  key: "devToolsDock",
+                  row: <DockSide tab={tab.ref} dock={tab.devTools} command={command} />,
+                } satisfies MenuEntry,
+              ]),
         ],
     [
       {
@@ -352,5 +374,50 @@ export function BrowserMenu({
         </MenuPrimitive.Positioner>
       </MenuPrimitive.Portal>
     </MenuPrimitive.Root>
+  );
+}
+
+/** The dock sides, as Chrome's developer tools list them, each with its icon. */
+const DOCK_SIDES: ReadonlyArray<{
+  readonly dock: DevToolsDock;
+  readonly icon: LucideIcon;
+  readonly label: KeyWith;
+}> = [
+  { dock: "undocked", icon: AppWindowIcon, label: "desktopBrowser.devTools.undocked" },
+  { dock: "left", icon: PanelLeftIcon, label: "desktopBrowser.devTools.left" },
+  { dock: "bottom", icon: PanelBottomIcon, label: "desktopBrowser.devTools.bottom" },
+  { dock: "right", icon: PanelRightIcon, label: "desktopBrowser.devTools.right" },
+];
+
+/** Where the tab's open developer tools are, under their row: a window of their own or a side. */
+function DockSide({
+  tab,
+  dock,
+  command,
+}: {
+  readonly tab: BrowserTabRef;
+  readonly dock: DevToolsDock;
+  readonly command: (command: DesktopBrowserCommand) => void;
+}) {
+  const { t } = useI18n();
+  const labelId = useId();
+  return (
+    <div role="group" aria-labelledby={labelId} className="flex h-9 items-center gap-1 px-2.5">
+      <span id={labelId} className="flex-1">
+        {t("desktopBrowser.devTools.dockSide")}
+      </span>
+      {DOCK_SIDES.map((side) => (
+        <button
+          key={side.dock}
+          type="button"
+          className={cn(control, side.dock === dock && "bg-muted-strong text-foreground")}
+          aria-label={t(side.label)}
+          aria-pressed={side.dock === dock}
+          onClick={() => command({ _tag: "devToolsDock", tab, dock: side.dock })}
+        >
+          <Icon icon={side.icon} />
+        </button>
+      ))}
+    </div>
   );
 }
