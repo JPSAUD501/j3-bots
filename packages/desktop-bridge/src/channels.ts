@@ -262,6 +262,16 @@ export const IPC_CHANNELS = {
   browserDownloads: "j3bots:browser-downloads",
   /** A `BrowserTabRef`, answered with its `BrowserTabHistory`, or `null`. */
   browserTabHistory: "j3bots:browser-tab-history",
+  /** `ReaderLook`, from a browser window's page: how reader mode's articles look. Not answered. */
+  browserReaderLook: "j3bots:browser-reader-look",
+  /** Answered with the `ReaderLook` the app keeps. */
+  browserReaderLookNow: "j3bots:browser-reader-look-now",
+  /** From the main process to every browser window's page, as the look changes: `ReaderLook`. */
+  browserReaderLookChanged: "j3bots:browser-reader-look-changed",
+  /** `ReaderTextRequest`, answered with a `ReaderTextAnswer`: the article, to read aloud. */
+  browserReaderText: "j3bots:browser-reader-text",
+  /** `ReaderMark`, from a browser window's page: what of the article is being read aloud. */
+  browserReaderMark: "j3bots:browser-reader-mark",
   /** `BrowserPresence`, from the main window's page: who is on the browser's tabs. Not answered. */
   browserPresence: "j3bots:browser-presence",
   /** A `BrowserTabRef`, answered with the last `BrowserStill` the app kept of it, or `null`. */
@@ -518,6 +528,16 @@ export interface DesktopBridge {
   readonly browserDownloads: (request: unknown) => Promise<unknown>;
   /** A tab's own history (a `BrowserTabRef`), for its back and forward lists. */
   readonly browserTabHistory: (tab: unknown) => Promise<unknown>;
+  /** Sets how reader mode's articles look (a `ReaderLook`), which the app keeps between launches. */
+  readonly browserReaderLook: (look: unknown) => void;
+  /** How reader mode's articles look now (a `ReaderLook`). */
+  readonly browserReaderLookNow: () => Promise<unknown>;
+  /** Calls `listener` with each `ReaderLook` set, in any window; answers a function that stops it. */
+  readonly onBrowserReaderLook: (listener: (look: unknown) => void) => () => void;
+  /** The sentences of a tab's article, to read aloud (a `ReaderTextRequest`). */
+  readonly browserReaderText: (request: unknown) => Promise<unknown>;
+  /** Marks what of a tab's article is being read aloud (a `ReaderMark`). */
+  readonly browserReaderMark: (mark: unknown) => void;
   /** Tells the app who is on the browser's tabs (a `BrowserPresence`), for their pages to show. */
   readonly browserPresence: (presence: unknown) => void;
   /** The last picture of a tab (a `BrowserTabRef`) the app kept, for its preview. */

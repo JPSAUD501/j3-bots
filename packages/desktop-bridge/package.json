@@ -33,6 +33,10 @@
       "types": "./src/chromeLink.ts",
       "import": "./src/chromeLink.ts"
     },
+    "./reader": {
+      "types": "./src/reader.ts",
+      "import": "./src/reader.ts"
+    },
     "./shortcuts": {
       "types": "./src/shortcuts.ts",
       "import": "./src/shortcuts.ts"

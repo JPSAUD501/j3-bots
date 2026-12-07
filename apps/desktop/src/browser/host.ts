@@ -308,6 +308,9 @@ const browserSessions = new WeakSet<Session>();
  */
 export const setBrowserSwitches = (): string => {
   app.commandLine.appendSwitch("disable-blink-features", "FedCm,FileSystemAccessLocal");
+  // Chromium on Linux speaks only through speech-dispatcher, and only when told to: without
+  // it, a page's `speechSynthesis` has no voice, reader mode's reading aloud included.
+  if (process.platform === "linux") app.commandLine.appendSwitch("enable-speech-dispatcher");
   const own = appUserAgent(app.userAgentFallback, app.getVersion());
   app.userAgentFallback = chromiumUserAgent(process.platform, process.versions.chrome);
   return own;

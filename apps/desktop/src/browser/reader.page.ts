@@ -7,7 +7,24 @@ import { isProbablyReaderable, Readability } from "@mozilla/readability";
 // the main process in a world of the page's own, apart from the page's
 // scripts (`reader.ts`). It says whether the page reads as an article, and
 // shows that article over the page, in a closed shadow root the page's
-// scripts cannot reach, or takes it away.
+// scripts cannot reach, or takes it away. It sets how the article looks, as
+// the side panel's controls say, gives its sentences to be read aloud, and
+// marks the one being read.
+
+/** How the article looks, in CSS values the main process chose. */
+interface Look {
+  readonly font: string;
+  readonly size: string;
+  readonly lines: string;
+  readonly letters: string;
+  readonly theme: string;
+}
+
+/** What is being read aloud: a sentence, and a word in it, by characters. */
+interface Mark {
+  readonly sentence: number;
+  readonly word: { readonly start: number; readonly end: number } | null;
+}
 
 interface PageReader {
   /** Whether the page reads as an article. */
@@ -15,6 +32,10 @@ interface PageReader {
   /** Shows the page's article over it; false when it has none. */
   readonly show: () => boolean;
   readonly hide: () => void;
+  readonly look: (look: unknown) => void;
+  /** The article's sentences and language; `null` with no article shown. */
+  readonly text: () => { readonly lang: string; readonly sentences: ReadonlyArray<string> } | null;
+  readonly mark: (mark: unknown) => void;
 }
 
 /** What an article keeps of the page: no script, frame, form or style of its own. */
@@ -65,44 +86,61 @@ const cleaned = (root: Element) => {
 const SHEET = `
 :host { all: initial; color-scheme: light dark; }
 .page {
+  --bg: #fbfaf7; --fg: #1f1e1c; --muted: #6b6863; --link: #1c5fb8; --rule: #d9d5cd;
+  --quote: #4a4844; --code: #f0ede6; --sentence: rgb(255 200 60 / 0.2); --word: rgb(255 190 40 / 0.55);
+  --font: "Iowan Old Style", "Charter", Georgia, "Times New Roman", serif;
+  --size: 19px; --lines: 1.65; --letters: normal;
+  position: relative;
   min-height: 100%;
   box-sizing: border-box;
   padding: 48px 24px 96px;
-  background: #fbfaf7;
-  color: #1f1e1c;
-  font: 400 19px/1.65 "Iowan Old Style", "Charter", Georgia, "Times New Roman", serif;
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 var(--size)/var(--lines) var(--font);
+  letter-spacing: var(--letters);
   -webkit-font-smoothing: antialiased;
 }
-article { max-width: 680px; margin: 0 auto; overflow-wrap: break-word; }
+.page[data-theme="dark"] {
+  --bg: #1d1c1a; --fg: #e8e5df; --muted: #a09c95; --link: #8ab4f8; --rule: #4a4742;
+  --quote: #c9c5be; --code: #2a2926; --sentence: rgb(255 210 90 / 0.14); --word: rgb(255 200 70 / 0.38);
+}
+@media (prefers-color-scheme: dark) {
+  .page[data-theme="default"] {
+    --bg: #1d1c1a; --fg: #e8e5df; --muted: #a09c95; --link: #8ab4f8; --rule: #4a4742;
+    --quote: #c9c5be; --code: #2a2926; --sentence: rgb(255 210 90 / 0.14); --word: rgb(255 200 70 / 0.38);
+  }
+}
+.page[data-theme="sepia"] {
+  --bg: #f4ecd8; --fg: #5b4636; --muted: #8a7560; --link: #8c4b1f; --rule: #dccbb0;
+  --quote: #6e5a48; --code: #ebdfc6;
+}
+.marks { position: absolute; inset: 0; pointer-events: none; }
+.marks div { position: absolute; border-radius: 3px; }
+.marks .sentence { background: var(--sentence); }
+.marks .word { background: var(--word); }
+article { position: relative; max-width: 680px; margin: 0 auto; overflow-wrap: break-word; }
 .site, .byline {
   font: 500 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
-  color: #6b6863;
+  letter-spacing: normal;
+  color: var(--muted);
 }
 .site { margin: 0 0 12px; letter-spacing: 0.02em; }
-h1.title { font-size: 36px; line-height: 1.2; margin: 0 0 12px; font-weight: 700; }
+h1.title { font-size: 1.9em; line-height: 1.2; margin: 0 0 12px; font-weight: 700; }
 .byline { margin: 0 0 32px; }
 .content h1, .content h2, .content h3, .content h4 { line-height: 1.3; margin: 1.6em 0 0.5em; }
-.content h1 { font-size: 30px; }
-.content h2 { font-size: 26px; }
-.content h3 { font-size: 22px; }
+.content h1 { font-size: 1.58em; }
+.content h2 { font-size: 1.37em; }
+.content h3 { font-size: 1.16em; }
 .content p, .content ul, .content ol, .content blockquote, .content figure, .content pre, .content table { margin: 0 0 1.1em; }
 .content img, .content video, .content svg { max-width: 100%; height: auto; }
 .content figure { margin-inline: 0; }
-.content figcaption { font: 400 14px/1.5 system-ui, sans-serif; color: #6b6863; margin-top: 6px; }
-.content a { color: #1c5fb8; }
-.content blockquote { margin-inline: 0; padding-inline-start: 18px; border-inline-start: 3px solid #d9d5cd; color: #4a4844; }
-.content pre, .content code { font: 15px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
-.content pre { overflow-x: auto; padding: 14px 16px; border-radius: 8px; background: #f0ede6; }
+.content figcaption { font: 400 14px/1.5 system-ui, sans-serif; color: var(--muted); margin-top: 6px; }
+.content a { color: var(--link); }
+.content blockquote { margin-inline: 0; padding-inline-start: 18px; border-inline-start: 3px solid var(--rule); color: var(--quote); }
+.content pre, .content code { font: 0.8em/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: normal; }
+.content pre { overflow-x: auto; padding: 14px 16px; border-radius: 8px; background: var(--code); }
 .content table { border-collapse: collapse; display: block; overflow-x: auto; }
-.content td, .content th { border: 1px solid #d9d5cd; padding: 6px 10px; }
-@media (prefers-color-scheme: dark) {
-  .page { background: #1d1c1a; color: #e8e5df; }
-  .site, .byline, .content figcaption { color: #a09c95; }
-  .content a { color: #8ab4f8; }
-  .content blockquote { border-color: #4a4742; color: #c9c5be; }
-  .content pre { background: #2a2926; }
-  .content td, .content th { border-color: #4a4742; }
-}
+.content td, .content th { border: 1px solid var(--rule); padding: 6px 10px; }
 `;
 
 /**
@@ -110,7 +148,34 @@ h1.title { font-size: 36px; line-height: 1.2; margin: 0 0 12px; font-weight: 700
  * inert, if the body was not already: the one to give back, even after the
  * page put another in its place.
  */
-let shown: { readonly host: HTMLElement; readonly inerted: HTMLElement | null } | null = null;
+let shown: {
+  readonly host: HTMLElement;
+  readonly inerted: HTMLElement | null;
+  readonly page: HTMLElement;
+  readonly body: HTMLElement;
+  readonly marks: HTMLElement;
+  /** The article's sentences, once they were asked for. */
+  sentences: ReadonlyArray<Sentence> | null;
+  /** What is marked as being read aloud. */
+  marked: Mark | null;
+  /** Draws the mark again as the article's lines move: the view resized. */
+  readonly resized: ResizeObserver;
+} | null = null;
+
+/** The look the main process last set: every article shown takes it. */
+let lastLook: Look | null = null;
+
+/** A sentence of the article: its text, and the text nodes it lies in. */
+interface Sentence {
+  readonly text: string;
+  /** Each piece of a text node, `at` characters into the sentence. */
+  readonly pieces: ReadonlyArray<{
+    readonly node: Text;
+    readonly start: number;
+    readonly end: number;
+    readonly at: number;
+  }>;
+}
 
 /** Sets each of `styles` on `element` as `!important`, as a page's policy against style attributes allows. */
 const style = (element: HTMLElement, styles: Readonly<Record<string, string>>) => {
@@ -128,6 +193,8 @@ const paragraph = (className: string, text: string) => {
 
 const hide = () => {
   if (shown === null) return;
+  shown.marks.replaceChildren();
+  shown.resized.disconnect();
   shown.host.remove();
   if (shown.inerted !== null) shown.inerted.inert = false;
   shown = null;
@@ -168,6 +235,9 @@ const show = () => {
 
   const page = document.createElement("div");
   page.className = "page";
+  const marks = document.createElement("div");
+  marks.className = "marks";
+  page.append(marks);
   const body = document.createElement("article");
   if (article.lang) body.lang = article.lang;
   if (article.dir) body.dir = article.dir;
@@ -192,17 +262,172 @@ const show = () => {
   const under = document.body;
   const inerted = under !== null && !under.inert ? under : null;
   if (inerted !== null) inerted.inert = true;
-  shown = { host, inerted };
+  const resized = new ResizeObserver(() => draw(false));
+  resized.observe(body);
+  shown = { host, inerted, page, body, marks, sentences: null, marked: null, resized };
+  if (lastLook !== null) applyLook(page, lastLook);
   document.documentElement.append(host);
   // The keys scroll the article.
   host.focus({ preventScroll: true });
   return true;
 };
 
+const isLook = (value: unknown): value is Look =>
+  typeof value === "object" &&
+  value !== null &&
+  ["font", "size", "lines", "letters", "theme"].every(
+    (key) => typeof Reflect.get(value, key) === "string",
+  );
+
+const applyLook = (page: HTMLElement, look: Look) => {
+  page.dataset["theme"] = look.theme;
+  // Set through the style object, which a page's policy against style attributes lets through.
+  page.style.setProperty("--font", look.font);
+  page.style.setProperty("--size", look.size);
+  page.style.setProperty("--lines", look.lines);
+  page.style.setProperty("--letters", look.letters);
+  // Where a sentence lies moves with the type.
+  draw(false);
+};
+
+const look = (asked: unknown) => {
+  if (!isLook(asked)) return;
+  lastLook = asked;
+  if (shown !== null) applyLook(shown.page, asked);
+};
+
+/** The article's sentences, each in the text nodes it lies in, block by block. */
+const sentencesOf = (root: HTMLElement, lang: string): ReadonlyArray<Sentence> => {
+  // The block a text node reads in: its nearest ancestor that is not laid out inline.
+  const blockOf = (node: Node) => {
+    for (let at = node.parentElement; at !== null; at = at.parentElement) {
+      if (at === root || getComputedStyle(at).display !== "inline") return at;
+    }
+    return root;
+  };
+  const blocks: Array<{ readonly block: Element; readonly nodes: Array<Text> }> = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (!(node instanceof Text)) continue;
+    const block = blockOf(node);
+    const last = blocks.at(-1);
+    if (last !== undefined && last.block === block) last.nodes.push(node);
+    else blocks.push({ block, nodes: [node] });
+  }
+  const segmenter = new Intl.Segmenter(lang === "" ? undefined : lang, { granularity: "sentence" });
+  const sentences: Array<Sentence> = [];
+  for (const { nodes } of blocks) {
+    const text = nodes.map((node) => node.data).join("");
+    const starts: Array<number> = [];
+    let length = 0;
+    for (const node of nodes) {
+      starts.push(length);
+      length += node.data.length;
+    }
+    for (const { segment, index } of segmenter.segment(text)) {
+      // A sentence without the spaces around it, so what is marked is what is read.
+      const lead = segment.length - segment.trimStart().length;
+      const trimmed = segment.trim();
+      if (trimmed === "") continue;
+      const from = index + lead;
+      const to = from + trimmed.length;
+      const pieces = nodes.flatMap((node, at) => {
+        const nodeStart = starts[at] ?? 0;
+        const start = Math.max(from, nodeStart);
+        const end = Math.min(to, nodeStart + node.data.length);
+        return start < end
+          ? [{ node, start: start - nodeStart, end: end - nodeStart, at: start - from }]
+          : [];
+      });
+      sentences.push({ text: trimmed, pieces });
+    }
+  }
+  return sentences;
+};
+
+const text = () => {
+  if (shown === null) return null;
+  const lang = shown.body.lang;
+  shown.sentences ??= sentencesOf(shown.body, lang);
+  return { lang, sentences: shown.sentences.map((sentence) => sentence.text) };
+};
+
+/** The range of `sentence` from `start` to `end` characters into it; all of it with none. */
+const rangeOf = (sentence: Sentence, start = 0, end = sentence.text.length) => {
+  const inside = sentence.pieces.filter(
+    (piece) => piece.at < end && piece.at + (piece.end - piece.start) > start,
+  );
+  const first = inside[0];
+  const last = inside.at(-1);
+  if (first === undefined || last === undefined) return null;
+  const range = document.createRange();
+  range.setStart(first.node, first.start + Math.max(0, start - first.at));
+  range.setEnd(last.node, Math.min(last.end, last.start + (end - last.at)));
+  return range;
+};
+
+const isMark = (value: unknown): value is Mark | null => {
+  if (value === null) return true;
+  if (typeof value !== "object") return false;
+  const sentence = Reflect.get(value, "sentence");
+  const word = Reflect.get(value, "word");
+  return (
+    typeof sentence === "number" &&
+    (word === null ||
+      (typeof word === "object" &&
+        typeof Reflect.get(word, "start") === "number" &&
+        typeof Reflect.get(word, "end") === "number"))
+  );
+};
+
+const mark = (asked: unknown) => {
+  if (shown === null || !isMark(asked)) return;
+  shown.marked = asked;
+  draw(true);
+};
+
+/** Draws what is marked where it lies now, and with `follow` brings it into view. */
+const draw = (follow: boolean) => {
+  if (shown === null) return;
+  const { host, page, marks, marked } = shown;
+  marks.replaceChildren();
+  const sentence = marked === null ? undefined : shown.sentences?.[marked.sentence];
+  if (marked === null || sentence === undefined) return;
+  const origin = page.getBoundingClientRect();
+  const box = (range: Range | null, className: string) => {
+    for (const rect of range?.getClientRects() ?? []) {
+      const piece = document.createElement("div");
+      piece.className = className;
+      style(piece, {
+        left: `${rect.left - origin.left - 2}px`,
+        top: `${rect.top - origin.top}px`,
+        width: `${rect.width + 4}px`,
+        height: `${rect.height}px`,
+      });
+      marks.append(piece);
+    }
+  };
+  const whole = rangeOf(sentence);
+  box(whole, "sentence");
+  if (marked.word !== null) box(rangeOf(sentence, marked.word.start, marked.word.end), "word");
+  if (!follow) return;
+  // The sentence read is kept in view, a third of the way down.
+  const top = whole?.getBoundingClientRect().top;
+  if (top === undefined) return;
+  const view = host.getBoundingClientRect();
+  if (top < view.top + 48 || top > view.bottom - 96) {
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    host.scrollBy({ top: top - view.top - view.height / 3, behavior: still ? "auto" : "smooth" });
+  }
+};
+
 const reader: PageReader = {
   readable: () => shown !== null || isProbablyReaderable(document),
   show,
   hide,
+  look,
+  text,
+  mark,
 };
 
 // This world's global, where the main process finds it: once, however often the script runs.
