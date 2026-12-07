@@ -112,6 +112,15 @@ describe("the browser's shortcuts", () => {
     assert.isNull(browserShortcutOf(press("i", { ctrl: true, alt: true, code: "KeyI" }), pc));
   });
 
+  it("opens the task manager with Shift+Esc, which a Mac leaves to the page", () => {
+    assert.strictEqual(browserShortcutOf(press("Escape", { shift: true }), pc), "taskManager");
+    assert.strictEqual(
+      browserShortcutOf(press("Escape", { shift: true }), { ...pc, loading: true }),
+      "taskManager",
+    );
+    assert.isNull(browserShortcutOf(press("Escape", { shift: true }), mac));
+  });
+
   it("takes a screenshot with Ctrl+Shift+S, and ⌘⇧S on a Mac", () => {
     assert.strictEqual(
       browserShortcutOf(press("S", { ctrl: true, shift: true }), pc),

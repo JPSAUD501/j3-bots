@@ -250,6 +250,8 @@ export const IPC_CHANNELS = {
   browserAsk: "j3bots:browser-ask",
   /** Answers `BrowserSpelling`. */
   browserSpelling: "j3bots:browser-spelling",
+  /** Answers `BrowserTasks`, to a browser window's page: the browser's processes now. */
+  browserTasks: "j3bots:browser-tasks",
   /** `BrowserSpelling`, answered with the `BrowserSpelling` after it. */
   setBrowserSpelling: "j3bots:set-browser-spelling",
   /** Answers `BrowserConnections`. */
@@ -476,6 +478,8 @@ export interface DesktopBridge {
   readonly onBrowserAsk: (listener: (ask: unknown) => void) => () => void;
   /** The languages the browser checks spelling in (a `BrowserSpelling`). */
   readonly browserSpelling: () => Promise<unknown>;
+  /** The browser's processes now, for its task manager (`BrowserTasks`). */
+  readonly browserTasks: () => Promise<unknown>;
   /** The extensions of the shared tabs (a `DesktopExtensions`), apart from the browser's state. */
   readonly browserExtensions: () => Promise<unknown>;
   /** Calls `listener` with each `DesktopExtensions`; answers a function that stops it. */

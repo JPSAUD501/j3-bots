@@ -526,6 +526,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("print", OnTab),
   /** Opens the page's developer tools, in a window of their own, or closes them. */
   Schema.TaggedStruct("devTools", OnTab),
+  /** Ends a process of tabs the task manager listed: its tabs close, as a page that crashed does. */
+  Schema.TaggedStruct("endProcess", { pid: Schema.Int.check(Schema.isGreaterThan(0)) }),
   /**
    * A picture of the page: of what the tab shows (`visible`), or of all of it
    * (`page`), copied, or saved where the person picks.
@@ -758,6 +760,43 @@ export type BrowserTabDragOver = typeof BrowserTabDragOver.Type;
  * it, and one let go that near another strip goes in, as in Chrome.
  */
 export const TAB_STRIP_MAGNETISM = 15;
+
+/**
+ * What a process of the browser is, as its task manager names it: the
+ * browser's own, the GPU's, one of the app's own pages, one of tabs, one of
+ * an extension, one of Chromium's services (`utility`), or another.
+ */
+export const BrowserTaskKind = Schema.Literals([
+  "browser",
+  "gpu",
+  "app",
+  "tab",
+  "extension",
+  "utility",
+  "other",
+]);
+export type BrowserTaskKind = typeof BrowserTaskKind.Type;
+
+/**
+ * A process of the browser, as its task manager lists it. `names`: what runs
+ * in it, its tabs' titles, its extensions' names or a service's name.
+ * `memory`: what it holds in memory now, in kilobytes (its working set).
+ * `cpu`: its share of one core since the task manager last read it, in
+ * percent. `endable`: the person may end it, a process of tabs alone.
+ */
+export const BrowserTask = Schema.Struct({
+  pid: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  kind: BrowserTaskKind,
+  names: Schema.Array(Text(1024)).check(Schema.isMaxLength(256)),
+  memory: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  cpu: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  endable: Schema.Boolean,
+});
+export type BrowserTask = typeof BrowserTask.Type;
+
+/** Every process of the browser, as its task manager lists them. */
+export const BrowserTasks = Schema.Array(BrowserTask).check(Schema.isMaxLength(1024));
+export type BrowserTasks = typeof BrowserTasks.Type;
 
 /** A still picture of a tab, for the page to draw while it covers the tab. */
 export const BrowserStill = Schema.Struct({

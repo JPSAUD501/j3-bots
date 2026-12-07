@@ -91,6 +91,8 @@ interface ToolbarProps {
   /** The menu's bookmark rows; `null` for a server that keeps no bookmarks. */
   readonly library: BookmarkRows | null;
   readonly onHistory: () => void;
+  /** Opens the task manager. */
+  readonly onTaskManager: () => void;
   readonly onFind: () => void;
   readonly onSignIns?: (() => void) | undefined;
   readonly command: (command: DesktopBrowserCommand) => void;
@@ -298,6 +300,7 @@ export function Toolbar(props: ToolbarProps) {
         share={{ onCopyLink: copyLink, onQrCode: () => setQrOf(tab?.ref ?? null) }}
         onDownloads={() => props.onDownloads(true)}
         onHistory={props.onHistory}
+        onTaskManager={props.onTaskManager}
         library={props.library}
         onFind={props.onFind}
         onSignIns={props.onSignIns}

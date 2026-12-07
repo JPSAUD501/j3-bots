@@ -293,6 +293,7 @@ describe("the desktop bridge", () => {
       onBrowserAsk: call,
       onBrowserAutofill: call,
       browserSpelling: call,
+      browserTasks: call,
       browserExtensions: call,
       onBrowserExtensions: call,
       extensionActions: call,

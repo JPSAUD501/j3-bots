@@ -7,6 +7,8 @@ import {
   type BrowserVisitor,
   type BrowserStill,
   type BrowserSuggestion,
+  type BrowserTask,
+  type BrowserTasks,
   BrowserWindowId,
   type DesktopBrowserCommand,
   type DesktopBrowserState,
@@ -377,6 +379,21 @@ export function sampleDesktopBrowser(
     setSpelling: (spelling) => Promise.resolve(spelling),
     connections: () => Promise.resolve({ secureDns: { _tag: "automatic" } }),
     setConnections: (connections) => Promise.resolve(connections),
+    // The gallery's processes, as the task manager would list them: the browser's own and its tabs'.
+    tasks: () =>
+      Promise.resolve<BrowserTasks>([
+        { pid: 4100, kind: "browser", names: [], memory: 182_400, cpu: 1.2, endable: false },
+        { pid: 4123, kind: "gpu", names: [], memory: 96_300, cpu: 0.4, endable: false },
+        { pid: 4188, kind: "app", names: [], memory: 140_900, cpu: 0.8, endable: false },
+        ...state.tabs.map((tab, index): BrowserTask => ({
+          pid: 4200 + index,
+          kind: "tab",
+          names: [tab.title || tab.url],
+          memory: 64_000 + index * 9_000,
+          cpu: 0.1,
+          endable: true,
+        })),
+      ]),
   };
 }
 

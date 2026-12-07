@@ -23,6 +23,7 @@ import {
   BrowserSpelling,
   BrowserConnections,
   BrowserStill,
+  BrowserTasks,
   BrowserTabDragOver,
   BrowserHistoryPage,
   type BrowserHistoryRequest,
@@ -145,6 +146,8 @@ export interface DesktopBrowserBridge {
   readonly connections: () => Promise<BrowserConnections | null>;
   /** Chooses it, answering what was kept. */
   readonly setConnections: (connections: BrowserConnections) => Promise<BrowserConnections | null>;
+  /** The browser's processes now, for its task manager; `null` when the app gave no answer. */
+  readonly tasks: () => Promise<BrowserTasks | null>;
 }
 
 /** What the desktop app offers the page it hosts. */
@@ -481,6 +484,7 @@ const encodeKeep = Schema.encodeSync(RecordingTranscriptKeep);
 const decodeZipSize = Schema.decodeUnknownOption(Schema.Int.check(Schema.isGreaterThan(0)));
 const decodeBrowserState = Schema.decodeUnknownOption(DesktopBrowserState);
 const decodeStill = Schema.decodeUnknownOption(BrowserStill);
+const decodeTasks = Schema.decodeUnknownOption(BrowserTasks);
 const decodeTabDragOver = Schema.decodeUnknownOption(BrowserTabDragOver);
 const decodeFound = Schema.decodeUnknownOption(BrowserFound);
 const decodeScreenshot = Schema.decodeUnknownOption(BrowserScreenshotTaken);
@@ -579,6 +583,7 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
       },
       onAsk: following((listener) => bridge.onBrowserAsk(listener), decodeAsk),
       spelling: () => ask(() => bridge.browserSpelling(), decodeSpelling),
+      tasks: () => ask(() => bridge.browserTasks(), decodeTasks),
       setSpelling: (spelling) =>
         ask(() => bridge.setBrowserSpelling(encodeSpelling(spelling)), decodeSpelling),
       connections: () => ask(() => bridge.browserConnections(), decodeConnections),
