@@ -14,6 +14,7 @@ import { deferred } from "../../lib/deferred";
 import { type DesktopBrowserBridge, hostedBridge } from "../../live/desktop";
 import { type DesktopExtensionsBridge, useDesktopExtensions } from "../../live/desktopExtensions";
 import { toggleBarShown, useBarShown } from "./bookmarks/barShown";
+import { BookmarkAllTabsDialog } from "./bookmarks/BookmarkAllTabsDialog";
 import { BookmarksBar } from "./bookmarks/BookmarksBar";
 import { BookmarkStar } from "./bookmarks/BookmarkStar";
 import {
@@ -21,6 +22,8 @@ import {
   bookmarkFor,
   bookmarkTitle,
   canBookmark,
+  type PageToBookmark,
+  pagesToBookmark,
   childrenOf,
   useBookmarks,
 } from "./bookmarks/library";
@@ -225,6 +228,8 @@ export function DesktopBrowser({
   // Caret browsing's question, open since F7 was pressed on that tab's page, or in the window (`null`).
   const [caretAsked, setCaretAsked] = useState<{ readonly on: BrowserTabRef | null } | null>(null);
   const [namingWindow, setNamingWindow] = useState(false);
+  /** The pages "Bookmark all tabs" is open on, or `null` while it is closed. */
+  const [bookmarkingAll, setBookmarkingAll] = useState<ReadonlyArray<PageToBookmark> | null>(null);
   const onCover = useCallback((what: string, covers: boolean) => {
     setCovering((current) => {
       if (current.has(what) === covers) return current;
@@ -419,6 +424,13 @@ export function DesktopBrowser({
       }
     });
   };
+  /** Opens "Bookmark all tabs" on the window's pages, when there are any to bookmark. */
+  const bookmarkAll = () => {
+    const pages = pagesToBookmark(tabs);
+    if (bookmarks === null || pages.length === 0) return;
+    setBookmarkingAll(pages);
+    onCover("bookmarkAllTabs", true);
+  };
   // Another tab in front closes the editor: coming back does not open it again.
   const [starTab, setStarTab] = useState(ref);
   if (starTab !== ref) {
@@ -541,6 +553,8 @@ export function DesktopBrowser({
         return toggleBarShown();
       case "bookmark":
         return star(target);
+      case "bookmarkAllTabs":
+        return bookmarkAll();
       case "searchTabs":
         setSearching(true);
         onCover("search", true);
@@ -771,6 +785,7 @@ export function DesktopBrowser({
                     : {
                         onStar: () => star(tab),
                         canStar: tab !== null && canBookmark(tab.url),
+                        onAllTabs: pagesToBookmark(tabs).length === 0 ? null : bookmarkAll,
                         barShown,
                         onBar: toggleBarShown,
                         onManager: () => openPage("bookmarks"),
@@ -1010,6 +1025,16 @@ export function DesktopBrowser({
             }}
             command={command}
           />
+          {bookmarks !== null && (
+            <BookmarkAllTabsDialog
+              bookmarks={bookmarks}
+              pages={bookmarkingAll}
+              onClose={() => {
+                setBookmarkingAll(null);
+                onCover("bookmarkAllTabs", false);
+              }}
+            />
+          )}
         </div>
       </BubbleWindows>
     </MotionProfileContext>

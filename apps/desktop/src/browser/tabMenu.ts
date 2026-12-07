@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { siteOf } from "@j3-bots/client-runtime/presentation";
-import type { BrowserTabRef } from "@j3-bots/contracts";
+import { BookmarkUrl, type BrowserTabRef } from "@j3-bots/contracts";
 import {
   type BrowserInternalPage,
+  type BrowserShortcut,
   type BrowserWindowId,
   type DesktopBrowserCommand,
   type DesktopBrowserTab,
@@ -10,16 +11,25 @@ import {
   type TabGroupColor,
 } from "@j3-bots/desktop-bridge";
 import type { I18n, KeyWith } from "@j3-bots/i18n";
+import * as Schema from "effect/Schema";
 
 // A tab's own menu, as the strip opens it on a right-click: what any browser
 // offers there, each entry a command the person could give otherwise. The
 // browser window's page draws it, over the tab's still, as it draws the page's menu.
 
+/**
+ * What a row does: a command, or what a shortcut does in the window's page,
+ * for what the page opens itself, as a dialog.
+ */
+type TabMenuAction =
+  | { readonly _tag: "command"; readonly command: DesktopBrowserCommand }
+  | { readonly _tag: "shortcut"; readonly shortcut: BrowserShortcut };
+
 /** A row that does something. */
 interface TabMenuItem {
   readonly kind: "item";
   readonly label: string;
-  readonly command: DesktopBrowserCommand;
+  readonly does: TabMenuAction;
   readonly enabled: boolean;
   /** The color of the group the row puts the tab in. */
   readonly swatch?: TabGroupColor;
@@ -48,6 +58,8 @@ export interface OtherWindow {
   /** How many tabs it holds. */
   readonly tabs: number;
 }
+
+const isBookmarkUrl = Schema.is(BookmarkUrl);
 
 /**
  * A submenu's rows past its first two, the new group or window and the line
@@ -106,7 +118,7 @@ export const tabMenuOf = (
   const item = (label: string, command: DesktopBrowserCommand, enabled = true): TabMenuItem => ({
     kind: "item",
     label,
-    command,
+    does: { _tag: "command", command },
     enabled,
   });
   const separator: TabMenuLeaf = { kind: "separator" };
@@ -190,5 +202,11 @@ export const tabMenuOf = (
     ),
     separator,
     item(t(REOPEN[lastClosed ?? "tab"]), { _tag: "reopen" }, lastClosed !== null),
+    {
+      kind: "item",
+      label: t("desktopBrowser.library.allTabs.row"),
+      does: { _tag: "shortcut", shortcut: "bookmarkAllTabs" },
+      enabled: here.some((each) => isBookmarkUrl(each.url)),
+    },
   ];
 };

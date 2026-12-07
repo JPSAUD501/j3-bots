@@ -99,6 +99,27 @@ export const canBookmark = (url: string) => isBookmarkUrl(url);
 /** A page's title as a bookmark keeps it. */
 export const bookmarkTitle = (title: string) => title.trim().slice(0, MAX_BOOKMARK_TITLE_LENGTH);
 
+/** A page "Bookmark all tabs" keeps, its title as a bookmark keeps it. */
+export interface PageToBookmark {
+  readonly title: string;
+  readonly url: string;
+}
+
+/**
+ * The pages of `tabs`, in their order, as "Bookmark all tabs" keeps them: each
+ * page a bookmark can hold, once, however many tabs show it.
+ */
+export const pagesToBookmark = (
+  tabs: ReadonlyArray<PageToBookmark>,
+): ReadonlyArray<PageToBookmark> => {
+  const seen = new Set<string>();
+  return tabs.flatMap((tab) => {
+    if (!canBookmark(tab.url) || seen.has(tab.url)) return [];
+    seen.add(tab.url);
+    return [{ title: bookmarkTitle(tab.title), url: tab.url }];
+  });
+};
+
 /** The bookmarks whose title or address holds every word of `query`, case and accents aside. */
 export const searchBookmarks = (
   library: BookmarkLibrary,

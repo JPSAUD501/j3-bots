@@ -1299,6 +1299,12 @@ const sentences = {
   "desktopBrowser.library.deleteFolder": "Excluir “{name}”?",
   "desktopBrowser.library.deleteFolderBody": "Tudo o que está na pasta é excluído com ela.",
   "desktopBrowser.library.newFolder": "Nova pasta",
+  "desktopBrowser.library.allTabs": "Adicionar todas as abas aos favoritos",
+  "desktopBrowser.library.allTabs.row": "Adicionar todas as abas aos favoritos…",
+  "desktopBrowser.library.allTabs.count.one":
+    "{count} página desta janela vai para uma nova pasta.",
+  "desktopBrowser.library.allTabs.count.other":
+    "{count} páginas desta janela vão para uma nova pasta.",
   "desktopBrowser.library.search": "Pesquisar favoritos",
   "desktopBrowser.library.noMatch": "Nenhum favorito corresponde a “{text}”",
   "desktopBrowser.library.openNewTab": "Abrir em nova aba",
