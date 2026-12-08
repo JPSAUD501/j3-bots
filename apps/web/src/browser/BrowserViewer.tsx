@@ -138,7 +138,7 @@ export function BrowserViewer({
         listed.find((each) => each.ref === frontRef) ??
         (shared ? (botsTab(listed, bot.id) ?? listed[0]) : undefined) ??
         null);
-  // The address follows the tab shown, so a reload shows it again and the browsing bar knows it is in view.
+  // The address follows the tab shown, so a reload shows it again.
   const shownRef = tab?.ref ?? null;
   const keepShown = useEffectEvent((shown: BrowserTabRef) => {
     if (shown !== target) onShown(shown);

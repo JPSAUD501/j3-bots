@@ -142,9 +142,9 @@ export type Screens = {
   routineRuns: { readonly botId: BotId; readonly routineId: RoutineId };
   /**
    * The live view of the browser, opened from `botId`'s conversation, on the
-   * tab `ref` names or else that bot's tab; with `tabs`, the tabs shown over it.
+   * tab `ref` names or else that bot's tab.
    */
-  browser: { readonly botId: BotId; readonly ref?: BrowserTabRef; readonly tabs?: true };
+  browser: { readonly botId: BotId; readonly ref?: BrowserTabRef };
   /**
    * A little one's history, read only, opened from where its bot's little ones
    * stand or from the history of the little one that handed it work. `label`

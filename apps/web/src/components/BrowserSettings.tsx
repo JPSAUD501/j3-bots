@@ -15,7 +15,6 @@ import { LANGUAGE_NAMES } from "@j3-bots/i18n";
 import type { BrowserHome } from "@j3-bots/desktop-bridge";
 import { useId, useState } from "react";
 import { useI18n } from "../app/context";
-import { setBrowsingBarShown, useBrowsingBarShown } from "../browser/browsingBarShown";
 import { useDesktopBrowser } from "../browser/desktop/state";
 import { cn } from "../lib/cn";
 import { deferred } from "../lib/deferred";
@@ -53,9 +52,8 @@ const ChromeLink = deferred(() =>
 );
 
 /**
- * Settings' Browser page. First whether a conversation says when a bot is
- * in the browser, with its browsing bar. In the desktop app, then the app
- * as the system's web browser, its Home button, the engine its address bar searches with and
+ * Settings' Browser page. In the desktop app, first the app as the system's web browser,
+ * its Home button, the engine its address bar searches with and
  * the way to its search engines, the spelling its pages check, the way to its Site
  * settings, what each site may use, how it connects to sites, and
  * the extensions that come with it, each to
@@ -126,7 +124,6 @@ export function BrowserSection({
       : null;
   return (
     <>
-      <BrowsingBarSection />
       {desktop !== null && <DefaultBrowserSection handle={desktop.defaultBrowser} />}
       {search !== undefined && <SearchSection browser={search} />}
       {home !== undefined && <HomeSection home={home} />}
@@ -164,23 +161,6 @@ export function BrowserSection({
 
 const decodeAddress = Schema.decodeUnknownOption(SavedAddress);
 const decodeCard = Schema.decodeUnknownOption(SavedCard);
-
-/** Whether the browsing bar shows on this device: on until the person closes it, or turns it off here. */
-function BrowsingBarSection() {
-  const { t } = useI18n();
-  const shown = useBrowsingBarShown();
-  return (
-    <Section>
-      <SwitchRow
-        label={t("browser.bar.setting")}
-        hint={t("browser.bar.setting.hint")}
-        checked={shown}
-        readOnly={false}
-        onChange={setBrowsingBarShown}
-      />
-    </Section>
-  );
-}
 
 /**
  * The engine the address bar searches with, picked from every engine, the

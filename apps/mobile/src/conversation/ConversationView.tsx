@@ -119,7 +119,6 @@ import { createHighlights, Quotes } from "./Quotes.tsx";
 import { Reactions } from "./Reactions.tsx";
 import { ReadOnlyMark } from "./ReadOnlyMark.tsx";
 import { ToLatest } from "./ToLatest.tsx";
-import { BrowsingBar } from "../browser/BrowsingBar.tsx";
 import { conversationVisuals, ConversationVisualsContext } from "./visuals.ts";
 import { EntryWidths } from "./widths.ts";
 import { ThemeBackdrop } from "../themes/ThemeBackdrop.tsx";
@@ -482,16 +481,6 @@ export function ConversationView({
   const widths = useEntryWidths(column);
 
   const room = item._tag === "room" ? item.room : null;
-  // The bots whose tabs the browsing bar tells of: a room's, those answering in it now.
-  const browsingBots =
-    bot !== null
-      ? [bot]
-      : room?.status === "active"
-        ? room.answering.flatMap((botId) => {
-            const member = bots.get(botId);
-            return member === undefined ? [] : [member];
-          })
-        : [];
   const engine = useEngineStatus();
   const engineNow = engine._tag === "ready" ? engine.value : null;
   // Kept while the hold reads the same, so the list redraws its rows only when it changes.
@@ -763,7 +752,6 @@ export function ConversationView({
               style={{ paddingBottom: insets.bottom }}
             >
               <View className="w-full self-center" style={{ maxWidth: layout.textColumn }}>
-                {!archived && !quiet && <BrowsingBar bots={browsingBots} />}
                 {archived ? (
                   <ArchivedLine room={room} />
                 ) : botsOnly ? (

@@ -135,10 +135,6 @@ export const frontOf = (state: DesktopBrowserState): DesktopBrowserTab | null =>
   return front === null ? null : (state.tabs.find((tab) => tab.ref === front) ?? null);
 };
 
-/** Whether `tab` is in front of the browser's window the person is using. */
-export const inFrontOfPerson = (state: DesktopBrowserState, tab: BrowserTabRef): boolean =>
-  state.windows.some((each) => each.focused && each.front === tab);
-
 /**
  * What a tab is called: its page's title, its site, or a new tab. `named`
  * names the app's own pages, and a new tab with `null`. While another page is

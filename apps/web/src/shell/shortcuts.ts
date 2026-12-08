@@ -70,14 +70,14 @@ function isEditable(target: EventTarget | null): boolean {
 /**
  * Whether `/` at the event's target is for the composer: with the focus on
  * nothing, in the conversation or in the roster. Anywhere else, as in the
- * browser beside the conversation and its tabs and toolbar, the details, the
- * browsing bar or a menu or dialog, the key is for what has the focus.
+ * browser beside the conversation and its tabs and toolbar, the details, or
+ * a menu or dialog, the key is for what has the focus.
  */
 export function slashIsTheComposers(target: EventTarget | null): boolean {
   if (!(target instanceof Element) || target === document.body) return true;
   if (isEditable(target)) return false;
   return (
     target.closest("[data-slot=conversation], [data-slot=roster]") !== null &&
-    target.closest("[data-slot=browsing-bar], [role=dialog], [role=menu], [role=listbox]") === null
+    target.closest("[role=dialog], [role=menu], [role=listbox]") === null
   );
 }

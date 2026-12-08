@@ -9,17 +9,16 @@ import { useSyncExternalStore } from "react";
 import { Uniwind } from "uniwind";
 import { keepNightMode } from "./platform/nightMode.ts";
 
-// The appearance this phone shows, the theme it picked, its language, and
-// whether a conversation shows its browsing bar. The appearance and the theme
-// are the person's once they pick them, which the server keeps and every
-// device follows (decision 0149, themes/ThemeRuntime.tsx); until then the
-// phone's own. The phone keeps the appearance it showed last, so the app
-// starts in it before the server answers. The language and the bar are the
-// phone's own. The appearance and the language default to following the
-// system, and the theme to the server's. They are the phone's, not a
-// pairing's: signing out keeps them. They are read synchronously, before the
-// first screen, from expo-sqlite's key-value store, which is a database of
-// its own.
+// The appearance this phone shows, the theme it picked and its language.
+// The appearance and the theme are the person's once they pick them, which
+// the server keeps and every device follows (decision 0149,
+// themes/ThemeRuntime.tsx); until then the phone's own. The phone keeps the
+// appearance it showed last, so the app starts in it before the server
+// answers. The language is the phone's own. The appearance and the language
+// default to following the system, and the theme to the server's. They are
+// the phone's, not a pairing's: signing out keeps them. They are read
+// synchronously, before the first screen, from expo-sqlite's key-value
+// store, which is a database of its own.
 
 const AppearanceChoice = Schema.Literals(["system", "light", "dark"]);
 
@@ -30,7 +29,6 @@ const KEYS = {
   appearance: "j3:appearance",
   language: "j3:language",
   theme: "j3:theme",
-  browsingBar: "j3:browsing-bar",
 } as const;
 
 interface Preferences {
@@ -41,11 +39,6 @@ interface Preferences {
    * server keeps; null for the server's default.
    */
   readonly themeId: ThemeId | null;
-  /**
-   * A conversation shows its browsing bar while a bot is on a tab: on until
-   * the person closes the bar, or turns it off in Settings, which turns it on again.
-   */
-  readonly browsingBar: boolean;
 }
 
 function readRaw(key: string): string | null {
@@ -75,7 +68,6 @@ let current: Preferences = {
   appearance: readStored(KEYS.appearance, AppearanceChoice, "system"),
   language: readStored(KEYS.language, LanguageChoice, "system"),
   themeId: Option.getOrNull(Schema.decodeUnknownOption(ThemeId)(readRaw(KEYS.theme))),
-  browsingBar: readRaw(KEYS.browsingBar) !== "off",
 };
 const listeners = new Set<() => void>();
 
@@ -131,12 +123,6 @@ export function forgetThemeId(): void {
 export function setLanguage(language: LanguageChoice): void {
   writeStored(KEYS.language, language === "system" ? null : language);
   update({ ...current, language });
-}
-
-/** Shows the browsing bar in every conversation, or no longer in any. */
-export function setBrowsingBarShown(shown: boolean): void {
-  writeStored(KEYS.browsingBar, shown ? null : "off");
-  update({ ...current, browsingBar: shown });
 }
 
 /** Calls `listener` after each change of a preference. Returns the function that stops it. */

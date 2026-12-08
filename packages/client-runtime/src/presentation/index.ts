@@ -150,14 +150,7 @@ export {
   type ViewLiveness,
   viewLiveness,
 } from "./browserTabs.ts";
-export {
-  type BotBrowsing,
-  botBrowsing,
-  browsingBots,
-  browsingTabs,
-  type TabInView,
-  turnUnderWay,
-} from "./browsing.ts";
+export { type BotBrowsing, botBrowsing } from "./browsing.ts";
 export {
   dragged,
   draggedView,

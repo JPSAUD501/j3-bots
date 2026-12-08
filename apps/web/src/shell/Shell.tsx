@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
   Avatar,
-  Bot,
   BotAppId,
   BotId,
   BrowserTabRef,
@@ -45,10 +44,9 @@ import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { type LinkOpener, LinkOpenerContext } from "../components/linkOpener";
 import { type LittleOneOpener, LittleOneOpenerContext } from "../components/littleOneOpener";
 import { LittleOneSheet } from "../components/LittleOneSheet";
-import { inFrontOfPerson, useDesktopBrowserHere } from "../browser/desktop/state";
+import { useDesktopBrowserHere } from "../browser/desktop/state";
 import { desktop } from "../live/desktop";
 import { desktopDefaultBrowser } from "../live/desktopImport";
-import { BrowsingBar } from "../browser/BrowsingBar";
 import type { BrowserViewerHandle } from "../browser/BrowserViewer";
 import { BrowserProvider } from "../browser/context";
 import {
@@ -222,6 +220,12 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   );
   // What the operator opens most once the app is up, fetched when the page is idle.
   useEffect(() => preloadWhenIdle(settingsPanel.preload), []);
+  // The bot's browser for this width, so it opens at once from the header or a bot's card.
+  const browserCode =
+    layout === null ? null : layout === "wide" ? preloadBrowserViewer : preloadLiveView;
+  useEffect(() => {
+    if (browserCode !== null) preloadWhenIdle(browserCode);
+  }, [browserCode]);
   const telegramSupported = data.telegram.supported;
   useEffect(() => {
     if (telegramSupported) preloadWhenIdle(telegramDetails.preload, telegramHistory.preload);
@@ -294,14 +298,6 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     data.telegram.supported;
   const detailsOpen =
     navigation.detailsOpen && browserTarget === null && shownLittleOnes === null && !telegramOpen;
-  // The browser opened at its tabs, from the browsing bar's icons, until it closes.
-  const browserOpen = navigation.browser !== null;
-  const [wasOpen, setWasOpen] = useState(browserOpen);
-  const [browserOpensOn, setBrowserOpensOn] = useState<"tabs" | null>(null);
-  if (wasOpen !== browserOpen) {
-    if (!browserOpen) setBrowserOpensOn(null);
-    setWasOpen(browserOpen);
-  }
   const aside =
     browserTarget !== null
       ? "browser"
@@ -333,35 +329,12 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   };
   // Every bot, in the roster's order: the sidebar's globe tells of any on a tab.
   const rosterBots = rosterItems.flatMap((each) => (each._tag === "bot" ? [each.bot] : []));
-  // The bots of the conversation shown, whose tabs its browsing bar tells of: a room's, those
-  // answering in it now.
-  const conversationBots: ReadonlyArray<Bot> =
-    item === null
-      ? []
-      : item._tag === "bot"
-        ? [item.bot]
-        : item.room.status === "active"
-          ? item.room.answering.flatMap((botId) => {
-              const member = rosterItems.find(
-                (each) => each._tag === "bot" && each.bot.id === botId,
-              );
-              return member?._tag === "bot" ? [member.bot] : [];
-            })
-          : [];
-  // What the person sees of the browser already, which the browsing bar leaves out: the tab the
-  // viewer shows, and the one in front in the desktop browser's window while it is the window in
-  // use. The viewer at the bot's front tab follows the bot.
-  const viewerFront = browserTarget === "front" && item?._tag === "bot" ? item.bot.id : null;
-  const tabsInView = (botId: BotId, tab: BrowserTabRef) =>
-    botId === viewerFront ||
-    (browserTarget !== null && browserTarget === tab) ||
-    (desktopBrowser !== null && inFrontOfPerson(desktopBrowser, tab));
   /**
    * Opens the tab a bot is on: in the desktop browser's window, in front, when it runs there;
    * otherwise in the viewer, over the bot's conversation. `"front"` opens the viewer at the bot's
    * front tab, or at any tab while the bot is on none.
    */
-  const seeTab = (botId: BotId, tab: BrowserTabRef | "front", opensOn: "tabs" | null) => {
+  const seeTab = (botId: BotId, tab: BrowserTabRef | "front") => {
     if (
       desktop !== null &&
       tab !== "front" &&
@@ -370,7 +343,6 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       desktop.browser.command({ _tag: "show", tab });
       return;
     }
-    setBrowserOpensOn(opensOn);
     if (item?._tag === "bot" && item.bot.id === botId) navigation.setBrowser(tab);
     else navigation.openBrowserOf(botId, tab);
   };
@@ -1002,15 +974,6 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             tintOf(item._tag === "bot" ? item.bot.profile.avatar : null),
           )}
         >
-          <BrowsingBar
-            bots={conversationBots}
-            inView={tabsInView}
-            short={layout === "phone"}
-            onSee={(botId, tab) => seeTab(botId, tab, null)}
-            // The wide viewer shows one tab, with no list of them to open at.
-            onTabs={layout === "wide" ? null : (botId, tab) => seeTab(botId, tab, "tabs")}
-            preload={layout === "wide" ? preloadBrowserViewer : preloadLiveView}
-          />
           {item._tag === "bot" && (
             <BotAccountNotice
               bot={item.bot}
@@ -1075,8 +1038,6 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             key={browserBot.id}
             bot={browserBot}
             target={browserTarget}
-            opensOn={browserOpensOn}
-            onOpened={() => setBrowserOpensOn(null)}
             wayBack={layout === "tablet"}
             onShown={navigation.keepBrowser}
             onClose={() => navigation.setBrowser(null)}
@@ -1232,7 +1193,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     send: intents.sendQuickMessage,
     routines: data.routines,
     showing: intents.setCardBot,
-    openBrowser: (botId, tab) => seeTab(botId, tab, null),
+    openBrowser: (botId, tab) => seeTab(botId, tab),
   };
 
   return (
@@ -1279,7 +1240,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                                   }
                             }
                             compact={railed && !peeking}
-                            onSee={(botId, tab) => seeTab(botId, tab, null)}
+                            onSee={(botId, tab) => seeTab(botId, tab)}
                           />
                         </>
                       }
