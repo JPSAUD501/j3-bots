@@ -31,9 +31,24 @@ const APP =
         args: sandboxInstalled(NodePath.resolve(packaged)) ? [] : ["--no-sandbox"],
       };
 
+/** The relays started, each with its exit, which a failed check ends before removing their folders. */
+const started: Array<{
+  readonly process: NodeChildProcess.ChildProcess;
+  readonly exited: Promise<unknown>;
+}> = [];
 const folders: Array<string> = [];
-afterEach(() => {
-  for (const folder of folders.splice(0)) NodeFs.rmSync(folder, { recursive: true, force: true });
+afterEach(async () => {
+  for (const relay of started.splice(0)) {
+    if (relay.process.exitCode !== null || relay.process.signalCode !== null) continue;
+    // The relay's whole tree: on Windows `cmd.exe`, the app it started and Chromium's processes.
+    if (process.platform === "win32" && relay.process.pid !== undefined)
+      NodeChildProcess.spawnSync("taskkill", ["/pid", String(relay.process.pid), "/t", "/f"]);
+    else relay.process.kill("SIGKILL");
+    await relay.exited;
+  }
+  // Windows lets a folder go only once the processes that held files there have.
+  for (const folder of folders.splice(0))
+    NodeFs.rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 const folder = () => {
   const made = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "j3-relay-check-"));
@@ -113,12 +128,21 @@ const relayOnce = async (options: {
           env,
           stdio: ["pipe", "pipe", "inherit"],
         });
-  const exited = new Promise<number | null>((resolve) => relay.once("exit", resolve));
+  let ended: { readonly code: number | null } | undefined;
+  const exited = new Promise<number | null>((resolve) =>
+    relay.once("exit", (code) => {
+      ended = { code };
+      resolve(code);
+    }),
+  );
+  started.push({ process: relay, exited });
   const reader = makeFrameReader(1024 * 1024);
   const heard: Array<unknown> = [];
   relay.stdout.on("data", (chunk: Buffer) => heard.push(...reader.push(chunk).messages));
   relay.stdin.write(frame({ _tag: "hello", n: options.n }));
-  await until(() => heard.length > 0);
+  await until(() => heard.length > 0 || ended !== undefined);
+  if (heard.length === 0)
+    throw new Error(`The relay ended, with ${ended?.code}, before it answered.`);
   relay.stdin.end();
   return { heard, code: await exited };
 };

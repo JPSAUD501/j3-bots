@@ -105,6 +105,13 @@ export const posixLauncher = (command: HostCommand): string =>
  * folder (`%~dp0`), which `cmd.exe` gives whole, whatever the person's name in
  * it. A Windows path holds no `"`; a `%` in one is doubled, as a batch file
  * reads it once.
+ *
+ * The browser's end of the pipe it reads goes to the app as stderr, and the
+ * app's stdout goes nowhere (`2>&1 1>nul`, in that order): Electron writes a
+ * new line to stdout as it starts on Windows, before any of the app's code
+ * runs (Read, electron `shell/app/electron_main_delegate.cc` at v44.10.1,
+ * `BasicStartupComplete`), which the browser would read as the start of the
+ * relay's first message. The relay writes to stderr there (`relayMode.ts`).
  */
 export const windowsLauncher = (command: HostCommand): string => {
   const literal = (text: string) => text.replaceAll("%", "%%");
@@ -116,7 +123,7 @@ export const windowsLauncher = (command: HostCommand): string => {
       ([name, value]) => `set "${name}=${literal(value)}"`,
     ),
     `set "J3_CHROME_LINK=%~dp0${LINK_FILE}"`,
-    `${[command.program, ...command.args].map((word) => `"${literal(word)}"`).join(" ")} %*`,
+    `2>&1 1>nul ${[command.program, ...command.args].map((word) => `"${literal(word)}"`).join(" ")} %*`,
     "",
   ].join("\r\n");
 };

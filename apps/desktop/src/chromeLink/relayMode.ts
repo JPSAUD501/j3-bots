@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @effect-diagnostics nodeBuiltinImport:off -- The relay a browser starts, before and outside the app's own program: a scratch folder and the process's pipes.
 import * as NodeFs from "node:fs";
+import * as NodeNet from "node:net";
 import * as NodeOs from "node:os";
 import * as NodePath from "node:path";
 import { app } from "electron";
@@ -17,6 +18,15 @@ import { RELAY_ARGUMENTS, RELAY_SWITCH } from "./relaySwitch.ts";
 // (Assumed: `prohibited` keeps it out of the Dock, as Electron documents).
 // Linux's launcher starts it without a display (`--ozone-platform=headless`),
 // which Chromium reads before this runs.
+//
+// The browser's pipes: it reads the one the browser writes on file descriptor
+// 0 itself, as Node reads a pipe given as stdin, since Electron's main process
+// on Windows gives a `process.stdin` that has always ended (Read, electron
+// `lib/common/init.ts` at v44.0.0). It writes to the browser on stdout, and on
+// Windows on stderr, which the launcher makes the browser's pipe there, since
+// Electron writes to stdout as it starts (`hostFiles.ts`). So nothing else
+// writes to either: an error the relay does not handle ends it, as no one
+// would see Electron's dialog, which waits forever.
 
 /** The scratch folders' names begin with this, then the relay's process id and a dash. */
 const PREFIX = "j3-link-relay-";
@@ -53,6 +63,8 @@ const sweep = (temporary: string) => {
   }
 };
 
+process.on("uncaughtException", () => app.exit(1));
+
 const temporary = NodeOs.tmpdir();
 const scratch = NodeFs.mkdtempSync(NodePath.join(temporary, `${PREFIX}${process.pid}-`));
 sweep(temporary);
@@ -69,10 +81,15 @@ void app.whenReady().then(() => {
   relay({
     origin: args[0] ?? "",
     linkFile: process.env["J3_CHROME_LINK"],
-    input: process.stdin,
-    output: process.stdout,
+    input: new NodeNet.Socket({ fd: 0, readable: true, writable: false }),
+    output: process.platform === "win32" ? process.stderr : process.stdout,
     end: (code) => {
-      NodeFs.rmSync(scratch, { recursive: true, force: true });
+      // Windows removes no file Chromium still holds; the next relay's sweep removes what is left.
+      try {
+        NodeFs.rmSync(scratch, { recursive: true, force: true });
+      } catch {
+        // Left for the next relay.
+      }
       app.exit(code);
     },
   });
