@@ -325,7 +325,7 @@ const TILES = 8;
 /**
  * A new tab: the address waits in the bar above, and here sit the bookmarks bar's
  * pages, then the sites used most. A private window's says what it keeps and
- * what it does not (decision 0159), and lists no site.
+ * what it does not (decision 0169), and lists no site.
  */
 function NewTab({
   bridge,

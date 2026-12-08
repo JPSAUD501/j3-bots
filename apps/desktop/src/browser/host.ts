@@ -77,7 +77,7 @@ import { appUserAgent, chromiumUserAgent } from "./userAgent.ts";
 // in one persistent partition that holds the shared sign-ins, which the J3
 // Bots server drives through the page host protocol. The private windows'
 // tabs share one partition, in memory, which is forgotten with the last of
-// them and never used again (decision 0159). It says
+// them and never used again (decision 0169). It says
 // what it is (decision 0112): Electron's own user agent and client hints,
 // with the app's name, and requests as Electron sends them.
 

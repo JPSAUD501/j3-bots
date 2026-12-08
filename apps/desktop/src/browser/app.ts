@@ -1204,7 +1204,7 @@ export const serveBrowser = (options: {
 
     /**
      * The browser now, as the page of `here`'s window reads it, or another of the app's pages
-     * (`null`). Each kind of window sees its own (decision 0159): a private window's page the
+     * (`null`). Each kind of window sees its own (decision 0169): a private window's page the
      * private windows, any other page the shared ones, so the main window's page, which tells
      * the server who is on each tab, never hears of a private one.
      */
@@ -1570,7 +1570,7 @@ export const serveBrowser = (options: {
         screen.getAllDisplays().map((display) => display.workArea),
         BROWSER_WINDOW_SIZE,
       );
-      // A private window is always dark, in the stock look, whatever the person's (decision 0159).
+      // A private window is always dark, in the stock look, whatever the person's (decision 0169).
       const kind = strip.kindOf(id) ?? "shared";
       // Its tab strip is its top row, which its controls share.
       const window = windowWithControls(CONTROLS_ROW.browserStrip, {

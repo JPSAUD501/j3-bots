@@ -44,7 +44,7 @@ function Themed({ app }: { readonly app: Desktop }) {
     document.title = title;
   }, [title]);
   // A private window is drawn dark in the stock theme, whatever theme the
-  // person picked, so it never passes for one of their windows (decision 0159).
+  // person picked, so it never passes for one of their windows (decision 0169).
   const privately = state !== null && windowHere(state)?.kind === "private";
   useLayoutEffect(() => {
     giveStockDark(privately);

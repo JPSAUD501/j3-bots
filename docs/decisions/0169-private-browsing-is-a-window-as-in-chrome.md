@@ -1,4 +1,4 @@
-# 0159: Private browsing is a window, as in Chrome
+# 0169: Private browsing is a window, as in Chrome
 
 **Status:** Accepted for 0.26. Amends [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md): private browsing moves from a tab to windows of their own, which share one partition. Amends [0142](0142-the-desktops-browser-has-windows-each-with-its-own-tabs.md): a window is shared or private, and a tab stays in windows of its kind. Amends [0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md): no extension can be allowed in a private window.
 

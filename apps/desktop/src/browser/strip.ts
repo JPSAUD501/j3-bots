@@ -19,7 +19,7 @@ import type {
 // changes a tab's record only through what this offers.
 //
 // A window is shared or private, and so is each tab, which never goes to a
-// window of the other kind (decision 0159): the window a tab is asked for in
+// window of the other kind (decision 0169): the window a tab is asked for in
 // is taken only when it is the tab's kind. Each kind keeps its own closed
 // tabs, and the private windows' go with the last of them.
 //

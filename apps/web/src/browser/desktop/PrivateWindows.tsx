@@ -12,7 +12,7 @@ import { popup } from "./controls";
 // A private window's mark, where Chrome has its own: in the bar, before the
 // menu. It says the window is private and how many private windows are open,
 // and its menu closes them all, which forgets everything they kept
-// (decision 0159).
+// (decision 0169).
 
 export function PrivateWindows({
   count,

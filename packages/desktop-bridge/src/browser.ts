@@ -67,7 +67,7 @@ export const BrowserWindowId = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)
 export type BrowserWindowId = typeof BrowserWindowId.Type;
 
 /**
- * What kind of window it is (decision 0159). `shared`: its tabs are in the
+ * What kind of window it is (decision 0169). `shared`: its tabs are in the
  * partition the bots share, with the person's sign-ins. `private`: its tabs
  * share one partition kept in memory with every other private window's,
  * which no bot sees, and which is forgotten as the last private window

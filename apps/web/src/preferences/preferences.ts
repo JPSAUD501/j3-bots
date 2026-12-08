@@ -182,7 +182,7 @@ export function giveAppearance(appearance: "light" | "dark" | null) {
 
 /**
  * Shows this page in the stock theme's dark appearance whatever its person
- * picked, as a private window is drawn (decision 0159), or in their choice
+ * picked, as a private window is drawn (decision 0169), or in their choice
  * again for false. Nothing is kept: it is this page's alone.
  */
 export function giveStockDark(on: boolean) {

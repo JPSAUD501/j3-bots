@@ -8912,7 +8912,7 @@ function DesktopBrowserSection() {
             width={640}
             height={520}
           >
-            {/* The app draws a private window dark whatever the person's theme (decision 0159). */}
+            {/* The app draws a private window dark whatever the person's theme (decision 0169). */}
             <div className="dark h-full bg-background text-foreground">
               <DesktopBrowserFrame
                 state={desktopBrowserAt(
