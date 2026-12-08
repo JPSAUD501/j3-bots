@@ -35,7 +35,7 @@ import type { Accepted } from "./listener.ts";
 // app did not hear, which the extension tells it as it next connects.
 //
 // A linked browser may keep its bookmarks and history in step too (decision
-// 0159). Its history comes to this computer's; its bookmarks go to the
+// 0171). Its history comes to this computer's; its bookmarks go to the
 // server, from one linked browser on this computer at a time, the one whose
 // bookmarks the person turned on last: two profiles never bring the same
 // bookmarks together with J3 Bots' twice over, and the others are told to

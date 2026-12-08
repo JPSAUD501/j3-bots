@@ -39,7 +39,7 @@ import { isOlder } from "./versions.ts";
 // that server, on a link socket of its own, as a host of the shared
 // sign-ins with no tabs, for as long as it stays connected and the app
 // signed in there, its bookmarks kept in step there while the person has
-// them on, and its history with this computer's (decision 0159).
+// them on, and its history with this computer's (decision 0171).
 
 /** The browsers' names, as the person knows them. */
 const BROWSER_NAMES: Record<LinkedBrowser, string> = {

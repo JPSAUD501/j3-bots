@@ -37,7 +37,7 @@ import * as Stream from "effect/Stream";
 // with the sites the link shares as it subscribes, so no change after them
 // is lost to it. An extension of protocol 2 also keeps the browser's
 // bookmarks and history in step while the person has them on (decision
-// 0159): its bookmarks go to the server, which it names the link to, and
+// 0171): its bookmarks go to the server, which it names the link to, and
 // its history to this computer's alone.
 
 /** The extension's first words on a connection. */

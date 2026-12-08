@@ -60,7 +60,7 @@ export const BrowserLinkHello = Schema.Struct({
    * The link's own id, the same until the person unlinks the browser. Only a
    * link that can keep the browser's bookmarks in step names it, and the
    * server calls `bookmarks.events` and `bookmarks.write` only on one that
-   * does (decision 0159).
+   * does (decision 0171).
    */
   link: Schema.optionalKey(LinkId),
 });
@@ -98,7 +98,7 @@ const placed = {
 
 /**
  * A linked browser's bookmarks under its bookmarks bar and its other
- * bookmarks (decision 0159), which stand for J3 Bots' two roots. A browser
+ * bookmarks (decision 0171), which stand for J3 Bots' two roots. A browser
  * that keeps them for an account and for the computer apart has two folders
  * of each; their bookmarks follow one another, in the order given. Only what
  * J3 Bots can hold is here: a bookmark of a web page, and a folder with a

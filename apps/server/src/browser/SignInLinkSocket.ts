@@ -81,7 +81,7 @@ const syncLink = Effect.fn("SignInLinkSocket.syncLink")(function* (
  * browser's extension. A link that says it is another device's, or speaks
  * another version of the protocol, is closed before anything is synced; so
  * is one whose device is revoked. A link that names itself in its hello also
- * keeps the browser's bookmarks in step with J3 Bots' (decision 0159).
+ * keeps the browser's bookmarks in step with J3 Bots' (decision 0171).
  * Nothing the socket carries is logged, but the protocol version of a hello
  * that speaks another.
  */
@@ -117,7 +117,7 @@ export const route = HttpRouter.add(
             },
           );
         }
-        // A link that names itself keeps the browser's bookmarks in step too (decision 0159).
+        // A link that names itself keeps the browser's bookmarks in step too (decision 0171).
         const bookmarks =
           hello.link === undefined
             ? Effect.void

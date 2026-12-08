@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 // J3 Link for Chrome on this computer (decision 0141), as Settings → Browser
 // shows it: whether the person set it up, the browsers they linked through
 // it, the sites each shares and whether it keeps its bookmarks and history
-// in step (decision 0159), and the browsers unlinked whose sites they have
+// in step (decision 0171), and the browsers unlinked whose sites they have
 // not said whether to keep. The main process holds it; the page asks.
 
 const Version = Schema.String.check(Schema.isMaxLength(32));

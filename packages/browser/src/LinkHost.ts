@@ -31,7 +31,7 @@ export interface LinkHost {
     BrowserHostError
   >;
   readonly writeCookies: (changes: BrowserCookieChanges) => Effect.Effect<void, BrowserHostError>;
-  /** Its bookmarks as they change: asked only of a link whose hello names it (decision 0159). */
+  /** Its bookmarks as they change: asked only of a link whose hello names it (decision 0171). */
   readonly bookmarkEvents: Stream.Stream<LinkedBookmarksEvent, BrowserHostError>;
   readonly writeBookmarks: (
     changes: ReadonlyArray<LinkedBookmarkChange>,

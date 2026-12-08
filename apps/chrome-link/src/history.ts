@@ -7,7 +7,7 @@ import {
 } from "./protocol.ts";
 
 // The browser's history as the link brings it to J3 Bots' on this computer
-// (decision 0159): read from `chrome.history`, its pages of the web in the
+// (decision 0171): read from `chrome.history`, its pages of the web in the
 // last `HISTORY_DAYS`, each with every visit the browser holds there. What
 // changes while the app is not reached waits in a queue the extension keeps,
 // as the pages to read again and those the browser removed: past

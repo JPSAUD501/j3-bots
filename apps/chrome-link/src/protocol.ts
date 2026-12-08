@@ -29,7 +29,7 @@ export const EXTENSION_ID = "cjkjkplnplnjoepdpjmnbebpedbidimm";
 
 /**
  * Bumped when a change would break an extension and an app built a version
- * apart. 2 adds bookmarks, history and the profile's name (decision 0159);
+ * apart. 2 adds bookmarks, history and the profile's name (decision 0171);
  * the app still links an extension of 1, for its sites alone.
  */
 export const LINK_PROTOCOL_VERSION = 2;
@@ -130,7 +130,7 @@ export const ProfileName = Schema.String.check(Schema.isMaxLength(MAX_PROFILE_NA
 /**
  * What the person keeps in step with J3 Bots besides the sites they share:
  * the bookmarks, since when (in milliseconds since the epoch; a later one
- * wins on a computer, decision 0159), and the history.
+ * wins on a computer, decision 0171), and the history.
  */
 export const LinkSync = Schema.Struct({
   bookmarks: Schema.NullOr(Schema.Number),

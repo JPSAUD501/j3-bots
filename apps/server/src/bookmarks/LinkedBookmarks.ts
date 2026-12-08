@@ -21,7 +21,7 @@ import { transactional } from "../persistence/transaction.ts";
 import { Bookmarks } from "./Bookmarks.ts";
 import { type Pair, type PlanKey, type PlannedPair, planLinkedBookmarks } from "./linkedPlan.ts";
 
-// A linked browser's bookmarks kept in step with J3 Bots' (decision 0159),
+// A linked browser's bookmarks kept in step with J3 Bots' (decision 0171),
 // for as long as its link lasts. Each time either side changes, the two are
 // brought together from what they agreed on last (`linkedPlan.ts`): J3 Bots'
 // side and the pairs in one transaction, then the browser's, then the pairs

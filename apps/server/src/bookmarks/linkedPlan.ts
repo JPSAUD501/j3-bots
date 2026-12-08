@@ -12,7 +12,7 @@ import {
 } from "@j3-bots/contracts";
 
 // How a linked browser's bookmarks and J3 Bots' are brought together
-// (decision 0159), as a plan of changes to each side: a three-way merge from
+// (decision 0171), as a plan of changes to each side: a three-way merge from
 // what the two agreed on last, pair by pair. Nothing here reads or writes;
 // `LinkedBookmarks.ts` applies the plan.
 //

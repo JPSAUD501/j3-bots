@@ -37,7 +37,7 @@ const linkedName = (browser: ChromeLinkBrowser) =>
  * is. Until it is set up, what it does and the button that sets it up; then
  * the steps to load it, which stay at hand under the browsers once one is
  * linked. Each linked browser shows its sites, whether its bookmarks and
- * history are kept in step (decision 0159), and can be unlinked here. A
+ * history are kept in step (decision 0171), and can be unlinked here. A
  * browser unlinked asks the person, once, whether J3 Bots keeps its sites'
  * sign-ins.
  */

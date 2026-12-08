@@ -114,7 +114,7 @@ export class Bookmarks extends Context.Service<
      */
     readonly botRemoved: Effect.Effect<void>;
     /**
-     * Brings a linked browser's bookmarks in (decision 0159), in one
+     * Brings a linked browser's bookmarks in (decision 0171), in one
      * transaction: `plan` reads the library as it is, and gives the changes
      * to make, in order, and what to do in the same transaction once they
      * are made (`whenMade`), with the bookmarks made by their key. A bookmark the library

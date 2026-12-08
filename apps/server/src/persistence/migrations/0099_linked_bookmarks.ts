@@ -2,7 +2,7 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-// A linked browser's bookmarks paired with J3 Bots' (decision 0159): for each
+// A linked browser's bookmarks paired with J3 Bots' (decision 0171): for each
 // link that keeps them in step, each of the browser's bookmarks and folders
 // with the bookmark it stands for, and what the two agreed on last: the
 // folder, the place there, the title and the address. A bookmark removed on

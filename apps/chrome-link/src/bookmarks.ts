@@ -11,7 +11,7 @@ import {
 import * as Schema from "effect/Schema";
 
 // The browser's bookmarks as the link keeps them in step with J3 Bots'
-// (decision 0159): those under its bookmarks bar and its other bookmarks,
+// (decision 0171): those under its bookmarks bar and its other bookmarks,
 // read from `chrome.bookmarks`, and the server's changes made there.
 
 /** A node of `chrome.bookmarks.getTree()`, as far as the link reads it. */

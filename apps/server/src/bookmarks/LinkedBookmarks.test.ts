@@ -21,7 +21,7 @@ import { command } from "../testing/turns.ts";
 import { Bookmarks } from "./Bookmarks.ts";
 import { type BookmarksLink, LinkedBookmarks } from "./LinkedBookmarks.ts";
 
-// A linked browser's bookmarks kept in step with J3 Bots' (decision 0159):
+// A linked browser's bookmarks kept in step with J3 Bots' (decision 0171):
 // the real library and pairs, over a fresh database, with a browser that
 // keeps its bookmarks in memory and makes changes as Chrome's API does,
 // each placed right after its anchor.

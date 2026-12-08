@@ -51,7 +51,7 @@ import { originsOf, siteOfHost, siteOfOrigin } from "./sites.ts";
 // - An Unlink the app did not hear, closed or not answering, is kept and
 //   told to the app as soon as it is reached again (`unheard`), so the app
 //   does not keep a link no browser holds.
-// - When the person keeps them in step (decision 0159), it tells the app its
+// - When the person keeps them in step (decision 0171), it tells the app its
 //   bookmarks once linked and after each change, gathered, and makes the
 //   server's changes to them; and it brings its history to the app: the
 //   whole of it as the person turns it on and as the browser starts, then
