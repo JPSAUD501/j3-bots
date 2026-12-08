@@ -8,7 +8,8 @@ import type { Room } from "./tabLayout";
 // target sets off again from where the tab is drawn, as Chrome's bounds
 // animator does. A new tab grows from nothing where it goes, a closed one
 // shrinks to nothing where it was as the others close up, and the tab being
-// dragged, or a group dragged by its chip, is drawn under the pointer. The front tab's background is under
+// dragged, or a group dragged by its chip, is drawn under the pointer, as is one dragged in
+// from another window, which comes whole. The front tab's background is under
 // that tab, wherever it is drawn: it never travels from one tab to another.
 // A group's chip travels as a tab does, and the tabs of a collapsed group
 // shrink to nothing behind it, kept to open again. Everything is on
@@ -173,18 +174,19 @@ export function stripMotion(gone: (ref: string) => void): StripMotion {
         const closing = leaving.has(ref);
         const width = closing || folded.has(ref) ? 0 : room.width;
         const channel = channels.get(ref);
+        const heldAt = held.get(ref);
         if (channel === undefined) {
           channels.set(ref, {
-            x: at(room.x),
-            // A tab new to the strip opens from nothing where it goes.
-            w: still ? at(width) : { from: 0, to: width, gone: 0 },
-            held: false,
+            x: at(heldAt ?? room.x),
+            // A tab new to the strip opens from nothing where it goes; one dragged in from another
+            // window comes whole, under the pointer.
+            w: still || heldAt !== undefined ? at(width) : { from: 0, to: width, gone: 0 },
+            held: heldAt !== undefined,
             leaving: closing,
           });
           continue;
         }
         channel.leaving = closing;
-        const heldAt = held.get(ref);
         channel.held = heldAt !== undefined;
         if (heldAt !== undefined) channel.x = at(heldAt);
         else retarget(channel.x, room.x);

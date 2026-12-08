@@ -23,7 +23,7 @@ The tabs are still the bots' as much as the person's. A bot opens tabs, works in
   - **New window** (in the browser's menu, Ctrl/⌘+N) opens a window with a new tab.
   - Ctrl/⌘+Shift+W closes the window the person is in.
   - **Move tab to new window**, in a tab's menu, gives the tab a window of its own. It is offered when the tab's window has another tab.
-  - **Dragging a tab off the strip** tears it off, as in Chrome. Once the pointer leaves the strip by more than 15 px up or down, the tab gets a window of its own that follows the pointer. If it was the window's only tab, the window itself follows. Over another window's strip, or its own, that strip shows a gap where the tab would go, and the following window steps below the strip so the gap shows. Let go there, the tab goes into the gap. Let go anywhere else, it keeps the window it is in. Escape puts it back where it was.
+  - **Dragging a tab off the strip** tears it off, as in Chrome, with the tabs selected with it, or a group dragged by its chip. Once the pointer leaves the strip by more than 15 px up or down, or leaves the window at a side, the tabs get a window of their own that follows the pointer. If they were every tab of the window, the window itself follows. Over the strip of another window of their kind, or of their own, they go into it at once, where the pointer is, the others making room, and follow the pointer along it; dragged out again, they get a window that follows the pointer again. Let go in a strip, they stay where they are drawn. Let go anywhere else, they keep the window they are in. Escape puts them back where they were.
 - **A window closed keeps its tabs.** The tabs stay on the shelf, where the bots go on using them, and the window is kept with them. Showing one of its tabs opens the window again: **See**, a notification, or a bot's tab the person picks. The globe and J3 Browser behave the same way:
   - with a window open, they bring forward the window used last;
   - with none open, they open every kept window, the one used last on top;
@@ -38,6 +38,7 @@ The tabs are still the bots' as much as the person's. A bot opens tabs, works in
 
 - On Wayland the app can neither know nor set where its windows are. There, a tab dragged off the strip gets its window only when it is let go, where the desktop puts it. It can be dropped back into its own strip, but not into another window's, and a window's only tab does not take the window along. The same holds for a window in full screen.
 
+- Electron leaves the pointer with the page that took it, and no other window can take it over. So while the tabs are in another window's strip, the window they were dragged out of stays on the screen until the pointer goes up, back where it was, even with no tab left in it. Chrome does the same on Linux, where hiding that window would lose the pointer, and hides it elsewhere.
 - Each window's page reads the whole state: every tab, every window, and which window is its own (`here`). Its strip draws only its own window's tabs, and its tab search lists every window's.
 - `browser-session.json` holds windows. A file written by 0.20.0 or earlier, which held one window's tabs, is read as one window. A desktop app put back to 0.20.0 can't read the new file, so it opens none of the last run's tabs. The server still holds the tabs it knew, and the bots open new ones.
 - The tab's menu gains **Move tab to new window** and **New tab after this one**, which Chrome's has. The browser's menu gains **New window**.
@@ -45,7 +46,7 @@ The tabs are still the bots' as much as the person's. A bot opens tabs, works in
 
 ## Alternatives considered
 
-- **Hand the tab to the other window's strip as the pointer passes, as Chrome does.** In Chrome, the tab joins the strip under the pointer at once and is dragged along there. In Electron, the pointer stays with the page that took it until it goes up, and no other window's page can take the drag over. So the strip under the pointer shows a gap, and the tab goes in when it is let go.
+- **Show a gap in the strip under the pointer, and move the tab in only when it is let go.** The pointer stays with the page that took it, so no other window's page can take the drag over. But the main process can move the tab into the other window as the pointer reaches its strip and tell that window's page where the pointer is, which draws the tab there. The person then sees the tab where it will land and dragged along that strip, as in Chrome.
 
 - **Let the server know the windows.** The bots and the other devices have no use for them. A bot names a tab, not a window, and a window means something only on the screen it is on. Keeping windows in the desktop app needs no protocol change, and an older server is none the wiser.
 - **A window per bot.** A bot's tabs would sit apart from the person's and from other bots'. The person would see the tabs sorted by who opened them, which no browser does and which they didn't ask for.

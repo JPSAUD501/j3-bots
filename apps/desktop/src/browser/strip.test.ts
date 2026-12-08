@@ -197,6 +197,40 @@ describe("the browser's windows", () => {
     assert.deepStrictEqual(strip.windows(), []);
   });
 
+  it("moves tabs dragged together to another window in their order, out of their groups, selected there", () => {
+    const strip = empty();
+    const first = windowWith(strip, "one", "two", "three");
+    const second = windowWith(strip, "four");
+    groupOf(strip, "trip", two, three);
+    strip.pin(one, true);
+    assert.strictEqual(strip.moveTabs([one, three], second, 0, three), second);
+    // The pinned tab stays pinned, first; the other goes after it, before the tab there.
+    assert.deepStrictEqual(grouped(strip, second), ["one", "three", "four"]);
+    assert.deepStrictEqual(grouped(strip, first), ["two:trip"]);
+    assert.strictEqual(strip.front(second), three);
+    assert.deepStrictEqual(names(strip.selected(second)), ["one", "three"]);
+    // To a new window, they make one of their kind.
+    const torn = strip.moveTabs([one, three], null, null, one);
+    assert.isNotNull(torn);
+    if (torn !== null) assert.deepStrictEqual(names(strip.order(torn)), ["one", "three"]);
+    assert.deepStrictEqual(strip.windows(), [first, second, torn]);
+  });
+
+  it("keeps the window a drag's pointer is held in while every tab leaves it, until the drag ends", () => {
+    const strip = empty();
+    const first = windowWith(strip, "one");
+    const second = windowWith(strip, "two");
+    strip.hold(first);
+    strip.moveTo(one, second, null);
+    assert.deepStrictEqual(strip.windows(), [first, second]);
+    // Dragged back out, the tab goes into it again.
+    strip.moveTabs([one], first, 0, one);
+    assert.deepStrictEqual(names(strip.order(first)), ["one"]);
+    strip.moveTo(one, second, null);
+    strip.hold(null);
+    assert.deepStrictEqual(strip.windows(), [second]);
+  });
+
   it("keeps the person's new tab in the window used last when the one asked for is gone", () => {
     const strip = empty();
     const kept = windowWith(strip, "one");
@@ -233,6 +267,8 @@ describe("private windows", () => {
     // Neither kind of window takes the other's tab; torn off, a tab gets a window of its kind.
     strip.moveTo(one, hidden, null);
     strip.moveTo(two, shared, null);
+    assert.deepStrictEqual(names(strip.order(hidden)), ["two"]);
+    assert.isNull(strip.moveTabs([one], hidden, null, one));
     assert.deepStrictEqual(names(strip.order(hidden)), ["two"]);
     strip.moveTo(one, null, null);
     const torn = strip.windowOf(one);
