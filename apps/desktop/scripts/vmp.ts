@@ -36,7 +36,8 @@ export const fuses = (resetAdHocDarwinSignature: boolean): FuseConfig => ({
 
 /**
  * Whether this build signs for VMP in production: `J3_VMP_SIGNING=production`,
- * which only the release workflow sets, with `J3_EVS_PYTHON`, the Python the
+ * which only the release workflow sets, and only when its `vmp-signing`
+ * environment holds the EVS account, with `J3_EVS_PYTHON`, the Python the
  * EVS client is installed in and logged in from. Any other build keeps the
  * development signature and needs no account.
  */
@@ -51,9 +52,9 @@ const production = (): boolean => {
 
 /**
  * Signs the package in `context.appOutDir` for VMP in production, and checks
- * the signature, when this build is the release's; does nothing otherwise.
- * A failure fails the build: a release never ships with the development
- * signature. The client finds the app by its name and signs the binary
+ * the signature, when this build is asked to; otherwise says it keeps the
+ * development signature. A failure fails the build: a build asked to sign
+ * never ships with the development signature, nor half-signed. The client finds the app by its name and signs the binary
  * Widevine checks: the executable on Windows, the framework on macOS.
  */
 export const signForVmp = (context: AfterPackContext): void => {
