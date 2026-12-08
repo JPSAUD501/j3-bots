@@ -11,6 +11,7 @@ import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication } from "playwright-core";
 import {
+  bubbleOf,
   fakeSite,
   launch,
   linkTo,
@@ -21,8 +22,8 @@ import {
 } from "./electron.ts";
 
 // A site that asks for a certificate of the person's (decision 0159), as the
-// person meets it: the picker comes under the toolbar with the certificates
-// that fit, the one sent holds for the site, and a prompt on a tab a bot
+// person meets it: the picker hangs from a chip at the start of the address,
+// over the page, with the certificates that fit, the one sent holds for the site, and a prompt on a tab a bot
 // comes on stays for the person, whose Cancel sends none and holds too. The
 // site's request is Electron's `select-client-certificate` on the tab, raised
 // by the test with certificates of its own: a real one would need a
@@ -138,9 +139,6 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           main.getByText(bot.profile.name).first().click({ timeout: STEP }),
         );
         const page = yield* openBrowser(app, main);
-        const prompt = page.getByRole("region", {
-          name: /asks for a certificate to identify you$/,
-        });
         yield* Effect.promise(async () => {
           const address = page.getByRole("combobox", { name: "Search or type an address" });
           await address.first().click({ timeout: STEP });
@@ -151,6 +149,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
 
         // The picker lists each certificate with its issuer, the first chosen, as Chrome's does.
         yield* asks(app, site, "https://staff.test/", ["Ana Souza", "Ana at the lab"]);
+        const prompt = (yield* bubbleOf(app, "site")).getByRole("dialog", {
+          name: /asks for a certificate to identify you$/,
+        });
         yield* Effect.promise(async () => {
           await prompt.waitFor({ timeout: STEP });
           const first = prompt.getByRole("radio", { name: /^Ana Souza/ });

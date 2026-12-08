@@ -268,8 +268,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // Knowing when the person uses the computer, asked in a sentence of its own.
         // Found by its own sentence: the location's prompt may still be on its way out.
         yield* inPage(app, site, "idle()", true);
+        const bubble = yield* bubbleOf(app, "site");
         yield* Effect.promise(async () => {
-          const idle = page.getByRole("region", {
+          const idle = bubble.getByRole("dialog", {
             name: `${host} wants to know when you’re actively using this device`,
           });
           await idle.waitFor({ timeout: STEP });
