@@ -40,7 +40,7 @@ const styleHost = (host: HTMLElement, hidden: boolean) => {
     ["z-index", "2147483647"],
     ["pointer-events", "none"],
     ["contain", "strict"],
-    // Not visibility, which the face's own parts set again for themselves.
+    // Not visibility, which a part of the drawing could set again for itself.
     ["opacity", hidden ? "0" : "1"],
   ] as const) {
     host.style.setProperty(name, value, "important");
@@ -182,8 +182,6 @@ function Pointers() {
       viewport={size}
       bots={now.bots}
       held={now.held}
-      // A watched page's every change is a picture for each watcher: an unchanging page sends none.
-      still
     />
   );
 }

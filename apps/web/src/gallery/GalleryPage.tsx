@@ -2583,7 +2583,7 @@ function BrowserLineSection() {
         </div>
       </Labeled>
       {scout !== undefined && wren !== undefined && (
-        <Labeled label="Each bot's own pointer: an arrow in its color that leans into a move on its tip and stands upright at rest, with a tag of its face and name while it moves or clicks. A click plays as it lands; thinking, it drifts in a small figure eight; a tag flips away from the page's edge and from another bot's; a bot new to the tab comes in from behind its arrow; while the person holds the tab both move aside, faded, their tags open">
+        <Labeled label="Each bot's own pointer: an arrow in its color that leans into a move on its tip and stands upright at rest. A click shows a small ring as it lands; a mouse resting on the arrow shows the bot's name, clear of the page's edges; a bot new to the tab comes in from behind its arrow; while the person holds the tab both move aside, faded">
           <PointerStage bots={[scout, wren]} />
         </Labeled>
       )}

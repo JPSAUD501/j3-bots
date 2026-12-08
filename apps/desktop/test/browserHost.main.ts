@@ -97,7 +97,6 @@ const program = Effect.gen(function* () {
             {
               id: BotId.make("bot-check"),
               profile: { name: "Pointer Check", avatar: { shape: "dome", color: "cobalt" } },
-              thinking: false,
             },
           ],
           held: false,

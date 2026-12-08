@@ -45,7 +45,7 @@ const page = (title: string, body: string) =>
 // A page whose policy lets in nothing but its own script, as a strict site's does, where a
 // bot's pointer is drawn (browserHost.main.ts): what is pressed and typed shows in its title.
 // It is orange and black throughout, styled by its script as its policy allows: nothing of
-// it is blue, as the bot's pointer is, or white, as its tag is.
+// it is blue, as the bot's pointer is, or white, as the pointer's edge is.
 const presencePage = () =>
   HttpServerResponse.text(
     page(
@@ -447,7 +447,7 @@ const decodeAutomation = Schema.decodeUnknownSync(
 /** A page's width and whether it takes touches, as the check reads them there. */
 const decodeLaidOut = Schema.decodeUnknownSync(Schema.Tuple([Schema.Finite, Schema.Boolean]));
 
-/** The pointer's and the tag's pixels in a picture, as a page counts them. */
+/** The pointer's pixels in a picture, its blue and its white edge, as a page counts them. */
 const decodeInk = Schema.decodeUnknownSync(
   Schema.Struct({ blue: Schema.Finite, white: Schema.Finite }),
 );
@@ -462,7 +462,7 @@ const paeth = (left: number, up: number, upLeft: number) => {
 
 /**
  * How many pixels of a PNG (8 bits a channel, RGB or RGBA, not interlaced, as
- * Chromium writes them) are of the bot's pointer, blue, and of its tag, white.
+ * Chromium writes them) are of the bot's pointer: its blue, and its white edge.
  */
 const inkOf = (png: Uint8Array) => {
   const read = new DataView(png.buffer, png.byteOffset, png.byteLength);
@@ -846,8 +846,7 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
           yield* press("down");
           yield* press("up");
           assert.strictEqual(yield* inPage("document.title"), "Pressed 2");
-          // A picture for a bot leaves the pointer out, taken as the bot's click keeps its tag
-          // open (`clickAnswer`, then `tagLinger`).
+          // A picture for a bot leaves the pointer out, taken as the bot's click lands.
           yield* host.act({ tab: onScreen, action: { action: "click", locator: "#press" } });
           const image = yield* host.screenshot({ tab: onScreen, format: "png" });
           assert.deepStrictEqual(inkOf(Buffer.from(image.data, "base64")), { blue: 0, white: 0 });
@@ -871,15 +870,15 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
               })`,
             })).value === true,
           );
-          // The person sees the pointer, and its tag still open: so it was open as the bot's
-          // picture was taken, since nothing pointed since. The check's main sends what the
-          // tab's view shows as the page's title asks.
+          // The person sees the pointer: so it was there as the bot's picture was taken, since
+          // nothing pointed since. The check's main sends what the tab's view shows as the
+          // page's title asks.
           yield* inPage(`document.title = "Look"`);
           const asShown = inkOf(yield* Deferred.await(pictured).pipe(Effect.timeout(STEP)));
           assert.isAbove(asShown.blue, 0);
           assert.isAbove(asShown.white, 0);
-          // A picture for the person through a viewer shows them too, taken as the bot's next
-          // click keeps its tag open. A tab of the site's, at the picture itself, counts its
+          // A picture for the person through a viewer shows it too, taken as the bot's next
+          // click lands. A tab of the site's, at the picture itself, counts its
           // pixels as `inkOf` does, since the page's own policy lets it fetch nothing.
           yield* host.act({ tab: onScreen, action: { action: "click", locator: "#press" } });
           const watched = yield* host
@@ -887,7 +886,7 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
             .pipe(Stream.runHead, Effect.flatMap(Effect.fromOption), Effect.timeout(STEP));
           const reader = BrowserTabRef.make("tab-reader");
           yield* host.open({ tab: reader, url: `${site}/frame`, background: true, private: false });
-          /** The pointer's and the tag's pixels in a picture for the person. */
+          /** The pointer's pixels in a picture for the person. */
           const inkFor = (jpeg: Uint8Array) =>
             Effect.andThen(
               hand(jpeg),

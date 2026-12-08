@@ -8,11 +8,10 @@ import * as Schema from "effect/Schema";
 // draws it in the tab's page, in a world of its own the page cannot reach.
 // Apart from the rest of the bridge, so the page's drawing carries only this.
 
-/** A bot on a tab, as its pointer shows it: its face and name, and whether it thinks before it acts. */
+/** A bot on a tab, as its pointer shows it: its color, from its avatar, and its name. */
 export const PresenceBot = Schema.Struct({
   id: BotId,
   profile: Schema.Struct({ name: Profile.fields.name, avatar: Profile.fields.avatar }),
-  thinking: Schema.Boolean,
 });
 export type PresenceBot = typeof PresenceBot.Type;
 

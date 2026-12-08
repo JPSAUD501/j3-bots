@@ -187,11 +187,10 @@ export {
   touchStarted,
 } from "./pageTouch.ts";
 export { claimsSwipe, swipeDirection } from "./sideSwipe.ts";
-export { pointerAside, pointerThinks, tagCloseAfter } from "./botPointer.ts";
+export { pointerAside } from "./botPointer.ts";
 export {
   arrivingAt,
   leanFor,
-  type OtherTag,
   pathAt,
   pointerBounds,
   type PointerBounds,

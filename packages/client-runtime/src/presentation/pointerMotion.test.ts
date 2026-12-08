@@ -18,8 +18,7 @@ import {
 
 const page = { width: 1280, height: 800 };
 const bounds = pointerBounds(page);
-const moving: PointerStepOptions = { thinking: false, driftBudget: 0, lean: true, reduced: false };
-const period = pointer.drift.period / 1000;
+const moving: PointerStepOptions = { lean: true, reduced: false };
 
 /** Steps `motion` at `hz` for `seconds`, telling `each` of every step. */
 const run = (
@@ -213,50 +212,9 @@ describe("a bot pointer's lean", () => {
   });
 });
 
-describe("a bot pointer that thinks", () => {
-  const thinking = { ...moving, thinking: true };
-
-  it("drifts upright, and in a page rests within a period while it still thinks", () => {
-    const at = { x: 400, y: 300 };
-    let moved = 0;
-    let restedAt: number | null = null;
-    run(
-      startMove(restingAt(at), at, 0.45, bounds),
-      6,
-      60,
-      { ...thinking, driftBudget: period },
-      (step, time) => {
-        moved = Math.max(moved, Math.hypot(step.motion.tipX - at.x, step.motion.tipY - at.y));
-        expect(step.motion.lean).toBe(0);
-        if (step.resting && restedAt === null) restedAt = time;
-      },
-    );
-    expect(moved).toBeGreaterThan(1);
-    expect(moved).toBeLessThan(pointer.drift.size * 1.5);
-    expect(restedAt).not.toBeNull();
-    expect(restedAt ?? Number.POSITIVE_INFINITY).toBeLessThan(3);
-  });
-
-  it("drifts for as long as it thinks over a picture", () => {
-    const at = { x: 400, y: 300 };
-    run(
-      startMove(restingAt(at), at, 0.45, bounds),
-      10,
-      60,
-      {
-        ...thinking,
-        driftBudget: Number.POSITIVE_INFINITY,
-      },
-      (step) => expect(step.resting).toBe(false),
-    );
-  });
-});
-
 describe("a bot pointer under reduced motion", () => {
   it("is at its point at once, upright, and rests", () => {
     const step = stepPointer(far({ x: 100, y: 100 }, { x: 900, y: 600 }), 1 / 60, {
-      thinking: true,
-      driftBudget: Number.POSITIVE_INFINITY,
       lean: true,
       reduced: true,
     });
@@ -271,19 +229,11 @@ describe("a bot pointer under reduced motion", () => {
 });
 
 describe("a bot pointer's tag", () => {
-  const width = 80;
+  const size = { width: 80, height: 22 };
 
   it("sits to the right and below, and flips away from the right edge and the bottom", () => {
-    expect(tagSide({ x: 400, y: 300 }, width, page, [])).toEqual({ x: 1, y: 1 });
-    expect(tagSide({ x: page.width - 60, y: 300 }, width, page, [])).toEqual({ x: -1, y: 1 });
-    expect(tagSide({ x: 400, y: page.height - 20 }, width, page, [])).toEqual({ x: 1, y: -1 });
-  });
-
-  it("flips away from another bot's tag, up or down first", () => {
-    const other = { at: { x: 400, y: 300 }, width, side: { x: 1, y: 1 } } as const;
-    expect(tagSide({ x: 410, y: 305 }, width, page, [other])).toEqual({ x: 1, y: -1 });
-    // With the other above it as well, it goes to the left.
-    const above = { at: { x: 410, y: 270 }, width, side: { x: 1, y: 1 } } as const;
-    expect(tagSide({ x: 410, y: 305 }, width, page, [other, above]).x).toBe(-1);
+    expect(tagSide({ x: 400, y: 300 }, size, page)).toEqual({ x: 1, y: 1 });
+    expect(tagSide({ x: page.width - 60, y: 300 }, size, page)).toEqual({ x: -1, y: 1 });
+    expect(tagSide({ x: 400, y: page.height - 20 }, size, page)).toEqual({ x: 1, y: -1 });
   });
 });

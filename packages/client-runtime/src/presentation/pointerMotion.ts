@@ -307,8 +307,8 @@ export const progressAt = (seconds: number, response: number): number => {
 /**
  * A pointer's motion, a record of numbers that `stepPointer` moves on: its
  * path and its progress along it, where that puts it (`x`, `y`, and the way
- * it heads there), the tip as drawn and how fast it goes, the arrow's lean in
- * degrees, and the thinking drift. All lengths in page px, times in seconds.
+ * it heads there), the tip as drawn and how fast it goes, and the arrow's
+ * lean in degrees. All lengths in page px, times in seconds.
  */
 export interface PointerMotion {
   readonly path: PointerPath;
@@ -332,9 +332,6 @@ export interface PointerMotion {
   /** The arrow's lean, in degrees, and how fast it changes. */
   readonly lean: number;
   readonly leanSpeed: number;
-  /** How long the drift has run since the last point, and how far it is eased in, 0 to 1. */
-  readonly driftTime: number;
-  readonly driftEnvelope: number;
 }
 
 /** A pointer at rest at `at`, upright, heading the way the arrow points. */
@@ -357,8 +354,6 @@ export const restingAt = (at: Point): PointerMotion => {
     tipSpeedY: 0,
     lean: 0,
     leanSpeed: 0,
-    driftTime: 0,
-    driftEnvelope: 0,
   };
 };
 
@@ -366,7 +361,7 @@ export const restingAt = (at: Point): PointerMotion => {
  * `motion` setting off for `to` on a spring answering in `response` seconds,
  * on a new path from where it is on its path and the way it heads, mid-move
  * too: the tip keeps its speed, so the move bends instead of starting again.
- * A point it is already on arrives on the next step. The drift starts again.
+ * A point it is already on arrives on the next step.
  */
 export const startMove = (
   motion: PointerMotion,
@@ -387,7 +382,6 @@ export const startMove = (
     progress: none ? 1 : 0,
     progressSpeed: 0,
     response,
-    driftTime: 0,
   };
 };
 
@@ -411,13 +405,9 @@ export const arrivingAt = (at: Point, bounds: PointerBounds): PointerMotion => {
 
 /** What `stepPointer` takes besides the time. */
 export interface PointerStepOptions {
-  /** The bot thinks before it acts: the tip drifts, while it does not move. */
-  readonly thinking: boolean;
-  /** How long the drift may run since the last point, in seconds: one period in a page, unbounded over a picture. */
-  readonly driftBudget: number;
   /** Whether the arrow leans: false holds it upright. */
   readonly lean: boolean;
-  /** Reduced motion: it is where it goes at once, upright, and does not drift. */
+  /** Reduced motion: it is where it goes at once, upright. */
   readonly reduced: boolean;
 }
 
@@ -426,7 +416,7 @@ export interface PointerStep {
   readonly motion: PointerMotion;
   /** The move reached its point on this step, and on no other. */
   readonly arrived: boolean;
-  /** Nothing changes from here without a new point or a think: the drawing can stop. */
+  /** Nothing changes from here without a new point: the drawing can stop. */
   readonly resting: boolean;
 }
 
@@ -487,39 +477,28 @@ const advance = (motion: PointerMotion, dt: number, options: PointerStepOptions)
     }
   }
 
-  // Thinking: a figure eight, eased in and out, within its budget.
-  const drifts = options.thinking && !moving && motion.driftTime < options.driftBudget;
-  const ease = pointer.drift.ease / 1000;
-  const driftEnvelope = clamp(motion.driftEnvelope + (drifts ? dt : -dt) / ease, 0, 1);
-  const driftTime =
-    motion.driftEnvelope > 0 || driftEnvelope > 0 ? motion.driftTime + dt : motion.driftTime;
-  const wave = (2 * Math.PI * driftTime) / (pointer.drift.period / 1000);
-  const eased = smoothstep(driftEnvelope);
-  const targetX = x + pointer.drift.size * Math.sin(wave) * eased;
-  const targetY = y + pointer.drift.size * 0.55 * Math.sin(2 * wave) * eased;
-
   // The tip follows through its filter, and snaps once close enough.
   const follow = 1 / pointer.follow.response;
   const tx = springStep(
     { x: motion.tipX, v: motion.tipSpeedX },
-    targetX,
+    x,
     follow,
     pointer.follow.damping,
     dt,
   );
   const ty = springStep(
     { x: motion.tipY, v: motion.tipSpeedY },
-    targetY,
+    y,
     follow,
     pointer.follow.damping,
     dt,
   );
   const tipRests =
-    Math.abs(tx.x - targetX) < TIP_REST.distance &&
-    Math.abs(ty.x - targetY) < TIP_REST.distance &&
+    Math.abs(tx.x - x) < TIP_REST.distance &&
+    Math.abs(ty.x - y) < TIP_REST.distance &&
     Math.abs(tx.v) + Math.abs(ty.v) < TIP_REST.speed;
-  const tipX = tipRests ? targetX : tx.x;
-  const tipY = tipRests ? targetY : ty.x;
+  const tipX = tipRests ? x : tx.x;
+  const tipY = tipRests ? y : ty.x;
   const tipSpeedX = tipRests ? 0 : tx.v;
   const tipSpeedY = tipRests ? 0 : ty.v;
 
@@ -557,11 +536,9 @@ const advance = (motion: PointerMotion, dt: number, options: PointerStepOptions)
       tipSpeedY,
       lean,
       leanSpeed,
-      driftTime,
-      driftEnvelope,
     },
     arrived,
-    resting: !moving && !drifts && driftEnvelope === 0 && tipRests && lean === 0 && leanSpeed === 0,
+    resting: !moving && tipRests && lean === 0 && leanSpeed === 0,
   };
 };
 
@@ -570,8 +547,8 @@ const PIECE = 1 / 240;
 
 /**
  * `motion` after `seconds`: progress along its path on its spring, the tip
- * following through the filter, the drift while it thinks and stays, and the
- * arrow's lean from the tip's own speed. Each spring snaps to its target once
+ * following through the filter, and the arrow's lean from the tip's own
+ * speed. Each spring snaps to its target once
  * close enough, so a pointer that has arrived comes to rest exactly. A step
  * is taken in pieces of `PIECE`, since the tip follows a point that moves
  * through the step; one longer than `LONGEST_STEP`, as after a tab slept,
@@ -598,10 +575,8 @@ export const stepPointer = (
       tipSpeedY: 0,
       lean: 0,
       leanSpeed: 0,
-      driftEnvelope: 0,
     };
-    const drifts = !options.reduced && options.thinking && settled.driftTime < options.driftBudget;
-    return { motion: settled, arrived: motion.moving, resting: !drifts };
+    return { motion: settled, arrived: motion.moving, resting: true };
   }
   const pieces = Math.max(1, Math.ceil(dt / PIECE - 1e-6));
   let step: PointerStep = { motion, arrived: false, resting: false };
@@ -619,86 +594,19 @@ export interface TagSide {
   readonly y: 1 | -1;
 }
 
-/** Another bot's tag, as `tagSide` keeps clear of it. */
-export interface OtherTag {
-  readonly at: Point;
-  readonly width: number;
-  readonly side: TagSide;
-}
-
-/** The box a tag of `width` takes beside `at`, on `side`. */
-const tagBox = (at: Point, width: number, side: TagSide) => {
-  "worklet";
-  return {
-    left: side.x > 0 ? at.x + pointer.tagAt.x : at.x - pointer.tagGap - width,
-    top: side.y > 0 ? at.y + pointer.tagAt.y : at.y - pointer.tagGap - pointer.tagHeight,
-    width,
-    height: pointer.tagHeight,
-  };
-};
-
-/** How far apart two tags stay, in px. */
-const TAG_CLEARANCE = 4;
-
-const tagsMeet = (a: ReturnType<typeof tagBox>, b: ReturnType<typeof tagBox>): boolean => {
-  "worklet";
-  return (
-    a.left < b.left + b.width + TAG_CLEARANCE &&
-    b.left < a.left + a.width + TAG_CLEARANCE &&
-    a.top < b.top + b.height + TAG_CLEARANCE &&
-    b.top < a.top + a.height + TAG_CLEARANCE
-  );
-};
-
 /**
- * Where the tag of a pointer at `at` sits, `width` px wide, in a page of
- * `page`'s size: to the right of the arrow and below it, on the left where
- * it would pass the page's right edge, above where it would pass the bottom.
- * Where that meets another bot's tag, it flips away: up or down first, then
- * across, then both, to the first side that meets none and stays in the
- * page; with none such, it keeps to the page. All in the px the tags are
- * drawn in.
+ * Where the tag of a pointer at `at` sits, of `size`, in a page of `page`'s
+ * size: to the right of the arrow and below it, on the left where it would
+ * pass the page's right edge, above where it would pass the bottom. All in
+ * the px the tag is drawn in.
  */
-export const tagSide = (
-  at: Point,
-  width: number,
-  page: PageSize,
-  others: ReadonlyArray<OtherTag>,
-): TagSide => {
-  "worklet";
-  const x: 1 | -1 = at.x + pointer.tagAt.x + width > page.width - pointer.tagMargin ? -1 : 1;
-  const y: 1 | -1 =
-    at.y + pointer.tagAt.y + pointer.tagHeight > page.height - pointer.tagMargin ? -1 : 1;
-  const flippedX: 1 | -1 = x > 0 ? -1 : 1;
-  const flippedY: 1 | -1 = y > 0 ? -1 : 1;
-  const sides: ReadonlyArray<TagSide> = [
-    { x, y },
-    { x, y: flippedY },
-    { x: flippedX, y },
-    { x: flippedX, y: flippedY },
-  ];
-  for (const side of sides) {
-    const box = tagBox(at, width, side);
-    const inPage =
-      box.left >= pointer.tagMargin &&
-      box.top >= pointer.tagMargin &&
-      box.left + box.width <= page.width - pointer.tagMargin &&
-      box.top + box.height <= page.height - pointer.tagMargin;
-    if (
-      inPage &&
-      others.every((other) => !tagsMeet(box, tagBox(other.at, other.width, other.side)))
-    ) {
-      return side;
-    }
-  }
-  return { x, y };
-};
+export const tagSide = (at: Point, size: PageSize, page: PageSize): TagSide => ({
+  x: at.x + pointer.tagAt.x + size.width > page.width - pointer.tagMargin ? -1 : 1,
+  y: at.y + pointer.tagAt.y + size.height > page.height - pointer.tagMargin ? -1 : 1,
+});
 
-/** Where a tag on `side` has its corner, from the point, in px. */
-export const tagOffset = (side: TagSide, width: number): Point => {
-  "worklet";
-  return {
-    x: side.x > 0 ? pointer.tagAt.x : -pointer.tagGap - width,
-    y: side.y > 0 ? pointer.tagAt.y : -pointer.tagGap - pointer.tagHeight,
-  };
-};
+/** Where a tag of `size` on `side` has its corner, from the point, in px. */
+export const tagOffset = (side: TagSide, size: PageSize): Point => ({
+  x: side.x > 0 ? pointer.tagAt.x : -pointer.tagGap - size.width,
+  y: side.y > 0 ? pointer.tagAt.y : -pointer.tagGap - size.height,
+});

@@ -25,9 +25,9 @@ import {
 // newest picture waited for a socket that never drew it, still sends its
 // pictures to the next one to watch; and a watched page that does not
 // change sends none, with the bot's pointer drawn in it: once it rests from
-// a click, from a far click that leant its arrow on the way, and from a
-// think while the bot still thinks. Needs the web client built and a
-// display (`xvfb-run`), as the smoke does. No real site is touched.
+// a click, and from a far click that leant its arrow on the way. Needs the
+// web client built and a display (`xvfb-run`), as the smoke does. No real
+// site is touched.
 
 /**
  * A page that changes every tenth of a second at `?tick`, and never otherwise.
@@ -206,19 +206,12 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         assert.isAtMost(yield* picturesIn(Duration.seconds(3)), 2);
 
         // A far click: the pointer travels across the page, its arrow leaning, and
-        // lands, answers the click and closes its tag. Then the page is still again.
+        // lands and answers the click. Then the page is still again.
         yield* browser.tools
           .act(bot.id, stillRef, { action: "click", locator: "#far" })
           .pipe(Effect.orDie);
         assert.isAbove(yield* picturesIn(Duration.seconds(1)), 0);
         yield* Effect.sleep(Duration.seconds(2));
-        assert.isAtMost(yield* picturesIn(Duration.seconds(3)), 2);
-
-        // The bot thinks on the tab: the pointer drifts once, and rests while it still thinks.
-        yield* Server.sendToBot(bot.id, "Look again.");
-        yield* Server.nextTurn(bot.id);
-        assert.isAbove(yield* picturesIn(Duration.seconds(2)), 0);
-        yield* Effect.sleep(Duration.seconds(1.5));
         assert.isAtMost(yield* picturesIn(Duration.seconds(3)), 2);
       }),
     180_000,
