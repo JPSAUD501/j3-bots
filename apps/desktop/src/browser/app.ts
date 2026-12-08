@@ -919,6 +919,7 @@ export const serveBrowser = (options: {
         bot: downloads.bot,
         folder: () => downloads.settings().folder,
         handedOver: downloads.handedOver,
+        privateEnded: downloads.forgetPrivate,
       },
     }).pipe(Effect.orDie);
 
@@ -1323,6 +1324,13 @@ export const serveBrowser = (options: {
       };
     };
 
+    /**
+     * The kind of window the page `from` draws: the main window's, the shared ones'; `null` for a
+     * browser window gone, whose page may ask nothing more.
+     */
+    const kindOfSender = (from: Sender): BrowserWindowKind | null =>
+      from === "main" ? "shared" : (strip.kindOf(from) ?? null);
+
     /** `id`'s window as the pages draw it: its tabs that the state lists, and whether it is open. */
     const windowNow = (id: BrowserWindowId, listed: ReadonlySet<BrowserTabRef>) => {
       const pane = panes.get(id);
@@ -1413,17 +1421,14 @@ export const serveBrowser = (options: {
 
     /** The browser now, as the page of `here`'s window reads it, or another of the app's pages
      * (`null`). Each kind of window sees its own (decision 0169): a private window's page the
-     * private windows, any other page the shared ones, so the main window's page, which tells
-     * the server who is on each tab, never hears of a private one.
+     * private windows and their downloads, any other page the shared ones, so the main
+     * window's page, which tells the server who is on each tab, never hears of a private one.
      */
     const stateNow = (): ((here: BrowserWindowId | null) => DesktopBrowserState) => {
       const tabs = strip.all().flatMap((ref) => tabNow(ref) ?? []);
       const listed = new Set(tabs.map((tab) => tab.ref));
       const windows = strip.windows().map((id) => windowNow(id, listed));
       const rest = {
-        downloads: downloads.bubble(),
-        downloadsUnseen: downloads.unseen(),
-        downloadList: downloads.revision(),
         downloadSettings: downloads.settings(),
         history: history.revision(),
         sites: [...permissions.sites()],
@@ -1440,6 +1445,9 @@ export const serveBrowser = (options: {
           tabs: tabs.filter((tab) => held.has(tab.ref)),
           windows: theirs,
           closed: closedNow(kind, tabs),
+          downloads: downloads.bubble(kind),
+          downloadsUnseen: downloads.unseen(kind),
+          downloadList: downloads.revision(kind),
         };
       };
       const seen: Record<BrowserWindowKind, ReturnType<typeof ofKind>> = {
@@ -3870,11 +3878,15 @@ export const serveBrowser = (options: {
       permissions,
       certificates,
       strip,
-      downloads: (asked, from) =>
+      downloads: (asked, from) => {
+        const kind = kindOfSender(from);
+        if (kind === null) return;
         downloads.command(
           asked,
+          kind,
           from === "main" ? options.main : (panes.get(from)?.window ?? null),
-        ),
+        );
+      },
       forgetDownloads: downloads.forget,
       history,
       searchEngine: () => defaultEngine(addressBar).url,
@@ -4361,26 +4373,32 @@ export const serveBrowser = (options: {
         ipcMain.handle(IPC_CHANNELS.browserSuggest, async (event, raw: unknown) => {
           const decoded = decodeSuggest(raw);
           const from = senderOf(event);
-          if (from === null || Option.isNone(decoded)) return null;
+          const kind = from === null ? null : kindOfSender(from);
+          if (from === null || kind === null || Option.isNone(decoded)) return null;
           const asked = decoded.value;
           const engine = defaultEngine(addressBar);
           const keyword = addressBar.engines.find((each) => each.id === asked.keyword) ?? null;
-          // Nothing typed in a private tab goes to the engine, as Chrome sends none from Incognito.
+          // Nothing typed in a private window goes to the engine, as Chrome asks none from
+          // Incognito (Read, Chromium at 9d5b89bf, `SearchProvider::CreateSuggestLoader`).
           const typedOn = asked.on === null ? null : tabNow(asked.on);
           // What may be private goes only to an engine the person chose by its shortcut, as in Chrome.
           const mayAskEngine =
             asked.searches &&
             addressBar.suggest &&
+            kind === "shared" &&
             typedOn !== null &&
             !typedOn.private &&
             asked.text.trim() !== "" &&
             (keyword !== null || mayAsk(asked.text));
           if (!mayAskEngine) calledOff(from);
           const searches = mayAskEngine ? await askEngine(from, keyword ?? engine, asked.text) : [];
+          // The open tabs of the windows of this one's kind alone, as Chrome offers only tabs of
+          // the same profile and anonymity (Read, Chromium at 8758e8b9, `TabMatcherDesktop`).
+          // The shared history, read and never added to from a private window, as Incognito's.
           // The tab typed on is where the person already is: no row offers to go to it.
           const tabs = strip.all().flatMap((ref) => {
             const tab = ref === asked.on ? null : tabNow(ref);
-            return tab === null || tab.private ? [] : [tab];
+            return tab === null || tab.private !== (kind === "private") ? [] : [tab];
           });
           return encodeSuggestions(
             suggestionsFor(asked.text, asked.complete, {
@@ -4548,8 +4566,10 @@ export const serveBrowser = (options: {
         });
         ipcMain.handle(IPC_CHANNELS.browserDownloads, (event, raw: unknown) => {
           const decoded = decodeDownloadsRequest(raw);
-          if (senderOf(event) === null || Option.isNone(decoded)) return null;
-          return encodeDownloadsPage({ downloads: downloads.find(decoded.value.text) });
+          const from = senderOf(event);
+          const kind = from === null ? null : kindOfSender(from);
+          if (kind === null || Option.isNone(decoded)) return null;
+          return encodeDownloadsPage({ downloads: downloads.find(decoded.value.text, kind) });
         });
       }),
       () =>

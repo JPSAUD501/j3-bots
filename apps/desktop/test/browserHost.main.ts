@@ -67,6 +67,7 @@ const program = Effect.gen(function* () {
       bot: () => undefined,
       folder: () => app.getPath("downloads"),
       handedOver: () => undefined,
+      privateEnded: () => undefined,
     },
     // The web client's build, which the check builds first.
     drawing: `${import.meta.dirname}/../../web/dist-presence/presence.js`,
