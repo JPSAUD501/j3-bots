@@ -8,9 +8,10 @@ import { PageStrip } from "./PageStrip";
 import { Icon } from "../../components/ui/icon";
 
 // The page in front waits for a passkey or a security key, and Chromium's own
-// dialog for one never shows in the app (decision 0145). The strip says who
-// asks and what works here, and the person cancels it, as they would that
-// dialog: the page is told no and offers its other ways in.
+// dialog for one never shows in the app (decision 0145). The strip says, in
+// one line, who asks and that only a security key works here, and the
+// person cancels it, as they would that dialog: the page is told no and
+// offers its other ways in.
 
 /** The site that asks, drawn apart from the words around it. */
 interface Site {
@@ -54,7 +55,7 @@ export function PasskeyStrip({
           </strong>
         ),
       )}
-      <span className="block text-muted-foreground">{t("desktopBrowser.passkey.how")}</span>
+      <span className="ms-1.5 text-muted-foreground">{t("desktopBrowser.passkey.how")}</span>
     </PageStrip>
   );
 }

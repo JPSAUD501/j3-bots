@@ -85,8 +85,6 @@ interface ToolbarProps {
   readonly homeButton: boolean;
   readonly mac: boolean;
   readonly addressRef: RefObject<HTMLInputElement | null>;
-  /** Who is on the tab, from the server: the faces and what they do. */
-  readonly presence?: ReactNode;
   /** At the end of the address, as the key that fills a login. */
   readonly address?: ReactNode;
   /** The zoom's magnifier, at the end of the address. */
@@ -261,7 +259,6 @@ export function Toolbar(props: ToolbarProps) {
         mac={mac}
         onCover={props.onCover}
         zoom={props.zoom}
-        presence={props.presence ?? undefined}
         trailing={
           reader === null && props.address === undefined && props.star === undefined ? undefined : (
             <>

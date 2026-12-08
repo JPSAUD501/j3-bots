@@ -1,40 +1,94 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { NO_PAGE_USE, tabFaces, tabLine } from "@j3-bots/client-runtime/presentation";
-import type { BrowserTabRef } from "@j3-bots/contracts";
-import type { ReactNode } from "react";
+import { type FaceLight, tabFaces } from "@j3-bots/client-runtime/presentation";
+import type { BotId, BrowserTabRef } from "@j3-bots/contracts";
+import type { DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import { useBots } from "../../../app/context";
-import { Faces } from "../../Faces";
-import { QuietLine } from "../../QuietLine";
+import { BotAvatar } from "../../../components/avatar/BotAvatar";
+import { cn } from "../../../lib/cn";
+import { avatarStateOf } from "../../Faces";
 import { useWaitingBots } from "../../waiting";
+import { SiteTile } from "../SiteTile";
 import { useTabsNow } from "./onTabs";
 
-/** Who is on the desktop browser's tabs, as its bar and strip show them. */
+/** The bot a tab's badge shows, and how it is lit. */
+export interface TabFace {
+  readonly botId: BotId;
+  readonly light: FaceLight;
+}
+
+/** Who is on the desktop browser's tabs, as its strip shows them. */
 export interface BarPresence {
-  /** The faces on the tab. */
-  readonly faces: (tab: BrowserTabRef) => ReactNode;
-  /** The line by its address: who is there and who is acting. */
-  readonly line: (tab: BrowserTabRef) => ReactNode;
+  /** The bot most recently on the tab, for the badge on its icon; null while none is. */
+  readonly face: (tab: BrowserTabRef) => TabFace | null;
   /** The names of the bots on the tab, to find it by. */
   readonly names: (tab: BrowserTabRef) => ReadonlyArray<string>;
 }
 
-/** The faces on each tab and the line by its address, for the desktop browser's bar. */
+/** Who is on each tab, for the desktop browser's strip. */
 export function useBarPresence(): BarPresence {
-  const { tabs, now } = useTabsNow();
+  const { tabs } = useTabsNow();
   const waitsForPerson = useWaitingBots();
   const bots = useBots();
   return {
-    faces: (ref) => {
+    face: (ref) => {
       const tab = tabs.get(ref);
-      return tab === undefined ? null : <Faces faces={tabFaces(tab, waitsForPerson)} size={16} />;
-    },
-    line: (ref) => {
-      const tab = tabs.get(ref);
-      return tab === undefined || tab.onIt.length === 0 ? null : (
-        <QuietLine line={tabLine(tab, NO_PAGE_USE, now)} className="min-w-0 shrink" />
-      );
+      return tab === undefined ? null : (tabFaces(tab, waitsForPerson)[0] ?? null);
     },
     names: (ref) =>
       (tabs.get(ref)?.onIt ?? []).flatMap((botId) => bots.get(botId)?.profile.name ?? []),
   };
+}
+
+/**
+ * The badge on a tab's icon while a bot is on the tab: its face, 14 px, and
+ * 10 px on a narrow tab drawn as its icon alone, lit as `tabFaces` says, in
+ * a band of what the tab is drawn on (`--avatar-cutout`). The tab's own
+ * words say who is on it, so it is hidden from assistive technology.
+ */
+export function TabBadge({
+  face,
+  narrow,
+  className,
+}: {
+  readonly face: TabFace;
+  readonly narrow: boolean;
+  /** Where it sits on the icon. */
+  readonly className?: string;
+}) {
+  const bot = useBots().get(face.botId);
+  if (bot === undefined) return null;
+  return (
+    <span aria-hidden className={cn("absolute flex", className)}>
+      <BotAvatar
+        avatar={bot.profile.avatar}
+        seed={bot.id}
+        state={avatarStateOf[face.light]}
+        size={narrow ? 10 : 14}
+        still
+        cutout
+      />
+    </span>
+  );
+}
+
+/** A tab's icon in a list of tabs on a menu's surface, with the badge of the bot on it. */
+export function ListedTabIcon({
+  tab,
+  face,
+}: {
+  readonly tab: DesktopBrowserTab;
+  readonly face: TabFace | null;
+}) {
+  return (
+    <span className="relative flex shrink-0">
+      <SiteTile url={tab.url} title={tab.title} icon={tab.icon} />
+      {face !== null && (
+        <TabBadge
+          face={face}
+          narrow={false}
+          className="-end-1.5 -bottom-1.5 [--avatar-cutout:var(--surface)]"
+        />
+      )}
+    </span>
+  );
 }

@@ -55,13 +55,11 @@ const viewerTab = (changes: Partial<SharedBrowserTab> = {}) =>
 const inputAt = (at: number) => ({ ...NO_PAGE_USE, lastInputAt: at });
 
 describe("the tab's line", () => {
-  it("names who acts, and only the names while the bots are on it doing nothing", () => {
+  it("names the bots on the tab while nothing holds it, one acting or not", () => {
     expect(tabLine(viewerTab({ acting: lia }), NO_PAGE_USE, now)).toEqual({
-      _tag: "acting",
+      _tag: "on-it",
       bots: [ana, lia],
-      acting: lia,
     });
-    expect(tabLine(viewerTab(), NO_PAGE_USE, now)).toEqual({ _tag: "on-it", bots: [ana, lia] });
     expect(tabLine(viewerTab({ onIt: [] }), NO_PAGE_USE, now)).toEqual({ _tag: "empty" });
   });
 

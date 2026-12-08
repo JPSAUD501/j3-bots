@@ -30,9 +30,7 @@ describe("tabLineWords", () => {
     expect(tabLineWords({ _tag: "waits-until-continue", bots: [ana] }, nameOf, en).action).toBe(
       "continue",
     );
-    expect(
-      tabLineWords({ _tag: "acting", bots: [ana], acting: ana }, nameOf, en).action,
-    ).toBeNull();
+    expect(tabLineWords({ _tag: "on-it", bots: [ana] }, nameOf, en).action).toBeNull();
   });
 });
 

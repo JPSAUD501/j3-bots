@@ -9,7 +9,8 @@ import { cn } from "../lib/cn";
 /** How many faces show before they stop overlapping into one more. */
 const SHOWN = 3;
 
-const stateOf = {
+/** How a face on a tab is drawn, by how `tabFaces` lights it. */
+export const avatarStateOf = {
   acting: "working",
   waiting: "waiting",
   still: "idle",
@@ -47,7 +48,7 @@ export function Faces({
             key={bot.id}
             avatar={bot.profile.avatar}
             seed={bot.id}
-            state={stateOf[light]}
+            state={avatarStateOf[light]}
             size={size}
             still
             cutout

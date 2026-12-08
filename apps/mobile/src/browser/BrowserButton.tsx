@@ -5,7 +5,6 @@ import { Globe } from "lucide-react-native";
 import { View } from "react-native";
 import { Icon } from "../components/Icon.tsx";
 import { useI18n } from "../i18n.ts";
-import { useReducedMotion, useStep } from "../motion.ts";
 import type { Navigation } from "../navigation.tsx";
 import { useBots } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
@@ -19,9 +18,8 @@ import { useViewerTabs } from "./tabs.ts";
  * person can open the server's browser and start a tab of their own: with no
  * bot on a tab, it opens the live view from the selected bot, or the first
  * bot, on its front tab. From a server before shared tabs it shows only
- * while a bot is on a tab. Its dot says a bot is on a tab, breathes while
- * the bot acts there, and turns amber while it waits for this phone's use of
- * its tab.
+ * while a bot is on a tab. Its dot says a bot is on a tab, and turns amber
+ * while it waits for this phone's use of its tab; it never moves.
  */
 export function BrowserButton({ selected }: { readonly selected: BotId | null }) {
   const { t } = useI18n();
@@ -48,7 +46,6 @@ export function BrowserButton({ selected }: { readonly selected: BotId | null })
   const { tab } = opens;
   const name = bot.profile.name;
   const waits = tab.holder._tag === "you";
-  const acting = !waits && tab.acting === bot.id;
   return (
     <PressScale
       depth="round"
@@ -57,30 +54,17 @@ export function BrowserButton({ selected }: { readonly selected: BotId | null })
       accessibilityHint={
         waits
           ? t("browser.line.waitsForYou.one", { names: name })
-          : acting
-            ? t("browser.line.acting", { name })
-            : t("browser.header.onTab", { name })
+          : t("browser.header.onTab", { name })
       }
       onPress={() => navigation.push("browser", { botId: bot.id, ref: tab.ref })}
       className="size-11 items-center justify-center rounded-pill active:bg-muted"
     >
       <Icon icon={Globe} size="lg" color="accent-foreground" />
-      <Dot waits={waits} breathes={acting} />
+      <View
+        className={`absolute end-2 top-2 size-2.5 rounded-pill border-2 border-background ${
+          waits ? "bg-waiting" : "bg-success"
+        }`}
+      />
     </PressScale>
-  );
-}
-
-function Dot({ waits, breathes }: { readonly waits: boolean; readonly breathes: boolean }) {
-  const reduced = useReducedMotion();
-  const step = useStep(1400, 8, breathes && !reduced);
-  // 0 at rest, 1 at the breath's deepest, halfway through.
-  const depth = breathes ? 1 - Math.abs(step - 4) / 4 : 0;
-  return (
-    <View
-      style={{ opacity: 1 - 0.5 * depth, transform: [{ scale: 1 - 0.25 * depth }] }}
-      className={`absolute end-2 top-2 size-2.5 rounded-pill border-2 border-background ${
-        waits ? "bg-waiting" : "bg-success"
-      }`}
-    />
   );
 }

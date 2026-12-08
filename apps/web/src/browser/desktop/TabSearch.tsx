@@ -8,8 +8,7 @@ import { useId, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { keys, onMac, popup } from "./controls";
-import type { BarPresence } from "./presence/bar";
-import { SiteTile } from "./SiteTile";
+import { type BarPresence, ListedTabIcon } from "./presence/bar";
 import { usePageNamer } from "./internal/InternalPage";
 import { tabName } from "./state";
 import { Icon } from "../../components/ui/icon";
@@ -140,7 +139,7 @@ export function TabSearch({
                       index === shown && "bg-muted",
                     )}
                   >
-                    <SiteTile url={tab.url} title={tab.title} icon={tab.icon} />
+                    <ListedTabIcon tab={tab} face={presence?.face(tab.ref) ?? null} />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className={cn("truncate", tab.ref === front && "font-medium")}>
                         {tabName(tab, named)}
@@ -149,7 +148,6 @@ export function TabSearch({
                         {siteOf(tab.url)}
                       </span>
                     </span>
-                    {presence?.faces(tab.ref)}
                   </div>
                 ))}
               </div>

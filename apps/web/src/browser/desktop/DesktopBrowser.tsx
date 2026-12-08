@@ -64,8 +64,9 @@ import { ZoomBubble, ZoomIcon, type ZoomShown } from "./ZoomBubble";
 import { useCovered } from "../../lib/covered";
 
 // The desktop app's own browser, filling its own window. Nothing in it is
-// there only for bots but the faces and the line of who is on a tab: someone
-// who never used a bot sees an ordinary browser.
+// there only for bots but the badge on the icon of a tab a bot is on, and
+// their pointers in the page: someone who never used a bot sees an ordinary
+// browser.
 
 const mac = onMac;
 
@@ -135,7 +136,7 @@ export function DesktopBrowser({
   readonly readingList: ReadingListClient;
   /** The page shows as its still, never as the app's view: the gallery's, which has none. */
   readonly held?: boolean | undefined;
-  /** Who is on a tab, from the server: the faces on its tab, and the line in the bar. */
+  /** Who is on a tab, from the server: the badge on its icon, and the names tab search finds it by. */
   readonly presence?: BarPresence | undefined;
   /** The person's logins: the offer to save one after they sign in, and the key that fills one. */
   readonly logins?: BrowserLogins | undefined;
@@ -692,7 +693,6 @@ export function DesktopBrowser({
               homeButton={state?.homeButton ?? false}
               mac={mac}
               addressRef={addressRef}
-              presence={ref === null ? undefined : presence?.line(ref)}
               address={
                 tab === null || logins === undefined || fitting.length === 0 ? undefined : (
                   <LoginKey

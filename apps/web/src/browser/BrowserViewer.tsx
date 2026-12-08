@@ -7,7 +7,6 @@ import {
   listedTabs,
   pointersInPicture,
   tabComputerName,
-  tabFaces,
   type ViewerTab,
   viewLiveness,
 } from "@j3-bots/client-runtime/presentation";
@@ -42,11 +41,10 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../compon
 import { cn } from "../lib/cn";
 import { BrowserSurface } from "./BrowserSurface";
 import { useBrowser, useBrowserTabs, usePairedDevices, useViewerTabs } from "./context";
-import { Faces } from "./Faces";
 import { LEAVE_PAGE_KEY } from "./input";
 import { usePassingNotice } from "./notice";
 import { useOnline } from "./online";
-import { QuietLine } from "./QuietLine";
+import { TabHold } from "./TabHold";
 import {
   addressOf,
   BROWSER_SETUP_DOCS,
@@ -54,7 +52,6 @@ import {
   siteOf,
 } from "@j3-bots/client-runtime/presentation";
 import { type TabView, useTabView } from "./useTabView";
-import { useWaitingBots } from "./waiting";
 import { paneBar, paneTitle } from "../components/ui/paneBar";
 import { Icon } from "../components/ui/icon";
 
@@ -77,11 +74,11 @@ interface BrowserViewerProps {
 }
 
 /**
- * The bot's tab, live: its site and address, the faces of the bots on it
- * and its one quiet line. Touching the page is using it, with no step
- * before: what the person does over the picture reaches the page, the bots
- * on the tab wait, and they carry on by themselves once the person stops,
- * after a short countdown Now skips. Wait for me holds them until Continue.
+ * The bot's tab, live: its site, its address with Wait for me at its end,
+ * and the page. Touching the page is using it, with no step before: what
+ * the person does over the picture reaches the page, the bots on the tab
+ * wait, and they carry on by themselves once the person stops, after a
+ * short countdown Now skips. Wait for me holds them until Continue.
  * Leaving gives the tab back at once. It follows the bot to a pop-up the
  * page opens, as a sign-in window, and back when it closes. From a server
  * that shares its tabs it shows any tab, the bot's first, and the tabs menu
@@ -306,7 +303,7 @@ interface TabPaneHandle {
   readonly leave: () => void;
 }
 
-/** One tab's address, page and line, and the person's use of it. */
+/** One tab's address and page, and the person's use of it. */
 function TabPane({
   tab,
   site,
@@ -330,7 +327,6 @@ function TabPane({
   const { stageRef, box, current: tabView } = useTabView(tab.ref);
   const state: BrowserViewState | null = tabView?.state ?? null;
   const use = usePageUse({ tab: shown, send: tabView?.view.send ?? null, shared });
-  const waitsForPerson = useWaitingBots();
   const status = state?.status._tag;
   const frozen = frozenOf({ tab: shown, online: useOnline(), status: viewLiveness(state) });
   const refused = useRefusedInput(tabView?.view.refused ?? null);
@@ -357,6 +353,21 @@ function TabPane({
       {tabView !== null && (
         <div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border px-2 py-1.5">
           <Navigation url={tab.url} send={use.send} frozen={!live} />
+          {frozenText !== null || reconnecting ? (
+            <p
+              role="status"
+              className="max-w-[40%] min-w-0 truncate px-1 text-xs text-muted-foreground"
+            >
+              {frozenText ?? t("browser.reconnecting")}
+            </p>
+          ) : (
+            <TabHold line={use.line} onWait={use.waitForMe} onGiveBack={use.giveBack} />
+          )}
+          {use.holding && (
+            <Kbd className="hidden shrink-0 pointer-fine:inline-flex">
+              {t("browser.viewer.leaveKey", { key: LEAVE_PAGE_KEY })}
+            </Kbd>
+          )}
         </div>
       )}
       <div ref={stageRef} className="relative flex min-h-0 flex-1 items-center justify-center p-3">
@@ -395,31 +406,6 @@ function TabPane({
           </>
         )}
       </div>
-      <footer className="flex min-h-12 shrink-0 items-center gap-2 border-t border-border px-3 py-2 pb-[max(--spacing(2),env(safe-area-inset-bottom))]">
-        <Faces faces={tabFaces(shown, waitsForPerson)} />
-        {frozenText !== null || reconnecting ? (
-          <p role="status" className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-            {frozenText ?? t("browser.reconnecting")}
-          </p>
-        ) : (
-          <QuietLine
-            line={use.line}
-            onNow={use.giveBack}
-            onContinue={use.giveBack}
-            className="flex-1"
-          />
-        )}
-        {use.holding && (
-          <Kbd className="hidden shrink-0 pointer-fine:inline-flex">
-            {t("browser.viewer.leaveKey", { key: LEAVE_PAGE_KEY })}
-          </Kbd>
-        )}
-        {shown.onIt.length > 0 && use.line._tag !== "waits-until-continue" && (
-          <Button variant="ghost-muted" size="sm" className="shrink-0" onClick={use.waitForMe}>
-            {t("browser.sheet.waitForMe")}
-          </Button>
-        )}
-      </footer>
     </>
   );
 }

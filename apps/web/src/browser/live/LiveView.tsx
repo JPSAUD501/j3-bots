@@ -387,24 +387,7 @@ function TabLive({
             label={t("browser.page", { site: where || t("browser.panel.newTab") })}
             description={t("browser.viewer.touchIsUsing")}
             onLeave={() => closeButton.current?.focus()}
-          >
-            {!following && followed !== null && (
-              <div
-                className="pointer-events-none absolute inset-x-0 flex justify-center"
-                style={{ bottom: 12 + keyboardInset }}
-              >
-                <Button
-                  variant="outline"
-                  className="pointer-events-auto rounded-pill bg-surface shadow-overlay"
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={() => setFollowing(true)}
-                >
-                  <Icon icon={CrosshairIcon} />
-                  {t("browser.live.follow", { name: nameOf(followed) })}
-                </Button>
-              </div>
-            )}
-          </LivePage>
+          />
         ) : (
           <InPlace
             tab={tab}
@@ -447,6 +430,11 @@ function TabLive({
           tabs={tabs}
           shown={tab?.ref ?? null}
           needsYou={needsYouElsewhere(tabs, tab?.ref ?? null, waitsForPerson)}
+          follow={
+            showsPage && !following && followed !== null
+              ? { name: nameOf(followed), onFollow: () => setFollowing(true) }
+              : null
+          }
           closeButton={closeButton}
           menu={
             <MenuPopup side="top" align="end">
@@ -660,6 +648,7 @@ function LiveBar({
   tabs,
   shown,
   needsYou,
+  follow,
   closeButton,
   menu,
   onClose,
@@ -678,6 +667,8 @@ function LiveBar({
   readonly tabs: ReadonlyArray<ViewerTab>;
   readonly shown: BrowserTabRef | null;
   readonly needsYou: boolean;
+  /** The view stopped following the bot at work: the way back to it. */
+  readonly follow: { readonly name: string; readonly onFollow: () => void } | null;
   readonly closeButton: RefObject<HTMLButtonElement | null>;
   /** The menu's rows. */
   readonly menu: ReactNode;
@@ -779,6 +770,17 @@ function LiveBar({
         >
           <Icon icon={ChevronLeftIcon} />
         </Button>
+        {follow !== null && (
+          <Button
+            variant="ghost-muted"
+            size="icon"
+            aria-label={t("browser.live.follow", { name: follow.name })}
+            title={t("browser.live.follow", { name: follow.name })}
+            onClick={follow.onFollow}
+          >
+            <Icon icon={CrosshairIcon} />
+          </Button>
+        )}
         <div className="flex min-w-0 flex-1 justify-center">
           {tabs.length > 1 && index !== -1 && (
             <div

@@ -64,17 +64,16 @@ While the J3 Bots app is open on a computer, its own browser runs a bot's tabs, 
 
 On the web and the desktop, in a wide window:
 
-- While a bot has a page open, the globe in the sidebar, just above Settings, carries a dot, breathing while the bot acts.
-- Under the turn under way, a picture of the page, its site and the faces of the bots on it, taken again when the page changes and every few seconds while the bot works. It is a picture, not a live view.
-- Either one opens the **browser**: on the web, over the whole window, and in the desktop app, in the browser's own window. The page is live, with its address. At the bottom, the faces of the bots on the tab and one line say who is there and who is acting, and each bot's pointer on the page carries its face and name.
+- While a bot is on a tab, the globe in the sidebar, just above Settings, carries a steady dot, amber while a bot waits for you.
+- The globe, or **See** on a bot's card, opens the **browser**: on the web, over the whole window, and in the desktop app, in the browser's own window. The page is live, with its address, and each bot's pointer on the page. In the desktop app, a bot's face sits on the icon of each tab it is on.
 
-On Android, and on the web and the desktop in a narrower window, the end of the bot's conversation shows the page live, in small, while it browses; a press opens the **live view**, the page with a bar at the bottom: over the whole screen. On Android the globe in the roster's header opens it too. A wide page opens near the bot, at a size you can read, and follows its pointer; pinch to see all of it. The tabs button lists every tab, and a swipe on the bar goes to the next one.
+On Android, and on the web in a narrower window, the globe opens the **live view**, the page with a bar at the bottom, over the whole screen; on Android the globe is in the roster's header. A wide page opens near the bot, at a size you can read, and follows its pointer; pinch to see all of it. The tabs button lists every tab, and a swipe on the bar goes to the next one.
 
 While a bot waits for you, the web page's title starts with "(needs you)", so the browser's tab says it.
 
 ### Using the page
 
-**Touching the page is using it.** There is nothing to press first: a click, a tap, a key, typing, scrolling the page or going to an address reaches the page at once. The bots on that tab wait, and carry on by themselves 10 seconds after you stop; the line counts the last three seconds, and **Now** skips them. Pointing, reading, zooming and moving your view of the page don't make them wait. While your phone's keyboard is up on a field of the page, they keep waiting. **Wait for me**, by the line (on Android, in the sheet the faces open), holds them until you press **Continue**. Leaving the browser gives the tab back at once.
+**Touching the page is using it.** There is nothing to press first: a click, a tap, a key, typing, scrolling the page or going to an address reaches the page at once. The bots on that tab wait, and carry on by themselves 10 seconds after you stop; a countdown shows the last three seconds, and **Now** skips them. Pointing, reading, zooming and moving your view of the page don't make them wait. While your phone's keyboard is up on a field of the page, they keep waiting. **Wait for me**, at the end of the toolbar (in the live view, in the sheet the bar's faces open), holds them until you press **Continue**. Leaving the browser gives the tab back at once.
 
 On a touch screen, a tap clicks, a drag scrolls and a tap on a field raises the keyboard. In the live view, a long press right-clicks, and the bar over the keyboard goes to the previous or next field. A sign-in window the page opens shows as the bot's page.
 

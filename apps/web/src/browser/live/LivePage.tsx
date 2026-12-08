@@ -31,7 +31,6 @@ import {
 import type { BotId, BrowserInput, BrowserTabRef } from "@j3-bots/contracts";
 import {
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
   type Ref,
   useEffect,
   useEffectEvent,
@@ -110,7 +109,6 @@ export function LivePage({
   description,
   onLeave,
   ref,
-  children,
 }: {
   readonly tabRef: BrowserTabRef;
   /** The page's address: the bots' pointers show afresh once it changes. */
@@ -140,8 +138,6 @@ export function LivePage({
   /** The person pressed the key that leaves the page. */
   readonly onLeave: () => void;
   readonly ref?: Ref<LivePageHandle>;
-  /** What stands over the page, as the button to follow again. */
-  readonly children?: ReactNode;
 }) {
   const reduced = useReducedMotion();
   const stage = useRef<HTMLDivElement>(null);
@@ -559,7 +555,6 @@ export function LivePage({
           />
         </div>
       )}
-      {children}
       <PageField
         ref={field}
         usable={usable}
