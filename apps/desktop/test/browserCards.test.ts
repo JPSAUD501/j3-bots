@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
 import {
+  clickListRow,
   fakeSite,
   isFieldList,
   launch,
@@ -319,9 +320,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const checkout = yield* pageWhere(app, (each) => each.url() === `${shop}/checkout`);
         yield* Effect.promise(() => checkout.click("#holder", { timeout: STEP }));
         const fromShop = yield* pageWhere(app, isFieldList);
-        yield* Effect.promise(() =>
-          fromShop.getByRole("option", { name: LABEL }).click({ timeout: STEP }),
-        );
+        yield* clickListRow(app, fromShop.getByRole("option", { name: LABEL }));
         yield* checkoutHolds(checkout, {
           holder: CARD.holder,
           expiry: CARD.expiry,
@@ -343,9 +342,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           checkout.frameLocator("#kept").locator("#number").click({ timeout: STEP }),
         );
         const fromFrame = yield* pageWhere(app, isFieldList);
-        yield* Effect.promise(() =>
-          fromFrame.getByRole("option", { name: LABEL }).click({ timeout: STEP }),
-        );
+        yield* clickListRow(app, fromFrame.getByRole("option", { name: LABEL }));
         yield* checkoutHolds(checkout, {
           holder: CARD.holder,
           expiry: CARD.expiry,
@@ -362,9 +359,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           again.frameLocator("#own").locator("#number").click({ timeout: STEP }),
         );
         const fromOwn = yield* pageWhere(app, isFieldList);
-        yield* Effect.promise(() =>
-          fromOwn.getByRole("option", { name: LABEL }).click({ timeout: STEP }),
-        );
+        yield* clickListRow(app, fromOwn.getByRole("option", { name: LABEL }));
         yield* confirmed(app).pipe(
           Effect.filterOrFail(
             (asked) => asked.length === 3,

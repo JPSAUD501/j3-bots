@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
 import {
+  clickListRow,
   fakeSite,
   isFieldList,
   launch,
@@ -219,9 +220,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const again = yield* pageWhere(app, (each) => each.url() === `${site}/checkout`);
         yield* Effect.promise(() => again.click("#zip", { timeout: STEP }));
         const list = yield* pageWhere(app, isFieldList);
+        yield* clickListRow(
+          app,
+          list.getByRole("option", { name: "Ana Souza, 12 Example Street" }),
+        );
         yield* Effect.promise(async () => {
-          const row = list.getByRole("option", { name: "Ana Souza, 12 Example Street" });
-          await row.click({ timeout: STEP });
           await again.waitForFunction(
             (expected) => {
               const field = (id: string) => {

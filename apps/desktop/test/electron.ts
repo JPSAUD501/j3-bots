@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import { _electron, type ElectronApplication, type Page } from "playwright-core";
+import { _electron, type ElectronApplication, type Locator, type Page } from "playwright-core";
 import { sandboxInstalled } from "../scripts/sandbox.ts";
 
 // The development build as the desktop smoke and the every-surface check
@@ -164,6 +164,35 @@ export const linkTo = Schema.encodeSync(AppLinkUrl("j3bots-dev"));
 export const isFieldList = (page: Page) =>
   page.url().startsWith("data:text/html") &&
   decodeURIComponent(page.url()).includes('role="listbox"');
+
+/**
+ * Clicks `row` of a list under a field (`isFieldList`) as the window system
+ * gives the list a click: from the app's main process, into the list's view.
+ * The click picks the row, and the list closes as it does, so nothing may
+ * wait on the list to answer for the click. Playwright's own click waits for
+ * the list to acknowledge the release, and fails when the list closed first.
+ */
+export const clickListRow = (app: ElectronApplication, row: Locator) =>
+  Effect.promise(async () => {
+    await row.waitFor({ timeout: STEP });
+    const box = await row.boundingBox({ timeout: STEP });
+    if (box === null) throw new Error("The list's row is not drawn.");
+    const sent = await app.evaluate(
+      ({ webContents }, { url, x, y }) => {
+        const list = webContents.getAllWebContents().find((each) => each.getURL() === url);
+        if (list === undefined) return false;
+        // The view's own pixels: the page's, times the list's zoom.
+        const zoom = list.getZoomFactor();
+        const at = { x: Math.round(x * zoom), y: Math.round(y * zoom) };
+        list.sendInputEvent({ type: "mouseMove", ...at });
+        list.sendInputEvent({ type: "mouseDown", ...at, button: "left", clickCount: 1 });
+        list.sendInputEvent({ type: "mouseUp", ...at, button: "left", clickCount: 1 });
+        return true;
+      },
+      { url: row.page().url(), x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    );
+    if (!sent) throw new Error("The list closed before its row was clicked.");
+  });
 
 /** The page's stored credential record, as JSON. */
 export const storedCredential = (page: Page) =>
