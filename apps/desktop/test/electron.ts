@@ -194,6 +194,31 @@ export const clickListRow = (app: ElectronApplication, row: Locator) =>
     if (!sent) throw new Error("The list closed before its row was clicked.");
   });
 
+/**
+ * Clicks `target`, whose click closes its own window, as the window system
+ * gives the window a click: from the app's main process, into the window's
+ * page. Playwright's own click waits for the page to acknowledge the release,
+ * and fails when the window closed first.
+ */
+export const clickClosingWindow = (app: ElectronApplication, target: Locator) =>
+  Effect.promise(async () => {
+    await target.waitFor({ timeout: STEP });
+    const box = await target.boundingBox({ timeout: STEP });
+    if (box === null) throw new Error("The window's control is not drawn.");
+    const window = await app.browserWindow(target.page());
+    await window.evaluate(
+      ({ webContents }, { x, y }) => {
+        // The window's own pixels: the page's, times its zoom.
+        const zoom = webContents.getZoomFactor();
+        const at = { x: Math.round(x * zoom), y: Math.round(y * zoom) };
+        webContents.sendInputEvent({ type: "mouseMove", ...at });
+        webContents.sendInputEvent({ type: "mouseDown", ...at, button: "left", clickCount: 1 });
+        webContents.sendInputEvent({ type: "mouseUp", ...at, button: "left", clickCount: 1 });
+      },
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    );
+  });
+
 /** The page's stored credential record, as JSON. */
 export const storedCredential = (page: Page) =>
   page.evaluate(

@@ -12,6 +12,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
 import {
   bubbleOf,
+  clickClosingWindow,
   fakeSite,
   launch,
   linkTo,
@@ -232,14 +233,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           1,
         );
         // Their mark closes them both, with their tabs: none goes to the shelf.
-        yield* Effect.promise(async () => {
-          await first
-            .getByRole("button", { name: "Private window, 2 open" })
-            .click({ timeout: STEP });
-          await first
-            .getByRole("menuitem", { name: "Close all 2 private windows" })
-            .click({ timeout: STEP });
-        });
+        yield* Effect.promise(() =>
+          first.getByRole("button", { name: "Private window, 2 open" }).click({ timeout: STEP }),
+        );
+        yield* clickClosingWindow(
+          app,
+          first.getByRole("menuitem", { name: "Close all 2 private windows" }),
+        );
         yield* until(views(), (now) => now.length === 1 && now.every((view) => view.shared));
 
         // Closed, the shared window keeps its tab on the shelf, and the globe opens it on it again.
