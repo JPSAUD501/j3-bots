@@ -45,6 +45,9 @@ import type {
   BookmarkId,
   BookmarkLibrary,
   NewBookmark,
+  ReadingList as ReadingListData,
+  ReadingListEntry,
+  ReadingListEntryId,
   BotFile,
   BotId,
   BrowserInput,
@@ -166,6 +169,7 @@ import * as Connectors from "./stores/Connectors.ts";
 import * as Skills from "./stores/Skills.ts";
 import * as Themes from "./stores/Themes.ts";
 import * as Bookmarks from "./stores/Bookmarks.ts";
+import * as ReadingList from "./stores/ReadingList.ts";
 import * as BotApps from "./stores/BotApps.ts";
 import * as Telegram from "./stores/Telegram.ts";
 import * as Conversations from "./stores/Conversations.ts";
@@ -209,12 +213,14 @@ export type Platform =
 /** Every service of the client runtime, for applications that use Effect directly. */
 export const layer = SignOut.layer.pipe(
   // Above the roster, whose snapshot says whether the server keeps themes, shares its tabs,
-  // keeps bookmarks and bot apps, has Telegram, compares logins and connects the person's T3 Code.
+  // keeps bookmarks, a reading list and bot apps, has Telegram, compares logins and connects
+  // the person's T3 Code.
   Layer.provideMerge(
     Layer.mergeAll(
       Themes.layer,
       Browser.layer,
       Bookmarks.layer,
+      ReadingList.layer,
       BotApps.layer,
       Telegram.layer,
       Secrets.layer,
@@ -510,6 +516,15 @@ export interface BookmarksClient {
     index: number,
   ) => Promise<Actions.IntentResult>;
   readonly remove: (bookmarkId: BookmarkId) => Promise<Actions.IntentResult>;
+}
+
+/** The reading list, which the server keeps; see `ReadingList`. */
+export interface ReadingListClient {
+  readonly supported: Readable<boolean>;
+  readonly state: Readable<Synced<ReadingListData>>;
+  readonly add: (url: string, title: string) => Promise<Actions.IntentResult<ReadingListEntry>>;
+  readonly mark: (entryId: ReadingListEntryId, read: boolean) => Promise<Actions.IntentResult>;
+  readonly remove: (entryId: ReadingListEntryId) => Promise<Actions.IntentResult>;
 }
 
 /** One bot app's records, live until `release`; see `BotApps.data`. */
@@ -1039,6 +1054,7 @@ export interface J3Client {
   readonly skills: SkillsClient;
   readonly themes: ThemesClient;
   readonly bookmarks: BookmarksClient;
+  readonly readingList: ReadingListClient;
   readonly apps: BotAppsClient;
   readonly telegram: TelegramClient;
   /** Connects the providers to an endpoint, restarting the engine. */
@@ -1178,6 +1194,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
         skills: yield* Skills.Skills,
         themes: yield* Themes.Themes,
         bookmarks: yield* Bookmarks.Bookmarks,
+        readingList: yield* ReadingList.ReadingList,
         apps: yield* BotApps.BotApps,
         telegram: yield* Telegram.Telegram,
         voice: yield* Voice.Voice,
@@ -1672,6 +1689,13 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       move: (bookmarkId, parent, index) =>
         run.promise(services.bookmarks.move(bookmarkId, parent, index)),
       remove: (bookmarkId) => run.promise(services.bookmarks.remove(bookmarkId)),
+    },
+    readingList: {
+      supported: services.readingList.supported,
+      state: services.readingList.state,
+      add: (url, title) => run.promise(services.readingList.add(url, title)),
+      mark: (entryId, read) => run.promise(services.readingList.mark(entryId, read)),
+      remove: (entryId) => run.promise(services.readingList.remove(entryId)),
     },
     telegram: {
       supported: services.telegram.supported,

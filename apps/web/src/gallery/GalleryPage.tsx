@@ -8597,6 +8597,7 @@ function DesktopBrowserFrame({
         bridge={bridge}
         extensions={extensions}
         bookmarks={bookmarks}
+        readingList={source.readingList}
         presence={onTabs === undefined ? undefined : samplePresence(onTabs)}
         logins={logins}
         held

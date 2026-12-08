@@ -28,6 +28,7 @@ export * from "./pair.ts";
 export * from "./phone.ts";
 export * from "./phoneAbility.ts";
 export * from "./provider.ts";
+export * from "./readingList.ts";
 export * from "./room.ts";
 export * from "./routine.ts";
 export * from "./rpc.ts";

@@ -80,6 +80,7 @@ import { AppData } from "../apps/AppData.ts";
 import { BotApps } from "../apps/BotApps.ts";
 import { ExtensionAsks } from "../browser/ExtensionAsks.ts";
 import { Bookmarks } from "../bookmarks/Bookmarks.ts";
+import { ReadingList } from "../readingList/ReadingList.ts";
 import { MessageSearch } from "../search/MessageSearch.ts";
 import { Pins } from "../pins/Pins.ts";
 import { ConnectorInputs } from "../connectors/ConnectorInputs.ts";
@@ -112,6 +113,7 @@ export const handlers = J3Rpcs.toLayer(
     const skills = yield* Skills;
     const themes = yield* Themes;
     const bookmarks = yield* Bookmarks;
+    const readingList = yield* ReadingList;
     const messageSearch = yield* MessageSearch;
     const botApps = yield* BotApps;
     const extensionAsks = yield* ExtensionAsks;
@@ -561,6 +563,10 @@ export const handlers = J3Rpcs.toLayer(
       "bookmark.edit": (input) => bookmarks.edit(input),
       "bookmark.move": (input) => bookmarks.move(input),
       "bookmark.delete": (input) => bookmarks.remove(input),
+      "readingList.subscribe": () => readingList.changes,
+      "readingList.add": (input) => readingList.add(input),
+      "readingList.mark": (input) => readingList.mark(input),
+      "readingList.delete": (input) => readingList.remove(input),
       "messages.search": ({ query, offset }) =>
         messageSearch.search({
           query,

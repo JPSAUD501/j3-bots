@@ -30,6 +30,7 @@ export type BrowserSource = Pick<
   | "cards"
   | "devices"
   | "bookmarks"
+  | "readingList"
   | "signOutSite"
 >;
 

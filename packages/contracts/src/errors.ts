@@ -56,6 +56,8 @@ export const Resource = Schema.Literals([
   "bookmark",
   /** A bot app, which only app requests, new in 0.19.0, name. */
   "bot-app",
+  /** A page on the reading list, which only reading list requests, new in 0.26.0, name. */
+  "reading-list-entry",
   /** A little one's history, which only `work.littleOne`, new in 0.21.0, names. */
   "little-one",
 ]);
@@ -121,6 +123,11 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
      * Only bookmark requests, new in 0.17.0, answer it.
      */
     "bookmarks-full",
+    /**
+     * The reading list holds as many pages as it takes (`MAX_READING_LIST`).
+     * Only reading list requests, new in 0.26.0, answer it.
+     */
+    "reading-list-full",
     /**
      * The server holds as many page watches of that kind that are on as it
      * takes (decision 0127). Only a page routine's resume answers it, which
