@@ -151,7 +151,7 @@ export function DownloadsButton({
             <div className="mt-1 border-t border-border px-1 pt-1.5">
               <button
                 type="button"
-                className="pressable flex h-8 w-full items-center rounded-md px-1.5 text-start hover:bg-muted"
+                className="ink flex h-8 w-full items-center rounded-md px-1.5 text-start hover:bg-muted"
                 onClick={() => {
                   onOpen(false);
                   onAll();

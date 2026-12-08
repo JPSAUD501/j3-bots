@@ -400,6 +400,35 @@
   --pressable-scale: var(--press-scale-row);
 }
 
+/*
+ * The browser chrome's press, as Chrome's ink drop: the hover fill fades in
+ * and out over `--browser-ink`, a press lays a veil of the text color over
+ * whatever fill is there at once, and the veil fades after the press.
+ * Nothing scales. Reduced motion changes the fills at once.
+ */
+@property --ink-veil {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@utility ink {
+  background-image: linear-gradient(var(--ink-veil), var(--ink-veil));
+  transition-property: background-color, color, --ink-veil;
+  transition-duration: var(--browser-ink), var(--browser-ink), var(--browser-ink-release);
+  transition-timing-function: var(--ease-browser-out);
+  -webkit-tap-highlight-color: transparent;
+
+  &:active:not(:disabled, [aria-disabled="true"], [data-disabled]) {
+    --ink-veil: color-mix(in oklab, var(--foreground) 12%, transparent);
+    transition-duration: var(--browser-ink), var(--browser-ink), 0ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition-duration: 0ms;
+  }
+}
+
 /* Headings and names set in the display face: bold and tight. */
 @utility display-type {
   font-family: var(--font-display);
@@ -1093,11 +1122,55 @@
   }
 }
 
-/* A tab's preview, hanging from the tab: down into place as it fades in. */
-@keyframes tab-preview-in {
+/*
+ * A tab's card, as Chrome's hover card (TabPreview): it fades in, slides from
+ * tab to tab with what it says crossfading, and fades out, all on
+ * `browser-standard`. Reduced motion shows and hides it in place.
+ */
+@layer components {
+  .tab-card {
+    transition:
+      translate var(--browser-card-slide) var(--ease-browser-standard),
+      opacity var(--browser-card-in) var(--ease-browser-standard);
+  }
+
+  .tab-card-fades {
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  .tab-card-leaving {
+    opacity: 0;
+    transition-duration: var(--browser-card-slide), var(--browser-card-out);
+  }
+
+  .tab-card-before {
+    animation: tab-card-says var(--browser-card-slide) var(--ease-browser-standard) reverse forwards;
+  }
+
+  .tab-card-after {
+    animation: tab-card-says var(--browser-card-slide) var(--ease-browser-standard) backwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tab-card {
+      transition: none;
+    }
+
+    .tab-card-before {
+      display: none;
+    }
+
+    .tab-card-after {
+      animation: none;
+    }
+  }
+}
+
+@keyframes tab-card-says {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
   }
 }
 
@@ -1740,36 +1813,6 @@
     opacity: 0;
     translate: 0 -0.5rem;
     scale: 0.98;
-  }
-}
-
-/*
- * The line under the browser's bar while its page loads (LoadingLine): it
- * eases toward most of the way, runs to the end as the page stops loading,
- * then fades. Scaled, not sized, so nothing is laid out while it moves.
- */
-@layer components {
-  .loading-line {
-    transform-origin: left;
-    scale: 1 1;
-    opacity: 0;
-    transition:
-      scale var(--duration-state) var(--ease-out),
-      opacity var(--duration-slow) var(--ease-out) var(--duration-fast);
-
-    &:dir(rtl) {
-      transform-origin: right;
-    }
-
-    &[data-state="loading"] {
-      scale: 0.8 1;
-      opacity: 1;
-      transition: scale 8s var(--ease-out);
-
-      @starting-style {
-        scale: 0 1;
-      }
-    }
   }
 }
 

@@ -34,7 +34,7 @@ export function PrivateWindows({
   return (
     <MenuPrimitive.Root open={open} onOpenChange={setOpen}>
       <MenuPrimitive.Trigger
-        className="pressable-round inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm text-foreground outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
+        className="ink inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm text-foreground outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
         aria-label={plural("desktopBrowser.privateWindows.label", count)}
       >
         <Icon icon={EyeOffIcon} />

@@ -10,7 +10,8 @@ import {
   TAB_STRIP_MAGNETISM,
   type TabGroupId,
 } from "@j3-bots/desktop-bridge";
-import { LoaderCircleIcon, PlusIcon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react";
+import { browserHoverCard, hoverCardDelay } from "@j3-bots/design-tokens";
+import { PlusIcon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react";
 import {
   type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
@@ -31,11 +32,13 @@ import type { DesktopBrowserBridge } from "../../live/desktop";
 import { type BarPresence, ListedTabIcon, TabBadge, type TabFace } from "./presence/bar";
 import { InUse, useInUse } from "./permissions/InUse";
 import { droppedInput, dropsInto, opensDropped } from "./drop";
-import { SiteTile } from "./SiteTile";
+import { popup } from "./controls";
 import { tabName } from "./state";
+import { TabIcon } from "./TabIcon";
 import { stripMotion } from "./stripMotion";
 import {
   GAP,
+  ICON_WIDTH,
   groupAfterMove,
   groupAt,
   indexAt,
@@ -45,6 +48,7 @@ import {
   type Room,
   type Slot,
   type StripTab,
+  WIDEST,
 } from "./tabLayout";
 import { ChipMeasure, GroupChip, GroupEditor, groupTint, useGroupName } from "./TabGroups";
 import { TabPreview } from "./TabPreview";
@@ -65,17 +69,12 @@ import { Icon } from "../../components/ui/icon";
 
 /** How far the pointer goes before a press on a tab becomes a drag. */
 const DRAG_START = 5;
-/** How long the pointer rests on a tab before its preview shows. */
-const PREVIEW_AFTER_MS = 500;
 /** How long the strip draws an order it asked for before the browser's own comes back. */
 const ASKED_ORDER_MS = 1000;
 
 /** At these widths and up, a tab shows its title; its close button too, but on the tab in front. */
 const TITLE_FROM = 64;
 const CLOSE_FROM = 96;
-
-const popup =
-  "min-w-56 origin-(--transform-origin) rounded-lg border border-border bg-surface p-1.5 text-sm shadow-overlay outline-none transition-[opacity,scale] duration-(--duration-pop) ease-pop data-starting-style:scale-90 data-starting-style:opacity-0 motion-reduce:transition-none";
 
 /** A tab no longer in the strip, drawn closing where it was: before `before`, or last. */
 interface Leaving {
@@ -396,6 +395,9 @@ export function TabStrip({
   // Only as the front changes, or the strip starts to scroll: not as tabs travel.
   useLayoutEffect(() => reveal(front, scrolls), [front, scrolls]);
 
+  /** Where a wheel's notches are taking the strip, while it glides there. */
+  const wheelTarget = useRef<number | null>(null);
+
   // The strip's ends fade where it scrolls past them.
   const [faded, setFaded] = useState({ start: false, end: false, rtl: false });
   const fade = () => {
@@ -423,29 +425,55 @@ export function TabStrip({
     return () => watch.disconnect();
   }, [layer]);
 
-  // The preview of the tab the pointer rests on.
+  // The card of the tab the pointer rests on, as Chrome's hover card: the first waits on how
+  // wide the tabs are, the next comes at once and slides there, and it fades as it goes.
   const [previewing, setPreviewing] = useState<{
     readonly ref: BrowserTabRef;
     readonly anchor: DOMRect;
+    readonly fades: boolean;
+    readonly leaving: boolean;
   } | null>(null);
   const previewTimer = useRef(0);
+  /** Whether a card began to go a moment ago: the pointer back on a tab then brings one at once. */
+  const previewJustWent = useRef(false);
+  const justWentTimer = useRef(0);
   const stopPreview = () => {
     window.clearTimeout(previewTimer.current);
-    setPreviewing(null);
+    if (previewing === null || previewing.leaving) return;
+    previewJustWent.current = true;
+    window.clearTimeout(justWentTimer.current);
+    justWentTimer.current = window.setTimeout(() => {
+      previewJustWent.current = false;
+    }, browserHoverCard.soonAfter);
+    if (reducedMotion()) return setPreviewing(null);
+    setPreviewing({ ...previewing, leaving: true });
+    previewTimer.current = window.setTimeout(() => setPreviewing(null), browserHoverCard.fadeOut);
   };
   const rest = (ref: BrowserTabRef, element: HTMLElement) => {
     window.clearTimeout(previewTimer.current);
     if (press.current !== null || searching) return;
+    const anchor = element.getBoundingClientRect();
     if (previewing !== null) {
-      setPreviewing({ ref, anchor: element.getBoundingClientRect() });
+      setPreviewing({ ref, anchor, fades: previewing.fades, leaving: false });
       return;
     }
+    if (previewJustWent.current) {
+      setPreviewing({ ref, anchor, fades: false, leaving: false });
+      return;
+    }
+    const widest = Math.max(
+      0,
+      ...base.slots.filter((slot) => !slot.chip).map((slot) => slot.width),
+    );
     previewTimer.current = window.setTimeout(
-      () => setPreviewing({ ref, anchor: element.getBoundingClientRect() }),
-      PREVIEW_AFTER_MS,
+      () => setPreviewing({ ref, anchor, fades: true, leaving: false }),
+      hoverCardDelay(widest, ICON_WIDTH, WIDEST),
     );
   };
-  const forgetTimer = useEffectEvent(() => window.clearTimeout(previewTimer.current));
+  const forgetTimer = useEffectEvent(() => {
+    window.clearTimeout(previewTimer.current);
+    window.clearTimeout(justWentTimer.current);
+  });
   useEffect(() => () => forgetTimer(), []);
   const previewed =
     previewing === null ? undefined : tabs.find((tab) => tab.ref === previewing.ref);
@@ -786,7 +814,7 @@ export function TabStrip({
     <button
       type="button"
       className={cn(
-        "pressable-round mb-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground",
+        "ink mb-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground",
         dropOn === "new" && "bg-muted text-foreground",
       )}
       aria-label={t("desktopBrowser.newTab")}
@@ -812,8 +840,7 @@ export function TabStrip({
       onDrop={drop}
       onPointerLeave={() => {
         setFrozen(null);
-        window.clearTimeout(previewTimer.current);
-        setPreviewing(null);
+        stopPreview();
       }}
       onLostPointerCapture={(event) => {
         const held = press.current;
@@ -833,7 +860,7 @@ export function TabStrip({
           {others.length > 0 && (
             <MenuPrimitive.Root onOpenChange={(open) => onCover("tabs", open)}>
               <MenuPrimitive.Trigger
-                className="pressable mb-1 h-7 shrink-0 rounded-full px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="ink mb-1 h-7 shrink-0 rounded-full px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
                 aria-label={plural("desktopBrowser.otherTabs", others.length)}
               >
                 +{others.length}
@@ -845,7 +872,7 @@ export function TabStrip({
                   sideOffset={6}
                   className="z-50"
                 >
-                  <MenuPrimitive.Popup className={popup}>
+                  <MenuPrimitive.Popup className={cn(popup, "min-w-56")}>
                     {others.map((tab) => (
                       <MenuItem
                         key={tab.ref}
@@ -865,13 +892,15 @@ export function TabStrip({
         <div
           ref={viewport}
           onScroll={fade}
+          onScrollEnd={() => {
+            wheelTarget.current = null;
+          }}
           onWheel={(event) => {
             const element = viewport.current;
             if (element === null || !scrolls || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
               return;
             }
-            const rtl = getComputedStyle(element).direction === "rtl";
-            element.scrollLeft += rtl ? -event.deltaY : event.deltaY;
+            wheelAlong(element, event.deltaY, wheelTarget);
           }}
           style={{ maskImage: fadeOf(faded) }}
           // The tabs are pressed and dragged, and scrolled with the wheel: never the window's to move.
@@ -946,6 +975,8 @@ export function TabStrip({
           tab={previewed}
           inFront={previewed.ref === front}
           anchor={previewing.anchor}
+          fades={previewing.fades}
+          leaving={previewing.leaving}
         />
       )}
     </div>
@@ -958,6 +989,30 @@ const fadeOf = ({ start, end, rtl }: { start: boolean; end: boolean; rtl: boolea
   const towards = rtl ? "to left" : "to right";
   const edge = "24px";
   return `linear-gradient(${towards}, ${start ? "transparent" : "black"}, black ${edge}, black calc(100% - ${edge}), ${end ? "transparent" : "black"})`;
+};
+
+/** A wheel's turn at least this many px is a notch, which glides; less is a touchpad's, which follows at once. */
+const NOTCH = 40;
+
+/**
+ * Scrolls the strip `delta` px along for the wheel turned over it, as
+ * Chrome's strip does: a wheel's notch glides there, adding to where the
+ * notches before were taking it, and a touchpad's stream follows the fingers.
+ * Reduced motion jumps there.
+ */
+const wheelAlong = (element: HTMLElement, delta: number, target: { current: number | null }) => {
+  // Along the strip from its start, whichever way the page reads: `scrollLeft` is negative right to left.
+  const rtl = getComputedStyle(element).direction === "rtl";
+  const most = element.scrollWidth - element.clientWidth;
+  const from = Math.abs(element.scrollLeft);
+  if (Math.abs(delta) < NOTCH || reducedMotion()) {
+    target.current = null;
+    element.scrollLeft = rtl ? -(from + delta) : from + delta;
+    return;
+  }
+  const to = Math.min(most, Math.max(0, (target.current ?? from) + delta));
+  target.current = to;
+  element.scrollTo({ left: rtl ? -to : to, behavior: "smooth" });
 };
 
 /** Whether `target` is one of a tab's own buttons, which a press on does not drag. */
@@ -1059,15 +1114,16 @@ function Tab({
       }}
       className={cn(
         // Clipped along the strip only, so its press area can reach above it.
-        "group flex h-8.5 min-w-0 touch-none items-center overflow-x-clip rounded-t-lg text-sm select-none",
+        "flex h-8.5 min-w-0 touch-none items-center overflow-x-clip rounded-t-lg text-sm select-none",
         width === null ? "absolute start-0 top-0" : "relative shrink-0",
         icon ? "justify-center gap-1 px-1.5" : "gap-2 ps-2.5 pe-1.5",
         // A folded tab shrinks to nothing: its padding would keep it a sliver wide.
         folded && "px-0",
+        // A tab's hover comes on `out` and goes on `in`, as Chrome's; the tab in front has none.
         inFront
           ? cn("text-foreground", width !== null && "bg-background")
-          : "text-muted-foreground hover:bg-muted",
-        held && "z-10 bg-background shadow-raised",
+          : "text-muted-foreground transition-[background-color] duration-(--browser-tab-hover) ease-browser-in hover:bg-muted hover:ease-browser-out motion-reduce:transition-none",
+        held && "z-10 bg-background",
         dropOn && "bg-muted text-foreground outline-2 -outline-offset-2 outline-accent",
       )}
     >
@@ -1098,11 +1154,13 @@ function Tab({
         <span className="sr-only">{hint}</span>
       </button>
       <span className="pointer-events-none relative shrink-0">
-        {tab.loading ? (
-          <Icon icon={LoaderCircleIcon} className="animate-spin motion-reduce:animate-none" />
-        ) : (
-          <SiteTile url={tab.url} title={tab.title} icon={tab.icon} />
-        )}
+        <TabIcon
+          url={tab.url}
+          title={tab.title}
+          icon={tab.icon}
+          loading={tab.loading}
+          waiting={tab.waiting}
+        />
         {face !== null && (
           // On a narrow tab whose sound shows on the icon's end, it takes the other corner.
           <TabBadge
@@ -1145,7 +1203,7 @@ function Tab({
             tab.muted ? t("desktopBrowser.tabStrip.unmute") : t("desktopBrowser.tabStrip.mute")
           }
           onClick={onMute}
-          className="pressable-round relative inline-flex size-5 shrink-0 items-center justify-center rounded-full hover:bg-muted-strong"
+          className="ink relative inline-flex size-5 shrink-0 items-center justify-center rounded-full hover:bg-muted-strong"
         >
           {tab.muted ? (
             <Icon icon={VolumeXIcon} size="sm" />
@@ -1160,10 +1218,7 @@ function Tab({
           data-tab-control
           aria-label={t("desktopBrowser.closeTab")}
           onClick={(event) => onClose(event.detail > 0)}
-          className={cn(
-            "pressable-round relative inline-flex size-5 shrink-0 items-center justify-center rounded-full opacity-0 hover:bg-muted-strong focus-visible:opacity-100 group-hover:opacity-100",
-            inFront && "opacity-100",
-          )}
+          className="ink relative inline-flex size-5 shrink-0 items-center justify-center rounded-full hover:bg-muted-strong"
         >
           <Icon icon={XIcon} size="sm" />
         </button>

@@ -1,28 +1,48 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type SpringState, springs, springStep } from "@j3-bots/design-tokens";
+import { browserCurveAt, browserCurves, browserMotion } from "@j3-bots/design-tokens";
 import { drive, reducedMotion } from "../../components/avatar/ticker";
 import type { Room } from "./tabLayout";
 
-// The tab strip's motion, on the page's one frame loop (decision 0052): each
-// tab travels to its place and width on the `slide` spring, so a burst of
-// changes bends every tab from where it is drawn and at the speed it has. A
-// new tab opens from nothing where it goes, a closed one closes to nothing
-// where it was as the others close up, and the tab being dragged is drawn
-// under the pointer. The front tab's background slides from the tab it left
-// to the one it marks. A group's chip travels as a tab does, and the tabs of
-// a collapsed group shrink to nothing behind it, kept to open again. Everything is on `transform`, `width` and `opacity`.
-// Under reduced motion every value is at its target at once.
+// The tab strip's motion, as Chrome's (decision 0172), on the page's one frame
+// loop: each tab goes to its place and width in 200 ms on `out`, and a new
+// target sets off again from where the tab is drawn, as Chrome's bounds
+// animator does. A new tab grows from nothing where it goes, a closed one
+// shrinks to nothing where it was as the others close up, and the tab being
+// dragged is drawn under the pointer. The front tab's background is under
+// that tab, wherever it is drawn: it never travels from one tab to another.
+// A group's chip travels as a tab does, and the tabs of a collapsed group
+// shrink to nothing behind it, kept to open again. Everything is on
+// `transform` and `width`. Under reduced motion every value is at its
+// target at once.
 
-const SPRING = springs.slide;
-/** Where a value counts as arrived: this close, in px or in opacity, and this slow. */
-const REST = { distance: 0.25, speed: 0.5 } as const;
-const OPACITY_REST = { distance: 0.01, speed: 0.05 } as const;
+/** One value on its way: from where it set off to where it goes, and how long it has gone. */
+interface Tween {
+  from: number;
+  to: number;
+  /** Seconds since it set off; at or past the move's length it is at `to`. */
+  gone: number;
+}
+
+const MOVE = browserMotion.move / 1000;
+
+const at = (value: number): Tween => ({ from: value, to: value, gone: MOVE });
+
+const valueOf = (tween: Tween): number =>
+  tween.gone >= MOVE
+    ? tween.to
+    : tween.from + (tween.to - tween.from) * browserCurveAt(browserCurves.out, tween.gone / MOVE);
+
+/** Sends `tween` to `to` from where it is now, unless it already goes there. */
+const retarget = (tween: Tween, to: number): void => {
+  if (tween.to === to) return;
+  tween.from = valueOf(tween);
+  tween.to = to;
+  tween.gone = 0;
+};
 
 interface Channel {
-  x: SpringState;
-  w: SpringState;
-  o: SpringState;
-  to: { x: number; w: number; o: number };
+  x: Tween;
+  w: Tween;
   /** Being dragged: drawn where the pointer is, at once. */
   held: boolean;
   /** Closing: told once it reaches nothing. */
@@ -42,20 +62,6 @@ interface Arrangement {
   /** The tab whose background marks it as in front. */
   readonly front: string | null;
 }
-
-const at = (x: number): SpringState => ({ x, v: 0 });
-
-const stepValue = (
-  state: SpringState,
-  to: number,
-  seconds: number,
-  rest: { readonly distance: number; readonly speed: number },
-): { readonly state: SpringState; readonly moving: boolean } => {
-  if (!Number.isFinite(seconds)) return { state: at(to), moving: false };
-  const next = springStep(state, to, SPRING.frequency, SPRING.damping, seconds);
-  const arrived = Math.abs(next.x - to) < rest.distance && Math.abs(next.v) < rest.speed;
-  return arrived ? { state: at(to), moving: false } : { state: next, moving: true };
-};
 
 export interface StripMotion {
   /** The element of a tab, as React mounts it, or `null` as it goes. */
@@ -79,8 +85,6 @@ export function stripMotion(gone: (ref: string) => void): StripMotion {
   let layer: HTMLElement | null = null;
   let highlight: HTMLElement | null = null;
   let front: string | null = null;
-  /** The front's background: from where it was as the front changed, to the tab it marks now. */
-  let blend: { from: Room; t: SpringState } | null = null;
   let first = true;
   let stopLoop: (() => void) | null = null;
 
@@ -88,37 +92,32 @@ export function stripMotion(gone: (ref: string) => void): StripMotion {
 
   const drawnRoom = (ref: string | null): Room | null => {
     const channel = ref === null ? undefined : channels.get(ref);
-    return channel === undefined ? null : { x: channel.x.x, width: Math.max(0, channel.w.x) };
+    return channel === undefined
+      ? null
+      : { x: valueOf(channel.x), width: Math.max(0, valueOf(channel.w)) };
   };
 
-  const highlightRoom = (): Room | null => {
-    const target = drawnRoom(front);
-    if (target === null || blend === null) return target;
-    const t = blend.t.x;
-    return {
-      x: blend.from.x + (target.x - blend.from.x) * t,
-      width: blend.from.width + (target.width - blend.from.width) * t,
-    };
-  };
+  const px = (value: number) => Math.round(value * 100) / 100;
 
   const write = () => {
     const flip = rtl() ? -1 : 1;
     let end = 0;
     for (const [ref, channel] of channels) {
-      end = Math.max(end, channel.x.x + channel.w.x);
+      const x = valueOf(channel.x);
+      const width = Math.max(0, valueOf(channel.w));
+      end = Math.max(end, x + width);
       const element = elements.get(ref);
       if (element === undefined) continue;
-      element.style.transform = `translateX(${(flip * Math.round(channel.x.x * 100)) / 100}px)`;
-      element.style.width = `${Math.max(0, Math.round(channel.w.x * 100) / 100)}px`;
-      element.style.opacity = channel.o.x >= 0.999 ? "" : String(Math.max(0, channel.o.x));
+      element.style.transform = `translateX(${flip * px(x)}px)`;
+      element.style.width = `${px(width)}px`;
     }
     if (layer !== null) layer.style.width = `${Math.ceil(end)}px`;
     if (highlight !== null) {
-      const room = highlightRoom();
+      const room = drawnRoom(front);
       highlight.style.visibility = room === null ? "hidden" : "";
       if (room !== null) {
-        highlight.style.transform = `translateX(${(flip * Math.round(room.x * 100)) / 100}px)`;
-        highlight.style.width = `${Math.round(room.width * 100) / 100}px`;
+        highlight.style.transform = `translateX(${flip * px(room.x)}px)`;
+        highlight.style.width = `${px(room.width)}px`;
       }
     }
   };
@@ -127,23 +126,10 @@ export function stripMotion(gone: (ref: string) => void): StripMotion {
     let moving = false;
     const arrived: Array<string> = [];
     for (const [ref, channel] of channels) {
-      if (!channel.held) {
-        const x = stepValue(channel.x, channel.to.x, dt, REST);
-        channel.x = x.state;
-        moving ||= x.moving;
-      }
-      const w = stepValue(channel.w, channel.to.w, dt, REST);
-      const o = stepValue(channel.o, channel.to.o, dt, OPACITY_REST);
-      channel.w = w.state;
-      channel.o = o.state;
-      moving ||= w.moving || o.moving;
-      if (channel.leaving && !w.moving && !o.moving && channel.w.x === 0) arrived.push(ref);
-    }
-    if (blend !== null) {
-      const t = stepValue(blend.t, 1, dt, OPACITY_REST);
-      blend.t = t.state;
-      if (t.moving) moving = true;
-      else blend = null;
+      channel.x.gone += dt;
+      channel.w.gone += dt;
+      moving ||= channel.x.gone < MOVE || channel.w.gone < MOVE;
+      if (channel.leaving && channel.w.gone >= MOVE && channel.w.to === 0) arrived.push(ref);
     }
     write();
     for (const ref of arrived) {
@@ -179,22 +165,26 @@ export function stripMotion(gone: (ref: string) => void): StripMotion {
       // Nothing plays as the strip first shows: its tabs are just there.
       const still = first || reducedMotion();
       first = false;
+      front = inFront;
       for (const [ref, room] of targets) {
         const closing = leaving.has(ref);
-        const gone = closing || folded.has(ref);
-        const to = { x: room.x, w: gone ? 0 : room.width, o: gone ? 0 : 1 };
+        const width = closing || folded.has(ref) ? 0 : room.width;
         const channel = channels.get(ref);
         if (channel === undefined) {
-          const from = still
-            ? { x: at(to.x), w: at(to.w), o: at(to.o) }
-            : { x: at(room.x), w: at(0), o: at(0) };
-          channels.set(ref, { ...from, to, held: false, leaving: closing });
+          channels.set(ref, {
+            x: at(room.x),
+            // A tab new to the strip opens from nothing where it goes.
+            w: still ? at(width) : { from: 0, to: width, gone: 0 },
+            held: false,
+            leaving: closing,
+          });
           continue;
         }
-        channel.to = to;
         channel.leaving = closing;
         channel.held = held?.ref === ref;
         if (channel.held && held !== null) channel.x = at(held.x);
+        else retarget(channel.x, room.x);
+        retarget(channel.w, width);
       }
       for (const ref of channels.keys()) {
         if (targets.has(ref)) continue;
@@ -203,22 +193,13 @@ export function stripMotion(gone: (ref: string) => void): StripMotion {
         if (element !== undefined) {
           element.style.transform = "";
           element.style.width = "";
-          element.style.opacity = "";
         }
-      }
-      if (inFront !== front) {
-        const was = highlightRoom();
-        front = inFront;
-        blend =
-          still || was === null || drawnRoom(inFront) === null ? null : { from: was, t: at(0) };
       }
       if (still) {
         for (const channel of channels.values()) {
-          channel.x = at(channel.held ? channel.x.x : channel.to.x);
-          channel.w = at(channel.to.w);
-          channel.o = at(channel.to.o);
+          channel.x.gone = MOVE;
+          channel.w.gone = MOVE;
         }
-        blend = null;
       }
       write();
       start();

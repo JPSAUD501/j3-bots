@@ -1,6 +1,6 @@
 # 0052: Motion follows Palco: a stage for entrances, and motion that carries on
 
-**Status:** Accepted. Amends the motion rules of [0018](0018-the-interface-follows-pips.md). The first run's steps, how its lights are drawn and its finale are as [0065](0065-the-first-run-tells-what-j3-bots-is-before-it-asks.md) has them. An avatar's idle life, its answers to taps and what it does under reduced motion were reworked in 0.21 (**Fôlego**), and are written here as they are now.
+**Status:** Accepted. Amends the motion rules of [0018](0018-the-interface-follows-pips.md). The first run's steps, how its lights are drawn and its finale are as [0065](0065-the-first-run-tells-what-j3-bots-is-before-it-asks.md) has them. An avatar's idle life, its answers to taps and what it does under reduced motion were reworked in 0.21 (**Fôlego**), and are written here as they are now. The browser's chrome moves as Chrome's instead, as [0172](0172-the-browsers-chrome-moves-as-chromes.md) has it.
 
 ## Context
 

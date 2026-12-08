@@ -6,15 +6,26 @@ import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { touchTarget } from "../../lib/touchTarget";
 import { Icon } from "./icon";
+import { type MotionProfile, useMotionProfile } from "./motionProfile";
 
-/** A menu row: compact for a mouse, the full touch target on a touch screen. */
-const item = cn(
-  "flex h-8 cursor-default items-center gap-2 rounded-md px-2 outline-none transition-colors duration-(--duration-fast) data-highlighted:bg-muted data-disabled:text-muted-foreground",
-  touchTarget,
-);
+/**
+ * A menu row: compact for a mouse, the full touch target on a touch screen.
+ * In the browser it is lit at once as the pointer comes, as Chrome's are.
+ */
+const itemOf = (motion: MotionProfile) =>
+  cn(
+    "flex h-8 cursor-default items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-muted data-disabled:text-muted-foreground",
+    motion === "app" && "transition-colors duration-(--duration-fast)",
+    touchTarget,
+  );
 
-const popup =
-  "min-w-48 origin-(--transform-origin) rounded-lg border border-border bg-surface p-1 text-sm shadow-overlay outline-none transition-[opacity,scale] duration-(--duration-pop) ease-pop data-starting-style:scale-90 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-(--duration-fast) data-ending-style:ease-out";
+/** A menu: it pops in on `pop` and shrinks away, or in the browser is there and gone at once. */
+const popupOf = (motion: MotionProfile) =>
+  cn(
+    "min-w-48 rounded-lg border border-border bg-surface p-1 text-sm shadow-overlay outline-none",
+    motion === "app" &&
+      "origin-(--transform-origin) transition-[opacity,scale] duration-(--duration-pop) ease-pop data-starting-style:scale-90 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-(--duration-fast) data-ending-style:ease-out",
+  );
 
 export const Menu = MenuPrimitive.Root;
 export const MenuTrigger = MenuPrimitive.Trigger;
@@ -32,10 +43,11 @@ export function MenuPopup({
   side?: MenuPrimitive.Positioner.Props["side"];
   align?: MenuPrimitive.Positioner.Props["align"];
 }) {
+  const motion = useMotionProfile();
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner side={side} align={align} sideOffset={6} className="z-50">
-        <MenuPrimitive.Popup data-slot="menu-popup" className={popup}>
+        <MenuPrimitive.Popup data-slot="menu-popup" className={popupOf(motion)}>
           {children}
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
@@ -45,10 +57,11 @@ export function MenuPopup({
 
 /** A context menu's popup, at the pointer. Its rows are the same `MenuItem`s. */
 export function ContextMenuPopup({ children }: { children: ReactNode }) {
+  const motion = useMotionProfile();
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Positioner className="z-50">
-        <ContextMenuPrimitive.Popup data-slot="menu-popup" className={popup}>
+        <ContextMenuPrimitive.Popup data-slot="menu-popup" className={popupOf(motion)}>
           {children}
         </ContextMenuPrimitive.Popup>
       </ContextMenuPrimitive.Positioner>
@@ -85,12 +98,13 @@ export function MenuItem({
   destructive?: boolean;
   disabled?: boolean;
 }) {
+  const motion = useMotionProfile();
   return (
     <MenuPrimitive.Item
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        item,
+        itemOf(motion),
         hint !== undefined && "h-auto items-start py-1.5",
         destructive && "text-blocked [&_[aria-hidden]]:text-blocked",
       )}
@@ -121,16 +135,17 @@ export function MenuSubmenu({
   icon?: ReactNode;
   children: ReactNode;
 }) {
+  const motion = useMotionProfile();
   return (
     <MenuPrimitive.SubmenuRoot>
-      <MenuPrimitive.SubmenuTrigger className={cn(item, "data-popup-open:bg-muted")}>
+      <MenuPrimitive.SubmenuTrigger className={cn(itemOf(motion), "data-popup-open:bg-muted")}>
         {icon !== undefined && leading(icon, false)}
         <span className="min-w-0 flex-1">{label}</span>
         <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
       </MenuPrimitive.SubmenuTrigger>
       <MenuPrimitive.Portal>
         <MenuPrimitive.Positioner side="right" align="start" sideOffset={4} className="z-50">
-          <MenuPrimitive.Popup className={popup}>{children}</MenuPrimitive.Popup>
+          <MenuPrimitive.Popup className={popupOf(motion)}>{children}</MenuPrimitive.Popup>
         </MenuPrimitive.Positioner>
       </MenuPrimitive.Portal>
     </MenuPrimitive.SubmenuRoot>

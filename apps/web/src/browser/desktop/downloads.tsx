@@ -149,7 +149,7 @@ export function DownloadBar({ download }: { readonly download: DesktopDownload }
 
 /** A small text button of a download's row. */
 const textButton =
-  "pressable h-7 shrink-0 rounded-full px-2.5 text-xs font-medium hover:bg-muted outline-none focus-visible:outline-2 focus-visible:outline-accent";
+  "ink h-7 shrink-0 rounded-full px-2.5 text-xs font-medium hover:bg-muted outline-none focus-visible:outline-2 focus-visible:outline-accent";
 
 /**
  * What can be done with `download` now, at the end of its row: keep or

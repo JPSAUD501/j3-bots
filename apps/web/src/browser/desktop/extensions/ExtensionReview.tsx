@@ -32,8 +32,8 @@ export function ExtensionReviewDialog({
   return (
     <AlertDialog.Root open={review !== null} onOpenChange={(open) => !open && answer(false)}>
       <AlertDialog.Portal>
-        <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
-        <AlertDialog.Popup className={cn(alertPanel("md"), "z-50 gap-3")}>
+        <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50 transition-none")} />
+        <AlertDialog.Popup className={cn(alertPanel("md"), "z-50 gap-3 transition-none")}>
           {shown !== null && (
             <>
               <div className="flex items-start gap-3">

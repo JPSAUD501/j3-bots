@@ -38,7 +38,7 @@ export const groupTint = (
 
 /** A row of the editor's actions, as a menu's. */
 const row =
-  "pressable flex h-8 items-center rounded-md px-2 text-start text-sm outline-none hover:bg-muted focus-visible:bg-muted";
+  "ink flex h-8 items-center rounded-md px-2 text-start text-sm outline-none hover:bg-muted focus-visible:bg-muted";
 
 /** A chip's look, which `ChipMeasure` shares so the strip knows how wide each is. */
 const chip =
@@ -136,7 +136,7 @@ export function GroupChip({
         }}
         className={cn(
           chip,
-          "pressable outline-none focus-visible:outline-2 focus-visible:outline-accent",
+          "ink outline-none focus-visible:outline-2 focus-visible:outline-accent",
           group.title === ""
             ? "w-6 px-0"
             : "bg-(--group-soft) text-foreground ring-1 ring-(--group) ring-inset",
@@ -234,7 +234,7 @@ export function GroupEditor({
                   key={color}
                   value={color}
                   aria-label={botColorText(color, i18n)}
-                  className="pressable flex aspect-square items-center justify-center rounded-md outline-offset-1 hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent data-checked:bg-muted data-checked:ring-1 data-checked:ring-foreground/60"
+                  className="ink flex aspect-square items-center justify-center rounded-md outline-offset-1 hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent data-checked:bg-muted data-checked:ring-1 data-checked:ring-foreground/60"
                 >
                   <span
                     aria-hidden

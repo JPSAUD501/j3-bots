@@ -9,7 +9,7 @@ import { Icon } from "../components/Icon.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { AnimatedView } from "../conversation/animated.ts";
 import { useI18n } from "../i18n.ts";
-import { PressScale } from "../press.tsx";
+import { InkPress } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { Faces } from "./Faces.tsx";
 import { SiteIcon } from "./SiteIcon.tsx";
@@ -60,15 +60,14 @@ export function TabGrid({
     >
       {canChange && (
         <View className="mb-3 flex-row justify-end">
-          <PressScale
-            depth="control"
+          <InkPress
             accessibilityRole="button"
             onPress={onNew}
             className="min-h-11 flex-row items-center gap-1.5 rounded-pill border border-input px-4"
           >
             <Icon icon={Plus} color="accent-foreground" />
             <Text className="text-sm font-medium text-foreground">{t("browser.grid.new")}</Text>
-          </PressScale>
+          </InkPress>
         </View>
       )}
       <View className="flex-row flex-wrap justify-between gap-y-3">
@@ -136,8 +135,7 @@ function TabCard({
   }));
   return (
     <AnimatedView style={[{ width: "48.5%" }, moved]} {...swipe}>
-      <PressScale
-        depth="control"
+      <InkPress
         accessibilityRole="button"
         accessibilityState={{ selected: current }}
         accessibilityLabel={name}
@@ -167,10 +165,10 @@ function TabCard({
           </Text>
           <Faces faces={tabFaces(tab, waitsForPerson)} size={18} />
         </View>
-      </PressScale>
+      </InkPress>
       {canClose && (
-        <PressScale
-          depth="round"
+        <InkPress
+          round
           accessibilityRole="button"
           accessibilityLabel={t("browser.grid.close", { title: name })}
           onPress={onClose}
@@ -179,7 +177,7 @@ function TabCard({
           <View className="size-6 items-center justify-center rounded-pill bg-surface/90">
             <Icon icon={X} size="sm" color="accent-foreground" />
           </View>
-        </PressScale>
+        </InkPress>
       )}
     </AnimatedView>
   );

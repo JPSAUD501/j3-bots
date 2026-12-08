@@ -143,7 +143,7 @@ export function BookmarksBar({
 }
 
 const barItem =
-  "pressable flex h-6 max-w-48 items-center gap-1.5 rounded-full px-2 text-foreground outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-muted";
+  "ink flex h-6 max-w-48 items-center gap-1.5 rounded-full px-2 text-foreground outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-muted";
 
 function BarLink({ link, onOpen }: { readonly link: BookmarkLink; readonly onOpen: OpenBookmark }) {
   const name = link.title || siteOf(link.url);

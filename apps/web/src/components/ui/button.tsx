@@ -6,15 +6,18 @@ import type { ComponentProps } from "react";
 import { cn } from "../../lib/cn";
 import type { DataAttributes } from "../../lib/dataAttributes";
 import { touchTarget } from "../../lib/touchTarget";
+import { useMotionProfile } from "./motionProfile";
 
 const buttonVariants = cva(
   [
-    "pressable inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-pill border font-semibold text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-pill border font-semibold text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     touchTarget,
   ],
   {
-    defaultVariants: { variant: "secondary", size: "default" },
+    defaultVariants: { variant: "secondary", size: "default", press: "spring" },
     variants: {
+      /** A press springs back on `pop`, or, in the browser, darkens as Chrome's ink does. */
+      press: { spring: "pressable", ink: "ink" },
       variant: {
         /** The one action a card or dialog exists for. */
         primary: "border-foreground bg-foreground text-background hover:bg-foreground/85",
@@ -40,11 +43,13 @@ const buttonVariants = cva(
   },
 );
 
-type ButtonProps = useRender.ComponentProps<"button"> & VariantProps<typeof buttonVariants>;
+type ButtonProps = useRender.ComponentProps<"button"> &
+  Omit<VariantProps<typeof buttonVariants>, "press">;
 
 export function Button({ className, variant, size, render, ...props }: ButtonProps) {
+  const press = useMotionProfile() === "browser" ? "ink" : "spring";
   const own: ComponentProps<"button"> & DataAttributes = {
-    className: cn(buttonVariants({ variant, size }), className),
+    className: cn(buttonVariants({ variant, size, press }), className),
     type: render ? undefined : "button",
     "data-slot": "button",
   };

@@ -179,7 +179,7 @@ function LookSettings({ look }: { readonly look: ReaderLook }) {
                 aria-label={t(each.label)}
                 title={t(each.label)}
                 onClick={() => change({ theme: each.theme })}
-                className="pressable-round flex size-9 items-center justify-center rounded-full outline-none focus-visible:outline-2 focus-visible:outline-accent aria-checked:ring-2 aria-checked:ring-foreground"
+                className="ink flex size-9 items-center justify-center rounded-full outline-none focus-visible:outline-2 focus-visible:outline-accent aria-checked:ring-2 aria-checked:ring-foreground"
               >
                 <span
                   className="size-7 rounded-full border border-border"
@@ -231,7 +231,7 @@ function StepButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="pressable-round inline-flex size-8 items-center justify-center rounded-full bg-muted text-foreground outline-none hover:bg-muted-strong focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
+      className="ink inline-flex size-8 items-center justify-center rounded-full bg-muted text-foreground outline-none hover:bg-muted-strong focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
     >
       <Icon icon={icon} />
     </button>
@@ -367,7 +367,7 @@ function ReadAloud({
           title={t("desktopBrowser.reader.stop")}
           disabled={speaking === "idle"}
           onClick={() => stop(reading)}
-          className="pressable-round inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground outline-none hover:bg-muted-strong focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
+          className="ink inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground outline-none hover:bg-muted-strong focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
         >
           <Icon icon={SquareIcon} size="sm" />
         </button>

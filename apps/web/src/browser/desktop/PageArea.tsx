@@ -424,7 +424,7 @@ function NewTab({
                 type="button"
                 onClick={() => go(site.url)}
                 title={site.title || site.url}
-                className="pressable flex w-24 flex-col items-center gap-1.5 rounded-lg p-2 text-xs hover:bg-muted"
+                className="ink flex w-24 flex-col items-center gap-1.5 rounded-lg p-2 text-xs hover:bg-muted"
               >
                 <SiteTile
                   url={site.url}
@@ -549,7 +549,7 @@ function Failed({
             {t("desktopBrowser.loading.retry")}
           </Button>
           <details className="group mt-2 max-w-sm text-xs text-muted-foreground">
-            <summary className="pressable mx-auto w-fit cursor-default rounded-full px-2 py-1 hover:bg-muted hover:text-foreground">
+            <summary className="ink mx-auto w-fit cursor-default rounded-full px-2 py-1 hover:bg-muted hover:text-foreground">
               {t("desktopBrowser.loading.details")}
             </summary>
             <div className="mt-2">{error}</div>

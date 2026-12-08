@@ -10,6 +10,7 @@ import { useId, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { Button } from "../../../components/ui/button";
 import { alertPanel, dialogBackdrop, dialogTitle } from "../../../components/ui/dialog";
+import { cn } from "../../../lib/cn";
 import { lineField } from "../../../components/ui/field";
 import { useHeldWhileClosing } from "../../../lib/useHeldWhileClosing";
 import { FolderOptions } from "./FolderOptions";
@@ -45,8 +46,8 @@ export function BookmarkDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className={dialogBackdrop} />
-        <Dialog.Popup aria-labelledby={titleId} className={alertPanel("md")}>
+        <Dialog.Backdrop className={cn(dialogBackdrop, "transition-none")} />
+        <Dialog.Popup aria-labelledby={titleId} className={cn(alertPanel("md"), "transition-none")}>
           {held !== null && (
             <Form
               key={held.opening}

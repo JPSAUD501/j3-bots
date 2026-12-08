@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useReducedMotion } from "./motion.ts";
+import { useColor } from "./theme.ts";
 
 /** How deep a press goes: a control, a round icon button, or a row as wide as a list. */
 export type PressDepth = "control" | "round" | "row";
@@ -63,5 +64,29 @@ export function PressScale({
         }}
       />
     </Animated.View>
+  );
+}
+
+/**
+ * A `Pressable` that answers as the browser's chrome does on Android, with
+ * the system's ripple and nothing scaling (decision 0172). `round` lets the
+ * ripple spread past a round icon button's edge, as Chrome's toolbar does;
+ * otherwise it stays inside the control, which clips it to its corners.
+ */
+export function InkPress({
+  round = false,
+  className,
+  ...props
+}: ComponentPropsWithRef<typeof Pressable> & {
+  readonly round?: boolean;
+  readonly className?: string;
+}) {
+  const color = useColor("accent-muted-strong");
+  return (
+    <Pressable
+      {...props}
+      android_ripple={{ color, borderless: round, foreground: !round }}
+      className={round ? (className ?? "") : `overflow-hidden ${className ?? ""}`}
+    />
   );
 }

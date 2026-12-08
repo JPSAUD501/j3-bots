@@ -23,7 +23,7 @@ export function AskFirst({
   return (
     <button
       type="button"
-      className="pressable h-7 shrink-0 rounded-full px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+      className="ink h-7 shrink-0 rounded-full px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
       aria-label={t("desktopBrowser.apps.askFirst.label", { scheme: `${scheme}:` })}
       onClick={() => command({ _tag: "askSiteApp", origin, scheme, tab })}
     >

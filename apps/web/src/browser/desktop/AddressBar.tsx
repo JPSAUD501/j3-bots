@@ -711,7 +711,7 @@ export function AddressBar({
                   tabIndex={-1}
                   aria-label={t("desktopBrowser.suggest.remove")}
                   title={t("desktopBrowser.suggest.remove")}
-                  className="pressable-round -me-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 group-hover:opacity-100 group-aria-selected:opacity-100 hover:bg-muted-strong hover:text-foreground"
+                  className="ink -me-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 group-hover:opacity-100 group-aria-selected:opacity-100 hover:bg-muted-strong hover:text-foreground"
                   onClick={(event) => {
                     event.stopPropagation();
                     forget(suggestion);

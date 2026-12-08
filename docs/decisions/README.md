@@ -57,7 +57,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0049](0049-the-bots-manage-mcp-servers-and-skills.md) | The bots manage MCP servers and skills | Accepted |
 | [0050](0050-bots-and-rooms-are-visible-or-hidden-and-the-operators-choice-wins.md) | Bots and rooms are visible or hidden, and the operator's choice wins | Accepted, amended by 0101 |
 | [0051](0051-an-update-asks-in-front-and-goes-server-first.md) | An update asks in front of the app, and goes server first, then the client | Accepted; amended by [0158](0158-updates-come-by-themselves-while-no-one-is-at-work.md) |
-| [0052](0052-motion-follows-palco.md) | Motion follows Palco: a stage for entrances, and motion that carries on | Accepted; the first run's steps, lights and finale amended by [0065](0065-the-first-run-tells-what-j3-bots-is-before-it-asks.md) |
+| [0052](0052-motion-follows-palco.md) | Motion follows Palco: a stage for entrances, and motion that carries on | Accepted; the first run's steps, lights and finale amended by [0065](0065-the-first-run-tells-what-j3-bots-is-before-it-asks.md); the browser's chrome by [0172](0172-the-browsers-chrome-moves-as-chromes.md) |
 | [0055](0055-a-delegated-report-goes-back-to-its-audience.md) | A delegated task's report goes back to the audience that delegated it | Accepted |
 | [0062](0062-a-home-moves-as-an-export.md) | A home moves as an export: secrets sealed under a passphrase, sessions left behind | Accepted |
 | [0064](0064-the-harnesses-install-as-the-server-starts-and-fail-with-the-true-reason.md) | The harnesses install as the server starts, and fail with the true reason | Accepted |
@@ -166,5 +166,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0169](0169-private-browsing-is-a-window-as-in-chrome.md) | Private browsing is a window, as in Chrome | Accepted for 0.26 |
 | [0170](0170-the-browser-has-no-profiles-and-no-guest-window.md) | The browser has no profiles and no guest window | Accepted for 0.26 |
 | [0171](0171-the-persons-own-chrome-keeps-its-bookmarks-and-history-in-step-through-j3-link.md) | The person's own Chrome keeps its bookmarks and history in step through J3 Link | Accepted for 0.26 |
+| [0172](0172-the-browsers-chrome-moves-as-chromes.md) | The browser's chrome moves as Chrome's | Accepted for 0.26 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

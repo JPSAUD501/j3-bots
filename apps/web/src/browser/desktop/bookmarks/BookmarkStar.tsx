@@ -99,7 +99,7 @@ export function BookmarkStar({
       }}
     >
       <Popover.Trigger
-        className="pressable-round -me-1.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground disabled:opacity-40"
+        className="ink -me-1.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground disabled:opacity-40"
         aria-label={label}
         title={`${label} (${mac ? "⌘D" : "Ctrl+D"})`}
         disabled={!canBookmark(tab.url)}

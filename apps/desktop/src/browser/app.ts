@@ -1143,6 +1143,7 @@ export const serveBrowser = (options: {
         // A tab with no page yet has no title: Chromium's would be `about:blank`.
         title: url === "" ? "" : contents.getTitle().slice(0, 1024),
         loading: contents.isLoading(),
+        waiting: contents.isLoading() && contents.isWaitingForResponse(),
         canGoBack: contents.navigationHistory.canGoBack(),
         canGoForward: contents.navigationHistory.canGoForward(),
         zoom: Math.min(500, Math.max(25, Math.round(contents.getZoomFactor() * 100))),

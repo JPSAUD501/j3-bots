@@ -77,7 +77,7 @@ export function SidePanel(props: SidePanelProps) {
           aria-label={t("desktopBrowser.sidePanel.close")}
           title={t("desktopBrowser.sidePanel.close")}
           onClick={props.onClose}
-          className="pressable-round inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+          className="ink inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
         >
           <Icon icon={XIcon} />
         </button>
