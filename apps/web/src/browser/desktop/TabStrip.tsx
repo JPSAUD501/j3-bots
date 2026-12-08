@@ -10,13 +10,7 @@ import {
   TAB_STRIP_MAGNETISM,
   type TabGroupId,
 } from "@j3-bots/desktop-bridge";
-import {
-  LoaderCircleIcon,
-  PlusIcon,
-  Volume2Icon,
-  VolumeXIcon,
-  XIcon,
-} from "lucide-react";
+import { LoaderCircleIcon, PlusIcon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react";
 import {
   type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,

@@ -8818,11 +8818,7 @@ function DesktopBrowserSection() {
             }
           />
         </Frame>
-        <Frame
-          label="Tabs at the top, the page zoomed to 125 %"
-          width={1100}
-          height={640}
-        >
+        <Frame label="Tabs at the top, the page zoomed to 125 %" width={1100} height={640}>
           <DesktopBrowserFrame
             state={desktopBrowserAt(
               [

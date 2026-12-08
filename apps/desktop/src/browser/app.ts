@@ -3008,10 +3008,7 @@ export const serveBrowser = (options: {
                 strip.windowOf(ref) ?? "main",
               );
             case "store":
-              return command(
-                { _tag: "open", input: way.url },
-                strip.windowOf(ref) ?? "main",
-              );
+              return command({ _tag: "open", input: way.url }, strip.windowOf(ref) ?? "main");
           }
         }
       }

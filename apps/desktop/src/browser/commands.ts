@@ -567,7 +567,11 @@ export const makeCommand = (options: {
       case "duplicate": {
         const url = strip.at(asked.tab)?.failed?.url ?? (contents.getURL() || null);
         if (url === null || url === "about:blank") return;
-        open({ url, kind: kindOfTab(tab) }, asked.tab, strip.windowOf(asked.tab) ?? windowFor(from));
+        open(
+          { url, kind: kindOfTab(tab) },
+          asked.tab,
+          strip.windowOf(asked.tab) ?? windowFor(from),
+        );
         return;
       }
       case "mute":

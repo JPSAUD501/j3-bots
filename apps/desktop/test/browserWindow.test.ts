@@ -204,7 +204,10 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             await from.keyboard.press("Control+Shift+N");
             const window = await opened;
             await window.getByText("You’re browsing privately").waitFor({ timeout: STEP });
-            await window.getByRole("combobox", { name: "Search or type an address" }).first().click();
+            await window
+              .getByRole("combobox", { name: "Search or type an address" })
+              .first()
+              .click();
             await window.keyboard.insertText(`${site}/${path}`);
             await window.keyboard.press("Enter");
             return window;
@@ -230,7 +233,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         // Their mark closes them both, with their tabs: none goes to the shelf.
         yield* Effect.promise(async () => {
-          await first.getByRole("button", { name: "Private window, 2 open" }).click({ timeout: STEP });
+          await first
+            .getByRole("button", { name: "Private window, 2 open" })
+            .click({ timeout: STEP });
           await first
             .getByRole("menuitem", { name: "Close all 2 private windows" })
             .click({ timeout: STEP });

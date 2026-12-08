@@ -90,7 +90,6 @@ describe("the page's menu", () => {
     assert.deepStrictEqual(labels(items), [
       "Open link in new tab",
       "Open link in new window",
-      "Open link in new window",
       "Open link in private window",
       "—",
       "Save link as…",

@@ -50,11 +50,7 @@ export function InternalPage({
   const { tab, command } = props;
   // A page's links open here, as a site's would, or in a new tab beside it.
   const open = (url: string, newTab: boolean) =>
-    command(
-      newTab
-        ? { _tag: "open", input: url }
-        : { _tag: "go", tab: tab.ref, input: url },
-    );
+    command(newTab ? { _tag: "open", input: url } : { _tag: "go", tab: tab.ref, input: url });
   switch (page) {
     case "sites":
       return <SitesPage {...props} />;

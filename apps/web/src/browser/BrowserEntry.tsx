@@ -97,10 +97,7 @@ export function BrowserEntry({
     <ContextMenu>
       {entry}
       <ContextMenuPopup>
-        <MenuItem
-          onClick={() => bridge.command({ _tag: "open" })}
-          icon={<Icon icon={PlusIcon} />}
-        >
+        <MenuItem onClick={() => bridge.command({ _tag: "open" })} icon={<Icon icon={PlusIcon} />}>
           {t("desktopBrowser.newTab")}
         </MenuItem>
         <MenuItem

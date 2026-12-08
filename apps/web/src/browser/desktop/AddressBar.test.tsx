@@ -301,7 +301,7 @@ describe("the address bar", () => {
     await typeIn(input, "shop.example/ca");
     press(input, "Enter", { shiftKey: true });
     expect(commands).toEqual([
-      { _tag: "newWindow", input: "https://shop.example/cart", private: true },
+      { _tag: "newWindow", input: "https://shop.example/cart", kind: "private" },
     ]);
   });
 
