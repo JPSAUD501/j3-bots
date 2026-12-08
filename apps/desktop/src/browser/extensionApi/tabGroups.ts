@@ -12,7 +12,7 @@ import { type Caller, refuse, type Router } from "./router.ts";
 import type { TabsApi } from "./tabs.ts";
 
 // `chrome.tabGroups`, and `tabs.group` and `tabs.ungroup`, over the strip's
-// own groups (decision 0168): a group's id is the number the extensions know
+// own groups (decision 0178): a group's id is the number the extensions know
 // it by (`TabsApi.groupNumber`), its window the strip's, its title the
 // strip's name for it. A group's color is one of the bots' colors, which the
 // extensions see as the nearest of Chrome's nine, and which each of Chrome's
