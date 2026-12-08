@@ -11,6 +11,7 @@ import {
   AppUpdatedReport,
   BrowserAsk,
   BrowserAutofill,
+  type BrowserBubblePlacement,
   BrowserContextMenu,
   BrowserFound,
   BrowserScreenshotTaken,
@@ -117,6 +118,16 @@ export interface DesktopBrowserBridge {
   readonly command: (command: DesktopBrowserCommand) => void;
   /** Where the browser's window draws its front tab. */
   readonly place: (placement: BrowserPlacement) => void;
+  /**
+   * Whether the window draws its bubbles in views of their own over the tab
+   * (`placeBubble`), so the page stays live under them; otherwise they are
+   * drawn in this page.
+   */
+  readonly bubbleViews: boolean;
+  /** Where the browser's window draws one of its bubbles over its tab, or that it hides it. */
+  readonly placeBubble: (placement: BrowserBubblePlacement) => void;
+  /** The text selected in `tab`'s page, "" when none: what the find box starts from. */
+  readonly selection: (tab: BrowserTabRef) => Promise<string>;
   readonly onStill: (listener: (still: BrowserStill) => void) => () => void;
   /** Calls `listener` as a tab dragged from a window's strip comes over this one's, or leaves it. */
   readonly onTabDragOver: (listener: (over: BrowserTabDragOver) => void) => () => void;
@@ -502,6 +513,7 @@ const decodeStill = Schema.decodeUnknownOption(BrowserStill);
 const decodeTasks = Schema.decodeUnknownOption(BrowserTasks);
 const decodeTabDragOver = Schema.decodeUnknownOption(BrowserTabDragOver);
 const decodeFound = Schema.decodeUnknownOption(BrowserFound);
+const decodeSelection = Schema.decodeUnknownOption(Schema.String);
 const decodeScreenshot = Schema.decodeUnknownOption(BrowserScreenshotTaken);
 const decodeContextMenu = Schema.decodeUnknownOption(BrowserContextMenu);
 const decodeAutofill = Schema.decodeUnknownOption(BrowserAutofill);
@@ -571,6 +583,12 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
       place: (placement) => {
         bridge.placeBrowser(placement);
       },
+      bubbleViews: true,
+      placeBubble: (placement) => {
+        bridge.placeBubble(placement);
+      },
+      selection: (tab) =>
+        ask(() => bridge.browserSelection(tab), decodeSelection).then((text) => text ?? ""),
       onStill: following((listener) => bridge.onBrowserStill(listener), decodeStill),
       onTabDragOver: following(
         (listener) => bridge.onBrowserTabDragOver(listener),

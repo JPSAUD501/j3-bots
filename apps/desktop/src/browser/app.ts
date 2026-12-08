@@ -25,6 +25,7 @@ import {
   BrowserSpelling,
   BrowserConnections,
   BrowserHome,
+  BrowserBubblePlacement,
   BrowserPlacement,
   BrowserPresence,
   BrowserShortcutPressed,
@@ -114,6 +115,7 @@ import {
   ShareMenu,
   type Session,
   session as electronSession,
+  shell,
   systemPreferences,
   type WebContents,
   webContents as allContents,
@@ -121,6 +123,7 @@ import {
 import { followFill, type WindowFill } from "../appearance.ts";
 import { electronFetch, electronFetchUpTo } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
+import { externalUrl } from "../navigation.ts";
 import type { Language } from "../language.ts";
 import { DesktopSettings, type Settings, type WindowState } from "../settings.ts";
 import { BROWSER_NAME, browserIconFile, markBrowserWindow } from "../browserLaunch.ts";
@@ -138,6 +141,7 @@ import {
   withoutEngine,
 } from "./searchEngines.ts";
 import { makeAutofillMenu } from "./autofillMenu.ts";
+import { makeWindowBubbles, type WindowBubbles } from "./bubbles.ts";
 import { makeStatusBubble } from "./statusBubble.ts";
 import { makeCommand, type Sender, zoomPage } from "./commands.ts";
 import { makeDownloads } from "./downloads.ts";
@@ -210,6 +214,7 @@ const decodeLink = Schema.decodeUnknownOption(BrowserLink);
 const decodeRef = Schema.decodeUnknownOption(BrowserTabRef);
 const decodeCommand = Schema.decodeUnknownOption(DesktopBrowserCommand);
 const decodePlacement = Schema.decodeUnknownOption(BrowserPlacement);
+const decodeBubble = Schema.decodeUnknownOption(BrowserBubblePlacement);
 const decodeSuggest = Schema.decodeUnknownOption(BrowserSuggestRequest);
 const decodeHistoryRequest = Schema.decodeUnknownOption(BrowserHistoryRequest);
 const encodeHistoryPage = Schema.encodeSync(BrowserHistoryPage);
@@ -258,6 +263,15 @@ const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
 const encodePressAsked = Schema.encodeSync(ExtensionPressAsked);
 const decodeType = Schema.decodeUnknownOption(Schema.String);
+
+/**
+ * The text selected in a page, read where the page's own scripts cannot
+ * change what it says: its first line, which the find box starts from, as
+ * Chrome's does. Never what is in a field, a password's included.
+ */
+const SELECTED_TEXT = "String(getSelection()).trim().split(/\\r?\\n/)[0] ?? ''";
+/** The most of a selection the find box starts from. */
+const MAX_SELECTION_FOUND = 256;
 
 const encodeSpelling = Schema.encodeSync(BrowserSpelling);
 const decodeConnections = Schema.decodeUnknownOption(BrowserConnections);
@@ -401,6 +415,8 @@ interface Pane {
   readonly maximizes: boolean;
   /** It is maximized now, in full screen too, which leaves it maximized beneath: as its place is kept. */
   maximized: boolean;
+  /** Its bubbles over the tab: finding in the page, the zoom, what a site asks, leaving full screen. */
+  readonly bubbles: WindowBubbles;
 }
 
 /** A tab dragged out of a window's strip, until the pointer goes up (decision 0142). */
@@ -1158,6 +1174,12 @@ export const serveBrowser = (options: {
         open,
         focused: open && pane.window.isFocused(),
         fills: open && (pane.window.isMaximized() || pane.window.isFullScreen()),
+        fullScreen:
+          !open || !pane.window.isFullScreen()
+            ? "no"
+            : pane.filling !== null && pane.filling === front
+              ? "page"
+              : "window",
       } satisfies DesktopBrowserWindow;
     };
 
@@ -1329,6 +1351,8 @@ export const serveBrowser = (options: {
         ref,
         toolsAt === null ? null : { window: pane.window, bounds: scaled(toolsAt) },
       );
+      // A tab's view that came into the window lies over the bubbles: they go back on top.
+      pane.bubbles.raise();
       // Someone typing in the page as a bot's fill began has the keys there again.
       if (refocus.delete(ref) && pane.window.isFocused()) tab.contents.focus();
     };
@@ -1537,7 +1561,17 @@ export const serveBrowser = (options: {
         revealed: false,
         maximizes: placed.maximized,
         maximized: placed.maximized,
+        bubbles: makeWindowBubbles(window),
       };
+      // Its page opens its bubbles as windows of its own, which lie over its tabs; anything else
+      // it opens goes out to the system, as the app's other pages' links do.
+      window.webContents.setWindowOpenHandler((details) => {
+        const bubble = opened.bubbles.opened(details);
+        if (bubble !== null) return bubble;
+        const external = externalUrl(details.url);
+        if (external !== null) void shell.openExternal(external);
+        return { action: "deny" };
+      });
       panes.set(id, opened);
       followFill(window, options.fill);
       markBrowserWindow(window, browserIcon);
@@ -1551,6 +1585,8 @@ export const serveBrowser = (options: {
       window.webContents.on("did-start-navigation", (details) => {
         if (panes.get(id) !== opened || !details.isMainFrame || details.isSameDocument) return;
         opened.placement = NOWHERE;
+        // The page that loads opens its own.
+        opened.bubbles.close();
         draw();
       });
       window.on("focus", () => {
@@ -2097,8 +2133,19 @@ export const serveBrowser = (options: {
         // -3: cut short by another navigation, or stopped; not a failure to show.
         if (code !== -3) strip.failed(ref, { url, code, error });
       });
+      // Ctrl and the wheel, or a pinch, zoom as the zoom's keys do: where the tab shows, its window
+      // zooms it and shows the zoom's bubble, as Chrome does.
       contents.on("zoom-changed", (_event, direction) => {
-        zoomPage(contents, direction === "in" ? "in" : "out");
+        const to = direction === "in" ? "in" : "out";
+        const pane = paneOf(ref);
+        if (pane !== undefined && !pane.window.isDestroyed() && strip.front(pane.id) === ref) {
+          pane.window.webContents.send(
+            IPC_CHANNELS.browserShortcut,
+            encodeShortcut({ shortcut: to === "in" ? "zoomIn" : "zoomOut", tab: ref }),
+          );
+          return;
+        }
+        zoomPage(contents, to);
         zoomed(ref, contents);
         changed();
       });
@@ -3549,6 +3596,30 @@ export const serveBrowser = (options: {
           laidOut(pane);
           draw();
         });
+        // Only a browser window's page has bubbles, over its own tab.
+        ipcMain.on(IPC_CHANNELS.browserBubble, (event, raw: unknown) => {
+          const decoded = decodeBubble(raw);
+          const from = senderOf(event);
+          const pane = from === null || from === "main" ? undefined : panes.get(from);
+          if (pane !== undefined && Option.isSome(decoded)) pane.bubbles.place(decoded.value);
+        });
+        // What is selected in a tab, for a browser window's find box.
+        ipcMain.handle(IPC_CHANNELS.browserSelection, (event, raw: unknown) => {
+          const decoded = decodeRef(raw);
+          const from = senderOf(event);
+          const tab =
+            Option.isNone(decoded) || from === null || from === "main"
+              ? undefined
+              : browser.tab(decoded.value);
+          if (tab === undefined) return "";
+          return tab.contents
+            .executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.find, [{ code: SELECTED_TEXT }])
+            .then(
+              (text: unknown) =>
+                Option.getOrElse(decodeType(text), () => "").slice(0, MAX_SELECTION_FOUND),
+              () => "",
+            );
+        });
         // Only the main window's page: its conversation's client knows who is on the tabs.
         ipcMain.on(IPC_CHANNELS.browserPresence, (event, raw: unknown) => {
           const decoded = decodePresence(raw);
@@ -3799,6 +3870,8 @@ export const serveBrowser = (options: {
           ipcMain.removeHandler(IPC_CHANNELS.setBrowserConnections);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserCommand);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPlace);
+          ipcMain.removeAllListeners(IPC_CHANNELS.browserBubble);
+          ipcMain.removeHandler(IPC_CHANNELS.browserSelection);
           ipcMain.removeHandler(IPC_CHANNELS.browserSuggest);
           ipcMain.removeHandler(IPC_CHANNELS.browserClipboard);
           ipcMain.removeHandler(IPC_CHANNELS.browserHistory);

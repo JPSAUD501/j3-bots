@@ -32,6 +32,8 @@ export const BROWSER_SHORTCUTS = [
   "reloadSkippingCache",
   "stop",
   "find",
+  "findNext",
+  "findPrevious",
   "zoomIn",
   "zoomOut",
   "zoomReset",
@@ -63,7 +65,7 @@ export type BrowserShortcut = (typeof BROWSER_SHORTCUTS)[number];
 
 /**
  * Whether a shortcut opens a part of the browser's own controls that takes
- * the keys as it opens: the address, the find bar, Clear browsing data, the
+ * the keys as it opens: the address, the find box, Clear browsing data, the
  * star's editor, the search of the tabs, the print preview, a new tab's
  * address, the toolbar, the bookmarks bar, and caret browsing's question.
  * Pressed while a page has the keys, the window's page takes them for it, or
@@ -98,6 +100,8 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   reloadSkippingCache: false,
   stop: false,
   find: true,
+  findNext: false,
+  findPrevious: false,
   zoomIn: false,
   zoomOut: false,
   zoomReset: false,
@@ -163,6 +167,8 @@ const RESERVED: Readonly<Record<BrowserShortcut, boolean>> = {
   reloadSkippingCache: false,
   stop: false,
   find: false,
+  findNext: false,
+  findPrevious: false,
   zoomIn: false,
   zoomOut: false,
   zoomReset: false,
@@ -274,6 +280,7 @@ export const browserShortcutOf = (
     if (!ctrl && !meta && !alt && !shift) {
       if (key === "F5") return "reload";
       if (key === "F12") return "devTools";
+      if (key === "F3" && !options.mac) return "findNext";
       if (key === "F7") return "caretBrowsing";
       if (key === "F6" && !options.mac) return "nextPane";
       if (key === "F11" && !options.mac) return "fullscreen";
@@ -281,8 +288,9 @@ export const browserShortcutOf = (
     }
     // Not on a Mac, where Chrome has none of the F5 keys (Read in
     // `accelerator_table.cc`, at 1e4f04e4), and VoiceOver is ⌘F5.
-    if (shift && !ctrl && !meta && !alt && key === "F5" && !options.mac) {
-      return "reloadSkippingCache";
+    if (shift && !ctrl && !meta && !alt && !options.mac) {
+      if (key === "F5") return "reloadSkippingCache";
+      if (key === "F3") return "findPrevious";
     }
     // Chrome's task manager (Read in `accelerator_table.cc`, at 1e4f04e4), which a Mac's
     // Chrome reaches from its menus alone.
@@ -334,6 +342,8 @@ export const browserShortcutOf = (
         return options.mac ? null : "systemPrint";
       case "s":
         return "screenshot";
+      case "g":
+        return "findPrevious";
       case "PageUp":
         return "moveTabEarlier";
       case "PageDown":
@@ -363,6 +373,8 @@ export const browserShortcutOf = (
       return options.mac ? null : "closeTab";
     case "f":
       return "find";
+    case "g":
+      return "findNext";
     case "=":
     case "+":
       return "zoomIn";

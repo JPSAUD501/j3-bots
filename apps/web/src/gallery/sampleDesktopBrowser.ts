@@ -80,6 +80,7 @@ export const sampleBrowserState = (
       open: true,
       focused: false,
       fills: false,
+      fullScreen: "no",
     },
   ],
   here: SAMPLE_WINDOW,
@@ -378,6 +379,10 @@ export function sampleDesktopBrowser(
     },
     command,
     place: () => {},
+    // The gallery is a page of its own: its bubbles are drawn in it.
+    bubbleViews: false,
+    placeBubble: () => {},
+    selection: () => Promise.resolve(""),
     onStill: (listener) => {
       stills.add(listener);
       draw(listener);

@@ -173,7 +173,7 @@ export function AddressBar({
   readonly onCover: (what: string, covers: boolean) => void;
   /** At the start of the bar, in place of the globe: the site's own control. */
   readonly leading?: ReactNode;
-  /** The page's zoom, at the end of the bar, when it is not 100%. */
+  /** The zoom's magnifier, at the end of the bar, when the zoom is not 100%. */
   readonly zoom?: ReactNode;
   /** Who is on the tab, at the end of the bar: the first to give way in a narrow one. */
   readonly presence?: ReactNode;

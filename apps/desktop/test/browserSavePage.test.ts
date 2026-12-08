@@ -27,8 +27,8 @@ import { makePdf } from "./pageFiles.ts";
 // as the PDF it is. A page that takes Ctrl+S for itself keeps it, as in
 // Chrome, while Ctrl+T stays the browser's; Alt+D and Ctrl+PgUp from the page
 // work as in Chrome. A key a page leaves acts once, never again through the
-// app's menu: Ctrl+R reloads once, F11 fills the screen, and Ctrl+W there
-// closes the tab, not the window; and a document the page keys' preload does
+// app's menu: Ctrl+R reloads once, F11 fills the screen, hiding the tabs, and
+// Ctrl+W there closes the tab, not the window; and a document the page keys' preload does
 // not run in, after one it ran in, leaves the browser its keys; and a page
 // busy past the browser's wait has its key acted on once, by the browser. Needs the web
 // client built and a display (`xvfb-run`), as the smoke does. No real site is
@@ -358,6 +358,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.sleep("1 second");
         assert.strictEqual(plainLoads, loaded + 1);
 
+        // The window in full screen hides its tabs on Linux, as Chrome's: counted before.
+        const open = yield* Effect.promise(() => page.getByRole("tab").count());
         yield* pressInPage(app, plain, "F11", []);
         yield* browserFullScreen(app).pipe(
           Effect.filterOrFail(
@@ -371,16 +373,41 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         assert.deepStrictEqual(yield* browserFullScreen(app), [true]);
 
         // In full screen the page hears Ctrl+W first; left, it closes the tab and no more.
-        const open = yield* Effect.promise(() => page.getByRole("tab").count());
         yield* pressInPage(app, plain, "W");
         yield* Effect.promise(() =>
-          page
-            .getByRole("tab")
-            .nth(open - 1)
-            .waitFor({ state: "detached", timeout: STEP }),
+          app.evaluate(
+            ({ webContents }, url) =>
+              webContents.getAllWebContents().some((each) => each.getURL() === url),
+            plain,
+          ),
+        ).pipe(
+          Effect.filterOrFail(
+            (shown) => !shown,
+            () => "still open",
+          ),
+          Effect.retry(Schedule.spaced("100 millis")),
+          Effect.timeout(STEP),
         );
         yield* Effect.sleep("1 second");
         assert.deepStrictEqual(yield* browserFullScreen(app), [true]);
+
+        // F11 again, in the window's own page, leaves full screen, the tabs back but that one.
+        yield* Effect.promise(() => page.keyboard.press("F11"));
+        yield* browserFullScreen(app).pipe(
+          Effect.filterOrFail(
+            (windows) => !windows.includes(true),
+            () => "still full screen",
+          ),
+          Effect.retry(Schedule.spaced("100 millis")),
+          Effect.timeout(STEP),
+        );
+        yield* Effect.promise(() =>
+          page
+            .getByRole("tab")
+            .nth(open - 2)
+            .waitFor({ timeout: STEP }),
+        );
+        assert.strictEqual(yield* Effect.promise(() => page.getByRole("tab").count()), open - 1);
 
         // The tab in front showed a page that listens; at a document that cannot, Ctrl+D is
         // the browser's at once, and the star keeps the page.

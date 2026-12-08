@@ -12,12 +12,20 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { launch, linkTo, mainWindow, openBrowser, pairFromLink, STEP } from "./electron.ts";
+import {
+  bubbleOf,
+  launch,
+  linkTo,
+  mainWindow,
+  openBrowser,
+  pairFromLink,
+  STEP,
+} from "./electron.ts";
 
 // The desktop app's browser as a page is on its way and as one fails to
 // open: the bar shows the address asked for at once, says "Not secure" for
 // a plain http: site, keeps its width whatever the page's zoom and the bots
-// on it add, and a page that did not open says why, in a title of its own
+// on it add, its zoom's bubble resets the zoom, and a page that did not open says why, in a title of its own
 // for each cause. A certificate no one trusts can be gone past by the person,
 // not by a bot, and not for a site that uses HSTS. The names are the test's own:
 // Chromium's resolver sends `*.test` to the loopback and finds no
@@ -183,9 +191,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const shared = yield* listed(front, (tab) => tab.heldBy === null);
         yield* browser.tools.act(bot.id, shared.ref, { action: "click", locator: "h1" });
         const after = yield* Effect.promise(async () => {
-          await field
-            .getByRole("button", { name: "Zoom 125%. Back to 100%" })
-            .waitFor({ timeout: STEP });
+          await field.getByRole("button", { name: "Zoom: 125%" }).waitFor({ timeout: STEP });
           // In a bar this narrow the bot's line gives way to the address, inside the field.
           await field
             .getByText(bot.profile.name)
@@ -196,6 +202,18 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         if (before === null || after === null)
           return assert.fail("the address field was not found");
         assert.approximately(after.width, before.width, 1);
+
+        // The magnifier opens the zoom's bubble over the page, whose Reset takes it back to 100%; it
+        // closes as the address takes the keys.
+        yield* Effect.promise(() =>
+          field.getByRole("button", { name: "Zoom: 125%" }).click({ timeout: STEP }),
+        );
+        const zoom = yield* bubbleOf(app, "zoom");
+        yield* Effect.promise(async () => {
+          await zoom.getByRole("status").getByText("125%").waitFor({ timeout: STEP });
+          await zoom.getByRole("button", { name: "Reset" }).click({ timeout: STEP });
+          await zoom.getByRole("status").getByText("100%").waitFor({ timeout: STEP });
+        });
 
         // A page on its way: the bar shows where it goes before it answers.
         const slow = `http://${shopHost}/slow`;

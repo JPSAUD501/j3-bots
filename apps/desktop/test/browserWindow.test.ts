@@ -11,6 +11,7 @@ import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
 import {
+  bubbleOf,
   fakeSite,
   launch,
   linkTo,
@@ -24,12 +25,12 @@ import {
 // The development build's own browser, as the person uses it: the globe in
 // the sidebar opens it in its own window, an address typed in its bar opens a
 // page of a fake site on the loopback, and the app lays the page's view over
-// the place the window's page leaves for it, below the find bar while
-// finding, and puts it away while a menu lies over it. A private tab lives
-// apart from the shared sign-ins. Closed, the window keeps its tabs, and the
-// globe brings them back. Quitting with that window open ends the app. Needs
-// the web client built and a display (`xvfb-run`), as the smoke does. No real
-// site is touched.
+// the place the window's page leaves for it, under the find box, which lies
+// over the page while finding, and puts it away while a menu lies over it. A
+// private tab lives apart from the shared sign-ins. Closed, the window keeps
+// its tabs, and the globe brings them back. Quitting with that window open
+// ends the app. Needs the web client built and a display (`xvfb-run`), as the
+// smoke does. No real site is touched.
 
 const SITE_PAGE = `<!doctype html><html><head><title>Fake Shop</title></head>
 <body><h1>Fake Shop</h1><p>needle one</p><p>needle two</p><p>needle three</p></body></html>`;
@@ -58,6 +59,28 @@ const viewsOf = (app: ElectronApplication, site: string) =>
     );
   }, site);
 
+/** Where the bubbles that show over `site`'s page are, in the window's pixels: the views above its page's. */
+const bubblesOver = (app: ElectronApplication, site: string) =>
+  app.evaluate(
+    ({ BrowserWindow, WebContentsView }, site) =>
+      BrowserWindow.getAllWindows().flatMap((window) => {
+        const views = window.contentView.children;
+        const page = views.findIndex(
+          (view) => view instanceof WebContentsView && view.webContents.getURL().startsWith(site),
+        );
+        return views.flatMap((view, index) =>
+          page !== -1 &&
+          index > page &&
+          view instanceof WebContentsView &&
+          view.webContents.getURL() === "about:blank" &&
+          view.getVisible()
+            ? [view.getBounds()]
+            : [],
+        );
+      }),
+    site,
+  );
+
 /** The box of the first combobox named `name` in the page, in its CSS pixels. */
 const boxOf = (page: Page, name: string) =>
   page.getByRole("combobox", { name }).first().boundingBox({ timeout: STEP });
@@ -83,6 +106,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
         const main = yield* mainWindow(app);
         const views = () => Effect.promise(() => viewsOf(app, site));
+        const bubbles = () => Effect.promise(() => bubblesOver(app, site));
         const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) =>
           read.pipe(
             Effect.repeat({ until: done, schedule: Schedule.spaced("100 millis") }),
@@ -131,17 +155,32 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(() => page.keyboard.press("Escape"));
         yield* until(views(), (now) => now.some((view) => view.visible));
 
-        // Finding: the bar takes a strip above the page, which moves down for it.
+        // Finding: the box lies over the page's top corner, in a view of its own, and the page
+        // stays where it is.
         yield* Effect.promise(async () => {
           await page.getByRole("combobox", { name: "Search or type an address" }).first().click();
           await page.keyboard.press("Control+f");
-          await page.getByPlaceholder("Find in page").fill("needle", { timeout: STEP });
-          await page.getByText("1 of 3").waitFor({ timeout: STEP });
         });
-        yield* until(views(), (now) =>
-          now.some((view) => view.visible && view.bounds.y > shown.bounds.y),
+        const find = yield* bubbleOf(app, "find");
+        yield* Effect.promise(async () => {
+          await find
+            .getByRole("textbox", { name: "Find in page" })
+            .fill("needle", { timeout: STEP });
+          await find.getByText("1 of 3").waitFor({ timeout: STEP });
+        });
+        const [box] = yield* until(bubbles(), (now) => now.length === 1);
+        if (box === undefined) return assert.fail("the find box is not over the page");
+        const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        assert.isAbove(middle.x, shown.bounds.x + shown.bounds.width / 2);
+        assert.isBelow(middle.x, shown.bounds.x + shown.bounds.width);
+        assert.isAbove(middle.y, shown.bounds.y);
+        assert.deepStrictEqual(
+          (yield* views()).find((view) => view.visible)?.bounds,
+          shown.bounds,
+          "the page moved for the find box",
         );
-        yield* Effect.promise(() => page.keyboard.press("Escape"));
+        yield* Effect.promise(() => find.keyboard.press("Escape"));
+        yield* until(bubbles(), (now) => now.length === 0);
 
         // A private tab, beside the shared one, in a partition of its own.
         yield* Effect.promise(async () => {

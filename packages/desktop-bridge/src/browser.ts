@@ -524,6 +524,14 @@ export const DesktopBrowserWindow = Schema.Struct({
   open: Schema.Boolean,
   focused: Schema.Boolean,
   fills: Schema.Boolean,
+  /**
+   * What fills the screen: the window, as the person asked with `F11` or
+   * the system's control (`window`), or the page of its tab in front, as a
+   * video's full screen button does (`page`). An app before it sends none.
+   */
+  fullScreen: Schema.Literals(["no", "window", "page"]).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("no" as const)),
+  ),
 });
 export type DesktopBrowserWindow = typeof DesktopBrowserWindow.Type;
 
@@ -722,7 +730,12 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("zoom", { ...OnTab, to: Schema.Literals(["in", "out", "reset"]) }),
   /** Finds `text` in the page, the next match (`forward`) or the one before. */
   Schema.TaggedStruct("find", { ...OnTab, text: Text(1024), forward: Schema.Boolean }),
-  Schema.TaggedStruct("stopFinding", OnTab),
+  /**
+   * Ends finding in the page. `closed`: the find box closed, so the match
+   * found stays selected and the page has the keys, as Chrome's does;
+   * otherwise its text was cleared, and the marks on the page go.
+   */
+  Schema.TaggedStruct("stopFinding", { ...OnTab, closed: Schema.Boolean }),
   /** Prints the page through the system's own print dialog, as Chrome's Ctrl+Shift+P does. */
   Schema.TaggedStruct("systemPrint", OnTab),
   /** Opens the page's developer tools, in a window of their own, or closes them. */
@@ -992,6 +1005,31 @@ export const BrowserPlacement = Schema.Struct({
   tab: Schema.NullOr(BrowserTabRef),
 });
 export type BrowserPlacement = typeof BrowserPlacement.Type;
+
+/**
+ * The bubbles a browser's window draws over its tab, each in a view of its
+ * own laid over the page, as Chrome's are: finding in the page, the zoom, what
+ * the site asks, and the line about leaving full screen. The page under them
+ * stays live.
+ */
+export const BROWSER_BUBBLES = ["find", "zoom", "site", "fullScreen"] as const;
+export const BrowserBubble = Schema.Literals(BROWSER_BUBBLES);
+export type BrowserBubble = typeof BrowserBubble.Type;
+
+/** The name a bubble's window takes as the window's page opens it (`window.open`). */
+export const bubbleFrameName = (bubble: BrowserBubble) => `j3-bubble-${bubble}`;
+
+/**
+ * Where the browser window's page wants a bubble's view, in the page's CSS
+ * pixels, or `null` to hide it. `focus`: the view takes the keys, as the
+ * find box does as it opens.
+ */
+export const BrowserBubblePlacement = Schema.Struct({
+  bubble: BrowserBubble,
+  bounds: Schema.NullOr(Bounds),
+  focus: Schema.Boolean,
+});
+export type BrowserBubblePlacement = typeof BrowserBubblePlacement.Type;
 
 /**
  * From the main process: a tab dragged from another window, or out of this

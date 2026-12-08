@@ -1,102 +1,139 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
+import type { BrowserTabRef } from "@j3-bots/contracts";
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
-import type { DesktopBrowserBridge } from "../../live/desktop";
-import { useFoundIn } from "./state";
 import { Icon } from "../../components/ui/icon";
+import type { DesktopBrowserBridge } from "../../live/desktop";
+import { PageBubble } from "./PageBubble";
+import { useFoundIn } from "./state";
 
-/**
- * Finding in the page: the word, which match of how many, the one before
- * and after, and closing. Enter goes to the next, Escape closes. It sits at
- * the top of the page's area, in its strip, which the page leaves for it.
- */
+// Finding in the page, as Chrome's find box: in the top corner of the page,
+// over it, which does not move. It opens on the text selected in the page, or
+// on what was looked for last, all of it selected, and finds as the person
+// types: which match of how many, Enter and Shift+Enter for the next and the
+// one before, as F3 and Ctrl+G do wherever the keys are. Escape closes it,
+// the match found left selected on the page, which has the keys again.
+
+/** A tab's find box: what it looks for, whether it is open, and each time it was asked for. */
+export interface FindBox {
+  readonly text: string;
+  readonly open: boolean;
+  /** Counts each time the box was asked for: each one has it take the keys again. */
+  readonly asked: number;
+}
+
+export const CLOSED_FIND: FindBox = { text: "", open: false, asked: 0 };
+
 export function FindBar({
   bridge,
   tab,
-  command,
+  box,
+  area,
+  inPage,
+  onText,
+  onStep,
   onClose,
 }: {
   readonly bridge: DesktopBrowserBridge;
-  readonly tab: DesktopBrowserTab;
-  readonly command: (command: DesktopBrowserCommand) => void;
+  readonly tab: BrowserTabRef;
+  readonly box: FindBox;
+  /** The page's area, whose top corner the box sits in. */
+  readonly area: HTMLElement | null;
+  readonly inPage: boolean;
+  /** The person typed: the box looks for `text` now. */
+  readonly onText: (text: string) => void;
+  /** The next match, or the one before. */
+  readonly onStep: (forward: boolean) => void;
   readonly onClose: () => void;
 }) {
   const { t } = useI18n();
-  const [text, setText] = useState("");
-  const found = useFoundIn(bridge, tab.ref);
-  const find = (forward: boolean, looking = text) => {
-    if (looking !== "") command({ _tag: "find", tab: tab.ref, text: looking, forward });
-  };
-  const close = () => {
-    command({ _tag: "stopFinding", tab: tab.ref });
-    onClose();
-  };
+  const found = useFoundIn(bridge, tab);
+  // Each time it is asked for, it has the keys, its text all selected to type over: once the
+  // field is there, which its window may open after the ask, and once for each ask.
+  const [field, setField] = useState<HTMLInputElement | null>(null);
+  const focusedFor = useRef<number | null>(null);
+  useEffect(() => {
+    if (!box.open || field === null || focusedFor.current === box.asked) return;
+    focusedFor.current = box.asked;
+    field.focus();
+    field.select();
+  }, [box.open, box.asked, field]);
   const control =
-    "pressable-round inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40";
+    "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-(--duration-fast) outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none";
   return (
-    <div className="flex h-11 shrink-0 items-center justify-end px-2">
-      <div className="flex h-9 items-center gap-1 rounded-full border border-border bg-surface ps-3 pe-1 shadow-raised">
-        <input
-          autoFocus
-          aria-label={t("desktopBrowser.find")}
-          placeholder={t("desktopBrowser.find")}
-          value={text}
-          onChange={(event) => {
-            const next = event.currentTarget.value;
-            setText(next);
-            if (next === "") command({ _tag: "stopFinding", tab: tab.ref });
-            else find(true, next);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              find(!event.shiftKey);
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              close();
-            }
-          }}
-          className="w-40 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-        />
-        {text !== "" && found !== null && (
-          <span className="px-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-            {found.matches === 0
-              ? t("desktopBrowser.find.none")
-              : t("desktopBrowser.find.count", {
-                  active: String(found.active),
-                  matches: String(found.matches),
-                })}
-          </span>
-        )}
-        <button
-          type="button"
-          className={control}
-          aria-label={t("desktopBrowser.find.previous")}
-          disabled={text === ""}
-          onClick={() => find(false)}
-        >
-          <Icon icon={ChevronUpIcon} />
-        </button>
-        <button
-          type="button"
-          className={control}
-          aria-label={t("desktopBrowser.find.next")}
-          disabled={text === ""}
-          onClick={() => find(true)}
-        >
-          <Icon icon={ChevronDownIcon} />
-        </button>
-        <button
-          type="button"
-          className={control}
-          aria-label={t("desktopBrowser.find.close")}
-          onClick={close}
-        >
-          <Icon icon={XIcon} />
-        </button>
-      </div>
-    </div>
+    <PageBubble
+      bridge={bridge}
+      bubble="find"
+      open={box.open}
+      place={{ at: "corner", area, align: "end" }}
+      focus={box.asked}
+      inPage={inPage}
+      role="search"
+      label={t("desktopBrowser.find")}
+      className="flex h-11 items-center gap-1 ps-3 pe-1.5"
+    >
+      <input
+        ref={setField}
+        aria-label={t("desktopBrowser.find")}
+        placeholder={t("desktopBrowser.find")}
+        spellCheck={false}
+        value={box.text}
+        onChange={(event) => onText(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            onStep(!event.shiftKey);
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            onClose();
+          }
+        }}
+        className="w-48 bg-transparent outline-none placeholder:text-muted-foreground"
+      />
+      <span
+        aria-live="polite"
+        className="min-w-12 px-1 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+      >
+        {box.text !== "" &&
+          found !== null &&
+          (found.matches === 0
+            ? t("desktopBrowser.find.none")
+            : t("desktopBrowser.find.count", {
+                active: String(found.active),
+                matches: String(found.matches),
+              }))}
+      </span>
+      <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+      <button
+        type="button"
+        className={control}
+        aria-label={t("desktopBrowser.find.previous")}
+        title={t("desktopBrowser.find.previous")}
+        disabled={box.text === ""}
+        onClick={() => onStep(false)}
+      >
+        <Icon icon={ChevronUpIcon} />
+      </button>
+      <button
+        type="button"
+        className={control}
+        aria-label={t("desktopBrowser.find.next")}
+        title={t("desktopBrowser.find.next")}
+        disabled={box.text === ""}
+        onClick={() => onStep(true)}
+      >
+        <Icon icon={ChevronDownIcon} />
+      </button>
+      <button
+        type="button"
+        className={control}
+        aria-label={t("desktopBrowser.find.close")}
+        title={t("desktopBrowser.find.close")}
+        onClick={onClose}
+      >
+        <Icon icon={XIcon} />
+      </button>
+    </PageBubble>
   );
 }

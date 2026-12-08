@@ -221,6 +221,10 @@ export const IPC_CHANNELS = {
   browserCommand: "j3bots:browser-command",
   /** `BrowserPlacement`: where the browser window's page draws the front tab. Not answered. */
   browserPlace: "j3bots:browser-place",
+  /** `BrowserBubblePlacement`: where the browser window's page draws one of its bubbles over the tab. Not answered. */
+  browserBubble: "j3bots:browser-bubble",
+  /** A `BrowserTabRef`, answered with the text selected in that tab's page, or "". */
+  browserSelection: "j3bots:browser-selection",
   /** From the main process: `BrowserStill`, while the page covers the tab. */
   browserStill: "j3bots:browser-still",
   browserTabDragOver: "j3bots:browser-tab-drag-over",
@@ -472,6 +476,10 @@ export interface DesktopBridge {
   readonly browserCommand: (command: unknown) => void;
   /** Where this window draws its front tab (a `BrowserPlacement`). */
   readonly placeBrowser: (placement: unknown) => void;
+  /** Where this window draws one of its bubbles over its tab (a `BrowserBubblePlacement`). */
+  readonly placeBubble: (placement: unknown) => void;
+  /** The text selected in a tab's page (a `BrowserTabRef`), for the find box to start from. */
+  readonly browserSelection: (tab: unknown) => Promise<unknown>;
   /** Calls `listener` with each `BrowserStill`; answers a function that stops it. */
   readonly onBrowserStill: (listener: (still: unknown) => void) => () => void;
   /** Calls `listener` with each `BrowserTabDragOver`; answers a function that stops it. */

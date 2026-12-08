@@ -47,6 +47,22 @@ describe("the browser's shortcuts", () => {
     );
   });
 
+  it("finds the next and previous match with F3 and G, as Chrome does", () => {
+    assert.strictEqual(browserShortcutOf(press("F3"), pc), "findNext");
+    assert.strictEqual(browserShortcutOf(press("F3", { shift: true }), pc), "findPrevious");
+    assert.strictEqual(browserShortcutOf(press("g", { ctrl: true }), pc), "findNext");
+    assert.strictEqual(
+      browserShortcutOf(press("G", { ctrl: true, shift: true }), pc),
+      "findPrevious",
+    );
+    assert.strictEqual(browserShortcutOf(press("g", { meta: true }), mac), "findNext");
+    assert.strictEqual(
+      browserShortcutOf(press("G", { meta: true, shift: true }), mac),
+      "findPrevious",
+    );
+    assert.isNull(browserShortcutOf(press("F3"), mac));
+  });
+
   it("bookmarks with Ctrl+D, and shows the bookmarks bar with Shift", () => {
     assert.strictEqual(browserShortcutOf(press("d", { ctrl: true }), pc), "bookmark");
     assert.strictEqual(
