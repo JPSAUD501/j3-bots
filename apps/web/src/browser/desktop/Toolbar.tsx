@@ -124,6 +124,8 @@ interface ToolbarProps {
   readonly onLeave: () => void;
   /** In a private window, how many private windows are open: their mark and their menu. */
   readonly privateWindows?: number | undefined;
+  /** Asks the person for the window's name. */
+  readonly onNameWindow: () => void;
   readonly command: (command: DesktopBrowserCommand) => void;
 }
 
@@ -354,6 +356,7 @@ export function Toolbar(props: ToolbarProps) {
         readingList={props.readingList}
         onFind={props.onFind}
         onSignIns={props.onSignIns}
+        onNameWindow={props.onNameWindow}
       />
     </div>
   );

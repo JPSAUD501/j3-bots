@@ -2,7 +2,12 @@
 // @effect-diagnostics nodeBuiltinImport:off -- the session is written at once, the last time as the app quits, after which no fiber runs.
 import * as NodeFS from "node:fs";
 import { BrowserTabRef, DeviceId } from "@j3-bots/contracts";
-import { BrowserInternalPage, DesktopTabGroup, TabGroupId } from "@j3-bots/desktop-bridge";
+import {
+  BrowserInternalPage,
+  DesktopTabGroup,
+  MAX_WINDOW_NAME,
+  TabGroupId,
+} from "@j3-bots/desktop-bridge";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -64,6 +69,10 @@ const SessionWindow = Schema.Struct({
   front: Schema.NullOr(BrowserTabRef),
   /** Where it was on the screen, as it was open or as it was put away; `null` if it never showed. */
   place: Schema.NullOr(WindowState),
+  /** The name the person gave it; none, as an earlier release kept it. */
+  name: Schema.String.check(Schema.isMaxLength(MAX_WINDOW_NAME)).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("")),
+  ),
 });
 export type SessionWindow = typeof SessionWindow.Type;
 
@@ -126,7 +135,7 @@ export const readSession = (text: string): BrowserSession | null =>
   Option.getOrNull(
     Option.orElse(decodeSession(text), () =>
       Option.map(decodeOneWindow(text), (one) => ({
-        windows: [{ ...one, groups: [], place: null }],
+        windows: [{ ...one, groups: [], place: null, name: "" }],
         closed: [],
       })),
     ),

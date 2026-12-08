@@ -77,6 +77,7 @@ export const sampleBrowserState = (
     {
       id: SAMPLE_WINDOW,
       kind,
+      name: "",
       tabs: tabs.map((tab) => tab.ref),
       groups: [],
       front,

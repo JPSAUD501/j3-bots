@@ -1076,6 +1076,7 @@ export const serveBrowser = (options: {
               groups: strip.groups(id).filter((group) => kept.has(group.id)),
               front: front !== null && tabs.some((tab) => tab.ref === front) ? front : null,
               place: placeOf(id),
+              name: strip.nameOf(id),
             },
           ];
         });
@@ -1232,6 +1233,7 @@ export const serveBrowser = (options: {
       return {
         id,
         kind: strip.kindOf(id) ?? "shared",
+        name: strip.nameOf(id),
         tabs: strip.order(id).filter((ref) => listed.has(ref)),
         groups: strip.groups(id),
         front: front !== null && listed.has(front) ? front : null,
@@ -3364,6 +3366,7 @@ export const serveBrowser = (options: {
         back.add(kept.ref);
         if (id === null) {
           id = strip.newWindow("shared");
+          strip.name(id, keptWindow.name);
           if (keptWindow.place !== null) places.set(id, keptWindow.place);
         }
         strip.openedByPerson(tab.ref, "shared", null, id);

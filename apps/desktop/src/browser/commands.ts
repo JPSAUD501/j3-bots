@@ -380,6 +380,9 @@ export const makeCommand = (options: {
       case "closeWindows":
         options.closeWindows(asked.kind);
         return;
+      case "nameWindow":
+        if (from !== "main") strip.name(from, asked.name.trim());
+        return;
       case "editGroup": {
         const { group, ...change } = asked;
         if (strip.editGroup(group, change)) return;
