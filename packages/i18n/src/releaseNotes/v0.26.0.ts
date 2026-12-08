@@ -677,6 +677,13 @@ export const v0_26_0: ReleaseNotes = {
         },
         {
           text: {
+            en: "The browser runs on castlabs’ Electron 44.11.6. Electron 44.12.1 brought further Chromium security fixes, which come in an update once castlabs builds them.",
+            "pt-BR":
+              "O navegador roda no Electron 44.11.6 da castlabs. O Electron 44.12.1 trouxe mais correções de segurança do Chromium, que chegam numa atualização assim que a castlabs as publicar.",
+          },
+        },
+        {
+          text: {
             en: "Extensions’ site access has no “On click”, which the browser can’t give. A blocked site isn’t fully out of reach of an extension that asks for every site: scripts it adds while it runs can still reach it. An extension loaded from a folder without a `key` in its manifest keeps the access it asks for. Extensions don’t run in private windows.",
             "pt-BR":
               "O acesso aos sites das extensões não tem “Ao clicar”, que o navegador não consegue dar. Um site bloqueado não fica totalmente fora do alcance de uma extensão que pede todos os sites: scripts que ela adiciona enquanto roda ainda podem chegar nele. Uma extensão carregada de uma pasta sem `key` no manifesto fica com o acesso que pede. As extensões não rodam em janelas privadas.",
