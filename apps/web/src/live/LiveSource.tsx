@@ -175,6 +175,7 @@ import {
   useDesktopLookingAt,
   useDesktopSpelling,
   useDesktopConnections,
+  useDesktopStartup,
   useDesktopShortcut,
   useReportAppearance,
   useReportLanguage,
@@ -1169,6 +1170,7 @@ function LiveShell({
   const spelling = useDesktopSpelling();
   const connections = useDesktopConnections();
   const home = useDesktopHome();
+  const startup = useDesktopStartup();
   useReportSaving(useSavesUnderWay(j3));
   const openMemoryKey =
     memoryView === null ? null : memorySaveKey(memoryScopeOf(memoryView), memoryView.path);
@@ -2024,6 +2026,7 @@ function LiveShell({
     ...(spelling === undefined ? {} : { spelling }),
     ...(connections === undefined ? {} : { connections }),
     ...(home === undefined ? {} : { home }),
+    ...(startup === undefined ? {} : { startup }),
     ...(browserExtensions === null ? {} : { browserExtensions }),
     ...(openSiteSettings === null ? {} : { openSiteSettings }),
     ...(desktop === null ? {} : { browserSearch: desktop.browser }),

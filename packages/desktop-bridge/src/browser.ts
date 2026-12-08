@@ -12,10 +12,12 @@ import {
   DeviceId,
   DeviceToken,
   FormKind,
+  parseUrl,
   Profile,
   ServerOrigin,
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { BrowserAddressBar, SearchEngineDraft, SearchEngineId } from "./search.ts";
 import { BROWSER_SHORTCUTS } from "./shortcuts.ts";
@@ -56,6 +58,41 @@ export const BrowserInternalPage = Schema.Literals([
   "search",
 ]);
 export type BrowserInternalPage = typeof BrowserInternalPage.Type;
+
+/**
+ * A page the browser opens as it starts: a web page, `http:` or `https:`,
+ * on a host with a dot or this machine's, with no space in it.
+ */
+export const StartupPage = Text(2048).check(
+  Schema.isPattern(/^\S+$/),
+  Schema.makeFilter(
+    (url: string) =>
+      Option.exists(
+        parseUrl(url),
+        (parsed) =>
+          (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+          (parsed.hostname.includes(".") || parsed.hostname === "localhost"),
+      ) || "an http or https address",
+  ),
+);
+
+/** The most pages the browser opens as it starts. */
+export const MAX_STARTUP_PAGES = 20;
+
+/**
+ * What the browser shows as the app starts, as Chrome's "On startup":
+ * the windows and tabs it had (`continue`), a new tab (`newTab`), or the
+ * pages the person listed (`pages`), a new tab when they listed none. The
+ * last two keep the last run's windows among what was closed, to open again.
+ */
+export const BrowserStartup = Schema.Union([
+  Schema.TaggedStruct("continue", {}),
+  Schema.TaggedStruct("newTab", {}),
+  Schema.TaggedStruct("pages", {
+    pages: Schema.Array(StartupPage).check(Schema.isMaxLength(MAX_STARTUP_PAGES)),
+  }),
+]);
+export type BrowserStartup = typeof BrowserStartup.Type;
 
 /**
  * One of the browser's windows (decision 0142), for as long as it holds a

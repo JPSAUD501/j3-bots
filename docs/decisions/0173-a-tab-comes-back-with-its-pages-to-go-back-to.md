@@ -14,6 +14,7 @@ A tab of the desktop's browser opened again with `Ctrl+Shift+T`, duplicated, or 
 - **Only before the first load.** `navigationHistory.restore` refuses a view that has loaded a page (**Read** in Electron 44's source), so a tab given pages takes them in place of its first `about:blank`, and its debugger attaches once that first page has committed.
 - **Written where the tabs already are.** `browser-session.json` keeps each shared tab's pages and the closed tabs and groups. A private tab's pages are never kept: what was closed in a private window opens again only in one, by its address, and goes with the last of them ([0169](0169-private-browsing-is-a-window-as-in-chrome.md)).
 - **A window closed is still the shelf's.** Closing a window keeps its tabs, as 0142 set, so opening it again shows it; it is in the list while it holds a shared tab and has not opened again, and a restart does not keep it.
+- **Starting fresh keeps the last run whole.** With Chrome's "On startup" set to a new tab or to pages of the person's, the last run's windows are not opened but kept first in the list, each with its tabs under their refs, as the session file had them. Opened again, they come back as a restart brings them, so the server takes back the tabs it parked rather than keep them beside new ones.
 
 ## Costs
 

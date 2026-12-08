@@ -1224,6 +1224,8 @@ export const HostedBridge = Schema.Struct({
   setBrowserSpelling: Callable,
   browserConnections: Callable,
   setBrowserConnections: Callable,
+  browserStartup: Callable,
+  setBrowserStartup: Callable,
   importSources: Callable,
   importPreview: Callable,
   importSignIns: Callable,

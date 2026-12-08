@@ -503,6 +503,8 @@ export function sampleDesktopBrowser(
       ]),
     home: () => Promise.resolve({ button: false, page: null }),
     setHome: (home) => Promise.resolve(home),
+    startup: () => Promise.resolve({ _tag: "continue" }),
+    setStartup: (startup) => Promise.resolve(startup),
   };
 }
 

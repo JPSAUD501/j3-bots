@@ -65,6 +65,7 @@ const SessionWindow = Schema.Struct({
   /** Where it was on the screen, as it was open or as it was put away; `null` if it never showed. */
   place: Schema.NullOr(WindowState),
 });
+export type SessionWindow = typeof SessionWindow.Type;
 
 /** A shared tab closed, as it is kept to open again. */
 const ClosedTabKept = Schema.Struct({
@@ -76,9 +77,11 @@ const ClosedTabKept = Schema.Struct({
 
 /**
  * Something the person closed, as the next launch can open it again: a tab,
- * where it was in its window and its group, or a group closed whole. Each
- * opens in the window used last: the windows of a launch are not another's,
- * and a window put away comes back with the tabs it holds.
+ * where it was in its window and its group, or a group closed whole, each
+ * in the window used last: the windows of a launch are not another's, and a
+ * window put away comes back with the tabs it holds. Or a window of a launch
+ * the person did not continue in (`BrowserStartup`), whose tabs open again
+ * under their refs, in a window of their own.
  */
 const ClosedKept = Schema.Union([
   Schema.TaggedStruct("tab", {
@@ -94,6 +97,7 @@ const ClosedKept = Schema.Union([
       Schema.isMaxLength(SESSION_TABS_KEPT),
     ),
   }),
+  Schema.TaggedStruct("window", { window: SessionWindow }),
 ]);
 export type ClosedKept = typeof ClosedKept.Type;
 

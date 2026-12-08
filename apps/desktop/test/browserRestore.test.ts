@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CommandId, ServerOrigin } from "@j3-bots/contracts";
-import { BRIDGE_KEY, DesktopBrowserCommand, DesktopBrowserState } from "@j3-bots/desktop-bridge";
+import {
+  BRIDGE_KEY,
+  BrowserStartup,
+  DesktopBrowserCommand,
+  DesktopBrowserState,
+} from "@j3-bots/desktop-bridge";
 import * as Server from "@j3-bots/server/testing";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -29,8 +34,11 @@ import {
 // page as itself, and the server takes them back where they were, none
 // parked; a private window's tab does
 // not come back, nor a new tab that never went
-// anywhere. Needs the web client built and a display (`xvfb-run`), as the
-// smoke does. No real site is touched.
+// anywhere. Started on a new tab instead, the app keeps the last run's window
+// among what was closed, and opening it again brings its tabs back whole,
+// under their refs, which the server takes back from where they were parked.
+// Needs the web client built and a display (`xvfb-run`), as the smoke does.
+// No real site is touched.
 
 const page = (path: string) =>
   `<!doctype html><html><head><title>Fake ${path.slice(1) || "home"}</title></head><body><h1>${path}</h1></body></html>`;
@@ -64,6 +72,23 @@ const stateOf = (main: Page) =>
       return typeof read === "function" ? Promise.resolve(read()) : null;
     }, BRIDGE_KEY),
   ).pipe(Effect.map((raw) => Option.getOrNull(decodeState(raw))));
+
+/** Chooses what the browser shows as the app starts, as Settings → Browser does. */
+const startOn = (main: Page, startup: BrowserStartup) =>
+  Effect.promise(() =>
+    main.evaluate(
+      ({ key, startup }) => {
+        const bridge: unknown = Reflect.get(window, key);
+        const set: unknown =
+          typeof bridge === "object" && bridge !== null
+            ? Reflect.get(bridge, "setBrowserStartup")
+            : null;
+        return typeof set === "function" ? Promise.resolve(set(startup)) : null;
+      },
+      { key: BRIDGE_KEY, startup: encodeStartup(startup) },
+    ),
+  );
+const encodeStartup = Schema.encodeSync(BrowserStartup);
 
 const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) =>
   read.pipe(
@@ -254,6 +279,94 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             .toSorted(),
         );
         // The first tab came back with its pages: Back goes to the start page.
+        yield* ask(again, { _tag: "back", tab: started.ref });
+        yield* until(
+          stateOf(again),
+          (state) => state?.tabs.find((tab) => tab.ref === started.ref)?.url === `${site}/start`,
+        );
+      }),
+    240_000,
+  );
+
+  it.effect(
+    "started on a new tab, keeps the last run's window among what was closed, and opens it again whole, under the refs the server parked",
+    () =>
+      Effect.gen(function* () {
+        const origin = yield* Server.origin;
+        const browser = yield* Server.Browser;
+        const bot = yield* (yield* Server.Bots).create({
+          commandId: CommandId.make("startup-bot"),
+          draft: { name: "Startup Bot", job: "" },
+        });
+        const { code } = yield* (yield* Server.Devices).startPairing;
+        const fs = yield* FileSystem.FileSystem;
+        const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-startup-" });
+        const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
+        const site = yield* fakeSite(page);
+        const serverTabs = Stream.runHead(browser.all).pipe(
+          Effect.map((all) => Option.match(all, { onNone: () => [], onSome: ({ tabs }) => tabs })),
+        );
+        const onSite = <T extends { readonly url: string }>(tabs: ReadonlyArray<T>) =>
+          tabs.filter((tab) => tab.url.startsWith(site));
+
+        // Two shared tabs, the first gone on from a page to another.
+        const first = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
+        const main = yield* mainWindow(first);
+        yield* pairFromLink(main);
+        // Paired, the page has gone on to the roster.
+        yield* Effect.promise(() =>
+          main.getByText(bot.profile.name).first().click({ timeout: STEP }),
+        );
+        yield* ask(main, { _tag: "open", input: `${site}/start` });
+        const started = (yield* until(
+          stateOf(main),
+          (state) => state?.tabs.some((tab) => tab.url === `${site}/start`) === true,
+        ))?.tabs.find((tab) => tab.url === `${site}/start`);
+        assert.isDefined(started);
+        yield* ask(main, { _tag: "go", tab: started.ref, input: `${site}/one` });
+        yield* ask(main, { _tag: "open", input: `${site}/two` });
+        const before = yield* until(stateOf(main), (state) => {
+          const urls = (state?.tabs ?? []).map((tab) => tab.url);
+          return urls.includes(`${site}/one`) && urls.includes(`${site}/two`);
+        });
+        const refs = onSite(before?.tabs ?? []).map((tab) => tab.ref);
+        yield* until(serverTabs, (tabs) => onSite(tabs).length === 2);
+        yield* startOn(main, { _tag: "newTab" });
+        yield* Effect.promise(() => first.close());
+
+        // Started again, the browser holds none of them: the window is among what was closed,
+        // and the server parks its tabs.
+        const second = yield* launch(profile);
+        const again = yield* mainWindow(second);
+        const kept = yield* until(stateOf(again), (state) => state?.closed[0]?._tag === "window");
+        assert.deepStrictEqual(onSite(kept?.tabs ?? []), []);
+        const closed = kept?.closed[0];
+        assert.deepStrictEqual(closed?._tag === "window" ? closed.tabs.map((tab) => tab.url) : [], [
+          `${site}/one`,
+          `${site}/two`,
+        ]);
+        yield* until(
+          serverTabs,
+          (tabs) =>
+            onSite(tabs).length === 2 && onSite(tabs).every((tab) => tab.where.kind === "parked"),
+        );
+
+        // Opened again, its tabs come back under their refs, and the server takes them back.
+        yield* ask(again, { _tag: "reopen" });
+        const back = yield* until(
+          stateOf(again),
+          (state) => onSite(state?.tabs ?? []).length === 2,
+        );
+        assert.deepStrictEqual(
+          onSite(back?.tabs ?? []).map((tab) => tab.ref),
+          refs,
+        );
+        assert.lengthOf(back?.windows ?? [], 1);
+        yield* until(
+          serverTabs,
+          (tabs) =>
+            onSite(tabs).length === 2 && onSite(tabs).every((tab) => tab.where.kind === "desktop"),
+        );
         yield* ask(again, { _tag: "back", tab: started.ref });
         yield* until(
           stateOf(again),

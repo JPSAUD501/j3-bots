@@ -262,6 +262,8 @@ const bridge: DesktopBridge = {
   browserConnections: () => ipcRenderer.invoke(IPC_CHANNELS.browserConnections),
   setBrowserConnections: (connections) =>
     ipcRenderer.invoke(IPC_CHANNELS.setBrowserConnections, connections),
+  browserStartup: () => ipcRenderer.invoke(IPC_CHANNELS.browserStartup),
+  setBrowserStartup: (startup) => ipcRenderer.invoke(IPC_CHANNELS.setBrowserStartup, startup),
   importSources: () => ipcRenderer.invoke(IPC_CHANNELS.importSources),
   importPreview: (source) => ipcRenderer.invoke(IPC_CHANNELS.importPreview, source),
   importSignIns: (source) => ipcRenderer.invoke(IPC_CHANNELS.importSignIns, source),
