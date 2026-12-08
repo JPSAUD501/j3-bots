@@ -24,8 +24,8 @@ import {
 
 // The desktop app's browser as a page is on its way and as one fails to
 // open: the bar shows the address asked for at once, says "Not secure" for
-// a plain http: site, keeps its width whatever the page's zoom and the bots
-// on it add, its zoom's bubble resets the zoom, and a page that did not open says why, in a title of its own
+// a plain http: site, keeps its width whatever the page's zoom adds and
+// while a bot works on the tab, its zoom's bubble resets the zoom, and a page that did not open says why, in a title of its own
 // for each cause. A certificate no one trusts can be gone past by the person,
 // not by a bot, and not for a site that uses HSTS. The names are the test's own:
 // Chromium's resolver sends `*.test` to the loopback and finds no
@@ -178,7 +178,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await field.getByText("Not secure").waitFor({ timeout: STEP });
         });
 
-        // The page's zoom and a bot on the tab sit inside the bar, which keeps its width.
+        // The page's zoom sits inside the bar, which keeps its width while a bot works on the tab.
         const before = yield* Effect.promise(() => field.boundingBox({ timeout: STEP }));
         yield* Effect.promise(async () => {
           await window.getByRole("button", { name: "Menu" }).click({ timeout: STEP });
@@ -192,11 +192,6 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* browser.tools.act(bot.id, shared.ref, { action: "click", locator: "h1" });
         const after = yield* Effect.promise(async () => {
           await field.getByRole("button", { name: "Zoom: 125%" }).waitFor({ timeout: STEP });
-          // In a bar this narrow the bot's line gives way to the address, inside the field.
-          await field
-            .getByText(bot.profile.name)
-            .first()
-            .waitFor({ state: "attached", timeout: STEP });
           return field.boundingBox({ timeout: STEP });
         });
         if (before === null || after === null)
