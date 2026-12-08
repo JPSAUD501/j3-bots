@@ -3,8 +3,8 @@
 # The desktop app's packages: AppImage and deb on Linux, dmg and zip on macOS,
 # an NSIS installer on Windows (the targets T3 Code builds). The app is not
 # code-signed yet, and the macOS and Windows artifacts say so in their names;
-# the release signs those two for Widevine's VMP (scripts/vmp.ts). See
-# docs/operations/releasing.md.
+# with an EVS account, the release signs those two for Widevine's VMP in
+# production (scripts/vmp.ts). See docs/operations/releasing.md.
 #
 # The names are the product's (docs/product/concepts.md, Names). The app id is
 # a development placeholder until the ids of a published build are chosen;
