@@ -191,8 +191,19 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
         // Three of the site's pages, the first in that new tab.
         yield* until(state(), (now) => namesOf(now).join() === "one");
-        yield* open("two");
-        yield* until(state(), (now) => tabNamed(now, "two") !== undefined);
+        // The second from Ctrl+T, its address typed and sent at once, as a person types: the keys
+        // are the new tab's, as Chrome's address bar has them, though the first tab's address had
+        // them and the app opens the new tab a moment later.
+        yield* Effect.promise(async () => {
+          await page
+            .getByRole("combobox", { name: "Search or type an address" })
+            .first()
+            .click({ timeout: STEP });
+          await page.keyboard.press("Control+t");
+          await page.keyboard.insertText(`${site}/two`);
+          await page.keyboard.press("Enter");
+        });
+        yield* until(state(), (now) => namesOf(now).join() === "one,two");
         yield* open("three");
         yield* until(state(), (now) => namesOf(now).join() === "one,two,three");
         yield* until(stripOf(page), (names) => names.join() === "one,two,three");

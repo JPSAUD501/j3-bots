@@ -70,6 +70,8 @@ interface ToolbarProps {
   /** The browser's extensions, whose buttons sit beside the address. */
   readonly extensions: DesktopExtensionsBridge;
   readonly tab: DesktopBrowserTab | null;
+  /** A new tab the window asked for, on its way in front: the address bar is its until it comes. */
+  readonly coming: BrowserTabRef | null;
   /** The engines the address bar searches with; `null` until the browser has said. */
   readonly addressBar: BrowserAddressBar | null;
   /** The person's bookmarks, which the address bar suggests; `null` while they load, or from a server with none. */
@@ -253,6 +255,7 @@ export function Toolbar(props: ToolbarProps) {
       <AddressBar
         bridge={props.bridge}
         tab={tab}
+        coming={props.coming}
         addressBar={props.addressBar}
         bookmarks={props.bookmarks}
         command={command}

@@ -140,9 +140,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const clicked = yield* listed(formUrl, (tab) => tab.heldBy?.kind === "person");
         yield* refusedForPerson(clicked);
 
-        // In a new tab, the bot types, and the person's own key holds it for them. The
-        // address is typed once the new tab is in front: typed before, it would be the
-        // form's, or dropped as the new tab comes.
+        // In a new tab, the bot types, and the person's own key holds it for them.
         yield* Effect.promise(async () => {
           await page
             .getByRole("combobox", { name: "Search or type an address" })

@@ -748,9 +748,14 @@ export const DesktopBrowserCommand = Schema.Union([
    * blank: in the window it is asked from, of that window's kind, beside
    * `beside` when given, or at `at`, as where a link is dropped between two
    * tabs: at that index of the window's tabs, in that group or none; asked
-   * from another of the app's pages, in the shared window used last.
+   * from another of the app's pages, in the shared window used last. `tab`:
+   * the ref the window names it by, 128 random bits as a host mints one, so
+   * its address takes what is typed for it at once, as Chrome's does after
+   * Ctrl+T; what the window asks of that tab before it opens waits for it. A
+   * ref some tab already has opens nothing.
    */
   Schema.TaggedStruct("open", {
+    tab: Schema.optionalKey(BrowserTabRef),
     input: Schema.optionalKey(Text(8192)),
     beside: Schema.optionalKey(BrowserTabRef),
     at: Schema.optionalKey(Schema.Struct({ index: Index, group: Schema.NullOr(TabGroupId) })),

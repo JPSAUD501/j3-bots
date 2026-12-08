@@ -203,11 +203,13 @@ export const makeCommand = (options: {
       beside: BrowserTabRef | null,
       into: BrowserWindowId,
       at: { readonly index: number; readonly group: TabGroupId | null } | null = null,
+      ref?: BrowserTabRef,
     ) {
       const history = input.history ?? null;
       const tab = yield* browser
         .openForPerson({
           private: input.kind === "private",
+          ref,
           ...(history === null ? {} : { history }),
         })
         // A new window its first tab never came to is gone with it.
@@ -224,6 +226,12 @@ export const makeCommand = (options: {
     Effect.catch((error) => Effect.logWarning("Opening a tab failed", error)),
   );
   const open = (...args: Parameters<typeof opening>) => runFork(opening(...args));
+  /**
+   * The tabs a window named as it asked for them, until they open, with what
+   * it asked of each meanwhile, as an address typed in a new tab's bar and
+   * sent before the tab is there: each is carried out once it opens.
+   */
+  const coming = new Map<BrowserTabRef, Array<() => void>>();
   let firstTab = false;
   const openFirstTab = (pages: ReadonlyArray<string> = []) => {
     if (firstTab) return;
@@ -332,7 +340,23 @@ export const makeCommand = (options: {
         // Beside a tab, in that tab's window, of its kind.
         const beside = asked.beside ?? null;
         const into = (beside === null ? undefined : strip.windowOf(beside)) ?? windowFor(from);
-        open({ url, kind: kindIn(into) }, beside, into, asked.at ?? null);
+        const named = asked.tab;
+        if (named === undefined) {
+          open({ url, kind: kindIn(into) }, beside, into, asked.at ?? null);
+          return;
+        }
+        if (coming.has(named)) return;
+        coming.set(named, []);
+        runFork(
+          Effect.ensuring(
+            opening({ url, kind: kindIn(into) }, beside, into, asked.at ?? null, named),
+            Effect.sync(() => {
+              const waiting = coming.get(named) ?? [];
+              coming.delete(named);
+              for (const each of waiting) each();
+            }),
+          ),
+        );
         return;
       }
       case "newWindow": {
@@ -554,6 +578,11 @@ export const makeCommand = (options: {
       }
       default:
         break;
+    }
+    const waiting = coming.get(asked.tab);
+    if (waiting !== undefined) {
+      waiting.push(() => command(asked, from));
+      return;
     }
     if (strip.at(asked.tab) === undefined) return;
     switch (asked._tag) {
