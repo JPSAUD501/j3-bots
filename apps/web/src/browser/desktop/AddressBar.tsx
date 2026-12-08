@@ -45,7 +45,9 @@ import { MenuItem, MenuSeparator } from "../../components/ui/menu";
 // scheme, the host with its port, the path in a softer color. While a page
 // the person or a bot asked for is on its way, its address shows at once.
 // Whatever else the bar holds sits inside it, at its end: the bar keeps its
-// width whatever appears there.
+// width whatever appears there. A new tab the window asked for has the bar
+// at once, empty and with the keys, though the app opens it a moment later:
+// what is typed right after Ctrl+T is the new tab's, as in Chrome.
 //
 // As in Chrome, an engine's shortcut typed there offers to search with it:
 // Tab, or a space right after the shortcut, does, with the engine named at
@@ -137,7 +139,8 @@ function Security({
 
 export function AddressBar({
   bridge,
-  tab,
+  tab: front,
+  coming,
   addressBar,
   bookmarks,
   command,
@@ -150,6 +153,8 @@ export function AddressBar({
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab | null;
+  /** A new tab the window asked for, on its way in front: the bar is its until it comes. */
+  readonly coming: BrowserTabRef | null;
   /** The engines it searches with; `null` until the browser has said. */
   readonly addressBar: BrowserAddressBar | null;
   /** The person's bookmarks, which the server keeps; `null` while they load, or from one with none. */
@@ -168,8 +173,10 @@ export function AddressBar({
   readonly trailing?: ReactNode;
 }) {
   const { t } = useI18n();
+  // The tab the bar is for: the one coming, which the app has not shown yet, or the one in front.
+  const tab = coming === null ? front : null;
   // What was typed, on the tab it was typed on: another tab in front, and it goes.
-  const ref = tab?.ref ?? null;
+  const ref = coming ?? front?.ref ?? null;
   const [typed, setTyped] = useState<{
     readonly on: BrowserTabRef | null;
     readonly text: string;
@@ -268,7 +275,7 @@ export function AddressBar({
     // Whether the list with the engine's searches came first, which the one without them then keeps.
     let searched = false;
     // The engine is asked only when the person lets it be, and never from a private window.
-    if (addressBar?.suggest === true && tab?.private !== true && text.trim() !== "") {
+    if (addressBar?.suggest === true && front?.private !== true && text.trim() !== "") {
       later.current = setTimeout(() => {
         later.current = null;
         void bridge.suggest({ ...request, searches: true }).then((found) => {
@@ -354,13 +361,13 @@ export function AddressBar({
             : words === ""
               ? (engineHome(searching.url) ?? "")
               : searchUrl(searching.url, words);
-      if (input.trim() === "" || tab === null) return;
+      if (input.trim() === "" || ref === null) return;
       command(
         where === "newTab"
-          ? { _tag: "open", input, beside: tab.ref }
+          ? { _tag: "open", input, beside: ref }
           : where === "newWindow"
-            ? { _tag: "newWindow", input, kind: tab.private ? "private" : "shared" }
-            : { _tag: "go", tab: tab.ref, input },
+            ? { _tag: "newWindow", input, kind: front?.private === true ? "private" : "shared" }
+            : { _tag: "go", tab: ref, input },
       );
     }
     done();
@@ -421,7 +428,7 @@ export function AddressBar({
         {/* The address takes the room it needs before what sits at the field's end, and keeps some
             of it however narrow. */}
         <ContextMenu.Root
-          disabled={tab === null}
+          disabled={ref === null}
           onOpenChange={(open) => {
             if (open) openMenu();
             onCover("addressMenu", open);
@@ -456,9 +463,9 @@ export function AddressBar({
               }
               placeholder={searching === null ? t("desktopBrowser.address") : ""}
               spellCheck={false}
-              // The window has a tab in front while it is open: none only as its first one comes,
-              // and what was typed then would be lost as it comes in front.
-              disabled={tab === null}
+              // The window has a tab in front while it is open, or one coming: none only as its
+              // first one comes, and what was typed then would be lost as it comes in front.
+              disabled={ref === null}
               // Away from it, the address is still its value, drawn by the shown address over it.
               value={typing === null ? address : typing + rest}
               onFocus={(event) => {
@@ -623,7 +630,7 @@ export function AddressBar({
                   disabled={!pasteable}
                   onClick={() =>
                     leave(() => {
-                      if (tab !== null) command({ _tag: "pasteAndGo", tab: tab.ref });
+                      if (ref !== null) command({ _tag: "pasteAndGo", tab: ref });
                     })
                   }
                 >

@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
 import {
+  clickListRow,
   fakeSite,
   isFieldList,
   launch,
@@ -248,8 +249,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           Effect.timeout(STEP),
           Effect.orDie,
         );
+        yield* clickListRow(app, list.getByRole("option", { name: USERNAME, exact: true }));
         yield* Effect.promise(async () => {
-          await list.getByRole("option", { name: USERNAME, exact: true }).click({ timeout: STEP });
           await listed.waitForFunction(
             ([username, password]) => {
               const field = (id: string) => {
@@ -330,10 +331,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           Effect.timeout(STEP),
           Effect.orDie,
         );
+        yield* clickListRow(
+          app,
+          suggestions.getByRole("option", { name: "Use a strong password" }),
+        );
         const made = yield* Effect.promise(async () => {
-          await suggestions
-            .getByRole("option", { name: "Use a strong password" })
-            .click({ timeout: STEP });
           await join.waitForFunction(
             () => {
               const value = (id: string) => {

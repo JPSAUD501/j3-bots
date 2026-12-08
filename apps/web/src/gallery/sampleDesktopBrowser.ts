@@ -285,6 +285,7 @@ export function sampleDesktopBrowser(
       case "open": {
         opened += 1;
         const tab = sampleDesktopTab(`opened_${opened}`, {
+          ...(asked.tab === undefined ? {} : { ref: asked.tab }),
           url: "",
           title: "",
           canGoBack: false,

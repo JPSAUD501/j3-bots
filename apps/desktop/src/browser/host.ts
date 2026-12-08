@@ -136,6 +136,8 @@ export interface DesktopBrowser {
     readonly url?: string | undefined;
     readonly private: boolean;
     readonly history?: TabHistory | undefined;
+    /** The ref the window that asks named it by; one some tab has already is refused. */
+    readonly ref?: BrowserTabRef | undefined;
   }) => Effect.Effect<DesktopTab, BrowserHostError>;
   /**
    * A shared tab the app had as it last ran, opened again under its ref,
@@ -1618,11 +1620,14 @@ export const makeDesktopBrowser = (options: {
         url,
         private: isPrivate,
         history,
+        ref = mintRef(),
       }) {
         if (url !== undefined && !pageMayGo(url))
           return yield* failed("refused", "A tab cannot show that address.");
+        if (entries.has(ref) || opening.has(ref))
+          return yield* failed("refused", "That tab is open already.");
         const tab = yield* openTab({
-          ref: mintRef(),
+          ref,
           private: isPrivate,
           // A private tab the person opens is never the server's to know.
           reported: !isPrivate,

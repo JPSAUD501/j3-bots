@@ -152,6 +152,7 @@ export function TabStrip({
   groups,
   presence,
   command,
+  onNewTab,
   onCover,
   searching,
   onSearching,
@@ -172,6 +173,8 @@ export function TabStrip({
   /** Who is on a tab, from the server. */
   readonly presence?: BarPresence | undefined;
   readonly command: (command: DesktopBrowserCommand) => void;
+  /** Opens a new tab in front, whose address takes the keys at once. */
+  readonly onNewTab: () => void;
   readonly onCover: (what: string, covers: boolean) => void;
   readonly searching: boolean;
   readonly onSearching: (open: boolean) => void;
@@ -822,7 +825,7 @@ export function TabStrip({
         dropOn === "new" && "bg-muted text-foreground",
       )}
       aria-label={t("desktopBrowser.newTab")}
-      onClick={() => command({ _tag: "open" })}
+      onClick={onNewTab}
     >
       <Icon icon={PlusIcon} />
     </button>

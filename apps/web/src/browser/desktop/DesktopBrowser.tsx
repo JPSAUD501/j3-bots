@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BookmarksClient, ReadingListClient } from "@j3-bots/client-runtime";
-import { BOOKMARKS_BAR, type BrowserTabRef, OTHER_BOOKMARKS } from "@j3-bots/contracts";
+import { BOOKMARKS_BAR, BrowserTabRef, OTHER_BOOKMARKS } from "@j3-bots/contracts";
 import {
   type BrowserShortcut,
   browserShortcutOf,
@@ -9,6 +9,7 @@ import {
 } from "@j3-bots/desktop-bridge";
 import { useReadable } from "@j3-bots/client-runtime/react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { deferred } from "../../lib/deferred";
 import { type DesktopBrowserBridge, hostedBridge } from "../../live/desktop";
 import { type DesktopExtensionsBridge, useDesktopExtensions } from "../../live/desktopExtensions";
@@ -70,6 +71,15 @@ import { MotionProfileContext } from "../../components/ui/motionProfile";
 // browser.
 
 const mac = onMac;
+
+/** A ref for a new tab the window asks for (`open`): 128 random bits, as the host mints one. */
+const newTabRef = () =>
+  BrowserTabRef.make(
+    btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replace(/=+$/, ""),
+  );
 
 /**
  * How soon after the zoom's bubble lost the keys a press on the magnifier is
@@ -245,6 +255,28 @@ export function DesktopBrowser({
   const groups = state === null ? [] : (windowHere(state)?.groups ?? []);
   const collapsed = (group: string) => groups.some((each) => each.id === group && each.collapsed);
   const tab = state === null ? null : frontOf(state);
+  // A new tab asked for here, until the app has it: the address bar is its meanwhile, and has the
+  // keys, so what is typed right after Ctrl+T goes there as in Chrome, though the tab comes a
+  // moment later. The bar is the front tab's again once the person leaves it.
+  const [coming, setComing] = useState<BrowserTabRef | null>(null);
+  if (coming !== null && everyTab.some((each) => each.ref === coming)) setComing(null);
+  useEffect(() => {
+    const field = addressRef.current;
+    if (coming === null || field === null) return;
+    const left = () => setComing(null);
+    field.addEventListener("blur", left);
+    return () => field.removeEventListener("blur", left);
+  }, [coming]);
+  /** Opens a new tab in front, its address taking the keys now, before the app shows it. */
+  const openNewTab = () => {
+    const ref = newTabRef();
+    const field = addressRef.current;
+    // Taken again, the field is the new tab's from the start, empty, as a field the person moves to.
+    field?.blur();
+    flushSync(() => setComing(ref));
+    field?.focus();
+    command({ _tag: "open", tab: ref });
+  };
   // Reader mode turned on in the tab in front opens its controls beside it, and
   // turned off closes them, as Chrome's reading mode; another tab in front leaves them.
   const readerNow = tab === null ? null : { ref: tab.ref, on: tab.reader === "on" };
@@ -468,7 +500,7 @@ export function DesktopBrowser({
     }
     switch (pressed) {
       case "newTab":
-        return command({ _tag: "open" });
+        return openNewTab();
       case "newPrivateWindow":
         return command({ _tag: "newWindow", kind: "private" });
       case "newWindow":
@@ -678,6 +710,7 @@ export function DesktopBrowser({
                   searching={searching}
                   onSearching={setSearching}
                   closed={state?.closed ?? []}
+                  onNewTab={openNewTab}
                 />
               </div>
             </div>
@@ -688,6 +721,7 @@ export function DesktopBrowser({
                 bridge={bridge}
                 extensions={extensions}
                 tab={tab}
+                coming={coming}
                 addressBar={state?.addressBar ?? null}
                 bookmarks={bookmarks?.library ?? null}
                 tabs={state?.tabs ?? []}

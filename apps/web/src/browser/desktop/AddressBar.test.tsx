@@ -81,6 +81,7 @@ function mount(
       <AddressBar
         bridge={bridge}
         tab={tab}
+        coming={null}
         bookmarks={bookmarks}
         command={(command) => commands.push(command)}
         addressBar={addressBar}
