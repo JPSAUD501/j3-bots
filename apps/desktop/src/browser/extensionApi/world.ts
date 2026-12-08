@@ -513,6 +513,113 @@ export function installExtensionApis(bridge: WorldBridge): void {
     };
   }
 
+  // The person's bookmarks, which the server keeps (`bookmarks.ts`). Nothing imports them here and
+  // a folder's children are reordered only by moving one, so three events never fire.
+  if (may("bookmarks"))
+    apis.bookmarks = {
+      FolderType: {
+        BOOKMARKS_BAR: "bookmarks-bar",
+        OTHER: "other",
+        MOBILE: "mobile",
+        MANAGED: "managed",
+      },
+      BookmarkTreeNodeUnmodifiable: { MANAGED: "managed" },
+      get: method("bookmarks.get"),
+      getChildren: method("bookmarks.getChildren"),
+      getRecent: method("bookmarks.getRecent"),
+      getTree: method("bookmarks.getTree"),
+      getSubTree: method("bookmarks.getSubTree"),
+      search: method("bookmarks.search"),
+      create: method("bookmarks.create"),
+      move: method("bookmarks.move"),
+      update: method("bookmarks.update"),
+      remove: method("bookmarks.remove"),
+      removeTree: method("bookmarks.removeTree"),
+      onCreated: routed("bookmarks.onCreated"),
+      onRemoved: routed("bookmarks.onRemoved"),
+      onChanged: routed("bookmarks.onChanged"),
+      onMoved: routed("bookmarks.onMoved"),
+      onChildrenReordered: shown(makeEvent(null)),
+      onImportBegan: shown(makeEvent(null)),
+      onImportEnded: shown(makeEvent(null)),
+    };
+
+  // The person's history, the browser's own (`history.ts`).
+  if (may("history"))
+    apis.history = {
+      TransitionType: {
+        LINK: "link",
+        TYPED: "typed",
+        AUTO_BOOKMARK: "auto_bookmark",
+        AUTO_SUBFRAME: "auto_subframe",
+        MANUAL_SUBFRAME: "manual_subframe",
+        GENERATED: "generated",
+        AUTO_TOPLEVEL: "auto_toplevel",
+        FORM_SUBMIT: "form_submit",
+        RELOAD: "reload",
+        KEYWORD: "keyword",
+        KEYWORD_GENERATED: "keyword_generated",
+      },
+      search: method("history.search"),
+      getVisits: method("history.getVisits"),
+      addUrl: method("history.addUrl"),
+      deleteUrl: method("history.deleteUrl"),
+      deleteRange: method("history.deleteRange"),
+      deleteAll: method("history.deleteAll"),
+      onVisited: routed("history.onVisited"),
+      onVisitRemoved: routed("history.onVisitRemoved"),
+    };
+
+  // The person's downloads, the browser's own (`downloads.ts`).
+  if (may("downloads"))
+    apis.downloads = {
+      FilenameConflictAction: { UNIQUIFY: "uniquify", OVERWRITE: "overwrite", PROMPT: "prompt" },
+      HttpMethod: { GET: "GET", POST: "POST" },
+      State: { IN_PROGRESS: "in_progress", INTERRUPTED: "interrupted", COMPLETE: "complete" },
+      download: method("downloads.download"),
+      search: method("downloads.search"),
+      pause: method("downloads.pause"),
+      resume: method("downloads.resume"),
+      cancel: method("downloads.cancel"),
+      erase: method("downloads.erase"),
+      removeFile: method("downloads.removeFile"),
+      open: method("downloads.open"),
+      show: method("downloads.show"),
+      showDefaultFolder: method("downloads.showDefaultFolder"),
+      acceptDanger: method("downloads.acceptDanger"),
+      getFileIcon: method("downloads.getFileIcon"),
+      onCreated: routed("downloads.onCreated"),
+      onChanged: routed("downloads.onChanged"),
+      onErased: routed("downloads.onErased"),
+    };
+
+  // What Clear browsing data clears (`browsingData.ts`).
+  if (may("browsingData")) {
+    const types = [
+      "Appcache",
+      "Cache",
+      "CacheStorage",
+      "Cookies",
+      "Downloads",
+      "FileSystems",
+      "FormData",
+      "History",
+      "IndexedDB",
+      "LocalStorage",
+      "Passwords",
+      "PluginData",
+      "ServiceWorkers",
+      "WebSQL",
+    ];
+    apis.browsingData = {
+      settings: method("browsingData.settings"),
+      remove: method("browsingData.remove"),
+      ...Object.fromEntries(
+        types.map((type) => [`remove${type}`, method(`browsingData.remove${type}`)]),
+      ),
+    };
+  }
+
   if (may("cookies"))
     apis.cookies = {
       get: method("cookies.get"),

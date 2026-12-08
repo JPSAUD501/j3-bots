@@ -209,6 +209,7 @@ import {
 } from "./searchSuggest.ts";
 import { suggestionsFor } from "./suggestions.ts";
 import { type HistoryStore, makeHistoryStore } from "./historyStore.ts";
+import { makeServerBookmarks } from "./serverBookmarks.ts";
 import { serveImport } from "./import/importer.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
 import { makeKept } from "./kept.ts";
@@ -563,6 +564,27 @@ export const serveBrowser = (options: {
       ),
       now: () => clock.currentTimeMillisUnsafe(),
       changed: () => changed(),
+    });
+    const history = yield* makeHistoryStore(
+      path.join(userData, HISTORY_FILE),
+      path.join(userData, HISTORY_FILE_OF_016),
+    );
+    const serverLink = yield* SubscriptionRef.make<ServerLink | null>(null);
+    /** Whether `server` no longer takes `token`: its socket ticket says so. */
+    const refuses = (server: ServerOrigin, token: Redacted.Redacted<string>) =>
+      Effect.promise(() =>
+        electronFetch(new URL(HTTP_PATHS.socketTicket, server).href, {
+          method: "POST",
+          headers: { authorization: `Bearer ${Redacted.value(token)}` },
+        }).then(
+          (response) => response.status === 401,
+          () => false,
+        ),
+      );
+    // The person's bookmarks, which the server keeps, as the extensions read and change them.
+    const bookmarks = yield* makeServerBookmarks({
+      links: SubscriptionRef.changes(serverLink),
+      refuses: (linked) => refuses(linked.server, linked.token),
     });
     /** The browser's open windows, and those on their way, by the strip each shows. */
     const panes = new Map<BrowserWindowId, Pane>();
@@ -927,6 +949,51 @@ export const serveBrowser = (options: {
     const extensions = yield* makeExtensions({
       shared: electronSession.fromPartition(BROWSER_PARTITION),
       host: extensionHost,
+      data: {
+        bookmarks,
+        bookmarkTitles: () => {
+          const words = options.language.i18n();
+          return {
+            bar: words.t("desktopBrowser.library.bar"),
+            other: words.t("desktopBrowser.library.other"),
+          };
+        },
+        history,
+        downloads,
+        // Over the window the person used last, as the extension's ask comes from no tab.
+        confirmKeep: async (name, extension) => {
+          const words = options.language.i18n();
+          const asking = {
+            type: "warning" as const,
+            message: words.t("desktopBrowser.downloads.dangerFile"),
+            detail: words.t("desktopBrowser.downloads.extensionKeeps", {
+              extension: extension.name,
+              name,
+            }),
+            buttons: [
+              words.t("desktopBrowser.downloads.keep"),
+              words.t("desktopBrowser.downloads.cancel"),
+            ],
+            // Cancel is the default: an Enter meant for the page never keeps the file.
+            defaultId: 1,
+            cancelId: 1,
+            noLink: true,
+          };
+          const window = lastPane()?.window;
+          const { response } =
+            window === undefined || window.isDestroyed()
+              ? await dialog.showMessageBox(asking)
+              : await dialog.showMessageBox(window, asking);
+          return response === 0;
+        },
+        clearCache: ({ origins, excludeOrigins }) =>
+          electronSession.fromPartition(BROWSER_PARTITION).clearData({
+            dataTypes: ["cache"],
+            ...(origins === undefined ? {} : { origins: [...origins] }),
+            ...(excludeOrigins === undefined ? {} : { excludeOrigins: [...excludeOrigins] }),
+          }),
+        changed: () => changed(),
+      },
       preload: path.join(path.dirname(options.preload), "extensionApi.cjs"),
       userData,
       language: options.language,
@@ -1053,10 +1120,6 @@ export const serveBrowser = (options: {
       },
     }).pipe(Effect.orDie);
 
-    const history = yield* makeHistoryStore(
-      path.join(userData, HISTORY_FILE),
-      path.join(userData, HISTORY_FILE_OF_016),
-    );
     const zooms = yield* makeZoomStore(path.join(userData, "browser-zoom.json"));
 
     // The language the main window's page shows, which the pages' menus speak, and the
@@ -4238,18 +4301,6 @@ export const serveBrowser = (options: {
       readonly key: string;
       readonly token: Redacted.Redacted<string>;
     } | null = null;
-    const serverLink = yield* SubscriptionRef.make<ServerLink | null>(null);
-    /** Whether `server` no longer takes `token`: its socket ticket says so. */
-    const refuses = (server: ServerOrigin, token: Redacted.Redacted<string>) =>
-      Effect.promise(() =>
-        electronFetch(new URL(HTTP_PATHS.socketTicket, server).href, {
-          method: "POST",
-          headers: { authorization: `Bearer ${Redacted.value(token)}` },
-        }).then(
-          (response) => response.status === 401,
-          () => false,
-        ),
-      );
     const unlink = Effect.suspend(() => {
       linkedAs = null;
       return Effect.andThen(FiberHandle.clear(link), SubscriptionRef.set(serverLink, null));

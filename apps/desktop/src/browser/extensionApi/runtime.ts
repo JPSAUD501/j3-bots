@@ -7,10 +7,18 @@ import type { ExtensionButtons } from "@j3-bots/desktop-bridge/extensions";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { ContextMenuParams, Extension, Session, WebContents } from "electron";
+import type { Downloads } from "../downloads.ts";
 import type { DrawnMenuEntry } from "../drawnMenu.ts";
+import type { HistoryStore } from "../historyStore.ts";
+import type { ServerBookmarks } from "../serverBookmarks.ts";
 import { makeActionApi } from "./action.ts";
+import type { RootTitles } from "./bookmarkTree.ts";
+import { makeBookmarksApi } from "./bookmarks.ts";
+import { makeBrowsingDataApi } from "./browsingData.ts";
 import { makeContextMenusApi } from "./contextMenus.ts";
 import { handleCookies } from "./cookies.ts";
+import { makeDownloadsApi } from "./downloads.ts";
+import { makeHistoryApi } from "./history.ts";
 import type { ExtensionHost, Loaded } from "./loaded.ts";
 import { handleNativeMessaging } from "./nativeMessaging.ts";
 import { makeNotificationsApi } from "./notifications.ts";
@@ -34,6 +42,25 @@ const PRELOAD_ID = "j3-extension-api";
 const decodeManifest = Schema.decodeUnknownOption(ExtensionManifest);
 /** An id as Electron gives it, a string, as the extensions' own. */
 const decodeId = Schema.decodeOption(BrowserExtensionId);
+
+/** The person's own data an extension may read and change: their bookmarks, history and downloads. */
+export interface ExtensionData {
+  /** The bookmarks, which the server keeps. */
+  readonly bookmarks: ServerBookmarks;
+  /** The bookmark bar's and the other bookmarks' names, in the browser's language. */
+  readonly bookmarkTitles: () => RootTitles;
+  readonly history: HistoryStore;
+  readonly downloads: Downloads;
+  /** The person's ask to keep a dangerous download `extension` asked to keep: answers their yes. */
+  readonly confirmKeep: (name: string, extension: Loaded) => Promise<boolean>;
+  /** Empties the shared tabs' cache, of `origins` alone, or but `excludeOrigins`. */
+  readonly clearCache: (filter: {
+    readonly origins?: ReadonlyArray<string>;
+    readonly excludeOrigins?: ReadonlyArray<string>;
+  }) => Promise<void>;
+  /** The history or the downloads changed: the browser's pages read them again. */
+  readonly changed: () => void;
+}
 
 export interface ExtensionRuntime {
   /** The extensions' toolbar buttons, as they show on the tab `tab` (`extensionTab`). */
@@ -64,6 +91,7 @@ export interface ExtensionRuntime {
 export const makeExtensionRuntime = (options: {
   readonly shared: Session;
   readonly host: ExtensionHost;
+  readonly data: ExtensionData;
   /** The app's folder of data, where a native host's manifest is looked for last. */
   readonly userData: string;
   /** The built preload (`extensionApi.preload.ts`), as a file's path. */
@@ -146,6 +174,17 @@ export const makeExtensionRuntime = (options: {
   const navigation = makeWebNavigationApi({ router, tabs, now });
   handleCookies({ router, shared, permissions, tabs });
   handleNativeMessaging({ router, userData: options.userData });
+  const { data } = options;
+  makeBookmarksApi({ router, bookmarks: data.bookmarks, titles: data.bookmarkTitles });
+  makeHistoryApi({ router, history: data.history, now });
+  makeDownloadsApi({ router, downloads: data.downloads, confirmKeep: data.confirmKeep, now });
+  makeBrowsingDataApi({
+    router,
+    history: data.history,
+    forgetDownloads: data.downloads.forget,
+    clearCache: data.clearCache,
+    changed: data.changed,
+  });
 
   router.handle("runtime.openOptionsPage", {
     args: Schema.Tuple([]),

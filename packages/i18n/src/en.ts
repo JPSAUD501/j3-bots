@@ -617,6 +617,7 @@ export const en = {
   "desktopBrowser.downloads.resumeNamed": "Resume {name}",
   "desktopBrowser.downloads.cancel": "Cancel",
   "desktopBrowser.downloads.cancelNamed": "Cancel {name}",
+  "desktopBrowser.downloads.extensionKeeps": "“{extension}” asks to keep {name}.",
   "desktopBrowser.downloads.retry": "Retry",
   "desktopBrowser.downloads.copyLink": "Copy download link",
   "desktopBrowser.downloads.remove": "Remove from list",

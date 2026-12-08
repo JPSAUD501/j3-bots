@@ -73,7 +73,7 @@ import { extensionHostOf, type HeardError, makeExtensionErrorBook } from "./exte
 import { askedAnew, type Fetched, makeStoreExtensions, storeFolder } from "./extensionStore.ts";
 import { makeKept } from "./kept.ts";
 import type { ExtensionHost } from "./extensionApi/loaded.ts";
-import { makeExtensionRuntime } from "./extensionApi/runtime.ts";
+import { type ExtensionData, makeExtensionRuntime } from "./extensionApi/runtime.ts";
 import { extensionLoaded, pageMayGo } from "./policy.ts";
 import { fitPopup } from "./popupFit.ts";
 import { makeSidePanelViews } from "./sidePanelViews.ts";
@@ -295,6 +295,8 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   readonly shared: Session;
   /** The browser, as the extensions act on it. */
   readonly host: ExtensionHost;
+  /** The person's bookmarks, history and downloads, as the extensions read and change them. */
+  readonly data: ExtensionData;
   /** The extensions' preload, as a file's path (`extensionApi/extensionApi.preload.ts`). */
   readonly preload: string;
   readonly userData: string;
@@ -519,6 +521,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       ? makeExtensionRuntime({
           shared,
           host: options.host,
+          data: options.data,
           preload: options.preload,
           userData: options.userData,
           popupAsked: options.popupAsked,

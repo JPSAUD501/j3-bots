@@ -20,6 +20,7 @@ import * as TestUpdates from "./update.ts";
 
 export { Attachments } from "../attachments/Attachments.ts";
 export { CurrentDevice, DeviceAuth } from "../auth/DeviceAuth.ts";
+export { Bookmarks } from "../bookmarks/Bookmarks.ts";
 export { Bots } from "../bots/Bots.ts";
 export { Devices } from "../devices/Devices.ts";
 export { Entries } from "../entries/Entries.ts";

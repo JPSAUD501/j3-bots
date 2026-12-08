@@ -611,6 +611,7 @@ const sentences = {
   "desktopBrowser.downloads.resumeNamed": "Retomar {name}",
   "desktopBrowser.downloads.cancel": "Cancelar",
   "desktopBrowser.downloads.cancelNamed": "Cancelar {name}",
+  "desktopBrowser.downloads.extensionKeeps": "“{extension}” pede para manter {name}.",
   "desktopBrowser.downloads.retry": "Tentar de novo",
   "desktopBrowser.downloads.copyLink": "Copiar link do arquivo",
   "desktopBrowser.downloads.remove": "Remover da lista",
