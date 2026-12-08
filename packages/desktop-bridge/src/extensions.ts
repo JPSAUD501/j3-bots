@@ -197,3 +197,24 @@ export type ExtensionError = typeof ExtensionError.Type;
 /** An extension's errors, the latest first (`browserExtensionErrors`). */
 export const ExtensionErrors = Schema.Array(ExtensionError).check(Schema.isMaxLength(100));
 export type ExtensionErrors = typeof ExtensionErrors.Type;
+const Pixels = Schema.Finite.check(Schema.isBetween({ minimum: -100_000, maximum: 100_000 }));
+
+/**
+ * Where the browser window's page draws its side panel's page
+ * (`chrome.sidePanel`), in the page's CSS pixels: `bounds` is `null` when it
+ * shows none. While something of the window lies over it (`covered`), as
+ * over the tab (`BrowserPlacement`), the page draws a still picture of it
+ * instead (`ExtensionPanelStill`).
+ */
+export const ExtensionPanelPlacement = Schema.Struct({
+  bounds: Schema.NullOr(Schema.Struct({ x: Pixels, y: Pixels, width: Pixels, height: Pixels })),
+  covered: Schema.Boolean,
+});
+export type ExtensionPanelPlacement = typeof ExtensionPanelPlacement.Type;
+
+/** A still picture of `extension`'s side panel, as an image's data URL, while the page covers it. */
+export const ExtensionPanelStill = Schema.Struct({
+  extension: BrowserExtensionId,
+  image: Schema.String.check(Schema.isStartingWith("data:image/"), Schema.isMaxLength(20_000_000)),
+});
+export type ExtensionPanelStill = typeof ExtensionPanelStill.Type;

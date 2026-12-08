@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ExtensionManifest } from "@j3-bots/browser/extensions";
 import type { BrowserExtensionId, BrowserTabRef } from "@j3-bots/contracts";
-import type { BrowserWindowId, DesktopBrowserCommand, TabGroupId } from "@j3-bots/desktop-bridge";
+import type {
+  BrowserWindowId,
+  DesktopBrowserCommand,
+  DesktopTabGroup,
+  TabGroupId,
+} from "@j3-bots/desktop-bridge";
 import type { BrowserWindow, WebContents } from "electron";
 
 // What the runtime's APIs share (decision 0178): an extension as it runs,
@@ -32,6 +37,12 @@ export interface HostTab {
   readonly group: TabGroupId | null;
 }
 
+/** A group of the person's tabs, as its window's strip holds it. */
+export interface HostGroup {
+  readonly group: DesktopTabGroup;
+  readonly window: BrowserWindowId;
+}
+
 /** One of the browser's windows, open on the screen or put away. */
 interface HostWindow {
   readonly id: BrowserWindowId;
@@ -43,6 +54,21 @@ interface HostWindow {
 export interface ExtensionHost {
   /** The shared tabs, window by window, each window's in its strip's order. */
   readonly tabs: () => ReadonlyArray<HostTab>;
+  /** The groups, window by window, each window's in its strip's order. */
+  readonly groups: () => ReadonlyArray<HostGroup>;
+  /**
+   * Puts the tabs `refs` in the group `into`, or in a new group where the
+   * first of them is, in their strip's order, those of another window moved
+   * to `window` first, as `chrome.tabs.group` does: answers the group, or
+   * null when it made none.
+   */
+  readonly groupTabs: (
+    refs: ReadonlyArray<BrowserTabRef>,
+    into: TabGroupId | null,
+    window: BrowserWindowId,
+  ) => TabGroupId | null;
+  /** Moves the group `id`, its tabs together, to `index` of `window`'s tabs without its own. */
+  readonly moveGroup: (id: TabGroupId, window: BrowserWindowId, index: number) => void;
   /** The tab in front of `window`. */
   readonly front: (window: BrowserWindowId) => BrowserTabRef | null;
   readonly windows: () => ReadonlyArray<HostWindow>;
@@ -54,14 +80,15 @@ export interface ExtensionHost {
   readonly command: (asked: DesktopBrowserCommand, window: BrowserWindowId | null) => void;
   /**
    * Opens a tab of the person's at `url`, or blank, in `window` or the one
-   * used last, at `index` there or beside its tab in front, in front when
-   * `active`. Fails for an address a tab may not show.
+   * used last, at `index` there, last of it (`"last"`, as `chrome.tabs.create`
+   * puts one), or beside its tab in front (`null`, as a link from it opens),
+   * in front when `active`. Fails for an address a tab may not show.
    */
   readonly openTab: (asked: {
     readonly url: string | null;
     readonly active: boolean;
     readonly window: BrowserWindowId | null;
-    readonly index: number | null;
+    readonly index: number | "last" | null;
   }) => Promise<WebContents>;
   /** Opens a window on new tabs at `urls`, or one blank: answers the window. */
   readonly openWindow: (asked: {

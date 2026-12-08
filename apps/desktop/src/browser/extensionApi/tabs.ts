@@ -157,6 +157,12 @@ export interface TabsApi {
   readonly groupOf: (number: number) => TabGroupId | undefined;
   /** Reads the strip and the windows again, and tells the extensions what changed. */
   readonly changed: () => void;
+  /**
+   * Has `phases` tell what else changed with the strip: `before` the tabs'
+   * own events, `after` them, as Chrome tells a group made before its tabs
+   * join it and one gone after they leave.
+   */
+  readonly watch: (phases: { readonly before: () => void; readonly after: () => void }) => void;
 }
 
 /** The tabs of a window that kept their place as others moved around them: the rest moved. */
@@ -395,7 +401,8 @@ export const makeTabsApi = (options: {
       url,
       active: asked.active ?? asked.selected ?? true,
       window,
-      index: asked.index ?? null,
+      // With no index, last of its window, as Chromium's `OpenTabHelper` puts it.
+      index: asked.index ?? "last",
     });
     const tab = host.tabs().find((each) => each.contents === contents);
     if (tab !== undefined && asked.pinned === true)
@@ -780,6 +787,7 @@ export const makeTabsApi = (options: {
       .find((each) => each.window !== null && !each.window.isDestroyed() && each.window.isFocused())
       ?.id ?? WINDOW_ID_NONE;
 
+  const watchers: Array<{ readonly before: () => void; readonly after: () => void }> = [];
   function changed() {
     const now = new Map(placed().map((each) => [each.tab.contents.id, each]));
     const windows = new Set(host.windows().map((each) => each.id));
@@ -802,6 +810,7 @@ export const makeTabsApi = (options: {
       const tab = detailsOf(each);
       router.emit("tabs.onCreated", (extension) => [shownTo(extension, tab)]);
     }
+    for (const watcher of watchers) watcher.before();
     // Between windows: detached from the old, attached to the new.
     for (const [id, each] of now) {
       const before = told.get(id);
@@ -864,6 +873,7 @@ export const makeTabsApi = (options: {
         isWindowClosing: !windows.has(before.tab.window),
       });
     }
+    for (const watcher of watchers) watcher.after();
     for (const id of toldWindows) if (!windows.has(id)) emitAll("windows.onRemoved", id);
     const focus = focusedNow();
     if (focus !== toldFocus) emitAll("windows.onFocusChanged", focus);
@@ -884,5 +894,8 @@ export const makeTabsApi = (options: {
     groupNumber,
     groupOf: (number) => groupIds.get(number),
     changed,
+    watch: (phases) => {
+      watchers.push(phases);
+    },
   };
 };

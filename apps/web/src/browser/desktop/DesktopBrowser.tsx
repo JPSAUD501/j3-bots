@@ -45,6 +45,7 @@ import {
 } from "./forms";
 import { useOverlayLook } from "./overlayLook";
 import { ExtensionReviewDialog } from "./extensions/ExtensionReview";
+import { ExtensionSidePanel } from "./extensions/SidePanel";
 import { CLOSED_FIND, FindBar, type FindBox } from "./FindBar";
 import { FullScreenNotice } from "./FullScreenNotice";
 import { ClearDataDialog } from "./internal/ClearDataDialog";
@@ -64,7 +65,7 @@ import { PageArea } from "./PageArea";
 import { BubbleWindows } from "./PageBubble";
 import { barShows, barWithKeys, focusBar } from "./panes";
 import { PasskeyStrip } from "./PasskeyStrip";
-import type { SidePanelKind } from "./sidePanel/SidePanel";
+import type { SidePanelKind } from "./sidePanel/kinds";
 import type { ScreenshotAsk } from "./screenshot/ScreenshotEditor";
 import type { BarPresence } from "./presence/bar";
 import { inBubble, SitePrompt, SitePromptChip, SitePromptStatus } from "./permissions/SitePrompt";
@@ -218,6 +219,15 @@ export function DesktopBrowser({
     ...(reading ? (["readingList"] as const) : []),
     ...(hostedBridge !== null ? (["reader"] as const) : []),
   ];
+  // An extension's panel (`chrome.sidePanel`), which the app keeps for this window, shows in the
+  // same place, as in Chrome: one panel at a time. One opening closes the browser's own, and the
+  // browser's own opening closes it (below, once the person's pick is drawn).
+  const extensionPanel = state === null ? null : (windowHere(state)?.sidePanel ?? null);
+  const [extensionPanelWas, setExtensionPanelWas] = useState(extensionPanel);
+  if (extensionPanel !== extensionPanelWas) {
+    setExtensionPanelWas(extensionPanel);
+    if (extensionPanel !== null) setSidePanel(null);
+  }
   // The screenshot asked for, of the tab it is of; another tab in front, and it ends.
   const [shooting, setShooting] = useState<ScreenshotAsk | null>(null);
   // Where the tab's page lies, which the screenshot's editor and the print preview fill, and
@@ -273,6 +283,11 @@ export function DesktopBrowser({
   );
   const coverShot = useCallback((covers: boolean) => onCover("screenshot", covers), [onCover]);
   const command = useCallback((asked: DesktopBrowserCommand) => bridge.command(asked), [bridge]);
+  // The browser's own panel opened over an extension's: the extension's closes.
+  useEffect(() => {
+    if (sidePanel !== null && extensionPanel !== null)
+      command({ _tag: "sidePanel", extension: null });
+  }, [sidePanel, extensionPanel, command]);
 
   // The tabs of this window's strip; the tab search finds every window's of its kind.
   const tabs = state === null ? [] : tabsHere(state);
@@ -429,7 +444,12 @@ export function DesktopBrowser({
     if (on !== null && on.ref === ref && on.url !== "") setPrinting(on.ref);
   };
   // An extension from the store waiting for the person's yes, asked over the page.
-  const review = useDesktopExtensions(extensions)?.review ?? null;
+  const extensionsNow = useDesktopExtensions(extensions);
+  const review = extensionsNow?.review ?? null;
+  // The extensions' panels that may show on the tab in front, for the side panel's picker.
+  const extensionPanels = (state === null ? [] : (windowHere(state)?.panels ?? [])).flatMap(
+    (id) => extensionsNow?.extensions.find((each) => each.id === id) ?? [],
+  );
   const newTab = tab === null || (tab.url === "" && tab.internal === null);
   useSavedGroupsInStep(groups, tabs, savedGroups);
 
@@ -497,6 +517,8 @@ export function DesktopBrowser({
       .add(on.url, bookmarkTitle(on.title))
       .then((result) => setReadingFailed(result._tag === "failed"));
   };
+  // Something of the window lies over the pages, the tab's and its side panel's: they step aside.
+  const pageCovered = held || overPage;
   const openPage = (page: "bookmarks" | "history" | "downloads") =>
     command({ _tag: "openPage", page });
   /** Opens a bookmark here, or in a new tab. */
@@ -937,18 +959,21 @@ export function DesktopBrowser({
                     : null
                 }
                 sidePanel={
-                  panels.length === 0
+                  panels.length === 0 && extensionPanel === null
                     ? null
                     : {
-                        open: sidePanel !== null,
-                        onToggle: () =>
+                        open: sidePanel !== null || extensionPanel !== null,
+                        onToggle: () => {
+                          if (extensionPanel !== null)
+                            command({ _tag: "sidePanel", extension: null });
                           setSidePanel(
-                            sidePanel !== null
+                            sidePanel !== null || extensionPanel !== null
                               ? null
                               : lastPanel !== null && panels.includes(lastPanel)
                                 ? lastPanel
                                 : (panels[0] ?? null),
-                          ),
+                          );
+                        },
                       }
                 }
                 onHistory={() => openPage("history")}
@@ -980,7 +1005,7 @@ export function DesktopBrowser({
                 bridge={bridge}
                 extensions={extensions}
                 tab={tab}
-                covered={held || overPage}
+                covered={pageCovered}
                 strip={
                   tab !== null && (
                     <>
@@ -1038,10 +1063,15 @@ export function DesktopBrowser({
                 onArea={setPageArea}
                 devToolsSize={state?.devTools ?? null}
               />
-              {sidePanel !== null && panels.includes(sidePanel) && (
+              {sidePanel !== null && panels.includes(sidePanel) ? (
                 <SidePanel
                   panel={sidePanel}
                   panels={panels}
+                  extensionPanels={extensionPanels}
+                  onExtensionPanel={(id) => {
+                    setSidePanel(null);
+                    command({ _tag: "sidePanel", extension: id });
+                  }}
                   tab={tab}
                   readingList={readingList}
                   addFailed={readingFailed}
@@ -1050,6 +1080,16 @@ export function DesktopBrowser({
                   onPanel={setSidePanel}
                   onClose={() => setSidePanel(null)}
                   command={command}
+                />
+              ) : (
+                <ExtensionSidePanel
+                  extensions={extensions}
+                  window={state === null ? null : (windowHere(state) ?? null)}
+                  covered={pageCovered}
+                  builtIn={panels}
+                  onBuiltIn={setSidePanel}
+                  command={command}
+                  onCover={onCover}
                 />
               )}
             </div>

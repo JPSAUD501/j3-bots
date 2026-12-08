@@ -2,6 +2,7 @@
 // @effect-diagnostics globalDate:off -- an event's time is the wall clock's, as Chrome gives it.
 import { ExtensionManifest, optionsPageOf } from "@j3-bots/browser/extensions";
 import { BrowserExtensionId } from "@j3-bots/contracts";
+import type { BrowserWindowId } from "@j3-bots/desktop-bridge";
 import type { ExtensionButtons } from "@j3-bots/desktop-bridge/extensions";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -15,6 +16,8 @@ import { handleNativeMessaging } from "./nativeMessaging.ts";
 import { makeNotificationsApi } from "./notifications.ts";
 import { makePermissions } from "./permissions.ts";
 import { makeRouter, refuse } from "./router.ts";
+import { makeSidePanelApi, type ShownPanel } from "./sidePanel.ts";
+import { makeTabGroupsApi } from "./tabGroups.ts";
 import { makeTabsApi } from "./tabs.ts";
 import { makeWebNavigationApi } from "./webNavigation.ts";
 
@@ -48,6 +51,14 @@ export interface ExtensionRuntime {
   readonly tabOpened: (contents: WebContents) => void;
   /** The browser's tabs or windows changed: the extensions hear what changed. */
   readonly changed: () => void;
+  /** The extension's side panel `window` shows beside its tab in front, if any (`chrome.sidePanel`). */
+  readonly panel: (window: BrowserWindowId) => ShownPanel | null;
+  /** The extensions whose side panel may show on the tab in front of `window`. */
+  readonly panelChoices: (window: BrowserWindowId) => ReadonlyArray<BrowserExtensionId>;
+  /** The person opens `extension`'s side panel in `window`, or closes it there. */
+  readonly togglePanel: (extension: BrowserExtensionId, window: BrowserWindowId) => void;
+  /** The person picks `extension`'s side panel in `window`'s panel menu, or closes it (`null`). */
+  readonly choosePanel: (window: BrowserWindowId, extension: BrowserExtensionId | null) => void;
 }
 
 export const makeExtensionRuntime = (options: {
@@ -61,6 +72,8 @@ export const makeExtensionRuntime = (options: {
   readonly popupAsked: (extension: BrowserExtensionId) => boolean;
   /** An extension's toolbar button changed. */
   readonly buttonsChanged: () => void;
+  /** What a window's side panel shows changed. */
+  readonly panelsChanged: () => void;
   readonly logError: (message: string, cause: unknown) => void;
 }): ExtensionRuntime => {
   const { shared, host } = options;
@@ -116,6 +129,19 @@ export const makeExtensionRuntime = (options: {
     loaded: () => [...loaded.values()],
     invoked: permissions.invoked,
   });
+  const groups = makeTabGroupsApi({ router, host, tabs });
+  tabs.watch(groups);
+  const panels = makeSidePanelApi({
+    router,
+    host,
+    tabs,
+    loaded: (id) => loaded.get(id),
+    all: () => [...loaded.values()],
+    changed: () => {
+      options.panelsChanged();
+      options.buttonsChanged();
+    },
+  });
   const notifications = makeNotificationsApi({ router });
   const navigation = makeWebNavigationApi({ router, tabs, now });
   handleCookies({ router, shared, permissions, tabs });
@@ -167,16 +193,31 @@ export const makeExtensionRuntime = (options: {
     action.forget(id.value);
     menus.forget(id.value);
     notifications.forget(id.value);
+    panels.forget(id.value);
     if (gone !== undefined) permissions.forget(gone);
     options.buttonsChanged();
   });
 
   const loadedById = (id: BrowserExtensionId) => loaded.get(id);
   return {
-    buttons: (tab) => action.buttons(tab),
+    // A press of a button that opens its extension's side panel shows no popup (`pressed`).
+    buttons: (tab) =>
+      action.buttons(tab).map((button) => {
+        const extension = loadedById(button.extension);
+        return tab !== null && extension !== undefined && panels.pressToggles(extension, tab)
+          ? { ...button, popup: "" }
+          : button;
+      }),
     pressed: (id, tab) => {
       const extension = loadedById(id);
       if (extension === undefined) return;
+      // Its side panel opens or closes, with no `activeTab` grant: the panel outlasts the tab,
+      // as Chromium's `ExtensionActionRunner::RunAction` has it.
+      const window = tabs.byId(tab)?.window;
+      if (panels.pressToggles(extension, tab) && window !== undefined) {
+        panels.toggle(extension, window);
+        return;
+      }
       permissions.invoked(extension, tab);
       action.pressed(extension, tab);
     },
@@ -202,9 +243,20 @@ export const makeExtensionRuntime = (options: {
       contents.once("destroyed", () => {
         permissions.tabLeft(id);
         action.tabLeft(id);
+        panels.tabClosed(id);
       });
       tabs.changed();
     },
-    changed: () => tabs.changed(),
+    changed: () => {
+      tabs.changed();
+      panels.changed();
+    },
+    panel: (window) => panels.shown(window),
+    panelChoices: (window) => panels.choices(window),
+    togglePanel: (id, window) => {
+      const extension = loadedById(id);
+      if (extension !== undefined) panels.toggle(extension, window);
+    },
+    choosePanel: (window, id) => panels.choose(window, id),
   };
 };

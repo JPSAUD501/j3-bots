@@ -225,6 +225,10 @@ export const IPC_CHANNELS = {
   browserExtensionButtonsChanged: "j3bots:browser-extension-buttons-changed",
   /** `ExtensionPress`, from the browser's window. Not answered. */
   browserExtensionPressed: "j3bots:browser-extension-pressed",
+  /** `ExtensionPanelPlacement`: where the browser window's page draws the side panel. Not answered. */
+  browserExtensionPanelPlace: "j3bots:browser-extension-panel-place",
+  /** From the main process: `ExtensionPanelStill`, while the page covers the side panel. */
+  browserExtensionPanelStill: "j3bots:browser-extension-panel-still",
   /** `DesktopBrowserCommand`. Not answered: the browser's state follows. */
   browserCommand: "j3bots:browser-command",
   /** `BrowserPlacement`: where the browser window's page draws the front tab. Not answered. */
@@ -593,6 +597,10 @@ export interface DesktopBridge {
    * page's menu; answers a function that stops it.
    */
   readonly onExtensionPressAsked: (listener: (asked: unknown) => void) => () => void;
+  /** Where this window draws its side panel's page (an `ExtensionPanelPlacement`). */
+  readonly placeExtensionPanel: (placement: unknown) => void;
+  /** Calls `listener` with each `ExtensionPanelStill`; answers a function that stops it. */
+  readonly onExtensionPanelStill: (listener: (still: unknown) => void) => () => void;
   /** Chooses the languages the browser checks spelling in (a `BrowserSpelling`). */
   readonly setBrowserSpelling: (spelling: unknown) => Promise<unknown>;
   /** How the app connects to sites (a `BrowserConnections`). */

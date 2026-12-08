@@ -318,6 +318,8 @@ describe("the desktop bridge", () => {
       onExtensionButtons: call,
       pressExtension: call,
       onExtensionPressAsked: call,
+      placeExtensionPanel: call,
+      onExtensionPanelStill: call,
       setBrowserSpelling: call,
       browserConnections: call,
       setBrowserConnections: call,

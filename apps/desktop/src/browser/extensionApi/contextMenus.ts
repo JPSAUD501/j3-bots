@@ -260,6 +260,7 @@ export const makeContextMenusApi = (options: {
       "contextMenus.onClicked",
       () => (tab === null ? [info] : [info, tab]),
       extension.id,
+      true,
     );
   };
 

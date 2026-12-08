@@ -42,10 +42,14 @@ import {
 // J3's own runtime (decision 0178), sees the tabs and windows and hears what
 // happens to a tab it opens, has its badge on its button and a press of it,
 // has its row in the page's menu, and is answered by a native host of the
-// test's, registered as Chrome finds one on Linux and on Windows. Runs
-// sandboxed where CI installs Chromium's sandbox helper: without the sandbox
-// the browser runs no extension. Needs the web client built and a display
-// (`xvfb-run`), as the smoke does. No real site is touched.
+// test's, registered as Chrome finds one on Linux and on Windows. Another
+// groups the site's tabs, names, moves and ungroups the group, is refused a
+// side panel it asks for with no press, has its panel open beside the tab
+// from a press of its button and close from the panel's header, and opens it
+// itself after a press on its own page. Runs sandboxed where CI installs
+// Chromium's sandbox helper: without the sandbox the browser runs no
+// extension. Needs the web client built and a display (`xvfb-run`), as the
+// smoke does. No real site is touched.
 
 const ADDRESS = "Search or type an address";
 const UBOL = "uBlock Origin Lite";
@@ -85,7 +89,10 @@ const inPage = (app: ElectronApplication, page: string, code: string) =>
     ),
   );
 
-/** The text of the popup `popup`, an extension's page, as the app shows it, or "" while it shows none. */
+/**
+ * The text of `popup`, an extension's page the app shows over its window (its
+ * popup, its side panel), or "" while it shows none.
+ */
 const popupText = (app: ElectronApplication, popup: string) =>
   Effect.promise(() =>
     app.evaluate(({ BaseWindow, WebContentsView }, popup) => {
@@ -303,6 +310,42 @@ const PROBE = {
     chrome.webNavigation.onCommitted.addListener((details) => {
       if (details.frameId === 0) heard("committed", details.tabId, details.url);
     });
+  `,
+};
+
+/**
+ * An extension of the test's with a side panel, which a press of its button
+ * opens, and the tab groups' permission: it keeps what it heard of its groups
+ * and its panel, as the probe does.
+ */
+const PANEL = {
+  "manifest.json": JSON.stringify({
+    manifest_version: 3,
+    name: "Harbor Panel",
+    version: "1",
+    permissions: ["tabs", "tabGroups", "sidePanel", "storage"],
+    background: { service_worker: "worker.js" },
+    action: { default_title: "Harbor Panel" },
+    side_panel: { default_path: "panel.html" },
+    options_page: "page.html",
+  }),
+  "page.html": "<!doctype html><title>Panel page</title><p>Panel page</p>",
+  "panel.html": "<!doctype html><title>Harbor panel</title><p>Harbor panel here</p>",
+  "worker.js": `
+    let kept = Promise.resolve();
+    const heard = (what, tab, url) => {
+      kept = kept.then(async () => {
+        const { seen = [] } = await chrome.storage.local.get("seen");
+        await chrome.storage.local.set({ seen: [...seen, { what, tab, url }] });
+      });
+    };
+    chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).then(() => heard("ready", null, null));
+    chrome.tabGroups.onCreated.addListener((group) => heard("group created", group.id, null));
+    chrome.tabGroups.onUpdated.addListener((group) => heard("group " + group.color + " " + group.title, group.id, null));
+    chrome.tabGroups.onMoved.addListener((group) => heard("group moved", group.id, null));
+    chrome.tabGroups.onRemoved.addListener((group) => heard("group removed", group.id, null));
+    chrome.sidePanel.onOpened.addListener((info) => heard("panel opened", null, info.path));
+    chrome.sidePanel.onClosed.addListener((info) => heard("panel closed", null, info.path));
   `,
 };
 
@@ -921,6 +964,138 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           })`),
           answer,
         );
+      }),
+    240_000,
+  );
+
+  it.effect(
+    "gives an extension the browser's tab groups and a side panel beside the tab, as Chrome does",
+    () =>
+      Effect.gen(function* () {
+        const folder = yield* folderOf("j3-panel-", PANEL);
+        const manifest = yield* Schema.decodeEffect(ExtensionManifestJson)(PANEL["manifest.json"]);
+        const id = unpackedExtensionIdOf(folder, manifest, process.platform === "win32");
+        const own = `chrome-extension://${id}/page.html`;
+        const panel = `chrome-extension://${id}/panel.html`;
+        const site = yield* fakeSite(
+          "<!doctype html><title>Quiet Harbor</title><h1>Quiet Harbor</h1>",
+        );
+        const { app, until, step, visit, manageExtensions } = yield* openedBrowser("panel-bot", []);
+        yield* visit(`${site}/`, "Quiet Harbor");
+        yield* pickingFolder(app, folder);
+        yield* manageExtensions;
+        yield* step(async (window) => {
+          await window.getByRole("button", { name: "Load unpacked" }).click({ timeout: STEP });
+          const item = window.getByRole("listitem").filter({ hasText: "Harbor Panel" });
+          await item.getByRole("switch", { name: "Show in the toolbar" }).click({ timeout: STEP });
+          await item.getByRole("button", { name: "Options" }).click({ timeout: STEP });
+          await window.getByRole("tab", { name: "Panel page" }).waitFor({ timeout: STEP });
+        });
+        const ask = (code: string) => until(inPage(app, own, code), (answer) => answer !== "");
+        const seen = seenIn(app, own);
+        const heard = (what: string, tab: number | null, url: string | null) =>
+          until(seen, (all) =>
+            all.some((each) => each.what === what && each.tab === tab && each.url === url),
+          );
+        yield* heard("ready", null, null);
+
+        // Two of the site's tabs, grouped and named: the strip shows the group, in Chrome's
+        // blue, and the extension hears it made and changed.
+        const made = (path: string) =>
+          ask(
+            `chrome.tabs.create({ url: ${JSON.stringify(`${site}/${path}`)}, active: false }).then((tab) => String(tab.id))`,
+          ).pipe(Effect.map(Number));
+        const first = yield* made("first");
+        const second = yield* made("second");
+        const group = Number(
+          yield* ask(`chrome.tabs.group({ tabIds: [${first}, ${second}] }).then(String)`),
+        );
+        yield* heard("group created", group, null);
+        yield* ask(
+          `chrome.tabGroups.update(${group}, { title: "Harbor", color: "blue" }).then(() => "named")`,
+        );
+        yield* heard("group blue Harbor", group, null);
+        yield* step((window) =>
+          window.getByRole("button", { name: /^Harbor · / }).waitFor({ timeout: STEP }),
+        );
+        assert.strictEqual(
+          yield* ask(`(async () => {
+            const tabs = await Promise.all([chrome.tabs.get(${first}), chrome.tabs.get(${second})]);
+            const found = await chrome.tabGroups.query({ title: "Harbor" });
+            return JSON.stringify([tabs.map((tab) => tab.groupId === ${group}), found.map((each) => each.id === ${group})]);
+          })()`),
+          "[[true,true],[true]]",
+        );
+
+        // Moved first of its window, its tabs lead the strip; ungrouped, it is gone.
+        yield* ask(`chrome.tabGroups.move(${group}, { index: 0 }).then(() => "moved")`);
+        yield* heard("group moved", group, null);
+        assert.strictEqual(
+          yield* ask(`chrome.tabs.get(${first}).then((tab) => String(tab.index))`),
+          "0",
+        );
+        yield* ask(`chrome.tabs.ungroup([${first}, ${second}]).then(() => "ungrouped")`);
+        yield* heard("group removed", group, null);
+
+        // Its panel opens only for the person: asked without a press, it is refused, as in Chrome.
+        assert.strictEqual(
+          yield* ask(
+            `chrome.sidePanel.open({ windowId: chrome.windows.WINDOW_ID_CURRENT }).then(() => "opened", (cause) => cause.message)`,
+          ),
+          "`sidePanel.open()` may only be called in response to a user gesture.",
+        );
+
+        // A press of its button opens its panel beside the tab, named in the panel's header, and
+        // its page there finds its window's tab in front; the header's close button closes it.
+        yield* step((window) =>
+          window
+            .getByRole("button", { name: "Harbor Panel", exact: true })
+            .click({ timeout: STEP }),
+        );
+        yield* heard("panel opened", null, "panel.html");
+        yield* until(popupText(app, panel), (text) => text.includes("Harbor panel here"));
+        yield* step((window) =>
+          window
+            .getByRole("complementary", { name: "Side panel" })
+            .getByRole("button", { name: "Choose a side panel" })
+            .filter({ hasText: "Harbor Panel" })
+            .waitFor({ timeout: STEP }),
+        );
+        assert.strictEqual(
+          yield* until(
+            inPage(
+              app,
+              panel,
+              `chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => tab?.url ?? "")`,
+            ),
+            (answer) => answer !== "",
+          ),
+          own,
+        );
+        yield* step((window) =>
+          window.getByRole("button", { name: "Close side panel" }).click({ timeout: STEP }),
+        );
+        yield* heard("panel closed", null, "panel.html");
+        yield* until(popupText(app, panel), (text) => text === "");
+
+        // A press on its own page is the person's: in the seconds after it, the page opens its
+        // panel itself.
+        yield* Effect.promise(() =>
+          app.evaluate(({ webContents }, own) => {
+            const contents = webContents.getAllWebContents().find((each) => each.getURL() === own);
+            for (const type of ["mouseDown", "mouseUp"] as const)
+              contents?.sendInputEvent({ type, x: 20, y: 20, button: "left", clickCount: 1 });
+          }, own),
+        );
+        yield* until(
+          inPage(
+            app,
+            own,
+            `chrome.sidePanel.open({ windowId: chrome.windows.WINDOW_ID_CURRENT }).then(() => "opened", (cause) => cause.message)`,
+          ),
+          (answer) => answer === "opened",
+        );
+        yield* until(popupText(app, panel), (text) => text.includes("Harbor panel here"));
       }),
     240_000,
   );

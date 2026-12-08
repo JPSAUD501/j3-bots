@@ -15,12 +15,14 @@
 
 /** What the preload gives the main world: calls, events and native ports, all as plain values. */
 export interface WorldBridge {
-  /** A call to the main process, answered with an `Answer` (`wire.ts`). */
-  readonly call: (name: string, args: ReadonlyArray<unknown>) => Promise<unknown>;
+  /** A call to the main process, answered with an `Answer` (`wire.ts`); `gesture`: made in a user gesture. */
+  readonly call: (name: string, args: ReadonlyArray<unknown>, gesture: boolean) => Promise<unknown>;
   /** The first listener of the event `name` here, or the last one gone. */
   readonly listen: (name: string, listening: boolean) => void;
-  /** Hands each event for this context to `deliver`. */
-  readonly onEvent: (deliver: (name: string, args: ReadonlyArray<unknown>) => void) => void;
+  /** Hands each event for this context to `deliver`; `gesture`: the person's act raised it. */
+  readonly onEvent: (
+    deliver: (name: string, args: ReadonlyArray<unknown>, gesture: boolean) => void,
+  ) => void;
   /** Sends a message, as JSON text, through a native port, or disconnects it (`null`). */
   readonly nativePost: (port: string, message: string | null) => void;
   /** Hands each message from a native host to `deliver`, and `null` once the host is gone, with why. */
@@ -57,6 +59,56 @@ export function installExtensionApis(bridge: WorldBridge): void {
     ...strings(field(manifest, "optional_permissions")),
   ]);
   const may = (permission: string) => asked.has(permission);
+
+  // ---------------------------------------------------------------------------
+  // User gestures
+
+  /**
+   * Whether a call is made in a user gesture, as Chrome asks of some
+   * (`sidePanel.open`): as a listener of an event the person's act raised
+   * runs, or on a page the person just used. The page's own reading is taken
+   * now, before any script of the extension's could change it.
+   *
+   * A page the person just used has Chromium's activation and had a press
+   * or a key of theirs in the five seconds it lasts (**Read** in Chromium
+   * d56fffe30446, `user_activation_state.h`). Chromium's activation alone
+   * is not the person's here: Electron notifies a tab's frame of one each
+   * time the app loads a page in it (**Read** in Electron 44.10.1,
+   * `WebContents::LoadURLWithParams`), where Chrome notifies none. A press
+   * or a key is an input event the browser made, of those that activate a
+   * page (**Read**, the HTML standard's "activation triggering input
+   * event"), heard before any listener of the page's own.
+   */
+  const activation: unknown = Reflect.get(globalThis.navigator, "userActivation");
+  const activeGetter = isObject(activation)
+    ? Reflect.getOwnPropertyDescriptor(Object.getPrototypeOf(activation), "isActive")?.get
+    : undefined;
+  const apply = Reflect.apply;
+  const clock = globalThis.performance;
+  const now = clock.now.bind(clock);
+  const ACTIVATION_MS = 5_000;
+  let pressedAt = Number.NEGATIVE_INFINITY;
+  const activating: ReadonlyArray<readonly [string, (event: Event) => boolean]> = [
+    ["keydown", (event) => Reflect.get(event, "key") !== "Escape"],
+    ["mousedown", () => true],
+    ["pointerdown", (event) => Reflect.get(event, "pointerType") === "mouse"],
+    ["pointerup", (event) => Reflect.get(event, "pointerType") !== "mouse"],
+    ["touchend", () => true],
+  ];
+  for (const [type, activates] of activating)
+    globalThis.addEventListener(
+      type,
+      (event) => {
+        if (event.isTrusted && activates(event)) pressedAt = now();
+      },
+      { capture: true, passive: true },
+    );
+  const pageActive = () =>
+    now() - pressedAt <= ACTIVATION_MS &&
+    activeGetter !== undefined &&
+    apply(activeGetter, activation, []) === true;
+  let inGesture = false;
+  const gestured = () => inGesture || pageActive();
 
   // ---------------------------------------------------------------------------
   // Calls
@@ -125,9 +177,11 @@ export function installExtensionApis(bridge: WorldBridge): void {
       const args = callback === undefined ? [...given] : given.slice(0, -1);
       // A trailing `undefined` is an optional argument left out.
       while (args.length > 0 && args.at(-1) === undefined) args.pop();
+      // Read as the call is made: a gesture ends with the listener that runs in it.
+      const gesture = gestured();
       const promise = Promise.resolve()
         .then(() => (prepare === undefined ? args : prepare(args)))
-        .then((sent) => bridge.call(name, sent.map(leftOut)))
+        .then((sent) => bridge.call(name, sent.map(leftOut), gesture))
         .then(valueOf);
       if (callback === undefined) return promise;
       promise.then(
@@ -174,7 +228,15 @@ export function installExtensionApis(bridge: WorldBridge): void {
       }
     }
   };
-  bridge.onEvent((name, args) => dispatch(listeners.get(name) ?? [], args));
+  bridge.onEvent((name, args, gesture) => {
+    // Its listeners' calls as they run are made in the person's gesture, as Chrome has them.
+    inGesture = gesture;
+    try {
+      dispatch(listeners.get(name) ?? [], args);
+    } finally {
+      inGesture = false;
+    }
+  });
 
   /**
    * An event as Chrome's `chrome.events.Event`. One of the main process's
@@ -567,7 +629,7 @@ export function installExtensionApis(bridge: WorldBridge): void {
       if (error === null) onDisconnect.emit(port);
       else withLastError(error, () => onDisconnect.emit(port));
     });
-    void bridge.call("runtime.connectNative", [application, id]).then((answer) => {
+    void bridge.call("runtime.connectNative", [application, id], false).then((answer) => {
       if (field(answer, "ok") === true) return;
       const error = field(answer, "error");
       ports.get(id)?.(null, typeof error === "string" ? error : "Native host has exited.");
@@ -600,6 +662,20 @@ export function installExtensionApis(bridge: WorldBridge): void {
       : {}),
   };
 
+  if (manifestVersion === 3 && may("sidePanel"))
+    apis.sidePanel = {
+      Side: { LEFT: "left", RIGHT: "right" },
+      setOptions: method("sidePanel.setOptions"),
+      getOptions: method("sidePanel.getOptions"),
+      setPanelBehavior: method("sidePanel.setPanelBehavior"),
+      getPanelBehavior: method("sidePanel.getPanelBehavior"),
+      getLayout: method("sidePanel.getLayout"),
+      open: method("sidePanel.open"),
+      close: method("sidePanel.close"),
+      onOpened: routed("sidePanel.onOpened"),
+      onClosed: routed("sidePanel.onClosed"),
+    };
+
   const storage = base("storage");
   // Electron keeps `local` and `session` only: `sync`, as Chrome's with no one signed in, keeps here.
   if (isObject(storage.local))
@@ -629,6 +705,8 @@ export function installExtensionApis(bridge: WorldBridge): void {
     goBack: method("tabs.goBack"),
     goForward: method("tabs.goForward"),
     highlight: method("tabs.highlight"),
+    group: method("tabs.group"),
+    ungroup: method("tabs.ungroup"),
     getZoom: tabs.getZoom ?? method("tabs.getZoom"),
     setZoom: tabs.setZoom ?? method("tabs.setZoom"),
     ...(manifestVersion === 2
@@ -660,6 +738,30 @@ export function installExtensionApis(bridge: WorldBridge): void {
     onReplaced: routed("tabs.onReplaced"),
     onZoomChange: tabs.onZoomChange ?? routed("tabs.onZoomChange"),
   };
+
+  if (may("tabGroups"))
+    apis.tabGroups = {
+      TAB_GROUP_ID_NONE: -1,
+      Color: {
+        GREY: "grey",
+        BLUE: "blue",
+        RED: "red",
+        YELLOW: "yellow",
+        GREEN: "green",
+        PINK: "pink",
+        PURPLE: "purple",
+        CYAN: "cyan",
+        ORANGE: "orange",
+      },
+      get: method("tabGroups.get"),
+      query: method("tabGroups.query"),
+      update: method("tabGroups.update"),
+      move: method("tabGroups.move"),
+      onCreated: routed("tabGroups.onCreated"),
+      onUpdated: routed("tabGroups.onUpdated"),
+      onMoved: routed("tabGroups.onMoved"),
+      onRemoved: routed("tabGroups.onRemoved"),
+    };
 
   // The browser keeps no list of most visited sites.
   if (may("topSites")) apis.topSites = { get: local(() => []) };

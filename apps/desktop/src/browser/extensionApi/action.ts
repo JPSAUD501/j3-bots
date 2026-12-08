@@ -265,7 +265,7 @@ export const makeActionApi = (options: {
       if (details === null) return;
       const name =
         extension.manifest.manifest_version === 2 ? "browserAction.onClicked" : "action.onClicked";
-      router.emit(name, () => [details], extension.id);
+      router.emit(name, () => [details], extension.id, true);
     },
     popupOf: (extension, tab) => shown(extension, tab).popup,
     tabLeft: (tab) => {

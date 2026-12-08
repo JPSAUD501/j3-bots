@@ -22,11 +22,11 @@ const relay = (channel: string, deliver: (...args: ReadonlyArray<unknown>) => vo
 };
 
 const bridge: WorldBridge = {
-  call: (name, args) => ipcRenderer.invoke(EXTENSION_CALL, name, [...args]),
+  call: (name, args, gesture) => ipcRenderer.invoke(EXTENSION_CALL, name, [...args], gesture),
   listen: (name, listening) => ipcRenderer.send(EXTENSION_LISTEN, name, listening),
   onEvent: (deliver) =>
-    relay(EXTENSION_EVENT, (name, args) => {
-      if (typeof name === "string" && Array.isArray(args)) deliver(name, args);
+    relay(EXTENSION_EVENT, (name, args, gesture) => {
+      if (typeof name === "string" && Array.isArray(args)) deliver(name, args, gesture === true);
     }),
   nativePost: (port, message) => ipcRenderer.send(NATIVE_POST, port, message),
   onNative: (deliver) =>

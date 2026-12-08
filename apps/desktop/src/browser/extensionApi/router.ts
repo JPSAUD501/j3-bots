@@ -55,6 +55,12 @@ interface Handler<A extends ReadonlyArray<unknown>> {
   readonly args: Schema.Codec<A, unknown>;
   /** The permission the extension's manifest must ask for, if any. */
   readonly permission?: string;
+  /**
+   * Chrome's message for a call made outside a user gesture, for a call that
+   * needs one: in a listener of an event the person's act raised, or on a
+   * page of the extension's the person just used.
+   */
+  readonly gesture?: string;
   readonly run: (caller: Caller, args: A) => unknown;
 }
 
@@ -74,12 +80,15 @@ export interface Router {
   /**
    * Tells each extension that listens for `name` of it, with the arguments
    * `argsFor` gives that extension: `null` keeps it from that one. A worker
-   * is woken for its events, as Chrome wakes one.
+   * is woken for its events, as Chrome wakes one. `gesture`: the person's
+   * act raised it, and a listener's calls as it runs are made in a user
+   * gesture, as Chrome has them.
    */
   readonly emit: (
     name: string,
     argsFor: (extension: Loaded) => ReadonlyArray<unknown> | null,
     only?: BrowserExtensionId,
+    gesture?: boolean,
   ) => void;
   /** Whether `extension` listens for `name` anywhere. */
   readonly listens: (extension: BrowserExtensionId, name: string) => boolean;
@@ -129,6 +138,7 @@ export const makeRouter = (options: {
     string,
     {
       readonly permission: string | undefined;
+      readonly gesture: string | undefined;
       readonly run: (caller: Caller, args: unknown) => Promise<Answer>;
     }
   >();
@@ -162,7 +172,12 @@ export const makeRouter = (options: {
   const ownerOf = (caller: Caller) =>
     caller._tag === "frame" ? frameKey(caller.frame) : workerKey(caller.extension.id);
 
-  const call = async (caller: Caller | null, name: unknown, args: unknown): Promise<Answer> => {
+  const call = async (
+    caller: Caller | null,
+    name: unknown,
+    args: unknown,
+    gesture: unknown,
+  ): Promise<Answer> => {
     if (caller === null) return { ok: false, error: "No extension may make this call here." };
     const handler = typeof name === "string" ? handlers.get(name) : undefined;
     if (handler === undefined || typeof name !== "string")
@@ -176,6 +191,8 @@ export const makeRouter = (options: {
         ok: false,
         error: `'${handler.permission}' permission is required to call ${name}.`,
       };
+    if (handler.gesture !== undefined && gesture !== true)
+      return { ok: false, error: handler.gesture };
     return await handler.run(caller, args);
   };
 
@@ -219,8 +236,8 @@ export const makeRouter = (options: {
     }
   };
 
-  ipcMain.handle(EXTENSION_CALL, (event, name: unknown, args: unknown) =>
-    call(callerOfFrame(event), name, args),
+  ipcMain.handle(EXTENSION_CALL, (event, name: unknown, args: unknown, gesture: unknown) =>
+    call(callerOfFrame(event), name, args, gesture),
   );
   ipcMain.on(EXTENSION_LISTEN, (event, name: unknown, listening: unknown) =>
     listen(callerOfFrame(event), name, listening),
@@ -236,8 +253,8 @@ export const makeRouter = (options: {
     if (worker === undefined || workers.has(worker) || Option.isNone(extensionOf(worker.scope)))
       return;
     workers.add(worker);
-    worker.ipc.handle(EXTENSION_CALL, (event, name: unknown, args: unknown) =>
-      call(callerOfWorker(event), name, args),
+    worker.ipc.handle(EXTENSION_CALL, (event, name: unknown, args: unknown, gesture: unknown) =>
+      call(callerOfWorker(event), name, args, gesture),
     );
     worker.ipc.on(EXTENSION_LISTEN, (event, name: unknown, listening: unknown) =>
       listen(callerOfWorker(event), name, listening),
@@ -272,6 +289,7 @@ export const makeRouter = (options: {
       const decode = Schema.decodeUnknownOption(handler.args);
       handlers.set(name, {
         permission: handler.permission,
+        gesture: handler.gesture,
         run: async (caller, args) => {
           const decoded = decode(args);
           if (Option.isNone(decoded))
@@ -284,7 +302,7 @@ export const makeRouter = (options: {
         },
       });
     },
-    emit: (name, argsFor, only) => {
+    emit: (name, argsFor, only, gesture = false) => {
       const of = listeners.get(name);
       if (of === undefined) return;
       /** Each extension's arguments, worked out once however many of its contexts listen. */
@@ -299,7 +317,7 @@ export const makeRouter = (options: {
         if (!made.has(extension.id)) made.set(extension.id, argsFor(extension));
         const args = made.get(extension.id);
         if (args === null || args === undefined) continue;
-        if (!sendTo(listener, extension, EXTENSION_EVENT, [name, args])) of.delete(key);
+        if (!sendTo(listener, extension, EXTENSION_EVENT, [name, args, gesture])) of.delete(key);
       }
     },
     listens: (extension, name) =>
