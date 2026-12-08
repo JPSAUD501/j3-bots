@@ -1241,5 +1241,7 @@ export const HostedBridge = Schema.Struct({
   openAppWindow: Callable,
   chromeLink: Callable,
   onChromeLink: Callable,
+  protectedMedia: Callable,
+  onProtectedMedia: Callable,
 });
 export type HostedBridge = typeof HostedBridge.Type;

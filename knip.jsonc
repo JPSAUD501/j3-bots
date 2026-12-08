@@ -16,23 +16,22 @@
       "entry": ["scripts/release-media.ts"],
     },
     "apps/desktop": {
-      // The main process, and the preload scripts Electron loads by the path
-      // the window or the session names, and J3 Link's relay, which the
-      // browsers start by path: built into dist, which knip does not map
-      // back. Reader mode's page script, which the main process runs in a
-      // page by the path of its build. The hook electron-builder.yml names, which electron-builder
-      // loads. The main processes of the browser's, the popup's and a bot
+      // The main process's entry, and the preload scripts Electron loads by
+      // the path the window or the session names: built into dist, which knip
+      // does not map back. Reader mode's page script, which the main process
+      // runs in a page by the path of its build. The hooks
+      // electron-builder.yml names, which electron-builder loads. The main processes of the browser's, the popup's and a bot
       // app's controls' Electron tests, which the tests start by path.
       "entry": [
-        "src/main.ts",
+        "src/start.ts",
         "src/preload.ts",
         "src/browser/storePage.preload.ts",
         "src/browser/pageKeys.preload.ts",
         "src/browser/pageGestures.preload.ts",
         "src/browser/extensionApi/extensionApi.preload.ts",
-        "src/chromeLink/relay.ts",
         "src/browser/reader.page.ts",
         "scripts/afterPack.ts",
+        "scripts/afterSign.ts",
         "test/browserHost.main.ts",
         "test/extensionPopup.main.ts",
         "test/botAppControls.main.ts",

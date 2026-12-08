@@ -5,9 +5,12 @@ import * as NodePath from "node:path";
 import { BUNDLED_EXTENSIONS } from "@j3-bots/browser/extensions";
 import { type AfterPackContext, Arch } from "electron-builder";
 import { checkServerRuntime, isPlatform, platformBuild } from "../../../scripts/release-layout.ts";
+import { fuses, signForVmp } from "./vmp.ts";
 
 // electron-builder runs this for each package once its files are laid out,
-// before it signs and packs them (electron-builder.yml, `afterPack`).
+// before it signs and packs them (electron-builder.yml, `afterPack`). It
+// writes Electron's fuses, then on macOS signs for VMP, which must come
+// before the app is code-signed (scripts/vmp.ts).
 // electron-builder only warns when a folder `extraResources` names is
 // missing, so this is what fails a build whose package would lack the input
 // hook screen recordings need, or local mode:
@@ -16,8 +19,15 @@ import { checkServerRuntime, isPlatform, platformBuild } from "../../../scripts/
 // carries the extensions that come with the browser (decision 0129), at
 // their pinned versions, and J3 Link for Chrome (decision 0141).
 
-export default function afterPack(context: AfterPackContext): void {
+export default async function afterPack(context: AfterPackContext): Promise<void> {
   const platform = `${context.electronPlatformName}-${Arch[context.arch]}`;
+  // Writing the fuses breaks the ad hoc signature an Apple Silicon binary needs to run at all.
+  await context.packager.addElectronFuses(
+    context,
+    fuses(context.electronPlatformName === "darwin" && context.arch === Arch.arm64),
+  );
+  console.log(`  • fuses           ${platform}`);
+  if (context.electronPlatformName === "darwin") signForVmp(context);
   // The input hook screen recordings read keys and clicks through
   // (decision 0098), unpacked beside the asar, since a native module loads
   // only from a real file; and the licenses it ships under, beside it.

@@ -18,7 +18,7 @@ import type { HistoryStore } from "../browser/historyStore.ts";
 import { makeKept } from "../browser/kept.ts";
 import { linkToServer, type ServerLink } from "../browser/link.ts";
 import type { Language } from "../language.ts";
-import { nodeCommand } from "../restart.ts";
+import { relayCommand } from "../restart.ts";
 import { type ExtensionLink, syncs } from "./extensionLink.ts";
 import {
   copyExtension,
@@ -67,8 +67,6 @@ export const serveChromeLink = Effect.fn("ChromeLink.serve")(function* (options:
   readonly serverLink: SubscriptionRef.SubscriptionRef<ServerLink | null>;
   /** The extension the app carries, a folder. */
   readonly bundled: string;
-  /** The relay the app's build carries, a script. */
-  readonly relaySource: string;
   /** Where the person went, which a linked browser with its history on brings its visits to. */
   readonly history: HistoryStore;
 }): Effect.fn.Return<
@@ -174,8 +172,7 @@ export const serveChromeLink = Effect.fn("ChromeLink.serve")(function* (options:
     const address = hostAddress(path, places, app.getPath("temp"), mint);
     yield* writeHost({
       places,
-      relaySource: options.relaySource,
-      command: nodeCommand(),
+      command: relayCommand(),
       address,
       secret,
       home: app.getPath("home"),

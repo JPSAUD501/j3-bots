@@ -69,6 +69,7 @@ import * as Autostart from "./autostart.ts";
 import * as BrowserLaunch from "./browserLaunch.ts";
 import { inlineScriptSources, policyFor, resolveAsset } from "./assets.ts";
 import { serveBrowser } from "./browser/app.ts";
+import { serveProtectedMediaPage, startProtectedMedia } from "./browser/protectedMedia.ts";
 import * as Computer from "./computer/serve.ts";
 import { isBrowserSession, setBrowserSwitches } from "./browser/host.ts";
 import { isPrintPreviewSession } from "./browser/printPreview.ts";
@@ -263,6 +264,8 @@ const lockNavigation = (contents: WebContents) => {
 
 const program = Effect.gen(function* () {
   yield* Effect.promise(() => app.whenReady());
+  // Protected video in the browser (decision 0177): set up meanwhile, as the window opens.
+  const protectedMedia = yield* startProtectedMedia();
   session.defaultSession.setUserAgent(appAgent);
   yield* trustSystemCertificates;
   const fs = yield* FileSystem.FileSystem;
@@ -808,14 +811,15 @@ const program = Effect.gen(function* () {
     fill: appearance,
     language,
     appIcon: path.join(webRoot, "icon-192.png"),
+    pagesReady: protectedMedia.settled,
   });
+  yield* serveProtectedMediaPage({ protectedMedia, main: window, fromApp });
   // J3 Link for Chrome (decision 0141): the person's own browsers, linked from Settings → Browser.
   const chromeLink = yield* serveChromeLink({
     main: window,
     language,
     serverLink: browserApp.serverLink,
     bundled: path.join(app.getAppPath(), "..", "chrome-link", "dist"),
-    relaySource: path.join(app.getAppPath(), "dist", "chromeLinkRelay.cjs"),
     history: browserApp.history,
   });
   yield* serveChromeLinkPage({ chromeLink, main: window, fromApp });

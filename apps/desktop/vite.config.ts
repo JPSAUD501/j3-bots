@@ -22,9 +22,10 @@ import { defineConfig } from "vite-plus";
 // Reader mode's page script, with Mozilla's Readability (Apache-2.0) in it,
 // is a script of its own that the main process runs in a page: `dist/reader.js`,
 // with Readability's license in `dist/notices/readability`.
+// The main process's entry is src/start.ts, which starts the app (src/main.ts)
+// or, for a browser, J3 Link's relay (src/chromeLink/relayMode.ts), each a
+// chunk of its own beside it.
 // The preload scripts are CommonJS, the only form a sandboxed preload can be.
-// J3 Link's relay is CommonJS too, a script on its own that the browsers
-// start, which the app copies out of its build (src/chromeLink/host.ts).
 // Tests use the root configuration.
 
 /** What the main process loads from outside the bundle, beside Electron. */
@@ -46,7 +47,7 @@ export default defineConfig({
   pack: [
     {
       ...shared(),
-      entry: { main: "src/main.ts" },
+      entry: { main: "src/start.ts" },
       format: "esm",
       outDir: "dist",
       clean: true,
@@ -81,14 +82,12 @@ export default defineConfig({
     {
       ...shared(),
       // The app's windows' preload, the tabs' pages' (pageKeys, pageGestures), the Chrome Web Store
-      // page's (decision 0129), the extensions' pages' and workers' (decision 0178), and J3 Link's
-      // relay (decision 0141), which the app runs as Node for the browsers.
+      // page's (decision 0129), and the extensions' pages' and workers' (decision 0178).
       entry: {
         preload: "src/preload.ts",
         storePage: "src/browser/storePage.preload.ts",
         pageKeys: "src/browser/pageKeys.preload.ts",
         pageGestures: "src/browser/pageGestures.preload.ts",
-        chromeLinkRelay: "src/chromeLink/relay.ts",
         extensionApi: "src/browser/extensionApi/extensionApi.preload.ts",
       },
       format: "cjs",

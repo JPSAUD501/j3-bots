@@ -475,6 +475,11 @@ export const makeDesktopBrowser = (options: {
    * step waits until it has, so a bot sees and acts on the page itself.
    */
   readonly driving?: (tab: DesktopTab) => Effect.Effect<void>;
+  /**
+   * What a tab of its own waits for before its first page: protected video
+   * set up (protectedMedia.ts). Left out, it waits for nothing.
+   */
+  readonly pagesReady?: Effect.Effect<void>;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const hostScope = yield* Effect.scope;
@@ -968,6 +973,7 @@ export const makeDesktopBrowser = (options: {
           adopted: input.adopted,
           automated: input.automated,
           history: input.history,
+          pagesReady: options.pagesReady ?? Effect.void,
           events: {
             personInput: () => {
               if (current === undefined) return;

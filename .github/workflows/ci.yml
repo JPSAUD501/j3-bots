@@ -294,14 +294,17 @@ jobs:
             os: ubuntu-24.04
             targets: --linux --x64
             runtime: linux-unpacked/resources/server-runtime
+            app: linux-unpacked/j3-bots
           - name: mac
             os: macos-15
             targets: --mac --x64 --arm64
             runtime: mac-arm64/J3 Bots.app/Contents/Resources/server-runtime
+            app: mac-arm64/J3 Bots.app/Contents/MacOS/J3 Bots
           - name: windows
             os: windows-2025
             targets: --win --x64
             runtime: win-unpacked/resources/server-runtime
+            app: win-unpacked/J3 Bots.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -372,6 +375,19 @@ jobs:
         env:
           RUNTIME: apps/desktop/release/${{ matrix.runtime }}
         run: node scripts/check-server-runtime.ts "$RUNTIME" --version "$VERSION"
+
+      # J3 Link's host as Chrome starts it (decision 0177), on the package
+      # just built: its launcher, through `cmd.exe` on Windows, then the
+      # packaged executable as the relay, with the package's fuses, which
+      # leave it no way to run as Node. The check's own harness reads the
+      # development Electron's path, hence its install.
+      - name: Check J3 Link's relay
+        working-directory: apps/desktop
+        env:
+          J3_PACKAGED_APP: release/${{ matrix.app }}
+        run: |
+          node node_modules/electron/install.js
+          vp test run --config ../../vite.config.ts test/chromeLinkRelay.test.ts
 
       - name: Package sizes
         working-directory: apps/desktop/release

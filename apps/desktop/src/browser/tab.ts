@@ -168,7 +168,8 @@ const committed = (contents: WebContents) =>
  * keeps it on the schemes a tab may show, and once its first load ends
  * attaches its debugger and connects the driver. A view of its own loads a
  * blank page here, or the pages of `history`, once the one shown comes; a
- * pop-up's first page, which its opener is loading, is waited for.
+ * pop-up's first page, which its opener is loading, is waited for, and a view
+ * of its own first waits for `pagesReady`.
  * `automated`: a bot is on it from the start, so the first page of a view of
  * its own already says it is under automation.
  */
@@ -181,6 +182,8 @@ export const takeTab = (options: {
   /** The pages it had, as a tab opened again or duplicated takes them; `null` for none. */
   readonly history: TabHistory | null;
   readonly events: DesktopTabEvents;
+  /** What a view of its own waits for before its first page: protected video set up (protectedMedia.ts). */
+  readonly pagesReady: Effect.Effect<void>;
 }): Effect.Effect<DesktopTab, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const { view, events } = options;
@@ -260,6 +263,7 @@ export const takeTab = (options: {
     // A tab of its own loads its blank page first, or the pages it had; a pop-up, the address
     // its opener gave. Chromium takes a tab's pages only before it has loaded any.
     const { history } = options;
+    if (!options.adopted) yield* options.pagesReady;
     const restored = !options.adopted && history !== null && restoreHistory(contents, history);
     if (!options.adopted && !restored) {
       yield* Effect.tryPromise({

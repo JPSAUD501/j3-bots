@@ -14,14 +14,13 @@ import {
   LINK_FILE,
   linkFile,
   posixLauncher,
-  RELAY_FILE,
   WINDOWS_HOST_KEYS,
   windowsLauncher,
 } from "./hostFiles.ts";
 
 // J3 Link's native messaging host on this computer (decision 0141), in the
 // app's folder `chrome-link`, which only the person's account reads: the
-// relay and its launcher, the manifest the browsers read, the link file with
+// launcher that starts the app as its relay, the manifest the browsers read, the link file with
 // where the app listens and its secret, and the extension the person loads.
 // Nothing is set up until the person asks, in Settings → Browser; from then
 // on every launch writes it again, so a moved or updated app is still the
@@ -33,7 +32,6 @@ export const hostPlaces = (path: Path.Path, userData: string) => {
   const folder = path.join(userData, "chrome-link");
   return {
     folder,
-    relay: path.join(folder, RELAY_FILE),
     launcher: path.join(folder, process.platform === "win32" ? "host.bat" : "host.sh"),
     manifest: path.join(folder, `${NATIVE_HOST_NAME}.json`),
     linkFile: path.join(folder, LINK_FILE),
@@ -81,13 +79,12 @@ export const extensionVersion = Effect.fn("ChromeLink.extensionVersion")(functio
 
 /**
  * Writes the host's parts, the link file naming `address` and `secret`, and
- * registers the host with each browser on this computer. `relaySource` is
- * the relay as the app's build carries it; `command` runs the app as Node.
+ * registers the host with each browser on this computer. `command` starts
+ * the app as the relay.
  */
 export const writeHost = Effect.fn("ChromeLink.writeHost")(function* (options: {
   readonly places: HostPlaces;
-  readonly relaySource: string;
-  readonly command: Omit<HostCommand, "relay">;
+  readonly command: HostCommand;
   readonly address: string;
   readonly secret: string;
   readonly home: string;
@@ -99,14 +96,14 @@ export const writeHost = Effect.fn("ChromeLink.writeHost")(function* (options: {
   yield* fs.chmod(places.folder, 0o700).pipe(Effect.ignore);
   yield* fs.writeFileString(places.linkFile, linkFile(options), { mode: 0o600 });
   yield* fs.chmod(places.linkFile, 0o600).pipe(Effect.ignore);
-  yield* fs.writeFileString(places.relay, yield* fs.readFileString(options.relaySource));
+  // The relay script the app ran as Node before its relay mode (decision 0177).
+  yield* fs.remove(path.join(places.folder, "relay.cjs"), { force: true });
   const windows = process.platform === "win32";
-  // The launcher lies beside the relay and the link file: on Windows it names them by its own folder.
+  // The launcher lies beside the link file: on Windows it names it by its own folder.
   const launcher = windows
     ? windowsLauncher(options.command)
     : posixLauncher({
         ...options.command,
-        relay: places.relay,
         environment: { ...options.command.environment, J3_CHROME_LINK: places.linkFile },
       });
   yield* fs.writeFileString(places.launcher, launcher, { mode: 0o700 });

@@ -529,6 +529,8 @@ export const serveBrowser = (options: {
   readonly language: Language;
   /** The app's icon, which a site's notification carries. */
   readonly appIcon: string;
+  /** What a tab of its own waits for before its first page: protected video set up. */
+  readonly pagesReady: Effect.Effect<void>;
 }): Effect.Effect<
   BrowserApp,
   never,
@@ -982,6 +984,7 @@ export const serveBrowser = (options: {
             certificates.automation(tab, automated),
           ),
       },
+      pagesReady: options.pagesReady,
       // A bot sees and acts on the page itself: the article over it goes before the bot's step.
       driving: (tab) => Effect.suspend(() => leaveReader(tab.ref, tab.contents)),
       // A card is filled once the person says so here: with Touch ID where this Mac has it, or

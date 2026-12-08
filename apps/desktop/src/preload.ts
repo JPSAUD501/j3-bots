@@ -243,6 +243,8 @@ const bridge: DesktopBridge = {
   openAppWindow: (target) => ipcRenderer.send(IPC_CHANNELS.openAppWindow, target),
   chromeLink: (request) => ipcRenderer.invoke(IPC_CHANNELS.chromeLink, request),
   onChromeLink: (listener) => listen(IPC_CHANNELS.chromeLinkChanged, listener),
+  protectedMedia: () => ipcRenderer.invoke(IPC_CHANNELS.protectedMedia),
+  onProtectedMedia: (listener) => listen(IPC_CHANNELS.protectedMediaChanged, listener),
 };
 
 contextBridge.exposeInMainWorld(BRIDGE_KEY, bridge);

@@ -1239,6 +1239,13 @@ export const en = {
     "{name} is already here: that folder holds the same extension.",
   "desktopBrowser.extensions.noSandbox":
     "Extensions need Chromium’s sandbox, which is off in this copy of the app, so none of them runs. Start it without --no-sandbox to use them.",
+  "desktopBrowser.protectedMedia": "Protected video",
+  "desktopBrowser.protectedMedia.settingUp":
+    "J3 Bots is setting up its browser to play protected video, such as films and series on streaming services. This happens only once.",
+  "desktopBrowser.protectedMedia.unreachable":
+    "The browser can’t play protected video, such as films and series on streaming services: J3 Bots couldn’t reach Google to download what plays it. Check your connection. J3 Bots tries again the next time it starts.",
+  "desktopBrowser.protectedMedia.failed":
+    "The browser can’t play protected video, such as films and series on streaming services: setting it up failed. J3 Bots tries again the next time it starts.",
   "desktopBrowser.extensions.bundled": "Comes with J3 Bots",
   "desktopBrowser.extensions.unpacked": "Loaded from {path}",
   "desktopBrowser.extensions.failed": "Didn’t load: {reason}",
