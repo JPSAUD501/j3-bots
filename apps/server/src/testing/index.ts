@@ -32,6 +32,7 @@ export type { FakePageHost } from "@j3-bots/browser/testing";
 export { botOpens, TestServerBrowser } from "./browser.ts";
 export { TestCloudSpeech } from "./cloudSpeech.ts";
 export { TestDiskSpace } from "./diskSpace.ts";
+export { TestPwnedPasswords } from "./pwnedPasswords.ts";
 export { botAsks, nextTurn, sendToBot, turnFinishes } from "./turns.ts";
 export { miniAppInitData, miniAppLayer } from "./miniApp.ts";
 export { onTelegram } from "./telegramAccount.ts";

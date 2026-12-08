@@ -1541,6 +1541,7 @@ function LiveShell({
   const freeAnswers = useReadable(j3.freeAnswers);
   const telegramState = useReadable(j3.telegram.state);
   const personLogins = useReadable(j3.personLogins);
+  const passwordCheckup = useReadable(j3.passwordCheckup);
   const addresses = useReadable(j3.addresses);
   const personCards = useReadable(j3.cards);
   const computersSupported = useReadable(j3.computers);
@@ -1634,6 +1635,7 @@ function LiveShell({
     signInUnencrypted: storedUnencrypted,
     serverVersion,
     personLogins,
+    passwordCheckup,
     addresses,
     cards: personCards,
   };

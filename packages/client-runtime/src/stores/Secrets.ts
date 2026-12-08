@@ -11,6 +11,7 @@ import {
   type SavedCard,
   type BrowserLoginOffer,
   type BrowserTabRef,
+  type CheckupReport,
   type CommandError,
   type EntryId,
   type LoginCandidate,
@@ -18,6 +19,7 @@ import {
   type LoginAccount,
   type LoginOfferMatch,
   type LoginSaveOutcome,
+  type OfferLeak,
   type PersonFillOutcome,
   type PersonSignInOutcome,
   type Secret,
@@ -155,6 +157,19 @@ export class Secrets extends Context.Service<
       tab: BrowserTabRef,
       offer: BrowserLoginOffer,
     ) => Effect.Effect<SecretsResult<LoginOfferMatch>>;
+    /**
+     * Whether the password of the login the app offers to save as `offer`
+     * was found in a data breach, checked on the server (decision 0176): the
+     * offer stays.
+     */
+    readonly checkOffer: (
+      tab: BrowserTabRef,
+      offer: BrowserLoginOffer,
+    ) => Effect.Effect<SecretsResult<OfferLeak>>;
+    /** Password Checkup as the server knows it now, asking nothing over the network (decision 0176). */
+    readonly checkup: Effect.Effect<SecretsResult<CheckupReport>>;
+    /** Password Checkup with every login checked for leaks now (decision 0176). */
+    readonly runCheckup: Effect.Effect<SecretsResult<CheckupReport>>;
     /**
      * Saves the login the person sent in a tab of this desktop's browser,
      * which the app offered as `offer` (decision 0114): the server takes its
@@ -391,6 +406,14 @@ export const layer = Layer.effect(
       ) {
         return yield* request((client) => client["secrets.matchOffer"]({ tab, offer }));
       }),
+      checkOffer: Effect.fn("Secrets.checkOffer")(function* (
+        tab: BrowserTabRef,
+        offer: BrowserLoginOffer,
+      ) {
+        return yield* request((client) => client["secrets.checkOffer"]({ tab, offer }));
+      }),
+      checkup: request((client) => client["secrets.checkup"]()),
+      runCheckup: request((client) => client["secrets.runCheckup"]()),
       saveFromTab: Effect.fn("Secrets.saveFromTab")(function* (
         tab: BrowserTabRef,
         offer: BrowserLoginOffer,

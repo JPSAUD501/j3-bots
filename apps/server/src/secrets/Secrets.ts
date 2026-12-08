@@ -41,6 +41,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -122,6 +123,14 @@ const FieldRow = Schema.Struct({
 type FieldRow = typeof FieldRow.Type;
 
 const BotRow = Schema.Struct({ record_id: Schema.String, bot_id: BotId });
+
+/** A login's last leak check (decision 0176), for the password sealed under `password_nonce`. */
+const CheckupRow = Schema.Struct({
+  record_id: Schema.String,
+  password_nonce: Schema.String,
+  leaked: Schema.BooleanFromBit,
+  checked_at: Time,
+});
 
 const RevealRow = Schema.Struct({
   record_id: Schema.String,
@@ -239,6 +248,29 @@ export class SecretUnavailable extends Schema.TaggedError<SecretUnavailable>()(
   }
 }
 
+/**
+ * A login as Password Checkup reads it (decision 0176): its sites, its
+ * password, opened, and whether that password was found in a data breach when
+ * it was last checked, null when it never was or has changed since.
+ */
+export interface CheckupLogin {
+  readonly id: SecretId;
+  readonly origins: LoginOrigins;
+  /** When the login last changed: a weak verdict for it holds until then. */
+  readonly updatedAt: DateTime.Utc;
+  readonly password: Redacted.Redacted<string>;
+  readonly leak: { readonly leaked: boolean; readonly checkedAt: DateTime.Utc } | null;
+}
+
+/** Whether a login's password was found in a data breach, as checked at `at`. */
+export interface LeakResult {
+  readonly id: SecretId;
+  /** The password checked: the result is kept only while it is still the login's. */
+  readonly password: Redacted.Redacted<string>;
+  readonly leaked: boolean;
+  readonly at: DateTime.Utc;
+}
+
 /** The secrets' state, and how many times what a reference resolves to may have changed since the server started. */
 export interface ReferenceStatus {
   readonly state: SecretsState;
@@ -322,6 +354,19 @@ export class Secrets extends Context.Service<
       forYou: boolean,
     ) => Effect.Effect<Secret, Conflict | Invalid | NotFound>;
     readonly totpPreview: (id: SecretId) => Effect.Effect<TotpPreview, Conflict | NotFound>;
+    /**
+     * Every login, its password opened, with its last leak check (decision
+     * 0176). Records nothing.
+     */
+    readonly checkupLogins: Effect.Effect<ReadonlyArray<CheckupLogin>, Conflict>;
+    /**
+     * Keeps each result whose password is still its login's; one for a login
+     * gone or changed since is passed over. Only the result is kept, never
+     * the password or a hash of it.
+     */
+    readonly recordLeaks: (results: ReadonlyArray<LeakResult>) => Effect.Effect<void, Conflict>;
+    /** Each login whose password is saved or changed from now on, once it is. */
+    readonly passwordsSaved: Stream.Stream<SecretId>;
     /**
      * Keeps a login the person sent in their own browser, for them (decision
      * 0114): as `id`, under `origin` alone, usable by no bot, named after the
@@ -611,6 +656,9 @@ export const layer = Layer.effect(
       revision,
       references: referenceRevision,
     });
+
+    /** Logins whose password was just written, for Password Checkup to check. */
+    const savedPasswords = yield* PubSub.unbounded<SecretId>();
 
     const publish = (next: SecretsState) =>
       SubscriptionRef.set(state, { state: next, revision, references: referenceRevision });
@@ -1040,6 +1088,7 @@ export const layer = Layer.effect(
             Effect.annotateLogs({ secretId: input.id, kind: draft._tag }),
           );
           yield* changed;
+          if (draft._tag === "login") yield* PubSub.publish(savedPasswords, input.id);
           return { secret: yield* secretById(sql, key, input.id, known), created: true };
         }),
       );
@@ -1117,6 +1166,7 @@ export const layer = Layer.effect(
             Effect.annotateLogs({ secretId: input.id }),
           );
           yield* changed;
+          if (changes.password !== undefined) yield* PubSub.publish(savedPasswords, input.id);
           return yield* secretById(sql, key, input.id, known);
         }),
       );
@@ -1248,6 +1298,7 @@ export const layer = Layer.effect(
               Effect.annotateLogs({ secretId: secret.id, password: same ? "same" : "changed" }),
             );
             yield* changed;
+            if (!same) yield* PubSub.publish(savedPasswords, secret.id);
             return {
               outcome: same ? ("unchanged" as const) : ("updated" as const),
               secret: yield* secretById(sql, key, secret.id, known),
@@ -1272,6 +1323,7 @@ export const layer = Layer.effect(
             Effect.annotateLogs({ secretId: input.id }),
           );
           yield* changed;
+          yield* PubSub.publish(savedPasswords, input.id);
           return {
             outcome: "added" as const,
             secret: yield* secretById(sql, key, input.id, known),
@@ -1590,6 +1642,95 @@ export const layer = Layer.effect(
       });
     });
 
+    /** Every login with its sealed password row, and the leak check kept for each. */
+    const loginPasswords = Effect.fn("Secrets.loginPasswords")(function* (
+      sql: SqlClient.SqlClient,
+      key: Uint8Array,
+      known: ReadonlySet<string>,
+    ) {
+      const logins = (yield* readSecrets(sql, key, Option.none(), known)).flatMap((secret) =>
+        secret.kind._tag === "login" ? [{ secret, origins: secret.kind.origins }] : [],
+      );
+      const ids = logins.map(({ secret }) => secret.id);
+      const rows = yield* fieldsOf(sql, ids, ["password"]);
+      const checks =
+        ids.length === 0
+          ? []
+          : yield* SqlSchema.findAll({
+              Request: Schema.Void,
+              Result: CheckupRow,
+              execute: () => sql`
+                SELECT record_id, password_nonce, leaked, checked_at FROM checkups
+                WHERE ${sql.in("record_id", ids)}
+              `,
+            })(undefined).pipe(Effect.orDie);
+      const found: Array<{
+        readonly login: CheckupLogin;
+        readonly nonce: string;
+      }> = [];
+      for (const { secret, origins } of logins) {
+        const row = rows.find((each) => each.record_id === secret.id);
+        if (row === undefined) return yield* damaged(secret.id, "password");
+        const password = text(yield* openRow(key, row));
+        // A result for another password, since changed, is none.
+        const check = checks.find(
+          (each) => each.record_id === secret.id && each.password_nonce === row.nonce,
+        );
+        found.push({
+          nonce: row.nonce,
+          login: {
+            id: secret.id,
+            origins,
+            updatedAt: secret.updatedAt,
+            password: Redacted.make(password),
+            leak:
+              check === undefined ? null : { leaked: check.leaked, checkedAt: check.checked_at },
+          },
+        });
+      }
+      return found;
+    });
+
+    const checkupLogins = serialKnowing((known) =>
+      Effect.gen(function* () {
+        const { sql, key } = yield* ready;
+        return (yield* loginPasswords(sql, key, known)).map(({ login }) => login);
+      }),
+    );
+
+    const recordLeaks = (results: ReadonlyArray<LeakResult>) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          if (results.length === 0) return;
+          const { sql, key } = yield* ready;
+          const current = yield* loginPasswords(sql, key, known);
+          const kept = results.flatMap((result) => {
+            const now = current.find(({ login }) => login.id === result.id);
+            return now !== undefined &&
+              Redacted.value(now.login.password) === Redacted.value(result.password)
+              ? [{ ...result, nonce: now.nonce }]
+              : [];
+          });
+          if (kept.length === 0) return;
+          yield* transactional(sql)(
+            Effect.forEach(
+              kept,
+              (result) => sql`
+                INSERT INTO checkups (record_id, password_nonce, leaked, checked_at)
+                VALUES (${result.id}, ${result.nonce}, ${result.leaked ? 1 : 0}, ${timeText(result.at)})
+                ON CONFLICT (record_id) DO UPDATE SET
+                  password_nonce = excluded.password_nonce,
+                  leaked = excluded.leaked,
+                  checked_at = excluded.checked_at
+              `,
+              { discard: true },
+            ).pipe(Effect.orDie),
+          );
+          // What a reference resolves to is as it was; a client reads the checkup again.
+          yield* noted;
+        }),
+      );
+
     const matchLogins = (logins: ReadonlyArray<LoginCandidate>) =>
       serialKnowing((known) =>
         Effect.gen(function* () {
@@ -1901,6 +2042,9 @@ export const layer = Layer.effect(
       setAccess,
       setForYou,
       totpPreview,
+      checkupLogins,
+      recordLeaks,
+      passwordsSaved: Stream.fromPubSub(savedPasswords),
       keepForPerson,
       forPerson,
       personAccounts,

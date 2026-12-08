@@ -50,6 +50,8 @@ import { FullScreenNotice } from "./FullScreenNotice";
 import { ClearDataDialog } from "./internal/ClearDataDialog";
 import {
   type BrowserLogins,
+  LeakDialog,
+  type LeakWarning,
   LoginKey,
   type LoginNotice,
   LoginNoticeStrip,
@@ -469,9 +471,22 @@ export function DesktopBrowser({
   const editingStar = starred !== null && starred.on === ref ? starred : null;
   // The bubbles are drawn in this page while something of it lies over the tab, which shows as a
   // still, so they stay under that menu or dialog; otherwise each lies over the live page.
+  // A sign-in with a password found in a data breach, warned about once per offer.
+  const [leak, setLeak] = useState<LeakWarning | null>(null);
+  const warned = useRef(new Set<string>());
+  const onLeak = (warning: LeakWarning) => {
+    if (warned.current.has(warning.offer)) return;
+    warned.current.add(warning.offer);
+    setLeak(warning);
+  };
   const underDialog = useCovered(pageArea);
   const overPage =
-    covering.size > 0 || editingStar !== null || review !== null || printed !== null || appAsked;
+    covering.size > 0 ||
+    editingStar !== null ||
+    review !== null ||
+    printed !== null ||
+    appAsked ||
+    leak !== null;
   const bubblesInPage = overPage || underDialog;
   /** Adds `on`'s page to the reading list, and shows the list. */
   const readLater = (on: DesktopBrowserTab | null) => {
@@ -991,6 +1006,7 @@ export function DesktopBrowser({
                           logins={logins}
                           command={command}
                           onNotice={setLoginNotice}
+                          onLeak={onLeak}
                         />
                       ) : forms !== undefined && formOffer !== null ? (
                         <FormOfferStrip
@@ -1108,6 +1124,7 @@ export function DesktopBrowser({
             onSignIns={onSignIns}
           />
           <ExtensionReviewDialog review={review} command={command} />
+          <LeakDialog warning={leak} onClose={() => setLeak(null)} command={command} />
           <TaskManager bridge={bridge} open={tasksOpen} onOpen={setTasksOpen} command={command} />
           <CaretDialog
             open={caretAsked !== null}

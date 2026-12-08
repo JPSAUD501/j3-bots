@@ -26,6 +26,18 @@ By default, only the bot that asked may use what you save. **Let every bot use i
 
 On Android it is the same, on a screen for the list and one for each secret, and a copied value shows no preview. A one-time code key can be pasted, or read with the camera from the QR code the site shows.
 
+### Password Checkup
+
+At the top of **Settings → Secrets**, once you have a login, **Password Checkup** says how many problems it found among your logins, as Chrome's does. Its page lists them in three groups, each login leading to its page, where you edit it:
+
+- **Compromised**: the password was found in a data breach. Change it on the site now.
+- **Reused**: the same password is used on more than one site.
+- **Weak**: the password is easy to guess.
+
+It checks when you open it and a login hasn't been checked, when you press **Check again**, and on its own for a login you save or whose password you change. Reused and weak are worked out on the server alone. For compromised, the server sends [Have I Been Pwned](https://haveibeenpwned.com/Passwords)'s Pwned Passwords the first 5 characters of a hash of each password, which hundreds of breached passwords share, and looks for the rest of the hash in the answer itself: neither the password, its full hash, your user name nor the site leaves the server. When it can't reach the service, the page says how many passwords it couldn't check; none is called safe. There is no switch for it yet. [Security: Password Checkup](../architecture/security.md#password-checkup) has the detail.
+
+In the desktop app's browser, when you sign in with a password found in a breach, a dialog says **Change your password**; **Change password** opens the site's page for that in a new tab. Android doesn't show Password Checkup yet.
+
 ### A bot signs in with a login
 
 - **A bot uses a login only if the login allows that bot**, and its browser is on.

@@ -80,6 +80,7 @@ import * as Scheduler from "./routines/Scheduler.ts";
 import * as SettingsService from "./settings/SettingsService.ts";
 import * as SettingsStore from "./settings/SettingsStore.ts";
 import * as CredentialFills from "./secrets/Fill.ts";
+import * as PasswordCheckup from "./secrets/PasswordCheckup.ts";
 import * as PersonForms from "./secrets/PersonForms.ts";
 import * as PersonLogins from "./secrets/PersonLogins.ts";
 import * as SecretAsks from "./secrets/SecretAsks.ts";
@@ -127,7 +128,8 @@ import * as WorkSteps from "./turns/WorkSteps.ts";
  * `HarnessSources` J3 Bots installs harnesses from and finds the operator's
  * own with, the `SkillRepositories` skills are installed from, and what
  * `Tailscale` serves, where Telegram opens a Mini App when the server has no
- * public address. Which engine, browser, providers, disk, client, registry,
+ * public address, and the leaked passwords service Password Checkup asks
+ * (`PwnedPasswords`). Which engine, browser, providers, disk, client, registry,
  * sources, repositories and Tailscale are the caller's: the real ones in `server.ts`, in-memory or
  * local ones in tests. Building it starts the turn machinery, the phone
  * worker and what takes the phones' replies, the reaction worker and Telegram's polls, which run for as long as
@@ -192,6 +194,7 @@ export const layer = Layer.mergeAll(
       Connectors.layer,
       Skills.layer,
       SecretAsks.layer,
+      PasswordCheckup.layer,
       ConnectorAsks.layer,
       ConnectorInputs.layer,
       ConnectorSteps.layer,

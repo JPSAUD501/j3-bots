@@ -1260,6 +1260,7 @@ function toData(state: State, secrets: SecretsView, searchMessages: SearchMessag
     secrets,
     telegram: { supported: true, status: state.telegram },
     personLogins: true,
+    passwordCheckup: true,
     addresses: true,
     cards: true,
   };

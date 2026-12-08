@@ -16,6 +16,8 @@ import * as Scope from "effect/Scope";
 import { Browser } from "../browser/Browser.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { createBot } from "../testing/turns.ts";
+import { TestPwnedPasswords } from "../testing/pwnedPasswords.ts";
+import { PasswordCheckup } from "./PasswordCheckup.ts";
 import { PersonLogins } from "./PersonLogins.ts";
 import { Secrets } from "./Secrets.ts";
 
@@ -156,6 +158,54 @@ it.effect(
       // Only the person on the desktop that runs the tab.
       const elsewhere = yield* logins
         .matchOffer({ tab, offer: yield* send("x"), device: phone })
+        .pipe(Effect.flip);
+      assert.strictEqual(elsewhere._tag, "NotFound");
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "checks a sign-in's password for leaks, keeps the answer on the login saved with it, and says unknown when it cannot ask",
+  () =>
+    Effect.gen(function* () {
+      const logins = yield* PersonLogins;
+      const checkup = yield* PasswordCheckup;
+      const pwned = yield* TestPwnedPasswords;
+      yield* pwned.breach("leaked-password");
+      const { host, tabs } = yield* desktopWith([[`${SHOP}/login`, "both"]]);
+      const [tab] = tabs;
+      if (tab === undefined) return assert.fail("no tab");
+      const send = (password: string) =>
+        host.sendLogin(tab, { origin: SHOP, username: "ana@example.test", password });
+      const check = (offer: BrowserLoginOffer) =>
+        logins.checkOffer({ tab, offer, device: laptop }).pipe(Effect.orDie);
+      const leakOf = (id: SecretId) =>
+        Effect.map(
+          checkup.report.pipe(Effect.orDie),
+          (report) => report.logins.find((login) => login.id === id)?.leak,
+        );
+
+      assert.strictEqual(yield* check(yield* send("leaked-password")), "leaked");
+      const offer = yield* send("a-long-unusual-passphrase");
+      assert.strictEqual(yield* check(offer), "safe");
+      const { secret } = yield* logins
+        .saveFromTab({ id: SecretId.make("sec_leakaaaaaaaaaaaa"), tab, offer, device: laptop })
+        .pipe(Effect.orDie);
+      // Checked as it was saved.
+      while ((yield* leakOf(secret.id)) == null) yield* Effect.yieldNow;
+
+      // A breach later: signing in with it again finds it, and the saved login keeps that.
+      yield* pwned.breach("a-long-unusual-passphrase");
+      assert.strictEqual(yield* check(yield* send("a-long-unusual-passphrase")), "leaked");
+      assert.isTrue((yield* leakOf(secret.id))?.leaked);
+
+      // When the service cannot be asked: unknown, and what was known stays.
+      yield* pwned.setReachable(false);
+      assert.strictEqual(yield* check(yield* send("a-long-unusual-passphrase")), "unknown");
+      assert.isTrue((yield* leakOf(secret.id))?.leaked);
+
+      // Only the person on the desktop that runs the tab.
+      const elsewhere = yield* logins
+        .checkOffer({ tab, offer: yield* send("x"), device: phone })
         .pipe(Effect.flip);
       assert.strictEqual(elsewhere._tag, "NotFound");
     }).pipe(Effect.provide(TestDomain.layer)),

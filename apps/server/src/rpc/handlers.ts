@@ -72,6 +72,7 @@ import { T3Code } from "../connectors/T3Code.ts";
 import { SecretAsks } from "../secrets/SecretAsks.ts";
 import { Secrets } from "../secrets/Secrets.ts";
 import { PersonForms } from "../secrets/PersonForms.ts";
+import { PasswordCheckup } from "../secrets/PasswordCheckup.ts";
 import { PersonLogins } from "../secrets/PersonLogins.ts";
 import { Voice } from "../voice/Voice.ts";
 import { Skills } from "../skills/Skills.ts";
@@ -159,6 +160,7 @@ export const handlers = J3Rpcs.toLayer(
     );
     const secrets = yield* Secrets;
     const personLogins = yield* PersonLogins;
+    const checkup = yield* PasswordCheckup;
     const personForms = yield* PersonForms;
     /** Keeps each address or card the person's Settings brought in from another browser, for them: how many were new. */
     const keptCount = (
@@ -459,6 +461,10 @@ export const handlers = J3Rpcs.toLayer(
         personLogins.matchOffer({ tab, offer, device: device.id }),
       "secrets.saveFromTab": ({ id, tab, offer }) =>
         personLogins.saveFromTab({ id, tab, offer, device: device.id }),
+      "secrets.checkOffer": ({ tab, offer }) =>
+        personLogins.checkOffer({ tab, offer, device: device.id }),
+      "secrets.checkup": () => checkup.report,
+      "secrets.runCheckup": () => checkup.run,
       "secrets.accountsForTab": ({ tab }) =>
         personLogins.accountsForTab({ tab, device: device.id }),
       "secrets.fillTab": ({ id, tab }) => personLogins.fillTab({ id, tab, device: device.id }),

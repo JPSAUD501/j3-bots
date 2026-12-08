@@ -199,6 +199,7 @@ export type SettingsData = Pick<
   | "serverVersion"
   | "secrets"
   | "personLogins"
+  | "passwordCheckup"
   | "addresses"
   | "cards"
   | "connectors"
@@ -568,6 +569,7 @@ function PageBody({
         <SecretsSection
           secrets={{ view: data.secrets, intents: intents.secrets }}
           personLogins={data.personLogins}
+          checkup={data.passwordCheckup}
           addresses={data.addresses}
           cards={data.cards}
         />

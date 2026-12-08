@@ -7,6 +7,7 @@ import {
   type DeviceId,
   type LoginAccount,
   type LoginOfferMatch,
+  type OfferLeak,
   type LoginSaveOutcome,
   NotFound,
   type PersonFillOutcome,
@@ -23,6 +24,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { type PersonTab, TabAccess } from "../browser/TabAccess.ts";
+import { PasswordCheckup } from "./PasswordCheckup.ts";
 import { Secrets } from "./Secrets.ts";
 
 // The person's own logins in a desktop's browser (decision 0114;
@@ -44,6 +46,12 @@ export class PersonLogins extends Context.Service<
       readonly offer: BrowserLoginOffer;
       readonly device: DeviceId;
     }) => Effect.Effect<LoginOfferMatch, Conflict | NotFound>;
+    /** `secrets.checkOffer`, for the person on `device` (decision 0176). */
+    readonly checkOffer: (input: {
+      readonly tab: BrowserTabRef;
+      readonly offer: BrowserLoginOffer;
+      readonly device: DeviceId;
+    }) => Effect.Effect<OfferLeak, Conflict | NotFound>;
     /** `secrets.saveFromTab`, for the person on `device`. */
     readonly saveFromTab: (input: {
       readonly id: SecretId;
@@ -100,6 +108,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const secrets = yield* Secrets;
     const tabs = yield* TabAccess;
+    const checkup = yield* PasswordCheckup;
 
     const personTab = (
       tab: BrowserTabRef,
@@ -130,6 +139,28 @@ export const layer = Layer.effect(
         { origin: page.origin, username: read.username, password: read.password },
       ]);
       return match?._tag ?? "new";
+    });
+
+    const checkOffer = Effect.fn("PersonLogins.checkOffer")(function* (input: {
+      readonly tab: BrowserTabRef;
+      readonly offer: BrowserLoginOffer;
+      readonly device: DeviceId;
+    }) {
+      const { host } = yield* personTab(input.tab, input.device);
+      // Read, not taken, as for the comparison: the offer stays for the person to answer.
+      const read = yield* host
+        .readLogin({ tab: input.tab, offer: input.offer })
+        .pipe(Effect.mapError(fromHost));
+      const page = pageOrigin(read.origin);
+      if ("refused" in page) return yield* new NotFound({ resource: "browser-tab" });
+      // The login saved already with this password keeps the answer, as the checkup's would.
+      const [match] = yield* secrets.matchLogins([
+        { origin: page.origin, username: read.username, password: read.password },
+      ]);
+      return yield* checkup.checkPassword({
+        password: read.password,
+        savedAs: match?._tag === "same" ? match.id : null,
+      });
     });
 
     const saveFromTab = Effect.fn("PersonLogins.saveFromTab")(function* (input: {
@@ -255,6 +286,13 @@ export const layer = Layer.effect(
         : ({ _tag: "refused", reason: "gone" } satisfies PersonSignInOutcome);
     });
 
-    return PersonLogins.of({ matchOffer, saveFromTab, accountsForTab, fillTab, signInTab });
+    return PersonLogins.of({
+      matchOffer,
+      checkOffer,
+      saveFromTab,
+      accountsForTab,
+      fillTab,
+      signInTab,
+    });
   }),
 );

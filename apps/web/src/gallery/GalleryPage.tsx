@@ -6008,16 +6008,16 @@ function SecretsGallerySection() {
           width={420}
           height={520}
         >
-          <SecretsSection secrets={saved} personLogins addresses cards />
+          <SecretsSection secrets={saved} personLogins checkup addresses cards />
         </Frame>
         <Frame padded label="None saved yet; Add a secret opens the form" width={420} height={640}>
-          <SecretsSection secrets={empty} personLogins addresses cards />
+          <SecretsSection secrets={empty} personLogins checkup addresses cards />
         </Frame>
         <Frame padded label="The key file is missing" width={420} height={200}>
-          <SecretsSection secrets={unreadable} personLogins addresses cards />
+          <SecretsSection secrets={unreadable} personLogins checkup addresses cards />
         </Frame>
         <Frame padded label="Changed by a newer release" width={420} height={180}>
-          <SecretsSection secrets={newer} personLogins addresses cards />
+          <SecretsSection secrets={newer} personLogins checkup addresses cards />
         </Frame>
       </div>
     </Section>
@@ -8580,6 +8580,7 @@ function LoginOfferFrame({ found }: { readonly found: "new" | "changed" }) {
     accounts: secrets.intents.accountsForTab,
     fill: secrets.intents.fillTab,
     signIn: secrets.intents.signInTab,
+    checkLeak: null,
   }));
   return (
     <DesktopBrowserFrame
@@ -8633,6 +8634,7 @@ function SiteSignInFrame({ secure }: { readonly secure: boolean }) {
       accounts: secrets.intents.accountsForTab,
       fill: secrets.intents.fillTab,
       signIn: secrets.intents.signInTab,
+      checkLeak: null,
     };
   });
   return (

@@ -102,6 +102,8 @@ import type {
   LoginAccount,
   LoginOfferMatch,
   LoginSaveOutcome,
+  OfferLeak,
+  CheckupReport,
   PersonFillOutcome,
   PersonSignInOutcome,
   Secret,
@@ -293,6 +295,15 @@ export interface SecretsHandle {
     tab: BrowserTabRef,
     offer: BrowserLoginOffer,
   ) => Promise<Secrets.SecretsResult<LoginOfferMatch>>;
+  /** See `Secrets.checkOffer`. */
+  readonly checkOffer: (
+    tab: BrowserTabRef,
+    offer: BrowserLoginOffer,
+  ) => Promise<Secrets.SecretsResult<OfferLeak>>;
+  /** See `Secrets.checkup`. */
+  readonly checkup: () => Promise<Secrets.SecretsResult<CheckupReport>>;
+  /** See `Secrets.runCheckup`. */
+  readonly runCheckup: () => Promise<Secrets.SecretsResult<CheckupReport>>;
   /** See `Secrets.saveFromTab`. */
   readonly saveFromTab: (
     tab: BrowserTabRef,
@@ -1089,6 +1100,8 @@ export interface J3Client {
   readonly personLogins: Readable<boolean>;
   /** See `Roster.siteSignIns`: whether a site's sign-in over HTTP offers the person's logins. */
   readonly siteSignIns: Readable<boolean>;
+  /** See `Roster.passwordCheckup`: whether Password Checkup runs, and a sign-in is checked for leaks. */
+  readonly passwordCheckup: Readable<boolean>;
   /** See `Roster.addresses`: whether the server keeps addresses, which the desktop's browser fills. */
   readonly addresses: Readable<boolean>;
   /** See `Roster.cards`: whether the server keeps cards, which the desktop's browser fills. */
@@ -1623,6 +1636,9 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       matchLogins: (logins) => run.promise(services.secrets.matchLogins(logins)),
       matchOffer: (tab, offer) => run.promise(services.secrets.matchOffer(tab, offer)),
       saveFromTab: (tab, offer) => run.promise(services.secrets.saveFromTab(tab, offer)),
+      checkOffer: (tab, offer) => run.promise(services.secrets.checkOffer(tab, offer)),
+      checkup: () => run.promise(services.secrets.checkup),
+      runCheckup: () => run.promise(services.secrets.runCheckup),
       accountsForTab: (tab) => run.promise(services.secrets.accountsForTab(tab)),
       fillTab: (tab, id) => run.promise(services.secrets.fillTab(tab, id)),
       signInTab: (tab, id) => run.promise(services.secrets.signInTab(tab, id)),
@@ -1781,6 +1797,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     sharedBrowser: services.roster.sharedBrowser,
     personLogins: services.roster.personLogins,
     siteSignIns: services.roster.siteSignIns,
+    passwordCheckup: services.roster.passwordCheckup,
     addresses: services.roster.addresses,
     cards: services.roster.cards,
     computers: services.roster.computers,

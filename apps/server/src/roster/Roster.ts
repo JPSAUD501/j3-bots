@@ -72,6 +72,8 @@ const SERVES = {
   personLogins: true,
   /** The server signs in with the person's login where a site asks over HTTP (decision 0162). */
   siteSignIns: true,
+  /** The server runs Password Checkup and checks a sign-in's password for leaks (decision 0176). */
+  passwordCheckup: true,
   /** The server is a channel to Telegram (`TelegramRpcs`, decision 0133). */
   telegram: true,
   /** The server keeps and fills the person's addresses, listed on request (decision 0144). */
