@@ -265,7 +265,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
 
         // Twelve tabs in the narrow window: every one in the strip, with no list to open.
         for (let index = 4; index <= 12; index += 1) yield* open(`tab-${index}`);
-        yield* until(state(), (now) => now.tabs.length === 12);
+        // The last one named by its page, as the check closes it by that name.
+        const twelve = yield* until(
+          state(),
+          (now) => now.tabs.length === 12 && tabNamed(now, "tab-12") !== undefined,
+        );
         // Every one of the twelve in view, none behind a scroll.
         yield* until(
           Effect.promise(() =>
@@ -318,7 +322,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             Reflect.set(window, "stripWidths", widths);
           }),
         );
-        const last = tabNamed(yield* state(), "tab-12");
+        const last = tabNamed(twelve, "tab-12");
         if (last === undefined) return assert.fail("the twelfth tab is gone");
         yield* ask(page, { _tag: "close", tab: last.ref });
         yield* until(stripOf(page), (names) => names.length === 11);
