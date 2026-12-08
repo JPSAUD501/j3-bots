@@ -124,6 +124,7 @@ import { SkeletonRows } from "./ui/skeleton";
 import { UsageSection } from "./UsageSection";
 import { VoiceSection } from "./VoiceSettings";
 import { SecretsSection } from "./secrets/SecretsSection";
+import { type LeakDetection } from "./secrets/Checkup";
 import { T3CodeSection } from "./T3CodeSettings";
 import { TelegramSettings } from "./telegram/TelegramSettings";
 import { Button } from "./ui/button";
@@ -476,6 +477,31 @@ function PageView({
 }
 
 /** What one page of Settings holds. */
+/**
+ * The switch for Password Checkup's leak checks (`Settings.passwordLeakDetection`),
+ * saved at once; null from a server whose settings do not carry it.
+ */
+const leakDetectionOf = (
+  data: SettingsData,
+  onSave: SettingsIntents["updateSettings"],
+): LeakDetection | null => {
+  const on = data.settings?.passwordLeakDetection;
+  if (on === undefined) return null;
+  const save = data.settingsSaves["leak-detection"];
+  const saving = save._tag === "saving";
+  const readOnly = saving || !data.connected;
+  return {
+    on,
+    switched: saving ? save.changes.passwordLeakDetection : on,
+    readOnly,
+    failed: save._tag === "failed",
+    onChange: (next) => {
+      if (readOnly) return;
+      onSave({ section: "leak-detection", changes: { passwordLeakDetection: next } });
+    },
+  };
+};
+
 function PageBody({
   page,
   data,
@@ -570,6 +596,7 @@ function PageBody({
           secrets={{ view: data.secrets, intents: intents.secrets }}
           personLogins={data.personLogins}
           checkup={data.passwordCheckup}
+          leakDetection={leakDetectionOf(data, intents.updateSettings)}
           addresses={data.addresses}
           cards={data.cards}
         />

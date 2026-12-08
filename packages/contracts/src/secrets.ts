@@ -659,7 +659,7 @@ export type LoginSaveOutcome = typeof LoginSaveOutcome.Type;
  *
  * - `leak`: whether its password was found in a data breach, and when that
  *   was checked; null when it was not checked since the password was saved,
- *   or the check could not be made;
+ *   the check could not be made, or leak detection is off;
  * - `weak`: its password is easy to guess;
  * - `reused`: a login that shares none of its sites has the same password.
  */
@@ -677,8 +677,9 @@ export type CheckupReport = typeof CheckupReport.Type;
 
 /**
  * Whether the password of a login the person just signed in with was found
- * in a data breach (`secrets.checkOffer`): `unknown` when that could not be
- * checked, which is never taken as safe.
+ * in a data breach (`secrets.checkOffer`): `unknown` when it was not checked,
+ * because leak detection is off or the service could not be asked, which is
+ * never taken as safe.
  */
 export const OfferLeak = Schema.Literals(["leaked", "safe", "unknown"]);
 export type OfferLeak = typeof OfferLeak.Type;

@@ -54,7 +54,7 @@ import {
   useSecretsFailureText,
 } from "./parts";
 import { countryCodes } from "./countries";
-import { CheckupEntry, CheckupPage, useCheckup } from "./Checkup";
+import { CheckupEntry, CheckupPage, type LeakDetection, useCheckup } from "./Checkup";
 import { hideShownLater } from "./shown";
 import { Icon } from "../ui/icon";
 import { EmptyLine } from "../ui/empty";
@@ -99,6 +99,7 @@ export function SecretsSection({
   secrets,
   personLogins,
   checkup: checkupOn,
+  leakDetection,
   addresses,
   cards,
 }: {
@@ -107,6 +108,8 @@ export function SecretsSection({
   readonly personLogins: boolean;
   /** The server runs Password Checkup over the logins (decision 0176). */
   readonly checkup: boolean;
+  /** The switch for its leak checks; null from a server that has none. */
+  readonly leakDetection: LeakDetection | null;
   /** The server keeps addresses the person fills forms with (decision 0144): one can be added. */
   readonly addresses: boolean;
   /** The server keeps cards the person fills forms with (decision 0146): one can be added. */
@@ -122,7 +125,7 @@ export function SecretsSection({
       ? view.secrets.filter((secret) => secret.kind._tag === "login")
       : [];
   const checkupShown = checkupOn && logins.length > 0;
-  const checkup = useCheckup(secrets, checkupShown);
+  const checkup = useCheckup(secrets, checkupShown, leakDetection?.on ?? true);
 
   const body = () => {
     if (view._tag === "loading") return <SkeletonRows />;
@@ -151,6 +154,7 @@ export function SecretsSection({
         <CheckupPage
           checkup={checkup}
           logins={logins}
+          leakDetection={leakDetection}
           onBack={list}
           onOpen={(id) => setScreen({ _tag: "secret", id, from: "checkup" })}
         />

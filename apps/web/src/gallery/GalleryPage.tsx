@@ -308,6 +308,7 @@ import { SecretAskCard } from "../components/SecretAskCard";
 import { askAccessOf } from "../components/secrets/parts";
 import { MiniAppPanel } from "../miniApp/MiniAppPanel";
 import type { MiniAppCardIntents } from "../miniApp/WaitingCard";
+import { type LeakDetection } from "../components/secrets/Checkup";
 import { SecretsSection } from "../components/secrets/SecretsSection";
 import { WorkFold } from "../components/WorkFold";
 import type { DictationSource } from "../components/Dictation";
@@ -5999,6 +6000,15 @@ function SecretsGallerySection() {
   const empty = useSampleSecrets({ state: "ready", now });
   const unreadable = useSampleSecrets({ state: "unreadable", now });
   const newer = useSampleSecrets({ state: "newer", now });
+  // The checkup's switch for leak checks, which saves at once.
+  const [detecting, setDetecting] = useState(true);
+  const leakDetection: LeakDetection = {
+    on: detecting,
+    switched: detecting,
+    readOnly: false,
+    failed: false,
+    onChange: setDetecting,
+  };
   return (
     <Section title="Settings: secrets">
       <div className="flex flex-wrap gap-4">
@@ -6008,16 +6018,44 @@ function SecretsGallerySection() {
           width={420}
           height={520}
         >
-          <SecretsSection secrets={saved} personLogins checkup addresses cards />
+          <SecretsSection
+            secrets={saved}
+            personLogins
+            checkup
+            leakDetection={leakDetection}
+            addresses
+            cards
+          />
         </Frame>
         <Frame padded label="None saved yet; Add a secret opens the form" width={420} height={640}>
-          <SecretsSection secrets={empty} personLogins checkup addresses cards />
+          <SecretsSection
+            secrets={empty}
+            personLogins
+            checkup
+            leakDetection={leakDetection}
+            addresses
+            cards
+          />
         </Frame>
         <Frame padded label="The key file is missing" width={420} height={200}>
-          <SecretsSection secrets={unreadable} personLogins checkup addresses cards />
+          <SecretsSection
+            secrets={unreadable}
+            personLogins
+            checkup
+            leakDetection={leakDetection}
+            addresses
+            cards
+          />
         </Frame>
         <Frame padded label="Changed by a newer release" width={420} height={180}>
-          <SecretsSection secrets={newer} personLogins checkup addresses cards />
+          <SecretsSection
+            secrets={newer}
+            personLogins
+            checkup
+            leakDetection={leakDetection}
+            addresses
+            cards
+          />
         </Frame>
       </div>
     </Section>

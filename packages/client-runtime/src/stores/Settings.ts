@@ -47,7 +47,9 @@ export type SettingsChange =
   /** Sent only to a server whose settings carry `favoriteModels`. */
   | { readonly section: "favorites"; readonly changes: FavoriteChanges }
   /** Sent only to a server whose settings carry `automaticUpdates`. */
-  | { readonly section: "server-updates"; readonly changes: ServerUpdatesChanges };
+  | { readonly section: "server-updates"; readonly changes: ServerUpdatesChanges }
+  /** Sent only to a server whose settings carry `passwordLeakDetection`. */
+  | { readonly section: "leak-detection"; readonly changes: LeakDetectionChanges };
 
 /** The starred models, whole, in the order the operator starred them. */
 export interface FavoriteChanges {
@@ -57,6 +59,11 @@ export interface FavoriteChanges {
 /** The operator's switch for usage data; only for a server whose settings carry `telemetry`. */
 export interface UsageDataChanges {
   readonly enabled: boolean;
+}
+
+/** Whether the person's passwords are checked for leaks (decision 0176). */
+export interface LeakDetectionChanges {
+  readonly passwordLeakDetection: boolean;
 }
 
 /** Whether the server updates itself once no bot is at work (decision 0158). */
@@ -99,6 +106,7 @@ export interface SettingsSaves {
   readonly "usage-data": SettingsSave<UsageDataChanges>;
   readonly favorites: SettingsSave<FavoriteChanges>;
   readonly "server-updates": SettingsSave<ServerUpdatesChanges>;
+  readonly "leak-detection": SettingsSave<LeakDetectionChanges>;
 }
 
 /**
@@ -176,6 +184,7 @@ export const layer = Layer.effect(
       "usage-data": new Cell<SettingsSaves["usage-data"]>({ _tag: "idle" }),
       favorites: new Cell<SettingsSaves["favorites"]>({ _tag: "idle" }),
       "server-updates": new Cell<SettingsSaves["server-updates"]>({ _tag: "idle" }),
+      "leak-detection": new Cell<SettingsSaves["leak-detection"]>({ _tag: "idle" }),
     };
 
     const latest = latestRead((settings: SettingsValue) => state.set(ready(settings)));
@@ -233,6 +242,7 @@ export const layer = Layer.effect(
           readonly telemetry?: boolean;
           readonly favoriteModels?: ReadonlyArray<ModelChoice>;
           readonly automaticUpdates?: boolean;
+          readonly passwordLeakDetection?: boolean;
         },
     ) {
       const commandId = yield* actions.commandId;
@@ -270,6 +280,8 @@ export const layer = Layer.effect(
           return yield* save(saves.favorites, change.changes, change.changes);
         case "server-updates":
           return yield* save(saves["server-updates"], change.changes, change.changes);
+        case "leak-detection":
+          return yield* save(saves["leak-detection"], change.changes, change.changes);
       }
     });
 

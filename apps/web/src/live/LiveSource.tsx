@@ -1077,6 +1077,7 @@ function LiveShell({
   const usageDataSave = useReadable(j3.settingsSaves["usage-data"]);
   const favoritesSave = useReadable(j3.settingsSaves.favorites);
   const serverUpdatesSave = useReadable(j3.settingsSaves["server-updates"]);
+  const leakDetectionSave = useReadable(j3.settingsSaves["leak-detection"]);
   const devices = useDevices();
   const themes = useThemesView(j3);
   const conversation = useConversation(target);
@@ -1625,6 +1626,7 @@ function LiveShell({
       "usage-data": usageDataSave,
       favorites: favoritesSave,
       "server-updates": serverUpdatesSave,
+      "leak-detection": leakDetectionSave,
     },
     settingsOpen,
     settingsPage,

@@ -202,6 +202,15 @@ export const Settings = Schema.Struct({
    * shows no switch for it.
    */
   automaticUpdates: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Whether the person's passwords are checked against the leaked passwords
+   * service (decision 0176), as Chrome's "Warn you if passwords are exposed
+   * in a data breach": by Password Checkup, as a login is saved, and after a
+   * sign-in. On by default. Off, nothing goes to the service, and every
+   * login's `leak` is null. Absent from a server that runs no Password
+   * Checkup: a client then shows no switch for it.
+   */
+  passwordLeakDetection: Schema.optionalKey(Schema.Boolean),
 });
 export type Settings = typeof Settings.Type;
 
@@ -255,5 +264,10 @@ export const SettingsChange = Schema.Struct({
    * one would take the rest of the change and drop it.
    */
   automaticUpdates: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Sent only to a server whose settings carry `passwordLeakDetection`: an
+   * older one would take the rest of the change and drop it.
+   */
+  passwordLeakDetection: Schema.optionalKey(Schema.Boolean),
 });
 export type SettingsChange = typeof SettingsChange.Type;
