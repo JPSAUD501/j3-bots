@@ -15,6 +15,7 @@ import {
   historyPage,
   historyToStart,
   withImported,
+  withLinkedPages,
   withoutVisits,
   withTitle,
   withVisit,
@@ -301,5 +302,67 @@ describe("another browser's history brought in", () => {
     assert.strictEqual(history.pages.length, HISTORY_SIZE);
     assert.strictEqual(added, HISTORY_SIZE);
     assert.strictEqual(history.visits.at(-1)?.at, 5);
+  });
+});
+
+describe("a linked Chrome's history", () => {
+  const LINK = "link-of-chrome-at-work";
+  const visitsOf = (history: History) =>
+    history.visits.map((visit) => [visit.url, visit.at, visit.link ?? null]);
+
+  it("takes a visit an import brought as the browser's, and keeps the visits it holds", () => {
+    const imported = withImported(EMPTY_HISTORY, [
+      { url: "https://a.example/", title: "A", at: 10 },
+    ]).history;
+    const linked = withLinkedPages(
+      imported,
+      LINK,
+      [{ url: "https://a.example/", title: "A now", visits: [{ at: 20 }, { at: 10 }] }],
+      false,
+    );
+    assert.deepStrictEqual(visitsOf(linked), [
+      ["https://a.example/", 20, LINK],
+      ["https://a.example/", 10, LINK],
+    ]);
+    assert.strictEqual(linked.pages[0]?.title, "A now");
+    // The browser removed the visit at 10: it goes here too.
+    const after = withLinkedPages(
+      linked,
+      LINK,
+      [{ url: "https://a.example/", title: "A now", visits: [{ at: 20 }] }],
+      false,
+    );
+    assert.deepStrictEqual(visitsOf(after), [["https://a.example/", 20, LINK]]);
+  });
+
+  it("keeps the visits of a whole as all the browser holds, the app's own untouched", () => {
+    const mine = historyOf({ url: "https://mine.example/", at: 5 });
+    const linked = withLinkedPages(
+      mine,
+      LINK,
+      [{ url: "https://b.example/", title: "B", visits: [{ at: 7 }] }],
+      false,
+    );
+    const whole = withLinkedPages(
+      linked,
+      LINK,
+      [{ url: "https://c.example/", title: "C", visits: [{ at: 9 }] }],
+      true,
+    );
+    assert.deepStrictEqual(visitsOf(whole), [
+      ["https://c.example/", 9, LINK],
+      ["https://mine.example/", 5, null],
+    ]);
+  });
+
+  it("does not bring again a visit the person forgot here", () => {
+    const page = { url: "https://a.example/", title: "A", visits: [{ at: 20 }, { at: 10 }] };
+    const linked = withLinkedPages(EMPTY_HISTORY, LINK, [page], false);
+    const forgotten = withoutVisits(linked, (visit) => visit.at === 10);
+    const again = withLinkedPages(forgotten, LINK, [page], true);
+    assert.deepStrictEqual(visitsOf(again), [["https://a.example/", 20, LINK]]);
+    // Once the browser no longer holds it, nothing is kept of it.
+    const gone = withLinkedPages(again, LINK, [{ ...page, visits: [{ at: 20 }] }], true);
+    assert.strictEqual(gone.dropped, undefined);
   });
 });

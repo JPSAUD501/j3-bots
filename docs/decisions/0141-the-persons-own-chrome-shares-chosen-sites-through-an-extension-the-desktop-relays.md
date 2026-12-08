@@ -1,6 +1,6 @@
 # 0141: The person's own Chrome shares the sites they choose, through an extension the desktop app relays
 
-**Status:** Accepted for 0.21.
+**Status:** Accepted for 0.21. Extended by [0171](0171-the-persons-own-chrome-keeps-its-bookmarks-and-history-in-step-through-j3-link.md): a linked browser also keeps its bookmarks in step with J3 Bots' and brings its history to the computer's, while the person has each on.
 
 ## Context
 

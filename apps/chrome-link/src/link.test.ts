@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @effect-diagnostics globalTimers:off -- the link runs on promises, which the test lets settle on the platform's timers.
-import type { BrowserCookie } from "@j3-bots/contracts";
+import { BookmarkId, type BrowserCookie } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
+import type { ChromeBookmark } from "./bookmarks.ts";
 import type { ChromeCookie } from "./cookies.ts";
+import { type HistoryQueue, NOTHING_QUEUED } from "./history.ts";
 import { GATHER_MS, type Link, makeLink, MARKER_NAME, NOTHING_SAVED, type Saved } from "./link.ts";
-import { type AppMessage, type ExtensionMessage, MAX_MESSAGE_TO_EXTENSION } from "./protocol.ts";
+import {
+  type AppMessage,
+  type ExtensionMessage,
+  LINK_PROTOCOL_VERSION,
+  MAX_MESSAGE_TO_EXTENSION,
+} from "./protocol.ts";
 import { originsOf, siteOfHost } from "./sites.ts";
 
-// The extension's side of the link against a fake browser: cookies kept in
-// memory, which report their changes as Chrome's `cookies.onChanged` does,
-// and the app played by the test over a fake native connection.
+// The extension's side of the link against a fake browser: cookies,
+// bookmarks and history kept in memory, which report their changes as
+// Chrome's events do, and the app played by the test over a fake native
+// connection.
 
 const LASTS = 4_000_000_000;
 
@@ -54,6 +62,65 @@ const fakeBrowser = (saved: Saved = NOTHING_SAVED) => {
   };
 
   let failsRemovals = false;
+
+  // The bookmarks, as Chrome keeps them: its bar `1`, other bookmarks `2` and mobile ones `3`.
+  interface Node {
+    readonly id: string;
+    parent: string;
+    title: string;
+    url?: string;
+  }
+  const nodes = new Map<string, Node>();
+  const children = new Map<string, Array<string>>([
+    ["0", ["1", "2", "3"]],
+    ["1", []],
+    ["2", []],
+    ["3", []],
+  ]);
+  let bookmarkIds = 10;
+  const ROOT_TYPES: Record<string, string> = { "1": "bookmarks-bar", "2": "other", "3": "mobile" };
+  const treeOf = (id: string, index: number): ChromeBookmark => {
+    const node = nodes.get(id);
+    const kids = children.get(id);
+    return {
+      id,
+      index,
+      title: node?.title ?? "",
+      ...(node?.url === undefined ? {} : { url: node.url }),
+      ...(ROOT_TYPES[id] === undefined ? {} : { folderType: ROOT_TYPES[id] }),
+      ...(kids === undefined ? {} : { children: kids.map(treeOf) }),
+    };
+  };
+  const placeOf = (id: string) => {
+    const parent = nodes.get(id)?.parent;
+    const index = parent === undefined ? -1 : (children.get(parent)?.indexOf(id) ?? -1);
+    return parent === undefined || index === -1 ? undefined : { parentId: parent, index };
+  };
+  const bookmarksChanged = () => link?.bookmarksChanged();
+  const putBookmark = (details: {
+    parentId: string;
+    index: number;
+    title: string;
+    url?: string;
+  }) => {
+    const id = String(++bookmarkIds);
+    const kids = children.get(details.parentId);
+    if (kids === undefined) throw new Error("No such folder.");
+    nodes.set(id, {
+      id,
+      parent: details.parentId,
+      title: details.title,
+      ...(details.url === undefined ? {} : { url: details.url }),
+    });
+    if (details.url === undefined) children.set(id, []);
+    kids.splice(details.index, 0, id);
+    bookmarksChanged();
+    return id;
+  };
+
+  // The history: each page with its visits.
+  const pages = new Map<string, { title: string; visits: Array<number> }>();
+  let historyQueue: HistoryQueue = NOTHING_QUEUED;
 
   const hasAccess = (domain: string) => {
     const site = siteOfHost(domain);
@@ -125,6 +192,58 @@ const fakeBrowser = (saved: Saved = NOTHING_SAVED) => {
       read: async () => kept,
       write: async (next: Saved) => {
         kept = next;
+      },
+    },
+    bookmarks: {
+      tree: async () => [treeOf("0", 0)],
+      place: async (id: string) => placeOf(id),
+      create: async (details: { parentId: string; index: number; title: string; url?: string }) =>
+        putBookmark(details),
+      update: async (id: string, changes: { title: string; url?: string }) => {
+        const node = nodes.get(id);
+        if (node === undefined) throw new Error("No such bookmark.");
+        node.title = changes.title;
+        if (changes.url !== undefined) node.url = changes.url;
+        bookmarksChanged();
+      },
+      move: async (id: string, to: { parentId: string; index: number }) => {
+        const node = nodes.get(id);
+        const from = placeOf(id);
+        const into = children.get(to.parentId);
+        if (node === undefined || from === undefined || into === undefined)
+          throw new Error("No such bookmark.");
+        children.get(from.parentId)?.splice(from.index, 1);
+        // As Chrome, an index past the node's own in its folder counts the node.
+        into.splice(
+          from.parentId === to.parentId && to.index > from.index ? to.index - 1 : to.index,
+          0,
+          id,
+        );
+        node.parent = to.parentId;
+        bookmarksChanged();
+      },
+      removeTree: async (id: string) => {
+        const from = placeOf(id);
+        if (from === undefined) throw new Error("No such bookmark.");
+        children.get(from.parentId)?.splice(from.index, 1);
+        nodes.delete(id);
+        bookmarksChanged();
+      },
+    },
+    history: {
+      search: async (query: { startTime: number; maxResults: number }) =>
+        [...pages]
+          .filter(([, page]) => page.visits.some((at) => at >= query.startTime))
+          .toSorted(([, a], [, b]) => Math.max(...b.visits) - Math.max(...a.visits))
+          .slice(0, query.maxResults)
+          .map(([url, page]) => ({ url, title: page.title })),
+      visits: async (url: string) =>
+        (pages.get(url)?.visits ?? []).map((at) => ({ visitTime: at, transition: "link" })),
+    },
+    historyQueue: {
+      read: async () => historyQueue,
+      write: async (next: HistoryQueue) => {
+        historyQueue = next;
       },
     },
     run: {
@@ -227,6 +346,35 @@ const fakeBrowser = (saved: Saved = NOTHING_SAVED) => {
       for (const [key, each] of jar) if (each.session) jar.delete(key);
       ended?.("ended");
       toLink = undefined;
+    },
+    /** The person bookmarks `url` in the bar's end, or makes a folder there. */
+    bookmark: (title: string, url?: string) =>
+      putBookmark({
+        parentId: "1",
+        index: children.get("1")?.length ?? 0,
+        title,
+        ...(url === undefined ? {} : { url }),
+      }),
+    /** The person renames a bookmark. */
+    rename: (id: string, title: string) => {
+      const node = nodes.get(id);
+      if (node !== undefined) node.title = title;
+      bookmarksChanged();
+    },
+    /** The bookmarks bar's titles, in order. */
+    bar: () => (children.get("1") ?? []).map((id) => nodes.get(id)?.title),
+    /** The person visits `url` now. */
+    visit: (url: string, title: string) => {
+      const page = pages.get(url) ?? { title, visits: [] };
+      page.title = title;
+      page.visits.push(clock);
+      pages.set(url, page);
+      link?.visited(url);
+    },
+    /** The person removes `url` from the history. */
+    forgetPage: (url: string) => {
+      pages.delete(url);
+      link?.visitsRemoved({ allHistory: false, urls: [url] });
     },
     app: (message: AppMessage) => toLink?.(message),
     posted,
@@ -438,7 +586,7 @@ describe("J3 Link's side of the link", () => {
     await fake.settle();
     expect(fake.granted()).toEqual([]);
     expect(fake.posted).toEqual([
-      { _tag: "unheard", protocol: 1, link: hello?.link, scope: ["x.test"] },
+      { _tag: "unheard", protocol: LINK_PROTOCOL_VERSION, link: hello?.link, scope: ["x.test"] },
     ]);
     expect((await link.view()).state).toBe("unlinked");
 
@@ -448,5 +596,99 @@ describe("J3 Link's side of the link", () => {
     fake.posted.length = 0;
     await link.start();
     expect(fake.posted).toEqual([]);
+  });
+});
+
+/** The messages of `tag` the extension posted. */
+const told = <T extends ExtensionMessage["_tag"]>(
+  posted: ReadonlyArray<ExtensionMessage>,
+  tag: T,
+): ReadonlyArray<Extract<ExtensionMessage, { readonly _tag: T }>> =>
+  posted.filter(
+    (message): message is Extract<ExtensionMessage, { readonly _tag: T }> => message._tag === tag,
+  );
+
+describe("J3 Link's bookmarks and history", () => {
+  it("tells the bookmarks once they are on, makes the server's changes, and does not tell them back", async () => {
+    const { fake, link } = await linked([]);
+    fake.bookmark("Docs", "https://docs.example/");
+    await link.setSync({ bookmarks: true });
+    await fake.pass(GATHER_MS);
+    expect(told(fake.posted, "syncChanged").at(-1)?.sync.bookmarks).not.toBeNull();
+    const first = told(fake.posted, "bookmarks");
+    expect(first.map(({ bookmarks }) => bookmarks.nodes.map((node) => node.title))).toEqual([
+      ["Docs"],
+    ]);
+
+    fake.posted.length = 0;
+    const ref = BookmarkId.make("bookmark-made-in-j3");
+    fake.app({
+      _tag: "writeBookmarks",
+      call: 7,
+      changes: [
+        {
+          _tag: "create",
+          ref,
+          parent: { _tag: "root", root: "bar" },
+          after: null,
+          title: "From J3",
+          url: "https://j3.example/",
+        },
+      ],
+    });
+    await fake.pass(GATHER_MS);
+    expect(fake.bar()).toEqual(["From J3", "Docs"]);
+    const [written] = told(fake.posted, "bookmarksWritten");
+    expect(written?.call).toBe(7);
+    expect(written?.made.map((made) => made.ref)).toEqual([ref]);
+    // The browser's events for the write's own change are not told again.
+    expect(told(fake.posted, "bookmarks")).toEqual([]);
+
+    const madeId = written?.made[0]?.id ?? "";
+    fake.rename(madeId, "Renamed in Chrome");
+    await fake.pass(GATHER_MS);
+    expect(
+      told(fake.posted, "bookmarks").map(({ bookmarks }) =>
+        bookmarks.nodes.map((node) => node.title),
+      ),
+    ).toEqual([["Renamed in Chrome", "Docs"]]);
+  });
+
+  it("turns its bookmarks off when the app says so", async () => {
+    const { fake, link } = await linked([]);
+    await link.setSync({ bookmarks: true });
+    fake.app({ _tag: "setSync", bookmarks: false });
+    await fake.settle();
+    expect(told(fake.posted, "syncChanged").at(-1)?.sync.bookmarks).toBeNull();
+    expect((await link.view()).bookmarks).toBe("off");
+  });
+
+  it("keeps the history's changes while the app is closed, and tells them once it is reached", async () => {
+    const { fake, link } = await linked([]);
+    fake.visit("https://a.example/", "A");
+    await link.setSync({ history: true });
+    await fake.settle();
+    expect(told(fake.posted, "history").map(({ pages, whole }) => [pages.length, whole])).toEqual([
+      [1, true],
+    ]);
+
+    fake.appCloses();
+    await fake.settle();
+    fake.posted.length = 0;
+    await fake.pass(1_000);
+    fake.visit("https://b.example/", "B");
+    fake.forgetPage("https://a.example/");
+    await fake.pass(60_000);
+    expect(told(fake.posted, "history")).toEqual([]);
+
+    await link.start();
+    fake.app({ _tag: "status", status: "linked" });
+    await fake.settle();
+    expect(
+      told(fake.posted, "history").map(({ pages, whole }) => [pages.map((p) => p.url), whole]),
+    ).toEqual([[["https://b.example/"], false]]);
+    expect(told(fake.posted, "historyForgotten")).toEqual([
+      { _tag: "historyForgotten", urls: ["https://a.example/"] },
+    ]);
   });
 });

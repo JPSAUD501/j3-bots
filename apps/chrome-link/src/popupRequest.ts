@@ -9,6 +9,11 @@ export const PopupRequest = Schema.Union([
   Schema.TaggedStruct("unshare", { site: Schema.String }),
   Schema.TaggedStruct("unlink", {}),
   Schema.TaggedStruct("relink", {}),
+  Schema.TaggedStruct("setSync", {
+    bookmarks: Schema.optionalKey(Schema.Boolean),
+    history: Schema.optionalKey(Schema.Boolean),
+  }),
+  Schema.TaggedStruct("rename", { name: Schema.String.check(Schema.isMaxLength(200)) }),
 ]);
 export type PopupRequest = typeof PopupRequest.Type;
 
@@ -33,10 +38,17 @@ export const LinkState = Schema.Literals([
 
 export type LinkState = typeof LinkState.Type;
 
-/** What the popup shows: where the link stands, and the sites shared. */
+/**
+ * What the popup shows: where the link stands, the sites shared, whether
+ * the bookmarks are kept in step (`tooMany`: on, but the browser keeps more
+ * than the link does) and the history, and the profile's name.
+ */
 export const LinkView = Schema.Struct({
   state: LinkState,
   sites: Schema.Array(Schema.String),
+  bookmarks: Schema.Literals(["off", "on", "tooMany"]),
+  history: Schema.Boolean,
+  name: Schema.String,
 });
 export type LinkView = typeof LinkView.Type;
 

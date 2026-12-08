@@ -66,6 +66,7 @@ import * as Roster from "./roster/Roster.ts";
 import * as Sections from "./sections/Sections.ts";
 import * as Themes from "./themes/Themes.ts";
 import * as Bookmarks from "./bookmarks/Bookmarks.ts";
+import * as LinkedBookmarks from "./bookmarks/LinkedBookmarks.ts";
 import * as ReadingList from "./readingList/ReadingList.ts";
 import * as MessageSearch from "./search/MessageSearch.ts";
 import * as PageReader from "./routines/PageReader.ts";
@@ -165,6 +166,7 @@ export const layer = Layer.mergeAll(
       RoutineEvents.layer,
       // The machine as the sign-ins see it: the `PATH` the server runs harnesses with.
       SignIns.layer.pipe(Layer.provide(Host.layer.pipe(Layer.provide(FetchHttpClient.layer)))),
+      LinkedBookmarks.layer,
       Voice.layer,
       ProviderChecks.layer,
     ),

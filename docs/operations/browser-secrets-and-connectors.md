@@ -98,6 +98,16 @@ A card nobody answers expires: when its page has been gone for two minutes, or a
 
 The sign-ins are kept on the server, sealed under the secrets' key ([Server: sign-ins](../architecture/server.md#sign-ins)). If that key changes, they can't be opened: the page says so, and **Clear data of all sites** starts them again, empty. Sign in again where you need to.
 
+### Your own Chrome
+
+With the J3 Bots app on your computer, **J3 Link for Chrome** links your own Chrome, Edge or Brave ([decision 0141](../decisions/0141-the-persons-own-chrome-shares-chosen-sites-through-an-extension-the-desktop-relays.md)). **Settings → Browser** sets it up and lists each browser you linked, under the name you give its profile in the extension ("Chrome · Work").
+
+- **Sites.** Share a site from the extension's button, and you and your bots stay signed in to it there and in J3 Bots.
+- **Bookmarks.** Turn them on, in the extension or in Settings, and your bookmarks bar and other bookmarks are the same in that browser and in J3 Bots, both ways, as you change them on either side ([decision 0171](../decisions/0171-the-persons-own-chrome-keeps-its-bookmarks-and-history-in-step-through-j3-link.md)). The first time, what both have in the same folder is kept once. Bots can search them, as every bookmark. On one computer, one profile's bookmarks are kept in step at a time: turning them on in another profile turns them off in the first.
+- **History.** Turn it on, and the pages you visit in that browser show in J3 Browser's history and address bar on this computer, from the last 90 days. It never goes to your server, and J3 Bots' own visits don't go back to your browser. A page you remove from that browser's history goes here too; a single visit you remove there goes the next time the browser starts. A visit you remove here stays removed.
+- **While the app is closed**, the extension keeps track of what changed and catches up when the app opens again.
+- **Updating.** When Settings says a browser runs an older J3 Link, open the folder from there and click **Reload** on J3 Link in the browser's extensions page. J3 Link 1.1 asks for access to bookmarks and history; if the browser asks you to accept it, accept it there.
+
 ## Connectors
 
 A connector lets a bot use a service of yours, such as your notes, your tracker or your calendar. You sign in once; the server keeps the sign-in with your secrets and makes the calls. Bots use the service's tools without ever holding its token.

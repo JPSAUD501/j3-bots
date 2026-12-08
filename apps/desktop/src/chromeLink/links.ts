@@ -2,9 +2,13 @@
 import {
   decodeExtensionMessage,
   type ExtensionMessage,
+  type HistoryPage,
   LINK_PROTOCOL_VERSION,
   LinkedBrowser,
+  LinkSync,
   LinkToken,
+  OLDEST_LINK_PROTOCOL,
+  ProfileName,
 } from "@j3-bots/chrome-link/protocol";
 import { BrowserLinkScope, ServerOrigin } from "@j3-bots/contracts";
 import { ChromeLinkUnlinked } from "@j3-bots/desktop-bridge/chromeLink";
@@ -29,6 +33,13 @@ import type { Accepted } from "./listener.ts";
 // from the extension or from J3 Bots, its sites wait for the person to say
 // whether J3 Bots keeps their sign-ins, and so do those of an Unlink the
 // app did not hear, which the extension tells it as it next connects.
+//
+// A linked browser may keep its bookmarks and history in step too (decision
+// 0171). Its history comes to this computer's; its bookmarks go to the
+// server, from one linked browser on this computer at a time, the one whose
+// bookmarks the person turned on last: two profiles never bring the same
+// bookmarks together with J3 Bots' twice over, and the others are told to
+// turn theirs off.
 
 /** What the app keeps of J3 Link between launches. */
 export const KeptLinks = Schema.Struct({
@@ -39,6 +50,10 @@ export const KeptLinks = Schema.Struct({
       browser: LinkedBrowser,
       sites: BrowserLinkScope,
       server: ServerOrigin,
+      /** The name the person gave its profile, as it last said. */
+      name: Schema.optionalKey(ProfileName),
+      /** What it keeps in step besides, as it last said. */
+      sync: Schema.optionalKey(LinkSync),
     }),
   ),
   /** Links revoked in J3 Bots that have not connected since: told to unlink as they do. */
@@ -63,6 +78,10 @@ export interface LinksOptions {
   readonly relay: (link: ExtensionLink, server: ServerLink) => Effect.Effect<void>;
   /** Hears that what is kept, or connected, changed. */
   readonly changed: () => void;
+  /** A linked browser's history holds these visits to `pages`, or these are all it holds (`whole`). */
+  readonly history: (link: LinkToken, pages: ReadonlyArray<HistoryPage>, whole: boolean) => void;
+  /** A linked browser removed every visit to `urls`. */
+  readonly historyForgotten: (link: LinkToken, urls: ReadonlyArray<string>) => void;
 }
 
 export interface Links {
@@ -74,9 +93,18 @@ export interface Links {
   readonly revoke: (id: LinkToken) => void;
   /** The person chose what J3 Bots keeps of an unlinked browser's sites. */
   readonly settled: (id: LinkToken) => void;
+  /** The person changed in J3 Bots what a linked browser, connected, keeps in step. */
+  readonly setSync: (
+    id: LinkToken,
+    change: { readonly bookmarks?: boolean; readonly history?: boolean },
+  ) => void;
 }
 
 type Unheard = Extract<ExtensionMessage, { readonly _tag: "unheard" }>;
+
+/** Whether the app links an extension of `protocol`. */
+const spoken = (protocol: number) =>
+  protocol >= OLDEST_LINK_PROTOCOL && protocol <= LINK_PROTOCOL_VERSION;
 
 export const makeLinks = Effect.fn("ChromeLink.makeLinks")(function* (
   options: LinksOptions,
@@ -92,6 +120,35 @@ export const makeLinks = Effect.fn("ChromeLink.makeLinks")(function* (
   const keep = (update: (was: KeptLinks) => KeptLinks) => {
     kept.set(update(kept.get()));
     options.changed();
+  };
+  const isKept = (id: LinkToken) => kept.get().links.some((each) => each.id === id);
+  /** Keeps what `link` says of itself now, if it is linked. */
+  const keepSaid = (link: ExtensionLink) => {
+    const { hello } = link;
+    if (!isKept(hello.link)) return;
+    keep((was) => ({
+      ...was,
+      links: was.links.map((each) =>
+        each.id === hello.link ? { ...each, name: link.name(), sync: link.sync() } : each,
+      ),
+    }));
+    oneOnBookmarks();
+  };
+  /**
+   * Of the linked browsers, the one whose bookmarks the person turned on
+   * last keeps them on; each other one connected is told to turn them off,
+   * and one not connected is told as it connects.
+   */
+  const oneOnBookmarks = () => {
+    let latest: { readonly id: LinkToken; readonly since: number } | undefined;
+    for (const each of kept.get().links) {
+      const since = each.sync?.bookmarks;
+      if (since === undefined || since === null) continue;
+      if (latest === undefined || since > latest.since) latest = { id: each.id, since };
+    }
+    for (const [id, link] of live)
+      if (id !== latest?.id && isKept(id) && link.sync().bookmarks !== null)
+        link.setSync({ bookmarks: false });
   };
   /** A linked browser is forgotten; its sites wait for the person's choice. */
   const forget = (
@@ -132,9 +189,17 @@ export const makeLinks = Effect.fn("ChromeLink.makeLinks")(function* (
             ...was,
             links: [
               ...was.links.filter((each) => each.id !== hello.link),
-              { id: hello.link, browser: hello.browser.kind, sites: link.scope(), server },
+              {
+                id: hello.link,
+                browser: hello.browser.kind,
+                sites: link.scope(),
+                server,
+                name: link.name(),
+                sync: link.sync(),
+              },
             ],
           }));
+          oneOnBookmarks();
         }),
       ),
       Effect.onExit((exit) =>
@@ -189,7 +254,7 @@ export const makeLinks = Effect.fn("ChromeLink.makeLinks")(function* (
 
   const serveLink = Effect.fn("ChromeLink.serveLink")(function* (link: ExtensionLink) {
     const { hello } = link;
-    if (hello.protocol !== LINK_PROTOCOL_VERSION) {
+    if (!spoken(hello.protocol)) {
       link.status("otherProtocol");
       return link.close();
     }
@@ -201,6 +266,7 @@ export const makeLinks = Effect.fn("ChromeLink.makeLinks")(function* (
     live.get(hello.link)?.close();
     live.set(hello.link, link);
     options.changed();
+    keepSaid(link);
     yield* relay(link).pipe(
       Effect.ensuring(
         Effect.sync(() => {
@@ -213,7 +279,7 @@ export const makeLinks = Effect.fn("ChromeLink.makeLinks")(function* (
 
   /** The person unlinked a browser while the app did not hear it: forgotten, as if it had. */
   const unheard = (connection: NativeConnection, said: Unheard) => {
-    if (said.protocol !== LINK_PROTOCOL_VERSION) {
+    if (!spoken(said.protocol)) {
       connection.post({ _tag: "status", status: "otherProtocol" });
       return connection.close();
     }
@@ -257,6 +323,14 @@ export const makeLinks = Effect.fn("ChromeLink.makeLinks")(function* (
               keep((was) => forget(was, hello.link, hello.browser.kind, sites));
               made.unlink();
             },
+            syncChanged: () => keepSaid(made),
+            named: () => keepSaid(made),
+            history: (pages, whole) => {
+              if (isKept(hello.link)) options.history(hello.link, pages, whole);
+            },
+            historyForgotten: (urls) => {
+              if (isKept(hello.link)) options.historyForgotten(hello.link, urls);
+            },
           }),
         );
         link = made;
@@ -286,5 +360,8 @@ export const makeLinks = Effect.fn("ChromeLink.makeLinks")(function* (
     },
     settled: (id) =>
       keep((was) => ({ ...was, unlinked: was.unlinked.filter((each) => each.id !== id) })),
+    setSync: (id, change) => {
+      if (isKept(id)) live.get(id)?.setSync(change);
+    },
   };
 });

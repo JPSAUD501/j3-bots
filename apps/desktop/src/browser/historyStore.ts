@@ -8,8 +8,10 @@ import {
   History,
   historyToStart,
   type ImportedVisit,
+  type LinkedPage,
   type Visit,
   withImported,
+  withLinkedPages,
   withoutVisits,
   withTitle,
   withVisit,
@@ -31,6 +33,13 @@ export interface HistoryStore {
   readonly revision: () => number;
   /** Brings in another browser's visits, written a moment later; answers how many pages it added. */
   readonly imported: (visits: ReadonlyArray<ImportedVisit>) => number;
+  /**
+   * The browser linked as `link` holds these visits to `pages`, or these
+   * are all it holds (`whole`): the history keeps its visits as it does.
+   */
+  readonly linked: (link: string, pages: ReadonlyArray<LinkedPage>, whole: boolean) => void;
+  /** The browser linked as `link` removed every visit to `urls`. */
+  readonly linkedForgotten: (link: string, urls: ReadonlyArray<string>) => void;
 }
 
 /**
@@ -67,5 +76,15 @@ export const makeHistoryStore = (
         set(merged.history);
         return merged.added;
       },
+      linked: (link, pages, whole) => set(withLinkedPages(kept.get(), link, pages, whole)),
+      linkedForgotten: (link, urls) =>
+        set(
+          withLinkedPages(
+            kept.get(),
+            link,
+            urls.map((url) => ({ url, title: "", visits: [] })),
+            false,
+          ),
+        ),
     };
   });

@@ -13,7 +13,7 @@ import {
   useChromeLink,
 } from "../../live/desktopChromeLink";
 import { CommandLine } from "../CommandLine";
-import { Section } from "../SettingsSection";
+import { Section, SwitchRow } from "../SettingsSection";
 import { Button } from "../ui/button";
 import { SkeletonRows } from "../ui/skeleton";
 
@@ -25,12 +25,19 @@ const BROWSER_NAMES: Record<ChromeLinkKind, string> = {
   chromium: "Chromium",
 };
 
+/** A linked browser by its name and, when the person named its profile, the profile's: "Chrome · Work". */
+const linkedName = (browser: ChromeLinkBrowser) =>
+  browser.name === ""
+    ? BROWSER_NAMES[browser.browser]
+    : `${BROWSER_NAMES[browser.browser]} · ${browser.name}`;
+
 /**
  * In the desktop app, J3 Link for Chrome (decision 0141): the person's own
  * Chrome, Edge or Brave, signed in to the sites they share there as J3 Bots
  * is. Until it is set up, what it does and the button that sets it up; then
  * the steps to load it, which stay at hand under the browsers once one is
- * linked. Each linked browser shows its sites and can be unlinked here. A
+ * linked. Each linked browser shows its sites, whether its bookmarks and
+ * history are kept in step (decision 0171), and can be unlinked here. A
  * browser unlinked asks the person, once, whether J3 Bots keeps its sites'
  * sign-ins.
  */
@@ -97,6 +104,9 @@ function LinkedBrowsers({
                   browser={browser}
                   revoke={() => void bridge.ask({ _tag: "revoke", id: browser.id })}
                   update={setUp}
+                  setSync={(change) =>
+                    void bridge.ask({ _tag: "setSync", id: browser.id, ...change })
+                  }
                 />
               ))}
             </ul>
@@ -147,18 +157,25 @@ function Steps({ openFolder }: { openFolder: () => void }) {
   );
 }
 
-/** A linked browser: its name, whether it is connected now, its sites, and Unlink. */
+/**
+ * A linked browser: its name, whether it is connected now, its sites,
+ * Unlink, and whether its bookmarks and history are kept in step, which the
+ * person changes while it is connected.
+ */
 function LinkedRow({
   browser,
   revoke,
   update,
+  setSync,
 }: {
   browser: ChromeLinkBrowser;
   revoke: () => void;
   update: () => void;
+  setSync: (change: { readonly bookmarks: boolean } | { readonly history: boolean }) => void;
 }) {
   const { t } = useI18n();
-  const name = BROWSER_NAMES[browser.browser];
+  const name = linkedName(browser);
+  const fixed = !browser.connected || !browser.syncable;
   return (
     <li className="flex flex-col gap-2 rounded-md border border-border px-3 py-2">
       <div className="flex items-center gap-3">
@@ -193,6 +210,22 @@ function LinkedRow({
           </Button>
         </div>
       )}
+      <div className="flex flex-col gap-3 border-t border-border pt-2">
+        <SwitchRow
+          label={t("desktopBrowser.chromeLink.bookmarks")}
+          hint={t("desktopBrowser.chromeLink.bookmarks.hint", { browser: name })}
+          checked={browser.bookmarks}
+          readOnly={fixed}
+          onChange={(bookmarks) => setSync({ bookmarks })}
+        />
+        <SwitchRow
+          label={t("desktopBrowser.chromeLink.history")}
+          hint={t("desktopBrowser.chromeLink.history.hint", { browser: name })}
+          checked={browser.history}
+          readOnly={fixed}
+          onChange={(history) => setSync({ history })}
+        />
+      </div>
     </li>
   );
 }

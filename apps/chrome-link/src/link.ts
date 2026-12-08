@@ -10,12 +10,25 @@ import {
   toChromeRemove,
   toChromeSet,
 } from "./cookies.ts";
+import { type BookmarksApi, linkedBookmarksOf, writeBookmarks } from "./bookmarks.ts";
+import {
+  type HistoryApi,
+  type HistoryQueue,
+  NOTHING_QUEUED,
+  queueForgotten,
+  queueTold,
+  queueVisited,
+  readHistory,
+} from "./history.ts";
 import {
   type AppMessage,
   decodeAppMessage,
   type ExtensionMessage,
   LINK_PROTOCOL_VERSION,
   type LinkedBrowser,
+  type LinkSync,
+  MAX_PROFILE_NAME,
+  NO_SYNC,
   partsOf,
 } from "./protocol.ts";
 import type { LinkState, LinkView } from "./popupRequest.ts";
@@ -38,6 +51,13 @@ import { originsOf, siteOfHost, siteOfOrigin } from "./sites.ts";
 // - An Unlink the app did not hear, closed or not answering, is kept and
 //   told to the app as soon as it is reached again (`unheard`), so the app
 //   does not keep a link no browser holds.
+// - When the person keeps them in step (decision 0171), it tells the app its
+//   bookmarks once linked and after each change, gathered, and makes the
+//   server's changes to them; and it brings its history to the app: the
+//   whole of it as the person turns it on and as the browser starts, then
+//   each page visited or removed, gathered, and kept in a queue while the
+//   app is not reached. Bookmarks need no queue: the server brings both
+//   sides together from what they agreed on last.
 
 /** The marker cookie's name. */
 export const MARKER_NAME = "j3-link-store";
@@ -53,6 +73,9 @@ const MARKER_DAYS = 400;
 
 /** How long an Unlink waits for the app to answer before it closes the connection. */
 const UNLINK_ANSWER_MS = 2_000;
+
+/** How long visits gather before they go: long enough for a page to settle on its title. */
+const HISTORY_GATHER_MS = 10_000;
 
 /** What the extension keeps across starts. */
 export interface Saved {
@@ -72,6 +95,10 @@ export interface Saved {
   readonly stopped?: Stopped | undefined;
   /** An Unlink the app has not heard yet: the link, and the sites it shared. */
   readonly unheard?: Unheard | undefined;
+  /** What the person keeps in step besides the sites: nothing when absent. */
+  readonly sync?: LinkSync | undefined;
+  /** The name the person gave this profile, as J3 Bots shows it. */
+  readonly name?: string | undefined;
 }
 
 /** A link the person unlinked while the app did not hear it. */
@@ -109,6 +136,13 @@ export interface LinkBrowser {
   readonly saved: {
     readonly read: () => Promise<Saved>;
     readonly write: (saved: Saved) => Promise<void>;
+  };
+  readonly bookmarks: BookmarksApi;
+  readonly history: HistoryApi;
+  /** The history's changes the app has yet to hear. */
+  readonly historyQueue: {
+    readonly read: () => Promise<HistoryQueue>;
+    readonly write: (queue: HistoryQueue) => Promise<void>;
   };
   /** The run of the browser, kept for as long as it runs. */
   readonly run: {
@@ -151,7 +185,33 @@ export interface Link {
   readonly unlink: () => Promise<void>;
   /** The person asked to link again, after an Unlink or a no. */
   readonly relink: () => Promise<void>;
+  /** The browser's bookmarks changed, as `chrome.bookmarks` tells it. */
+  readonly bookmarksChanged: () => void;
+  /** The browser visited `url`, as `chrome.history.onVisited` tells it. */
+  readonly visited: (url: string) => void;
+  /** The browser removed pages from its history, or all of it. */
+  readonly visitsRemoved: (removed: {
+    readonly allHistory: boolean;
+    readonly urls: ReadonlyArray<string>;
+  }) => void;
+  /** The person turned keeping the bookmarks or the history in step on or off. */
+  readonly setSync: (wanted: {
+    readonly bookmarks?: boolean | undefined;
+    readonly history?: boolean | undefined;
+  }) => Promise<void>;
+  /** The person named this profile. */
+  readonly rename: (name: string) => Promise<void>;
 }
+
+/** One thing at a time, in order: each of `run` waits for the one before. */
+const makeTurns = () => {
+  let queue: Promise<unknown> = Promise.resolve();
+  return <A>(run: () => Promise<A>): Promise<A> => {
+    const next = queue.then(run, run);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+};
 
 /**
  * Whether `cookie` is of `sites`: its own domain's site, and for a
@@ -177,14 +237,21 @@ export const makeLink = (browser: LinkBrowser): Link => {
   const gathering = new Map<string, BrowserCookie | BrowserCookieKey>();
   let gather: { readonly cancel: () => void } | undefined;
   let unlinkAnswered: (() => void) | undefined;
+  /** The bookmarks as last told on this connection, as JSON: the same again is not told. */
+  let toldBookmarks: string | undefined;
+  /** Whether the bookmarks kept in step are more than the link keeps. */
+  let tooManyBookmarks = false;
+  let bookmarksGather: { readonly cancel: () => void } | undefined;
+  let historyGather: { readonly cancel: () => void } | undefined;
+  /** Whether this connection heard it is linked, and told what waited. */
+  let toldLinked = false;
 
   /** One thing at a time: what the saved state holds is read and written in order. */
-  let queue: Promise<unknown> = Promise.resolve();
-  const inTurn = <A>(run: () => Promise<A>): Promise<A> => {
-    const next = queue.then(run, run);
-    queue = next.catch(() => undefined);
-    return next;
-  };
+  const inTurn = makeTurns();
+  /** The bookmarks' reads and writes, in order, apart from the cookies'. */
+  const bookmarksTurn = makeTurns();
+  /** The history's queue and reads, in order. */
+  const historyTurn = makeTurns();
 
   const isMarker = (saved: Saved, cookie: BrowserCookieKey) =>
     cookie.name === MARKER_NAME && saved.marker !== undefined && cookie.path === `/${saved.marker}`;
@@ -321,6 +388,11 @@ export const makeLink = (browser: LinkBrowser): Link => {
             port?.disconnect();
             port = undefined;
           }
+          if ((message.status === "linked" || message.status === "waiting") && !toldLinked) {
+            toldLinked = true;
+            void tellBookmarks();
+            void tellHistory();
+          }
           return;
         case "readCookies":
           return answerCall(message.call, async () => {
@@ -358,16 +430,134 @@ export const makeLink = (browser: LinkBrowser): Link => {
         case "unlink":
           unlinkAnswered?.();
           return forget();
+        case "writeBookmarks":
+        case "setSync":
+          // Not in this turn: see `received`.
+          return;
       }
+    });
+
+  /** The app's write of the bookmarks: in their own turn, so the cookies do not wait for it. */
+  const writeBookmarksCall = (message: Extract<AppMessage, { readonly _tag: "writeBookmarks" }>) =>
+    bookmarksTurn(() =>
+      answerCall(message.call, async () => {
+        const saved = await browser.saved.read();
+        const before = linkedBookmarksOf(await browser.bookmarks.tree());
+        if (saved.sync?.bookmarks === null || saved.sync === undefined || before === undefined)
+          throw new Error("The bookmarks are not kept in step.");
+        const made = await writeBookmarks(browser.bookmarks, before.roots, message.changes);
+        const after = linkedBookmarksOf(await browser.bookmarks.tree());
+        if (after === undefined) throw new Error("The bookmarks are past what the link keeps.");
+        // Its own changes coming back are the same as told: they are not told again.
+        toldBookmarks = JSON.stringify(after);
+        send({ _tag: "bookmarksWritten", call: message.call, made, bookmarks: after });
+      }),
+    );
+
+  const received = (message: AppMessage) => {
+    if (message._tag === "writeBookmarks") return writeBookmarksCall(message);
+    if (message._tag === "setSync") return setSync(message);
+    return answer(message);
+  };
+
+  /** Whether the app hears what the link keeps in step now. */
+  const canTell = () => port !== undefined && toldLinked;
+
+  /** Tells the app the bookmarks, when they are kept in step and not the same as told. */
+  const tellBookmarks = () =>
+    bookmarksTurn(async () => {
+      if (!canTell()) return;
+      const saved = await browser.saved.read();
+      if (saved.sync === undefined || saved.sync.bookmarks === null) return;
+      const read = linkedBookmarksOf(await browser.bookmarks.tree());
+      tooManyBookmarks = read === undefined;
+      if (read === undefined) return;
+      const text = JSON.stringify(read);
+      if (text === toldBookmarks || !canTell()) return;
+      toldBookmarks = text;
+      send({ _tag: "bookmarks", bookmarks: read });
+    });
+
+  /** Tells the app what waits of the history. */
+  const tellHistory = () =>
+    historyTurn(async () => {
+      if (!canTell()) return;
+      const saved = await browser.saved.read();
+      if (saved.sync?.history !== true) return;
+      const queue = await browser.historyQueue.read();
+      if (queue.whole) {
+        const pages = await readHistory(browser.history, browser.now());
+        if (!canTell()) return;
+        send({ _tag: "history", pages, whole: true });
+        return browser.historyQueue.write(queueTold(queue, queue));
+      }
+      const told: { urls: Array<string>; forgotten: ReadonlyArray<string> } = {
+        urls: [],
+        forgotten: queue.forgotten,
+      };
+      if (queue.urls.length > 0) {
+        const pages = await readHistory(browser.history, browser.now(), queue.urls);
+        if (!canTell()) return;
+        if (pages.length > 0) send({ _tag: "history", pages, whole: false });
+        told.urls = pages.map((page) => page.url);
+      }
+      if (queue.forgotten.length > 0) send({ _tag: "historyForgotten", urls: queue.forgotten });
+      await browser.historyQueue.write(queueTold(queue, { whole: false, ...told }));
+      if (told.urls.length < queue.urls.length) scheduleHistory();
+    });
+
+  const scheduleHistory = () => {
+    historyGather ??= browser.later(HISTORY_GATHER_MS, () => {
+      historyGather = undefined;
+      void tellHistory();
+    });
+  };
+
+  /** Changes what is kept in step, and tells the app. */
+  const setSync = (wanted: {
+    readonly bookmarks?: boolean | undefined;
+    readonly history?: boolean | undefined;
+  }) =>
+    inTurn(async () => {
+      const saved = await browser.saved.read();
+      const was = saved.sync ?? NO_SYNC;
+      const sync: LinkSync = {
+        bookmarks:
+          wanted.bookmarks === undefined
+            ? was.bookmarks
+            : wanted.bookmarks
+              ? (was.bookmarks ?? browser.now())
+              : null,
+        history: wanted.history ?? was.history,
+      };
+      if (sync.bookmarks === was.bookmarks && sync.history === was.history) return;
+      await browser.saved.write({ ...saved, sync });
+      // Turned on, the history is read whole; turned off, nothing of it waits.
+      if (sync.history !== was.history)
+        await historyTurn(() =>
+          browser.historyQueue.write(
+            sync.history ? { ...NOTHING_QUEUED, whole: true } : NOTHING_QUEUED,
+          ),
+        );
+      if (sync.bookmarks === null) {
+        toldBookmarks = undefined;
+        tooManyBookmarks = false;
+      }
+      send({ _tag: "syncChanged", sync });
+    }).then(() => {
+      void tellBookmarks();
+      void tellHistory();
     });
 
   const connect = (saved: Saved, run: string) => {
     if (saved.link === undefined || saved.cookieStore === undefined) return;
     state = "connecting";
+    toldLinked = false;
+    toldBookmarks = undefined;
     const opened = browser.connect({
       received: (raw) => {
         const message = decodeAppMessage(raw);
-        if (message._tag === "Some" && port === opened) void answer(message.value);
+        if (message._tag === "Some" && port === opened) void received(message.value);
       },
       ended: (why) => {
         if (port !== opened) return;
@@ -388,15 +578,23 @@ export const makeLink = (browser: LinkBrowser): Link => {
       cookieStore: saved.cookieStore,
       browserRun: run,
       scope: saved.sites,
+      sync: saved.sync ?? NO_SYNC,
+      name: saved.name ?? "",
     });
   };
 
-  /** The browser's run, minted once a run. */
-  const runOf = async () => {
+  /**
+   * The browser's run, minted once a run. A new run reads the history whole
+   * again: the browser tells an extension of a page removed from its history
+   * only once no visit to it is left, so a visit removed alone is found so.
+   */
+  const runOf = async (saved: Saved) => {
     const known = await browser.run.read();
     if (known !== undefined) return known;
     const run = browser.mint();
     await browser.run.write(run);
+    if (saved.sync?.history === true)
+      await historyTurn(() => browser.historyQueue.write({ ...NOTHING_QUEUED, whole: true }));
     return run;
   };
 
@@ -448,7 +646,7 @@ export const makeLink = (browser: LinkBrowser): Link => {
         return;
       }
       saved = await withAccess(saved);
-      const run = await runOf();
+      const run = await runOf(saved);
       // A marker gone names a new store: the person cleared the browser's cookies.
       let cookieStore = saved.cookieStore;
       for (const site of saved.marked) {
@@ -477,6 +675,11 @@ export const makeLink = (browser: LinkBrowser): Link => {
     gather?.cancel();
     gather = undefined;
     gathering.clear();
+    bookmarksGather?.cancel();
+    bookmarksGather = undefined;
+    historyGather?.cancel();
+    historyGather = undefined;
+    await historyTurn(() => browser.historyQueue.write(NOTHING_QUEUED));
     for (const site of saved.sites) {
       const marker = markerOf(saved, site, saved.cookieStore ?? "");
       if (marker !== undefined) await browser.cookies.remove(toChromeRemove(marker));
@@ -484,6 +687,8 @@ export const makeLink = (browser: LinkBrowser): Link => {
     await browser.permissions.remove(saved.sites.flatMap(originsOf));
     await browser.saved.write({
       ...NOTHING_SAVED,
+      // The profile keeps its name for the next link.
+      ...(saved.name === undefined ? {} : { name: saved.name }),
       stopped: "unlinked",
       ...(unheard === undefined ? {} : { unheard }),
     });
@@ -504,7 +709,14 @@ export const makeLink = (browser: LinkBrowser): Link => {
     view: async () => {
       if (port === undefined) await start();
       const saved = await browser.saved.read();
-      return { state, sites: saved.sites };
+      const sync = saved.sync ?? NO_SYNC;
+      return {
+        state,
+        sites: saved.sites,
+        bookmarks: sync.bookmarks === null ? "off" : tooManyBookmarks ? "tooMany" : "on",
+        history: sync.history,
+        name: saved.name ?? "",
+      };
     },
     share: (site) =>
       inTurn(async () => {
@@ -538,6 +750,9 @@ export const makeLink = (browser: LinkBrowser): Link => {
       const saved = await browser.saved.read();
       let answered = false;
       if (port !== undefined) {
+        // The server forgets how the bookmarks paired before the link goes.
+        if (saved.sync !== undefined && saved.sync.bookmarks !== null)
+          send({ _tag: "syncChanged", sync: NO_SYNC });
         // The app hears which sites went, to ask the person about them, before the link closes.
         const answer = new Promise<boolean>((resolve) => {
           unlinkAnswered = () => resolve(true);
@@ -560,5 +775,31 @@ export const makeLink = (browser: LinkBrowser): Link => {
       });
       await start();
     },
+    bookmarksChanged: () => {
+      bookmarksGather ??= browser.later(GATHER_MS, () => {
+        bookmarksGather = undefined;
+        void tellBookmarks();
+      });
+    },
+    visited: (url) =>
+      void historyTurn(async () => {
+        if ((await browser.saved.read()).sync?.history !== true) return;
+        await browser.historyQueue.write(queueVisited(await browser.historyQueue.read(), url));
+      }).then(scheduleHistory),
+    visitsRemoved: ({ allHistory, urls }) =>
+      void historyTurn(async () => {
+        if ((await browser.saved.read()).sync?.history !== true) return;
+        const queue = await browser.historyQueue.read();
+        await browser.historyQueue.write(queueForgotten(queue, urls, allHistory));
+      }).then(scheduleHistory),
+    setSync,
+    rename: (name) =>
+      inTurn(async () => {
+        const saved = await browser.saved.read();
+        const trimmed = name.trim().slice(0, MAX_PROFILE_NAME).trim();
+        if ((saved.name ?? "") === trimmed) return;
+        await browser.saved.write({ ...saved, name: trimmed });
+        send({ _tag: "named", name: trimmed });
+      }),
   };
 };

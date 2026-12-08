@@ -14,6 +14,25 @@
         <h1>J3 Link</h1>
       </header>
       <p id="state" role="status"></p>
+      <section id="sync" hidden>
+        <label class="field">
+          <span id="name-label"></span>
+          <input id="name" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
+        </label>
+        <h2 id="sync-title"></h2>
+        <ul>
+          <li>
+            <label for="bookmarks" id="bookmarks-label"></label>
+            <input id="bookmarks" type="checkbox" role="switch" />
+          </li>
+          <li>
+            <label for="history" id="history-label"></label>
+            <input id="history" type="checkbox" role="switch" />
+          </li>
+        </ul>
+        <p id="too-many" class="hint" hidden></p>
+        <p id="history-here" class="hint"></p>
+      </section>
       <section id="sharing" hidden>
         <button id="share" type="button" class="primary" hidden></button>
         <p id="cannot-share" class="hint" hidden></p>

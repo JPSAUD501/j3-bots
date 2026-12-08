@@ -4,8 +4,9 @@ import * as Schema from "effect/Schema";
 
 // J3 Link for Chrome on this computer (decision 0141), as Settings → Browser
 // shows it: whether the person set it up, the browsers they linked through
-// it and the sites each shares, and the browsers unlinked whose sites they
-// have not said whether to keep. The main process holds it; the page asks.
+// it, the sites each shares and whether it keeps its bookmarks and history
+// in step (decision 0171), and the browsers unlinked whose sites they have
+// not said whether to keep. The main process holds it; the page asks.
 
 const Version = Schema.String.check(Schema.isMaxLength(32));
 
@@ -22,6 +23,8 @@ export const ChromeLinkBrowser = Schema.Struct({
   /** The link, as the extension names it: another after each Unlink. */
   id: ChromeLinkId,
   browser: ChromeLinkKind,
+  /** The name the person gave the browser's profile in the extension, as "Work"; empty for none. */
+  name: Schema.String.check(Schema.isMaxLength(40)),
   sites: BrowserLinkScope,
   /** Whether the browser is running with the extension, connected to the app now. */
   connected: Schema.Boolean,
@@ -29,6 +32,12 @@ export const ChromeLinkBrowser = Schema.Struct({
   extension: Schema.NullOr(Version),
   /** Whether that version is older than the one the app carries. */
   outdated: Schema.Boolean,
+  /** Whether the extension connected now keeps bookmarks and history in step: an older one cannot. */
+  syncable: Schema.Boolean,
+  /** Whether its bookmarks are kept in step with J3 Bots'. */
+  bookmarks: Schema.Boolean,
+  /** Whether its history is brought to this computer's. */
+  history: Schema.Boolean,
 });
 export type ChromeLinkBrowser = typeof ChromeLinkBrowser.Type;
 
@@ -60,11 +69,18 @@ export type ChromeLinkState = typeof ChromeLinkState.Type;
  * - `revoke`: forgets a linked browser; the extension unlinks itself as it
  *   next connects, and its sites wait for the person's choice.
  * - `settled`: the person chose about an unlinked browser's sites.
+ * - `setSync`: turns a connected linked browser's bookmarks or history on
+ *   or off; what is given changes.
  */
 export const ChromeLinkRequest = Schema.Union([
   Schema.TaggedStruct("state", {}),
   Schema.TaggedStruct("setUp", {}),
   Schema.TaggedStruct("revoke", { id: ChromeLinkId }),
   Schema.TaggedStruct("settled", { id: ChromeLinkId }),
+  Schema.TaggedStruct("setSync", {
+    id: ChromeLinkId,
+    bookmarks: Schema.optionalKey(Schema.Boolean),
+    history: Schema.optionalKey(Schema.Boolean),
+  }),
 ]);
 export type ChromeLinkRequest = typeof ChromeLinkRequest.Type;

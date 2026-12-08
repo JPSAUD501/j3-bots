@@ -101,6 +101,7 @@ import Migration0095 from "./migrations/0095_themes_revision.ts";
 import Migration0096 from "./migrations/0096_message_search.ts";
 import Migration0097 from "./migrations/0097_automatic_updates.ts";
 import Migration0098 from "./migrations/0098_reading_list.ts";
+import Migration0099 from "./migrations/0099_linked_bookmarks.ts";
 
 /**
  * Migrations go forward only. Add one by appending an entry with the next id;
@@ -203,6 +204,7 @@ const migrations = SqliteMigrator.fromRecord({
   "96_message_search": Migration0096,
   "97_automatic_updates": Migration0097,
   "98_reading_list": Migration0098,
+  "99_linked_bookmarks": Migration0099,
 });
 
 const Recorded = Schema.Struct({ migration_id: Schema.Int, name: Schema.String });

@@ -72,6 +72,8 @@ const appLinks = Effect.fn(function* (options: {
         Effect.never,
       ),
     changed: () => undefined,
+    history: () => undefined,
+    historyForgotten: () => undefined,
   });
   return { links, serverLink, asked, relayed, kept: () => kept };
 });
@@ -90,6 +92,19 @@ const connect = Effect.fn(function* (links: Links, first: ExtensionMessage) {
   yield* settle;
   return { posted, closed: () => closed };
 });
+
+/** Of two profiles of Chrome on this computer, each linked to the same server. */
+const WORK = {
+  ...HELLO,
+  protocol: 2,
+  link: "link-0000000000000002",
+  cookieStore: "store-000000000000002",
+  name: "Work",
+} satisfies ExtensionMessage;
+const TWO_LINKED: KeptLinks = {
+  ...NOTHING_KEPT,
+  links: [...LINKED_TO_A.links, { id: WORK.link, browser: "chrome", sites: [], server: SERVER_A }],
+};
 
 const statuses = (posted: ReadonlyArray<AppMessage>) =>
   posted.flatMap((message) => (message._tag === "status" ? [message.status] : []));
@@ -163,5 +178,28 @@ describe("J3 Link's connections, as the app takes them", () => {
         });
         assert.deepStrictEqual(app.relayed, []);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the bookmarks of one profile on at a time: the one turned on last", () =>
+    Effect.gen(function* () {
+      const app = yield* appLinks({ kept: TWO_LINKED, server: SERVER_A, answers: [] });
+      const work = yield* connect(app.links, { ...WORK, sync: { bookmarks: 200, history: false } });
+      const personal = yield* connect(app.links, {
+        ...HELLO,
+        protocol: 2,
+        sync: { bookmarks: 100, history: true },
+      });
+      const turnedOff = (posted: ReadonlyArray<AppMessage>) =>
+        posted.filter((message) => message._tag === "setSync");
+      assert.deepStrictEqual(turnedOff(personal.posted), [{ _tag: "setSync", bookmarks: false }]);
+      assert.deepStrictEqual(turnedOff(work.posted), []);
+      assert.deepStrictEqual(
+        app.kept().links.map((link) => [link.name, link.sync?.bookmarks]),
+        [
+          ["", 100],
+          ["Work", 200],
+        ],
+      );
+    }).pipe(Effect.scoped),
   );
 });
