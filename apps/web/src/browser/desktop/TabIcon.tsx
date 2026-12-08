@@ -90,9 +90,10 @@ export function TabIcon({
 
   // While loading, the icon shows only once the site answered, and only a site's own: no letter.
   const showsFace = !loading || (!waiting && icon !== null);
+  // The icon's element comes and goes with it, so each time it shows it is set where it belongs.
   useLayoutEffect(() => {
     const element = face.current;
-    if (element === null) return;
+    if (!showsFace || element === null) return;
     if (loading) {
       faceStyle(element, INSIDE);
       return;

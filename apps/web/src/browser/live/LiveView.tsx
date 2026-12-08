@@ -359,44 +359,73 @@ function TabLive({
   return (
     // The browser's controls move as Chrome's, the shared menus and buttons in it too (decision 0172).
     <MotionProfileContext value="browser">
-    <section aria-labelledby={headingId} className="flex h-full min-h-0 flex-col bg-background">
-      <SiteLine
-        where={where}
-        wayBack={wayBack}
-        headingRef={headingRef}
-        headingId={headingId}
-        onClose={onClose}
-      />
-      <div ref={stageRef} className="relative flex min-h-0 flex-1 flex-col">
-        {showsPage && tab !== null ? (
-          <LivePage
-            ref={page}
-            tabRef={tab.ref}
-            address={tab.url}
-            view={tabView.view}
-            page={state?.viewport ?? null}
-            usable={usable}
-            send={use.send}
-            onIt={tab.onIt}
-            pointers={!pointersInPicture(tab.where)}
-            follow={follow}
-            onFollowing={() => setFollowing(false)}
-            holding={use.holding}
-            onKeyboard={(up) => {
-              setTyping(up);
-              use.keyboard(up);
-            }}
-            keyboardInset={keyboardInset}
-            label={t("browser.page", { site: where || t("browser.panel.newTab") })}
-            description={t("browser.viewer.touchIsUsing")}
-            onLeave={() => closeButton.current?.focus()}
-          />
-        ) : (
-          <InPlace
-            tab={tab}
-            loading={loading}
-            preparing={preparing}
-            state={state}
+      <section aria-labelledby={headingId} className="flex h-full min-h-0 flex-col bg-background">
+        <SiteLine
+          where={where}
+          wayBack={wayBack}
+          headingRef={headingRef}
+          headingId={headingId}
+          onClose={onClose}
+        />
+        <div ref={stageRef} className="relative flex min-h-0 flex-1 flex-col">
+          {showsPage && tab !== null ? (
+            <LivePage
+              ref={page}
+              tabRef={tab.ref}
+              address={tab.url}
+              view={tabView.view}
+              page={state?.viewport ?? null}
+              usable={usable}
+              send={use.send}
+              onIt={tab.onIt}
+              pointers={!pointersInPicture(tab.where)}
+              follow={follow}
+              onFollowing={() => setFollowing(false)}
+              holding={use.holding}
+              onKeyboard={(up) => {
+                setTyping(up);
+                use.keyboard(up);
+              }}
+              keyboardInset={keyboardInset}
+              label={t("browser.page", { site: where || t("browser.panel.newTab") })}
+              description={t("browser.viewer.touchIsUsing")}
+              onLeave={() => closeButton.current?.focus()}
+            />
+          ) : (
+            <InPlace
+              tab={tab}
+              loading={loading}
+              preparing={preparing}
+              state={state}
+              frozen={frozen}
+              onShowHere={tabView?.reopen ?? onRetry}
+              onNewTab={shared ? () => setOpened("new") : null}
+            />
+          )}
+          {dialog !== null && (
+            <PageDialog
+              // Each dialog the page opens starts with its own default value.
+              key={`${dialog.kind}:${dialog.message}:${dialog.defaultValue}`}
+              site={where}
+              dialog={dialog}
+              onAnswer={(accept, promptText) =>
+                use.send({
+                  type: "dialog",
+                  accept,
+                  ...(promptText === undefined ? {} : { promptText }),
+                })
+              }
+            />
+          )}
+        </div>
+        {/* Where a phone's keyboard covers the window's bottom, the bar stands on it. */}
+        <div
+          className="relative z-10 flex shrink-0 flex-col"
+          style={keyboardInset === 0 ? undefined : { translate: `0 ${-keyboardInset}px` }}
+        >
+          {opened !== "tabs" && undo}
+          <LiveBar
+            use={use}
             frozen={frozen}
             faces={tab === null ? [] : tabFaces(tab, waitsForPerson)}
             text={liveLine({ frozen, line: words.text, refused, computer }, ctx.i18n)}
@@ -404,6 +433,11 @@ function TabLive({
             tabs={tabs}
             shown={tab?.ref ?? null}
             needsYou={needsYouElsewhere(tabs, tab?.ref ?? null, waitsForPerson)}
+            follow={
+              showsPage && !following && followed !== null
+                ? { name: nameOf(followed), onFollow: () => setFollowing(true) }
+                : null
+            }
             closeButton={closeButton}
             menu={
               <MenuPopup side="top" align="end">
@@ -470,63 +504,7 @@ function TabLive({
           open={opened === "tabs"}
           tabs={tabs}
           shown={tab?.ref ?? null}
-          needsYou={needsYouElsewhere(tabs, tab?.ref ?? null, waitsForPerson)}
-          follow={
-            showsPage && !following && followed !== null
-              ? { name: nameOf(followed), onFollow: () => setFollowing(true) }
-              : null
-          }
-          closeButton={closeButton}
-          menu={
-            <MenuPopup side="top" align="end">
-              {/* A frozen page takes nothing: the menu offers only what is not the page's. */}
-              {live && (
-                <>
-                  <MenuItem
-                    icon={<Icon icon={ArrowRightIcon} />}
-                    onClick={() => use.send({ type: "forward" })}
-                  >
-                    {t("browser.live.forward")}
-                  </MenuItem>
-                  <MenuItem
-                    icon={<Icon icon={RotateCwIcon} />}
-                    onClick={() => use.send({ type: "reload" })}
-                  >
-                    {t("browser.live.reload")}
-                  </MenuItem>
-                  <MenuItem icon={<Icon icon={GlobeIcon} />} onClick={() => setOpened("address")}>
-                    {t("browser.live.goTo")}
-                  </MenuItem>
-                </>
-              )}
-              {shared && (
-                <MenuItem icon={<Icon icon={PlusIcon} />} onClick={() => setOpened("new")}>
-                  {t("browser.live.newTab")}
-                </MenuItem>
-              )}
-              {shared && tab !== null && (
-                <MenuItem icon={<Icon icon={XIcon} />} destructive onClick={() => closeTab(tab)}>
-                  {t("browser.live.closeTab")}
-                </MenuItem>
-              )}
-            </MenuPopup>
-          }
-          onClose={onClose}
-          onBack={() => use.send({ type: "back" })}
-          onSheet={() => setOpened("sheet")}
-          onTabs={() => setOpened("tabs")}
-          onStep={step}
-          onField={(direction) => page.current?.field(direction)}
-          onDoneTyping={() => page.current?.doneTyping()}
-        />
-      </div>
-
-      {tab !== null && (
-        <TabSheet
-          open={opened === "sheet"}
-          tab={tab}
-          from={from.id}
-          waiting={use.line._tag === "waits-until-continue"}
+          canChange={shared}
           waitsForPerson={waitsForPerson}
           undo={undo}
           onClose={() => setOpened(null)}

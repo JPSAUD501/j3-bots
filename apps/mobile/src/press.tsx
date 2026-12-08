@@ -86,7 +86,7 @@ export function InkPress({
     <Pressable
       {...props}
       android_ripple={{ color, borderless: round, foreground: !round }}
-      className={round ? className : `overflow-hidden ${className ?? ""}`}
+      className={round ? (className ?? "") : `overflow-hidden ${className ?? ""}`}
     />
   );
 }

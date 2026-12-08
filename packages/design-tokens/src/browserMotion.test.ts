@@ -44,7 +44,9 @@ describe("throbberArc", () => {
     // Both ends of the arc move continuously, a full turn aside, so a 60 Hz frame moves each a little.
     const ends = (ms: number) => {
       const { start, sweep } = throbberArc(ms);
-      return [start, start + sweep].map((angle) => ((angle % 360) + 360) % 360).sort((a, b) => a - b);
+      return [start, start + sweep]
+        .map((angle) => ((angle % 360) + 360) % 360)
+        .sort((a, b) => a - b);
     };
     const apart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
     for (let ms = 0; ms < 6000; ms += 16) {

@@ -434,12 +434,17 @@ export function TabStrip({
     readonly leaving: boolean;
   } | null>(null);
   const previewTimer = useRef(0);
-  /** When the last card began to go: the pointer back on a tab soon after brings one at once. */
-  const previewWent = useRef(Number.NEGATIVE_INFINITY);
+  /** Whether a card began to go a moment ago: the pointer back on a tab then brings one at once. */
+  const previewJustWent = useRef(false);
+  const justWentTimer = useRef(0);
   const stopPreview = () => {
     window.clearTimeout(previewTimer.current);
     if (previewing === null || previewing.leaving) return;
-    previewWent.current = performance.now();
+    previewJustWent.current = true;
+    window.clearTimeout(justWentTimer.current);
+    justWentTimer.current = window.setTimeout(() => {
+      previewJustWent.current = false;
+    }, browserHoverCard.soonAfter);
     if (reducedMotion()) return setPreviewing(null);
     setPreviewing({ ...previewing, leaving: true });
     previewTimer.current = window.setTimeout(() => setPreviewing(null), browserHoverCard.fadeOut);
@@ -452,7 +457,7 @@ export function TabStrip({
       setPreviewing({ ref, anchor, fades: previewing.fades, leaving: false });
       return;
     }
-    if (performance.now() - previewWent.current < browserHoverCard.soonAfter) {
+    if (previewJustWent.current) {
       setPreviewing({ ref, anchor, fades: false, leaving: false });
       return;
     }
@@ -465,7 +470,10 @@ export function TabStrip({
       hoverCardDelay(widest, ICON_WIDTH, WIDEST),
     );
   };
-  const forgetTimer = useEffectEvent(() => window.clearTimeout(previewTimer.current));
+  const forgetTimer = useEffectEvent(() => {
+    window.clearTimeout(previewTimer.current);
+    window.clearTimeout(justWentTimer.current);
+  });
   useEffect(() => () => forgetTimer(), []);
   const previewed =
     previewing === null ? undefined : tabs.find((tab) => tab.ref === previewing.ref);
