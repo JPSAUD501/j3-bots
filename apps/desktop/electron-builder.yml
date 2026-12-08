@@ -58,7 +58,7 @@ npmRebuild: false
 # Electron for Content Security (decision 0177), castlabs' build of the
 # Electron release package.json pins, with the Widevine CDM: each platform's
 # archive comes from castlabs' releases, checked against the SHA256SUMS
-# there. The version is the installed package's, `44.10.1+wvcus`.
+# there. The version is the installed package's.
 electronDownload:
   mirror: https://github.com/castlabs/electron-releases/releases/download/
 # Writes Electron's switches built into the binary, the set castlabs' VMP
