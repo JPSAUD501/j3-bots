@@ -35,7 +35,7 @@
     "@mozilla/readability": "0.6.0",
     "@types/ws": "8.18.2",
     "effect": "catalog:",
-    "electron": "github:castlabs/electron-releases#v44.10.1+wvcus",
+    "electron": "github:castlabs/electron-releases#v44.11.6+wvcus",
     "electron-builder": "26.16.1",
     "electron-updater": "6.8.9",
     "fflate": "0.8.3",
