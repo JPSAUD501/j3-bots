@@ -84,6 +84,7 @@ function WindowBrowser({
       extensions={desktopExtensions}
       bookmarks={source.bookmarks}
       readingList={source.readingList}
+      tabGroups={source.tabGroups}
       presence={presence}
       logins={logins}
       forms={forms}

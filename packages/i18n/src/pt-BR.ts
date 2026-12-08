@@ -957,6 +957,11 @@ const sentences = {
   "desktopBrowser.tabGroups.ungroup": "Desagrupar",
   "desktopBrowser.tabGroups.close": "Fechar grupo",
   "desktopBrowser.tabGroups.toNewWindow": "Mover grupo para uma nova janela",
+  "desktopBrowser.tabGroups.save": "Salvar grupo",
+  "desktopBrowser.tabGroups.saveFailed": "Não foi possível mudar. Tente de novo.",
+  "desktopBrowser.tabGroups.saved": "Grupos salvos",
+  "desktopBrowser.tabGroups.openInNewWindow": "Abrir grupo em uma nova janela",
+  "desktopBrowser.tabGroups.deleteSaved": "Excluir grupo salvo",
 
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
   "desktopBrowser.loading.notSecure": "Não seguro",

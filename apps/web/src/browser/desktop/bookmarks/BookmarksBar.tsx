@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { BOOKMARKS_BAR, OTHER_BOOKMARKS } from "@j3-bots/contracts";
+import { BOOKMARKS_BAR, OTHER_BOOKMARKS, type SavedTabGroup } from "@j3-bots/contracts";
 import { siteOf } from "@j3-bots/client-runtime/presentation";
-import { ChevronsRightIcon, FolderIcon } from "lucide-react";
+import { AppWindowIcon, ChevronsRightIcon, FolderIcon, Trash2Icon } from "lucide-react";
 import {
   type MouseEvent,
   type ReactNode,
@@ -13,15 +13,25 @@ import {
   useState,
 } from "react";
 import { useI18n } from "../../../app/context";
-import { MenuItem, MenuPopup, MenuSubmenu } from "../../../components/ui/menu";
+import {
+  ContextMenu,
+  ContextMenuPopup,
+  ContextMenuTrigger,
+  MenuItem,
+  MenuPopup,
+  MenuSubmenu,
+} from "../../../components/ui/menu";
+import { cn } from "../../../lib/cn";
 import { barKeyDown } from "../panes";
 import { SiteTile } from "../SiteTile";
+import { groupTint, useGroupName } from "../TabGroups";
 import { type BookmarkLink, childrenOf, type DesktopBookmarks } from "./library";
 import { Icon } from "../../../components/ui/icon";
 
-// The bookmarks bar, under the toolbar: what the bar's folder holds, a
-// folder as a menu of its own, what does not fit behind », and the other
-// bookmarks, the bots' folders among them, at its end.
+// The bookmarks bar, under the toolbar: the saved tab groups first, as
+// Chrome's, then what the bar's folder holds, a folder as a menu of its own,
+// what does not fit behind », and the other bookmarks, the bots' folders
+// among them, at its end.
 
 /** The width » takes once some do not fit. */
 const MORE_WIDTH = 32;
@@ -31,13 +41,25 @@ export type OpenBookmark = (url: string, newTab: boolean) => void;
 
 const newTabAsked = (event: MouseEvent) => event.button === 1 || event.ctrlKey || event.metaKey;
 
+/** The saved tab groups the bar starts with, and what the person does with one. */
+export interface BarSavedGroups {
+  readonly groups: ReadonlyArray<SavedTabGroup>;
+  /** Whether `group` is open in one of the browser's windows. */
+  readonly isOpen: (group: SavedTabGroup) => boolean;
+  /** Opens `group`, or shows it where it is open; in a window of its own with `newWindow`. */
+  readonly onOpen: (group: SavedTabGroup, newWindow: boolean) => void;
+  readonly onDelete: (group: SavedTabGroup) => void;
+}
+
 export function BookmarksBar({
   bookmarks,
+  saved,
   onOpen,
   onCover,
   onLeave,
 }: {
   readonly bookmarks: DesktopBookmarks;
+  readonly saved: BarSavedGroups | null;
   readonly onOpen: OpenBookmark;
   /** One of its menus lies over the page, or no longer does. */
   readonly onCover: (what: string, covers: boolean) => void;
@@ -85,6 +107,18 @@ export function BookmarksBar({
       data-browser-pane="bookmarks"
       onKeyDown={(event) => barKeyDown(event, onLeave)}
     >
+      {saved !== null && saved.groups.length > 0 && (
+        <>
+          <ul aria-label={t("desktopBrowser.tabGroups.saved")} className="flex shrink-0 gap-0.5">
+            {saved.groups.map((group) => (
+              <li key={group.id}>
+                <SavedGroupChip group={group} saved={saved} onCover={onCover} />
+              </li>
+            ))}
+          </ul>
+          {items.length > 0 && <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />}
+        </>
+      )}
       <ul ref={list} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
         {items.map((item, index) => (
           // What does not fit stays in place unseen, to be measured, and is reached through ».
@@ -160,6 +194,69 @@ function BarLink({ link, onOpen }: { readonly link: BookmarkLink; readonly onOpe
       <SiteTile url={link.url} title={link.title} className="size-4 rounded text-[0.5rem]" />
       <span className="truncate">{name}</span>
     </button>
+  );
+}
+
+/**
+ * A saved group on the bar, in its color and with its name, as Chrome's: a
+ * press opens it, or shows it where it is open; its right-click opens it in
+ * a window of its own, or deletes it.
+ */
+function SavedGroupChip({
+  group,
+  saved,
+  onCover,
+}: {
+  readonly group: SavedTabGroup;
+  readonly saved: BarSavedGroups;
+  readonly onCover: (what: string, covers: boolean) => void;
+}) {
+  const { t, plural } = useI18n();
+  const name = useGroupName()(group);
+  const covers = `savedGroup:${group.id}`;
+  useEffect(() => () => onCover(covers, false), [covers, onCover]);
+  const open = saved.isOpen(group);
+  const chip = (
+    <button
+      type="button"
+      style={groupTint(group)}
+      aria-label={`${name} · ${plural("desktopBrowser.tabGroups.count", group.tabs.length)}`}
+      title={`${name}\n${plural("desktopBrowser.tabGroups.count", group.tabs.length)}`}
+      onClick={() => saved.onOpen(group, false)}
+      className={cn(
+        "pressable flex h-6 max-w-40 items-center gap-1.5 rounded-md px-2 font-medium text-foreground outline-none focus-visible:outline-2 focus-visible:outline-accent data-popup-open:brightness-95",
+        group.title === ""
+          ? "hover:bg-muted"
+          : "bg-(--group-soft) ring-1 ring-(--group) ring-inset hover:brightness-95",
+      )}
+    >
+      {group.title === "" ? (
+        <span aria-hidden className="size-3 rounded-full bg-(--group)" />
+      ) : (
+        <span className="truncate">{group.title}</span>
+      )}
+    </button>
+  );
+  return (
+    <ContextMenu onOpenChange={(next) => onCover(covers, next)}>
+      <ContextMenuTrigger render={chip} />
+      <ContextMenuPopup>
+        <MenuItem icon={<Icon icon={AppWindowIcon} />} onClick={() => saved.onOpen(group, true)}>
+          {t(
+            open
+              ? "desktopBrowser.tabGroups.toNewWindow"
+              : "desktopBrowser.tabGroups.openInNewWindow",
+          )}
+        </MenuItem>
+        <MenuItem
+          icon={<Icon icon={Trash2Icon} />}
+          destructive
+          onClick={() => saved.onDelete(group)}
+        >
+          {t("desktopBrowser.tabGroups.deleteSaved")}
+        </MenuItem>
+      </ContextMenuPopup>
+    </ContextMenu>
   );
 }
 

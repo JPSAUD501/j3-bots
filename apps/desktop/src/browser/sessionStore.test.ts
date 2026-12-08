@@ -12,7 +12,13 @@ const TAB = {
   device: null,
 };
 const PLACE = { x: 40, y: 60, width: 1200, height: 800, maximized: false };
-const GROUP = { id: "group-one", title: "Trip", color: "teal", collapsed: true };
+const GROUP = {
+  id: "group-one",
+  title: "Trip",
+  color: "teal",
+  collapsed: true,
+  saved: "tabgroup-trip",
+};
 
 const HISTORY = {
   pages: [
@@ -53,13 +59,18 @@ describe("the browser's kept session", () => {
     expect(readSession(JSON.stringify(session))).toEqual(session);
   });
 
-  it("reads a tab an earlier release kept, with no pages, no window name, and nothing closed", () => {
-    const session = { windows: [{ tabs: [TAB], groups: [], front: TAB.ref, place: PLACE }] };
+  it("reads a tab an earlier release kept, with no pages, no window name, no saved group, and nothing closed", () => {
+    const { saved: _, ...unsaved } = GROUP;
+    const session = {
+      windows: [
+        { tabs: [{ ...TAB, group: GROUP.id }], groups: [unsaved], front: TAB.ref, place: PLACE },
+      ],
+    };
     expect(readSession(JSON.stringify(session))).toEqual({
       windows: [
         {
-          tabs: [{ ...TAB, group: null, history: null }],
-          groups: [],
+          tabs: [{ ...TAB, group: GROUP.id, history: null }],
+          groups: [{ ...unsaved, saved: null }],
           front: TAB.ref,
           place: PLACE,
           name: "",

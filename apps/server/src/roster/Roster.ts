@@ -58,6 +58,8 @@ const SERVES = {
   bookmarks: true,
   /** The server keeps the reading list (`ReadingListRpcs`, decision 0168). */
   readingList: true,
+  /** The server keeps the person's saved tab groups (`TabGroupRpcs`, decision 0174). */
+  tabGroups: true,
   /** The server keeps bot apps (`BotAppRpcs`, decision 0131). */
   apps: true,
   /** The server serves the computer link (`HTTP_PATHS.computerLink`, decision 0143). */

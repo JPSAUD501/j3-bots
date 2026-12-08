@@ -959,6 +959,11 @@ export const en = {
   "desktopBrowser.tabGroups.ungroup": "Ungroup",
   "desktopBrowser.tabGroups.close": "Close group",
   "desktopBrowser.tabGroups.toNewWindow": "Move group to new window",
+  "desktopBrowser.tabGroups.save": "Save group",
+  "desktopBrowser.tabGroups.saveFailed": "That didn’t change. Try again.",
+  "desktopBrowser.tabGroups.saved": "Saved groups",
+  "desktopBrowser.tabGroups.openInNewWindow": "Open group in new window",
+  "desktopBrowser.tabGroups.deleteSaved": "Delete saved group",
 
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
   "desktopBrowser.loading.notSecure": "Not secure",

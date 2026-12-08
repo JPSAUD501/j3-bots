@@ -23,8 +23,10 @@ import {
 // a click on the bar opens it again, Bookmark all tabs keeps every tab's page
 // in a new folder there, and a second computer paired with the
 // same server lists it on its own bar. The history page finds the visit by
-// a word of its title and forgets it. Needs the web client built and a
-// display (`xvfb-run`), as the smoke does. No real site is touched.
+// a word of its title and forgets it. A group of tabs saved from its editor
+// waits on the bar once it is closed, and opens again from there. Needs the
+// web client built and a display (`xvfb-run`), as the smoke does. No real
+// site is touched.
 
 const page = (title: string) =>
   `<!doctype html><html><head><title>${title}</title></head><body><h1>${title}</h1></body></html>`;
@@ -154,6 +156,98 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             timeout: STEP,
           });
           await first.getByText("No visits match “harbor”").waitFor({ timeout: STEP });
+        });
+      }),
+    240_000,
+  );
+
+  it.effect(
+    "saves a group of tabs from its editor, keeps it on the bar once it is closed, and opens it again from there",
+    () =>
+      Effect.gen(function* () {
+        const bot = yield* (yield* Server.Bots).create({
+          commandId: CommandId.make("groups-bot"),
+          draft: { name: "Groups Bot", job: "" },
+        });
+        const fs = yield* FileSystem.FileSystem;
+        const ferries = yield* fakeSite(page("Ferry Times"));
+        const hotels = yield* fakeSite(page("Island Hotels"));
+        const window = yield* openBrowser(
+          yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-groups-" }),
+          bot.profile.name,
+        );
+        yield* go(window, `${ferries}/`, "Ferry Times");
+        yield* Effect.promise(async () => {
+          await window.keyboard.press("Control+t");
+          await window.getByRole("tab", { name: "New tab" }).waitFor({ timeout: STEP });
+        });
+        yield* go(window, `${hotels}/`, "Island Hotels");
+        // A tab outside the group, so the window stays as the group closes.
+        yield* Effect.promise(async () => {
+          await window.keyboard.press("Control+t");
+          await window.getByRole("tab", { name: "New tab" }).waitFor({ timeout: STEP });
+        });
+
+        const fromMenu = (tab: string, ...rows: ReadonlyArray<string>) =>
+          Effect.promise(async () => {
+            await window.getByRole("tab", { name: tab }).click({ button: "right", timeout: STEP });
+            for (const [index, row] of rows.entries()) {
+              const item = window.getByRole("menuitem", { name: row, exact: true });
+              await (index < rows.length - 1
+                ? item.hover({ timeout: STEP })
+                : item.click({ timeout: STEP }));
+            }
+          });
+        // Both tabs in a group named Island trip.
+        yield* fromMenu("Ferry Times", "Add tab to new group");
+        yield* Effect.promise(async () => {
+          const name = window.getByRole("textbox", { name: "Name this group" });
+          await name.waitFor({ timeout: STEP });
+          await window.waitForFunction(
+            () => document.activeElement?.getAttribute("placeholder") === "Name this group",
+            null,
+            { timeout: STEP },
+          );
+          await window.keyboard.insertText("Island trip");
+          await window.keyboard.press("Enter");
+          await name.waitFor({ state: "detached", timeout: STEP });
+        });
+        yield* fromMenu("Island Hotels", "Add tab to group", "Island trip");
+
+        // The strip's chip, which says whether the group is open; the bar's says nothing of it.
+        const stripChip = window.locator("button[aria-expanded]", { hasText: "Island trip" });
+        const barChip = window
+          .getByRole("toolbar", { name: "Bookmarks bar" })
+          .getByRole("button", { name: "Island trip · 2 tabs", exact: true });
+        const saveSwitch = window.getByRole("switch", { name: "Save group" });
+
+        // Saved from its editor, it shows on the bar.
+        yield* Effect.promise(async () => {
+          await stripChip.click({ button: "right", timeout: STEP });
+          await saveSwitch.click({ timeout: STEP });
+          await barChip.waitFor({ timeout: STEP });
+          if (!(await saveSwitch.isChecked())) throw new Error("the switch went back off");
+        });
+
+        // Closed, its tabs go, and it stays on the bar.
+        yield* Effect.promise(async () => {
+          await window.getByRole("button", { name: "Close group" }).click({ timeout: STEP });
+          await window.getByRole("tab", { name: "Ferry Times" }).waitFor({
+            state: "detached",
+            timeout: STEP,
+          });
+          await barChip.waitFor({ timeout: STEP });
+        });
+
+        // A click on the bar opens it again, whole, as the saved group.
+        yield* Effect.promise(async () => {
+          await barChip.click({ timeout: STEP });
+          await window.getByRole("tab", { name: "Ferry Times" }).waitFor({ timeout: STEP });
+          await window.getByRole("tab", { name: "Island Hotels" }).waitFor({ timeout: STEP });
+          await stripChip.click({ button: "right", timeout: STEP });
+          await saveSwitch.waitFor({ timeout: STEP });
+          if (!(await saveSwitch.isChecked())) throw new Error("the group opened is not saved");
+          await window.keyboard.press("Escape");
         });
       }),
     240_000,

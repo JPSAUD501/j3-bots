@@ -7,6 +7,7 @@ import { AttachmentOffsets, BotFile, MessageAttachments } from "./attachment.ts"
 import { SkillRpcs } from "./skill.ts";
 import { TailscaleRpcs } from "./tailscale.ts";
 import { BookmarkRpcs } from "./bookmark.ts";
+import { TabGroupRpcs } from "./tabGroup.ts";
 import { BotAppRpcs } from "./botApp.ts";
 import { Pins, PinsVersion } from "./pin.ts";
 import { MessageSearchRpcs } from "./search.ts";
@@ -210,7 +211,8 @@ import { BotTemplate, TemplateTooLarge } from "./template.ts";
 // `screenRecordings`, writes down a recording's voice only once it carries
 // `recordingTranscripts`, offers saved themes only once it carries `themes`,
 // bookmarks only once it carries `bookmarks`, the reading list only once
-// it carries `readingList`, bot apps only once it
+// it carries `readingList`, saved tab groups only once it carries
+// `tabGroups`, bot apps only once it
 // carries `apps`, the messages a search finds only once it carries
 // `messageSearch`, its own words on any bot's question only once it carries
 // `freeAnswers`, and the desktop app lets bots use its computer only once it
@@ -345,6 +347,12 @@ const rosterWhole = {
    * 0168) and serves `ReadingListRpcs`; a client shows it only then.
    */
   readingList: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Always `true` from a server that keeps the person's saved tab groups
+   * (decision 0174) and serves `TabGroupRpcs`; a client saves a group and
+   * shows the saved ones only then.
+   */
+  tabGroups: Schema.optionalKey(Schema.Literal(true)),
   /**
    * Always `true` from a server that keeps bot apps (decision 0131)
    * and serves `BotAppRpcs`; a client shows apps, their Pinned tiles
@@ -2217,6 +2225,7 @@ export const J3Rpcs = RosterRpcs.merge(
   ThemeRpcs,
   BookmarkRpcs,
   ReadingListRpcs,
+  TabGroupRpcs,
   BotAppRpcs,
   TailscaleRpcs,
   MessageSearchRpcs,

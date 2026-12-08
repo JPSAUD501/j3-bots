@@ -38,6 +38,7 @@ export * from "./section.ts";
 export * from "./settings.ts";
 export * from "./skill.ts";
 export * from "./t3code.ts";
+export * from "./tabGroup.ts";
 export * from "./tailscale.ts";
 export * from "./telegram.ts";
 export * from "./telegramMiniApp.ts";

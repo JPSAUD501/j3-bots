@@ -26,6 +26,7 @@ import * as DateTime from "effect/DateTime";
 import type { BrowserSource } from "../browser/source";
 import { sampleBookmarks } from "./sampleBookmarks";
 import { sampleReadingList } from "./sampleReadingList";
+import { sampleTabGroups } from "./sampleTabGroups";
 
 /** The sample page's size in CSS pixels. */
 const PAGE = { width: 1280, height: 800 } as const;
@@ -209,6 +210,7 @@ export function sampleBrowser(
     devices: new Cell<Synced<ReadonlyArray<Device>>>({ _tag: "ready", value: [], stale: false }),
     bookmarks: sampleBookmarks(first ?? null),
     readingList: sampleReadingList(),
+    tabGroups: sampleTabGroups(),
     openBrowserTabs: (botId) => listOf(() => botTabs(botId)),
     openAllBrowserTabs: () => listOf(() => [...samples.values()].map(sharedTab)),
     openBrowserTab: (url) => {

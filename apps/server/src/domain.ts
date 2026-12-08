@@ -68,6 +68,7 @@ import * as Themes from "./themes/Themes.ts";
 import * as Bookmarks from "./bookmarks/Bookmarks.ts";
 import * as LinkedBookmarks from "./bookmarks/LinkedBookmarks.ts";
 import * as ReadingList from "./readingList/ReadingList.ts";
+import * as SavedTabGroups from "./tabGroups/SavedTabGroups.ts";
 import * as MessageSearch from "./search/MessageSearch.ts";
 import * as PageReader from "./routines/PageReader.ts";
 import * as PageWatches from "./routines/PageWatches.ts";
@@ -182,6 +183,7 @@ export const layer = Layer.mergeAll(
       Themes.layer,
       Bookmarks.layer,
       ReadingList.layer,
+      SavedTabGroups.layer,
       MessageSearch.layer,
       EngineSessions.layer,
       SettingsService.layer,

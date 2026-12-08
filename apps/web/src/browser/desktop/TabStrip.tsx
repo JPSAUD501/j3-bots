@@ -54,6 +54,7 @@ import {
   type StripTab,
   WIDEST,
 } from "./tabLayout";
+import type { GroupSaving } from "./savedGroups";
 import { ChipMeasure, GroupChip, GroupEditor, groupTint, useGroupName } from "./TabGroups";
 import { TabPreview } from "./TabPreview";
 import { TabSearch } from "./TabSearch";
@@ -168,6 +169,7 @@ export function TabStrip({
   searching,
   onSearching,
   closed = [],
+  saving,
 }: {
   readonly bridge: DesktopBrowserBridge;
   /** The window's tabs, in order. */
@@ -193,6 +195,8 @@ export function TabStrip({
   readonly onSearching: (open: boolean) => void;
   /** What was closed that can be opened again, which the tab search lists after the tabs. */
   readonly closed?: ReadonlyArray<DesktopClosed> | undefined;
+  /** The editor's switch to save a group, where the server keeps saved groups. */
+  readonly saving?: ((group: DesktopTabGroup) => GroupSaving | null) | undefined;
 }) {
   const { t, plural } = useI18n();
   const named = usePageNamer();
@@ -1093,6 +1097,7 @@ export function TabStrip({
           group={editingGroup}
           last={editingLast}
           alone={ordered.every((tab) => tab.group === editingGroup.id)}
+          saving={saving?.(editingGroup) ?? null}
           anchor={editingAnchor}
           onClose={() => setEditing(null)}
           command={command}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   AvatarChoice,
+  BookmarkUrl,
   BotId,
   BrowserExtensionId,
   BrowserTabIcon,
@@ -12,8 +13,10 @@ import {
   DeviceId,
   DeviceToken,
   FormKind,
+  MAX_SAVED_GROUP_TABS,
   parseUrl,
   Profile,
+  SavedTabGroupId,
   ServerOrigin,
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
@@ -313,6 +316,13 @@ export const DesktopTabGroup = Schema.Struct({
   title: Text(MAX_TAB_GROUP_TITLE),
   color: TabGroupColor,
   collapsed: Schema.Boolean,
+  /**
+   * The saved group it is (decision 0174), which its window's page keeps in
+   * step with it while it is open; `null` for a group not saved. No two
+   * groups open are the same saved one. Kept with the session, and absent
+   * from one an earlier version kept.
+   */
+  saved: Schema.NullOr(SavedTabGroupId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 });
 export type DesktopTabGroup = typeof DesktopTabGroup.Type;
 
@@ -1036,6 +1046,27 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("ungroup", { group: TabGroupId }),
   /** Closes every tab of a group, and the group with them. */
   Schema.TaggedStruct("closeGroup", { group: TabGroupId }),
+  /**
+   * Makes a group the saved group `saved`, once the server saved it, or no
+   * saved group (`null`): what its window's page keeps in step with it. A
+   * group open that was that saved group is no longer.
+   */
+  Schema.TaggedStruct("linkGroup", { group: TabGroupId, saved: Schema.NullOr(SavedTabGroupId) }),
+  /**
+   * Opens the saved group `saved` as a group of `urls`, named and colored as
+   * it is: last of the window asking, or in a new window (`newWindow`), its
+   * first tab in front.
+   */
+  Schema.TaggedStruct("openSavedGroup", {
+    saved: SavedTabGroupId,
+    title: Text(MAX_TAB_GROUP_TITLE),
+    color: TabGroupColor,
+    urls: Schema.Array(BookmarkUrl).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_SAVED_GROUP_TABS),
+    ),
+    newWindow: Schema.Boolean,
+  }),
   /**
    * Moves a group whole, with its tabs in their order: to `index` of the
    * window `to`'s other tabs, or last, as its chip dragged along the strip

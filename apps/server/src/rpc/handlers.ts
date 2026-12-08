@@ -81,6 +81,7 @@ import { BotApps } from "../apps/BotApps.ts";
 import { ExtensionAsks } from "../browser/ExtensionAsks.ts";
 import { Bookmarks } from "../bookmarks/Bookmarks.ts";
 import { ReadingList } from "../readingList/ReadingList.ts";
+import { SavedTabGroups } from "../tabGroups/SavedTabGroups.ts";
 import { MessageSearch } from "../search/MessageSearch.ts";
 import { Pins } from "../pins/Pins.ts";
 import { ConnectorInputs } from "../connectors/ConnectorInputs.ts";
@@ -114,6 +115,7 @@ export const handlers = J3Rpcs.toLayer(
     const themes = yield* Themes;
     const bookmarks = yield* Bookmarks;
     const readingList = yield* ReadingList;
+    const tabGroups = yield* SavedTabGroups;
     const messageSearch = yield* MessageSearch;
     const botApps = yield* BotApps;
     const extensionAsks = yield* ExtensionAsks;
@@ -567,6 +569,10 @@ export const handlers = J3Rpcs.toLayer(
       "readingList.add": (input) => readingList.add(input),
       "readingList.mark": (input) => readingList.mark(input),
       "readingList.delete": (input) => readingList.remove(input),
+      "tabGroups.subscribe": () => tabGroups.changes,
+      "tabGroup.save": (input) => tabGroups.save(input),
+      "tabGroup.update": (input) => tabGroups.update(input),
+      "tabGroup.delete": (input) => tabGroups.remove(input),
       "messages.search": ({ query, offset }) =>
         messageSearch.search({
           query,
