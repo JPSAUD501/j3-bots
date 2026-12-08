@@ -17,6 +17,7 @@ import { lineField } from "../../../components/ui/field";
 import { Switch } from "../../../components/ui/switch";
 import { useDesktopExtensions } from "../../../live/desktopExtensions";
 import type { InternalPageProps } from "../internal/InternalPage";
+import { ExtensionShortcuts } from "./ExtensionShortcuts";
 import { useExtensionWords } from "./words";
 import { Icon } from "../../../components/ui/icon";
 import { ExtensionErrors } from "./ExtensionErrors";
@@ -24,7 +25,8 @@ import { ExtensionErrors } from "./ExtensionErrors";
 // The extensions of the shared tabs, each with what it can reach, to turn
 // on or off, show in the toolbar, or open the options of. More come from the
 // Chrome Web Store, by its own button or by a link or id pasted here (decision
-// 0129); one from the store, or loaded from a folder, can be removed.
+// 0129); one from the store, or loaded from a folder, can be removed. Their
+// keyboard shortcuts have a view of their own (decision 0179).
 
 const STORE = "https://chromewebstore.google.com";
 
@@ -37,6 +39,7 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
   const runs = extensions?.unavailable === null;
   /** The extension whose errors the page shows in place of the list, as Chrome's does. */
   const [errorsOf, setErrorsOf] = useState<BrowserExtensionId | null>(null);
+  const [shortcuts, setShortcuts] = useState(false);
   const showing = extensions?.extensions.find((each) => each.id === errorsOf);
   if (showing !== undefined)
     return (
@@ -47,6 +50,18 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
             bridge={bridge}
             command={command}
             onBack={() => setErrorsOf(null)}
+          />
+        </div>
+      </div>
+    );
+  if (runs && shortcuts)
+    return (
+      <div className="h-full overflow-y-auto">
+        <div className="mx-auto max-w-2xl p-6">
+          <ExtensionShortcuts
+            extensions={extensions.extensions}
+            command={command}
+            onBack={() => setShortcuts(false)}
           />
         </div>
       </div>
@@ -62,9 +77,14 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
             </p>
           </div>
           {runs && (
-            <Button size="sm" onClick={() => command({ _tag: "loadUnpacked" })}>
-              {t("desktopBrowser.extensions.loadUnpacked")}
-            </Button>
+            <>
+              <Button size="sm" onClick={() => setShortcuts(true)}>
+                {t("desktopBrowser.extensions.shortcuts")}
+              </Button>
+              <Button size="sm" onClick={() => command({ _tag: "loadUnpacked" })}>
+                {t("desktopBrowser.extensions.loadUnpacked")}
+              </Button>
+            </>
           )}
         </header>
         {extensions?.unavailable === "no-sandbox" && (

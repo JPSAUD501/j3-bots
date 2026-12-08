@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @effect-diagnostics globalDate:off -- an event's time is the wall clock's, as Chrome gives it.
 import { ExtensionManifest, optionsPageOf } from "@j3-bots/browser/extensions";
+import { isActionCommand } from "@j3-bots/desktop-bridge/extensionShortcuts";
 import { BrowserExtensionId } from "@j3-bots/contracts";
 import type { BrowserWindowId } from "@j3-bots/desktop-bridge";
 import type { ExtensionButtons } from "@j3-bots/desktop-bridge/extensions";
@@ -86,6 +87,27 @@ export interface ExtensionRuntime {
   readonly togglePanel: (extension: BrowserExtensionId, window: BrowserWindowId) => void;
   /** The person picks `extension`'s side panel in `window`'s panel menu, or closes it (`null`). */
   readonly choosePanel: (window: BrowserWindowId, extension: BrowserExtensionId | null) => void;
+  /** Whether `extension` listens for its commands (`commands.onCommand`) anywhere. */
+  readonly listensForCommands: (extension: BrowserExtensionId) => boolean;
+  /**
+   * The person pressed the keys of `extension`'s own command `command`, with
+   * the tab `tab` in front, or none for a global one pressed elsewhere.
+   * `grants`: it may reach that tab (`activeTab`), unless the keys were a
+   * media key's.
+   */
+  readonly commandPressed: (
+    extension: BrowserExtensionId,
+    command: string,
+    tab: number | null,
+    grants: boolean,
+  ) => void;
+}
+
+/** One of an extension's commands, as `commands.getAll` answers it: `shortcut` as the person reads it, or "". */
+export interface CommandShown {
+  readonly name: string;
+  readonly description: string;
+  readonly shortcut: string;
 }
 
 export const makeExtensionRuntime = (options: {
@@ -102,6 +124,8 @@ export const makeExtensionRuntime = (options: {
   readonly buttonsChanged: () => void;
   /** What a window's side panel shows changed. */
   readonly panelsChanged: () => void;
+  /** The extension's commands, with the keys each has now (decision 0179). */
+  readonly commandsOf: (extension: BrowserExtensionId) => ReadonlyArray<CommandShown>;
   readonly logError: (message: string, cause: unknown) => void;
 }): ExtensionRuntime => {
   const { shared, host } = options;
@@ -198,14 +222,13 @@ export const makeExtensionRuntime = (options: {
       else await host.openTab({ url, active: true, window: null, index: null });
     },
   });
+  // The command that presses its button first, then its own, as Chromium's `CommandsGetAllFunction`.
   router.handle("commands.getAll", {
     args: Schema.Tuple([]),
     run: (caller) =>
-      Object.entries(caller.extension.manifest.commands ?? {}).map(([name, command]) => ({
-        name,
-        description: command.description ?? "",
-        shortcut: "",
-      })),
+      options
+        .commandsOf(caller.extension.id)
+        .toSorted((a, b) => Number(isActionCommand(b.name)) - Number(isActionCommand(a.name))),
   });
 
   // The preload, for every frame and service worker of the session: an extension's own gets the
@@ -297,5 +320,24 @@ export const makeExtensionRuntime = (options: {
       if (extension !== undefined) panels.toggle(extension, window);
     },
     choosePanel: (window, id) => panels.choose(window, id),
+    listensForCommands: (id) => router.listens(id, "commands.onCommand"),
+    commandPressed: (id, command, tab, grants) => {
+      const extension = loadedById(id);
+      if (extension === undefined) return;
+      // It may reach the tab in front as it hears the command (`activeTab`), as Chromium's
+      // `ExtensionKeybindingRegistry::CommandExecuted` grants before it tells it, but for a media
+      // key; a global one, pressed outside the browser, has no tab.
+      const found = tab === null ? undefined : tabs.byId(tab);
+      if (found !== undefined && grants) permissions.invoked(extension, found.contents.id);
+      router.emit(
+        "commands.onCommand",
+        (listener) => {
+          const details = found === undefined ? null : tabs.details(found.contents, listener);
+          return details === null ? [command] : [command, details];
+        },
+        id,
+        true,
+      );
+    },
   };
 };
