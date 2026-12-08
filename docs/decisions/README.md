@@ -171,5 +171,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0174](0174-saved-tab-groups-are-the-servers.md) | Saved tab groups are the server's, as the bookmarks are | Accepted for 0.26 |
 | [0175](0175-a-site-installed-as-an-app-is-kept-on-the-device-and-shared-with-the-bots.md) | A site installed as an app is kept on the device, and its window is shared with the bots | Accepted for 0.26 |
 | [0176](0176-the-persons-logins-are-checked-for-leaks-weak-and-reused-passwords.md) | The person's logins are checked for leaked, weak and reused passwords, as Chrome's Password Checkup does | Accepted for 0.26 |
+| [0178](0178-j3-runs-its-own-extensions-runtime.md) | J3 runs its own extensions runtime | Accepted for 0.26 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

@@ -38,6 +38,7 @@ import {
   type DesktopExtension,
   type ExtensionError,
   type DesktopExtensions,
+  type ExtensionButtons,
   type ExtensionAddFailure,
   type ExtensionReview,
   ExtensionWithdrawal,
@@ -55,38 +56,34 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import {
   app,
-  type BaseWindow,
   BrowserWindow,
   type ContextMenuParams,
   dialog,
-  type MenuItem,
   nativeImage,
   net,
   type Session,
-  session as electronSession,
   type WebContents,
   WebContentsView,
 } from "electron";
 import type { Language } from "../language.ts";
-import type { DrawnMenuEntry, DrawnMenuLeaf } from "./drawnMenu.ts";
+import type { DrawnMenuEntry } from "./drawnMenu.ts";
 import { extensionHostOf, type HeardError, makeExtensionErrorBook } from "./extensionErrors.ts";
 import { askedAnew, type Fetched, makeStoreExtensions, storeFolder } from "./extensionStore.ts";
 import { makeKept } from "./kept.ts";
-import { BROWSER_PARTITION, extensionLoaded, pageMayGo } from "./policy.ts";
+import type { ExtensionHost } from "./extensionApi/loaded.ts";
+import { makeExtensionRuntime } from "./extensionApi/runtime.ts";
+import { extensionLoaded, pageMayGo } from "./policy.ts";
 import { fitPopup } from "./popupFit.ts";
 
-// The extensions of the shared tabs (decision 0129), which
-// electron-chrome-extensions 4.10.0 gives the `chrome.*` APIs Electron
-// leaves out: the tabs, the toolbar buttons, the context menu. Those that
-// came with the app are loaded from where the build put them; one the person
-// loads from a folder is read from it again at each start. Each is loaded
-// and unloaded as the person turns it on and off, with no restart: what an
-// extension keeps stays, under its id, until the person removes it.
-//
-// Every shared tab is one tab of a single window as the extensions see them,
-// the main window's, whichever of the app's windows shows it: the tab in
-// front of the person is the active one. A private tab is none of theirs
-// (Electron loads no extension in a partition kept in memory).
+// The extensions of the shared tabs (decision 0129), with the `chrome.*`
+// APIs Electron leaves out from J3 Bots' own runtime (decision 0178,
+// `extensionApi/`): the tabs and windows, the toolbar buttons, the context
+// menu. Those that came with the app are loaded from where the build put
+// them; one the person loads from a folder is read from it again at each
+// start. Each is loaded and unloaded as the person turns it on and off, with
+// no restart: what an extension keeps stays, under its id, until the person
+// removes it. A private tab is none of theirs (Electron loads no extension
+// in a partition kept in memory).
 
 /** A file of the browser's, beside its other ones in the app's data. */
 const EXTENSIONS_FILE = "browser-extensions.json";
@@ -137,13 +134,16 @@ const EXTENSION_PAGE = "15 seconds";
 /** How long errors coming one after another are told to the windows together. */
 const ERRORS_TOLD_EVERY = "1 second";
 
-/** A row an extension adds to a page's menu, as the app's drawn menu shows it. */
 export interface BrowserExtensions {
   readonly state: () => DesktopExtensions;
   /** The extensions now run in `tab`'s pages, which they count among their tabs. */
   readonly tabOpened: (contents: WebContents) => void;
-  /** The tab the person has in front of them: the extensions' active one. */
-  readonly looking: (contents: WebContents | null) => void;
+  /** The browser's tabs or windows changed: the extensions hear what changed. */
+  readonly browserChanged: () => void;
+  /** The extensions' toolbar buttons, as they show on the tab `tab` (`extensionTab`). */
+  readonly buttons: (tab: number) => ExtensionButtons;
+  /** The person pressed `extension`'s button, which shows no popup, on the tab `tab`. */
+  readonly pressed: (extension: BrowserExtensionId, tab: number) => void;
   /** The tab's id as the extensions know it, if they do. */
   readonly tabId: (contents: WebContents) => number | null;
   /** What the extensions add to the menu of a page in `contents`, for `params`. */
@@ -275,23 +275,22 @@ const isPageOf = (id: BrowserExtensionId, url: URL | null): url is URL =>
 /** The extensions of `options.shared`, for as long as the scope lives. */
 export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (options: {
   readonly shared: Session;
-  /** The window every shared tab is in, as the extensions see them. */
-  readonly window: BaseWindow;
+  /** The browser, as the extensions act on it. */
+  readonly host: ExtensionHost;
+  /** The extensions' preload, as a file's path (`extensionApi/extensionApi.preload.ts`). */
+  readonly preload: string;
   readonly userData: string;
   readonly language: Language;
-  /** Opens `url` in a new tab of the person's, in front of them when `active`. */
-  readonly openTab: (url: string, active: boolean) => Promise<WebContents>;
-  /**
-   * Brings the tab whose page is `contents` in front of the person, unless a
-   * bot is driving it: answers whether it is in front.
-   */
-  readonly bringToFront: (contents: WebContents) => boolean;
-  readonly closeTab: (contents: WebContents) => void;
   /** The browser's own window, while it is open: where the popups show. */
   readonly browserWindow: () => BrowserWindow | undefined;
-  /** An extension asked to show its popup: the browser's window opens it, as a press of its button does. */
-  readonly popupAsked: (extension: BrowserExtensionId) => void;
+  /**
+   * An extension asked to show its popup: the browser's window opens it, as
+   * a press of its button does. Answers whether it was asked.
+   */
+  readonly popupAsked: (extension: BrowserExtensionId) => boolean;
   readonly changed: () => void;
+  /** An extension's toolbar button changed: the browser's windows ask for the buttons again. */
+  readonly buttonsChanged: () => void;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -491,76 +490,25 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     if (running(id)) shared.extensions.removeExtension(id);
   };
 
-  // The library, made before any page of the shared tabs, so that each has
-  // the extensions' APIs. Imported now that the app is ready: as it is first
-  // imported before that, it makes its own `crx:` scheme privileged, and
-  // Electron takes that list once (the app's window shows the toolbar's
-  // icons by `crx:`, which its policy lets in).
-  const { ElectronChromeExtensions } = yield* Effect.promise(
-    () => import("electron-chrome-extensions"),
-  );
-  /**
-   * Set while the app tells the library of a tab, or of the tab in front: the
-   * library then calls `selectTab` back, as it does when an extension asks for a
-   * tab, and that is no extension asking. (It takes the first tab it is told of
-   * in a window as the active one, a bot's tab opened behind the person's among them.)
-   */
-  let telling = false;
-  /** The tab the person has in front of them, which the library keeps as the active one. */
-  let front: WebContents | null = null;
-  /** The shared tabs the library has been told of. */
-  const tabs = new WeakSet<WebContents>();
-  const asTelling = (tell: () => void) => {
-    telling = true;
-    try {
-      tell();
-    } finally {
-      telling = false;
-    }
-  };
-  const library =
+  // The extensions' APIs (decision 0178), made before any page of the shared tabs, so that each
+  // has them.
+  const runtime =
     unavailable === null
-      ? new ElectronChromeExtensions({
-          session: shared,
-          // Where an extension may take a tab, a window or its popup: where a page may go.
-          // Asked by the library before it loads anything (the hook J3's patch adds to it), so
-          // a refused address starts no request; a tab's own hold on its navigations stays as a
-          // second line.
-          isNavigationAllowed: (url) => pageMayGo(url),
-          createTab: async (details) => {
-            const contents = await options.openTab(details.url ?? "", details.active !== false);
-            return [contents, options.window];
-          },
-          selectTab: (contents) => {
-            if (telling || options.bringToFront(contents)) return;
-            // A bot's tab, which an extension may not take from it: the person's
-            // is the active one again once the library is done with its call.
-            queueMicrotask(() => {
-              const person = front;
-              if (library === null || person === null || !tabs.has(person)) return;
-              if (!person.isDestroyed()) asTelling(() => library.selectTab(person));
-            });
-          },
-          removeTab: (contents) => {
-            if (!contents.isDestroyed()) options.closeTab(contents);
-          },
+      ? makeExtensionRuntime({
+          shared,
+          host: options.host,
+          preload: options.preload,
+          userData: options.userData,
+          popupAsked: options.popupAsked,
+          buttonsChanged: options.buttonsChanged,
+          logError: (message, cause) => runFork(Effect.logError(message, cause)),
         })
       : null;
-  if (library !== null) ElectronChromeExtensions.handleCRXProtocol(electronSession.defaultSession);
-  // The library's own popup, a window of its own, which the app never shows: it makes one for an
-  // extension's `chrome.action.openPopup()`, and for a press the toolbar sent while it showed the
-  // button without the popup the extension had just set. Closed as it is made, before its page
-  // loads; the browser's window opens the popup instead, under its button.
-  library?.on("browser-action-popup-created", (made: unknown) => {
-    if (typeof made !== "object" || made === null) return;
-    const window: unknown = Reflect.get(made, "browserWindow");
-    if (window instanceof BrowserWindow && !window.isDestroyed()) window.destroy();
-    const extension = Schema.decodeUnknownOption(BrowserExtensionId)(
-      Reflect.get(made, "extensionId"),
-    );
-    if (Option.isSome(extension) && shown?.extension !== extension.value)
-      options.popupAsked(extension.value);
-  });
+  /** Opens `url`, an extension's page or one its popup led to, in a new tab in front of the person. */
+  const openTab = (url: string) =>
+    void options.host
+      .openTab({ url, active: true, window: null, index: null })
+      .catch(() => undefined);
 
   // -------------------------------------------------------------------------
   // Popups
@@ -646,11 +594,11 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     contents.on("will-navigate", (event, to) => {
       if (isPageOf(extension, URL.parse(to))) return;
       event.preventDefault();
-      if (pageMayGo(to)) void options.openTab(to, true).catch(() => undefined);
+      if (pageMayGo(to)) openTab(to);
       closePopup(popup, false);
     });
     contents.setWindowOpenHandler(({ url: to }) => {
-      if (pageMayGo(to)) void options.openTab(to, true).catch(() => undefined);
+      if (pageMayGo(to)) openTab(to);
       closePopup(popup, false);
       return { action: "deny" };
     });
@@ -1065,7 +1013,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     if (page === null || !running(id)) return;
     const url = new URL(page, `chrome-extension://${id}/`);
     if (!isPageOf(id, url)) return;
-    void options.openTab(url.href, true).catch(() => undefined);
+    openTab(url.href);
   };
 
   // -------------------------------------------------------------------------
@@ -1166,43 +1114,10 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
         .slice(0, 200)
         .map((each) => text(each, 1024)),
       ...lacksOf(permissions, entry.source._tag === "store"),
-      buttonIcon:
-        manifest !== null && actionOf(manifest) !== null && running(entry.id)
-          ? `crx://extension-icon/${entry.id}/32/1?partition=${encodeURIComponent(BROWSER_PARTITION)}`
-          : null,
+      button: manifest !== null && actionOf(manifest) !== null && running(entry.id),
       errors: errors.count(entry.id),
     };
   };
-
-  /** An extension's menu item as a row of the drawn menu, or none when it is hidden. */
-  const leafOf = (item: MenuItem): ReadonlyArray<DrawnMenuLeaf> => {
-    if (!item.visible) return [];
-    if (item.type === "separator") return [{ _tag: "separator" }];
-    // A submenu within a submenu, which the drawn menu has no room beside for: its title over its items.
-    if (item.submenu !== undefined && item.submenu.items.length > 0)
-      return [
-        { _tag: "note", label: text(item.label, 512) },
-        ...item.submenu.items.flatMap(leafOf),
-      ];
-    return [
-      {
-        _tag: "item",
-        label: text(item.label, 512),
-        enabled: item.enabled,
-        ...(item.type === "checkbox" || item.type === "radio" ? { checked: item.checked } : {}),
-        run: () => item.click(),
-      },
-    ];
-  };
-
-  /** Turns an extension's menu items into the drawn menu's rows, its submenus beside them. */
-  const rowsOf = (items: ReadonlyArray<MenuItem>): ReadonlyArray<DrawnMenuEntry> =>
-    items.flatMap((item): ReadonlyArray<DrawnMenuEntry> => {
-      if (!item.visible || item.submenu === undefined || item.submenu.items.length === 0)
-        return leafOf(item);
-      const rows = item.submenu.items.flatMap(leafOf).slice(0, 32);
-      return rows.length === 0 ? [] : [{ _tag: "submenu", label: text(item.label, 512), rows }];
-    });
 
   return {
     state: () => ({
@@ -1212,28 +1127,16 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       adding,
     }),
     tabOpened: (contents) => {
-      if (library === null || contents.session !== shared || tabs.has(contents)) return;
-      tabs.add(contents);
+      if (contents.session !== shared) return;
       watchErrors(contents);
-      asTelling(() => {
-        library.addTab(contents, options.window);
-        // Still the person's tab, not the one just added, should the library have taken it.
-        if (front !== null && front !== contents && tabs.has(front) && !front.isDestroyed())
-          library.selectTab(front);
-      });
+      runtime?.tabOpened(contents);
     },
-    looking: (contents) => {
-      front = contents;
-      if (library === null || contents === null || !tabs.has(contents) || contents.isDestroyed())
-        return;
-      asTelling(() => library.selectTab(contents));
-    },
-    tabId: (contents) => (tabs.has(contents) && !contents.isDestroyed() ? contents.id : null),
-    menuRows: (contents, params) => {
-      if (library === null || !tabs.has(contents)) return [];
-      const rows = rowsOf(library.getContextMenuItems(contents, params));
-      return rows.length === 0 ? [] : [{ _tag: "separator" }, ...rows];
-    },
+    browserChanged: () => runtime?.changed(),
+    buttons: (tab) => runtime?.buttons(tab) ?? [],
+    pressed: (extension, tab) => runtime?.pressed(extension, tab),
+    tabId: (contents) =>
+      contents.session === shared && !contents.isDestroyed() ? contents.id : null,
+    menuRows: (contents, params) => runtime?.menuRows(contents, params) ?? [],
     command: (asked) => {
       switch (asked._tag) {
         case "setExtension":
@@ -1293,6 +1196,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
           // The page as the extension named it, by its own folder or whole.
           const url = URL.parse(asked.popup, `chrome-extension://${asked.extension}/`);
           if (!isPageOf(asked.extension, url) || !running(asked.extension)) return;
+          runtime?.popupOpened(asked.extension);
           openPopup(asked.extension, url.href, asked.anchor);
           return;
         }

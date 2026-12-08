@@ -81,7 +81,9 @@ import {
 } from "@j3-bots/desktop-bridge/print";
 import {
   DesktopExtensions,
+  ExtensionButtons,
   ExtensionErrors,
+  ExtensionPress,
   ExtensionPressAsked,
 } from "@j3-bots/desktop-bridge/extensions";
 import {
@@ -139,6 +141,7 @@ import {
   systemPreferences,
   type WebContents,
   webContents as allContents,
+  WebContentsView,
 } from "electron";
 import { followFill, type WindowFill } from "../appearance.ts";
 import { electronFetch, electronFetchUpTo } from "../electronFetch.ts";
@@ -211,6 +214,7 @@ import { linkToServer, type ServerLink } from "./link.ts";
 import { makePageCertificates } from "./certificates.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { hostResolverOf, sameSecureDns } from "./connections.ts";
+import type { ExtensionHost } from "./extensionApi/loaded.ts";
 import { makeExtensions } from "./extensions.ts";
 import { servePageGestures } from "./pageGestures.ts";
 import { servePageKeys } from "./pageKeys.ts";
@@ -299,6 +303,9 @@ const FIELD_EDITS: Readonly<Record<FieldEdit, (contents: WebContents) => void>> 
 const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
 const encodePressAsked = Schema.encodeSync(ExtensionPressAsked);
+const encodeButtons = Schema.encodeSync(ExtensionButtons);
+const decodePress = Schema.decodeUnknownOption(ExtensionPress);
+const decodeTabId = Schema.decodeUnknownOption(Schema.Int);
 const decodeType = Schema.decodeUnknownOption(Schema.String);
 
 /**
@@ -753,28 +760,101 @@ export const serveBrowser = (options: {
       for (const listener of appsChanged) listener();
     };
 
-    /** A tab an extension opens (`chrome.tabs.create`), the person's, at `url`: once the last run's tabs are back. */
-    const openForExtension = Effect.fn("DesktopBrowser.openForExtension")(function* (
-      url: string,
-      active: boolean,
-    ): Effect.fn.Return<WebContents, BrowserHostError> {
+    /**
+     * A tab an extension opens (`chrome.tabs.create`), the person's, at `url` or blank: in
+     * `window`, or the one used last, at `index` there or beside its tab in front. Once the last
+     * run's tabs are back.
+     */
+    const openForExtension = Effect.fn("DesktopBrowser.openForExtension")(function* (asked: {
+      readonly url: string | null;
+      readonly active: boolean;
+      readonly window: BrowserWindowId | null;
+      readonly index: number | null;
+    }): Effect.fn.Return<WebContents, BrowserHostError> {
       yield* Deferred.await(restored);
-      if (url !== "" && !pageMayGo(url))
+      const { url } = asked;
+      if (url !== null && !pageMayGo(url))
         return yield* new BrowserHostError({
           reason: "refused",
           detail: "A tab cannot open that address.",
         });
       const tab = yield* browser.openForPerson({ private: false });
-      const into = personWindow();
+      const into = asked.window ?? personWindow();
       strip.openedByPerson(tab.ref, "shared", strip.front(into), into);
-      if (active) show(tab.ref);
+      if (asked.index !== null) strip.move(tab.ref, asked.index, null);
+      if (asked.active) show(tab.ref);
       else changed();
-      if (url !== "") {
+      if (url !== null) {
         tab.navigationAsked();
         tab.contents.loadURL(url).catch(() => undefined);
       }
       return tab.contents;
     });
+    /** The windows the extensions see: the shared ones, as a private window's tabs are none of theirs. */
+    const sharedWindows = () => strip.windows().filter((id) => strip.kindOf(id) === "shared");
+    /** The browser as the extensions act on it (decision 0178): the shared tabs, the windows, and the person's commands. */
+    const extensionHost: ExtensionHost = {
+      tabs: () =>
+        sharedWindows().flatMap((window) =>
+          strip.order(window).flatMap((ref) => {
+            const tab = browser.tab(ref);
+            const at = strip.at(ref);
+            if (tab === undefined || at === undefined || tab.private || tab.contents.isDestroyed())
+              return [];
+            return [{ ref, contents: tab.contents, window, pinned: at.pinned, group: at.group }];
+          }),
+        ),
+      front: (window) => strip.front(window),
+      windows: () =>
+        sharedWindows().map((id) => {
+          const window = panes.get(id)?.window;
+          return { id, window: window === undefined || window.isDestroyed() ? null : window };
+        }),
+      lastFocused: () => strip.lastUsed("shared"),
+      windowOfView: (contents) => {
+        for (const pane of panes.values())
+          if (
+            !pane.window.isDestroyed() &&
+            pane.window.contentView.children.some(
+              (view) => view instanceof WebContentsView && view.webContents === contents,
+            )
+          )
+            return pane.id;
+        return null;
+      },
+      command: (asked, window) => command(asked, window ?? "main"),
+      openTab: (asked) => runPromise(openForExtension(asked)),
+      openWindow: async ({ urls, focused }) => {
+        const into = strip.newWindow("shared");
+        const opened: Array<WebContents> = [];
+        for (const url of urls.length === 0 ? [null] : urls)
+          opened.push(
+            await runPromise(openForExtension({ url, active: false, window: into, index: null })),
+          );
+        const first = opened[0] === undefined ? undefined : browser.tabOf(opened[0]);
+        if (first !== undefined && focused) show(first.ref);
+        return into;
+      },
+      bringToFront: (contents) => {
+        const tab = browser.tabOf(contents);
+        const id = tab === undefined ? undefined : strip.windowOf(tab.ref);
+        if (tab === undefined || id === undefined || tab.automated()) return false;
+        if (strip.front(id) !== tab.ref) show(tab.ref);
+        return true;
+      },
+      closeTab: (contents) => {
+        const tab = browser.tabOf(contents);
+        if (tab !== undefined) runFork(browser.close(tab.ref));
+      },
+      navigate: (host, url) => {
+        const tab = browser.tab(host.ref);
+        if (tab === undefined || tab.contents.isDestroyed()) return;
+        runFork(browser.personUsed(host.ref));
+        tab.navigationAsked();
+        tab.contents.loadURL(url).catch(() => undefined);
+      },
+      mayGo: pageMayGo,
+    };
     /**
      * Has `window`'s page press `extension`'s button on its tab in front. The extension's own ask
      * for its popup (`chrome.action.openPopup`) holds only while the person is in that window;
@@ -793,28 +873,31 @@ export const serveBrowser = (options: {
       );
       return true;
     };
+    /** The app's windows that draw the browser: the main window, and each of the browser's open. */
+    const pagesNow = (): ReadonlyArray<{
+      readonly window: BrowserWindow;
+      readonly here: BrowserWindowId | null;
+    }> => [
+      { window: options.main, here: null },
+      ...[...panes.values()].map((pane) => ({ window: pane.window, here: pane.id })),
+    ];
+
     // The extensions of the shared tabs (decision 0129), loaded before any of their pages.
     const extensions = yield* makeExtensions({
       shared: electronSession.fromPartition(BROWSER_PARTITION),
-      window: options.main,
+      host: extensionHost,
+      preload: path.join(path.dirname(options.preload), "extensionApi.cjs"),
       userData,
       language: options.language,
-      openTab: (url, active) => runPromise(openForExtension(url, active)),
-      bringToFront: (contents) => {
-        const tab = browser.tabOf(contents);
-        const id = tab === undefined ? undefined : strip.windowOf(tab.ref);
-        if (tab === undefined || id === undefined || tab.automated()) return false;
-        if (strip.front(id) !== tab.ref) show(tab.ref);
-        return true;
-      },
-      closeTab: (contents) => {
-        const tab = browser.tabOf(contents);
-        if (tab !== undefined) runFork(browser.close(tab.ref));
-      },
       browserWindow: () => lastPane()?.window,
       // Only in the window the person used last: an extension's ask brings nothing up over another.
-      popupAsked: (extension) => void pressAsked(extension, "extension", lastPane()?.window),
+      popupAsked: (extension) => pressAsked(extension, "extension", lastPane()?.window),
       changed: () => extensionsChanged(),
+      buttonsChanged: () => {
+        for (const { window } of pagesNow())
+          if (!window.isDestroyed())
+            window.webContents.send(IPC_CHANNELS.browserExtensionButtonsChanged);
+      },
     });
     // The Chrome Web Store's install button, where extensions run (decision 0129).
     if (extensions.state().unavailable === null)
@@ -1461,15 +1544,6 @@ export const serveBrowser = (options: {
       });
     };
 
-    /** The app's windows that draw the browser: the main window, and each of the browser's open. */
-    const pagesNow = (): ReadonlyArray<{
-      readonly window: BrowserWindow;
-      readonly here: BrowserWindowId | null;
-    }> => [
-      { window: options.main, here: null },
-      ...[...panes.values()].map((pane) => ({ window: pane.window, here: pane.id })),
-    ];
-
     let extensionsScheduled = false;
     /**
      * Tells the windows the extensions now, once for everything that changes
@@ -1630,7 +1704,6 @@ export const serveBrowser = (options: {
 
     /** The tab the person now has in front of them, which the server and the extensions hear of. */
     const focusOn = (ref: BrowserTabRef | null) => {
-      extensions.looking(ref === null ? null : (browser.tab(ref)?.contents ?? null));
       runFork(browser.focus(ref));
     };
 
@@ -1663,6 +1736,7 @@ export const serveBrowser = (options: {
       draw();
       if (!restoring) tabsKept.changed();
       closeEmpty();
+      extensions.browserChanged();
     };
     /** Tells the windows the browser changed, once for everything that changes together. */
     const changed = () => {
@@ -3311,7 +3385,7 @@ export const serveBrowser = (options: {
               // to press, nothing comes over the page, which takes its keys back.
               const pressable = extensions
                 .state()
-                .extensions.some((each) => each.id === way.extension && each.buttonIcon !== null);
+                .extensions.some((each) => each.id === way.extension && each.button);
               if (pressable && pressAsked(way.extension, "person", paneOf(ref)?.window)) return;
               if (!contents.isDestroyed()) contents.focus();
               return;
@@ -4300,6 +4374,17 @@ export const serveBrowser = (options: {
             ? null
             : encodeExtensionErrors(extensions.errors(id.value));
         });
+        ipcMain.handle(IPC_CHANNELS.browserExtensionButtons, (event, raw: unknown) => {
+          const tab = decodeTabId(raw);
+          return senderOf(event) === null || Option.isNone(tab)
+            ? null
+            : encodeButtons(extensions.buttons(tab.value));
+        });
+        ipcMain.on(IPC_CHANNELS.browserExtensionPressed, (event, raw: unknown) => {
+          const press = decodePress(raw);
+          if (senderOf(event) !== null && Option.isSome(press))
+            extensions.pressed(press.value.extension, press.value.tab);
+        });
         ipcMain.on(IPC_CHANNELS.browserCommand, (event, raw: unknown) => {
           const decoded = decodeCommand(raw);
           const from = senderOf(event);
@@ -4666,6 +4751,8 @@ export const serveBrowser = (options: {
           ipcMain.removeHandler(IPC_CHANNELS.browserState);
           ipcMain.removeHandler(IPC_CHANNELS.browserExtensions);
           ipcMain.removeHandler(IPC_CHANNELS.browserExtensionErrors);
+          ipcMain.removeHandler(IPC_CHANNELS.browserExtensionButtons);
+          ipcMain.removeAllListeners(IPC_CHANNELS.browserExtensionPressed);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPresence);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLastBot);
           ipcMain.removeHandler(IPC_CHANNELS.browserSpelling);

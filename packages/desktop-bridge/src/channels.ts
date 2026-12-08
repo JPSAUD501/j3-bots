@@ -219,6 +219,12 @@ export const IPC_CHANNELS = {
   browserExtensionErrors: "j3bots:browser-extension-errors",
   /** From the main process, to the browser's window: a press on an extension's button, asked (`ExtensionPressAsked`). */
   browserExtensionPress: "j3bots:browser-extension-press",
+  /** A tab's `extensionTab`: answers `ExtensionButtons` (`./extensions`), as they show on it. */
+  browserExtensionButtons: "j3bots:browser-extension-buttons",
+  /** From the main process, each time an extension's button changes. */
+  browserExtensionButtonsChanged: "j3bots:browser-extension-buttons-changed",
+  /** `ExtensionPress`, from the browser's window. Not answered. */
+  browserExtensionPressed: "j3bots:browser-extension-pressed",
   /** `DesktopBrowserCommand`. Not answered: the browser's state follows. */
   browserCommand: "j3bots:browser-command",
   /** `BrowserPlacement`: where the browser window's page draws the front tab. Not answered. */
@@ -569,13 +575,12 @@ export interface DesktopBridge {
   /** The errors an extension reported (an `ExtensionErrors`), by its id. */
   readonly browserExtensionErrors: (extension: unknown) => Promise<unknown>;
   /**
-   * The extensions' toolbar buttons (an `ExtensionActions`), which
-   * electron-chrome-extensions answers for the shared tabs itself, as its
-   * own toolbar element asks it (decision 0129).
+   * The extensions' toolbar buttons (an `ExtensionButtons`), as they show on
+   * the tab whose `extensionTab` is `tab` (decision 0178).
    */
-  readonly extensionActions: () => Promise<unknown>;
+  readonly extensionButtons: (tab: number) => Promise<unknown>;
   /** Calls `listener` each time an extension's button changes; answers a function that stops it. */
-  readonly onExtensionActions: (listener: () => void) => () => void;
+  readonly onExtensionButtons: (listener: () => void) => () => void;
   /**
    * Presses the button of an extension that shows no popup (an
    * `ExtensionPress`): the extension hears it, on the tab given.

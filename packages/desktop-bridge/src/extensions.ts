@@ -42,9 +42,7 @@ export type ExtensionWithdrawal = typeof ExtensionWithdrawal.Type;
  * - `missing`: the APIs it asks for that this browser does not have, which
  *   it finds undefined; `onServer`: those of them it has in the bots'
  *   browser on the server, which runs an extension from the store too.
- * - `buttonIcon`: where its toolbar button's icon is drawn from, while it
- *   runs and has a button: a `crx:` address the app answers, to which the
- *   page adds the tab's `extensionTab` as `tabId`, for the icon it set there.
+ * - `button`: it runs and has a toolbar button (`ExtensionButtons`).
  */
 export const DesktopExtension = Schema.Struct({
   id: BrowserExtensionId,
@@ -66,7 +64,7 @@ export const DesktopExtension = Schema.Struct({
   icon: Schema.NullOr(BrowserExtensionIcon),
   options: Schema.Boolean,
   ...BrowserExtensionReach,
-  buttonIcon: Schema.NullOr(Text(512)),
+  button: Schema.Boolean,
   /**
    * How many errors it has reported since the app started, or since the
    * person cleared them (`ExtensionError`); the list is read apart, on the
@@ -126,43 +124,40 @@ export const DesktopExtensions = Schema.Struct({
 });
 export type DesktopExtensions = typeof DesktopExtensions.Type;
 
-/** What a toolbar button of an extension shows, for every tab or for one. */
-const ExtensionActionDetails = {
-  title: Schema.optional(Schema.String),
-  text: Schema.optional(Schema.String),
-  color: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.Finite)])),
-  popup: Schema.optional(Schema.String),
-  iconModified: Schema.optional(Schema.Finite),
-};
+/** The longest a button's icon is, as a PNG's data URL: one of 32 pixels square is far less. */
+const MAX_BUTTON_ICON = 200_000;
 
 /**
- * The extensions' toolbar buttons, as electron-chrome-extensions 4.10.0
- * answers `browserAction.getState` (`src/browser/api/browser-action.ts`):
- * each extension's defaults, and what it set for a tab by the tab's
- * `extensionTab`. The window's preload asks the library for it, as the
- * library's own toolbar element does.
+ * An extension's toolbar button, as it shows on one tab (decision 0178):
+ * what the extension set there, over what it set for every tab, over its
+ * manifest's. `badgeColor` and `badgeTextColor` are CSS colors (`null`:
+ * Chrome's own, white); `icon` a PNG's data URL; `popup` the address of the
+ * page a press opens, `""` for none, where a press tells the extension;
+ * `enabled` is false when the extension turned its button off there.
  */
-export const ExtensionActions = Schema.Struct({
-  activeTabId: Schema.optional(Schema.Int),
-  actions: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      tabs: Schema.Record(Schema.String, Schema.Struct(ExtensionActionDetails)),
-      ...ExtensionActionDetails,
-    }),
-  ),
+export const ExtensionButton = Schema.Struct({
+  extension: BrowserExtensionId,
+  title: Text(1024),
+  badge: Text(16),
+  badgeColor: Text(64),
+  badgeTextColor: Schema.NullOr(Text(64)),
+  icon: Schema.NullOr(Text(MAX_BUTTON_ICON).check(Schema.isStartingWith("data:image/png;base64,"))),
+  popup: Text(2048),
+  enabled: Schema.Boolean,
 });
-export type ExtensionActions = typeof ExtensionActions.Type;
+export type ExtensionButton = typeof ExtensionButton.Type;
+
+/** The extensions' toolbar buttons, as they show on one tab. */
+export const ExtensionButtons = Schema.Array(ExtensionButton).check(Schema.isMaxLength(200));
+export type ExtensionButtons = typeof ExtensionButtons.Type;
 
 /**
- * A press on the button of `extensionId`, which shows no popup, for the tab
- * `tabId` (`extensionTab`), as electron-chrome-extensions 4.10.0 takes it
- * (`browserAction.activate`).
+ * A press on the button of `extension`, which shows no popup, on the tab
+ * `tab` (`extensionTab`): the extension hears it, as its `onClicked`.
  */
 export const ExtensionPress = Schema.Struct({
-  eventType: Schema.Literal("click"),
-  extensionId: BrowserExtensionId,
-  tabId: Schema.Int,
+  extension: BrowserExtensionId,
+  tab: Schema.Int,
 });
 export type ExtensionPress = typeof ExtensionPress.Type;
 

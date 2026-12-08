@@ -111,8 +111,7 @@ export const contentSecurityPolicy = (
     `script-src 'self' 'wasm-unsafe-eval' ${scriptSources.join(" ")}`.trim(),
     // React and the UI kit set style attributes.
     "style-src 'self' 'unsafe-inline'",
-    // `crx:`: the icons of the browser's extensions' toolbar buttons (src/browser/extensions.ts).
-    `img-src 'self' blob: data: crx: ${RELEASE_MEDIA_ORIGIN}`,
+    `img-src 'self' blob: data: ${RELEASE_MEDIA_ORIGIN}`,
     `media-src 'self' blob: ${RELEASE_MEDIA_ORIGIN}`,
     "font-src 'self' data:",
     "manifest-src 'self'",

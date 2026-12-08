@@ -1241,7 +1241,7 @@ export const DesktopBrowserCommand = Schema.Union([
   /** Opens the extension's options in a new tab, in front of the person. */
   Schema.TaggedStruct("extensionOptions", { extension: BrowserExtensionId }),
   /**
-   * Opens the extension's popup, its page `popup` (`ExtensionActions`),
+   * Opens the extension's popup, its page `popup` (`ExtensionButton`),
    * under `anchor` in the window it is asked from; or closes it, when it is
    * open there.
    */
