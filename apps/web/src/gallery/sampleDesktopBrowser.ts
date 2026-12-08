@@ -518,6 +518,7 @@ export const sampleDesktopExtensions = (
 ): DesktopExtensionsBridge => ({
   state: () => Promise.resolve(extensions),
   onChange: () => () => {},
+  errors: () => Promise.resolve([]),
   actions: () => Promise.resolve({ actions: [] }),
   onActions: () => () => {},
   press: () => {},

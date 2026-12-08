@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { BrowserExtensionId } from "@j3-bots/contracts";
 import type {
   DesktopExtension,
   DesktopExtensions,
@@ -18,6 +19,7 @@ import { useDesktopExtensions } from "../../../live/desktopExtensions";
 import type { InternalPageProps } from "../internal/InternalPage";
 import { useExtensionWords } from "./words";
 import { Icon } from "../../../components/ui/icon";
+import { ExtensionErrors } from "./ExtensionErrors";
 
 // The extensions of the shared tabs, each with what it can reach, to turn
 // on or off, show in the toolbar, or open the options of. More come from the
@@ -33,6 +35,22 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
   const { t } = useI18n();
   const extensions = useDesktopExtensions(bridge);
   const runs = extensions?.unavailable === null;
+  /** The extension whose errors the page shows in place of the list, as Chrome's does. */
+  const [errorsOf, setErrorsOf] = useState<BrowserExtensionId | null>(null);
+  const showing = extensions?.extensions.find((each) => each.id === errorsOf);
+  if (showing !== undefined)
+    return (
+      <div className="h-full overflow-y-auto">
+        <div className="mx-auto max-w-2xl p-6">
+          <ExtensionErrors
+            extension={showing}
+            bridge={bridge}
+            command={command}
+            onBack={() => setErrorsOf(null)}
+          />
+        </div>
+      </div>
+    );
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-2xl flex-col gap-5 p-6">
@@ -63,7 +81,13 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
         )}
         <ul className="flex flex-col gap-3">
           {(extensions?.extensions ?? []).map((extension) => (
-            <Extension key={extension.id} extension={extension} runs={runs} command={command} />
+            <Extension
+              key={extension.id}
+              extension={extension}
+              runs={runs}
+              command={command}
+              onErrors={() => setErrorsOf(extension.id)}
+            />
           ))}
         </ul>
       </div>
@@ -75,12 +99,15 @@ function Extension({
   extension,
   runs,
   command,
+  onErrors,
 }: {
   readonly extension: DesktopExtension;
   readonly runs: boolean;
   readonly command: InternalPageProps["command"];
+  /** Shows its errors in place of the list. */
+  readonly onErrors: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const words = useExtensionWords();
   const id = useId();
   const [removing, setRemoving] = useState(false);
@@ -146,6 +173,19 @@ function Extension({
           {t("desktopBrowser.extensions.pinned")}
         </label>
         <span className="flex-1" />
+        {extension.errors > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={plural("desktopBrowser.extensions.errors.count", extension.errors)}
+            onClick={onErrors}
+          >
+            {t("desktopBrowser.extensions.errors")}
+            <span className="rounded-full bg-blocked-surface px-1.5 text-xs tabular-nums text-blocked">
+              {extension.errors}
+            </span>
+          </Button>
+        )}
         {extension.options && (
           <Button
             size="sm"

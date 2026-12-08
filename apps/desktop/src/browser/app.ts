@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { serveHostOnSocket } from "@j3-bots/browser";
 import {
-  type BrowserExtensionId,
+  BrowserExtensionId,
   BrowserHostError,
   type BrowserPasskey,
   BrowserTabRef,
@@ -78,7 +78,11 @@ import {
   PrintRequest,
   type PrintSettings,
 } from "@j3-bots/desktop-bridge/print";
-import { DesktopExtensions, ExtensionPressAsked } from "@j3-bots/desktop-bridge/extensions";
+import {
+  DesktopExtensions,
+  ExtensionErrors,
+  ExtensionPressAsked,
+} from "@j3-bots/desktop-bridge/extensions";
 import {
   type ScreenshotArea,
   ScreenshotKeep,
@@ -252,6 +256,8 @@ const encodeTabHistory = Schema.encodeSync(BrowserTabHistory);
 const decodePresence = Schema.decodeUnknownOption(BrowserPresence);
 const encodeState = Schema.encodeSync(DesktopBrowserState);
 const encodeExtensions = Schema.encodeSync(DesktopExtensions);
+const encodeExtensionErrors = Schema.encodeSync(ExtensionErrors);
+const decodeExtensionId = Schema.decodeUnknownOption(BrowserExtensionId);
 const encodeStill = Schema.encodeSync(BrowserStill);
 const encodeFound = Schema.encodeSync(BrowserFound);
 const encodeScreenshot = Schema.encodeSync(BrowserScreenshotTaken);
@@ -4022,6 +4028,12 @@ export const serveBrowser = (options: {
         ipcMain.handle(IPC_CHANNELS.browserExtensions, (event) =>
           senderOf(event) === null ? null : encodeExtensions(extensions.state()),
         );
+        ipcMain.handle(IPC_CHANNELS.browserExtensionErrors, (event, raw: unknown) => {
+          const id = decodeExtensionId(raw);
+          return senderOf(event) === null || Option.isNone(id)
+            ? null
+            : encodeExtensionErrors(extensions.errors(id.value));
+        });
         ipcMain.on(IPC_CHANNELS.browserCommand, (event, raw: unknown) => {
           const decoded = decodeCommand(raw);
           const from = senderOf(event);
@@ -4379,6 +4391,7 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLink);
           ipcMain.removeHandler(IPC_CHANNELS.browserState);
           ipcMain.removeHandler(IPC_CHANNELS.browserExtensions);
+          ipcMain.removeHandler(IPC_CHANNELS.browserExtensionErrors);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPresence);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLastBot);
           ipcMain.removeHandler(IPC_CHANNELS.browserSpelling);

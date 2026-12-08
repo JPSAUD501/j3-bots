@@ -5,6 +5,7 @@ import {
   BrowserExtensionReach,
   BrowserExtensionReview,
 } from "@j3-bots/contracts";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 // The extensions of the desktop app's shared tabs (decision 0129), as the
@@ -66,6 +67,14 @@ export const DesktopExtension = Schema.Struct({
   options: Schema.Boolean,
   ...BrowserExtensionReach,
   buttonIcon: Schema.NullOr(Text(512)),
+  /**
+   * How many errors it has reported since the app started, or since the
+   * person cleared them (`ExtensionError`); the list is read apart, on the
+   * page that shows it. An app before them sends none.
+   */
+  errors: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(0)),
+  ),
 });
 export type DesktopExtension = typeof DesktopExtension.Type;
 
@@ -169,3 +178,27 @@ export const ExtensionPressAsked = Schema.Struct({
   by: Schema.Literals(["extension", "person"]),
 });
 export type ExtensionPressAsked = typeof ExtensionPressAsked.Type;
+
+/**
+ * An error an extension reported, as its Errors list shows it, like
+ * Chrome's: where it came from (its service worker; one of its pages, a
+ * popup, its options or a script it put in a site's page; or its loading),
+ * what it said, the file and line it names, and the page it was in. The same
+ * error again is counted on its first, which moves to the top.
+ */
+export const ExtensionError = Schema.Struct({
+  id: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  from: Schema.Literals(["worker", "page", "load"]),
+  message: Text(2_000),
+  source: Schema.NullOr(
+    Schema.Struct({ url: Text(2_048), line: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) }),
+  ),
+  /** The page it happened in, for one from a page. */
+  page: Schema.NullOr(Text(2_048)),
+  count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+});
+export type ExtensionError = typeof ExtensionError.Type;
+
+/** An extension's errors, the latest first (`browserExtensionErrors`). */
+export const ExtensionErrors = Schema.Array(ExtensionError).check(Schema.isMaxLength(100));
+export type ExtensionErrors = typeof ExtensionErrors.Type;

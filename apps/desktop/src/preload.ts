@@ -228,6 +228,8 @@ const bridge: DesktopBridge = {
   setBrowserHome: (home) => ipcRenderer.invoke(IPC_CHANNELS.setBrowserHome, home),
   browserExtensions: () => ipcRenderer.invoke(IPC_CHANNELS.browserExtensions),
   onBrowserExtensions: (listener) => listen(IPC_CHANNELS.browserExtensionsChanged, listener),
+  browserExtensionErrors: (extension) =>
+    ipcRenderer.invoke(IPC_CHANNELS.browserExtensionErrors, extension),
   extensionActions: () =>
     ipcRenderer.invoke(EXTENSIONS_REMOTE, BROWSER_PARTITION, "browserAction.getState"),
   onExtensionActions: (listener) => {

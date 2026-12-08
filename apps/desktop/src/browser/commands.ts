@@ -606,6 +606,7 @@ export const makeCommand = (options: {
       case "loadUnpacked":
       case "reloadExtension":
       case "removeExtension":
+      case "clearExtensionErrors":
       case "addExtension":
       case "answerReview":
       case "updateExtension":

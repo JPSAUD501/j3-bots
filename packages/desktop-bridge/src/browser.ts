@@ -1145,6 +1145,11 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("reloadExtension", { extension: BrowserExtensionId }),
   /** Removes an extension the person added or loaded, and what it kept. */
   Schema.TaggedStruct("removeExtension", { extension: BrowserExtensionId }),
+  /** Clears one of the extension's errors (`ExtensionError`), or, with `null`, all of them. */
+  Schema.TaggedStruct("clearExtensionErrors", {
+    extension: BrowserExtensionId,
+    error: Schema.NullOr(Schema.Int),
+  }),
   /**
    * Fetches an extension from the Chrome Web Store, by its page's link or
    * its id, and asks the person about it (`ExtensionReview`).

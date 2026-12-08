@@ -36,6 +36,7 @@ import {
 import type { DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
 import {
   type DesktopExtension,
+  type ExtensionError,
   type DesktopExtensions,
   type ExtensionAddFailure,
   type ExtensionReview,
@@ -68,6 +69,7 @@ import {
 } from "electron";
 import type { Language } from "../language.ts";
 import type { DrawnMenuEntry, DrawnMenuLeaf } from "./drawnMenu.ts";
+import { extensionHostOf, type HeardError, makeExtensionErrorBook } from "./extensionErrors.ts";
 import { askedAnew, type Fetched, makeStoreExtensions, storeFolder } from "./extensionStore.ts";
 import { makeKept } from "./kept.ts";
 import { BROWSER_PARTITION, extensionLoaded, pageMayGo } from "./policy.ts";
@@ -132,6 +134,8 @@ const STORE_CHECKS = "24 hours";
 const POPUP_TOGGLE_MS = 400;
 /** How long an extension's page, opened to turn its switch for a site, may take to answer. */
 const EXTENSION_PAGE = "15 seconds";
+/** How long errors coming one after another are told to the windows together. */
+const ERRORS_TOLD_EVERY = "1 second";
 
 /** A row an extension adds to a page's menu, as the app's drawn menu shows it. */
 export interface BrowserExtensions {
@@ -158,6 +162,7 @@ export interface BrowserExtensions {
           | "loadUnpacked"
           | "reloadExtension"
           | "removeExtension"
+          | "clearExtensionErrors"
           | "extensionOptions"
           | "extensionPopup"
           | "addExtension"
@@ -177,6 +182,8 @@ export interface BrowserExtensions {
   readonly storeStatus: (id: BrowserExtensionId) => "enabled" | "disabled" | "withdrawn" | "absent";
   /** The tab in front changed, or the browser's window went: the popup closes. */
   readonly closePopup: () => void;
+  /** The errors `id` reported, the latest first: none for an extension not here. */
+  readonly errors: (id: BrowserExtensionId) => ReadonlyArray<ExtensionError>;
   /**
    * The extensions from the Chrome Web Store here, now and as they change,
    * with what the person agreed each may use and whether it runs: the
@@ -338,6 +345,73 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     options.changed();
   };
 
+  // -------------------------------------------------------------------------
+  // Errors
+
+  const errors = makeExtensionErrorBook();
+  /** Errors were heard since the windows were last told: they are told once for a burst. */
+  let errorsUntold = false;
+  /** Keeps an error `extension` reported, where `extension` is one of these. */
+  const heard = (extension: string | null, error: HeardError) => {
+    const id = Schema.decodeUnknownOption(BrowserExtensionId)(extension);
+    if (Option.isNone(id) || !known.has(id.value)) return;
+    errors.add(id.value, error);
+    if (errorsUntold) return;
+    errorsUntold = true;
+    runFork(
+      Effect.sleep(ERRORS_TOLD_EVERY).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            errorsUntold = false;
+            options.changed();
+          }),
+        ),
+      ),
+    );
+  };
+  /** The extension couldn't load, as `reason` says: it shows on its card, and among its errors. */
+  const notLoaded = (entry: Known, reason: string) => {
+    entry.failed = reason;
+    heard(entry.id, { from: "load", message: reason, source: null, page: null });
+  };
+  // An extension's service worker: what it logs as an error, and what it throws and leaves
+  // uncaught, which Chromium logs as one (verified on Electron 44.10.1, both at level 3). The
+  // worker's scope names the extension even where the message names no file of its.
+  shared.serviceWorkers.on("console-message", (_event, details) => {
+    if (details.level !== 3) return;
+    const scope = (() => {
+      try {
+        return shared.serviceWorkers.getInfoFromVersionID(details.versionId).scope;
+      } catch {
+        return details.sourceUrl;
+      }
+    })();
+    heard(extensionHostOf(scope), {
+      from: "worker",
+      message: details.message,
+      source:
+        details.sourceUrl === "" ? null : { url: details.sourceUrl, line: details.lineNumber },
+      page: null,
+    });
+  });
+  /**
+   * Hears the errors of an extension's script in `contents`: its popup, a
+   * page of its own in a tab, a script it put in a site's page. A script
+   * names its extension by its address; the page's own errors are the
+   * page's.
+   */
+  const watchErrors = (contents: WebContents) => {
+    contents.on("console-message", (details) => {
+      if (details.level !== "error") return;
+      heard(extensionHostOf(details.sourceId), {
+        from: "page",
+        message: details.message,
+        source: { url: details.sourceId, line: details.lineNumber },
+        page: contents.isDestroyed() ? null : contents.getURL(),
+      });
+    });
+  };
+
   /** Reads the extension's manifest from its folder again, in the person's language. */
   const read = Effect.fn("DesktopBrowser.extensions.read")(function* (entry: Known) {
     const manifest = yield* fs
@@ -345,7 +419,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       .pipe(Effect.flatMap(Schema.decodeUnknownEffect(ExtensionManifestJson)), Effect.option);
     if (Option.isNone(manifest)) {
       entry.manifest = null;
-      entry.failed = `No extension's manifest.json is in ${entry.folder}.`;
+      notLoaded(entry, `No extension's manifest.json is in ${entry.folder}.`);
       return;
     }
     const named = yield* localizedManifest(
@@ -402,11 +476,10 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
             ),
       ),
       Effect.match({
-        onFailure: (failed) => {
-          entry.failed = failed;
-        },
+        onFailure: (failed) => notLoaded(entry, failed),
         onSuccess: () => {
           entry.failed = null;
+          errors.loaded(entry.id);
           extensionLoaded(entry.id, true);
         },
       }),
@@ -549,6 +622,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     };
     shown = popup;
     const contents = view.webContents;
+    watchErrors(contents);
     // Where it opens, worked out once: it keeps to its button as its size changes.
     fitPopup(view, {
       right: Math.round((anchor.x + anchor.width) * zoom),
@@ -954,6 +1028,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     if (entry === undefined || entry.source._tag === "bundled") return;
     unload(id);
     known.delete(id);
+    errors.clear(id, null);
     const now = kept.get();
     kept.set({
       off: now.off.filter((each) => each !== id),
@@ -1095,6 +1170,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
         manifest !== null && actionOf(manifest) !== null && running(entry.id)
           ? `crx://extension-icon/${entry.id}/32/1?partition=${encodeURIComponent(BROWSER_PARTITION)}`
           : null,
+      errors: errors.count(entry.id),
     };
   };
 
@@ -1138,6 +1214,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     tabOpened: (contents) => {
       if (library === null || contents.session !== shared || tabs.has(contents)) return;
       tabs.add(contents);
+      watchErrors(contents);
       asTelling(() => {
         library.addTab(contents, options.window);
         // Still the person's tab, not the one just added, should the library have taken it.
@@ -1178,6 +1255,10 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
           return;
         case "removeExtension":
           runFork(Effect.andThen(remove(asked.extension), Effect.sync(changed)));
+          return;
+        case "clearExtensionErrors":
+          errors.clear(asked.extension, asked.error);
+          options.changed();
           return;
         case "addExtension": {
           const id = storeExtensionOf(asked.from);
@@ -1220,6 +1301,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     closePopup: () => {
       if (shown !== null) closePopup(shown, false);
     },
+    errors: (id) => errors.of(id),
     storeExtensions: store.held,
     change,
     card,
