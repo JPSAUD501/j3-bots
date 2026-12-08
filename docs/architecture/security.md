@@ -533,7 +533,7 @@ The desktop app's browser saves the person's logins in the operator's secrets an
 
 ### Password Checkup
 
-The server checks the saved logins for passwords found in a data breach, weak or reused, and the desktop's browser warns after a sign-in with a breached one ([Server: Password Checkup](server.md#password-checkup), [decision 0176](../decisions/0176-the-persons-logins-are-checked-for-leaks-weak-and-reused-passwords.md)). It is the only part of secrets that reaches a third party.
+The server checks the saved logins for passwords found in a data breach, weak or reused, and the desktop's browser warns after a sign-in with a breached one ([Server: Password Checkup](server.md#password-checkup), [decision 0176](../decisions/0176-the-persons-logins-are-checked-for-leaks-weak-and-reused-passwords.md)). It is the only part of secrets that reaches a third party, and the operator can turn that part off: with **Warn you if passwords are exposed in a data breach** off (`Settings.passwordLeakDetection`), the server sends Pwned Passwords nothing, and no login shows a leak result. **Verified** by `PasswordCheckup.test.ts`, against a fake service that records what it is asked.
 
 | Threat | What stands in its way | What does not |
 | --- | --- | --- |

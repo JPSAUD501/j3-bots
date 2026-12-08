@@ -3,9 +3,16 @@ import type { SecretsFailure, SecretsResult } from "@j3-bots/client-runtime";
 import { activityTime } from "@j3-bots/client-runtime/wording";
 import type { CheckupReport, LoginCheckup, Secret, SecretId } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
-import { ChevronLeftIcon, ChevronRightIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ShieldAlertIcon,
+  ShieldCheckIcon,
+  ShieldOffIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
+import { SwitchRow } from "../SettingsSection";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { SkeletonRows } from "../ui/skeleton";
@@ -14,7 +21,22 @@ import { Problem, type SecretsAccess, useSecretsFailureText } from "./parts";
 // Password Checkup (decision 0176), as Chrome's: the saved logins whose
 // password was found in a data breach, is used on another site too, or is
 // weak, each group leading to the logins to change. The server works it all
-// out; this shows what it says.
+// out; this shows what it says. Chrome's "Warn you if passwords are exposed
+// in a data breach" turns the leak checks off: the server then sends nothing
+// and no login shows as checked.
+
+/** The person's switch for leak checks (`Settings.passwordLeakDetection`). */
+export interface LeakDetection {
+  /** Whether the server checks passwords for leaks now. */
+  readonly on: boolean;
+  /** What the switch shows: what is being saved, while it is. */
+  readonly switched: boolean;
+  /** The switch cannot move now: a save is under way, or the server is not reachable. */
+  readonly readOnly: boolean;
+  /** The last save of it failed. */
+  readonly failed: boolean;
+  readonly onChange: (on: boolean) => void;
+}
 
 /** Password Checkup as this screen keeps it: the last report, and a check under way. */
 export interface Checkup {
@@ -35,8 +57,10 @@ export interface Checkup {
 /**
  * The checkup, read while `on` and again each time the secrets change, as a
  * check after a save does. Nothing is checked over the network until `run`.
+ * While leak checks are off (`detecting`), no login shows a leak result, as
+ * the server answers once it knows.
  */
-export function useCheckup(secrets: SecretsAccess, on: boolean): Checkup {
+export function useCheckup(secrets: SecretsAccess, on: boolean, detecting: boolean): Checkup {
   const { view, intents } = secrets;
   const revision =
     view._tag === "ready" && view.status.state === "ready" ? view.status.revision : null;
@@ -79,7 +103,11 @@ export function useCheckup(secrets: SecretsAccess, on: boolean): Checkup {
       );
     });
   };
-  return { report, running, unchecked, failure, run };
+  const shown =
+    report === null || detecting
+      ? report
+      : { logins: report.logins.map((login) => ({ ...login, leak: null })) };
+  return { report: shown, running, unchecked, failure, run };
 }
 
 /** The logins in each of the checkup's groups, as Chrome orders them. */
@@ -134,17 +162,21 @@ export function CheckupEntry({
 /**
  * The checkup's page: when it last checked, and the three groups, each
  * listing its logins, one tap from the login's own page to change it. Opened,
- * it checks the logins it knows nothing of yet; Check again checks them all.
+ * or with leak checks turned on, it checks the logins it knows nothing of
+ * yet; Check again checks them all. Below them, the switch for leak checks.
  */
 export function CheckupPage({
   checkup,
   logins,
+  leakDetection,
   onBack,
   onOpen,
 }: {
   readonly checkup: Checkup;
   /** Every saved login, which the report names by id. */
   readonly logins: ReadonlyArray<Secret>;
+  /** The switch for leak checks; null from a server that has none, where they are always on. */
+  readonly leakDetection: LeakDetection | null;
   readonly onBack: () => void;
   readonly onOpen: (id: SecretId) => void;
 }) {
@@ -152,13 +184,18 @@ export function CheckupPage({
   const { t, plural } = ctx.i18n;
   const failureText = useSecretsFailureText();
   const { report, running, unchecked, failure, run } = checkup;
-  // Opened with logins never checked for leaks, it checks them, once.
+  const detecting = leakDetection?.on ?? true;
+  // Opened, or turned on, with logins never checked for leaks, it checks them, once.
   const started = useRef(false);
   useEffect(() => {
+    if (!detecting) {
+      started.current = false;
+      return;
+    }
     if (started.current || report === null) return;
     started.current = true;
     if (report.logins.some((login) => login.leak === null)) run();
-  }, [report, run]);
+  }, [report, run, detecting]);
 
   const back = (
     <Button size="sm" variant="ghost-muted" className="self-start" onClick={onBack}>
@@ -190,18 +227,18 @@ export function CheckupPage({
           <span className="text-xs text-muted-foreground" aria-live="polite">
             {running
               ? t("secrets.checkup.checking")
-              : since !== null
+              : detecting && since !== null
                 ? t("secrets.checkup.checked", { when: activityTime(since, ctx) })
                 : null}
           </span>
         </div>
-        {report.logins.length > 0 && (
+        {detecting && report.logins.length > 0 && (
           <Button size="sm" aria-disabled={running} onClick={run}>
             {t("secrets.checkup.checkAgain")}
           </Button>
         )}
       </div>
-      {!running && unchecked !== null && unchecked > 0 && (
+      {detecting && !running && unchecked !== null && unchecked > 0 && (
         <p role="alert" className="text-xs text-blocked">
           {plural("secrets.checkup.unknown", unchecked)}
         </p>
@@ -214,8 +251,13 @@ export function CheckupPage({
           <CheckupGroup
             title={t("secrets.checkup.compromised")}
             hint={t("secrets.checkup.compromised.hint")}
-            none={t("secrets.checkup.compromised.none")}
+            none={
+              detecting
+                ? t("secrets.checkup.compromised.none")
+                : t("secrets.checkup.compromised.off")
+            }
             alert
+            off={!detecting}
             logins={groups.compromised}
             secretOf={secretOf}
             onOpen={onOpen}
@@ -238,6 +280,20 @@ export function CheckupPage({
           />
         </>
       )}
+      {leakDetection !== null && (
+        <div className="flex flex-col gap-1 border-t border-border pt-4">
+          <SwitchRow
+            label={t("secrets.checkup.leakDetection")}
+            hint={t("secrets.checkup.leakDetection.hint")}
+            checked={leakDetection.switched}
+            readOnly={leakDetection.readOnly}
+            onChange={leakDetection.onChange}
+          />
+          <p role="status" className="text-xs text-blocked empty:sr-only">
+            {leakDetection.failed && t("settings.saveFailed")}
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -248,6 +304,7 @@ function CheckupGroup({
   hint,
   none,
   alert = false,
+  off = false,
   logins,
   secretOf,
   onOpen,
@@ -257,6 +314,8 @@ function CheckupGroup({
   readonly none: string;
   /** Its logins are a danger now, not a habit to fix. */
   readonly alert?: boolean;
+  /** Nothing is checked for it now: it says so, rather than that it found nothing. */
+  readonly off?: boolean;
   readonly logins: ReadonlyArray<LoginCheckup>;
   readonly secretOf: (id: SecretId) => Secret | undefined;
   readonly onOpen: (id: SecretId) => void;
@@ -267,7 +326,7 @@ function CheckupGroup({
       <div className="flex items-start gap-2">
         <span className="flex h-5 items-center">
           <Icon
-            icon={found ? ShieldAlertIcon : ShieldCheckIcon}
+            icon={found ? ShieldAlertIcon : off ? ShieldOffIcon : ShieldCheckIcon}
             size="sm"
             className={found && alert ? "text-blocked" : "text-muted-foreground"}
           />

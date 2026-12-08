@@ -15,6 +15,7 @@ import * as Redacted from "effect/Redacted";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { getDomain } from "tldts";
+import { SettingsStore } from "../settings/SettingsStore.ts";
 import { hashOf, type HashPrefix, PwnedPasswords } from "./PwnedPasswords.ts";
 import { type CheckupLogin, type LeakResult, Secrets } from "./Secrets.ts";
 import { loadWeakCheck } from "./strength.ts";
@@ -26,7 +27,10 @@ import { loadWeakCheck } from "./strength.ts";
 // for; nothing about them is kept. Leaked asks Have I Been Pwned with the
 // first five hex digits of each password's SHA-1, and keeps only the answer
 // beside the login. It is checked when the person asks, when a login's
-// password is saved or changed, and when they sign in with it.
+// password is saved or changed, and when they sign in with it, while the
+// person keeps leak detection on (`Settings.passwordLeakDetection`, Chrome's
+// "Warn you if passwords are exposed in a data breach"). Off, nothing goes
+// to the service and no login shows a leak result.
 
 /** How many ranges are asked at once while every login is checked. */
 const RANGES_AT_ONCE = 4;
@@ -36,12 +40,12 @@ export class PasswordCheckup extends Context.Service<
   {
     /** `secrets.checkup`: what is known now, asking nothing over the network. */
     readonly report: Effect.Effect<CheckupReport, Conflict>;
-    /** `secrets.runCheckup`: every login checked for leaks now, then the report. */
+    /** `secrets.runCheckup`: every login checked for leaks now, while leak detection is on, then the report. */
     readonly run: Effect.Effect<CheckupReport, Conflict>;
     /**
-     * Whether `password` was found in a breach; `unknown` when the service
-     * could not be asked. The login `savedAs` keeps the answer, while that
-     * is still its password.
+     * Whether `password` was found in a breach; `unknown` when it was not
+     * checked: leak detection is off, or the service could not be asked. The
+     * login `savedAs` keeps the answer, while that is still its password.
      */
     readonly checkPassword: (input: {
       readonly password: Redacted.Redacted<string>;
@@ -98,6 +102,9 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const secrets = yield* Secrets;
     const pwned = yield* PwnedPasswords;
+    const settings = yield* SettingsStore;
+    /** Whether the person lets passwords be checked against the service now. */
+    const detecting = Effect.map(settings.get, (now) => now.passwordLeakDetection !== false);
     const weakCheck = yield* Effect.cached(loadWeakCheck);
     /** One check of many logins at a time: a save meanwhile waits for it. */
     const checking = Semaphore.makeUnsafe(1);
@@ -108,6 +115,8 @@ export const layer = Layer.effect(
       logins: ReadonlyArray<CheckupLogin>,
     ) {
       const isWeak = yield* weakCheck;
+      // Off, what was found before is not shown either: no login counts as checked.
+      const leaks = yield* detecting;
       const reused = reusedAmong(logins);
       const next = new Map<SecretId, { readonly at: number; readonly weak: boolean }>();
       const rows: Array<LoginCheckup> = [];
@@ -119,7 +128,12 @@ export const layer = Layer.effect(
             ? known.weak
             : isWeak(Redacted.value(login.password));
         next.set(login.id, { at, weak });
-        rows.push({ id: login.id, leak: login.leak, weak, reused: reused.has(login.id) });
+        rows.push({
+          id: login.id,
+          leak: leaks ? login.leak : null,
+          weak,
+          reused: reused.has(login.id),
+        });
       }
       measured = next;
       return { logins: rows } satisfies CheckupReport;
@@ -177,7 +191,7 @@ export const layer = Layer.effect(
 
     const run = checking.withPermit(
       Effect.gen(function* () {
-        yield* checkLogins(yield* secrets.checkupLogins);
+        if (yield* detecting) yield* checkLogins(yield* secrets.checkupLogins);
         return yield* report;
       }),
     );
@@ -186,6 +200,7 @@ export const layer = Layer.effect(
       readonly password: Redacted.Redacted<string>;
       readonly savedAs: SecretId | null;
     }) {
+      if (!(yield* detecting)) return "unknown" satisfies OfferLeak;
       const { prefix, suffix } = hashOf(input.password);
       const found = yield* Effect.option(pwned.range(prefix));
       if (Option.isNone(found)) {
@@ -205,6 +220,7 @@ export const layer = Layer.effect(
     const checkSaved = (id: SecretId) =>
       checking.withPermit(
         Effect.gen(function* () {
+          if (!(yield* detecting)) return;
           const login = (yield* secrets.checkupLogins).find((each) => each.id === id);
           if (login !== undefined) yield* checkLogins([login]);
         }),

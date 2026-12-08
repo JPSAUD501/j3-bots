@@ -202,6 +202,7 @@ export {
   Settings,
   type FavoriteChanges,
   type HarnessSettingsChanges,
+  type LeakDetectionChanges,
   type ProfileChanges,
   type SettingsChange,
   type SettingsSave,

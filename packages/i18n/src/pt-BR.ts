@@ -1683,12 +1683,17 @@ const sentences = {
   "secrets.checkup.compromised": "Senhas comprometidas",
   "secrets.checkup.compromised.hint": "Encontradas em um vazamento de dados. Mude estas agora.",
   "secrets.checkup.compromised.none": "Nenhuma senha comprometida encontrada",
+  "secrets.checkup.compromised.off":
+    "Não verificado enquanto os avisos de vazamentos de dados estão desativados",
   "secrets.checkup.reused": "Senhas reutilizadas",
   "secrets.checkup.reused.hint": "Usadas em mais de um site. Dê a cada site a sua.",
   "secrets.checkup.reused.none": "Você não está reutilizando nenhuma senha",
   "secrets.checkup.weak": "Senhas fracas",
   "secrets.checkup.weak.hint": "Fáceis de adivinhar. Troque por senhas fortes.",
   "secrets.checkup.weak.none": "Suas senhas parecem fortes",
+  "secrets.checkup.leakDetection": "Avisar se senhas forem expostas em um vazamento de dados",
+  "secrets.checkup.leakDetection.hint":
+    "Verifica as senhas salvas, e as usadas para fazer login, no Have I Been Pwned. Só os 5 primeiros caracteres do hash de cada senha são enviados.",
   "secrets.add": "Adicionar segredo",
   "secrets.kind.login": "Login",
   "secrets.kind.loginHint": "Um usuário e uma senha para um site",

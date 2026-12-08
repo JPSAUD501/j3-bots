@@ -47,6 +47,7 @@ export function useSavesUnderWay(j3: J3Client): boolean {
       "usage-data": useReadable(j3.settingsSaves["usage-data"]),
       favorites: useReadable(j3.settingsSaves.favorites),
       "server-updates": useReadable(j3.settingsSaves["server-updates"]),
+      "leak-detection": useReadable(j3.settingsSaves["leak-detection"]),
     },
     bots: useReadable(j3.botSaves),
     memory: useReadable(j3.memorySaves),

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
-import { type LoginCheckup, SecretId, SecretName, SiteOrigin } from "@j3-bots/contracts";
+import { CommandId, type LoginCheckup, SecretId, SecretName, SiteOrigin } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import { SettingsService } from "../settings/SettingsService.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { TestPwnedPasswords } from "../testing/pwnedPasswords.ts";
 import { PasswordCheckup } from "./PasswordCheckup.ts";
@@ -117,5 +118,48 @@ it.effect(
       yield* pwned.setReachable(true);
       const [checked] = (yield* checkup.run.pipe(Effect.orDie)).logins;
       assert.isFalse(checked?.leak?.leaked);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "with leak detection off, sends nothing to the service and shows no login as checked, until it is on again",
+  () =>
+    Effect.gen(function* () {
+      const checkup = yield* PasswordCheckup;
+      const settings = yield* SettingsService;
+      const pwned = yield* TestPwnedPasswords;
+      yield* pwned.breach(WEAK);
+      yield* addLogin(1, WEAK, "https://shop.example.com");
+      const [found] = (yield* settled).logins;
+      assert.isTrue(found?.leak?.leaked);
+
+      const turn = (on: boolean) =>
+        settings
+          .update({
+            commandId: CommandId.make(`leak-detection-${on ? "on" : "off"}`),
+            changes: { passwordLeakDetection: on },
+          })
+          .pipe(Effect.orDie);
+      yield* turn(false);
+      const asked = (yield* pwned.asked).length;
+      // What was found before is not shown, a check now asks nothing, and a sign-in is not checked.
+      const [hidden] = (yield* checkup.report.pipe(Effect.orDie)).logins;
+      assert.isNull(hidden?.leak);
+      const [unchecked] = (yield* checkup.run.pipe(Effect.orDie)).logins;
+      assert.isNull(unchecked?.leak);
+      assert.strictEqual(
+        yield* checkup
+          .checkPassword({ password: Redacted.make(WEAK), savedAs: null })
+          .pipe(Effect.orDie),
+        "unknown",
+      );
+      assert.strictEqual((yield* pwned.asked).length, asked);
+      // The weak and reused groups are the server's own work, and stay.
+      assert.isTrue(unchecked?.weak);
+
+      yield* turn(true);
+      const [again] = (yield* checkup.run.pipe(Effect.orDie)).logins;
+      assert.isTrue(again?.leak?.leaked);
+      assert.strictEqual((yield* pwned.asked).length, asked + 1);
     }).pipe(Effect.provide(TestDomain.layer)),
 );

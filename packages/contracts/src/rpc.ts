@@ -1823,7 +1823,8 @@ export const SecretsRpcs = RpcGroup.make(
    * asks the leaked passwords service with the first five hex digits of the
    * password's SHA-1 alone. A saved login of that site with that user name
    * and password keeps the result. `unknown` when the service could not be
-   * asked. The offer stays. Fails as `secrets.saveFromTab` does. Served when
+   * asked, or the person turned leak detection off
+   * (`Settings.passwordLeakDetection`), when nothing is sent. The offer stays. Fails as `secrets.saveFromTab` does. Served when
    * the roster says `passwordCheckup`.
    */
   Rpc.make("secrets.checkOffer", {
@@ -1967,7 +1968,9 @@ export const SecretsRpcs = RpcGroup.make(
    * Checks every login's password against the leaked passwords service now,
    * keeps each result, and answers as `secrets.checkup` does. Only the first
    * five hex digits of each password's SHA-1 leave the server. A login the
-   * service could not be asked about has no `leak`.
+   * service could not be asked about has no `leak`. While leak detection is
+   * off (`Settings.passwordLeakDetection`), nothing is sent and no login has
+   * a `leak`.
    */
   Rpc.make("secrets.runCheckup", { success: CheckupReport, error: CommandError }),
   /**

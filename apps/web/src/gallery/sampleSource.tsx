@@ -936,6 +936,15 @@ function sampleIntents(
                 "server-updates": { _tag: "saved", changes: change.changes },
               },
             };
+          case "leak-detection":
+            return {
+              ...s,
+              settings: { ...s.settings, ...change.changes },
+              settingsSaves: {
+                ...s.settingsSaves,
+                "leak-detection": { _tag: "saved", changes: change.changes },
+              },
+            };
         }
       }),
     setSettingsOpen: (open) => update((s) => ({ ...s, settingsOpen: open })),
@@ -1309,6 +1318,7 @@ export function useSampleSource({
         "usage-data": { _tag: "idle" },
         favorites: { _tag: "idle" },
         "server-updates": { _tag: "idle" },
+        "leak-detection": { _tag: "idle" },
       },
       settingsOpen: false,
       settingsPage: null,
