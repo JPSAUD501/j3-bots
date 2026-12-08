@@ -6,7 +6,7 @@ import type { ExtensionHost, Loaded } from "./loaded.ts";
 import { type Caller, refuse, type Router } from "./router.ts";
 import type { TabsApi } from "./tabs.ts";
 
-// `chrome.sidePanel` (decision 0168): an extension's page in a panel beside
+// `chrome.sidePanel` (decision 0178): an extension's page in a panel beside
 // the tab in front, which the browser's window draws (`sidePanelViews.ts`).
 // What each extension set is kept as Chromium's `SidePanelService` keeps it
 // (**Read** in Chromium 87d3d72, `side_panel_service.cc`): options for every

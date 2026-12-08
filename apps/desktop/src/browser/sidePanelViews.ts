@@ -5,7 +5,7 @@ import type { ExtensionPanelPlacement } from "@j3-bots/desktop-bridge/extensions
 import { type BrowserWindow, type NativeImage, type Session, WebContentsView } from "electron";
 import type { ShownPanel } from "./extensionApi/sidePanel.ts";
 
-// The side panels' pages (`chrome.sidePanel`, decision 0168): each window's
+// The side panels' pages (`chrome.sidePanel`, decision 0178): each window's
 // panel is a view of the shared tabs' session, laid over its window's page
 // where that page draws the panel, as a tab's page is over the page area.
 // While something of the window lies over it, the page draws a still picture
