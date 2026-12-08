@@ -14,6 +14,7 @@ import {
   ExtensionPanelStill,
   ExtensionPress,
   ExtensionPressAsked,
+  ExtensionSitesHere,
 } from "@j3-bots/desktop-bridge/extensions";
 import * as Schema from "effect/Schema";
 import { useEffect, useState } from "react";
@@ -33,6 +34,12 @@ export interface DesktopExtensionsBridge {
   readonly buttons: (tab: number) => Promise<ExtensionButtons | null>;
   /** Calls `listener` each time an extension's button changes; answers a function that stops it. */
   readonly onButtons: (listener: () => void) => () => void;
+  /**
+   * The extensions' site access on the page of the tab `tab` (`extensionTab`),
+   * asked again as `onButtons` calls; `null` when the app gave no answer the
+   * page understands.
+   */
+  readonly sites: (tab: number) => Promise<ExtensionSitesHere | null>;
   /** Presses the button of an extension that shows no popup. */
   readonly press: (press: ExtensionPress) => void;
   /**
@@ -50,6 +57,7 @@ export interface DesktopExtensionsBridge {
 const decodeExtensions = Schema.decodeUnknownOption(DesktopExtensions);
 const decodeErrors = Schema.decodeUnknownOption(ExtensionErrors);
 const decodeButtons = Schema.decodeUnknownOption(ExtensionButtons);
+const decodeSitesHere = Schema.decodeUnknownOption(ExtensionSitesHere);
 const encodePress = Schema.encodeSync(ExtensionPress);
 const decodePressAsked = Schema.decodeUnknownOption(ExtensionPressAsked);
 const encodePanelPlacement = Schema.encodeSync(ExtensionPanelPlacement);
@@ -60,6 +68,7 @@ const extensionsOf = (bridge: HostedBridge): DesktopExtensionsBridge => ({
   onChange: following((listener) => bridge.onBrowserExtensions(listener), decodeExtensions),
   errors: (extension) => ask(() => bridge.browserExtensionErrors(extension), decodeErrors),
   buttons: (tab) => ask(() => bridge.extensionButtons(tab), decodeButtons),
+  sites: (tab) => ask(() => bridge.extensionSites(tab), decodeSitesHere),
   onButtons: (listener) => {
     const stop = bridge.onExtensionButtons(listener);
     return () => {

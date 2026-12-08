@@ -10,13 +10,19 @@ import {
   CHROME_WEB_STORE_PUBLISHER,
   decodeSiteOn,
   decodeSiteTurned,
+  ExtensionManifest as ExtensionManifestSchema,
   ExtensionManifestJson,
   hostAccessOf,
   lacksOf,
   localizedManifest,
+  manifestReaches,
   optionsPageOf,
+  placeWithSites,
+  removeWithSites,
   reviewOf as readReview,
   SiteMode,
+  siteHas,
+  siteOfUrl,
   siteSwitchOf,
   storeExtensionOf,
   type SwitchableSite,
@@ -27,11 +33,15 @@ import {
   type BrowserExtensionCard,
   type BrowserExtensionChanges,
   BrowserExtensionId,
+  BrowserExtensionSite,
+  type BrowserExtensionSiteAccess,
+  type BrowserExtensionSites,
   BrowserHostError,
   type BrowserHostExtension,
   type BrowserHeldExtension,
   BrowserSiteHost,
   type BrowserStoreExtension,
+  MAX_BROWSER_EXTENSION_SITES,
 } from "@j3-bots/contracts";
 import type { BrowserWindowId, DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
 import {
@@ -56,6 +66,7 @@ import {
   type ExtensionPanelPlacement,
   type ExtensionPanelStill,
   type ExtensionReview,
+  type ExtensionSitesHere,
   ExtensionWithdrawal,
   MAX_COMMANDS,
 } from "@j3-bots/desktop-bridge/extensions";
@@ -113,6 +124,12 @@ import { makeSidePanelViews } from "./sidePanelViews.ts";
 
 /** A file of the browser's, beside its other ones in the app's data. */
 const EXTENSIONS_FILE = "browser-extensions.json";
+/**
+ * Where, in the app's data, each extension the person narrowed the sites of
+ * is copied with its manifest narrowed (decision 0180), in a folder named
+ * by its id.
+ */
+const SITES_FOLDER = "browser-extension-sites";
 
 /**
  * Where the person's choices are kept: off, pinned, the folders they loaded,
@@ -121,6 +138,8 @@ const EXTENSIONS_FILE = "browser-extensions.json";
  */
 /** The most sites kept with the mode they had before a bot turned an extension off for them. */
 const MAX_SITES_OFF = 1_000;
+/** The most extensions kept on specific sites: as many as the browser shows. */
+const MAX_KEPT_SITE_ACCESS = 200;
 
 const KeptExtensions = Schema.Struct({
   off: Schema.Array(BrowserExtensionId),
@@ -142,6 +161,21 @@ const KeptExtensions = Schema.Struct({
   commands: Schema.Array(KeptCommand)
     .check(Schema.isMaxLength(MAX_KEPT_COMMANDS))
     .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  /** The extensions the person lets on specific sites only, each with its sites (decision 0180). */
+  siteAccess: Schema.Array(
+    Schema.Struct({
+      extension: BrowserExtensionId,
+      sites: Schema.Array(BrowserExtensionSite).check(
+        Schema.isMaxLength(MAX_BROWSER_EXTENSION_SITES),
+      ),
+    }),
+  )
+    .check(Schema.isMaxLength(MAX_KEPT_SITE_ACCESS))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  /** The sites the person allows no extension on. */
+  blockedSites: Schema.Array(BrowserExtensionSite)
+    .check(Schema.isMaxLength(MAX_BROWSER_EXTENSION_SITES))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 });
 type KeptExtensions = typeof KeptExtensions.Type;
 
@@ -153,6 +187,8 @@ const FIRST: KeptExtensions = {
   store: [],
   sitesOff: [],
   commands: [],
+  siteAccess: [],
+  blockedSites: [],
 };
 
 /** How long after the browser starts, and then how often, the store is asked for updates. */
@@ -260,7 +296,10 @@ export interface BrowserExtensions {
           | "updateExtension"
           | "setExtensionShortcut"
           | "setExtensionShortcutScope"
-          | "typingExtensionShortcut";
+          | "typingExtensionShortcut"
+          | "setExtensionSiteAccess"
+          | "allowExtensionOnSite"
+          | "setBlockedSites";
       }
     >,
   ) => void;
@@ -273,6 +312,11 @@ export interface BrowserExtensions {
   ) => Promise<"added" | "declined" | ExtensionAddFailure>;
   /** What the store's page is told of `id`: whether it is here, and on. */
   readonly storeStatus: (id: BrowserExtensionId) => "enabled" | "disabled" | "withdrawn" | "absent";
+  /**
+   * The extensions' site access on the page of the tab `tab` (`extensionTab`),
+   * for the extensions menu: none for a tab the extensions do not know.
+   */
+  readonly sitesHere: (tab: number) => ExtensionSitesHere | null;
   /** The tab in front changed, or the browser's window went: the popup closes. */
   readonly closePopup: () => void;
   /** The errors `id` reported, the latest first: none for an extension not here. */
@@ -402,6 +446,16 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   const known = new Map<BrowserExtensionId, Known>();
   const storeRoot = storeFolder(path, options.userData);
   const isOn = (id: BrowserExtensionId) => !kept.get().off.includes(id);
+  const sitesRoot = path.join(options.userData, SITES_FOLDER);
+  /** Where the person lets `id` read and change sites (decision 0180). */
+  const accessOf = (id: BrowserExtensionId): BrowserExtensionSiteAccess => {
+    const held = kept.get().siteAccess.find((each) => each.extension === id);
+    return held === undefined ? { _tag: "all" } : { _tag: "specific", sites: held.sites };
+  };
+  const sitesOf = (id: BrowserExtensionId): BrowserExtensionSites => ({
+    access: accessOf(id),
+    blocked: kept.get().blockedSites,
+  });
   /** Who asks the store: the tabs' own user agent, and the Chromium their extensions run on. */
   const asker = { userAgent: shared.getUserAgent(), chromiumVersion: process.versions.chrome };
   /** Over Electron's network stack, as the tabs' pages are: the system's proxy and certificates. */
@@ -421,6 +475,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       set: (next) => kept.set({ ...kept.get(), store: next }),
     },
     isOn,
+    sitesOf,
     placed: (id) =>
       Effect.suspend(() => {
         const entry = known.get(id);
@@ -548,6 +603,29 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       Effect.option,
     );
 
+  /**
+   * The folder `entry` loads from, with `manifest` in its own: a copy whose
+   * manifest asks for no site beyond what the person lets it (decision
+   * 0180), or its own folder where that narrows nothing. Its id comes from
+   * its key, so the copy is the same extension. One loaded from a folder
+   * with no key loads from there: its id is its folder's.
+   */
+  const folderToLoad = (entry: Known, manifest: ExtensionManifest) =>
+    entry.source._tag === "unpacked" && manifest.key === undefined
+      ? Effect.succeed(entry.folder)
+      : placeWithSites({
+          source: entry.folder,
+          target: path.join(sitesRoot, entry.id),
+          sites: sitesOf(entry.id),
+          // A folder the person loaded may change under it; the others change only with a version.
+          fresh: entry.source._tag === "unpacked",
+        }).pipe(
+          Effect.provideContext(context),
+          Effect.mapError(
+            () => "Its copy for the sites the person lets it reach could not be made.",
+          ),
+        );
+
   /** Loads the extension, if it is on: answers why it did not load, or null. */
   const load = (entry: Known) =>
     folderManifest(entry.folder).pipe(
@@ -560,11 +638,12 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
           return Effect.fail(`The folder now holds another extension (${read.value.id}).`);
         // Commands Chrome would refuse keep it from loading, as Chrome's own refusal does.
         const refused = commandsRefused(read.value.manifest);
-        return refused === null ? Effect.void : Effect.fail(refused);
+        return refused === null ? Effect.succeed(read.value.manifest) : Effect.fail(refused);
       }),
-      Effect.andThen(
+      Effect.flatMap((manifest) => folderToLoad(entry, manifest)),
+      Effect.flatMap((folder) =>
         Effect.tryPromise({
-          try: () => shared.extensions.loadExtension(entry.folder, { allowFileAccess: false }),
+          try: () => shared.extensions.loadExtension(folder, { allowFileAccess: false }),
           catch: (cause) => (cause instanceof Error ? cause.message : String(cause)),
         }),
       ),
@@ -708,6 +787,9 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
               };
             });
           },
+          blocked: () => kept.get().blockedSites,
+          refused: (extension, from, message) =>
+            heard(extension, { from, message, source: null, page: null }),
           logError: (message, cause) => runFork(Effect.logError(message, cause)),
         })
       : null;
@@ -1111,6 +1193,81 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   });
 
   // -------------------------------------------------------------------------
+  // Site access (decision 0180)
+
+  const decodeManifest = Schema.decodeUnknownOption(ExtensionManifestSchema);
+  /** Whether `entry`'s site access cannot change: loaded from a folder with no key, its id is the folder's. */
+  const sitesFixed = (entry: Known) =>
+    entry.source._tag === "unpacked" && entry.manifest !== null && entry.manifest.key === undefined;
+  /** Whether `id`, as it is loaded now, can read and change the page at `url`. */
+  const reachesNow = (id: BrowserExtensionId, url: string) => {
+    const manifest = decodeManifest(shared.extensions.getExtension(id)?.manifest);
+    return Option.isSome(manifest) && manifestReaches(manifest.value, url);
+  };
+  /** The tabs, by their page's id, whose page loaded before site access changed for it, until it loads again. */
+  const reloadToApply = new Set<number>();
+  /** One change applied at a time. */
+  const applying = yield* Semaphore.make(1);
+
+  /**
+   * Loads each of `ids` that runs again, with its id, so the sites it may
+   * reach are those the person now lets it, as Chrome reloads an extension
+   * to apply site access. A page that one reaches now and did not, or did
+   * and does not, keeps what it had until it loads again, which the
+   * extensions menu offers.
+   */
+  const applySites = Effect.fn("DesktopBrowser.extensions.applySites")(function* (
+    ids: ReadonlyArray<BrowserExtensionId>,
+  ) {
+    if (unavailable !== null) return;
+    const again = ids.flatMap((id) => {
+      const entry = known.get(id);
+      return entry !== undefined && running(id) && !sitesFixed(entry) ? [entry] : [];
+    });
+    const pages = options.host
+      .tabs()
+      .map((tab) => tab.contents)
+      .filter((contents) => !contents.isDestroyed());
+    const reach = () =>
+      new Map(
+        pages.map((contents) => {
+          const url = contents.getURL();
+          return [contents.id, again.map((entry) => reachesNow(entry.id, url)).join()] as const;
+        }),
+      );
+    const before = reach();
+    for (const entry of again) {
+      unload(entry.id);
+      yield* load(entry);
+    }
+    const after = reach();
+    for (const [page, was] of before) if (after.get(page) !== was) reloadToApply.add(page);
+    options.buttonsChanged();
+  }, applying.withPermits(1));
+
+  /** Keeps `access` as where the person lets `id` read and change sites. */
+  const setAccess = (id: BrowserExtensionId, access: BrowserExtensionSiteAccess) => {
+    const now = kept.get();
+    const others = now.siteAccess.filter((each) => each.extension !== id);
+    kept.set({
+      ...now,
+      siteAccess:
+        access._tag === "all"
+          ? others
+          : [...others, { extension: id, sites: [...new Set(access.sites)] }].slice(
+              -MAX_KEPT_SITE_ACCESS,
+            ),
+    });
+  };
+  /** Sets `id`'s site access as `access`, where it may change, and loads it again with it. */
+  const changeAccess = (id: BrowserExtensionId, access: BrowserExtensionSiteAccess) => {
+    const entry = known.get(id);
+    if (entry === undefined || sitesFixed(entry)) return;
+    setAccess(id, access);
+    runFork(Effect.andThen(applySites([id]), Effect.sync(changed)));
+  };
+
+  // -------------------------------------------------------------------------
   // The person's choices
 
   const setOn = Effect.fn("DesktopBrowser.extensions.setOn")(function* (
@@ -1213,7 +1370,10 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       store: now.store.filter((each) => each.id !== id),
       sitesOff: now.sitesOff.filter((each) => each.extension !== id),
       commands: commandsForgotten(now.commands, id),
+      siteAccess: now.siteAccess.filter((each) => each.extension !== id),
+      blockedSites: now.blockedSites,
     });
+    yield* removeWithSites(path.join(sitesRoot, id)).pipe(Effect.ignore);
     if (entry.source._tag === "store") yield* store.forget(id);
     yield* Effect.promise(() =>
       shared.clearStorageData({ origin: `chrome-extension://${id}` }).catch(() => undefined),
@@ -1275,6 +1435,14 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       icon: null,
       failed: null,
     });
+  }
+  // The copies of extensions no longer here go.
+  for (const name of yield* fs.readDirectory(sitesRoot).pipe(Effect.orElseSucceed(() => []))) {
+    const id = Schema.decodeUnknownOption(BrowserExtensionId)(name.split(".")[0]);
+    if (Option.isNone(id) || !known.has(id.value))
+      yield* fs
+        .remove(path.join(sitesRoot, name), { recursive: true, force: true })
+        .pipe(Effect.ignore);
   }
   for (const entry of known.values()) {
     yield* read(entry);
@@ -1359,6 +1527,8 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
             action: isActionCommand(command.name),
           };
         }),
+      siteAccess: accessOf(entry.id),
+      siteAccessFixed: sitesFixed(entry),
     };
   };
 
@@ -1368,10 +1538,18 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       extensions: [...known.values()].map(describe),
       review: review?.shown ?? null,
       adding,
+      blockedSites: kept.get().blockedSites,
     }),
     tabOpened: (contents) => {
       if (contents.session !== shared) return;
       watchErrors(contents);
+      // Loaded again, the page takes the site access it waited for.
+      const { id } = contents;
+      contents.on("did-start-navigation", (details) => {
+        if (details.isMainFrame && !details.isSameDocument && reloadToApply.delete(id))
+          options.buttonsChanged();
+      });
+      contents.once("destroyed", () => reloadToApply.delete(id));
       runtime?.tabOpened(contents);
     },
     browserChanged: () => runtime?.changed(),
@@ -1479,6 +1657,26 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
           typingShortcut = asked.typing;
           syncGlobalShortcuts();
           return;
+        case "setExtensionSiteAccess":
+          changeAccess(asked.extension, asked.access);
+          return;
+        case "allowExtensionOnSite": {
+          // As Chrome's "On <site>": from every site to this one, or this one among the others.
+          const now = accessOf(asked.extension);
+          changeAccess(asked.extension, {
+            _tag: "specific",
+            sites:
+              now._tag === "all"
+                ? [asked.site]
+                : [...now.sites, asked.site].slice(-MAX_BROWSER_EXTENSION_SITES),
+          });
+          return;
+        }
+        case "setBlockedSites": {
+          kept.set({ ...kept.get(), blockedSites: [...new Set(asked.sites)] });
+          runFork(Effect.andThen(applySites([...known.keys()]), Effect.sync(changed)));
+          return;
+        }
         case "extensionPopup": {
           const open = shown;
           if (open !== null) closePopup(open, false);
@@ -1497,6 +1695,32 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
           return;
         }
       }
+    },
+    sitesHere: (tab) => {
+      if (runtime === null) return null;
+      const contents = options.host.tabs().find((each) => each.contents.id === tab)?.contents;
+      if (contents === undefined || contents.isDestroyed()) return null;
+      const url = contents.getURL();
+      return {
+        site: siteOfUrl(url),
+        reload: reloadToApply.has(tab),
+        extensions: [...known.values()]
+          .filter((entry) => running(entry.id))
+          .slice(0, 200)
+          .map((entry) => {
+            const access = accessOf(entry.id);
+            return {
+              extension: entry.id,
+              reaches: reachesNow(entry.id, url),
+              allowed:
+                access._tag === "all"
+                  ? ("all" as const)
+                  : access.sites.some((site) => siteHas(site, url))
+                    ? ("site" as const)
+                    : ("no" as const),
+            };
+          }),
+      };
     },
     closePopup: () => {
       if (shown !== null) closePopup(shown, false);

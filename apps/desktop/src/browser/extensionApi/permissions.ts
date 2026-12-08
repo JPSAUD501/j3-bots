@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { anyCovers, anyMatches, matchPattern } from "@j3-bots/browser/extensions";
+import type { BrowserExtensionId } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 import type { Loaded } from "./loaded.ts";
-import { anyCovers, anyMatches, matchPattern } from "./patterns.ts";
 import { refuse, type Router } from "./router.ts";
 
 // What an extension may do beyond its manifest's own (decision 0178):
@@ -9,6 +10,14 @@ import { refuse, type Router } from "./router.ts";
 // pressed its button on (`activeTab`), which it may reach until that tab
 // goes to another site or closes, as Chrome has it
 // (https://developer.chrome.com/docs/extensions/develop/concepts/activeTab).
+//
+// The sites an extension reaches are those its manifest, as loaded, asks
+// for: the person's site access is a copy of it narrowed to their choice
+// (decision 0180), and Chromium grants a site only as it loads one. So
+// `permissions.request` grants no site the extension does not reach
+// already: it answers as Chrome does when the person says no, and the
+// extension's errors say why. The sites the person allows no extension on
+// are none of J3's APIs' to reach either.
 
 const Permissions = Schema.Struct({
   permissions: Schema.optional(Schema.Array(Schema.String)),
@@ -22,7 +31,7 @@ const isHostPattern = (entry: string) => entry === "<all_urls>" || entry.include
 const apisOf = (extension: Loaded) =>
   (extension.manifest.permissions ?? []).filter((each) => !isHostPattern(each));
 
-/** The sites `extension`'s manifest asks for now. */
+/** The sites `extension`'s manifest, as loaded, asks for now. */
 const originsOf = (extension: Loaded) => [
   ...(extension.manifest.host_permissions ?? []),
   ...(extension.manifest.permissions ?? []).filter(isHostPattern),
@@ -44,6 +53,10 @@ const declared = (extension: Loaded) => {
   };
 };
 
+/** Why a site is not granted while the extension runs, as its errors say. */
+const SITES_NOT_GRANTED =
+  "permissions.request: J3 Bots doesn't grant site access while an extension runs. The person sets it in the extension's details, under Site access.";
+
 export interface ExtensionPermissions {
   /** Whether `extension` has the API permission `permission`, from its manifest or granted later. */
   readonly has: (extension: Loaded, permission: string) => boolean;
@@ -58,7 +71,17 @@ export interface ExtensionPermissions {
   readonly forget: (extension: Loaded) => void;
 }
 
-export const makePermissions = (options: { readonly router: Router }): ExtensionPermissions => {
+export const makePermissions = (options: {
+  readonly router: Router;
+  /** The sites the person allows no extension on, as match patterns. */
+  readonly blocked: () => ReadonlyArray<string>;
+  /** `extension`'s worker or one of its pages was refused what it asked for, as its errors are to say. */
+  readonly refused: (
+    extension: BrowserExtensionId,
+    from: "worker" | "page",
+    message: string,
+  ) => void;
+}): ExtensionPermissions => {
   const { router } = options;
   /** The tabs each extension was invoked on, by its id. */
   const active = new Map<string, Set<number>>();
@@ -66,8 +89,11 @@ export const makePermissions = (options: { readonly router: Router }): Extension
   const has = (extension: Loaded, permission: string) =>
     apisOf(extension).includes(permission) || extension.granted.permissions.has(permission);
   const reaches = (extension: Loaded, url: string, tab: number | null) =>
-    anyMatches([...originsOf(extension), ...extension.granted.origins], url) ||
-    (tab !== null && has(extension, "activeTab") && (active.get(extension.id)?.has(tab) ?? false));
+    !anyMatches(options.blocked(), url) &&
+    (anyMatches(originsOf(extension), url) ||
+      (tab !== null &&
+        has(extension, "activeTab") &&
+        (active.get(extension.id)?.has(tab) ?? false)));
 
   router.handle("permissions.getAll", {
     args: Schema.Tuple([]),
@@ -75,16 +101,14 @@ export const makePermissions = (options: { readonly router: Router }): Extension
       permissions: [
         ...new Set([...apisOf(caller.extension), ...caller.extension.granted.permissions]),
       ],
-      origins: [...new Set([...originsOf(caller.extension), ...caller.extension.granted.origins])],
+      origins: [...new Set(originsOf(caller.extension))],
     }),
   });
   router.handle("permissions.contains", {
     args: Schema.Tuple([Permissions]),
     run: (caller, [asked]) =>
       (asked.permissions ?? []).every((each) => has(caller.extension, each)) &&
-      (asked.origins ?? []).every((each) =>
-        anyCovers([...originsOf(caller.extension), ...caller.extension.granted.origins], each),
-      ),
+      (asked.origins ?? []).every((each) => anyCovers(originsOf(caller.extension), each)),
   });
   router.handle("permissions.request", {
     args: Schema.Tuple([Permissions]),
@@ -100,15 +124,21 @@ export const makePermissions = (options: { readonly router: Router }): Extension
         if (!anyCovers(may.origins, each))
           refuse(`Only permissions specified in the manifest may be requested.`);
       }
+      // A site it does not reach already is not granted, and with it nothing it asked for, as
+      // Chrome grants all of a request or none.
+      if ((asked.origins ?? []).some((each) => !anyCovers(originsOf(extension), each))) {
+        options.refused(
+          extension.id,
+          caller._tag === "worker" ? "worker" : "page",
+          SITES_NOT_GRANTED,
+        );
+        return false;
+      }
       // What it asks for within its manifest is what the person agreed to as they added it.
       const permissions = (asked.permissions ?? []).filter((each) => !has(extension, each));
-      const origins = (asked.origins ?? []).filter(
-        (each) => !anyCovers([...originsOf(extension), ...extension.granted.origins], each),
-      );
       for (const each of permissions) extension.granted.permissions.add(each);
-      for (const each of origins) extension.granted.origins.add(each);
-      if (permissions.length > 0 || origins.length > 0)
-        router.emit("permissions.onAdded", () => [{ permissions, origins }], extension.id);
+      if (permissions.length > 0)
+        router.emit("permissions.onAdded", () => [{ permissions, origins: [] }], extension.id);
       return true;
     },
   });
@@ -122,16 +152,13 @@ export const makePermissions = (options: { readonly router: Router }): Extension
       const permissions = (asked.permissions ?? []).filter((each) =>
         extension.granted.permissions.delete(each),
       );
-      const origins = (asked.origins ?? []).filter((each) =>
-        extension.granted.origins.delete(each),
-      );
-      if (permissions.length > 0 || origins.length > 0)
-        router.emit("permissions.onRemoved", () => [{ permissions, origins }], extension.id);
-      return permissions.length > 0 || origins.length > 0;
+      if (permissions.length > 0)
+        router.emit("permissions.onRemoved", () => [{ permissions, origins: [] }], extension.id);
+      return permissions.length > 0;
     },
   });
   // Chrome's ask, in a menu of its own, for access the person has not given yet: there is no
-  // such ask here, where an extension reaches every site its manifest names.
+  // such ask here, where an extension reaches the sites its site access gives it.
   for (const name of ["permissions.addHostAccessRequest", "permissions.removeHostAccessRequest"])
     router.handle(name, {
       args: Schema.Tuple([Schema.Unknown]),

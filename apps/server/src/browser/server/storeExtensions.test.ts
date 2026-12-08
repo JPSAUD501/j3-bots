@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ExtensionManifestJson } from "@j3-bots/browser/extensions";
+import { ALL_SITES, ExtensionManifestJson } from "@j3-bots/browser/extensions";
 import { type FakeStore, makeFakeStore, pair } from "@j3-bots/browser/testing";
 import { BrowserExtensionId, type BrowserHeldExtension, DeviceId } from "@j3-bots/contracts";
 import { assert, describe, it } from "@effect/vitest";
@@ -62,7 +62,7 @@ const runs = (
   id: BrowserExtensionId,
   version: string,
   permissions: ReadonlyArray<string>,
-): BrowserHeldExtension => ({ id, version, permissions, hosts: [], runs: true });
+): BrowserHeldExtension => ({ id, version, permissions, hosts: [], runs: true, sites: ALL_SITES });
 
 describe("the extensions from the store the server's browser follows", () => {
   it.effect("reads a bot's card of an extension from the package the store gives", () =>
@@ -182,6 +182,66 @@ describe("the extensions from the store the server's browser follows", () => {
         // Added again on the desktop by the person, later.
         yield* followed.heard(DESKTOP, [extension]);
         assert.isTrue(yield* followed.follows(id));
+      }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "runs an extension on no site beyond what every desktop that runs it lets it reach",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const store = makeFakeStore();
+        const id = store.put(pair("rsa"), {
+          manifest_version: 3,
+          name: "Notes",
+          version: "1.0",
+          host_permissions: ["<all_urls>"],
+          content_scripts: [{ matches: ["<all_urls>"], js: ["notes.js"] }],
+        });
+        const followed = yield* followedWith(store);
+        const extension = { ...runs(id, "1.0", []), hosts: ["<all_urls>"] };
+        yield* followed.heard(DESKTOP, [
+          {
+            ...extension,
+            sites: { access: { _tag: "specific", sites: ["*://*.a.test/*"] }, blocked: [] },
+          },
+        ]);
+        yield* followed.heard(LAPTOP, [
+          {
+            ...extension,
+            sites: {
+              access: { _tag: "specific", sites: ["*://docs.a.test/*", "*://b.test/*"] },
+              blocked: ["*://bank.test/*"],
+            },
+          },
+        ]);
+        const [folder] = yield* followed.ready;
+        assert.isDefined(folder);
+        const manifest = yield* decodeManifest(
+          yield* fs.readFileString(path.join(folder, "manifest.json")),
+        );
+        assert.deepStrictEqual(manifest.host_permissions, ["*://docs.a.test/*"]);
+        assert.deepStrictEqual(manifest.content_scripts, [{ matches: ["*://docs.a.test/*"] }]);
+        // Its key is kept, so it is the same extension.
+        assert.isDefined(manifest.key);
+        // A desktop that lets it everywhere again leaves it as the other one lets it.
+        yield* followed.heard(DESKTOP, [extension]);
+        const [again] = yield* followed.ready;
+        assert.isDefined(again);
+        const now = yield* decodeManifest(
+          yield* fs.readFileString(path.join(again, "manifest.json")),
+        );
+        assert.deepStrictEqual(now.host_permissions, ["*://docs.a.test/*", "*://b.test/*"]);
+        // None narrowing it, the browser runs the extension's own folder.
+        yield* followed.heard(LAPTOP, [extension]);
+        const [own] = yield* followed.ready;
+        assert.isDefined(own);
+        assert.deepStrictEqual(
+          (yield* decodeManifest(yield* fs.readFileString(path.join(own, "manifest.json"))))
+            .host_permissions,
+          ["<all_urls>"],
+        );
       }).pipe(Effect.provide(layer)),
   );
 

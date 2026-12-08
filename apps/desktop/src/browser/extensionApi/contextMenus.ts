@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import type { ContextMenuParams, WebContents } from "electron";
 import type { DrawnMenuEntry, DrawnMenuLeaf } from "../drawnMenu.ts";
 import type { Loaded } from "./loaded.ts";
-import { anyMatches } from "./patterns.ts";
+import { anyMatches } from "@j3-bots/browser/extensions";
 import { refuse, type Router } from "./router.ts";
 import type { TabsApi } from "./tabs.ts";
 

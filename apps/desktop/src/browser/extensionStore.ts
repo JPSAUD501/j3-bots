@@ -11,6 +11,7 @@ import {
 } from "@j3-bots/browser/extensions";
 import {
   BrowserExtensionId,
+  type BrowserExtensionSites,
   type BrowserHeldExtension,
   MAX_BROWSER_STORE_EXTENSIONS,
 } from "@j3-bots/contracts";
@@ -76,6 +77,8 @@ export interface StoreHost {
   };
   /** Whether the person has the extension on. */
   readonly isOn: (id: BrowserExtensionId) => boolean;
+  /** The sites the person lets the extension reach (decision 0180). */
+  readonly sitesOf: (id: BrowserExtensionId) => BrowserExtensionSites;
   /** Its folder holds another version, or Google no longer withdraws it: read it again, and run it if it is on. */
   readonly placed: (
     id: BrowserExtensionId,
@@ -94,7 +97,8 @@ const sameList = (a: ReadonlyArray<BrowserHeldExtension>, b: ReadonlyArray<Brows
       one.runs === other.runs &&
       one.version === other.version &&
       one.permissions.join("\n") === other.permissions.join("\n") &&
-      one.hosts.join("\n") === other.hosts.join("\n")
+      one.hosts.join("\n") === other.hosts.join("\n") &&
+      JSON.stringify(one.sites) === JSON.stringify(other.sites)
     );
   });
 
@@ -140,7 +144,18 @@ export const makeStoreExtensions = Effect.fn("DesktopBrowser.storeExtensions")(f
           hosts.length <= 200 &&
           hosts.every((one) => one.length <= 1024);
         const runs = each.withdrawn === null && host.isOn(each.id);
-        return fits ? [{ id: each.id, version: manifest.version, permissions, hosts, runs }] : [];
+        return fits
+          ? [
+              {
+                id: each.id,
+                version: manifest.version,
+                permissions,
+                hosts,
+                runs,
+                sites: host.sitesOf(each.id),
+              },
+            ]
+          : [];
       })
       .slice(0, MAX_BROWSER_STORE_EXTENSIONS);
 

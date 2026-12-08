@@ -174,5 +174,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0177](0177-the-desktops-browser-plays-protected-video-on-castlabs-electron.md) | The desktop's browser plays protected video, on castlabs' Electron | Accepted for 0.26 |
 | [0178](0178-j3-runs-its-own-extensions-runtime.md) | J3 runs its own extensions runtime | Accepted for 0.26 |
 | [0179](0179-an-extensions-shortcuts-are-chromes-and-the-persons-to-change.md) | An extension's shortcuts are Chrome's, and the person's to change | Accepted for 0.26 |
+| [0180](0180-an-extensions-site-access-is-the-persons-through-a-narrowed-copy.md) | An extension's site access is the person's, through a narrowed copy | Accepted for 0.26 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

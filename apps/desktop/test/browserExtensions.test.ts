@@ -50,7 +50,10 @@ import {
 // person's bookmarks, kept on the test's server, and hears one added there;
 // hears the person's visit and finds it; downloads a file into a folder of
 // the downloads, hearing it through to its end; and clears the history as
-// Clear browsing data does. Runs sandboxed where CI installs Chromium's
+// Clear browsing data does. A fourth, with a key of its own, runs its script
+// on two sites, then on the one the person names in its details (decision
+// 0180), and not on a site blocked for every extension, its id and storage
+// kept through each change. Runs sandboxed where CI installs Chromium's
 // sandbox helper: without the sandbox the browser runs no extension. Needs
 // the web client built and a display (`xvfb-run`), as the smoke does. No real
 // site is touched.
@@ -397,6 +400,62 @@ const LIBRARY = {
     heard("ready", null, null);
   `,
 };
+
+/**
+ * An extension whose script marks each page it runs in, on every site by
+ * its ask, with a key of its own, as a person's extension in development
+ * has, so its id is the key's wherever the browser loads it from. Its page
+ * reads and writes its own storage.
+ */
+const SITE_TOOLS = {
+  "manifest.json": JSON.stringify({
+    manifest_version: 3,
+    name: "Site Tools",
+    version: "1",
+    // A public key made for this test alone; no one holds its private half.
+    key: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxfsnMJyqodCk9MNijPD1MkdTQU4eberWZAHOmhbwTatCf2hn84JjjNfVcqt3WrNQfmnwwuHGu8w1BBtbHfgl97BcsFAcorBpbhSWrDweje/xDG4Ke7v7TmkgVbwY22Z3xXcJGzKGma2Br57+R0l6T6KhVoqTawKiuY7yaJTwUK8LT9bGfWvqOTeyJCIZ4uceZIIAHTtMqhNruWA/ZKNnSD1q6oAZA1LY7kq0azzchSisbJ/Ag7JVJBlsHYLlr749ct9KAeoVxtiSr9jz5sM10lIhW0MWCP0k64i/6PMzOSFBkiXE6z7Ly8NrNZ9H5JYOOTs9YKEl2dxRkBX4TPLzQwIDAQAB",
+    permissions: ["storage"],
+    options_page: "page.html",
+    content_scripts: [{ matches: ["http://*/*"], js: ["mark.js"], run_at: "document_end" }],
+  }),
+  "mark.js": `document.documentElement.dataset.siteTools = "ran";`,
+  "page.html": "<!doctype html><title>Site Tools page</title><p>Site Tools page</p>",
+};
+
+/**
+ * Runs `code` in the newest page whose address starts with `page`, as
+ * `inPage` does: an extension loaded again may leave its older page open.
+ */
+const inNewest = (app: ElectronApplication, page: string, code: string) =>
+  Effect.promise(() =>
+    app.evaluate(
+      ({ webContents }, { page, code }) => {
+        const contents = webContents
+          .getAllWebContents()
+          .filter((each) => !each.isDestroyed() && each.getURL().startsWith(page))
+          .reduce<Electron.WebContents | undefined>(
+            (newest, each) => (newest === undefined || each.id > newest.id ? each : newest),
+            undefined,
+          );
+        if (contents === undefined) return Promise.resolve("");
+        const answer: Promise<unknown> = contents.executeJavaScript(code);
+        return answer.then(
+          (value) => (typeof value === "string" ? value : JSON.stringify(value)),
+          () => "",
+        );
+      },
+      { page, code },
+    ),
+  );
+
+/** Whether the extension's script ran in the page at `page`, once the page has loaded. */
+const marked = (app: ElectronApplication, page: string) =>
+  inPage(
+    app,
+    page,
+    `new Promise((loaded) => document.readyState === "complete" ? loaded() : addEventListener("load", () => loaded()))
+      .then(() => document.documentElement.dataset.siteTools ?? "none")`,
+  );
 
 /** What the probe heard, oldest first. */
 const Seen = Schema.fromJsonString(
@@ -1320,6 +1379,115 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           yield* ask(`chrome.history.search({ text: "" }).then((found) => String(found.length))`),
           "0",
         );
+      }),
+    240_000,
+  );
+  it.effect(
+    "runs an extension on all sites, then on the sites the person names, and on none they block, keeping its id and storage",
+    () =>
+      Effect.gen(function* () {
+        const { folder, id } = yield* extensionFolder("j3-site-tools-", SITE_TOOLS);
+        const site = yield* fakeSite(
+          (path) => `<!doctype html><title>${path.slice(1)}</title><h1>${path.slice(1)}</h1>`,
+        );
+        const port = new URL(site).port;
+        const { app, until, step, visit, manageExtensions } = yield* openedBrowser("sites-bot", [
+          // Two sites, both on the fake one; the browser's DNS never leaves the machine.
+          "--host-resolver-rules=MAP harbor.example 127.0.0.1, MAP cove.example 127.0.0.1",
+        ]);
+        const harbor = (page: string) => `http://harbor.example:${port}/${page}`;
+        const cove = (page: string) => `http://cove.example:${port}/${page}`;
+        /** Visits `page` on both sites, in a new tab, and answers whether the script ran on each. */
+        const onBoth = (page: string) =>
+          Effect.gen(function* () {
+            yield* step(async (window) => {
+              await window
+                .getByRole("button", { name: "New tab", exact: true })
+                .first()
+                .click({ timeout: STEP });
+              await window
+                .getByRole("tab", { name: "New tab", exact: true, selected: true })
+                .waitFor({ timeout: STEP });
+            });
+            yield* visit(harbor(page), page);
+            const onHarbor = yield* until(marked(app, harbor(page)), (answer) => answer !== "");
+            yield* visit(cove(`${page}-cove`), `${page}-cove`);
+            const onCove = yield* until(
+              marked(app, cove(`${page}-cove`)),
+              (answer) => answer !== "",
+            );
+            return `${onHarbor} ${onCove}`;
+          });
+        const toExtensions = step((window) =>
+          window.getByRole("tab", { name: "Extensions" }).click({ timeout: STEP }),
+        );
+        const card = (window: Page) =>
+          window.getByRole("listitem").filter({ hasText: "Site Tools" });
+        const own = `chrome-extension://${id}/page.html`;
+        const ownPage = step(async (window) => {
+          await card(window).getByRole("button", { name: "Options" }).click({ timeout: STEP });
+          await window
+            .getByRole("tab", { name: "Site Tools page", selected: true })
+            .waitFor({ timeout: STEP });
+        });
+        const ask = (code: string) => until(inNewest(app, own, code), (answer) => answer !== "");
+
+        // Loaded, it runs on every site it asks for, and keeps something of its own.
+        yield* pickFolder(app, folder);
+        yield* manageExtensions;
+        yield* step((window) =>
+          window.getByRole("button", { name: "Load unpacked" }).click({ timeout: STEP }),
+        );
+        yield* ownPage;
+        assert.strictEqual(
+          yield* ask(`chrome.storage.local.set({ kept: "yes" }).then(() => "set")`),
+          "set",
+        );
+        assert.strictEqual(yield* onBoth("all"), "ran ran");
+
+        // On specific sites, harbor alone: it runs there, not on cove, whose menu says so.
+        yield* toExtensions;
+        yield* step(async (window) => {
+          await card(window).getByRole("button", { name: "Details" }).click({ timeout: STEP });
+          await window.getByRole("radio", { name: "On click" }).waitFor({ timeout: STEP });
+          assert.isTrue(await window.getByRole("radio", { name: "On click" }).isDisabled());
+          await window.getByRole("radio", { name: "On specific sites" }).click({ timeout: STEP });
+          await window.getByRole("textbox", { name: "Site" }).fill("harbor.example");
+          await window.getByRole("button", { name: "Add", exact: true }).click({ timeout: STEP });
+          await window.getByText("harbor.example", { exact: true }).waitFor({ timeout: STEP });
+          await window.getByRole("button", { name: "Back to extensions" }).click({ timeout: STEP });
+        });
+        assert.strictEqual(yield* onBoth("specific"), "ran none");
+        yield* step(async (window) => {
+          await window.getByRole("button", { name: "Extensions" }).click({ timeout: STEP });
+          await window
+            .getByRole("menuitem", { name: /Site Tools.*Can’t read or change this site/ })
+            .waitFor({ timeout: STEP });
+          await window.keyboard.press("Escape");
+        });
+
+        // Its id and what it kept are the same: the person's choice changed its copy, not it.
+        yield* toExtensions;
+        yield* ownPage;
+        assert.strictEqual(yield* ask("chrome.runtime.id"), id);
+        assert.strictEqual(
+          yield* ask(`chrome.storage.local.get("kept").then(({ kept }) => kept ?? "lost")`),
+          "yes",
+        );
+
+        // On all sites again, with cove among the sites no extension is allowed on: harbor alone.
+        yield* toExtensions;
+        yield* step(async (window) => {
+          await card(window).getByRole("button", { name: "Details" }).click({ timeout: STEP });
+          await window.getByRole("radio", { name: "On all sites" }).click({ timeout: STEP });
+          await window.getByRole("button", { name: "Back to extensions" }).click({ timeout: STEP });
+          await window.getByRole("button", { name: "Site permissions" }).click({ timeout: STEP });
+          await window.getByRole("textbox", { name: "Site" }).fill("cove.example");
+          await window.getByRole("button", { name: "Add", exact: true }).click({ timeout: STEP });
+          await window.getByText("cove.example", { exact: true }).waitFor({ timeout: STEP });
+          await window.getByRole("button", { name: "Back to extensions" }).click({ timeout: STEP });
+        });
+        assert.strictEqual(yield* onBoth("blocked"), "ran none");
       }),
     240_000,
   );

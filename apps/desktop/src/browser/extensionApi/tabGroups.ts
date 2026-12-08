@@ -7,7 +7,7 @@ import {
 } from "@j3-bots/desktop-bridge";
 import * as Schema from "effect/Schema";
 import type { ExtensionHost, HostGroup, HostTab } from "./loaded.ts";
-import { titleMatches } from "./patterns.ts";
+import { globMatches as titleMatches } from "@j3-bots/browser/extensions";
 import { type Caller, refuse, type Router } from "./router.ts";
 import type { TabsApi } from "./tabs.ts";
 

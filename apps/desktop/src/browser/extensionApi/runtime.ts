@@ -126,6 +126,14 @@ export const makeExtensionRuntime = (options: {
   readonly panelsChanged: () => void;
   /** The extension's commands, with the keys each has now (decision 0179). */
   readonly commandsOf: (extension: BrowserExtensionId) => ReadonlyArray<CommandShown>;
+  /** The sites the person allows no extension on, as match patterns (decision 0180). */
+  readonly blocked: () => ReadonlyArray<string>;
+  /** `extension`'s worker or one of its pages was refused what it asked for, as its errors are to say. */
+  readonly refused: (
+    extension: BrowserExtensionId,
+    from: "worker" | "page",
+    message: string,
+  ) => void;
   readonly logError: (message: string, cause: unknown) => void;
 }): ExtensionRuntime => {
   const { shared, host } = options;
@@ -138,10 +146,7 @@ export const makeExtensionRuntime = (options: {
     const id = decodeId(extension.id);
     const manifest = decodeManifest(extension.manifest);
     if (Option.isNone(id) || Option.isNone(manifest)) return;
-    const kept = granted.get(id.value) ?? {
-      permissions: new Set<string>(),
-      origins: new Set<string>(),
-    };
+    const kept = granted.get(id.value) ?? { permissions: new Set<string>() };
     granted.set(id.value, kept);
     loaded.set(id.value, {
       id: id.value,
@@ -154,7 +159,11 @@ export const makeExtensionRuntime = (options: {
   };
 
   const router = makeRouter({ shared, loaded: (id) => loaded.get(id), logError: options.logError });
-  const permissions = makePermissions({ router });
+  const permissions = makePermissions({
+    router,
+    blocked: options.blocked,
+    refused: options.refused,
+  });
   /** An address an extension names, resolved against its own origin; refused where a page may not go. */
   const resolveUrl = (extension: Loaded, url: string) => {
     const address = URL.parse(url, extension.url);

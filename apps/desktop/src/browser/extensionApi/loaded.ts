@@ -20,10 +20,12 @@ export interface Loaded {
   readonly folder: string;
   readonly name: string;
   readonly manifest: ExtensionManifest;
-  /** What it was granted beyond its manifest's own (`permissions.request`). */
+  /**
+   * The APIs it was granted beyond its manifest's own (`permissions.request`).
+   * Sites are never granted so: they are its manifest's, as loaded (decision 0180).
+   */
   readonly granted: {
     readonly permissions: Set<string>;
-    readonly origins: Set<string>;
   };
 }
 

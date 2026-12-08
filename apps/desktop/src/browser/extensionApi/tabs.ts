@@ -3,7 +3,7 @@ import type { BrowserWindowId, TabGroupId } from "@j3-bots/desktop-bridge";
 import * as Schema from "effect/Schema";
 import { app, type BrowserWindow, type WebContents } from "electron";
 import type { ExtensionHost, HostTab, Loaded } from "./loaded.ts";
-import { anyMatches, titleMatches } from "./patterns.ts";
+import { anyMatches, globMatches as titleMatches } from "@j3-bots/browser/extensions";
 import { type Caller, refuse, type Router } from "./router.ts";
 
 // `chrome.tabs` and `chrome.windows` over the browser's own tabs and windows

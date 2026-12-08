@@ -31,7 +31,12 @@ export const ExtensionManifest = Schema.Struct({
   optional_permissions: Schema.optionalKey(Schema.Array(Schema.String)),
   optional_host_permissions: Schema.optionalKey(Schema.Array(Schema.String)),
   content_scripts: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ matches: Schema.optionalKey(Schema.Array(Schema.String)) })),
+    Schema.Array(
+      Schema.Struct({
+        matches: Schema.optionalKey(Schema.Array(Schema.String)),
+        exclude_matches: Schema.optionalKey(Schema.Array(Schema.String)),
+      }),
+    ),
   ),
   action: Schema.optionalKey(Action),
   browser_action: Schema.optionalKey(Action),

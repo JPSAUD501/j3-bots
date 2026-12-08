@@ -2,7 +2,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ExtensionManifestJson } from "@j3-bots/browser/extensions";
 import { type FakeStore, type KeyPair, makeFakeStore, pair } from "@j3-bots/browser/testing";
-import { BrowserExtensionId } from "@j3-bots/contracts";
+import { BrowserExtensionId, type BrowserExtensionSites } from "@j3-bots/contracts";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -24,6 +24,7 @@ interface World {
   readonly root: string;
   kept: ReadonlyArray<StoreKept>;
   readonly off: Set<BrowserExtensionId>;
+  readonly sites: Map<BrowserExtensionId, BrowserExtensionSites>;
   readonly told: Array<string>;
 }
 
@@ -34,6 +35,7 @@ const worldOf = Effect.gen(function* () {
     root: yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-store-" }),
     kept: [],
     off: new Set(),
+    sites: new Map(),
     told: [],
   };
   return world;
@@ -52,6 +54,7 @@ const startIn = (world: World) =>
       },
     },
     isOn: (id) => !world.off.has(id),
+    sitesOf: (id) => world.sites.get(id) ?? { access: { _tag: "all" }, blocked: [] },
     placed: (id) => Effect.sync(() => world.told.push(`placed ${id}`)),
     stop: (id) => world.told.push(`stop ${id}`),
   });
@@ -85,7 +88,7 @@ const firstSent = (store: Effect.Success<ReturnType<typeof startIn>>) =>
   Stream.runHead(store.held).pipe(Effect.map(Option.getOrThrow));
 
 it.effect(
-  "tells the server first of the extensions installed, and which are on, as the browser starts",
+  "tells the server first of the extensions installed, which are on, and the sites each may reach, as the browser starts",
   () =>
     Effect.gen(function* () {
       const world = yield* worldOf;
@@ -96,10 +99,22 @@ it.effect(
       });
       const off = yield* added(world, before, pair("rsa"), { version: "2.0" });
       world.off.add(off);
+      const sites = {
+        access: { _tag: "specific", sites: ["*://a.test/*"] },
+        blocked: ["*://bank.test/*"],
+      } as const;
+      world.sites.set(on, sites);
       const store = yield* startIn(world);
       assert.deepStrictEqual(yield* firstSent(store), [
-        { id: on, version: "1.0", permissions: ["storage"], hosts: [], runs: true },
-        { id: off, version: "2.0", permissions: [], hosts: [], runs: false },
+        { id: on, version: "1.0", permissions: ["storage"], hosts: [], runs: true, sites },
+        {
+          id: off,
+          version: "2.0",
+          permissions: [],
+          hosts: [],
+          runs: false,
+          sites: { access: { _tag: "all" }, blocked: [] },
+        },
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
