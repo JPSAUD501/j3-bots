@@ -62,11 +62,15 @@ export function DownloadsButton({
   const [keysIn, setKeysIn] = useState(false);
   const held = pointerIn || keysIn;
   // However it closes, as the person leaves it, on its own time or from a row, it stays on screen
-  // as it goes, and leaves nothing in it held.
+  // as it goes, and leaves nothing in it held. The keys go back to the button only when they were
+  // in it: one that opened by itself and closes on its own leaves them where they are, in the page
+  // or nowhere, as Chrome's does, where the popup would otherwise give them to the button.
   const [wasOpen, setWasOpen] = useState(open);
+  const [keysBack, setKeysBack] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (!open) {
+      setKeysBack(keysIn);
       setClosing(true);
       setPointerIn(false);
       setKeysIn(false);
@@ -125,6 +129,7 @@ export function DownloadsButton({
             className={cn(popup, "w-88")}
             // Opened by itself, it leaves the keys where they were.
             initialFocus={!alone}
+            finalFocus={keysBack}
             onPointerEnter={() => setPointerIn(true)}
             onPointerLeave={() => setPointerIn(false)}
             onFocus={() => setKeysIn(true)}
