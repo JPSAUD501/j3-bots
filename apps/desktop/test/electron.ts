@@ -60,25 +60,28 @@ export const ARGS = [
 /**
  * A fresh profile: Electron keeps userData under XDG_CONFIG_HOME on Linux. The
  * app's handler of its links, a desktop entry and the default it names, is
- * kept under the same folder, away from the session running the check.
+ * kept under the same folder, away from the session running the check. With
+ * `programs`, that folder comes first on the path.
  */
-export const environment = (profile: string) => ({
+export const environment = (profile: string, programs?: string) => ({
   ...process.env,
   XDG_CONFIG_HOME: profile,
   XDG_DATA_HOME: `${profile}/data`,
   LANGUAGE: "en_US",
   LC_ALL: "en_US.UTF-8",
+  ...(programs === undefined ? {} : { PATH: [programs, process.env.PATH ?? ""].join(":") }),
 });
 
 /**
  * The app on `profile`, started with `args` after the app's own, such as a
  * link to the app; with `protectedMedia`, it downloads the Widevine CDM as
- * the app does.
+ * the app does; with `programs`, a folder whose programs it finds first on
+ * the path, as a stand-in for one installed on the computer.
  */
 export const launch = (
   profile: string,
   args: ReadonlyArray<string> = [],
-  options: { readonly protectedMedia?: boolean } = {},
+  options: { readonly protectedMedia?: boolean; readonly programs?: string } = {},
 ) =>
   Effect.acquireRelease(
     Effect.promise(() =>
@@ -90,7 +93,7 @@ export const launch = (
         ],
         // Playwright turns the sandbox off unless told it is there.
         chromiumSandbox: SANDBOXED,
-        env: environment(profile),
+        env: environment(profile, options.programs),
         timeout: STEP,
       }),
     ),

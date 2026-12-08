@@ -77,6 +77,7 @@ import { NameWindowDialog } from "./NameWindowDialog";
 import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
 import { ZoomBubble, ZoomIcon, type ZoomShown } from "./ZoomBubble";
+import { OtherBrowserBubble, OtherBrowserIcon } from "./OtherBrowserBubble";
 import { useCovered } from "../../lib/covered";
 import { MotionProfileContext } from "../../components/ui/motionProfile";
 
@@ -97,10 +98,10 @@ const newTabRef = () =>
   );
 
 /**
- * How soon after the zoom's bubble lost the keys a press on the magnifier is
- * the same click: the one that closed it, which does not open it again.
+ * How soon after a bubble at the address's end lost the keys a press on its
+ * icon is the same click: the one that closed it, which does not open it again.
  */
-const ZOOM_CLOSED_BY_PRESS_MS = 300;
+const CLOSED_BY_PRESS_MS = 300;
 
 /** Asked for only when a site or proxy asks for a login over HTTP, so it is fetched then. */
 const SiteSignInStrip = deferred(() =>
@@ -187,6 +188,11 @@ export function DesktopBrowser({
   const [zoomAnchor, setZoomAnchor] = useState<HTMLButtonElement | null>(null);
   const [zoomFocus, setZoomFocus] = useState<number | null>(null);
   const zoomLeftAt = useRef(Number.NEGATIVE_INFINITY);
+  // The bubble that offers another browser for protected video, the icon it hangs under, and each ask for it to take the keys.
+  const [otherOpenOn, setOtherOpenOn] = useState<BrowserTabRef | null>(null);
+  const [otherAnchor, setOtherAnchor] = useState<HTMLButtonElement | null>(null);
+  const [otherFocus, setOtherFocus] = useState<number | null>(null);
+  const otherLeftAt = useRef(Number.NEGATIVE_INFINITY);
   // What a site asks: the ask folded away under its icon, the icon, and each ask for its keys.
   const [folded, setFolded] = useState<string | null>(null);
   const [chipAnchor, setChipAnchor] = useState<HTMLButtonElement | null>(null);
@@ -403,7 +409,7 @@ export function DesktopBrowser({
   const pressZoom = (keys: boolean) => {
     if (ref === null) return;
     const kept = zoomShown?.tab === ref && zoomShown.kept;
-    if (!keys && (kept || performance.now() - zoomLeftAt.current < ZOOM_CLOSED_BY_PRESS_MS)) {
+    if (!keys && (kept || performance.now() - zoomLeftAt.current < CLOSED_BY_PRESS_MS)) {
       setZoomShown(null);
       return;
     }
@@ -411,6 +417,23 @@ export function DesktopBrowser({
     setZoomFocus((was) => (was ?? 0) + 1);
   };
   const zoomOpen = zoomShown !== null && zoomShown.tab === ref;
+  const closeOther = useCallback(() => {
+    otherLeftAt.current = performance.now();
+    setOtherOpenOn(null);
+  }, []);
+  /** The icon pressed: its bubble opens until the person clicks elsewhere, or closes. */
+  const pressOther = (keys: boolean) => {
+    if (ref === null) return;
+    if (
+      !keys &&
+      (otherOpenOn === ref || performance.now() - otherLeftAt.current < CLOSED_BY_PRESS_MS)
+    ) {
+      setOtherOpenOn(null);
+      return;
+    }
+    setOtherOpenOn(ref);
+    setOtherFocus((was) => (was ?? 0) + 1);
+  };
   // What the site in front asks: a link for another app in a dialog over the page, anything else
   // in a bubble, unless folded away, or under the site's info while that is open.
   const asking = tab?.asking ?? null;
@@ -939,6 +962,15 @@ export function DesktopBrowser({
                     />
                   )
                 }
+                otherBrowser={
+                  tab === null || tab.otherBrowser === null ? undefined : (
+                    <OtherBrowserIcon
+                      open={otherOpenOn === tab.ref}
+                      anchor={setOtherAnchor}
+                      onPress={pressOther}
+                    />
+                  )
+                }
                 chip={
                   bubbled === null ? undefined : (
                     <SitePromptChip
@@ -1135,6 +1167,16 @@ export function DesktopBrowser({
             focus={zoomFocus}
             command={command}
             onClose={closeZoom}
+          />
+          <OtherBrowserBubble
+            bridge={bridge}
+            tab={tab}
+            openOn={otherOpenOn}
+            anchor={otherAnchor}
+            inPage={bubblesInPage}
+            focus={otherFocus}
+            command={command}
+            onClose={closeOther}
           />
           {tab !== null && asking !== null && (
             <SitePrompt

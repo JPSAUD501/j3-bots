@@ -8791,6 +8791,21 @@ function DesktopBrowserSection() {
             }
           />
         </Frame>
+        <Frame
+          label="Protected video this computer cannot play: the icon that opens the page in Chrome"
+          width={1100}
+          height={640}
+        >
+          <DesktopBrowserFrame
+            state={desktopBrowserAt([
+              sampleDesktopTab("films", {
+                url: "https://films.example/watch/harbor-lights",
+                title: "Harbor Lights · Films",
+                otherBrowser: "chrome",
+              }),
+            ])}
+          />
+        </Frame>
         <Frame label="Tabs at the top, the page zoomed to 125 %" width={1100} height={640}>
           <DesktopBrowserFrame
             state={desktopBrowserAt(

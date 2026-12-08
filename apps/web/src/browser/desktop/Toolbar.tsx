@@ -108,6 +108,8 @@ interface ToolbarProps {
   readonly address?: ReactNode;
   /** The zoom's magnifier, at the end of the address. */
   readonly zoom?: ReactNode;
+  /** Protected video this computer cannot play, and opening the page in another browser, at the end of the address. */
+  readonly otherBrowser?: ReactNode;
   /** What the site asks while it waits, its icon after the site's info at the address's start. */
   readonly chip?: ReactNode;
   /** Something of the bar lies over the page, or no longer does. */
@@ -321,11 +323,13 @@ export function Toolbar(props: ToolbarProps) {
         onCover={props.onCover}
         zoom={props.zoom}
         trailing={
+          props.otherBrowser === undefined &&
           reader === null &&
           appButton === null &&
           props.address === undefined &&
           props.star === undefined ? undefined : (
             <>
+              {props.otherBrowser}
               {reader}
               {appButton}
               {props.address}

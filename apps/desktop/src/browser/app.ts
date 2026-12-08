@@ -155,6 +155,8 @@ import type { Language } from "../language.ts";
 import { DesktopSettings, type Settings, type WindowState } from "../settings.ts";
 import { BROWSER_NAME, browserIconFile, markBrowserWindow } from "../browserLaunch.ts";
 import { windowsCommandLine } from "../restart.ts";
+import { isDefault } from "../defaultBrowser.ts";
+import { readVmpSignature } from "../vmpSignature.ts";
 import { commandSender } from "../commands.ts";
 import { opensMenuFromKeys, windowWithControls } from "../windowControls.ts";
 import { BROWSER_WINDOW_SIZE, openingBounds } from "../window.ts";
@@ -241,6 +243,8 @@ import * as TabDrag from "./tabDrag.ts";
 import { translatable, translateWay } from "./translate.ts";
 import { makeZoomStore } from "./zoomStore.ts";
 import { makeWebApps } from "./webApps.ts";
+import { makeOtherBrowsers } from "./otherBrowser.ts";
+import type { ProtectedMedia } from "./protectedMedia.ts";
 
 // The desktop's browser in the app: it serves the server the main window's
 // page is signed in to, and the browser's own windows show its tabs (decision
@@ -556,8 +560,12 @@ export const serveBrowser = (options: {
   readonly language: Language;
   /** The app's icon, which a site's notification carries. */
   readonly appIcon: string;
-  /** What a tab of its own waits for before its first page: protected video set up. */
-  readonly pagesReady: Effect.Effect<void>;
+  /**
+   * Protected video (decision 0177): a tab of its own waits for it to be set
+   * up before its first page, and a page whose protected video fails for
+   * its sake is offered another browser.
+   */
+  readonly protectedMedia: ProtectedMedia;
 }): Effect.Effect<
   BrowserApp,
   never,
@@ -810,6 +818,13 @@ export const serveBrowser = (options: {
 
     /** The sites the person installed as apps (decision 0175). */
     const webApps = yield* makeWebApps({ userData, changed: () => changed() });
+    // Another browser for a page whose protected video cannot play here (decision 0177).
+    const otherBrowsers = yield* makeOtherBrowsers({
+      protectedMedia: options.protectedMedia.state,
+      signature: yield* readVmpSignature(app.isPackaged ? process.resourcesPath : null),
+      appIsDefault: isDefault(),
+      changed: () => changed(),
+    });
     /** What hears that an app was installed or uninstalled. */
     const appsChanged = new Set<() => void>();
     const tellAppsChanged = () => {
@@ -1098,7 +1113,7 @@ export const serveBrowser = (options: {
             certificates.automation(tab, automated),
           ),
       },
-      pagesReady: options.pagesReady,
+      pagesReady: options.protectedMedia.settled,
       // A bot sees and acts on the page itself: the article over it goes before the bot's step.
       driving: (tab) => Effect.suspend(() => leaveReader(tab.ref, tab.contents)),
       // A card is filled once the person says so here: with Touch ID where this Mac has it, or
@@ -1507,6 +1522,7 @@ export const serveBrowser = (options: {
         passkey: null,
         extensionTab: null,
         webApp: null,
+        otherBrowser: null,
       } satisfies DesktopBrowserTab;
     };
 
@@ -1561,6 +1577,7 @@ export const serveBrowser = (options: {
         passkey: passkeyOf(ref),
         extensionTab: extensions.tabId(contents),
         webApp: tab.private ? null : webApps.of(ref, url),
+        otherBrowser: otherBrowsers.of(tab),
       };
     };
 
@@ -4238,6 +4255,10 @@ export const serveBrowser = (options: {
         if (tab === undefined || tab.private) return;
         const asApp = webApps.of(ref, shownUrl(tab.contents));
         if (asApp?._tag === "installed") intoApp(ref, asApp.app);
+      },
+      openElsewhere: (ref: BrowserTabRef) => {
+        const tab = browser.tab(ref);
+        if (tab !== undefined) runFork(otherBrowsers.open(tab));
       },
       openInBrowser: (ref: BrowserTabRef) => {
         const id = strip.windowOf(ref);

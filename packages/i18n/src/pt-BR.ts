@@ -584,6 +584,12 @@ const sentences = {
   "desktopBrowser.zoomReset": "Zoom {percent}%. Voltar para 100%",
   "desktopBrowser.zoom.icon": "Zoom: {percent}%",
   "desktopBrowser.zoom.reset": "Redefinir",
+  "desktopBrowser.otherBrowser.icon": "Vídeo protegido não reproduz aqui",
+  "desktopBrowser.otherBrowser.cannotPlay":
+    "Não é possível reproduzir vídeo protegido aqui neste computador.",
+  "desktopBrowser.otherBrowser.chrome": "Abrir no Chrome",
+  "desktopBrowser.otherBrowser.edge": "Abrir no Microsoft Edge",
+  "desktopBrowser.otherBrowser.default": "Abrir no navegador padrão",
   "desktopBrowser.fullScreen.exit": "Pressione {key} para sair da tela cheia",
   "desktopBrowser.downloads": "Arquivos baixados",
   "desktopBrowser.downloads.recent": "Baixados recentemente",

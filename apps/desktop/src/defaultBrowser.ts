@@ -117,7 +117,8 @@ const isDefaultOnWindows = Effect.fn("DefaultBrowser.isDefaultOnWindows")(functi
 
 // ---------------------------------------------------------------------------
 
-const isDefault = Effect.fn("DefaultBrowser.isDefault")(function* () {
+/** Whether this app is the system's web browser: `unknown` where the system cannot be asked. */
+export const isDefault = Effect.fn("DefaultBrowser.isDefault")(function* () {
   if (process.platform === "linux") return yield* isDefaultOnLinux(yield* linuxEntry());
   if (process.platform === "win32") return yield* isDefaultOnWindows();
   if (process.platform === "darwin") {

@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import { chromium, type Page } from "playwright-core";
 import { makeDriverPage } from "./DriverPage.ts";
-import { sessionReach } from "./passkeys.ts";
+import { sessionReach } from "./pageReach.ts";
 
 /** A Chromium to drive; CI and the checks set it, and without one these tests are skipped. */
 const executablePath = process.env["J3_TEST_CHROMIUM"];

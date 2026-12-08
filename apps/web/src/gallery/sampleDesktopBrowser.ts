@@ -170,6 +170,7 @@ export const sampleDesktopTab = (
   passkey: null,
   extensionTab: null,
   webApp: null,
+  otherBrowser: null,
   ...change,
 });
 

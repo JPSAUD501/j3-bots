@@ -189,6 +189,8 @@ export const makeCommand = (options: {
     readonly openInApp: (ref: BrowserTabRef) => void;
     /** Moves the tab of an app's window to the browser's window used last. */
     readonly openInBrowser: (ref: BrowserTabRef) => void;
+    /** Opens `ref`'s page in the other browser offered for its protected video (decision 0177). */
+    readonly openElsewhere: (ref: BrowserTabRef) => void;
     readonly launch: (app: BrowserAppId) => void;
     readonly uninstall: (app: BrowserAppId) => void;
   };
@@ -741,6 +743,9 @@ export const makeCommand = (options: {
         return;
       case "openInBrowser":
         options.apps.openInBrowser(asked.tab);
+        return;
+      case "openElsewhere":
+        options.apps.openElsewhere(asked.tab);
         return;
       default:
         break;

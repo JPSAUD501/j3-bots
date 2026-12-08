@@ -14,11 +14,11 @@ export {
 } from "./driver/DriverPage.ts";
 export { hostErrorOf } from "./driver/errors.ts";
 export {
-  type PasskeyCommand,
-  type PasskeyListener,
-  type PasskeyReach,
+  type PageCommand,
+  type PageListener,
+  type PageReach,
   sessionReach,
-} from "./driver/passkeys.ts";
+} from "./driver/pageReach.ts";
 export { type HelloEvents, helloEvents } from "./helloEvents.ts";
 export { withoutBoxes, withoutFrameBoxes } from "./driver/frameBoxes.ts";
 export {

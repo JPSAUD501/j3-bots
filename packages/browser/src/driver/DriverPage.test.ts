@@ -16,7 +16,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { chromium, type Route } from "playwright-core";
 import type { OwnViewport } from "./emulation.ts";
-import { type PasskeyMode, sessionReach } from "./passkeys.ts";
+import { sessionReach } from "./pageReach.ts";
+import type { PasskeyMode } from "./passkeys.ts";
 import { MASKED_VALUE } from "./redact.ts";
 import {
   type DriverPage,

@@ -3,7 +3,7 @@
 // apps/desktop/src/preview/DesktopBrowserHost.ts (`setFocusEmulation`, MIT License,
 // Copyright (c) 2026 T3 Tools Inc.; see apps/desktop/NOTICE), as phase 0 measured it:
 // focus emulation and background throttling off, only for as long as it is needed.
-import { type DriverPage, makeDriverPage, type PasskeyReach } from "@j3-bots/browser";
+import { type DriverPage, makeDriverPage, type PageReach } from "@j3-bots/browser";
 import { BrowserHostError, type BrowserTabRef } from "@j3-bots/contracts";
 import { browserShortcutOf } from "@j3-bots/desktop-bridge/shortcuts";
 import * as Effect from "effect/Effect";
@@ -13,6 +13,7 @@ import type * as Scope from "effect/Scope";
 import type { WebContents, WebContentsView } from "electron";
 import { makeInputHold } from "./hold.ts";
 import { frameMayStart } from "./policy.ts";
+import { type ProtectedVideoWatch, watchProtectedVideo } from "./protectedVideo.ts";
 import { relayPage } from "./relay.ts";
 import { restoreHistory, shownPage, type TabHistory } from "./tabHistory.ts";
 
@@ -70,6 +71,8 @@ export interface DesktopTab {
   readonly view: WebContentsView;
   readonly contents: WebContents;
   readonly driver: DriverPage;
+  /** Whether its page's protected video failed for this build's sake (protectedVideo.ts). */
+  readonly protectedVideo: ProtectedVideoWatch;
   /** Keeps the page painting, shown or hidden, for as long as the scope lives. */
   readonly paint: Effect.Effect<void, never, Scope.Scope>;
   /** Keeps the page painting while `effect` runs. */
@@ -129,6 +132,8 @@ export interface DesktopTab {
 export interface DesktopTabEvents {
   /** The person used the page in the view: a click, a key, a touch. */
   readonly personInput: () => void;
+  /** What the page's protected video failed of may have changed (`protectedVideo`). */
+  readonly protectedVideo: () => void;
 }
 
 const mac = process.platform === "darwin";
@@ -326,10 +331,13 @@ export const takeTab = (options: {
         for (const frame of frames) tell(frame);
       });
 
-    /** The driver's passkey bindings: the page's debugger is shared with Playwright, which must not hear their calls. */
-    const passkeyBindings = new Set<string>();
+    /**
+     * The watches' bindings, the driver's passkeys' and protected video's: the page's debugger
+     * is shared with Playwright, which must not hear their calls.
+     */
+    const ownBindings = new Set<string>();
     const relayed = yield* relayPage(contents, {
-      ownBinding: (name) => passkeyBindings.has(name),
+      ownBinding: (name) => ownBindings.has(name),
       sending: (method, params) => {
         if (NAVIGATING.test(method)) navigationAsked = true;
         if (!presses(method, params)) return () => undefined;
@@ -339,11 +347,12 @@ export const takeTab = (options: {
         };
       },
     }).pipe(Effect.mapError((error) => failed(error.detail)));
-    // The page's passkey requests, and those of each frame of another site,
-    // through the page's own debugger: the relay reaches only the page. The
-    // driver sets a frame that joins up in the same turn as it hears of it,
-    // so before the driver's Playwright, behind the relay's socket, lets it run.
-    const passkeyReach: PasskeyReach = {
+    // The page's documents, and those of each frame of another site, as the
+    // watches reach them (the driver's passkeys, protected video), through
+    // the page's own debugger: the relay reaches only the page. A watch sets
+    // a frame that joins up in the same turn as it hears of it, so before
+    // the driver's Playwright, behind the relay's socket, lets it run.
+    const reach: PageReach = {
       send: (session, command) =>
         contents.debugger.sendCommand(
           command.method,
@@ -375,7 +384,7 @@ export const takeTab = (options: {
       // The driver's Playwright lets each frame run.
       release: () => undefined,
       bound: (binding) => {
-        passkeyBindings.add(binding);
+        ownBindings.add(binding);
       },
     };
     const driving = yield* makeDriverPage({
@@ -383,7 +392,13 @@ export const takeTab = (options: {
       page: relayed.page,
       cdp: relayed.cdp,
       // The person at this computer answers with their key, or cancels.
-      passkeys: { mode: "wait", reach: passkeyReach },
+      passkeys: { mode: "wait", reach },
+    });
+    // Not while a bot is on the tab: a bot's tab gets no offer of another browser.
+    const protectedVideo = yield* watchProtectedVideo({
+      reach,
+      counts: () => !automated,
+      changed: events.protectedVideo,
     });
     // The server's hand on the page, from before its action until after it: the driver's own
     // reading of the page, its state, a snapshot or a picture, is no hand on it.
@@ -437,6 +452,7 @@ export const takeTab = (options: {
       view,
       contents,
       driver,
+      protectedVideo,
       paint,
       painting,
       holding,
