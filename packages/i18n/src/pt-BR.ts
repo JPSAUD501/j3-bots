@@ -956,6 +956,7 @@ const sentences = {
   "desktopBrowser.tabGroups.newTab": "Nova aba no grupo",
   "desktopBrowser.tabGroups.ungroup": "Desagrupar",
   "desktopBrowser.tabGroups.close": "Fechar grupo",
+  "desktopBrowser.tabGroups.toNewWindow": "Mover grupo para uma nova janela",
 
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
   "desktopBrowser.loading.notSecure": "Não seguro",

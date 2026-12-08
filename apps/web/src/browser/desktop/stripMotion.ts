@@ -8,7 +8,7 @@ import type { Room } from "./tabLayout";
 // target sets off again from where the tab is drawn, as Chrome's bounds
 // animator does. A new tab grows from nothing where it goes, a closed one
 // shrinks to nothing where it was as the others close up, and the tab being
-// dragged is drawn under the pointer. The front tab's background is under
+// dragged, or a group dragged by its chip, is drawn under the pointer. The front tab's background is under
 // that tab, wherever it is drawn: it never travels from one tab to another.
 // A group's chip travels as a tab does, and the tabs of a collapsed group
 // shrink to nothing behind it, kept to open again. Everything is on
@@ -57,8 +57,11 @@ interface Arrangement {
   readonly leaving: ReadonlySet<string>;
   /** The tabs of a collapsed group: they shrink to nothing, and stay. */
   readonly folded: ReadonlySet<string>;
-  /** The tab being dragged, and where its start is drawn. */
-  readonly held: { readonly ref: string; readonly x: number } | null;
+  /**
+   * What is being dragged, and where each start is drawn: a tab, or a
+   * group's chip, tabs and line.
+   */
+  readonly held: ReadonlyMap<string, number>;
   /** The tab whose background marks it as in front. */
   readonly front: string | null;
 }
@@ -181,8 +184,9 @@ export function stripMotion(gone: (ref: string) => void): StripMotion {
           continue;
         }
         channel.leaving = closing;
-        channel.held = held?.ref === ref;
-        if (channel.held && held !== null) channel.x = at(held.x);
+        const heldAt = held.get(ref);
+        channel.held = heldAt !== undefined;
+        if (heldAt !== undefined) channel.x = at(heldAt);
         else retarget(channel.x, room.x);
         retarget(channel.w, width);
       }

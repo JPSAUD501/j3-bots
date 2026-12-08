@@ -12,7 +12,14 @@ import {
   TabGroupColor,
 } from "@j3-bots/desktop-bridge";
 import * as Schema from "effect/Schema";
-import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useI18n } from "../../app/context";
 import { lineField } from "../../components/ui/field";
 import { cn } from "../../lib/cn";
@@ -20,8 +27,9 @@ import { popup } from "./controls";
 
 // A group of tabs in the strip, as Chrome's: a chip before its tabs, in the
 // group's color and with its name, which collapses the group or opens it
-// again; its right-click, or the menu key, opens a small editor of its name
-// and color, which also opens on a group the person just made.
+// again, and dragged, moves the group whole; its right-click, or the menu
+// key, opens a small editor of its name and color, which also opens on a
+// group the person just made.
 
 const isColor = Schema.is(TabGroupColor);
 
@@ -38,7 +46,7 @@ export const groupTint = (
 
 /** A row of the editor's actions, as a menu's. */
 const row =
-  "ink flex h-8 items-center rounded-md px-2 text-start text-sm outline-none hover:bg-muted focus-visible:bg-muted";
+  "ink flex h-8 items-center rounded-md px-2 text-start text-sm outline-none hover:bg-muted focus-visible:bg-muted disabled:text-muted-foreground disabled:hover:bg-transparent";
 
 /** A chip's look, which `ChipMeasure` shares so the strip knows how wide each is. */
 const chip =
@@ -96,14 +104,20 @@ export function ChipMeasure({
 export function GroupChip({
   group,
   count,
+  raised,
   ref,
+  onPointerDown,
   onToggle,
   onEdit,
 }: {
   readonly group: DesktopTabGroup;
   /** How many tabs it holds. */
   readonly count: number;
+  /** Dragged with its group: it lies over the tabs it passes. */
+  readonly raised: boolean;
   readonly ref: (element: HTMLDivElement | null) => void;
+  /** A press, which may become the group's drag. */
+  readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onToggle: () => void;
   /** Opens its editor, under it. */
   readonly onEdit: () => void;
@@ -114,7 +128,10 @@ export function GroupChip({
     <div
       ref={ref}
       style={groupTint(group)}
-      className="absolute start-0 top-0 flex h-8.5 items-center justify-center overflow-hidden"
+      className={cn(
+        "absolute start-0 top-0 flex h-8.5 items-center justify-center overflow-hidden",
+        raised && "z-10",
+      )}
       onContextMenu={(event) => {
         event.preventDefault();
         onEdit();
@@ -128,6 +145,7 @@ export function GroupChip({
           group.collapsed ? "desktopBrowser.tabGroups.expand" : "desktopBrowser.tabGroups.collapse",
         )}
         onClick={onToggle}
+        onPointerDown={onPointerDown}
         onKeyDown={(event) => {
           if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
             event.preventDefault();
@@ -136,7 +154,7 @@ export function GroupChip({
         }}
         className={cn(
           chip,
-          "ink outline-none focus-visible:outline-2 focus-visible:outline-accent",
+          "ink touch-none outline-none select-none focus-visible:outline-2 focus-visible:outline-accent",
           group.title === ""
             ? "w-6 px-0"
             : "bg-(--group-soft) text-foreground ring-1 ring-(--group) ring-inset",
@@ -154,11 +172,13 @@ export function GroupChip({
 
 /**
  * The editor of a group, under its chip: its name, which changes as it is
- * typed, its color, and a new tab in it, ungrouping it or closing it.
+ * typed, its color, and a new tab in it, ungrouping it, closing it or moving
+ * it to a new window, as Chrome's.
  */
 export function GroupEditor({
   group,
   last,
+  alone,
   anchor,
   onClose,
   command,
@@ -166,6 +186,8 @@ export function GroupEditor({
   readonly group: DesktopTabGroup;
   /** The group's last tab, beside which a new tab of the group opens. */
   readonly last: BrowserTabRef;
+  /** It holds every tab of its window, which a new window would only repeat. */
+  readonly alone: boolean;
   readonly anchor: Element;
   readonly onClose: () => void;
   readonly command: (command: DesktopBrowserCommand) => void;
@@ -265,6 +287,14 @@ export function GroupEditor({
                 onClick={() => act({ _tag: "closeGroup", group: group.id })}
               >
                 {t("desktopBrowser.tabGroups.close")}
+              </button>
+              <button
+                type="button"
+                className={row}
+                disabled={alone}
+                onClick={() => act({ _tag: "moveGroup", group: group.id, to: null })}
+              >
+                {t("desktopBrowser.tabGroups.toNewWindow")}
               </button>
             </div>
           </Popover.Popup>

@@ -1037,6 +1037,16 @@ export const DesktopBrowserCommand = Schema.Union([
   /** Closes every tab of a group, and the group with them. */
   Schema.TaggedStruct("closeGroup", { group: TabGroupId }),
   /**
+   * Moves a group whole, with its tabs in their order: to `index` of the
+   * window `to`'s other tabs, or last, as its chip dragged along the strip
+   * does; or to a new window (`null`), where its tab in front comes in front.
+   */
+  Schema.TaggedStruct("moveGroup", {
+    group: TabGroupId,
+    to: Schema.NullOr(BrowserWindowId),
+    index: Schema.optionalKey(Index),
+  }),
+  /**
    * Opens the tab's own menu in the browser's window, at `at`: where the
    * pointer is, or under the tab for one opened from the keyboard.
    */

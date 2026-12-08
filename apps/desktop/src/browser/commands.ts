@@ -403,6 +403,12 @@ export const makeCommand = (options: {
       case "ungroup":
         strip.dissolve(asked.group);
         return;
+      case "moveGroup": {
+        // Moved to another window, it opens there, on its tab in front.
+        const shown = strip.moveGroup(asked.group, asked.to, asked.index ?? null);
+        if (shown !== null) show(shown);
+        return;
+      }
       case "closeGroup": {
         // Kept whole, to open again as the group it was.
         const tabs = strip.tabsOf(asked.group);

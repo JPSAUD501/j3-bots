@@ -209,6 +209,20 @@ export interface Strip {
     index: number | null,
   ) => void;
   /**
+   * Moves the group `id` whole, its tabs in their order, to `index` of
+   * `window`'s other tabs, after its pinned ones and never into another
+   * group, or last; to a new window for `null`. In another window, its tab in
+   * front there, else its first, comes in front, and the window it leaves
+   * shows its neighbour, and is gone if it held nothing else. A window of
+   * another kind does not take it. Answers that tab, or `null` when the group
+   * stayed in its window, or is not there.
+   */
+  readonly moveGroup: (
+    id: TabGroupId,
+    window: BrowserWindowId | null,
+    index: number | null,
+  ) => BrowserTabRef | null;
+  /**
    * Pins `ref`, last of its window's pinned tabs and out of its group, or
    * unpins it, first of the others.
    */
@@ -739,6 +753,50 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       toFront(window, ref);
       if (from !== id) dropIfEmpty(from);
       changed();
+    },
+    moveGroup: (id, to, index) => {
+      const from = windowOfGroup(id);
+      const source = from === undefined ? undefined : windows.get(from);
+      if (from === undefined || source === undefined) return null;
+      const refs = source.order.filter((ref) => groupOf(ref) === id);
+      const target = to ?? makeWindow(source.kind);
+      const window = windows.get(target);
+      // A group goes only to a window of its own kind, as a tab does.
+      if (window === undefined || window.kind !== source.kind) return null;
+      /** `refs` placed at `index` of `order`'s other tabs, after its pinned ones and past a group. */
+      const placed = (order: ReadonlyArray<BrowserTabRef>) => {
+        const rest = order.filter((ref) => !refs.includes(ref));
+        let at = Math.min(rest.length, Math.max(rest.filter(pinned).length, index ?? rest.length));
+        // Between two tabs of another group, it goes after that group.
+        const split = groupOf(rest[at - 1]);
+        if (split !== null && groupOf(rest[at]) === split) {
+          at = rest.findLastIndex((ref) => groupOf(ref) === split) + 1;
+        }
+        return [...rest.slice(0, at), ...refs, ...rest.slice(at)];
+      };
+      if (target === from) {
+        source.order.splice(0, source.order.length, ...placed(source.order));
+        settle(source);
+        changed();
+        return null;
+      }
+      const shown = refs.find((ref) => ref === source.front) ?? refs[0] ?? null;
+      for (const ref of refs) take(ref);
+      for (const ref of refs) {
+        const at = held.get(ref);
+        if (at !== undefined) at.window = target;
+      }
+      window.order.splice(0, window.order.length, ...placed(window.order));
+      settle(window);
+      if (shown !== null) {
+        toFront(window, shown);
+        window.selected = new Set([shown]);
+        window.anchor = shown;
+      }
+      settle(source);
+      dropIfEmpty(from);
+      changed();
+      return shown;
     },
     pin: (ref, pinning) => {
       const at = held.get(ref);
