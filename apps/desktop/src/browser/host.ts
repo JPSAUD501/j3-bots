@@ -980,6 +980,7 @@ export const makeDesktopBrowser = (options: {
               run(current.viewer.personUsed);
               if (current.reported) run(tell({ type: "person.input", tab: input.ref }));
             },
+            protectedVideo: () => run(tellApp({ type: "offered", tab: input.ref })),
           },
         }).pipe(
           Scope.provide(scope),

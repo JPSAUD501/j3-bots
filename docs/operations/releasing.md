@@ -180,7 +180,7 @@ Widevine's Verified Media Path: on Windows and macOS, a streaming service's lice
 | Platform | Without an EVS account (now) | With one |
 | --- | --- | --- |
 | Linux | Widevine works; nothing is signed. | The same. |
-| Windows, macOS | Development signature: Widevine loads and pages get it, but services that require VMP, such as Netflix, refuse their licenses. Services that accept development clients play. | Production signature: those services play. |
+| Windows, macOS | Development signature: Widevine loads and pages get it, but services that require VMP, such as Netflix, refuse their licenses, and the browser offers to open the page in Chrome. Services that accept development clients play. | Production signature: those services play. |
 
 - **Development signature.** Every ECS release comes signed for development, which only license servers that accept development clients take. Every build keeps it but a release run whose `vmp-signing` environment holds the EVS account: a pull request's, CI's, one built locally, and every release and nightly until the account is set up.
 - **Which one a release gets** is decided once per run by the `vmp` job, from whether `CASTLABS_EVS_ACCOUNT` and `CASTLABS_EVS_PASSWORD` are set in the `vmp-signing` environment, never by trying and failing. Neither: the macOS and Windows jobs keep the development signature, the run shows a notice "Production VMP signing skipped", and the draft's notes say those builds are not signed for VMP. Both: production signing, below. One alone: the run stops.

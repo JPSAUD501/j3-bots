@@ -811,7 +811,7 @@ const program = Effect.gen(function* () {
     fill: appearance,
     language,
     appIcon: path.join(webRoot, "icon-192.png"),
-    pagesReady: protectedMedia.settled,
+    protectedMedia,
   });
   yield* serveProtectedMediaPage({ protectedMedia, main: window, fromApp });
   // J3 Link for Chrome (decision 0141): the person's own browsers, linked from Settings → Browser.

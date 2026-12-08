@@ -340,6 +340,13 @@ export const DesktopTabWebApp = Schema.Union([
 ]);
 export type DesktopTabWebApp = typeof DesktopTabWebApp.Type;
 
+/**
+ * Another browser on the computer a tab's page can go on in (decision 0177):
+ * the person's Chrome, else Edge, else the system's default browser.
+ */
+export const OtherBrowser = Schema.Literals(["chrome", "edge", "default"]);
+export type OtherBrowser = typeof OtherBrowser.Type;
+
 /** The most apps the person can install: past it, one is uninstalled first. */
 export const MAX_APPS = 100;
 
@@ -570,6 +577,14 @@ export const DesktopBrowserTab = Schema.Struct({
    * page that is no app's. An app before installed apps sends none.
    */
   webApp: Schema.NullOr(DesktopTabWebApp).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /**
+   * Its page's protected video could not play because of this build, and
+   * the browser that `openElsewhere` opens it in (decision 0177); `null`
+   * otherwise, and always while a bot is on it. An app before it sends none.
+   */
+  otherBrowser: Schema.NullOr(OtherBrowser).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
 });
 export type DesktopBrowserTab = typeof DesktopBrowserTab.Type;
 
@@ -1220,6 +1235,11 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("openInApp", OnTab),
   /** Moves the tab of an app's window to the browser's window the person used last. */
   Schema.TaggedStruct("openInBrowser", OnTab),
+  /**
+   * Opens the tab's page in the other browser its state names, where its
+   * protected video can play (decision 0177); the tab stays.
+   */
+  Schema.TaggedStruct("openElsewhere", OnTab),
   /** Opens the app at its start, in a window of its own. */
   Schema.TaggedStruct("launchApp", { app: BrowserAppId }),
   /** Uninstalls the app: its windows close, and the system's shortcut to it goes. */
@@ -1309,10 +1329,10 @@ export type BrowserPlacement = typeof BrowserPlacement.Type;
 /**
  * The bubbles a browser's window draws over its tab, each in a view of its
  * own laid over the page, as Chrome's are: finding in the page, the zoom, what
- * the site asks, and the line about leaving full screen. The page under them
- * stays live.
+ * the site asks, the line about leaving full screen, and the offer of another
+ * browser for protected video. The page under them stays live.
  */
-export const BROWSER_BUBBLES = ["find", "zoom", "site", "fullScreen"] as const;
+export const BROWSER_BUBBLES = ["find", "zoom", "site", "fullScreen", "otherBrowser"] as const;
 export const BrowserBubble = Schema.Literals(BROWSER_BUBBLES);
 export type BrowserBubble = typeof BrowserBubble.Type;
 

@@ -65,7 +65,8 @@ import {
   withoutTreeDataPayloads,
 } from "./redact.ts";
 import { imageSize, jsonBytes } from "./bytes.ts";
-import { type PasskeyMode, type PasskeyReach, watchPasskeys } from "./passkeys.ts";
+import type { PageReach } from "./pageReach.ts";
+import { type PasskeyMode, watchPasskeys } from "./passkeys.ts";
 
 /** What a host does with where a bot's action points. */
 export interface PointerReporter {
@@ -269,7 +270,7 @@ export const makeDriverPage = (options: {
   readonly page: Page;
   readonly cdp: CDPSession;
   readonly viewport?: OwnViewport;
-  readonly passkeys: { readonly mode: PasskeyMode; readonly reach: PasskeyReach };
+  readonly passkeys: { readonly mode: PasskeyMode; readonly reach: PageReach };
 }): Effect.Effect<DriverPage, never, Scope.Scope> =>
   Effect.gen(function* () {
     const { tab, page, cdp } = options;
