@@ -46,6 +46,7 @@ export const BROWSER_SHORTCUTS = [
   "viewSource",
   "botConversation",
   "bookmark",
+  "bookmarkAllTabs",
   "bookmarksBar",
   "bookmarks",
   "moveTabEarlier",
@@ -66,13 +67,13 @@ export type BrowserShortcut = (typeof BROWSER_SHORTCUTS)[number];
 /**
  * Whether a shortcut opens a part of the browser's own controls that takes
  * the keys as it opens: the address, the find box, Clear browsing data, the
- * star's editor, the search of the tabs, the print preview, a new tab's
- * address, the toolbar, the bookmarks bar, and caret browsing's question.
- * Pressed while a page has the keys, the window's page takes them for it, or
- * that part's keys (Escape, the arrows, typing) stay with the page. The
- * history, downloads and bookmarks pages take no focus as they open, so the
- * keys there would go to whatever of the window had them last, as the
- * composer.
+ * star's editor, the dialog that bookmarks every tab, the search of the tabs,
+ * the print preview, a new tab's address, the toolbar, the bookmarks bar, and
+ * caret browsing's question. Pressed while a page has the keys, the window's
+ * page takes them for it, or that part's keys (Escape, the arrows, typing)
+ * stay with the page. The history, downloads and bookmarks pages take no
+ * focus as they open, so the keys there would go to whatever of the window
+ * had them last, as the composer.
  */
 const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   newTab: true,
@@ -114,6 +115,7 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   viewSource: false,
   botConversation: false,
   bookmark: true,
+  bookmarkAllTabs: true,
   bookmarksBar: false,
   bookmarks: false,
   moveTabEarlier: false,
@@ -181,6 +183,7 @@ const RESERVED: Readonly<Record<BrowserShortcut, boolean>> = {
   viewSource: false,
   botConversation: false,
   bookmark: false,
+  bookmarkAllTabs: false,
   bookmarksBar: false,
   bookmarks: false,
   moveTabEarlier: false,
@@ -329,6 +332,8 @@ export const browserShortcutOf = (
         return "botConversation";
       case "b":
         return "bookmarksBar";
+      case "d":
+        return "bookmarkAllTabs";
       case "o":
         return "bookmarks";
       case "a":

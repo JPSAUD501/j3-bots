@@ -48,6 +48,8 @@ export interface BookmarkRows {
   readonly onStar: () => void;
   /** The page in front can be bookmarked. */
   readonly canStar: boolean;
+  /** Opens "Bookmark all tabs" on the window's pages; `null` while no tab's page can be bookmarked. */
+  readonly onAllTabs: (() => void) | null;
   readonly barShown: boolean;
   readonly onBar: () => void;
   readonly onManager: () => void;
@@ -343,6 +345,14 @@ export function BrowserMenu({
                       <Labelled
                         label={t("desktopBrowser.library.star")}
                         keys={keys(mac, "Ctrl", "D")}
+                      />
+                    </MenuItem>
+                  )}
+                  {library.onAllTabs !== null && (
+                    <MenuItem onClick={library.onAllTabs}>
+                      <Labelled
+                        label={t("desktopBrowser.library.allTabs.row")}
+                        keys={keys(mac, "Ctrl", "Shift", "D")}
                       />
                     </MenuItem>
                   )}

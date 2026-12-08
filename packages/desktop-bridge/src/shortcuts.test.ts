@@ -63,8 +63,12 @@ describe("the browser's shortcuts", () => {
     assert.isNull(browserShortcutOf(press("F3"), mac));
   });
 
-  it("bookmarks with Ctrl+D, and shows the bookmarks bar with Shift", () => {
+  it("bookmarks with Ctrl+D, every tab with Shift, and shows the bookmarks bar with Shift+B", () => {
     assert.strictEqual(browserShortcutOf(press("d", { ctrl: true }), pc), "bookmark");
+    assert.strictEqual(
+      browserShortcutOf(press("D", { meta: true, shift: true }), mac),
+      "bookmarkAllTabs",
+    );
     assert.strictEqual(
       browserShortcutOf(press("B", { meta: true, shift: true }), mac),
       "bookmarksBar",

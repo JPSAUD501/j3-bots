@@ -29,6 +29,7 @@ import {
   BrowserStartup,
   BrowserPlacement,
   BrowserPresence,
+  type BrowserShortcut,
   BrowserShortcutPressed,
   BrowserStill,
   BrowserTasks,
@@ -2382,16 +2383,7 @@ export const serveBrowser = (options: {
         contents.setIgnoreMenuShortcuts(shortcut !== null || pageKeys.waiting(contents));
         const pane = paneOf(ref);
         if (shortcut === null || pane === undefined || pane.window.isDestroyed()) return;
-        const act = () => {
-          const window = paneOf(ref)?.window;
-          if (window === undefined || window.isDestroyed()) return;
-          // What it opens has the keys: Escape closes the downloads list, not the page.
-          if (shortcutTakesTheKeys(shortcut)) window.webContents.focus();
-          window.webContents.send(
-            IPC_CHANNELS.browserShortcut,
-            encodeShortcut({ shortcut, tab: ref }),
-          );
-        };
+        const act = () => pressFor(ref, shortcut);
         const reserved = shortcutIsReserved(shortcut, {
           mac,
           fullscreen: pane.window.isFullScreen(),
@@ -3452,6 +3444,15 @@ export const serveBrowser = (options: {
     const lastClosedKind = (entry: Closed | undefined) =>
       entry === undefined ? null : entry.kind === "earlier" ? "window" : entry.kind;
 
+    /** Has `ref`'s window's page do what `shortcut` does there, as when it is pressed on `ref`. */
+    const pressFor = (ref: BrowserTabRef, shortcut: BrowserShortcut) => {
+      const window = paneOf(ref)?.window;
+      if (window === undefined || window.isDestroyed()) return;
+      // What it opens has the keys: Escape closes the downloads list, not the page.
+      if (shortcutTakesTheKeys(shortcut)) window.webContents.focus();
+      window.webContents.send(IPC_CHANNELS.browserShortcut, encodeShortcut({ shortcut, tab: ref }));
+    };
+
     /** Opens `ref`'s own menu `at`, in the browser's window. */
     const tabMenu: Parameters<typeof makeCommand>[0]["tabMenu"] = (ref, at) => {
       const tab = tabNow(ref);
@@ -3465,7 +3466,10 @@ export const serveBrowser = (options: {
               label: leaf.label,
               enabled: leaf.enabled,
               ...(leaf.swatch === undefined ? {} : { swatch: leaf.swatch }),
-              run: () => command(leaf.command, id),
+              run: () =>
+                leaf.does._tag === "command"
+                  ? command(leaf.does.command, id)
+                  : pressFor(ref, leaf.does.shortcut),
             };
       const here = strip.order(id).flatMap((each) => tabNow(each) ?? []);
       const elsewhere = strip.byUse().flatMap((other): ReadonlyArray<OtherWindow> => {
