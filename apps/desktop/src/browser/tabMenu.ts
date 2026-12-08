@@ -88,6 +88,7 @@ const PAGE_NAMES: Readonly<Record<BrowserInternalPage, KeyWith>> = {
   sites: "desktopBrowser.permissions.settings",
   extensions: "desktopBrowser.extensions",
   search: "desktopBrowser.search.title",
+  apps: "desktopBrowser.apps",
 };
 
 /** `tab`'s name, as its tab in the strip shows it. */

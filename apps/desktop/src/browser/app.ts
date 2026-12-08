@@ -17,6 +17,7 @@ import {
   type AskedImage,
   BrowserAsk,
   type BrowserAskable,
+  type BrowserAppId,
   type AskedAbout,
   BrowserLastBot,
   BrowserLink,
@@ -146,6 +147,7 @@ import { externalUrl } from "../navigation.ts";
 import type { Language } from "../language.ts";
 import { DesktopSettings, type Settings, type WindowState } from "../settings.ts";
 import { BROWSER_NAME, browserIconFile, markBrowserWindow } from "../browserLaunch.ts";
+import { windowsCommandLine } from "../restart.ts";
 import { commandSender } from "../commands.ts";
 import { opensMenuFromKeys, windowWithControls } from "../windowControls.ts";
 import { BROWSER_WINDOW_SIZE, openingBounds } from "../window.ts";
@@ -229,6 +231,7 @@ import { historyOf, shownPage, type TabHistory } from "./tabHistory.ts";
 import * as TabDrag from "./tabDrag.ts";
 import { translatable, translateWay } from "./translate.ts";
 import { makeZoomStore } from "./zoomStore.ts";
+import { makeWebApps } from "./webApps.ts";
 
 // The desktop's browser in the app: it serves the server the main window's
 // page is signed in to, and the browser's own windows show its tabs (decision
@@ -418,6 +421,12 @@ export interface BrowserApp {
   readonly openFromSystem: (url: string) => void;
   /** The browser in its windows, as J3 Browser opens it (`openWindow` among the commands). */
   readonly openWindow: () => void;
+  /** Opens the installed app `app` in a window of its own (decision 0175), as its shortcut asks. */
+  readonly launchApp: (app: BrowserAppId) => void;
+  /** The installed apps, by name, the one installed first first. */
+  readonly apps: () => ReadonlyArray<{ readonly id: BrowserAppId; readonly name: string }>;
+  /** Calls `listener` each time an app is installed or uninstalled. */
+  readonly onAppsChanged: (listener: () => void) => void;
   /** Whether one of the browser's windows is open, or on its way. */
   readonly windowOpen: () => boolean;
   /** Calls `listener` each time the last of the browser's open windows has closed. */
@@ -676,6 +685,15 @@ export const serveBrowser = (options: {
       }
       return undefined;
     };
+    /** The open window of the browser the person used last, not an app's. */
+    const lastBrowserPane = (): Pane | undefined => {
+      for (const id of strip.byUse()) {
+        const pane = panes.get(id);
+        if (pane !== undefined && !pane.window.isDestroyed() && strip.appOf(id) === null)
+          return pane;
+      }
+      return undefined;
+    };
     /** The window a tab the person opens from elsewhere goes to: the shared one used last, or a new one. */
     const personWindow = () => strip.lastUsed("shared") ?? strip.newWindow("shared");
 
@@ -726,6 +744,14 @@ export const serveBrowser = (options: {
     });
     /** The certificate errors of the tabs' pages, and the ones the person went past. */
     const certificates = makePageCertificates({ changed: () => changed(), runFork });
+
+    /** The sites the person installed as apps (decision 0175). */
+    const webApps = yield* makeWebApps({ userData, changed: () => changed() });
+    /** What hears that an app was installed or uninstalled. */
+    const appsChanged = new Set<() => void>();
+    const tellAppsChanged = () => {
+      for (const listener of appsChanged) listener();
+    };
 
     /** A tab an extension opens (`chrome.tabs.create`), the person's, at `url`: once the last run's tabs are back. */
     const openForExtension = Effect.fn("DesktopBrowser.openForExtension")(function* (
@@ -1047,6 +1073,8 @@ export const serveBrowser = (options: {
         .toReversed()
         .filter((id) => strip.kindOf(id) === "shared")
         .flatMap((id) => {
+          // An app's window closes with its tab, and opens again from the app (decision 0175).
+          if (strip.appOf(id) !== null) return [];
           const tabs = strip
             .order(id)
             .flatMap((ref) => {
@@ -1237,6 +1265,7 @@ export const serveBrowser = (options: {
         cardOffer: null,
         passkey: null,
         extensionTab: null,
+        webApp: null,
       } satisfies DesktopBrowserTab;
     };
 
@@ -1290,6 +1319,7 @@ export const serveBrowser = (options: {
         cardOffer: offerOf(browser.formOffer(ref), "card"),
         passkey: passkeyOf(ref),
         extensionTab: extensions.tabId(contents),
+        webApp: tab.private ? null : webApps.of(ref, url),
       };
     };
 
@@ -1315,6 +1345,7 @@ export const serveBrowser = (options: {
             : pane.filling !== null && pane.filling === front
               ? "page"
               : "window",
+        app: strip.appOf(id),
       } satisfies DesktopBrowserWindow;
     };
 
@@ -1400,6 +1431,7 @@ export const serveBrowser = (options: {
         devTools: devToolsKept.size,
         homeButton: home.button,
         caret,
+        apps: [...webApps.list()],
       };
       const ofKind = (kind: BrowserWindowKind) => {
         const theirs = windows.filter((window) => window.kind === kind);
@@ -1716,15 +1748,20 @@ export const serveBrowser = (options: {
     // The browser's own windows
 
     /**
-     * Where `id`'s window opens: where it was as it was put away; for a new
-     * one, a step from the window in front of the person, so both show, or
-     * where a browser's window last closed.
+     * Where `id`'s window opens: where it was as it was put away; for an
+     * app's, where its window last closed; for a new one, a step from the
+     * window in front of the person, so both show, or where a browser's
+     * window last closed.
      */
     const openingPlace = (id: BrowserWindowId): WindowState | null => {
       const kept = places.get(id);
       if (kept !== undefined) return kept;
+      const appId = strip.appOf(id);
+      const appPlace = appId === null ? null : (webApps.get(appId)?.place ?? null);
+      if (appPlace !== null) return appPlace;
       const beside = lastPane();
-      if (beside === undefined || beside.window.isDestroyed()) return windowPlace;
+      if (beside === undefined || beside.window.isDestroyed())
+        return appId === null ? windowPlace : null;
       const { x, y, width, height } = beside.window.getNormalBounds();
       return { x: x + CASCADE, y: y + CASCADE, width, height, maximized: false };
     };
@@ -1737,10 +1774,35 @@ export const serveBrowser = (options: {
       return { ...pane.window.getNormalBounds(), maximized: pane.maximized };
     };
 
+    /**
+     * Marks the window of the installed app `app` as the app (decision 0175):
+     * its icon, and on Windows its own place on the taskbar, which its
+     * shortcut shares, and which pinned opens the app again. macOS shows
+     * J3 Bots' own icon.
+     */
+    const markAppWindow = (window: BrowserWindow, appId: BrowserAppId) => {
+      const icon = webApps.windowIcon(appId);
+      if (icon === null) {
+        markBrowserWindow(window, browserIcon);
+        return;
+      }
+      if (process.platform === "linux") window.setIcon(icon);
+      if (process.platform !== "win32") return;
+      window.setIcon(icon);
+      window.setAppDetails({
+        appId: webApps.modelId(appId),
+        appIconPath: icon,
+        appIconIndex: 0,
+        relaunchCommand: windowsCommandLine(webApps.launch(appId)),
+        relaunchDisplayName: webApps.get(appId)?.name ?? BROWSER_NAME,
+      });
+    };
+
     /** Opens `id`'s window, or answers it where it is open or on its way. */
     const openWindow = (id: BrowserWindowId): Pane => {
       const open = panes.get(id);
       if (open !== undefined) return open;
+      const appId = strip.appOf(id);
       // Where it was, whole on a display there now.
       const placed = openingBounds(
         openingPlace(id),
@@ -1749,26 +1811,29 @@ export const serveBrowser = (options: {
       );
       // A private window is always dark, in the stock look, whatever the person's (decision 0169).
       const kind = strip.kindOf(id) ?? "shared";
-      // Its tab strip is its top row, which its controls share.
-      const window = windowWithControls(CONTROLS_ROW.browserStrip, {
-        ...placed.bounds,
-        minWidth: BROWSER_WINDOW_SIZE.min.width,
-        minHeight: BROWSER_WINDOW_SIZE.min.height,
-        show: false,
-        title: BROWSER_NAME,
-        backgroundColor:
-          kind === "private" ? hexColor(colors.background.dark) : options.fill.windowBackground(),
-        autoHideMenuBar: true,
-        webPreferences: {
-          preload: options.preload,
-          contextIsolation: true,
-          sandbox: true,
-          nodeIntegration: false,
-          webviewTag: false,
-          // It draws while hidden, so the frame it shows with is the browser as it is now.
-          backgroundThrottling: false,
+      // Its tab strip is its top row, which its controls share; an app's, its title bar.
+      const window = windowWithControls(
+        appId === null ? CONTROLS_ROW.browserStrip : CONTROLS_ROW.webApp,
+        {
+          ...placed.bounds,
+          minWidth: BROWSER_WINDOW_SIZE.min.width,
+          minHeight: BROWSER_WINDOW_SIZE.min.height,
+          show: false,
+          title: appId === null ? BROWSER_NAME : (webApps.get(appId)?.name ?? BROWSER_NAME),
+          backgroundColor:
+            kind === "private" ? hexColor(colors.background.dark) : options.fill.windowBackground(),
+          autoHideMenuBar: true,
+          webPreferences: {
+            preload: options.preload,
+            contextIsolation: true,
+            sandbox: true,
+            nodeIntegration: false,
+            webviewTag: false,
+            // It draws while hidden, so the frame it shows with is the browser as it is now.
+            backgroundThrottling: false,
+          },
         },
-      });
+      );
       const opened: Pane = {
         id,
         window,
@@ -1793,7 +1858,8 @@ export const serveBrowser = (options: {
       panes.set(id, opened);
       strip.windowBack(id);
       if (kind === "shared") followFill(window, options.fill);
-      markBrowserWindow(window, browserIcon);
+      if (appId === null) markBrowserWindow(window, browserIcon);
+      else markAppWindow(window, appId);
       // Shown once its page lays out its tab in front (`laidOut`); a page that cannot, as it is,
       // and one that has not in a while all the same, so the window is never kept from sight.
       window.webContents.once("did-fail-load", () => reveal(opened));
@@ -1850,6 +1916,20 @@ export const serveBrowser = (options: {
       });
       let placeSaved = false;
       window.on("close", (event) => {
+        if (appId !== null) {
+          // An app's window closes as the app does, its tab with it, as Chrome's; where it was is
+          // kept with the app, which writes it as the app quits.
+          if (opened.revealed)
+            webApps.placed(appId, { ...window.getNormalBounds(), maximized: opened.maximized });
+          const tabs = [...strip.order(id)];
+          browser.evacuate(window);
+          if (panes.get(id) === opened) panes.delete(id);
+          for (const ref of tabs) runFork(browser.close(ref));
+          strip.dropEmpty(id);
+          focusOn(lookedAt());
+          changed();
+          return;
+        }
         // Where it was, for the next time it opens, in this launch or the next, saved before it
         // goes, so a quit does not end the app first; one that never showed keeps the place it had.
         if (opened.revealed && !placeSaved) {
@@ -2017,11 +2097,13 @@ export const serveBrowser = (options: {
       const kind = strip.kindOf(drag.from.window);
       const areas = strip.byUse().flatMap((id) => {
         const pane = panes.get(id);
+        // An app's window has no strip to take a tab.
         return pane === undefined ||
           pane === moving ||
           !pane.revealed ||
           !onScreen(pane.window) ||
-          strip.kindOf(id) !== kind
+          strip.kindOf(id) !== kind ||
+          strip.appOf(id) !== null
           ? []
           : [areaOf(pane)];
       });
@@ -2242,6 +2324,7 @@ export const serveBrowser = (options: {
       runFork(FiberMap.remove(readerChecks, ref));
       reading.delete(ref);
       readerTurns.delete(ref);
+      webApps.forget(ref);
       stopFilling(ref);
       autofill.hide(ref);
       held.delete(ref);
@@ -2292,6 +2375,8 @@ export const serveBrowser = (options: {
           ).pipe(Effect.asVoid),
         );
         checkReadable(ref, contents);
+        // Whether its page can be installed as an app; never a private tab's.
+        if (!isPrivate) webApps.check(ref, contents);
         // Whatever was on its way arrived, failed or turned into a download.
         strip.pending(ref, null);
         returning.delete(ref);
@@ -2359,6 +2444,7 @@ export const serveBrowser = (options: {
         // A new page: the article of the last is gone with it, and this one is yet to be read.
         runFork(FiberMap.remove(readerChecks, ref));
         reading.delete(ref);
+        webApps.forget(ref);
         if (url !== "about:blank") strip.navigated(ref, url);
         // A site's first page after a launch takes the zoom the person kept for it; Chromium
         // holds it for the site's next pages while the app runs. A private tab keeps none:
@@ -3604,10 +3690,11 @@ export const serveBrowser = (options: {
         : [tab];
       const elsewhere = strip.byUse().flatMap((other): ReadonlyArray<OtherWindow> => {
         const pane = panes.get(other);
-        // A tab goes only to a window of its own kind.
+        // A tab goes only to a window of its own kind, and never into an app's (decision 0175).
         if (
           other === id ||
           strip.kindOf(other) !== strip.kindOf(id) ||
+          strip.appOf(other) !== null ||
           pane === undefined ||
           pane.window.isDestroyed()
         )
@@ -3656,14 +3743,20 @@ export const serveBrowser = (options: {
     const openOwnWindow = () =>
       runFork(
         Effect.gen(function* () {
-          // Only shared windows are put away: a private one's tabs close with it.
+          // Only shared windows of the browser are put away: a private one's tabs close with it,
+          // and an app's window opens from its app.
           const held = () =>
             strip
               .byUse()
-              .filter((id) => strip.kindOf(id) === "shared" && strip.order(id).length > 0);
+              .filter(
+                (id) =>
+                  strip.kindOf(id) === "shared" &&
+                  strip.appOf(id) === null &&
+                  strip.order(id).length > 0,
+              );
           const inTime = yield* Deferred.await(restored).pipe(Effect.timeoutOption(RESTORE_WAIT));
           if (Option.isNone(inTime) && held().length === 0) yield* Deferred.await(restored);
-          const open = lastPane();
+          const open = lastBrowserPane();
           if (open !== undefined) {
             if (open.revealed) bringForward(open.window);
             return;
@@ -3691,6 +3784,78 @@ export const serveBrowser = (options: {
       else if (strip.kindOf(id) === "private") {
         for (const ref of strip.order(id)) runFork(browser.close(ref));
       }
+    };
+
+    // -----------------------------------------------------------------------
+    // Sites installed as apps (decision 0175)
+
+    /** Moves `ref` to a new window of the installed app `appId`, which opens on it. */
+    const intoApp = (ref: BrowserTabRef, appId: BrowserAppId) => {
+      const id = strip.newAppWindow(appId);
+      strip.moveTo(ref, id, null);
+      if (strip.windowOf(ref) !== id) {
+        strip.dropEmpty(id);
+        return;
+      }
+      show(ref);
+    };
+
+    const apps = {
+      install: (ref: BrowserTabRef, name: string) => {
+        const tab = browser.tab(ref);
+        if (tab === undefined || tab.private) return;
+        runFork(
+          Effect.map(webApps.install(ref, tab.contents, name), (made) => {
+            if (made === null) return;
+            tellAppsChanged();
+            // As Chrome's: the page goes on in the app's window.
+            if (strip.at(ref) !== undefined) intoApp(ref, made.id);
+          }),
+        );
+      },
+      openInApp: (ref: BrowserTabRef) => {
+        const tab = browser.tab(ref);
+        if (tab === undefined || tab.private) return;
+        const asApp = webApps.of(ref, shownUrl(tab.contents));
+        if (asApp?._tag === "installed") intoApp(ref, asApp.app);
+      },
+      openInBrowser: (ref: BrowserTabRef) => {
+        const id = strip.windowOf(ref);
+        if (id === undefined || strip.appOf(id) === null) return;
+        strip.moveTo(ref, strip.lastUsed("shared"), null);
+        show(ref);
+      },
+      launch: (appId: BrowserAppId) =>
+        runFork(
+          Deferred.await(restored).pipe(
+            Effect.andThen(
+              Effect.gen(function* () {
+                const installed = webApps.get(appId);
+                // A shortcut left behind by an app uninstalled meanwhile opens the browser.
+                if (installed === undefined) return openOwnWindow();
+                const id = strip.newAppWindow(appId);
+                const tab = yield* browser
+                  .openForPerson({ private: false })
+                  .pipe(Effect.onError(() => Effect.sync(() => strip.dropEmpty(id))));
+                strip.openedByPerson(tab.ref, "shared", null, id);
+                show(tab.ref);
+                tab.navigationAsked();
+                tab.contents.loadURL(installed.start).catch(() => undefined);
+              }),
+            ),
+            Effect.catch((error) => Effect.logWarning("Opening an app failed", error)),
+          ),
+        ),
+      uninstall: (appId: BrowserAppId) => {
+        // Its windows close with it, as Chrome's do, and their tabs with them.
+        for (const id of strip.windows()) {
+          if (strip.appOf(id) !== appId) continue;
+          const pane = panes.get(id);
+          if (pane !== undefined && !pane.window.isDestroyed()) pane.window.close();
+          else for (const ref of strip.order(id)) runFork(browser.close(ref));
+        }
+        runFork(Effect.map(webApps.uninstall(appId), tellAppsChanged));
+      },
     };
 
     /** Settings, in the main window, where the person finds the browser's sign-ins. */
@@ -3825,6 +3990,7 @@ export const serveBrowser = (options: {
       changed,
       runFork,
       extensions,
+      apps,
     });
 
     // -----------------------------------------------------------------------
@@ -4447,6 +4613,11 @@ export const serveBrowser = (options: {
         command({ _tag: "open", input: url }, "main");
       },
       openWindow: openOwnWindow,
+      launchApp: apps.launch,
+      apps: () => webApps.list().map(({ id, name }) => ({ id, name })),
+      onAppsChanged: (listener) => {
+        appsChanged.add(listener);
+      },
       windowOpen: () => panes.size > 0,
       onWindowClosed: (listener) => {
         windowClosed.add(listener);

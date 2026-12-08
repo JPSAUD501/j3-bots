@@ -62,6 +62,7 @@ const tab = (ref: BrowserTabRef, url: string): DesktopBrowserTab => ({
   cardOffer: null,
   passkey: null,
   extensionTab: null,
+  webApp: null,
   group: null,
 });
 

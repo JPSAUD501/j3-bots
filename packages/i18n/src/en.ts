@@ -1194,6 +1194,27 @@ export const en = {
     "You haven’t allowed or blocked anything for a site yet.",
 
   // The extensions of the shared tabs: desktopBrowser.extensions.*
+  "desktopBrowser.apps": "Apps",
+  "desktopBrowser.apps.description":
+    "Sites you installed as apps. Each opens in a window of its own, and the system lists it with your other apps.",
+  "desktopBrowser.apps.none":
+    "No apps yet. On a site that can be installed, use the install button at the end of the address.",
+  "desktopBrowser.apps.launch": "Open",
+  "desktopBrowser.apps.uninstall": "Uninstall",
+  "desktopBrowser.apps.uninstall.menu": "Uninstall {name}…",
+  "desktopBrowser.apps.uninstall.title": "Uninstall {name}?",
+  "desktopBrowser.apps.uninstall.body":
+    "Its windows close and its shortcut is removed from the system. The site stays signed in, and you can install it again.",
+  "desktopBrowser.apps.uninstall.cancel": "Cancel",
+  "desktopBrowser.apps.uninstall.confirm": "Uninstall",
+  "desktopBrowser.apps.install.title": "Install app",
+  "desktopBrowser.apps.install.name": "App name",
+  "desktopBrowser.apps.install.cancel": "Cancel",
+  "desktopBrowser.apps.install.install": "Install",
+  "desktopBrowser.apps.install.menu": "Install page as app…",
+  "desktopBrowser.apps.openIn": "Open in {name}",
+  "desktopBrowser.apps.openInBrowser": "Open in J3 Browser",
+  "desktopBrowser.apps.menu": "App menu",
   "desktopBrowser.extensions": "Extensions",
   "desktopBrowser.extensions.description":
     "Extensions run in every tab you and your bots share, never in a private window. uBlock Origin Lite comes with J3 Bots and blocks ads and trackers. Those you add from the Chrome Web Store run in your bots’ browser on the server too.",

@@ -730,10 +730,10 @@ export type ThemeWindowColors = typeof ThemeWindowColors.Type;
 
 /**
  * The heights of the top rows the windows' own controls share, in the page's
- * CSS pixels: the main window's headers, the browser's tab strip, and an
- * app's header in its own window.
+ * CSS pixels: the main window's headers, the browser's tab strip, an app's
+ * header in its own window, and the title bar of a site installed as an app.
  */
-export const CONTROLS_ROW = { main: 56, browserStrip: 40, appWindow: 44 } as const;
+export const CONTROLS_ROW = { main: 56, browserStrip: 40, appWindow: 44, webApp: 36 } as const;
 
 /** The tallest top row the window's controls are drawn to fit, in the page's CSS pixels. */
 const MAX_CONTROLS_ROW = 160;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
 import { BrowserTabRef, SavedTabGroupId } from "@j3-bots/contracts";
-import { BrowserWindowId } from "@j3-bots/desktop-bridge";
+import { BrowserAppId, BrowserWindowId } from "@j3-bots/desktop-bridge";
 import { makeStrip, type Strip } from "./strip.ts";
 
 const ref = (name: string) => BrowserTabRef.make(`tab_${name}`);
@@ -748,5 +748,45 @@ describe("what was closed", () => {
         [3, null],
       ],
     );
+  });
+});
+
+describe("an installed app's window", () => {
+  const APP = BrowserAppId.make("0123456789abcdef0123456789abcdef");
+
+  /** A browser's window with `one`, then an app's with `two`, used last. */
+  const withApp = () => {
+    const strip = empty();
+    const browser = windowWith(strip, "one");
+    const app = strip.newAppWindow(APP);
+    strip.openedByPerson(two, "shared", null, app);
+    strip.used(app);
+    return { strip, browser, app };
+  };
+
+  it("holds the tab it was made for, and is not where a tab from nowhere in particular goes", () => {
+    const { strip, browser, app } = withApp();
+    assert.deepStrictEqual(names(strip.order(app)), ["two"]);
+    assert.strictEqual(strip.appOf(app), APP);
+    assert.strictEqual(strip.lastUsed("shared"), browser);
+    strip.opened(three, "shared", null);
+    assert.deepStrictEqual(names(strip.order(browser)), ["one", "three"]);
+  });
+
+  it("sends a page its tab opens, and a tab asked for in it, to the browser's window", () => {
+    const { strip, browser, app } = withApp();
+    strip.opened(three, "shared", two);
+    strip.openedByPerson(four, "shared", two, app);
+    assert.deepStrictEqual(names(strip.order(app)), ["two"]);
+    assert.deepStrictEqual(names(strip.order(browser)), ["one", "three", "four"]);
+  });
+
+  it("takes no tab moved to it, and its own goes back to the browser's", () => {
+    const { strip, browser, app } = withApp();
+    strip.moveTo(one, app, null);
+    assert.deepStrictEqual(names(strip.order(browser)), ["one"]);
+    strip.moveTo(two, strip.lastUsed("shared"), null);
+    assert.deepStrictEqual(names(strip.order(browser)), ["one", "two"]);
+    assert.isFalse(strip.windows().includes(app));
   });
 });

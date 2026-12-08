@@ -7,12 +7,15 @@ import type {
   DesktopBrowserTab,
   DesktopClosed,
   DesktopDownload,
+  DesktopWebApp,
 } from "@j3-bots/desktop-bridge";
 import {
+  AppWindowIcon,
   BookOpenIcon,
   CheckIcon,
   HouseIcon,
   PanelRightIcon,
+  MonitorDownIcon,
   RotateCwIcon,
   XIcon,
 } from "lucide-react";
@@ -39,7 +42,8 @@ import { Icon } from "../../components/ui/icon";
 // reload, home if the person asked for it, the address (with the site's info
 // at its start, and what the site asks while it waits, and at its end the
 // zoom's magnifier when it is not 100%, who is on the tab, reader mode on an
-// article and the star), the extensions' buttons and their menu, the tabs'
+// article and the star, and installing the site as an app, or opening it in the app
+// installed), the extensions' buttons and their menu, the tabs'
 // audio and video, the downloads, a private window's mark, and the menu.
 // Under it, the line of a page loading. The QR code hangs under the bar, and
 // a screenshot copied or saved, or the page's link copied, says so for a
@@ -50,6 +54,16 @@ const QrPanel = deferred(
   () => import("./QrPanel").then((module) => module.QrPanel),
   (props) => props.open,
 ).Component;
+
+/** Installing a site as an app, fetched the first time it opens. */
+const InstallAppDialog = deferred(
+  () => import("./apps/InstallAppDialog").then((module) => module.InstallAppDialog),
+  (props) => props.installing !== null,
+).Component;
+
+/** A round button at the end of the address. */
+const inAddress =
+  "ink inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground";
 
 /** How long the bar says a screenshot or a link was copied or saved. */
 const TAKEN_SHOWN_MS = 2_500;
@@ -80,6 +94,8 @@ interface ToolbarProps {
   readonly tabs: ReadonlyArray<DesktopBrowserTab>;
   /** The recent downloads, which the bubble lists. */
   readonly downloads: ReadonlyArray<DesktopDownload>;
+  /** The sites installed as apps, which a page of one names. */
+  readonly apps: ReadonlyArray<DesktopWebApp>;
   /** A download began or ended since the person last had the bubble open. */
   readonly downloadsUnseen: boolean;
   /** What was closed that can be opened again, the last closed first. */
@@ -174,6 +190,48 @@ export function Toolbar(props: ToolbarProps) {
     onCover("qrCode", qr);
     return () => onCover("qrCode", false);
   }, [onCover, qr]);
+  // Installing the site of the tab as an app, asked for that tab while its page can be installed.
+  const [installOf, setInstallOf] = useState<BrowserTabRef | null>(null);
+  const webApp = tab?.webApp ?? null;
+  const installable = webApp?._tag === "installable" ? webApp : null;
+  const installing =
+    tab !== null && installable !== null && installOf === tab.ref
+      ? { tab, name: installable.name }
+      : null;
+  if (installOf !== null && installing === null) setInstallOf(null);
+  const asking = installing !== null;
+  useEffect(() => {
+    onCover("install", asking);
+    return () => onCover("install", false);
+  }, [onCover, asking]);
+  // The app installed for the page, which it can open in.
+  const installedApp =
+    webApp?._tag === "installed"
+      ? (props.apps.find((each) => each.id === webApp.app) ?? null)
+      : null;
+  const appRow =
+    tab === null
+      ? null
+      : installable !== null
+        ? { label: t("desktopBrowser.apps.install.menu"), onClick: () => setInstallOf(tab.ref) }
+        : installedApp !== null
+          ? {
+              label: t("desktopBrowser.apps.openIn", { name: installedApp.name }),
+              onClick: () => command({ _tag: "openInApp", tab: tab.ref }),
+            }
+          : null;
+  // As Chrome's: installing the page as an app, or opening it in the app, at the address's end.
+  const appButton =
+    tab === null || appRow === null ? null : (
+      <button
+        type="button"
+        className={inAddress}
+        aria-label={appRow.label}
+        onClick={appRow.onClick}
+      >
+        <Icon icon={installable !== null ? MonitorDownIcon : AppWindowIcon} />
+      </button>
+    );
   const copyLink = () => {
     if (tab === null || tab.url === "") return;
     void writeClipboard(tab.url).then((copied) => {
@@ -186,10 +244,7 @@ export function Toolbar(props: ToolbarProps) {
     tab !== null && tab.reader !== "unavailable" && !tab.botOn ? (
       <button
         type="button"
-        className={cn(
-          "ink inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground",
-          reading && "bg-muted-strong text-foreground",
-        )}
+        className={cn(inAddress, reading && "bg-muted-strong text-foreground")}
         aria-label={t("desktopBrowser.reader")}
         aria-pressed={reading}
         onClick={() => command({ _tag: "reader", tab: tab.ref, on: !reading })}
@@ -266,9 +321,13 @@ export function Toolbar(props: ToolbarProps) {
         onCover={props.onCover}
         zoom={props.zoom}
         trailing={
-          reader === null && props.address === undefined && props.star === undefined ? undefined : (
+          reader === null &&
+          appButton === null &&
+          props.address === undefined &&
+          props.star === undefined ? undefined : (
             <>
               {reader}
+              {appButton}
               {props.address}
               {props.star}
             </>
@@ -349,6 +408,7 @@ export function Toolbar(props: ToolbarProps) {
         onScreenshot={props.onScreenshot}
         share={{ onCopyLink: copyLink, onQrCode: () => setQrOf(tab?.ref ?? null) }}
         onPrint={props.onPrint}
+        app={appRow}
         onDownloads={props.onDownloadsPage}
         onHistory={props.onHistory}
         onTaskManager={props.onTaskManager}
@@ -357,6 +417,11 @@ export function Toolbar(props: ToolbarProps) {
         onFind={props.onFind}
         onSignIns={props.onSignIns}
         onNameWindow={props.onNameWindow}
+      />
+      <InstallAppDialog
+        installing={installing}
+        onClose={() => setInstallOf(null)}
+        command={command}
       />
     </div>
   );

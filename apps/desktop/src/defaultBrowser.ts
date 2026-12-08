@@ -5,7 +5,6 @@ import {
   DefaultBrowserState as DefaultBrowserStateSchema,
   OpenLinksRequest,
 } from "@j3-bots/desktop-bridge/browserImport";
-import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -17,6 +16,7 @@ import {
   isDefaultOnLinux,
   type LinuxBrowserEntry,
   makeDefaultOnLinux,
+  userApplications,
 } from "./defaultBrowserLinux.ts";
 import { renderBrowserEntry, WEB_SCHEMES } from "./desktopEntry.ts";
 import { appOrigin, schemeOf } from "./identity.ts";
@@ -51,14 +51,7 @@ const encodeState = Schema.encodeSync(DefaultBrowserStateSchema);
 
 /** The entry that opens web links in this build, on Linux. */
 const linuxEntry = Effect.fn("DefaultBrowser.linuxEntry")(function* () {
-  const path = yield* Path.Path;
-  const dataHome = yield* Config.option(Config.NonEmptyString("XDG_DATA_HOME")).pipe(
-    Effect.orElseSucceed(() => Option.none<string>()),
-  );
-  const applications = path.join(
-    Option.getOrElse(dataHome, () => path.join(app.getPath("home"), ".local", "share")),
-    "applications",
-  );
+  const applications = yield* userApplications;
   const packaged = app.isPackaged && runningAppImage === null;
   return {
     applications,

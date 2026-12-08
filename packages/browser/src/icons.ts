@@ -66,13 +66,16 @@ const base64Of = (bytes: Uint8Array) => {
 };
 
 /**
- * A script that draws `file` at `BROWSER_ICON_SIZE` pixels a side, kept to
- * its proportions and centred, and resolves to it as a PNG `data:` address,
- * or to null when the browser cannot read it. Run where it touches nothing of
- * the page: an isolated world.
+ * A script that draws `file` at `size` pixels a side, `BROWSER_ICON_SIZE`
+ * unless said, kept to its proportions and centred, and resolves to it as a
+ * PNG `data:` address, or to null when the browser cannot read it. Run where
+ * it touches nothing of the page: an isolated world.
  */
-const drawIconScript = (file: IconFile): string => `(async () => {
-  const size = ${BROWSER_ICON_SIZE};
+export const drawIconScript = (
+  file: IconFile,
+  size: number = BROWSER_ICON_SIZE,
+): string => `(async () => {
+  const size = ${Math.trunc(size)};
   const bytes = Uint8Array.from(atob(${JSON.stringify(base64Of(file.bytes))}), (c) => c.charCodeAt(0));
   const blob = new Blob([bytes], { type: ${JSON.stringify(file.type)} });
   const decoded = async () => {

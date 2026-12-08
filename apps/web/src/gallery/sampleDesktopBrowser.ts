@@ -86,6 +86,7 @@ export const sampleBrowserState = (
       focused: false,
       fills: false,
       fullScreen: "no",
+      app: null,
     },
   ],
   here: SAMPLE_WINDOW,
@@ -100,6 +101,7 @@ export const sampleBrowserState = (
   sites: [],
   addressBar: SAMPLE_ADDRESS_BAR,
   devTools: { width: 480, height: 320 },
+  apps: [],
   ...rest,
 });
 
@@ -165,6 +167,7 @@ export const sampleDesktopTab = (
   cardOffer: null,
   passkey: null,
   extensionTab: null,
+  webApp: null,
   ...change,
 });
 

@@ -22,7 +22,7 @@ import { ISOLATED_WORLD } from "./worlds.ts";
 const ICON_SETTLE_MS = 1_000;
 
 /** Runs `script` in the icons' world of `contents`' page: what it resolved to, or null. */
-const inIconWorld = (contents: WebContents, script: string): Effect.Effect<unknown> =>
+export const inIconWorld = (contents: WebContents, script: string): Effect.Effect<unknown> =>
   Effect.promise(() =>
     contents.isDestroyed()
       ? Promise.resolve(null)

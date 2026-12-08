@@ -44,9 +44,12 @@ export {
 export type { OwnViewport } from "./driver/emulation.ts";
 export { fetchIconFile, type IconFetch, type IconNetwork, makeIconFetch } from "./iconFetch.ts";
 export {
+  drawIconScript,
   ICON_TIMEOUT_MS,
+  type IconFile,
   iconOrigin,
   makeSiteIcons,
+  MAX_ICON_FILE_BYTES,
   pageIconsOf,
   pageIconsScript,
   type SiteIcons,

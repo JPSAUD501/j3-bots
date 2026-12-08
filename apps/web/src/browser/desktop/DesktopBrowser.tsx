@@ -66,7 +66,9 @@ import type { SidePanelKind } from "./sidePanel/SidePanel";
 import type { ScreenshotAsk } from "./screenshot/ScreenshotEditor";
 import type { BarPresence } from "./presence/bar";
 import { inBubble, SitePrompt, SitePromptChip, SitePromptStatus } from "./permissions/SitePrompt";
-import { frontOf, tabsHere, useDesktopBrowser, windowHere } from "./state";
+import { frontOf, tabName, tabsHere, useDesktopBrowser, windowHere } from "./state";
+import { AppTitleBar } from "./apps/AppTitleBar";
+import { usePageNamer } from "./internal/InternalPage";
 import { tabStep } from "./tabLayout";
 import { NameWindowDialog } from "./NameWindowDialog";
 import { TabStrip } from "./TabStrip";
@@ -311,6 +313,10 @@ export function DesktopBrowser({
       else if (sidePanel === "reader") setSidePanel(null);
     }
   }
+  // The installed app whose window this is (decision 0175): its title bar, in place of the strip and the bar.
+  const appId = state === null ? null : (windowHere(state)?.app ?? null);
+  const app = appId === null ? null : (state?.apps.find((each) => each.id === appId) ?? null);
+  const named = usePageNamer();
   // Maximized or filling the screen, its tabs reach the top edge, as Chrome's do.
   const reachesTop = state !== null && windowHere(state)?.fills === true;
   // A private window marks itself with how many are open: its page sees only the private ones.
@@ -786,8 +792,21 @@ export function DesktopBrowser({
     <MotionProfileContext value="browser">
       <BubbleWindows value={onBubbleWindow}>
         <div className="flex h-full min-h-0 w-full flex-col bg-sidebar">
-          {/* The top row, which the window's controls may share. */}
-          {!bare && (
+          {bare ? null : app !== null ? (
+            <AppTitleBar
+              app={app}
+              tab={tab}
+              title={tab === null ? app.name : tabName(tab, named)}
+              mac={mac}
+              command={command}
+              onFind={() => {
+                if (ref !== null) openFind(ref, "open");
+              }}
+              onPrint={() => print(tab)}
+              onCover={onCover}
+            />
+          ) : (
+            /* The top row, which the window's controls may share. */
             <div className="window-row flex items-end window-px-0">
               <div className="min-w-0 flex-1">
                 <TabStrip
@@ -812,7 +831,7 @@ export function DesktopBrowser({
             </div>
           )}
           <div className="flex min-h-0 flex-1 flex-col bg-background">
-            {!bare && (
+            {!bare && app === null && (
               <Toolbar
                 bridge={bridge}
                 extensions={extensions}
@@ -822,6 +841,7 @@ export function DesktopBrowser({
                 bookmarks={bookmarks?.library ?? null}
                 tabs={state?.tabs ?? []}
                 downloads={state?.downloads ?? []}
+                apps={state?.apps ?? []}
                 downloadsUnseen={state?.downloadsUnseen ?? false}
                 closed={state?.closed ?? []}
                 homeButton={state?.homeButton ?? false}
@@ -931,7 +951,7 @@ export function DesktopBrowser({
                 command={command}
               />
             )}
-            {!bare && bar && bookmarks !== null && (
+            {!bare && app === null && bar && bookmarks !== null && (
               <BookmarksBar
                 bookmarks={bookmarks}
                 saved={barSaved}
