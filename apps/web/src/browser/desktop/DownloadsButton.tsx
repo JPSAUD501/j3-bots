@@ -57,15 +57,26 @@ export function DownloadsButton({
   );
   const progress = downloadsProgress(downloads);
   const warned = downloads.some((download) => download.danger !== null);
-  // Every download the bubble shows is seen: as it opens, and as it closes, which takes in
-  // one that ended while it was open.
-  useEffect(() => {
-    if (open) command({ _tag: "seeDownloads" });
-  }, [open, command]);
   // Opened by itself, it closes a moment after the pointer and the keys last left it.
   const [pointerIn, setPointerIn] = useState(false);
   const [keysIn, setKeysIn] = useState(false);
   const held = pointerIn || keysIn;
+  // However it closes, as the person leaves it, on its own time or from a row, it stays on screen
+  // as it goes, and leaves nothing in it held.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (!open) {
+      setClosing(true);
+      setPointerIn(false);
+      setKeysIn(false);
+    }
+  }
+  // Every download the bubble shows is seen: as it opens, and as it closes, which takes in
+  // one that ended while it was open.
+  useEffect(() => {
+    if (open || closing) command({ _tag: "seeDownloads" });
+  }, [open, closing, command]);
   useEffect(() => {
     if (!open || !alone || held) return;
     const timer = window.setTimeout(() => onOpen(false), OPENED_ALONE_MS);
@@ -74,15 +85,7 @@ export function DownloadsButton({
   return (
     <Popover.Root
       open={open}
-      onOpenChange={(next) => {
-        onOpen(next);
-        if (!next) {
-          setPointerIn(false);
-          setKeysIn(false);
-          setClosing(true);
-          command({ _tag: "seeDownloads" });
-        }
-      }}
+      onOpenChange={onOpen}
       onOpenChangeComplete={(next) => {
         if (!next) setClosing(false);
       }}

@@ -356,15 +356,26 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
 
         // A download brings the button and opens its bubble by itself, which closes on its own
-        // a few seconds later; the download seen, the button goes with it.
+        // a few seconds later; the download seen, the button goes with it. The two are watched
+        // from before the click, which may return only once the download began.
         const recent = page.getByText("Recent downloads");
         yield* Effect.promise(async () => {
           const tab = app.windows().find((window) => window.url().startsWith(site));
           if (tab === undefined) throw new Error("the tab's page was not found");
           await page.mouse.move(8, 8);
+          const together = page.waitForFunction(
+            () => {
+              const button = document.querySelector('button[aria-label="Downloads"]');
+              const bubble = [...document.querySelectorAll('[role="dialog"]')].some((each) =>
+                each.textContent.includes("Recent downloads"),
+              );
+              return bubble && button !== null && button.closest("[inert]") === null;
+            },
+            null,
+            { timeout: STEP },
+          );
           await tab.getByRole("link", { name: "Receipt" }).click({ timeout: STEP });
-          await recent.waitFor({ timeout: STEP });
-          assert.strictEqual(await downloads.count(), 1);
+          await together;
           await recent.waitFor({ state: "detached", timeout: STEP });
           await downloads.waitFor({ state: "detached", timeout: STEP });
         });
