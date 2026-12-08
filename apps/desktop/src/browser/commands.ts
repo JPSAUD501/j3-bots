@@ -3,6 +3,7 @@ import type { BrowserTabRef } from "@j3-bots/contracts";
 import type {
   OverlayLook,
   BrowserAppId,
+  BrowserInternalPage,
   BrowserWindowId,
   BrowserWindowKind,
   DesktopBrowserCommand,
@@ -37,6 +38,9 @@ import { historyOf, type TabHistory } from "./tabHistory.ts";
 
 /** The window a command came from: the main window's page, or that of one of the browser's windows. */
 export type Sender = "main" | BrowserWindowId;
+
+/** The app's pages a private window opens in itself, as Chrome opens these in Incognito. */
+const PRIVATE_PAGES: ReadonlySet<BrowserInternalPage> = new Set(["downloads", "bookmarks"]);
 
 /** The zoom steps a browser takes, in percent. */
 const ZOOM_STEPS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
@@ -125,8 +129,14 @@ export const makeCommand = (options: {
   readonly openWindow: () => void;
   /** Closes `id`'s window: a shared one's tabs put away with it, a private one's closed. */
   readonly closeWindow: (id: BrowserWindowId) => void;
-  /** Closes every window of `kind`, as `closeWindow` closes one. */
-  readonly closeWindows: (kind: BrowserWindowKind) => void;
+  /** Closes every window of `kind`, as `closeWindow` closes one, asked from `from`'s window. */
+  readonly closeWindows: (kind: BrowserWindowKind, from: Sender) => void;
+  /**
+   * Closes the tabs `refs`, as the person closes them, a crashed one too; the last private tab,
+   * while a private download still comes in, once the person agrees to cancel it. `closing`
+   * runs just before they close, and not when the person keeps them.
+   */
+  readonly closeTabs: (refs: ReadonlyArray<BrowserTabRef>, closing?: () => void) => void;
   /** A tab dragged out of the strip of `from`'s window, which holds the pointer (`dragTab`). */
   readonly dragTab: (
     asked: Extract<DesktopBrowserCommand, { readonly _tag: "dragTab" }>,
@@ -404,7 +414,7 @@ export const makeCommand = (options: {
         if (from !== "main") options.closeWindow(from);
         return;
       case "closeWindows":
-        options.closeWindows(asked.kind);
+        options.closeWindows(asked.kind, from);
         return;
       case "nameWindow":
         if (from !== "main") strip.name(from, asked.name.trim());
@@ -479,9 +489,8 @@ export const makeCommand = (options: {
       }
       case "closeGroup": {
         // Kept whole, to open again as the group it was.
-        const tabs = strip.tabsOf(asked.group);
-        strip.closingGroup(asked.group, pagesOf);
-        for (const each of tabs) closeTab(each);
+        const { group } = asked;
+        options.closeTabs(strip.tabsOf(group), () => strip.closingGroup(group, pagesOf));
         return;
       }
       case "reopen": {
@@ -494,13 +503,14 @@ export const makeCommand = (options: {
       }
       case "openPage": {
         const { page } = asked;
-        // The app's pages are the shared windows': from a private one, in the shared one used
-        // last. The downloads page lists each kind's own, so a private window shows its own, as
-        // Chrome opens its downloads in Incognito and its history and settings in a normal window
-        // (Read, Chromium at cdfd87f8, `incognito_allowed_url.cc`).
+        // From a private window, the pages Chrome opens in Incognito open there: the downloads,
+        // which lists that kind's own, and the bookmarks, which reads and edits the person's,
+        // its links opening in private tabs. The history, the site settings and the extensions
+        // open in the shared window used last, as Chrome opens its history and settings in a
+        // normal window (Read, Chromium at cdfd87f8, `incognito_allowed_url.cc`).
         const asking = windowFor(from);
         const into =
-          kindIn(asking) === "shared" || page === "downloads" ? asking : options.personWindow();
+          kindIn(asking) === "shared" || PRIVATE_PAGES.has(page) ? asking : options.personWindow();
         const kind = kindIn(into);
         const showing = strip
           .all()
@@ -747,7 +757,7 @@ export const makeCommand = (options: {
     const { contents } = tab;
     switch (asked._tag) {
       case "close":
-        runFork(browser.close(asked.tab));
+        options.closeTabs([asked.tab]);
         return;
       case "show":
         show(asked.tab);

@@ -176,6 +176,8 @@ export interface Downloads {
    * those that ended stay.
    */
   readonly forgetPrivate: () => void;
+  /** How many private downloads still come in, or wait to: what closing the last private window cancels. */
+  readonly privateComing: () => number;
   /** The ones the bubble of a window of `kind` lists, the latest first. */
   readonly bubble: (kind: BrowserWindowKind) => ReadonlyArray<DesktopDownload>;
   /** One of `kind` began or ended since the person last had the bubble open in a window of that kind. */
@@ -663,6 +665,7 @@ export const makeDownloads = (options: {
       command,
       forget,
       forgetPrivate,
+      privateComing: () => ofKind("private").filter(live).length,
       bubble: (kind) => {
         const since = options.now() - RECENT_MS;
         return latestFirst(kind)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CommandId, ServerOrigin } from "@j3-bots/contracts";
 import * as Server from "@j3-bots/server/testing";
-import { it } from "@effect/vitest";
+import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -23,10 +23,11 @@ import {
 // a click on the bar opens it again, Bookmark all tabs keeps every tab's page
 // in a new folder there, and a second computer paired with the
 // same server lists it on its own bar. The history page finds the visit by
-// a word of its title and forgets it. A group of tabs saved from its editor
-// waits on the bar once it is closed, and opens again from there. Needs the
-// web client built and a display (`xvfb-run`), as the smoke does. No real
-// site is touched.
+// a word of its title and forgets it. A private window opens the bookmarks
+// page in itself, and what it opens from there leaves no visit. A group of
+// tabs saved from its editor waits on the bar once it is closed, and opens
+// again from there. Needs the web client built and a display (`xvfb-run`),
+// as the smoke does. No real site is touched.
 
 const page = (title: string) =>
   `<!doctype html><html><head><title>${title}</title></head><body><h1>${title}</h1></body></html>`;
@@ -62,7 +63,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("desktop app's bookmarks and history", (it) => {
   it.effect(
-    "keeps a page with the star, opens it from the bar, keeps every tab in a folder, lists it on a second computer, and forgets its visit from the history page",
+    "keeps a page with the star, opens it from the bar, keeps every tab in a folder, lists it on a second computer, forgets its visit from the history page, and opens the bookmarks page in a private window, whose visits the history never keeps",
     () =>
       Effect.gen(function* () {
         const bot = yield* (yield* Server.Bots).create({
@@ -155,6 +156,37 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await first.getByRole("menuitem", { name: "Remove from history" }).click({
             timeout: STEP,
           });
+          await first.getByText("No visits match “harbor”").waitFor({ timeout: STEP });
+        });
+
+        // From a private window the bookmarks page opens there, as Chrome's does in Incognito, and
+        // a bookmark opened from it is a private tab's visit, which the history never keeps.
+        yield* Effect.promise(async () => {
+          const opened = first.context().waitForEvent("page", {
+            predicate: (each) => URL.parse(each.url())?.pathname === "/browser",
+            timeout: STEP,
+          });
+          await first.getByRole("combobox", { name: ADDRESS }).first().click({ timeout: STEP });
+          await first.keyboard.press("Control+Shift+N");
+          const privately = await opened;
+          await privately.getByText("You’re browsing privately").waitFor({ timeout: STEP });
+          await privately.getByRole("combobox", { name: ADDRESS }).first().click({ timeout: STEP });
+          await privately.keyboard.press("Control+Shift+O");
+          await privately.getByRole("tab", { name: "Bookmarks" }).waitFor({ timeout: STEP });
+          assert.strictEqual(await first.getByRole("tab", { name: "Bookmarks" }).count(), 0);
+          await privately
+            .getByRole("button", { name: /Harbor Timetables.*127\.0\.0\.1/ })
+            .click({ timeout: STEP });
+          await privately.getByRole("tab", { name: "Harbor Timetables" }).waitFor({
+            timeout: STEP,
+          });
+          const search = first.getByPlaceholder("Search history");
+          // Every visit listed again, then a search asked anew.
+          await search.fill("", { timeout: STEP });
+          await first
+            .getByRole("button", { name: "More for Coast Weather" })
+            .waitFor({ timeout: STEP });
+          await search.fill("harbor", { timeout: STEP });
           await first.getByText("No visits match “harbor”").waitFor({ timeout: STEP });
         });
       }),

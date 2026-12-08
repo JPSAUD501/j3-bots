@@ -20,6 +20,7 @@ import {
   openBrowser,
   pairFromLink,
   pressInPage,
+  slowFileSite,
   STEP,
 } from "./electron.ts";
 
@@ -29,10 +30,11 @@ import {
 // the place the window's page leaves for it, under the find box, which lies
 // over the page while finding, and puts it away while a menu lies over it.
 // Private windows open apart from the shared sign-ins, share one partition
-// among them, and close with their tabs. Closed, a shared window keeps its
-// tabs, and the globe brings them back. Quitting with that window open ends
-// the app. Needs the web client built and a display (`xvfb-run`), as the
-// smoke does. No real site is touched.
+// among them, and close with their tabs; the last of them asks first while a
+// download of theirs comes in. Closed, a shared window keeps its tabs, and
+// the globe brings them back. Quitting with that window open ends the app.
+// Needs the web client built and a display (`xvfb-run`), as the smoke does.
+// No real site is touched.
 
 const SITE_PAGE = `<!doctype html><html><head><title>Fake Shop</title></head>
 <body><h1>Fake Shop</h1><p>needle one</p><p>needle two</p><p>needle three</p></body></html>`;
@@ -90,6 +92,51 @@ const bubblesOver = (app: ElectronApplication, site: string) =>
         );
       }),
     site,
+  );
+
+/** What the app asked in a system dialog, as `answerQuestions` keeps it. */
+const Question = Schema.Struct({
+  message: Schema.String,
+  detail: Schema.String,
+  buttons: Schema.Array(Schema.String),
+  defaultId: Schema.Number,
+  cancelId: Schema.Number,
+});
+
+const ASKED = "__j3Asked";
+const ANSWER = "__j3Answer";
+
+/**
+ * Answers the app's system dialogs with the button `answer` says, keeping what each asked: under
+ * `xvfb-run` there is no person to answer one.
+ */
+const answerQuestions = (app: ElectronApplication) =>
+  Effect.promise(() =>
+    app.evaluate(
+      ({ dialog }, keys) => {
+        const asked: Array<unknown> = [];
+        Reflect.set(globalThis, keys.asked, asked);
+        Reflect.set(dialog, "showMessageBox", (...args: Array<unknown>) => {
+          asked.push(args.at(-1));
+          const response: unknown = Reflect.get(globalThis, keys.answer);
+          return Promise.resolve({ response, checkboxChecked: false });
+        });
+      },
+      { asked: ASKED, answer: ANSWER },
+    ),
+  ).pipe(
+    Effect.as({
+      answer: (button: number) =>
+        Effect.promise(() =>
+          app.evaluate((_electron, { key, button }) => Reflect.set(globalThis, key, button), {
+            key: ANSWER,
+            button,
+          }),
+        ),
+      asked: Effect.promise(() =>
+        app.evaluate((_electron, key) => Reflect.get(globalThis, key), ASKED),
+      ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Question))), Effect.orDie),
+    }),
   );
 
 /** The box of the first combobox named `name` in the page, in its CSS pixels. */
@@ -542,6 +589,102 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         yield* browser.tools.close(bot.id, { tab: shop.ref });
         yield* until(browserWindow(), (window) => window === null);
+      }),
+    180_000,
+  );
+
+  it.effect(
+    "asks before the last private window closes with a download coming in: Continue downloading keeps the window and the download and shows the downloads page, Cancel download cancels it and closes",
+    () =>
+      Effect.gen(function* () {
+        const bot = yield* (yield* Server.Bots).create({
+          commandId: CommandId.make("private-download-bot"),
+          draft: { name: "Private Bot", job: "" },
+        });
+        const { code } = yield* (yield* Server.Devices).startPairing;
+        const fs = yield* FileSystem.FileSystem;
+        const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-private-" });
+        const server = yield* Schema.decodeEffect(ServerOrigin)((yield* Server.origin).origin);
+        const site = yield* slowFileSite;
+        const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
+        const main = yield* mainWindow(app);
+        yield* Effect.promise(() =>
+          app.evaluate(({ app }, folder) => {
+            // The person's downloads stay in the check's own profile.
+            app.setPath("downloads", folder);
+          }, `${profile}/downloads`),
+        );
+        const questions = yield* answerQuestions(app);
+        const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) =>
+          read.pipe(
+            Effect.repeat({ until: done, schedule: Schedule.spaced("100 millis") }),
+            Effect.timeout(STEP),
+          );
+        yield* pairFromLink(main);
+        yield* Effect.promise(() =>
+          main.getByText(bot.profile.name).first().click({ timeout: STEP }),
+        );
+        const page = yield* openBrowser(app, main);
+
+        // A private window's tab downloads a file that keeps coming.
+        const privately = yield* Effect.promise(async () => {
+          const opened = app.waitForEvent("window", {
+            predicate: (each) => URL.parse(each.url())?.pathname === "/browser" && each !== page,
+            timeout: STEP,
+          });
+          await page.getByRole("combobox", { name: "Search or type an address" }).first().click();
+          await page.keyboard.press("Control+Shift+N");
+          const window = await opened;
+          await window.getByText("You’re browsing privately").waitFor({ timeout: STEP });
+          await window.getByRole("combobox", { name: "Search or type an address" }).first().click();
+          await window.keyboard.insertText(`${site.origin}/`);
+          await window.keyboard.press("Enter");
+          await window.getByRole("tab", { name: "Fake Shop" }).waitFor({ timeout: STEP });
+          const tab = app.windows().find((each) => each.url().startsWith(site.origin));
+          if (tab === undefined) throw new Error("the private tab's page was not found");
+          await window.mouse.move(8, 8);
+          await tab.getByRole("link", { name: "Big file" }).click({ timeout: STEP });
+          await window.getByText("Recent downloads").waitFor({ timeout: STEP });
+          await window.getByText("Recent downloads").waitFor({ state: "detached", timeout: STEP });
+          return window;
+        });
+
+        // Closing its last tab asks first; Continue downloading, the default, keeps the window,
+        // its tab and the download, and shows the downloads page there.
+        yield* questions.answer(1);
+        yield* Effect.promise(() =>
+          privately.getByRole("button", { name: "Close tab" }).click({ timeout: STEP }),
+        );
+        yield* until(questions.asked, (asked) => asked.length === 1);
+        assert.deepStrictEqual(yield* questions.asked, [
+          {
+            message: "Download in progress",
+            detail: "Close all private windows anyway? The download will be cancelled.",
+            buttons: ["Cancel download", "Continue downloading"],
+            defaultId: 1,
+            cancelId: 1,
+          },
+        ]);
+        yield* Effect.promise(async () => {
+          await privately
+            .getByRole("tab", { name: "Downloads", exact: true })
+            .waitFor({ timeout: STEP });
+          await privately.getByRole("tab", { name: "Fake Shop" }).waitFor({ timeout: STEP });
+          await privately.getByText("big.txt", { exact: true }).waitFor({ timeout: STEP });
+        });
+        assert.isFalse(site.dropped());
+
+        // Closing the window asks again; Cancel download cancels it, and the window closes.
+        yield* questions.answer(0);
+        yield* Effect.promise(async () =>
+          (await app.browserWindow(privately)).evaluate((window) => window.close()),
+        );
+        yield* until(questions.asked, (asked) => asked.length === 2);
+        yield* until(
+          Effect.sync(() => privately.isClosed()),
+          (closed) => closed,
+        );
+        yield* until(Effect.sync(site.dropped), (dropped) => dropped);
       }),
     180_000,
   );

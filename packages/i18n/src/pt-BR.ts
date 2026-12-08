@@ -551,6 +551,15 @@ const sentences = {
   "desktopBrowser.privateWindows.label.other": "Janela privada, {count} abertas",
   "desktopBrowser.privateWindows.close.one": "Fechar esta janela privada",
   "desktopBrowser.privateWindows.close.other": "Fechar as {count} janelas privadas",
+  "desktopBrowser.privateDownloads.title.one": "Download em andamento",
+  "desktopBrowser.privateDownloads.title.other": "Downloads em andamento",
+  "desktopBrowser.privateDownloads.detail.one":
+    "Fechar todas as janelas privadas mesmo assim? O download será cancelado.",
+  "desktopBrowser.privateDownloads.detail.other":
+    "Fechar todas as janelas privadas mesmo assim? Os {count} downloads serão cancelados.",
+  "desktopBrowser.privateDownloads.cancel.one": "Cancelar download",
+  "desktopBrowser.privateDownloads.cancel.other": "Cancelar downloads",
+  "desktopBrowser.privateDownloads.continue": "Continuar baixando",
   "desktopBrowser.privatePage.title": "Você está navegando em modo privado",
   "desktopBrowser.privatePage.forgets":
     "Os seus bots não veem as janelas privadas. Quando você fecha a última, o histórico, os cookies e os dados dos sites de todas elas são esquecidos.",
