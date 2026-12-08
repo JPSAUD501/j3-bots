@@ -223,6 +223,11 @@ export const IPC_CHANNELS = {
   browserExtensionButtons: "j3bots:browser-extension-buttons",
   /** From the main process, each time an extension's button changes. */
   browserExtensionButtonsChanged: "j3bots:browser-extension-buttons-changed",
+  /**
+   * A tab's `extensionTab`: answers `ExtensionSitesHere` (`./extensions`), the
+   * extensions' site access on its page. Asked again as the buttons change.
+   */
+  browserExtensionSites: "j3bots:browser-extension-sites",
   /** `ExtensionPress`, from the browser's window. Not answered. */
   browserExtensionPressed: "j3bots:browser-extension-pressed",
   /** `ExtensionPanelPlacement`: where the browser window's page draws the side panel. Not answered. */
@@ -589,6 +594,11 @@ export interface DesktopBridge {
   readonly extensionButtons: (tab: number) => Promise<unknown>;
   /** Calls `listener` each time an extension's button changes; answers a function that stops it. */
   readonly onExtensionButtons: (listener: () => void) => () => void;
+  /**
+   * The extensions' site access on the page of the tab whose `extensionTab`
+   * is `tab` (an `ExtensionSitesHere`, decision 0180).
+   */
+  readonly extensionSites: (tab: number) => Promise<unknown>;
   /**
    * Presses the button of an extension that shows no popup (an
    * `ExtensionPress`): the extension hears it, on the tab given.

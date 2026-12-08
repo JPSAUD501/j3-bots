@@ -6,6 +6,8 @@ import {
   BrowserExtensionId,
   BrowserTabIcon,
   BrowserSite,
+  BrowserExtensionSite,
+  BrowserExtensionSiteAccess,
   BrowserFormOffer,
   BrowserLoginOffer,
   BrowserPasskey,
@@ -13,6 +15,7 @@ import {
   DeviceId,
   DeviceToken,
   FormKind,
+  MAX_BROWSER_EXTENSION_SITES,
   MAX_SAVED_GROUP_TABS,
   parseUrl,
   Profile,
@@ -1272,6 +1275,25 @@ export const DesktopBrowserCommand = Schema.Union([
    * shortcuts: none of them works meanwhile, so the keys reach the page.
    */
   Schema.TaggedStruct("typingExtensionShortcut", { typing: Schema.Boolean }),
+  /**
+   * Sets where the extension may read and change sites (decision 0180): it
+   * loads again, its id kept, so the change takes.
+   */
+  Schema.TaggedStruct("setExtensionSiteAccess", {
+    extension: BrowserExtensionId,
+    access: BrowserExtensionSiteAccess,
+  }),
+  /** Lets the extension on `site` too, as the extensions menu's "On <site>" does. */
+  Schema.TaggedStruct("allowExtensionOnSite", {
+    extension: BrowserExtensionId,
+    site: BrowserExtensionSite,
+  }),
+  /** The sites the person allows no extension on: every extension loads again with them. */
+  Schema.TaggedStruct("setBlockedSites", {
+    sites: Schema.Array(BrowserExtensionSite).check(
+      Schema.isMaxLength(MAX_BROWSER_EXTENSION_SITES),
+    ),
+  }),
   /** Shows `extension`'s side panel beside the window's tab in front, or closes the panel (`null`). */
   Schema.TaggedStruct("sidePanel", { extension: Schema.NullOr(BrowserExtensionId) }),
   /**

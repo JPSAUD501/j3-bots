@@ -9,6 +9,8 @@ import {
   type ExtensionManifest,
   ExtensionManifestJson,
   installFromStore,
+  narrowestSites,
+  placeWithSites,
   type StoreAnswer,
 } from "@j3-bots/browser/extensions";
 import {
@@ -65,6 +67,13 @@ import { CHROME_VERSION } from "./chrome.ts";
 // running the extension from its next start, though a desktop that is away
 // still lists it, and a list a desktop tells before it has removed it does
 // not bring it back.
+//
+// Each desktop tells too where the person lets each extension read and
+// change sites there (decision 0180). The browser runs an extension on no
+// site beyond what every desktop that runs it lets it: its sites narrowed
+// to each one's, and every site any one blocks, in a copy of it in
+// `<home>/browser/extensions/sites/<id>/` whose manifest says so, as the
+// desktop loads one.
 
 /** How long the browser, as it starts, waits for the store before it runs what it has. */
 const READY_DEADLINE = Duration.seconds(10);
@@ -76,6 +85,8 @@ const NEXT = ".next";
 const FETCHING = ".fetch";
 /** In `store/`: an installed version moved aside while a newer one takes its place. */
 const OLD = ".old";
+/** Beside `store/`: the copies narrowed to the sites the desktops let each extension reach. */
+const SITES = "sites";
 
 /** Who asks the store: J3 Bots by name, for the Chromium its browser is. */
 const ASKER = { userAgent: "j3-bots", chromiumVersion: CHROME_VERSION };
@@ -528,7 +539,7 @@ export const makeFollowedExtensions = Effect.fn("browser.followedExtensions")(fu
     .withPermits(1)(
       Effect.gen(function* () {
         const followed = yield* read;
-        const agreed = new Map<BrowserExtensionId, Array<ExtensionAccess>>();
+        const agreed = new Map<BrowserExtensionId, Array<BrowserHeldExtension>>();
         for (const { extensions } of followed.devices)
           for (const extension of extensions) {
             if (BUNDLED.has(extension.id) || !extension.runs) continue;
@@ -578,6 +589,13 @@ export const makeFollowedExtensions = Effect.fn("browser.followedExtensions")(fu
             : Option.isSome(
                 yield* Fiber.join(going.fiber).pipe(Effect.timeoutOption(READY_DEADLINE)),
               );
+        const sites = yield* files.writable(path.join(root, SITES));
+        yield* fs.makeDirectory(sites, { recursive: true, mode: 0o700 });
+        for (const name of yield* fs.readDirectory(sites)) {
+          const id = name.split(".")[0];
+          if (!(isExtensionId(id) && agreed.has(id)))
+            yield* removed(path.join(sites, name)).pipe(Effect.ignore);
+        }
         const folders: Array<string> = [];
         for (const [id, agreements] of agreed) {
           const folder = path.join(store, id);
@@ -594,7 +612,22 @@ export const makeFollowedExtensions = Effect.fn("browser.followedExtensions")(fu
               ),
             );
           const manifest = yield* installed(folder);
-          if (Option.isSome(manifest) && withinOf(agreements)(manifest.value)) folders.push(folder);
+          if (Option.isNone(manifest) || !withinOf(agreements)(manifest.value)) continue;
+          // One whose copy cannot be made is left out, never run reaching more than the person lets.
+          const placed = yield* provided(
+            placeWithSites({
+              source: folder,
+              target: path.join(sites, id),
+              sites: narrowestSites(agreements.map((each) => each.sites)),
+              fresh: false,
+            }),
+          ).pipe(
+            Effect.tapError((cause) =>
+              Effect.logWarning("An extension's copy for its sites was not made", cause),
+            ),
+            Effect.option,
+          );
+          if (Option.isSome(placed)) folders.push(placed.value);
         }
         return folders;
       }),

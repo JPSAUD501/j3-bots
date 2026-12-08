@@ -519,12 +519,19 @@ export function sampleDesktopBrowser(
 
 /** The browser's extensions in the gallery: none runs, so its buttons draw nothing of their own. */
 export const sampleDesktopExtensions = (
-  extensions: DesktopExtensions = { unavailable: null, extensions: [], review: null, adding: null },
+  extensions: DesktopExtensions = {
+    unavailable: null,
+    extensions: [],
+    blockedSites: [],
+    review: null,
+    adding: null,
+  },
 ): DesktopExtensionsBridge => ({
   state: () => Promise.resolve(extensions),
   onChange: () => () => {},
   errors: () => Promise.resolve([]),
   buttons: () => Promise.resolve([]),
+  sites: () => Promise.resolve(null),
   onButtons: () => () => {},
   press: () => {},
   onPressAsked: () => () => {},

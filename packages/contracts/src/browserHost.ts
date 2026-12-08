@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
@@ -8,6 +9,7 @@ import { DeviceId, NonNegativeInt, PositiveInt } from "./base.ts";
 import {
   BrowserExtensionCard,
   BrowserExtensionId,
+  BrowserExtensionSites,
   BrowserFormOffer,
   BrowserLoginOffer,
   BrowserPageInput,
@@ -472,13 +474,21 @@ export type BrowserStoreExtension = typeof BrowserStoreExtension.Type;
 
 /**
  * An extension from the Chrome Web Store a desktop has, as it tells the
- * server: what the person agreed it may use, and whether it runs there, on
- * and not withdrawn by Google. The server's browser runs only those that
- * run; one that does not is still one a bot may ask to remove.
+ * server: what the person agreed it may use, whether it runs there, on and
+ * not withdrawn by Google, and the sites the person lets it reach there.
+ * The server's browser runs only those that run, on no site beyond what
+ * every desktop that runs it lets it reach; one that does not run is still
+ * one a bot may ask to remove. A desktop before site access tells no
+ * `sites`: every site its manifest asks for.
  */
 export const BrowserHeldExtension = Schema.Struct({
   ...BrowserStoreExtension.fields,
   runs: Schema.Boolean,
+  sites: BrowserExtensionSites.pipe(
+    Schema.withDecodingDefaultKey(
+      Effect.succeed<BrowserExtensionSites>({ access: { _tag: "all" }, blocked: [] }),
+    ),
+  ),
 });
 export type BrowserHeldExtension = typeof BrowserHeldExtension.Type;
 

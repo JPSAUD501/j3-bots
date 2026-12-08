@@ -52,6 +52,48 @@ export const BrowserExtensionId = Schema.String.check(Schema.isPattern(/^[a-p]{3
 );
 export type BrowserExtensionId = typeof BrowserExtensionId.Type;
 
+/**
+ * A site, as the person names one for extensions' site access: a match
+ * pattern for one host, or a host and those under it (`*.`), on `http`,
+ * `https` or both (`*`), with a port or any, at any path, as
+ * `*://example.com/*` or `https://*.example.com:8443/*`.
+ */
+export const BrowserExtensionSite = Schema.String.check(
+  Schema.isMaxLength(300),
+  Schema.isPattern(/^(\*|https?):\/\/(\*\.)?[a-z0-9.\-[\]:]+(:\d{1,5})?\/\*$/),
+);
+export type BrowserExtensionSite = typeof BrowserExtensionSite.Type;
+
+/** The most sites a list of the person's holds, as Chrome sets none and a list must. */
+export const MAX_BROWSER_EXTENSION_SITES = 200;
+
+/**
+ * Where the person lets an extension read and change sites, as Chrome's
+ * "Site access": on every site it asks for (`all`), or only on those of
+ * `sites` it asks for (`specific`), none while the list is empty.
+ */
+export const BrowserExtensionSiteAccess = Schema.Union([
+  Schema.TaggedStruct("all", {}),
+  Schema.TaggedStruct("specific", {
+    sites: Schema.Array(BrowserExtensionSite).check(
+      Schema.isMaxLength(MAX_BROWSER_EXTENSION_SITES),
+    ),
+  }),
+]);
+export type BrowserExtensionSiteAccess = typeof BrowserExtensionSiteAccess.Type;
+
+/**
+ * An extension's site access, with the sites the person allows no extension
+ * on (`blocked`, Chrome's "Don't allow extensions on these sites").
+ */
+export const BrowserExtensionSites = Schema.Struct({
+  access: BrowserExtensionSiteAccess,
+  blocked: Schema.Array(BrowserExtensionSite).check(
+    Schema.isMaxLength(MAX_BROWSER_EXTENSION_SITES),
+  ),
+});
+export type BrowserExtensionSites = typeof BrowserExtensionSites.Type;
+
 const ExtensionText = (max: number) => Schema.String.check(Schema.isMaxLength(max));
 
 /** An extension's icon, as its review shows it: a PNG of its own, as a data URL. */

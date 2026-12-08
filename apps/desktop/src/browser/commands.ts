@@ -649,6 +649,9 @@ export const makeCommand = (options: {
       case "setExtensionShortcut":
       case "setExtensionShortcutScope":
       case "typingExtensionShortcut":
+      case "setExtensionSiteAccess":
+      case "allowExtensionOnSite":
+      case "setBlockedSites":
       case "extensionPopup":
         options.extensions.command(asked);
         return;

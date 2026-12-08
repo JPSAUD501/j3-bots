@@ -4,6 +4,9 @@ import {
   BrowserExtensionId,
   BrowserExtensionReach,
   BrowserExtensionReview,
+  BrowserExtensionSite,
+  BrowserExtensionSiteAccess,
+  MAX_BROWSER_EXTENSION_SITES,
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -64,6 +67,11 @@ export type ExtensionCommand = typeof ExtensionCommand.Type;
  *   browser on the server, which runs an extension from the store too.
  * - `button`: it runs and has a toolbar button (`ExtensionButtons`).
  * - `commands`: its keyboard shortcuts (`ExtensionCommand`).
+ * - `siteAccess`: where the person lets it read and change sites (decision
+ *   0180); `siteAccessFixed`: it was loaded from a folder whose manifest
+ *   has no `key`, so its id comes from the folder, and a copy with its
+ *   sites narrowed would be another extension: it reaches every site it
+ *   asks for, the blocked ones too.
  */
 export const DesktopExtension = Schema.Struct({
   id: BrowserExtensionId,
@@ -95,6 +103,8 @@ export const DesktopExtension = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed(0)),
   ),
   commands: Schema.Array(ExtensionCommand).check(Schema.isMaxLength(MAX_COMMANDS)),
+  siteAccess: BrowserExtensionSiteAccess,
+  siteAccessFixed: Schema.Boolean,
 });
 export type DesktopExtension = typeof DesktopExtension.Type;
 
@@ -131,11 +141,15 @@ export type ExtensionAddFailure = typeof ExtensionAddFailure.Type;
  * of the app: `no-sandbox`, Chromium's sandbox is off, which the extensions'
  * workers need. `null` while they run. `review`: the extension waiting for
  * the person's yes, over the browser's window. `adding`: one being fetched
- * from the store, or why the last one could not be.
+ * from the store, or why the last one could not be. `blockedSites`: the
+ * sites the person allows no extension on (decision 0180).
  */
 export const DesktopExtensions = Schema.Struct({
   unavailable: Schema.NullOr(Schema.Literal("no-sandbox")),
   extensions: Schema.Array(DesktopExtension).check(Schema.isMaxLength(200)),
+  blockedSites: Schema.Array(BrowserExtensionSite).check(
+    Schema.isMaxLength(MAX_BROWSER_EXTENSION_SITES),
+  ),
   review: Schema.NullOr(ExtensionReview),
   adding: Schema.NullOr(
     Schema.Union([
@@ -145,6 +159,65 @@ export const DesktopExtensions = Schema.Struct({
   ),
 });
 export type DesktopExtensions = typeof DesktopExtensions.Type;
+
+/**
+ * The extensions' site access on one tab's page (decision 0180), as the
+ * extensions menu shows it. `site`: the page's site, its scheme and host,
+ * or `null` on a page that is none (an extension's, the browser's own).
+ * `reload`: the person changed site access since the page loaded, which
+ * it takes once it loads again. For each extension that runs: whether it
+ * can read and change the page as it is loaded now (`reaches`), and what
+ * the person lets it: every site (`all`), this one among theirs (`site`),
+ * or not this one (`no`).
+ */
+export const ExtensionSitesHere = Schema.Struct({
+  site: Schema.NullOr(BrowserExtensionSite),
+  reload: Schema.Boolean,
+  extensions: Schema.Array(
+    Schema.Struct({
+      extension: BrowserExtensionId,
+      reaches: Schema.Boolean,
+      allowed: Schema.Literals(["all", "site", "no"]),
+    }),
+  ).check(Schema.isMaxLength(200)),
+});
+export type ExtensionSitesHere = typeof ExtensionSitesHere.Type;
+
+/**
+ * The site the person typed, as extensions' site access keeps one, or
+ * `null` for text that names none. A host alone is on `http` and `https`
+ * both; `*.` before it, or Chrome's `[*.]`, takes the hosts under it too; a
+ * scheme, `http://` or `https://`, and a port are kept; a path is refused,
+ * as a site has none.
+ */
+export const siteFromInput = (input: string): BrowserExtensionSite | null => {
+  const text = input.trim().toLowerCase();
+  const split = text.indexOf("://");
+  const scheme = split === -1 ? "*" : text.slice(0, split);
+  if (scheme !== "*" && scheme !== "http" && scheme !== "https") return null;
+  let rest = split === -1 ? text : text.slice(split + 3);
+  if (rest.endsWith("/*")) rest = rest.slice(0, -2);
+  else if (rest.endsWith("/")) rest = rest.slice(0, -1);
+  if (rest.includes("/")) return null;
+  const under = rest.startsWith("[*.]") || rest.startsWith("*.");
+  const named = rest.startsWith("[*.]") ? rest.slice(4) : under ? rest.slice(2) : rest;
+  if (named === "" || [..."*?#@\\ "].some((character) => named.includes(character))) return null;
+  const parsed = URL.parse(`http://${named}/`);
+  if (parsed === null || parsed.hostname === "" || parsed.username !== "" || parsed.password !== "")
+    return null;
+  // The port as typed: an address names its scheme's own as none, which a site on both would lose.
+  const colon = named.lastIndexOf(":");
+  const port = colon > named.lastIndexOf("]") ? named.slice(colon) : "";
+  if (port === ":") return null;
+  const site = `${scheme}://${under ? "*." : ""}${parsed.hostname}${port}/*`;
+  return Schema.is(BrowserExtensionSite)(site) ? site : null;
+};
+
+/** A site as the person reads it: no path, and no scheme where it is both. */
+export const siteShown = (site: BrowserExtensionSite): string => {
+  const bare = site.endsWith("/*") ? site.slice(0, -2) : site;
+  return bare.startsWith("*://") ? bare.slice(4) : bare;
+};
 
 /** The longest a button's icon is, as a PNG's data URL: one of 32 pixels square is far less. */
 const MAX_BUTTON_ICON = 200_000;

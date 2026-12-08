@@ -220,6 +220,7 @@ const bridge: DesktopBridge = {
   extensionButtons: (tab) => ipcRenderer.invoke(IPC_CHANNELS.browserExtensionButtons, tab),
   onExtensionButtons: (listener) =>
     listen(IPC_CHANNELS.browserExtensionButtonsChanged, () => listener()),
+  extensionSites: (tab) => ipcRenderer.invoke(IPC_CHANNELS.browserExtensionSites, tab),
   pressExtension: (press) => ipcRenderer.send(IPC_CHANNELS.browserExtensionPressed, press),
   onExtensionPressAsked: (listener) => listen(IPC_CHANNELS.browserExtensionPress, listener),
   placeExtensionPanel: (placement) =>

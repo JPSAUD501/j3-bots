@@ -21,12 +21,16 @@ import { ExtensionShortcuts } from "./ExtensionShortcuts";
 import { useExtensionWords } from "./words";
 import { Icon } from "../../../components/ui/icon";
 import { ExtensionErrors } from "./ExtensionErrors";
+import { ExtensionDetails } from "./ExtensionDetails";
+import { SitePermissions } from "./SitePermissions";
 
 // The extensions of the shared tabs, each with what it can reach, to turn
 // on or off, show in the toolbar, or open the options of. More come from the
 // Chrome Web Store, by its own button or by a link or id pasted here (decision
 // 0129); one from the store, or loaded from a folder, can be removed. Their
-// keyboard shortcuts have a view of their own (decision 0179).
+// keyboard shortcuts have a view of their own (decision 0179), as do each
+// one's details, with its site access, and the sites no extension may
+// reach (decision 0180).
 
 const STORE = "https://chromewebstore.google.com";
 
@@ -39,8 +43,10 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
   const runs = extensions?.unavailable === null;
   /** The extension whose errors the page shows in place of the list, as Chrome's does. */
   const [errorsOf, setErrorsOf] = useState<BrowserExtensionId | null>(null);
-  const [shortcuts, setShortcuts] = useState(false);
+  const [detailsOf, setDetailsOf] = useState<BrowserExtensionId | null>(null);
+  const [view, setView] = useState<"list" | "shortcuts" | "sitePermissions">("list");
   const showing = extensions?.extensions.find((each) => each.id === errorsOf);
+  const details = extensions?.extensions.find((each) => each.id === detailsOf);
   if (showing !== undefined)
     return (
       <div className="h-full overflow-y-auto">
@@ -54,14 +60,39 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
         </div>
       </div>
     );
-  if (runs && shortcuts)
+  if (details !== undefined)
+    return (
+      <div className="h-full overflow-y-auto">
+        <div className="mx-auto max-w-2xl p-6">
+          <ExtensionDetails
+            extension={details}
+            runs={runs}
+            command={command}
+            onBack={() => setDetailsOf(null)}
+          />
+        </div>
+      </div>
+    );
+  if (runs && view === "shortcuts")
     return (
       <div className="h-full overflow-y-auto">
         <div className="mx-auto max-w-2xl p-6">
           <ExtensionShortcuts
             extensions={extensions.extensions}
             command={command}
-            onBack={() => setShortcuts(false)}
+            onBack={() => setView("list")}
+          />
+        </div>
+      </div>
+    );
+  if (runs && view === "sitePermissions")
+    return (
+      <div className="h-full overflow-y-auto">
+        <div className="mx-auto max-w-2xl p-6">
+          <SitePermissions
+            blocked={extensions.blockedSites}
+            command={command}
+            onBack={() => setView("list")}
           />
         </div>
       </div>
@@ -78,7 +109,10 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
           </div>
           {runs && (
             <>
-              <Button size="sm" onClick={() => setShortcuts(true)}>
+              <Button size="sm" onClick={() => setView("sitePermissions")}>
+                {t("desktopBrowser.extensions.sitePermissions")}
+              </Button>
+              <Button size="sm" onClick={() => setView("shortcuts")}>
                 {t("desktopBrowser.extensions.shortcuts")}
               </Button>
               <Button size="sm" onClick={() => command({ _tag: "loadUnpacked" })}>
@@ -107,6 +141,7 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
               runs={runs}
               command={command}
               onErrors={() => setErrorsOf(extension.id)}
+              onDetails={() => setDetailsOf(extension.id)}
             />
           ))}
         </ul>
@@ -120,12 +155,15 @@ function Extension({
   runs,
   command,
   onErrors,
+  onDetails,
 }: {
   readonly extension: DesktopExtension;
   readonly runs: boolean;
   readonly command: InternalPageProps["command"];
   /** Shows its errors in place of the list. */
   readonly onErrors: () => void;
+  /** Shows its details, with its site access, in place of the list. */
+  readonly onDetails: () => void;
 }) {
   const { t, plural } = useI18n();
   const words = useExtensionWords();
@@ -175,7 +213,14 @@ function Extension({
         </p>
       )}
       <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-        <p>{words.sites(extension)}</p>
+        <p>
+          {words.sites(
+            // The sites the person narrowed it to, of those it asks for (decision 0180).
+            extension.siteAccess._tag === "specific" && extension.hosts.length > 0
+              ? { ...extension, hosts: extension.siteAccess.sites }
+              : extension,
+          )}
+        </p>
         {asks !== null && <p>{asks}</p>}
         {missing.map((sentence) => (
           <p key={sentence}>{sentence}</p>
@@ -193,6 +238,9 @@ function Extension({
           {t("desktopBrowser.extensions.pinned")}
         </label>
         <span className="flex-1" />
+        <Button size="sm" variant="ghost" onClick={onDetails}>
+          {t("desktopBrowser.extensions.details")}
+        </Button>
         {extension.errors > 0 && (
           <Button
             size="sm"

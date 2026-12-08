@@ -9,6 +9,25 @@ export { ExtensionInstallFailed, installExtensionArchive } from "./install.ts";
 export { type LocalizedManifest, localizedManifest } from "./localize.ts";
 export { cardOf, reviewOf } from "./review.ts";
 export {
+  anyCovers,
+  anyMatches,
+  globMatches,
+  type MatchPattern,
+  matchPattern,
+  type SitePattern,
+  sitePattern,
+} from "./matchPattern.ts";
+export {
+  ALL_SITES,
+  manifestReaches,
+  narrowestSites,
+  narrowsNothing,
+  placeWithSites,
+  removeWithSites,
+  siteHas,
+  siteOfUrl,
+} from "./siteAccess.ts";
+export {
   decodeSiteOn,
   decodeSiteTurned,
   SiteMode,

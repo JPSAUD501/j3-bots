@@ -57,7 +57,11 @@ const card: BrowserExtensionCard = {
 };
 const asRun = { id: READER, version: "2.4.1", permissions: ["storage"], hosts: ["<all_urls>"] };
 /** As a desktop that has it tells, running it or not. */
-const held = (runs: boolean) => ({ ...asRun, runs });
+const held = (runs: boolean) => ({
+  ...asRun,
+  runs,
+  sites: { access: { _tag: "all" }, blocked: [] } as const,
+});
 
 const CAPABILITIES: BrowserHostHello["capabilities"] = {
   automation: true,

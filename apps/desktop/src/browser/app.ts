@@ -83,6 +83,7 @@ import {
 import {
   DesktopExtensions,
   ExtensionButtons,
+  ExtensionSitesHere,
   ExtensionErrors,
   ExtensionPanelPlacement,
   ExtensionPanelStill,
@@ -321,6 +322,7 @@ const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
 const encodePressAsked = Schema.encodeSync(ExtensionPressAsked);
 const encodeButtons = Schema.encodeSync(ExtensionButtons);
+const encodeSitesHere = Schema.encodeSync(ExtensionSitesHere);
 const decodePress = Schema.decodeUnknownOption(ExtensionPress);
 const decodeTabId = Schema.decodeUnknownOption(Schema.Int);
 const decodeType = Schema.decodeUnknownOption(Schema.String);
@@ -4531,6 +4533,12 @@ export const serveBrowser = (options: {
             ? null
             : encodeButtons(extensions.buttons(tab.value));
         });
+        ipcMain.handle(IPC_CHANNELS.browserExtensionSites, (event, raw: unknown) => {
+          const tab = decodeTabId(raw);
+          if (senderOf(event) === null || Option.isNone(tab)) return null;
+          const here = extensions.sitesHere(tab.value);
+          return here === null ? null : encodeSitesHere(here);
+        });
         ipcMain.on(IPC_CHANNELS.browserExtensionPressed, (event, raw: unknown) => {
           const press = decodePress(raw);
           if (senderOf(event) !== null && Option.isSome(press))
@@ -4912,6 +4920,7 @@ export const serveBrowser = (options: {
           ipcMain.removeHandler(IPC_CHANNELS.browserExtensions);
           ipcMain.removeHandler(IPC_CHANNELS.browserExtensionErrors);
           ipcMain.removeHandler(IPC_CHANNELS.browserExtensionButtons);
+          ipcMain.removeHandler(IPC_CHANNELS.browserExtensionSites);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserExtensionPressed);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPresence);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLastBot);

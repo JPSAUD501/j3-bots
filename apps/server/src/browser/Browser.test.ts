@@ -548,7 +548,8 @@ it.effect("follows the extensions from the store a desktop runs, until it is rev
       permissions: ["storage"],
       hosts: ["https://example.test/*"],
       runs: true,
-    };
+      sites: { access: { _tag: "all" }, blocked: [] },
+    } as const;
     yield* host.runFromStore([extension]);
     yield* followedBy((count) => count === 1);
     assert.deepStrictEqual((yield* server.followed).get(computer), [extension]);
@@ -570,6 +571,7 @@ it.effect("stops following a desktop that comes back unable to run extensions", 
         permissions: [],
         hosts: [],
         runs: true,
+        sites: { access: { _tag: "all" }, blocked: [] },
       },
     ]);
     while (!(yield* server.followed).has(computer)) yield* Effect.yieldNow;
