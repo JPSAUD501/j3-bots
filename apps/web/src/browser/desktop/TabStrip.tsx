@@ -49,6 +49,7 @@ import {
   layoutStrip,
   listsTabs,
   movedTo,
+  movedTogether,
   type Room,
   type Slot,
   type StripTab,
@@ -64,8 +65,10 @@ import { Icon } from "../../components/ui/icon";
 // badge of the bot on the tab on it, the title, the sound a page plays and
 // the close button. They share the strip's width, shrink to their icons when
 // there are many, and then the strip scrolls. A tab is dragged to another place in the
-// strip; dragged off it, it leaves for a window of its own, or for another
-// window's strip, which shows where it would go (decision 0142). Its own menu
+// strip; dragged off it, with the tabs selected with it, or a group by its chip, it
+// leaves for a window of its own that follows the pointer, and over another window's
+// strip it goes in there, where the pointer holds it, the others making room, until
+// it is let go or dragged out again (decision 0142). Its own menu
 // opens on a right-click. Pinned tabs come first, as their icon alone. In a window that fills the screen
 // the tabs reach its top edge, so a press there still finds one, as in Chrome. A
 // group's tabs sit together after its chip, over a line in its color; a tab
@@ -152,6 +155,33 @@ interface Press {
    */
   readonly group: TabGroupId | null;
 }
+
+/** A drag the main process carries over the strip, and where what it holds starts, once drawn here. */
+interface Carry {
+  readonly over: NonNullable<BrowserTabDragOver>;
+  x: number | null;
+}
+
+/** Where what a carried drag holds goes, as the strip draws it. */
+type Placed =
+  | {
+      readonly _tag: "tab";
+      readonly ref: BrowserTabRef;
+      readonly index: number;
+      readonly group: TabGroupId | null;
+    }
+  | {
+      readonly _tag: "group";
+      readonly ref: BrowserTabRef;
+      readonly group: TabGroupId;
+      readonly index: number;
+    }
+  | {
+      readonly _tag: "tabs";
+      readonly ref: BrowserTabRef;
+      readonly refs: ReadonlyArray<BrowserTabRef>;
+      readonly index: number;
+    };
 
 export function TabStrip({
   bridge,
@@ -289,17 +319,27 @@ export function TabStrip({
     readonly group: TabGroupId;
     readonly index: number;
   } | null>(null);
+  // Tabs dragged in together from another window, and where among the others they would go.
+  const [blockDrag, setBlockDrag] = useState<{
+    readonly refs: ReadonlyArray<BrowserTabRef>;
+    readonly index: number;
+  } | null>(null);
   const press = useRef<Press | null>(null);
+  // A drag the main process carries over this strip, from another window or out of this one's
+  // (`BrowserTabDragOver`), and where it draws what is dragged once it is here.
+  const carry = useRef<Carry | null>(null);
 
-  /** `order` with the dragged tab where it is held, in the group it would end in, or the dragged group. */
+  /** `order` with the dragged tab where it is held, in the group it would end in, or the dragged group or tabs. */
   const dragged = (order: ReadonlyArray<DesktopBrowserTab>) =>
     groupDrag !== null
       ? groupMovedTo(order, groupDrag.group, groupDrag.index)
-      : drag === null
-        ? order
-        : movedTo(order, drag.ref, drag.index).map((tab) =>
-            tab.ref === drag.ref ? { ...tab, group: drag.group } : tab,
-          );
+      : blockDrag !== null
+        ? movedTogether(order, (tab) => blockDrag.refs.includes(tab.ref), blockDrag.index)
+        : drag === null
+          ? order
+          : movedTo(order, drag.ref, drag.index).map((tab) =>
+              tab.ref === drag.ref ? { ...tab, group: drag.group } : tab,
+            );
   const shownOrder = dragged(ordered);
   const items = itemsOf(ordered, byId, chipWidths);
   const base = layoutStrip(items, room, { frozen });
@@ -397,23 +437,35 @@ export function TabStrip({
       closing.add(tab.ref);
     }
     const held = press.current;
+    const carried = carry.current;
     const holding = new Map<string, number>();
+    /** `members`, laid out together where they would go, drawn from where the first is held at `x`. */
+    const holdTogether = (members: ReadonlyArray<string>, x: number) => {
+      const first = members[0];
+      const shift = x - ((first === undefined ? undefined : targets.get(first)?.x) ?? x);
+      for (const key of members) {
+        const room = targets.get(key);
+        if (room !== undefined) holding.set(key, room.x + shift);
+      }
+    };
+    /** The group's chip, tabs and line. */
+    const groupMembers = (group: TabGroupId) => [
+      chipKey(group),
+      lineKey(group),
+      ...ordered.filter((tab) => tab.group === group).map((tab) => tab.ref),
+    ];
     if (held?.dragging === true && !held.away) {
       if (held.group === null) holding.set(held.ref, held.x);
-      else {
-        // The group's chip, tabs and line, laid out where it would go, drawn from where the chip is held.
-        const { group } = held;
-        const shift = held.x - (targets.get(chipKey(group))?.x ?? held.x);
-        const members = [
-          chipKey(group),
-          lineKey(group),
-          ...ordered.filter((tab) => tab.group === group).map((tab) => tab.ref),
-        ];
-        for (const key of members) {
-          const room = targets.get(key);
-          if (room !== undefined) holding.set(key, room.x + shift);
-        }
-      }
+      else holdTogether(groupMembers(held.group), held.x);
+    } else if (carried !== null && carried.x !== null) {
+      const { over, x } = carried;
+      if (over.group !== null) holdTogether(groupMembers(over.group), x);
+      else if (over.tabs.length === 1) holding.set(over.tab, x);
+      else
+        holdTogether(
+          shownOrder.filter((tab) => over.tabs.includes(tab.ref)).map((tab) => tab.ref),
+          x,
+        );
     }
     motion.arrange({ targets, leaving: closing, folded, held: holding, front });
   };
@@ -601,18 +653,65 @@ export function TabStrip({
 
   /** Tells the main process where the tab dragged off the strip is now. */
   const dragTab = (held: Press, phase: "out" | "move" | "drop" | "cancel") =>
-    command({ _tag: "dragTab", tab: held.ref, phase, at: held.last, anchor: held.anchor });
+    command({
+      _tag: "dragTab",
+      tab: held.ref,
+      group: held.group,
+      phase,
+      at: held.last,
+      anchor: held.anchor,
+      grab: held.grab,
+    });
 
   /**
-   * Whether the pointer at `y` has left the strip, up or down, by more than
-   * the strip's magnetism: the tab leaves it with the pointer.
+   * Whether the pointer at `x`, `y` has left the strip, up or down, by more
+   * than the strip's magnetism, or the window, to a side: the tab leaves it
+   * with the pointer, for a window of its own or another window's strip.
    */
-  const offStrip = (y: number) => {
+  const offStrip = (x: number, y: number) => {
     const box = strip.current?.getBoundingClientRect();
     return (
       box !== undefined &&
-      (y < box.top - TAB_STRIP_MAGNETISM || y > box.bottom + TAB_STRIP_MAGNETISM)
+      (y < box.top - TAB_STRIP_MAGNETISM ||
+        y > box.bottom + TAB_STRIP_MAGNETISM ||
+        x < 0 ||
+        x > window.innerWidth)
     );
+  };
+
+  /** Whether a drag of `held` takes every tab of the window, which then goes along with them. */
+  const takesAll = (held: Press) =>
+    (held.group !== null
+      ? ordered.filter((tab) => tab.group === held.group).length
+      : held.among
+        ? selected.length
+        : 1) === ordered.length;
+
+  /** Hands `held` to the main process, the pointer off the strip: it carries the drag on from here. */
+  const away = (held: Press) => {
+    if (layer === null) return;
+    held.away = true;
+    // In a window of its own what is dragged comes first, where the pointer holds it as here.
+    if (!takesAll(held)) {
+      const scrolled = viewport.current === null ? 0 : Math.abs(viewport.current.scrollLeft);
+      // The tabs selected before it come before it there too.
+      const before = held.among
+        ? ordered
+            .slice(0, held.from)
+            .filter((tab) => selected.includes(tab.ref))
+            .reduce((sum, tab) => {
+              const slot = base.slots.find((each) => each.ref === tab.ref);
+              return sum + (slot === undefined ? 0 : slot.width + GAP);
+            }, 0)
+        : 0;
+      held.anchor = {
+        x: layer.getBoundingClientRect().left + scrolled + before + held.grab,
+        y: held.start.y,
+      };
+    }
+    setDrag(null);
+    setGroupDrag(null);
+    dragTab(held, "out");
   };
 
   /** The press ends where the pointer went up: let go there when `dropped`, else put back. */
@@ -628,6 +727,7 @@ export function TabStrip({
     if (held.element.hasPointerCapture(held.pointer)) {
       held.element.releasePointerCapture(held.pointer);
     }
+    if (held.away) return dragTab(held, dropped ? "drop" : "cancel");
     if (held.group !== null) {
       setGroupDrag(null);
       if (!dropped || held.index === held.from || here === null) return;
@@ -636,7 +736,6 @@ export function TabStrip({
       command({ _tag: "moveGroup", group: held.group, to: here, index: held.index });
       return;
     }
-    if (held.away) return dragTab(held, dropped ? "drop" : "cancel");
     setDrag(null);
     const was = ordered.find((tab) => tab.ref === held.ref)?.group ?? null;
     const order = movedTo(ordered, held.ref, held.index);
@@ -691,22 +790,10 @@ export function TabStrip({
       held.dragging = true;
       held.element.setPointerCapture(event.pointerId);
     }
+    // Off the strip, or every tab of the window, which takes its window along: the main process
+    // takes it on.
+    if (takesAll(held) || offStrip(event.clientX, event.clientY)) return away(held);
     if (held.group !== null) return followGroup(held, held.group);
-    // Off the strip, or the window's only tab, which takes its window along: the main process
-    // takes it on. In a window of its own it is the first tab, where the pointer holds it as here.
-    if (ordered.length === 1 || offStrip(event.clientY)) {
-      held.away = true;
-      const scrolled = viewport.current === null ? 0 : Math.abs(viewport.current.scrollLeft);
-      if (ordered.length > 1) {
-        held.anchor = {
-          x: layer.getBoundingClientRect().left + scrolled + held.grab,
-          y: held.start.y,
-        };
-      }
-      setDrag(null);
-      dragTab(held, "out");
-      return;
-    }
     const slot = base.slots.find((each) => each.ref === held.ref);
     const width = slot?.width ?? 0;
     held.x = Math.min(
@@ -752,13 +839,12 @@ export function TabStrip({
     };
   }, []);
 
-  // A tab dragged over the strip from elsewhere: a gap shows where it would go, and let go, it
-  // goes there.
+  // A link dragged over the strip, between two tabs: a mark shows where it would open.
   const [incoming, setIncoming] = useState<number | null>(null);
-  /** Where a tab dragged over the strip at `clientX` goes among the others, and where the gap is. */
-  const gapAt = (ref: BrowserTabRef | null, clientX: number) => {
+  /** Where a link dragged over the strip at `clientX` opens among the tabs, and where the mark is. */
+  const gapAt = (clientX: number) => {
     // A group's chip is no tab: the index is among the window's tabs.
-    const others = base.slots.filter((slot) => slot.ref !== ref && !slot.chip);
+    const others = base.slots.filter((slot) => !slot.chip);
     if (layer === null || lists) return { index: others.length, x: null };
     const at = toStrip(layer, clientX);
     const index = others.filter((slot) => slot.x + slot.width / 2 < at).length;
@@ -772,16 +858,129 @@ export function TabStrip({
           : 0;
     return { index, x };
   };
-  const draggedOver = useEffectEvent((over: BrowserTabDragOver) => {
-    if (over === null) return setIncoming(null);
-    const gap = gapAt(over.tab, over.x);
-    if (!over.drop) return setIncoming(gap.x);
-    setIncoming(null);
-    if (here !== null) {
-      command({ _tag: "moveToWindow", tab: over.tab, to: here, index: gap.index });
+  /**
+   * Draws what the carried drag holds under the pointer, the others making
+   * room, once it is among `shown`; answers where it would go, if it is.
+   */
+  const place = (shown: ReadonlyArray<DesktopBrowserTab>): Placed | null => {
+    const carried = carry.current;
+    if (carried === null) return null;
+    const { over } = carried;
+    const present = new Set(shown.map((tab) => tab.ref));
+    if (layer === null || lists || !over.tabs.every((ref) => present.has(ref))) {
+      carried.x = null;
+      setDrag(null);
+      setGroupDrag(null);
+      setBlockDrag(null);
+      return null;
     }
+    const at = toStrip(layer, over.x) - over.grab;
+    /** Where in the strip `members` start, held at `start`, kept within it. */
+    const within = (members: ReadonlySet<string>, start: number) => {
+      const own = base.slots.filter((slot) => members.has(slot.ref) && !slot.folded);
+      const from = own[0]?.x ?? 0;
+      const width = Math.max(0, ...own.map((slot) => slot.x + slot.width)) - from;
+      return Math.min(Math.max(0, base.width - width), Math.max(0, start));
+    };
+    if (over.group !== null) {
+      const { group } = over;
+      const members = new Set<string>([chipKey(group), ...over.tabs]);
+      const x = within(members, at);
+      const index = groupIndexAt(ordered, base.slots, members, x);
+      carried.x = x;
+      if (groupDrag?.group !== group || groupDrag.index !== index) setGroupDrag({ group, index });
+      else arrange();
+      return { _tag: "group", ref: over.tab, group, index };
+    }
+    const tab = ordered.find((each) => each.ref === over.tab);
+    if (tab === undefined) return null;
+    if (over.tabs.length === 1) {
+      const x = within(new Set([tab.ref]), at);
+      const width = base.slots.find((slot) => slot.ref === tab.ref)?.width ?? 0;
+      const index = indexAt(items, base.slots, tab, x + width / 2);
+      const group = groupAfterMove(movedTo(ordered, tab.ref, index), tab.ref, tab.group, collapsed);
+      carried.x = x;
+      if (drag?.ref !== tab.ref || drag.index !== index || drag.group !== group) {
+        setDrag({ ref: tab.ref, index, group });
+      } else arrange();
+      return { _tag: "tab", ref: tab.ref, index, group };
+    }
+    // Several, held by one of them: they start before it by the width of those before it.
+    const members = new Set<string>(over.tabs);
+    const before = ordered
+      .slice(
+        0,
+        ordered.findIndex((each) => each.ref === tab.ref),
+      )
+      .filter((each) => members.has(each.ref))
+      .reduce((sum, each) => {
+        const slot = base.slots.find((one) => one.ref === each.ref);
+        return sum + (slot === undefined ? 0 : slot.width + GAP);
+      }, 0);
+    const x = within(members, at - before);
+    const index = groupIndexAt(ordered, base.slots, members, x);
+    carried.x = x;
+    if (blockDrag?.index !== index || !sameRefs(blockDrag.refs, over.tabs)) {
+      setBlockDrag({ refs: over.tabs, index });
+    } else arrange();
+    return { _tag: "tabs", ref: tab.ref, refs: over.tabs, index };
+  };
+
+  /** Puts what was carried in where the strip draws it, as the person let it go there. */
+  const putCarried = (placed: Placed) => {
+    if (here === null) return;
+    switch (placed._tag) {
+      case "group": {
+        const order = groupMovedTo(ordered, placed.group, placed.index);
+        setAsked({ order: order.map((tab) => tab.ref), tab: placed.ref, group: placed.group });
+        command({ _tag: "moveGroup", group: placed.group, to: here, index: placed.index });
+        return;
+      }
+      case "tab": {
+        const order = movedTo(ordered, placed.ref, placed.index);
+        setAsked({ order: order.map((tab) => tab.ref), tab: placed.ref, group: placed.group });
+        command({ _tag: "move", tab: placed.ref, index: placed.index, group: placed.group });
+        return;
+      }
+      case "tabs": {
+        const order = movedTogether(ordered, (tab) => placed.refs.includes(tab.ref), placed.index);
+        setAsked({ order: order.map((tab) => tab.ref), tab: placed.ref, group: null });
+        // The tab held goes before the first tab after them, and those selected with it gather
+        // around it, as the browser puts tabs dragged together.
+        const rest = ordered.filter((tab) => !placed.refs.includes(tab.ref));
+        const others = ordered.filter((tab) => tab.ref !== placed.ref);
+        const next = rest[placed.index];
+        const index = next === undefined ? others.length : others.indexOf(next);
+        command({ _tag: "move", tab: placed.ref, index, group: null });
+        return;
+      }
+    }
+  };
+
+  const draggedOver = useEffectEvent((over: BrowserTabDragOver) => {
+    if (over === null) {
+      if (carry.current === null) return;
+      carry.current = null;
+      setDrag(null);
+      setGroupDrag(null);
+      setBlockDrag(null);
+      return;
+    }
+    carry.current = { over, x: carry.current?.x ?? null };
+    const placed = place(ordered);
+    if (!over.drop) return;
+    carry.current = null;
+    setDrag(null);
+    setGroupDrag(null);
+    setBlockDrag(null);
+    if (placed !== null) putCarried(placed);
   });
   useEffect(() => bridge.onTabDragOver(draggedOver), [bridge]);
+  // What is carried comes into this window after the main process says where the pointer is.
+  const placeCarried = useEffectEvent((shown: ReadonlyArray<DesktopBrowserTab>) => {
+    if (carry.current !== null) place(shown);
+  });
+  useLayoutEffect(() => placeCarried(ordered), [ordered]);
 
   const close = (tab: DesktopBrowserTab, byPointer: boolean) => {
     // Closed with the pointer, the others keep their width while it stays, so the next close button comes under it.
@@ -816,7 +1015,7 @@ export function TabStrip({
     if (under === null || ref === undefined) return { _tag: "new" };
     const box = under.getBoundingClientRect();
     if (dropsInto(event.clientX, box.left, box.width)) return { _tag: "tab", ref };
-    return { _tag: "between", ...gapAt(null, event.clientX) };
+    return { _tag: "between", ...gapAt(event.clientX) };
   };
   const dragOver = (event: ReactDragEvent<HTMLElement>) => {
     if (!opensDropped(event.dataTransfer.types)) return;
@@ -897,7 +1096,10 @@ export function TabStrip({
         selected={tab.ref === front || selected.includes(tab.ref)}
         reachesTop={reachesTop && !lists}
         held={drag?.ref === tab.ref}
-        raised={groupDrag !== null && tab.group === groupDrag.group}
+        raised={
+          (groupDrag !== null && tab.group === groupDrag.group) ||
+          blockDrag?.refs.includes(tab.ref) === true
+        }
         dropOn={dropOn === tab.ref}
         closing={closing}
         face={presence?.face(tab.ref) ?? null}
@@ -1164,6 +1366,9 @@ const sameOrder = (tabs: ReadonlyArray<DesktopBrowserTab>, order: ReadonlyArray<
 
 const sameSet = (tabs: ReadonlyArray<DesktopBrowserTab>, order: ReadonlyArray<BrowserTabRef>) =>
   tabs.length === order.length && tabs.every((tab) => order.includes(tab.ref));
+
+const sameRefs = (a: ReadonlyArray<BrowserTabRef>, b: ReadonlyArray<BrowserTabRef>) =>
+  a.length === b.length && a.every((ref, index) => ref === b[index]);
 
 function Tab({
   tab,

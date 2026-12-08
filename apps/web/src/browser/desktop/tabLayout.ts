@@ -222,19 +222,22 @@ export const groupIndexAt = (
   return at - first <= end - at ? first : end;
 };
 
+/** `order` with the tabs `moving` picks taken out and put together, in their order, at `index` among the rest. */
+export const movedTogether = <T>(
+  order: ReadonlyArray<T>,
+  moving: (tab: T) => boolean,
+  index: number,
+): ReadonlyArray<T> => {
+  const rest = order.filter((tab) => !moving(tab));
+  return [...rest.slice(0, index), ...order.filter(moving), ...rest.slice(index)];
+};
+
 /** `order` with the tabs of `group` taken out and put together, in their order, at `index` among the rest. */
 export const groupMovedTo = <T extends Grouped>(
   order: ReadonlyArray<T>,
   group: TabGroupId,
   index: number,
-): ReadonlyArray<T> => {
-  const rest = order.filter((tab) => tab.group !== group);
-  return [
-    ...rest.slice(0, index),
-    ...order.filter((tab) => tab.group === group),
-    ...rest.slice(index),
-  ];
-};
+): ReadonlyArray<T> => movedTogether(order, (tab) => tab.group === group, index);
 
 /** `order` with `ref` taken out and put at `index` among the rest. */
 export const movedTo = <T extends { readonly ref: string }>(

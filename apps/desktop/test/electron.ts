@@ -240,6 +240,29 @@ export const clickClosingWindow = (app: ElectronApplication, target: Locator) =>
     );
   });
 
+/**
+ * Lets go, at `point` in its CSS pixels, of the pointer `page` holds, as the
+ * window system gives the window the release: from the app's main process,
+ * into the window's page. A drag that takes every tab of the window holding
+ * the pointer into another window closes that window as it is let go, and
+ * Playwright's own release waits for the page to acknowledge it, which a page
+ * whose window closes meanwhile never does.
+ */
+export const releaseClosingWindow = (
+  app: ElectronApplication,
+  page: Page,
+  point: { readonly x: number; readonly y: number },
+) =>
+  Effect.promise(async () => {
+    const window = await app.browserWindow(page);
+    await window.evaluate(({ webContents }, { x, y }) => {
+      // The window's own pixels: the page's, times its zoom.
+      const zoom = webContents.getZoomFactor();
+      const at = { x: Math.round(x * zoom), y: Math.round(y * zoom) };
+      webContents.sendInputEvent({ type: "mouseUp", ...at, button: "left", clickCount: 1 });
+    }, point);
+  });
+
 /** The page's stored credential record, as JSON. */
 export const storedCredential = (page: Page) =>
   page.evaluate(

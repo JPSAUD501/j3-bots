@@ -903,16 +903,21 @@ export const DesktopBrowserCommand = Schema.Union([
   }),
   /**
    * A tab dragged out of the strip of the window that sends it, which holds
-   * the pointer until it goes up (`BrowserTabDragPhase`). `at`: where the
-   * pointer is, in that page's CSS pixels, outside its window too. `anchor`:
-   * where in the window the tab is dragged in the pointer stays, in the same
-   * pixels: on the tab as it was taken.
+   * the pointer until it goes up (`BrowserTabDragPhase`), with the tabs
+   * selected with it, or its group whole when `group` is the group whose chip
+   * was taken (`tab` its first tab then). `at`: where the pointer is, in that
+   * page's CSS pixels, outside its window too. `anchor`: where in the window
+   * the tab is dragged in the pointer stays, in the same pixels: on the tab as
+   * it was taken. `grab`: where along the tab, or the chip, the pointer holds
+   * it, in px from its start.
    */
   Schema.TaggedStruct("dragTab", {
     ...OnTab,
+    group: Schema.NullOr(TabGroupId),
     phase: Schema.Literals(["out", "move", "drop", "cancel"]),
     at: Point,
     anchor: Point,
+    grab: Pixels,
   }),
   Schema.TaggedStruct("close", OnTab),
   /**
@@ -1332,13 +1337,24 @@ export const BrowserBubblePlacement = Schema.Struct({
 export type BrowserBubblePlacement = typeof BrowserBubblePlacement.Type;
 
 /**
- * From the main process: a tab dragged from another window, or out of this
- * one's strip, is over this window's strip at `x`, in its page's CSS pixels.
- * `drop`: it was let go there, and the page moves it in where it shows the
- * gap, with `moveToWindow`. `null`: it left the strip.
+ * From the main process: a drag it carries is over this window's strip, the
+ * pointer at `x` in its page's CSS pixels. `tab` is the tab the pointer
+ * holds, `grab` px from its start, or from its group's chip when `group` is
+ * dragged whole; `tabs` is every tab dragged, in order. Once they are in this
+ * window, the strip draws them under the pointer, the others making room; a
+ * private tab and a shared one never come to the same strip. `drop`: they
+ * were let go there, and the page puts them where it draws them (`move`, or
+ * `moveGroup`). `null`: the drag left the strip, or ended.
  */
 export const BrowserTabDragOver = Schema.NullOr(
-  Schema.Struct({ tab: BrowserTabRef, x: Pixels, drop: Schema.Boolean }),
+  Schema.Struct({
+    tab: BrowserTabRef,
+    tabs: Schema.Array(BrowserTabRef).check(Schema.isMinLength(1)),
+    group: Schema.NullOr(TabGroupId),
+    x: Pixels,
+    grab: Pixels,
+    drop: Schema.Boolean,
+  }),
 );
 export type BrowserTabDragOver = typeof BrowserTabDragOver.Type;
 

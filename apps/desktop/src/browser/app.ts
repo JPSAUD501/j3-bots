@@ -66,7 +66,6 @@ import {
   IPC_CHANNELS,
   CONTROLS_ROW,
   MAX_MENU_ROWS,
-  TAB_STRIP_MAGNETISM,
   type SearchEngine,
   type MediaArtwork,
   type TabGroupId,
@@ -492,26 +491,39 @@ interface Pane {
   panel: ExtensionPanelPlacement | null;
 }
 
-/** A tab dragged out of a window's strip, until the pointer goes up (decision 0142). */
+/** Tabs dragged out of a window's strip, until the pointer goes up (decision 0142). */
 interface TabDragging {
+  /** The tab the pointer holds: of a group dragged by its chip, its first. */
   readonly tab: BrowserTabRef;
-  /** The window whose page holds the pointer: the one the tab was dragged out of. */
+  /** Every tab dragged, in order: the tab, with the tabs selected with it. */
+  readonly tabs: ReadonlyArray<BrowserTabRef>;
+  /** The group dragged whole by its chip, if one is. */
+  readonly group: TabGroupId | null;
+  /** The window whose page holds the pointer: the one the tabs were dragged out of. */
   readonly source: Pane;
-  /** Where the tab was, for a drag called off. */
-  readonly from: { readonly window: BrowserWindowId; readonly index: number };
-  /** It was its window's only tab: the window itself follows the pointer, as in Chrome. */
+  /** Where each tab was there, in order, for a drag called off. */
+  readonly from: ReadonlyArray<{
+    readonly ref: BrowserTabRef;
+    readonly index: number;
+    readonly group: TabGroupId | null;
+  }>;
+  /** They were every tab of their window: the window itself follows the pointer, as in Chrome. */
   readonly alone: boolean;
-  /** Where in the window the tab goes in the pointer stays, in its page's CSS pixels. */
-  readonly anchor: TabDrag.Point;
-  /** Where the window that follows the pointer was before, for a drag called off. */
-  readonly startedAt: Electron.Rectangle;
   /**
-   * The window that follows the pointer; `null` where the app can neither
-   * know nor set where its windows are (Wayland, full screen): the tab gets
-   * a window of its own as it is let go instead.
+   * Whether the app knows and sets where its windows are; not on Wayland nor
+   * in full screen, where only the strip of the window holding the pointer is
+   * found, and the tabs get a window of their own as they are let go elsewhere.
    */
+  readonly placeable: boolean;
+  /** Where in a window the tab goes in the pointer stays, in its page's CSS pixels. */
+  readonly anchor: TabDrag.Point;
+  /** Where along the tab, or the group's chip, the pointer holds it, in px from its start. */
+  readonly grab: number;
+  /** Where the window they were dragged out of was, for a drag called off. */
+  readonly startedAt: Electron.Rectangle;
+  /** The window that follows the pointer with the tabs, while they are in no strip. */
   moving: Pane | null;
-  /** The window whose strip the tab is over, and where along it. */
+  /** The window whose strip the tabs are over, and in, and where along it the pointer is. */
   over: { readonly pane: Pane; readonly x: number } | null;
 }
 
@@ -1977,7 +1989,9 @@ export const serveBrowser = (options: {
      */
     const closeEmpty = () => {
       for (const pane of panes.values()) {
-        if (pane.revealed && strip.order(pane.id).length === 0) pane.window.close();
+        // The window a drag's pointer is held in waits for it to go up (`hold`).
+        if (pane.revealed && pane !== dragging?.source && strip.order(pane.id).length === 0)
+          pane.window.close();
       }
     };
 
@@ -2228,7 +2242,10 @@ export const serveBrowser = (options: {
         // Put away by the person, it can be opened again as a closed window is in Chrome.
         if (!appQuitting) strip.windowAway(id);
         // Its page held the pointer of a drag: no more of it comes.
-        if (dragging?.source === opened) dragging = null;
+        if (dragging?.source === opened) {
+          dragging = null;
+          strip.hold(null);
+        }
         // A window whose first tab never came is gone with it.
         strip.dropEmpty(id);
         focusOn(lookedAt());
@@ -2260,14 +2277,15 @@ export const serveBrowser = (options: {
     const reveal = (shown: Pane) => {
       if (shown.revealed || shown.window.isDestroyed()) return;
       shown.revealed = true;
-      // Every tab closed while it was on its way: there is nothing to show it for.
+      // A window a dragged tab opened shows without taking the focus from the one holding the pointer.
+      const inactive = quietly.delete(shown.id);
+      // Every tab closed, or was dragged on, while it was on its way: there is nothing to show it for.
       if (strip.order(shown.id).length === 0) {
         shown.window.close();
         return;
       }
       if (shown.maximizes) shown.window.maximize();
-      // A window a dragged tab opened shows without taking the focus from the one holding the pointer.
-      if (quietly.delete(shown.id)) shown.window.showInactive();
+      if (inactive) shown.window.showInactive();
       else shown.window.show();
       strip.used(shown.id);
       focusOn(strip.front(shown.id));
@@ -2311,7 +2329,7 @@ export const serveBrowser = (options: {
     };
 
     // -----------------------------------------------------------------------
-    // A tab dragged out of a strip (decision 0142)
+    // Tabs dragged out of a strip (decision 0142)
 
     let dragging: TabDragging | null = null;
     /** The windows a dragged tab is opening: they show without taking the focus. */
@@ -2329,23 +2347,112 @@ export const serveBrowser = (options: {
       const content = window.getContentBounds();
       return { x: content.x - outer.x, y: content.y - outer.y };
     };
-    /** Tells `pane`'s page where the dragged tab is over its strip, or that it left. */
+    /** Tells `pane`'s page where the dragged tabs are over its strip, or that they left it. */
     const tellOver = (pane: Pane, over: BrowserTabDragOver) => {
       if (!pane.window.isDestroyed()) {
         pane.window.webContents.send(IPC_CHANNELS.browserTabDragOver, over);
       }
     };
-    const hover = (drag: TabDragging, over: TabDragging["over"]) => {
+    /** What `drag` moves now: its group's tabs as they are, or its tabs. */
+    const draggedTabs = (drag: TabDragging) =>
+      drag.group === null ? drag.tabs : strip.tabsOf(drag.group);
+    /** The strip under the pointer is `over`'s, or none: its page draws the tabs where the pointer is. */
+    const hover = (drag: TabDragging, over: TabDragging["over"], drop = false) => {
       if (drag.over !== null && drag.over.pane !== over?.pane) tellOver(drag.over.pane, null);
       drag.over = over;
-      if (over !== null) tellOver(over.pane, { tab: drag.tab, x: over.x, drop: false });
+      if (over === null) return;
+      const tabs = draggedTabs(drag);
+      tellOver(over.pane, {
+        tab: drag.tab,
+        tabs: tabs.length > 0 ? tabs : [drag.tab],
+        group: drag.group,
+        x: over.x,
+        grab: drag.grab,
+        drop,
+      });
     };
 
-    /** The pointer is at `at` in the dragging page: the strip under it shows a gap, the window follows. */
+    /** Moves what `drag` holds to `window`, at `index` or last, or to a new window (`null`). */
+    const carry = (drag: TabDragging, window: BrowserWindowId | null, index: number | null) => {
+      if (drag.group === null) return strip.moveTabs(drag.tabs, window, index, drag.tab);
+      const shown = strip.moveGroup(drag.group, window, index);
+      return shown === null ? null : (strip.windowOf(shown) ?? null);
+    };
+
+    /**
+     * The tabs come into `pane`'s strip, under the pointer at `x` in its page,
+     * as Chrome attaches a dragged tab to the strip it is over: the window
+     * that followed the pointer with them is left with none.
+     */
+    const attach = (drag: TabDragging, pane: Pane, x: number) => {
+      if (strip.windowOf(drag.tab) !== pane.id) {
+        const leaving = strip.front(pane.id);
+        if (carry(drag, pane.id, null) === null) return;
+        if (leaving !== null && leaving !== strip.front(pane.id)) capturePreview(leaving);
+        const left = drag.moving;
+        drag.moving = null;
+        // A window of their own closes as it is left with no tab. The one the pointer is held in
+        // stays until it goes up, as Chrome keeps it where it cannot hand the pointer to another
+        // window: back where it was.
+        if (left === drag.source && !left.window.isDestroyed()) {
+          left.window.setBounds(drag.startedAt);
+        }
+        // The window they come into is the one in front, as in Chrome.
+        if (!pane.window.isDestroyed()) pane.window.moveTop();
+        strip.used(pane.id);
+        focusOn(lookedAt());
+      }
+      hover(drag, { pane, x });
+    };
+
+    /**
+     * Over no strip, the tabs follow the pointer at `point` on the screen in a
+     * window: the one they were dragged out of when they were all its tabs, as
+     * in Chrome, or else a new one, as large, which opens under the pointer
+     * without taking the focus from the window that holds it.
+     */
+    const detach = (drag: TabDragging, point: TabDrag.Point) => {
+      hover(drag, null);
+      if (drag.moving === null) {
+        const home = drag.alone ? drag.source : null;
+        if (home !== null) {
+          if (strip.windowOf(drag.tab) !== home.id && carry(drag, home.id, 0) === null) return;
+          drag.moving = home;
+        } else {
+          const zoom = drag.source.window.webContents.getZoomFactor();
+          const corner = TabDrag.windowAt(point, drag.anchor, zoom);
+          const frame = frameOf(drag.source.window);
+          const { width, height } = drag.source.window.getNormalBounds();
+          const torn = carry(drag, null, null);
+          if (torn === null) return;
+          places.set(torn, {
+            x: corner.x - frame.x,
+            y: corner.y - frame.y,
+            width,
+            height,
+            maximized: false,
+          });
+          quietly.add(torn);
+          show(drag.tab);
+          drag.moving = panes.get(torn) ?? null;
+          return;
+        }
+      }
+      const { moving } = drag;
+      if (moving === null || moving.window.isDestroyed()) return;
+      const corner = TabDrag.windowAt(
+        point,
+        drag.anchor,
+        moving.window.webContents.getZoomFactor(),
+      );
+      const frame = frameOf(moving.window);
+      moving.window.setPosition(corner.x - frame.x, corner.y - frame.y);
+    };
+
+    /** The pointer is at `at` in the dragging page: the tabs go into the strip under it, or follow it. */
     const dragAlong = (drag: TabDragging, at: TabDrag.Point) => {
       const source = areaOf(drag.source);
-      const moving = drag.moving;
-      if (moving === null) {
+      if (!drag.placeable) {
         // Where no window's place is known, only the strip of the window holding the pointer is found.
         const width = source.content.width / source.zoom;
         const over = TabDrag.overStrip(at, width, CONTROLS_ROW.browserStrip);
@@ -2353,14 +2460,15 @@ export const serveBrowser = (options: {
         return;
       }
       const point = TabDrag.onScreen(source, at);
-      // The windows on the screen of the tab's kind but the one that follows the pointer, the one
-      // used last first: a window of another kind never takes it.
-      const kind = strip.kindOf(drag.from.window);
+      // The windows on the screen of the tabs' kind but the one that follows the pointer, the one
+      // used last first: a window of another kind never takes them, nor an app's, which has no strip.
+      const kind = strip.kindOf(drag.source.id);
       const areas = strip.byUse().flatMap((id) => {
         const pane = panes.get(id);
-        // An app's window has no strip to take a tab.
         return pane === undefined ||
-          pane === moving ||
+          pane === drag.moving ||
+          // Every tab of it dragged, the window the pointer is held in goes along, or waits.
+          (drag.alone && pane === drag.source) ||
           !pane.revealed ||
           !onScreen(pane.window) ||
           strip.kindOf(id) !== kind ||
@@ -2369,28 +2477,28 @@ export const serveBrowser = (options: {
           : [areaOf(pane)];
       });
       const under = TabDrag.stripUnder(point, areas, CONTROLS_ROW.browserStrip);
-      hover(
-        drag,
-        under === undefined ? null : { pane: under.id, x: TabDrag.inPage(under, point).x },
-      );
-      if (moving.window.isDestroyed()) return;
-      const corner = TabDrag.windowAt(
-        point,
-        drag.anchor,
-        moving.window.webContents.getZoomFactor(),
-      );
-      // Over a strip, the window it would leave goes below it, so the gap there shows.
-      const below =
-        under === undefined
-          ? corner.y
-          : Math.max(
-              corner.y,
-              Math.round(
-                under.content.y + (CONTROLS_ROW.browserStrip + TAB_STRIP_MAGNETISM) * under.zoom,
-              ),
-            );
-      const frame = frameOf(moving.window);
-      moving.window.setPosition(corner.x - frame.x, below - frame.y);
+      if (under === undefined) detach(drag, point);
+      else attach(drag, under.id, TabDrag.inPage(under, point).x);
+    };
+
+    /** Puts what `drag` moved back where it was, in the window it was dragged out of. */
+    const putBack = (drag: TabDragging) => {
+      const { source } = drag;
+      if (drag.group !== null) {
+        strip.moveGroup(drag.group, source.id, drag.from[0]?.index ?? null);
+      } else {
+        // In the order they stood, so each goes back to its place among the others.
+        for (const { ref, index, group } of drag.from) {
+          strip.moveTo(ref, source.id, index);
+          if (group !== null) strip.move(ref, index, group);
+        }
+        for (const { ref } of drag.from) if (ref !== drag.tab) strip.select(ref, "toggle");
+        strip.select(drag.tab, "keep");
+      }
+      if (drag.alone && drag.moving === source && !source.window.isDestroyed()) {
+        source.window.setBounds(drag.startedAt);
+      }
+      show(drag.tab);
     };
 
     const dragTab = (
@@ -2399,49 +2507,45 @@ export const serveBrowser = (options: {
     ) => {
       const source = panes.get(from);
       if (source === undefined || source.window.isDestroyed()) return;
-      const { tab, phase, at, anchor } = asked;
+      const { tab, group, phase, at, anchor, grab } = asked;
       if (phase === "out") {
-        const order = strip.order(from);
         if (dragging !== null || strip.windowOf(tab) !== from) return;
-        const alone = order.length === 1;
-        const placeable = !onWayland() && !source.window.isFullScreen();
+        const order = strip.order(from);
+        const selected = strip.selected(from);
+        const tabs =
+          group !== null
+            ? strip.tabsOf(group)
+            : selected.length > 1 && selected.includes(tab)
+              ? selected
+              : [tab];
+        if (!tabs.includes(tab) || tabs.some((ref) => strip.windowOf(ref) !== from)) return;
+        const alone = tabs.length === order.length;
         const drag: TabDragging = {
           tab,
+          tabs,
+          group,
           source,
-          from: { window: from, index: order.indexOf(tab) },
+          from: tabs.map((ref) => ({
+            ref,
+            index: order.indexOf(ref),
+            group: strip.at(ref)?.group ?? null,
+          })),
           alone,
+          placeable: !onWayland() && !source.window.isFullScreen(),
           anchor,
+          grab,
           startedAt: source.window.getBounds(),
           moving: null,
           over: null,
         };
         dragging = drag;
-        if (!placeable) return;
-        if (alone) {
-          // Its only tab takes the window along, at the size it has when not maximized.
-          if (source.window.isMaximized()) source.window.unmaximize();
-          drag.moving = source;
-          dragAlong(drag, at);
-          return;
+        if (drag.placeable) {
+          // The window holding the pointer stays, though every tab leaves it, until it goes up.
+          strip.hold(from);
+          // Every tab of it takes the window along, at the size it has when not maximized.
+          if (alone && source.window.isMaximized()) source.window.unmaximize();
         }
-        // The tab leaves for a window of its own, as large as this one, under the pointer.
-        const zoom = source.window.webContents.getZoomFactor();
-        const corner = TabDrag.windowAt(TabDrag.onScreen(areaOf(source), at), anchor, zoom);
-        const frame = frameOf(source.window);
-        const { width, height } = source.window.getNormalBounds();
-        strip.moveTo(tab, null, null);
-        const torn = strip.windowOf(tab);
-        if (torn === undefined || torn === from) return;
-        places.set(torn, {
-          x: corner.x - frame.x,
-          y: corner.y - frame.y,
-          width,
-          height,
-          maximized: false,
-        });
-        quietly.add(torn);
-        show(tab);
-        drag.moving = panes.get(torn) ?? null;
+        dragAlong(drag, at);
         return;
       }
       const drag = dragging;
@@ -2452,25 +2556,24 @@ export const serveBrowser = (options: {
       }
       dragging = null;
       if (phase === "drop") {
-        // Let go over a strip: its page moves the tab in where it shows the gap.
         if (drag.over !== null) {
-          tellOver(drag.over.pane, { tab, x: drag.over.x, drop: true });
-          return;
+          // Let go over a strip, with the tabs in it: its page puts them where it draws them.
+          hover(drag, drag.over, true);
+        } else {
+          // Let go elsewhere: the tabs keep the window that followed the pointer, or get one now.
+          if (drag.moving === null && strip.windowOf(drag.tab) === source.id && !drag.alone) {
+            carry(drag, null, null);
+          }
+          show(drag.tab);
         }
-        // Let go elsewhere: the tab keeps the window that followed the pointer, or gets one now.
-        if (drag.moving === null && !drag.alone) strip.moveTo(tab, null, null);
-        show(tab);
-        return;
+      } else {
+        // Called off: everything goes back where it was.
+        hover(drag, null);
+        if (drag.placeable || strip.windowOf(drag.tab) !== source.id) putBack(drag);
       }
-      // Called off: the tab goes back where it was, and so does a window that followed it.
-      if (drag.over !== null) tellOver(drag.over.pane, null);
-      if (drag.moving === null) return;
-      if (drag.alone) {
-        if (!drag.moving.window.isDestroyed()) drag.moving.window.setBounds(drag.startedAt);
-        return;
-      }
-      strip.moveTo(tab, drag.from.window, drag.from.index);
-      show(tab);
+      // The window the pointer was held in, left with no tab, closes now.
+      strip.hold(null);
+      changed();
     };
 
     // -----------------------------------------------------------------------

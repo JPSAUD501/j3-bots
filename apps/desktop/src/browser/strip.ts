@@ -228,6 +228,26 @@ export interface Strip {
     index: number | null,
   ) => void;
   /**
+   * Moves `refs`, tabs of one kind, to `window`, or to a new window of their
+   * kind (`null`), together in their order at `index` there or last, as
+   * `moveTo` moves one: out of their groups, each on its side of the pinned
+   * tabs, all of them selected and `front` in front. Answers the window they
+   * went to, or `null` where they could not go: to another kind of window, or
+   * to an app's, which holds one tab.
+   */
+  readonly moveTabs: (
+    refs: ReadonlyArray<BrowserTabRef>,
+    window: BrowserWindowId | null,
+    index: number | null,
+    front: BrowserTabRef,
+  ) => BrowserWindowId | null;
+  /**
+   * The window whose page holds the pointer of a tab dragged out of it, or
+   * none (`null`): kept while its tabs are dragged elsewhere, to come back to
+   * it, until the drag ends, which forgets it if it holds no tab then.
+   */
+  readonly hold: (window: BrowserWindowId | null) => void;
+  /**
    * Moves the group `id` whole, its tabs in their order, to `index` of
    * `window`'s other tabs, after its pinned ones and never into another
    * group, or last; to a new window for `null`. In another window, its tab in
@@ -617,9 +637,56 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     return true;
   };
 
-  /** Forgets `id` once it holds no tab. */
+  /** The window a drag's pointer is held in, kept while it has no tab (`hold`). */
+  let holding: BrowserWindowId | null = null;
+
+  /** Forgets `id` once it holds no tab, unless a drag's pointer is held in it. */
   const dropIfEmpty = (id: BrowserWindowId) => {
-    if (windows.get(id)?.order.length === 0) forget(id);
+    if (id !== holding && windows.get(id)?.order.length === 0) forget(id);
+  };
+
+  /** `moveTabs`, unannounced: what `moveTo` and `moveTabs` both do. */
+  const moveTabs = (
+    refs: ReadonlyArray<BrowserTabRef>,
+    to: BrowserWindowId | null,
+    index: number | null,
+    front: BrowserTabRef,
+  ): BrowserWindowId | null => {
+    const tabs = refs.flatMap((ref) => {
+      const at = held.get(ref);
+      return at === undefined ? [] : [{ ref, at }];
+    });
+    const kind = tabs[0]?.at.kind;
+    if (kind === undefined || tabs.some(({ at }) => at.kind !== kind)) return null;
+    if (to !== null && windows.get(to)?.kind !== kind) return null;
+    const id = to ?? makeWindow(kind);
+    const window = windows.get(id);
+    const arriving = tabs.filter(({ at }) => at.window !== id);
+    if (
+      window === undefined ||
+      (arriving.length > 0 && !takes(id)) ||
+      (window.app !== null && tabs.length > 1)
+    )
+      return null;
+    const from = new Set(tabs.map(({ at }) => at.window));
+    for (const { ref, at } of tabs) {
+      take(ref);
+      at.group = null;
+    }
+    let at = Math.max(0, index ?? window.order.length);
+    for (const { ref } of tabs) {
+      insert(ref, id, at);
+      at = window.order.indexOf(ref) + 1;
+    }
+    toFront(window, tabs.some((tab) => tab.ref === front) ? front : (tabs[0]?.ref ?? front));
+    window.selected = new Set(tabs.map(({ ref }) => ref));
+    window.anchor = window.front;
+    for (const each of from) {
+      const left = windows.get(each);
+      if (each !== id && left !== undefined) settle(left);
+      if (each !== id) dropIfEmpty(each);
+    }
+    return id;
   };
 
   const add = (ref: BrowserTabRef, kind: BrowserWindowKind, window: BrowserWindowId) =>
@@ -807,18 +874,20 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       changed();
     },
     moveTo: (ref, to, index) => {
-      const at = held.get(ref);
-      if (at === undefined || (to !== null && windows.get(to)?.kind !== at.kind)) return;
-      const id = to ?? makeWindow(at.kind);
-      const window = windows.get(id);
-      if (window === undefined || (at.window !== id && !takes(id))) return;
-      const from = at.window;
-      take(ref);
-      at.group = null;
-      insert(ref, id, index ?? window.order.length);
-      toFront(window, ref);
-      if (from !== id) dropIfEmpty(from);
-      changed();
+      if (moveTabs([ref], to, index, ref) !== null) changed();
+    },
+    moveTabs: (refs, to, index, front) => {
+      const id = moveTabs(refs, to, index, front);
+      if (id !== null) changed();
+      return id;
+    },
+    hold: (id) => {
+      const was = holding;
+      holding = id;
+      if (was !== null && was !== id) {
+        dropIfEmpty(was);
+        changed();
+      }
     },
     moveGroup: (id, to, index) => {
       const from = windowOfGroup(id);
