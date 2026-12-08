@@ -67,6 +67,11 @@ const listeners = new Set<() => void>();
 let look = storedLook();
 /** The appearance this page is given instead of its person's choice, as a Mini App is Telegram's; null for the choice. */
 let given: "light" | "dark" | null = null;
+/** This page shows the stock look whatever theme its person picked, as a private window does. */
+let stock = false;
+
+/** The look this page draws: its person's, unless it shows the stock one. */
+const shownLook = () => (stock ? null : look);
 
 function compute(): Preferences {
   const appearance = readStored(KEYS.appearance, AppearanceChoice, "system");
@@ -74,7 +79,7 @@ function compute(): Preferences {
   const themeId = Option.getOrNull(Schema.decodeUnknownOption(ThemeId)(readRaw(KEYS.theme)));
   const theme =
     given ?? (appearance === "system" ? (systemDark.matches ? "dark" : "light") : appearance);
-  return { appearance, language, themeId, theme, look };
+  return { appearance, language, themeId, theme, look: shownLook() };
 }
 
 /**
@@ -82,7 +87,7 @@ function compute(): Preferences {
  * address bar, in the theme's canvas. The page carries one `theme-color` for
  * each system appearance; with one chosen, both give its canvas.
  */
-function applyThemeColor({ appearance, theme }: Preferences) {
+function applyThemeColor({ appearance, theme, look }: Preferences) {
   const canvas = {
     light: look?.window.light.background ?? colors.background.light,
     dark: look?.window.dark.background ?? colors.background.dark,
@@ -105,7 +110,7 @@ function apply(preferences: Preferences) {
 // another page of this app, as the main window, may have changed the look in
 // between, before this listened for it.
 let snapshot = compute();
-drawLook(look);
+drawLook(shownLook());
 apply(snapshot);
 
 function refresh() {
@@ -119,7 +124,7 @@ window.addEventListener("storage", (event) => {
   if (event.key === LOOK_KEY) {
     // Another page of this app, such as the main window, changed the theme.
     look = lookFrom(event.newValue);
-    drawLook(look);
+    drawLook(shownLook());
     refresh();
   }
   if (event.key === KEYS.appearance || event.key === KEYS.language || event.key === KEYS.theme) {
@@ -160,7 +165,7 @@ export function forgetThemeId() {
 export function showLook(next: ThemeLook | null) {
   if (next?.id === look?.id && next?.colors === look?.colors && next?.css === look?.css) return;
   look = next;
-  drawLook(next);
+  drawLook(shownLook());
   keepLook(next);
   refresh();
 }
@@ -172,6 +177,19 @@ export function showLook(next: ThemeLook | null) {
  */
 export function giveAppearance(appearance: "light" | "dark" | null) {
   given = appearance;
+  refresh();
+}
+
+/**
+ * Shows this page in the stock theme's dark appearance whatever its person
+ * picked, as a private window is drawn (decision 0169), or in their choice
+ * again for false. Nothing is kept: it is this page's alone.
+ */
+export function giveStockDark(on: boolean) {
+  if (stock === on) return;
+  stock = on;
+  given = on ? "dark" : null;
+  drawLook(shownLook());
   refresh();
 }
 

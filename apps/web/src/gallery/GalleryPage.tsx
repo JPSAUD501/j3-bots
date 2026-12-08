@@ -74,6 +74,7 @@ import {
 } from "@j3-bots/contracts";
 import type {
   BrowserContextMenu,
+  BrowserWindowKind,
   DesktopBrowserState,
   DesktopBrowserTab,
   LocalPairingLink,
@@ -8621,6 +8622,7 @@ function PageMenuFrame() {
         fills: false,
         rows: [
           item(t("desktopBrowser.inPage.openLink")),
+          item(t("desktopBrowser.inPage.openLinkWindow")),
           item(t("desktopBrowser.inPage.openLinkPrivate")),
           { _tag: "separator" },
           item(t("desktopBrowser.inPage.saveLinkAs")),
@@ -8709,16 +8711,18 @@ function SiteSignInFrame({ secure }: { readonly secure: boolean }) {
   );
 }
 
-/** The gallery's browser with `tabs`, the first in front unless `front` names another. */
+/** The gallery's browser with `tabs`, the first in front unless `front` names another, in a window of `kind`. */
 const desktopBrowserAt = (
   tabs: ReadonlyArray<DesktopBrowserTab>,
   {
     front = tabs[0]?.ref ?? null,
+    kind = "shared",
     ...rest
   }: Partial<Omit<DesktopBrowserState, "tabs" | "windows" | "here">> & {
     readonly front?: BrowserTabRef | null;
+    readonly kind?: BrowserWindowKind;
   } = {},
-): DesktopBrowserState => sampleBrowserState(tabs, front, rest);
+): DesktopBrowserState => sampleBrowserState(tabs, front, rest, kind);
 
 function DesktopBrowserSection() {
   return (
@@ -8814,11 +8818,7 @@ function DesktopBrowserSection() {
             }
           />
         </Frame>
-        <Frame
-          label="Tabs at the top, a private one among them, the page zoomed to 125 %"
-          width={1100}
-          height={640}
-        >
+        <Frame label="Tabs at the top, the page zoomed to 125 %" width={1100} height={640}>
           <DesktopBrowserFrame
             state={desktopBrowserAt(
               [
@@ -8830,7 +8830,6 @@ function DesktopBrowserSection() {
                 sampleDesktopTab("mail", {
                   url: "https://mail.example/inbox",
                   title: "Inbox · Mail",
-                  private: true,
                 }),
               ],
               { canReopen: true },
@@ -8904,17 +8903,27 @@ function DesktopBrowserSection() {
               ])}
             />
           </Frame>
-          <Frame label="A new private tab" width={480} height={520}>
-            <DesktopBrowserFrame
-              state={desktopBrowserAt([
-                sampleDesktopTab("private", {
-                  url: "",
-                  title: "",
-                  canGoBack: false,
-                  private: true,
-                }),
-              ])}
-            />
+          <Frame
+            label="A private window's new tab, dark in the stock theme, its mark before the menu"
+            width={640}
+            height={520}
+          >
+            {/* The app draws a private window dark whatever the person's theme (decision 0169). */}
+            <div className="dark h-full bg-background text-foreground">
+              <DesktopBrowserFrame
+                state={desktopBrowserAt(
+                  [
+                    sampleDesktopTab("private", {
+                      url: "",
+                      title: "",
+                      canGoBack: false,
+                      private: true,
+                    }),
+                  ],
+                  { kind: "private" },
+                )}
+              />
+            </div>
           </Frame>
           <Frame
             label="A page that did not open: its cause in everyday words, Chromium's error under Details"

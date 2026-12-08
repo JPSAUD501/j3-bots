@@ -1,6 +1,6 @@
 # 0110: J3 Bots runs its own browsers, and the engine's is off
 
-**Status:** Accepted for 0.16. Its hosts' identity is amended by [0112](0112-j3s-browsers-say-what-they-are.md), where the desktop's browser shows by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md), and the server browser's profile and what a private tab runs by [0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md). Amends [0109](0109-a-new-bot-can-browse-the-web-and-the-operator-turns-it-off.md): the switch it describes now gives a bot J3 Bots' browser, not the engine's. Amends [0037](0037-the-server-types-a-saved-login-into-the-bots-tab.md): the fill moves into J3 Bots' own driver. Withdraws [Proposal: a typed secret in the engine's browser](../proposals/engine-browser-secret-input.md).
+**Status:** Accepted for 0.16. Its hosts' identity is amended by [0112](0112-j3s-browsers-say-what-they-are.md), where the desktop's browser shows by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md), the server browser's profile and what private browsing runs by [0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md), and private browsing, which is windows, by [0169](0169-private-browsing-is-a-window-as-in-chrome.md). Amends [0109](0109-a-new-bot-can-browse-the-web-and-the-operator-turns-it-off.md): the switch it describes now gives a bot J3 Bots' browser, not the engine's. Amends [0037](0037-the-server-types-a-saved-login-into-the-bots-tab.md): the fill moves into J3 Bots' own driver. Withdraws [Proposal: a typed secret in the engine's browser](../proposals/engine-browser-secret-input.md).
 
 ## Context
 
@@ -41,12 +41,12 @@ The owner wants a browser that is well made and works with real sites, for bots 
 - **The desktop app is a browser the person uses**, always in a window of its own ([0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md)), with what they expect of one: tabs, history, downloads, find, zoom, print and a browser's shortcuts. Typed text that is no address searches with Google.
 - **Its history stays on the computer.** It is never sent to the server.
 
-### Private tabs
+### Private windows
 
-- The person can open a private tab on the desktop.
-- Bots never see it: it is not listed to them, and nothing of it is synced.
-- Its cookies and storage are its own, and are gone when it closes.
-- It runs no extension ([0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md)).
+- The person can open a private window on the desktop ([0169](0169-private-browsing-is-a-window-as-in-chrome.md)).
+- Bots never see one: its tabs are not listed to them, and nothing of them is synced.
+- Their cookies and storage are their own, shared by the private windows open at a time, and are gone when the last of them closes.
+- They run no extension ([0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md)).
 
 ### Sign-ins
 

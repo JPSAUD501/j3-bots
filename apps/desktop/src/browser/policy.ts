@@ -10,7 +10,7 @@
 /** The partition every shared tab of the desktop's browser lives in: the shared sign-ins. */
 export const BROWSER_PARTITION = "persist:j3-browser";
 
-/** The prefix of a private tab's partition: kept in memory only, gone with the tab. */
+/** The prefix of the private windows' partition: kept in memory only, gone with their last tab. */
 export const PRIVATE_PARTITION_PREFIX = "j3-private-";
 
 /** The schemes a tab's page may show. Everything else, the app's own included, stays out. */

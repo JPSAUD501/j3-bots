@@ -21,8 +21,8 @@ const empty = () => {
 
 /** A window of `strip` with the person's tabs `names`, in that order. */
 const windowWith = (strip: Strip, ...names: ReadonlyArray<string>) => {
-  const id = strip.newWindow();
-  for (const name of names) strip.openedByPerson(ref(name), false, null, id);
+  const id = strip.newWindow("shared");
+  for (const name of names) strip.openedByPerson(ref(name), "shared", null, id);
   return id;
 };
 
@@ -85,22 +85,22 @@ describe("the tabs' order", () => {
     const { strip, id } = withTabs("one", "two");
     strip.put(one);
     strip.pin(one, true);
-    strip.opened(ref("popup"), false, one);
+    strip.opened(ref("popup"), "shared", one);
     assert.deepStrictEqual(names(strip.order(id)), ["one", "popup", "two"]);
-    strip.opened(ref("beside"), false, two);
+    strip.opened(ref("beside"), "shared", two);
     assert.deepStrictEqual(names(strip.order(id)), ["one", "popup", "two", "beside"]);
     assert.strictEqual(strip.front(id), one);
   });
 
   it("places the person's new tab once, whichever of the browser and the command tells of it first", () => {
     const first = withTabs("one", "two");
-    first.strip.opened(ref("copy"), false, null);
-    first.strip.openedByPerson(ref("copy"), false, one, first.id);
+    first.strip.opened(ref("copy"), "shared", null);
+    first.strip.openedByPerson(ref("copy"), "shared", one, first.id);
     assert.deepStrictEqual(names(first.strip.order(first.id)), ["one", "copy", "two"]);
 
     const second = withTabs("one", "two");
-    second.strip.openedByPerson(ref("copy"), false, one, second.id);
-    second.strip.opened(ref("copy"), false, null);
+    second.strip.openedByPerson(ref("copy"), "shared", one, second.id);
+    second.strip.opened(ref("copy"), "shared", null);
     assert.deepStrictEqual(names(second.strip.order(second.id)), ["one", "copy", "two"]);
   });
 
@@ -133,9 +133,9 @@ describe("the browser's windows", () => {
     const first = windowWith(strip, "one");
     const second = windowWith(strip, "two");
     strip.used(first);
-    strip.opened(ref("bot"), false, null);
+    strip.opened(ref("bot"), "shared", null);
     assert.deepStrictEqual(names(strip.order(first)), ["one", "bot"]);
-    strip.opened(ref("popup"), false, two);
+    strip.opened(ref("popup"), "shared", two);
     assert.deepStrictEqual(names(strip.order(second)), ["two", "popup"]);
     // Neither takes the front from the tab the person has there.
     assert.strictEqual(strip.front(first), one);
@@ -144,7 +144,7 @@ describe("the browser's windows", () => {
 
   it("opens a window for a bot's tab when there is none", () => {
     const strip = empty();
-    strip.opened(one, false, null);
+    strip.opened(one, "shared", null);
     const [only] = strip.windows();
     assert.isDefined(only);
     assert.strictEqual(strip.front(only), one);
@@ -200,9 +200,9 @@ describe("the browser's windows", () => {
   it("keeps the person's new tab in the window used last when the one asked for is gone", () => {
     const strip = empty();
     const kept = windowWith(strip, "one");
-    const gone = strip.newWindow();
+    const gone = strip.newWindow("shared");
     strip.dropEmpty(gone);
-    strip.openedByPerson(two, false, null, gone);
+    strip.openedByPerson(two, "shared", null, gone);
     assert.deepStrictEqual(names(strip.order(kept)), ["one", "two"]);
   });
 
@@ -213,7 +213,51 @@ describe("the browser's windows", () => {
     assert.deepStrictEqual(strip.byUse(), [second, first]);
     strip.used(first);
     assert.deepStrictEqual(strip.byUse(), [first, second]);
-    assert.strictEqual(strip.lastUsed(), first);
+    assert.strictEqual(strip.lastUsed("shared"), first);
+  });
+});
+
+describe("private windows", () => {
+  it("keeps each tab in windows of its own kind, wherever it is asked for", () => {
+    const strip = empty();
+    const shared = windowWith(strip, "one");
+    const hidden = strip.newWindow("private");
+    strip.openedByPerson(two, "private", null, hidden);
+    // A bot's tab, and the person's shared one asked for in the private window, go to the shared.
+    strip.opened(three, "shared", null);
+    strip.openedByPerson(four, "shared", null, hidden);
+    assert.deepStrictEqual(names(strip.order(shared)), ["one", "three", "four"]);
+    assert.deepStrictEqual(names(strip.order(hidden)), ["two"]);
+    assert.strictEqual(strip.lastUsed("shared"), shared);
+    assert.strictEqual(strip.lastUsed("private"), hidden);
+    // Neither kind of window takes the other's tab; torn off, a tab gets a window of its kind.
+    strip.moveTo(one, hidden, null);
+    strip.moveTo(two, shared, null);
+    assert.deepStrictEqual(names(strip.order(hidden)), ["two"]);
+    strip.moveTo(one, null, null);
+    const torn = strip.windowOf(one);
+    assert.isDefined(torn);
+    if (torn !== undefined) assert.strictEqual(strip.kindOf(torn), "shared");
+  });
+
+  it("opens closed tabs again in their kind's windows, and forgets the private ones with the last private window", () => {
+    const strip = empty();
+    windowWith(strip, "one");
+    const first = strip.newWindow("private");
+    strip.openedByPerson(two, "private", null, first);
+    const second = strip.newWindow("private");
+    strip.openedByPerson(three, "private", null, second);
+    strip.openedByPerson(four, "private", null, second);
+    strip.navigated(two, "https://two.example/");
+    strip.navigated(three, "https://three.example/");
+    strip.closed(two);
+    strip.closed(three);
+    assert.isFalse(strip.canReopen("shared"));
+    assert.strictEqual(strip.reopen("private"), "https://three.example/");
+    // The last private window's last tab closes: what was closed in them is gone too.
+    strip.closed(four);
+    assert.isFalse(strip.canReopen("private"));
+    assert.isNull(strip.lastUsed("private"));
   });
 });
 
@@ -263,16 +307,16 @@ describe("groups of tabs", () => {
   it("puts a tab opened from a grouped tab in its group, beside it", () => {
     const { strip, id } = withTabs("one", "two");
     groupOf(strip, "trip", one);
-    strip.opened(ref("link"), false, one);
+    strip.opened(ref("link"), "shared", one);
     assert.deepStrictEqual(grouped(strip, id), ["one:trip", "link:trip", "two"]);
   });
 
   it("puts a bot's tabs for a task in a group of that name, in the bot's color", () => {
     const { strip, id } = withTabs("one", "two");
-    strip.opened(ref("flights"), false, null);
+    strip.opened(ref("flights"), "shared", null);
     strip.joinNamed(ref("flights"), { name: "Trip to Lisbon", color: "teal" });
-    strip.opened(ref("hotels"), false, null);
-    strip.opened(ref("news"), false, null);
+    strip.opened(ref("hotels"), "shared", null);
+    strip.opened(ref("news"), "shared", null);
     strip.joinNamed(ref("hotels"), { name: "Trip to Lisbon", color: "teal" });
     assert.deepStrictEqual(grouped(strip, id), [
       "one",
@@ -288,10 +332,10 @@ describe("groups of tabs", () => {
   it("puts a bot's tab in the person's group of the task's name, and a group with no color given in the next free one", () => {
     const { strip, id } = withTabs("one", "two");
     const trip = groupOf(strip, "trip", one);
-    strip.opened(ref("bot"), false, null);
+    strip.opened(ref("bot"), "shared", null);
     strip.joinNamed(ref("bot"), { name: "trip" });
     assert.deepStrictEqual(grouped(strip, id), ["one:trip", "bot:trip", "two"]);
-    strip.opened(ref("other"), false, null);
+    strip.opened(ref("other"), "shared", null);
     strip.joinNamed(ref("other"), { name: "Quotes" });
     const quotes = strip.at(ref("other"))?.group ?? null;
     assert.notStrictEqual(
@@ -303,7 +347,7 @@ describe("groups of tabs", () => {
   it("matches a group's name as a person reads it, whatever its case and accents", () => {
     const { strip, id } = withTabs("one", "two");
     groupOf(strip, "Café", one);
-    strip.opened(ref("bot"), false, null);
+    strip.opened(ref("bot"), "shared", null);
     strip.joinNamed(ref("bot"), { name: "cafe" });
     assert.deepStrictEqual(grouped(strip, id), ["one:Café", "bot:Café", "two"]);
   });
@@ -312,7 +356,7 @@ describe("groups of tabs", () => {
     const { strip } = withTabs("one");
     const trip = groupOf(strip, "trip", one);
     const other = windowWith(strip, "three");
-    strip.opened(ref("away"), false, three);
+    strip.opened(ref("away"), "shared", three);
     strip.joinNamed(ref("away"), { name: "trip" });
     assert.deepStrictEqual(grouped(strip, other), ["three", "away:trip"]);
     assert.notStrictEqual(strip.at(ref("away"))?.group, trip);

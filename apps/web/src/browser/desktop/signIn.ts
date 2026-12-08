@@ -46,6 +46,6 @@ export const openSignInTab = (
 ): boolean => {
   const address = signInAddress(card, tabs);
   if (address === null) return false;
-  browser.command({ _tag: "open", input: address, private: false });
+  browser.command({ _tag: "open", input: address });
   return true;
 };

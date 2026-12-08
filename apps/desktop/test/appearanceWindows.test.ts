@@ -113,7 +113,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* until(lookOf(app, browser), (look) => shows(look) && look.fill === light.fill);
 
         // A window opened since paints in it too.
-        yield* ask(browser, { _tag: "newWindow" });
+        yield* ask(browser, { _tag: "newWindow", kind: "shared" });
         const pages = yield* until(browserPages(app), (pages) => pages.length === 2);
         const second = pages.find((page) => page !== browser);
         assert.isDefined(second);

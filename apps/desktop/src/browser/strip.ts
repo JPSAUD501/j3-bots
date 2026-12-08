@@ -5,6 +5,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import type {
   BrowserInternalPage,
   BrowserWindowId,
+  BrowserWindowKind,
   DesktopTabGroup,
   TabGroupColor,
   TabGroupId,
@@ -16,6 +17,11 @@ import type {
 // opened again. A window here is its strip of tabs, open on the screen or put
 // away: nothing here knows of either. The app draws what this says, and
 // changes a tab's record only through what this offers.
+//
+// A window is shared or private, and so is each tab, which never goes to a
+// window of the other kind (decision 0169): the window a tab is asked for in
+// is taken only when it is the tab's kind. Each kind keeps its own closed
+// tabs, and the private windows' go with the last of them.
 //
 // Each window's order holds two rules: its pinned tabs come first, and the
 // tabs of a group sit together, where its first tab is. A group is in one
@@ -35,8 +41,8 @@ interface Failed {
 
 /** A tab the app shows, and what it knows of it beyond its page. */
 interface StripTab {
-  /** A private tab is never opened again once closed: it leaves nothing behind. */
-  readonly private: boolean;
+  /** The kind of window it is in, and only ever goes to. */
+  readonly kind: BrowserWindowKind;
   readonly pinned: boolean;
   /** The group it is in, if any. */
   readonly group: TabGroupId | null;
@@ -58,8 +64,9 @@ type HeldGroup = { -readonly [K in keyof DesktopTabGroup]: DesktopTabGroup[K] };
 /** What changes of a group: its name, its color, whether it is collapsed. */
 type GroupChange = Partial<Pick<DesktopTabGroup, "title" | "color" | "collapsed">>;
 
-/** A window's strip: its tabs in order, and the one in front. */
+/** A window's strip: its kind, its tabs in order, and the one in front. */
 interface Window {
+  readonly kind: BrowserWindowKind;
   readonly order: Array<BrowserTabRef>;
   front: BrowserTabRef | null;
 }
@@ -75,12 +82,17 @@ export interface Strip {
   readonly front: (window: BrowserWindowId) => BrowserTabRef | null;
   /** The window `ref` is in. */
   readonly windowOf: (ref: BrowserTabRef) => BrowserWindowId | undefined;
+  /** What kind of window `window` is; `undefined` for one that is gone. */
+  readonly kindOf: (window: BrowserWindowId) => BrowserWindowKind | undefined;
   /** Every window, the one used last first. */
   readonly byUse: () => ReadonlyArray<BrowserWindowId>;
-  /** The window the person used last, where a tab from nowhere in particular goes; `null` with none. */
-  readonly lastUsed: () => BrowserWindowId | null;
-  /** A new window with no tab yet, the one used last; it is gone if it gets none. */
-  readonly newWindow: () => BrowserWindowId;
+  /**
+   * The window of `kind` the person used last, where a tab of that kind from
+   * nowhere in particular goes; `null` with none.
+   */
+  readonly lastUsed: (kind: BrowserWindowKind) => BrowserWindowId | null;
+  /** A new window of `kind` with no tab yet, the one used last; it is gone if it gets none. */
+  readonly newWindow: (kind: BrowserWindowKind) => BrowserWindowId;
   /** The person used `window`: it is the one used last. */
   readonly used: (window: BrowserWindowId) => void;
   /** Forgets `window` if it holds no tab, as one whose first tab never came. */
@@ -88,19 +100,24 @@ export interface Strip {
   /** What is known of `ref`, as it is now. */
   readonly at: (ref: BrowserTabRef) => StripTab | undefined;
   /**
-   * A tab the browser opened: it sits beside its opener, in the opener's
-   * window and group, after the pinned tabs, or goes last in the window used
-   * last, or in a new one when there is none; it takes the front only where
-   * no tab has it.
+   * A tab of `kind` the browser opened: it sits beside its opener, in the
+   * opener's window and group, after the pinned tabs, or goes last in the
+   * window of its kind used last, or in a new one when there is none; it
+   * takes the front only where no tab has it.
    */
-  readonly opened: (ref: BrowserTabRef, isPrivate: boolean, opener: BrowserTabRef | null) => void;
+  readonly opened: (
+    ref: BrowserTabRef,
+    kind: BrowserWindowKind,
+    opener: BrowserTabRef | null,
+  ) => void;
   /**
-   * A tab the person opens in `into`, or in the window used last when `into`
-   * is gone: beside `opener`, in its group, when it is there, or last.
+   * A tab of `kind` the person opens in `into`, or, when `into` is gone or of
+   * another kind, in the window of its kind used last, or a new one: beside
+   * `opener`, in its group, when it is there, or last.
    */
   readonly openedByPerson: (
     ref: BrowserTabRef,
-    isPrivate: boolean,
+    kind: BrowserWindowKind,
     opener: BrowserTabRef | null,
     into: BrowserWindowId,
   ) => void;
@@ -113,9 +130,10 @@ export interface Strip {
    */
   readonly move: (ref: BrowserTabRef, index: number, group: TabGroupId | null) => void;
   /**
-   * Moves `ref` to `window`, or to a new window (`null`), at `index` there or
-   * last, out of its group, where it comes in front. The window it leaves
-   * shows its neighbour, as when it closes, and is gone if it held no other tab.
+   * Moves `ref` to `window`, or to a new window of its kind (`null`), at
+   * `index` there or last, out of its group, where it comes in front. The
+   * window it leaves shows its neighbour, as when it closes, and is gone if it
+   * held no other tab. A window of another kind does not take it.
    */
   readonly moveTo: (
     ref: BrowserTabRef,
@@ -172,16 +190,16 @@ export interface Strip {
   /** Finding in the page looks for `text` now; answers whether it looked for that already. */
   readonly find: (ref: BrowserTabRef, text: string) => boolean;
   /**
-   * Forgets a closed tab, keeping a shared one to open again. Answers the
-   * window it was in and whether it was in front there, where another tab
-   * now is; `null` for a tab that was not here.
+   * Forgets a closed tab, keeping it to open again in a window of its kind.
+   * Answers the window it was in and whether it was in front there, where
+   * another tab now is; `null` for a tab that was not here.
    */
   readonly closed: (
     ref: BrowserTabRef,
   ) => { readonly window: BrowserWindowId; readonly wasFront: boolean } | null;
-  /** The address of the last closed tab, taken from those to open again. */
-  readonly reopen: () => string | undefined;
-  readonly canReopen: () => boolean;
+  /** The address of the last tab closed in a window of `kind`, taken from those to open again. */
+  readonly reopen: (kind: BrowserWindowKind) => string | undefined;
+  readonly canReopen: (kind: BrowserWindowKind) => boolean;
 }
 
 /**
@@ -194,7 +212,8 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
   const groups = new Map<TabGroupId, HeldGroup>();
   /** The windows, the one used last first. */
   const recent: Array<BrowserWindowId> = [];
-  const reopenable: Array<string> = [];
+  /** The closed tabs' addresses, by the kind of window they were in. */
+  const reopenable: Record<BrowserWindowKind, Array<string>> = { shared: [], private: [] };
 
   const pinned = (ref: BrowserTabRef) => held.get(ref)?.pinned === true;
   const groupOf = (ref: BrowserTabRef | null | undefined) =>
@@ -209,17 +228,24 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     return undefined;
   };
 
-  const makeWindow = () => {
+  const makeWindow = (kind: BrowserWindowKind) => {
     const id = windowId();
-    windows.set(id, { order: [], front: null });
+    windows.set(id, { kind, order: [], front: null });
     recent.unshift(id);
     return id;
   };
 
+  /** The window of `kind` used last. */
+  const lastOf = (kind: BrowserWindowKind) =>
+    recent.find((id) => windows.get(id)?.kind === kind) ?? null;
+
   const forget = (id: BrowserWindowId) => {
+    const kind = windows.get(id)?.kind;
     windows.delete(id);
     const at = recent.indexOf(id);
     if (at !== -1) recent.splice(at, 1);
+    // The private windows' closed tabs go with the last of them: nothing of them is kept.
+    if (kind === "private" && lastOf(kind) === null) reopenable.private.length = 0;
   };
 
   /** The tab of `order` nearest `ref` that `skip` passes over: after it, else before it. */
@@ -374,9 +400,9 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     if (windows.get(id)?.order.length === 0) forget(id);
   };
 
-  const add = (ref: BrowserTabRef, isPrivate: boolean, window: BrowserWindowId) =>
+  const add = (ref: BrowserTabRef, kind: BrowserWindowKind, window: BrowserWindowId) =>
     held.set(ref, {
-      private: isPrivate,
+      kind,
       pinned: false,
       group: null,
       failed: null,
@@ -407,8 +433,9 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     order: (id) => windows.get(id)?.order ?? [],
     front: (id) => windows.get(id)?.front ?? null,
     windowOf: (ref) => held.get(ref)?.window,
+    kindOf: (id) => windows.get(id)?.kind,
     byUse: () => [...recent],
-    lastUsed: () => recent[0] ?? null,
+    lastUsed: lastOf,
     newWindow: makeWindow,
     used,
     dropEmpty: (id) => {
@@ -421,25 +448,26 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       const { window: _window, ...tab } = at;
       return tab;
     },
-    opened: (ref, isPrivate, opener) => {
+    opened: (ref, kind, opener) => {
       const known = held.get(ref);
       // The person's own, already placed where they asked.
       if (known !== undefined) return;
-      const beside = opener === null ? undefined : held.get(opener)?.window;
-      const id = beside ?? recent[0] ?? makeWindow();
-      add(ref, isPrivate, id);
+      const near = opener === null ? undefined : held.get(opener);
+      const beside = near?.kind === kind ? near.window : undefined;
+      const id = beside ?? lastOf(kind) ?? makeWindow(kind);
+      add(ref, kind, id);
       joinOpener(ref, opener);
       insert(ref, id, besideOpener(id, beside === undefined ? null : opener));
       const window = windows.get(id);
       // A bot's new tab never takes the person's place from under them.
       if (window !== undefined && window.front === null) toFront(window, ref);
     },
-    openedByPerson: (ref, isPrivate, opener, asked) => {
-      // A window closed while the tab opened leaves it to the one used last.
-      const into = windows.has(asked) ? asked : (recent[0] ?? makeWindow());
+    openedByPerson: (ref, kind, opener, asked) => {
+      // A window closed while the tab opened leaves it to the one of its kind used last.
+      const into = windows.get(asked)?.kind === kind ? asked : (lastOf(kind) ?? makeWindow(kind));
       // The browser may have told of it first: it goes where the person asked.
       const known = held.get(ref);
-      if (known === undefined) add(ref, isPrivate, into);
+      if (known === undefined) add(ref, kind, into);
       else {
         const from = known.window;
         take(ref);
@@ -473,8 +501,8 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     },
     moveTo: (ref, to, index) => {
       const at = held.get(ref);
-      if (at === undefined) return;
-      const id = to ?? makeWindow();
+      if (at === undefined || (to !== null && windows.get(to)?.kind !== at.kind)) return;
+      const id = to ?? makeWindow(at.kind);
       const window = windows.get(id);
       if (window === undefined) return;
       const from = at.window;
@@ -607,14 +635,15 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       held.delete(ref);
       const window = windows.get(at.window);
       if (window !== undefined) settle(window);
-      dropIfEmpty(at.window);
-      if (!at.private && at.url !== "") {
-        reopenable.push(at.url);
-        reopenable.splice(0, Math.max(0, reopenable.length - CLOSED_KEPT));
+      if (at.url !== "") {
+        const kept = reopenable[at.kind];
+        kept.push(at.url);
+        kept.splice(0, Math.max(0, kept.length - CLOSED_KEPT));
       }
+      dropIfEmpty(at.window);
       return { window: at.window, wasFront };
     },
-    reopen: () => reopenable.pop(),
-    canReopen: () => reopenable.length > 0,
+    reopen: (kind) => reopenable[kind].pop(),
+    canReopen: (kind) => reopenable[kind].length > 0,
   };
 };

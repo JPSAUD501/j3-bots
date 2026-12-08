@@ -18,14 +18,7 @@ import {
   searchUrl,
 } from "@j3-bots/desktop-bridge";
 import { siteOf } from "@j3-bots/client-runtime/presentation";
-import {
-  CalculatorIcon,
-  EyeOffIcon,
-  GlobeIcon,
-  SearchIcon,
-  TriangleAlertIcon,
-  XIcon,
-} from "lucide-react";
+import { CalculatorIcon, GlobeIcon, SearchIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
@@ -139,9 +132,6 @@ function Security({
       </span>
     );
   }
-  if (tab?.private === true) {
-    return <Icon icon={EyeOffIcon} className="relative text-muted-foreground" />;
-  }
   return led ? null : <Icon icon={GlobeIcon} className="relative text-muted-foreground" />;
 }
 
@@ -177,7 +167,7 @@ export function AddressBar({
   readonly zoom?: ReactNode;
   /** Who is on the tab, at the end of the bar: the first to give way in a narrow one. */
   readonly presence?: ReactNode;
-  /** At the end of the bar, after the private tab's mark. */
+  /** At the end of the bar. */
   readonly trailing?: ReactNode;
 }) {
   const { t } = useI18n();
@@ -280,7 +270,7 @@ export function AddressBar({
     waitNoLonger();
     // Whether the list with the engine's searches came first, which the one without them then keeps.
     let searched = false;
-    // The engine is asked only when the person lets it be, and never from a private tab.
+    // The engine is asked only when the person lets it be, and never from a private window.
     if (addressBar?.suggest === true && tab?.private !== true && text.trim() !== "") {
       later.current = setTimeout(() => {
         later.current = null;
@@ -370,9 +360,9 @@ export function AddressBar({
       if (input.trim() === "" || tab === null) return;
       command(
         where === "newTab"
-          ? { _tag: "open", input, private: tab.private, beside: tab.ref }
+          ? { _tag: "open", input, beside: tab.ref }
           : where === "newWindow"
-            ? { _tag: "newWindow", input, private: tab.private }
+            ? { _tag: "newWindow", input, kind: tab.private ? "private" : "shared" }
             : { _tag: "go", tab: tab.ref, input },
       );
     }
@@ -678,14 +668,6 @@ export function AddressBar({
         {presence !== undefined && (
           <span className="relative flex max-w-[45%] min-w-0 shrink-[100] items-center">
             {presence}
-          </span>
-        )}
-        {tab?.private === true && (
-          <span
-            className="relative shrink-0 rounded-full border border-border px-1.5 text-2xs text-muted-foreground"
-            title={t("desktopBrowser.privateHint")}
-          >
-            {t("desktopBrowser.private")}
           </span>
         )}
         {trailing !== undefined && <span className="relative flex shrink-0">{trailing}</span>}

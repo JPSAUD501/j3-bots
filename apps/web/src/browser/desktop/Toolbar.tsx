@@ -31,6 +31,7 @@ import { ExtensionButtons } from "./extensions/ExtensionButtons";
 import { LoadingLine } from "./LoadingLine";
 import { MediaButton } from "./MediaButton";
 import { barKeyDown } from "./panes";
+import { PrivateWindows } from "./PrivateWindows";
 import { SiteInfo } from "./permissions/SiteInfo";
 import { Icon } from "../../components/ui/icon";
 
@@ -39,9 +40,10 @@ import { Icon } from "../../components/ui/icon";
 // at its start, and what the site asks while it waits, and at its end the
 // zoom's magnifier when it is not 100%, who is on the tab, reader mode on an
 // article and the star), the extensions' buttons and their menu, the tabs'
-// audio and video, the downloads, and the menu. Under it, the line of a page
-// loading. The QR code hangs under the bar, and a screenshot copied or saved,
-// or the page's link copied, says so for a moment before the menu.
+// audio and video, the downloads, a private window's mark, and the menu.
+// Under it, the line of a page loading. The QR code hangs under the bar, and
+// a screenshot copied or saved, or the page's link copied, says so for a
+// moment before the menu.
 
 /** Create QR code's panel, fetched the first time it opens: few pages are ever made a QR code. */
 const QrPanel = deferred(
@@ -119,6 +121,8 @@ interface ToolbarProps {
   readonly onSignIns?: (() => void) | undefined;
   /** Escape in the bar: the page takes the keys again. */
   readonly onLeave: () => void;
+  /** In a private window, how many private windows are open: their mark and their menu. */
+  readonly privateWindows?: number | undefined;
   readonly command: (command: DesktopBrowserCommand) => void;
 }
 
@@ -329,6 +333,9 @@ export function Toolbar(props: ToolbarProps) {
           onOpen={(open) => setQrOf(open ? tab.ref : null)}
           command={command}
         />
+      )}
+      {props.privateWindows !== undefined && (
+        <PrivateWindows count={props.privateWindows} command={command} onCover={props.onCover} />
       )}
       <BrowserMenu
         tab={tab}

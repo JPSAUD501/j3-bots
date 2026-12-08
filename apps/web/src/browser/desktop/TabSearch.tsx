@@ -3,7 +3,7 @@ import { Popover } from "@base-ui/react/popover";
 import { siteOf } from "@j3-bots/client-runtime/presentation";
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
-import { ChevronDownIcon, EyeOffIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
@@ -149,9 +149,6 @@ export function TabSearch({
                         {siteOf(tab.url)}
                       </span>
                     </span>
-                    {tab.private && (
-                      <Icon icon={EyeOffIcon} size="sm" label={t("desktopBrowser.private")} />
-                    )}
                     {presence?.faces(tab.ref)}
                   </div>
                 ))}

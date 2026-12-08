@@ -75,8 +75,9 @@ import { appUserAgent, chromiumUserAgent } from "./userAgent.ts";
 
 // The desktop app's own browser (decision 0110): tabs in views of the app,
 // in one persistent partition that holds the shared sign-ins, which the J3
-// Bots server drives through the page host protocol. A private tab has a
-// partition of its own, in memory, that it forgets as it closes. It says
+// Bots server drives through the page host protocol. The private windows'
+// tabs share one partition, in memory, which is forgotten with the last of
+// them and never used again (decision 0169). It says
 // what it is (decision 0112): Electron's own user agent and client hints,
 // with the app's name, and requests as Electron sends them.
 
@@ -124,11 +125,10 @@ export interface DesktopBrowser {
   /** The tab whose page `contents` is. */
   readonly tabOf: (contents: WebContents) => DesktopTab | undefined;
   readonly local: Stream.Stream<LocalBrowserEvent>;
-  /** A tab the person opens in the app, at `url` or blank. */
+  /** A tab the person opens in the app, at `url` or blank: in the private partition when `private`. */
   readonly openForPerson: (options: {
     readonly url?: string | undefined;
     readonly private: boolean;
-    readonly opener?: BrowserTabRef | undefined;
   }) => Effect.Effect<DesktopTab, BrowserHostError>;
   /**
    * A shared tab the app had as it last ran, opened again under its ref,
@@ -334,7 +334,7 @@ interface Entry {
   readonly tab: DesktopTab;
   readonly session: Session;
   readonly scope: Scope.Closeable;
-  /** Whether the server hears of it: every shared tab, and a private one only if the server opened it. */
+  /** Whether the server hears of it: every shared tab, and never a private one. */
   readonly reported: boolean;
   /** The tab's files for a bot's upload. */
   readonly files: string;
@@ -887,11 +887,12 @@ export const makeDesktopBrowser = (options: {
       if (home !== undefined && open(home)) home.contentView.removeChildView(entry.tab.view);
       if (!contents.isDestroyed()) contents.close();
       NodeFS.rmSync(entry.files, { recursive: true, force: true });
-      // A private partition is forgotten with the last tab in it.
+      // The private partition is forgotten with the last tab in it; the next private tab gets a new one.
       if (
         entry.tab.private &&
         ![...entries.values()].some((other) => other.session === entry.session)
       ) {
+        if (privateSession === entry.session) privateSession = null;
         yield* Effect.promise(() => entry.session.clearData().catch(() => undefined));
       }
       if (entry.reported) yield* tell({ type: "tab.closed", tab: entry.tab.ref, crashed });
@@ -1083,12 +1084,19 @@ export const makeDesktopBrowser = (options: {
       },
     );
 
-    const newPrivateSession = () => {
+    /**
+     * The partition every private tab shares while one is open: a new one,
+     * with a name never used before, once the last private tab is gone.
+     */
+    let privateSession: Session | null = null;
+    const privateTabsSession = () => {
+      if (privateSession !== null) return privateSession;
       const session = electronSession.fromPartition(`${PRIVATE_PARTITION_PREFIX}${randomId()}`);
       prepareSession(session, true);
       session.on("will-download", (_event, item, source: WebContents | null) =>
         personDownload(item, session, source, true),
       );
+      privateSession = session;
       return session;
     };
 
@@ -1096,7 +1104,6 @@ export const makeDesktopBrowser = (options: {
       readonly ref: BrowserTabRef;
       readonly private: boolean;
       readonly reported: boolean;
-      readonly opener: DesktopTab | null;
       readonly background: boolean;
       readonly announce: boolean;
       readonly automated: boolean;
@@ -1105,10 +1112,8 @@ export const makeDesktopBrowser = (options: {
     }) =>
       adopt({
         ...input,
-        // A private tab a page opens shares its opener's partition, as a browser's private window does.
-        view: viewFor(
-          input.private ? (input.opener?.contents.session ?? newPrivateSession()) : shared,
-        ),
+        view: viewFor(input.private ? privateTabsSession() : shared),
+        opener: null,
         adopted: false,
       });
 
@@ -1216,18 +1221,10 @@ export const makeDesktopBrowser = (options: {
           );
           // The tabs as they are now: whatever is told from here on reaches the server after them.
           const listed = yield* told.hello(Effect.sync(reported));
-          const tabs = yield* Effect.forEach(
-            listed.filter((entry) => !entry.tab.private),
-            (entry) => entry.tab.driver.state,
-          );
-          // A private tab the server asked for, and the pop-ups it opened (the server asks for none
-          // today): never one the person opened here.
-          const privateTabs = yield* Effect.forEach(
-            listed.filter((entry) => entry.tab.private),
-            (entry) => entry.tab.driver.state,
-          );
+          // Only shared tabs: a private one is never the server's to know.
+          const tabs = yield* Effect.forEach(listed, (entry) => entry.tab.driver.state);
           const restored = listed
-            .filter((entry) => !entry.tab.private && entry.restoredFor === device)
+            .filter((entry) => entry.restoredFor === device)
             .map((entry) => entry.tab.ref);
           named = tabs.map((tab) => tab.tab);
           return {
@@ -1243,7 +1240,6 @@ export const makeDesktopBrowser = (options: {
               indexedDb: true,
               files: true,
               changeEvents: true,
-              privateTabs: true,
               nativeView: true,
               pointers: true,
               automation: true,
@@ -1262,7 +1258,6 @@ export const makeDesktopBrowser = (options: {
             ...(cookieStore === undefined ? {} : { cookieStore }),
             browserRun,
             tabs,
-            ...(privateTabs.length === 0 ? {} : { privateTabs }),
             icons: listed.flatMap((entry) =>
               entry.icon === null ? [] : [{ tab: entry.tab.ref, icon: entry.icon }],
             ),
@@ -1287,6 +1282,9 @@ export const makeDesktopBrowser = (options: {
           Stream.onStart(Effect.sync(() => named.forEach(heard))),
         ),
         open: Effect.fn("DesktopBrowser.open")(function* (input) {
+          // The private windows are the person's alone: no server opens a tab in them.
+          if (input.private)
+            return yield* failed("refused", "A private tab opens only in the app, by the person.");
           // An open of a tab still opening waits until it is open and at its page, so one
           // tab never has two views and every open answers with the page asked for.
           for (let pending = opening.get(input.tab); pending !== undefined;) {
@@ -1301,9 +1299,8 @@ export const makeDesktopBrowser = (options: {
           return yield* Effect.gen(function* () {
             const tab = yield* openTab({
               ref: input.tab,
-              private: input.private,
+              private: false,
               reported: true,
-              opener: null,
               background: input.background,
               announce: false,
               automated: input.automated === true,
@@ -1603,21 +1600,17 @@ export const makeDesktopBrowser = (options: {
       openForPerson: Effect.fn("DesktopBrowser.openForPerson")(function* ({
         url,
         private: isPrivate,
-        opener,
       }) {
         if (url !== undefined && !pageMayGo(url))
           return yield* failed("refused", "A tab cannot show that address.");
-        const from = opener === undefined ? null : (entries.get(opener)?.tab ?? null);
         const tab = yield* openTab({
           ref: mintRef(),
           private: isPrivate,
           // A private tab the person opens is never the server's to know.
           reported: !isPrivate,
-          opener: from,
           background: false,
           announce: true,
-          // The server takes the bots on its opener for its own, as it does a pop-up's.
-          automated: from?.automated() === true,
+          automated: false,
           group: null,
           restoredFor: null,
         });
@@ -1635,7 +1628,6 @@ export const makeDesktopBrowser = (options: {
           ref,
           private: false,
           reported: true,
-          opener: null,
           background: true,
           announce: true,
           automated,

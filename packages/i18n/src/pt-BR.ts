@@ -539,12 +539,21 @@ const sentences = {
   "browser.entry": "Navegador",
   "desktopBrowser.tabs": "Abas",
   "desktopBrowser.newTab": "Nova aba",
-  "desktopBrowser.newPrivateTab": "Nova aba privada",
   "desktopBrowser.newWindow": "Nova janela",
+  "desktopBrowser.newPrivateWindow": "Nova janela privada",
   "desktopBrowser.closeTab": "Fechar aba",
-  "desktopBrowser.private": "Privada",
   "desktopBrowser.held": "Um bot está entrando aqui. A página volta para você em instantes.",
-  "desktopBrowser.privateHint": "Aba privada: nenhum bot vê, e ela esquece tudo ao fechar.",
+  "desktopBrowser.privateWindows.one": "Privada",
+  "desktopBrowser.privateWindows.other": "Privadas ({count})",
+  "desktopBrowser.privateWindows.label.one": "Janela privada",
+  "desktopBrowser.privateWindows.label.other": "Janela privada, {count} abertas",
+  "desktopBrowser.privateWindows.close.one": "Fechar esta janela privada",
+  "desktopBrowser.privateWindows.close.other": "Fechar as {count} janelas privadas",
+  "desktopBrowser.privatePage.title": "Você está navegando em modo privado",
+  "desktopBrowser.privatePage.forgets":
+    "Os seus bots não veem as janelas privadas. Quando você fecha a última, o histórico, os cookies e os dados dos sites de todas elas são esquecidos.",
+  "desktopBrowser.privatePage.seen":
+    "Os arquivos que você baixa ficam guardados. Os sites que você visita, e quem cuida da sua rede, ainda podem ver o que você faz.",
   "desktopBrowser.otherTabs.one": "Mais {count} aba",
   "desktopBrowser.otherTabs.other": "Mais {count} abas",
   "desktopBrowser.back": "Voltar",
@@ -971,8 +980,8 @@ const sentences = {
   "desktopBrowser.inPage.noSuggestions": "Nenhuma sugestão de ortografia",
   "desktopBrowser.inPage.addToDictionary": "Adicionar ao dicionário",
   "desktopBrowser.inPage.openLink": "Abrir link em nova aba",
-  "desktopBrowser.inPage.openLinkPrivate": "Abrir link em aba privada",
   "desktopBrowser.inPage.openLinkWindow": "Abrir link em nova janela",
+  "desktopBrowser.inPage.openLinkPrivate": "Abrir link em janela privada",
   "desktopBrowser.inPage.saveLinkAs": "Salvar link como…",
   "desktopBrowser.inPage.copyLink": "Copiar link",
   "desktopBrowser.inPage.copyLinkText": "Copiar texto do link",
@@ -1113,7 +1122,7 @@ const sentences = {
   "desktopBrowser.permissions.info.none":
     "Nada permitido ou bloqueado aqui ainda. O site pergunta quando precisar de algo.",
   "desktopBrowser.permissions.info.private":
-    "Numa aba privada, o que você decidir vale até ela fechar.",
+    "Nas janelas privadas, o que você decidir vale até você fechar todas.",
   "desktopBrowser.permissions.info.botOn":
     "Um bot está nesta aba, ou esteve nos últimos 30 minutos. Enquanto isso, o site não recebe câmera, microfone, tela, localização, área de transferência, MIDI nem outros dispositivos, nem os que você permitiu.",
   "desktopBrowser.permissions.info.unsafe": "Sua conexão com este site não é segura",
@@ -1145,7 +1154,7 @@ const sentences = {
   // The extensions of the shared tabs: desktopBrowser.extensions.*
   "desktopBrowser.extensions": "Extensões",
   "desktopBrowser.extensions.description":
-    "As extensões rodam em todas as abas que você e seus bots compartilham, nunca numa aba privada. O uBlock Origin Lite vem com o J3 Bots e bloqueia anúncios e rastreadores. As que você adiciona da Chrome Web Store rodam também no navegador dos seus bots no servidor.",
+    "As extensões rodam em todas as abas que você e seus bots compartilham, nunca numa janela privada. O uBlock Origin Lite vem com o J3 Bots e bloqueia anúncios e rastreadores. As que você adiciona da Chrome Web Store rodam também no navegador dos seus bots no servidor.",
   "desktopBrowser.extensions.manage": "Gerenciar extensões",
   "desktopBrowser.extensions.loadUnpacked": "Carregar sem compactação",
   "desktopBrowser.extensions.loadFailed":
@@ -1203,7 +1212,7 @@ const sentences = {
     "Aqui ela não pode {list}: este navegador não tem o que isso precisa, então essas partes dela não funcionam.",
   "desktopBrowser.extensions.missingHere":
     "Aqui ela não pode {list}: o navegador deste app não tem o que isso precisa. No navegador dos seus bots no servidor, ela pode.",
-  "desktopBrowser.extensions.privateTab": "As extensões não rodam em abas privadas.",
+  "desktopBrowser.extensions.privateWindow": "As extensões não rodam em janelas privadas.",
   "desktopBrowser.extensions.noButtons": "Nenhuma extensão mostra um botão aqui.",
   "desktopBrowser.extensions.permission.activeTab": "ler e alterar a aba em que você a usa",
   "desktopBrowser.extensions.permission.alarms": "rodar em horários marcados",
@@ -1332,9 +1341,9 @@ const sentences = {
   // Bringing in another browser's data, and the default browser: desktopBrowser.import.*
   "desktopBrowser.import.default.title": "Navegador padrão",
   "desktopBrowser.import.default.is":
-    "O J3 Bots é o seu navegador padrão. Os links que você abre em outros apps abrem aqui, numa aba nova que os seus bots veem, como veem toda aba que não é privada.",
+    "O J3 Bots é o seu navegador padrão. Os links que você abre em outros apps abrem aqui, numa aba nova que os seus bots veem, como veem toda aba fora das janelas privadas.",
   "desktopBrowser.import.default.isNot":
-    "Torne o J3 Bots o seu navegador padrão, e os links que você abre em outros apps abrem aqui, numa aba nova que os seus bots veem, como veem toda aba que não é privada.",
+    "Torne o J3 Bots o seu navegador padrão, e os links que você abre em outros apps abrem aqui, numa aba nova que os seus bots veem, como veem toda aba fora das janelas privadas.",
   "desktopBrowser.import.default.make": "Tornar o J3 Bots o padrão",
   "desktopBrowser.import.default.openSettings": "Abrir Aplicativos padrão",
   "desktopBrowser.import.default.windows":

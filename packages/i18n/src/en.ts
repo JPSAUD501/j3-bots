@@ -544,13 +544,22 @@ export const en = {
   "browser.entry": "Browser",
   "desktopBrowser.tabs": "Tabs",
   "desktopBrowser.newTab": "New tab",
-  "desktopBrowser.newPrivateTab": "New private tab",
   "desktopBrowser.newWindow": "New window",
+  "desktopBrowser.newPrivateWindow": "New private window",
   "desktopBrowser.closeTab": "Close tab",
-  "desktopBrowser.private": "Private",
   "desktopBrowser.held": "A bot is signing in here. The page is yours again in a moment.",
-  "desktopBrowser.privateHint":
-    "Private tab: no bot sees it, and it forgets everything when it closes.",
+  // A private window: its mark in the bar, and its new tab's page.
+  "desktopBrowser.privateWindows.one": "Private",
+  "desktopBrowser.privateWindows.other": "Private ({count})",
+  "desktopBrowser.privateWindows.label.one": "Private window",
+  "desktopBrowser.privateWindows.label.other": "Private window, {count} open",
+  "desktopBrowser.privateWindows.close.one": "Close this private window",
+  "desktopBrowser.privateWindows.close.other": "Close all {count} private windows",
+  "desktopBrowser.privatePage.title": "You’re browsing privately",
+  "desktopBrowser.privatePage.forgets":
+    "Your bots don’t see private windows. When you close the last one, the history, cookies and site data of all of them are forgotten.",
+  "desktopBrowser.privatePage.seen":
+    "Files you download are kept. The sites you visit, and whoever runs your network, can still see what you do.",
   "desktopBrowser.otherTabs.one": "{count} more tab",
   "desktopBrowser.otherTabs.other": "{count} more tabs",
   "desktopBrowser.back": "Back",
@@ -972,8 +981,8 @@ export const en = {
   "desktopBrowser.inPage.noSuggestions": "No spelling suggestions",
   "desktopBrowser.inPage.addToDictionary": "Add to dictionary",
   "desktopBrowser.inPage.openLink": "Open link in new tab",
-  "desktopBrowser.inPage.openLinkPrivate": "Open link in private tab",
   "desktopBrowser.inPage.openLinkWindow": "Open link in new window",
+  "desktopBrowser.inPage.openLinkPrivate": "Open link in private window",
   "desktopBrowser.inPage.saveLinkAs": "Save link as…",
   "desktopBrowser.inPage.copyLink": "Copy link",
   "desktopBrowser.inPage.copyLinkText": "Copy link text",
@@ -1113,7 +1122,7 @@ export const en = {
   "desktopBrowser.permissions.info.none":
     "Nothing allowed or blocked here yet. The site asks when it needs something.",
   "desktopBrowser.permissions.info.private":
-    "In a private tab, what you decide lasts until it closes.",
+    "In private windows, what you decide lasts until you close them all.",
   "desktopBrowser.permissions.info.botOn":
     "A bot is on this tab, or was in the last 30 minutes. Meanwhile the site gets no camera, microphone, screen, location, clipboard, MIDI or other devices, even ones you allowed.",
   "desktopBrowser.permissions.info.unsafe": "Your connection to this site isn’t secure",
@@ -1145,7 +1154,7 @@ export const en = {
   // The extensions of the shared tabs: desktopBrowser.extensions.*
   "desktopBrowser.extensions": "Extensions",
   "desktopBrowser.extensions.description":
-    "Extensions run in every tab you and your bots share, never in a private tab. uBlock Origin Lite comes with J3 Bots and blocks ads and trackers. Those you add from the Chrome Web Store run in your bots’ browser on the server too.",
+    "Extensions run in every tab you and your bots share, never in a private window. uBlock Origin Lite comes with J3 Bots and blocks ads and trackers. Those you add from the Chrome Web Store run in your bots’ browser on the server too.",
   "desktopBrowser.extensions.manage": "Manage extensions",
   "desktopBrowser.extensions.loadUnpacked": "Load unpacked",
   "desktopBrowser.extensions.loadFailed": "That folder holds no extension this browser can load.",
@@ -1203,7 +1212,7 @@ export const en = {
     "It can’t {list} here: this browser doesn’t have what that takes, so those parts of it won’t work.",
   "desktopBrowser.extensions.missingHere":
     "It can’t {list} here: this app’s browser doesn’t have what that takes. In your bots’ browser on the server, it can.",
-  "desktopBrowser.extensions.privateTab": "Extensions don’t run in private tabs.",
+  "desktopBrowser.extensions.privateWindow": "Extensions don’t run in private windows.",
   "desktopBrowser.extensions.noButtons": "No extension shows a button here.",
   "desktopBrowser.extensions.permission.activeTab": "read and change the tab you use it on",
   "desktopBrowser.extensions.permission.alarms": "run on a schedule",
@@ -1327,9 +1336,9 @@ export const en = {
   // Bringing in another browser's data, and the default browser: desktopBrowser.import.*
   "desktopBrowser.import.default.title": "Default browser",
   "desktopBrowser.import.default.is":
-    "J3 Bots is your default browser. Links you open in other apps open here, in a new tab your bots can see, as they see every tab but a private one.",
+    "J3 Bots is your default browser. Links you open in other apps open here, in a new tab your bots can see, as they see every tab but those of private windows.",
   "desktopBrowser.import.default.isNot":
-    "Make J3 Bots your default browser, and links you open in other apps open here, in a new tab your bots can see, as they see every tab but a private one.",
+    "Make J3 Bots your default browser, and links you open in other apps open here, in a new tab your bots can see, as they see every tab but those of private windows.",
   "desktopBrowser.import.default.make": "Make J3 Bots the default",
   "desktopBrowser.import.default.openSettings": "Open Default apps",
   "desktopBrowser.import.default.windows":

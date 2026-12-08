@@ -158,8 +158,7 @@ const begin = (name: string, botName: string) =>
       );
     };
     const state = () => stateOf(main);
-    const open = (name: string) =>
-      ask(page, { _tag: "open", input: `${site}/${name}`, private: false });
+    const open = (name: string) => ask(page, { _tag: "open", input: `${site}/${name}` });
     return { app, page, site, until, state, open, bot };
   });
 

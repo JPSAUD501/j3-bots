@@ -43,6 +43,7 @@ import {
   BrowserWindowId,
   BrowserDownloadsPage,
   BrowserDownloadsRequest,
+  type BrowserWindowKind,
   BrowserHistoryPage,
   BrowserTabHistory,
   BrowserHistoryRequest,
@@ -88,6 +89,8 @@ import {
   ReaderTextAnswer,
   ReaderTextRequest,
 } from "@j3-bots/desktop-bridge/reader";
+import { colors } from "@j3-bots/design-tokens";
+import { hexColor } from "@j3-bots/design-tokens/raster";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -150,7 +153,7 @@ import {
 import { makeAutofillMenu } from "./autofillMenu.ts";
 import { makeWindowBubbles, type WindowBubbles } from "./bubbles.ts";
 import { makeStatusBubble } from "./statusBubble.ts";
-import { makeCommand, type Sender, zoomPage } from "./commands.ts";
+import { kindOfTab, makeCommand, type Sender, zoomPage } from "./commands.ts";
 import { makeDownloads } from "./downloads.ts";
 import {
   type MenuAsked,
@@ -651,8 +654,8 @@ export const serveBrowser = (options: {
       }
       return undefined;
     };
-    /** The window a tab the person opens from elsewhere goes to: the one used last, or a new one. */
-    const personWindow = () => strip.lastUsed() ?? strip.newWindow();
+    /** The window a tab the person opens from elsewhere goes to: the shared one used last, or a new one. */
+    const personWindow = () => strip.lastUsed("shared") ?? strip.newWindow("shared");
 
     /** Whether `window` is on the person's screen: shown, and not minimized. */
     const onScreen = (window: BrowserWindow) =>
@@ -715,7 +718,7 @@ export const serveBrowser = (options: {
         });
       const tab = yield* browser.openForPerson({ private: false });
       const into = personWindow();
-      strip.openedByPerson(tab.ref, false, strip.front(into), into);
+      strip.openedByPerson(tab.ref, "shared", strip.front(into), into);
       if (active) show(tab.ref);
       else changed();
       if (url !== "") {
@@ -1016,22 +1019,18 @@ export const serveBrowser = (options: {
     const sessionNow = (): BrowserSession | null => {
       if (restoring) return null;
       let room = SESSION_TABS_KEPT;
+      // A private window leaves nothing to open again.
       const windows = strip
         .byUse()
         .toReversed()
+        .filter((id) => strip.kindOf(id) === "shared")
         .flatMap((id) => {
           const tabs = strip
             .order(id)
             .flatMap((ref) => {
               const tab = browser.tab(ref);
               const at = strip.at(ref);
-              if (
-                tab === undefined ||
-                at === undefined ||
-                tab.private ||
-                tab.contents.isDestroyed()
-              )
-                return [];
+              if (tab === undefined || at === undefined || tab.contents.isDestroyed()) return [];
               const url = shownUrl(tab.contents).slice(0, 8192);
               // The app's own page the tab shows, as the tab shows it: on its blank page alone.
               const internal = url === "" ? at.internal : null;
@@ -1052,7 +1051,7 @@ export const serveBrowser = (options: {
             })
             .slice(0, room);
           room -= tabs.length;
-          // A window with only private tabs, or none that went anywhere, leaves nothing to open.
+          // A window with no tab that went anywhere leaves nothing to open.
           if (tabs.length === 0) return [];
           const front = strip.front(id);
           const kept = new Set(tabs.flatMap((tab) => (tab.group === null ? [] : [tab.group])));
@@ -1187,6 +1186,7 @@ export const serveBrowser = (options: {
       const front = strip.front(id);
       return {
         id,
+        kind: strip.kindOf(id) ?? "shared",
         tabs: strip.order(id).filter((ref) => listed.has(ref)),
         groups: strip.groups(id),
         front: front !== null && listed.has(front) ? front : null,
@@ -1202,15 +1202,17 @@ export const serveBrowser = (options: {
       } satisfies DesktopBrowserWindow;
     };
 
-    /** The browser now, as the page of `here`'s window reads it, or another of the app's pages (`null`). */
+    /**
+     * The browser now, as the page of `here`'s window reads it, or another of the app's pages
+     * (`null`). Each kind of window sees its own (decision 0169): a private window's page the
+     * private windows, any other page the shared ones, so the main window's page, which tells
+     * the server who is on each tab, never hears of a private one.
+     */
     const stateNow = (): ((here: BrowserWindowId | null) => DesktopBrowserState) => {
       const tabs = strip.all().flatMap((ref) => tabNow(ref) ?? []);
       const listed = new Set(tabs.map((tab) => tab.ref));
       const windows = strip.windows().map((id) => windowNow(id, listed));
       const rest = {
-        tabs,
-        windows,
-        canReopen: strip.canReopen(),
         downloads: downloads.bubble(),
         downloadsUnseen: downloads.unseen(),
         downloadList: downloads.revision(),
@@ -1222,7 +1224,24 @@ export const serveBrowser = (options: {
         homeButton: home.button,
         caret,
       };
-      return (here) => ({ ...rest, here });
+      const ofKind = (kind: BrowserWindowKind) => {
+        const theirs = windows.filter((window) => window.kind === kind);
+        const held = new Set(theirs.flatMap((window) => window.tabs));
+        return {
+          tabs: tabs.filter((tab) => held.has(tab.ref)),
+          windows: theirs,
+          canReopen: strip.canReopen(kind),
+        };
+      };
+      const seen: Record<BrowserWindowKind, ReturnType<typeof ofKind>> = {
+        shared: ofKind("shared"),
+        private: ofKind("private"),
+      };
+      return (here) => ({
+        ...rest,
+        ...seen[here === null ? "shared" : (strip.kindOf(here) ?? "shared")],
+        here,
+      });
     };
 
     /** The app's windows that draw the browser: the main window, and each of the browser's open. */
@@ -1551,6 +1570,8 @@ export const serveBrowser = (options: {
         screen.getAllDisplays().map((display) => display.workArea),
         BROWSER_WINDOW_SIZE,
       );
+      // A private window is always dark, in the stock look, whatever the person's (decision 0169).
+      const kind = strip.kindOf(id) ?? "shared";
       // Its tab strip is its top row, which its controls share.
       const window = windowWithControls(CONTROLS_ROW.browserStrip, {
         ...placed.bounds,
@@ -1558,7 +1579,8 @@ export const serveBrowser = (options: {
         minHeight: BROWSER_WINDOW_SIZE.min.height,
         show: false,
         title: BROWSER_NAME,
-        backgroundColor: options.fill.windowBackground(),
+        backgroundColor:
+          kind === "private" ? hexColor(colors.background.dark) : options.fill.windowBackground(),
         autoHideMenuBar: true,
         webPreferences: {
           preload: options.preload,
@@ -1592,7 +1614,7 @@ export const serveBrowser = (options: {
         return { action: "deny" };
       });
       panes.set(id, opened);
-      followFill(window, options.fill);
+      if (kind === "shared") followFill(window, options.fill);
       markBrowserWindow(window, browserIcon);
       // Shown once its page lays out its tab in front (`laidOut`); a page that cannot, as it is,
       // and one that has not in a while all the same, so the window is never kept from sight.
@@ -1676,9 +1698,13 @@ export const serveBrowser = (options: {
           );
           return;
         }
-        // Its tabs stay open, hidden, for the bots on them; their views go to the shelf first.
+        // A shared window's tabs stay open, hidden, for the bots on them; their views go to the
+        // shelf first. A private window's close with it, as in Chrome: no bot is on them.
         browser.evacuate(window);
         devTools.windowClosing(window);
+        if (kind === "private") {
+          for (const ref of strip.order(id)) runFork(browser.close(ref));
+        }
         if (panes.get(id) === opened) panes.delete(id);
         // Its page held the pointer of a drag: no more of it comes.
         if (dragging?.source === opened) dragging = null;
@@ -1795,10 +1821,16 @@ export const serveBrowser = (options: {
         return;
       }
       const point = TabDrag.onScreen(source, at);
-      // The windows on the screen but the one that follows the pointer, the one used last first.
+      // The windows on the screen of the tab's kind but the one that follows the pointer, the one
+      // used last first: a window of another kind never takes it.
+      const kind = strip.kindOf(drag.from.window);
       const areas = strip.byUse().flatMap((id) => {
         const pane = panes.get(id);
-        return pane === undefined || pane === moving || !pane.revealed || !onScreen(pane.window)
+        return pane === undefined ||
+          pane === moving ||
+          !pane.revealed ||
+          !onScreen(pane.window) ||
+          strip.kindOf(id) !== kind
           ? []
           : [areaOf(pane)];
       });
@@ -1922,7 +1954,7 @@ export const serveBrowser = (options: {
         switch (event.type) {
           case "opened": {
             const { tab, opener } = event;
-            strip.opened(tab.ref, tab.private, opener);
+            strip.opened(tab.ref, kindOfTab(tab), opener);
             // A bot's tab for a task goes with its other tabs of that task.
             if (event.group !== null) strip.joinNamed(tab.ref, event.group);
             if (!tab.private) extensions.tabOpened(tab.contents);
@@ -2114,7 +2146,7 @@ export const serveBrowser = (options: {
         if (url !== "about:blank") strip.navigated(ref, url);
         // A site's first page after a launch takes the zoom the person kept for it; Chromium
         // holds it for the site's next pages while the app runs. A private tab keeps none:
-        // Chromium holds what the person gave it while it lives.
+        // Chromium holds what the person gave it while the private windows' partition lives.
         if (!isPrivate) {
           const kept = zooms.of(url);
           if (Math.round(contents.getZoomFactor() * 100) !== kept) {
@@ -2738,25 +2770,29 @@ export const serveBrowser = (options: {
     // -----------------------------------------------------------------------
     // The page's menu
 
-    /** Opens `url` in a new tab behind the person's, beside `opener`. */
-    const openBehind = (
+    /**
+     * Opens `url` in a new tab of `kind`: behind the person's, beside `opener`, in its window;
+     * or in front, in `into`.
+     */
+    const openFromPage = (
       url: string,
-      isPrivate: boolean,
-      opener: BrowserTabRef,
+      kind: BrowserWindowKind,
+      where:
+        | { readonly _tag: "behind"; readonly opener: BrowserTabRef }
+        | { readonly _tag: "front"; readonly into: BrowserWindowId },
       load: LoadURLOptions = {},
     ) =>
       runFork(
         Effect.gen(function* () {
-          const tab = yield* browser.openForPerson({ private: isPrivate });
-          strip.openedByPerson(
-            tab.ref,
-            tab.private,
-            opener,
-            strip.windowOf(opener) ?? personWindow(),
-          );
+          const tab = yield* browser.openForPerson({ private: kind === "private" });
+          if (where._tag === "behind") {
+            const { opener } = where;
+            strip.openedByPerson(tab.ref, kind, opener, strip.windowOf(opener) ?? personWindow());
+          } else strip.openedByPerson(tab.ref, kind, null, where.into);
           yield* browser.personUsed(tab.ref);
           tab.navigationAsked();
           tab.contents.loadURL(url, load).catch(() => undefined);
+          if (where._tag === "front") show(tab.ref);
         }).pipe(Effect.catch((error) => Effect.logWarning("Opening a tab failed", error))),
       );
 
@@ -2824,11 +2860,17 @@ export const serveBrowser = (options: {
       const tab = browser.tab(ref);
       if (tab === undefined || tab.contents.isDestroyed()) return;
       const { contents } = tab;
+      const kind = kindOfTab(tab);
       switch (action._tag) {
         case "open":
-          return openBehind(action.url, action.private, ref);
+          return openFromPage(action.url, kind, { _tag: "behind", opener: ref });
         case "openWindow":
-          return command({ _tag: "newWindow", input: action.url }, strip.windowOf(ref) ?? "main");
+          return openFromPage(action.url, kind, { _tag: "front", into: strip.newWindow(kind) });
+        case "openPrivate":
+          return openFromPage(action.url, "private", {
+            _tag: "front",
+            into: strip.lastUsed("private") ?? strip.newWindow("private"),
+          });
         case "copyHighlight":
           return runFork(
             highlightLinkOf(contents).pipe(
@@ -2851,7 +2893,7 @@ export const serveBrowser = (options: {
               if (image === null || contents.isDestroyed()) return;
               const boundary = Buffer.from(SecureRandom.randomBytesUnsafe(18)).toString("hex");
               const search = lensSearch(image, `----j3${boundary}`);
-              openBehind(search.url, tab.private, ref, search.options);
+              openFromPage(search.url, kind, { _tag: "behind", opener: ref }, search.options);
             }),
           );
         case "media":
@@ -2885,11 +2927,10 @@ export const serveBrowser = (options: {
         case "spellSettings":
           return signIns();
         case "search":
-          return openBehind(
-            searchFor(defaultEngine(addressBar).url, action.text),
-            tab.private,
-            ref,
-          );
+          return openFromPage(searchFor(defaultEngine(addressBar).url, action.text), kind, {
+            _tag: "behind",
+            opener: ref,
+          });
         case "copyText":
           return clipboard.writeText(action.text);
         case "saveAs":
@@ -2967,10 +3008,7 @@ export const serveBrowser = (options: {
                 strip.windowOf(ref) ?? "main",
               );
             case "store":
-              return command(
-                { _tag: "open", input: way.url, private: false },
-                strip.windowOf(ref) ?? "main",
-              );
+              return command({ _tag: "open", input: way.url }, strip.windowOf(ref) ?? "main");
           }
         }
       }
@@ -3170,7 +3208,7 @@ export const serveBrowser = (options: {
       const saved = tabsKept.saved;
       yield* Effect.gen(function* () {
         for (const keptWindow of saved.windows) {
-          const id = strip.newWindow();
+          const id = strip.newWindow("shared");
           if (keptWindow.place !== null) places.set(id, keptWindow.place);
           for (const kept of keptWindow.tabs) {
             if (kept.url !== "") returning.set(kept.ref, kept.url);
@@ -3193,7 +3231,7 @@ export const serveBrowser = (options: {
               returning.delete(kept.ref);
               continue;
             }
-            strip.openedByPerson(tab.ref, false, null, id);
+            strip.openedByPerson(tab.ref, "shared", null, id);
             // Each goes last, so a pinned one is last of the pinned: the pinned come first, as kept.
             if (kept.pinned) strip.pin(tab.ref, true);
             const group = keptWindow.groups.find((each) => each.id === kept.group);
@@ -3237,7 +3275,7 @@ export const serveBrowser = (options: {
         tab,
         here,
         strip.groups(id),
-        strip.canReopen(),
+        strip.canReopen(strip.kindOf(id) ?? "shared"),
         options.language.i18n(),
       );
       drawMenu(
@@ -3274,7 +3312,11 @@ export const serveBrowser = (options: {
                 if (open.revealed) bringForward(open.window);
                 return;
               }
-              const away = strip.byUse().toReversed();
+              // Only shared windows are put away: a private one's tabs close with it.
+              const away = strip
+                .byUse()
+                .toReversed()
+                .filter((id) => strip.kindOf(id) === "shared");
               if (away.length === 0) return openFirstTab();
               for (const id of away) {
                 const inFront = strip.front(id) ?? strip.order(id)[0];
@@ -3284,6 +3326,18 @@ export const serveBrowser = (options: {
           ),
         ),
       );
+
+    /**
+     * Closes `id`'s window, as the person closes it. A private window put away, as on its way
+     * still, has its tabs closed all the same: none is left with no window to show it.
+     */
+    const closeWindow = (id: BrowserWindowId) => {
+      const pane = panes.get(id);
+      if (pane !== undefined && !pane.window.isDestroyed()) pane.window.close();
+      else if (strip.kindOf(id) === "private") {
+        for (const ref of strip.order(id)) runFork(browser.close(ref));
+      }
+    };
 
     /** Settings, in the main window, where the person finds the browser's sign-ins. */
     const sendToMain = commandSender(options.main);
@@ -3332,9 +3386,9 @@ export const serveBrowser = (options: {
       showAutofill: autofill.show,
       overlayLook: statusBubble.look,
       openWindow: openOwnWindow,
-      closeWindow: (id) => {
-        const pane = panes.get(id);
-        if (pane !== undefined && !pane.window.isDestroyed()) pane.window.close();
+      closeWindow: (id) => closeWindow(id),
+      closeWindows: (kind) => {
+        for (const id of strip.windows()) if (strip.kindOf(id) === kind) closeWindow(id);
       },
       dragTab,
       signIns,
@@ -3965,7 +4019,7 @@ export const serveBrowser = (options: {
       browser,
       openFromSystem: (url) => {
         // The window opens on it, or comes forward with it in front.
-        command({ _tag: "open", input: url, private: false }, "main");
+        command({ _tag: "open", input: url }, "main");
       },
       openWindow: openOwnWindow,
       windowOpen: () => panes.size > 0,

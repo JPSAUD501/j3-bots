@@ -26,8 +26,8 @@ import {
 // again, under the refs the server knows them by, in their order, a pinned
 // one pinned, a muted one muted, grouped ones in their group, named, colored
 // and collapsed as it was, the history page as itself, and the server
-// takes them back where they were, none parked; a private tab does not come
-// back, nor a new tab that never went anywhere. Needs the web client built and a display (`xvfb-run`), as
+// takes them back where they were, none parked; a private window's tab does
+// not come back, nor a new tab that never went anywhere. Needs the web client built and a display (`xvfb-run`), as
 // the smoke does. No real site is touched.
 
 const page = (path: string) =>
@@ -91,7 +91,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           Effect.map((all) => Option.match(all, { onNone: () => [], onSome: ({ tabs }) => tabs })),
         );
 
-        // The person opens three shared tabs and a private one.
+        // The person opens three shared tabs, and a private window on a fourth page.
         const first = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
         const main = yield* mainWindow(first);
         yield* pairFromLink(main);
@@ -114,15 +114,32 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
               state.tabs.filter((tab) => tab.url.startsWith(site)).length === count,
           );
         yield* showing(1);
-        for (const [index, path] of ["/two", "/three", "/private"].entries()) {
-          yield* ask(main, {
-            _tag: "open",
-            input: `${site}${path}`,
-            private: path === "/private",
-          });
+        for (const [index, path] of ["/two", "/three"].entries()) {
+          yield* ask(main, { _tag: "open", input: `${site}${path}` });
           yield* showing(index + 2);
         }
-        const opened = yield* showing(4);
+        const opened = yield* showing(3);
+        // Its window is watched for as it is asked for, so its opening is not missed.
+        const [privately] = yield* Effect.all(
+          [
+            Effect.promise(() =>
+              first.waitForEvent("window", {
+                predicate: (each) =>
+                  URL.parse(each.url())?.pathname === "/browser" && each !== window,
+                timeout: STEP,
+              }),
+            ),
+            ask(main, { _tag: "newWindow", kind: "private" }),
+          ],
+          { concurrency: "unbounded" },
+        );
+        yield* Effect.promise(async () => {
+          const address = privately.getByRole("combobox", { name: "Search or type an address" });
+          await address.first().click({ timeout: STEP });
+          await privately.keyboard.insertText(`${site}/private`);
+          await privately.keyboard.press("Enter");
+          await privately.getByRole("tab", { name: "Fake private" }).waitFor({ timeout: STEP });
+        });
         // Pinning the second puts it first.
         const two = (opened?.tabs ?? []).find((tab) => tab.url === `${site}/two`);
         assert.isDefined(two);
@@ -145,7 +162,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           stateOf(main),
           (state) => state?.tabs.some((tab) => tab.internal === "history") === true,
         );
-        yield* ask(main, { _tag: "open", private: false });
+        yield* ask(main, { _tag: "open" });
         // With the new tab in front, the group collapses behind its chip.
         yield* until(
           stateOf(main),

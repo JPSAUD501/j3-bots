@@ -11,8 +11,8 @@ import { hostOf, PERMISSIONS, usePermissionWords } from "./words";
 
 // Every site the person allowed or blocked something for, in the shared
 // tabs, or told to open links of another app without asking: each decision
-// to change or take back, and the site's data to clear. A private tab's
-// decisions are in its site info, and go with it.
+// to change or take back, and the site's data to clear. The private windows'
+// decisions are in their site info, and go with the last of them.
 
 export function SitesPage({ bridge, command }: InternalPageProps) {
   const { t } = useI18n();

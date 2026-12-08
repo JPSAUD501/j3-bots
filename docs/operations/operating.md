@@ -328,7 +328,7 @@ The first writes the AppArmor profile that lets the browser J3 Bots downloads, a
 
 ### The desktop app as the system's web browser
 
-**Default browser**, in the desktop app's Settings → Browser, says whether J3 Bots is the computer's web browser, and **Make J3 Bots the default** makes it so. Links other programs open then show in a new tab of yours in the browser window you used last. Your bots see that tab, as they see every tab but a private one: open a link that signs you in or resets a password in a private tab instead. The system keeps the choice, so you change it back in the system's settings, or by making another browser the default from that browser:
+**Default browser**, in the desktop app's Settings → Browser, says whether J3 Bots is the computer's web browser, and **Make J3 Bots the default** makes it so. Links other programs open then show in a new tab of yours in the browser window you used last. Your bots see that tab, as they see every tab but those of private windows: open a link that signs you in or resets a password in a private window instead. The system keeps the choice, so you change it back in the system's settings, or by making another browser the default from that browser:
 
 - **Linux.** The app names its entry the handler of web links, for your user, with `xdg-mime`. With the deb that is `j3-bots.desktop`; an AppImage or a development build writes one of its own in `~/.local/share/applications`. To check, `xdg-settings get default-web-browser`.
 - **macOS** asks you to confirm.
