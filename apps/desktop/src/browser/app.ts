@@ -51,6 +51,7 @@ import {
   BrowserTabHistory,
   BrowserHistoryRequest,
   browserShortcutOf,
+  type PressedKey,
   shortcutIsReserved,
   shortcutTakesTheKeys,
   type BrowserTabDragOver,
@@ -130,6 +131,7 @@ import {
   type LoadURLOptions,
   dialog,
   type FileFilter,
+  type Input,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   ipcMain,
@@ -250,6 +252,16 @@ import { makeWebApps } from "./webApps.ts";
 const decodeLink = Schema.decodeUnknownOption(BrowserLink);
 const decodeRef = Schema.decodeUnknownOption(BrowserTabRef);
 const decodeCommand = Schema.decodeUnknownOption(DesktopBrowserCommand);
+
+/** A key as Electron's input gives it, as the browser's shortcuts read one. */
+const pressedOf = (input: Input): PressedKey => ({
+  key: input.key,
+  code: input.code,
+  ctrl: input.control,
+  meta: input.meta,
+  shift: input.shift,
+  alt: input.alt,
+});
 const decodePlacement = Schema.decodeUnknownOption(BrowserPlacement);
 const decodeBubble = Schema.decodeUnknownOption(BrowserBubblePlacement);
 const decodePanelPlacement = Schema.decodeUnknownOption(ExtensionPanelPlacement);
@@ -935,6 +947,27 @@ export const serveBrowser = (options: {
         encodePressAsked({ extension, by }),
       );
       return true;
+    };
+    /**
+     * Runs the extensions' commands `pressed` is, with `contents` in front of
+     * `window` (decision 0179): an extension's keys come before the page's
+     * and the browser's own, as Chrome gives them, but only on a shared tab,
+     * which they run in. Answers whether any ran.
+     */
+    const extensionKeys = (
+      pressed: PressedKey,
+      contents: WebContents | undefined,
+      window: BrowserWindow | undefined,
+    ): boolean => {
+      const tab =
+        contents === undefined || contents.isDestroyed() ? null : extensions.tabId(contents);
+      if (tab === null) return false;
+      const commands = extensions.commandsOf(pressed);
+      for (const each of commands) {
+        if (each.action) pressAsked(each.extension, "person", window);
+        else extensions.runCommand(each.extension, each.command, tab);
+      }
+      return commands.length > 0;
     };
     /** The app's windows that draw the browser: the main window, and each of the browser's open. */
     const pagesNow = (): ReadonlyArray<{
@@ -2103,6 +2136,14 @@ export const serveBrowser = (options: {
         const front = strip.front(id);
         if (asked !== null && front !== null) command({ _tag: asked, tab: front }, id);
       });
+      // The extensions' keys, pressed while the window's own page has them: its address, its
+      // menus, a page of the app's in its tab.
+      window.webContents.on("before-input-event", (event, input) => {
+        if (input.type !== "keyDown") return;
+        const front = strip.front(id);
+        const contents = front === null ? undefined : browser.tab(front)?.contents;
+        if (extensionKeys(pressedOf(input), contents, window)) event.preventDefault();
+      });
       // A Mac's swipe between pages with three fingers, where its trackpad is set so: one to
       // the left goes back, as Chrome's (read in Chromium's `bridged_content_view.mm` and
       // `GetGestureCommand`); Electron names it by AppKit's own sign of the swipe.
@@ -2768,14 +2809,11 @@ export const serveBrowser = (options: {
           return;
         }
         if (input.type !== "keyDown") return;
-        const pressed = {
-          key: input.key,
-          code: input.code,
-          ctrl: input.control,
-          meta: input.meta,
-          shift: input.shift,
-          alt: input.alt,
-        };
+        const pressed = pressedOf(input);
+        if (extensionKeys(pressed, contents, paneOf(ref)?.window)) {
+          event.preventDefault();
+          return;
+        }
         const shortcut = browserShortcutOf(pressed, { mac, loading: contents.isLoading() });
         // A key the page leaves goes on to the window: to the app's menu, and
         // on Windows to the system's keys, which a tab keeps (quit, copy on a

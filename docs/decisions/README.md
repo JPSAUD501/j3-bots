@@ -173,5 +173,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0176](0176-the-persons-logins-are-checked-for-leaks-weak-and-reused-passwords.md) | The person's logins are checked for leaked, weak and reused passwords, as Chrome's Password Checkup does | Accepted for 0.26 |
 | [0177](0177-the-desktops-browser-plays-protected-video-on-castlabs-electron.md) | The desktop's browser plays protected video, on castlabs' Electron | Accepted for 0.26 |
 | [0178](0178-j3-runs-its-own-extensions-runtime.md) | J3 runs its own extensions runtime | Accepted for 0.26 |
+| [0179](0179-an-extensions-shortcuts-are-chromes-and-the-persons-to-change.md) | An extension's shortcuts are Chrome's, and the person's to change | Accepted for 0.26 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

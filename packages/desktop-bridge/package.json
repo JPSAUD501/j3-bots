@@ -17,6 +17,10 @@
       "types": "./src/extensions.ts",
       "import": "./src/extensions.ts"
     },
+    "./extensionShortcuts": {
+      "types": "./src/extensionShortcuts.ts",
+      "import": "./src/extensionShortcuts.ts"
+    },
     "./computer": {
       "types": "./src/computer.ts",
       "import": "./src/computer.ts"

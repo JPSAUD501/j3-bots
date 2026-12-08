@@ -319,8 +319,8 @@ const PROBE = {
 
 /**
  * An extension of the test's with a side panel, which a press of its button
- * opens, and the tab groups' permission: it keeps what it heard of its groups
- * and its panel, as the probe does.
+ * or its shortcut opens, and the tab groups' permission: it keeps what it
+ * heard of its groups, its panel and its command, as the probe does.
  */
 const PANEL = {
   "manifest.json": JSON.stringify({
@@ -332,6 +332,9 @@ const PANEL = {
     action: { default_title: "Harbor Panel" },
     side_panel: { default_path: "panel.html" },
     options_page: "page.html",
+    commands: {
+      "open-panel": { suggested_key: { default: "Alt+Shift+P" }, description: "Open the panel" },
+    },
   }),
   "page.html": "<!doctype html><title>Panel page</title><p>Panel page</p>",
   "panel.html": "<!doctype html><title>Harbor panel</title><p>Harbor panel here</p>",
@@ -350,6 +353,11 @@ const PANEL = {
     chrome.tabGroups.onRemoved.addListener((group) => heard("group removed", group.id, null));
     chrome.sidePanel.onOpened.addListener((info) => heard("panel opened", null, info.path));
     chrome.sidePanel.onClosed.addListener((info) => heard("panel closed", null, info.path));
+    chrome.commands.onCommand.addListener((command, tab) => {
+      heard("command " + command, tab?.id ?? null, tab?.url ?? null);
+      // Chrome has no _execute_side_panel: an extension opens its panel from its own command.
+      chrome.sidePanel.open({ windowId: tab.windowId });
+    });
   `,
 };
 
@@ -1010,7 +1018,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   );
 
   it.effect(
-    "gives an extension the browser's tab groups and a side panel beside the tab, as Chrome does",
+    "gives an extension the browser's tab groups, a side panel beside the tab and its shortcut, as Chrome does",
     () =>
       Effect.gen(function* () {
         const folder = yield* folderOf("j3-panel-", PANEL);
@@ -1136,6 +1144,37 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           ),
           (answer) => answer === "opened",
         );
+        yield* until(popupText(app, panel), (text) => text.includes("Harbor panel here"));
+        yield* step((window) =>
+          window.getByRole("button", { name: "Close side panel" }).click({ timeout: STEP }),
+        );
+        yield* until(popupText(app, panel), (text) => text === "");
+
+        // Its command has the key it suggests, as the system writes it, after its button's, which
+        // has none; the key pressed in the tab in front tells the extension, with that tab, which
+        // opens its panel from there.
+        assert.strictEqual(
+          yield* ask(
+            `chrome.commands.getAll().then((all) => JSON.stringify(all.map((each) => [each.name, each.shortcut])))`,
+          ),
+          JSON.stringify([
+            ["_execute_action", ""],
+            ["open-panel", process.platform === "darwin" ? "⌥⇧P" : "Alt+Shift+P"],
+          ]),
+        );
+        const front = Number(
+          yield* ask(
+            `chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => String(tab.id))`,
+          ),
+        );
+        yield* Effect.promise(() =>
+          app.evaluate(({ webContents }, own) => {
+            const contents = webContents.getAllWebContents().find((each) => each.getURL() === own);
+            for (const type of ["keyDown", "keyUp"] as const)
+              contents?.sendInputEvent({ type, keyCode: "P", modifiers: ["alt", "shift"] });
+          }, own),
+        );
+        yield* heard("command open-panel", front, own);
         yield* until(popupText(app, panel), (text) => text.includes("Harbor panel here"));
       }),
     240_000,

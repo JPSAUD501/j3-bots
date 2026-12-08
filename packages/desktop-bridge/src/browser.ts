@@ -1251,6 +1251,27 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("updateExtension", { extension: BrowserExtensionId }),
   /** Opens the extension's options in a new tab, in front of the person. */
   Schema.TaggedStruct("extensionOptions", { extension: BrowserExtensionId }),
+  /**
+   * Gives the extension's command `command` the shortcut `shortcut`, as
+   * Chrome writes it (`shortcutText`), or takes its shortcut away (`null`).
+   * Another command that had it loses it (decision 0179).
+   */
+  Schema.TaggedStruct("setExtensionShortcut", {
+    extension: BrowserExtensionId,
+    command: Text(256),
+    shortcut: Schema.NullOr(Text(64)),
+  }),
+  /** Has the extension's command work while the browser is not in front too, or only in it. */
+  Schema.TaggedStruct("setExtensionShortcutScope", {
+    extension: BrowserExtensionId,
+    command: Text(256),
+    global: Schema.Boolean,
+  }),
+  /**
+   * The person is typing a shortcut on the page of the extensions'
+   * shortcuts: none of them works meanwhile, so the keys reach the page.
+   */
+  Schema.TaggedStruct("typingExtensionShortcut", { typing: Schema.Boolean }),
   /** Shows `extension`'s side panel beside the window's tab in front, or closes the panel (`null`). */
   Schema.TaggedStruct("sidePanel", { extension: Schema.NullOr(BrowserExtensionId) }),
   /**

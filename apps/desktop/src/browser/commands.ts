@@ -646,6 +646,9 @@ export const makeCommand = (options: {
       case "answerReview":
       case "updateExtension":
       case "extensionOptions":
+      case "setExtensionShortcut":
+      case "setExtensionShortcutScope":
+      case "typingExtensionShortcut":
       case "extensionPopup":
         options.extensions.command(asked);
         return;

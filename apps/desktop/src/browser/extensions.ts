@@ -35,6 +35,19 @@ import {
 } from "@j3-bots/contracts";
 import type { BrowserWindowId, DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
 import {
+  acceleratorOf,
+  isActionCommand,
+  isMediaShortcut,
+  manifestCommands,
+  type ManifestCommand,
+  parseShortcut,
+  type ShortcutPlatform,
+  shortcutOf,
+  shortcutShown,
+  shortcutText,
+} from "@j3-bots/desktop-bridge/extensionShortcuts";
+import type { PressedKey } from "@j3-bots/desktop-bridge";
+import {
   type DesktopExtension,
   type ExtensionError,
   type DesktopExtensions,
@@ -44,6 +57,7 @@ import {
   type ExtensionPanelStill,
   type ExtensionReview,
   ExtensionWithdrawal,
+  MAX_COMMANDS,
 } from "@j3-bots/desktop-bridge/extensions";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
@@ -61,6 +75,7 @@ import {
   BrowserWindow,
   type ContextMenuParams,
   dialog,
+  globalShortcut,
   nativeImage,
   net,
   type Session,
@@ -70,6 +85,14 @@ import {
 import type { Language } from "../language.ts";
 import type { DrawnMenuEntry } from "./drawnMenu.ts";
 import { extensionHostOf, type HeardError, makeExtensionErrorBook } from "./extensionErrors.ts";
+import {
+  commandChosen,
+  commandScoped,
+  commandsForgotten,
+  commandsLoaded,
+  KeptCommand,
+  MAX_KEPT_COMMANDS,
+} from "./extensionCommands.ts";
 import { askedAnew, type Fetched, makeStoreExtensions, storeFolder } from "./extensionStore.ts";
 import { makeKept } from "./kept.ts";
 import type { ExtensionHost } from "./extensionApi/loaded.ts";
@@ -115,6 +138,10 @@ const KeptExtensions = Schema.Struct({
   )
     .check(Schema.isMaxLength(MAX_SITES_OFF))
     .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  /** The keys of the extensions' commands (decision 0179), as `extensionCommands.ts` keeps them. */
+  commands: Schema.Array(KeptCommand)
+    .check(Schema.isMaxLength(MAX_KEPT_COMMANDS))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 });
 type KeptExtensions = typeof KeptExtensions.Type;
 
@@ -125,6 +152,7 @@ const FIRST: KeptExtensions = {
   unpacked: [],
   store: [],
   sitesOff: [],
+  commands: [],
 };
 
 /** How long after the browser starts, and then how often, the store is asked for updates. */
@@ -136,6 +164,42 @@ const POPUP_TOGGLE_MS = 400;
 const EXTENSION_PAGE = "15 seconds";
 /** How long errors coming one after another are told to the windows together. */
 const ERRORS_TOLD_EVERY = "1 second";
+
+/** An extension's command a key runs: `action`, it presses the extension's button. */
+export interface ExtensionCommandPressed {
+  readonly extension: BrowserExtensionId;
+  readonly command: string;
+  readonly action: boolean;
+}
+
+/**
+ * Whether the system gave `accelerator` to the app, for `pressed`: not one
+ * another app or the app itself holds. A malformed one throws, which is a no
+ * too.
+ */
+const systemGave = (accelerator: string, pressed: () => void): boolean => {
+  try {
+    return globalShortcut.register(accelerator, pressed);
+  } catch {
+    return false;
+  }
+};
+
+/** The system the extensions' shortcuts are read for. */
+const SHORTCUT_PLATFORM: ShortcutPlatform =
+  process.platform === "darwin" ? "mac" : process.platform === "win32" ? "windows" : "linux";
+
+/** An extension's commands, as its manifest says them here: none where it says them wrong. */
+const commandsOfManifest = (manifest: ExtensionManifest): ReadonlyArray<ManifestCommand> => {
+  const read = manifestCommands(manifest, SHORTCUT_PLATFORM);
+  return read._tag === "commands" ? read.commands : [];
+};
+
+/** Why an extension's commands keep it from loading, in Chrome's words, or null. */
+const commandsRefused = (manifest: ExtensionManifest): string | null => {
+  const read = manifestCommands(manifest, SHORTCUT_PLATFORM);
+  return read._tag === "invalid" ? read.message : null;
+};
 
 export interface BrowserExtensions {
   readonly state: () => DesktopExtensions;
@@ -164,6 +228,14 @@ export interface BrowserExtensions {
   ) => void;
   /** Shows `extension`'s side panel in `window`, or closes the panel there (`null`), for the person. */
   readonly choosePanel: (window: BrowserWindowId, extension: BrowserExtensionId | null) => void;
+  /**
+   * The extensions' commands `pressed` runs in the browser (decision 0179):
+   * one that presses an extension's button, or one of its own that it
+   * listens for. Several only for a media key, which they share.
+   */
+  readonly commandsOf: (pressed: PressedKey) => ReadonlyArray<ExtensionCommandPressed>;
+  /** Runs `extension`'s own command `command`, with the tab `tab` in front (`extensionTab`), or none. */
+  readonly runCommand: (extension: BrowserExtensionId, command: string, tab: number | null) => void;
   /** What the extensions add to the menu of a page in `contents`, for `params`. */
   readonly menuRows: (
     contents: WebContents,
@@ -185,7 +257,10 @@ export interface BrowserExtensions {
           | "extensionPopup"
           | "addExtension"
           | "answerReview"
-          | "updateExtension";
+          | "updateExtension"
+          | "setExtensionShortcut"
+          | "setExtensionShortcutScope"
+          | "typingExtensionShortcut";
       }
     >,
   ) => void;
@@ -459,31 +534,34 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   const running = (id: BrowserExtensionId) => shared.extensions.getExtension(id) !== null;
 
   /**
-   * The id Chromium gives the extension in `folder` as it loads it, read from
-   * its manifest before it is: none when the folder holds no manifest this
+   * The manifest in `folder`, and the id Chromium gives the extension as it
+   * loads it, read before it is: none when the folder holds no manifest this
    * reads.
    */
-  const idOfFolder = (folder: string) =>
+  const folderManifest = (folder: string) =>
     fs.readFileString(path.join(folder, "manifest.json")).pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(ExtensionManifestJson)),
-      Effect.map((manifest) =>
-        unpackedExtensionIdOf(folder, manifest, process.platform === "win32"),
-      ),
+      Effect.map((manifest) => ({
+        manifest,
+        id: unpackedExtensionIdOf(folder, manifest, process.platform === "win32"),
+      })),
       Effect.option,
     );
 
   /** Loads the extension, if it is on: answers why it did not load, or null. */
   const load = (entry: Known) =>
-    idOfFolder(entry.folder).pipe(
-      Effect.flatMap((id) =>
-        Option.isNone(id)
-          ? Effect.fail(`No extension's manifest.json is in ${entry.folder}.`)
-          : id.value === entry.id
-            ? Effect.void
-            : // A folder whose id is not the one it had, its manifest's key changed under it, is
-              // left unloaded: it would take the place of the extension that has that id.
-              Effect.fail(`The folder now holds another extension (${id.value}).`),
-      ),
+    folderManifest(entry.folder).pipe(
+      Effect.flatMap((read) => {
+        if (Option.isNone(read))
+          return Effect.fail(`No extension's manifest.json is in ${entry.folder}.`);
+        // A folder whose id is not the one it had, its manifest's key changed under it, is left
+        // unloaded: it would take the place of the extension that has that id.
+        if (read.value.id !== entry.id)
+          return Effect.fail(`The folder now holds another extension (${read.value.id}).`);
+        // Commands Chrome would refuse keep it from loading, as Chrome's own refusal does.
+        const refused = commandsRefused(read.value.manifest);
+        return refused === null ? Effect.void : Effect.fail(refused);
+      }),
       Effect.andThen(
         Effect.tryPromise({
           try: () => shared.extensions.loadExtension(entry.folder, { allowFileAccess: false }),
@@ -504,6 +582,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
           entry.failed = null;
           errors.loaded(entry.id);
           extensionLoaded(entry.id, true);
+          commandsLoadedFor(entry);
         },
       }),
     );
@@ -512,6 +591,88 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     closePopups((popup) => popup.extension === id);
     extensionLoaded(id, false);
     if (running(id)) shared.extensions.removeExtension(id);
+    syncGlobalShortcuts();
+  };
+
+  // -------------------------------------------------------------------------
+  // The keys of the extensions' commands (decision 0179)
+
+  /** While the person types a shortcut, none works: the keys are their page's. */
+  let typingShortcut = false;
+  /** The global shortcuts the system gave the extensions' commands, by their accelerator. */
+  const globals = new Map<string, Omit<ExtensionCommandPressed, "action">>();
+  const isGlobal = (extension: BrowserExtensionId, command: string) =>
+    [...globals.values()].some((each) => each.extension === extension && each.command === command);
+  /** The commands, with keys, of the extensions that run, as their manifests have them now. */
+  const keyedCommands = () =>
+    kept.get().commands.filter((each) => {
+      const manifest = known.get(each.extension)?.manifest ?? null;
+      return (
+        each.shortcut !== null &&
+        manifest !== null &&
+        running(each.extension) &&
+        commandsOfManifest(manifest).some((command) => command.name === each.command)
+      );
+    });
+  /**
+   * Has the system give each global command of an extension that runs its
+   * keys, and take back those it no longer has. Keys the system or another
+   * app holds stay the browser's alone.
+   */
+  const syncGlobalShortcuts = () => {
+    const wanted = new Map<string, Omit<ExtensionCommandPressed, "action">>();
+    if (!typingShortcut)
+      for (const each of keyedCommands()) {
+        if (!each.global || each.shortcut === null || isActionCommand(each.command)) continue;
+        const shortcut = parseShortcut(each.shortcut, SHORTCUT_PLATFORM, true);
+        if (typeof shortcut === "string") continue;
+        wanted.set(acceleratorOf(shortcut), { extension: each.extension, command: each.command });
+      }
+    for (const [accelerator, held] of globals) {
+      const next = wanted.get(accelerator);
+      if (next?.extension === held.extension && next.command === held.command) {
+        wanted.delete(accelerator);
+        continue;
+      }
+      globalShortcut.unregister(accelerator);
+      globals.delete(accelerator);
+    }
+    for (const [accelerator, target] of wanted) {
+      if (systemGave(accelerator, () => runCommand(target.extension, target.command, null)))
+        globals.set(accelerator, target);
+    }
+  };
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      for (const accelerator of globals.keys()) globalShortcut.unregister(accelerator);
+      globals.clear();
+    }),
+  );
+  const setCommands = (next: ReadonlyArray<KeptCommand>) => {
+    kept.set({ ...kept.get(), commands: next.slice(-MAX_KEPT_COMMANDS) });
+    syncGlobalShortcuts();
+  };
+  /** The extension loaded: its commands take their keys, as Chrome gives them as it installs or updates one. */
+  const commandsLoadedFor = (entry: Known) => {
+    if (entry.manifest === null) return;
+    setCommands(
+      commandsLoaded(
+        kept.get().commands,
+        entry.id,
+        commandsOfManifest(entry.manifest),
+        SHORTCUT_PLATFORM,
+      ),
+    );
+  };
+  /** Its own command, which its worker or a page of its hears (`commands.onCommand`), with the tab in front. */
+  const runCommand = (extension: BrowserExtensionId, command: string, tab: number | null) => {
+    const keys = kept
+      .get()
+      .commands.find((each) => each.extension === extension && each.command === command)?.shortcut;
+    const shortcut =
+      keys === null || keys === undefined ? null : parseShortcut(keys, SHORTCUT_PLATFORM, true);
+    const media = shortcut !== null && typeof shortcut !== "string" && isMediaShortcut(shortcut);
+    runtime?.commandPressed(extension, command, tab, !media);
   };
 
   // The extensions' APIs (decision 0178), made before any page of the shared tabs, so that each
@@ -527,6 +688,26 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
           popupAsked: options.popupAsked,
           buttonsChanged: options.buttonsChanged,
           panelsChanged: options.panelsChanged,
+          commandsOf: (id) => {
+            const manifest = known.get(id)?.manifest ?? null;
+            if (manifest === null) return [];
+            const held = kept.get().commands;
+            return commandsOfManifest(manifest).map((command) => {
+              const shortcut =
+                held.find((each) => each.extension === id && each.command === command.name)
+                  ?.shortcut ?? null;
+              const parsed =
+                shortcut === null ? null : parseShortcut(shortcut, SHORTCUT_PLATFORM, true);
+              return {
+                name: command.name,
+                description: command.description,
+                shortcut:
+                  parsed === null || typeof parsed === "string"
+                    ? ""
+                    : shortcutShown(parsed, SHORTCUT_PLATFORM),
+              };
+            });
+          },
           logError: (message, cause) => runFork(Effect.logError(message, cause)),
         })
       : null;
@@ -956,25 +1137,35 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     );
     const folder = picked.canceled ? undefined : picked.filePaths[0];
     if (folder === undefined) return;
-    const refuse = (message: string) =>
-      Effect.promise(() => dialog.showMessageBox({ type: "warning", message, detail: folder }));
+    const refuse = (message: string, why?: string) =>
+      Effect.promise(() =>
+        dialog.showMessageBox({
+          type: "warning",
+          message,
+          detail: why === undefined ? folder : `${why}\n\n${folder}`,
+        }),
+      );
     const { t } = options.language.i18n();
     // Its id first: loaded, one whose id another extension here has would take that one's place.
-    const id = yield* idOfFolder(folder);
-    if (Option.isNone(id)) return yield* refuse(t("desktopBrowser.extensions.loadFailed"));
-    const already = known.get(id.value);
+    const inFolder = yield* folderManifest(folder);
+    if (Option.isNone(inFolder)) return yield* refuse(t("desktopBrowser.extensions.loadFailed"));
+    const { id } = inFolder.value;
+    // Commands Chrome would refuse, refused as Chrome refuses them: in its words.
+    const refused = commandsRefused(inFolder.value.manifest);
+    if (refused !== null) return yield* refuse(t("desktopBrowser.extensions.loadFailed"), refused);
+    const already = known.get(id);
     if (already !== undefined)
       return yield* refuse(t("desktopBrowser.extensions.alreadyLoaded", { name: already.name }));
     const loaded = yield* Effect.tryPromise({
       try: () => shared.extensions.loadExtension(folder, { allowFileAccess: false }),
       catch: (cause) => (cause instanceof Error ? cause.message : String(cause)),
     }).pipe(Effect.option);
-    if (Option.isNone(loaded) || loaded.value.id !== id.value) {
+    if (Option.isNone(loaded) || loaded.value.id !== id) {
       if (Option.isSome(loaded)) shared.extensions.removeExtension(loaded.value.id);
       return yield* refuse(t("desktopBrowser.extensions.loadFailed"));
     }
     const entry: Known = {
-      id: id.value,
+      id,
       source: { _tag: "unpacked", path: text(folder, 4096) },
       folder,
       manifest: null,
@@ -983,14 +1174,15 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       icon: null,
       failed: null,
     };
-    known.set(id.value, entry);
-    extensionLoaded(id.value, true);
+    known.set(id, entry);
+    extensionLoaded(id, true);
     yield* read(entry);
+    commandsLoadedFor(entry);
     const now = kept.get();
     kept.set({
       ...now,
-      off: now.off.filter((each) => each !== id.value),
-      unpacked: [...now.unpacked, { id: id.value, path: folder }],
+      off: now.off.filter((each) => each !== id),
+      unpacked: [...now.unpacked, { id, path: folder }],
     });
   });
 
@@ -1020,6 +1212,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       unpacked: now.unpacked.filter((each) => each.id !== id),
       store: now.store.filter((each) => each.id !== id),
       sitesOff: now.sitesOff.filter((each) => each.extension !== id),
+      commands: commandsForgotten(now.commands, id),
     });
     if (entry.source._tag === "store") yield* store.forget(id);
     yield* Effect.promise(() =>
@@ -1152,6 +1345,20 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       ...lacksOf(permissions, entry.source._tag === "store"),
       button: manifest !== null && actionOf(manifest) !== null && running(entry.id),
       errors: errors.count(entry.id),
+      commands: (manifest === null ? [] : commandsOfManifest(manifest))
+        .slice(0, MAX_COMMANDS)
+        .map((command) => {
+          const held = kept
+            .get()
+            .commands.find((each) => each.extension === entry.id && each.command === command.name);
+          return {
+            name: text(command.name, 256),
+            description: text(command.description, 1024),
+            shortcut: held?.shortcut ?? null,
+            global: held?.global ?? command.global,
+            action: isActionCommand(command.name),
+          };
+        }),
     };
   };
 
@@ -1184,6 +1391,24 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
         });
     },
     choosePanel: (window, extension) => runtime?.choosePanel(window, extension),
+    commandsOf: (pressed) => {
+      if (typingShortcut || runtime === null) return [];
+      const shortcut = shortcutOf(pressed, SHORTCUT_PLATFORM);
+      if (shortcut === null) return [];
+      const text = shortcutText(shortcut);
+      return keyedCommands().flatMap((each) => {
+        // A global one the system holds comes from there, with the browser in front too.
+        if (each.shortcut !== text || (each.global && isGlobal(each.extension, each.command)))
+          return [];
+        const action = isActionCommand(each.command);
+        // One of its own runs only for an extension that listens for it, as in Chrome: the key
+        // stays the page's otherwise.
+        return action || runtime.listensForCommands(each.extension)
+          ? [{ extension: each.extension, command: each.command, action }]
+          : [];
+      });
+    },
+    runCommand,
     menuRows: (contents, params) => runtime?.menuRows(contents, params) ?? [],
     command: (asked) => {
       switch (asked._tag) {
@@ -1230,6 +1455,29 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
           return;
         case "extensionOptions":
           openOptions(asked.extension);
+          return;
+        case "setExtensionShortcut": {
+          const next = commandChosen(
+            kept.get().commands,
+            asked.extension,
+            asked.command,
+            asked.shortcut,
+            SHORTCUT_PLATFORM,
+          );
+          if (typeof next === "string") return;
+          setCommands(next);
+          changed();
+          return;
+        }
+        case "setExtensionShortcutScope":
+          setCommands(
+            commandScoped(kept.get().commands, asked.extension, asked.command, asked.global),
+          );
+          changed();
+          return;
+        case "typingExtensionShortcut":
+          typingShortcut = asked.typing;
+          syncGlobalShortcuts();
           return;
         case "extensionPopup": {
           const open = shown;

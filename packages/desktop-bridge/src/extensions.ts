@@ -25,6 +25,26 @@ const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max));
 export const ExtensionWithdrawal = Schema.Literals(["malware", "policy", "unwanted"]);
 export type ExtensionWithdrawal = typeof ExtensionWithdrawal.Type;
 
+/** The most commands an extension's manifest is read with: Chrome sets no limit, a manifest does. */
+export const MAX_COMMANDS = 100;
+
+/**
+ * A command of an extension's (`commands` in its manifest), as the page of
+ * its keyboard shortcuts shows it (decision 0179). `shortcut`: the keys the
+ * person or the extension's suggestion gave it, as Chrome writes them
+ * (`shortcutText`), or none. `global`: it works while the browser is not in
+ * front too. `action`: it presses the extension's button, which only works
+ * in the browser, and has no description of its own.
+ */
+export const ExtensionCommand = Schema.Struct({
+  name: Text(256),
+  description: Text(1024),
+  shortcut: Schema.NullOr(Text(64)),
+  global: Schema.Boolean,
+  action: Schema.Boolean,
+});
+export type ExtensionCommand = typeof ExtensionCommand.Type;
+
 /**
  * An extension of the shared tabs (decision 0129), as the extensions page,
  * the toolbar and Settings show it.
@@ -43,6 +63,7 @@ export type ExtensionWithdrawal = typeof ExtensionWithdrawal.Type;
  *   it finds undefined; `onServer`: those of them it has in the bots'
  *   browser on the server, which runs an extension from the store too.
  * - `button`: it runs and has a toolbar button (`ExtensionButtons`).
+ * - `commands`: its keyboard shortcuts (`ExtensionCommand`).
  */
 export const DesktopExtension = Schema.Struct({
   id: BrowserExtensionId,
@@ -73,6 +94,7 @@ export const DesktopExtension = Schema.Struct({
   errors: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(0)),
   ),
+  commands: Schema.Array(ExtensionCommand).check(Schema.isMaxLength(MAX_COMMANDS)),
 });
 export type DesktopExtension = typeof DesktopExtension.Type;
 
