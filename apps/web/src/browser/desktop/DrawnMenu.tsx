@@ -153,6 +153,15 @@ function Row({
           disabled={!row.enabled}
           onClick={() => onPick(placeOf(row))}
           {...(row.checked === undefined ? {} : { checked: row.checked })}
+          icon={
+            row.swatch === undefined ? undefined : (
+              // The group's color, as its chip in the strip shows it.
+              <span
+                className="size-3 rounded-full"
+                style={{ background: `var(--bot-${row.swatch})` }}
+              />
+            )
+          }
         >
           <span className="truncate">{row.label}</span>
         </MenuItem>

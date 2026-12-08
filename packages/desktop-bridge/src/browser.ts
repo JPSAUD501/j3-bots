@@ -1221,24 +1221,33 @@ export type BrowserStill = typeof BrowserStill.Type;
 /**
  * A row of a menu of a `BrowserContextMenu` that is not a submenu. A note
  * does nothing, as "No spelling suggestions". An item with `checked` is one
- * that is on or off, as a video's Loop, and shows which.
+ * that is on or off, as a video's Loop, and shows which. `swatch`: the color
+ * of the tab group the item is, shown before its label as Chrome's tab menu
+ * shows a group's.
  */
 const BrowserMenuLeaf = Schema.Union([
   Schema.TaggedStruct("item", {
     label: Text(512),
     enabled: Schema.Boolean,
     checked: Schema.optionalKey(Schema.Boolean),
+    swatch: Schema.optionalKey(TabGroupColor),
   }),
   Schema.TaggedStruct("note", { label: Text(512) }),
   Schema.TaggedStruct("separator", {}),
 ]);
+
+/** How many rows a submenu of a `BrowserContextMenu` holds. */
+export const MAX_SUBMENU_ROWS = 32;
 
 /** A row of a `BrowserContextMenu`: a leaf, or a submenu of leaves beside it, as Chrome's Spell check. */
 export const BrowserMenuRow = Schema.Union([
   ...BrowserMenuLeaf.members,
   Schema.TaggedStruct("submenu", {
     label: Text(512),
-    rows: Schema.Array(BrowserMenuLeaf).check(Schema.isMinLength(1), Schema.isMaxLength(32)),
+    rows: Schema.Array(BrowserMenuLeaf).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_SUBMENU_ROWS),
+    ),
   }),
 ]);
 export type BrowserMenuRow = typeof BrowserMenuRow.Type;

@@ -28,7 +28,8 @@ import {
 // The desktop's browser in more than one window, as the person uses it: Ctrl+N
 // opens a window with a tab of its own, and each window's strip draws its own
 // tabs. A window the person names goes by its name, on the screen too, and
-// keeps it. A tab moved to a new window leaves the one it was in. A bot's new tab
+// keeps it. A tab moved to a new window leaves the one it was in, and its menu
+// moves it to another window open, which it lists by name. A bot's new tab
 // goes to the window used last. A window closed keeps its tabs for the bots on
 // them. After a restart, the launcher opens every window again with the tabs it
 // had. Needs the web client built and a display (`xvfb-run`), as the smoke
@@ -167,7 +168,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("desktop browser's windows", (it) => {
   it.effect(
-    "opens a second window, moves a tab to a new one, puts a bot's tab in the window used last, keeps a closed window's tabs, and opens every window again after a restart",
+    "opens a second window, names it, moves a tab to a new one and to another, puts a bot's tab in the window used last, keeps a closed window's tabs, and opens every window again after a restart",
     () =>
       Effect.gen(function* () {
         const { tools } = yield* Server.Browser;
@@ -225,6 +226,22 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* tools.open(bot.id, { url: `${site}/bot` }).pipe(Effect.orDie);
         yield* until(stripOf(moved), (names) => names.join() === "two,bot");
 
+        // The tab's menu lists the other windows open, by their names, and moves the tab to one.
+        yield* Effect.promise(async () => {
+          await moved
+            .getByRole("tab", { name: "two" })
+            .first()
+            .click({ button: "right", timeout: STEP });
+          await moved
+            .getByRole("menuitem", { name: "Move tab to another window" })
+            .hover({ timeout: STEP });
+          await moved
+            .getByRole("menuitem", { name: "Research", exact: true })
+            .click({ timeout: STEP });
+        });
+        yield* until(stripOf(other), (names) => names.join() === "three,two");
+        yield* until(stripOf(moved), (names) => names.join() === "bot");
+
         // Ctrl+Shift+W closes that window; its tabs stay, for the bot on one of them.
         // The window is gone before the keys come up, which Playwright reports as a failed press:
         // the windows left show whether it closed.
@@ -233,7 +250,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const kept = yield* until(stateOf(one), (state) =>
           state.windows.some((window) => !window.open),
         );
-        assert.deepStrictEqual(layoutOf(kept), [["one"], ["three"], ["two", "bot"]]);
+        assert.deepStrictEqual(layoutOf(kept), [["bot"], ["one"], ["three", "two"]]);
         yield* Effect.promise(() => first.close());
 
         // Started again, the launcher opens every window with the tabs it had.
@@ -253,7 +270,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             ...after,
             tabs: after.tabs.map((tab) => ({ ...tab, title: new URL(tab.url).pathname.slice(1) })),
           }),
-          [["one"], ["three"], ["two", "bot"]],
+          [["bot"], ["one"], ["three", "two"]],
         );
         // The second window kept its name.
         const research = after.windows.find((window) =>
