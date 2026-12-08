@@ -2,7 +2,11 @@
 import { Popover } from "@base-ui/react/popover";
 import { siteOf } from "@j3-bots/client-runtime/presentation";
 import type { BrowserTabRef } from "@j3-bots/contracts";
-import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
+import type {
+  DesktopBrowserCommand,
+  DesktopBrowserTab,
+  DesktopClosed,
+} from "@j3-bots/desktop-bridge";
 import { ChevronDownIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
@@ -10,12 +14,14 @@ import { cn } from "../../lib/cn";
 import { keys, onMac, popup } from "./controls";
 import { type BarPresence, ListedTabIcon } from "./presence/bar";
 import { usePageNamer } from "./internal/InternalPage";
+import { ClosedRow, closedText } from "./RecentlyClosed";
 import { tabName } from "./state";
 import { Icon } from "../../components/ui/icon";
 
 // Every tab, in a list to find one by its title, its site or the bots on
-// it: the strip's button opens it, and so does Ctrl+Shift+A. The tab picked
-// comes in front.
+// it, and after them what was closed, as Chrome's tab search: the strip's
+// button opens it, and so does Ctrl+Shift+A. The tab picked comes in front;
+// what was closed, picked, opens again.
 
 /** Whether `tab` is one `words` finds: each word in its title, its address or a bot's name. */
 const finds = (
@@ -27,8 +33,14 @@ const finds = (
   return words.every((word) => text.includes(word));
 };
 
+/** A row of the list: an open tab, or something closed. */
+type Row =
+  | { readonly _tag: "open"; readonly tab: DesktopBrowserTab }
+  | { readonly _tag: "closed"; readonly entry: DesktopClosed };
+
 export function TabSearch({
   tabs,
+  closed = [],
   front,
   presence,
   open,
@@ -36,6 +48,8 @@ export function TabSearch({
   command,
 }: {
   readonly tabs: ReadonlyArray<DesktopBrowserTab>;
+  /** What was closed that can be opened again, the last closed first. */
+  readonly closed?: ReadonlyArray<DesktopClosed> | undefined;
   readonly front: BrowserTabRef | null;
   readonly presence?: BarPresence | undefined;
   readonly open: boolean;
@@ -61,13 +75,32 @@ export function TabSearch({
     .toLocaleLowerCase()
     .split(/\s+/)
     .filter((word) => word !== "");
-  const listed = tabs.filter((tab) => finds(tab, presence?.names(tab.ref) ?? [], words));
+  const openListed = tabs.filter((tab) => finds(tab, presence?.names(tab.ref) ?? [], words));
+  const gone = closed.filter((entry) => {
+    const text = closedText(entry).toLocaleLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+  const listed: ReadonlyArray<Row> = [
+    ...openListed.map((tab) => ({ _tag: "open", tab }) as const),
+    ...gone.map((entry) => ({ _tag: "closed", entry }) as const),
+  ];
   const shown = Math.min(active, Math.max(0, listed.length - 1));
 
-  const pick = (tab: DesktopBrowserTab) => {
-    command({ _tag: "show", tab: tab.ref });
+  const pick = (row: Row) => {
+    command(
+      row._tag === "open"
+        ? { _tag: "show", tab: row.tab.ref }
+        : { _tag: "reopen", entry: row.entry.id },
+    );
     onOpen(false);
   };
+  const option = (row: Row, index: number) => ({
+    id: `${list}-${index}`,
+    role: "option" as const,
+    "aria-selected": index === shown,
+    onPointerMove: () => setActive(index),
+    onClick: () => pick(row),
+  });
 
   return (
     <Popover.Root open={open} onOpenChange={onOpen}>
@@ -109,8 +142,8 @@ export function TabSearch({
                   if (listed.length > 0) setActive((shown + step + listed.length) % listed.length);
                 } else if (event.key === "Enter") {
                   event.preventDefault();
-                  const tab = listed[shown];
-                  if (tab !== undefined) pick(tab);
+                  const row = listed[shown];
+                  if (row !== undefined) pick(row);
                 }
               }}
               className="mb-1.5 h-9 w-full rounded-md bg-muted px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-accent"
@@ -126,14 +159,10 @@ export function TabSearch({
                 aria-label={t("desktopBrowser.tabs")}
                 className="flex max-h-96 flex-col overflow-y-auto"
               >
-                {listed.map((tab, index) => (
+                {openListed.map((tab, index) => (
                   <div
                     key={tab.ref}
-                    id={`${list}-${index}`}
-                    role="option"
-                    aria-selected={index === shown}
-                    onPointerMove={() => setActive(index)}
-                    onClick={() => pick(tab)}
+                    {...option({ _tag: "open", tab }, index)}
                     className={cn(
                       "flex h-11 cursor-default items-center gap-2.5 rounded-md px-2.5",
                       index === shown && "bg-muted",
@@ -150,6 +179,31 @@ export function TabSearch({
                     </span>
                   </div>
                 ))}
+                {gone.length > 0 && (
+                  <div role="group" aria-labelledby={`${list}-closed`} className="flex flex-col">
+                    <span
+                      id={`${list}-closed`}
+                      className="px-2.5 pt-2.5 pb-1 text-xs text-muted-foreground"
+                    >
+                      {t("desktopBrowser.menu.recentlyClosed")}
+                    </span>
+                    {gone.map((entry, at) => {
+                      const index = openListed.length + at;
+                      return (
+                        <div
+                          key={entry.id}
+                          {...option({ _tag: "closed", entry }, index)}
+                          className={cn(
+                            "flex h-9 cursor-default items-center rounded-md px-2.5",
+                            index === shown && "bg-muted",
+                          )}
+                        >
+                          <ClosedRow entry={entry} named={named} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </Popover.Popup>

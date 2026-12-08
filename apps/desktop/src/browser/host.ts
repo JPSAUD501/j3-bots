@@ -70,6 +70,7 @@ import { type FieldAsked, type FormOfferShown, type TabForms, watchForms } from 
 import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
 import { type SignInLogin, type TabSignIn, watchSiteSignIn } from "./siteSignIn.ts";
 import { type DesktopTab, takeTab } from "./tab.ts";
+import { historyOf, type TabHistory } from "./tabHistory.ts";
 import { makeViewerArea, type ViewerArea } from "./viewerArea.ts";
 import { appUserAgent, chromiumUserAgent } from "./userAgent.ts";
 
@@ -92,7 +93,8 @@ export type LocalBrowserEvent =
       readonly group: BrowserTabGroupAsked | null;
     }
   | { readonly type: "changed"; readonly tab: DesktopTab; readonly page: BrowserPageState }
-  | { readonly type: "closed"; readonly tab: BrowserTabRef }
+  /** The tab closed: `history`, its pages as it closed, for a shared tab to open again. */
+  | { readonly type: "closed"; readonly tab: BrowserTabRef; readonly history: TabHistory | null }
   /** A bot is filling the tab's page with a secret: the person's input there waits until it ends. */
   | { readonly type: "held"; readonly tab: BrowserTabRef; readonly held: boolean }
   /** The tab's offer to save a login or an address the person sent came or went (decisions 0114, 0144). */
@@ -125,19 +127,26 @@ export interface DesktopBrowser {
   /** The tab whose page `contents` is. */
   readonly tabOf: (contents: WebContents) => DesktopTab | undefined;
   readonly local: Stream.Stream<LocalBrowserEvent>;
-  /** A tab the person opens in the app, at `url` or blank: in the private partition when `private`. */
+  /**
+   * A tab the person opens in the app, at `url` or blank, or on the pages of
+   * `history`, as a tab opened again or duplicated: in the private partition
+   * when `private`, once the page shown comes.
+   */
   readonly openForPerson: (options: {
     readonly url?: string | undefined;
     readonly private: boolean;
+    readonly history?: TabHistory | undefined;
   }) => Effect.Effect<DesktopTab, BrowserHostError>;
   /**
    * A shared tab the app had as it last ran, opened again under its ref,
-   * at `url` or blank, without waiting for its page. `device`: the one whose
-   * server had it, which alone hears that it is opened again, or null.
+   * on the pages of `history`, else at `url` or blank: once the page shown
+   * comes, without waiting for it to load. `device`: the one whose server
+   * had it, which alone hears that it is opened again, or null.
    */
   readonly restore: (options: {
     readonly ref: BrowserTabRef;
     readonly url: string;
+    readonly history: TabHistory | null;
     readonly automated: boolean;
     readonly device: DeviceId | null;
   }) => Effect.Effect<DesktopTab, BrowserHostError>;
@@ -880,6 +889,8 @@ export const makeDesktopBrowser = (options: {
       entries.delete(entry.tab.ref);
       drivers.delete(entry.tab.ref);
       const { contents } = entry.tab;
+      // Its pages, before they go with it: a private tab leaves nothing behind.
+      const history = entry.tab.private ? null : historyOf(contents);
       if (!entry.tab.private) yield* tellStorage(framesOrigins(entry));
       yield* Scope.close(entry.scope, Exit.void);
       const home = homes.get(entry.tab.view);
@@ -896,7 +907,7 @@ export const makeDesktopBrowser = (options: {
         yield* Effect.promise(() => entry.session.clearData().catch(() => undefined));
       }
       if (entry.reported) yield* tell({ type: "tab.closed", tab: entry.tab.ref, crashed });
-      yield* tellApp({ type: "closed", tab: entry.tab.ref });
+      yield* tellApp({ type: "closed", tab: entry.tab.ref, history });
     });
 
     /** Makes `view` the tab `ref` and tells who should hear of it. */
@@ -915,6 +926,8 @@ export const makeDesktopBrowser = (options: {
       /** The group of tabs the bot that opens it asked it to go in. */
       readonly group: BrowserTabGroupAsked | null;
       readonly restoredFor: DeviceId | null;
+      /** The pages it opens on, for a view of its own. */
+      readonly history: TabHistory | null;
     }) => Effect.Effect<DesktopTab, BrowserHostError> = Effect.fn("DesktopBrowser.adopt")(
       function* (input) {
         const scope = yield* Scope.fork(hostScope);
@@ -926,6 +939,7 @@ export const makeDesktopBrowser = (options: {
           view: input.view,
           adopted: input.adopted,
           automated: input.automated,
+          history: input.history,
           events: {
             personInput: () => {
               if (current === undefined) return;
@@ -1072,6 +1086,7 @@ export const makeDesktopBrowser = (options: {
                       // It takes its opener's group, in the strip.
                       group: null,
                       restoredFor: null,
+                      history: null,
                     }),
                   );
                   return popup.webContents;
@@ -1109,6 +1124,7 @@ export const makeDesktopBrowser = (options: {
       readonly automated: boolean;
       readonly group: BrowserTabGroupAsked | null;
       readonly restoredFor: DeviceId | null;
+      readonly history: TabHistory | null;
     }) =>
       adopt({
         ...input,
@@ -1306,6 +1322,7 @@ export const makeDesktopBrowser = (options: {
               automated: input.automated === true,
               group: input.group ?? null,
               restoredFor: null,
+              history: null,
             });
             // The server opened it: it knows it.
             heard(tab.ref);
@@ -1600,6 +1617,7 @@ export const makeDesktopBrowser = (options: {
       openForPerson: Effect.fn("DesktopBrowser.openForPerson")(function* ({
         url,
         private: isPrivate,
+        history,
       }) {
         if (url !== undefined && !pageMayGo(url))
           return yield* failed("refused", "A tab cannot show that address.");
@@ -1613,15 +1631,22 @@ export const makeDesktopBrowser = (options: {
           automated: false,
           group: null,
           restoredFor: null,
+          history: history ?? null,
         });
         // A page that fails to load shows its error in the tab.
-        if (url !== undefined) {
+        if (url !== undefined && history === undefined) {
           tab.navigationAsked();
           yield* Effect.promise(() => tab.contents.loadURL(url).catch(() => undefined));
         }
         return tab;
       }),
-      restore: Effect.fn("DesktopBrowser.restore")(function* ({ ref, url, automated, device }) {
+      restore: Effect.fn("DesktopBrowser.restore")(function* ({
+        ref,
+        url,
+        history,
+        automated,
+        device,
+      }) {
         if (entries.has(ref) || opening.has(ref))
           return yield* failed("refused", "That tab is open already.");
         const tab = yield* openTab({
@@ -1634,9 +1659,11 @@ export const makeDesktopBrowser = (options: {
           // The strip keeps the groups of the last run.
           group: null,
           restoredFor: device,
+          history,
         });
         // The tabs open together: each page loads in its own time, and one that fails shows its error.
-        if (url !== "" && pageMayGo(url)) void tab.contents.loadURL(url).catch(() => undefined);
+        if (history === null && url !== "" && pageMayGo(url))
+          void tab.contents.loadURL(url).catch(() => undefined);
         return tab;
       }),
       close: (ref) =>

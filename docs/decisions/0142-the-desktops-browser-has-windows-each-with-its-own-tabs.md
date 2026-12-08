@@ -1,6 +1,6 @@
 # 0142: The desktop's browser has windows, each with its own tabs
 
-**Status:** Accepted for 0.21. Amends [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md): its one window with one strip becomes as many windows as the person opens, each with a strip of its own, and what it said of the window closing holds for each shared one. Amended by [0169](0169-private-browsing-is-a-window-as-in-chrome.md): a window is shared or private, and a private one closes with its tabs.
+**Status:** Accepted for 0.21. Amends [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md): its one window with one strip becomes as many windows as the person opens, each with a strip of its own, and what it said of the window closing holds for each shared one. Amended by [0169](0169-private-browsing-is-a-window-as-in-chrome.md): a window is shared or private, and a private one closes with its tabs. Amended by [0173](0173-a-tab-comes-back-with-its-pages-to-go-back-to.md): the closed list holds groups and windows too, and each tab its pages to go back to.
 
 ## Context
 
@@ -14,7 +14,7 @@ The tabs are still the bots' as much as the person's. A bot opens tabs, works in
 
 **The desktop's browser has as many windows as the person opens, each with its own tabs in order and its own tab in front. A tab is in one window at a time, and the person can move it to another. Closing a window keeps its tabs open, as 0125 kept the one window's.**
 
-- **One strip, many windows.** `strip.ts` keeps every window: its tabs in order and the tab in front. It also keeps the order the windows were last used in, and one list of closed tabs for the whole browser, as Chrome has. It knows a window by an id (`BrowserWindowId`) and nothing of Electron's. A window with no tab left is forgotten.
+- **One strip, many windows.** `strip.ts` keeps every window: its tabs in order and the tab in front. It also keeps the order the windows were last used in, and one list of what was closed for the whole browser, as Chrome has: tabs, groups and windows, the last 25. It knows a window by an id (`BrowserWindowId`) and nothing of Electron's. A window with no tab left is forgotten.
 - **Where a tab goes.**
   - A tab the person opens goes in the window they asked from. When they ask from the main window, quick access or a link, it goes in the window used last.
   - A tab a page opens goes beside its opener, in the opener's window.

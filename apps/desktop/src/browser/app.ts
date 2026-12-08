@@ -53,6 +53,8 @@ import {
   type BrowserTabDragOver,
   DesktopBrowserCommand,
   type DesktopBrowserTab,
+  type DesktopClosed,
+  type DesktopClosedTab,
   type DesktopFormOffer,
   DesktopBrowserState,
   type DesktopBrowserWindow,
@@ -206,10 +208,16 @@ import { servePageKeys } from "./pageKeys.ts";
 import { serveStorePage } from "./storePage.ts";
 import { fetchThroughPage } from "./pageFetch.ts";
 import { BROWSER_PARTITION, pageMayGo } from "./policy.ts";
-import { type BrowserSession, makeSessionStore, SESSION_TABS_KEPT } from "./sessionStore.ts";
+import {
+  type BrowserSession,
+  type ClosedKept,
+  makeSessionStore,
+  SESSION_TABS_KEPT,
+} from "./sessionStore.ts";
 import { tabMenuOf } from "./tabMenu.ts";
 import { makeSiteBook } from "./siteStore.ts";
-import { makeStrip } from "./strip.ts";
+import { type ClosedTab, makeStrip } from "./strip.ts";
+import { historyOf, shownPage } from "./tabHistory.ts";
 import * as TabDrag from "./tabDrag.ts";
 import { translatable, translateWay } from "./translate.ts";
 import { makeZoomStore } from "./zoomStore.ts";
@@ -1042,6 +1050,7 @@ export const serveBrowser = (options: {
                 {
                   ref,
                   url,
+                  history: historyOf(tab.contents),
                   internal,
                   automated: tab.automated(),
                   pinned: at.pinned,
@@ -1066,7 +1075,20 @@ export const serveBrowser = (options: {
             },
           ];
         });
-      return { windows };
+      // What can be opened again, but the windows put away, which come back with their tabs.
+      const keptTab = (tab: ClosedTab): ClosedTab => ({ ...tab, url: tab.url.slice(0, 8192) });
+      const closed = strip.recentlyClosed("shared").flatMap((entry): ReadonlyArray<ClosedKept> => {
+        const index = Math.min(SESSION_TABS_KEPT, entry.kind === "window" ? 0 : entry.index);
+        switch (entry.kind) {
+          case "tab":
+            return [{ _tag: "tab", index, group: entry.group, tab: keptTab(entry.tab) }];
+          case "group":
+            return [{ _tag: "group", index, group: entry.group, tabs: entry.tabs.map(keptTab) }];
+          case "window":
+            return [];
+        }
+      });
+      return { windows, closed };
     };
     const tabsKept = yield* makeSessionStore(
       path.join(userData, "browser-session.json"),
@@ -1206,7 +1228,52 @@ export const serveBrowser = (options: {
     };
 
     /**
-     * The browser now, as the page of `here`'s window reads it, or another of the app's pages
+     * A closed tab as the lists of what was closed show it: the page it was on. */
+    const closedTabNow = (tab: ClosedTab): DesktopClosedTab => {
+      const page = tab.history === null ? undefined : shownPage(tab.history);
+      const url = shown(page?.url ?? tab.url).slice(0, 8192);
+      return {
+        url,
+        title: url === "" ? "" : (page?.title ?? "").slice(0, 1024),
+        icon: url === "" ? null : browser.siteIcon(url),
+        internal: url === "" ? tab.internal : null,
+      };
+    };
+
+    /** What can be opened again in a window of `kind`, as its windows list it; a window put away, by its tabs now. */
+    const closedNow = (
+      kind: BrowserWindowKind,
+      tabs: ReadonlyArray<DesktopBrowserTab>,
+    ): ReadonlyArray<DesktopClosed> => {
+      const byRef = new Map(tabs.map((tab) => [tab.ref, tab]));
+      return strip.recentlyClosed(kind).flatMap((entry): ReadonlyArray<DesktopClosed> => {
+        switch (entry.kind) {
+          case "tab":
+            return [{ _tag: "tab", id: entry.id, tab: closedTabNow(entry.tab) }];
+          case "group":
+            return [
+              {
+                _tag: "group",
+                id: entry.id,
+                title: entry.group.title,
+                color: entry.group.color,
+                tabs: entry.tabs.map(closedTabNow),
+              },
+            ];
+          case "window": {
+            const held = strip.order(entry.window).flatMap((ref) => {
+              const tab = byRef.get(ref);
+              return tab === undefined || tab.private
+                ? []
+                : [{ url: tab.url, title: tab.title, icon: tab.icon, internal: tab.internal }];
+            });
+            return held.length === 0 ? [] : [{ _tag: "window", id: entry.id, tabs: held }];
+          }
+        }
+      });
+    };
+
+    /** The browser now, as the page of `here`'s window reads it, or another of the app's pages
      * (`null`). Each kind of window sees its own (decision 0169): a private window's page the
      * private windows, any other page the shared ones, so the main window's page, which tells
      * the server who is on each tab, never hears of a private one.
@@ -1233,7 +1300,7 @@ export const serveBrowser = (options: {
         return {
           tabs: tabs.filter((tab) => held.has(tab.ref)),
           windows: theirs,
-          canReopen: strip.canReopen(kind),
+          closed: closedNow(kind, tabs),
         };
       };
       const seen: Record<BrowserWindowKind, ReturnType<typeof ofKind>> = {
@@ -1617,6 +1684,7 @@ export const serveBrowser = (options: {
         return { action: "deny" };
       });
       panes.set(id, opened);
+      strip.windowBack(id);
       if (kind === "shared") followFill(window, options.fill);
       markBrowserWindow(window, browserIcon);
       // Shown once its page lays out its tab in front (`laidOut`); a page that cannot, as it is,
@@ -1709,6 +1777,8 @@ export const serveBrowser = (options: {
           for (const ref of strip.order(id)) runFork(browser.close(ref));
         }
         if (panes.get(id) === opened) panes.delete(id);
+        // Put away by the person, it can be opened again as a closed window is in Chrome.
+        if (!appQuitting) strip.windowAway(id);
         // Its page held the pointer of a drag: no more of it comes.
         if (dragging?.source === opened) dragging = null;
         // A window whose first tab never came is gone with it.
@@ -2027,7 +2097,7 @@ export const serveBrowser = (options: {
           case "closed": {
             permissions.closed(event.tab);
             certificates.closed(event.tab);
-            const left = strip.closed(event.tab);
+            const left = strip.closed(event.tab, event.history);
             previews.delete(event.tab);
             passkeys.delete(event.tab);
             unseen.delete(event.tab);
@@ -2065,6 +2135,12 @@ export const serveBrowser = (options: {
         index: contents.navigationHistory.getActiveIndex(),
         length: contents.navigationHistory.length(),
       });
+      // A tab whose first page came before it was told of, as one opened on the pages it had.
+      const first = shownUrl(contents);
+      if (first !== "") {
+        strip.navigated(ref, first);
+        standing = standingNow(first);
+      }
       contents.on("did-start-loading", changed);
       contents.on("did-stop-loading", () => {
         // A page that settles in front is kept as it looks, for its preview once it is not.
@@ -3204,49 +3280,92 @@ export const serveBrowser = (options: {
       );
     };
 
-    // The shared tabs the last run left open again, in their windows and order, each window put
-    // away where it was, with its tab in front in front again. A tab the person was shown
-    // meanwhile, as a link the app was launched with, keeps its window the one used last.
+    // The shared tabs the last run left open again, each on its pages, in their windows and
+    // order, each window put away where it was, with its tab in front in front again. They open
+    // together, and each takes its place among those back already as it comes, so a slow page
+    // holds back none of the others. A tab the person was shown meanwhile, as a link the app was
+    // launched with, keeps its window the one used last.
     if (tabsKept.saved !== null) {
       const saved = tabsKept.saved;
+      strip.keepClosed(
+        saved.closed.map((kept) =>
+          kept._tag === "tab"
+            ? { kind: "tab", index: kept.index, group: kept.group, tab: kept.tab }
+            : { kind: "group", index: kept.index, group: kept.group, tabs: kept.tabs },
+        ),
+      );
       yield* Effect.gen(function* () {
-        for (const keptWindow of saved.windows) {
-          const id = strip.newWindow("shared");
-          if (keptWindow.place !== null) places.set(id, keptWindow.place);
-          for (const kept of keptWindow.tabs) {
-            if (kept.url !== "") returning.set(kept.ref, kept.url);
-            const tab = yield* browser
-              .restore({
-                ref: kept.ref,
-                url: kept.url,
-                automated: kept.automated,
-                device: kept.device,
-              })
-              .pipe(
-                Effect.catch((error) =>
-                  Effect.as(
-                    Effect.logWarning("A tab of the last run did not open again", error),
-                    null,
-                  ),
+        // Each window is made as its first tab comes back: one with no tab yet would be forgotten
+        // as empty, as a tab the browser placed in it first leaves for its own.
+        const comingBack: ReadonlyArray<{
+          readonly keptWindow: BrowserSession["windows"][number];
+          /** The window, once its first tab is back. */
+          id: BrowserWindowId | null;
+          /** Its tabs back so far. */
+          readonly back: Set<BrowserTabRef>;
+        }> = saved.windows.map((keptWindow) => ({ keptWindow, id: null, back: new Set() }));
+        const comeBack = Effect.fn("DesktopBrowser.comeBack")(function* (
+          place: (typeof comingBack)[number],
+          kept: BrowserSession["windows"][number]["tabs"][number],
+        ) {
+          const { keptWindow, back } = place;
+          // A page coming back on its own address is no visit; one on its pages commits before
+          // its tab is watched.
+          if (kept.history === null && kept.url !== "") returning.set(kept.ref, kept.url);
+          const tab = yield* browser
+            .restore({
+              ref: kept.ref,
+              url: kept.url,
+              history: kept.history,
+              automated: kept.automated,
+              device: kept.device,
+            })
+            .pipe(
+              Effect.catch((error) =>
+                Effect.as(
+                  Effect.logWarning("A tab of the last run did not open again", error),
+                  null,
                 ),
-              );
-            if (tab === null) {
-              returning.delete(kept.ref);
-              continue;
-            }
-            strip.openedByPerson(tab.ref, "shared", null, id);
-            // Each goes last, so a pinned one is last of the pinned: the pinned come first, as kept.
-            if (kept.pinned) strip.pin(tab.ref, true);
-            const group = keptWindow.groups.find((each) => each.id === kept.group);
-            if (group !== undefined) strip.join(tab.ref, group);
-            if (kept.internal !== null) strip.showPage(tab.ref, kept.internal);
-            if (kept.muted) tab.contents.setAudioMuted(true);
+              ),
+            );
+          if (tab === null) {
+            returning.delete(kept.ref);
+            return;
           }
-          if (keptWindow.front !== null && strip.windowOf(keptWindow.front) === id) {
-            strip.put(keptWindow.front);
+          const order = keptWindow.tabs.map((each) => each.ref);
+          const index = order
+            .slice(0, order.indexOf(kept.ref))
+            .filter((ref) => back.has(ref)).length;
+          back.add(kept.ref);
+          if (place.id === null) {
+            place.id = strip.newWindow("shared");
+            if (keptWindow.place !== null) places.set(place.id, keptWindow.place);
           }
-          // One whose tabs all failed to open again is gone.
-          strip.dropEmpty(id);
+          strip.openedByPerson(tab.ref, "shared", null, place.id);
+          if (kept.pinned) strip.pin(tab.ref, true);
+          // Open while its tabs come back: it collapses again once they all have.
+          const group = keptWindow.groups.find((each) => each.id === kept.group);
+          if (group !== undefined && !kept.pinned)
+            strip.join(tab.ref, { ...group, collapsed: false });
+          strip.move(tab.ref, index, kept.pinned ? null : (group?.id ?? null));
+          if (kept.internal !== null) strip.showPage(tab.ref, kept.internal);
+          if (kept.muted) tab.contents.setAudioMuted(true);
+          if (keptWindow.front === kept.ref) strip.put(tab.ref);
+        });
+        yield* Effect.forEach(
+          comingBack.flatMap((place) =>
+            place.keptWindow.tabs.map((kept) => [place, kept] as const),
+          ),
+          ([place, kept]) => comeBack(place, kept),
+          { concurrency: "unbounded", discard: true },
+        );
+        // Their tabs all failed to open again, a window is not made. The one used last is so again.
+        for (const { id, keptWindow } of comingBack) {
+          if (id === null) continue;
+          for (const group of keptWindow.groups) {
+            if (group.collapsed) strip.editGroup(group.id, { collapsed: true });
+          }
+          strip.used(id);
         }
         const shownWindow =
           shownWhileRestoring === null ? undefined : strip.windowOf(shownWhileRestoring);
@@ -3278,7 +3397,7 @@ export const serveBrowser = (options: {
         tab,
         here,
         strip.groups(id),
-        strip.canReopen(strip.kindOf(id) ?? "shared"),
+        strip.recentlyClosed(strip.kindOf(id) ?? "shared")[0]?.kind ?? null,
         options.language.i18n(),
       );
       drawMenu(
@@ -3300,34 +3419,34 @@ export const serveBrowser = (options: {
 
     /**
      * The browser, as J3 Browser opens it, once the last run's tabs are open
-     * again: the window used last comes forward when one is open (one on its
-     * way shows by itself); otherwise every window put away opens again on its
-     * tab in front, the one used last last, so it is in front of the others;
-     * or a new window on a new tab when there is none.
+     * again, or `RESTORE_WAIT` passed with some of them back: the window used
+     * last comes forward when one is open (one on its way shows by itself);
+     * otherwise every window put away opens again on its tab in front, the
+     * one used last last, so it is in front of the others; or a new window on
+     * a new tab when there is none.
      */
     const openOwnWindow = () =>
       runFork(
-        Deferred.await(restored).pipe(
-          Effect.andThen(
-            Effect.sync(() => {
-              const open = lastPane();
-              if (open !== undefined) {
-                if (open.revealed) bringForward(open.window);
-                return;
-              }
-              // Only shared windows are put away: a private one's tabs close with it.
-              const away = strip
-                .byUse()
-                .toReversed()
-                .filter((id) => strip.kindOf(id) === "shared");
-              if (away.length === 0) return openFirstTab();
-              for (const id of away) {
-                const inFront = strip.front(id) ?? strip.order(id)[0];
-                if (inFront !== undefined) show(inFront);
-              }
-            }),
-          ),
-        ),
+        Effect.gen(function* () {
+          // Only shared windows are put away: a private one's tabs close with it.
+          const held = () =>
+            strip
+              .byUse()
+              .filter((id) => strip.kindOf(id) === "shared" && strip.order(id).length > 0);
+          const inTime = yield* Deferred.await(restored).pipe(Effect.timeoutOption(RESTORE_WAIT));
+          if (Option.isNone(inTime) && held().length === 0) yield* Deferred.await(restored);
+          const open = lastPane();
+          if (open !== undefined) {
+            if (open.revealed) bringForward(open.window);
+            return;
+          }
+          const away = held().toReversed();
+          if (away.length === 0) return openFirstTab();
+          for (const id of away) {
+            const inFront = strip.front(id) ?? strip.order(id)[0];
+            if (inFront !== undefined) show(inFront);
+          }
+        }),
       );
 
     /**

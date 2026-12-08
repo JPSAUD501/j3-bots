@@ -8764,7 +8764,47 @@ function DesktopBrowserSection() {
                   title: "Inbox · Mail",
                 }),
               ],
-              { canReopen: true },
+              {
+                closed: [
+                  {
+                    _tag: "tab",
+                    id: "closed_weather",
+                    tab: {
+                      url: "https://weather.example/",
+                      title: "Weather · This week",
+                      icon: null,
+                      internal: null,
+                    },
+                  },
+                  {
+                    _tag: "group",
+                    id: "closed_trip",
+                    title: "Trip",
+                    color: "teal",
+                    tabs: [
+                      {
+                        url: "https://flights.example/",
+                        title: "Flights",
+                        icon: null,
+                        internal: null,
+                      },
+                      {
+                        url: "https://hotels.example/",
+                        title: "Hotels",
+                        icon: null,
+                        internal: null,
+                      },
+                    ],
+                  },
+                  {
+                    _tag: "window",
+                    id: "closed_window",
+                    tabs: [
+                      { url: "https://news.example/", title: "News", icon: null, internal: null },
+                    ],
+                  },
+                ],
+              },
             )}
           />
         </Frame>

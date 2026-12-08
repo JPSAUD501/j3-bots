@@ -5,6 +5,7 @@ import type {
   BrowserScreenshotTaken,
   DesktopBrowserCommand,
   DesktopBrowserTab,
+  DesktopClosed,
   DesktopDownload,
 } from "@j3-bots/desktop-bridge";
 import {
@@ -79,7 +80,8 @@ interface ToolbarProps {
   readonly downloads: ReadonlyArray<DesktopDownload>;
   /** A download began or ended since the person last had the bubble open. */
   readonly downloadsUnseen: boolean;
-  readonly canReopen: boolean;
+  /** What was closed that can be opened again, the last closed first. */
+  readonly closed: ReadonlyArray<DesktopClosed>;
   /** The person asked for the Home button in Settings → Browser. */
   readonly homeButton: boolean;
   readonly mac: boolean;
@@ -336,7 +338,7 @@ export function Toolbar(props: ToolbarProps) {
       <BrowserMenu
         tab={tab}
         command={command}
-        canReopen={props.canReopen}
+        closed={props.closed}
         mac={mac}
         onOpen={(open) => props.onCover("menu", open)}
         onScreenshot={props.onScreenshot}

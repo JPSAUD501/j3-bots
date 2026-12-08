@@ -107,11 +107,11 @@ describe("the tabs' order", () => {
   it("shows the next tab once the one in front closes, or the one before it when it was last", () => {
     const { strip, id } = withTabs("one", "two", "three");
     strip.put(two);
-    assert.deepStrictEqual(strip.closed(two), { window: id, wasFront: true });
+    assert.deepStrictEqual(strip.closed(two, null), { window: id, wasFront: true });
     assert.strictEqual(strip.front(id), three);
-    assert.deepStrictEqual(strip.closed(three), { window: id, wasFront: true });
+    assert.deepStrictEqual(strip.closed(three, null), { window: id, wasFront: true });
     assert.strictEqual(strip.front(id), one);
-    assert.isNull(strip.closed(four));
+    assert.isNull(strip.closed(four, null));
   });
 });
 
@@ -192,8 +192,8 @@ describe("the browser's windows", () => {
     const second = windowWith(strip, "two");
     strip.moveTo(one, second, null);
     assert.deepStrictEqual(strip.windows(), [second]);
-    strip.closed(two);
-    strip.closed(one);
+    strip.closed(two, null);
+    strip.closed(one, null);
     assert.deepStrictEqual(strip.windows(), []);
   });
 
@@ -250,13 +250,14 @@ describe("private windows", () => {
     strip.openedByPerson(four, "private", null, second);
     strip.navigated(two, "https://two.example/");
     strip.navigated(three, "https://three.example/");
-    strip.closed(two);
-    strip.closed(three);
-    assert.isFalse(strip.canReopen("shared"));
-    assert.strictEqual(strip.reopen("private"), "https://three.example/");
+    strip.closed(two, null);
+    strip.closed(three, null);
+    assert.deepStrictEqual(strip.recentlyClosed("shared"), []);
+    const last = strip.reopen("private", null);
+    assert.strictEqual(last?.kind === "tab" ? last.tab.url : undefined, "https://three.example/");
     // The last private window's last tab closes: what was closed in them is gone too.
-    strip.closed(four);
-    assert.isFalse(strip.canReopen("private"));
+    strip.closed(four, null);
+    assert.deepStrictEqual(strip.recentlyClosed("private"), []);
     assert.isNull(strip.lastUsed("private"));
   });
 });
@@ -393,7 +394,7 @@ describe("groups of tabs", () => {
     const trip = groupOf(strip, "trip", two, three);
     strip.editGroup(trip, { collapsed: true });
     strip.put(one);
-    strip.closed(one);
+    strip.closed(one, null);
     assert.strictEqual(strip.front(id), four);
     assert.isTrue(strip.groupAt(trip)?.collapsed);
   });
@@ -401,7 +402,7 @@ describe("groups of tabs", () => {
   it("closes a group up behind the last of its tabs to close", () => {
     const { strip } = withTabs("one", "two");
     const trip = groupOf(strip, "trip", two);
-    strip.closed(two);
+    strip.closed(two, null);
     assert.isUndefined(strip.groupAt(trip));
   });
 
@@ -463,5 +464,132 @@ describe("groups of tabs", () => {
     assert.deepStrictEqual(grouped(strip, other), ["two", "three"]);
     assert.deepStrictEqual(grouped(strip, id), ["one:trip"]);
     assert.deepStrictEqual(strip.tabsOf(trip), [one]);
+  });
+});
+
+describe("what was closed", () => {
+  const pages = (path: string) => ({
+    pages: [
+      { url: "about:blank", title: "" },
+      { url: `https://example.com/${path}`, title: path },
+    ],
+    index: 1,
+  });
+  /** The window of `names`, each on a page of its own name. */
+  const onPages = (...tabs: ReadonlyArray<string>) => {
+    const made = withTabs(...tabs);
+    for (const name of tabs) made.strip.navigated(ref(name), `https://example.com/${name}`);
+    return made;
+  };
+
+  it("keeps a closed tab with its pages, where it was and in its group, and opens the last closed first", () => {
+    const { strip, id } = onPages("one", "two", "three");
+    const trip = groupOf(strip, "trip", two);
+    const color = strip.groupAt(trip)?.color;
+    assert.isDefined(color);
+    strip.closed(two, pages("two"));
+    strip.closed(one, null);
+    const [last, before] = strip.recentlyClosed("shared");
+    assert.deepInclude(last, {
+      kind: "tab",
+      window: id,
+      index: 0,
+      group: null,
+      tab: { url: "https://example.com/one", internal: null, pinned: false, history: null },
+    });
+    assert.deepInclude(before, {
+      kind: "tab",
+      window: id,
+      index: 1,
+      group: { id: trip, title: "trip", color, collapsed: false },
+      tab: { url: "https://example.com/two", internal: null, pinned: false, history: pages("two") },
+    });
+    assert.strictEqual(strip.reopen("shared", null)?.id, last?.id);
+    assert.strictEqual(strip.reopen("shared", before?.id ?? null)?.id, before?.id);
+    assert.isUndefined(strip.reopen("shared", null));
+  });
+
+  it("keeps a private tab for the private windows alone, and nothing of a new tab that never went anywhere", () => {
+    const { strip } = withTabs("one", "two");
+    const away = strip.newWindow("private");
+    strip.openedByPerson(ref("private"), "private", null, away);
+    strip.openedByPerson(ref("kept"), "private", null, away);
+    strip.navigated(ref("private"), "https://example.com/private");
+    strip.closed(ref("private"), null);
+    strip.closed(one, null);
+    assert.deepStrictEqual(strip.recentlyClosed("shared"), []);
+    assert.deepInclude(strip.recentlyClosed("private")[0], {
+      kind: "tab",
+      window: away,
+      tab: { url: "https://example.com/private", internal: null, pinned: false, history: null },
+    });
+  });
+
+  it("keeps the 25 closed last", () => {
+    const strip = empty();
+    const id = strip.newWindow("shared");
+    for (let at = 0; at < 30; at++) {
+      const each = ref(String(at));
+      strip.openedByPerson(each, "shared", null, id);
+      strip.navigated(each, `https://example.com/${at}`);
+      strip.closed(each, null);
+    }
+    const kept = strip.recentlyClosed("shared");
+    assert.lengthOf(kept, 25);
+    assert.deepInclude(kept[0], {
+      tab: { url: "https://example.com/29", internal: null, pinned: false, history: null },
+    });
+  });
+
+  it("keeps a group closing whole as one, with its tabs' pages, and none of them on its own", () => {
+    const { strip, id } = onPages("one", "two", "three");
+    const trip = groupOf(strip, "trip", two, three);
+    strip.closingGroup(trip, (each) => (each === two ? pages("two") : null));
+    strip.closed(two, pages("two"));
+    strip.closed(three, null);
+    const kept = strip.recentlyClosed("shared");
+    assert.lengthOf(kept, 1);
+    assert.deepInclude(kept[0], {
+      kind: "group",
+      window: id,
+      index: 1,
+      tabs: [
+        { url: "https://example.com/two", internal: null, pinned: false, history: pages("two") },
+        { url: "https://example.com/three", internal: null, pinned: false, history: null },
+      ],
+    });
+  });
+
+  it("keeps a window put away until it opens again, or its last tab goes", () => {
+    const strip = empty();
+    const first = windowWith(strip, "one");
+    const second = windowWith(strip, "two");
+    strip.windowAway(first);
+    strip.windowAway(second);
+    assert.deepStrictEqual(
+      strip.recentlyClosed("shared").map((each) => (each.kind === "window" ? each.window : null)),
+      [second, first],
+    );
+    strip.windowBack(second);
+    strip.closed(one, null);
+    assert.deepStrictEqual(strip.recentlyClosed("shared"), []);
+  });
+
+  it("keeps what an earlier launch could open again, in no window of this one", () => {
+    const strip = empty();
+    const tab = { url: "https://example.com/one", internal: null, pinned: true, history: null };
+    strip.keepClosed([
+      { kind: "tab", index: 0, group: null, tab },
+      { kind: "tab", index: 3, group: null, tab },
+    ]);
+    assert.deepStrictEqual(
+      strip
+        .recentlyClosed("shared")
+        .map((each) => (each.kind === "tab" ? [each.index, each.window] : null)),
+      [
+        [0, null],
+        [3, null],
+      ],
+    );
   });
 });

@@ -167,5 +167,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0170](0170-the-browser-has-no-profiles-and-no-guest-window.md) | The browser has no profiles and no guest window | Accepted for 0.26 |
 | [0171](0171-the-persons-own-chrome-keeps-its-bookmarks-and-history-in-step-through-j3-link.md) | The person's own Chrome keeps its bookmarks and history in step through J3 Link | Accepted for 0.26 |
 | [0172](0172-the-browsers-chrome-moves-as-chromes.md) | The browser's chrome moves as Chrome's | Accepted for 0.26 |
+| [0173](0173-a-tab-comes-back-with-its-pages-to-go-back-to.md) | A tab comes back with its pages to go back to | Accepted for 0.26 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

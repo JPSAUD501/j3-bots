@@ -25,7 +25,9 @@ import {
 // let go. A pinned tab goes first, narrow, and Ctrl+W leaves it. A page
 // playing sound shows a speaker that mutes it. Twelve tabs in a narrow window
 // all show, and under reduced motion the strip jumps rather than moves. The
-// window closing keeps its tabs for the bots on them. Needs the web client
+// window closing keeps its tabs for the bots on them. A tab closed, or a
+// group closed whole, opens again with its pages to go back to, as a
+// duplicate does. Needs the web client
 // built and a display (`xvfb-run`), as the smoke does. No real site is
 // touched: every page is the fake site's, titled by its path.
 
@@ -432,6 +434,114 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         yield* Effect.promise(() =>
           page.getByRole("button", { name: "Lisbon trip · 2 tabs" }).waitFor({ timeout: STEP }),
+        );
+      }),
+    240_000,
+  );
+
+  it.effect(
+    "opens a closed tab again with its pages, duplicates a tab with its pages, and opens a group closed whole again from the menu's History",
+    () =>
+      Effect.gen(function* () {
+        const { page, site, until, state, open } = yield* begin("reopen", "Reopen Bot");
+        yield* Effect.promise(() =>
+          page.getByRole("tab", { name: "New tab" }).waitFor({ timeout: STEP }),
+        );
+        yield* Effect.promise(async () => {
+          await page.keyboard.insertText(`${site}/a`);
+          await page.keyboard.press("Enter");
+        });
+        const first = tabNamed(
+          yield* until(state(), (now) => tabNamed(now, "a") !== undefined),
+          "a",
+        );
+        if (first === undefined) return assert.fail("the first tab did not open");
+        // The first tab goes on from a to b, so a is behind it.
+        yield* ask(page, { _tag: "go", tab: first.ref, input: `${site}/b` });
+        yield* until(state(), (now) => tabNamed(now, "b")?.canGoBack === true);
+        for (const name of ["c", "d"]) {
+          yield* open(name);
+          yield* until(state(), (now) => tabNamed(now, name) !== undefined);
+        }
+        const opened = yield* until(state(), (now) => namesOf(now).join() === "b,c,d");
+        const [, c, d] = opened.tabs;
+        if (c === undefined || d === undefined) return assert.fail("c and d did not open");
+        yield* ask(page, { _tag: "groupTab", tab: c.ref, group: null });
+        const made = yield* until(state(), (now) => now.windows[0]?.groups.length === 1);
+        const trip = made.windows[0]?.groups[0]?.id;
+        if (trip === undefined) return assert.fail("no group was made");
+        yield* ask(page, { _tag: "groupTab", tab: d.ref, group: trip });
+        yield* ask(page, { _tag: "editGroup", group: trip, title: "Trip", color: "teal" });
+        yield* until(
+          state(),
+          (now) =>
+            now.tabs.filter((tab) => tab.group === trip).length === 2 &&
+            now.windows[0]?.groups[0]?.title === "Trip",
+        );
+
+        // Closed and opened again, b comes back first, and Back goes to a.
+        yield* ask(page, { _tag: "close", tab: first.ref });
+        yield* until(
+          state(),
+          (now) => now.closed[0]?._tag === "tab" && namesOf(now).join() === "c,d",
+        );
+        yield* ask(page, { _tag: "reopen" });
+        const back = tabNamed(
+          yield* until(
+            state(),
+            (now) => namesOf(now).join() === "b,c,d" && now.closed.length === 0,
+          ),
+          "b",
+        );
+        if (back === undefined) return assert.fail("b did not come back");
+        yield* until(
+          state(),
+          (now) => now.tabs.find((tab) => tab.ref === back.ref)?.canGoBack === true,
+        );
+        yield* ask(page, { _tag: "back", tab: back.ref });
+        yield* until(
+          state(),
+          (now) => now.tabs.find((tab) => tab.ref === back.ref)?.url === `${site}/a`,
+        );
+
+        // Its duplicate goes forward to b and back to a, as it did.
+        yield* ask(page, { _tag: "duplicate", tab: back.ref });
+        const twin = (yield* until(state(), (now) => now.tabs.length === 4)).tabs.find(
+          (tab) => tab.ref !== back.ref && tab.url === `${site}/a`,
+        );
+        if (twin === undefined) return assert.fail("the duplicate is not on a");
+        yield* until(
+          state(),
+          (now) => now.tabs.find((tab) => tab.ref === twin.ref)?.canGoForward === true,
+        );
+        yield* ask(page, { _tag: "forward", tab: twin.ref });
+        yield* until(
+          state(),
+          (now) => now.tabs.find((tab) => tab.ref === twin.ref)?.url === `${site}/b`,
+        );
+
+        // Trip, closed whole, is one thing closed, and the menu's History opens it again as a group.
+        yield* ask(page, { _tag: "closeGroup", group: trip });
+        yield* until(
+          state(),
+          (now) => now.closed[0]?._tag === "group" && now.windows[0]?.groups.length === 0,
+        );
+        yield* Effect.promise(async () => {
+          await page.getByRole("button", { name: "Menu" }).click({ timeout: STEP });
+          await page.getByRole("menuitem", { name: "History" }).first().hover({ timeout: STEP });
+          await page.getByRole("menuitem", { name: /Trip/ }).click({ timeout: STEP });
+        });
+        const again = yield* until(
+          state(),
+          (now) =>
+            now.windows[0]?.groups.length === 1 &&
+            now.tabs.filter((tab) => tab.group === now.windows[0]?.groups[0]?.id).length === 2,
+        );
+        const group = again.windows[0]?.groups[0];
+        assert.deepStrictEqual([group?.title, group?.color], ["Trip", "teal"]);
+        assert.deepStrictEqual(
+          again.tabs.filter((tab) => tab.group === group?.id).map((tab) => tab.url),
+          [`${site}/c`, `${site}/d`],
         );
       }),
     240_000,

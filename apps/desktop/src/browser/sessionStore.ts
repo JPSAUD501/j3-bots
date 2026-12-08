@@ -11,16 +11,26 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { app } from "electron";
 import { WindowState } from "../settings.ts";
+import { CLOSED_KEPT } from "./strip.ts";
+import { TabHistory } from "./tabHistory.ts";
 
 // The shared tabs open as the app last ran, kept in one file so the next
 // launch opens them again, under the same refs, in the same windows and
-// order (decision 0142). A private tab is never kept: it leaves nothing behind.
+// order (decision 0142), each on its pages to go back and forward to; and
+// what the person closed that the next launch can open again. A private tab
+// is never kept: it leaves nothing behind.
 
 /** A shared tab as the app keeps it between launches. */
 const SessionTab = Schema.Struct({
   ref: BrowserTabRef,
   /** Its page's address: empty for a tab with no page yet. */
   url: Schema.String.check(Schema.isMaxLength(8192)),
+  /**
+   * Its pages to go back and forward to, where each was scrolled to, and the
+   * one shown, which it opens on; null as an earlier release kept it, or for
+   * a tab on no page it may keep.
+   */
+  history: Schema.NullOr(TabHistory).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /** The app's own page it showed, on a tab with no page: it opens showing it again. */
   internal: Schema.NullOr(BrowserInternalPage),
   /** A bot was on it: its page says so from the start, as the server will. */
@@ -56,9 +66,44 @@ const SessionWindow = Schema.Struct({
   place: Schema.NullOr(WindowState),
 });
 
+/** A shared tab closed, as it is kept to open again. */
+const ClosedTabKept = Schema.Struct({
+  url: SessionTab.fields.url,
+  internal: SessionTab.fields.internal,
+  pinned: Schema.Boolean,
+  history: Schema.NullOr(TabHistory),
+});
+
+/**
+ * Something the person closed, as the next launch can open it again: a tab,
+ * where it was in its window and its group, or a group closed whole. Each
+ * opens in the window used last: the windows of a launch are not another's,
+ * and a window put away comes back with the tabs it holds.
+ */
+const ClosedKept = Schema.Union([
+  Schema.TaggedStruct("tab", {
+    index: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: SESSION_TABS_KEPT })),
+    group: Schema.NullOr(DesktopTabGroup),
+    tab: ClosedTabKept,
+  }),
+  Schema.TaggedStruct("group", {
+    index: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: SESSION_TABS_KEPT })),
+    group: DesktopTabGroup,
+    tabs: Schema.Array(ClosedTabKept).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(SESSION_TABS_KEPT),
+    ),
+  }),
+]);
+export type ClosedKept = typeof ClosedKept.Type;
+
 export const BrowserSession = Schema.Struct({
   /** The windows that held a shared tab, the one used last last. */
   windows: Schema.Array(SessionWindow).check(Schema.isMaxLength(SESSION_TABS_KEPT)),
+  /** What can be opened again, the last closed first; none, as an earlier release kept it. */
+  closed: Schema.Array(ClosedKept)
+    .check(Schema.isMaxLength(CLOSED_KEPT))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 });
 export type BrowserSession = typeof BrowserSession.Type;
 
@@ -78,6 +123,7 @@ export const readSession = (text: string): BrowserSession | null =>
     Option.orElse(decodeSession(text), () =>
       Option.map(decodeOneWindow(text), (one) => ({
         windows: [{ ...one, groups: [], place: null }],
+        closed: [],
       })),
     ),
   );

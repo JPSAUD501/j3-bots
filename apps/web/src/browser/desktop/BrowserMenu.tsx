@@ -4,6 +4,7 @@ import type { BrowserTabRef } from "@j3-bots/contracts";
 import type {
   DesktopBrowserCommand,
   DesktopBrowserTab,
+  DesktopClosed,
   DevToolsDock,
 } from "@j3-bots/desktop-bridge";
 import type { KeyWith } from "@j3-bots/i18n";
@@ -22,9 +23,13 @@ import { MenuItem, MenuSeparator, MenuSubmenu } from "../../components/ui/menu";
 import { cn } from "../../lib/cn";
 import { control, keys, popup } from "./controls";
 import { Icon } from "../../components/ui/icon";
+import { usePageNamer } from "./internal/InternalPage";
+import { CLOSED_LISTED, ClosedRow } from "./RecentlyClosed";
 
 // The browser's menu: its rows in groups, a line between each two. A group
-// with no row for the tab in front is left out, with its line.
+// with no row for the tab in front is left out, with its line. Its History
+// opens the history page and lists what was closed to open again, as
+// Chrome's, the last closed first, on Ctrl+Shift+T.
 
 type MenuEntry =
   | {
@@ -69,7 +74,7 @@ function Labelled({ label, keys: shown }: { readonly label: string; readonly key
 export function BrowserMenu({
   tab,
   command,
-  canReopen,
+  closed,
   mac,
   onOpen,
   onDownloads,
@@ -85,7 +90,8 @@ export function BrowserMenu({
 }: {
   readonly tab: DesktopBrowserTab | null;
   readonly command: (command: DesktopBrowserCommand) => void;
-  readonly canReopen: boolean;
+  /** What was closed that can be opened again, the last closed first. */
+  readonly closed: ReadonlyArray<DesktopClosed>;
   readonly mac: boolean;
   /** The menu opens or closes, over the page. */
   readonly onOpen: (open: boolean) => void;
@@ -112,6 +118,7 @@ export function BrowserMenu({
   const { t } = useI18n();
   // The menu's button, under which the system's share menu opens.
   const trigger = useRef<HTMLButtonElement>(null);
+  const named = usePageNamer();
   const groups: ReadonlyArray<ReadonlyArray<MenuEntry>> = [
     [
       {
@@ -135,17 +142,6 @@ export function BrowserMenu({
         shortcut: ["Ctrl", "Shift", "N"],
         onClick: () => command({ _tag: "newWindow", kind: "private" }),
       },
-      ...(canReopen
-        ? [
-            {
-              _tag: "item",
-              key: "reopen",
-              label: t("desktopBrowser.menu.reopen"),
-              shortcut: ["Ctrl", "Shift", "T"],
-              onClick: () => command({ _tag: "reopen" }),
-            } satisfies MenuEntry,
-          ]
-        : []),
     ],
     tab === null
       ? []
@@ -281,11 +277,42 @@ export function BrowserMenu({
         ],
     [
       {
-        _tag: "item",
+        _tag: "row",
         key: "history",
-        label: t("desktopBrowser.menu.history"),
-        shortcut: ["Ctrl", mac ? "Y" : "H"],
-        onClick: onHistory,
+        row: (
+          <MenuSubmenu label={t("desktopBrowser.menu.history")}>
+            <MenuItem onClick={onHistory}>
+              <Labelled
+                label={t("desktopBrowser.menu.history")}
+                keys={keys(mac, "Ctrl", mac ? "Y" : "H")}
+              />
+            </MenuItem>
+            {closed.length > 0 && (
+              <>
+                <MenuSeparator />
+                <MenuPrimitive.Group>
+                  <MenuPrimitive.GroupLabel className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
+                    {t("desktopBrowser.menu.recentlyClosed")}
+                  </MenuPrimitive.GroupLabel>
+                  {closed.slice(0, CLOSED_LISTED).map((entry, index) => (
+                    <MenuItem
+                      key={entry.id}
+                      onClick={() => command({ _tag: "reopen", entry: entry.id })}
+                    >
+                      <span className="flex max-w-80 min-w-60 items-center gap-4">
+                        <ClosedRow entry={entry} named={named} />
+                        {/* The last closed is what the keys open again. */}
+                        {index === 0 && (
+                          <Kbd className="shrink-0">{keys(mac, "Ctrl", "Shift", "T")}</Kbd>
+                        )}
+                      </span>
+                    </MenuItem>
+                  ))}
+                </MenuPrimitive.Group>
+              </>
+            )}
+          </MenuSubmenu>
+        ),
       },
       {
         _tag: "item",
