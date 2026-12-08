@@ -180,7 +180,7 @@ export const makeCommand = (options: {
   readonly changed: () => void;
   readonly runFork: (effect: Effect.Effect<void>) => void;
   /** The extensions of the shared tabs, which carry out the person's commands on them. */
-  readonly extensions: Pick<BrowserExtensions, "command">;
+  readonly extensions: Pick<BrowserExtensions, "command" | "choosePanel">;
   /** The sites installed as apps (decision 0175). */
   readonly apps: {
     /** Installs the site of `ref`'s page as an app, named `name`, and moves the tab to its window. */
@@ -648,6 +648,10 @@ export const makeCommand = (options: {
       case "extensionOptions":
       case "extensionPopup":
         options.extensions.command(asked);
+        return;
+      // Only a browser window has a side panel.
+      case "sidePanel":
+        if (from !== "main") options.extensions.choosePanel(from, asked.extension);
         return;
       case "decideSite":
       case "resetSite":

@@ -87,6 +87,8 @@ export const sampleBrowserState = (
       fills: false,
       fullScreen: "no",
       app: null,
+      sidePanel: null,
+      panels: [],
     },
   ],
   here: SAMPLE_WINDOW,
@@ -526,4 +528,6 @@ export const sampleDesktopExtensions = (
   onButtons: () => () => {},
   press: () => {},
   onPressAsked: () => () => {},
+  placePanel: () => {},
+  onPanelStill: () => () => {},
 });

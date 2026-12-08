@@ -1341,6 +1341,9 @@ const sentences = {
   "desktopBrowser.extensions.permission.userScripts": "rodar scripts que você adiciona",
   "desktopBrowser.extensions.permission.webNavigation": "ver para onde suas abas vão",
   "desktopBrowser.extensions.permission.webRequest": "ver o que as páginas carregam",
+  "desktopBrowser.sidePanel": "Painel lateral",
+  "desktopBrowser.sidePanel.choose": "Escolher um painel lateral",
+  "desktopBrowser.sidePanel.resize": "Redimensionar painel lateral",
 
   // Bookmarks, the history page and the downloads: desktopBrowser.library.*
   "desktopBrowser.library.bookmarks": "Favoritos",

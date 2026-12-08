@@ -670,6 +670,17 @@ export const DesktopBrowserWindow = Schema.Struct({
    * app's own title bar, with no tab strip; `null` for a window of the browser.
    */
   app: Schema.NullOr(BrowserAppId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /**
+   * The extension whose side panel shows beside the tab in front
+   * (`chrome.sidePanel`), or none; `panels`: those whose panel may show on
+   * that tab, for the panel's menu. An app before them sends neither.
+   */
+  sidePanel: Schema.NullOr(BrowserExtensionId).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
+  panels: Schema.Array(BrowserExtensionId)
+    .check(Schema.isMaxLength(200))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 });
 export type DesktopBrowserWindow = typeof DesktopBrowserWindow.Type;
 
@@ -1240,6 +1251,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("updateExtension", { extension: BrowserExtensionId }),
   /** Opens the extension's options in a new tab, in front of the person. */
   Schema.TaggedStruct("extensionOptions", { extension: BrowserExtensionId }),
+  /** Shows `extension`'s side panel beside the window's tab in front, or closes the panel (`null`). */
+  Schema.TaggedStruct("sidePanel", { extension: Schema.NullOr(BrowserExtensionId) }),
   /**
    * Opens the extension's popup, its page `popup` (`ExtensionButton`),
    * under `anchor` in the window it is asked from; or closes it, when it is

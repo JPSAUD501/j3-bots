@@ -10,6 +10,8 @@ import {
   DesktopExtensions,
   ExtensionButtons,
   ExtensionErrors,
+  ExtensionPanelPlacement,
+  ExtensionPanelStill,
   ExtensionPress,
   ExtensionPressAsked,
 } from "@j3-bots/desktop-bridge/extensions";
@@ -39,6 +41,10 @@ export interface DesktopExtensionsBridge {
    * page's menu; answers a function that stops it.
    */
   readonly onPressAsked: (listener: (asked: ExtensionPressAsked) => void) => () => void;
+  /** Where this window draws its side panel's page, or that it draws none. */
+  readonly placePanel: (placement: ExtensionPanelPlacement) => void;
+  /** Calls `listener` with each still picture of the side panel, while the page covers it. */
+  readonly onPanelStill: (listener: (still: ExtensionPanelStill) => void) => () => void;
 }
 
 const decodeExtensions = Schema.decodeUnknownOption(DesktopExtensions);
@@ -46,6 +52,8 @@ const decodeErrors = Schema.decodeUnknownOption(ExtensionErrors);
 const decodeButtons = Schema.decodeUnknownOption(ExtensionButtons);
 const encodePress = Schema.encodeSync(ExtensionPress);
 const decodePressAsked = Schema.decodeUnknownOption(ExtensionPressAsked);
+const encodePanelPlacement = Schema.encodeSync(ExtensionPanelPlacement);
+const decodePanelStill = Schema.decodeUnknownOption(ExtensionPanelStill);
 
 const extensionsOf = (bridge: HostedBridge): DesktopExtensionsBridge => ({
   state: () => ask(() => bridge.browserExtensions(), decodeExtensions),
@@ -62,6 +70,10 @@ const extensionsOf = (bridge: HostedBridge): DesktopExtensionsBridge => ({
     bridge.pressExtension(encodePress(press));
   },
   onPressAsked: following((listener) => bridge.onExtensionPressAsked(listener), decodePressAsked),
+  placePanel: (placement) => {
+    bridge.placeExtensionPanel(encodePanelPlacement(placement));
+  },
+  onPanelStill: following((listener) => bridge.onExtensionPanelStill(listener), decodePanelStill),
 });
 
 /** The browser's extensions, when this page runs in the desktop app. In a browser, `null`. */

@@ -37,6 +37,10 @@ export const ExtensionManifest = Schema.Struct({
   browser_action: Schema.optionalKey(Action),
   options_page: Schema.optionalKey(Schema.String),
   options_ui: Schema.optionalKey(Schema.Struct({ page: Schema.String })),
+  /** The page its side panel shows on every tab, until it sets another (`chrome.sidePanel`). */
+  side_panel: Schema.optionalKey(
+    Schema.Struct({ default_path: Schema.optionalKey(Schema.String) }),
+  ),
   /** Its keyboard shortcuts, by name: `_execute_action` (MV3) or `_execute_browser_action` (MV2) presses its button. */
   commands: Schema.optionalKey(
     Schema.Record(
@@ -156,8 +160,6 @@ export const DESKTOP_BROWSER_LACKS: ReadonlySet<string> = new Set([
   "identity",
   "idle",
   "proxy",
-  "sidePanel",
-  "tabGroups",
   "userScripts",
 ]);
 

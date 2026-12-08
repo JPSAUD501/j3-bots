@@ -73,7 +73,7 @@ describe("the extensions from the store the server's browser follows", () => {
         name: "Reading Ruler",
         description: "A bar that follows your line.",
         version: "2.4.1",
-        permissions: ["storage", "sidePanel"],
+        permissions: ["storage", "identity"],
         host_permissions: ["https://news.example/*"],
       });
       const followed = yield* followedWith(store);
@@ -89,10 +89,10 @@ describe("the extensions from the store the server's browser follows", () => {
             description: "A bar that follows your line.",
           },
         ],
-        permissions: ["storage", "sidePanel"],
+        permissions: ["storage", "identity"],
         hosts: ["https://news.example/*"],
-        missing: ["sidePanel"],
-        onServer: ["sidePanel"],
+        missing: ["identity"],
+        onServer: ["identity"],
       });
       // One the store does not hold.
       const unknown = BrowserExtensionId.make("a".repeat(32));
@@ -100,7 +100,7 @@ describe("the extensions from the store the server's browser follows", () => {
       // Only one it keeps gives a card to remove it, never the store's.
       assert.isTrue(Option.isNone(yield* followed.keptCard(id)));
       yield* followed.heard(DESKTOP, [
-        { ...runs(id, "2.4.1", ["storage", "sidePanel"]), hosts: ["https://news.example/*"] },
+        { ...runs(id, "2.4.1", ["storage", "identity"]), hosts: ["https://news.example/*"] },
       ]);
       yield* followed.ready;
       const asked = store.asks();

@@ -1338,6 +1338,11 @@ export const en = {
   "desktopBrowser.extensions.permission.webNavigation": "see where your tabs go",
   "desktopBrowser.extensions.permission.webRequest": "see what pages load",
 
+  // An extension's side panel beside the tab: desktopBrowser.sidePanel.*
+  "desktopBrowser.sidePanel": "Side panel",
+  "desktopBrowser.sidePanel.choose": "Choose a side panel",
+  "desktopBrowser.sidePanel.resize": "Resize side panel",
+
   // Bookmarks, the history page and the downloads: desktopBrowser.library.*
   "desktopBrowser.library.bookmarks": "Bookmarks",
   "desktopBrowser.library.history": "History",

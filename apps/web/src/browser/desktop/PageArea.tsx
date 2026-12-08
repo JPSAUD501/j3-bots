@@ -28,6 +28,7 @@ import { type FailedCause, failedCause, hostOf } from "./loading";
 import { cn } from "../../lib/cn";
 import { droppedInput, opensDropped } from "./drop";
 import { SiteTile } from "./SiteTile";
+import { STILL_LINGERS_MS, useLingering } from "./lingering";
 import { useStillOf } from "./state";
 import { EyeOffIcon } from "lucide-react";
 import { Icon } from "../../components/ui/icon";
@@ -45,27 +46,8 @@ import { Icon } from "../../components/ui/icon";
 // the main process lays their view there too, and the edge between them
 // moves with the pointer or the arrow keys.
 
-/** How long the still stays under the view once the view is back, while the view's first frame comes. */
-const STILL_LINGERS_MS = 250;
-
 /** How far an arrow key moves the developer tools' edge. */
 const EDGE_STEP = 16;
-
-/** True while `hidden` is, and for a moment after it ends. */
-function useLingering(hidden: boolean, ms: number): boolean {
-  const [was, setWas] = useState(hidden);
-  const [lingering, setLingering] = useState(false);
-  if (was !== hidden) {
-    setWas(hidden);
-    setLingering(!hidden);
-  }
-  useEffect(() => {
-    if (!lingering) return;
-    const timer = setTimeout(() => setLingering(false), ms);
-    return () => clearTimeout(timer);
-  }, [lingering, ms]);
-  return hidden || lingering;
-}
 
 /**
  * Which way `key` moves the edge of tools docked at `dock`: towards the page

@@ -33,13 +33,15 @@ import {
   BrowserSiteHost,
   type BrowserStoreExtension,
 } from "@j3-bots/contracts";
-import type { DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
+import type { BrowserWindowId, DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
 import {
   type DesktopExtension,
   type ExtensionError,
   type DesktopExtensions,
   type ExtensionButtons,
   type ExtensionAddFailure,
+  type ExtensionPanelPlacement,
+  type ExtensionPanelStill,
   type ExtensionReview,
   ExtensionWithdrawal,
 } from "@j3-bots/desktop-bridge/extensions";
@@ -74,6 +76,7 @@ import type { ExtensionHost } from "./extensionApi/loaded.ts";
 import { makeExtensionRuntime } from "./extensionApi/runtime.ts";
 import { extensionLoaded, pageMayGo } from "./policy.ts";
 import { fitPopup } from "./popupFit.ts";
+import { makeSidePanelViews } from "./sidePanelViews.ts";
 
 // The extensions of the shared tabs (decision 0129), with the `chrome.*`
 // APIs Electron leaves out from J3 Bots' own runtime (decision 0178,
@@ -146,6 +149,21 @@ export interface BrowserExtensions {
   readonly pressed: (extension: BrowserExtensionId, tab: number) => void;
   /** The tab's id as the extensions know it, if they do. */
   readonly tabId: (contents: WebContents) => number | null;
+  /** The extension whose side panel `window` shows beside its tab in front, if any (`chrome.sidePanel`). */
+  readonly panel: (window: BrowserWindowId) => BrowserExtensionId | null;
+  /** The extensions whose side panel may show on the tab in front of `window`, for the panel's menu. */
+  readonly panelChoices: (window: BrowserWindowId) => ReadonlyArray<BrowserExtensionId>;
+  /**
+   * Draws `window`'s side panel in `electron`, its window, where the window's
+   * page laid it out (`null`: not yet), or takes it away once the window is gone.
+   */
+  readonly drawPanel: (
+    window: BrowserWindowId,
+    electron: BrowserWindow | undefined,
+    placement: ExtensionPanelPlacement | null,
+  ) => void;
+  /** Shows `extension`'s side panel in `window`, or closes the panel there (`null`), for the person. */
+  readonly choosePanel: (window: BrowserWindowId, extension: BrowserExtensionId | null) => void;
   /** What the extensions add to the menu of a page in `contents`, for `params`. */
   readonly menuRows: (
     contents: WebContents,
@@ -291,6 +309,10 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   readonly changed: () => void;
   /** An extension's toolbar button changed: the browser's windows ask for the buttons again. */
   readonly buttonsChanged: () => void;
+  /** What a window's side panel shows changed: the windows hear it, and draw it. */
+  readonly panelsChanged: () => void;
+  /** A still picture of a covered side panel, for `window`'s page. */
+  readonly panelStill: (window: BrowserWindow, still: ExtensionPanelStill) => void;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -501,6 +523,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
           userData: options.userData,
           popupAsked: options.popupAsked,
           buttonsChanged: options.buttonsChanged,
+          panelsChanged: options.panelsChanged,
           logError: (message, cause) => runFork(Effect.logError(message, cause)),
         })
       : null;
@@ -509,6 +532,16 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     void options.host
       .openTab({ url, active: true, window: null, index: null })
       .catch(() => undefined);
+
+  /** The side panels' pages, beside the tabs (`chrome.sidePanel`). */
+  const panelViews = makeSidePanelViews({
+    shared,
+    ownPage: (extension, url) => isPageOf(extension, URL.parse(url)),
+    openTab: (url) => {
+      if (pageMayGo(url)) openTab(url);
+    },
+    still: options.panelStill,
+  });
 
   // -------------------------------------------------------------------------
   // Popups
@@ -1136,6 +1169,18 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     pressed: (extension, tab) => runtime?.pressed(extension, tab),
     tabId: (contents) =>
       contents.session === shared && !contents.isDestroyed() ? contents.id : null,
+    panel: (window) => runtime?.panel(window)?.extension.id ?? null,
+    panelChoices: (window) => runtime?.panelChoices(window) ?? [],
+    drawPanel: (window, electron, placement) => {
+      if (electron === undefined) panelViews.closed(window);
+      else
+        panelViews.draw(window, {
+          window: electron,
+          shown: runtime?.panel(window) ?? null,
+          placement,
+        });
+    },
+    choosePanel: (window, extension) => runtime?.choosePanel(window, extension),
     menuRows: (contents, params) => runtime?.menuRows(contents, params) ?? [],
     command: (asked) => {
       switch (asked._tag) {

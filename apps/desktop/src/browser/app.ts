@@ -83,6 +83,8 @@ import {
   DesktopExtensions,
   ExtensionButtons,
   ExtensionErrors,
+  ExtensionPanelPlacement,
+  ExtensionPanelStill,
   ExtensionPress,
   ExtensionPressAsked,
 } from "@j3-bots/desktop-bridge/extensions";
@@ -249,6 +251,8 @@ const decodeRef = Schema.decodeUnknownOption(BrowserTabRef);
 const decodeCommand = Schema.decodeUnknownOption(DesktopBrowserCommand);
 const decodePlacement = Schema.decodeUnknownOption(BrowserPlacement);
 const decodeBubble = Schema.decodeUnknownOption(BrowserBubblePlacement);
+const decodePanelPlacement = Schema.decodeUnknownOption(ExtensionPanelPlacement);
+const encodePanelStill = Schema.encodeSync(ExtensionPanelStill);
 const decodeSuggest = Schema.decodeUnknownOption(BrowserSuggestRequest);
 const decodeReaderLook = Schema.decodeUnknownOption(ReaderLook);
 const encodeReaderLook = Schema.encodeSync(ReaderLook);
@@ -471,6 +475,8 @@ interface Pane {
   maximized: boolean;
   /** Its bubbles over the tab: finding in the page, the zoom, what a site asks, leaving full screen. */
   readonly bubbles: WindowBubbles;
+  /** Where its page lays out its side panel (`chrome.sidePanel`), as it last said. */
+  panel: ExtensionPanelPlacement | null;
 }
 
 /** A tab dragged out of a window's strip, until the pointer goes up (decision 0142). */
@@ -769,7 +775,7 @@ export const serveBrowser = (options: {
       readonly url: string | null;
       readonly active: boolean;
       readonly window: BrowserWindowId | null;
-      readonly index: number | null;
+      readonly index: number | "last" | null;
     }): Effect.fn.Return<WebContents, BrowserHostError> {
       yield* Deferred.await(restored);
       const { url } = asked;
@@ -781,7 +787,14 @@ export const serveBrowser = (options: {
       const tab = yield* browser.openForPerson({ private: false });
       const into = asked.window ?? personWindow();
       strip.openedByPerson(tab.ref, "shared", strip.front(into), into);
-      if (asked.index !== null) strip.move(tab.ref, asked.index, null);
+      // `into` may not take it, an app's window: the index is of the window it went to.
+      const placed = strip.windowOf(tab.ref);
+      if (asked.index !== null && placed !== undefined)
+        strip.move(
+          tab.ref,
+          asked.index === "last" ? strip.order(placed).length : asked.index,
+          null,
+        );
       if (asked.active) show(tab.ref);
       else changed();
       if (url !== null) {
@@ -804,6 +817,32 @@ export const serveBrowser = (options: {
             return [{ ref, contents: tab.contents, window, pinned: at.pinned, group: at.group }];
           }),
         ),
+      groups: () =>
+        strip
+          .windows()
+          .flatMap((window) => strip.groups(window).map((group) => ({ group, window }))),
+      groupTabs: (refs, into, window) => {
+        // Those of another window come over first, last of it, as in Chrome: its tab in front stays.
+        const front = strip.front(window);
+        for (const ref of refs) if (strip.windowOf(ref) !== window) strip.moveTo(ref, window, null);
+        if (front !== null && strip.front(window) !== front) strip.put(front);
+        const order = strip.order(window);
+        let group = into;
+        for (const ref of refs.toSorted((a, b) => order.indexOf(a) - order.indexOf(b))) {
+          group = strip.group(ref, group);
+          if (group === null) break;
+        }
+        changed();
+        return group;
+      },
+      moveGroup: (id, window, index) => {
+        // As Chrome's `tabGroups.move`, the window it goes to keeps its tab in front, where the
+        // person's drag brings the group's forward.
+        const front = strip.front(window);
+        strip.moveGroup(id, window, index);
+        if (front !== null && strip.front(window) !== front) strip.put(front);
+        changed();
+      },
       front: (window) => strip.front(window),
       windows: () =>
         sharedWindows().map((id) => {
@@ -897,6 +936,11 @@ export const serveBrowser = (options: {
         for (const { window } of pagesNow())
           if (!window.isDestroyed())
             window.webContents.send(IPC_CHANNELS.browserExtensionButtonsChanged);
+      },
+      panelsChanged: () => changed(),
+      panelStill: (window, still) => {
+        if (!window.isDestroyed())
+          window.webContents.send(IPC_CHANNELS.browserExtensionPanelStill, encodePanelStill(still));
       },
     });
     // The Chrome Web Store's install button, where extensions run (decision 0129).
@@ -1437,6 +1481,8 @@ export const serveBrowser = (options: {
               ? "page"
               : "window",
         app: strip.appOf(id),
+        sidePanel: extensions.panel(id),
+        panels: extensions.panelChoices(id),
       } satisfies DesktopBrowserWindow;
     };
 
@@ -1699,6 +1745,16 @@ export const serveBrowser = (options: {
           devTools.place(ref, null);
         } else drawIn(pane, ref);
       }
+      // Each window's side panel, beside its tab in front: covered with it.
+      for (const pane of panes.values())
+        extensions.drawPanel(
+          pane.id,
+          pane.window,
+          pane.panel === null
+            ? null
+            : { ...pane.panel, covered: pane.panel.covered || pane.placement.covered },
+        );
+      // The link's address stays over the page and its panel.
       statusBubble.redraw();
     };
 
@@ -1927,6 +1983,7 @@ export const serveBrowser = (options: {
         maximizes: placed.maximized,
         maximized: placed.maximized,
         bubbles: makeWindowBubbles(window),
+        panel: null,
       };
       // Its page opens its bubbles as windows of its own, which lie over its tabs; anything else
       // it opens goes out to the system, as the app's other pages' links do.
@@ -1954,6 +2011,7 @@ export const serveBrowser = (options: {
         opened.placement = NOWHERE;
         // The page that loads opens its own.
         opened.bubbles.close();
+        opened.panel = null;
         draw();
       });
       window.on("focus", () => {
@@ -2055,6 +2113,7 @@ export const serveBrowser = (options: {
         // shelf first. A private window's close with it, as in Chrome: no bot is on them.
         browser.evacuate(window);
         devTools.windowClosing(window);
+        extensions.drawPanel(id, undefined, null);
         if (kind === "private") {
           for (const ref of strip.order(id)) runFork(browser.close(ref));
         }
@@ -4443,6 +4502,15 @@ export const serveBrowser = (options: {
               () => "",
             );
         });
+        // Only a browser window's page lays out a side panel, its own.
+        ipcMain.on(IPC_CHANNELS.browserExtensionPanelPlace, (event, raw: unknown) => {
+          const decoded = decodePanelPlacement(raw);
+          const from = senderOf(event);
+          const pane = from === null || from === "main" ? undefined : panes.get(from);
+          if (pane === undefined || Option.isNone(decoded)) return;
+          pane.panel = decoded.value;
+          draw();
+        });
         // Only the main window's page: its conversation's client knows who is on the tabs.
         ipcMain.on(IPC_CHANNELS.browserPresence, (event, raw: unknown) => {
           const decoded = decodePresence(raw);
@@ -4768,6 +4836,7 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPlace);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserBubble);
           ipcMain.removeHandler(IPC_CHANNELS.browserSelection);
+          ipcMain.removeAllListeners(IPC_CHANNELS.browserExtensionPanelPlace);
           ipcMain.removeHandler(IPC_CHANNELS.browserSuggest);
           ipcMain.removeHandler(IPC_CHANNELS.browserClipboard);
           ipcMain.removeHandler(IPC_CHANNELS.browserHistory);

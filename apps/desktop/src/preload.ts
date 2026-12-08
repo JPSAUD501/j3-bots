@@ -222,6 +222,9 @@ const bridge: DesktopBridge = {
     listen(IPC_CHANNELS.browserExtensionButtonsChanged, () => listener()),
   pressExtension: (press) => ipcRenderer.send(IPC_CHANNELS.browserExtensionPressed, press),
   onExtensionPressAsked: (listener) => listen(IPC_CHANNELS.browserExtensionPress, listener),
+  placeExtensionPanel: (placement) =>
+    ipcRenderer.send(IPC_CHANNELS.browserExtensionPanelPlace, placement),
+  onExtensionPanelStill: (listener) => listen(IPC_CHANNELS.browserExtensionPanelStill, listener),
   setBrowserSpelling: (spelling) => ipcRenderer.invoke(IPC_CHANNELS.setBrowserSpelling, spelling),
   browserConnections: () => ipcRenderer.invoke(IPC_CHANNELS.browserConnections),
   setBrowserConnections: (connections) =>
