@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import { frame, makeFrameReader } from "../src/chromeLink/framing.ts";
 import { LINK_FILE, posixLauncher, windowsLauncher } from "../src/chromeLink/hostFiles.ts";
 import { EXTENSION_ORIGIN, listen } from "../src/chromeLink/listener.ts";
-import { RELAY_SWITCH } from "../src/chromeLink/relaySwitch.ts";
+import { RELAY_ARGUMENTS } from "../src/chromeLink/relaySwitch.ts";
 import { sandboxInstalled } from "../scripts/sandbox.ts";
 import { ARGS, electronPath, environment, STEP } from "./electron.ts";
 
@@ -59,7 +59,7 @@ const writeLauncher = (folder: string) => {
     args: [
       ...APP.args,
       ...(process.platform === "linux" ? ["--ozone-platform=headless"] : []),
-      RELAY_SWITCH,
+      ...RELAY_ARGUMENTS,
     ],
   };
   const windows = process.platform === "win32";

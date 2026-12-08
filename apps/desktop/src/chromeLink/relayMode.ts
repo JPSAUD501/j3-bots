@@ -5,7 +5,7 @@ import * as NodeOs from "node:os";
 import * as NodePath from "node:path";
 import { app } from "electron";
 import { relay } from "./relay.ts";
-import { RELAY_SWITCH } from "./relaySwitch.ts";
+import { RELAY_ARGUMENTS, RELAY_SWITCH } from "./relaySwitch.ts";
 
 // The app's executable as J3 Link's relay (decision 0177), which a browser
 // starts for each connection to J3 Link (`start.ts`). Electron for Content
@@ -64,7 +64,8 @@ if (process.platform === "darwin") app.setActivationPolicy("prohibited");
 
 // Not awaited: Electron is ready only once the entry, this module with it, has run.
 void app.whenReady().then(() => {
-  const args = process.argv.slice(process.argv.indexOf(RELAY_SWITCH) + 1);
+  // The browser's arguments, after the relay's own (`RELAY_ARGUMENTS`).
+  const args = process.argv.slice(process.argv.indexOf(RELAY_SWITCH) + RELAY_ARGUMENTS.length);
   relay({
     origin: args[0] ?? "",
     linkFile: process.env["J3_CHROME_LINK"],

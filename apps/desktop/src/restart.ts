@@ -4,7 +4,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import { app } from "electron";
 import { isBrowserSwitch } from "./browserSwitch.ts";
-import { RELAY_SWITCH } from "./chromeLink/relaySwitch.ts";
+import { RELAY_ARGUMENTS } from "./chromeLink/relaySwitch.ts";
 import { appOrigin, schemeOf } from "./identity.ts";
 import { webLinksIn } from "./webLinkArgs.ts";
 
@@ -82,10 +82,10 @@ export const launchCommand = (): ReadonlyArray<string> => {
 /**
  * What starts this app's executable as J3 Link's relay from outside it, as
  * the host's launcher does (chromeLink/hostFiles.ts): the command that starts
- * the app (`launchCommand`), with J3 Link's switch last, for the browser's
- * own arguments to follow; on Linux without a display, which a browser's
- * relay needs none of and may not have, and with the environment an
- * AppImage that runs unpacked needs to start the same way.
+ * the app (`launchCommand`), with J3 Link's arguments last, for the
+ * browser's own to follow (`RELAY_ARGUMENTS`); on Linux without a display,
+ * which a browser's relay needs none of and may not have, and with the
+ * environment an AppImage that runs unpacked needs to start the same way.
  */
 export const relayCommand = (): {
   readonly program: string;
@@ -96,7 +96,7 @@ export const relayCommand = (): {
   const headless = process.platform === "linux" ? ["--ozone-platform=headless"] : [];
   return {
     program,
-    args: [...args, ...headless, RELAY_SWITCH],
+    args: [...args, ...headless, ...RELAY_ARGUMENTS],
     environment: running?.unpacked === true ? UNPACK : {},
   };
 };
