@@ -1182,8 +1182,18 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           until(seen, (all) => all.some((each) => each.what === what && each.url === url));
         yield* heard("ready", null);
 
-        // The person's visit is heard, and found.
+        // The person's visit is heard, and found. It is made in a new tab: the extension's page
+        // stays open, where what it heard is read.
         const page = `${site}/`;
+        yield* step(async (window) => {
+          await window
+            .getByRole("button", { name: "New tab", exact: true })
+            .first()
+            .click({ timeout: STEP });
+          await window
+            .getByRole("tab", { name: "New tab", exact: true, selected: true })
+            .waitFor({ timeout: STEP });
+        });
         yield* visit(page, "Quiet Harbor");
         yield* heard("visited", page);
         assert.strictEqual(
