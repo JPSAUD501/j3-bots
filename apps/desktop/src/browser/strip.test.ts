@@ -262,6 +262,68 @@ describe("private windows", () => {
   });
 });
 
+describe("the tabs selected", () => {
+  const five = ref("five");
+
+  it("selects with Ctrl a tab in and out, the nearest selected coming in front, and keeps one", () => {
+    const { strip, id } = withTabs("one", "two", "three", "four");
+    strip.put(one);
+    strip.select(three, "toggle");
+    strip.select(four, "toggle");
+    assert.deepStrictEqual(names(strip.selected(id)), ["one", "three", "four"]);
+    assert.strictEqual(strip.front(id), four);
+    strip.select(four, "toggle");
+    assert.deepStrictEqual(names(strip.selected(id)), ["one", "three"]);
+    assert.strictEqual(strip.front(id), three);
+    strip.select(one, "toggle");
+    strip.select(three, "toggle");
+    assert.deepStrictEqual(names(strip.selected(id)), ["three"]);
+  });
+
+  it("selects with Shift the tabs from the last one clicked, and none a collapsed group hides", () => {
+    const { strip, id } = withTabs("one", "two", "three", "four", "five");
+    const hidden = groupOf(strip, "Hidden", three);
+    strip.put(one);
+    strip.editGroup(hidden, { collapsed: true });
+    strip.select(five, "range");
+    assert.deepStrictEqual(names(strip.selected(id)), ["one", "two", "four", "five"]);
+    // From the same tab again, the other way.
+    strip.select(two, "range");
+    assert.deepStrictEqual(names(strip.selected(id)), ["one", "two"]);
+  });
+
+  it("selects a tab alone once it comes in front otherwise, as by a click or a key", () => {
+    const { strip, id } = withTabs("one", "two", "three");
+    strip.put(one);
+    strip.select(two, "toggle");
+    strip.select(one, "keep");
+    assert.deepStrictEqual(names(strip.selected(id)), ["one", "two"]);
+    strip.put(three);
+    assert.deepStrictEqual(names(strip.selected(id)), ["three"]);
+    strip.select(two, "toggle");
+    strip.closed(two, null);
+    assert.deepStrictEqual(names(strip.selected(id)), ["three"]);
+  });
+
+  it("takes the tabs selected along with one dragged, beside it in their order, into its group", () => {
+    const { strip, id } = withTabs("one", "two", "three", "four", "five");
+    groupOf(strip, "Trip", four, five);
+    strip.put(one);
+    strip.select(three, "toggle");
+    // Three, dragged between four and five, joins the group with one.
+    strip.move(three, 3, strip.at(four)?.group ?? null);
+    assert.deepStrictEqual(grouped(strip, id), [
+      "two",
+      "four:Trip",
+      "one:Trip",
+      "three:Trip",
+      "five:Trip",
+    ]);
+    assert.deepStrictEqual(names(strip.selected(id)), ["one", "three"]);
+    assert.strictEqual(strip.front(id), three);
+  });
+});
+
 describe("groups of tabs", () => {
   it("keeps a group's tabs together, each tab added going last of it", () => {
     const { strip, id } = withTabs("one", "two", "three", "four");

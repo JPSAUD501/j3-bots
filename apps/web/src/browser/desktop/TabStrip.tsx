@@ -33,12 +33,13 @@ import type { DesktopBrowserBridge } from "../../live/desktop";
 import { type BarPresence, ListedTabIcon, TabBadge, type TabFace } from "./presence/bar";
 import { InUse, useInUse } from "./permissions/InUse";
 import { droppedInput, dropsInto, opensDropped } from "./drop";
-import { popup } from "./controls";
+import { onMac, popup } from "./controls";
 import { tabName } from "./state";
 import { TabIcon } from "./TabIcon";
 import { stripMotion } from "./stripMotion";
 import {
   GAP,
+  gatheredAround,
   ICON_WIDTH,
   groupAfterMove,
   groupAt,
@@ -140,6 +141,8 @@ interface Press {
   index: number;
   /** Where the tab's start is drawn, in px from the strip's start. */
   x: number;
+  /** Pressed among other tabs selected, which a drag takes along and a click leaves. */
+  readonly among: boolean;
 }
 
 export function TabStrip({
@@ -147,6 +150,7 @@ export function TabStrip({
   tabs,
   everyTab = tabs,
   front,
+  selected = [],
   here,
   reachesTop = false,
   groups,
@@ -164,6 +168,8 @@ export function TabStrip({
   /** Every window's tabs, which the tab search finds. */
   readonly everyTab?: ReadonlyArray<DesktopBrowserTab> | undefined;
   readonly front: BrowserTabRef | null;
+  /** The tabs selected with the one in front, which its menu, a drag and Ctrl+W act on. */
+  readonly selected?: ReadonlyArray<BrowserTabRef> | undefined;
   /** The window the strip is of, into which a tab dragged from another goes. */
   readonly here: BrowserWindowId | null;
   /** The window fills the screen: the tabs take presses up to its top edge. */
@@ -496,7 +502,15 @@ export function TabStrip({
   const begin = (tab: DesktopBrowserTab, event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || isControl(event.target)) return;
     stopPreview();
-    if (tab.ref !== front) command({ _tag: "show", tab: tab.ref });
+    // As in Chrome: Ctrl (⌘ on a Mac) selects a tab in or out, Shift every tab up to it.
+    if (event.shiftKey || (onMac ? event.metaKey : event.ctrlKey)) {
+      command({ _tag: "select", tab: tab.ref, how: event.shiftKey ? "range" : "toggle" });
+      return;
+    }
+    // One of several selected comes in front with them, which a drag takes along.
+    const among = selected.length > 1 && selected.includes(tab.ref);
+    if (among && tab.ref !== front) command({ _tag: "select", tab: tab.ref, how: "keep" });
+    else if (!among && tab.ref !== front) command({ _tag: "show", tab: tab.ref });
     const element = strip.current;
     const drawnAt = motion.drawnAt(tab.ref);
     const from = ordered.findIndex((each) => each.ref === tab.ref);
@@ -515,6 +529,7 @@ export function TabStrip({
       last: start,
       index: from,
       x: drawnAt.x,
+      among,
     };
   };
 
@@ -539,7 +554,11 @@ export function TabStrip({
     const held = press.current;
     if (held === null || held.pointer !== event.pointerId) return;
     press.current = null;
-    if (!held.dragging) return;
+    // A click with no drag selects the tab alone, as in Chrome.
+    if (!held.dragging) {
+      if (held.among && dropped) command({ _tag: "select", tab: held.ref, how: "only" });
+      return;
+    }
     if (held.element.hasPointerCapture(held.pointer)) {
       held.element.releasePointerCapture(held.pointer);
     }
@@ -548,8 +567,10 @@ export function TabStrip({
     const was = ordered.find((tab) => tab.ref === held.ref)?.group ?? null;
     const order = movedTo(ordered, held.ref, held.index);
     const group = groupAfterMove(order, held.ref, was, collapsed);
-    if (!dropped || (held.index === held.from && group === was)) return;
-    setAsked({ order: order.map((tab) => tab.ref), tab: held.ref, group });
+    // Let go where it was, it still gathers the tabs selected with it.
+    if (!dropped || (held.index === held.from && group === was && !held.among)) return;
+    const drawn = held.among ? gatheredAround(order, held.ref, selected) : order;
+    setAsked({ order: drawn.map((tab) => tab.ref), tab: held.ref, group });
     command({ _tag: "move", tab: held.ref, index: held.index, group });
   };
 
@@ -776,6 +797,7 @@ export function TabStrip({
           0
         }
         inFront={tab.ref === front}
+        selected={tab.ref === front || selected.includes(tab.ref)}
         reachesTop={reachesTop && !lists}
         held={drag?.ref === tab.ref}
         dropOn={dropOn === tab.ref}
@@ -861,6 +883,7 @@ export function TabStrip({
         <div
           role="tablist"
           aria-label={t("desktopBrowser.tabs")}
+          aria-multiselectable
           className="flex min-w-0 items-end gap-0.5 [-webkit-app-region:no-drag]"
         >
           {frontTab !== undefined && tabOf(frontTab, Math.max(0, room - 40), false)}
@@ -920,6 +943,7 @@ export function TabStrip({
             ref={setLayer}
             role="tablist"
             aria-label={t("desktopBrowser.tabs")}
+            aria-multiselectable
             className="relative h-8.5"
           >
             <div
@@ -1044,6 +1068,7 @@ function Tab({
   width,
   room: fits,
   inFront,
+  selected,
   reachesTop,
   held,
   dropOn,
@@ -1065,6 +1090,8 @@ function Tab({
   /** The width it goes to, which decides what of it shows. */
   readonly room: number;
   readonly inFront: boolean;
+  /** Selected, in front or with the tab in front. */
+  readonly selected: boolean;
   /** Presses up to the window's top edge, above the tab, are the tab's. */
   readonly reachesTop: boolean;
   /** Dragged along the strip: it lies over the tabs it passes. */
@@ -1130,7 +1157,10 @@ function Tab({
         // A tab's hover comes on `out` and goes on `in`, as Chrome's; the tab in front has none.
         inFront
           ? cn("text-foreground", width !== null && "bg-background")
-          : "text-muted-foreground transition-[background-color] duration-(--browser-tab-hover) ease-browser-in hover:bg-muted hover:ease-browser-out motion-reduce:transition-none",
+          : // Selected with it, as Chrome draws them: between the strip and the tab in front.
+            selected
+            ? "bg-background/60 text-foreground"
+            : "text-muted-foreground transition-[background-color] duration-(--browser-tab-hover) ease-browser-in hover:bg-muted hover:ease-browser-out motion-reduce:transition-none",
         held && "z-10 bg-background",
         dropOn && "bg-muted text-foreground outline-2 -outline-offset-2 outline-accent",
       )}
@@ -1138,7 +1168,7 @@ function Tab({
       <button
         type="button"
         role="tab"
-        aria-selected={inFront}
+        aria-selected={selected}
         onClick={(event) => {
           // A press shows the tab as it goes down; a key's click is the one that shows it.
           if (event.detail === 0) onShow();

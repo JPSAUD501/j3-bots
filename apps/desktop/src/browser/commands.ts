@@ -12,6 +12,7 @@ import type {
   DevToolsSize,
   DesktopTabGroup,
   TabGroupId,
+  TabSelection,
 } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
 import type { WebContents } from "electron";
@@ -99,6 +100,8 @@ export const makeCommand = (options: {
   readonly clearCache: () => Promise<void>;
   /** Puts the tab in front of its window, which opens for it or comes forward. */
   readonly show: (ref: BrowserTabRef) => void;
+  /** Selects `ref` in its window's strip as a click does, and puts the tab in front there. */
+  readonly select: (ref: BrowserTabRef, how: TabSelection) => void;
   /** Opens a window of an earlier launch again, in front, its tabs under their refs. */
   readonly reopenEarlier: (kept: SessionWindow) => void;
   /** The window a tab the main window's page asks for goes to: the shared one used last, or a new one. */
@@ -635,6 +638,9 @@ export const makeCommand = (options: {
         return;
       case "focusPage":
         options.focusPage(asked.tab);
+        return;
+      case "select":
+        options.select(asked.tab, asked.how);
         return;
       case "go":
         used(asked.tab);

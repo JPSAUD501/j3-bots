@@ -9,6 +9,7 @@ import type {
   DesktopTabGroup,
   TabGroupColor,
   TabGroupId,
+  TabSelection,
 } from "@j3-bots/desktop-bridge";
 import type { SessionWindow } from "./sessionStore.ts";
 import type { TabHistory } from "./tabHistory.ts";
@@ -121,6 +122,13 @@ interface Window {
   front: BrowserTabRef | null;
   /** The name the person gave it: empty for none. */
   name: string;
+  /**
+   * The tabs the person selected with the one in front. Only while it holds
+   * the tab in front: a tab brought in front otherwise is selected alone.
+   */
+  selected: Set<BrowserTabRef>;
+  /** The tab a Shift click selects from: the last one clicked alone or with Ctrl. */
+  anchor: BrowserTabRef | null;
 }
 
 export interface Strip {
@@ -132,6 +140,10 @@ export interface Strip {
   readonly order: (window: BrowserWindowId) => ReadonlyArray<BrowserTabRef>;
   /** The tab in front in `window`, if it has any. */
   readonly front: (window: BrowserWindowId) => BrowserTabRef | null;
+  /** The tabs selected in `window`, in its order: the tab in front, and those selected with it. */
+  readonly selected: (window: BrowserWindowId) => ReadonlyArray<BrowserTabRef>;
+  /** Selects `ref` as a click does, in front of its window (`TabSelection`). */
+  readonly select: (ref: BrowserTabRef, how: TabSelection) => void;
   /** The name the person gave `window`: empty for none. */
   readonly nameOf: (window: BrowserWindowId) => string;
   /** Names `window`, as the person asked; an empty name takes it off. */
@@ -318,7 +330,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
 
   const makeWindow = (kind: BrowserWindowKind) => {
     const id = windowId();
-    windows.set(id, { kind, order: [], front: null, name: "" });
+    windows.set(id, { kind, order: [], front: null, name: "", selected: new Set(), anchor: null });
     recent.unshift(id);
     return id;
   };
@@ -368,6 +380,45 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
   const toFront = (window: Window, ref: BrowserTabRef) => {
     window.front = ref;
     unfold(ref);
+  };
+
+  /** The tabs selected in `window`, in its order: the tab in front alone, unless selected with others. */
+  const selectedIn = (window: Window): ReadonlyArray<BrowserTabRef> => {
+    const { front } = window;
+    if (front === null) return [];
+    if (!window.selected.has(front)) return [front];
+    return window.order.filter((ref) => window.selected.has(ref));
+  };
+
+  /**
+   * Puts the tabs selected with `ref` beside it, in their order and its
+   * group, as a tab dragged with others takes them along: `ahead`, those that
+   * were before it, just before it, and `behind` just after.
+   */
+  const gather = (
+    window: Window,
+    ref: BrowserTabRef,
+    ahead: ReadonlyArray<BrowserTabRef>,
+    behind: ReadonlyArray<BrowserTabRef>,
+  ) => {
+    const moving = new Set([...ahead, ...behind]);
+    const group = groupOf(ref);
+    for (const each of moving) {
+      const at = held.get(each);
+      if (at !== undefined && !at.pinned) at.group = group;
+    }
+    const rest = window.order.filter((each) => !moving.has(each));
+    const at = rest.indexOf(ref);
+    window.order.splice(
+      0,
+      window.order.length,
+      ...rest.slice(0, at),
+      ...ahead,
+      ref,
+      ...behind,
+      ...rest.slice(at + 1),
+    );
+    settle(window);
   };
 
   /**
@@ -487,6 +538,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       : null;
     const index = order.indexOf(ref);
     if (index !== -1) order.splice(index, 1);
+    window.selected.delete(ref);
     if (!wasFront) return false;
     window.front = next;
     if (next !== null) unfold(next);
@@ -589,6 +641,69 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       const window = at === undefined ? undefined : windows.get(at.window);
       if (window === undefined) return;
       toFront(window, ref);
+      window.selected = new Set([ref]);
+      window.anchor = ref;
+      changed();
+    },
+    selected: (id) => {
+      const window = windows.get(id);
+      return window === undefined ? [] : selectedIn(window);
+    },
+    select: (ref, how) => {
+      const at = held.get(ref);
+      const window = at === undefined ? undefined : windows.get(at.window);
+      if (window === undefined) return;
+      const now = selectedIn(window);
+      const { order } = window;
+      switch (how) {
+        case "only":
+          window.selected = new Set([ref]);
+          window.anchor = ref;
+          toFront(window, ref);
+          break;
+        case "keep":
+          if (!now.includes(ref)) return;
+          window.selected = new Set(now);
+          toFront(window, ref);
+          break;
+        case "toggle": {
+          if (!now.includes(ref)) {
+            window.selected = new Set([...now, ref]);
+            window.anchor = ref;
+            toFront(window, ref);
+            break;
+          }
+          // The last tab selected stays: one is always in front.
+          if (now.length === 1) return;
+          const rest = now.filter((each) => each !== ref);
+          window.selected = new Set(rest);
+          window.anchor = ref;
+          if (window.front === ref) {
+            // The selected tab nearest it comes in front, as in Chrome.
+            const from = order.indexOf(ref);
+            const next = rest.reduce((best, each) =>
+              Math.abs(order.indexOf(each) - from) < Math.abs(order.indexOf(best) - from)
+                ? each
+                : best,
+            );
+            toFront(window, next);
+          }
+          break;
+        }
+        case "range": {
+          const anchor =
+            window.anchor !== null && order.includes(window.anchor) ? window.anchor : window.front;
+          const from = order.indexOf(anchor ?? ref);
+          const to = order.indexOf(ref);
+          const [low, high] = from <= to ? [from, to] : [to, from];
+          // Only the tabs shown: none of a collapsed group's.
+          window.selected = new Set(
+            order.slice(low, high + 1).filter((each) => each === ref || !folded(each)),
+          );
+          toFront(window, ref);
+          break;
+        }
+      }
       changed();
     },
     move: (ref, index, group) => {
@@ -597,11 +712,18 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       const window = windows.get(at.window);
       if (window === undefined) return;
       const wasFront = window.front === ref;
+      const selection = selectedIn(window);
+      const place = selection.indexOf(ref);
       const joins = !at.pinned && group !== null && windowOfGroup(group) === at.window;
       at.group = joins ? group : null;
       take(ref);
       insert(ref, at.window, index);
       if (wasFront) toFront(window, ref);
+      if (place !== -1 && selection.length > 1) {
+        // Taken out above, so selected again.
+        window.selected.add(ref);
+        gather(window, ref, selection.slice(0, place), selection.slice(place + 1));
+      }
       changed();
     },
     moveTo: (ref, to, index) => {

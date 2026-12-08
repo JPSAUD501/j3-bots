@@ -81,6 +81,7 @@ export const sampleBrowserState = (
       tabs: tabs.map((tab) => tab.ref),
       groups: [],
       front,
+      selected: front === null ? [] : [front],
       open: true,
       focused: false,
       fills: false,
