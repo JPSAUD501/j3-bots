@@ -81,6 +81,13 @@ import {
 } from "@j3-bots/desktop-bridge/screenshot";
 import { browserIconArt } from "@j3-bots/design-tokens";
 import { desktopIcon, renderAppIcon } from "@j3-bots/design-tokens/raster";
+import {
+  DEFAULT_READER_LOOK,
+  ReaderLook,
+  ReaderMark,
+  ReaderTextAnswer,
+  ReaderTextRequest,
+} from "@j3-bots/desktop-bridge/reader";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -185,6 +192,7 @@ import { suggestionsFor } from "./suggestions.ts";
 import { makeHistoryStore } from "./historyStore.ts";
 import { serveImport } from "./import/importer.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
+import { makeKept } from "./kept.ts";
 import { linkToServer, type ServerLink } from "./link.ts";
 import { makePageCertificates } from "./certificates.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
@@ -216,6 +224,11 @@ const decodeCommand = Schema.decodeUnknownOption(DesktopBrowserCommand);
 const decodePlacement = Schema.decodeUnknownOption(BrowserPlacement);
 const decodeBubble = Schema.decodeUnknownOption(BrowserBubblePlacement);
 const decodeSuggest = Schema.decodeUnknownOption(BrowserSuggestRequest);
+const decodeReaderLook = Schema.decodeUnknownOption(ReaderLook);
+const encodeReaderLook = Schema.encodeSync(ReaderLook);
+const decodeReaderTextRequest = Schema.decodeUnknownOption(ReaderTextRequest);
+const encodeReaderText = Schema.encodeSync(ReaderTextAnswer);
+const decodeReaderMark = Schema.decodeUnknownOption(ReaderMark);
 const decodeHistoryRequest = Schema.decodeUnknownOption(BrowserHistoryRequest);
 const encodeHistoryPage = Schema.encodeSync(BrowserHistoryPage);
 const decodeDownloadsRequest = Schema.decodeUnknownOption(BrowserDownloadsRequest);
@@ -598,6 +611,12 @@ export const serveBrowser = (options: {
             ),
           ),
       ),
+    );
+    /** How reader mode's articles look, as a browser window last said: the same in every tab, kept between launches. */
+    const readerLook = yield* makeKept(
+      path.join(userData, "browser-reader.json"),
+      ReaderLook,
+      DEFAULT_READER_LOOK,
     );
     /** The tabs whose page reads as an article: true while the tab shows the article. */
     const reading = new Map<BrowserTabRef, boolean>();
@@ -2305,7 +2324,7 @@ export const serveBrowser = (options: {
               return Effect.void;
             if (!on) return leaveShown(ref, tab.contents);
             if (tab.automated()) return Effect.void;
-            return Effect.map(pageReader.show(tab.contents), (shown) => {
+            return Effect.map(pageReader.show(tab.contents, readerLook.get()), (shown) => {
               // A page whose article Readability cannot find after all offers none.
               if (shown) reading.set(ref, true);
               else reading.delete(ref);
@@ -3732,7 +3751,8 @@ export const serveBrowser = (options: {
             }),
           );
         });
-        // Only a browser window's page takes a screenshot, of a tab of its own.
+        // Only a browser window's page takes a screenshot or reads aloud, and only of a tab of
+        // its own.
         const tabOfSender = (event: IpcMainEvent | IpcMainInvokeEvent, ref: BrowserTabRef) => {
           const from = senderOf(event);
           const pane = from === null || from === "main" ? undefined : panes.get(from);
@@ -3841,6 +3861,42 @@ export const serveBrowser = (options: {
             active: Math.max(0, navigationHistory.getActiveIndex()),
           });
         });
+        ipcMain.on(IPC_CHANNELS.browserReaderLook, (event, raw: unknown) => {
+          const decoded = decodeReaderLook(raw);
+          const from = senderOf(event);
+          if (Option.isNone(decoded) || from === null || from === "main") return;
+          readerLook.set(decoded.value);
+          // Each window's controls show it, the one that set it too.
+          const encoded = encodeReaderLook(decoded.value);
+          for (const pane of panes.values()) {
+            if (!pane.window.isDestroyed()) {
+              pane.window.webContents.send(IPC_CHANNELS.browserReaderLookChanged, encoded);
+            }
+          }
+          // Every article showing takes it at once, in its tab's turn.
+          for (const [ref, on] of reading) {
+            const tab = browser.tab(ref);
+            if (!on || tab === undefined) continue;
+            runFork(readerTurn(ref)(pageReader.look(tab.contents, decoded.value)));
+          }
+        });
+        ipcMain.handle(IPC_CHANNELS.browserReaderLookNow, (event) =>
+          senderOf(event) === null ? null : encodeReaderLook(readerLook.get()),
+        );
+        ipcMain.handle(IPC_CHANNELS.browserReaderText, (event, raw: unknown) => {
+          const decoded = decodeReaderTextRequest(raw);
+          if (Option.isNone(decoded) || !tabOfSender(event, decoded.value.tab)) return null;
+          const tab = browser.tab(decoded.value.tab);
+          if (tab === undefined || reading.get(decoded.value.tab) !== true) return null;
+          return runPromise(Effect.map(pageReader.text(tab.contents), encodeReaderText));
+        });
+        ipcMain.on(IPC_CHANNELS.browserReaderMark, (event, raw: unknown) => {
+          const decoded = decodeReaderMark(raw);
+          if (Option.isNone(decoded) || !tabOfSender(event, decoded.value.tab)) return;
+          const tab = browser.tab(decoded.value.tab);
+          if (tab === undefined || reading.get(decoded.value.tab) !== true) return;
+          runFork(pageReader.mark(tab.contents, decoded.value.at));
+        });
         ipcMain.handle(IPC_CHANNELS.browserHistory, (event, raw: unknown) => {
           const decoded = decodeHistoryRequest(raw);
           if (senderOf(event) === null || Option.isNone(decoded)) return null;
@@ -3883,6 +3939,10 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPrintPlace);
           ipcMain.removeHandler(IPC_CHANNELS.browserDownloads);
           ipcMain.removeHandler(IPC_CHANNELS.browserTabHistory);
+          ipcMain.removeAllListeners(IPC_CHANNELS.browserReaderLook);
+          ipcMain.removeHandler(IPC_CHANNELS.browserReaderLookNow);
+          ipcMain.removeHandler(IPC_CHANNELS.browserReaderText);
+          ipcMain.removeAllListeners(IPC_CHANNELS.browserReaderMark);
           ipcMain.removeHandler(IPC_CHANNELS.browserPreview);
         }),
     );

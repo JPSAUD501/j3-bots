@@ -10,7 +10,7 @@ import {
 import { useReadable } from "@j3-bots/client-runtime/react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { deferred } from "../../lib/deferred";
-import type { DesktopBrowserBridge } from "../../live/desktop";
+import { type DesktopBrowserBridge, hostedBridge } from "../../live/desktop";
 import { type DesktopExtensionsBridge, useDesktopExtensions } from "../../live/desktopExtensions";
 import { toggleBarShown, useBarShown } from "./bookmarks/barShown";
 import { BookmarksBar } from "./bookmarks/BookmarksBar";
@@ -177,9 +177,18 @@ export function DesktopBrowser({
   const [clearing, setClearing] = useState(false);
   // What the side panel shows; closed, nothing.
   const [sidePanel, setSidePanel] = useState<SidePanelKind | null>(null);
+  // The panel the bar's button opens: the one shown last.
+  const [lastPanel, setLastPanel] = useState<SidePanelKind | null>(null);
+  if (sidePanel !== null && sidePanel !== lastPanel) setLastPanel(sidePanel);
   // The page last asked to go on the reading list could not be added.
   const [readingFailed, setReadingFailed] = useState(false);
   const reading = useReadable(readingList.supported);
+  // What the side panel can show here: the reading list where the server keeps one, and
+  // reader mode's controls where the desktop app is there to read the article aloud and set its look.
+  const panels: ReadonlyArray<SidePanelKind> = [
+    ...(reading ? (["readingList"] as const) : []),
+    ...(hostedBridge !== null ? (["reader"] as const) : []),
+  ];
   // The screenshot asked for, of the tab it is of; another tab in front, and it ends.
   const [shooting, setShooting] = useState<ScreenshotAsk | null>(null);
   // Where the tab's page lies, which the screenshot's editor and the print preview fill, and
@@ -234,6 +243,17 @@ export function DesktopBrowser({
   const groups = state === null ? [] : (windowHere(state)?.groups ?? []);
   const collapsed = (group: string) => groups.some((each) => each.id === group && each.collapsed);
   const tab = state === null ? null : frontOf(state);
+  // Reader mode turned on in the tab in front opens its controls beside it, and
+  // turned off closes them, as Chrome's reading mode; another tab in front leaves them.
+  const readerNow = tab === null ? null : { ref: tab.ref, on: tab.reader === "on" };
+  const [readerWas, setReaderWas] = useState(readerNow);
+  if (readerNow?.ref !== readerWas?.ref || readerNow?.on !== readerWas?.on) {
+    setReaderWas(readerNow);
+    if (readerNow !== null && readerNow.ref === readerWas?.ref && panels.includes("reader")) {
+      if (readerNow.on) setSidePanel("reader");
+      else if (sidePanel === "reader") setSidePanel(null);
+    }
+  }
   // Maximized or filling the screen, its tabs reach the top edge, as Chrome's do.
   const reachesTop = state !== null && windowHere(state)?.fills === true;
   const ref = tab?.ref ?? null;
@@ -736,12 +756,19 @@ export function DesktopBrowser({
                   : null
               }
               sidePanel={
-                reading
-                  ? {
+                panels.length === 0
+                  ? null
+                  : {
                       open: sidePanel !== null,
-                      onToggle: () => setSidePanel(sidePanel === null ? "readingList" : null),
+                      onToggle: () =>
+                        setSidePanel(
+                          sidePanel !== null
+                            ? null
+                            : lastPanel !== null && panels.includes(lastPanel)
+                              ? lastPanel
+                              : (panels[0] ?? null),
+                        ),
                     }
-                  : null
               }
               onHistory={() => openPage("history")}
               onTaskManager={() => setTasksOpen(true)}
@@ -823,15 +850,18 @@ export function DesktopBrowser({
               onArea={setPageArea}
               devToolsSize={state?.devTools ?? null}
             />
-            {reading && sidePanel !== null && (
+            {sidePanel !== null && panels.includes(sidePanel) && (
               <SidePanel
                 panel={sidePanel}
+                panels={panels}
                 tab={tab}
                 readingList={readingList}
                 addFailed={readingFailed}
                 onAdd={() => readLater(tab)}
                 onOpen={openUrl}
+                onPanel={setSidePanel}
                 onClose={() => setSidePanel(null)}
+                command={command}
               />
             )}
           </div>
