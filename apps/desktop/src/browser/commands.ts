@@ -104,6 +104,10 @@ export const makeCommand = (options: {
   readonly select: (ref: BrowserTabRef, how: TabSelection) => void;
   /** Opens a window of an earlier launch again, in front, its tabs under their refs. */
   readonly reopenEarlier: (kept: SessionWindow) => void;
+  /** Closes a tab whose page crashed, which has no page to close. */
+  readonly closeCrashed: (ref: BrowserTabRef) => void;
+  /** Opens a crashed tab's page again, in a page of its own, at `url` when the person typed one. */
+  readonly revive: (ref: BrowserTabRef, url: string | null) => void;
   /** The window a tab the main window's page asks for goes to: the shared one used last, or a new one. */
   readonly personWindow: () => BrowserWindowId;
   /** Opens the editor of the group `group`, new, in its window. */
@@ -319,6 +323,11 @@ export const makeCommand = (options: {
       ),
     );
   };
+  /** Closes `ref`: a tab whose page crashed is the strip's alone. */
+  const closeTab = (ref: BrowserTabRef) => {
+    if (strip.at(ref)?.crashed != null) options.closeCrashed(ref);
+    else runFork(browser.close(ref));
+  };
   /** Closes the tabs of `ref`'s window that `which` picks, but the pinned ones. */
   const closeMany = (ref: BrowserTabRef, which: (index: number, at: number) => boolean): void => {
     const id = strip.windowOf(ref);
@@ -326,9 +335,7 @@ export const makeCommand = (options: {
     const at = order.indexOf(ref);
     if (at === -1) return;
     for (const [index, each] of order.entries()) {
-      if (each !== ref && which(index, at) && strip.at(each)?.pinned !== true) {
-        runFork(browser.close(each));
-      }
+      if (each !== ref && which(index, at) && strip.at(each)?.pinned !== true) closeTab(each);
     }
   };
   const command = (asked: DesktopBrowserCommand, from: Sender) => {
@@ -458,7 +465,7 @@ export const makeCommand = (options: {
         // Kept whole, to open again as the group it was.
         const tabs = strip.tabsOf(asked.group);
         strip.closingGroup(asked.group, pagesOf);
-        for (const each of tabs) runFork(browser.close(each));
+        for (const each of tabs) closeTab(each);
         return;
       }
       case "reopen": {
@@ -676,6 +683,23 @@ export const makeCommand = (options: {
         return;
       default:
         break;
+    }
+    // A tab whose page crashed has none: it shows, closes, and opens its page again.
+    if (strip.at(asked.tab)?.crashed != null) {
+      switch (asked._tag) {
+        case "close":
+          return options.closeCrashed(asked.tab);
+        case "show":
+          return show(asked.tab);
+        case "select":
+          return options.select(asked.tab, asked.how);
+        case "reload":
+          return options.revive(asked.tab, null);
+        case "go":
+          return options.revive(asked.tab, typedAddress(asked.input, options.searchEngine()));
+        default:
+          return;
+      }
     }
     const tab = browser.tab(asked.tab);
     if (tab === undefined || tab.contents.isDestroyed()) return;

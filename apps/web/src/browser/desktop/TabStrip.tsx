@@ -12,7 +12,7 @@ import {
   type TabGroupId,
 } from "@j3-bots/desktop-bridge";
 import { browserHoverCard, hoverCardDelay } from "@j3-bots/design-tokens";
-import { PlusIcon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react";
+import { FileXIcon, PlusIcon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react";
 import {
   type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
@@ -1298,13 +1298,18 @@ function Tab({
         <span className="sr-only">{hint}</span>
       </button>
       <span className="pointer-events-none relative shrink-0">
-        <TabIcon
-          url={tab.url}
-          title={tab.title}
-          icon={tab.icon}
-          loading={tab.loading}
-          waiting={tab.waiting}
-        />
+        {tab.crashed ? (
+          // Its page went: the tab says so in place of its site's icon, as Chrome's does.
+          <Icon icon={FileXIcon} className="text-muted-foreground" />
+        ) : (
+          <TabIcon
+            url={tab.url}
+            title={tab.title}
+            icon={tab.icon}
+            loading={tab.loading}
+            waiting={tab.waiting}
+          />
+        )}
         {face !== null && (
           // On a narrow tab whose sound shows on the icon's end, it takes the other corner.
           <TabBadge

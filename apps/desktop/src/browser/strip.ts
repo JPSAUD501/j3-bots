@@ -43,8 +43,14 @@ interface Failed {
   readonly error: string;
 }
 
+/** A tab whose page crashed: what it showed as it went, to draw it and open it again. */
+export interface Crashed {
+  readonly title: string;
+  readonly history: TabHistory | null;
+}
+
 /** A tab the app shows, and what it knows of it beyond its page. */
-interface StripTab {
+export interface StripTab {
   /** The kind of window it is in, and only ever goes to. */
   readonly kind: BrowserWindowKind;
   readonly pinned: boolean;
@@ -52,6 +58,8 @@ interface StripTab {
   readonly group: TabGroupId | null;
   /** The page that failed to load, for the tab to say why and to try again. */
   readonly failed: Failed | null;
+  /** Its page crashed: the tab stays, with no page, until the person reloads it or closes it. */
+  readonly crashed: Crashed | null;
   /** The address the person or a bot is opening, until its page arrives or the opening fails. */
   readonly pending: string | null;
   /** The last address the tab showed, to open it again once closed. */
@@ -271,6 +279,8 @@ export interface Strip {
   readonly linkGroup: (id: TabGroupId, saved: SavedTabGroupId | null) => void;
   /** The page failed to load, or a new one is on its way (`null`). */
   readonly failed: (ref: BrowserTabRef, failed: Failed | null) => void;
+  /** The tab's page crashed, or it has one again (`null`). */
+  readonly crashed: (ref: BrowserTabRef, crashed: Crashed | null) => void;
   /** The tab is opening `url`, which the person or a bot asked for, or no longer is (`null`). */
   readonly pending: (ref: BrowserTabRef, url: string | null) => void;
   /** The tab showed `url`, which is opened again if it closes. */
@@ -332,10 +342,13 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     kept.splice(0, Math.max(0, kept.length - CLOSED_KEPT));
   };
   /** A tab as it closes, or `null` for one that leaves nothing to open again. */
-  const closedTab = (at: Held, history: TabHistory | null): ClosedTab | null =>
-    at.url === "" && at.internal === null && history === null
+  const closedTab = (at: Held, asked: TabHistory | null): ClosedTab | null => {
+    // A crashed tab has no page to ask: its pages are those it had as it crashed.
+    const history = asked ?? at.crashed?.history ?? null;
+    return at.url === "" && at.internal === null && history === null
       ? null
       : { url: at.url, internal: at.internal, pinned: at.pinned, history };
+  };
 
   const pinned = (ref: BrowserTabRef) => held.get(ref)?.pinned === true;
   const groupOf = (ref: BrowserTabRef | null | undefined) =>
@@ -587,6 +600,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       pinned: false,
       group: null,
       failed: null,
+      crashed: null,
       pending: null,
       url: "",
       finding: "",
@@ -917,6 +931,12 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       const at = held.get(ref);
       if (at === undefined || (at.failed === null && failed === null)) return;
       at.failed = failed;
+      changed();
+    },
+    crashed: (ref, crashed) => {
+      const at = held.get(ref);
+      if (at === undefined || (at.crashed === null && crashed === null)) return;
+      at.crashed = crashed;
       changed();
     },
     pending: (ref, url) => {

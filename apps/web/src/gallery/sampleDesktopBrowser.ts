@@ -142,6 +142,7 @@ export const sampleDesktopTab = (
   pending: null,
   failed: null,
   unsafe: false,
+  crashed: false,
   internal: null,
   pinned: false,
   group: null,

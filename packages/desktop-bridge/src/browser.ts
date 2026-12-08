@@ -450,6 +450,12 @@ export const DesktopBrowserTab = Schema.Struct({
    * the bar says the site is not secure, as for one that failed.
    */
   unsafe: Schema.Boolean,
+  /**
+   * Its page's process went, which the person did not ask for: the tab
+   * keeps its place, its address and its title, with no page, until it is
+   * reloaded, its page opened again in a process of its own, or closed.
+   */
+  crashed: Schema.Boolean,
   /** The app's own page the tab shows, while it is on its blank page; `null` for a site or a new tab. */
   internal: Schema.NullOr(BrowserInternalPage),
   /** Kept first in the strip, drawn as its icon alone; closing it takes its menu, never a key. */

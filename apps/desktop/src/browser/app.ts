@@ -220,8 +220,8 @@ import {
 } from "./sessionStore.ts";
 import { type OtherWindow, type TabMenuAction, type TabMenuLeaf, tabMenuOf } from "./tabMenu.ts";
 import { makeSiteBook } from "./siteStore.ts";
-import { type Closed, type ClosedTab, makeStrip } from "./strip.ts";
-import { historyOf, shownPage } from "./tabHistory.ts";
+import { type Closed, type ClosedTab, type Crashed, makeStrip, type StripTab } from "./strip.ts";
+import { historyOf, shownPage, type TabHistory } from "./tabHistory.ts";
 import * as TabDrag from "./tabDrag.ts";
 import { translatable, translateWay } from "./translate.ts";
 import { makeZoomStore } from "./zoomStore.ts";
@@ -1046,6 +1046,23 @@ export const serveBrowser = (options: {
             .flatMap((ref) => {
               const tab = browser.tab(ref);
               const at = strip.at(ref);
+              // A tab whose page crashed opens again with the pages it had.
+              if (at !== undefined && at.crashed !== null) {
+                if (at.url === "") return [];
+                return [
+                  {
+                    ref,
+                    url: at.url.slice(0, 8192),
+                    history: at.crashed.history,
+                    internal: null,
+                    automated: false,
+                    pinned: at.pinned,
+                    group: at.group,
+                    muted: false,
+                    device: null,
+                  },
+                ];
+              }
               if (tab === undefined || at === undefined || tab.contents.isDestroyed()) return [];
               const url = shownUrl(tab.contents).slice(0, 8192);
               // The app's own page the tab shows, as the tab shows it: on its blank page alone.
@@ -1176,9 +1193,51 @@ export const serveBrowser = (options: {
         : null;
     };
 
+    /** A tab whose page crashed, as the windows draw it: its place, its address and its title. */
+    const crashedNow = (ref: BrowserTabRef, at: StripTab, crashed: Crashed) => {
+      const url = shown(at.url).slice(0, 8192);
+      const id = strip.windowOf(ref);
+      return {
+        ref,
+        url,
+        title: crashed.title.slice(0, 1024),
+        loading: false,
+        waiting: false,
+        canGoBack: false,
+        canGoForward: false,
+        zoom: 100,
+        private: id !== undefined && strip.kindOf(id) === "private",
+        held: false,
+        pending: null,
+        failed: null,
+        unsafe: false,
+        crashed: true,
+        internal: null,
+        pinned: at.pinned,
+        group: at.group,
+        audible: false,
+        muted: false,
+        media: null,
+        reader: "unavailable",
+        devTools: null,
+        icon: url === "" ? null : browser.siteIcon(url),
+        asking: null,
+        using: [],
+        site: null,
+        botOn: false,
+        loginOffer: null,
+        signIn: null,
+        formOffer: null,
+        cardOffer: null,
+        passkey: null,
+        extensionTab: null,
+      } satisfies DesktopBrowserTab;
+    };
+
     const tabNow = (ref: BrowserTabRef): DesktopBrowserTab | null => {
       const tab = browser.tab(ref);
       const at = strip.at(ref);
+      if (at !== undefined && at.crashed !== null) return crashedNow(ref, at, at.crashed);
       if (tab === undefined || at === undefined || tab.contents.isDestroyed()) return null;
       const { contents } = tab;
       const url = shownUrl(contents).slice(0, 8192);
@@ -1205,6 +1264,7 @@ export const serveBrowser = (options: {
                 proceed: certificates.proceedOf(tab, at.failed.url),
               },
         unsafe: at.failed === null && certificates.unsafe(tab),
+        crashed: false,
         internal: url === "" ? at.internal : null,
         pinned: at.pinned,
         group: at.group,
@@ -2080,6 +2140,8 @@ export const serveBrowser = (options: {
           case "opened": {
             const { tab, opener } = event;
             strip.opened(tab.ref, kindOfTab(tab), opener);
+            // A crashed tab opened again under its ref has a page once more.
+            strip.crashed(tab.ref, null);
             // A bot's tab for a task goes with its other tabs of that task.
             if (event.group !== null) strip.joinNamed(tab.ref, event.group);
             if (!tab.private) extensions.tabOpened(tab.contents);
@@ -2147,30 +2209,47 @@ export const serveBrowser = (options: {
             return;
           }
           case "closed": {
-            permissions.closed(event.tab);
-            certificates.closed(event.tab);
-            const left = strip.closed(event.tab, event.history);
-            previews.delete(event.tab);
-            passkeys.delete(event.tab);
-            unseen.delete(event.tab);
-            returning.delete(event.tab);
-            runFork(FiberMap.remove(settling, event.tab));
-            forgetMedia(event.tab);
-            mediaReaders.delete(event.tab);
-            runFork(FiberMap.remove(readerChecks, event.tab));
-            reading.delete(event.tab);
-            readerTurns.delete(event.tab);
-            stopFilling(event.tab);
-            autofill.hide(event.tab);
-            held.delete(event.tab);
-            refocus.delete(event.tab);
-            // The person now looks at the tab that took its place, if the window shows it.
-            if (left?.wasFront === true) focusOn(lookedAt());
-            changed();
+            // A page whose process went stays as a crashed tab, which the person reloads or closes.
+            if (event.crashed && strip.at(event.tab) !== undefined) {
+              forgetPage(event.tab);
+              strip.crashed(event.tab, { title: event.title, history: event.history });
+              changed();
+              return;
+            }
+            tabGone(event.tab, event.history);
             return;
           }
         }
       });
+
+    /** What the app keeps of `ref`'s page, which is gone. */
+    const forgetPage = (ref: BrowserTabRef) => {
+      permissions.closed(ref);
+      certificates.closed(ref);
+      previews.delete(ref);
+      passkeys.delete(ref);
+      unseen.delete(ref);
+      returning.delete(ref);
+      runFork(FiberMap.remove(settling, ref));
+      forgetMedia(ref);
+      mediaReaders.delete(ref);
+      runFork(FiberMap.remove(readerChecks, ref));
+      reading.delete(ref);
+      readerTurns.delete(ref);
+      stopFilling(ref);
+      autofill.hide(ref);
+      held.delete(ref);
+      refocus.delete(ref);
+    };
+
+    /** `ref` closed, with its pages as it closed (`history`): it leaves its window. */
+    const tabGone = (ref: BrowserTabRef, history: TabHistory | null) => {
+      forgetPage(ref);
+      const left = strip.closed(ref, history);
+      // The person now looks at the tab that took its place, if the window shows it.
+      if (left?.wasFront === true) focusOn(lookedAt());
+      changed();
+    };
 
     /** Listens to what a tab's page does that the windows show. */
     const watch = (ref: BrowserTabRef, contents: WebContents) => {
@@ -3649,6 +3728,32 @@ export const serveBrowser = (options: {
       clearCache: () => electronSession.fromPartition(BROWSER_PARTITION).clearCache(),
       show,
       select,
+      closeCrashed: (ref) => tabGone(ref, null),
+      revive: (ref, url) => {
+        const at = strip.at(ref);
+        const id = strip.windowOf(ref);
+        if (at === undefined || at.crashed === null || id === undefined) return;
+        runFork(
+          browser
+            .revive({
+              ref,
+              private: strip.kindOf(id) === "private",
+              // A typed address opens alone; else its pages come back, the one it was on shown.
+              url: url ?? at.url,
+              history: url === null ? at.crashed.history : null,
+            })
+            .pipe(
+              Effect.andThen(() =>
+                Effect.sync(() => {
+                  // In front, it comes back where the person looks.
+                  const id = strip.windowOf(ref);
+                  if (id !== undefined && strip.front(id) === ref) show(ref);
+                }),
+              ),
+              Effect.catch((error) => Effect.logWarning("Reloading a crashed tab failed", error)),
+            ),
+        );
+      },
       reopenEarlier: (kept) =>
         runFork(
           bringBack(kept).pipe(
