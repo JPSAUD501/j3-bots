@@ -522,8 +522,8 @@ export const sampleDesktopExtensions = (
   state: () => Promise.resolve(extensions),
   onChange: () => () => {},
   errors: () => Promise.resolve([]),
-  actions: () => Promise.resolve({ actions: [] }),
-  onActions: () => () => {},
+  buttons: () => Promise.resolve([]),
+  onButtons: () => () => {},
   press: () => {},
   onPressAsked: () => () => {},
 });

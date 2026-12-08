@@ -37,6 +37,19 @@ export const ExtensionManifest = Schema.Struct({
   browser_action: Schema.optionalKey(Action),
   options_page: Schema.optionalKey(Schema.String),
   options_ui: Schema.optionalKey(Schema.Struct({ page: Schema.String })),
+  /** Its keyboard shortcuts, by name: `_execute_action` (MV3) or `_execute_browser_action` (MV2) presses its button. */
+  commands: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        description: Schema.optionalKey(Schema.String),
+        suggested_key: Schema.optionalKey(
+          Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)]),
+        ),
+        global: Schema.optionalKey(Schema.Boolean),
+      }),
+    ),
+  ),
 });
 export type ExtensionManifest = typeof ExtensionManifest.Type;
 
@@ -128,10 +141,11 @@ export const hostAccessOf = (manifest: ExtensionManifest): ReadonlyArray<string>
 export const SERVER_BROWSER_LACKS: ReadonlySet<string> = new Set(["userScripts"]);
 
 /**
- * The APIs Chromium gives extensions that neither Electron 44 nor
- * electron-chrome-extensions 4.10.0 implements, which an extension asking
- * for one finds undefined in the desktop's browser (**Verified**: each is
- * absent in a loaded extension's worker on Electron 44.10.1).
+ * The APIs Chromium gives extensions that neither Electron 44 nor the
+ * desktop's own extensions runtime (decision 0178) implements, which an
+ * extension asking for one finds undefined in the desktop's browser. That
+ * Electron lacks each is **Verified**: absent in a loaded extension's worker
+ * on Electron 44.10.1.
  */
 export const DESKTOP_BROWSER_LACKS: ReadonlySet<string> = new Set([
   "bookmarks",
@@ -141,7 +155,6 @@ export const DESKTOP_BROWSER_LACKS: ReadonlySet<string> = new Set([
   "history",
   "identity",
   "idle",
-  "privacy",
   "proxy",
   "sidePanel",
   "tabGroups",

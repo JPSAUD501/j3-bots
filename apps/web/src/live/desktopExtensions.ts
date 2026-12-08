@@ -8,8 +8,8 @@ import type { BrowserExtensionId } from "@j3-bots/contracts";
 import type { HostedBridge } from "@j3-bots/desktop-bridge";
 import {
   DesktopExtensions,
+  ExtensionButtons,
   ExtensionErrors,
-  ExtensionActions,
   ExtensionPress,
   ExtensionPressAsked,
 } from "@j3-bots/desktop-bridge/extensions";
@@ -24,10 +24,13 @@ export interface DesktopExtensionsBridge {
   readonly onChange: (listener: (extensions: DesktopExtensions) => void) => () => void;
   /** The errors `extension` reported, the latest first; `null` when the app gave no answer the page understands. */
   readonly errors: (extension: BrowserExtensionId) => Promise<ExtensionErrors | null>;
-  /** The extensions' toolbar buttons now; `null` when the app gave no answer the page understands. */
-  readonly actions: () => Promise<ExtensionActions | null>;
+  /**
+   * The extensions' toolbar buttons now, as they show on the tab `tab`
+   * (`extensionTab`); `null` when the app gave no answer the page understands.
+   */
+  readonly buttons: (tab: number) => Promise<ExtensionButtons | null>;
   /** Calls `listener` each time an extension's button changes; answers a function that stops it. */
-  readonly onActions: (listener: () => void) => () => void;
+  readonly onButtons: (listener: () => void) => () => void;
   /** Presses the button of an extension that shows no popup. */
   readonly press: (press: ExtensionPress) => void;
   /**
@@ -40,7 +43,7 @@ export interface DesktopExtensionsBridge {
 
 const decodeExtensions = Schema.decodeUnknownOption(DesktopExtensions);
 const decodeErrors = Schema.decodeUnknownOption(ExtensionErrors);
-const decodeActions = Schema.decodeUnknownOption(ExtensionActions);
+const decodeButtons = Schema.decodeUnknownOption(ExtensionButtons);
 const encodePress = Schema.encodeSync(ExtensionPress);
 const decodePressAsked = Schema.decodeUnknownOption(ExtensionPressAsked);
 
@@ -48,9 +51,9 @@ const extensionsOf = (bridge: HostedBridge): DesktopExtensionsBridge => ({
   state: () => ask(() => bridge.browserExtensions(), decodeExtensions),
   onChange: following((listener) => bridge.onBrowserExtensions(listener), decodeExtensions),
   errors: (extension) => ask(() => bridge.browserExtensionErrors(extension), decodeErrors),
-  actions: () => ask(() => bridge.extensionActions(), decodeActions),
-  onActions: (listener) => {
-    const stop = bridge.onExtensionActions(listener);
+  buttons: (tab) => ask(() => bridge.extensionButtons(tab), decodeButtons),
+  onButtons: (listener) => {
+    const stop = bridge.onExtensionButtons(listener);
     return () => {
       if (typeof stop === "function") stop();
     };

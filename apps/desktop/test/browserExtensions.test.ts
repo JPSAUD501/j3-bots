@@ -12,6 +12,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -33,13 +35,17 @@ import {
 // popup under it, which names the page's site, and focus leaving it closes
 // it. Turned off on the extensions page, it blocks nothing. An extension
 // loaded unpacked, through the folder picker, cannot take a tab where the
-// browser's pages may not go, and the popup it asks to open shows as the
-// app's own, in no window of the library's; the same folder picked again is
-// refused. "Add a translator…", in the page's menu while no translator is
-// added, opens the store's page of one. Runs sandboxed where CI installs Chromium's sandbox helper:
-// without the sandbox the browser runs no extension. Needs the web client
-// built and a display (`xvfb-run`), as the smoke does. No real site is
-// touched.
+// browser's pages may not go, and is told so; the popup it asks to open
+// shows as the app's own, in no window of its own; the same folder picked
+// again is refused. "Add a translator…", in the page's menu while no translator is
+// added, opens the store's page of one. An extension of the test's, through
+// J3's own runtime (decision 0178), sees the tabs and windows and hears what
+// happens to a tab it opens, has its badge on its button and a press of it,
+// has its row in the page's menu, and is answered by a native host of the
+// test's, registered as Chrome finds one on Linux and on Windows. Runs
+// sandboxed where CI installs Chromium's sandbox helper: without the sandbox
+// the browser runs no extension. Needs the web client built and a display
+// (`xvfb-run`), as the smoke does. No real site is touched.
 
 const ADDRESS = "Search or type an address";
 const UBOL = "uBlock Origin Lite";
@@ -110,6 +116,37 @@ const focusBrowser = (app: ElectronApplication) =>
     }),
   );
 
+/** The folder picker answers `folder` from here on; what the app tells the person, it keeps as `j3Said`. */
+const pickingFolder = (app: ElectronApplication, folder: string) =>
+  Effect.promise(() =>
+    app.evaluate(({ dialog }, folder) => {
+      const said: Array<string> = [];
+      Reflect.set(globalThis, "j3Said", said);
+      Object.assign(dialog, {
+        showOpenDialog: () => Promise.resolve({ canceled: false, filePaths: [folder] }),
+        showMessageBox: (...args: ReadonlyArray<unknown>) => {
+          for (const each of args) {
+            const message: unknown =
+              typeof each === "object" && each !== null ? Reflect.get(each, "message") : undefined;
+            if (typeof message === "string") said.push(message);
+          }
+          return Promise.resolve({ response: 0, checkboxChecked: false });
+        },
+      });
+    }, folder),
+  );
+
+/** Writes `files`, by name, into a new folder of the test's, and answers its path. */
+const folderOf = (prefix: string, files: Readonly<Record<string, string>>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const folder = yield* fs.makeTempDirectoryScoped({ prefix });
+    for (const [name, text] of Object.entries(files))
+      yield* fs.writeFileString(path.join(folder, name), text);
+    return folder;
+  });
+
 /** The desktop app, paired with the test's server, its browser open on a bot of it. */
 const openedBrowser = (command: string, args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -144,7 +181,7 @@ const openedBrowser = (command: string, args: ReadonlyArray<string>) =>
         Effect.catch(() => Effect.die(`still ${JSON.stringify(last)}`)),
       );
     };
-    const step = (run: (window: Page) => Promise<unknown>) =>
+    const step = <A>(run: (window: Page) => Promise<A>) =>
       Effect.promise(() => run(window)).pipe(Effect.tapDefect(screenshot));
     const visit = (address: string, title: string) =>
       step(async (window) => {
@@ -160,8 +197,11 @@ const openedBrowser = (command: string, args: ReadonlyArray<string>) =>
     // The app's own first page. (Its scheme's: `URL` gives such an address no origin.)
     const { protocol, host } = new URL(main.url());
     const appPage = `${protocol}//${host}/`;
-    return { app, appPage, bot: bot.id, until, step, visit, manageExtensions };
+    return { app, appPage, profile, bot: bot.id, until, step, visit, manageExtensions };
   });
+
+/** What the test's extension answers of a call it made on the site's tab. */
+const Asked = Schema.fromJsonString(Schema.Struct({ tabs: Schema.Int, error: Schema.String }));
 
 /** A small extension of the test's own, as a person would load it unpacked. */
 const TEST_TOOLS = {
@@ -221,6 +261,145 @@ const pickFolder = (app: ElectronApplication, folder: string) =>
       });
     }, folder),
   );
+
+/** The native host the probe talks to, as Chrome names one. */
+const ECHO_HOST = "dev.j3bots.test_echo";
+
+/**
+ * An extension of the test's that keeps, in its storage, each thing it heard
+ * by `chrome.*`: what, on which tab, at which address.
+ */
+const PROBE = {
+  "manifest.json": JSON.stringify({
+    manifest_version: 3,
+    name: "Probe",
+    version: "1",
+    permissions: ["tabs", "contextMenus", "storage", "nativeMessaging", "webNavigation"],
+    background: { service_worker: "worker.js" },
+    action: { default_title: "Probe" },
+    options_page: "page.html",
+  }),
+  "page.html": "<!doctype html><title>Probe page</title><p>Probe page</p>",
+  "worker.js": `
+    let kept = Promise.resolve();
+    const heard = (what, tab, url) => {
+      kept = kept.then(async () => {
+        const { seen = [] } = await chrome.storage.local.get("seen");
+        await chrome.storage.local.set({ seen: [...seen, { what, tab, url }] });
+      });
+    };
+    chrome.contextMenus.removeAll(() =>
+      chrome.contextMenus.create({ id: "probe-page", title: "Probe this page", contexts: ["page"] }),
+    );
+    chrome.contextMenus.onClicked.addListener((info, tab) =>
+      heard("menu " + info.menuItemId, tab?.id ?? null, info.pageUrl ?? null),
+    );
+    chrome.action.onClicked.addListener((tab) => heard("action", tab.id, tab.url ?? null));
+    chrome.tabs.onCreated.addListener((tab) => heard("created", tab.id, null));
+    chrome.tabs.onUpdated.addListener((id, change, tab) => {
+      if (change.status === "complete") heard("complete", id, tab.url ?? null);
+    });
+    chrome.tabs.onRemoved.addListener((id) => heard("removed", id, null));
+    chrome.webNavigation.onCommitted.addListener((details) => {
+      if (details.frameId === 0) heard("committed", details.tabId, details.url);
+    });
+  `,
+};
+
+/** What the probe heard, oldest first. */
+const Seen = Schema.fromJsonString(
+  Schema.Array(
+    Schema.Struct({
+      what: Schema.String,
+      tab: Schema.NullOr(Schema.Int),
+      url: Schema.NullOr(Schema.String),
+    }),
+  ),
+);
+
+/**
+ * What an extension of the test's kept of what it heard, read from its page
+ * `page`: nothing yet while that page is between two documents and answers
+ * nothing, so a step that waits on it asks again.
+ */
+const seenIn = (app: ElectronApplication, page: string) =>
+  inPage(
+    app,
+    page,
+    `chrome.storage.local.get("seen").then(({ seen }) => JSON.stringify(seen ?? []))`,
+  ).pipe(
+    Effect.flatMap((answer) => Schema.decodeEffect(Seen)(answer === "" ? "[]" : answer)),
+    Effect.orDie,
+  );
+
+/**
+ * A native host that answers each message with it and the origin it was
+ * started for, by Chrome's framing: a 32-bit length in the machine's order,
+ * then that much JSON. Node runs it, as an interpreter runs a real one.
+ */
+const ECHO_SCRIPT = `
+let buffer = Buffer.alloc(0);
+process.stdin.on("data", (chunk) => {
+  buffer = Buffer.concat([buffer, chunk]);
+  while (buffer.length >= 4 && buffer.length >= 4 + buffer.readUInt32LE(0)) {
+    const length = buffer.readUInt32LE(0);
+    const message = JSON.parse(buffer.subarray(4, 4 + length).toString());
+    buffer = buffer.subarray(4 + length);
+    const reply = Buffer.from(JSON.stringify({ echo: message, origin: process.argv[2] }));
+    const head = Buffer.alloc(4);
+    head.writeUInt32LE(reply.length);
+    process.stdout.write(Buffer.concat([head, reply]));
+  }
+});
+`;
+
+/**
+ * Registers the echo host for the extension `id` where Chrome looks for the
+ * person's hosts: on Linux its manifest in Chrome's folder under `profile`,
+ * the app's `XDG_CONFIG_HOME`; on Windows a key under `HKCU` naming its
+ * manifest, with a batch file that starts it, taken away as the test ends.
+ * (Not macOS, where Chrome's folder is the person's own.)
+ */
+const registeredEchoHost = (profile: string, id: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const windows = process.platform === "win32";
+    const folder = yield* folderOf(
+      "j3-echo-host-",
+      windows
+        ? {
+            "echo.mjs": ECHO_SCRIPT,
+            "echo.cmd": `@echo off\r\n"${process.execPath}" "%~dp0echo.mjs" %*\r\n`,
+          }
+        : { "echo.mjs": `#!${process.execPath}${ECHO_SCRIPT}` },
+    );
+    const program = path.join(folder, windows ? "echo.cmd" : "echo.mjs");
+    const manifest = JSON.stringify({
+      name: ECHO_HOST,
+      description: "The test's echo",
+      path: program,
+      type: "stdio",
+      allowed_origins: [`chrome-extension://${id}/`],
+    });
+    if (!windows) {
+      yield* fs.chmod(program, 0o755);
+      const hosts = path.join(profile, "google-chrome", "NativeMessagingHosts");
+      yield* fs.makeDirectory(hosts, { recursive: true });
+      yield* fs.writeFileString(path.join(hosts, `${ECHO_HOST}.json`), manifest);
+      return;
+    }
+    const file = path.join(folder, `${ECHO_HOST}.json`);
+    yield* fs.writeFileString(file, manifest);
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const key = `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${ECHO_HOST}`;
+    const reg = (...args: ReadonlyArray<string>) =>
+      spawner.exitCode(ChildProcess.make("reg.exe", args, { stdin: "ignore" }));
+    yield* Effect.acquireRelease(
+      reg("add", key, "/ve", "/t", "REG_SZ", "/d", file, "/f").pipe(Effect.orDie),
+      () => reg("delete", key, "/f").pipe(Effect.ignore),
+    );
+  });
 
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
@@ -378,9 +557,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const folder = yield* fs.makeTempDirectoryScoped({ prefix: "j3-test-tools-" });
-        for (const [name, text] of Object.entries(TEST_TOOLS))
-          yield* fs.writeFileString(path.join(folder, name), text);
+        const folder = yield* folderOf("j3-test-tools-", TEST_TOOLS);
         const manifest = yield* Schema.decodeEffect(ExtensionManifestJson)(
           TEST_TOOLS["manifest.json"],
         );
@@ -393,26 +570,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         yield* visit(`${site}/`, "Calm Page");
 
-        // The folder picker answers the test's folder; what the app tells the person, it keeps.
-        yield* Effect.promise(() =>
-          app.evaluate(({ dialog }, folder) => {
-            const said: Array<string> = [];
-            Reflect.set(globalThis, "j3Said", said);
-            Object.assign(dialog, {
-              showOpenDialog: () => Promise.resolve({ canceled: false, filePaths: [folder] }),
-              showMessageBox: (...args: ReadonlyArray<unknown>) => {
-                for (const each of args) {
-                  const message: unknown =
-                    typeof each === "object" && each !== null
-                      ? Reflect.get(each, "message")
-                      : undefined;
-                  if (typeof message === "string") said.push(message);
-                }
-                return Promise.resolve({ response: 0, checkboxChecked: false });
-              },
-            });
-          }, folder),
-        );
+        yield* pickingFolder(app, folder);
         const said = Effect.promise(() =>
           app.evaluate(() => {
             const said: unknown = Reflect.get(globalThis, "j3Said");
@@ -457,7 +615,10 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
               ?.on("did-navigate", (_event, url) => committed.push(url));
           }, site),
         );
-        /** Has the extension's own page ask `call` of the site's tab, as `call(id, url)`, and answers how many tabs there are after. */
+        /**
+         * Has the extension's own page ask `call` of the site's tab, as `call(id, url)`, and
+         * answers how many tabs there are after, and the error the call failed with, if it did.
+         */
         const askOfSite = (call: string, to: string) =>
           until(
             inPage(
@@ -466,28 +627,31 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
               `chrome.tabs.query({}).then(async (tabs) => {
                 const tab = tabs.find((each) => each.url?.startsWith(${JSON.stringify(site)}));
                 if (tab === undefined) return "";
-                await (${call})(tab.id, ${JSON.stringify(to)});
-                return String((await chrome.tabs.query({})).length);
+                const error = await (${call})(tab.id, ${JSON.stringify(to)}).then(
+                  () => "",
+                  (cause) => cause.message,
+                );
+                return JSON.stringify({ tabs: (await chrome.tabs.query({})).length, error });
               })`,
             ),
             (answer) => answer !== "",
-          );
-        const tabsNow = yield* askOfSite("async () => undefined", "");
+          ).pipe(Effect.flatMap(Schema.decodeEffect(Asked)));
+        const { tabs: tabsNow } = yield* askOfSite("async () => undefined", "");
 
         // From its own page, it asks the site's tab to the file, to the file's source and to
         // the app's own page, and asks for new tabs on the file and its source: each is
-        // refused before anything loads. The tab stays on its page and no tab opens. (What
-        // the extension hears is no sign: the library's preload answers `undefined` for a
-        // call that failed.)
+        // refused before anything loads, and the extension is told so, as Chrome tells it.
+        // The tab stays on its page and no tab opens.
+        const refused = (asked: typeof Asked.Type, to: string) =>
+          asked.tabs === tabsNow && asked.error === `Cannot navigate to ${to}.`
+            ? Effect.void
+            : Effect.die(`asked ${to}: ${JSON.stringify(asked)}`);
         for (const to of [`file://${secret}`, `view-source:file://${secret}`, appPage]) {
-          const tabs = yield* askOfSite("(id, url) => chrome.tabs.update(id, { url })", to);
-          if (tabs !== tabsNow) return yield* Effect.die(`${tabs} tabs, not ${tabsNow}`);
+          yield* refused(yield* askOfSite("(id, url) => chrome.tabs.update(id, { url })", to), to);
           yield* until(inPage(app, site, "location.href"), (href) => href === `${site}/`);
         }
-        for (const to of [`file://${secret}`, `view-source:file://${secret}`]) {
-          const tabs = yield* askOfSite("(_id, url) => chrome.tabs.create({ url })", to);
-          if (tabs !== tabsNow) return yield* Effect.die(`${tabs} tabs, not ${tabsNow}`);
-        }
+        for (const to of [`file://${secret}`, `view-source:file://${secret}`])
+          yield* refused(yield* askOfSite("(_id, url) => chrome.tabs.create({ url })", to), to);
         // No navigation to the file ever started, so no request for it was made; the tab
         // committed no page on the way; and no page holds a byte of the file.
         const reached = yield* Effect.promise(() =>
@@ -513,7 +677,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         if (reached.started.length > 0 || reached.committed.length > 0 || reached.holding > 0)
           return yield* Effect.die(`the file was asked for: ${JSON.stringify(reached)}`);
 
-        // The popup it asks for shows as the app's own view, and no window of the library's.
+        // The popup it asks for shows as the app's own view, in no window of its own.
         yield* focusBrowser(app);
         yield* inPage(app, own, "chrome.action.openPopup().then(() => 'asked', String)");
         const popup = popupText(app, `chrome-extension://${id}/popup.html`);
@@ -526,7 +690,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
               ).length,
           ),
         );
-        if (windows !== 0) return yield* Effect.die(`${windows} of the library's windows`);
+        if (windows !== 0) return yield* Effect.die(`${windows} windows of the extension's`);
         yield* focusBrowser(app);
         yield* until(popup, (text) => text === "");
 
@@ -605,6 +769,158 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await card(window).getByRole("button", { name: "Options" }).waitFor({ timeout: STEP });
           assert.strictEqual(await card(window).getByRole("button", { name: /error/ }).count(), 0);
         });
+      }),
+    240_000,
+  );
+
+  it.effect(
+    "gives an extension the browser's tabs and windows, its toolbar button and the page's menu, as Chrome does, and its native host",
+    () =>
+      Effect.gen(function* () {
+        const folder = yield* folderOf("j3-probe-", PROBE);
+        const manifest = yield* Schema.decodeEffect(ExtensionManifestJson)(PROBE["manifest.json"]);
+        const id = unpackedExtensionIdOf(folder, manifest, process.platform === "win32");
+        const own = `chrome-extension://${id}/page.html`;
+        // The tab it opens has a title of its own: closed, it is drawn closing a while, by its name.
+        const site = yield* fakeSite((path) =>
+          path === "/second"
+            ? "<!doctype html><title>Second Harbor</title><h1>Second Harbor</h1>"
+            : "<!doctype html><title>Quiet Harbor</title><h1>Quiet Harbor</h1>",
+        );
+        const { app, profile, until, step, visit, manageExtensions } = yield* openedBrowser(
+          "probe-bot",
+          [],
+        );
+        yield* visit(`${site}/`, "Quiet Harbor");
+
+        // The probe's host, where Chrome looks for the person's.
+        yield* registeredEchoHost(profile, id);
+
+        // Loaded unpacked, its button shown in the toolbar, its own page opened.
+        yield* pickingFolder(app, folder);
+        yield* manageExtensions;
+        yield* step(async (window) => {
+          await window.getByRole("button", { name: "Load unpacked" }).click({ timeout: STEP });
+          const probe = window.getByRole("listitem").filter({ hasText: "Probe" });
+          await probe.getByRole("switch", { name: "Show in the toolbar" }).click({ timeout: STEP });
+          await probe.getByRole("button", { name: "Options" }).click({ timeout: STEP });
+          await window.getByRole("tab", { name: "Probe page" }).waitFor({ timeout: STEP });
+        });
+        const ask = (code: string) => until(inPage(app, own, code), (answer) => answer !== "");
+        const seen = seenIn(app, own);
+        const heard = (what: string, tab: number | null, url: string | null) =>
+          until(seen, (all) =>
+            all.some((each) => each.what === what && each.tab === tab && each.url === url),
+          );
+
+        // Chrome's names: `browser` is `chrome`, and a tab's id and index have their "none".
+        assert.strictEqual(
+          yield* ask(
+            "JSON.stringify([browser === chrome, chrome.tabs.TAB_ID_NONE, chrome.tabs.TAB_INDEX_NONE])",
+          ),
+          "[true,-1,-1]",
+        );
+
+        // Its own tab is the window's active one, in the window it is in; the site's tab is
+        // there, with its title.
+        const Tabs = Schema.fromJsonString(
+          Schema.Struct({
+            mine: Schema.Int,
+            inWindow: Schema.Boolean,
+            site: Schema.Int,
+            title: Schema.String,
+          }),
+        );
+        const tabs = yield* ask(`(async () => {
+          const [mine] = await chrome.tabs.query({ active: true, currentWindow: true });
+          const window = await chrome.windows.getCurrent({ populate: true });
+          const site = (await chrome.tabs.query({})).find((tab) => tab.url?.startsWith(${JSON.stringify(site)}));
+          return JSON.stringify({
+            mine: mine.url === ${JSON.stringify(own)} ? mine.id : -1,
+            inWindow: window.tabs.some((tab) => tab.id === mine.id) && mine.windowId === window.id,
+            site: site?.id ?? -1,
+            title: site?.title ?? "",
+          });
+        })()`).pipe(Effect.flatMap(Schema.decodeEffect(Tabs)));
+        assert.deepStrictEqual(
+          { ...tabs, mine: tabs.mine > 0, site: tabs.site > 0 },
+          {
+            mine: true,
+            inWindow: true,
+            site: true,
+            title: "Quiet Harbor",
+          },
+        );
+
+        // A tab it opens is told to it as made, committed and loaded, and closed, as removed.
+        const second = `${site}/second`;
+        const made = Number(
+          yield* ask(
+            `chrome.tabs.create({ url: ${JSON.stringify(second)}, active: false }).then((tab) => String(tab.id))`,
+          ),
+        );
+        yield* heard("created", made, null);
+        yield* heard("committed", made, second);
+        yield* heard("complete", made, second);
+        yield* ask(`chrome.tabs.remove(${made}).then(() => "closed")`);
+        yield* heard("removed", made, null);
+
+        // Its badge shows on its button; its button, pressed from the extensions menu, tells it
+        // the tab in front.
+        yield* ask(`chrome.action.setBadgeText({ text: "7" }).then(() => "set")`);
+        yield* until(
+          step((window) =>
+            window.getByRole("button", { name: "Probe", exact: true }).innerText({ timeout: STEP }),
+          ),
+          (text) => text.trim() === "7",
+        );
+        yield* step(async (window) => {
+          await window.getByRole("button", { name: "Extensions" }).click({ timeout: STEP });
+          await window.getByRole("menuitem", { name: "Probe" }).click({ timeout: STEP });
+        });
+        yield* heard("action", tabs.mine, own);
+
+        // Its item in the site's menu, picked, tells it the page and the tab.
+        yield* step((window) =>
+          window.getByRole("tab", { name: "Quiet Harbor" }).click({ timeout: STEP }),
+        );
+        yield* Effect.promise(() =>
+          app.evaluate(({ webContents }, site) => {
+            const contents = webContents
+              .getAllWebContents()
+              .find((each) => each.getURL().startsWith(site));
+            for (const type of ["mouseDown", "mouseUp"] as const)
+              contents?.sendInputEvent({ type, x: 320, y: 320, button: "right", clickCount: 1 });
+          }, site),
+        );
+        yield* step((window) =>
+          window.getByRole("menuitem", { name: "Probe this page" }).click({ timeout: STEP }),
+        );
+        yield* heard("menu probe-page", tabs.site, `${site}/`);
+
+        // Its native host answers, once and on a port, and knows which extension started it.
+        const answer = JSON.stringify({
+          echo: { hello: "harbor" },
+          origin: `chrome-extension://${id}/`,
+        });
+        assert.strictEqual(
+          yield* ask(
+            `chrome.runtime.sendNativeMessage(${JSON.stringify(ECHO_HOST)}, { hello: "harbor" }).then(JSON.stringify, (cause) => "failed " + cause.message)`,
+          ),
+          answer,
+        );
+        assert.strictEqual(
+          yield* ask(`new Promise((resolve) => {
+            const port = chrome.runtime.connectNative(${JSON.stringify(ECHO_HOST)});
+            port.onMessage.addListener((message) => {
+              resolve(JSON.stringify(message));
+              port.disconnect();
+            });
+            port.onDisconnect.addListener(() => resolve("disconnected " + chrome.runtime.lastError?.message));
+            port.postMessage({ hello: "harbor" });
+          })`),
+          answer,
+        );
       }),
     240_000,
   );

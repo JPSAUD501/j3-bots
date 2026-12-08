@@ -5,9 +5,10 @@
   // other export, type or not, must be used.
   // T3 Code's contracts, vendored as is: typechecked here, not ours to prune.
   "ignoreWorkspaces": ["packages/engine-t3/vendor/t3-contracts"],
-  // System tools: one a test runs, since Node cannot make a FIFO itself, and
-  // the encoder the release media recipe runs.
-  "ignoreBinaries": ["mkfifo", "ffmpeg", "ffprobe"],
+  // System tools: one a test runs, since Node cannot make a FIFO itself, the
+  // encoder the release media recipe runs, and Windows' registry tool, which
+  // the browser asks where a native messaging host is, as Chrome reads it.
+  "ignoreBinaries": ["mkfifo", "ffmpeg", "ffprobe", "reg.exe"],
   "workspaces": {
     ".": {
       // The release media recipe (docs/operations/release-media.md), which a
@@ -28,6 +29,7 @@
         "src/browser/storePage.preload.ts",
         "src/browser/pageKeys.preload.ts",
         "src/browser/pageGestures.preload.ts",
+        "src/browser/extensionApi/extensionApi.preload.ts",
         "src/chromeLink/relay.ts",
         "src/browser/reader.page.ts",
         "scripts/afterPack.ts",
@@ -38,10 +40,7 @@
       // The input hook's prebuilt binary, which the build copies out of the
       // package by path (vite.config.ts) and the app loads itself: nothing
       // imports the package.
-      // electron-chrome-extensions' runtime dependency, `debug`, and its `ms`, which the
-      // build copies beside the library by path (vite.config.ts), and the `chrome`
-      // types the library's own declarations name.
-      "ignoreDependencies": ["uiohook-napi", "debug", "ms", "@types/chrome"],
+      "ignoreDependencies": ["uiohook-napi"],
     },
     "apps/chrome-link": {
       // J3 Link for Chrome's service worker and popup, which its manifest names.

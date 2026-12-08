@@ -4,7 +4,8 @@ import type { BrowserExtensionId } from "@j3-bots/contracts";
 import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import type {
   DesktopExtension,
-  ExtensionActions,
+  ExtensionButton as Button,
+  ExtensionButtons as Buttons,
   ExtensionPressAsked,
 } from "@j3-bots/desktop-bridge/extensions";
 import { PuzzleIcon } from "lucide-react";
@@ -29,52 +30,31 @@ import { Icon } from "../../../components/ui/icon";
 // extensions menu when its button is not pinned. A private window runs no
 // extension (decision 0129): there the menu says so.
 
-/** What an extension's button shows on the tab `tab`: what it set there, over its defaults. */
-type Shown = ExtensionActions["actions"][number];
-
-const shownOn = (actions: ExtensionActions | null, extension: DesktopExtension, tab: number) => {
-  const action = actions?.actions.find((each) => each.id === extension.id);
-  if (action === undefined) return null;
-  const { tabs, ...defaults } = action;
-  return { ...defaults, ...tabs[String(tab)] } satisfies Omit<Shown, "tabs">;
-};
-
-/** A badge's color as CSS: Chromium gives it as text, or as red, green, blue and alpha. */
-const colorOf = (color: string | ReadonlyArray<number> | undefined) => {
-  if (color === undefined) return undefined;
-  if (typeof color === "string") return color;
-  const [red = 0, green = 0, blue = 0, alpha = 255] = color;
-  return `rgb(${red} ${green} ${blue} / ${alpha / 255})`;
-};
-
-/** Its icon for the tab, drawn anew each time the extension changes it. */
-const iconFor = (extension: DesktopExtension, tab: number, modified: number | undefined) => {
-  if (extension.buttonIcon === null) return null;
-  const url = URL.parse(extension.buttonIcon);
-  if (url === null) return null;
-  url.searchParams.set("tabId", String(tab));
-  if (modified !== undefined) url.searchParams.set("t", String(modified));
-  return url.href;
-};
-
-/** The extensions' buttons now, asked again each time one changes, or an extension comes or goes. */
-function useExtensionActions(bridge: DesktopExtensionsBridge) {
-  const [actions, setActions] = useState<ExtensionActions | null>(null);
+/**
+ * The extensions' buttons on the tab `tab`, asked again as it changes, or as
+ * the app says a button changed, an extension's coming and going among them.
+ */
+function useButtons(bridge: DesktopExtensionsBridge, tab: number | null) {
+  const [buttons, setButtons] = useState<{
+    readonly tab: number;
+    readonly buttons: Buttons;
+  } | null>(null);
   useEffect(() => {
+    if (tab === null) return;
     let live = true;
     const ask = () => {
-      void bridge.actions().then((now) => {
-        if (live && now !== null) setActions(now);
+      void bridge.buttons(tab).then((now) => {
+        if (live && now !== null) setButtons({ tab, buttons: now });
       });
     };
     ask();
-    const stop = bridge.onActions(ask);
+    const stop = bridge.onButtons(ask);
     return () => {
       live = false;
       stop();
     };
-  }, [bridge]);
-  return actions;
+  }, [bridge, tab]);
+  return buttons === null || buttons.tab !== tab ? null : buttons.buttons;
 }
 
 export function ExtensionButtons({
@@ -92,17 +72,20 @@ export function ExtensionButtons({
   const { t } = useI18n();
   const state = useDesktopExtensions(extensions);
   const all = state?.extensions ?? [];
-  const withButton = all.filter((extension) => extension.buttonIcon !== null);
-  const actions = useExtensionActions(extensions);
+  const withButton = all.filter((extension) => extension.button);
+  const tabId = tab?.extensionTab ?? null;
+  const shown = useButtons(extensions, tabId);
+  const buttonOf = (extension: DesktopExtension) =>
+    shown?.find((each) => each.extension === extension.id) ?? null;
   const trigger = useRef<HTMLButtonElement>(null);
   const buttons = useRef(new Map<BrowserExtensionId, HTMLButtonElement>());
-  const tabId = tab?.extensionTab ?? null;
 
   const press = (extension: DesktopExtension, under: HTMLElement | null) => {
-    if (tabId === null) return;
-    const popupPage = shownOn(actions, extension, tabId)?.popup ?? "";
+    const button = buttonOf(extension);
+    if (tabId === null || button === null || !button.enabled) return;
+    const popupPage = button.popup;
     if (popupPage === "") {
-      extensions.press({ eventType: "click", extensionId: extension.id, tabId });
+      extensions.press({ extension: extension.id, tab: tabId });
       return;
     }
     const box = under?.getBoundingClientRect();
@@ -120,7 +103,7 @@ export function ExtensionButtons({
   const pressAsked = useEffectEvent(({ extension: id, by }: ExtensionPressAsked) => {
     const extension = withButton.find((each) => each.id === id);
     if (extension === undefined || tabId === null) return;
-    if (by === "extension" && (shownOn(actions, extension, tabId)?.popup ?? "") === "") return;
+    if (by === "extension" && (buttonOf(extension)?.popup ?? "") === "") return;
     press(extension, (extension.pinned ? buttons.current.get(id) : undefined) ?? trigger.current);
   });
   useEffect(() => extensions.onPressAsked((asked) => pressAsked(asked)), [extensions]);
@@ -140,8 +123,7 @@ export function ExtensionButtons({
                 else buttons.current.set(extension.id, button);
               }}
               extension={extension}
-              shown={shownOn(actions, extension, tabId)}
-              icon={iconFor(extension, tabId, shownOn(actions, extension, tabId)?.iconModified)}
+              shown={buttonOf(extension)}
               onPress={(event) => press(extension, event.currentTarget)}
             />
           ))}
@@ -168,13 +150,8 @@ export function ExtensionButtons({
                 withButton.map((extension) => (
                   <MenuItem
                     key={extension.id}
-                    icon={
-                      <img
-                        alt=""
-                        src={iconFor(extension, tabId, undefined) ?? undefined}
-                        className="size-4"
-                      />
-                    }
+                    icon={<ButtonIcon icon={buttonOf(extension)?.icon ?? null} />}
+                    disabled={buttonOf(extension)?.enabled === false}
                     onClick={() => press(extension, trigger.current)}
                   >
                     {extension.name}
@@ -193,36 +170,45 @@ export function ExtensionButtons({
   );
 }
 
+function ButtonIcon({ icon }: { readonly icon: string | null }) {
+  return icon === null ? <Icon icon={PuzzleIcon} /> : <img alt="" src={icon} className="size-4" />;
+}
+
 function ExtensionButton({
   ref,
   extension,
   shown,
-  icon,
   onPress,
 }: {
   readonly ref: Ref<HTMLButtonElement>;
   readonly extension: DesktopExtension;
-  readonly shown: Omit<Shown, "tabs"> | null;
-  readonly icon: string | null;
+  readonly shown: Button | null;
   readonly onPress: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
-  const title = shown?.title === undefined || shown.title === "" ? extension.name : shown.title;
-  const badge = shown?.text ?? "";
+  const title = shown === null || shown.title === "" ? extension.name : shown.title;
+  const badge = shown?.badge ?? "";
+  const enabled = shown?.enabled !== false;
   return (
     <button
       ref={ref}
       type="button"
-      className={cn(control, "relative")}
+      className={cn(control, "relative", !enabled && "opacity-50")}
       title={title}
       aria-label={title}
+      aria-disabled={!enabled}
       onClick={onPress}
     >
-      {icon === null ? <Icon icon={PuzzleIcon} /> : <img alt="" src={icon} className="size-4" />}
+      <ButtonIcon icon={shown?.icon ?? null} />
       {badge !== "" && (
         <span
           aria-hidden
           className="absolute end-0.5 bottom-0.5 max-w-7 truncate rounded-sm px-0.5 text-[0.5625rem] leading-3 font-medium text-white"
-          style={{ backgroundColor: colorOf(shown?.color) ?? "#666" }}
+          style={{
+            backgroundColor: shown?.badgeColor,
+            ...(shown === null || shown.badgeTextColor === null
+              ? {}
+              : { color: shown.badgeTextColor }),
+          }}
         >
           {badge}
         </span>
