@@ -4,6 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import {
+  type BrowserWindowKind,
   DesktopDownload,
   type DesktopBrowserCommand,
   DownloadDanger,
@@ -35,7 +36,10 @@ import { makeKept } from "./kept.ts";
 // is kept, pausing, resuming, cancelling and retrying, carrying on after the
 // app restarts where Chromium can, and the list of them kept on this
 // computer until the person clears it. A bot's download is the server's
-// (`host.ts`): it is listed here, and the person can only stop it.
+// (`host.ts`): it is listed here, and the person can only stop it. As in
+// Chrome, each kind of window has its own list (decision 0169): a private
+// window's downloads are listed only in the private windows, never kept, and
+// forgotten with the last of them, their files left where they are.
 
 /** How many downloads the list keeps between launches, the latest. */
 const KEPT = 500;
@@ -101,7 +105,7 @@ interface Download {
   file: string | null;
   /** Where it is written, once that is known. */
   path: string | null;
-  /** A private tab's: listed while the app runs, never kept for the next launch. */
+  /** A private tab's: listed in the private windows while one is open, never kept. */
   readonly private: boolean;
   /** The person had the bubble open since it began, or since it ended. */
   seen: boolean;
@@ -155,18 +159,31 @@ export interface Downloads {
   readonly handedOver: (item: DownloadItem, file: string | null) => void;
   /** The next download of `url` asks where to save it: the page's Save link as… and Save image as…. */
   readonly saveAs: (url: string) => void;
-  /** Carries out the person's command, from `window` when it came from one. */
-  readonly command: (asked: DownloadCommand, window: BrowserWindow | null) => void;
-  /** Forgets the downloads that ended and began since `since` (`null`: all of them); the files stay. */
+  /**
+   * Carries out the person's command from a window of `kind`, `window` when
+   * it came from one: on that kind's downloads alone.
+   */
+  readonly command: (
+    asked: DownloadCommand,
+    kind: BrowserWindowKind,
+    window: BrowserWindow | null,
+  ) => void;
+  /** Forgets the shared downloads that ended and began since `since` (`null`: all of them); the files stay. */
   readonly forget: (since: number | null) => void;
-  /** The ones the bubble lists, the latest first. */
-  readonly bubble: () => ReadonlyArray<DesktopDownload>;
-  /** A download began or ended since the person last had the bubble open. */
-  readonly unseen: () => boolean;
-  /** Moves whenever one is added, ends or is taken off the list. */
-  readonly revision: () => number;
-  /** Every download kept whose name or address holds the words of `text`, the latest first. */
-  readonly find: (text: string) => ReadonlyArray<DesktopDownload>;
+  /**
+   * The last private window closed: its downloads still coming in stop, as
+   * Chrome cancels them, and every private one is forgotten; the files of
+   * those that ended stay.
+   */
+  readonly forgetPrivate: () => void;
+  /** The ones the bubble of a window of `kind` lists, the latest first. */
+  readonly bubble: (kind: BrowserWindowKind) => ReadonlyArray<DesktopDownload>;
+  /** One of `kind` began or ended since the person last had the bubble open in a window of that kind. */
+  readonly unseen: (kind: BrowserWindowKind) => boolean;
+  /** Moves whenever one of `kind` is added, ends or is taken off the list. */
+  readonly revision: (kind: BrowserWindowKind) => number;
+  /** Every download of `kind` listed whose name or address holds the words of `text`, the latest first. */
+  readonly find: (text: string, kind: BrowserWindowKind) => ReadonlyArray<DesktopDownload>;
   readonly settings: () => DownloadSettings;
 }
 
@@ -174,6 +191,9 @@ export interface Downloads {
 const live = (download: Download) =>
   download.entry.state === "progressing" ||
   (download.item !== null && download.entry.state === "paused");
+
+/** The kind of window that lists `download`. */
+const kindOf = (download: Download): BrowserWindowKind => (download.private ? "private" : "shared");
 
 /** An address short enough to keep, or none. */
 const keptUrl = (url: string) => (url.length <= MAX_URL ? url : "");
@@ -199,7 +219,7 @@ export const makeDownloads = (options: {
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
     const platform = process.platform;
     const downloads = new Map<string, Download>();
-    let revision = 0;
+    const revisions: Record<BrowserWindowKind, number> = { shared: 0, private: 0 };
 
     const kept = yield* makeKept(options.file, KeptDownloads, { downloads: [] });
     // The list as an earlier launch left it: one still coming in then was cut short by the quit.
@@ -231,12 +251,15 @@ export const makeDownloads = (options: {
           .slice(-KEPT)
           .map(({ entry, file, path, seen, resume }) => ({ entry, file, path, seen, resume })),
       });
-    /** The list changed: what it shows, and what the page lists when `listed`. */
-    const changed = (listed: boolean) => {
-      if (listed) revision += 1;
+    /** The list changed: what it shows, and what the downloads page of `listed` lists when given. */
+    const changed = (listed: BrowserWindowKind | null) => {
+      if (listed !== null) revisions[listed] += 1;
       keep();
       options.changed();
     };
+    /** The downloads of `kind`. */
+    const ofKind = (kind: BrowserWindowKind) =>
+      [...downloads.values()].filter((download) => kindOf(download) === kind);
 
     const current = yield* settings.get;
     let folder = current.downloadFolder;
@@ -326,13 +349,13 @@ export const makeDownloads = (options: {
         read(download, item);
         // A warning waits for the person: what came in meanwhile stays paused.
         if (download.entry.danger !== null && download.entry.state === "progressing") item.pause();
-        changed(download.entry.state !== before);
+        changed(download.entry.state !== before ? kindOf(download) : null);
       });
       item.once("done", (_event, state) => {
         // Turned down in the save dialog, so never placed, or discarded: as if it never began.
         if ((state === "cancelled" && item.getSavePath() === "") || download.discarded) {
           downloads.delete(download.entry.id);
-          changed(true);
+          changed(kindOf(download));
           return;
         }
         read(download, item);
@@ -340,7 +363,7 @@ export const makeDownloads = (options: {
           download.file = item.getSavePath();
         // How it ended is news, unless the bubble is open to see it, which says so as it closes.
         download.seen = false;
-        changed(true);
+        changed(kindOf(download));
       });
     };
 
@@ -385,7 +408,7 @@ export const makeDownloads = (options: {
         downloads.delete(old.entry.id);
       }
       follow(download, item);
-      changed(true);
+      changed(kindOf(download));
       return download;
     };
 
@@ -398,7 +421,7 @@ export const makeDownloads = (options: {
           resumed.session = from.session;
           follow(resumed, item);
           if (resumed.entry.danger === null) item.resume();
-          changed(true);
+          changed(kindOf(resumed));
           return;
         }
       }
@@ -448,7 +471,7 @@ export const makeDownloads = (options: {
               name: NodePath.basename(file).slice(0, 1024),
               danger: runnableFile(file, platform) ? "file" : null,
             };
-      changed(true);
+      changed(kindOf(download));
     };
 
     /** Deletes the file `path` names, off the main thread, as a discarded or cancelled one leaves none. */
@@ -485,15 +508,23 @@ export const makeDownloads = (options: {
         ? download.file
         : null;
 
-    const command = (asked: DownloadCommand, window: BrowserWindow | null) => {
+    const command = (
+      asked: DownloadCommand,
+      kind: BrowserWindowKind,
+      window: BrowserWindow | null,
+    ) => {
       switch (asked._tag) {
-        case "seeDownloads":
-          if ([...downloads.values()].every((download) => download.seen)) return;
-          for (const download of downloads.values()) download.seen = true;
-          return changed(false);
+        case "seeDownloads": {
+          const theirs = ofKind(kind);
+          if (theirs.every((download) => download.seen)) return;
+          for (const download of theirs) download.seen = true;
+          return changed(null);
+        }
         case "clearDownloads":
-          for (const [id, download] of downloads) if (!live(download)) downloads.delete(id);
-          return changed(true);
+          for (const download of ofKind(kind)) {
+            if (!live(download)) downloads.delete(download.entry.id);
+          }
+          return changed(kind);
         case "askWhereToSave":
           return changeSettings((now) => ({ ...now, ask: asked.ask }));
         case "chooseDownloadFolder": {
@@ -520,7 +551,8 @@ export const makeDownloads = (options: {
           break;
       }
       const download = downloads.get(asked.id);
-      if (download === undefined) return;
+      // A window acts on the downloads it lists alone.
+      if (download === undefined || kindOf(download) !== kind) return;
       const { item } = download;
       const mine = download.entry.by === "person";
       switch (asked._tag) {
@@ -558,7 +590,7 @@ export const makeDownloads = (options: {
             remove(download.path);
             download.resume = null;
             download.entry = { ...download.entry, state: "cancelled", resumable: false };
-            changed(true);
+            changed(kindOf(download));
           }
           return;
         case "retryDownload": {
@@ -569,7 +601,7 @@ export const makeDownloads = (options: {
           if (download.private && download.session === null) return;
           remove(download.path);
           downloads.delete(download.entry.id);
-          changed(true);
+          changed(kindOf(download));
           (download.session ?? options.shared).downloadURL(url);
           return;
         }
@@ -579,7 +611,7 @@ export const makeDownloads = (options: {
           // It carries on, from where the warning paused it, or the quit stopped it.
           if (item !== null && download.entry.state !== "completed") item.resume();
           else if (item === null && download.entry.state === "interrupted") resumeKept(download);
-          return changed(true);
+          return changed(kindOf(download));
         case "discardDownload":
           if (download.entry.danger === null) return;
           if (item !== null && live(download)) {
@@ -589,25 +621,37 @@ export const makeDownloads = (options: {
           }
           remove(download.entry.state === "completed" ? download.file : download.path);
           downloads.delete(download.entry.id);
-          return changed(true);
+          return changed(kind);
         case "removeDownload":
           if (live(download)) return;
           downloads.delete(download.entry.id);
-          return changed(true);
+          return changed(kind);
       }
     };
 
     const forget = (since: number | null) => {
       let forgot = false;
-      for (const [id, download] of downloads) {
+      for (const download of ofKind("shared")) {
         if (live(download) || (since !== null && download.entry.at < since)) continue;
-        downloads.delete(id);
+        downloads.delete(download.entry.id);
         forgot = true;
       }
-      if (forgot) changed(true);
+      if (forgot) changed("shared");
     };
 
-    const latestFirst = () => [...downloads.values()].toReversed();
+    const forgetPrivate = () => {
+      const theirs = ofKind("private");
+      if (theirs.length === 0) return;
+      for (const download of theirs) {
+        downloads.delete(download.entry.id);
+        // Discarded, as how it ends lists nothing again.
+        download.discarded = true;
+        if (download.item !== null && live(download)) download.item.cancel();
+      }
+      changed("private");
+    };
+
+    const latestFirst = (kind: BrowserWindowKind) => ofKind(kind).toReversed();
 
     return {
       person,
@@ -618,9 +662,10 @@ export const makeDownloads = (options: {
       },
       command,
       forget,
-      bubble: () => {
+      forgetPrivate,
+      bubble: (kind) => {
         const since = options.now() - RECENT_MS;
-        return latestFirst()
+        return latestFirst(kind)
           .filter(
             (download) =>
               live(download) || download.entry.danger !== null || download.entry.at >= since,
@@ -628,11 +673,11 @@ export const makeDownloads = (options: {
           .slice(0, BUBBLE)
           .map((download) => download.entry);
       },
-      unseen: () => [...downloads.values()].some((download) => !download.seen),
-      revision: () => revision,
-      find: (text) => {
+      unseen: (kind) => ofKind(kind).some((download) => !download.seen),
+      revision: (kind) => revisions[kind],
+      find: (text, kind) => {
         const words = wordsOf(text);
-        return latestFirst()
+        return latestFirst(kind)
           .map((download) => download.entry)
           .filter((entry) => {
             const haystack = `${entry.name} ${entry.url}`.toLocaleLowerCase();

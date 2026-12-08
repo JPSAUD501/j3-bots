@@ -413,6 +413,8 @@ export interface HostDownloads {
    * there, and is gone.
    */
   readonly handedOver: (item: DownloadItem, file: string | null) => void;
+  /** The private partition is forgotten with the last private tab: so are its downloads. */
+  readonly privateEnded: () => void;
 }
 
 /**
@@ -929,6 +931,7 @@ export const makeDesktopBrowser = (options: {
         ![...entries.values()].some((other) => other.session === entry.session)
       ) {
         if (privateSession === entry.session) privateSession = null;
+        options.downloads.privateEnded();
         yield* Effect.promise(() => entry.session.clearData().catch(() => undefined));
       }
       if (entry.reported) yield* tell({ type: "tab.closed", tab: entry.tab.ref, crashed });

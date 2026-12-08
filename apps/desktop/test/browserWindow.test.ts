@@ -283,7 +283,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   );
 
   it.effect(
-    "opens on a new tab, closes once its last tab closes by the person or a bot, comes forward from the globe, shows the downloads button only while it matters, opens the downloads bubble as a download begins and the downloads page from its shortcut, and gives what a shortcut opens from the page the keys",
+    "opens on a new tab, closes once its last tab closes by the person or a bot, comes forward from the globe, shows the downloads button only while it matters, opens the downloads bubble as a download begins and the downloads page from its shortcut, keeps a private window's downloads and open tabs to the private windows, forgetting its downloads with the last, and gives what a shortcut opens from the page the keys",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -398,6 +398,96 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             timeout: STEP,
           });
         });
+
+        // A private window's downloads and tabs are its own, as in Chrome: its bubble and
+        // downloads page list its downloads alone and its bar offers its tabs alone, the shared
+        // window hears nothing of them, and its downloads are forgotten with the last private
+        // window, their files kept. Its tab is at another name of the site, so a shortcut pressed
+        // in a page finds the one meant.
+        const privateSite = site.replace("127.0.0.1", "localhost");
+        /**
+         * The sites of the open tabs `window`'s bar offers to go to for what is typed: each kind
+         * of window offers its own, as Chrome offers a profile's own.
+         */
+        const tabsOffered = (window: Page) =>
+          Effect.promise(async () => {
+            await window
+              .getByRole("combobox", { name: "Search or type an address" })
+              .first()
+              .click({ timeout: STEP });
+            await window.keyboard.insertText("Fake");
+            const rows = window.getByRole("option").filter({ hasText: "Go to the open tab" });
+            await rows.first().waitFor({ timeout: STEP });
+            const offered = await rows.allInnerTexts();
+            await window.keyboard.press("Escape");
+            return offered.map((text) => (text.includes("localhost") ? "private" : "shared"));
+          });
+        const openPrivate = Effect.promise(async () => {
+          const opened = app.waitForEvent("window", {
+            predicate: (each) => URL.parse(each.url())?.pathname === "/browser" && each !== page,
+            timeout: STEP,
+          });
+          await page.getByRole("combobox", { name: "Search or type an address" }).first().click();
+          await page.keyboard.press("Control+Shift+N");
+          const window = await opened;
+          await window.getByText("You’re browsing privately").waitFor({ timeout: STEP });
+          await window.getByRole("combobox", { name: "Search or type an address" }).first().click();
+          await window.keyboard.insertText(`${privateSite}/`);
+          await window.keyboard.press("Enter");
+          await window.getByRole("tab", { name: "Fake Shop" }).waitFor({ timeout: STEP });
+          return window;
+        });
+        const privately = yield* openPrivate;
+        yield* Effect.promise(async () => {
+          const tab = app.windows().find((window) => window.url().startsWith(privateSite));
+          if (tab === undefined) throw new Error("the private tab's page was not found");
+          await tab.getByRole("link", { name: "Receipt" }).click({ timeout: STEP });
+          await privately.getByText("Recent downloads").waitFor({ timeout: STEP });
+          await privately.getByText("receipt (2).txt").waitFor({ timeout: STEP });
+          assert.strictEqual(await privately.getByText("receipt.txt", { exact: true }).count(), 0);
+          // Unseen in the private window alone: the shared window's bar has no downloads button.
+          assert.strictEqual(await downloads.count(), 0);
+        });
+        yield* pressInPage(app, privateSite, "J");
+        yield* Effect.promise(async () => {
+          await privately
+            .getByRole("button", { name: "receipt (2).txt", exact: true })
+            .waitFor({ timeout: STEP });
+          assert.strictEqual(
+            await privately.getByRole("button", { name: "receipt.txt", exact: true }).count(),
+            0,
+          );
+        });
+        assert.deepStrictEqual(yield* tabsOffered(privately), ["private"]);
+        yield* pressInPage(app, site, "J");
+        yield* Effect.promise(async () => {
+          await page
+            .getByRole("button", { name: "receipt.txt", exact: true })
+            .waitFor({ timeout: STEP });
+          assert.strictEqual(
+            await page.getByRole("button", { name: "receipt (2).txt", exact: true }).count(),
+            0,
+          );
+        });
+        assert.deepStrictEqual(yield* tabsOffered(page), ["shared"]);
+        yield* Effect.promise(async () => {
+          await page.getByRole("button", { name: "Close tab" }).last().click({ timeout: STEP });
+          await page.getByRole("tab", { name: "Downloads", exact: true }).waitFor({
+            state: "detached",
+            timeout: STEP,
+          });
+        });
+        // The last private window closed, a new one lists none of its downloads; the file stays.
+        yield* Effect.promise(async () =>
+          (await app.browserWindow(privately)).evaluate((window) => window.close()),
+        );
+        const again = yield* openPrivate;
+        yield* pressInPage(app, privateSite, "J");
+        yield* Effect.promise(async () => {
+          await again.getByText("Nothing downloaded yet").waitFor({ timeout: STEP });
+          await (await app.browserWindow(again)).evaluate((window) => window.close());
+        });
+        assert.isTrue(yield* fs.exists(`${profile}/downloads/receipt (2).txt`));
 
         // Opened from the page with its shortcut, the star's editor takes the keys from the
         // page, so Escape closes it.

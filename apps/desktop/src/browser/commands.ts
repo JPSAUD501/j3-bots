@@ -494,14 +494,23 @@ export const makeCommand = (options: {
       }
       case "openPage": {
         const { page } = asked;
-        const showing = strip.all().find((ref) => internalOf(ref) === page);
+        // The app's pages are the shared windows': from a private one, in the shared one used
+        // last. The downloads page lists each kind's own, so a private window shows its own, as
+        // Chrome opens its downloads in Incognito and its history and settings in a normal window
+        // (Read, Chromium at cdfd87f8, `incognito_allowed_url.cc`).
+        const asking = windowFor(from);
+        const into =
+          kindIn(asking) === "shared" || page === "downloads" ? asking : options.personWindow();
+        const kind = kindIn(into);
+        const showing = strip
+          .all()
+          .find(
+            (ref) => internalOf(ref) === page && browser.tab(ref)?.private === (kind === "private"),
+          );
         if (showing !== undefined) {
           show(showing);
           return;
         }
-        // The app's pages are the shared windows': from a private one, in the shared one used last.
-        const asking = windowFor(from);
-        const into = kindIn(asking) === "shared" ? asking : options.personWindow();
         // A new tab in front takes the page; any other tab keeps its own.
         const inFront = strip.front(into);
         const blank = inFront === null ? undefined : browser.tab(inFront);
@@ -517,8 +526,8 @@ export const makeCommand = (options: {
         }
         runFork(
           Effect.gen(function* () {
-            const tab = yield* browser.openForPerson({ private: false });
-            strip.openedByPerson(tab.ref, "shared", null, into);
+            const tab = yield* browser.openForPerson({ private: kind === "private" });
+            strip.openedByPerson(tab.ref, kind, null, into);
             strip.showPage(tab.ref, page);
             show(tab.ref);
           }).pipe(Effect.catch((error) => Effect.logWarning("Opening a page failed", error))),
