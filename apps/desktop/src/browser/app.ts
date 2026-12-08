@@ -1938,6 +1938,19 @@ export const serveBrowser = (options: {
           changed();
           return;
         }
+        // The last private window, with a private download still coming in, asks first; a quit
+        // under way is not held.
+        if (
+          kind === "private" &&
+          !appQuitting &&
+          cancelsPrivateDownloads(new Set(strip.order(id)))
+        ) {
+          event.preventDefault();
+          closingPrivate(strip.order(id), id, () => {
+            if (!window.isDestroyed()) window.close();
+          });
+          return;
+        }
         // Where it was, for the next time it opens, in this launch or the next, saved before it
         // goes, so a quit does not end the app first; one that never showed keeps the place it had.
         if (opened.revealed && !placeSaved) {
@@ -3783,6 +3796,63 @@ export const serveBrowser = (options: {
       );
 
     /**
+     * Whether closing `closing` closes the last private tab while a private download still comes
+     * in, which the private partition's end would cancel.
+     */
+    const cancelsPrivateDownloads = (closing: ReadonlySet<BrowserTabRef>) =>
+      downloads.privateComing() > 0 &&
+      strip.all().every((ref) => browser.tab(ref)?.private !== true || closing.has(ref));
+
+    /** A question about the private downloads is open: a close asked meanwhile is dropped. */
+    let askingPrivate = false;
+    /**
+     * Carries out `close`, which closes `closing`, from `over`'s window. When that is the last
+     * private tab while a private download still comes in, the person is asked first, as Chrome
+     * asks before the last Incognito window closes then (Read, Chromium at 61594ac3,
+     * `unload_controller.cc` and `download_in_progress_dialog_view.cc`): Cancel downloads cancels
+     * them and closes; Continue downloading, the default, keeps the windows and the downloads,
+     * and shows the downloads page in `over`'s window, as Chrome does.
+     */
+    const closingPrivate = (
+      closing: Iterable<BrowserTabRef>,
+      over: BrowserWindowId | undefined,
+      close: () => void,
+    ) => {
+      if (!cancelsPrivateDownloads(new Set(closing))) return close();
+      if (askingPrivate) return;
+      askingPrivate = true;
+      const words = options.language.i18n();
+      const count = downloads.privateComing();
+      const asking = {
+        type: "question" as const,
+        message: words.plural("desktopBrowser.privateDownloads.title", count),
+        detail: words.plural("desktopBrowser.privateDownloads.detail", count),
+        buttons: [
+          words.plural("desktopBrowser.privateDownloads.cancel", count),
+          words.t("desktopBrowser.privateDownloads.continue"),
+        ],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      };
+      const window = over === undefined ? undefined : panes.get(over)?.window;
+      const asked =
+        window === undefined || window.isDestroyed()
+          ? dialog.showMessageBox(asking)
+          : dialog.showMessageBox(window, asking);
+      void asked.then(({ response }) => {
+        askingPrivate = false;
+        if (response === 0) {
+          // Cancelled now, so the closes that follow find none coming in and ask nothing.
+          downloads.forgetPrivate();
+          close();
+        } else if (over !== undefined && strip.kindOf(over) === "private") {
+          command({ _tag: "openPage", page: "downloads" }, over);
+        }
+      });
+    };
+
+    /**
      * Closes `id`'s window, as the person closes it. A private window put away, as on its way
      * still, has its tabs closed all the same: none is left with no window to show it.
      */
@@ -3957,8 +4027,26 @@ export const serveBrowser = (options: {
       overlayLook: statusBubble.look,
       openWindow: openOwnWindow,
       closeWindow: (id) => closeWindow(id),
-      closeWindows: (kind) => {
-        for (const id of strip.windows()) if (strip.kindOf(id) === kind) closeWindow(id);
+      closeWindows: (kind, from) => {
+        const ofKind = () => strip.windows().filter((id) => strip.kindOf(id) === kind);
+        // Every private window at once asks once, before any of them closes.
+        closingPrivate(
+          ofKind().flatMap((id) => strip.order(id)),
+          from === "main" ? undefined : from,
+          () => {
+            for (const id of ofKind()) closeWindow(id);
+          },
+        );
+      },
+      closeTabs: (refs, closing) => {
+        const first = refs[0];
+        closingPrivate(refs, first === undefined ? undefined : strip.windowOf(first), () => {
+          closing?.();
+          for (const ref of refs) {
+            if (strip.at(ref)?.crashed != null) tabGone(ref, null);
+            else runFork(browser.close(ref));
+          }
+        });
       },
       dragTab,
       signIns,

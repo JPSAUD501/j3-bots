@@ -557,6 +557,15 @@ export const en = {
   "desktopBrowser.privateWindows.label.other": "Private window, {count} open",
   "desktopBrowser.privateWindows.close.one": "Close this private window",
   "desktopBrowser.privateWindows.close.other": "Close all {count} private windows",
+  "desktopBrowser.privateDownloads.title.one": "Download in progress",
+  "desktopBrowser.privateDownloads.title.other": "Downloads in progress",
+  "desktopBrowser.privateDownloads.detail.one":
+    "Close all private windows anyway? The download will be cancelled.",
+  "desktopBrowser.privateDownloads.detail.other":
+    "Close all private windows anyway? The {count} downloads will be cancelled.",
+  "desktopBrowser.privateDownloads.cancel.one": "Cancel download",
+  "desktopBrowser.privateDownloads.cancel.other": "Cancel downloads",
+  "desktopBrowser.privateDownloads.continue": "Continue downloading",
   "desktopBrowser.privatePage.title": "You’re browsing privately",
   "desktopBrowser.privatePage.forgets":
     "Your bots don’t see private windows. When you close the last one, the history, cookies and site data of all of them are forgotten.",

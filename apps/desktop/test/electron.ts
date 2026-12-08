@@ -308,6 +308,49 @@ export const fakeSite = (page: string | ((path: string) => string | FakeFile)) =
   );
 
 /**
+ * A fake site on the loopback whose page links to a file that never finishes coming: the server
+ * sends its first bytes and holds the rest. `dropped` says whether the app let go of it.
+ */
+export const slowFileSite = Effect.acquireRelease(
+  Effect.callback<{ readonly server: NodeHttp.Server; readonly dropped: () => boolean }>(
+    (resume) => {
+      let dropped = false;
+      const server = NodeHttp.createServer((request, response) => {
+        if (request.url !== "/big.txt") {
+          response
+            .writeHead(200, { "content-type": "text/html" })
+            .end(
+              `<!doctype html><html><head><title>Fake Shop</title></head><body><a href="/big.txt" download>Big file</a></body></html>`,
+            );
+          return;
+        }
+        response.on("close", () => {
+          dropped = true;
+        });
+        response.writeHead(200, { "content-type": "text/plain", "content-length": `${2 ** 30}` });
+        response.write("x".repeat(1024));
+      });
+      server.once("error", (cause) => resume(Effect.die(cause)));
+      server.listen(0, "127.0.0.1", () =>
+        resume(Effect.succeed({ server, dropped: () => dropped })),
+      );
+    },
+  ),
+  ({ server }) =>
+    Effect.callback<void>((resume) => {
+      server.closeAllConnections();
+      server.close(() => resume(Effect.void));
+    }),
+).pipe(
+  Effect.flatMap(({ server, dropped }) => {
+    const address = server.address();
+    return address === null || typeof address === "string"
+      ? Effect.die("not an IP listener")
+      : Effect.succeed({ origin: `http://127.0.0.1:${address.port}`, dropped });
+  }),
+);
+
+/**
  * Gives the keys to the tab whose address starts with `address`, as a click
  * in its page does, and presses `key` there with `held` (Ctrl unless said)
  * as the person's own keys come: through the input the browser's shortcuts
