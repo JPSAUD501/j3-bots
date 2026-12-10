@@ -195,6 +195,8 @@ export {
 export { claimsSwipe, swipeDirection } from "./sideSwipe.ts";
 export { pointerAside } from "./botPointer.ts";
 export {
+  type AimFrame,
+  aimFrame,
   arrivingAt,
   leanFor,
   pathAt,

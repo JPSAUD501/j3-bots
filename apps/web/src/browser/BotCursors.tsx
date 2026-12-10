@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { pointerVerbs } from "@j3-bots/client-runtime/wording";
 import type { BotId, BrowserTabRef } from "@j3-bots/contracts";
-import { useBots } from "../app/context";
+import { useMemo } from "react";
+import { useBots, useI18n } from "../app/context";
 import type { Size } from "./input";
 import { type CursorSource, TabPointers } from "./TabPointers";
 
@@ -28,6 +30,8 @@ export function BotCursors({
   readonly held: boolean;
 }) {
   const bots = useBots();
+  const i18n = useI18n();
+  const verbs = useMemo(() => pointerVerbs(i18n), [i18n]);
   return (
     <TabPointers
       source={view}
@@ -35,6 +39,7 @@ export function BotCursors({
       viewport={viewport}
       bots={onIt.flatMap((botId) => bots.get(botId) ?? [])}
       held={held}
+      verbs={verbs}
     />
   );
 }

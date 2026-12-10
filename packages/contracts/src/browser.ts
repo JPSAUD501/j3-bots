@@ -471,6 +471,68 @@ export type BrowserViewQuery = typeof BrowserViewQuery.Type;
 /** A point on the page, in the page's CSS pixels (see `viewport`), never the picture's. */
 const Coordinate = Schema.Finite.check(Schema.isBetween({ minimum: -100_000, maximum: 100_000 }));
 
+/** The longest name of an element, or of an option, an action's step keeps: a longer one is cut, with an ellipsis. */
+export const MAX_BROWSER_TARGET_NAME = 80;
+
+/** An element's accessible name, as a step and a bot's pointer show it. */
+export const BrowserTargetName = Schema.String.check(
+  Schema.isTrimmed(),
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_BROWSER_TARGET_NAME),
+);
+
+/** An element's WAI-ARIA role, as the accessibility tree gives it: `button`, `checkbox`, `textbox`. */
+export const BrowserTargetRole = Schema.String.check(Schema.isPattern(/^[a-z]{1,32}$/));
+
+/** The longest reason a bot gives for an action, which its pointer shows. */
+export const MAX_BROWSER_ACT_REASON = 120;
+
+/** Why a bot takes an action, in its own few words, for the person who watches. */
+export const BrowserActReason = Schema.String.check(
+  Schema.isTrimmed(),
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_BROWSER_ACT_REASON),
+);
+
+/**
+ * What a bot's pointer is about to do where it goes, which its label says
+ * as a verb: click, check or uncheck a box, turn a switch on or off, choose
+ * a radio, type into a field, point at something, drag it.
+ */
+export const BrowserAimVerb = Schema.Literals([
+  "click",
+  "check",
+  "uncheck",
+  "switchOn",
+  "switchOff",
+  "choose",
+  "type",
+  "hover",
+  "drag",
+]);
+export type BrowserAimVerb = typeof BrowserAimVerb.Type;
+
+/**
+ * Where a bot's pointer goes and what it does there, while it goes: the
+ * element's box in the page's CSS pixels, as the pointer's own point, which
+ * the pointer marks at its corners; what it is to do there (`verb`); the
+ * element's accessible name, as its snapshot read it, when the bot named the
+ * element by a ref; and why, when the bot said (`reason`). Never on a
+ * private tab, where no bot acts.
+ */
+export const BrowserPointerAim = Schema.Struct({
+  verb: BrowserAimVerb,
+  box: Schema.Struct({
+    x: Coordinate,
+    y: Coordinate,
+    width: Coordinate.check(Schema.isGreaterThanOrEqualTo(0)),
+    height: Coordinate.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  name: Schema.optionalKey(BrowserTargetName),
+  reason: Schema.optionalKey(BrowserActReason),
+});
+export type BrowserPointerAim = typeof BrowserPointerAim.Type;
+
 /** Alt 1, Control 2, Meta 4, Shift 8, combined. */
 const Modifiers = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 15 }));
 
@@ -520,7 +582,9 @@ export const BrowserServerFrame = Schema.Union([
    * Where a bot points while it acts on the tab, and when it clicks: sent
    * only while a bot acts, never for a person's input. `botId` names the
    * bot, since several may work on one tab; a server from before shared
-   * tabs leaves it out, and the pointer is then the tab's one bot's.
+   * tabs leaves it out, and the pointer is then the tab's one bot's. `aim`:
+   * what the pointer is about to do there, on the element it marks, from a
+   * server and a host since 0.27.
    */
   Schema.Struct({
     type: Schema.Literal("cursor"),
@@ -528,6 +592,7 @@ export const BrowserServerFrame = Schema.Union([
     x: Coordinate,
     y: Coordinate,
     botId: Schema.optionalKey(BotId),
+    aim: Schema.optionalKey(BrowserPointerAim),
   }),
   /**
    * The engine's browser cannot start until the host is set up; `j3-bots

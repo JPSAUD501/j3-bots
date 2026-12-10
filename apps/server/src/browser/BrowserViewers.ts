@@ -426,6 +426,7 @@ export const layer = Layer.effect(
               x: pointer.x,
               y: pointer.y,
               ...(pointer.botId === null ? {} : { botId: pointer.botId }),
+              ...(pointer.aim === undefined ? {} : { aim: pointer.aim }),
             })),
           ),
         ),

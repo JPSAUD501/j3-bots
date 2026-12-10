@@ -6,7 +6,12 @@
 // a closed shadow root: the page's scripts cannot reach it, no reader of the page
 // lists it, and no click lands on it.
 import type { BrowserCursor } from "@j3-bots/client-runtime";
-import { PRESENCE_GLOBAL, PresenceCall, type PresenceBot } from "@j3-bots/desktop-bridge/presence";
+import {
+  type PointerVerbs,
+  PRESENCE_GLOBAL,
+  PresenceCall,
+  type PresenceBot,
+} from "@j3-bots/desktop-bridge/presence";
 import { resolveAvatar } from "@j3-bots/design-tokens";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -19,9 +24,11 @@ interface Drawn {
   readonly bots: ReadonlyArray<PresenceBot>;
   readonly held: boolean;
   readonly hidden: boolean;
+  /** What a pointer's label says, as the app last told: none before it did. */
+  readonly verbs: PointerVerbs | null;
 }
 
-const NOBODY: Drawn = { bots: [], held: false, hidden: false };
+const NOBODY: Drawn = { bots: [], held: false, hidden: false, verbs: null };
 
 /**
  * The element the drawing lives in, at the page's root. Its own style wins
@@ -149,12 +156,15 @@ function watchFocus(place: Document) {
 
 const changes = new Set<() => void>();
 const cursors = new Set<(cursor: BrowserCursor) => void>();
-/** Where the tab's bot last pointed in this page: a pointer drawn again shows there, without clicking again. */
+/**
+ * Where the tab's bot last pointed in this page: a pointer drawn again shows
+ * there, without clicking again, and without what it was about to do, done by now.
+ */
 let lastCursor: BrowserCursor | null = null;
 const source: CursorSource = {
   onCursor: (listener) => {
     cursors.add(listener);
-    if (lastCursor !== null) listener({ ...lastCursor, action: "move" });
+    if (lastCursor !== null) listener({ ...lastCursor, action: "move", aim: null });
     return () => {
       cursors.delete(listener);
     };
@@ -182,6 +192,7 @@ function Pointers() {
       viewport={size}
       bots={now.bots}
       held={now.held}
+      verbs={now.verbs}
     />
   );
 }
@@ -231,14 +242,14 @@ const start = () => {
     const call = Schema.decodeUnknownOption(PresenceCall)(input);
     if (Option.isNone(call)) return;
     if (call.value._tag === "point") {
-      const { action, x, y, sequence } = call.value;
+      const { action, x, y, sequence, aim } = call.value;
       // The tab's most recent bot is the one acting: the host's pointer names none.
-      lastCursor = { action, x, y, sequence, botId: null };
+      lastCursor = { action, x, y, sequence, botId: null, aim: aim ?? null };
       for (const listener of cursors) listener(lastCursor);
       return;
     }
-    const { bots, held, hidden } = call.value;
-    drawn = { bots, held, hidden };
+    const { bots, held, hidden, verbs } = call.value;
+    drawn = { bots, held, hidden, verbs: verbs ?? drawn.verbs };
     if (bots.length === 0) lastCursor = null;
     styleHost(host, hidden);
     place();

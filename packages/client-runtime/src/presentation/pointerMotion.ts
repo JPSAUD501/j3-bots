@@ -610,3 +610,36 @@ export const tagOffset = (side: TagSide, size: PageSize): Point => ({
   x: side.x > 0 ? pointer.tagAt.x : -pointer.tagGap - size.width,
   y: side.y > 0 ? pointer.tagAt.y : -pointer.tagGap - size.height,
 });
+
+/** The part of an element's box a pointer's marks frame, as shares of the page it is on, 0 to 1. */
+export interface AimFrame {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Where the marks of a pointer's aim at `box`, in a page's px, go on a page
+ * of `page`'s size: the part of the box the page shows, as shares of the
+ * page, so a view of any size draws them on the same place. None when the
+ * page shows none of it.
+ */
+export const aimFrame = (
+  box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+  page: PageSize,
+): AimFrame | null => {
+  "worklet";
+  if (!(page.width > 0 && page.height > 0)) return null;
+  const left = Math.max(0, box.x);
+  const top = Math.max(0, box.y);
+  const right = Math.min(page.width, box.x + box.width);
+  const bottom = Math.min(page.height, box.y + box.height);
+  if (!(right > left && bottom > top)) return null;
+  return {
+    left: left / page.width,
+    top: top / page.height,
+    width: (right - left) / page.width,
+    height: (bottom - top) / page.height,
+  };
+};

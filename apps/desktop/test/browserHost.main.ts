@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { serveHostOnSocket } from "@j3-bots/browser";
+import { pointerVerbs } from "@j3-bots/client-runtime/wording";
 import { BotId, type BrowserTabRef, DeviceId, HTTP_PATHS } from "@j3-bots/contracts";
+import { createI18n } from "@j3-bots/i18n";
 import type { DesktopTab } from "../src/browser/tab.ts";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -55,6 +57,7 @@ const program = Effect.gen(function* () {
   });
   const browser = yield* makeDesktopBrowser({
     ...(noWindow ? { onScreen: () => [] } : {}),
+    pointerVerbs: () => pointerVerbs(createI18n("en")),
     // The check's fake sites are on the loopback, which no icon is fetched from otherwise.
     iconNetwork: "loopback-too",
     permissions,

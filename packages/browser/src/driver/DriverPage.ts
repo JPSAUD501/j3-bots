@@ -5,6 +5,7 @@
 import {
   type BrowserAction,
   type BrowserActDid,
+  type BrowserAimVerb,
   type BrowserActOutcome,
   type BrowserActTarget,
   type BrowserDialog,
@@ -18,6 +19,7 @@ import {
   type BrowserPageInput,
   type BrowserPageSnapshot,
   type BrowserPageState,
+  type BrowserPointerAim,
   type BrowserReadiness,
   type BrowserScreencastFrame,
   type BrowserTabRef,
@@ -73,10 +75,15 @@ import { type PasskeyMode, watchPasskeys } from "./passkeys.ts";
 
 /** What a host does with where a bot's action points. */
 export interface PointerReporter {
-  /** Tells where the action points while it runs, so whoever watches can draw the acting bot's pointer. */
+  /**
+   * Tells where the action points while it runs, so whoever watches can draw
+   * the acting bot's pointer, and, where it points at an element, what it is
+   * to do there (`aim`).
+   */
   readonly point: (
     point: { readonly x: number; readonly y: number },
     action: "move" | "click",
+    aim?: BrowserPointerAim,
   ) => Effect.Effect<void>;
   /**
    * Who draws the bot's pointer for someone now, the tab on the person's
@@ -202,10 +209,34 @@ const ACTION_GRACE_MS = 1_000;
 const UNRESPONSIVE_SCRIPT_MS = 1_000;
 const MAX_SCREENSHOT_WIDTH = 1280;
 const MAX_TARGET_CHARS = 200;
-/** How long reading whether a clicked box is checked may take, once the click is done. */
+/** How long reading whether a box is checked may take, before a click and once it is done. */
 const CHECKED_READ_MS = 250;
 /** The roles whose state a left click changes, which its step says. */
 const CHECKABLE = new Set(["checkbox", "menuitemcheckbox", "switch", "radio", "menuitemradio"]);
+
+/**
+ * What a left click on an element of `role` is to do, as the pointer says it
+ * while it goes there: a box checked now is unchecked, a switch on is turned
+ * off, a radio is chosen. A box whose state cannot be read is clicked.
+ */
+const toggleVerb = (role: string, checked: boolean | undefined): BrowserAimVerb => {
+  if (role === "radio" || role === "menuitemradio") return "choose";
+  if (checked === undefined) return "click";
+  if (role === "switch") return checked ? "switchOff" : "switchOn";
+  return checked ? "uncheck" : "check";
+};
+
+/** Where an action points, and the box of the element there, when it has one. */
+interface Spot {
+  readonly x: number;
+  readonly y: number;
+  readonly box: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  } | null;
+}
 /** A ref named alone, as `aria-ref=<ref>`. */
 const REF_ALONE = /^\s*aria-ref\s*=\s*(\S+)\s*$/;
 
@@ -546,18 +577,41 @@ export const makeDriverPage = (options: {
       return isViewport(read) ? read : DEFAULT_VIEWPORT;
     });
 
+    /** Where an action on `target` points, its middle, with its box; or the point `at`, with none. */
     const targetPoint = Effect.fn("targetPoint")(function* (
       target: Target | undefined,
       at: { readonly x?: number | undefined; readonly y?: number | undefined },
     ) {
-      if (target === undefined) return { x: at.x ?? 0, y: at.y ?? 0 };
+      if (target === undefined) return { x: at.x ?? 0, y: at.y ?? 0, box: null };
       // A page that replaces the node mid-scroll fails it; the action after it says so.
       yield* attempt(() => target.scrollIntoView(2_000)).pipe(Effect.ignore);
       const box = yield* attempt(() => target.box(2_000)).pipe(Effect.orElseSucceed(() => null));
-      if (box !== null) return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      if (box !== null) return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
       const size = yield* viewport;
-      return { x: size.width / 2, y: size.height / 2 };
+      return { x: size.width / 2, y: size.height / 2, box: null };
     });
+
+    /**
+     * What a pointer at `spot` is to do there, for its drawing: none where it
+     * points at no element's box. The element's name is its snapshot's, as its
+     * step names it, so only an element the bot named by a ref has one.
+     */
+    const aimAt = (
+      verb: BrowserAimVerb,
+      spot: Spot,
+      shown: TreeTarget | undefined,
+      reason: string | undefined,
+    ): BrowserPointerAim | undefined => {
+      const box = spot.box;
+      if (box === null || !(box.width > 0 && box.height > 0)) return undefined;
+      const name = shown === undefined ? undefined : stepName(shown.name);
+      return {
+        verb,
+        box: { x: box.x, y: box.y, width: box.width, height: box.height },
+        ...(name === undefined ? {} : { name }),
+        ...(reason === undefined ? {} : { reason }),
+      };
+    };
 
     /**
      * Tells `pointer` where the action points; returns who draws it, and where
@@ -568,9 +622,10 @@ export const makeDriverPage = (options: {
       point: { readonly x: number; readonly y: number },
       action: "move" | "click",
       pointer: PointerReporter,
+      aim?: BrowserPointerAim,
     ) {
       const before = pointed;
-      yield* pointer.point(point, action);
+      yield* pointer.point({ x: point.x, y: point.y }, action, aim);
       const drawing = yield* pointer.drawn;
       const address = page.url();
       pointed = { ...point, document: documents, address, seen: drawing !== null };
@@ -596,8 +651,9 @@ export const makeDriverPage = (options: {
       action: "move" | "click",
       deadline: number,
       pointer: PointerReporter,
+      aim?: BrowserPointerAim,
     ) {
-      const { drawing, from } = yield* sendPoint(point, action, pointer);
+      const { drawing, from } = yield* sendPoint(point, action, pointer, aim);
       if (drawing === null) return;
       const size =
         from === null
@@ -618,12 +674,15 @@ export const makeDriverPage = (options: {
       target: Target,
       deadline: number,
       pointer: PointerReporter,
+      shown: TreeTarget | undefined,
+      reason: string | undefined,
     ) {
       if ((yield* pointer.drawn) === null) return;
       // A selector that matches nothing fails as the typing does, with no pointer sent anywhere.
       if ((yield* attempt(() => target.count()).pipe(Effect.orElseSucceed(() => 0))) === 0) return;
       if (yield* attempt(() => target.focused()).pipe(Effect.orElseSucceed(() => false))) return;
-      yield* pointTo(yield* targetPoint(target, {}), "move", deadline, pointer);
+      const spot = yield* targetPoint(target, {});
+      yield* pointTo(spot, "move", deadline, pointer, aimAt("type", spot, shown, reason));
     });
 
     /** The page's dialog opening: an action that opens one ends there, for the bot to answer it. */
@@ -709,8 +768,8 @@ export const makeDriverPage = (options: {
       return ref === undefined ? undefined : named.get(ref);
     };
 
-    /** Whether a box, a switch or a radio is checked once a click is done: none when it cannot be read. */
-    const checkedAfter = (target: Target): Effect.Effect<boolean | undefined> =>
+    /** Whether a box, a switch or a radio is checked now: none when it cannot be read. */
+    const checkedNow = (target: Target): Effect.Effect<boolean | undefined> =>
       attempt(() => target.checked()).pipe(
         Effect.timeoutOption(Duration.millis(CHECKED_READ_MS)),
         Effect.map((read) =>
@@ -742,7 +801,17 @@ export const makeDriverPage = (options: {
             const target = action.locator === undefined ? undefined : yield* locate(action.locator);
             const shown = action.locator === undefined ? undefined : describe(action.locator);
             const point = yield* targetPoint(target, action);
-            yield* pointTo(point, "click", deadline, pointer);
+            const verb =
+              target === undefined || shown === undefined || !toggles(shown, action)
+                ? "click"
+                : toggleVerb(shown.role, yield* checkedNow(target));
+            yield* pointTo(
+              point,
+              "click",
+              deadline,
+              pointer,
+              aimAt(verb, point, shown, action.reason),
+            );
             const options = { button: action.button ?? "left", clickCount: action.clickCount ?? 1 };
             const timeout = yield* remaining(deadline);
             const clicked = attempt(() =>
@@ -754,14 +823,20 @@ export const makeDriverPage = (options: {
               ? clicked
               : clicked.pipe(Effect.catch(namedTimeout(target)));
             if (target === undefined || shown === undefined) return {};
-            const checked = toggles(shown, action) ? yield* checkedAfter(target) : undefined;
+            const checked = toggles(shown, action) ? yield* checkedNow(target) : undefined;
             return outcome({ target: actTarget(shown, checked) });
           }
           case "hover": {
             const target = action.locator === undefined ? undefined : yield* locate(action.locator);
             const shown = action.locator === undefined ? undefined : describe(action.locator);
             const point = yield* targetPoint(target, action);
-            yield* pointTo(point, "move", deadline, pointer);
+            yield* pointTo(
+              point,
+              "move",
+              deadline,
+              pointer,
+              aimAt("hover", point, shown, action.reason),
+            );
             const timeout = yield* remaining(deadline);
             yield* attempt(() =>
               target === undefined ? page.mouse.move(point.x, point.y) : target.hover(timeout),
@@ -773,7 +848,9 @@ export const makeDriverPage = (options: {
             // The field by its name alone: what is typed is never kept.
             const shown = action.locator === undefined ? undefined : describe(action.locator);
             const typed = outcome({ target: shown === undefined ? undefined : actTarget(shown) });
-            if (target !== undefined) yield* pointToField(target, deadline, pointer);
+            if (target !== undefined) {
+              yield* pointToField(target, deadline, pointer, shown, action.reason);
+            }
             if (target !== undefined && action.clear === true) {
               const timeout = yield* remaining(deadline);
               if (yield* attempt(() => target.valueOnly())) {
@@ -836,7 +913,13 @@ export const makeDriverPage = (options: {
             const from = describe(action.source);
             const to = describe(action.target);
             const start = yield* targetPoint(source, {});
-            yield* pointTo(start, "move", deadline, pointer);
+            yield* pointTo(
+              start,
+              "move",
+              deadline,
+              pointer,
+              aimAt("drag", start, from, action.reason),
+            );
             const timeout = yield* remaining(deadline);
             yield* attempt(() => source.hover(timeout));
             yield* attempt(() => page.mouse.down());

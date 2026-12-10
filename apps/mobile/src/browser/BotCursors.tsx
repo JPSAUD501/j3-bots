@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserCursor } from "@j3-bots/client-runtime";
 import {
+  aimFrame,
   arrivingAt,
   type DrawnRect,
   type PageSize,
@@ -10,11 +11,21 @@ import {
   restingAt,
   startMove,
   stepPointer,
+  tagOffset,
+  tagSide,
 } from "@j3-bots/client-runtime/presentation";
-import type { Bot, BotId, BrowserTabRef } from "@j3-bots/contracts";
-import { easeOutCurve, motion as durations, moveResponse, pointer } from "@j3-bots/design-tokens";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { View } from "react-native";
+import { pointerVerbs, type PointerVerbs } from "@j3-bots/client-runtime/wording";
+import type { Bot, BotId, BrowserPointerAim, BrowserTabRef } from "@j3-bots/contracts";
+import {
+  easeOutCurve,
+  motion as durations,
+  moveResponse,
+  pointer,
+  reanimatedSpring,
+  springs,
+} from "@j3-bots/design-tokens";
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { View, type ViewStyle } from "react-native";
 import Animated, {
   Easing,
   FadeIn,
@@ -23,15 +34,71 @@ import Animated, {
   useFrameCallback,
   useSharedValue,
   withDelay,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Path } from "react-native-svg";
+import { useI18n } from "../i18n.ts";
 import { useBots } from "../presentation.tsx";
 import { useBotInk } from "../conversation/tint.ts";
 import { useReducedMotion } from "../motion.ts";
+import { Text } from "../text.tsx";
 
 const easeOut = Easing.bezier(...easeOutCurve);
+const markSpring = reanimatedSpring(springs.slide);
+
+/**
+ * What a pointer is about to do on an element, from the point that said so,
+ * at `at`, until a beat after it arrives, when it fades (`leaving`).
+ */
+interface Gesture {
+  readonly aim: BrowserPointerAim;
+  readonly at: { readonly x: number; readonly y: number };
+  readonly sequence: number;
+  readonly leaving: boolean;
+}
+
+/** The gesture a point starts, or, at a point with no element, the one under way, leaving. */
+function nextGesture(now: Gesture | null, to: BrowserCursor): Gesture | null {
+  if (to.aim !== null) {
+    return { aim: to.aim, at: { x: to.x, y: to.y }, sequence: to.sequence, leaving: false };
+  }
+  return now === null || now.leaving ? now : { ...now, leaving: true };
+}
+
+/** Each corner of the marks: where it sits, and the two sides of it that are drawn. */
+const CORNERS: Readonly<Record<"topLeft" | "topRight" | "bottomLeft" | "bottomRight", ViewStyle>> =
+  {
+    topLeft: {
+      left: 0,
+      top: 0,
+      borderRightWidth: 0,
+      borderBottomWidth: 0,
+      borderTopLeftRadius: pointer.markRadius,
+    },
+    topRight: {
+      right: 0,
+      top: 0,
+      borderLeftWidth: 0,
+      borderBottomWidth: 0,
+      borderTopRightRadius: pointer.markRadius,
+    },
+    bottomLeft: {
+      left: 0,
+      bottom: 0,
+      borderRightWidth: 0,
+      borderTopWidth: 0,
+      borderBottomLeftRadius: pointer.markRadius,
+    },
+    bottomRight: {
+      right: 0,
+      bottom: 0,
+      borderLeftWidth: 0,
+      borderTopWidth: 0,
+      borderBottomRightRadius: pointer.markRadius,
+    },
+  };
 /** The longest a frame counts for, in seconds: a pointer whose callback was off sets off from rest. */
 const LONGEST_FRAME = 0.1;
 
@@ -62,7 +129,10 @@ export const withCursor = (
  * Only bots on the tab show, the one that pointed last on top. A pointer
  * comes in from behind its arrow where it first points; one from another
  * tab, or from before the page went to `address`, waits to show again where
- * it next points.
+ * it next points. Where a pointer goes to an element to act on it, the
+ * element gets a mark at each corner and the pointer a label of what it is
+ * to do there, as on the web (`BotCursor.tsx`); with no mouse to rest on it,
+ * the label never says why.
  */
 export function BotCursors({
   cursors,
@@ -82,6 +152,10 @@ export function BotCursors({
   readonly held: boolean;
 }) {
   const bots = useBots();
+  const i18n = useI18n();
+  const verbs = useMemo(() => pointerVerbs(i18n), [i18n]);
+  // Where the pointers are drawn, which a label keeps clear of the edges of.
+  const [area, setArea] = useState<PageSize | null>(null);
   // The pointers there were as the tab or its page last changed, which no longer say where the bots are.
   const place = `${tab} ${address}`;
   const [since, setSince] = useState<{ readonly place: string; readonly stale: Cursors }>({
@@ -119,6 +193,9 @@ export function BotCursors({
       className="absolute inset-0"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
+      onLayout={({ nativeEvent }) =>
+        setArea({ width: nativeEvent.layout.width, height: nativeEvent.layout.height })
+      }
     >
       {onIt.flatMap((botId) => {
         const cursor = live.get(botId);
@@ -137,6 +214,8 @@ export function BotCursors({
             held={held}
             answered={answered.get(botId) ?? null}
             onAnswered={(click) => setAnswered((now) => new Map(now).set(botId, click))}
+            verbs={verbs}
+            area={area}
           />,
         ];
       })}
@@ -153,6 +232,8 @@ function Pointer({
   held,
   answered,
   onAnswered,
+  verbs,
+  area,
 }: {
   readonly bot: Bot;
   readonly cursor: BrowserCursor;
@@ -163,6 +244,9 @@ function Pointer({
   /** The sequence of the bot's click this pointer last answered, null before any. */
   readonly answered: number | null;
   readonly onAnswered: (click: number) => void;
+  readonly verbs: PointerVerbs;
+  /** The size of what the pointers are drawn in, once known. */
+  readonly area: PageSize | null;
 }) {
   const ink = useBotInk(bot.profile.avatar);
   const reduced = useReducedMotion();
@@ -184,9 +268,58 @@ function Pointer({
   // The ring's strength: full as it spreads, until `ringHold`, then fading.
   const ringShown = useSharedValue(0);
 
+  // What the pointer is about to do, and what ends it: its hold once it arrives, its fade.
+  const [gesture, setGesture] = useState<Gesture | null>(() => nextGesture(null, cursor));
+  const [gestureOf, setGestureOf] = useState(cursor);
+  if (gestureOf !== cursor) {
+    setGestureOf(cursor);
+    setGesture(nextGesture(gesture, cursor));
+  }
+  /** The point of the gesture under way, which no hold or fade has ended yet. */
+  const aiming = useRef<number | null>(null);
+  const gestureTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const marksShown = useSharedValue(0);
+  const marksScale = useSharedValue(1);
+  const stopGestureTimer = () => {
+    if (gestureTimer.current !== null) clearTimeout(gestureTimer.current);
+    gestureTimer.current = null;
+  };
+  useEffect(
+    () => () => {
+      if (gestureTimer.current !== null) clearTimeout(gestureTimer.current);
+    },
+    [],
+  );
+  const endGesture = useEffectEvent(() => {
+    if (aiming.current === null) return;
+    aiming.current = null;
+    stopGestureTimer();
+    marksShown.set(withTiming(0, { duration: durations.state, easing: easeOut }));
+    setGesture((now) => (now === null || now.leaving ? now : { ...now, leaving: true }));
+    gestureTimer.current = setTimeout(() => {
+      gestureTimer.current = null;
+      setGesture((now) => (now?.leaving === true ? null : now));
+    }, durations.state);
+  });
+  const startGesture = useEffectEvent((to: BrowserCursor) => {
+    stopGestureTimer();
+    aiming.current = to.sequence;
+    marksShown.set(0);
+    marksShown.set(withTiming(1, { duration: durations.state, easing: easeOut }));
+    marksScale.set(reduced ? 1 : pointer.markFrom);
+    if (!reduced) marksScale.set(withSpring(1, markSpring));
+  });
+
   // The pointer lands: a click to answer plays there, a small ring that spreads and fades.
   const arrived = useEffectEvent((on: number) => {
     if (on !== latestMove.current) return;
+    // The marks and the label stay through the action, and a beat after.
+    if (aiming.current !== null && gestureTimer.current === null) {
+      gestureTimer.current = setTimeout(() => {
+        gestureTimer.current = null;
+        endGesture();
+      }, pointer.gestureHold);
+    }
     const click = pending.current;
     pending.current = null;
     if (click === null) return;
@@ -253,6 +386,8 @@ function Pointer({
     const bounds = pointerBounds(page);
     const now = motion.get();
     pending.current = to.action === "click" && to.sequence !== answered ? to.sequence : null;
+    if (to.aim === null) endGesture();
+    else startGesture(to);
     if (now === null) {
       go(reduced ? startMove(restingAt(at), at, 0, bounds) : arrivingAt(at, bounds));
       return;
@@ -269,6 +404,7 @@ function Pointer({
   const holding = useEffectEvent((now: boolean) => {
     if (now === wasHeld.current) return;
     wasHeld.current = now;
+    if (now) endGesture();
     const current = motion.get();
     if (!now || current === null) return;
     const target = current.moving
@@ -312,52 +448,162 @@ function Pointer({
     ],
   }));
 
-  const half = pointer.ringSize / 2;
-  return (
-    <Animated.View
-      entering={FadeIn.duration(durations.state)}
-      style={[{ position: "absolute", zIndex: layer }, placedStyle]}
-    >
+  const marksStyle = useAnimatedStyle(() => ({
+    opacity: marksShown.get(),
+    transform: [{ scale: marksScale.get() }],
+  }));
+
+  // The label: what the pointer is to do, by the element's name, clear of the edges where it goes.
+  const [labelSize, setLabelSize] = useState<PageSize | null>(null);
+  const name = gesture?.aim.name;
+  const label =
+    gesture === null || name === undefined ? null : { verb: verbs[gesture.aim.verb], name };
+  const labelShown = useSharedValue(0);
+  const labeled = label !== null && gesture !== null && !gesture.leaving;
+  useEffect(() => {
+    labelShown.set(
+      reduced ? (labeled ? 1 : 0) : withTiming(labeled ? 1 : 0, { duration: durations.state }),
+    );
+  }, [labelShown, labeled, reduced]);
+  const labelStyle = useAnimatedStyle(() => ({ opacity: labelShown.get() }));
+  const side =
+    gesture === null || labelSize === null || area === null
+      ? { x: 1 as const, y: 1 as const }
+      : tagSide(
+          {
+            x: drawn.left + (gesture.at.x / page.width) * drawn.width,
+            y: drawn.top + (gesture.at.y / page.height) * drawn.height,
+          },
+          labelSize,
+          area,
+        );
+  const offset = labelSize === null ? pointer.tagAt : tagOffset(side, labelSize);
+
+  const framed = gesture === null ? null : aimFrame(gesture.aim.box, page);
+  const pad = pointer.markPad;
+  const marks: ReactNode =
+    framed === null || gesture === null ? null : (
       <Animated.View
+        key={gesture.sequence}
+        pointerEvents="none"
         style={[
           {
             position: "absolute",
-            left: -half,
-            top: -half,
-            width: pointer.ringSize,
-            height: pointer.ringSize,
-            borderRadius: half,
-            borderWidth: 2,
-            borderColor: ink,
-            boxShadow: pointer.ringEdge,
+            left: drawn.left + framed.left * drawn.width - pad,
+            top: drawn.top + framed.top * drawn.height - pad,
+            width: framed.width * drawn.width + pad * 2,
+            height: framed.height * drawn.height + pad * 2,
+            zIndex: layer,
+            filter: pointer.markShadow,
           },
-          ringing,
+          marksStyle,
         ]}
-      />
-      <Animated.View style={arrowStyle}>
-        <View
-          style={{
-            position: "absolute",
-            left: -pointer.tip.x,
-            top: -pointer.tip.y,
-            filter: pointer.arrowShadow,
-          }}
-        >
-          <Svg
-            width={pointer.box}
-            height={pointer.box}
-            viewBox={`0 0 ${pointer.box} ${pointer.box}`}
-          >
-            <Path
-              d={pointer.arrow}
-              fill={ink}
-              stroke={pointer.light}
-              strokeWidth={pointer.outline}
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </View>
+      >
+        {Object.entries(CORNERS).map(([key, corner]) => (
+          <View
+            key={key}
+            style={[
+              {
+                position: "absolute",
+                width: pointer.mark,
+                height: pointer.mark,
+                borderColor: ink,
+                borderWidth: pointer.markWidth,
+              },
+              corner,
+            ]}
+          />
+        ))}
       </Animated.View>
-    </Animated.View>
+    );
+
+  const half = pointer.ringSize / 2;
+  return (
+    <>
+      {marks}
+      <Animated.View
+        entering={FadeIn.duration(durations.state)}
+        style={[{ position: "absolute", zIndex: labeled ? layer + 1000 : layer }, placedStyle]}
+      >
+        <Animated.View
+          style={[
+            {
+              position: "absolute",
+              left: -half,
+              top: -half,
+              width: pointer.ringSize,
+              height: pointer.ringSize,
+              borderRadius: half,
+              borderWidth: 2,
+              borderColor: ink,
+              boxShadow: pointer.ringEdge,
+            },
+            ringing,
+          ]}
+        />
+        <Animated.View style={arrowStyle}>
+          <View
+            style={{
+              position: "absolute",
+              left: -pointer.tip.x,
+              top: -pointer.tip.y,
+              filter: pointer.arrowShadow,
+            }}
+          >
+            <Svg
+              width={pointer.box}
+              height={pointer.box}
+              viewBox={`0 0 ${pointer.box} ${pointer.box}`}
+            >
+              <Path
+                d={pointer.arrow}
+                fill={ink}
+                stroke={pointer.light}
+                strokeWidth={pointer.outline}
+                strokeLinejoin="round"
+              />
+            </Svg>
+          </View>
+        </Animated.View>
+        {label !== null && (
+          <Animated.View
+            onLayout={({ nativeEvent }) => {
+              const { width, height } = nativeEvent.layout;
+              if (labelSize?.width !== width || labelSize.height !== height) {
+                setLabelSize({ width, height });
+              }
+            }}
+            style={[
+              {
+                position: "absolute",
+                left: offset.x,
+                top: offset.y,
+                maxWidth: pointer.tagWidest,
+                paddingHorizontal: 8,
+                paddingVertical: 2,
+                borderRadius: 4,
+                backgroundColor: pointer.light,
+                borderWidth: pointer.tagEdge,
+                borderColor: ink,
+                boxShadow: pointer.tagShadow,
+              },
+              labelStyle,
+            ]}
+          >
+            <Text
+              numberOfLines={pointer.labelLines}
+              className="text-xs font-semibold"
+              style={{ color: pointer.ink }}
+            >
+              {label.verb}
+              <Text className="font-normal" style={{ color: pointer.inkSoft }}>
+                {" · "}
+                {label.name}
+              </Text>
+            </Text>
+          </Animated.View>
+        )}
+      </Animated.View>
+    </>
   );
 }

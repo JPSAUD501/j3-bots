@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { serveHostOnSocket } from "@j3-bots/browser";
+import { pointerVerbs } from "@j3-bots/client-runtime/wording";
 import {
   BrowserExtensionId,
   BrowserHostError,
@@ -1108,6 +1109,7 @@ export const serveBrowser = (options: {
     });
 
     const browser = yield* makeDesktopBrowser({
+      pointerVerbs: () => pointerVerbs(options.language.i18n()),
       permissions: {
         prepare: permissions.prepare,
         // A page loads again without what a bot may not have, and fails on a certificate error.

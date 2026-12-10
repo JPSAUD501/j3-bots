@@ -3,6 +3,7 @@ import {
   BookmarkId,
   BookmarkTitle,
   BookmarkUrl,
+  BrowserActReason,
   BrowserAddress,
   BrowserCoordinate,
   BrowserKeyModifier,
@@ -182,6 +183,12 @@ const actFields = {
   deltaX: delta("right (negative: left)"),
   deltaY: delta("down (negative: up)"),
   timeoutMs,
+  reason: Schema.optionalKey(
+    described(
+      BrowserActReason,
+      "Why, in a few words, for your user to read beside your pointer as it goes there, such as `Only direct flights`. For `click`, `type`, `hover` and `drag`. Optional.",
+    ),
+  ),
 };
 
 const BrowserActToolInput = toolInput({ tab, ...actFields });

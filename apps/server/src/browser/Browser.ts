@@ -19,6 +19,7 @@ import {
   type BrowserHostHello,
   type BrowserLoadError,
   type BrowserPageState,
+  type BrowserPointerAim,
   type BrowserPageSnapshot,
   type BrowserPasskey,
   type BrowserTab,
@@ -210,13 +211,14 @@ export interface WatchedTab {
   readonly closed: Effect.Effect<void>;
 }
 
-/** Where a bot's action points while it runs, for its cursor. */
+/** Where a bot's action points while it runs, for its cursor, and what it is to do there. */
 export interface BotPointer {
   readonly tab: BrowserTabRef;
   readonly botId: BotId | null;
   readonly action: "move" | "click";
   readonly x: number;
   readonly y: number;
+  readonly aim?: BrowserPointerAim;
 }
 
 /** A tab's control and its live host, for the server's own fill. */
@@ -1074,6 +1076,8 @@ export const layer = Layer.effect(
               action: event.action,
               x: event.x,
               y: event.y,
+              // What a private tab's page holds is never told beyond it.
+              ...(event.aim === undefined || tab.private ? {} : { aim: event.aim }),
             });
           }
           case "download.started": {

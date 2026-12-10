@@ -3,6 +3,7 @@ import { moveArrival, moveResponse, pointer } from "@j3-bots/design-tokens";
 import { describe, expect, it } from "vite-plus/test";
 import type { Point } from "./browser.ts";
 import {
+  aimFrame,
   arrivingAt,
   leanFor,
   pathAt,
@@ -235,5 +236,35 @@ describe("a bot pointer's tag", () => {
     expect(tagSide({ x: 400, y: 300 }, size, page)).toEqual({ x: 1, y: 1 });
     expect(tagSide({ x: page.width - 60, y: 300 }, size, page)).toEqual({ x: -1, y: 1 });
     expect(tagSide({ x: 400, y: page.height - 20 }, size, page)).toEqual({ x: 1, y: -1 });
+  });
+});
+
+describe("a bot pointer's marks", () => {
+  it("frame the part of the element the page shows, as shares of the page", () => {
+    expect(aimFrame({ x: 320, y: 200, width: 128, height: 40 }, page)).toEqual({
+      left: 0.25,
+      top: 0.25,
+      width: 0.1,
+      height: 0.05,
+    });
+    // An element past the page's bottom right, and one past its top left, are framed where the page shows them.
+    expect(aimFrame({ x: 1200, y: 760, width: 200, height: 100 }, page)).toEqual({
+      left: 1200 / 1280,
+      top: 0.95,
+      width: 80 / 1280,
+      height: 0.05,
+    });
+    expect(aimFrame({ x: -40, y: -10, width: 168, height: 50 }, page)).toEqual({
+      left: 0,
+      top: 0,
+      width: 0.1,
+      height: 0.05,
+    });
+  });
+
+  it("frame nothing the page does not show, nor on a page of no size", () => {
+    expect(aimFrame({ x: 1300, y: 10, width: 40, height: 40 }, page)).toBeNull();
+    expect(aimFrame({ x: 10, y: -60, width: 40, height: 40 }, page)).toBeNull();
+    expect(aimFrame({ x: 10, y: 10, width: 40, height: 40 }, { width: 0, height: 0 })).toBeNull();
   });
 });
