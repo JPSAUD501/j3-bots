@@ -25,13 +25,17 @@ import { lineField } from "../../components/ui/field";
 import { Switch } from "../../components/ui/switch";
 import { cn } from "../../lib/cn";
 import { popup } from "./controls";
+import { GroupLabel } from "../GroupLabel";
+import type { TabFace } from "./presence/bar";
 import type { GroupSaving } from "./savedGroups";
 
-// A group of tabs in the strip, as Chrome's: a chip before its tabs, in the
-// group's color and with its name, which collapses the group or opens it
-// again, and dragged, moves the group whole; its right-click, or the menu
-// key, opens a small editor of its name and color, which also opens on a
-// group the person just made.
+// A group of tabs in the strip, as Chrome's: a chip before its tabs, over a
+// line of the group's color that runs under them, which collapses the group
+// or opens it again, and dragged, moves the group whole; its right-click, or
+// the menu key, opens a small editor of its name and color, which also opens
+// on a group the person just made. The chip is the group's mark and name on
+// the strip itself, with no fill: the mark is the faces of the bots on its
+// tabs now, or else a dot of its color (`GroupLabel`).
 
 const isColor = Schema.is(TabGroupColor);
 
@@ -51,8 +55,17 @@ const row =
   "ink flex h-8 items-center rounded-md px-2 text-start text-sm outline-none hover:bg-muted focus-visible:bg-muted disabled:text-muted-foreground disabled:hover:bg-transparent";
 
 /** A chip's look, which `ChipMeasure` shares so the strip knows how wide each is. */
-const chip =
-  "inline-flex h-6 max-w-40 items-center justify-center rounded-md px-2 text-xs font-medium whitespace-nowrap";
+const chipLook = (group: Pick<DesktopTabGroup, "title">, faces: ReadonlyArray<TabFace>) =>
+  cn(
+    "inline-flex h-6 max-w-40 items-center justify-center gap-1.5 rounded-md text-xs font-medium whitespace-nowrap",
+    group.title !== ""
+      ? faces.length === 0
+        ? "px-2"
+        : "ps-1 pe-2"
+      : faces.length === 0
+        ? "w-6"
+        : "px-1",
+  );
 
 /** What a group is called, for a chip with no name and the tab menu: its color. */
 export const useGroupName = () => {
@@ -69,24 +82,34 @@ export const useGroupName = () => {
  */
 export function ChipMeasure({
   groups,
+  faces,
   onMeasured,
 }: {
   readonly groups: ReadonlyArray<DesktopTabGroup>;
+  /** The faces each group's chip shows. */
+  readonly faces: (group: DesktopTabGroup) => ReadonlyArray<TabFace>;
   readonly onMeasured: (widths: ReadonlyMap<string, number>) => void;
 }) {
   const measure = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = measure.current;
     if (element === null) return;
-    // One measured chip per group, in their order.
-    const widths = new Map<string, number>();
-    groups.forEach((group, index) => {
-      const each = element.children.item(index);
-      if (each instanceof HTMLElement) {
-        widths.set(group.id, Math.min(CHIP_WIDEST, Math.ceil(each.offsetWidth)));
-      }
-    });
-    onMeasured(widths);
+    const measureAll = () => {
+      // One measured chip per group, in their order.
+      const widths = new Map<string, number>();
+      groups.forEach((group, index) => {
+        const each = element.children.item(index);
+        if (each instanceof HTMLElement) {
+          widths.set(group.id, Math.min(CHIP_WIDEST, Math.ceil(each.offsetWidth)));
+        }
+      });
+      onMeasured(widths);
+    };
+    measureAll();
+    // A bot coming onto a group's tabs, or leaving them, changes its chip's width alone.
+    const observer = new ResizeObserver(measureAll);
+    for (const each of element.children) observer.observe(each);
+    return () => observer.disconnect();
   }, [groups, onMeasured]);
   return (
     <div
@@ -95,8 +118,8 @@ export function ChipMeasure({
       className="pointer-events-none invisible absolute start-0 top-0 flex"
     >
       {groups.map((group) => (
-        <span key={group.id} className={cn(chip, group.title === "" && "w-6 px-0")}>
-          {group.title}
+        <span key={group.id} className={chipLook(group, faces(group))}>
+          <GroupLabel title={group.title} color={group.color} faces={faces(group)} measuring />
         </span>
       ))}
     </div>
@@ -106,6 +129,7 @@ export function ChipMeasure({
 export function GroupChip({
   group,
   count,
+  faces,
   raised,
   ref,
   onPointerDown,
@@ -115,6 +139,8 @@ export function GroupChip({
   readonly group: DesktopTabGroup;
   /** How many tabs it holds. */
   readonly count: number;
+  /** The bots on its tabs now (`groupFaces`). */
+  readonly faces: ReadonlyArray<TabFace>;
   /** Dragged with its group: it lies over the tabs it passes. */
   readonly raised: boolean;
   readonly ref: (element: HTMLDivElement | null) => void;
@@ -155,18 +181,11 @@ export function GroupChip({
           }
         }}
         className={cn(
-          chip,
-          "ink touch-none outline-none select-none focus-visible:outline-2 focus-visible:outline-accent",
-          group.title === ""
-            ? "w-6 px-0"
-            : "bg-(--group-soft) text-foreground ring-1 ring-(--group) ring-inset",
+          chipLook(group, faces),
+          "ink touch-none text-foreground outline-none select-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent [--avatar-cutout:var(--sidebar)]",
         )}
       >
-        {group.title === "" ? (
-          <span aria-hidden className="size-3 rounded-full bg-(--group)" />
-        ) : (
-          <span className="truncate">{group.title}</span>
-        )}
+        <GroupLabel title={group.title} color={group.color} faces={faces} />
       </button>
     </div>
   );

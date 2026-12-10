@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { BrowserTabRef } from "@j3-bots/contracts";
+import { groupFaces } from "@j3-bots/client-runtime/presentation";
 import {
   type BrowserTabDragOver,
   type BrowserWindowId,
@@ -71,9 +72,13 @@ import { Icon } from "../../components/ui/icon";
 // it is let go or dragged out again (decision 0142). Its own menu
 // opens on a right-click. Pinned tabs come first, as their icon alone. In a window that fills the screen
 // the tabs reach its top edge, so a press there still finds one, as in Chrome. A
-// group's tabs sit together after its chip, over a line in its color; a tab
+// group's tabs sit together after its chip, over a line in its color that starts
+// under the chip and, the group collapsed, stays under the chip alone; a tab
 // dragged between two of them joins it, and one dragged past its edge leaves it. A link
 // or text dropped on a tab opens in it, and dropped elsewhere on the strip, in a new tab.
+
+/** How far in from a chip's edges its group's line starts, and ends while the group is collapsed. */
+const LINE_INSET = 4;
 
 /** How far the pointer goes before a press on a tab becomes a drag. */
 const DRAG_START = 5;
@@ -369,7 +374,10 @@ export function TabStrip({
     return all;
   }, [ordered, leaving, byId]);
 
-  /** Each group's line: from under its chip's middle to the end of its last tab drawn. */
+  /**
+   * Each group's line: from under its chip's start to the end of its last tab
+   * drawn, or under its chip alone while it is collapsed.
+   */
   const linesOf = (slots: ReadonlyArray<Slot>) => {
     const at = new Map(slots.map((slot) => [slot.ref, slot]));
     const lines = new Map<string, Room>();
@@ -377,9 +385,10 @@ export function TabStrip({
       const chip = at.get(chipKey(group.id));
       const last = shownOrder.findLast((tab) => tab.group === group.id);
       const end = last === undefined ? undefined : at.get(last.ref);
-      if (chip === undefined || end === undefined || group.collapsed) continue;
-      const start = chip.x + chip.width / 2;
-      lines.set(lineKey(group.id), { x: start, width: Math.max(0, end.x + end.width - start) });
+      if (chip === undefined || end === undefined) continue;
+      const start = chip.x + LINE_INSET;
+      const stop = group.collapsed ? chip.x + chip.width - LINE_INSET : end.x + end.width;
+      lines.set(lineKey(group.id), { x: start, width: Math.max(0, stop - start) });
     }
     return lines;
   };
@@ -425,9 +434,9 @@ export function TabStrip({
         targets.set(key, line);
         continue;
       }
-      // A collapsed group's line draws in under its chip.
+      // A group whose chip is not drawn, as one a drag would end, draws its line in.
       const chip = targets.get(chipKey(group.id));
-      targets.set(key, { x: chip === undefined ? 0 : chip.x + chip.width / 2, width: 0 });
+      targets.set(key, { x: chip === undefined ? 0 : chip.x + LINE_INSET, width: 0 });
       folded.add(key);
     }
     const closing = new Set<string>();
@@ -1076,6 +1085,13 @@ export function TabStrip({
     return () => onCover("groupEditor", false);
   }, [onCover, editorOpen]);
   const groupName = useGroupName();
+  /** The faces on a group's chip: the bots on its tabs now. */
+  const chipFaces = (group: DesktopTabGroup) =>
+    presence === undefined
+      ? []
+      : groupFaces(
+          ordered.filter((tab) => tab.group === group.id).map((tab) => presence.faces(tab.ref)),
+        );
 
   const tabOf = (tab: DesktopBrowserTab, width: number | null, closing: boolean) => {
     const group = tab.group === null ? undefined : byId.get(tab.group);
@@ -1122,6 +1138,7 @@ export function TabStrip({
       key={chipKey(group.id)}
       group={group}
       count={count}
+      faces={chipFaces(group)}
       raised={groupDrag?.group === group.id}
       onPointerDown={(event) => beginGroup(group.id, event)}
       ref={(element) => {
@@ -1292,7 +1309,7 @@ export function TabStrip({
           command={command}
         />
       </div>
-      <ChipMeasure groups={groups} onMeasured={measured} />
+      <ChipMeasure groups={groups} faces={chipFaces} onMeasured={measured} />
       {editorOpen && (
         <GroupEditor
           key={editingGroup.id}

@@ -21,10 +21,10 @@ import {
   MenuPopup,
   MenuSubmenu,
 } from "../../../components/ui/menu";
-import { cn } from "../../../lib/cn";
 import { barKeyDown } from "../panes";
 import { SiteTile } from "../SiteTile";
-import { groupTint, useGroupName } from "../TabGroups";
+import { GroupLabel } from "../../GroupLabel";
+import { useGroupName } from "../TabGroups";
 import { type BookmarkLink, childrenOf, type DesktopBookmarks } from "./library";
 import { Icon } from "../../../components/ui/icon";
 
@@ -219,22 +219,13 @@ function SavedGroupChip({
   const chip = (
     <button
       type="button"
-      style={groupTint(group)}
       aria-label={`${name} · ${plural("desktopBrowser.tabGroups.count", group.tabs.length)}`}
       title={`${name}\n${plural("desktopBrowser.tabGroups.count", group.tabs.length)}`}
       onClick={() => saved.onOpen(group, false)}
-      className={cn(
-        "pressable flex h-6 max-w-40 items-center gap-1.5 rounded-md px-2 font-medium text-foreground outline-none focus-visible:outline-2 focus-visible:outline-accent data-popup-open:brightness-95",
-        group.title === ""
-          ? "hover:bg-muted"
-          : "bg-(--group-soft) ring-1 ring-(--group) ring-inset hover:brightness-95",
-      )}
+      // As the group's chip on the strip: a dot of its color and its name, on no fill.
+      className="pressable flex h-6 max-w-40 items-center gap-1.5 rounded-md px-2 font-medium text-foreground outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-muted"
     >
-      {group.title === "" ? (
-        <span aria-hidden className="size-3 rounded-full bg-(--group)" />
-      ) : (
-        <span className="truncate">{group.title}</span>
-      )}
+      <GroupLabel title={group.title} color={group.color} faces={[]} />
     </button>
   );
   return (

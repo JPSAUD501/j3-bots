@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type FaceLight, tabFaces } from "@j3-bots/client-runtime/presentation";
-import type { BotId, BrowserTabRef } from "@j3-bots/contracts";
+import { type LitFace, tabFaces } from "@j3-bots/client-runtime/presentation";
+import type { BrowserTabRef } from "@j3-bots/contracts";
 import type { DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import { useBots } from "../../../app/context";
 import { BotAvatar } from "../../../components/avatar/BotAvatar";
@@ -11,15 +11,14 @@ import { TabTile } from "../TabTile";
 import { useTabsNow } from "./onTabs";
 
 /** The bot a tab's badge shows, and how it is lit. */
-export interface TabFace {
-  readonly botId: BotId;
-  readonly light: FaceLight;
-}
+export type TabFace = LitFace;
 
 /** Who is on the desktop browser's tabs, as its strip shows them. */
 export interface BarPresence {
   /** The bot most recently on the tab, for the badge on its icon; null while none is. */
   readonly face: (tab: BrowserTabRef) => TabFace | null;
+  /** Every bot on the tab now, the most recent first, for its group's chip. */
+  readonly faces: (tab: BrowserTabRef) => ReadonlyArray<TabFace>;
   /** The names of the bots on the tab, to find it by. */
   readonly names: (tab: BrowserTabRef) => ReadonlyArray<string>;
 }
@@ -33,6 +32,10 @@ export function useBarPresence(): BarPresence {
     face: (ref) => {
       const tab = tabs.get(ref);
       return tab === undefined ? null : (tabFaces(tab, waitsForPerson)[0] ?? null);
+    },
+    faces: (ref) => {
+      const tab = tabs.get(ref);
+      return tab === undefined ? [] : tabFaces(tab, waitsForPerson);
     },
     names: (ref) =>
       (tabs.get(ref)?.onIt ?? []).flatMap((botId) => bots.get(botId)?.profile.name ?? []),

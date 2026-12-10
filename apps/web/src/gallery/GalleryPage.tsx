@@ -73,18 +73,20 @@ import {
   SecretName,
   SiteOrigin,
 } from "@j3-bots/contracts";
-import type {
-  BrowserContextMenu,
-  BrowserWindowKind,
-  DesktopBrowserState,
-  DesktopBrowserTab,
-  LocalPairingLink,
-  LocalServerState,
-  LookingAtSettings,
-  PhoneAccess,
-  RecordingCheck,
-  ServerUpdate,
-  UseThisComputerResult,
+import {
+  type BrowserContextMenu,
+  type BrowserWindowKind,
+  type DesktopBrowserState,
+  type DesktopBrowserTab,
+  type DesktopTabGroup,
+  type LocalPairingLink,
+  type LocalServerState,
+  type LookingAtSettings,
+  type PhoneAccess,
+  type RecordingCheck,
+  type ServerUpdate,
+  TabGroupId,
+  type UseThisComputerResult,
 } from "@j3-bots/desktop-bridge";
 import type { DesktopExtension, DesktopExtensions } from "@j3-bots/desktop-bridge/extensions";
 import {
@@ -8568,6 +8570,10 @@ function ShellFrame({
 /** The bot on each of `onTabs`, as the badge on the tab's icon shows it. */
 const samplePresence = (onTabs: ReadonlyMap<BrowserTabRef, TabFace>): BarPresence => ({
   face: (ref) => onTabs.get(ref) ?? null,
+  faces: (ref) => {
+    const face = onTabs.get(ref);
+    return face === undefined ? [] : [face];
+  },
   names: () => [],
 });
 
@@ -8774,12 +8780,81 @@ const desktopBrowserAt = (
   {
     front = tabs[0]?.ref ?? null,
     kind = "shared",
+    groups = [],
     ...rest
   }: Partial<Omit<DesktopBrowserState, "tabs" | "windows" | "here">> & {
     readonly front?: BrowserTabRef | null;
     readonly kind?: BrowserWindowKind;
+    /** The window's groups of tabs. */
+    readonly groups?: ReadonlyArray<DesktopTabGroup>;
   } = {},
-): DesktopBrowserState => sampleBrowserState(tabs, front, rest, kind);
+): DesktopBrowserState => {
+  const state = sampleBrowserState(tabs, front, rest, kind);
+  return { ...state, windows: state.windows.map((window) => ({ ...window, groups })) };
+};
+
+/** A group of tabs in the gallery's window. */
+const sampleGroup = (
+  id: string,
+  title: string,
+  color: DesktopTabGroup["color"],
+  collapsed = false,
+): DesktopTabGroup => ({ id: TabGroupId.make(id), title, color, collapsed, saved: null });
+
+/**
+ * The person's tabs and their bots', in groups: the person's "Kitchen reno"
+ * and a group with no name; Scout's "Stand mixers", Scout acting on the tab
+ * in front; Iris's "Lisbon flights", Iris waiting for the person; and the
+ * person's "Taxes 2026", with Wren on one of its tabs. `collapsed` names the
+ * groups drawn collapsed.
+ */
+const groupedTabs = (collapsed: ReadonlyArray<string> = []) => {
+  const group = (id: string, title: string, color: DesktopTabGroup["color"]) =>
+    sampleGroup(id, title, color, collapsed.includes(id));
+  const reno = group("reno", "Kitchen reno", "teal");
+  const mixers = group("mixers", "Stand mixers", "tangerine");
+  const flights = group("flights", "Lisbon flights", "sky");
+  const taxes = group("taxes", "Taxes 2026", "honey");
+  const loose = group("loose", "", "lime");
+  const tab = (name: string, title: string, url: string, inGroup: DesktopTabGroup | null) =>
+    sampleDesktopTab(name, { title, url, group: inGroup?.id ?? null });
+  return {
+    groups: [reno, mixers, flights, taxes, loose],
+    tabs: [
+      sampleDesktopTab("mail", {
+        url: "https://mail.example/inbox",
+        title: "Inbox · Mail",
+        pinned: true,
+      }),
+      tab("reno-1", "Cabinet ideas · Home Board", "https://homeboard.example/cabinets", reno),
+      tab("reno-2", "Backsplash · Tile Depot", "https://tiles.example/backsplash", reno),
+      tab("mixers-1", "KitchenPro 5 qt · Appliance Hub", "https://appliances.example/kp5", mixers),
+      tab("mixers-2", "Best stand mixers · Reviews", "https://reviews.example/mixers", mixers),
+      tab("flights-1", "LIS round trip · SkyFares", "https://flights.example/lis", flights),
+      tab("flights-2", "Alfama guesthouse · Stays", "https://stays.example/alfama", flights),
+      tab("taxes-1", "Deductions · Revenue Service", "https://tax.example/deductions", taxes),
+      tab("taxes-2", "Receipts · Drive", "https://drive.example/receipts", taxes),
+      tab("loose-1", "Weather · This week", "https://weather.example/", loose),
+    ],
+    onTabs: new Map<BrowserTabRef, TabFace>([
+      [sampleTabRef("mixers-1"), { botId: ids.scout, light: "acting" }],
+      [sampleTabRef("mixers-2"), { botId: ids.scout, light: "still" }],
+      [sampleTabRef("flights-1"), { botId: ids.iris, light: "waiting" }],
+      [sampleTabRef("taxes-2"), { botId: ids.wren, light: "still" }],
+    ]),
+  };
+};
+
+/** The gallery's browser with `groupedTabs`, the tab Scout acts on in front. */
+function GroupedBrowserFrame({ collapsed }: { readonly collapsed?: ReadonlyArray<string> }) {
+  const { groups, tabs, onTabs } = groupedTabs(collapsed);
+  return (
+    <DesktopBrowserFrame
+      state={desktopBrowserAt(tabs, { front: sampleTabRef("mixers-1"), groups })}
+      onTabs={onTabs}
+    />
+  );
+}
 
 function DesktopBrowserSection() {
   return (
@@ -8871,6 +8946,20 @@ function DesktopBrowserSection() {
               ])
             }
           />
+        </Frame>
+        <Frame
+          label="Groups of tabs: each chip a dot of its color and its name, over a line under its tabs. A group a bot is on shows the bot's face in place of the dot, lit as on its tabs: Scout acting, Iris waiting for the person (amber), Wren on a tab of the person's own group"
+          width={1280}
+          height={160}
+        >
+          <GroupedBrowserFrame />
+        </Frame>
+        <Frame
+          label="Groups collapsed: the person's, Iris's and the unnamed one, each its chip alone over a short line"
+          width={1280}
+          height={160}
+        >
+          <GroupedBrowserFrame collapsed={["reno", "flights", "loose"]} />
         </Frame>
         <Frame
           label="Protected video this computer cannot play: the icon that opens the page in Chrome"

@@ -546,9 +546,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           (now) =>
             now.tabs.filter((tab) => tab.group !== null && tab.group === group?.id).length === 2,
         );
+        // The bot is on the tabs it opened: its face is on their group's chip, in place of the
+        // dot the person's group shows.
+        const botChip = page.getByRole("button", { name: "Lisbon trip · 2 tabs" });
         yield* Effect.promise(() =>
-          page.getByRole("button", { name: "Lisbon trip · 2 tabs" }).waitFor({ timeout: STEP }),
+          botChip.locator("svg.avatar").first().waitFor({ timeout: STEP }),
         );
+        assert.strictEqual(yield* Effect.promise(() => chip.locator("svg.avatar").count()), 0);
 
         // Trip's chip, dragged before two, takes its tabs along, and the drag leaves it open.
         const tripTabs = (now: DesktopBrowserState) =>
