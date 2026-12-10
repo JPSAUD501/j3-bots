@@ -106,7 +106,6 @@ it.effect("notifies every socket of what a bot adds where no socket looks, and n
       stepCount: 0,
       apps: [],
       work: null,
-      run: null,
       status: { _tag: "running" },
     });
     const card = yield* add(quill.id, {

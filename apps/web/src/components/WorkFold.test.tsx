@@ -70,7 +70,6 @@ const fold = (turn: TurnWork, live: boolean, ended = !live): WorkFoldEntry => ({
   stepCount: 3,
   apps: [],
   work: turn,
-  run: null,
   status: !ended
     ? { _tag: "running" }
     : {
@@ -152,12 +151,13 @@ describe("a turn's row", () => {
       },
       false,
     );
-    expect(html).toContain("Worked");
-    expect(html).toContain("3 steps");
+    // Under the reply, a quiet way into the steps, with no count.
+    expect(html).toContain("See what it did");
+    expect(html).not.toContain("3 steps");
     expect(html).not.toContain("Checking prices");
   });
 
-  it("does not draw a plan of one step as a plan", () => {
+  it("does not draw a plan of one step as a plan, though its line says the step", () => {
     const html = row(
       {
         plan: { steps: [{ text: "Reply to the question", status: "running" }] },
@@ -165,7 +165,8 @@ describe("a turn's row", () => {
       },
       true,
     );
-    expect(html).not.toContain("Reply to the question");
+    expect(html).not.toContain("plan-step");
+    expect(html).toContain("Reply to the question");
     expect(html).toContain("Checking prices");
   });
 });

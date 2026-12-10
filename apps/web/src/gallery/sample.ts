@@ -407,7 +407,6 @@ export function sampleTeam(now: DateTime.Utc) {
       stepCount: 5,
       apps: [],
       work: null,
-      run: null,
       status: {
         _tag: "finished",
         finishedAt: ago(60 * 26 - 3),
@@ -473,7 +472,6 @@ export function sampleTeam(now: DateTime.Utc) {
       stepCount: 2,
       apps: [],
       work: { plan: null, littleOnes: scoutLittle.littleOnes },
-      run: null,
       status: { _tag: "running" },
     },
     // What Scout's lookup in the shop's connector opened, in its reply.

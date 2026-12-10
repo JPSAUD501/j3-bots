@@ -1,30 +1,37 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Bot, WorkFoldEntry, WorkRun } from "@j3-bots/contracts";
+import type { Bot, Plan, WorkFoldEntry } from "@j3-bots/contracts";
 import { liveTurn } from "../presentation/turn.ts";
 import { littleOnesOut } from "../presentation/turnWork.ts";
 import { presenceLine, type PresentationContext, type StatusLine } from "./status.ts";
-import { runningLine, workFoldTitle } from "./work.ts";
+import { goalText, workFoldTitle } from "./work.ts";
 
 /**
- * The line beside a turn under way: what the bot is doing now, as its roster
- * row says it, with how many times in a row when its step is one of the run
- * its fold says the turn is on (`runningLine`): "Using the browser · 7
- * times". Out of touch with the server, the client cannot know, so the line
- * says it is only what it last knew.
+ * The line beside a turn under way: what the bot is trying to do, in one
+ * short line that changes as it goes (`goalText`): the step of `plan`, the
+ * turn's plan, it is on, else what its step does in plain words, never a
+ * tool's name, a path or a command, and never how many steps. Typing, a
+ * retry and a quiet turn say so, as its roster row does. Out of touch with
+ * the server, the client cannot know, so the line says it is only what it
+ * last knew.
  */
 export function turnLine(
   bot: Bot,
   offline: boolean,
   ctx: PresentationContext,
-  run: WorkRun | null = null,
+  plan: Plan | null = null,
 ): StatusLine {
   const { t } = ctx.i18n;
   const line = presenceLine(bot, ctx) ?? { text: t("presence.working"), tone: "default" };
-  if (offline) return { text: t("work.offline", { status: line.text }), tone: "secondary" };
   const { state } = bot;
-  const onStep = state._tag === "working" && !state.typing && !state.retrying && !state.stalled;
-  const counted = onStep ? runningLine(state, run, ctx.i18n) : null;
-  return counted === null ? line : { text: counted, tone: line.tone };
+  const onGoal =
+    (state._tag === "working" || state._tag === "thinking") &&
+    !state.typing &&
+    !state.retrying &&
+    !state.stalled;
+  const goal = onGoal ? goalText(state._tag === "working" ? state : null, plan, ctx.i18n) : null;
+  const text = goal ?? line.text;
+  if (offline) return { text: t("work.offline", { status: text }), tone: "secondary" };
+  return { text, tone: line.tone };
 }
 
 export interface Announcement {

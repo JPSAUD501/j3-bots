@@ -52,7 +52,6 @@ import {
   StepSkill,
   StepTool,
   TurnWork,
-  WorkRun,
   WorkStepKind,
 } from "./work.ts";
 
@@ -1276,12 +1275,6 @@ export const WorkFoldEntry = Schema.TaggedStruct("work-fold", {
    * room (`Room.memberWork`), and from a server, or a fold, that predates it.
    */
   work: Schema.NullOr(TurnWork).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-  /**
-   * The steps the turn's work is on now, as one (`WorkRun`): the last of its
-   * steps alike in a row since the bot last said something. Null before its
-   * first step, and from a server, or a fold, that predates it.
-   */
-  run: Schema.NullOr(WorkRun).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   status: Schema.Union([
     Schema.TaggedStruct("running", {}),
     Schema.TaggedStruct("finished", {

@@ -18,8 +18,8 @@ import type {
   WorkFoldEntry,
   WorkStep,
   WorkStepKind,
-  WorkRun,
   WorkTool,
+  Plan,
 } from "@j3-bots/contracts";
 import type { I18n, KeyWith, PhoneStepWords } from "@j3-bots/i18n";
 import { firstLine } from "../presentation/roster.ts";
@@ -640,27 +640,47 @@ export function batchMarkText(
   }
 }
 
-/** How many of a run's steps failed, "2 failed", or null when none did. */
+/**
+ * How many of a run's steps failed with nothing after them that worked, "2
+ * failed", or null when none did: a failure the bot worked around is not
+ * one (`workedAroundText`).
+ */
 export function runFailedText(run: WorkRunRow, i18n: I18n): string | null {
   return run.failed === 0 ? null : i18n.plural("run.failed", run.failed);
 }
 
 /**
- * A working bot's line with the run its turn is on (`WorkFoldEntry.run`):
- * "Using the browser · 7 times", when the step it is on is of that run and
- * the run has more than one; else null, and the line says the step alone.
+ * What a row says of failures the bot worked around, in neutral words: "didn’t
+ * work, so it went another way" for a step, "2 didn’t work, so it went another
+ * way" for a run; null when there were none. Never said as a failure: the bot
+ * found another way.
  */
-export function runningLine(
-  working: {
-    readonly activity: string | null;
-    readonly activityKind: ActivityKind;
-    readonly tool: StepTool;
-    readonly skill?: StepSkill;
-  },
-  run: WorkRun | null,
+export function workedAroundText(
+  row: { readonly _tag: "step"; readonly workedAround: boolean } | WorkRunRow,
   i18n: I18n,
 ): string | null {
-  if (run === null || run.count < 2) return null;
-  if (run.kind !== working.activityKind || run.tool !== working.tool) return null;
-  return i18n.t("run.doing", { doing: activityText(working, i18n), count: run.count });
+  if (row._tag === "step") return row.workedAround ? i18n.t("work.workedAround") : null;
+  return row.workedAround === 0 ? null : i18n.plural("run.workedAround", row.workedAround);
+}
+
+/**
+ * What a bot is trying to do now, in one short line of plain words: the step
+ * of its plan it is on, in its own words, else what its step does by kind,
+ * "Running a command", "Reading a file". Never a tool's name, a path or a
+ * command: a tool J3 Bots cannot name, and a connector's skill, read as using
+ * one of its tools. Null for a bot with neither a step of its plan under way
+ * nor a step of its own, whose line says it is thinking.
+ */
+export function goalText(
+  working: {
+    readonly activityKind: ActivityKind;
+    readonly tool: StepTool;
+  } | null,
+  plan: Plan | null,
+  i18n: I18n,
+): string | null {
+  const step = plan?.steps.find((one) => one.status === "running");
+  if (step !== undefined) return step.text;
+  if (working === null) return null;
+  return stepWords(working.activityKind, working.tool, undefined, null, true, i18n);
 }

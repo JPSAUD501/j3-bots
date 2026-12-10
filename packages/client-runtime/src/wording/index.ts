@@ -157,8 +157,10 @@ export {
   stepOutput,
   stepProgress,
   stepText,
+  workedAroundText,
   workFoldTitle,
 } from "./work.ts";
+export { type ResolvedLine, resolvedLine } from "./resolved.ts";
 export {
   type ServerUpdateLine,
   serverUpdateLine,

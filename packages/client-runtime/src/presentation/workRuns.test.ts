@@ -7,7 +7,6 @@ import {
   type WorkFoldEntry,
   type WorkStep,
   WorkStepId,
-  nextRun,
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
@@ -93,14 +92,34 @@ describe("workRows", () => {
     expect(shape(workRows(before, [millis(second) + 500], false))).toEqual(["run×2"]);
   });
 
-  it("counts a run's failures, and shows it running only while the turn runs", () => {
+  it("tells failures the bot worked around from those it did not get past", () => {
     const rows = workRows(
-      [browse({ status: "failed" }), browse(), browse({ status: "running", finishedAt: null })],
+      [browse({ status: "failed" }), browse(), browse({ status: "failed" })],
+      [],
+      false,
+    );
+    const run = rows[0];
+    expect(run?._tag === "run" && [run.failed, run.workedAround]).toEqual([1, 1]);
+    // A step that worked later in the turn, past another tool, gets past a lone failure too.
+    const [failed, worked] = workRows(
+      [command(), browse({ status: "failed" }), command()],
+      [],
+      false,
+    )
+      .slice(1)
+      .concat(workRows([browse({ status: "failed" })], [], false));
+    expect(failed?._tag === "step" && failed.workedAround).toBe(true);
+    expect(worked?._tag === "step" && worked.workedAround).toBe(false);
+  });
+
+  it("shows a run running only while the turn runs", () => {
+    const rows = workRows(
+      [browse(), browse(), browse({ status: "running", finishedAt: null })],
       [],
       true,
     );
     const run = rows[0];
-    expect(run?._tag === "run" && [run.failed, run.running]).toEqual([1, true]);
+    expect(run?._tag === "run" && run.running).toBe(true);
     const ended = workRows([browse(), browse({ status: "running", finishedAt: null })], [], false);
     expect(ended[0]?._tag === "run" && ended[0].running).toBe(false);
   });
@@ -133,7 +152,6 @@ describe("saidDuring", () => {
       stepCount: 1,
       apps: [],
       work: null,
-      run: null,
       status: { _tag: "running" },
     };
     return { kind: "work", key: fold.id, fold, live: true };
@@ -154,22 +172,16 @@ describe("saidDuring", () => {
     ];
     expect(saidDuring(items, 0)).toEqual([DateTime.toEpochMillis(at("2026-11-20T14:00:10Z"))]);
   });
-});
 
-describe("nextRun", () => {
-  it("grows the run a step at a time, past an update of the plan, until the bot speaks", () => {
-    const first = browse();
-    const one = nextRun(null, null, first, false);
-    expect(one).toEqual({ kind: "tool", tool: "browser", count: 1 });
-    expect(nextRun(one, first, plan(), false)).toBe(one);
-    const two = nextRun(one, first, browse(), false);
-    expect(two?.count).toBe(2);
-    expect(nextRun(two, first, browse(), true)?.count).toBe(1);
-    expect(nextRun(two, first, command(), false)).toEqual({
-      kind: "command",
-      tool: null,
-      count: 1,
-    });
-    expect(nextRun(two, first, fill(), false)).toBeNull();
+  it("takes the reply a finished turn's work stands under", () => {
+    const items = [
+      said(ana, "2026-11-20T14:00:30Z"),
+      said(ana, "2026-11-20T14:00:40Z"),
+      work(ana, "2026-11-20T14:00:00Z"),
+    ];
+    expect(saidDuring(items, 2)).toEqual([
+      DateTime.toEpochMillis(at("2026-11-20T14:00:30Z")),
+      DateTime.toEpochMillis(at("2026-11-20T14:00:40Z")),
+    ]);
   });
 });

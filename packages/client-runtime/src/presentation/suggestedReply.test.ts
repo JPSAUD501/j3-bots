@@ -26,7 +26,6 @@ const fold: WorkFoldEntry = {
   stepCount: 2,
   apps: [],
   work: null,
-  run: null,
   status: {
     _tag: "finished",
     finishedAt: at("2026-11-20T10:00:12Z"),

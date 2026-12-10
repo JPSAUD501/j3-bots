@@ -15,8 +15,14 @@ export interface WorkRunRow {
   readonly steps: ReadonlyArray<WorkStep>;
   /** The steps the run counts: all of them but the quiet ones. */
   readonly counted: ReadonlyArray<WorkStep>;
-  /** How many of those failed. */
+  /** How many of those failed with nothing after them that worked: what still went wrong. */
   readonly failed: number;
+  /**
+   * How many of those failed and were worked around: a step after them, in
+   * the run or later in the turn, worked. The bot found another way, which
+   * is no failure the operator needs to see.
+   */
+  readonly workedAround: number;
   /** One of its steps runs while the turn does. */
   readonly running: boolean;
   /** The last site its browser steps went to, if any said one. */
@@ -33,7 +39,12 @@ interface Group {
 
 /** One line of a turn's work as its fold lists it. */
 export type WorkRow =
-  | { readonly _tag: "step"; readonly step: WorkStep }
+  | {
+      readonly _tag: "step";
+      readonly step: WorkStep;
+      /** It failed, and a step after it worked: the bot found another way. */
+      readonly workedAround: boolean;
+    }
   | WorkRunRow
   /** The bot said something between two steps, which ended the run before it. */
   | { readonly _tag: "said"; readonly key: string };
@@ -45,7 +56,8 @@ export type WorkRow =
  * listed inside the run around it, and on its own outside one. What the bot
  * said during the turn, the times in `saidAt` (epoch milliseconds), ends the
  * run before it, and shows where it was said between two steps. `turnRuns`:
- * the turn has not ended, so a step still running is shown running.
+ * the turn has not ended, so a step still running is shown running. A step
+ * that failed is worked around once any step after it worked.
  */
 export function workRows(
   steps: ReadonlyArray<WorkStep>,
@@ -53,6 +65,12 @@ export function workRows(
   turnRuns: boolean,
 ): ReadonlyArray<WorkRow> {
   const rows: Array<WorkRow> = [];
+  const around = workedAroundOf(steps);
+  const stepRow = (step: WorkStep): WorkRow => ({
+    _tag: "step",
+    step,
+    workedAround: around.has(step.id),
+  });
   // The run being gathered, in a holder the steps below and `flush` both change.
   const open: { group: Group | null } = { group: null };
   const flush = () => {
@@ -62,9 +80,9 @@ export function workRows(
     // Quiet steps after the run's last are not part of it.
     let end = all.length;
     while (end > 0 && isQuietAt(all, end - 1)) end--;
-    if (counted >= 2) rows.push(runOf(first, all.slice(0, end), turnRuns));
-    else for (const step of all.slice(0, end)) rows.push({ _tag: "step", step });
-    for (const step of all.slice(end)) rows.push({ _tag: "step", step });
+    if (counted >= 2) rows.push(runOf(first, all.slice(0, end), turnRuns, around));
+    else for (const step of all.slice(0, end)) rows.push(stepRow(step));
+    for (const step of all.slice(end)) rows.push(stepRow(step));
     open.group = null;
   };
   let previous: WorkStep | null = null;
@@ -76,7 +94,7 @@ export function workRows(
     previous = step;
     const { group } = open;
     if (isQuietStep(step)) {
-      if (group === null) rows.push({ _tag: "step", step });
+      if (group === null) rows.push(stepRow(step));
       else group.steps.push(step);
       continue;
     }
@@ -87,7 +105,7 @@ export function workRows(
       continue;
     }
     flush();
-    if (key === null) rows.push({ _tag: "step", step });
+    if (key === null) rows.push(stepRow(step));
     else open.group = { key, first: step, steps: [step], counted: 1 };
   }
   flush();
@@ -108,15 +126,36 @@ const saidBetween = (saidAt: ReadonlyArray<number>, before: WorkStep, after: Wor
   return saidAt.some((at) => at >= from && at < to);
 };
 
-function runOf(first: WorkStep, steps: ReadonlyArray<WorkStep>, turnRuns: boolean): WorkRunRow {
+/** The steps that failed with a step after them that worked, by id. */
+function workedAroundOf(steps: ReadonlyArray<WorkStep>): ReadonlySet<WorkStep["id"]> {
+  const around = new Set<WorkStep["id"]>();
+  let workedLater = false;
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const step = steps[i];
+    if (step === undefined) continue;
+    if (step.status === "failed" && workedLater) around.add(step.id);
+    if (step.status === "completed") workedLater = true;
+  }
+  return around;
+}
+
+function runOf(
+  first: WorkStep,
+  steps: ReadonlyArray<WorkStep>,
+  turnRuns: boolean,
+  around: ReadonlySet<WorkStep["id"]>,
+): WorkRunRow {
   const counted = steps.filter((step) => !isQuietStep(step));
   const site = steps.findLast((step) => step.browser?.site !== undefined)?.browser?.site ?? null;
+  const failures = counted.filter((step) => step.status === "failed");
+  const workedAround = failures.filter((step) => around.has(step.id)).length;
   return {
     _tag: "run",
     id: first.id,
     steps,
     counted,
-    failed: counted.filter((step) => step.status === "failed").length,
+    failed: failures.length - workedAround,
+    workedAround,
     running: turnRuns && steps.some((step) => step.status === "running"),
     site,
   };
@@ -124,7 +163,8 @@ function runOf(first: WorkStep, steps: ReadonlyArray<WorkStep>, turnRuns: boolea
 
 /**
  * When the bot of the work at `index` said something during its turn, in
- * epoch milliseconds: its messages after the work's row, up to its next
+ * epoch milliseconds: the reply its finished row stands under
+ * (`buildTimeline`), and its messages after the work's row, up to its next
  * turn's work, which `workRows` breaks runs at. In a room other bots' work
  * comes between, and is passed over.
  */
@@ -137,6 +177,17 @@ export function saidDuring(
   const { author } = work.fold;
   if (author._tag !== "bot") return [];
   const said: Array<number> = [];
+  const isOwn = (item: TimelineItem | undefined) =>
+    item?.kind === "message" &&
+    item.message._tag === "message" &&
+    item.message.author._tag === "bot" &&
+    item.message.author.botId === author.botId;
+  for (let before = index - 1; before >= 0; before--) {
+    const item = items[before];
+    if (item?.kind === "divider") continue;
+    if (item?.kind !== "message" || item.message._tag !== "message" || !isOwn(item)) break;
+    said.unshift(DateTime.toEpochMillis(item.message.createdAt));
+  }
   for (const item of items.slice(index + 1)) {
     if (item.kind === "work") {
       const next = item.fold?.author;

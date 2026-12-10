@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Collapsible } from "@base-ui/react/collapsible";
-import type { Bot, EntryPreview, WorkFoldEntry, WorkImageId, WorkStep } from "@j3-bots/contracts";
+import type {
+  Bot,
+  EntryPreview,
+  Plan,
+  WorkFoldEntry,
+  WorkImageId,
+  WorkStep,
+} from "@j3-bots/contracts";
 import {
   BotIcon,
-  CheckIcon,
   ChevronRightIcon,
   EllipsisIcon,
   FileTextIcon,
@@ -16,14 +22,7 @@ import {
   WrenchIcon,
   XIcon,
 } from "lucide-react";
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import {
   type BatchParts,
   batchParts,
@@ -34,11 +33,11 @@ import {
   workRows,
 } from "@j3-bots/client-runtime/presentation";
 import { usePhoneStepWords, useTurnRow } from "@j3-bots/client-runtime/react";
-import { resolveAvatar, springs } from "@j3-bots/design-tokens";
+import { resolveAvatar } from "@j3-bots/design-tokens";
 import { useBots, usePresentation } from "../app/context";
 import { cn } from "../lib/cn";
-import { play } from "../lib/motion";
 import { touchTarget } from "../lib/touchTarget";
+import { useFoldedHeight } from "../lib/useFoldedHeight";
 import {
   batchMarkText,
   batchStopText,
@@ -55,6 +54,7 @@ import {
   stepProgress,
   stepText,
   turnLine,
+  workedAroundText,
   workFoldTitle,
 } from "@j3-bots/client-runtime/wording";
 import { useImage } from "./attachmentImages";
@@ -70,6 +70,7 @@ import { PlanCard, PlanLine } from "./PlanCard";
 import { toneClass } from "./RosterRow";
 import { SwapText } from "./SwapText";
 import { Icon } from "./ui/icon";
+import { Working } from "./Working";
 
 const stepIcon: Record<WorkStep["kind"], typeof TerminalIcon> = {
   command: TerminalIcon,
@@ -83,6 +84,13 @@ const stepIcon: Record<WorkStep["kind"], typeof TerminalIcon> = {
 };
 
 const NOTHING_SAID: ReadonlyArray<number> = [];
+
+/** A panel that opens to what a line holds, growing on `slide`. */
+const panelClass =
+  "h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0";
+
+const chevronClass =
+  "transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90";
 
 /** The bot of a turn under way, as its row shows it. */
 export interface TurnBot {
@@ -114,52 +122,16 @@ interface WorkFoldProps {
 }
 
 /**
- * Plays the change of `root`'s height when its turn ends on screen, and again
- * when the little ones it handed off are home: the plan's card folds into its
- * line, the row into its own, and what follows the row closes up on `slide`
- * instead of jumping. `stage` is what the row shows; a row never goes back to
- * an earlier one. The height it starts from is the one last laid out, which
- * an observer keeps, since the little ones' block moves it between renders.
- */
-function useFoldedHeight(root: RefObject<HTMLDivElement | null>, stage: string) {
-  const height = useRef<number | null>(null);
-  const shown = useRef(stage);
-  useEffect(() => {
-    const element = root.current;
-    if (element === null || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      height.current = element.offsetHeight;
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [root]);
-  useLayoutEffect(() => {
-    const element = root.current;
-    const from = height.current;
-    if (element === null || stage === shown.current) return;
-    shown.current = stage;
-    const to = element.offsetHeight;
-    if (from === null || Math.abs(from - to) < 2) return;
-    play(
-      element,
-      [
-        { height: `${from}px`, overflow: "clip" },
-        { height: `${to}px`, overflow: "clip" },
-      ],
-      springs.slide,
-    );
-  }, [root, stage]);
-}
-
-/**
  * A turn's work in one row. While the turn runs: a small copy of the bot and
- * one line saying, in plain words, what it is doing now; under it, the bot's
- * little ones while part of the work runs in parallel, and the turn's plan as
- * a short card. When it ends, the plan folds into a line of its own, "Plan
- * done, 4 of 4", and the row into one quiet line, "Worked · 6 steps", that
- * opens to every step, as the running row does once there are steps. Little
- * ones the turn handed off keep the bot's face and the row's "Working" until
- * the last is home (decision 0095). Never opens by itself.
+ * one short line saying, in plain words, what it is trying to do, with three
+ * dots, never how many steps; under it, the bot's little ones while part of
+ * the work runs in parallel, and the turn's plan as a short card. A press on
+ * the line opens the steps so far. When it ends, the plan folds into a line of
+ * its own, "Plan done, 4 of 4", and the row, which the conversation shows under
+ * the reply, into a small muted "See what it did" that opens to every step;
+ * a turn that stopped or failed says so before it. Little ones the turn
+ * handed off keep the bot's face and the row's "Working" until the last is
+ * home (decision 0095). Never opens by itself.
  */
 export function WorkFold({
   fold,
@@ -171,7 +143,7 @@ export function WorkFold({
   onOpenImage,
 }: WorkFoldProps) {
   const ctx = usePresentation();
-  const { t, plural } = ctx.i18n;
+  const { t } = ctx.i18n;
   const [open, setOpen] = useState(defaultOpen);
   const report = useEffectEvent(onOpenChange);
   useEffect(() => {
@@ -189,6 +161,8 @@ export function WorkFold({
   const hasSteps = fold !== null && fold.stepCount > 0;
   // Once the turn has ended, a step still running, work it handed off, reads as part of it (`stepMark`).
   const working = fold?.status._tag === "running";
+  // A step's failure shows in the blocked tone only when the whole turn failed.
+  const turnFailed = fold?.status._tag === "finished" && fold.status.ending === "failed";
   const root = useRef<HTMLDivElement>(null);
   useFoldedHeight(root, row.shape);
   // The turn's plan and little ones, and the bot whose they are: the one at work, or the fold's author.
@@ -206,7 +180,12 @@ export function WorkFold({
       ref={root}
       open={open && hasSteps}
       onOpenChange={setOpen}
-      className="mt-3 max-w-(--layout-card-width) self-start data-live:w-full"
+      className={cn(
+        "max-w-(--layout-card-width) self-start data-live:w-full",
+        withFace ? "mt-3" : "mt-1",
+        // Open, the steps take the row's width, not the width of the line that opened them.
+        open && hasSteps && "w-full",
+      )}
       {...(withFace ? { "data-live": "" } : {})}
     >
       {row.shape !== "folded" && author !== undefined ? (
@@ -215,42 +194,12 @@ export function WorkFold({
           lastEntry={live?.lastEntry ?? null}
           running={live !== null}
           hasSteps={hasSteps}
-          run={fold?.run ?? null}
+          plan={work?.plan ?? null}
           face={face}
           anchor={anchor}
         />
-      ) : fold !== null && !hasSteps ? (
-        // A turn stopped or failed before its first step: how it ended, with nothing to open.
-        <p
-          className={cn(
-            "flex min-h-8 items-center text-xs",
-            folding && "arrive-pop origin-left",
-            endTone(fold),
-          )}
-        >
-          {workFoldTitle(fold, ctx)}
-        </p>
       ) : fold !== null ? (
-        <Collapsible.Trigger
-          className={cn(
-            "pressable group -ms-2 flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs hover:bg-muted hover:text-foreground",
-            touchTarget,
-            folding && "arrive-pop origin-left",
-            endTone(fold),
-          )}
-        >
-          <Icon
-            icon={ChevronRightIcon}
-            size="sm"
-            className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
-          />
-          {/* A fold whose turn this client no longer sees running carries the quiet live mark. */}
-          {fold.status._tag === "running" && <LiveMark />}
-          <span>{workFoldTitle(fold, ctx)}</span>
-          {/* The dot is its own item, so the line's gap stands on both sides of it. */}
-          <span className="text-muted-foreground">·</span>
-          <span className="text-muted-foreground">{plural("work.steps", fold.stepCount)}</span>
-        </Collapsible.Trigger>
+        <EndLine fold={fold} hasSteps={hasSteps} folding={folding} />
       ) : null}
       {/* For a row seen with the bot's face, and through its fold, so the block it took closes instead of jumping shut. */}
       {author !== undefined && (row.shape !== "folded" || folding) && (
@@ -267,13 +216,14 @@ export function WorkFold({
         <PlanCard plan={plan} tint={resolveAvatar(live.bot.profile.avatar).color} />
       )}
       {hasSteps && (
-        <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
+        <Collapsible.Panel className={panelClass}>
           {steps === null ? (
             <p className="py-2 ps-5 text-xs text-muted-foreground">{t("work.loading")}</p>
           ) : (
             <WorkStepRows
               steps={steps}
               working={working}
+              turnFailed={turnFailed}
               saidAt={saidAt}
               onOpenImage={onOpenImage}
             />
@@ -303,28 +253,83 @@ export function WorkFold({
 }
 
 /**
+ * A fold's line once its turn has ended, under the reply: a small muted "See
+ * what it did" that opens the steps, with no count and no chevron, after how
+ * the turn ended when it did not end well, "Stopped", "Failed" in the blocked
+ * tone. A turn stopped or failed before its first step says only that. A fold
+ * this client no longer sees running says it works, with the quiet live mark.
+ */
+function EndLine({
+  fold,
+  hasSteps,
+  folding,
+}: {
+  readonly fold: WorkFoldEntry;
+  readonly hasSteps: boolean;
+  readonly folding: boolean;
+}) {
+  const ctx = usePresentation();
+  const { t } = ctx.i18n;
+  const { status } = fold;
+  const ended = status._tag === "finished" && status.ending === "completed";
+  if (ended && !hasSteps) return null;
+  return (
+    <div
+      className={cn(
+        "flex min-h-6 items-center gap-2 text-2xs",
+        folding && "arrive-pop origin-left",
+      )}
+    >
+      {status._tag === "running" && <LiveMark />}
+      {!ended && <span className={endTone(fold)}>{workFoldTitle(fold, ctx)}</span>}
+      {hasSteps && (
+        <Collapsible.Trigger
+          className={cn(
+            "pressable -mx-1 rounded-sm px-1 py-0.5 text-muted-foreground hover:text-foreground data-panel-open:text-foreground",
+            touchTarget,
+          )}
+        >
+          {t("work.seeWhatItDid")}
+        </Collapsible.Trigger>
+      )}
+    </div>
+  );
+}
+
+/**
  * Steps as a turn's fold lists them: each in plain words, runs of steps alike
  * as one line that opens, and where the bot said something. `working` while
- * the work they belong to goes on (`stepMark`).
+ * the work they belong to goes on (`stepMark`). A failure the bot worked
+ * around reads as a neutral note; any other is quiet unless the whole turn
+ * failed (`turnFailed`).
  */
 export function WorkStepRows({
   steps,
   working,
+  turnFailed = false,
   saidAt = NOTHING_SAID,
   onOpenImage,
 }: {
   readonly steps: ReadonlyArray<WorkStep>;
   readonly working: boolean;
+  readonly turnFailed?: boolean;
   readonly saidAt?: ReadonlyArray<number>;
   readonly onOpenImage: (id: WorkImageId) => void;
 }) {
+  const tone: Tone = { working, failTone: turnFailed ? "text-blocked" : "text-muted-foreground" };
   return (
     <ol className="mt-1.5 flex flex-col border-s border-border ps-3 ms-1.5">
       {workRows(steps, saidAt, working).map((row) => (
-        <Row key={rowKey(row)} row={row} working={working} onOpenImage={onOpenImage} />
+        <Row key={rowKey(row)} row={row} tone={tone} onOpenImage={onOpenImage} />
       ))}
     </ol>
   );
+}
+
+/** How a fold's rows read: whether their work goes on, and the tone a failure takes. */
+interface Tone {
+  readonly working: boolean;
+  readonly failTone: "text-blocked" | "text-muted-foreground";
 }
 
 const rowKey = (row: WorkRow): string => {
@@ -341,11 +346,11 @@ const rowKey = (row: WorkRow): string => {
 /** A line of the turn's work: a step, a run of steps alike, or where the bot said something. */
 function Row({
   row,
-  working,
+  tone,
   onOpenImage,
 }: {
   readonly row: WorkRow;
-  readonly working: boolean;
+  readonly tone: Tone;
   readonly onOpenImage: (id: WorkImageId) => void;
 }) {
   const { t } = usePresentation().i18n;
@@ -353,13 +358,24 @@ function Row({
     case "step": {
       const batch = batchParts(row.step);
       return batch === null ? (
-        <StepRow step={row.step} working={working} onOpenImage={onOpenImage} />
+        <StepRow
+          step={row.step}
+          tone={tone}
+          workedAround={row.workedAround}
+          onOpenImage={onOpenImage}
+        />
       ) : (
-        <BatchRow step={row.step} batch={batch} working={working} onOpenImage={onOpenImage} />
+        <BatchRow
+          step={row.step}
+          batch={batch}
+          tone={tone}
+          workedAround={row.workedAround}
+          onOpenImage={onOpenImage}
+        />
       );
     }
     case "run":
-      return <RunRow run={row} working={working} onOpenImage={onOpenImage} />;
+      return <RunRow run={row} tone={tone} onOpenImage={onOpenImage} />;
     case "said":
       return (
         <li className="flex min-h-7 items-start gap-2 py-1 text-xs text-muted-foreground">
@@ -370,16 +386,29 @@ function Row({
   }
 }
 
-/** One step: its plain words, what it worked on, and how it stands. */
+/** A note after a line's words, kept with its dot so the dot never ends a line alone. */
+function Note({ text, className }: { readonly text: string; readonly className: string }) {
+  return <span className={className}>{`·\u00a0${text}`}</span>;
+}
+
+/**
+ * One step in plain words, with no mark once it is done: what it worked on,
+ * the command and what it wrote, wait one press further in, behind a small
+ * chevron, for whoever wants them. A failure the bot worked around says so
+ * in neutral words beside it.
+ */
 function StepRow({
   step,
-  working,
+  tone,
+  workedAround = false,
   quiet = false,
   part,
   onOpenImage,
 }: {
   readonly step: WorkStep;
-  readonly working: boolean;
+  readonly tone: Tone;
+  /** It failed and a step after it worked: the bot found another way. */
+  readonly workedAround?: boolean;
   /** Listed inside a run it does not count in, as an update of the plan: dimmed. */
   readonly quiet?: boolean;
   /**
@@ -390,38 +419,81 @@ function StepRow({
   readonly onOpenImage: (id: WorkImageId) => void;
 }) {
   const { i18n } = usePresentation();
+  const { working } = tone;
   const phone = usePhoneStepWords(i18n.locale, step.phone !== undefined);
   const glyph = stepIcon[step.kind];
-  return (
-    <li
-      className={cn(
-        "flex min-h-7 items-start gap-2 py-1 text-xs",
-        (quiet || part?.mark === "notRun") && "opacity-60",
-      )}
-    >
+  const fill = step.fill ?? step.formFill;
+  const more =
+    fill === undefined &&
+    (stepDetail(step) !== null ||
+      stepProgress(step, working) !== null ||
+      stepOutput(step, i18n) !== null);
+  const note = workedAroundText({ _tag: "step", workedAround }, i18n);
+  const line = (
+    <>
       <Icon icon={glyph} size="sm" className="mt-px text-muted-foreground" />
       {step.fill !== undefined ? (
         <FillLine
           text={fillText(step.fill, i18n)}
           detail={fillDetail(step.fill, i18n)}
           filled={step.fill.outcome._tag === "filled"}
+          tone={tone}
         />
       ) : step.formFill !== undefined ? (
         <FillLine
           text={formFillText(step.formFill, i18n)}
           detail={formFillDetail(step.formFill, i18n)}
           filled={step.formFill.outcome._tag === "filled"}
+          tone={tone}
         />
       ) : (
-        <span className="flex min-w-0 flex-1 flex-col items-start gap-1 wrap-break-word">
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 wrap-break-word">
           <span>{stepText(step, working, i18n, phone)}</span>
-          <StepDetail step={step} />
-          <StepProgress step={step} working={working} />
-          <StepOutput step={step} />
-          {step.image !== undefined && <StepImage id={step.image.id} onOpen={onOpenImage} />}
+          {note !== null && <Note text={note} className="text-muted-foreground" />}
         </span>
       )}
-      {part === undefined ? <StepStatus step={step} working={working} /> : <PartStatus {...part} />}
+      {part === undefined ? (
+        <StepStatus step={step} tone={tone} workedAround={workedAround} />
+      ) : (
+        <PartStatus {...part} tone={tone} />
+      )}
+      {more && (
+        <Icon
+          icon={ChevronRightIcon}
+          size="sm"
+          className={cn("mt-px text-muted-foreground", chevronClass)}
+        />
+      )}
+    </>
+  );
+  return (
+    <li className={cn("py-0.5 text-xs", (quiet || part?.mark === "notRun") && "opacity-60")}>
+      {more ? (
+        <Collapsible.Root>
+          <Collapsible.Trigger
+            className={cn(
+              "pressable group -ms-1 flex min-h-7 w-full items-start gap-2 rounded-md px-1 py-1 text-start hover:bg-muted",
+              touchTarget,
+            )}
+          >
+            {line}
+          </Collapsible.Trigger>
+          <Collapsible.Panel className={panelClass}>
+            <span className="flex flex-col items-start gap-1 ps-6 pb-1">
+              <StepDetail step={step} />
+              <StepProgress step={step} working={working} />
+              <StepOutput step={step} />
+            </span>
+          </Collapsible.Panel>
+        </Collapsible.Root>
+      ) : (
+        <div className="flex min-h-7 items-start gap-2 py-1">{line}</div>
+      )}
+      {step.image !== undefined && (
+        <span className="flex ps-6 pb-1">
+          <StepImage id={step.image.id} onOpen={onOpenImage} />
+        </span>
+      )}
     </li>
   );
 }
@@ -429,21 +501,24 @@ function StepRow({
 /**
  * A browser batch as one line, "Used the browser · 6 steps", with where it
  * stopped short, "step 3 failed", which opens to each of its steps by its
- * own words, marked as it ran: done, failed, stopped and why, or not run.
+ * own words, as it ran: failed, stopped and why, or not run.
  */
 function BatchRow({
   step,
   batch,
-  working,
+  tone,
+  workedAround,
   onOpenImage,
 }: {
   readonly step: WorkStep;
   readonly batch: BatchParts;
-  readonly working: boolean;
+  readonly tone: Tone;
+  readonly workedAround: boolean;
   readonly onOpenImage: (id: WorkImageId) => void;
 }) {
   const { i18n } = usePresentation();
   const { stop } = batch;
+  const note = workedAroundText({ _tag: "step", workedAround }, i18n);
   return (
     <li className="py-0.5 text-xs">
       <Collapsible.Root>
@@ -455,28 +530,32 @@ function BatchRow({
         >
           <Icon icon={WrenchIcon} size="sm" className="mt-px text-muted-foreground" />
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 wrap-break-word">
-            <span>{stepText(step, working, i18n)}</span>
+            <span>{stepText(step, tone.working, i18n)}</span>
             {stop !== null && (
-              <span className={stop.why === "failed" ? "text-blocked" : "text-muted-foreground"}>
-                · {batchStopText(stop, i18n)}
-              </span>
+              <Note
+                text={batchStopText(stop, i18n)}
+                className={
+                  stop.why === "failed" && !workedAround ? tone.failTone : "text-muted-foreground"
+                }
+              />
             )}
+            {note !== null && <Note text={note} className="text-muted-foreground" />}
           </span>
           {/* Where it stopped short, the line says how it stands. */}
-          {stop === null && <StepStatus step={step} working={working} />}
+          {stop === null && <StepStatus step={step} tone={tone} workedAround={workedAround} />}
           <Icon
             icon={ChevronRightIcon}
             size="sm"
-            className="mt-px text-muted-foreground transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
+            className={cn("mt-px text-muted-foreground", chevronClass)}
           />
         </Collapsible.Trigger>
-        <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
+        <Collapsible.Panel className={panelClass}>
           <ol className="ms-1.5 flex flex-col border-s border-border ps-3">
             {batch.parts.map((part) => (
               <StepRow
                 key={part.n}
                 step={part.step}
-                working={working}
+                tone={tone}
                 part={{ mark: part.mark, note: batchMarkText(part.mark, stop, i18n) }}
                 onOpenImage={onOpenImage}
               />
@@ -489,23 +568,25 @@ function BatchRow({
 }
 
 /**
- * Steps alike in a row as one line, "Used the browser 10 times · 1 failed",
- * which opens to each of them, an update of the plan among them dimmed.
- * Its failures show on the line, so they need no opening to be seen.
+ * Steps alike in a row as one line, "Used the browser 10 times", which opens
+ * to each of them, an update of the plan among them dimmed. Failures the bot
+ * did not get past show on the line, so they need no opening to be seen;
+ * those it worked around, in neutral words.
  */
 function RunRow({
   run,
-  working,
+  tone,
   onOpenImage,
 }: {
   readonly run: WorkRunRow;
-  readonly working: boolean;
+  readonly tone: Tone;
   readonly onOpenImage: (id: WorkImageId) => void;
 }) {
   const { i18n } = usePresentation();
   const first = run.counted[0];
   const glyph = stepIcon[first?.kind ?? "tool"];
   const failed = runFailedText(run, i18n);
+  const around = workedAroundText(run, i18n);
   return (
     <li className="py-0.5 text-xs">
       <Collapsible.Root>
@@ -521,7 +602,8 @@ function RunRow({
             {run.site !== null && (
               <span className="font-mono text-2xs text-muted-foreground">{run.site}</span>
             )}
-            {failed !== null && <span className="text-blocked">· {failed}</span>}
+            {failed !== null && <Note text={failed} className={tone.failTone} />}
+            {around !== null && <Note text={around} className="text-muted-foreground" />}
           </span>
           {run.running && (
             <span className="mt-1 flex">
@@ -531,16 +613,16 @@ function RunRow({
           <Icon
             icon={ChevronRightIcon}
             size="sm"
-            className="mt-px text-muted-foreground transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
+            className={cn("mt-px text-muted-foreground", chevronClass)}
           />
         </Collapsible.Trigger>
-        <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
+        <Collapsible.Panel className={panelClass}>
           <ol className="ms-1.5 flex flex-col border-s border-border ps-3">
             {run.steps.map((step) => (
               <StepRow
                 key={step.id}
                 step={step}
-                working={working}
+                tone={tone}
                 quiet={!run.counted.includes(step)}
                 onOpenImage={onOpenImage}
               />
@@ -584,8 +666,9 @@ function StepProgress({ step, working }: { readonly step: WorkStep; readonly wor
 }
 
 /**
- * What a command on a computer wrote, once it ended, folded: how it ended
- * when that was not with success, then its output for whoever opens it.
+ * What a command on a computer wrote, once it ended: how it ended when that
+ * was not with success, quietly, then its output. It is already one press
+ * in, behind its step.
  */
 function StepOutput({ step }: { readonly step: WorkStep }) {
   const { i18n } = usePresentation();
@@ -593,48 +676,38 @@ function StepOutput({ step }: { readonly step: WorkStep }) {
   if (output === null) return null;
   const { text, ending } = output;
   return (
-    <Collapsible.Root className="w-full">
-      <Collapsible.Trigger
-        disabled={text === ""}
-        className="pressable group -ms-1 flex items-center gap-1 rounded-md px-1 text-2xs text-muted-foreground enabled:hover:bg-muted"
-      >
-        {text !== "" && (
-          <Icon
-            icon={ChevronRightIcon}
-            size="xs"
-            className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
-          />
-        )}
-        <span>{i18n.t("computer.step.output")}</span>
-        {ending !== null && <span className="text-blocked">· {ending}</span>}
-      </Collapsible.Trigger>
-      <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
-        <pre className="mt-1 max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-2xs whitespace-pre-wrap text-muted-foreground wrap-anywhere">
+    <span className="flex w-full flex-col gap-1">
+      {ending !== null && <span className="text-2xs text-muted-foreground">{ending}</span>}
+      {text !== "" && (
+        <pre className="max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-2xs whitespace-pre-wrap text-muted-foreground wrap-anywhere">
           {text}
         </pre>
-      </Collapsible.Panel>
-    </Collapsible.Root>
+      )}
+    </span>
   );
 }
 
 /**
  * A fill of a login or a form: which secret, then where it was filled, or why
- * it was not, in the blocked tone, with the page's origin as the server checked it.
+ * it was not, in the tone a failure takes, with the page's origin as the
+ * server checked it.
  */
 function FillLine({
   text,
   detail,
   filled,
+  tone,
 }: {
   readonly text: string;
   readonly detail: string;
   readonly filled: boolean;
+  readonly tone: Tone;
 }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col wrap-break-word">
       <span>{text}</span>
       {detail !== "" && (
-        <span className={filled ? "text-muted-foreground" : "text-blocked"}>{detail}</span>
+        <span className={filled ? "text-muted-foreground" : tone.failTone}>{detail}</span>
       )}
     </span>
   );
@@ -696,18 +769,20 @@ const endTone = (fold: WorkFoldEntry) =>
 
 /**
  * The row with the bot's face: the bot at list size in its state, and a line
- * beside it. While its turn runs, what it is doing now, in plain words,
- * swapping as it moves to a new step; once the turn has ended with little ones
- * it handed off still out, that it is working. Once there are steps, a chevron
- * opens them. Assistive technology reads the line once, not the visible line a
- * second time as it swaps; the conversation's header says each new line aloud.
+ * beside it. While its turn runs, what it is trying to do, in a few plain
+ * words, swapping as that changes, with three dots while it gets on with it;
+ * once the turn has ended with little ones it handed off still out, that it
+ * is working. Once there are steps, a press on the line opens them; nothing
+ * else on the row says so, so it stays calm. Assistive technology reads the
+ * line once, not the visible line a second time as it swaps; the
+ * conversation's header says each new line aloud.
  */
 function FaceLine({
   bot,
   lastEntry,
   running,
   hasSteps,
-  run,
+  plan,
   face,
   anchor,
 }: {
@@ -717,8 +792,8 @@ function FaceLine({
   /** Whether its turn runs, so the line says what the bot does now. */
   readonly running: boolean;
   readonly hasSteps: boolean;
-  /** The run of steps alike the turn is on, which the line counts. */
-  readonly run: WorkFoldEntry["run"];
+  /** The turn's plan, whose step under way is what the line says. */
+  readonly plan: Plan | null;
   /** The bot's face, for its little ones to make it answer. */
   readonly face: RefObject<AvatarHandle | null>;
   /** What frames that face: its little ones come out from under it. */
@@ -728,44 +803,58 @@ function FaceLine({
   const { t } = ctx.i18n;
   const offline = useOffline();
   const line: StatusLine = running
-    ? turnLine(bot, offline, ctx, run)
+    ? turnLine(bot, offline, ctx, plan)
     : { text: t("presence.working"), tone: "default" };
   const card = useBotCard(bot.id);
+  // The dots say it gets on with it: not while it waits, is quiet, or is out of touch.
+  const words = (
+    <>
+      <span aria-hidden className="flex min-w-0 items-center gap-1.5">
+        <SwapText text={line.text} className={toneClass[line.tone]} />
+        {line.tone === "default" && <Working small />}
+      </span>
+      <span className="sr-only">{line.text}</span>
+    </>
+  );
   return (
     <div className="flex min-h-8 items-center gap-2.5 text-xs">
       {/* Above its little ones, which come out from behind it. Under a resting pointer, it opens its card. */}
       <span ref={anchor} {...card.hover} {...cardFace} className="relative z-2 flex shrink-0">
         <LiveBotAvatar bot={bot} lastEntry={lastEntry} size={24} ref={face} />
       </span>
-      <span className="min-w-0 flex-1">
-        <span aria-hidden>
-          <SwapText text={line.text} className={toneClass[line.tone]} />
-        </span>
-        <span className="sr-only">{line.text}</span>
-      </span>
-      {hasSteps && (
+      {hasSteps ? (
         <Collapsible.Trigger
-          aria-label={t("work.showSteps")}
+          aria-label={`${line.text}. ${t("work.showSteps")}`}
           className={cn(
-            "pressable pressable-round group -me-1.5 flex size-7 shrink-0 items-center justify-center rounded-pill text-muted-foreground hover:bg-muted hover:text-foreground",
+            "pressable -ms-1 flex min-h-7 min-w-0 items-center rounded-md px-1 text-start hover:bg-muted",
             touchTarget,
           )}
         >
-          <Icon
-            icon={ChevronRightIcon}
-            size="sm"
-            className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
-          />
+          {words}
         </Collapsible.Trigger>
+      ) : (
+        <span className="flex min-w-0 flex-1 items-center">{words}</span>
       )}
     </div>
   );
 }
 
-/** A step's mark (`stepMark`): running, done or failed, or none. */
-function StepStatus({ step, working }: { step: WorkStep; working: boolean }) {
+/**
+ * A step's mark (`stepMark`), only where it says something: running, or
+ * failed in the tone failures take, unless the bot got past it. A step done
+ * has none: done is how steps end.
+ */
+function StepStatus({
+  step,
+  tone,
+  workedAround,
+}: {
+  readonly step: WorkStep;
+  readonly tone: Tone;
+  readonly workedAround: boolean;
+}) {
   const { t } = usePresentation().i18n;
-  switch (stepMark(step, working)) {
+  switch (stepMark(step, tone.working)) {
     case "running":
       return (
         <span className="flex items-center gap-1.5 text-2xs text-muted-foreground">
@@ -774,45 +863,33 @@ function StepStatus({ step, working }: { step: WorkStep; working: boolean }) {
         </span>
       );
     case "failed":
-      return <Icon icon={XIcon} size="sm" className="text-blocked" label={t("work.stepFailed")} />;
-    case "completed":
-      return (
-        <Icon
-          icon={CheckIcon}
-          size="sm"
-          className="text-muted-foreground"
-          label={t("work.stepDone")}
-        />
+      return workedAround ? null : (
+        <Icon icon={XIcon} size="sm" className={tone.failTone} label={t("work.stepFailed")} />
       );
+    case "completed":
     case null:
       return null;
   }
 }
 
-/** A batch's step's mark (`batchParts`): done or failed, or in words why it did not finish. */
+/** A batch's step's mark (`batchParts`): failed, or in words why it did not finish; none once done. */
 function PartStatus({
   mark,
   note,
+  tone,
 }: {
   readonly mark: BatchStepMark;
   readonly note: string | null;
+  readonly tone: Tone;
 }) {
   const { t } = usePresentation().i18n;
   switch (mark) {
-    case "completed":
-      return (
-        <Icon
-          icon={CheckIcon}
-          size="sm"
-          className="text-muted-foreground"
-          label={t("work.stepDone")}
-        />
-      );
     case "failed":
-      return <Icon icon={XIcon} size="sm" className="text-blocked" label={t("work.stepFailed")} />;
+      return <Icon icon={XIcon} size="sm" className={tone.failTone} label={t("work.stepFailed")} />;
     case "stopped":
     case "notRun":
       return <span className="shrink-0 text-2xs text-muted-foreground">{note}</span>;
+    case "completed":
     case null:
       return null;
   }

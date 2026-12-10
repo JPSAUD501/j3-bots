@@ -88,6 +88,7 @@ import { RoutineTrack } from "./RoutineTrack";
 import { BrowserHelpCard } from "./BrowserHelpCard";
 import { SecretAskCard } from "./SecretAskCard";
 import { SecretRequestCard } from "./SecretRequestCard";
+import { SettledCard } from "./SettledCard";
 import { type ConnectorAppAccess, ConnectorAppBlock } from "./ConnectorAppCard";
 import type { BotAppAccess } from "./apps/access";
 import { AppDeleteCard } from "./apps/AppDeleteCard";
@@ -749,7 +750,7 @@ const TimelineRow = memo(function TimelineRow({
     case "card": {
       const { entry } = item;
       return (
-        <div data-seen-id={entry.id} className={settles}>
+        <SettledCard entry={entry} className={settles}>
           <Card
             entry={entry}
             submitting={submitting}
@@ -764,7 +765,7 @@ const TimelineRow = memo(function TimelineRow({
               {readOnly.cardNote}
             </p>
           )}
-        </div>
+        </SettledCard>
       );
     }
   }

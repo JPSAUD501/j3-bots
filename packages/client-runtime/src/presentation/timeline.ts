@@ -144,17 +144,50 @@ const known = (
 };
 
 /**
+ * The entries with each finished turn's work under the reply it led to: a
+ * finished fold followed by its bot's messages, nothing else between, moves
+ * after the last of them, where it reads as a note to the reply rather than
+ * a step before it. A fold still running stays where the turn's work is
+ * going on, and one its bot said nothing after stays where it is.
+ */
+function foldsUnderReplies(
+  entries: ReadonlyArray<ConversationItem>,
+): ReadonlyArray<ConversationItem> {
+  const moved = [...entries];
+  for (let i = 0; i < moved.length; i++) {
+    const fold = moved[i];
+    if (fold?._tag !== "work-fold" || fold.status._tag !== "finished") continue;
+    const { author } = fold;
+    if (author._tag !== "bot") continue;
+    let last = i;
+    for (;;) {
+      const next = moved[last + 1];
+      if (next?._tag !== "message" || next.author._tag !== "bot") break;
+      if (next.author.botId !== author.botId) break;
+      last++;
+    }
+    if (last === i) continue;
+    moved.splice(i, 1);
+    moved.splice(last, 0, fold);
+    i = last;
+  }
+  return moved;
+}
+
+/**
  * A conversation's items, oldest first, laid out with times between groups
- * and messages grouped by author. Messages still on their way come last and
- * join the operator's group like any other.
+ * and messages grouped by author, each finished turn's work under its reply
+ * (`foldsUnderReplies`). Messages still on their way come last and join the
+ * operator's group like any other.
  */
 export function buildTimeline(entries: ReadonlyArray<ConversationItem>): TimelineItem[] {
   const items: TimelineItem[] = [];
-  let previous: ConversationItem | null = null;
-  for (const entry of entries) {
+  // The latest time so far: a fold moved under its reply is older than the reply.
+  let latest: number | null = null;
+  for (const entry of foldsUnderReplies(entries)) {
     const at = DateTime.toEpochMillis(entry.createdAt);
-    const gap = previous === null ? Infinity : at - DateTime.toEpochMillis(previous.createdAt);
-    previous = entry;
+    const gap = latest === null ? Infinity : at - latest;
+    latest = latest === null ? at : Math.max(latest, at);
     const key = keyOf(entry);
     const divider: TimelineItem | null =
       gap > DIVIDER_GAP ? { kind: "divider", key: `divider-${key}`, at: entry.createdAt } : null;

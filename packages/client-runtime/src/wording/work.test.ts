@@ -22,7 +22,6 @@ import {
   fillDetail,
   formFillDetail,
   runFailedText,
-  runningLine,
   runText,
   stepDetail,
   stepMark,
@@ -30,6 +29,7 @@ import {
   stepProgress,
   stepText,
   workDoneText,
+  workedAroundText,
   workFoldTitle,
 } from "./work.ts";
 
@@ -46,7 +46,6 @@ const fold = (status: WorkFoldEntry["status"]): WorkFoldEntry => ({
   stepCount: 3,
   apps: [],
   work: null,
-  run: null,
 });
 
 const finished = (ending: "completed" | "interrupted" | "failed") =>
@@ -276,10 +275,18 @@ describe("a run of steps alike", () => {
   };
   const ptBR = context("2026-11-20T15:00:00Z", "pt-BR", {}).i18n;
 
-  it("says the tool and how many times, and how many failed", () => {
-    const browsing = run([step(1, {}), step(2, { status: "failed" }), step(3, {})]);
+  it("says the tool and how many times, how many failed, and calmly those it got past", () => {
+    const browsing = run([step(1, {}), step(2, {}), step(3, { status: "failed" })]);
     expect(runText(browsing, ptBR)).toBe("Usou o navegador 3 vezes");
     expect(runFailedText(browsing, ptBR)).toBe("1 falhou");
+    expect(workedAroundText(browsing, ptBR)).toBeNull();
+    const gotPast = run([
+      step(1, { status: "failed" }),
+      step(2, { status: "failed" }),
+      step(3, {}),
+    ]);
+    expect(runFailedText(gotPast, ptBR)).toBeNull();
+    expect(workedAroundText(gotPast, ptBR)).toBe("2 não deram certo, então fez de outro jeito");
     const live = run([step(1, {}), step(2, { status: "running", finishedAt: null })], true);
     expect(runText(live, ctx.i18n)).toBe("Using the browser · 2 times");
   });
@@ -441,17 +448,5 @@ describe("a run of steps alike", () => {
     expect(stepText(read, false, ptBR)).toBe("Leu um arquivo em Studio PC");
     // Before the server said which computer, only that it used one.
     expect(stepText(computer(6, { action: "run" }), false, ptBR)).toBe("Usou um computador");
-  });
-
-  it("counts the run on a working bot's line only while its step is of the run", () => {
-    const working = {
-      activity: "Used the browser",
-      activityKind: "tool",
-      tool: "browser",
-    } as const;
-    const browsing = { kind: "tool", tool: "browser", count: 7 } as const;
-    expect(runningLine(working, browsing, ptBR)).toBe("Usando o navegador · 7 vezes");
-    expect(runningLine(working, { ...browsing, count: 1 }, ptBR)).toBeNull();
-    expect(runningLine(working, { kind: "command", tool: null, count: 3 }, ptBR)).toBeNull();
   });
 });

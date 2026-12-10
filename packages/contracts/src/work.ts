@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Label, NonNegativeInt, OpenLiterals, PositiveInt, SkillName } from "./base.ts";
+import { Label, NonNegativeInt, OpenLiterals, SkillName } from "./base.ts";
 import { BrowserActDid, MAX_BROWSER_BATCH_STEPS } from "./browserTools.ts";
 import { COMPUTER_ACTIONS } from "./computer.ts";
 import { PHONE_ACTIONS } from "./phoneAbility.ts";
@@ -259,18 +259,6 @@ export const StepComputer = Schema.Struct({
   count: Schema.optionalKey(NonNegativeInt),
 });
 export type StepComputer = typeof StepComputer.Type;
-
-/**
- * The steps a running turn's work is on now, as one: what they are and how
- * many in a row, by the rules of `stepRunKey` (`workRun.ts`). A bot's line
- * says it: "Using the browser · 7 times".
- */
-export const WorkRun = Schema.Struct({
-  kind: OpenLiterals(WorkStepKind.literals),
-  tool: StepTool,
-  count: PositiveInt,
-});
-export type WorkRun = typeof WorkRun.Type;
 
 /** The most steps a plan carries: a longer one keeps its first steps (decision 0070). */
 export const MAX_PLAN_STEPS = 100;

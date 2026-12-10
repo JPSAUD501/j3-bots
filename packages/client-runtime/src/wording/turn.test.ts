@@ -12,7 +12,7 @@ const ctx = ctxAt("2026-11-20T14:01:00Z");
 const working = (
   activity: string | null,
   stalled = false,
-  activityKind: "command" | "read" = "command",
+  activityKind: "command" | "read" | "tool" = "command",
 ): BotState => ({
   _tag: "working",
   since: at(started),
@@ -35,7 +35,6 @@ const fold = (status: WorkFoldEntry["status"]): WorkFoldEntry => ({
   stepCount: 2,
   apps: [],
   work: null,
-  run: null,
   status,
 });
 
@@ -51,6 +50,20 @@ describe("turnLine", () => {
       text: "Last known: Running a command",
       tone: "secondary",
     });
+  });
+
+  it("says the step of the plan the bot is on, and never a tool's own name", () => {
+    const plan = {
+      steps: [
+        { text: "Find the timesheet chat on your PC", status: "done" },
+        { text: "Read what the chat says", status: "running" },
+      ],
+    } as const;
+    expect(turnLine(bot("Scout", working("git status")), false, ctx, plan).text).toBe(
+      "Read what the chat says",
+    );
+    const unnamed = working("mcp__acme__search_issues", false, "tool");
+    expect(turnLine(bot("Scout", unnamed), false, ctx).text).toBe("Using one of its tools");
   });
 
   it("says a stall it last knew of as last known", () => {
