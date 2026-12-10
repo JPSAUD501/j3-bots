@@ -32,6 +32,7 @@ import {
   type BotAppEntry,
   BotId,
   type BrowserHelpEntry,
+  type BrowserActDid,
   type BrowserStepAction,
   type CredentialFill,
   type ConnectorAskEntry,
@@ -1215,12 +1216,17 @@ export function galleryVariants(now: DateTime.Utc) {
     action: BrowserStepAction,
     site?: string,
     status: WorkStep["status"] = "completed",
+    did?: BrowserActDid,
   ): WorkStep => {
     browsed++;
     return {
       ...step("tool", "Used the browser", status, "browser"),
       id: WorkStepId.make(`variant-browse-${browsed}`),
-      browser: site === undefined ? { action } : { action, site },
+      browser: {
+        action,
+        ...(site === undefined ? {} : { site }),
+        ...(did === undefined ? {} : { did }),
+      },
     };
   };
   /** A fill of the sample login "GitHub (work)", as its work step shows it. */
@@ -1297,18 +1303,22 @@ export function galleryVariants(now: DateTime.Utc) {
           finishedAt: ago(1),
           ending: "completed",
         },
-        15,
+        16,
       ),
       steps: [
         browse("open", "shop.example"),
         browse("navigate", "shop.example"),
         browse("look"),
+        // What an action did, to which element, by the name the page gives it.
+        browse("click", undefined, "completed", {
+          target: { role: "checkbox", name: "Free delivery only", checked: true },
+        }),
         {
           ...step("tool", "Updated the plan", "completed", "plan"),
           id: WorkStepId.make("variant-run-plan"),
         },
         browse("click", undefined, "failed"),
-        browse("type"),
+        browse("type", undefined, "completed", { target: { role: "textbox", name: "Email" } }),
         fillStep("password", "https://shop.example", { _tag: "filled", submitted: true }),
         browse("navigate", "prices.example"),
         browse("look"),
@@ -1319,7 +1329,7 @@ export function galleryVariants(now: DateTime.Utc) {
             action: "batch",
             steps: [
               { action: "navigate", site: "shop.example" },
-              { action: "click" },
+              { action: "click", did: { target: { role: "button", name: "Add to cart" } } },
               { action: "type" },
               { action: "press" },
               { action: "wait" },
