@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Bot } from "@j3-bots/contracts";
-import { layout, motion, roomAvatarShare } from "@j3-bots/design-tokens";
+import { layout, motion, poseAvatar, roomAvatarShare, teamMotion } from "@j3-bots/design-tokens";
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
@@ -29,8 +29,8 @@ const AVATAR: Record<GhostShape, number> = {
 
 /**
  * The bot the operator holds: its row lifted off the roster, with a soft
- * shadow, following the pointer (`TeamDrag` moves it). Its face is
- * frightened while held (`holdAvatar`); over a bot or a room it would join,
+ * shadow, following the pointer (`DragEngine` moves it). Its face is
+ * frightened while held (`teamMotion`); over a bot or a room it would join,
  * that face shows behind its own, as their room's faces will. Let go, it
  * flies back to its place or into the row it was dropped on, then is gone.
  * Under reduced motion it neither tilts nor flies: it fades.
@@ -65,7 +65,7 @@ export function DragGhost({
 
   // Picked up, it is frightened.
   useEffect(() => {
-    heldFace.current?.hold(true);
+    heldFace.current?.change((sim) => poseAvatar(sim, teamMotion.held));
   }, [heldFace]);
 
   // It starts where its row is, before its first frame.
@@ -130,7 +130,7 @@ export function DragGhost({
     <div
       ref={ref}
       aria-hidden
-      className="pointer-events-none fixed top-0 left-0 z-60 will-change-transform"
+      className="drag-ghost pointer-events-none fixed top-0 left-0"
       style={shape === "row" ? { width } : undefined}
     >
       <div

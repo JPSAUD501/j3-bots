@@ -14,30 +14,11 @@ import {
   rosterKeyOf,
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
-import {
-  putTogether,
-  takeBack,
-  type TeamAnswer,
-  type TeamIntents,
-  type UndoOffer,
-} from "@j3-bots/client-runtime/teamDrag";
-import {
-  createContext,
-  type DragEvent,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-  use,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from "react";
+import type { TeamAnswer, TeamIntents, UndoOffer } from "@j3-bots/client-runtime/teamDrag";
+import { createContext, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
-import { reducedMotion } from "../../lib/motion";
-import { FaceRegistry, isBotFace } from "./faces";
-import { DragGhost, type GhostOver, type GhostShape } from "./DragGhost";
-import { TeamUndo } from "./TeamUndo";
-import type { AvatarHandle } from "../avatar/BotAvatar";
+import { deferred, preloadWhenIdle } from "../../lib/deferred";
+import { FaceRegistry } from "./faces";
 
 /** The Pinned strip's own order, which a bot's tile dropped between two others changes. */
 export interface StripOrder {
@@ -54,10 +35,6 @@ interface TeamDragValue {
 interface Teams {
   /** The roster's bots and rooms, which a bot can be put with. */
   readonly items: ReadonlyArray<RosterItem>;
-  /** On a roster, rail or strip: a press on a bot's row may become a drag. */
-  readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
-  /** A press that may become a drag keeps the browser from dragging the row's link. */
-  readonly onDragStart: (event: DragEvent<HTMLElement>) => void;
   /** What putting `held` on `target` does. */
   readonly outcome: (held: BotId, target: RosterItemKey) => DropOutcome;
   /** Puts `held` on `target`, as a drop does: from the menu's Form a room with. */
@@ -71,67 +48,27 @@ const TeamDragContext = createContext<TeamDragValue>(fallback);
 
 export const useTeamDrag = (): TeamDragValue => use(TeamDragContext);
 
-/** How far the pointer moves, in px, before a press becomes a drag. */
-const SLOP = 5;
-/** The share of a row's height, at the top and at the bottom, that is not a drop on it. */
-const ROW_EDGE = 0.22;
-/** The share of a tile's width, at each side, that moves it between tiles instead. */
-const TILE_EDGE = 0.25;
-/** How close to a list's top or bottom edge, in px, the list scrolls under a drag. */
-const SCROLL_EDGE = 44;
-/** The fastest a list scrolls under a drag, in px a frame. */
-const SCROLL_MOST = 14;
+// What only a drag or a put needs comes after the roster shows: the drag itself, with the
+// lifted bot and its styles, the bar that offers Undo, and what both say.
+const DragEngine = deferred(() => import("./DragEngine").then((module) => module.DragEngine));
+const TeamUndo = deferred(
+  () => import("./TeamUndo").then((module) => module.TeamUndo),
+  (props) => props.offer !== null,
+);
+const wording = () => import("./TeamUndo");
 
-/** Where a drag picked its bot up from, which decides how it is drawn and where it drops. */
-const shapeOf = (element: HTMLElement): GhostShape =>
-  element.closest("[data-pinned-strip]") !== null
-    ? "tile"
-    : element.closest("[data-roster-rail]") !== null
-      ? "face"
-      : "row";
-
-/** What the drag is over now. */
-type Target =
-  | {
-      readonly _tag: "team";
-      readonly element: HTMLElement;
-      readonly key: string;
-      readonly outcome: DropOutcome;
-    }
-  | {
-      readonly _tag: "between";
-      readonly element: HTMLElement;
-      readonly side: "before" | "after";
-      readonly to: number;
-    };
-
-interface Pressed {
-  readonly pointerId: number;
-  readonly startX: number;
-  readonly startY: number;
-  readonly source: HTMLElement;
-  readonly key: string;
-  readonly bot: Bot;
-}
-
-interface Dragging extends Pressed {
-  readonly shape: GhostShape;
-  readonly offsetX: number;
-  readonly offsetY: number;
-  x: number;
-  y: number;
-  target: Target | null;
-}
+/** The row menu's Form a room with, whose code comes with the rest of the drag's. */
+export const FormRoomRows = deferred(() =>
+  import("./FormRoomRows").then((module) => module.FormRoomRows),
+);
 
 /**
- * Lets the operator pick a bot up in the roster and drop it on another bot,
- * which forms a room of the two, or on a room, which it joins (decision
- * 0188). The bot is lifted from its row, tile or rail face with a mouse or a
- * pen; a touch scrolls, as a phone's list does. Held, it is frightened; over
- * another bot the two look at each other; the row it would drop on shows a
- * dashed outline, and a full room shakes its head. Escape puts it back. A
- * drop leaves Undo for a few seconds, before the bots are woken. Every step
- * is announced.
+ * Lets the operator put bots together in the roster (decision 0188): a bot
+ * picked up and dropped on another forms a room of the two, on a room joins
+ * it (`DragEngine`), and the row menu's Form a room with does the same. A
+ * put leaves Undo for a few seconds, before the bots are woken. Every step
+ * is announced. Rows, tiles and rail faces inside `data-team-drag` can be
+ * picked up.
  */
 export function TeamDrag({
   items,
@@ -144,18 +81,15 @@ export function TeamDrag({
   readonly children: ReactNode;
 }) {
   const i18n = useI18n();
-  const { t } = i18n;
   const [faces] = useState(() => new FaceRegistry());
-  const [ghost, setGhost] = useState<GhostState | null>(null);
   const [offer, setOffer] = useState<UndoOffer | null>(null);
   const [said, setSaid] = useState("");
-  const pressed = useRef<Pressed | null>(null);
-  const dragging = useRef<Dragging | null>(null);
   const strip = useRef<StripOrder | null>(null);
-  const ghostRef = useRef<HTMLDivElement>(null);
-  const heldFace = useRef<AvatarHandle>(null);
-  // Bumped by each press, which listens on the window until it ends.
-  const [pressing, setPressing] = useState(0);
+  const forms = intents !== null;
+
+  useEffect(() => {
+    if (forms) preloadWhenIdle(TeamUndo.preload, FormRoomRows.preload, wording);
+  }, [forms]);
 
   const byKey = new Map(items.map((item) => [rosterKeyText(rosterKeyOf(item)), item]));
   const roomOf = (roomId: RoomId) => {
@@ -164,148 +98,30 @@ export function TeamDrag({
   };
   const nameOf = (key: RosterItemKey) => {
     const item = byKey.get(rosterKeyText(key));
-    if (item === undefined) return t("bot.unknown");
+    if (item === undefined) return i18n.t("bot.unknown");
     return item._tag === "bot" ? item.bot.profile.name : item.room.name;
-  };
-  const announce = (text: string) => setSaid(text);
-
-  /** Turns the eyes of the bot under the drag, and of the held one, to each other, or back. */
-  const lookAt = (key: string | null, partner: boolean) => {
-    for (const face of key === null ? [] : faces.of(key)) {
-      if (isBotFace(face)) face.face(partner ? [0.15, -0.75] : null);
-    }
-    heldFace.current?.face(partner ? [-0.55, -0.45] : null);
   };
 
   const answered = (answer: TeamAnswer) => {
     setOffer(answer.offer);
-    announce(answer.said);
+    setSaid(answer.said);
   };
 
   const put = (held: Bot, outcome: DropOutcome) => {
     if (intents === null) return;
-    void putTogether(intents, held, outcome, { i18n, nameOf })?.then(answered);
+    void wording()
+      .then(({ putTogether }) => putTogether(intents, held, outcome, { i18n, nameOf }))
+      .then((answer) => {
+        if (answer !== null) answered(answer);
+      });
   };
 
-  /** What the pointer at (`x`, `y`) is over, for the drag `drag`. */
-  const targetAt = (drag: Dragging, x: number, y: number): Target | null => {
-    const under = document.elementFromPoint(x, y);
-    const element =
-      under instanceof Element ? under.closest<HTMLElement>("[data-roster-row]") : null;
-    if (element === null) return null;
-    const key = element.dataset.rosterRow;
-    if (key === undefined) return null;
-    const rect = element.getBoundingClientRect();
-    const shape = shapeOf(element);
-    if (shape === "tile") {
-      const at = (x - rect.left) / rect.width;
-      const index = Number(element.closest<HTMLElement>("[data-pin-index]")?.dataset.pinIndex);
-      const from = Number(drag.source.closest<HTMLElement>("[data-pin-index]")?.dataset.pinIndex);
-      const edge = at < TILE_EDGE ? "before" : at > 1 - TILE_EDGE ? "after" : null;
-      if (edge !== null) {
-        // Between tiles: only a tile of the strip moves there.
-        if (shapeOf(drag.source) !== "tile" || strip.current === null || Number.isNaN(index)) {
-          return null;
-        }
-        const slot = edge === "before" ? index : index + 1;
-        const to = from < slot ? slot - 1 : slot;
-        if (to === from) return null;
-        const wrapper = element.closest<HTMLElement>("[data-pin-index]") ?? element;
-        return { _tag: "between", element: wrapper, side: edge, to };
-      }
-    } else if (shape === "row") {
-      const at = (y - rect.top) / rect.height;
-      if (at < ROW_EDGE || at > 1 - ROW_EDGE) return null;
-    }
-    const item = byKey.get(key);
-    if (item === undefined) return null;
-    const outcome = dropOutcome(drag.bot.id, rosterKeyOf(item), roomOf);
-    return outcome._tag === "none" ? null : { _tag: "team", element, key, outcome };
-  };
-
-  /** Marks what the drag is over, and has its faces answer, as it changes. */
-  const aimAt = (drag: Dragging, next: Target | null) => {
-    const before = drag.target;
-    if (before?.element === next?.element && sameAim(before, next)) return;
-    if (before !== null) {
-      before.element.removeAttribute("data-drop-over");
-      before.element.removeAttribute("data-drop-side");
-      if (before._tag === "team") lookAt(before.key, false);
-    }
-    drag.target = next;
-    if (next === null) {
-      setGhost((now) => (now === null ? now : { ...now, over: null }));
-      return;
-    }
-    if (next._tag === "between") {
-      next.element.setAttribute("data-drop-side", next.side);
-      setGhost((now) => (now === null ? now : { ...now, over: null }));
-      return;
-    }
-    next.element.setAttribute("data-drop-over", next.outcome._tag);
-    const over = overOf(drag.bot, next.outcome);
-    setGhost((now) => (now === null ? now : { ...now, over }));
-    if (next.outcome._tag === "form") {
-      lookAt(next.key, true);
-      announce(t("teamDrag.overBot", { target: nameAt(next.key) }));
-    } else if (next.outcome._tag === "join") {
-      announce(
-        t("teamDrag.overRoom", {
-          bot: drag.bot.profile.name,
-          room: nameOf({ _tag: "room", roomId: next.outcome.roomId }),
-        }),
-      );
-    } else if (next.outcome._tag === "full") {
-      for (const face of faces.of(next.key)) face.poke("refuse");
-      announce(t("teamDrag.full", { room: nameOf({ _tag: "room", roomId: next.outcome.roomId }) }));
-    }
-  };
-
-  /** The name of the bot or room a row's key names. */
-  const nameAt = (key: string) => {
-    const item = byKey.get(key);
-    return item === undefined ? t("bot.unknown") : nameOf(rosterKeyOf(item));
-  };
-
-  /** What the ghost shows over a row it would drop on: the face it would join, and what a drop does. */
-  const overOf = (held: Bot, outcome: DropOutcome): GhostOver | null => {
-    switch (outcome._tag) {
-      case "form": {
-        const [partnerId] = outcome.members;
-        const partner = byKey.get(rosterKeyText({ _tag: "bot", botId: partnerId }));
-        return partner?._tag === "bot"
-          ? {
-              _tag: "form",
-              partner: { id: partner.bot.id, avatar: partner.bot.profile.avatar },
-              text: t("teamDrag.overBot", { target: partner.bot.profile.name }),
-            }
-          : null;
-      }
-      case "join": {
-        const room = roomOf(outcome.roomId);
-        if (room === undefined) return null;
-        const [firstId] = room.members;
-        const first =
-          firstId === undefined
-            ? undefined
-            : byKey.get(rosterKeyText({ _tag: "bot", botId: firstId }));
-        return {
-          _tag: "join",
-          partner:
-            first?._tag === "bot" ? { id: first.bot.id, avatar: first.bot.profile.avatar } : null,
-          text: t("teamDrag.overRoom", { bot: held.profile.name, room: room.name }),
-        };
-      }
-      case "full": {
-        const room = roomOf(outcome.roomId);
-        return {
-          _tag: "full",
-          text: t("teamDrag.full", { room: room?.name ?? "" }),
-        };
-      }
-      case "none":
-        return null;
-    }
+  const undo = (offered: Exclude<UndoOffer, { readonly _tag: "failed" }>) => {
+    if (intents === null) return;
+    setOffer(null);
+    void wording()
+      .then(({ takeBack }) => takeBack(intents, offered, i18n))
+      .then(answered);
   };
 
   const value: TeamDragValue = {
@@ -315,30 +131,6 @@ export function TeamDrag({
         ? null
         : {
             items,
-            onPointerDown: (event) => {
-              if (dragging.current !== null || pressed.current !== null) return;
-              if (event.button !== 0 || event.pointerType === "touch") return;
-              if (!(event.target instanceof Element)) return;
-              // Its menu button, and any control inside the row, stay theirs.
-              if (event.target.closest("[data-roster-menu], button:not([data-roster-row])")) return;
-              const source = event.target.closest<HTMLElement>("[data-roster-row]");
-              const key = source?.dataset.rosterRow;
-              if (source === null || key === undefined) return;
-              const item = byKey.get(key);
-              if (item?._tag !== "bot") return;
-              pressed.current = {
-                pointerId: event.pointerId,
-                startX: event.clientX,
-                startY: event.clientY,
-                source,
-                key,
-                bot: item.bot,
-              };
-              setPressing((n) => n + 1);
-            },
-            onDragStart: (event) => {
-              if (pressed.current !== null || dragging.current !== null) event.preventDefault();
-            },
             outcome: (held, target) => dropOutcome(held, target, roomOf),
             put: (held, target) => {
               const item = byKey.get(rosterKeyText({ _tag: "bot", botId: held }));
@@ -351,202 +143,19 @@ export function TeamDrag({
           },
   };
 
-  // A press that moves far enough is a drag.
-  const begin = useEffectEvent((press: Pressed, x: number, y: number) => {
-    const rect = press.source.getBoundingClientRect();
-    const shape = shapeOf(press.source);
-    const drag: Dragging = {
-      ...press,
-      shape,
-      offsetX: press.startX - rect.left,
-      offsetY: press.startY - rect.top,
-      x,
-      y,
-      target: null,
-    };
-    dragging.current = drag;
-    pressed.current = null;
-    press.source.setAttribute("data-drag-source", "");
-    document.documentElement.setAttribute("data-team-dragging", "");
-    document.getSelection()?.removeAllRanges();
-    setGhost({
-      source: press.source,
-      bot: press.bot,
-      shape,
-      width: rect.width,
-      height: rect.height,
-      left: rect.left,
-      top: rect.top,
-      over: null,
-      leaving: null,
-    });
-    announce(t("teamDrag.lifted", { bot: press.bot.profile.name }));
-  });
-
-  const move = useEffectEvent((event: PointerEvent) => {
-    const press = pressed.current;
-    if (press !== null && event.pointerId === press.pointerId) {
-      if (Math.hypot(event.clientX - press.startX, event.clientY - press.startY) < SLOP) return;
-      begin(press, event.clientX, event.clientY);
-    }
-    const drag = dragging.current;
-    if (drag === null || event.pointerId !== drag.pointerId) return;
-    drag.x = event.clientX;
-    drag.y = event.clientY;
-    aimAt(drag, targetAt(drag, drag.x, drag.y));
-  });
-
-  const end = useEffectEvent((how: "drop" | "cancel") => {
-    pressed.current = null;
-    const drag = dragging.current;
-    if (drag === null) return;
-    dragging.current = null;
-    const target = drag.target;
-    aimAt(drag, null);
-    document.documentElement.removeAttribute("data-team-dragging");
-    // The click that ends a drag opens nothing.
-    const swallow = (click: MouseEvent) => {
-      click.preventDefault();
-      click.stopPropagation();
-    };
-    window.addEventListener("click", swallow, { capture: true, once: true });
-    window.setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
-    if (how === "drop" && target?._tag === "between") {
-      strip.current?.move({ _tag: "bot", botId: drag.bot.id }, target.to);
-      setGhost((now) =>
-        now === null
-          ? now
-          : { ...now, leaving: { _tag: "back", to: target.element.getBoundingClientRect() } },
-      );
-      return;
-    }
-    if (how === "drop" && target?._tag === "team" && target.outcome._tag !== "full") {
-      heldFace.current?.poke("relief");
-      setGhost((now) =>
-        now === null
-          ? now
-          : { ...now, leaving: { _tag: "in", to: target.element.getBoundingClientRect() } },
-      );
-      put(drag.bot, target.outcome);
-      return;
-    }
-    heldFace.current?.hold(false);
-    setGhost((now) =>
-      now === null
-        ? now
-        : { ...now, leaving: { _tag: "back", to: drag.source.getBoundingClientRect() } },
-    );
-    announce(t("teamDrag.putBack", { bot: drag.bot.profile.name }));
-  });
-
-  useEffect(() => {
-    if (pressing === 0) return;
-    const onMove = (event: PointerEvent) => move(event);
-    const onUp = () => end("drop");
-    const onCancel = () => end("cancel");
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || dragging.current === null) return;
-      event.preventDefault();
-      event.stopPropagation();
-      end("cancel");
-    };
-    const onSelect = (event: Event) => {
-      if (dragging.current !== null) event.preventDefault();
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onCancel);
-    window.addEventListener("keydown", onKey, { capture: true });
-    document.addEventListener("selectstart", onSelect);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onCancel);
-      window.removeEventListener("keydown", onKey, { capture: true });
-      document.removeEventListener("selectstart", onSelect);
-    };
-  }, [pressing]);
-
-  // Read by the drag's frames as the list is then.
-  const scrollNear = useEffectEvent((drag: Dragging) => {
-    const under = document.elementFromPoint(drag.x, drag.y);
-    const list =
-      (under instanceof Element ? under.closest<HTMLElement>("[data-roster-scroll]") : null) ??
-      drag.source.closest<HTMLElement>("[data-roster-scroll]");
-    if (list === null) return;
-    const rect = list.getBoundingClientRect();
-    const top = drag.y - rect.top;
-    const bottom = rect.bottom - drag.y;
-    const speed =
-      top < SCROLL_EDGE
-        ? -SCROLL_MOST * (1 - Math.max(0, top) / SCROLL_EDGE)
-        : bottom < SCROLL_EDGE
-          ? SCROLL_MOST * (1 - Math.max(0, bottom) / SCROLL_EDGE)
-          : 0;
-    if (speed === 0) return;
-    list.scrollTop += speed;
-    // What is under the pointer moved with the list.
-    aimAt(drag, targetAt(drag, drag.x, drag.y));
-  });
-
-  // While a drag lasts, the lifted bot follows the pointer, a little behind it and tilted
-  // the way it is pulled, and a list scrolls as the pointer nears its edge.
-  const dragOn = ghost !== null && ghost.leaving === null;
-  useEffect(() => {
-    if (!dragOn) return;
-    const still = reducedMotion();
-    let frame = 0;
-    let last = performance.now();
-    let x = Number.NaN;
-    let y = 0;
-    let tilt = 0;
-    const step = (now: number) => {
-      frame = requestAnimationFrame(step);
-      const drag = dragging.current;
-      const element = ghostRef.current;
-      if (drag === null || element === null) return;
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      const toX = drag.x - drag.offsetX;
-      const toY = drag.y - drag.offsetY;
-      if (Number.isNaN(x) || still) {
-        x = toX;
-        y = toY;
-      } else {
-        const k = 1 - Math.exp(-dt * 26);
-        x += (toX - x) * k;
-        y += (toY - y) * k;
-        tilt += (Math.max(-6, Math.min(6, (toX - x) * 0.12)) - tilt) * (1 - Math.exp(-dt * 12));
-      }
-      element.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${tilt}deg)`;
-      scrollNear(drag);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [dragOn]);
-
-  const undo = (offered: Exclude<UndoOffer, { readonly _tag: "failed" }>) => {
-    if (intents === null) return;
-    setOffer(null);
-    void takeBack(intents, offered, i18n).then(answered);
-  };
-
   return (
     <TeamDragContext value={value}>
       {children}
-      {ghost !== null && (
-        <DragGhost
-          ref={ghostRef}
-          heldFace={heldFace}
-          {...ghost}
-          onGone={() => {
-            // Its row shows again once the bot is back, or in the row it was dropped on.
-            ghost.source.removeAttribute("data-drag-source");
-            setGhost(null);
-          }}
+      {forms && (
+        <DragEngine.Component
+          items={items}
+          faces={faces}
+          strip={strip}
+          onDrop={put}
+          announce={setSaid}
         />
       )}
-      <TeamUndo
+      <TeamUndo.Component
         offer={offer}
         undoFor={(ROOM_UNDO_SECONDS - 1) * 1000}
         onUndo={undo}
@@ -558,25 +167,3 @@ export function TeamDrag({
     </TeamDragContext>
   );
 }
-
-/** The lifted bot as the ghost draws it. */
-export interface GhostState {
-  /** The row, tile or face it was picked up from, dimmed until it is let go and gone. */
-  readonly source: HTMLElement;
-  readonly bot: Bot;
-  readonly shape: GhostShape;
-  readonly width: number;
-  readonly height: number;
-  readonly left: number;
-  readonly top: number;
-  readonly over: GhostOver | null;
-  /** How it goes once let go: back to its place, or into the row it was dropped on. */
-  readonly leaving: { readonly _tag: "back" | "in"; readonly to: DOMRect } | null;
-}
-
-const sameAim = (a: Target | null, b: Target | null): boolean => {
-  if (a === null || b === null) return a === b;
-  if (a._tag === "between" && b._tag === "between") return a.side === b.side && a.to === b.to;
-  if (a._tag === "team" && b._tag === "team") return a.outcome._tag === b.outcome._tag;
-  return false;
-};

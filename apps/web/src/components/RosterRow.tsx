@@ -30,7 +30,7 @@ import {
   type LineTone,
   rosterLine,
 } from "@j3-bots/client-runtime/wording";
-import { type AvatarHandle, RoomAvatar, type RoomAvatarHandle } from "./avatar/BotAvatar";
+import { type AvatarHandle, RoomAvatar } from "./avatar/BotAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
@@ -51,8 +51,6 @@ interface RosterRowProps extends useRender.ComponentProps<"button"> {
   readonly selected: boolean;
   /** A bot row's avatar, to make it move: a row that rises makes its bot hop. */
   readonly avatarRef?: Ref<AvatarHandle>;
-  /** A room row's faces, which turn down a bot dropped on a full room. */
-  readonly roomRef?: Ref<RoomAvatarHandle>;
   /**
    * A menu button sits over the row's end (`RosterEntry`): while the row is
    * hovered or holds focus, the time and the unread dot make way for it.
@@ -159,7 +157,6 @@ export function RosterRow({
   memberAvatars = [],
   selected,
   avatarRef,
-  roomRef,
   withMenu = false,
   entrance = false,
   render,
@@ -200,10 +197,7 @@ export function RosterRow({
             <span className="row-shadow" />
           </span>
         )}
-        <span
-          {...(item._tag === "bot" ? cardFace : {})}
-          className={cn("row-body block", phase === "building" && "team-glow")}
-        >
+        <span {...(item._tag === "bot" ? cardFace : {})} className="row-body block">
           {item._tag === "bot" ? (
             <AvatarMarks primary={item.bot.primary} size={layout.rosterAvatar.pointer}>
               <LiveBotAvatar
@@ -220,7 +214,6 @@ export function RosterRow({
               members={memberAvatars}
               size={layout.rosterAvatar.pointer}
               entrance={avatarEntrance}
-              {...(roomRef === undefined ? {} : { ref: roomRef })}
             />
           )}
         </span>
@@ -256,7 +249,12 @@ export function RosterRow({
         <span className="row-line flex items-center gap-2">
           <SwapText
             text={line.text}
-            className={cn("text-xs", toneClass[line.tone], phase === "building" && "team-building")}
+            className={cn(
+              "text-xs",
+              toneClass[line.tone],
+              // The team is still building: the line breathes, as other waits do.
+              phase === "building" && "animate-pulse motion-reduce:animate-none",
+            )}
           />
           {item.unread &&
             (unreadDot ? (

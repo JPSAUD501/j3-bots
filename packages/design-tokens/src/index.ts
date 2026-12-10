@@ -12,6 +12,7 @@ export * from "./icons.ts";
 export * from "./names.ts";
 export * from "./pointer.ts";
 export * from "./springs.ts";
+export * from "./teamMotion.ts";
 export * from "./theme.ts";
 export * from "./themeCss.ts";
 export * from "./tokens.ts";

@@ -45,7 +45,9 @@ import { feelLanding, feelLift, feelRefusal } from "../../platform/haptics.ts";
 import { useBots } from "../../presentation.tsx";
 import type { AvatarHandle } from "../avatar/BotAvatar.tsx";
 import { DragGhost, type GhostLeaving, type GhostOver, type GhostPlace } from "./DragGhost.tsx";
+import { teamMotion } from "@j3-bots/design-tokens";
 import { type DropShape, type DropTarget, type Mark, Marks, measured, type Rect } from "./marks.ts";
+import { posed, refusing, relieved } from "./moves.ts";
 import { TeamUndo } from "./TeamUndo.tsx";
 
 /** How far, in px, a finger that held a bot down moves before the menu gives way and the bot lifts. */
@@ -58,9 +60,6 @@ const SCROLL_EDGE = 56;
 const SCROLL_MOST = 12;
 /** How many frames the list scrolls under a held bot before its places are measured again. */
 const REMEASURE = 10;
-/** Where a bot looks when one is held over it, and where the held one looks back. */
-const LOOK_UP: readonly [number, number] = [0.15, -0.75];
-const LOOK_DOWN: readonly [number, number] = [-0.55, -0.45];
 /** How long Undo is offered, in ms: a second less than the server waits to wake the bots. */
 const UNDO_FOR = (ROOM_UNDO_SECONDS - 1) * 1000;
 
@@ -394,19 +393,19 @@ export function TeamDrag({
     if (was?.target.key === next?.target.key && was?.outcome._tag === next?.outcome._tag) return;
     if (was !== null) {
       marks.set(was.target.key, null);
-      was.target.avatar?.current?.face(null);
+      was.target.avatar?.current?.change(posed(null));
     }
     drag.aim = next;
     const facing = next !== null && next.outcome._tag === "form";
-    if (facing) next.target.avatar?.current?.face(LOOK_UP);
-    heldFace.current?.face(facing ? LOOK_DOWN : null);
+    if (facing) next.target.avatar?.current?.change(posed(teamMotion.facing));
+    heldFace.current?.change(posed(facing ? teamMotion.heldFacing : teamMotion.held));
     const over = next === null ? null : overOf(drag, next.outcome);
     setGhost((now) => (now === null ? now : { ...now, over }));
     if (next === null) return;
     marks.set(next.target.key, next.outcome._tag === "full" ? "full" : "over");
     if (next.outcome._tag === "full") {
       feelRefusal();
-      heldFace.current?.poke("refuse");
+      heldFace.current?.change(refusing);
     }
     if (over !== null) announce(over.text);
   };
@@ -507,19 +506,18 @@ export function TeamDrag({
     const aimed = letGo ? drag.aim : null;
     if (drag.aim !== null) {
       marks.set(drag.aim.target.key, null);
-      drag.aim.target.avatar?.current?.face(null);
+      drag.aim.target.avatar?.current?.change(posed(null));
     }
-    heldFace.current?.face(null);
     if (aimed !== null && (aimed.outcome._tag === "form" || aimed.outcome._tag === "join")) {
       const placed = drag.placed.find((each) => each.target.key === aimed.target.key);
       const to = inFrame(drag, nowAt(placed ?? drag.source));
-      heldFace.current?.poke("relief");
+      heldFace.current?.change(relieved);
       feelLanding();
       setGhost((now) => (now === null ? now : { ...now, leaving: { _tag: "in", to } }));
       value?.land(drag.bot, aimed.outcome);
       return;
     }
-    heldFace.current?.hold(false);
+    heldFace.current?.change(posed(null));
     if (aimed?.outcome._tag === "full") value?.land(drag.bot, aimed.outcome);
     else announce(t("teamDrag.putBack", { bot: drag.bot.profile.name }));
     const to = inFrame(drag, nowAt(drag.source));

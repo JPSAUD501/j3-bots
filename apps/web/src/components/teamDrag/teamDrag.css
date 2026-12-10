@@ -1,0 +1,140 @@
+/*
+ * Putting bots together (decision 0188). The bot picked up lifts off its row
+ * with a soft shadow; its row waits, faint, until it is back. The row it
+ * would drop on shows a dashed outline, in the blocked color for a full room;
+ * between two Pinned tiles a bar shows where a tile would go. Reduced
+ * motion keeps the outline and the colors and drops the movement. Loaded
+ * with the drag (`DragEngine`, `TeamUndo`), never with a window's first
+ * load.
+ */
+@layer components {
+  /* Over everything, the overlays included. */
+  .drag-ghost {
+    z-index: 60;
+    will-change: transform;
+  }
+
+  .drag-lift {
+    scale: 1.035;
+    box-shadow:
+      0 1px 2px oklch(0 0 0 / 0.1),
+      0 14px 30px -8px oklch(0 0 0 / 0.32);
+    animation: drag-lift var(--duration-pop) var(--ease-pop) both;
+  }
+
+  .drag-held {
+    transition: scale var(--duration-state) var(--ease-pop);
+  }
+
+  .drag-partner {
+    animation: drag-partner var(--duration-state) var(--ease-pop) both;
+  }
+
+  [data-drag-source] {
+    opacity: 0.3;
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+
+  [data-drop-over] {
+    outline: 2px dashed color-mix(in oklab, var(--accent) 80%, transparent);
+    outline-offset: -2px;
+    background-color: color-mix(in oklab, var(--accent) 8%, transparent);
+  }
+
+  [data-drop-over="full"] {
+    outline-color: color-mix(in oklab, var(--blocked) 75%, transparent);
+    background-color: color-mix(in oklab, var(--blocked) 7%, transparent);
+  }
+
+  [data-drop-side] {
+    position: relative;
+  }
+
+  [data-drop-side]::after {
+    content: "";
+    position: absolute;
+    top: 12%;
+    bottom: 12%;
+    width: 3px;
+    border-radius: 9999px;
+    background: var(--accent);
+  }
+
+  [data-drop-side="before"]::after {
+    left: -3px;
+  }
+
+  [data-drop-side="after"]::after {
+    right: -3px;
+  }
+
+  :root[data-team-dragging],
+  :root[data-team-dragging] * {
+    cursor: grabbing;
+    user-select: none;
+  }
+
+  /* At the window's foot: centered, and from a tablet up under the roster. */
+  .team-undo {
+    bottom: calc(var(--spacing) * 4);
+    display: flex;
+    justify-content: center;
+  }
+
+  @media (width >= 48rem) {
+    .team-undo {
+      justify-content: flex-start;
+    }
+  }
+
+  .team-undo-button:hover {
+    background-color: color-mix(in oklab, var(--background) 15%, transparent);
+  }
+
+  .team-undo-button:focus-visible {
+    outline-color: var(--background);
+  }
+
+  .undo-time {
+    background-color: color-mix(in oklab, var(--background) 40%, transparent);
+    animation-name: undo-time;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .drag-lift {
+      scale: 1;
+      animation: none;
+    }
+
+    .drag-held {
+      transition: none;
+    }
+
+    .drag-partner {
+      animation: none;
+    }
+  }
+}
+
+@keyframes drag-lift {
+  from {
+    scale: 1;
+    box-shadow: 0 0 0 transparent;
+  }
+}
+
+@keyframes drag-partner {
+  from {
+    opacity: 0;
+    scale: 0.7;
+    translate: 0.25rem 0.25rem;
+  }
+}
+
+@keyframes undo-time {
+  to {
+    scale: 0 1;
+  }
+}

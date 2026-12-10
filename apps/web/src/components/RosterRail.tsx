@@ -114,7 +114,7 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
             </span>
           ) : (
             <AvatarMarks status={dot} size={40}>
-              <RoomAvatar members={memberAvatarsOf(item, bots)} size={40} ref={faces.ref(key)} />
+              <RoomAvatar members={memberAvatarsOf(item, bots)} size={40} />
             </AvatarMarks>
           )}
           {unreadDot && (
@@ -295,9 +295,7 @@ export function RosterRail({
         data-roster-scroll=""
         className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto px-2 pb-2 [scrollbar-width:none]"
         // A bot's face picked up and dropped on another puts them together (`TeamDrag`).
-        {...(teams === null
-          ? {}
-          : { onPointerDown: teams.onPointerDown, onDragStart: teams.onDragStart })}
+        data-team-drag={teams === null ? undefined : ""}
       >
         {groups.map((group, index) => (
           <Fragment key={group.key}>

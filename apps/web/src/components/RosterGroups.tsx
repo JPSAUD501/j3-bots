@@ -354,9 +354,7 @@ interface PinnedRoomProps extends useRender.ComponentProps<"button"> {
 function PinnedRoom({ item, selected, render, ...props }: PinnedRoomProps) {
   const { t } = useI18n();
   const bots = useBots();
-  const { faces } = useTeamDrag();
   const { room } = item;
-  const key = rosterKeyText(rosterKeyOf(item));
   const own: ComponentProps<"button"> & DataAttributes = {
     className: tileClass,
     type: render ? undefined : "button",
@@ -366,7 +364,7 @@ function PinnedRoom({ item, selected, render, ...props }: PinnedRoomProps) {
     children: (
       <>
         <span className="flex h-15 w-13 items-end justify-center">
-          <RoomAvatar members={memberAvatarsOf(item, bots)} size={52} ref={faces.ref(key)} />
+          <RoomAvatar members={memberAvatarsOf(item, bots)} size={52} />
         </span>
         <span className="flex max-w-full items-center gap-1">
           <span className={cn("truncate text-xs", item.unread ? "font-semibold" : "font-medium")}>

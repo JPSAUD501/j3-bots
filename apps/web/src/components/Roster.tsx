@@ -255,7 +255,6 @@ export function Roster({
             item={item}
             withMenu
             avatarRef={faces.ref(key)}
-            roomRef={faces.ref(key)}
             entrance={entering.has(key)}
             selected={sameKey(item, selected)}
             render={rowLink(item)}
@@ -436,9 +435,7 @@ export function Roster({
         data-roster-scroll=""
         className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 [overflow-anchor:none]"
         // A bot's row picked up and dropped on another puts them together (`TeamDrag`).
-        {...(teams === null
-          ? {}
-          : { onPointerDown: teams.onPointerDown, onDragStart: teams.onDragStart })}
+        data-team-drag={teams === null ? undefined : ""}
       >
         {body}
       </div>

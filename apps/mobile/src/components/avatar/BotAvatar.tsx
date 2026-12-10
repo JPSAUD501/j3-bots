@@ -30,13 +30,12 @@ import {
   avatarFace,
   avatarLife,
   type AvatarPoke,
+  type AvatarSim,
   avatarSeed,
   type AvatarState,
   createAvatar,
   pointerNear,
   pokeAvatar,
-  holdAvatar,
-  faceAvatar,
   plainTraits,
   restAvatar,
   restingFace,
@@ -262,10 +261,14 @@ function usePaint(color: ReturnType<typeof resolveAvatar>["color"], asleep: bool
 export interface AvatarHandle {
   /** Answers something that happened: a new name, shape or color in the picker, a step of the first run. */
   readonly poke: (poke: AvatarPoke) => void;
-  /** Picks the bot up, frightened, or sets it down (`holdAvatar`). */
-  readonly hold: (held: boolean) => void;
-  /** Turns its eye to a bot beside it, or back to its own business with null (`faceAvatar`). */
-  readonly face: (toward: readonly [number, number] | null) => void;
+  /**
+   * Moves it as something outside the avatar asks: holds it in a pose, or
+   * plays an act (`poseAvatar`, `playAvatar`), as a drag does with the bot it
+   * holds. `change` runs where the avatar is stepped, so it is a worklet.
+   * Under reduced motion the face only breathes and blinks: a pose or an act
+   * shows nothing.
+   */
+  readonly change: (change: (sim: AvatarSim) => AvatarSim) => void;
 }
 
 /** When an avatar comes in from above as it first shows: at once, or after `delay` ms. */
@@ -613,23 +616,15 @@ function MovingAvatar({
           return pokeAvatar(current, poke);
         });
       },
-      // Under reduced motion the lifted row says it alone: the face rests.
-      hold: (held) => {
-        if (!running || reduced) return;
+      change: (change) => {
+        if (!running) return;
         sim.modify((current) => {
           "worklet";
-          return holdAvatar(current, held);
-        });
-      },
-      face: (toward) => {
-        if (!running || reduced) return;
-        sim.modify((current) => {
-          "worklet";
-          return faceAvatar(current, toward);
+          return change(current);
         });
       },
     }),
-    [running, reduced, sim],
+    [running, sim],
   );
 
   const frame = useDerivedValue(() => avatarFrame(shapeValue.get(), face.get(), size));

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Avatar, Bot } from "@j3-bots/contracts";
-import { layout, lift, motion, roomAvatarShare, shadows } from "@j3-bots/design-tokens";
+import { layout, lift, motion, roomAvatarShare, shadows, teamMotion } from "@j3-bots/design-tokens";
 import { type RefObject, useEffect, useEffectEvent } from "react";
 import { View } from "react-native";
 import Animated, {
@@ -19,6 +19,7 @@ import { Text } from "../../text.tsx";
 import { type AvatarHandle, BotAvatar } from "../avatar/BotAvatar.tsx";
 import { LiveBotAvatar } from "../avatar/mood.tsx";
 import type { DropShape, Rect } from "./marks.ts";
+import { posed } from "./moves.ts";
 
 /** A face shown behind the held bot's: the bot it would form a room with, or a room's first. */
 interface GhostPartner {
@@ -58,7 +59,7 @@ const AVATAR: Record<DropShape, number> = {
 /**
  * The bot the operator holds: its row or tile lifted off the roster, a little
  * larger, with the lift shadow, under the finger (`TeamDrag` moves it). Its
- * face is frightened while held (`holdAvatar`); over a bot or a room it would
+ * face is frightened while held (`teamMotion`); over a bot or a room it would
  * join, that face shows behind its own, as their room's faces will. Let go,
  * it goes back to its place, or shrinks into the row it was put on as its
  * relief plays, then is gone. Under reduced motion it does not lean or
@@ -94,7 +95,7 @@ export function DragGhost({
 
   // Picked up, it is frightened, and rises off the list.
   useEffect(() => {
-    heldFace.current?.hold(true);
+    heldFace.current?.change(posed(teamMotion.held));
     if (!reduced) raised.set(withTiming(1, { duration: motion.fast }));
   }, [heldFace, raised, reduced]);
 
