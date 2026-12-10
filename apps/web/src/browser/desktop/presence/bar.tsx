@@ -7,7 +7,7 @@ import { BotAvatar } from "../../../components/avatar/BotAvatar";
 import { cn } from "../../../lib/cn";
 import { avatarStateOf } from "../../Faces";
 import { useWaitingBots } from "../../waiting";
-import { SiteTile } from "../SiteTile";
+import { TabTile } from "../TabTile";
 import { useTabsNow } from "./onTabs";
 
 /** The bot a tab's badge shows, and how it is lit. */
@@ -81,7 +81,7 @@ export function ListedTabIcon({
 }) {
   return (
     <span className="relative flex shrink-0">
-      <SiteTile url={tab.url} title={tab.title} icon={tab.icon} />
+      <TabTile url={tab.url} title={tab.title} icon={tab.icon} internal={tab.internal} />
       {face !== null && (
         <TabBadge
           face={face}

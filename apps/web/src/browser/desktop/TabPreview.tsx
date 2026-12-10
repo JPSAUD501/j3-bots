@@ -1,22 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { siteOf } from "@j3-bots/client-runtime/presentation";
-import type { BrowserInternalPage, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
-import {
-  ArrowDownToLineIcon,
-  HistoryIcon,
-  type LucideIcon,
-  PlusIcon,
-  LayoutGridIcon,
-  PuzzleIcon,
-  SearchIcon,
-  SlidersHorizontalIcon,
-  StarIcon,
-} from "lucide-react";
+import type { DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import { useEffect, useState } from "react";
 import { cn } from "../../lib/cn";
 import { createPortal } from "react-dom";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { SiteTile } from "./SiteTile";
+import { PAGE_MARKS } from "./TabTile";
 import { usePageNamer } from "./internal/InternalPage";
 import { tabName } from "./state";
 import { Icon } from "../../components/ui/icon";
@@ -31,17 +21,6 @@ import { Icon } from "../../components/ui/icon";
 
 const WIDTH = 240;
 
-/** The mark of each of the app's own pages, and of a new tab, in place of a picture. */
-const PAGE_MARKS: Readonly<Record<BrowserInternalPage | "newTab", LucideIcon>> = {
-  bookmarks: StarIcon,
-  history: HistoryIcon,
-  downloads: ArrowDownToLineIcon,
-  sites: SlidersHorizontalIcon,
-  extensions: PuzzleIcon,
-  search: SearchIcon,
-  apps: LayoutGridIcon,
-  newTab: PlusIcon,
-};
 /** The space kept between the card and the window's edges. */
 const EDGE = 8;
 

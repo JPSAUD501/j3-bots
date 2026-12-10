@@ -221,6 +221,26 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* until(state(), (now) => namesOf(now).join() === "two,three,one");
         yield* until(stripOf(page), (names) => names.join() === "two,three,one");
 
+        // Maximized, the tabs reach the window's top edge, as Chrome's do: a press on the top
+        // pixel row, above where a tab is drawn, brings it in front. The display the check runs
+        // on has no window manager to maximize the window, so the window says it is maximized.
+        const maximized = (on: boolean) =>
+          Effect.promise(async () =>
+            (await app.browserWindow(page)).evaluate((window, on) => {
+              if (on) window.isMaximized = () => true;
+              else Reflect.deleteProperty(window, "isMaximized");
+              window.emit(on ? "maximize" : "unmaximize");
+            }, on),
+          );
+        yield* maximized(true);
+        const atTop = yield* until(tabBox(page, "three"), (box) => box.y === 0);
+        yield* Effect.promise(() => page.mouse.click(middle(atTop).x, 0));
+        yield* Effect.promise(() =>
+          page.getByRole("tab", { name: "three", selected: true }).waitFor({ timeout: STEP }),
+        );
+        yield* maximized(false);
+        yield* until(tabBox(page, "three"), (box) => box.y > 0);
+
         // Pinned, it goes first and narrow, and Ctrl+W leaves it: the next press closes another.
         const one = tabNamed(yield* state(), "one");
         if (one === undefined) return assert.fail("the tab one is gone");

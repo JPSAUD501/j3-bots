@@ -1458,8 +1458,11 @@ function Tab({
         onMenu({ x: event.clientX, y: event.clientY });
       }}
       className={cn(
-        // Clipped along the strip only, so its press area can reach above it.
-        "flex h-8.5 min-w-0 touch-none items-center overflow-x-clip rounded-t-lg text-sm select-none",
+        "flex h-8.5 min-w-0 touch-none items-center rounded-t-lg text-sm select-none",
+        // Clipped to its width, and to the top edge its press area reaches. Not by
+        // `overflow-x: clip`: Chromium hit tests a box clipped along one axis as clipped along
+        // both, and a press above the tab would go to the strip.
+        reachesTop ? "[clip-path:inset(calc(var(--spacing)*-1.5)_0_0)]" : "[clip-path:inset(0)]",
         width === null ? "absolute start-0 top-0" : "relative shrink-0",
         icon ? "justify-center gap-1 px-1.5" : "gap-2 ps-2.5 pe-1.5",
         // A folded tab shrinks to nothing: its padding would keep it a sliver wide.
@@ -1511,6 +1514,7 @@ function Tab({
             url={tab.url}
             title={tab.title}
             icon={tab.icon}
+            internal={tab.internal}
             loading={tab.loading}
             waiting={tab.waiting}
           />

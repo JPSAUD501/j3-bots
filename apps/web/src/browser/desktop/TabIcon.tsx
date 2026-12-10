@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabIcon } from "@j3-bots/contracts";
+import type { BrowserInternalPage } from "@j3-bots/desktop-bridge";
 import {
   browserCurveAt,
   browserCurves,
@@ -9,7 +10,7 @@ import {
 } from "@j3-bots/design-tokens";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { drive, reducedMotion } from "../../components/avatar/ticker";
-import { SiteTile } from "./SiteTile";
+import { TabTile } from "./TabTile";
 
 // A tab's icon, as Chrome's (decision 0172). While its page loads, an arc in
 // the accent color spins around it: the arc alone while the site has not
@@ -52,12 +53,15 @@ export function TabIcon({
   url,
   title,
   icon,
+  internal,
   loading,
   waiting,
 }: {
   readonly url: string;
   readonly title: string;
   readonly icon: BrowserTabIcon | null;
+  /** The app's own page it shows, whose mark stands for a site's icon. */
+  readonly internal: BrowserInternalPage | null;
   readonly loading: boolean;
   /** The site has not answered yet: the arc alone. */
   readonly waiting: boolean;
@@ -119,7 +123,7 @@ export function TabIcon({
     <span aria-hidden className="relative flex size-5 shrink-0">
       {showsFace && (
         <span ref={face} className="flex size-5">
-          <SiteTile url={url} title={title} icon={icon} />
+          <TabTile url={url} title={title} icon={icon} internal={internal} />
         </span>
       )}
       {loading && (
