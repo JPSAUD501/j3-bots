@@ -13,6 +13,7 @@ import {
   BrowserFormOffer,
   BrowserLoginOffer,
   BrowserPageInput,
+  BrowserPointerAim,
   BrowserTabGroup,
   BrowserTabIcon,
   BrowserTabRef,
@@ -650,7 +651,8 @@ const FileChunk = Schema.Uint8ArrayFromBase64.check(
  *   Moving the pointer, scrolling the view, finding in the page and zooming
  *   are not sent.
  * - `pointer`: where an action points while it runs, for the acting bot's
- *   cursor.
+ *   cursor, and what it is to do on the element there (`aim`), from a host
+ *   since 0.27.
  * - `cookies.changed`: cookies the host's pages or sites changed. Never the
  *   host's own writes from `cookies.write`, and never a private tab's.
  * - `storage.changed`: origins whose storage may have changed, to read.
@@ -699,6 +701,7 @@ export const BrowserHostEvent = Schema.Union([
     action: Schema.Literals(["move", "click"]),
     x: Schema.Finite,
     y: Schema.Finite,
+    aim: Schema.optionalKey(BrowserPointerAim),
   }),
   Schema.Struct({ type: Schema.Literal("cookies.changed"), changes: BrowserCookieChanges }),
   Schema.Struct({

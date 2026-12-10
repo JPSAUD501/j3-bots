@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BotId, BrowserTabRef, Profile } from "@j3-bots/contracts";
+import {
+  BotId,
+  BrowserAimVerb,
+  BrowserPointerAim,
+  BrowserTabRef,
+  Profile,
+} from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 
 // Who is on the desktop browser's tabs, for the page itself to draw their
@@ -30,19 +36,36 @@ export const BrowserPresence = Schema.Array(TabPresence).check(Schema.isMaxLengt
 export type BrowserPresence = typeof BrowserPresence.Type;
 
 /**
+ * The verbs a pointer's label says it is about to do, in the app's
+ * language: the page's drawing has no words of its own.
+ */
+export const PointerVerbs = Schema.Record(
+  BrowserAimVerb,
+  Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
+);
+export type PointerVerbs = typeof PointerVerbs.Type;
+
+/**
  * What the main process asks of the drawing in a tab's page. `draw`: the
- * tab's bots now; `hidden` while the page is captured for a bot, which
- * reads the page and never its own pointer. `point`: where the tab's bot
- * points now, in the page's CSS pixels; `sequence` grows with each, so a
- * second click on the same point is told apart.
+ * tab's bots now, and the verbs of a pointer's label while there are any;
+ * `hidden` while the page is captured for a bot, which reads the page and
+ * never its own pointer. `point`: where the tab's bot points now, in the
+ * page's CSS pixels, and what it is to do there (`aim`); `sequence` grows
+ * with each, so a second click on the same point is told apart.
  */
 export const PresenceCall = Schema.Union([
-  Schema.TaggedStruct("draw", { bots: Bots, held: Schema.Boolean, hidden: Schema.Boolean }),
+  Schema.TaggedStruct("draw", {
+    bots: Bots,
+    held: Schema.Boolean,
+    hidden: Schema.Boolean,
+    verbs: Schema.optionalKey(PointerVerbs),
+  }),
   Schema.TaggedStruct("point", {
     action: Schema.Literals(["move", "click"]),
     x: Schema.Finite,
     y: Schema.Finite,
     sequence: Schema.Int,
+    aim: Schema.optionalKey(BrowserPointerAim),
   }),
 ]);
 export type PresenceCall = typeof PresenceCall.Type;

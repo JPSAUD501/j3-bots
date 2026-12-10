@@ -1,6 +1,6 @@
 # 0110: J3 Bots runs its own browsers, and the engine's is off
 
-**Status:** Accepted for 0.16. Its hosts' identity is amended by [0112](0112-j3s-browsers-say-what-they-are.md), where the desktop's browser shows by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md), the server browser's profile and what private browsing runs by [0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md), and private browsing, which is windows, by [0169](0169-private-browsing-is-a-window-as-in-chrome.md). Amends [0109](0109-a-new-bot-can-browse-the-web-and-the-operator-turns-it-off.md): the switch it describes now gives a bot J3 Bots' browser, not the engine's. Amends [0037](0037-the-server-types-a-saved-login-into-the-bots-tab.md): the fill moves into J3 Bots' own driver. Withdraws [Proposal: a typed secret in the engine's browser](../proposals/engine-browser-secret-input.md).
+**Status:** Accepted for 0.16. Its hosts' identity is amended by [0112](0112-j3s-browsers-say-what-they-are.md), where the desktop's browser shows by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md), the server browser's profile and what private browsing runs by [0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md), private browsing, which is windows, by [0169](0169-private-browsing-is-a-window-as-in-chrome.md), and what a bot's pointer shows by [0184](0184-a-bots-pointer-marks-its-target-and-says-what-it-will-do.md). Amends [0109](0109-a-new-bot-can-browse-the-web-and-the-operator-turns-it-off.md): the switch it describes now gives a bot J3 Bots' browser, not the engine's. Amends [0037](0037-the-server-types-a-saved-login-into-the-bots-tab.md): the fill moves into J3 Bots' own driver. Withdraws [Proposal: a typed secret in the engine's browser](../proposals/engine-browser-secret-input.md).
 
 ## Context
 
@@ -34,7 +34,7 @@ The owner wants a browser that is well made and works with real sites, for bots 
 - **A lease decides who acts.** An action takes the tab's lease, and others wait in a short queue. Reading never waits. Nobody hands a tab over.
 - **The person always wins.** Their input takes the tab at once. Their hold ends 10 s after their last input, and bots may act again. "Wait for me" holds the tab until the person says to go on.
 - **Reading is not using.** A bot's snapshot or wait never takes the tab, and the person moving the pointer over it does not either. Their click, scroll, key, typing or address does.
-- **The person sees who is there,** as a browser would show it: a bot's face on the tab's icon, and each bot's own pointer on the page with its name. Nothing says what a bot is doing: the conversation keeps its steps. No coloured frames, bands or banners.
+- **The person sees who is there,** as a browser would show it: a bot's face on the tab's icon, and each bot's own pointer on the page with its name. While a bot's pointer goes to an element to act on it, it marks the element's corners and says what it is to do there, and nothing more, until a beat after the action ([0184](0184-a-bots-pointer-marks-its-target-and-says-what-it-will-do.md)). The conversation keeps its steps. No coloured frames, bands or banners.
 
 ### The person's browser
 

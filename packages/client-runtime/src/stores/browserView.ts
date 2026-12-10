@@ -4,6 +4,7 @@ import {
   BrowserClientFrame,
   type BrowserController,
   type BrowserInput,
+  type BrowserPointerAim,
   BrowserServerFrame,
   type BrowserTabRef,
   type BrowserViewArea,
@@ -93,13 +94,16 @@ export interface BrowserRefusal {
  * Where a bot points while it acts on the tab, in page CSS pixels, and
  * whether it clicked there. `sequence` grows with each, so a second click on
  * the same point is told apart. `botId` is null from a server before shared
- * tabs, whose tabs have one bot each.
+ * tabs, whose tabs have one bot each. `aim`: what the pointer is to do on the
+ * element it goes to, null where it points at no element, or from a server
+ * before 0.27.
  */
 export interface BrowserCursor {
   readonly action: "move" | "click";
   readonly x: number;
   readonly y: number;
   readonly botId: BotId | null;
+  readonly aim: BrowserPointerAim | null;
   readonly sequence: number;
 }
 
@@ -317,6 +321,7 @@ export const browserViewOf = (ports: BrowserViewPorts) =>
               x: value.x,
               y: value.y,
               botId: value.botId ?? null,
+              aim: value.aim ?? null,
               sequence: pointers,
             });
             return Effect.succeed(null);

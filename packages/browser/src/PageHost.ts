@@ -234,7 +234,15 @@ export const driverTabCalls = (
     act: ({ tab, action }) =>
       on(tab, (driver) =>
         driver.act(action, {
-          point: (point, kind) => pointer({ type: "pointer", tab, action: kind, ...point }),
+          point: (point, kind, aim) =>
+            pointer({
+              type: "pointer",
+              tab,
+              action: kind,
+              x: point.x,
+              y: point.y,
+              ...(aim === undefined ? {} : { aim }),
+            }),
           drawn: drawn(tab),
         }),
       ),

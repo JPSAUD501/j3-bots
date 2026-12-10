@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserCursor } from "@j3-bots/client-runtime";
+import type { PointerVerbs } from "@j3-bots/client-runtime/wording";
 import type { BotId } from "@j3-bots/contracts";
 import { useEffect, useEffectEvent, useState } from "react";
 import { BotCursor, type PointerBot } from "./BotCursor";
@@ -23,7 +24,8 @@ interface ShownCursor {
  * page of `viewport`'s size, wherever they are drawn: over a view's picture
  * (`BotCursors`), or in the page itself on the desktop. `place` names the
  * tab and its page: when it changes, every pointer shows again where it
- * next points, coming in from behind its arrow.
+ * next points, coming in from behind its arrow. `verbs` are what a pointer's
+ * label says it is about to do, in the person's language.
  */
 export function TabPointers({
   source,
@@ -31,12 +33,14 @@ export function TabPointers({
   viewport,
   bots,
   held,
+  verbs,
 }: {
   readonly source: CursorSource;
   readonly place: string;
   readonly viewport: Size | null;
   readonly bots: ReadonlyArray<PointerBot>;
   readonly held: boolean;
+  readonly verbs: PointerVerbs | null;
 }) {
   const [cursors, setCursors] = useState<ReadonlyMap<BotId, ShownCursor>>(new Map());
   const [shownOn, setShownOn] = useState(place);
@@ -86,6 +90,7 @@ export function TabPointers({
                 })
               }
               held={held}
+              verbs={verbs}
             />,
           ];
         })}

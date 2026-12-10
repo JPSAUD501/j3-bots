@@ -2,9 +2,11 @@
 /**
  * A bot's pointer over a page it browses, the same on every platform: a
  * rounded arrow in the bot's color, and, while a mouse rests on it, a tag
- * with the bot's name. Its colors are not the theme's: a pointer is drawn
- * over a web page, which keeps its own colors whatever the app's theme, so
- * it is white edged and reads on any page, as a system pointer does.
+ * with the bot's name. While it goes to an element to act on it, four marks
+ * at the element's corners and a label of what it is to do there
+ * (decision 0184). Its colors are not the theme's: a pointer is drawn over a
+ * web page, which keeps its own colors whatever the app's theme, so it is
+ * white edged and reads on any page, as a system pointer does.
  */
 export const pointer = {
   /** The arrow, in a 32-unit box, rounded at every corner. */
@@ -18,8 +20,10 @@ export const pointer = {
   outline: 2,
   /** The arrow's edge and the tag's ground. */
   light: "#ffffff",
-  /** The tag's name. */
+  /** The tag's name, and the verb of its label. */
   ink: "#1a1a1a",
+  /** The rest of the tag: what the label names, the dot before it, and why, on hover. */
+  inkSoft: "#4b4b55",
   /** The soft shadow under the arrow, as a CSS `drop-shadow()` and Android's `filter` take it. */
   arrowShadow: "drop-shadow(0px 1.5px 2px rgba(0, 0, 0, 0.28))",
   /** The shadow under the tag, in `rgba()` with units on every length, as Android's `boxShadow` takes it. */
@@ -79,6 +83,28 @@ export const pointer = {
   tagMargin: 6,
   /** A tag flipped to the left of the point or above it sits this far from it, in px. */
   tagGap: 8,
+  /** The label's lines at most: what the pointer is to do, then, on hover, why or whose. */
+  labelLines: 2,
+  reasonLines: 3,
+  /**
+   * The marks at the corners of the element the pointer goes to: arms `mark`
+   * px long, `markWidth` thick, rounded `markRadius` at the corner, `markPad`
+   * px outside the element. In the bot's color, over the same white edge
+   * and shadow as the arrow, so they read on any page.
+   */
+  mark: 11,
+  markWidth: 2.5,
+  markRadius: 6,
+  markPad: 5,
+  markShadow:
+    "drop-shadow(0px 0px 1px rgba(255, 255, 255, 0.9)) drop-shadow(0px 1px 1.5px rgba(0, 0, 0, 0.3))",
+  /** The marks come in from this scale of their box, on `slide`, and fade out in `motion.state`. */
+  markFrom: 1.08,
+  /**
+   * How long the marks and the label stay once the pointer has arrived, in
+   * ms: through the action's click and a beat after, and then they fade.
+   */
+  gestureHold: 700,
 } as const;
 
 /**

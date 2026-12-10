@@ -178,5 +178,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0181](0181-an-extensions-sync-storage-is-kept-on-the-device-in-its-local-store.md) | An extension's sync storage is kept on the device, in its local store | Accepted for 0.26 |
 | [0182](0182-a-message-shows-whether-its-bot-read-it.md) | A message shows whether its bot read it | Accepted for 0.27 |
 | [0183](0183-a-groups-chip-shows-the-bots-on-its-tabs-not-an-owner.md) | A group's chip shows the bots on its tabs, not an owner | Accepted for 0.27 |
+| [0184](0184-a-bots-pointer-marks-its-target-and-says-what-it-will-do.md) | A bot's pointer marks its target and says what it will do | Accepted for 0.27 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

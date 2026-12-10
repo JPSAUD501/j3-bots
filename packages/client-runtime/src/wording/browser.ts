@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BotId } from "@j3-bots/contracts";
+import type { BotId, BrowserAimVerb } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
 import type { IntentFailure } from "../intents/Actions.ts";
 import type { Frozen, TabLine } from "../presentation/browserTabs.ts";
@@ -122,3 +122,19 @@ export const tabLineWords = (
       return { text: t("browser.line.signingIn"), action: null };
   }
 };
+
+/** What a bot's pointer says it is about to do, by its aim's verb, as the start of its label. */
+export type PointerVerbs = Readonly<Record<BrowserAimVerb, string>>;
+
+/** The verbs a bot's pointer says, in the person's language: "Check", in "Check · Direct flights only". */
+export const pointerVerbs = ({ t }: I18n): PointerVerbs => ({
+  click: t("browser.pointer.click"),
+  check: t("browser.pointer.check"),
+  uncheck: t("browser.pointer.uncheck"),
+  switchOn: t("browser.pointer.switchOn"),
+  switchOff: t("browser.pointer.switchOff"),
+  choose: t("browser.pointer.choose"),
+  type: t("browser.pointer.type"),
+  hover: t("browser.pointer.hover"),
+  drag: t("browser.pointer.drag"),
+});

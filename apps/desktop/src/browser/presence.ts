@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BrowserHostError } from "@j3-bots/contracts";
-import { PRESENCE_GLOBAL, PresenceCall, type PresenceBot } from "@j3-bots/desktop-bridge";
+import { BrowserHostError, type BrowserPointerAim } from "@j3-bots/contracts";
+import {
+  type PointerVerbs,
+  PRESENCE_GLOBAL,
+  PresenceCall,
+  type PresenceBot,
+} from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
@@ -34,11 +39,12 @@ const callScript = (call: PresenceCall) =>
     return true;
   })()`;
 
-/** Where a bot points on the tab, as the host hears it. */
+/** Where a bot points on the tab, as the host hears it, and what it is to do there. */
 interface PagePointer {
   readonly action: "move" | "click";
   readonly x: number;
   readonly y: number;
+  readonly aim?: BrowserPointerAim;
 }
 
 /** The tab's bots, most recent first, and whether the person holds it. */
@@ -74,12 +80,14 @@ const keyOf = (call: PresenceCall) => JSON.stringify(encodeCall(call));
  * The drawing of `contents`' page, from `script`, the drawing's bundle:
  * null where the app carries none, and then nothing is drawn. Nothing runs
  * in a page until a bot is on its tab while it shows or is watched. What it
- * waits on in the page lives in `scope`, the tab's.
+ * waits on in the page lives in `scope`, the tab's. `verbs` are what a
+ * pointer's label says, in the app's language as it is now.
  */
 export const makeTabDrawing = Effect.fn("makeTabDrawing")(function* (
   contents: WebContents,
   script: Effect.Effect<string | null>,
   scope: Scope.Scope,
+  verbs: () => PointerVerbs,
 ) {
   const turns = yield* Semaphore.make(1);
   let presence: Presence | null = null;
@@ -151,7 +159,13 @@ export const makeTabDrawing = Effect.fn("makeTabDrawing")(function* (
   const sync: Effect.Effect<void> = Effect.gen(function* () {
     const wanted: PresenceCall =
       presence !== null && presence.bots.length > 0 && (shown || watchers > 0)
-        ? { _tag: "draw", bots: presence.bots, held: presence.held, hidden: capturing > 0 }
+        ? {
+            _tag: "draw",
+            bots: presence.bots,
+            held: presence.held,
+            hidden: capturing > 0,
+            verbs: verbs(),
+          }
         : NOTHING;
     const key = keyOf(wanted);
     if (key === drawn) return;
@@ -162,9 +176,11 @@ export const makeTabDrawing = Effect.fn("makeTabDrawing")(function* (
     touched = true;
     const was = drawing();
     drawn = (yield* send(wanted)) ? key : null;
-    // A drawing begun shows the bot where it last pointed, without clicking there again.
-    if (!was && drawing() && last !== null && !(yield* send({ ...last, action: "move" }))) {
-      drawn = null;
+    // A drawing begun shows the bot where it last pointed, without clicking there again, and
+    // without what it was about to do there, done by now.
+    if (!was && drawing() && last !== null) {
+      const { aim: _aim, ...there } = last;
+      if (!(yield* send({ ...there, action: "move" }))) drawn = null;
     }
   });
 
@@ -185,13 +201,20 @@ export const makeTabDrawing = Effect.fn("makeTabDrawing")(function* (
       inTurn(() => {
         shown = now;
       }),
-    point: ({ action, x, y }) =>
+    point: ({ action, x, y, aim }) =>
       turns.withPermits(1)(
         Effect.gen(function* () {
           // A drawing a call left unsure of is drawn again first.
           yield* sync;
           sequence += 1;
-          const now: PointCall = { _tag: "point", action, x, y, sequence };
+          const now: PointCall = {
+            _tag: "point",
+            action,
+            x,
+            y,
+            sequence,
+            ...(aim === undefined ? {} : { aim }),
+          };
           last = now;
           if (drawing() && !(yield* send(now))) drawn = null;
         }),

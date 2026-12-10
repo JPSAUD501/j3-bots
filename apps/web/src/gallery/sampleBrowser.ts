@@ -296,6 +296,7 @@ export function sampleBrowser(
             action: sample.row === 2 ? "click" : "move",
             x: 400 + sample.row * 60,
             y: 234 + sample.row * 96,
+            aim: null,
             sequence: (cursor.get()?.sequence ?? 0) + 1,
           });
         }

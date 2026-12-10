@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   type BrowserHostError,
   type BrowserPageState,
+  type BrowserPointerAim,
   type BrowserScreencastFrame,
   BrowserTabRef,
   MAX_BROWSER_SNAPSHOT_LENGTH,
@@ -337,6 +338,64 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
         assert.isAtLeast(clicked - first.at, moveArrival(pointer.arriveResponse) * 1000 - 20);
         assert.isAtLeast(typed - toName.at, moveArrival(moveResponse(0)) * 1000 - 20);
         assert.isBelow(unwatched - last.at, 400);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "says, as its pointer goes, what it is to do there and on which element, with the bot's reason",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/names` }, {});
+        const { tree } = yield* driver.snapshot({ includeImage: false });
+        const points: Array<{
+          readonly at: { readonly x: number; readonly y: number };
+          readonly aim: BrowserPointerAim | undefined;
+        }> = [];
+        const reporter: PointerReporter = {
+          point: (at, _, aim) => Effect.sync(() => void points.push({ at, aim })),
+          drawn: Effect.succeed("pictures"),
+        };
+        const act = (action: Parameters<DriverPage["act"]>[0]) => driver.act(action, reporter);
+        const direct = refOf(tree, "Só voos diretos");
+
+        // A box is checked, then unchecked; a switch turned on: as each stands before the click.
+        yield* act({ action: "click", locator: direct, reason: "Only direct flights" });
+        yield* act({ action: "click", locator: direct });
+        yield* act({ action: "click", locator: refOf(tree, "Notificações") });
+        // A field it types in, and something it points at.
+        yield* act({ action: "type", locator: refOf(tree, "E-mail"), text: "a" });
+        yield* act({ action: "hover", locator: refOf(tree, "Comprar") });
+        // A selector's element has its box but no name; a point has neither.
+        yield* act({ action: "click", locator: "text=Comprar" });
+        yield* act({ action: "click", x: 5, y: 5 });
+
+        assert.deepStrictEqual(
+          points.map(({ aim }) =>
+            aim === undefined
+              ? null
+              : { verb: aim.verb, name: aim.name ?? null, reason: aim.reason ?? null },
+          ),
+          [
+            { verb: "check", name: "Só voos diretos", reason: "Only direct flights" },
+            { verb: "uncheck", name: "Só voos diretos", reason: null },
+            { verb: "switchOn", name: "Notificações", reason: null },
+            { verb: "type", name: "E-mail", reason: null },
+            { verb: "hover", name: "Comprar", reason: null },
+            { verb: "click", name: null, reason: null },
+            null,
+          ],
+        );
+        // Each box is its element's, around the point the pointer goes to.
+        for (const { at, aim } of points) {
+          if (aim === undefined) continue;
+          const { box } = aim;
+          assert.isAbove(box.width, 0);
+          assert.isAbove(box.height, 0);
+          assert.approximately(at.x, box.x + box.width / 2, 0.5);
+          assert.approximately(at.y, box.y + box.height / 2, 0.5);
+        }
       }).pipe(Effect.scoped),
     60_000,
   );

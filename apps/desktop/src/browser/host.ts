@@ -59,7 +59,7 @@ import {
   WebContentsView,
   webContents as allWebContents,
 } from "electron";
-import type { BrowserPresence, DesktopSiteSignIn } from "@j3-bots/desktop-bridge";
+import type { BrowserPresence, DesktopSiteSignIn, PointerVerbs } from "@j3-bots/desktop-bridge";
 import { cookieKeyOf, makeCookieLedger } from "./cookies.ts";
 import type { DownloadSource } from "./downloads.ts";
 import { freeName, savedName } from "./files.ts";
@@ -442,6 +442,8 @@ export const makeDesktopBrowser = (options: {
   readonly scratch: string;
   /** The script that draws the bots' pointers in a page: the web client's `presence.js`. */
   readonly drawing: string;
+  /** What a bot's pointer says it is about to do, in the app's language as it is now. */
+  readonly pointerVerbs: () => PointerVerbs;
   /** What the app does with the downloads the server does not take. */
   readonly downloads: HostDownloads;
   /**
@@ -1016,7 +1018,7 @@ export const makeDesktopBrowser = (options: {
           files,
           sent: new Set(),
           visited: new Set(),
-          drawing: yield* makeTabDrawing(contents, drawingScript, scope),
+          drawing: yield* makeTabDrawing(contents, drawingScript, scope, options.pointerVerbs),
           icon: null,
           group: null,
           viewer: makeViewerArea({

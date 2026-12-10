@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Schema from "effect/Schema";
 import { BotId, Label, NonNegativeInt } from "./base.ts";
-import { BrowserDialog, BrowserPasskey, BrowserTabRef } from "./browser.ts";
+import {
+  BrowserActReason,
+  BrowserDialog,
+  BrowserPasskey,
+  BrowserTabRef,
+  BrowserTargetName,
+  BrowserTargetRole,
+} from "./browser.ts";
 
 // The `browser_*` tools a bot uses J3 Bots' browser through (decision 0110),
 // and the page work a page host does for them (`browserHost.ts`). Their names
@@ -127,6 +134,12 @@ const pointerTarget = {
 };
 
 /**
+ * Why the bot takes an action that points, which its pointer shows while it
+ * goes there: never kept, and never what the action does.
+ */
+const reason = Schema.optionalKey(BrowserActReason);
+
+/**
  * One action on a page, as a page host runs it. `BrowserActInput` is the
  * same in the flat shape a tool's arguments take; decoding those arguments
  * with this schema checks the fields the chosen action needs.
@@ -137,6 +150,7 @@ export const BrowserAction = Schema.Union([
     ...pointerTarget,
     button: Schema.optionalKey(Schema.Literals(["left", "right", "middle"])),
     clickCount: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3 }))),
+    reason,
   }).check(exactlyOneTarget),
   Schema.Struct({
     action: Schema.Literal("type"),
@@ -146,8 +160,11 @@ export const BrowserAction = Schema.Union([
     /** Replace what the field holds instead of adding to it. */
     clear: Schema.optionalKey(Schema.Boolean),
     timeoutMs: Schema.optionalKey(BrowserTimeout),
+    reason,
   }),
-  Schema.Struct({ action: Schema.Literal("hover"), ...pointerTarget }).check(exactlyOneTarget),
+  Schema.Struct({ action: Schema.Literal("hover"), ...pointerTarget, reason }).check(
+    exactlyOneTarget,
+  ),
   Schema.Struct({
     action: Schema.Literal("select"),
     locator: BrowserLocator,
@@ -160,6 +177,7 @@ export const BrowserAction = Schema.Union([
     source: BrowserLocator,
     target: BrowserLocator,
     timeoutMs: Schema.optionalKey(BrowserTimeout),
+    reason,
   }),
   Schema.Struct({
     action: Schema.Literal("upload"),
@@ -192,19 +210,6 @@ export const BrowserAction = Schema.Union([
   ),
 ]);
 export type BrowserAction = typeof BrowserAction.Type;
-
-/** The longest name of an element, or of an option, an action's step keeps: a longer one is cut, with an ellipsis. */
-export const MAX_BROWSER_TARGET_NAME = 80;
-
-/** An element's accessible name, as a step keeps it. */
-export const BrowserTargetName = Schema.String.check(
-  Schema.isTrimmed(),
-  Schema.isMinLength(1),
-  Schema.isMaxLength(MAX_BROWSER_TARGET_NAME),
-);
-
-/** An element's WAI-ARIA role, as the accessibility tree gives it: `button`, `checkbox`, `textbox`. */
-export const BrowserTargetRole = Schema.String.check(Schema.isPattern(/^[a-z]{1,32}$/));
 
 /**
  * The element an action went to, as the page's accessibility tree names it,
@@ -435,6 +440,7 @@ export const BrowserActInput = Schema.Struct({
   deltaX: Schema.optionalKey(BrowserCoordinate),
   deltaY: Schema.optionalKey(BrowserCoordinate),
   timeoutMs: Schema.optionalKey(BrowserTimeout),
+  reason: Schema.optionalKey(Schema.String),
 });
 export type BrowserActInput = typeof BrowserActInput.Type;
 
