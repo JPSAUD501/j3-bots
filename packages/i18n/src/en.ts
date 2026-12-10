@@ -2470,6 +2470,7 @@ export const en = {
   "details.files.all": "See all {count}",
   "details.files.allLabel": "See all {count} files",
   "details.settings": "Settings",
+  "details.settingsOf": "{name}’s settings",
   "details.toDetails": "Back to the details",
   "details.ai": "Its AI",
   "details.canUse": "What it can use",

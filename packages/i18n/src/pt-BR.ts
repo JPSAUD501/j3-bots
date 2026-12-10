@@ -2489,6 +2489,7 @@ const sentences = {
   "details.files.all": "Ver os {count}",
   "details.files.allLabel": "Ver os {count} arquivos",
   "details.settings": "Configurações",
+  "details.settingsOf": "Configurações de {name}",
   "details.toDetails": "Voltar para os detalhes",
   "details.ai": "Inteligência",
   "details.canUse": "O que pode usar",

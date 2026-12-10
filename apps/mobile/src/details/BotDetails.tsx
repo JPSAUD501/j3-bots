@@ -277,7 +277,7 @@ export function BotDetails({
 
             {/* Everything else about the bot, one press away, after what it does. */}
             <View className="mx-5 mt-8 border-t border-border pt-3">
-              <OpenRow label={t("details.settings")} onPress={() => open("settings")}>
+              <OpenRow label={t("details.settingsOf", { name })} onPress={() => open("settings")}>
                 <Icon icon={Settings2} color="accent-muted-foreground" />
                 <Text className="min-w-0 flex-1 text-base font-medium text-foreground">
                   {t("details.settings")}

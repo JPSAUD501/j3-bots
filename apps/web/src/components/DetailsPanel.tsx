@@ -679,6 +679,7 @@ export function BotDetails({
               <button
                 type="button"
                 onClick={() => onPage("settings")}
+                aria-label={t("details.settingsOf", { name })}
                 className={cn(rowButton, "items-center")}
               >
                 <Icon icon={Settings2Icon} className="text-muted-foreground" />
