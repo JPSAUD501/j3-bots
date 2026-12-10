@@ -118,8 +118,8 @@ describe("an entry a client receives", () => {
   });
 });
 
-describe("a message held behind a bot's hello across versions", () => {
-  /** A message's delivery as a client from before `behindOpening` decodes it. */
+describe("a message's delivery across versions", () => {
+  /** A message's delivery as a client from before `behindOpening` and `read` decodes it. */
   const Before = Schema.Union([
     Schema.TaggedStruct("pending", {}),
     Schema.TaggedStruct("delivered", {}),
@@ -137,6 +137,16 @@ describe("a message held behind a bot's hello across versions", () => {
   it("reads an older server's pending message as waiting behind nothing", () => {
     const older = Schema.encodeSync(Before)({ _tag: "pending" });
     assert.deepStrictEqual(Schema.decodeSync(MessageDelivery)(older), { _tag: "pending" });
+  });
+
+  it("reads a message the bot read as delivered to an older client", () => {
+    const read = Schema.encodeSync(MessageDelivery)({ _tag: "delivered", read: true });
+    assert.deepStrictEqual(Schema.decodeSync(Before)(read), { _tag: "delivered" });
+  });
+
+  it("reads an older server's delivered message as not yet read", () => {
+    const older = Schema.encodeSync(Before)({ _tag: "delivered" });
+    assert.deepStrictEqual(Schema.decodeSync(MessageDelivery)(older), { _tag: "delivered" });
   });
 });
 

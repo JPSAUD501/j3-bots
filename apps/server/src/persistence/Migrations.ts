@@ -104,6 +104,7 @@ import Migration0098 from "./migrations/0098_reading_list.ts";
 import Migration0099 from "./migrations/0099_linked_bookmarks.ts";
 import Migration0100 from "./migrations/0100_saved_tab_groups.ts";
 import Migration0101 from "./migrations/0101_password_leak_detection.ts";
+import Migration0102 from "./migrations/0102_message_read.ts";
 
 /**
  * Migrations go forward only. Add one by appending an entry with the next id;
@@ -209,6 +210,7 @@ const migrations = SqliteMigrator.fromRecord({
   "99_linked_bookmarks": Migration0099,
   "100_saved_tab_groups": Migration0100,
   "101_password_leak_detection": Migration0101,
+  "102_message_read": Migration0102,
 });
 
 const Recorded = Schema.Struct({ migration_id: Schema.Int, name: Schema.String });

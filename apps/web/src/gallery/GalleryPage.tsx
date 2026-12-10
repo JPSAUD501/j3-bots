@@ -1661,7 +1661,7 @@ function BubblesSection() {
   const { t } = useI18n();
   return (
     <Section title="Bubbles">
-      <Labeled label="Single bubbles, with no tightened corner: the operator, the operator from quick access with the window they wrote over, queued, cancelled, refused, perhaps delivered, being sent again, on its way from this device, not sent from it, answered with no record on this device, a bot with code, a bot with files, a bot with a picture, shown as a photo">
+      <Labeled label="Single bubbles, with no tightened corner: the operator, the operator from quick access with the window they wrote over, received, read, read with no room for the ticks on its last line, read by everyone in a room, queued, cancelled, refused, perhaps delivered, being sent again, on its way from this device, not sent from it, answered with no record on this device, a bot with code, a bot with files, a bot with a picture, shown as a photo">
         <div className="flex flex-col gap-2">
           <MessageBubble
             message={bubbles.operator}
@@ -1672,6 +1672,31 @@ function BubblesSection() {
           <MessageBubble
             message={bubbles.lookingAt}
             position="single"
+            onOpenAttachment={nothing}
+            onRetry={nothing}
+          />
+          <MessageBubble
+            message={bubbles.received}
+            position="single"
+            onOpenAttachment={nothing}
+            onRetry={nothing}
+          />
+          <MessageBubble
+            message={bubbles.read}
+            position="single"
+            onOpenAttachment={nothing}
+            onRetry={nothing}
+          />
+          <MessageBubble
+            message={bubbles.readLong}
+            position="single"
+            onOpenAttachment={nothing}
+            onRetry={nothing}
+          />
+          <MessageBubble
+            message={bubbles.read}
+            position="single"
+            inRoom
             onOpenAttachment={nothing}
             onRetry={nothing}
           />

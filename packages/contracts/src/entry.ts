@@ -489,12 +489,20 @@ const entry = {
 };
 
 /**
+ * How the operator's message fares, which clients show as a messaging app's
+ * ticks (decision 0182).
+ *
  * - `pending`: recorded, and not every recipient has received it yet (one is
  *   busy, or the message waits on a budget). `behindOpening`: it waits behind
  *   the bot's hello, which waits for the bot's provider to be ready. Once the
  *   hello has gone to the engine, the field is left out and the message waits
  *   like any other.
- * - `delivered`: it reached every recipient.
+ * - `delivered`: it reached every recipient: the engine has it in each
+ *   recipient's session. `read`: every recipient's bot took it in, as the
+ *   turn that carries it showed its first work after it (a step, a tool
+ *   call, speech or a question), or ended completed. Left out until then,
+ *   and on messages from a server that predates it, which an older client
+ *   drops: it shows the message as delivered.
  * - `cancelled`: the operator stopped a recipient before it received the
  *   message, so it never will. A recipient the operator deleted, or removed
  *   from the room, before it received the message no longer counts: the
@@ -509,7 +517,7 @@ const entry = {
  */
 export const MessageDelivery = Schema.Union([
   Schema.TaggedStruct("pending", { behindOpening: Schema.optionalKey(Schema.Literal(true)) }),
-  Schema.TaggedStruct("delivered", {}),
+  Schema.TaggedStruct("delivered", { read: Schema.optionalKey(Schema.Literal(true)) }),
   Schema.TaggedStruct("cancelled", {}),
   Schema.TaggedStruct("failed", {
     reason: Schema.Literals(["rejected", "unresolved", "stopped"]),

@@ -612,12 +612,11 @@ it.layer(
                 .first()
                 .waitFor({ timeout: STEP });
               await sendOnDesktop(page, name, unsent);
-              // The bubble's own delivery line: its root is the message's focus target.
+              // The bubble's own ticks: its root is the message's focus target.
               await page
                 .locator('[tabindex="-1"]', { has: page.getByText(unsent, { exact: true }) })
                 .last()
-                .getByRole("status")
-                .getByText("Sending…", { exact: true })
+                .getByRole("img", { name: "Sending", exact: true })
                 .waitFor({ timeout: STEP });
               await page.getByRole("combobox", { name: composer }).fill(draft);
               await page.getByText("Not saved yet").waitFor({ state: "hidden", timeout: STEP });

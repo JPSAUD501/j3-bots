@@ -100,3 +100,41 @@ export const iconViewBox = (name: string | undefined): string => {
   const shift = name === undefined ? undefined : iconShifts.get(name);
   return shift === undefined ? "0 0 24 24" : `${-shift[0]} ${-shift[1]} 24 24`;
 };
+
+/** A stroke through `points`: its path, and its length, to draw it in by its dash. */
+const stroke = (points: ReadonlyArray<readonly [number, number]>) => ({
+  d: `M${points.map(([x, y]) => `${x} ${y}`).join(" ")}`,
+  length: points.reduce((sum, [x, y], i) => {
+    const previous = points[i - 1];
+    return previous === undefined ? sum : sum + Math.hypot(x - previous[0], y - previous[1]);
+  }, 0),
+});
+
+/**
+ * The ticks at the end of the operator's message (decision 0182), drawn on a
+ * 16 × 12 grid with round ends, as wide a line as the text beside them: a
+ * clock while the device sends it, one tick, then a second tick tucked under
+ * the first's long stroke, as a messaging app draws them. Received and read
+ * differ in strength, not shape: the ticks are the ink of what they sit on,
+ * at `tickMutedOpacity` until read and at full strength then.
+ */
+export const deliveryTicksArt = {
+  width: 16,
+  height: 12,
+  stroke: 1.5,
+  clock: { cx: 8, cy: 6, r: 4.75, hands: "M8 3.6V6l1.7 1.1" },
+  first: stroke([
+    [1.25, 6.25],
+    [4.25, 9.25],
+    [10.25, 2.5],
+  ]),
+  /** Its short stroke starts clear of the first tick's long one, tucked under it. */
+  second: stroke([
+    [7.5, 8],
+    [8.75, 9.25],
+    [14.75, 2.5],
+  ]),
+} as const;
+
+/** How strong the ticks are before every recipient's bot read the message. */
+export const tickMutedOpacity = 0.55;

@@ -297,7 +297,12 @@ export const en = {
   "recording.interrupted":
     "A recording that stopped before you did was saved, and is in your message to {name}.",
 
-  "message.queued": "Queued",
+  "message.ticks.sending": "Sending",
+  "message.ticks.sent": "Sent",
+  "message.ticks.received": "Received",
+  "message.ticks.receivedByAll": "Received by everyone",
+  "message.ticks.read": "Read",
+  "message.ticks.readByAll": "Read by everyone",
   "message.waitingForModel": "Sent once the AI is connected",
   "message.waitingForReset": "Sent when the usage limit resets",
   "message.waitingForResetAt": "Sent when the usage limit resets {when}",
@@ -2827,7 +2832,6 @@ export const en = {
   "empty.quiet.room":
     "No messages yet. Everyone here reads what you write: with no @, whoever has something to add answers; an @ speaks to the bots you name.",
 
-  "message.sending": "Sending…",
   "message.notSent.left.one": "Not sent: {names} is no longer in this room",
   "message.notSent.left.other": "Not sent: {names} are no longer in this room",
   "message.notSent.notMentionable.one": "Not sent: {names} can’t be mentioned here anymore",

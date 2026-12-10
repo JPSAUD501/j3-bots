@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
 import { type BotId, ModelId, WorkStepId } from "@j3-bots/contracts";
-import { Engine, EventCursor, IdempotencyKey } from "@j3-bots/engine-t3";
+import { Rooms } from "../rooms/Rooms.ts";
+import {
+  Engine,
+  EventCursor,
+  IdempotencyKey,
+  type SessionId,
+  type TurnId,
+} from "@j3-bots/engine-t3";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -25,6 +32,7 @@ import {
   conversation,
   createBot,
   createNewBot,
+  delivery,
   deliveryIs,
   engineSession,
   eventually,
@@ -36,6 +44,7 @@ import {
   received,
   noticesOf,
   providerLists,
+  readByAll,
   sendToBot,
   timesSent,
   turnEnded,
@@ -45,6 +54,7 @@ import { BotTools } from "../tools/BotTools.ts";
 import { BotStates } from "./BotStates.ts";
 import { HeldQueues } from "./HeldQueues.ts";
 import { Observer } from "./Observer.ts";
+import { Pipeline } from "./Pipeline.ts";
 import { recoveryBackoff, STALL_AFTER } from "./model.ts";
 import { Stops } from "./Stops.ts";
 import { WorkSteps } from "./WorkSteps.ts";
@@ -62,6 +72,83 @@ const steering = Effect.gen(function* () {
   assert.deepStrictEqual(sent[1]?.delivery, { _tag: "steer", turnId });
   return { control, bot, session, turnId, steer };
 });
+
+/** A step of the bot's work in a turn, as the engine reports one. */
+const workIn = (sessionId: SessionId) =>
+  Effect.fn(function* (turnId: TurnId, id: string) {
+    const at = yield* DateTime.now;
+    yield* (yield* TestEngineControl).step({
+      sessionId,
+      turnId,
+      step: {
+        id: WorkStepId.make(id),
+        kind: "read",
+        tool: null,
+        label: "notes.md",
+        status: "completed",
+        startedAt: at,
+        finishedAt: at,
+      },
+    });
+  });
+
+it.effect("shows a message read once its turn works, and a steer once the turn took it first", () =>
+  Effect.gen(function* () {
+    const { control, bot, session, turnId, steer } = yield* steering;
+    const [first] = (yield* conversation(bot.id)).filter((entry) => entry._tag === "message");
+    assert.isDefined(first);
+    // Its turn started: the bot has it, and has done nothing with it yet.
+    // The steer is with the engine, riding that turn.
+    assert.deepStrictEqual(yield* delivery(first.id), { _tag: "delivered" });
+    assert.deepStrictEqual(yield* delivery(steer), { _tag: "delivered" });
+
+    // The turn works before it took the steer: only the first was read.
+    const work = workIn(session);
+    yield* work(turnId, "step-1");
+    yield* readByAll(first.id);
+    yield* flushed(bot.id);
+    assert.deepStrictEqual(yield* delivery(steer), { _tag: "delivered" });
+
+    // Taken, the steer is read with the turn's next work.
+    yield* control.readSteers({ sessionId: session, turnId });
+    yield* flushed(bot.id);
+    assert.deepStrictEqual(yield* delivery(steer), { _tag: "delivered" });
+    yield* work(turnId, "step-2");
+    yield* readByAll(steer);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "shows the operator's room message read only once every member it woke worked on it",
+  () =>
+    Effect.gen(function* () {
+      const ana = yield* createBot("Ana");
+      const bia = yield* createBot("Bia");
+      const room = yield* (yield* Rooms).create({
+        commandId: command(),
+        name: "Launch",
+        members: [ana.id, bia.id],
+      });
+      const pipeline = yield* Pipeline;
+      const message = yield* pipeline.sendMessage({
+        commandId: command(),
+        target: { _tag: "room", roomId: room.id },
+        text: "Your status?",
+        attachments: [],
+        mentions: { _tag: "bots", ids: [ana.id, bia.id] },
+      });
+      yield* pipeline.dispatchPending;
+      const anaTurn = yield* nextTurn(ana.id);
+      const biaTurn = yield* nextTurn(bia.id);
+      yield* deliveryIs(message, "delivered");
+
+      yield* workIn(yield* engineSession(ana.id))(anaTurn, "step-1");
+      yield* flushed(ana.id);
+      assert.deepStrictEqual(yield* delivery(message), { _tag: "delivered" });
+      yield* workIn(yield* engineSession(bia.id))(biaTurn, "step-1");
+      yield* readByAll(message);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
 
 it.effect("delivers a steer the turn read, with no turn after it", () =>
   Effect.gen(function* () {

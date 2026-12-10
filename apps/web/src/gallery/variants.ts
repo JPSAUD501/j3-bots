@@ -135,6 +135,21 @@ export function galleryVariants(now: DateTime.Utc) {
     lookingAt: message("looking-at", { _tag: "operator" }, "Is this the one we were waiting for?", {
       lookingAt: { app: "Example Browser", title: "Invoice 2026-031 · Paid" },
     }),
+    // The bot has it and has done nothing with it yet: two muted ticks.
+    received: message("received", { _tag: "operator" }, "Then send me the receipt", {
+      delivery: { _tag: "delivered" },
+    }),
+    // The bot took it in: two ticks at full strength.
+    read: message("read", { _tag: "operator" }, "Thanks!", {
+      delivery: { _tag: "delivered", read: true },
+    }),
+    // Its last line leaves no room for the ticks, which take a line of their own.
+    readLong: message(
+      "read-long",
+      { _tag: "operator" },
+      "Also, when you have a moment, list every invoice still open this quarter with its due date and who we should chase",
+      { delivery: { _tag: "delivered", read: true } },
+    ),
     pending: message("pending", { _tag: "operator" }, "And April’s too, while you’re at it", {
       delivery: { _tag: "pending" },
     }),

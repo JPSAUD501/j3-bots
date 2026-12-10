@@ -1749,3 +1749,98 @@ it.effect("makes every message written before it searchable, and nothing else", 
     }).pipe(Effect.provide(SqliteClient.layer({ filename: config.databasePath })));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.effect("reads as read the messages whose turn did something, and tells clients", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const config = TestDatabase.configFor(path, yield* fs.makeTempDirectoryScoped());
+    yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* migrate(migrationsThrough(101));
+      yield* sql`
+        INSERT INTO bots (
+          id, name, title, avatar_shape, avatar_color, job, provider_id, model_id,
+          permission_mode, workspace_path, created_at, updated_at
+        ) VALUES (
+          'lia', 'Lia', '', 'dome', 'cobalt', '', 'claude', 'haiku', 'auto', '/bots/lia',
+          ${now}, ${now}
+        )
+      `;
+      yield* sql`INSERT INTO conversations (bot_id, created_at) VALUES ('lia', ${now})`;
+      yield* sql`
+        INSERT INTO sessions (id, bot_id, purpose, engine_session_id, prompt_version, created_at)
+        VALUES ('session-1', 'lia', 'main', 'engine-1', 'v1', ${now})
+      `;
+      const later = "2026-11-20T09:00:05.000Z";
+      // Each message went in a turn of its own: one that worked, one that
+      // completed without a step, one whose provider failed at once.
+      const sent = (name: string, position: number, outcome: string, activity: string) =>
+        Effect.gen(function* () {
+          yield* sql`
+            INSERT INTO entries (
+              id, conversation_bot_id, position, kind, author_kind, body_json, created_at,
+              updated_at
+            ) VALUES (
+              ${`e-${name}`}, 'lia', ${position}, 'message', 'operator',
+              ${JSON.stringify({ text: name, delivery: { _tag: "delivered" } })}, ${now}, ${now}
+            )
+          `;
+          yield* sql`
+            INSERT INTO dispatches (
+              id, bot_id, session_id, audience, delivery, envelope, status, engine_turn_id,
+              created_at, updated_at
+            ) VALUES (
+              ${`d-${name}`}, 'lia', 'session-1', 'conversation', 'start', '<j3-wake/>',
+              'finished', ${`t-${name}`}, ${now}, ${now}
+            )
+          `;
+          yield* sql`
+            INSERT INTO wakes (
+              id, bot_id, kind, priority, audience, payload_json, status, source_entry_id,
+              dispatch_id, created_at, updated_at
+            ) VALUES (
+              ${`w-${name}`}, 'lia', 'user', 0, 'conversation', '{}', 'finished',
+              ${`e-${name}`}, ${`d-${name}`}, ${now}, ${now}
+            )
+          `;
+          yield* sql`
+            INSERT INTO turns (
+              session_id, engine_turn_id, audience, started_at, last_activity_at, finished_at,
+              outcome_json
+            ) VALUES (
+              'session-1', ${`t-${name}`}, 'conversation', ${now}, ${activity}, ${later},
+              ${JSON.stringify({ _tag: outcome })}
+            )
+          `;
+        });
+      yield* sent("worked", 0, "interrupted", later);
+      yield* sent("completed", 1, "completed", now);
+      yield* sent("failed", 2, "interrupted", now);
+
+      yield* migrate(migrationsThrough(102));
+
+      const deliveries = yield* sql<{ readonly id: string; readonly delivery: string }>`
+        SELECT id, json_extract(body_json, '$.delivery') AS delivery FROM entries ORDER BY position
+      `;
+      assert.deepStrictEqual(
+        deliveries.map((row) => [row.id, JSON.parse(row.delivery)]),
+        [
+          ["e-worked", { _tag: "delivered", read: true }],
+          ["e-completed", { _tag: "delivered", read: true }],
+          ["e-failed", { _tag: "delivered" }],
+        ],
+      );
+      const told = yield* sql<{ readonly scope: string; readonly entity_id: string }>`
+        SELECT scope, entity_id FROM changes ORDER BY entity_id
+      `;
+      assert.deepStrictEqual(
+        told.map((row) => [row.scope, row.entity_id]),
+        [
+          ["conversation:lia", "e-completed"],
+          ["conversation:lia", "e-worked"],
+        ],
+      );
+    }).pipe(Effect.provide(SqliteClient.layer({ filename: config.databasePath })));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

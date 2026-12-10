@@ -2,7 +2,7 @@
 import { Invalid } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { at, context, plain } from "../../test/fixtures.ts";
-import { deliveryLine, fileSize } from "./message.ts";
+import { deliveryLine, deliveryTicks, fileSize } from "./message.ts";
 
 describe("delivery line", () => {
   const en = context("2026-11-20T15:00:00Z", "en", {});
@@ -43,10 +43,12 @@ describe("delivery line", () => {
     );
   });
 
-  it("reads a failed message as queued again while its retry is on its way", () => {
+  it("shows a failed message as sending again, with no line, while its retry is on its way", () => {
     const failed = { _tag: "failed", reason: "stopped" } as const;
     expect(deliveryLine(failed, settled, en)).toBe("Not delivered: the work was stopped");
-    expect(deliveryLine(failed, { ...settled, submitting: true }, en)).toBe("Queued");
+    expect(deliveryTicks(failed, false)).toBeNull();
+    expect(deliveryLine(failed, { ...settled, submitting: true }, en)).toBeNull();
+    expect(deliveryTicks(failed, true)).toBe("sending");
   });
 
   it("says when a message the server holds behind the bot's hello goes, as what holds the hello says", () => {
@@ -62,13 +64,9 @@ describe("delivery line", () => {
       "Sent when the usage limit resets at 1:30 PM",
     );
     expect(deliveryLine(behind, limit(null), en)).toBe("Sent when the usage limit resets");
-    // Queued behind a hello already on its way, or behind nothing, it waits like any message.
-    expect(deliveryLine({ _tag: "queued" }, connect, en)).toBe("Queued");
-    expect(deliveryLine(behind, settled, en)).toBe("Queued");
-  });
-
-  it("says nothing once every recipient has the message", () => {
-    expect(deliveryLine({ _tag: "delivered" }, settled, en)).toBeNull();
+    // Queued behind a hello already on its way, or behind nothing, its one tick says it.
+    expect(deliveryLine({ _tag: "queued" }, connect, en)).toBeNull();
+    expect(deliveryLine(behind, settled, en)).toBeNull();
   });
 });
 
