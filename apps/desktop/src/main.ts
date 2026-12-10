@@ -62,6 +62,7 @@ import { secretClipboard } from "@j3-bots/client-runtime/presentation";
 import { desktopIcon, renderAppIcon } from "@j3-bots/design-tokens/raster";
 import { opensApp, opensBrowser } from "./browserSwitch.ts";
 import * as Appearance from "./appearance.ts";
+import * as AppFields from "./appFields.ts";
 import * as AppWindows from "./appWindows.ts";
 import * as AppLinks from "./appLinks.ts";
 import * as DefaultBrowser from "./defaultBrowser.ts";
@@ -710,6 +711,7 @@ const program = Effect.gen(function* () {
   // keeps the encryption it set up for the process, so only a new one sees
   // the unlocked keyring), is the updater's: it may be into an update.
   const language = yield* Language.serve(fromApp);
+  yield* AppFields.serve({ appOrigin: APP_ORIGIN, language });
   // Filled in once each is there: the other windows a restart into an update
   // opens again, and whether a recording runs, which no restart by itself cuts.
   let otherWindows = (): Pick<RestartState, "browser" | "appWindows"> => ({

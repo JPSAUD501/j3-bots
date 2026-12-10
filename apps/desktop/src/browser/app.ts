@@ -8,7 +8,6 @@ import {
   BrowserTabRef,
   type FormKind,
   HTTP_PATHS,
-  type Language as Locale,
   LANGUAGES,
   MAX_ATTACHMENT_SIZE,
   MAX_PAGE_TITLE_LENGTH,
@@ -155,6 +154,8 @@ import { onWayland } from "../displayServer.ts";
 import { externalUrl } from "../navigation.ts";
 import type { Language } from "../language.ts";
 import { DesktopSettings, type Settings, type WindowState } from "../settings.ts";
+import { checkSpelling } from "../spelling.ts";
+import { performEdit } from "../appFields.ts";
 import { BROWSER_NAME, browserIconFile, markBrowserWindow } from "../browserLaunch.ts";
 import { windowsCommandLine } from "../restart.ts";
 import { isDefault } from "../defaultBrowser.ts";
@@ -355,9 +356,6 @@ const encodeStartup = Schema.encodeSync(BrowserStartup);
 /** An ask as the main window's page takes it, checked first: an address too long for it is none. */
 const checkAsk = Schema.decodeUnknownOption(BrowserAsk);
 const encodeAsk = Schema.encodeSync(BrowserAsk);
-
-/** The spell checker's dictionary for each language the app shows. */
-const DICTIONARIES: Readonly<Record<Locale, string>> = { en: "en-US", "pt-BR": "pt-BR" };
 
 /** How long the page may take to fetch an image the person asks about. */
 const IMAGE_FETCH_MS = 10_000;
@@ -1268,17 +1266,7 @@ export const serveBrowser = (options: {
     const devTools = makeDevTools({ changed: () => changed() });
     const shared = electronSession.fromPartition(BROWSER_PARTITION);
     /** Checks spelling in `session` in the languages chosen, or none. */
-    const spellIn = (session: Session) => {
-      const available = new Set(session.availableSpellCheckerLanguages);
-      const dictionaries = (spelling ?? [i18n().locale])
-        .map((language) => DICTIONARIES[language])
-        .filter((dictionary) => available.has(dictionary));
-      session.setSpellCheckerEnabled(dictionaries.length > 0);
-      // A Mac's own spell checker finds the language by itself (Electron's API is a no-op there).
-      if (dictionaries.length > 0 && process.platform !== "darwin") {
-        session.setSpellCheckerLanguages(dictionaries);
-      }
-    };
+    const spellIn = (session: Session) => checkSpelling(session, spelling ?? [i18n().locale]);
     /** Every session of the browser's open tabs, and the shared sign-ins'. */
     const spellEverywhere = () => {
       const sessions = new Set([shared, ...browser.tabs().map((tab) => tab.contents.session)]);
@@ -3632,8 +3620,6 @@ export const serveBrowser = (options: {
             _tag: "behind",
             opener: ref,
           });
-        case "copyText":
-          return clipboard.writeText(action.text);
         case "saveAs":
           // The person's, which asks where to save it.
           runFork(browser.personUsed(ref));
@@ -3642,28 +3628,10 @@ export const serveBrowser = (options: {
         case "copyImage":
           return contents.copyImageAt(params.x, params.y);
         case "edit":
-          switch (action.edit) {
-            case "undo":
-              return contents.undo();
-            case "redo":
-              return contents.redo();
-            case "cut":
-              return contents.cut();
-            case "copy":
-              return contents.copy();
-            case "paste":
-              return contents.paste();
-            case "pasteAsText":
-              return contents.pasteAndMatchStyle();
-            case "selectAll":
-              return contents.selectAll();
-          }
-          return;
         case "replaceMisspelling":
-          return contents.replaceMisspelling(action.word);
         case "learnWord":
-          contents.session.addWordToSpellCheckerDictionary(action.word);
-          return;
+        case "copyText":
+          return performEdit(contents, action);
         case "pictureInPicture":
           return runFork(pictureInPictureAt(contents, params.x, params.y));
         case "back":
