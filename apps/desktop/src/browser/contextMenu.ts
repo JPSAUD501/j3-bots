@@ -3,6 +3,7 @@ import { LANGUAGES, type Language } from "@j3-bots/contracts";
 import type { BrowserAskable } from "@j3-bots/desktop-bridge";
 import { type I18n, LANGUAGE_NAMES } from "@j3-bots/i18n";
 import type { ContextMenuParams } from "electron";
+import { correctionRows, type EditAction, editRows, type MenuLeaf, tidy } from "../editMenu.ts";
 import { pageMayGo } from "./policy.ts";
 
 // The menu a right-click opens in a tab's page, as an ordinary browser's:
@@ -28,7 +29,8 @@ export type PageAction =
   | { readonly _tag: "openWindow"; readonly url: string }
   /** A new tab in front in the private window used last, or in a new one. */
   | { readonly _tag: "openPrivate"; readonly url: string }
-  | { readonly _tag: "copyText"; readonly text: string }
+  /** A field's edits and corrections, and copying text, as in the app's own pages. */
+  | EditAction
   /** A link to the page that shows the selection highlighted when it opens (a text fragment). */
   | { readonly _tag: "copyHighlight" }
   /** Downloads `url`, asking where to save it first. */
@@ -48,12 +50,6 @@ export type PageAction =
   | { readonly _tag: "spellCheck"; readonly on: boolean }
   /** Settings, where the languages spelling is checked in are chosen. */
   | { readonly _tag: "spellSettings" }
-  | {
-      readonly _tag: "edit";
-      readonly edit: "undo" | "redo" | "cut" | "copy" | "paste" | "pasteAsText" | "selectAll";
-    }
-  | { readonly _tag: "replaceMisspelling"; readonly word: string }
-  | { readonly _tag: "learnWord"; readonly word: string }
   | { readonly _tag: "search"; readonly text: string }
   | { readonly _tag: "back" }
   | { readonly _tag: "forward" }
@@ -68,18 +64,7 @@ export type PageAction =
   | { readonly _tag: "ask"; readonly bot: BrowserAskable; readonly about: MenuAsked };
 
 /** A row of the menu, or of one of its submenus. */
-export type PageMenuLeaf =
-  | {
-      readonly _tag: "item";
-      readonly label: string;
-      readonly action: PageAction;
-      readonly enabled: boolean;
-      /** A row that is on or off, as a video's Loop: which it is now. */
-      readonly checked?: boolean;
-    }
-  /** A line that does nothing, as "No spelling suggestions". */
-  | { readonly _tag: "note"; readonly label: string }
-  | { readonly _tag: "separator" };
+export type PageMenuLeaf = MenuLeaf<PageAction>;
 
 export type PageMenuItem =
   | PageMenuLeaf
@@ -149,8 +134,6 @@ export interface PageMenuSystem {
   readonly writingDirection: WritingDirection | null;
 }
 
-/** How many of the spell checker's suggestions the menu lists. */
-const SUGGESTIONS_SHOWN = 5;
 /** How much of a selection an item's label quotes. */
 const QUOTED = 32;
 
@@ -159,24 +142,14 @@ const quoted = (text: string) => {
   return line.length <= QUOTED ? line : `${line.slice(0, QUOTED - 1).trimEnd()}…`;
 };
 
-/** Leaves no separator at either end, nor two together. */
-const tidy = <Item extends PageMenuItem>(items: ReadonlyArray<Item>): ReadonlyArray<Item> => {
-  const kept: Array<Item> = [];
-  for (const item of items) {
-    if (item._tag === "separator" && (kept.at(-1)?._tag ?? "separator") === "separator") continue;
-    kept.push(item);
-  }
-  if (kept.at(-1)?._tag === "separator") kept.pop();
-  return kept;
-};
-
 /** The menu for a right-click at `params` in `tab`'s page. */
 export const pageMenu = (
   params: PageMenuParams,
   tab: PageMenuTab,
   system: PageMenuSystem,
-  { t }: I18n,
+  i18n: I18n,
 ): ReadonlyArray<PageMenuItem> => {
+  const { t } = i18n;
   const items: Array<PageMenuItem> = [];
   const leaf = (
     label: string,
@@ -205,19 +178,9 @@ export const pageMenu = (
     separator();
   }
 
-  const misspelled = params.isEditable ? params.misspelledWord : "";
-  if (misspelled !== "") {
-    const suggestions = params.dictionarySuggestions.slice(0, SUGGESTIONS_SHOWN);
-    for (const word of suggestions) item(word, { _tag: "replaceMisspelling", word });
-    if (suggestions.length === 0) {
-      items.push({ _tag: "note", label: t("desktopBrowser.inPage.noSuggestions") });
-    }
-    // A word learned goes into a dictionary on disk, past what a private window may leave behind.
-    if (!tab.private) {
-      item(t("desktopBrowser.inPage.addToDictionary"), { _tag: "learnWord", word: misspelled });
-    }
-    separator();
-  }
+  // A word learned goes into a dictionary on disk, past what a private window may leave behind.
+  items.push(...correctionRows(params, { learn: !tab.private }, i18n));
+  separator();
 
   const link = pageMayGo(params.linkURL) ? params.linkURL : "";
   if (link !== "") {
@@ -329,23 +292,7 @@ export const pageMenu = (
   }
 
   if (params.isEditable) {
-    const can = params.editFlags;
-    item(t("desktopBrowser.inPage.undo"), { _tag: "edit", edit: "undo" }, can.canUndo);
-    item(t("desktopBrowser.inPage.redo"), { _tag: "edit", edit: "redo" }, can.canRedo);
-    separator();
-    item(t("desktopBrowser.inPage.cut"), { _tag: "edit", edit: "cut" }, can.canCut);
-    item(t("desktopBrowser.inPage.copy"), { _tag: "edit", edit: "copy" }, can.canCopy);
-    item(t("desktopBrowser.inPage.paste"), { _tag: "edit", edit: "paste" }, can.canPaste);
-    item(
-      t("desktopBrowser.inPage.pasteAsText"),
-      { _tag: "edit", edit: "pasteAsText" },
-      can.canPaste,
-    );
-    item(
-      t("desktopBrowser.inPage.selectAll"),
-      { _tag: "edit", edit: "selectAll" },
-      can.canSelectAll,
-    );
+    items.push(...editRows(params, i18n));
     separator();
     // A field that checks no spelling (`spellcheck="false"`) has no spelling rows, as in Chrome.
     if (params.spellcheckEnabled) spellingRows(system, tab, t, submenu);
