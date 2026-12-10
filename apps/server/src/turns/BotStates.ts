@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BotId, type BotState, type EngineStatus, EntryId, ProviderId } from "@j3-bots/contracts";
+import {
+  BotId,
+  type BotState,
+  type EngineStatus,
+  EntryId,
+  ProviderId,
+  type UsageLimitKind,
+} from "@j3-bots/contracts";
 import { TurnOutcome } from "@j3-bots/engine-t3";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -14,6 +21,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { EngineState } from "../engine/EngineState.ts";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
 import { json, Time, timeText } from "../persistence/columns.ts";
+import { limitReset, RememberedReset, rememberedOf, spentWindows } from "./limitReset.ts";
 import { STALL_AFTER } from "./model.ts";
 import { shownSteps } from "./shownStep.ts";
 import { WorkColumn } from "./turnWork.ts";
@@ -40,6 +48,11 @@ const Continuation = Schema.Struct({
   bot_id: BotId,
   continuation_resumes_at: Time,
   outcome_json: Schema.NullOr(json(TurnOutcome)),
+  provider_id: ProviderId,
+  /** When the turn whose continuation is pending ended. */
+  finished_at: Schema.NullOr(Time),
+  early_continuation_refused: Schema.BooleanFromBit,
+  ...RememberedReset,
 });
 
 const BotRow = Schema.Struct({ id: BotId, provider_id: Schema.String });
@@ -205,14 +218,19 @@ export const layer = Layer.effect(
       Request: BotIds,
       Result: Continuation,
       execute: (botIds) => sql`
-        SELECT bot_id, continuation_resumes_at, outcome_json FROM (
-          SELECT bot_id, continuation_resumes_at, outcome_json,
+        SELECT c.bot_id, c.continuation_resumes_at, c.outcome_json, s.provider_id,
+          t.finished_at, c.early_continuation_refused, t.limit_resets_at, t.limit_kind
+        FROM (
+          SELECT bot_id, session_id, engine_turn_id, continuation_resumes_at, outcome_json,
+            early_continuation_refused,
             ROW_NUMBER() OVER (PARTITION BY bot_id ORDER BY continuation_resumes_at) AS place
           FROM dispatches
           WHERE ${sql.in("bot_id", botIds)} AND status = 'delivered'
             AND continuation_resumes_at IS NOT NULL
-        )
-        WHERE place = 1
+        ) c
+        JOIN sessions s ON s.id = c.session_id
+        LEFT JOIN turns t ON t.session_id = c.session_id AND t.engine_turn_id = c.engine_turn_id
+        WHERE c.place = 1
       `,
     });
 
@@ -287,6 +305,41 @@ export const layer = Layer.effect(
         GROUP BY bot_id
       `,
     });
+
+    /**
+     * When a pending continuation's turn goes on, and which limit's reset
+     * that is: the reset `limitReset` reads from its provider's windows, at
+     * which the server continues it (`EarlyContinuations`), when that comes
+     * before the engine's own and the engine has not refused it; otherwise
+     * the engine's.
+     */
+    const continuationReset = (
+      pending: typeof Continuation.Type,
+      engine: EngineStatus,
+    ): { readonly retryAt: DateTime.Utc; readonly limit?: UsageLimitKind } => {
+      const engineAt = pending.continuation_resumes_at;
+      const outcome = pending.outcome_json;
+      if (
+        outcome?._tag !== "failed" ||
+        pending.finished_at === null ||
+        pending.early_continuation_refused
+      ) {
+        return { retryAt: engineAt };
+      }
+      const usage = engine.providers.find((p) => p.id === pending.provider_id)?.usage ?? [];
+      const reset = limitReset(usage, {
+        retryAt: outcome.retryAt,
+        failedAt: pending.finished_at,
+        remembered: rememberedOf(pending),
+      });
+      if (reset.resetsAt === null || DateTime.isGreaterThan(reset.resetsAt, engineAt)) {
+        return { retryAt: engineAt };
+      }
+      return {
+        retryAt: reset.resetsAt,
+        ...(reset.limit === null ? {} : { limit: reset.limit }),
+      };
+    };
 
     /** What the bots' states are read from, read in one transaction. */
     const facts = Effect.fn("BotStates.facts")(function* (botIds: ReadonlyArray<BotId>) {
@@ -370,7 +423,7 @@ export const layer = Layer.effect(
         return {
           _tag: "blocked",
           failure: outcome?._tag === "failed" ? outcome.failure : "usage-limit",
-          retryAt: pending.continuation_resumes_at,
+          ...continuationReset(pending, engine),
         };
       }
       const providerId = found.providers.get(botId);
@@ -452,16 +505,22 @@ export const layer = Layer.effect(
       execute: (providerId) => sql`SELECT id AS bot_id FROM bots WHERE provider_id = ${providerId}`,
     });
 
-    /** Each provider's usage limit as a bot's state reads it: when it resets, or none. */
+    /**
+     * Each provider's usage limit as a bot's state reads it: when it resets,
+     * or none, with the windows used up, which a pending continuation's reset
+     * is read from (`continuationReset`).
+     */
     const limitsOf = (status: EngineStatus) =>
       new Map(
         status.providers.map((provider) => [
           provider.id,
-          provider.status._tag !== "limited"
-            ? "none"
-            : provider.status.resetsAt === null
-              ? "limited"
-              : DateTime.formatIso(provider.status.resetsAt),
+          `${
+            provider.status._tag !== "limited"
+              ? "none"
+              : provider.status.resetsAt === null
+                ? "limited"
+                : DateTime.formatIso(provider.status.resetsAt)
+          }|${spentWindows(provider.usage)}`,
         ]),
       );
 

@@ -6,6 +6,7 @@ import {
   type Bot,
   type EntryPreview,
   type RosterItem,
+  type UsageLimitKind,
 } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { at, bot, context, plain, preview } from "../../test/fixtures.ts";
@@ -175,6 +176,34 @@ describe("rosterLine", () => {
     // The conversation header has the room for the whole sentence.
     expect(plain(presenceLine(limited("2026-11-21T12:00:00Z"), pt)?.text ?? "")).toBe(
       "Limite de uso atingido, renova amanhã às 09:00",
+    );
+  });
+
+  it("names the limit whose reset it waits for, when the server says, and words one it does not know as any limit", () => {
+    const limited = (limit: UsageLimitKind) =>
+      bot("Scout", {
+        _tag: "blocked",
+        failure: "usage-limit",
+        retryAt: at("2026-11-20T12:29:00Z"),
+        limit,
+      });
+    const pt = context("2026-11-20T12:25:00Z", "pt-BR");
+    const en = context("2026-11-20T12:25:00Z", "en");
+    expect(plain(rosterLine(row(limited("weekly")), en).text)).toBe(
+      "Weekly limit resets at 9:29 AM",
+    );
+    expect(plain(rosterLine(row(limited("weekly")), pt).text)).toBe(
+      "Limite semanal renova às 09:29",
+    );
+    expect(plain(rosterLine(row(limited("five-hour")), pt).text)).toBe(
+      "Limite de 5 horas renova às 09:29",
+    );
+    expect(plain(rosterLine(row(limited("unknown")), en).text)).toBe("Limit resets at 9:29 AM");
+    expect(plain(presenceLine(limited("weekly"), en)?.text ?? "")).toBe(
+      "Weekly limit reached, resets at 9:29 AM",
+    );
+    expect(plain(presenceLine(limited("credits"), pt)?.text ?? "")).toBe(
+      "Limite de créditos atingido, renova às 09:29",
     );
   });
 

@@ -141,7 +141,7 @@ export function providerLine(
     case "sign-in-required":
       return { text: t("provider.notConnected"), tone: "waiting" };
     case "limited":
-      return { text: usageLimitText(status.resetsAt, ctx), tone: "blocked" };
+      return { text: usageLimitText(status.resetsAt, null, ctx), tone: "blocked" };
     case "unavailable":
       if (status.checking) return { text: t("provider.checking"), tone: "waiting" };
       // Its check timed out, and the server checks it again on its own.

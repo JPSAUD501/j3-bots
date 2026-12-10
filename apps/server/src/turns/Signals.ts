@@ -34,8 +34,9 @@ const makeTrigger = Effect.gen(function* () {
  * was written, or a session may have become idle), the recovery of
  * dispatches whose answer was lost, the Stop runner, the responder that sends
  * the operator's answers to engine requests, the resumer of held queues, the
- * rotator of main sessions, and the routine runner (a routine's wake was
- * written, or a run's work ended); the observer (a session was recorded lost
+ * early continuer (a turn began to wait on a usage limit's continuation, or a
+ * provider's usage windows changed), the rotator of main sessions, and the
+ * routine runner (a routine's wake was written, or a run's work ended); the observer (a session was recorded lost
  * or archived, so a stream it follows may be one to close); and, outside the
  * turn machinery, the phone delivery worker (a notification for a phone was
  * written, or a phone's link opened).
@@ -48,6 +49,7 @@ export class Signals extends Context.Service<
     readonly stops: Trigger;
     readonly responses: Trigger;
     readonly resumes: Trigger;
+    readonly continuations: Trigger;
     readonly rotations: Trigger;
     readonly routines: Trigger;
     readonly unwatched: Trigger;
@@ -65,6 +67,7 @@ export const layer = Layer.effect(
       stops: yield* makeTrigger,
       responses: yield* makeTrigger,
       resumes: yield* makeTrigger,
+      continuations: yield* makeTrigger,
       rotations: yield* makeTrigger,
       routines: yield* makeTrigger,
       unwatched: yield* makeTrigger,

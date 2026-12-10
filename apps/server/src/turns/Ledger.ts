@@ -235,6 +235,16 @@ export class Ledger extends Context.Service<
       resumesAt: DateTime.Utc,
     ) => Effect.Effect<void>;
     /**
+     * The engine refused to continue the dispatch's turn `turnId` before the
+     * reset it armed (`EarlyContinuations`): its own continuation stands, and
+     * the server does not ask again for that turn. A later link of the chain
+     * may be asked for (`awaitContinuation` clears it).
+     */
+    readonly refuseEarlyContinuation: (
+      dispatchId: DispatchRowId,
+      turnId: TurnId,
+    ) => Effect.Effect<void>;
+    /**
      * The engine resumed the pending continuation of its turn as `turnId`:
      * the dispatch's work goes on in that turn, also one that ends before it
      * starts.
@@ -1269,8 +1279,20 @@ export const layer = Layer.effect(
     ) {
       yield* sql`
         UPDATE dispatches SET outcome_json = ${yield* encodeOutcome(outcome)},
-          continuation_resumes_at = ${timeText(resumesAt)}, updated_at = ${yield* now}
+          continuation_resumes_at = ${timeText(resumesAt)}, early_continuation_refused = 0,
+          updated_at = ${yield* now}
         WHERE id = ${dispatchId} AND status = 'delivered'
+      `;
+    }, Effect.orDie);
+
+    const refuseEarlyContinuation = Effect.fn("Ledger.refuseEarlyContinuation")(function* (
+      dispatchId: DispatchRowId,
+      turnId: TurnId,
+    ) {
+      yield* sql`
+        UPDATE dispatches SET early_continuation_refused = 1, updated_at = ${yield* now}
+        WHERE id = ${dispatchId} AND engine_turn_id = ${turnId}
+          AND continuation_resumes_at IS NOT NULL
       `;
     }, Effect.orDie);
 
@@ -1393,6 +1415,7 @@ export const layer = Layer.effect(
       finish,
       closeDelivery,
       awaitContinuation,
+      refuseEarlyContinuation,
       followContinuation,
       drop,
       release,

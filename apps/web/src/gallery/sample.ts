@@ -247,6 +247,7 @@ export function sampleTeam(now: DateTime.Utc) {
       _tag: "blocked",
       failure: "usage-limit",
       retryAt: ahead(95),
+      limit: "five-hour",
     }),
     otto: bot(ids.otto, "Otto", "Calendar", "block", "iris", { _tag: "idle" }, home),
     maple: bot(

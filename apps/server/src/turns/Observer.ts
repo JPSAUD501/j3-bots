@@ -1116,6 +1116,8 @@ export const layer = Layer.effect(
       }
       if (end.continuation !== null) {
         yield* ledger.awaitContinuation(dispatch.id, end.outcome, end.continuation.resumesAt);
+        // The limit may lift before the engine's reset (`EarlyContinuations`).
+        yield* sql.afterCommit(signals.continuations.fire);
         return;
       }
       // The chain went on while the server was away: the link is followed

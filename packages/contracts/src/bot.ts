@@ -12,6 +12,7 @@ import {
   ProviderId,
   SectionId,
 } from "./base.ts";
+import { UsageLimitKind } from "./engineStatus.ts";
 import { ActivityKind, StepSkill, StepTool } from "./work.ts";
 
 const Token = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32));
@@ -202,6 +203,13 @@ export const BotState = Schema.Union([
     failure: ReceivedFailureClass,
     /** When a usage limit resets, if the provider said. */
     retryAt: Schema.NullOr(Schema.DateTimeUtc),
+    /**
+     * For a usage limit, which of the provider's limits `retryAt` is the
+     * reset of, when the engine says (`UsageLimitKind`). Absent otherwise,
+     * and from a server older than it, at the same protocol version; an
+     * older client ignores it.
+     */
+    limit: Schema.optionalKey(UsageLimitKind),
     ...handedOff,
   }),
 ]);

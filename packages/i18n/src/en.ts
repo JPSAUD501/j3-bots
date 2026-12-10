@@ -38,6 +38,10 @@ export const en = {
   "avatar.color.slate": "Slate",
 
   "roster.usageLimitUntil": "Limit resets {when}",
+  "roster.fiveHourLimitUntil": "5-hour limit resets {when}",
+  "roster.weeklyLimitUntil": "Weekly limit resets {when}",
+  "roster.monthlyLimitUntil": "Monthly limit resets {when}",
+  "roster.creditLimitUntil": "Credit limit resets {when}",
   "roster.label": "Bots and rooms",
   "roster.search": "Search",
   "roster.search.clear": "Clear search",
@@ -125,6 +129,10 @@ export const en = {
 
   "failure.usageLimit": "Usage limit reached",
   "failure.usageLimitUntil": "Usage limit reached, resets {when}",
+  "failure.fiveHourLimitUntil": "5-hour limit reached, resets {when}",
+  "failure.weeklyLimitUntil": "Weekly limit reached, resets {when}",
+  "failure.monthlyLimitUntil": "Monthly limit reached, resets {when}",
+  "failure.creditLimitUntil": "Credit limit reached, resets {when}",
   "failure.providerError": "{ai} ran into a problem and couldn’t finish. Try again.",
   "failure.providerErrorUnnamed": "The AI ran into a problem and couldn’t finish. Try again.",
   "failure.permissionError": "{ai} was signed out. Sign in again in Settings.",

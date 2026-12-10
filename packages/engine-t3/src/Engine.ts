@@ -819,6 +819,36 @@ export class Engine extends Context.Service<
     }) => Effect.Effect<void, EngineDown | SessionNotFound>;
 
     /**
+     * Starts now the continuation the engine has pending for `turnId`, a turn
+     * that ended at a usage limit (`TurnEnded.continuation`), which the engine
+     * would otherwise start only at the reset it armed. The server calls it
+     * when it knows the limit lifts sooner than that reset. The engine's own
+     * continuation then never runs: it resumes only a session's latest turn,
+     * and the one started here is newer. Its turn is a `continuation` of
+     * `turnId`, as the engine's would be.
+     *
+     * Keyed by `turnId`: a retry sends the same command, which the engine
+     * applies once. `refused` when the engine will not continue that turn
+     * now: a newer turn started, a request of the session is open, or the
+     * turn neither failed at a usage limit nor was interrupted (**Read** at
+     * `bc0f04d`, `Orchestrator.ts`, `manualContinuationOfRunId`; an
+     * interrupted turn's **Verified** by the conformance scenarios). The
+     * refusal is the key's for good; the engine's own continuation, if still
+     * armed, is left as it was.
+     *
+     * The engine resumes the provider's own conversation, with no new
+     * message, which Claude Code and Codex can (**Read** at `bc0f04d`,
+     * `resumeTurn` in `ClaudeAdapterV2.ts` and `CodexAdapterV2.ts`). An agent
+     * that cannot, as an ACP agent, gets a continuation that fails before it
+     * starts (**Verified**, conformance scenarios). Only Claude Code and Codex
+     * report the usage windows a sooner reset is read from.
+     */
+    readonly continueAfterLimit: (input: {
+      readonly sessionId: SessionId;
+      readonly turnId: TurnId;
+    }) => Effect.Effect<"started" | "refused", EngineDown | SessionNotFound>;
+
+    /**
      * Answers an approval or a question, which lets its turn continue. Fails
      * with `RequestClosed` when the request is no longer open, including when
      * the engine refuses the answer for that reason, and with

@@ -102,6 +102,11 @@ export class TestProviders extends Context.Service<
     ) => Effect.Effect<void>;
     /** The engine reports this version of the provider's harness from now on. */
     readonly setVersion: (providerId: ProviderId, version: ProviderVersion) => Effect.Effect<void>;
+    /** The engine reports these usage windows of the provider from now on. */
+    readonly setUsage: (
+      providerId: ProviderId,
+      usage: ProviderStatus["usage"],
+    ) => Effect.Effect<void>;
   }
 >()("@j3-bots/server/testing/domain/TestProviders") {}
 
@@ -129,6 +134,7 @@ const testProviders = (starting: StartingStatuses) =>
         setStatus: (providerId, status) => change(providerId, { status }),
         setModels: (providerId, models) => change(providerId, { models }),
         setVersion: (providerId, version) => change(providerId, { version }),
+        setUsage: (providerId, usage) => change(providerId, { usage }),
       });
     }),
   );

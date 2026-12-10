@@ -111,6 +111,7 @@ import * as SessionGate from "./turns/SessionGate.ts";
 import * as Signals from "./turns/Signals.ts";
 import * as Skills from "./skills/Skills.ts";
 import * as Speech from "./turns/Speech.ts";
+import * as EarlyContinuations from "./turns/EarlyContinuations.ts";
 import * as HeldQueues from "./turns/HeldQueues.ts";
 import * as Stops from "./turns/Stops.ts";
 import * as Turns from "./turns/Turns.ts";
@@ -207,7 +208,7 @@ export const layer = Layer.mergeAll(
   ),
   Layer.provideMerge(Layer.mergeAll(Workspaces.layer, Stops.roomWorkLayer, Scheduler.layer)),
   Layer.provideMerge(RoutineRuns.layer),
-  Layer.provideMerge(Layer.mergeAll(Stops.layer, HeldQueues.layer)),
+  Layer.provideMerge(Layer.mergeAll(Stops.layer, HeldQueues.layer, EarlyContinuations.layer)),
   Layer.provideMerge(Sender.layer),
   Layer.provideMerge(Observer.layer),
   Layer.provideMerge(RoomRouting.layer),

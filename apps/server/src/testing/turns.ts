@@ -105,6 +105,29 @@ export const providerLists = (providerId: ProviderId, models: ProviderStatus["mo
     );
   });
 
+/** The engine reports these usage windows of the provider from now on, and the server has taken them in. */
+export const providerUses = (providerId: ProviderId, usage: ProviderStatus["usage"]) =>
+  Effect.gen(function* () {
+    yield* (yield* TestProviders).setUsage(providerId, usage);
+    const engineState = yield* EngineState;
+    yield* until(
+      engineState.current.pipe(
+        Effect.map((now) =>
+          now.providers.some(
+            (provider) =>
+              provider.id === providerId &&
+              provider.usage.length === usage.length &&
+              provider.usage.every(
+                (window, index) =>
+                  window.label === usage[index]?.label &&
+                  window.usedPercent === usage[index]?.usedPercent,
+              ),
+          ),
+        ),
+      ),
+    );
+  });
+
 /** The opening dispatch of each bot `createBot` made, which `received` leaves out. */
 const openings = new Set<IdempotencyKey>();
 
