@@ -6,8 +6,10 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { Page } from "playwright-core";
 import {
@@ -530,7 +532,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* until(widthOf(page, "three"), (width) => width > 40);
 
         // A bot's two tabs for one task go in one group, named for it, in the bot's color.
-        const { tools } = yield* Server.Browser;
+        const { tools, all } = yield* Server.Browser;
         for (const name of ["flights", "hotels"])
           yield* tools
             .open(bot.id, { url: `${site}/${name}`, background: true, group: "Lisbon trip" })
@@ -545,6 +547,18 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           state(),
           (now) =>
             now.tabs.filter((tab) => tab.group !== null && tab.group === group?.id).length === 2,
+        );
+        // The server hears the group, name and color, so a phone lists the two tabs in it.
+        const listed = Stream.runHead(all).pipe(
+          Effect.map((now) => (Option.isSome(now) ? now.value.tabs : [])),
+        );
+        yield* until(
+          listed,
+          (tabs) =>
+            tabs.filter(
+              (tab) =>
+                tab.group?.title === "Lisbon trip" && tab.group.color === bot.profile.avatar.color,
+            ).length === 2,
         );
         // The bot is on the tabs it opened: its face is on their group's chip, in place of the
         // dot the person's group shows.

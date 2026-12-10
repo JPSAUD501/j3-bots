@@ -1,29 +1,50 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { siteOf, tabFaces, type ViewerTab } from "@j3-bots/client-runtime/presentation";
-import type { BotId, BrowserTabRef } from "@j3-bots/contracts";
-import { Plus, X } from "lucide-react-native";
+import {
+  groupFaces,
+  type LitFace,
+  siteLetter,
+  siteOf,
+  type TabGridCard,
+  tabFaces,
+  tabGridOf,
+  type ViewerTab,
+} from "@j3-bots/client-runtime/presentation";
+import { tabGroupName } from "@j3-bots/client-runtime/wording";
+import type { BotId, BrowserTabGroup, BrowserTabRef } from "@j3-bots/contracts";
+import { botPalette } from "@j3-bots/design-tokens";
+import { ChevronLeft, Plus, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { Image, View } from "react-native";
 import { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { useUniwind } from "uniwind";
+import { BotAvatar } from "../components/avatar/BotAvatar.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { AnimatedView } from "../conversation/animated.ts";
 import { useI18n } from "../i18n.ts";
 import { InkPress } from "../press.tsx";
+import { useBots } from "../presentation.tsx";
 import { Text } from "../text.tsx";
-import { Faces } from "./Faces.tsx";
+import { Faces, stateOf } from "./Faces.tsx";
 import { SiteIcon } from "./SiteIcon.tsx";
 import { useStill } from "./still.ts";
 import { TabPlaceholder } from "./TabPlaceholder.tsx";
 import { useSideSwipe } from "./swipe.ts";
 
+/** The tiles a group's card shows; past them, the last says how many more. */
+const GROUP_TILES = 4;
+
 /**
  * Every tab, two to a row: each with the last picture of its page, or its
  * title and site until there is one, its name and the faces of the bots on
- * it. A still of each tab not shown here is taken as the list opens, one
- * after another. A press shows it; a swipe sideways or its ×
- * closes it, with Undo under the list rather than a question. New opens a
- * tab at an address. A server from before shared tabs opens and closes none.
+ * it. A group of tabs on a desktop's strip is one card, as in Chrome: its
+ * first tabs' icons, then its mark and name as its chip shows them, and how
+ * many tabs it has; a press opens its tabs in the same sheet, and ‹ goes
+ * back to them all (decision 0183). A still of each tab not shown here is
+ * taken as the list opens, one after another. A press shows it; a swipe
+ * sideways or its × closes it, with Undo under the list rather than a
+ * question. New opens a tab at an address. A server from before shared tabs
+ * opens and closes none.
  */
 export function TabGrid({
   open,
@@ -50,15 +71,55 @@ export function TabGrid({
   readonly onCloseTab: (tab: ViewerTab) => void;
   readonly onNew: () => void;
 }) {
-  const { t, plural } = useI18n();
+  const i18n = useI18n();
+  const { t, plural } = i18n;
+  const cards = tabGridOf(tabs);
+  // The group whose tabs the sheet shows: gone with its last tab.
+  const [opened, setOpened] = useState<string | null>(null);
+  const group = cards.find(
+    (card): card is Extract<TabGridCard, { readonly kind: "group" }> =>
+      card.kind === "group" && card.group.id === opened,
+  );
+  const card = (tab: ViewerTab) => (
+    <TabCard
+      key={tab.ref}
+      tab={tab}
+      open={open}
+      current={tab.ref === shown}
+      canClose={canChange}
+      waitsForPerson={waitsForPerson}
+      onShow={() => onShow(tab.ref)}
+      onClose={() => onCloseTab(tab)}
+    />
+  );
   return (
     <Sheet
       open={open}
-      title={plural("browser.live.tabs", tabs.length)}
-      onClose={onClose}
+      title={
+        group === undefined
+          ? plural("browser.live.tabs", tabs.length)
+          : tabGroupName(group.group, i18n)
+      }
+      lead={
+        group !== undefined && (
+          <InkPress
+            round
+            accessibilityRole="button"
+            accessibilityLabel={t("browser.grid.allTabs")}
+            onPress={() => setOpened(null)}
+            className="-ms-2 size-11 items-center justify-center"
+          >
+            <Icon icon={ChevronLeft} color="accent-foreground" />
+          </InkPress>
+        )
+      }
+      onClose={() => {
+        setOpened(null);
+        onClose();
+      }}
       footer={undo}
     >
-      {canChange && (
+      {canChange && group === undefined && (
         <View className="mb-3 flex-row justify-end">
           <InkPress
             accessibilityRole="button"
@@ -71,20 +132,123 @@ export function TabGrid({
         </View>
       )}
       <View className="flex-row flex-wrap justify-between gap-y-3">
-        {tabs.map((tab) => (
-          <TabCard
-            key={tab.ref}
-            tab={tab}
-            open={open}
-            current={tab.ref === shown}
-            canClose={canChange}
-            waitsForPerson={waitsForPerson}
-            onShow={() => onShow(tab.ref)}
-            onClose={() => onCloseTab(tab)}
-          />
-        ))}
+        {group !== undefined
+          ? group.tabs.map(card)
+          : cards.map((each) =>
+              each.kind === "tab" ? (
+                card(each.tab)
+              ) : (
+                <GroupCard
+                  key={each.group.id}
+                  group={each.group}
+                  tabs={each.tabs}
+                  current={each.tabs.some((tab) => tab.ref === shown)}
+                  waitsForPerson={waitsForPerson}
+                  onOpen={() => setOpened(each.group.id)}
+                />
+              ),
+            )}
       </View>
     </Sheet>
+  );
+}
+
+/** A group of tabs as one card: its first tabs' icons, each with the badge of a bot on it, over its chip. */
+function GroupCard({
+  group,
+  tabs,
+  current,
+  waitsForPerson,
+  onOpen,
+}: {
+  readonly group: BrowserTabGroup;
+  readonly tabs: ReadonlyArray<ViewerTab>;
+  /** The tab shown is one of its tabs. */
+  readonly current: boolean;
+  readonly waitsForPerson: ReadonlySet<BotId>;
+  readonly onOpen: () => void;
+}) {
+  const i18n = useI18n();
+  const theme = useUniwind().theme === "dark" ? "dark" : "light";
+  const name = tabGroupName(group, i18n);
+  const faces = groupFaces(tabs.map((tab) => tabFaces(tab, waitsForPerson)));
+  const more = tabs.length > GROUP_TILES ? tabs.length - (GROUP_TILES - 1) : 0;
+  const tiles = tabs.slice(0, more === 0 ? GROUP_TILES : GROUP_TILES - 1);
+  return (
+    <View style={{ width: "48.5%" }}>
+      <InkPress
+        accessibilityRole="button"
+        accessibilityState={{ selected: current }}
+        accessibilityLabel={`${name} · ${i18n.plural("desktopBrowser.tabGroups.count", tabs.length)}`}
+        onPress={onOpen}
+        className={`overflow-hidden rounded-lg border bg-background ${current ? "border-foreground" : "border-border"}`}
+      >
+        <View className="aspect-[4/5] w-full flex-row flex-wrap content-stretch justify-between gap-y-1.5 p-1.5">
+          {tiles.map((tab) => (
+            <GroupTile key={tab.ref} tab={tab} face={tabFaces(tab, waitsForPerson)[0]} />
+          ))}
+          {more > 0 && (
+            <View className="h-[48.5%] w-[48.5%] items-center justify-center rounded-md bg-muted">
+              <Text className="text-sm font-medium text-muted-foreground">+{more}</Text>
+            </View>
+          )}
+        </View>
+        <View className="min-h-11 flex-row items-center gap-1.5 px-2 py-1.5">
+          {faces.length === 0 ? (
+            <View
+              className="size-2.5 rounded-pill"
+              style={{ backgroundColor: botPalette[group.color][theme] }}
+            />
+          ) : (
+            <Faces faces={faces} size={15} />
+          )}
+          <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-medium text-foreground">
+            {name}
+          </Text>
+          <Text className="text-sm text-muted-foreground">{tabs.length}</Text>
+        </View>
+      </InkPress>
+    </View>
+  );
+}
+
+/** One of a group card's tiles: its tab's site icon, or letter, with the badge of the bot on it. */
+function GroupTile({ tab, face }: { readonly tab: ViewerTab; readonly face: LitFace | undefined }) {
+  const bots = useBots();
+  const bot = face === undefined ? undefined : bots.get(face.botId);
+  return (
+    <View className="h-[48.5%] w-[48.5%] items-center justify-center rounded-md bg-muted">
+      <View>
+        <SiteIcon
+          icon={tab.icon}
+          size={20}
+          fallback={
+            <View className="size-5 items-center justify-center">
+              <Text className="text-xs font-semibold text-muted-foreground">
+                {siteLetter(tab.url, tab.title)}
+              </Text>
+            </View>
+          }
+        />
+        {face !== undefined && bot !== undefined && (
+          <View
+            className="absolute -end-1.5 -bottom-1.5"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <BotAvatar
+              avatar={bot.profile.avatar}
+              seed={bot.id}
+              state={stateOf[face.light]}
+              size={14}
+              still
+              cutout
+              ground="muted"
+            />
+          </View>
+        )}
+      </View>
+    </View>
   );
 }
 

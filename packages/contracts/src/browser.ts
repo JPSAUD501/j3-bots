@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { botColors } from "@j3-bots/design-tokens/names";
 import * as Schema from "effect/Schema";
 import { BotId, DeviceId, MAX_ID_LENGTH, NonNegativeInt } from "./base.ts";
 
@@ -277,6 +278,22 @@ export const BrowserTabIcon = Schema.String.check(
 );
 export type BrowserTabIcon = typeof BrowserTabIcon.Type;
 
+/** The longest name a group of tabs takes on a desktop's strip. */
+export const MAX_BROWSER_TAB_GROUP_TITLE = 64;
+
+/**
+ * The group a tab is in on its desktop's strip ([decision 0183](../../../docs/decisions/0183-a-groups-chip-shows-the-bots-on-its-tabs-not-an-owner.md)),
+ * as a phone's list of tabs shows it: the group's id on that desktop, its
+ * name, which may be empty, and its color, one of the bots' colors as an
+ * avatar's and a saved group's are.
+ */
+export const BrowserTabGroup = Schema.Struct({
+  id: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_ID_LENGTH)),
+  title: Schema.String.check(Schema.isMaxLength(MAX_BROWSER_TAB_GROUP_TITLE)),
+  color: Schema.Literals(botColors),
+});
+export type BrowserTabGroup = typeof BrowserTabGroup.Type;
+
 /** The fields every view of a tab shares. */
 const sharedTabFields = {
   ref: BrowserTabRef,
@@ -308,6 +325,11 @@ export const SharedBrowserTab = Schema.Struct({
   private: Schema.Boolean,
   /** The site's icon, once its host reported one; a server before icons never sends it. */
   icon: Schema.optionalKey(BrowserTabIcon),
+  /**
+   * The group its desktop's strip has it in, from a desktop that reports
+   * groups; a server or a desktop before groups never sends it.
+   */
+  group: Schema.optionalKey(BrowserTabGroup),
 });
 export type SharedBrowserTab = typeof SharedBrowserTab.Type;
 

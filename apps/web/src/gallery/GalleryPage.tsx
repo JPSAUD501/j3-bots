@@ -111,7 +111,7 @@ import {
   avatarStates,
 } from "@j3-bots/design-tokens";
 import * as DateTime from "effect/DateTime";
-import { PlusIcon, SettingsIcon } from "lucide-react";
+import { ChevronLeftIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { ReleaseNotesPage } from "../components/ReleaseNotesPage";
 import { WhatsNewSection } from "../components/WhatsNew";
 import {
@@ -283,6 +283,7 @@ import {
 } from "./sampleRoutineTrack";
 import { BotCard, QuickMessageField } from "../components/BotCard";
 import { BrowserProvider } from "../browser/context";
+import { TabGridList } from "../browser/live/TabGrid";
 import { BrowserEntry } from "../browser/BrowserEntry";
 import { DesktopBrowser } from "../browser/desktop/DesktopBrowser";
 import type { BrowserLogins } from "../browser/desktop/logins";
@@ -294,6 +295,8 @@ import {
   type BotBrowsing,
   type PinStrip,
   type TabLine,
+  type TabGridCard,
+  tabGridOf,
   type ViewerTab,
 } from "@j3-bots/client-runtime/presentation";
 import { CardBrowsingView } from "../browser/CardBrowsing";
@@ -2501,6 +2504,7 @@ const sampleViewerTab = (name: string, botId: BotId, url: string, acting = true)
   holder: { _tag: "bot", botId },
   private: false,
   icon: null,
+  group: null,
 });
 
 /** `botId` on a tab at `url`, and on tabs at `more` besides. */
@@ -2619,6 +2623,7 @@ function BrowserLineSection() {
       )}
       <CardBrowsingSamples />
       <BrowserEntrySamples />
+      <PhoneTabGroupsSamples />
     </Section>
   );
 }
@@ -8853,6 +8858,106 @@ function GroupedBrowserFrame({ collapsed }: { readonly collapsed?: ReadonlyArray
       state={desktopBrowserAt(tabs, { front: sampleTabRef("mixers-1"), groups })}
       onTabs={onTabs}
     />
+  );
+}
+
+/**
+ * `groupedTabs` as a phone lists them: each tab as the server shares it, its
+ * group's name and color with it, and Iris waiting for the person. Lisbon
+ * flights has three more tabs, so its card counts them.
+ */
+const phoneGroupedTabs = (): ReadonlyArray<ViewerTab> => {
+  const { groups, tabs, onTabs } = groupedTabs();
+  const extra = ["metro", "museums", "fado"].map((name) =>
+    sampleDesktopTab(`flights-${name}`, {
+      title: `${name} · Lisbon guide`,
+      url: `https://${name}.example/`,
+      group: "flights",
+    }),
+  );
+  const flightsAt = tabs.findIndex((tab) => tab.ref === sampleTabRef("flights-2"));
+  return [...tabs.slice(0, flightsAt + 1), ...extra, ...tabs.slice(flightsAt + 1)].map((tab) => {
+    const group = groups.find((each) => each.id === tab.group);
+    const face = onTabs.get(tab.ref);
+    return {
+      ref: tab.ref,
+      url: tab.url,
+      title: tab.title,
+      loading: false,
+      where: { kind: "server" },
+      onIt: face === undefined ? [] : [face.botId],
+      acting: face?.light === "acting" ? face.botId : null,
+      holder: face?.light === "acting" ? { _tag: "bot", botId: face.botId } : { _tag: "nobody" },
+      private: false,
+      icon: null,
+      group: group === undefined ? null : { id: group.id, title: group.title, color: group.color },
+    };
+  });
+};
+
+/** The phone's tabs sheet, drawn in place over a frame of a phone's width. */
+function PhoneTabsFrame({
+  label,
+  title,
+  cards,
+  opened = false,
+}: {
+  readonly label: string;
+  readonly title: string;
+  readonly cards: ReadonlyArray<TabGridCard>;
+  /** A group is opened: ‹ before its name goes back to every tab. */
+  readonly opened?: boolean;
+}) {
+  const [browser] = useState(() => sampleBrowser([]));
+  return (
+    <Frame label={label} width={390} height={opened ? 420 : 900}>
+      <BrowserProvider source={browser}>
+        <div className="h-full overflow-hidden bg-scrim pt-6">
+          <div className="h-full rounded-t-sheet border border-b-0 border-border bg-surface px-4">
+            <p className="flex min-h-14 items-center gap-2 pt-2 text-base font-semibold">
+              {opened && <Icon icon={ChevronLeftIcon} className="text-muted-foreground" />}
+              {title}
+            </p>
+            <TabGridList
+              cards={cards}
+              open={false}
+              shown={sampleTabRef("mixers-1")}
+              canClose
+              waitsForPerson={new Set([ids.iris])}
+              onShow={nothing}
+              onCloseTab={nothing}
+              onOpenGroup={nothing}
+            />
+          </div>
+        </div>
+      </BrowserProvider>
+    </Frame>
+  );
+}
+
+/** A phone's tabs with groups: a card for each group, and one group opened. */
+function PhoneTabGroupsSamples() {
+  const cards = tabGridOf(phoneGroupedTabs());
+  const mixers = cards.find(
+    (card): card is Extract<TabGridCard, { readonly kind: "group" }> =>
+      card.kind === "group" && card.group.id === "mixers",
+  );
+  return (
+    <div className="flex flex-wrap gap-4">
+      <PhoneTabsFrame
+        label="A phone's tabs with groups: each group one card of its tabs' icons, each with the badge of a bot on it, over its chip and its count; Lisbon flights shows three and +2. The shown tab's group is edged"
+        title="13 tabs"
+        cards={cards}
+      />
+      {mixers !== undefined && (
+        <PhoneTabsFrame
+          label="A group opened, Stand mixers: its tabs alone, ‹ going back to them all"
+          title={mixers.group.title}
+          cards={mixers.tabs.map((tab) => ({ kind: "tab", tab }))}
+          opened
+        />
+      )}
+    </div>
   );
 }
 

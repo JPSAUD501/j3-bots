@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { siteLetter } from "@j3-bots/client-runtime/presentation";
 import type { BrowserTabIcon } from "@j3-bots/contracts";
 import { useState } from "react";
 import { cn } from "../../lib/cn";
-import { siteLetter } from "./state";
 
 /**
  * A site's icon, or its letter where the browser has none of it, or the

@@ -22,6 +22,7 @@ import {
   type PageUseEvent,
   pageUseStep,
   sharedViewerTab,
+  tabGridOf,
   shownTab,
   tabAfterClose,
   groupFaces,
@@ -229,6 +230,19 @@ describe("the tabs", () => {
   it("swipes to the neighbor, and stops at the ends", () => {
     expect(neighborTab([a, b, c], b.ref, 1)?.ref).toBe(c.ref);
     expect(neighborTab([a, b, c], a.ref, -1)).toBeNull();
+  });
+
+  it("puts a group's tabs in one card where its first tab was, and every other tab in its own", () => {
+    const trip = { id: "g_trip", title: "Trip", color: "teal" } as const;
+    const inTrip = (name: string) => tab(name, { group: trip });
+    const cards = tabGridOf([a, inTrip("t1"), b, inTrip("t2"), c]);
+    expect(
+      cards.map((card) =>
+        card.kind === "tab"
+          ? card.tab.ref
+          : `${card.group.title}:${card.tabs.map((each) => each.ref).join()}`,
+      ),
+    ).toEqual([a.ref, "Trip:t1,t2", b.ref, c.ref]);
   });
 
   it("lists neither private tabs nor those closing for Undo", () => {

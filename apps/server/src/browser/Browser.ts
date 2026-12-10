@@ -22,6 +22,7 @@ import {
   type BrowserPageSnapshot,
   type BrowserPasskey,
   type BrowserTab,
+  type BrowserTabGroup,
   type BrowserTabIcon,
   type BrowserTabOpener,
   type BrowserTabGroupAsked,
@@ -459,6 +460,8 @@ interface Tab {
   passkey: BrowserPasskey | null;
   /** The site's icon, as its host last reported it. */
   icon: BrowserTabIcon | null;
+  /** The group its desktop's strip has it in, as that desktop last reported it. */
+  group: BrowserTabGroup | null;
   /** Where it runs, also while it waits for its desktop to come back. */
   where: BrowserTabWhere;
   /** When each bot last used it. */
@@ -767,6 +770,7 @@ export const layer = Layer.effect(
         dialog: null,
         passkey: null,
         icon: null,
+        group: null,
         where: input.where,
         bots: new Map(input.onIt.map((botId) => [botId, input.usedAt])),
         usedAt: input.usedAt,
@@ -798,6 +802,8 @@ export const layer = Layer.effect(
     });
 
     const moveTo = Effect.fnUntraced(function* (tab: Tab, where: BrowserTabWhere) {
+      // A group is a strip's: a tab that goes to another host leaves it, and its new desktop says its own.
+      if (keyOfWhere(where) !== keyOfWhere(tab.where)) tab.group = null;
       tab.where = where;
       if (where.kind === "server") serverUsedAt = yield* now;
       yield* hostMoved(tab);
@@ -862,6 +868,18 @@ export const layer = Layer.effect(
     /** The icon a host's hello names for the tab, or none: a host lists only the icons it has. */
     const helloIcon = (hello: BrowserHostHello, ref: BrowserTabRef): BrowserTabIcon | null =>
       hello.icons?.find((each) => each.tab === ref)?.icon ?? null;
+
+    /** The group a host's event gives, if it gives one: left out, the tab stays in its own. */
+    const learnGroup = (
+      tab: Tab,
+      event: { readonly group?: BrowserTabGroup | null | undefined },
+    ) => {
+      if (event.group !== undefined) tab.group = event.group;
+    };
+
+    /** The group a host's hello names for the tab, or none: a host lists only the tabs in one. */
+    const helloGroup = (hello: BrowserHostHello, ref: BrowserTabRef): BrowserTabGroup | null =>
+      hello.groups?.find((each) => each.tab === ref)?.group ?? null;
 
     // Notes are kept only for a bot on the tab: one withdrawn meanwhile,
     // whose action or download ended later, gets none.
@@ -941,6 +959,7 @@ export const layer = Layer.effect(
       opener: BrowserTabRef | null,
       reportedPrivate: boolean,
       icon: BrowserTabIcon | null,
+      group: BrowserTabGroup | null,
     ) {
       const at = yield* now;
       const openerTab = opener === null ? undefined : tabs.get(opener);
@@ -966,6 +985,7 @@ export const layer = Layer.effect(
       });
       learnPage(tab, page);
       tab.icon = icon;
+      tab.group = group;
       // A pop-up becomes the current tab of the bots whose current tab opened
       // it, unless it is private: no bot ever has one.
       if (opener !== null && !isPrivate) {
@@ -996,6 +1016,7 @@ export const layer = Layer.effect(
                 event.opener,
                 event.private,
                 event.icon ?? null,
+                null,
               );
             // A tab runs in one place: one that runs on another live host is closed here.
             const elsewhere = keyOfWhere(known.where);
@@ -1013,6 +1034,7 @@ export const layer = Layer.effect(
             const moved = tab.url !== event.page.url || tab.title !== event.page.title;
             learnPage(tab, event.page);
             learnIcon(tab, event);
+            learnGroup(tab, event);
             if (moved) yield* persist(tab);
             return yield* bump;
           }
@@ -1156,7 +1178,15 @@ export const layer = Layer.effect(
           // A tab the desktop opened again that closed while it was away stays closed.
           if (restored.has(page.tab) && !takenBack(page.tab, key))
             yield* host.close(page.tab).pipe(Effect.ignore);
-          else yield* adoptUnknown(hello, page, null, isPrivate, helloIcon(hello, page.tab));
+          else
+            yield* adoptUnknown(
+              hello,
+              page,
+              null,
+              isPrivate,
+              helloIcon(hello, page.tab),
+              helloGroup(hello, page.tab),
+            );
           continue;
         }
         const elsewhere = keyOfWhere(known.where);
@@ -1168,6 +1198,8 @@ export const layer = Layer.effect(
         // A host that reports icons names each one it has: a tab it names none for has none.
         if (hello.capabilities.icons === true) known.icon = helloIcon(hello, page.tab);
         yield* moveTo(known, whereOfHello(hello));
+        // And one that reports groups names each tab in one.
+        if (hello.capabilities.groups === true) known.group = helloGroup(hello, page.tab);
       }
       // Tabs that waited for this desktop and that it no longer holds are parked. One parking
       // forgets is kept as let go, in case the desktop was still opening it again; what an
@@ -1992,6 +2024,7 @@ export const layer = Layer.effect(
         dialog: tab.dialog,
         private: tab.private,
         ...(tab.icon === null ? {} : { icon: tab.icon }),
+        ...(tab.group === null ? {} : { group: tab.group }),
       } satisfies SharedBrowserTab;
     });
 

@@ -2,7 +2,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import { botColorText } from "@j3-bots/client-runtime/wording";
+import { botColorText, tabGroupName } from "@j3-bots/client-runtime/wording";
 import { botColors } from "@j3-bots/design-tokens";
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import {
@@ -70,10 +70,7 @@ const chipLook = (group: Pick<DesktopTabGroup, "title">, faces: ReadonlyArray<Ta
 /** What a group is called, for a chip with no name and the tab menu: its color. */
 export const useGroupName = () => {
   const i18n = useI18n();
-  return (group: Pick<DesktopTabGroup, "title" | "color">) =>
-    group.title === ""
-      ? i18n.t("desktopBrowser.tabGroups.unnamed", { color: botColorText(group.color, i18n) })
-      : group.title;
+  return (group: Pick<DesktopTabGroup, "title" | "color">) => tabGroupName(group, i18n);
 };
 
 /**

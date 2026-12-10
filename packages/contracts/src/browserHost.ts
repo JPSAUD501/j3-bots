@@ -13,6 +13,7 @@ import {
   BrowserFormOffer,
   BrowserLoginOffer,
   BrowserPageInput,
+  BrowserTabGroup,
   BrowserTabIcon,
   BrowserTabRef,
   BrowserViewArea,
@@ -351,6 +352,9 @@ export type BrowserFormTaken = typeof BrowserFormTaken.Type;
  *   asks for them, with what a frame holds in the viewport's coordinates,
  *   and it says the viewport and its picture's scale. A host without it
  *   gives boxes always, what a frame holds in the frame's own.
+ * - `groups`: it says the group each tab is in on its strip, in its hello
+ *   and on `tab.changed` as it changes (decision 0182), for the phone's list
+ *   of tabs. A host without it reports none.
  */
 export const BrowserHostCapabilities = Schema.Struct({
   screencast: Schema.optionalKey(Schema.Literal(true)),
@@ -374,6 +378,7 @@ export const BrowserHostCapabilities = Schema.Struct({
   extensionSites: Schema.optionalKey(Schema.Literal(true)),
   snapshotBoxes: Schema.optionalKey(Schema.Literal(true)),
   siteSignIns: Schema.optionalKey(Schema.Literal(true)),
+  groups: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BrowserHostCapabilities = typeof BrowserHostCapabilities.Type;
 
@@ -435,6 +440,10 @@ export const BrowserHostHello = Schema.Struct({
   /** The icons of the tabs it holds that have one, from a host with `icons`. */
   icons: Schema.optionalKey(
     Schema.Array(Schema.Struct({ tab: BrowserTabRef, icon: BrowserTabIcon })),
+  ),
+  /** The groups of the tabs it holds that are in one, from a host with `groups`. */
+  groups: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ tab: BrowserTabRef, group: BrowserTabGroup })),
   ),
   /**
    * False while a tab that opens on it now would send no picture: a desktop
@@ -670,6 +679,8 @@ export const BrowserHostEvent = Schema.Union([
     type: Schema.Literal("tab.changed"),
     page: BrowserPageState,
     icon: Schema.optionalKey(Schema.NullOr(BrowserTabIcon)),
+    /** The group the tab is in now, from a host with `groups`; left out, it is where it was. */
+    group: Schema.optionalKey(Schema.NullOr(BrowserTabGroup)),
   }),
   Schema.Struct({
     type: Schema.Literal("tab.closed"),

@@ -10,6 +10,7 @@ A bot puts the tabs it opens for a task in a group named for the task, in its co
 - The bubble tint, made for messages, went muddy in the dark theme and nearly vanished in the light one.
 - The line came out from under the chip instead of starting with it, and a collapsed group lost it, leaving two collapsed chips almost touching.
 - Nothing on the chip said a bot was there. Only the 14 px badge on each tab's icon did.
+- A phone listed every tab alone: the server did not know the groups.
 
 The twelve bot colors are tuned for a bot's body, which keeps each silhouette at 3:1 on every canvas. In the dark theme that makes them light and very saturated: right for a face of 15 px or a 2 px line, and loud as a filled block.
 
@@ -24,6 +25,7 @@ Tabs have no owner: the person and the bots use any tab that is not private, and
 - **The line** in the group's color starts 4 px into the chip and runs under the group's tabs. Collapsed, it draws in to the chip's width, so a collapsed group still reads as a group. It moves with the tabs, on Chrome's times and curves ([decision 0172](0172-the-browsers-chrome-moves-as-chromes.md)).
 - **No owner.** The chip says who is on the group's tabs, as the badge does for one tab. Nothing records which bot made a group. A bot on a tab of the person's own group shows on its chip. A bot's group whose bot has left shows its dot, as any group does.
 - **A saved group on the bookmarks bar** is the same dot and name.
+- **On a phone**, the list of tabs shows a group of a computer's strip as one card, as Chrome on Android does: its first tabs' icons, each with the badge of the bot on it, over the same mark and name and the number of its tabs. A press opens the group's tabs. The desktop tells the server each shared tab's group for it: its id, name and color, never whether it is collapsed or saved.
 
 ## Consequences
 
@@ -31,6 +33,7 @@ Tabs have no owner: the person and the bots use any tab that is not private, and
 - A strip of many groups stays calm: color is a dot, a face and a 2 px line per group.
 - A group a bot made looks like the person's once the bot leaves it. Its name and color are all that is left of the task.
 - Chrome's filled chip is not reproduced. The grouping rests on the line, which Chrome draws the same way.
+- A phone lists the same groups as the computer. A group of the server's own browser cannot exist, since it has no strip.
 
 ## Rejected
 
