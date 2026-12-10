@@ -10,7 +10,7 @@ import {
 import { listFormat } from "./intl.ts";
 
 /**
- * What dropping a held bot on a roster row does (decision 0185):
+ * What dropping a held bot on a roster row does (decision 0188):
  *
  * - `form`: on another bot, a room of the two is born, the bot dropped on
  *   first and the held bot after it;

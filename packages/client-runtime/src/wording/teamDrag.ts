@@ -4,7 +4,7 @@ import type { I18n } from "@j3-bots/i18n";
 import { type DropOutcome, standInName } from "../presentation/teamForming.ts";
 
 /**
- * What putting bots together asks of the server (decision 0185): a room of
+ * What putting bots together asks of the server (decision 0188): a room of
  * two is formed, or a bot joins a room; for a few seconds either is taken back.
  */
 export interface TeamIntents {

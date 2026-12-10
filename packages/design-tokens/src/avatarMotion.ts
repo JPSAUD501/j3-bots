@@ -1410,7 +1410,7 @@ const FRIGHT = 0.18;
 
 /**
  * `sim` picked up by the operator's hand, `held` true, or set down again
- * (decision 0185). Held, its eye goes wide, its pupil small, its antenna stiff
+ * (decision 0188). Held, its eye goes wide, its pupil small, its antenna stiff
  * and it trembles, less once it has something to look at (`faceAvatar`). Set
  * down, it calms at once; a drop that took it where it was going is the
  * `relief` poke instead. A bot asleep is not frightened.

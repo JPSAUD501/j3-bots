@@ -22,6 +22,10 @@
       "types": "./src/wording/index.ts",
       "import": "./src/wording/index.ts"
     },
+    "./teamDrag": {
+      "types": "./src/wording/teamDrag.ts",
+      "import": "./src/wording/teamDrag.ts"
+    },
     "./react": {
       "types": "./src/react/index.ts",
       "import": "./src/react/index.ts"

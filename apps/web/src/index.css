@@ -2000,7 +2000,7 @@ html[data-recorder="solid"] #root {
 }
 
 /*
- * Putting bots together (decision 0185). The bot picked up lifts off its row
+ * Putting bots together (decision 0188). The bot picked up lifts off its row
  * with a soft shadow; its row waits, faint, until it is back. The row it
  * would drop on shows a dashed outline, in the blocked color for a full room;
  * between two Pinned tiles a bar shows where a tile would go. A room whose

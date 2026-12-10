@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { TeamIntents } from "@j3-bots/client-runtime/wording";
+import type { TeamIntents } from "@j3-bots/client-runtime/teamDrag";
 import type { ProviderActions } from "../components/ProviderFix";
 import type { QuickSend, SearchMessages } from "@j3-bots/client-runtime/react";
 import type {
@@ -494,7 +494,7 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   readonly unarchiveRoom: (roomId: RoomId) => Promise<void>;
   readonly deleteRoom: (roomId: RoomId) => void;
   /**
-   * Puts bots together with a gesture (decision 0185): a bot dropped on
+   * Puts bots together with a gesture (decision 0188): a bot dropped on
    * another forms a room, on a room joins it. Null from a server that does
    * not, where the roster lifts nothing.
    */

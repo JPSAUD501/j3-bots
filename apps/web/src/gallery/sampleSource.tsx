@@ -82,7 +82,7 @@ import { DocumentsProvider } from "../components/documents/documents";
 import { DocumentViewer } from "../components/documents/DocumentViewer";
 import { sampleDocumentBytes } from "./sampleDocuments";
 import type { ShellData, ShellIntents } from "../shell/data";
-import type { TeamIntents } from "@j3-bots/client-runtime/wording";
+import type { TeamIntents } from "@j3-bots/client-runtime/teamDrag";
 import type { SearchMessages } from "@j3-bots/client-runtime/react";
 import { sampleConnectorAppAccess } from "./sampleConnectorApps";
 import { sampleBotApps, sampleBotAppServer } from "./sampleBotApps";
@@ -252,7 +252,7 @@ const systemNotice = (notice: NoticeEntry["notice"]): DraftEntry => ({
 });
 
 /**
- * Bots put together with a gesture, as the server does it (decision 0185),
+ * Bots put together with a gesture, as the server does it (decision 0188),
  * on the sample's clock: Undo for `ROOM_UNDO_SECONDS`, then each new member
  * at work in turn, the first naming a formed room, each saying what it brings.
  */

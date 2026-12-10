@@ -29,7 +29,7 @@ import { BotTools } from "../tools/BotTools.ts";
 import { Introductions } from "./Introductions.ts";
 import { Rooms } from "./Rooms.ts";
 
-// Forming a team with a gesture (decision 0185, `docs/architecture/server.md`,
+// Forming a team with a gesture (decision 0188, `docs/architecture/server.md`,
 // Rooms): a room the operator forms, or a bot they put in one, waits out Undo;
 // then each new member is woken there to say what it brings, and the members
 // of a formed room name it, the first name standing.

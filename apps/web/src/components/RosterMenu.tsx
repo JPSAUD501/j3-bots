@@ -172,7 +172,7 @@ function SectionRows({ bot, menu }: { bot: Bot; menu: RosterMenuContext }) {
 
 /**
  * Form a room with: the bots and the rooms this bot can be put with, as a
- * drop on them would (decision 0185). A full room shows, and turns it down.
+ * drop on them would (decision 0188). A full room shows, and turns it down.
  * Only from a server that forms rooms so.
  */
 function FormRoomRows({ bot }: { bot: Bot }) {

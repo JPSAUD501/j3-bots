@@ -188,10 +188,3 @@ export {
   youStationLines,
 } from "./routine.ts";
 export { themeDescription, themeMakerText, themeName } from "./themes.ts";
-export {
-  putTogether,
-  takeBack,
-  type TeamAnswer,
-  type TeamIntents,
-  type UndoOffer,
-} from "./teamDrag.ts";

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { UndoOffer } from "@j3-bots/client-runtime/wording";
+import type { UndoOffer } from "@j3-bots/client-runtime/teamDrag";
 import { motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import { useEffect, useEffectEvent } from "react";
 import { View } from "react-native";

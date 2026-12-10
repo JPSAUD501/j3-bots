@@ -13,7 +13,7 @@ import {
   type TeamAnswer,
   type TeamIntents,
   type UndoOffer,
-} from "@j3-bots/client-runtime/wording";
+} from "@j3-bots/client-runtime/teamDrag";
 import {
   type Bot,
   type BotId,
@@ -235,7 +235,7 @@ export function DropPlace({
 }
 
 /**
- * Puts bots together by hand on a touch screen (decision 0185). A long press
+ * Puts bots together by hand on a touch screen (decision 0188). A long press
  * on a bot's row or Pinned tile opens its menu, as ever; once the finger
  * moves, the menu gives way and the bot lifts off the list, frightened, under
  * the finger. Over another bot the two look at each other, and letting go

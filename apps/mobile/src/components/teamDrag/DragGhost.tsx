@@ -21,7 +21,7 @@ import { LiveBotAvatar } from "../avatar/mood.tsx";
 import type { DropShape, Rect } from "./marks.ts";
 
 /** A face shown behind the held bot's: the bot it would form a room with, or a room's first. */
-export interface GhostPartner {
+interface GhostPartner {
   readonly id: string;
   readonly avatar: Avatar;
 }

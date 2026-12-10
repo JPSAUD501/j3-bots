@@ -68,7 +68,7 @@ export type RoutineChanges = readonly [RoutineChange, ...RoutineChange[]];
  *   the app itself, drawn where it was published (`EntryPlace` `app`).
  * - `pins`: a bot changed the Pinned strip (decision 0132).
  * - `member-joined`: the operator put a bot in this room with a gesture, and
- *   its Undo passed (decision 0185).
+ *   its Undo passed (decision 0188).
  * - `room-named`: a member gave the room the operator formed its name.
  * - `extension-site`: a bot turned an extension off or on again for a site,
  *   which holds for the operator's tabs of that site too (decision 0129).

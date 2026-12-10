@@ -178,7 +178,7 @@ export function BotMenu({
           },
         ]
       : [];
-  // The bots and rooms this one can be put with, as a drop on them would (decision 0185):
+  // The bots and rooms this one can be put with, as a drop on them would (decision 0188):
   // bots, then rooms, each by name. A full room shows, and says so.
   const choices =
     teams === null || roster._tag === "loading"

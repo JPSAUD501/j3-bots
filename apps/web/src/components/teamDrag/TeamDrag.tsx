@@ -20,7 +20,7 @@ import {
   type TeamAnswer,
   type TeamIntents,
   type UndoOffer,
-} from "@j3-bots/client-runtime/wording";
+} from "@j3-bots/client-runtime/teamDrag";
 import {
   createContext,
   type DragEvent,
@@ -126,7 +126,7 @@ interface Dragging extends Pressed {
 /**
  * Lets the operator pick a bot up in the roster and drop it on another bot,
  * which forms a room of the two, or on a room, which it joins (decision
- * 0185). The bot is lifted from its row, tile or rail face with a mouse or a
+ * 0188). The bot is lifted from its row, tile or rail face with a mouse or a
  * pen; a touch scrolls, as a phone's list does. Held, it is frightened; over
  * another bot the two look at each other; the row it would drop on shows a
  * dashed outline, and a full room shakes its head. Escape puts it back. A
