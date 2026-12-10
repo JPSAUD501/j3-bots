@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { BrowserWebAddress } from "@j3-bots/contracts";
 import * as Duration from "effect/Duration";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 /**
  * How long a browser help card waits for the operator. Past it, the card
@@ -32,6 +35,8 @@ export const SWEEP_EVERY = Duration.seconds(30);
  */
 export const RELEASE_WAIT = Duration.seconds(5);
 
+const decodeWebAddress = Schema.decodeUnknownOption(BrowserWebAddress);
+
 /** The longest host name there is, and so the longest site a card shows. */
 const MAX_SITE_LENGTH = 253;
 
@@ -44,4 +49,18 @@ export const siteOf = (url: string): string => {
   const { protocol, hostname } = new URL(url);
   if (protocol !== "http:" && protocol !== "https:") return "";
   return hostname.length <= MAX_SITE_LENGTH ? hostname : "";
+};
+
+/**
+ * The address a card keeps of the page its tab was on, where the person's
+ * own tab opens for a sign-in (decision 0185): an `http:` or `https:` one of
+ * at most `MAX_BROWSER_URL_LENGTH` characters (`BrowserWebAddress`), with
+ * any user name and password in it left out. Null for any other.
+ */
+export const pageOf = (url: string): string | null => {
+  const parsed = URL.parse(url);
+  if (parsed === null) return null;
+  parsed.username = "";
+  parsed.password = "";
+  return Option.getOrNull(decodeWebAddress(parsed.href));
 };

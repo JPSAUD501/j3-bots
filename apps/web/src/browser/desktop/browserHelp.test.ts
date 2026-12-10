@@ -9,13 +9,16 @@ import {
 import type { DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import { at } from "@j3-bots/client-runtime/testing";
 import { describe, expect, it } from "vite-plus/test";
-import { signInAddress } from "./signIn";
+import { helpPlace } from "./browserHelp";
 
 const botTab = BrowserTabRef.make("bot-tab");
+
+const PAGE = "https://accounts.example.com/signin?continue=%2Finvoices";
 
 const card = (
   reason: BrowserHelpEntry["reason"],
   site = "accounts.example.com",
+  page: string | null = PAGE,
 ): BrowserHelpEntry => ({
   _tag: "browser-help",
   id: EntryId.make("help-1"),
@@ -25,6 +28,7 @@ const card = (
   reason,
   note: "Sign in so I can read the invoices.",
   site,
+  ...(page === null ? {} : { page }),
   tab: botTab,
   status: { _tag: "pending" },
 });
@@ -67,34 +71,35 @@ const tab = (ref: BrowserTabRef, url: string): DesktopBrowserTab => ({
   otherBrowser: null,
 });
 
-describe("where the person signs in for a bot", () => {
-  it("is the page of the bot's tab, when this app runs it", () => {
-    const page = "https://accounts.example.com/signin?continue=%2Finvoices";
-    expect(signInAddress(card("login"), [tab(botTab, page)])).toBe(page);
+const reasons = ["login", "passkey", "captcha", "two-factor", "qr-code", "other"] as const;
+
+describe("where the desktop app opens a bot's request for help", () => {
+  it("is the bot's own tab, for every step, when this app runs it", () => {
+    for (const reason of reasons) {
+      expect(helpPlace(card(reason), [tab(botTab, "https://accounts.example.com/")])).toEqual({
+        _tag: "bot-tab",
+      });
+    }
   });
 
-  it("is the card's site, when the bot's tab runs elsewhere or shows no web page", () => {
-    expect(signInAddress(card("login"), [])).toBe("https://accounts.example.com/");
-    expect(signInAddress(card("login"), [tab(botTab, "about:blank")])).toBe(
-      "https://accounts.example.com/",
-    );
-    expect(signInAddress(card("login", ""), [])).toBeNull();
+  it("is a tab of the person's own at the bot's page, for a sign-in or a passkey whose tab runs elsewhere", () => {
+    const own = { _tag: "own-tab", address: PAGE };
+    const elsewhere = [tab(BrowserTabRef.make("other-tab"), "https://example.com/")];
+    expect(helpPlace(card("login"), elsewhere)).toEqual(own);
+    expect(helpPlace(card("passkey"), [])).toEqual(own);
   });
 
-  it("is the card's site for a passkey, only when the bot's tab runs elsewhere", () => {
-    expect(signInAddress(card("passkey"), [])).toBe("https://accounts.example.com/");
-    expect(
-      signInAddress(card("passkey"), [tab(botTab, "https://accounts.example.com/")]),
-    ).toBeNull();
-    expect(signInAddress(card("passkey", ""), [])).toBeNull();
+  it("is the card's site for a card from before cards kept the page, and nowhere with neither", () => {
+    expect(helpPlace(card("login", "accounts.example.com", null), [])).toEqual({
+      _tag: "own-tab",
+      address: "https://accounts.example.com/",
+    });
+    expect(helpPlace(card("login", "", null), [])).toBeNull();
   });
 
-  it("is nowhere else for any other step, which is done in the bot's own tab", () => {
+  it("is the viewer for any other step in a tab this app does not run", () => {
     for (const reason of ["captcha", "two-factor", "qr-code", "other"] as const) {
-      expect(signInAddress(card(reason), [])).toBeNull();
-      expect(
-        signInAddress(card(reason), [tab(botTab, "https://accounts.example.com/")]),
-      ).toBeNull();
+      expect(helpPlace(card(reason), [])).toBeNull();
     }
   });
 });

@@ -597,6 +597,8 @@ export const BROWSER_NOTES = {
     "Your user is using this tab, so nothing was done. Their hold ends 10 seconds after their last input: try again then, or work in another tab. Reading the page still works.",
   waitingForUser:
     "Your user asked the bots to wait for them on this tab, so nothing was done. Leave it until they give it back: work in another tab, or tell them in a short `say` what you will do once they are done.",
+  helpWaits:
+    "Your user is doing the step a request for help in your browser asked of them on this tab, so nothing was done. No bot uses this tab until they answer it: their answer arrives as a turn of the bot that asked. Work in another tab meanwhile, or tell them in a short `say` what you will do once they are done.",
   botHolds: (name: string) =>
     `${name} kept acting on this tab for 20 seconds, so nothing was done. Try again in a moment, or open a tab of your own.`,
   closed: "The tab closed, so nothing was done.",

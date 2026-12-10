@@ -30,7 +30,7 @@ import type { ConversationView } from "../shell/data";
 import { ThemeRuntime } from "../themes/ThemeRuntime";
 import { QuickAccess, type QuickAccessData, type QuickAccessIntents } from "./QuickAccess";
 import { useWindowContext } from "./windowContext";
-import { openSignInTab } from "../browser/desktop/signIn";
+import { openHelpInBrowser } from "../browser/desktop/browserHelp";
 import { useDesktopBrowserHere } from "../browser/desktop/state";
 
 /**
@@ -244,10 +244,10 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     openWorkImage: attachments.openWorkImage,
     // A bot's browser, a routine's runs, another bot's conversation and a
     // connector's sign-in need the whole window, which opens on each.
-    // A sign-in opens in a tab of the person's own, in the browser's window, which comes
-    // forward with it: the main window has nothing to show for it.
+    // The bot's tab here, or a sign-in's tab of the person's own, opens in the browser's
+    // window, which comes forward with it: the main window has nothing to show for it.
     openBrowserHelp: (card) => {
-      if (openSignInTab(app.browser, card, desktopBrowser?.tabs ?? [])) return;
+      if (openHelpInBrowser(app.browser, card, desktopBrowser?.tabs ?? [])) return;
       openInMain({ _tag: "browser", botId: card.author.botId, tab: card.tab });
     },
     openRoutine: (routineId) => openInMain({ _tag: "routine", botId: primary.bot.id, routineId }),

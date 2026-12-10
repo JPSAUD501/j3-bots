@@ -39,7 +39,7 @@ import {
 import { RosterProvider, useI18n } from "../app/context";
 import { BrowserEntry } from "../browser/BrowserEntry";
 import { PagePresence } from "../browser/desktop/presence/onTabs";
-import { openSignInTab } from "../browser/desktop/signIn";
+import { openHelpInBrowser } from "../browser/desktop/browserHelp";
 import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { type LinkOpener, LinkOpenerContext } from "../components/linkOpener";
 import { type LittleOneOpener, LittleOneOpenerContext } from "../components/littleOneOpener";
@@ -358,14 +358,14 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
           return true;
         }
       : null;
-  // A sign-in a bot asks for opens in a tab of the person's own, in front in the desktop
-  // browser's window.
+  // A bot's request for help opens its tab in front in the desktop browser's window when it runs
+  // there; a sign-in for a tab elsewhere opens in a tab of the person's own there.
   const botApps: BotAppAccess = { ...intents.botApps, show: navigation.showApps };
   const timelineIntents: TimelineIntents = {
     ...intents,
     botApps,
     openBrowserHelp: (card) => {
-      if (desktop === null || !openSignInTab(desktop.browser, card, desktopBrowser?.tabs ?? []))
+      if (desktop === null || !openHelpInBrowser(desktop.browser, card, desktopBrowser?.tabs ?? []))
         intents.openBrowserHelp(card);
     },
   };
