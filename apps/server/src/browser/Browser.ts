@@ -238,6 +238,8 @@ export interface TabHands {
   readonly siteSignIns: boolean;
   /** The bots on it now, the most recent first. */
   readonly onIt: ReadonlyArray<BotId>;
+  /** Whether a browser help card waits on it, so no bot works in it (decision 0185). */
+  readonly helpWaits: boolean;
 }
 
 type Noticed<A> = A & { readonly notice?: string };
@@ -403,6 +405,8 @@ export class Browser extends Context.Service<
     ) => Effect.Effect<Option.Option<SharedBrowserTab>>;
     /** A tab's control and live host. */
     readonly handsOf: (ref: BrowserTabRef) => Effect.Effect<Option.Option<TabHands>>;
+    /** The tabs a browser help card waits on now (`TabAccess.helpWaits`). */
+    readonly helpWaits: (tabs: ReadonlySet<BrowserTabRef>) => Effect.Effect<void>;
     /**
      * Reads `url` for a page watch (decision 0127) in the server's browser,
      * started if it is not running, in a page that is no tab, with the
@@ -547,6 +551,11 @@ export const layer = Layer.effect(
     const hosts = new Map<HostKey, Host>();
     /** Each bot's current tab: the one it last opened or used. */
     const current = new Map<BotId, BrowserTabRef>();
+    /**
+     * The tabs a browser help card waits on, as `BrowserHelp` last said: no
+     * bot works in one until its card closes (decision 0185).
+     */
+    let helpWaiting: ReadonlySet<BrowserTabRef> = new Set();
     const graces = new Map<HostKey, Fiber.Fiber<void>>();
     /**
      * The tabs a desktop's hello did not name that the server forgot rather than parked, as a
@@ -702,17 +711,18 @@ export const layer = Layer.effect(
     /**
      * Tells the tab's host whether a bot is on it now, when that changed
      * since it was last told: its pages say they are under automation while
-     * one is (decision 0112). A host without `automation` is never told. A
-     * host that did not answer within `AUTOMATION_ANSWER` may still take it
-     * late, so what it was told is unknown, and it is told again next time,
-     * whatever is wanted then.
+     * one is (decision 0112), and not while a browser help card waits on it,
+     * when no bot may work there (decision 0185). A host without `automation`
+     * is never told. A host that did not answer within `AUTOMATION_ANSWER` may
+     * still take it late, so what it was told is unknown, and it is told again
+     * next time, whatever is wanted then.
      */
     const tellAutomation = (tab: Tab) =>
       tab.automationLock.withPermits(1)(
         Effect.gen(function* () {
           const host = hostOf(tab);
           if (host === undefined || host.hello.capabilities.automation !== true) return;
-          const automated = onItOf(tab, yield* now).length > 0;
+          const automated = !helpWaiting.has(tab.ref) && onItOf(tab, yield* now).length > 0;
           if (tab.automationTold === automated) return;
           const answered = yield* host.host.automation({ tab: tab.ref, automated }).pipe(
             Effect.timeout(AUTOMATION_ANSWER),
@@ -1518,8 +1528,19 @@ export const layer = Layer.effect(
           : Effect.fail(refusal(BROWSER_NOTES.off)),
       );
 
-    /** The bot uses `tab`: it is its current tab, the bot is on it, and it was used now. */
+    /**
+     * Refuses the bot's work in a tab a browser help card waits on: the person
+     * has it until they answer the card (decision 0185).
+     */
+    const notWaitingForHelp = (tab: Tab) =>
+      helpWaiting.has(tab.ref) ? Effect.fail(refusal(BROWSER_NOTES.helpWaits)) : Effect.void;
+
+    /**
+     * The bot uses `tab`: it is its current tab, the bot is on it, and it was
+     * used now. Refused, changing nothing, while a browser help card waits on it.
+     */
     const using = Effect.fnUntraced(function* (botId: BotId, tab: Tab) {
+      yield* notWaitingForHelp(tab);
       const at = yield* now;
       tab.bots.set(botId, at);
       tab.usedAt = at;
@@ -1633,6 +1654,7 @@ export const layer = Layer.effect(
       run: (host: Host, tab: Tab) => Effect.Effect<A, BrowserHostError>,
     ) {
       const tab = yield* resolve(botId, ref);
+      yield* notWaitingForHelp(tab);
       const host = yield* liveHost(tab);
       yield* stillOn(botId);
       const notice = yield* noticeFor(botId, tab);
@@ -1648,6 +1670,7 @@ export const layer = Layer.effect(
       run: (host: Host, tab: Tab) => Effect.Effect<A, BrowserHostError | BrowserToolRefused>,
     ) {
       const tab = yield* resolve(botId, ref);
+      yield* notWaitingForHelp(tab);
       const notice = yield* noticeFor(botId, tab);
       const value = yield* underLease(
         tab,
@@ -1949,12 +1972,13 @@ export const layer = Layer.effect(
         input: BrowserToolInput<"browser_close">,
       ) {
         const tab = yield* resolve(botId, input.tab);
+        yield* notWaitingForHelp(tab);
         const notice = yield* noticeFor(botId, tab);
         yield* underLease(
           tab,
           botId,
           Effect.andThen(
-            stillOn(botId),
+            Effect.andThen(stillOn(botId), notWaitingForHelp(tab)),
             Effect.suspend(() => {
               const host = hostOf(tab);
               return host === undefined ? Effect.void : host.host.close(tab.ref);
@@ -1969,6 +1993,7 @@ export const layer = Layer.effect(
         ref: BrowserTabRef | undefined,
       ) {
         const tab = yield* resolve(botId, ref);
+        yield* notWaitingForHelp(tab);
         const host = yield* liveHost(tab);
         yield* stillOn(botId);
         if (host.hello.capabilities.extensionSites !== true) {
@@ -2225,7 +2250,19 @@ export const layer = Layer.effect(
         cards: host?.hello.capabilities.cards === true,
         siteSignIns: host?.hello.capabilities.siteSignIns === true,
         onIt: onItOf(tab, yield* now),
+        helpWaits: helpWaiting.has(ref),
       });
+    });
+
+    const helpWaits = Effect.fn("Browser.helpWaits")(function* (
+      waiting: ReadonlySet<BrowserTabRef>,
+    ) {
+      const before = helpWaiting;
+      helpWaiting = waiting;
+      // Each tab whose card opened or closed is told at once whether a bot is on it now.
+      for (const tab of tabs.values()) {
+        if (before.has(tab.ref) !== waiting.has(tab.ref)) yield* tellAutomationAside(tab);
+      }
     });
 
     // -----------------------------------------------------------------------
@@ -2331,6 +2368,7 @@ export const layer = Layer.effect(
       extensionCardOf,
       toolTab,
       handsOf,
+      helpWaits,
       tools,
     });
   }),
@@ -2346,6 +2384,8 @@ export const tabAccessLayer = Layer.effect(
       const found = yield* browser.handsOf(ref);
       if (Option.isNone(found) || Option.isNone(found.value.host))
         return yield* new FillHoldRefused({ reason: "no-tab" });
+      // The person has a tab a browser help card waits on (decision 0185).
+      if (found.value.helpWaits) return yield* new FillHoldRefused({ reason: "held" });
       const { control } = found.value;
       const held = yield* Deferred.make<void>();
       // The fill holds the tab until this scope closes, which interrupts it.
@@ -2382,12 +2422,17 @@ export const tabAccessLayer = Layer.effect(
         yield* Fiber.interrupt(holding);
         return yield* new FillHoldRefused({ reason: "unavailable" });
       }
+      if (after.value.helpWaits) {
+        yield* Fiber.interrupt(holding);
+        return yield* new FillHoldRefused({ reason: "held" });
+      }
       return {
         host: after.value.host.value,
         page: after.value.page,
         onIt: after.value.onIt,
         preempted: Effect.gen(function* () {
-          if (Option.isNone(sameTab(yield* browser.handsOf(ref)))) return true;
+          const still = sameTab(yield* browser.handsOf(ref));
+          if (Option.isNone(still) || still.value.helpWaits) return true;
           return (yield* control.state).holder?.kind !== "fill";
         }),
       };
@@ -2437,6 +2482,7 @@ export const tabAccessLayer = Layer.effect(
         ),
       ),
       endPersonHold,
+      helpWaits: browser.helpWaits,
     });
   }),
 );

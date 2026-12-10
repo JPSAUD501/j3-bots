@@ -20,7 +20,12 @@ import {
   WorkStepId,
 } from "./base.ts";
 import { FailureClass, FailureDetails, PermissionMode, ReceivedFailureClass } from "./bot.ts";
-import { BrowserExtensionCard, BrowserTabIcon, BrowserTabRef } from "./browser.ts";
+import {
+  BrowserExtensionCard,
+  BrowserTabIcon,
+  BrowserTabRef,
+  BrowserWebAddress,
+} from "./browser.ts";
 import { ConnectorGlyph, ListingRef, SetupPageUrl } from "./connector.ts";
 import { Elicitation } from "./elicitation.ts";
 import { ThemeId } from "./theme.ts";
@@ -980,6 +985,13 @@ export const BrowserHelpEntry = Schema.TaggedStruct("browser-help", {
   ),
   /** The host name of the page the tab was on ("example.com"); empty when it had none. */
   site: Schema.String.check(Schema.isMaxLength(253)),
+  /**
+   * The address of the page the tab was on, where a sign-in in a tab of the
+   * person's own opens when the bot's tab runs elsewhere (decision 0185):
+   * absent when it was no web page or its address was too long, and on a
+   * card from before 0.28, which opens the site's first page instead.
+   */
+  page: Schema.optionalKey(BrowserWebAddress),
   /**
    * The tab the step is in. On a server that shares its tabs (decision
    * 0110) a ref names its tab for as long as the tab is kept, across

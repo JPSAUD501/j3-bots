@@ -1,6 +1,6 @@
 # 0112: J3's browsers say what they are
 
-**Status:** Accepted for 0.17. Amends [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md): its hosts no longer present themselves as Google Chrome. Where its sign-in tab opens is amended by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md). The desktop's browser names itself as Chromium does, without `Electron/` or the app, from 0.22 ([0151](0151-the-desktops-browser-names-itself-as-chromium-does.md)).
+**Status:** Accepted for 0.17. Amends [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md): its hosts no longer present themselves as Google Chrome. Where a sign-in for a bot is done is amended by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md), and from 0.28 by [0185](0185-a-bots-request-for-help-is-done-in-its-own-tab.md): in the bot's own tab, which no bot drives while the card waits. The desktop's browser names itself as Chromium does, without `Electron/` or the app, from 0.22 ([0151](0151-the-desktops-browser-names-itself-as-chromium-does.md)).
 
 ## Context
 
@@ -30,9 +30,10 @@ The W3C WebDriver spec sets `navigator.webdriver` "when the user agent is under 
   - It is set before a bot's page work: a new tab says so from its first page, and a tab opened again for a bot too.
   - A pop-up a site opens from a bot's tab says so too, but only once its first page has loaded. Its debugger can attach only then: a view whose debugger attaches before its first load draws no frames (**Verified** on Electron 44.10.1). So that page's script reads false until it has loaded, a limit of this version.
   - It ends once no bot was on the tab for 30 minutes, as the server counts "on".
+  - It ends while a bot's request for help waits on the tab, when no bot may work there ([0185](0185-a-bots-request-for-help-is-done-in-its-own-tab.md)).
   - A tab only the person uses says false. That is what it is: no automation drives it.
   - **Verified** on Electron 44.10.1: the override changes `navigator.webdriver` in the page at once, survives a navigation to another site, and turns off again. A frame of another site runs in a process of its own, so it needs the override sent to its own debugger session.
-- **Signing in for a bot happens in a tab of the person's own.** When a bot asks for a sign-in (`request_browser_help`, reason `login`), the desktop opens the bot's page, or the card's site, in a new tab of the browser's window ([0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md)). No bot is on that tab, so it truthfully says no automation drives it while the person signs in. The shared sign-ins then carry the session to the bot's tab. So does a passkey asked for in the server's browser, which has none to give ([0145](0145-a-page-that-asks-for-a-passkey-is-seen-and-never-left-hanging.md)). Every other step (a code, a check that a person is there, a passkey in a tab the app itself runs) is done in the bot's own tab.
+- **Signing in for a bot happens in a tab no bot drives.** While a bot's request for help (`request_browser_help`) waits, the server keeps every bot out of its tab and tells the host no automation drives it, so the person signs in in the bot's own tab, which says so truthfully ([0185](0185-a-bots-request-for-help-is-done-in-its-own-tab.md)). When the bot's tab runs elsewhere, a sign-in or a passkey, which the server's browser has none of ([0145](0145-a-page-that-asks-for-a-passkey-is-seen-and-never-left-hanging.md)), is done in a new tab of the person's own at the bot's page, and the shared sign-ins carry the session to the bot's tab.
 
 ### The server's browser
 

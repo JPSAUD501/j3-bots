@@ -26,7 +26,7 @@ import type * as Stream from "effect/Stream";
  *
  * - `no-tab`: the tab is gone, or parked: a parked tab has no page to type
  *   into, and is not reopened for a fill.
- * - `held`: a person holds the tab.
+ * - `held`: a person holds the tab, or a browser help card waits on it.
  * - `unavailable`: its host did not answer, or the tab's lease did not come
  *   free in time.
  */
@@ -113,5 +113,12 @@ export class TabAccess extends Context.Service<
     readonly personHolds: Stream.Stream<ReadonlyArray<PersonHold>>;
     /** Ends the person's hold on `tab` at once, as a help card's Done does. */
     readonly endPersonHold: (tab: BrowserTabRef) => Effect.Effect<void>;
+    /**
+     * The tabs a browser help card waits on now, every one of them, as the
+     * cards say (decision 0185). Until its card closes no bot works in such a
+     * tab: the bots' page work there and the server's fills are refused, and
+     * its pages say no automation drives them.
+     */
+    readonly helpWaits: (tabs: ReadonlySet<BrowserTabRef>) => Effect.Effect<void>;
   }
 >()("@j3-bots/server/browser/TabAccess") {}

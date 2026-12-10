@@ -8,13 +8,15 @@ import {
   type EntryId,
 } from "@j3-bots/contracts";
 import type { SessionId, TurnId } from "@j3-bots/engine-t3";
+import { makeFakePageHost } from "@j3-bots/browser/testing";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
-import { BROWSER_HELP_REQUESTED } from "@j3-bots/prompts";
+import { BROWSER_HELP_REQUESTED, BROWSER_NOTES } from "@j3-bots/prompts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
+import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -201,6 +203,67 @@ it.effect(
       });
       const woken = yield* nextWake(bot.id, session, turnId);
       assert.include(woken, "Take a fresh snapshot before you act");
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "keeps the page of the bot's tab on the card, and leaves out a user name and password in its address",
+  () =>
+    Effect.gen(function* () {
+      const bot = yield* createBot("Ana");
+      const session = yield* engineSession(bot.id);
+      yield* botOpens(bot.id, "https://ana:secret@mail.example.com/signin?continue=%2Finbox#step");
+      yield* sendToBot(bot.id, "Has the invoice from Lena arrived?");
+      yield* askToSignIn(session, yield* nextTurn(bot.id));
+      const card = yield* awaitEntry(bot.id, "browser-help");
+      assert.strictEqual(card.page, "https://mail.example.com/signin?continue=%2Finbox#step");
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "keeps every bot out of the tab while its card waits, which says no automation drives it, and gives it back with the answer",
+  () =>
+    Effect.gen(function* () {
+      const browser = yield* Browser;
+      // The person's computer, whose pages say when a bot drives them.
+      const host = yield* makeFakePageHost({
+        host: { kind: "desktop", device: DeviceId.make("device-laptop") },
+        capabilities: { screencast: true, input: true, automation: true },
+      });
+      yield* browser
+        .attachHost(host, yield* host.hello.pipe(Effect.orDie))
+        .pipe(Scope.provide(yield* Scope.make()));
+      const { bot, session, turnId, card, tab } = yield* askedScene;
+      const other = yield* createBot("Rui");
+      const told = Effect.map(host.calls, (calls) =>
+        calls.flatMap((call) =>
+          call.tab === tab && call.call === "tab.automation" ? [call.automated] : [],
+        ),
+      );
+      yield* until(Effect.map(told, (all) => all.at(-1) === false));
+
+      // No bot works in it meanwhile: not the one that asked, in a turn of another wake, nor any other.
+      for (const botId of [bot.id, other.id]) {
+        const read = yield* browser.tools.snapshot(botId, { tab }).pipe(Effect.flip);
+        assert.strictEqual(read.text, BROWSER_NOTES.helpWaits);
+        const clicked = yield* browser.tools
+          .act(botId, tab, { action: "press", key: "Enter" })
+          .pipe(Effect.flip);
+        assert.strictEqual(clicked.text, BROWSER_NOTES.helpWaits);
+      }
+      const fill = yield* (yield* TabAccess).holdForFill(tab).pipe(Effect.scoped, Effect.flip);
+      assert.strictEqual(fill.reason, "held");
+      assert.isFalse((yield* told).includes(true));
+
+      yield* (yield* BrowserHelp).answer({
+        commandId: command(),
+        entryId: card.id,
+        outcome: "done",
+      });
+      yield* until(Effect.map(told, (all) => all.at(-1) === true));
+      yield* nextWake(bot.id, session, turnId);
+      const read = yield* browser.tools.snapshot(bot.id, { tab }).pipe(Effect.orDie);
+      assert.strictEqual(read.url, SIGN_IN);
     }).pipe(Effect.provide(TestDomain.layer)),
 );
 

@@ -62,7 +62,7 @@ J3 Bots' browsers say what they are, and get around no site's checks ([decision 
 - **On your computer**, the browser names itself as Chromium, the engine it is built on, as any Chromium browser does, and not as Google Chrome. A tab says it is under automation while a bot is on it, and not while only you use it.
 - **On the server**, the browser says it is headless Chrome under automation, which it always is.
 - **Google and Microsoft decide** whether they let you sign in there. Google may refuse in the server's browser, and possibly on your computer, with "Couldn't sign you in. This browser or app may not be secure". For a bot's work with Google's or Microsoft's data, add their connector instead ([Connectors](#connectors)).
-- **When a bot asks you to sign in**, the desktop app opens the site in a tab of your own that no bot is on: sign in there, and the bot's tab is signed in too.
+- **When a bot asks you to sign in**, **Open browser** shows the bot's own tab, where you sign in. While the card waits no bot works in that tab, and the tab says no automation drives it. When the bot's tab is in the server's browser, the desktop app opens the page the bot was on in a tab of your own: sign in there, and the bot's tab is signed in too.
 
 ### What the machine needs
 
@@ -97,9 +97,9 @@ What you can't do in this version: paste or drop into the page, download, upload
 
 A bot that meets a check that a person is there, a sign-in it has no login for, a second factor, a QR code or a passkey doesn't try to get around it. It shows a **help card** that says why and on which site, and stops. You get a notification, on its own channel on Android.
 
-1. **Open browser** on the card opens the browser on that page.
+1. **Open browser** on the card opens the bot's own tab. No bot works in it until you answer the card.
 2. Do the one step there.
-3. **Done** on the card tells the bot the step is done; the bot starts again from a fresh look at the page. **Can't do it** tells it you couldn't.
+3. **Done** on the card tells the bot the step is done; the bot starts again from a fresh look at the page, in the same tab. **Can't do it** tells it you couldn't.
 
 A card nobody answers expires: when its page has been gone for two minutes, or after an hour in which no device holds the bot's pages. The bot is told which.
 

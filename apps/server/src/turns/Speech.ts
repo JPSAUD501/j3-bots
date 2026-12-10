@@ -53,7 +53,7 @@ import { Attachments, isStorable } from "../attachments/Attachments.ts";
 import { workspaceReader } from "../attachments/workspaceFile.ts";
 import { BotStore } from "../bots/BotStore.ts";
 import type { BotSession } from "../bots/EngineSessions.ts";
-import { BROWSER_HELP_WAIT, siteOf } from "../browser/browserHelpRules.ts";
+import { BROWSER_HELP_WAIT, pageOf, siteOf } from "../browser/browserHelpRules.ts";
 import { TabAccess } from "../browser/TabAccess.ts";
 import { Entries } from "../entries/Entries.ts";
 import { messageIn, quoteOf } from "../entries/quotes.ts";
@@ -111,6 +111,7 @@ import {
 } from "./model.ts";
 import { notices } from "./notices.ts";
 import { Observer } from "./Observer.ts";
+import { Signals } from "./Signals.ts";
 import { Stops } from "./Stops.ts";
 import { workStopped as workStoppedOf } from "./workStopped.ts";
 import { Wakes } from "./Wakes.ts";
@@ -366,6 +367,7 @@ export const layer = Layer.effect(
     const settingsService = yield* SettingsService;
     const wakes = yield* Wakes;
     const browserTabs = yield* TabAccess;
+    const signals = yield* Signals;
     const secrets = yield* Secrets;
     const ids = yield* Ids;
     const themes = yield* Themes;
@@ -1465,6 +1467,7 @@ export const layer = Layer.effect(
                   : "Nothing was asked: your last request for help on this page went unanswered. Do not ask again: tell your user the task waits on that step. Once they write to you, you may ask again.",
             });
           }
+          const page = pageOf(tab.url);
           const card = yield* entries.append({
             target: { _tag: "conversation", botId: found.botId },
             entry: {
@@ -1473,6 +1476,7 @@ export const layer = Layer.effect(
               reason: input.reason,
               note: input.note,
               site: siteOf(tab.url),
+              ...(page === null ? {} : { page }),
               tab: tab.ref,
               status: { _tag: "pending" },
             },
@@ -1489,6 +1493,8 @@ export const layer = Layer.effect(
               ${timeText(now)}
             )
           `.pipe(Effect.orDie);
+          // Its tab waits for the person from now on: no bot works in it, and it says so.
+          yield* sql.afterCommit(signals.browserHelp.fire);
           if (toldOfWaitingCard(found.audience)) {
             yield* notify(
               found.botId,

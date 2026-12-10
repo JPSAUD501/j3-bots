@@ -16,6 +16,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Semaphore from "effect/Semaphore";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -25,6 +26,7 @@ import { Entries } from "../entries/Entries.ts";
 import { Time, timeText } from "../persistence/columns.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { AudienceColumn, audienceOf, DispatchSeq, TurnsInvariant } from "../turns/model.ts";
+import { Signals } from "../turns/Signals.ts";
 import { type NewWake, Wakes } from "../turns/Wakes.ts";
 import {
   HAND_BACK_GRACE,
@@ -72,8 +74,10 @@ const statusOf = (closing: Closing): BrowserHelpEntry["status"] =>
  * Browser help). A `browser-help` card closes once: answered done or declined,
  * expired with its tab, or expired past its wait while the person holds no
  * tab the bot is on. Each close wakes the bot for the audience of the turn
- * that asked. Apart from a card, a person who took a tab the bot was on while
- * a turn of its main session ran wakes the bot once they give it back.
+ * that asked. While a card is open its tab waits for the person: no bot works
+ * in it, and its pages say no automation drives them (decision 0185). Apart
+ * from a card, a person who took a tab the bot was on while a turn of its main
+ * session ran wakes the bot once they give it back.
  */
 export class BrowserHelp extends Context.Service<
   BrowserHelp,
@@ -100,6 +104,7 @@ export const layer = Layer.effect(
     const receipts = yield* CommandReceipts;
     const wakes = yield* Wakes;
     const tabs = yield* TabAccess;
+    const signals = yield* Signals;
     const transaction = transactional(sql);
 
     const openCards = SqlSchema.findAll({
@@ -110,6 +115,18 @@ export const layer = Layer.effect(
         FROM browser_help_cards WHERE closed_at IS NULL
       `,
     })(undefined).pipe(Effect.orDie);
+
+    /**
+     * Tells the tabs which of them open cards wait on, as the database says
+     * now. One telling at a time, each reading after the last told: a reading
+     * from before a card closed never comes after one from after it.
+     */
+    const telling = yield* Semaphore.make(1);
+    const tellWaits = telling.withPermits(1)(
+      Effect.flatMap(openCards, (cards) =>
+        tabs.helpWaits(new Set(cards.map((card) => card.tab_ref))),
+      ),
+    );
 
     const closeRow = SqlSchema.findAll({
       Request: Schema.Struct({
@@ -137,6 +154,9 @@ export const layer = Layer.effect(
         Effect.orDie,
       );
       if (row === undefined) return false;
+      // Its tab is the bots' again first: this runs after the commit ahead of
+      // the dispatcher's nudge for the wake below, which comes later.
+      yield* sql.afterCommit(tellWaits);
       const found = yield* entries.find(entryId);
       if (Option.isNone(found) || found.value.entry._tag !== "browser-help") {
         return yield* Effect.die(
@@ -362,6 +382,9 @@ export const layer = Layer.effect(
         tabs.personHolds.pipe(Stream.map(Option.some)),
         tabs.present.pipe(Stream.as(Option.none<ReadonlyArray<PersonHold>>())),
         Stream.tick(SWEEP_EVERY).pipe(Stream.as(Option.none<ReadonlyArray<PersonHold>>())),
+        Stream.fromEffectRepeat(signals.browserHelp.next).pipe(
+          Stream.as(Option.none<ReadonlyArray<PersonHold>>()),
+        ),
       ],
       { concurrency: "unbounded" },
     ).pipe(
@@ -370,6 +393,7 @@ export const layer = Layer.effect(
           if (Option.isSome(held)) yield* followHeld(held.value);
           const open = yield* Stream.runHead(tabs.present);
           yield* sweep(Option.getOrElse(open, () => new Set<BrowserTabRef>()));
+          yield* tellWaits;
         }),
       ),
       Effect.andThen(Effect.never),
