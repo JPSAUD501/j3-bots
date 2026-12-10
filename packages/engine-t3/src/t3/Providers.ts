@@ -8,6 +8,7 @@ import {
   type ProviderUpdate,
   type ProviderVersion,
   type UnavailableReason,
+  type UsageLimitKind,
 } from "@j3-bots/contracts";
 import {
   ForwardCompatibleArray,
@@ -381,10 +382,67 @@ const instantOf = (text: string): DateTime.Utc | null => {
   return valid ? Option.getOrNull(DateTime.make(text)) : null;
 };
 
+/** The length of a five-hour window, in minutes, as the engine reports it. */
+const FIVE_HOURS = 5 * 60;
+
+/**
+ * Which limit a window the engine reports for an instance is, in J3 Bots'
+ * terms (`UsageLimitKind`), by the ids and kinds T3 Code gives each harness's
+ * windows (**Read** at `bc0f04d`, `claudeUsageLimits.ts` and
+ * `codexUsageLimits.ts`):
+ * - Codex's `individual` window, "Monthly credit limit", is the credits a
+ *   member of a workspace may spend once the plan's allowance is spent, and
+ *   Claude Code's `monthly_spend`, "Monthly spend", its extra usage: both
+ *   `credits`. Codex runs again once its spent weekly window resets, its
+ *   credits still spent (**Verified** by the owner on 2026-12-10, a ChatGPT
+ *   business workspace); that Claude Code's extra usage gates nothing while
+ *   the plan has room is **Assumed**, as Claude Code draws on it only once
+ *   the plan's limit is hit (`overageStatus`, **Read** at `bc0f04d`,
+ *   `ClaudeAdapterV2.ts`);
+ * - a `session` window five hours long, Claude Code's and Codex's paid
+ *   plans' first window: `five-hour`. One of another length has no kind;
+ * - a `weekly` or `monthly` window: that kind. Codex's Free and Go plans
+ *   report their first window `monthly`;
+ * - anything else: no kind.
+ */
+const kindOf = (
+  provider: ProviderInstance,
+  window: ServerProviderUsageWindow,
+): UsageLimitKind | undefined => {
+  if (
+    (provider.harness === "codex" && window.id === "individual") ||
+    (provider.harness === "claude-code" && window.id === "monthly_spend")
+  ) {
+    return "credits";
+  }
+  switch (window.kind) {
+    case "session":
+      return window.windowDurationMins === FIVE_HOURS ? "five-hour" : undefined;
+    case "weekly":
+    case "monthly":
+      return window.kind;
+    case "other":
+      return undefined;
+  }
+};
+
+/**
+ * Whether a window limits only some of the instance's models: one the engine
+ * names models or providers for, or one of Claude Code's weekly limits of a
+ * model (`seven_day_<model>`, which T3 Code applies only to that model:
+ * `windowLimitsModel` in `claudeUsageLimits.ts`, **Read** at `bc0f04d`).
+ * Codex's limits of a model never reach the list (`codexRateLimitsToWindows`).
+ */
+const isScoped = (provider: ProviderInstance, window: ServerProviderUsageWindow) =>
+  window.modelIds !== undefined ||
+  window.providerIds !== undefined ||
+  (provider.harness === "claude-code" && window.id.startsWith("seven_day_"));
+
 /**
  * The usage windows the engine reports for an instance, in its order (by
  * kind, then id), with their labels as it words them: percent used, 0 to 100,
- * and the reset when it gives one (**Read** at `bc0f04d`,
+ * the reset when it gives one, which limit it is (`kindOf`) and whether it
+ * limits only some models (`isScoped`) (**Read** at `bc0f04d`,
  * `ServerProviderUsageLimits` in `providerUsageLimits.ts`). The windows it
  * kept after a failed check count; an instance it reads no usage for, as one
  * reached through a provider connection, has none (**Verified** on release
@@ -392,20 +450,28 @@ const instantOf = (text: string): DateTime.Utc | null => {
  * of windows count as none: usage never costs an instance its status. A label
  * longer than J3 Bots holds is cut, as a model's name is.
  */
-const usageOf = (engine: ReportedProvider | undefined): ProviderStatus["usage"] =>
+const usageOf = (
+  provider: ProviderInstance,
+  engine: ReportedProvider | undefined,
+): ProviderStatus["usage"] =>
   Option.match(decodeUsageLimits(engine?.usageLimits), {
     onNone: () => [],
     onSome: (limits) =>
       limits.windows.flatMap((raw) =>
         Option.match(decodeWindow(raw), {
           onNone: () => [],
-          onSome: (window) => [
-            {
-              label: window.label.slice(0, 200),
-              usedPercent: window.usedPercent,
-              resetsAt: window.resetsAt === undefined ? null : instantOf(window.resetsAt),
-            },
-          ],
+          onSome: (window) => {
+            const kind = kindOf(provider, window);
+            return [
+              {
+                label: window.label.slice(0, 200),
+                usedPercent: window.usedPercent,
+                resetsAt: window.resetsAt === undefined ? null : instantOf(window.resetsAt),
+                ...(kind === undefined ? {} : { kind }),
+                ...(isScoped(provider, window) ? { scoped: true as const } : {}),
+              },
+            ];
+          },
         }),
       ),
   });
@@ -546,7 +612,7 @@ export const providerStatuses = (
           ? { ...status, retryAt }
           : status,
       models: modelsOf(reported),
-      usage: usageOf(reported),
+      usage: usageOf(provider, reported),
       ...(version === undefined ? {} : { version }),
       ...(update === undefined ? {} : { update }),
       ...checkedAtOf(reported),

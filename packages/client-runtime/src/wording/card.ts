@@ -86,7 +86,7 @@ function statusText(bot: Bot, status: CardStatus, ctx: PresentationContext): str
       return t("card.status.free");
     case "paused":
       return bot.state._tag === "blocked"
-        ? usageLimitText(bot.state.retryAt, ctx)
+        ? usageLimitText(bot.state.retryAt, bot.state.limit ?? null, ctx)
         : t("card.status.stuck");
     case "stuck":
       return t("card.status.stuck");

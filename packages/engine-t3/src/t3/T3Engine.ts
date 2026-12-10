@@ -1579,6 +1579,49 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   });
 
   /**
+   * The engine's continuation of a run that failed at a usage limit, sent
+   * now (`Engine.continueAfterLimit`): a message whose run continues that
+   * run (`manualContinuationOfRunId`), as T3 Code's own client sends to
+   * continue a limited thread. The engine starts it at once, since no run is
+   * active, whatever reset it armed: only a run already active makes a
+   * message wait (**Read** at `bc0f04d`, `Orchestrator.ts`, `shouldQueue`
+   * in the `message.dispatch` handler). It words the run's message itself,
+   * so the text sent is empty. Its own continuation then finds a newer run
+   * than the one it armed for, and stops there (`limitRecoveryCommand` in
+   * `UsageLimitRecoveryWorker.ts`). A refusal leaves a rejected receipt,
+   * which a resend finds.
+   */
+  const continueAfterLimit = Effect.fn("Engine.continueAfterLimit")(function* (input: {
+    readonly sessionId: SessionId;
+    readonly turnId: TurnId;
+  }) {
+    yield* liveProjection(input.sessionId);
+    const key = `${input.sessionId}:${input.turnId}`;
+    const sent = yield* sendByReceipt({
+      type: "message.dispatch",
+      commandId: commandId("continue", key),
+      threadId: ThreadId.make(input.sessionId),
+      messageId: MessageId.make(`j3-continue:${input.turnId}`),
+      text: "",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      manualContinuationOfRunId: RunId.make(input.turnId),
+      createdBy: "system",
+      creationSource: "server",
+    });
+    switch (sent) {
+      case "applied":
+        return "started" as const;
+      case "rejected":
+        return "refused" as const;
+      case "mode-refused":
+        // The run it continues ran in the session's mode, which the engine
+        // took then; a ceiling lowered since refuses it as any other start.
+        return "refused" as const;
+    }
+  });
+
+  /**
    * Archives the session's thread, settled by its key's receipt. A refusal is
    * done when the thread is archived by now, as by an earlier archive whose
    * reply was lost; `SessionNotFound` when it is gone; and `RetireRejected`
@@ -3054,6 +3097,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     stop,
     forceStop,
     resumeQueue,
+    continueAfterLimit,
     respond,
     respondSecret,
     events,

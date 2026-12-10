@@ -251,14 +251,74 @@ describe("providerStatuses", () => {
         label: "Session",
         usedPercent: 38,
         resetsAt: DateTime.makeUnsafe("2026-11-20T14:20:00.000Z"),
+        kind: "five-hour",
       },
       {
         label: "Weekly",
         usedPercent: 71.5,
         resetsAt: DateTime.makeUnsafe("2026-11-24T09:00:00.000Z"),
+        kind: "weekly",
       },
-      { label: "Weekly · Fable", usedPercent: 100, resetsAt: null },
+      { label: "Weekly · Fable", usedPercent: 100, resetsAt: null, kind: "weekly", scoped: true },
     ]);
+  });
+
+  it("tells a Codex workspace's credits from the plan's windows", () => {
+    // As Codex's rate limits reach the engine for a member of a ChatGPT
+    // business workspace (**Read** at `bc0f04d`, `codexRateLimitsToWindows`):
+    // the plan's five-hour and weekly windows, then the member's credits.
+    const status = statusOf(codex, {
+      usageLimits: {
+        checkedAt: "2026-12-10T12:25:00Z",
+        windows: [
+          {
+            id: "primary",
+            kind: "session",
+            label: "Session",
+            usedPercent: 0,
+            windowDurationMins: 300,
+          },
+          {
+            id: "secondary",
+            kind: "weekly",
+            label: "Weekly",
+            usedPercent: 100,
+            resetsAt: "2026-12-10T12:29:00.000Z",
+            windowDurationMins: 10080,
+          },
+          {
+            id: "individual",
+            kind: "monthly",
+            label: "Monthly credit limit",
+            usedPercent: 100,
+            resetsAt: "2027-01-01T00:00:00.000Z",
+          },
+        ],
+      },
+    });
+    assert.deepStrictEqual(
+      status?.usage.map((window) => window.kind),
+      ["five-hour", "weekly", "credits"],
+    );
+    // A Free or Go plan's first window is a month long, and no credits.
+    const free = statusOf(codex, {
+      usageLimits: {
+        checkedAt: "2026-12-10T12:25:00Z",
+        windows: [
+          {
+            id: "primary",
+            kind: "monthly",
+            label: "Monthly",
+            usedPercent: 40,
+            windowDurationMins: 43200,
+          },
+        ],
+      },
+    });
+    assert.deepStrictEqual(
+      free?.usage.map((window) => window.kind),
+      ["monthly"],
+    );
   });
 
   it("keeps the windows the engine kept after a failed check", () => {

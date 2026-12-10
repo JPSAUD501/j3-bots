@@ -14,7 +14,9 @@ import { SecretAsks } from "../secrets/SecretAsks.ts";
 import { RoutineRunner } from "../routines/RoutineRunner.ts";
 import { BotStates } from "./BotStates.ts";
 import { Cards } from "./Cards.ts";
+import { EarlyContinuations } from "./EarlyContinuations.ts";
 import { HeldQueues } from "./HeldQueues.ts";
+import { spentWindows } from "./limitReset.ts";
 import { Observer } from "./Observer.ts";
 import { Pipeline } from "./Pipeline.ts";
 import { Readiness } from "./Readiness.ts";
@@ -48,6 +50,7 @@ export const layer = Layer.effectDiscard(
     const secretAsks = yield* SecretAsks;
     const connectorAsks = yield* ConnectorAsks;
     const held = yield* HeldQueues;
+    const early = yield* EarlyContinuations;
     const states = yield* BotStates;
     const routines = yield* RoutineRunner;
     const readiness = yield* Readiness;
@@ -80,6 +83,7 @@ export const layer = Layer.effectDiscard(
       yield* signals.stops.fire;
       yield* signals.recovery.fire;
       yield* signals.resumes.fire;
+      yield* signals.continuations.fire;
       yield* signals.responses.fire;
       yield* signals.dispatch.fire;
       yield* signals.rotations.fire;
@@ -121,20 +125,24 @@ export const layer = Layer.effectDiscard(
         // and after a bot still waiting for its hello on a provider the server
         // chose has moved to one that is ready (`Bots.adoptDefaults`). Which
         // provider is the default depends also on which list a model, so a
-        // ready provider whose models arrive later counts as a change too.
+        // ready provider whose models arrive later counts as a change too. A
+        // usage limit's reset is read from the windows used up
+        // (`limitReset`), so a change in those is one too, for the
+        // dispatcher and the early continuer.
         supervised(
           "Following the providers",
           engineState.changes.pipe(
             Stream.map((status) =>
               status.providers.map(
                 (provider) =>
-                  `${provider.id}:${provider.status._tag}:${provider.models.length > 0}`,
+                  `${provider.id}:${provider.status._tag}:${provider.models.length > 0}:${spentWindows(provider.usage)}`,
               ),
             ),
             Stream.changesWith(Equivalence.Array(Equivalence.String)),
             Stream.runForEach(() =>
               step("New bots could not move to the default model", bots.adoptDefaults()).pipe(
                 Effect.andThen(signals.dispatch.fire),
+                Effect.andThen(signals.continuations.fire),
               ),
             ),
           ),
@@ -147,6 +155,7 @@ export const layer = Layer.effectDiscard(
         supervised("The secret ask watcher", secretAsks.run),
         supervised("The connector ask watcher", connectorAsks.run),
         supervised("The held-queue resumer", held.run),
+        supervised("The early continuer", early.run),
         supervised("The rotator", rotations.run),
         supervised("The routine runner", routines.run),
         supervised("Watching for stalled turns", states.watchStalls),

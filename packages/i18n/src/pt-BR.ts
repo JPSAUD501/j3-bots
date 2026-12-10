@@ -36,6 +36,10 @@ const sentences = {
   "avatar.color.slate": "Ardósia",
 
   "roster.usageLimitUntil": "Limite renova {when}",
+  "roster.fiveHourLimitUntil": "Limite de 5 horas renova {when}",
+  "roster.weeklyLimitUntil": "Limite semanal renova {when}",
+  "roster.monthlyLimitUntil": "Limite mensal renova {when}",
+  "roster.creditLimitUntil": "Limite de créditos renova {when}",
   "roster.label": "Bots e salas",
   "roster.search": "Buscar",
   "roster.search.clear": "Limpar busca",
@@ -123,6 +127,10 @@ const sentences = {
 
   "failure.usageLimit": "Limite de uso atingido",
   "failure.usageLimitUntil": "Limite de uso atingido, renova {when}",
+  "failure.fiveHourLimitUntil": "Limite de 5 horas atingido, renova {when}",
+  "failure.weeklyLimitUntil": "Limite semanal atingido, renova {when}",
+  "failure.monthlyLimitUntil": "Limite mensal atingido, renova {when}",
+  "failure.creditLimitUntil": "Limite de créditos atingido, renova {when}",
   "failure.providerError": "{ai} teve um problema e não conseguiu terminar. Tente de novo.",
   "failure.providerErrorUnnamed": "A IA teve um problema e não conseguiu terminar. Tente de novo.",
   "failure.permissionError": "A conta de {ai} saiu. Entre de novo em Configurações.",

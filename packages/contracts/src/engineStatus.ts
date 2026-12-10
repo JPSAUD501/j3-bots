@@ -17,6 +17,19 @@ import type { ModelChoice, PermissionMode } from "./bot.ts";
 import { HarnessCopy } from "./harness.ts";
 import type { SignInHarness } from "./provider.ts";
 
+/**
+ * Which of a provider's usage limits a window is, for clients to name it in
+ * their own words:
+ * - `five-hour`: the allowance that renews five hours after its first use;
+ * - `weekly`, `monthly`: the allowance of a week or a month;
+ * - `credits`: credits or spending the account buys on top of its plan, which
+ *   a provider draws on only once the plan's allowance is spent;
+ * - `unknown`, as a client reads it: a kind a newer server gives.
+ */
+export const usageLimitKinds = ["five-hour", "weekly", "monthly", "credits"] as const;
+export const UsageLimitKind = OpenLiterals(usageLimitKinds);
+export type UsageLimitKind = typeof UsageLimitKind.Type;
+
 export const UsageWindow = Schema.Struct({
   /**
    * As the engine words it, such as "Session" (a five-hour window), "Weekly"
@@ -25,6 +38,18 @@ export const UsageWindow = Schema.Struct({
   label: Label,
   usedPercent: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
   resetsAt: Schema.NullOr(Schema.DateTimeUtc),
+  /**
+   * Which limit it is (`UsageLimitKind`); absent for one of another kind,
+   * and from a server older than it, at the same protocol version. An older
+   * client ignores it.
+   */
+  kind: Schema.optionalKey(UsageLimitKind),
+  /**
+   * True for a window that limits only some of the provider's models, such
+   * as Claude's weekly limit of one model. Absent for one that limits them
+   * all, and from a server older than it.
+   */
+  scoped: Schema.optionalKey(Schema.Literal(true)),
 });
 export type UsageWindow = typeof UsageWindow.Type;
 

@@ -9,6 +9,7 @@ import {
   type Room,
   type RoomId,
   type RosterItem,
+  type UsageLimitKind,
 } from "@j3-bots/contracts";
 import type * as DateTime from "effect/DateTime";
 import type { OpeningHold } from "../presentation/engine.ts";
@@ -49,44 +50,80 @@ export interface StatusLine {
 }
 
 /**
- * A reached usage limit, with when it resets when that is known: one sentence
- * for a bot, its conversation and the provider list, with the day whenever the
- * reset is not today.
+ * A reached usage limit, with when it resets when that is known, and which
+ * limit it is when the server says (`limit`): one sentence for a bot, its
+ * conversation and the provider list, with the day whenever the reset is not
+ * today. A limit this client has no words for reads as any usage limit.
  */
-export function usageLimitText(resetsAt: DateTime.Utc | null, ctx: TimeContext): string {
+export function usageLimitText(
+  resetsAt: DateTime.Utc | null,
+  limit: UsageLimitKind | null,
+  ctx: TimeContext,
+): string {
   const { t } = ctx.i18n;
-  return resetsAt === null
-    ? t("failure.usageLimit")
-    : t("failure.usageLimitUntil", { when: timeInSentence(resetsAt, ctx) });
+  if (resetsAt === null) return t("failure.usageLimit");
+  const when = timeInSentence(resetsAt, ctx);
+  switch (limit) {
+    case "five-hour":
+      return t("failure.fiveHourLimitUntil", { when });
+    case "weekly":
+      return t("failure.weeklyLimitUntil", { when });
+    case "monthly":
+      return t("failure.monthlyLimitUntil", { when });
+    case "credits":
+      return t("failure.creditLimitUntil", { when });
+    case "unknown":
+    case null:
+      return t("failure.usageLimitUntil", { when });
+  }
 }
 
 /**
  * The same limit in a roster row, where the line is cut short: the reset time
- * leads, "Limit resets at 4:15 PM", so it survives the cut.
+ * comes right after the limit's name, "Weekly limit resets at 4:15 PM", so
+ * it survives the cut.
  */
-function rosterUsageLimitText(resetsAt: DateTime.Utc | null, ctx: TimeContext): string {
+function rosterUsageLimitText(
+  resetsAt: DateTime.Utc | null,
+  limit: UsageLimitKind | null,
+  ctx: TimeContext,
+): string {
   const { t } = ctx.i18n;
-  return resetsAt === null
-    ? t("failure.usageLimit")
-    : t("roster.usageLimitUntil", { when: timeInSentence(resetsAt, ctx) });
+  if (resetsAt === null) return t("failure.usageLimit");
+  const when = timeInSentence(resetsAt, ctx);
+  switch (limit) {
+    case "five-hour":
+      return t("roster.fiveHourLimitUntil", { when });
+    case "weekly":
+      return t("roster.weeklyLimitUntil", { when });
+    case "monthly":
+      return t("roster.monthlyLimitUntil", { when });
+    case "credits":
+      return t("roster.creditLimitUntil", { when });
+    case "unknown":
+    case null:
+      return t("roster.usageLimitUntil", { when });
+  }
 }
 
 /**
  * Why a bot's work did not finish, in plain words, with what the operator can
- * do about it. `ai` names the bot's AI when it is known: a notice does not say
- * whose turn it was. The engine's own words stay behind Details
+ * do about it: for a usage limit, which limit it is when known (`limit`) and
+ * when it resets. `ai` names the bot's AI when it is known: a notice does not
+ * say whose turn it was. The engine's own words stay behind Details
  * (`failureDetails`).
  */
 function failureText(
   failure: FailureClass,
   retryAt: DateTime.Utc | null,
+  limit: UsageLimitKind | null,
   ai: string | null,
   ctx: PresentationContext,
 ): string {
   const { t } = ctx.i18n;
   switch (failure) {
     case "usage-limit":
-      return usageLimitText(retryAt, ctx);
+      return usageLimitText(retryAt, limit, ctx);
     case "provider-error":
       return ai === null ? t("failure.providerErrorUnnamed") : t("failure.providerError", { ai });
     case "permission-error":
@@ -201,7 +238,7 @@ export function noticeText(
           return t("notice.chainRoom");
       }
     case "turn-failed":
-      return failureText(notice.failure, null, null, ctx);
+      return failureText(notice.failure, null, null, null, ctx);
     case "handoff-failed": {
       const nameOf = (id: BotId) => ctx.botName(id) ?? t("bot.unknown");
       const [first, ...rest] = notice.senders;
@@ -310,8 +347,8 @@ export function rosterLine(item: RosterItem, ctx: PresentationContext): StatusLi
         return {
           text:
             state.failure === "usage-limit"
-              ? rosterUsageLimitText(state.retryAt, ctx)
-              : failureText(state.failure, state.retryAt, ctx.aiName(item.bot), ctx),
+              ? rosterUsageLimitText(state.retryAt, state.limit ?? null, ctx)
+              : failureText(state.failure, state.retryAt, null, ctx.aiName(item.bot), ctx),
           tone: "blocked",
         };
       case "thinking":
@@ -407,7 +444,7 @@ export function stateLine(
       return { text: t("presence.waiting"), tone: "waiting" };
     case "blocked":
       return {
-        text: failureText(state.failure, state.retryAt, aiName(), ctx),
+        text: failureText(state.failure, state.retryAt, state.limit ?? null, aiName(), ctx),
         tone: "blocked",
       };
     case "idle":

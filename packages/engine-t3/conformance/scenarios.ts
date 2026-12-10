@@ -441,6 +441,45 @@ export const scenarios = (it: Methods) => {
     }),
   );
 
+  it.effect("continues the session's latest interrupted turn once, and refuses any other", () =>
+    Effect.gen(function* () {
+      const engine = yield* Engine;
+      const bench = yield* Bench;
+      const { sessionId, events, key } = yield* session("continue");
+      const done = yield* dispatchTurn({
+        ...(yield* start(key("reply"), { _tag: "reply" })),
+        sessionId,
+      });
+      yield* events.next("turn-started", (event) => event.turnId === done.turnId);
+      yield* bench.perform({ sessionId, turnId: done.turnId, act: { _tag: "reply" } });
+      yield* finished(events, done.turnId);
+      const stopped = yield* dispatchTurn({
+        ...(yield* start(key("work"), { _tag: "work" })),
+        sessionId,
+      });
+      yield* events.next("turn-started", (event) => event.turnId === stopped.turnId);
+      yield* engine.stop({ key: key("stop"), sessionId });
+      yield* finished(events, stopped.turnId);
+
+      const refused = yield* engine.continueAfterLimit({ sessionId, turnId: done.turnId });
+      const started = yield* engine.continueAfterLimit({ sessionId, turnId: stopped.turnId });
+      const again = yield* engine.continueAfterLimit({ sessionId, turnId: stopped.turnId });
+      // The scripted agent has no native resume, so the engine ends the
+      // continuation before it starts; Claude Code and Codex resume it. Either
+      // way it ends, a Stop ending it otherwise.
+      yield* engine.stop({ key: key("stop-continued"), sessionId });
+      const continued = yield* events.next(
+        "turn-finished",
+        (event) => event.turnId !== stopped.turnId && event.turnId !== done.turnId,
+      );
+
+      assert.strictEqual(refused, "refused");
+      assert.strictEqual(started, "started");
+      assert.strictEqual(again, "started");
+      assert.deepStrictEqual(continued.cause, { _tag: "continuation", turnId: stopped.turnId });
+    }),
+  );
+
   it.effect("settles a recovered dispatch that Stop cancels before it starts by its cause", () =>
     Effect.gen(function* () {
       const engine = yield* Engine;

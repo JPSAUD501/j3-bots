@@ -344,6 +344,14 @@ export class TestEngineControl extends Context.Service<
     readonly forcedStops: Effect.Effect<
       ReadonlyArray<{ readonly sessionId: SessionId; readonly turnId: TurnId }>
     >;
+    /** Every `continueAfterLimit` the engine received, in order, with its answer. */
+    readonly continuedAfterLimit: Effect.Effect<
+      ReadonlyArray<{
+        readonly sessionId: SessionId;
+        readonly turnId: TurnId;
+        readonly answer: "started" | "refused";
+      }>
+    >;
     /**
      * The engine starts, or stops, trying the running turn's provider again
      * after a failure (`turn-retrying`).
@@ -822,6 +830,13 @@ const make = Effect.gen(function* () {
   let rejectingRetirements = 0;
   let rejectStop = false;
   const forcedStops: Array<{ readonly sessionId: SessionId; readonly turnId: TurnId }> = [];
+  const continuedAfterLimit: Array<{
+    readonly sessionId: SessionId;
+    readonly turnId: TurnId;
+    readonly answer: "started" | "refused";
+  }> = [];
+  /** Each `continueAfterLimit` key's answer: the engine applies one once. */
+  const limitContinuations = new Map<string, "started" | "refused">();
   const holds = new Map<
     HeldMethod,
     { readonly entered: Deferred.Deferred<void>; readonly release: Deferred.Deferred<void> }
@@ -1899,6 +1914,38 @@ const make = Effect.gen(function* () {
         ),
       ),
 
+    continueAfterLimit: ({ sessionId, turnId }) =>
+      command(
+        Effect.gen(function* () {
+          const session = yield* liveSession(sessionId);
+          const key = `${sessionId}:${turnId}`;
+          const known = limitContinuations.get(key);
+          if (known !== undefined) return known;
+          const turn = session.turns.get(turnId);
+          const latest = [...session.turns.values()].findLast(
+            (candidate) => candidate.startedAt !== null,
+          );
+          const ended = turn?.ended?.outcome;
+          // The engine continues only the session's latest turn, interrupted
+          // or failed at a usage limit, with no request open.
+          const resumable =
+            latest?.turnId === turnId &&
+            (ended?._tag === "interrupted" ||
+              (ended?._tag === "failed" && ended.failure === "usage-limit")) &&
+            session.running === null &&
+            session.requests.size === 0;
+          const answer = resumable ? ("started" as const) : ("refused" as const);
+          limitContinuations.set(key, answer);
+          continuedAfterLimit.push({ sessionId, turnId, answer });
+          if (answer === "started") {
+            // Its own continuation, if pending, is this one: it is never dropped.
+            if (turn?.ended != null) turn.ended.continuation = null;
+            addTurn(session, { _tag: "continuation", turnId }, yield* DateTime.now);
+          }
+          return answer;
+        }),
+      ),
+
     resumeQueue: ({ sessionId, hold }) =>
       door(
         "resumeQueue",
@@ -2317,6 +2364,7 @@ const make = Effect.gen(function* () {
       }),
 
     forcedStops: Effect.sync(() => [...forcedStops]),
+    continuedAfterLimit: Effect.sync(() => [...continuedAfterLimit]),
 
     retry: ({ sessionId, turnId, retrying }) =>
       Effect.gen(function* () {

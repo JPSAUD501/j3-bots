@@ -93,7 +93,7 @@ export function aiAccountText(
         ...plain,
         line: t("ai.ready"),
         tone: "ready",
-        hint: state.limit === null ? null : usageLimitText(state.limit.resetsAt, ctx),
+        hint: state.limit === null ? null : usageLimitText(state.limit.resetsAt, null, ctx),
       };
     case "finishing":
       return {

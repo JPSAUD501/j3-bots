@@ -45,6 +45,7 @@ import {
   noticesOf,
   providerLists,
   readByAll,
+  providerUses,
   sendToBot,
   timesSent,
   turnEnded,
@@ -528,6 +529,126 @@ it.effect("follows a usage-limit continuation to the turn that resumes it", () =
     });
     yield* turnEnded(bot.id);
     assert.notInclude(yield* noticesOf(bot.id), "turn-failed");
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+/**
+ * A bot whose turn met Codex's limit on a business workspace: its week spent
+ * until four minutes from now, its credits until the month ends. The error's
+ * reset is the latest of every spent window, the credits' included, and the
+ * engine armed its continuation for it.
+ */
+const spentWeek = Effect.gen(function* () {
+  const control = yield* TestEngineControl;
+  const states = yield* BotStates;
+  const bot = yield* createBot("Ana");
+  const session = yield* engineSession(bot.id);
+  const now = yield* DateTime.now;
+  const weeklyResets = DateTime.addDuration(now, Duration.minutes(4));
+  const monthEnds = DateTime.addDuration(now, Duration.days(21));
+  const providerId = TestDomain.DEFAULT_MODEL.providerId;
+  yield* providerUses(providerId, [
+    { label: "Session", usedPercent: 0, resetsAt: null, kind: "five-hour" },
+    { label: "Weekly", usedPercent: 100, resetsAt: weeklyResets, kind: "weekly" },
+    { label: "Credits", usedPercent: 100, resetsAt: monthEnds, kind: "credits" },
+  ]);
+  const message = yield* sendToBot(bot.id, "Translate the docs.");
+  const first = yield* nextTurn(bot.id);
+  yield* control.finishTurn({
+    sessionId: session,
+    turnId: first,
+    outcome: { _tag: "failed", failure: "usage-limit", retryAt: monthEnds },
+    continuation: { resumesAt: monthEnds },
+  });
+  const blocked = yield* eventually(
+    states
+      .of(bot.id)
+      .pipe(
+        Effect.map((state) =>
+          state._tag === "blocked" && state.retryAt !== null ? Option.some(state) : Option.none(),
+        ),
+      ),
+  );
+  return { control, bot, session, message, first, providerId, weeklyResets, monthEnds, blocked };
+});
+
+/** The continuation of `first` runs, delivers the message, and the bot goes idle with no failure. */
+const goesOn = Effect.fn(function* ({
+  control,
+  bot,
+  session,
+  message,
+  first,
+}: Effect.Success<typeof spentWeek>) {
+  const resumed = yield* nextTurn(bot.id, first);
+  assert.deepStrictEqual(
+    (yield* control.continuedAfterLimit).map((continued) => continued.answer),
+    ["started"],
+  );
+  yield* control.finishTurn({
+    sessionId: session,
+    turnId: resumed,
+    outcome: { _tag: "completed" },
+  });
+  const followUp = yield* nextTurn(bot.id, resumed);
+  yield* deliveryIs(message, "delivered");
+  yield* control.finishTurn({
+    sessionId: session,
+    turnId: followUp,
+    outcome: { _tag: "completed" },
+  });
+  yield* turnEnded(bot.id);
+  assert.notInclude(yield* noticesOf(bot.id), "turn-failed");
+});
+
+it.effect("goes on when the spent limit resets, before the later reset the engine waits for", () =>
+  Effect.gen(function* () {
+    const spent = yield* spentWeek;
+    assert.isTrue(
+      DateTime.Equivalence(spent.blocked.retryAt ?? spent.monthEnds, spent.weeklyResets),
+    );
+    assert.strictEqual(spent.blocked.limit, "weekly");
+
+    yield* TestClock.adjust(Duration.minutes(4));
+    yield* goesOn(spent);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("goes on at the reset it read once the windows no longer show the spent limit", () =>
+  Effect.gen(function* () {
+    const spent = yield* spentWeek;
+    const sql = yield* SqlClient.SqlClient;
+    yield* until(
+      sql<{ readonly kept: number }>`
+        SELECT COUNT(*) AS kept FROM turns
+        WHERE engine_turn_id = ${spent.first} AND limit_resets_at IS NOT NULL
+      `.pipe(
+        Effect.orDie,
+        Effect.map(([row]) => row?.kept === 1),
+      ),
+    );
+    // A report after the week renewed: the week has room again, the credits none.
+    yield* providerUses(spent.providerId, [
+      { label: "Session", usedPercent: 0, resetsAt: null, kind: "five-hour" },
+      {
+        label: "Weekly",
+        usedPercent: 0,
+        resetsAt: DateTime.addDuration(spent.weeklyResets, Duration.days(7)),
+        kind: "weekly",
+      },
+      { label: "Credits", usedPercent: 100, resetsAt: spent.monthEnds, kind: "credits" },
+    ]);
+    const states = yield* BotStates;
+    const still = yield* states.of(spent.bot.id);
+    assert.isTrue(
+      still._tag === "blocked" &&
+        still.limit === "weekly" &&
+        still.retryAt !== null &&
+        DateTime.Equivalence(still.retryAt, spent.weeklyResets),
+    );
+
+    yield* TestClock.adjust(Duration.minutes(4));
+    yield* goesOn(spent);
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
