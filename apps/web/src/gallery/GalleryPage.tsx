@@ -2914,6 +2914,7 @@ const turnStates = (() => {
       fold: running?.entry ?? null,
     },
     {
+      // On a browser step, what it does on the page.
       name: "past an hour",
       bot: as({
         _tag: "working",
@@ -2922,8 +2923,9 @@ const turnStates = (() => {
         typing: false,
         retrying: false,
         activity: null,
-        activityKind: null,
+        activityKind: "tool",
         tool: "browser",
+        browserAction: "navigate",
         littleOnes: 0,
       }),
       fold: running?.entry ?? null,
@@ -3210,7 +3212,7 @@ function WorkSection() {
   return (
     <AttachmentImagesProvider fetch={galleryImage}>
       <Section title="A turn's work">
-        <Labeled label="Under way: thinking before any step, typing the next message of a first contact, working on a step (its steps open), on a step of its plan, which its line says in the bot's words, waiting on the operator, stalled, having trouble reaching its AI while it is tried again, past an hour">
+        <Labeled label="Under way: thinking before any step, typing the next message of a first contact, working on a step (its steps open), on a step of its plan, which its line says in the bot's words, waiting on the operator, stalled, having trouble reaching its AI while it is tried again, past an hour on a browser step, which its line says by what it does on the page">
           <div className="flex max-w-(--layout-text-column) flex-col gap-2">
             {turnStates.map(({ name, bot, fold }) => (
               <WorkFold

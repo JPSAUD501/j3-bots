@@ -146,18 +146,18 @@ export { littleOneText, planStepText, planTitle } from "./plan.ts";
 export {
   batchMarkText,
   batchStopText,
+  failureNote,
+  type FailureNote,
   fillDetail,
   fillText,
   formFillDetail,
   formFillText,
-  runFailedText,
   runText,
   stepDetail,
   stepMark,
   stepOutput,
   stepProgress,
   stepText,
-  workedAroundText,
   workFoldTitle,
 } from "./work.ts";
 export { type ResolvedLine, resolvedLine } from "./resolved.ts";

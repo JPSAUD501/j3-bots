@@ -24,10 +24,13 @@ export interface BatchStop {
   readonly why: NonNullable<BatchRan["stopped"]>;
 }
 
-/** A browser batch's steps, and where it stopped short: null when it did not, or no one knows. */
+/** A browser batch's steps, where it stopped short, and where it went. */
 export interface BatchParts {
   readonly parts: ReadonlyArray<BatchPart>;
+  /** Where it stopped short: null when it did not, or no one knows. */
   readonly stop: BatchStop | null;
+  /** The last site its steps went to, if any said one. */
+  readonly site: string | null;
 }
 
 const markOf = (ran: BatchRan | undefined, i: number): BatchStepMark => {
@@ -67,5 +70,6 @@ export function batchParts(step: WorkStep): BatchParts | null {
       ran?.stopped === undefined || ran.done >= browser.steps.length
         ? null
         : { at: ran.done + 1, why: ran.stopped },
+    site: browser.steps.findLast((part) => part.site !== undefined)?.site ?? null,
   };
 }

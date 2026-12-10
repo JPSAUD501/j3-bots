@@ -205,16 +205,20 @@ describe("a browser batch's line", () => {
       </RosterProvider>,
     );
 
-  it("counts its steps, and says where it stopped short and why", () => {
-    const html = opened(batch({ done: 2, stopped: "failed" }));
-    expect(html).toContain("Used the browser · 4 steps");
-    expect(html).toContain("step 3 failed");
+  it("says what it did and where, and why it stopped short", () => {
+    const failed = opened(batch({ done: 2, stopped: "failed" }));
+    expect(failed).toContain("Used the browser");
+    expect(failed).toContain("shop.example");
+    expect(failed).toContain("didn’t work");
+    expect(opened(batch({ done: 1, stopped: "person" }))).toContain(
+      "stopped when you used the tab",
+    );
   });
 
   it("says nothing of a stop when every step ran", () => {
     const html = opened(batch({ done: 4 }));
-    expect(html).toContain("Used the browser · 4 steps");
-    expect(html).not.toContain("failed");
+    expect(html).toContain("Used the browser");
+    expect(html).not.toContain("didn’t work");
     expect(html).not.toContain("stopped");
   });
 });

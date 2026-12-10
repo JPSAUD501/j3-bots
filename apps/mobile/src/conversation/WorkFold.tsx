@@ -17,11 +17,12 @@ import {
 import {
   batchMarkText,
   batchStopText,
+  type FailureNote,
+  failureNote,
   fillDetail,
   fillText,
   formFillDetail,
   formFillText,
-  runFailedText,
   runText,
   type StatusLine,
   stepDetail,
@@ -30,7 +31,6 @@ import {
   stepProgress,
   stepText,
   turnLine,
-  workedAroundText,
   workFoldTitle,
 } from "@j3-bots/client-runtime/wording";
 import type {
@@ -450,6 +450,30 @@ function Row({ row, tone }: { readonly row: WorkRow; readonly tone: Tone }) {
 /** A note after a line's words, kept with its dot so the dot never ends a line alone. */
 const noted = (text: string) => `·\u00a0${text}`;
 
+/** Where a line's browser steps went, after its words: "· shop.example", in monospace. */
+function SiteNote({ site }: { readonly site: string | null }) {
+  if (site === null) return null;
+  return (
+    <Text className="text-2xs text-muted-foreground">
+      {"·\u00a0"}
+      <Text className="font-mono">{site}</Text>
+    </Text>
+  );
+}
+
+/**
+ * A failure on a line (`failureNote`): one the bot did not get past in the
+ * tone a failure takes in its turn, one it worked around muted.
+ */
+function FailNote({ note, tone }: { readonly note: FailureNote | null; readonly tone: Tone }) {
+  if (note === null) return null;
+  return (
+    <Text className={`text-xs ${note.failed ? tone.failText : "text-muted-foreground"}`}>
+      {noted(note.text)}
+    </Text>
+  );
+}
+
 /**
  * One step in plain words, with no mark once it is done, dimmed when `quiet`:
  * what it worked on, the command and what it wrote, wait one press further
@@ -487,7 +511,7 @@ function StepRow({
       stepProgress(step, working) !== null ||
       stepOutput(step, i18n) !== null);
   const text = stepText(step, working, i18n, phone);
-  const note = workedAroundText({ _tag: "step", workedAround }, i18n);
+  const note = failureNote({ failed: false, workedAround }, i18n);
   const line = (
     <>
       <View className="mt-px">
@@ -512,7 +536,7 @@ function StepRow({
           <Text selectable={!more} className="text-xs text-foreground">
             {text}
           </Text>
-          {note !== null && <Text className="text-xs text-muted-foreground">{noted(note)}</Text>}
+          <FailNote note={note} tone={tone} />
         </View>
       )}
       {part === undefined ? (
@@ -559,9 +583,10 @@ function StepRow({
 }
 
 /**
- * A browser batch as one line, "Used the browser · 6 steps", with where it
- * stopped short, "step 3 failed", which opens to each of its steps by its
- * own words, as it ran: failed, stopped and why, or not run.
+ * A browser batch as one line, "Used the browser · shop.example", never how
+ * many steps, with why it stopped short, "didn’t work", "ran out of time",
+ * which opens to each of its steps by its own words, as it ran: failed,
+ * stopped and why, or not run.
  */
 function BatchRow({
   step,
@@ -580,13 +605,19 @@ function BatchRow({
   const { stop } = batch;
   const text = stepText(step, tone.working, i18n);
   const stopped = stop === null ? null : batchStopText(stop, i18n);
-  const note = workedAroundText({ _tag: "step", workedAround }, i18n);
+  const { site } = batch;
+  const failure = failureNote(
+    { failed: stop?.why === "failed" && !workedAround, workedAround },
+    i18n,
+  );
   return (
     <View>
       <PressScale
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={[text, stopped, note].filter((part) => part !== null).join(", ")}
+        accessibilityLabel={[text, site, stopped, failure?.text ?? null]
+          .filter((part) => part !== null)
+          .join(", ")}
         onPress={() => setOpen((was) => !was)}
         className="min-h-11 flex-row items-start gap-2 py-1"
       >
@@ -595,14 +626,11 @@ function BatchRow({
         </View>
         <View className="flex-1 flex-row flex-wrap items-baseline gap-x-1.5">
           <Text className="text-xs text-foreground">{text}</Text>
-          {stop !== null && stopped !== null && (
-            <Text
-              className={`text-xs ${stop.why === "failed" && !workedAround ? tone.failText : "text-muted-foreground"}`}
-            >
-              {noted(stopped)}
-            </Text>
+          <SiteNote site={site} />
+          {stopped !== null && (
+            <Text className="text-xs text-muted-foreground">{noted(stopped)}</Text>
           )}
-          {note !== null && <Text className="text-xs text-muted-foreground">{noted(note)}</Text>}
+          <FailNote note={failure} tone={tone} />
         </View>
         {/* Where it stopped short, the line says how it stands. */}
         {stop === null && <StepStatus step={step} tone={tone} workedAround={workedAround} />}
@@ -631,10 +659,10 @@ function BatchRow({
 }
 
 /**
- * Steps alike in a row as one line, "Used the browser 10 times", which opens
- * to each of them, an update of the plan among them dimmed. Failures the bot
- * did not get past show on the line, so they need no opening to be seen;
- * those it worked around, in neutral words.
+ * Steps alike in a row as one line, "Used the browser · shop.example", never
+ * how many times, which opens to each of them, an update of the plan among
+ * them dimmed. A failure the bot did not get past shows on the line, so it
+ * needs no opening to be seen; one it worked around, in neutral words.
  */
 function RunRow({ run, tone }: { readonly run: WorkRunRow; readonly tone: Tone }) {
   const { i18n } = usePresentation();
@@ -642,14 +670,13 @@ function RunRow({ run, tone }: { readonly run: WorkRunRow; readonly tone: Tone }
   const chevron = useChevron(open);
   const first = run.counted[0];
   const text = runText(run, i18n);
-  const failed = runFailedText(run, i18n);
-  const around = workedAroundText(run, i18n);
+  const failure = failureNote(run, i18n);
   return (
     <View>
       <PressScale
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={[text, run.site, failed, around]
+        accessibilityLabel={[text, run.site, failure?.text ?? null]
           .filter((part) => part !== null)
           .join(", ")}
         onPress={() => setOpen((was) => !was)}
@@ -660,13 +687,8 @@ function RunRow({ run, tone }: { readonly run: WorkRunRow; readonly tone: Tone }
         </View>
         <View className="flex-1 flex-row flex-wrap items-baseline gap-x-1.5">
           <Text className="text-xs text-foreground">{text}</Text>
-          {run.site !== null && (
-            <Text className="font-mono text-2xs text-muted-foreground">{run.site}</Text>
-          )}
-          {failed !== null && <Text className={`text-xs ${tone.failText}`}>{noted(failed)}</Text>}
-          {around !== null && (
-            <Text className="text-xs text-muted-foreground">{noted(around)}</Text>
-          )}
+          <SiteNote site={run.site} />
+          <FailNote note={failure} tone={tone} />
         </View>
         {run.running && (
           <View className="mt-1.5">

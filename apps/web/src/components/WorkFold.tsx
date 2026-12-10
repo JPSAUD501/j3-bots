@@ -22,7 +22,7 @@ import {
   WrenchIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   type BatchParts,
   batchParts,
@@ -41,11 +41,12 @@ import { useFoldedHeight } from "../lib/useFoldedHeight";
 import {
   batchMarkText,
   batchStopText,
+  type FailureNote,
+  failureNote,
   fillDetail,
   fillText,
   formFillDetail,
   formFillText,
-  runFailedText,
   runText,
   type StatusLine,
   stepDetail,
@@ -54,7 +55,6 @@ import {
   stepProgress,
   stepText,
   turnLine,
-  workedAroundText,
   workFoldTitle,
 } from "@j3-bots/client-runtime/wording";
 import { useImage } from "./attachmentImages";
@@ -386,9 +386,44 @@ function Row({
   }
 }
 
-/** A note after a line's words, kept with its dot so the dot never ends a line alone. */
-function Note({ text, className }: { readonly text: string; readonly className: string }) {
-  return <span className={className}>{`·\u00a0${text}`}</span>;
+/**
+ * A note after a line's words, after a dot. Nothing parts the dot from the
+ * note's first word, so the dot never ends a line alone.
+ */
+function Note({
+  className,
+  children,
+}: {
+  readonly className: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <span className={className}>
+      <span aria-hidden className="me-1">
+        ·
+      </span>
+      {children}
+    </span>
+  );
+}
+
+/** Where a line's browser steps went, after its words: "· shop.example", in monospace. */
+function SiteNote({ site }: { readonly site: string | null }) {
+  if (site === null) return null;
+  return (
+    <Note className="text-2xs text-muted-foreground">
+      <span className="font-mono">{site}</span>
+    </Note>
+  );
+}
+
+/**
+ * A failure on a line (`failureNote`): one the bot did not get past in the
+ * tone a failure takes in its turn, one it worked around muted.
+ */
+function FailNote({ note, tone }: { readonly note: FailureNote | null; readonly tone: Tone }) {
+  if (note === null) return null;
+  return <Note className={note.failed ? tone.failTone : "text-muted-foreground"}>{note.text}</Note>;
 }
 
 /**
@@ -428,7 +463,7 @@ function StepRow({
     (stepDetail(step) !== null ||
       stepProgress(step, working) !== null ||
       stepOutput(step, i18n) !== null);
-  const note = workedAroundText({ _tag: "step", workedAround }, i18n);
+  const note = failureNote({ failed: false, workedAround }, i18n);
   const line = (
     <>
       <Icon icon={glyph} size="sm" className="mt-px text-muted-foreground" />
@@ -449,7 +484,7 @@ function StepRow({
       ) : (
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 wrap-break-word">
           <span>{stepText(step, working, i18n, phone)}</span>
-          {note !== null && <Note text={note} className="text-muted-foreground" />}
+          <FailNote note={note} tone={tone} />
         </span>
       )}
       {part === undefined ? (
@@ -499,9 +534,10 @@ function StepRow({
 }
 
 /**
- * A browser batch as one line, "Used the browser · 6 steps", with where it
- * stopped short, "step 3 failed", which opens to each of its steps by its
- * own words, as it ran: failed, stopped and why, or not run.
+ * A browser batch as one line, "Used the browser · shop.example", never how
+ * many steps, with why it stopped short, "didn’t work", "ran out of time",
+ * which opens to each of its steps by its own words, as it ran: failed,
+ * stopped and why, or not run.
  */
 function BatchRow({
   step,
@@ -518,7 +554,11 @@ function BatchRow({
 }) {
   const { i18n } = usePresentation();
   const { stop } = batch;
-  const note = workedAroundText({ _tag: "step", workedAround }, i18n);
+  const stopped = stop === null ? null : batchStopText(stop, i18n);
+  const failure = failureNote(
+    { failed: stop?.why === "failed" && !workedAround, workedAround },
+    i18n,
+  );
   return (
     <li className="py-0.5 text-xs">
       <Collapsible.Root>
@@ -531,15 +571,9 @@ function BatchRow({
           <Icon icon={WrenchIcon} size="sm" className="mt-px text-muted-foreground" />
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 wrap-break-word">
             <span>{stepText(step, tone.working, i18n)}</span>
-            {stop !== null && (
-              <Note
-                text={batchStopText(stop, i18n)}
-                className={
-                  stop.why === "failed" && !workedAround ? tone.failTone : "text-muted-foreground"
-                }
-              />
-            )}
-            {note !== null && <Note text={note} className="text-muted-foreground" />}
+            <SiteNote site={batch.site} />
+            {stopped !== null && <Note className="text-muted-foreground">{stopped}</Note>}
+            <FailNote note={failure} tone={tone} />
           </span>
           {/* Where it stopped short, the line says how it stands. */}
           {stop === null && <StepStatus step={step} tone={tone} workedAround={workedAround} />}
@@ -568,10 +602,10 @@ function BatchRow({
 }
 
 /**
- * Steps alike in a row as one line, "Used the browser 10 times", which opens
- * to each of them, an update of the plan among them dimmed. Failures the bot
- * did not get past show on the line, so they need no opening to be seen;
- * those it worked around, in neutral words.
+ * Steps alike in a row as one line, "Used the browser · shop.example", never
+ * how many times, which opens to each of them, an update of the plan among
+ * them dimmed. A failure the bot did not get past shows on the line, so it
+ * needs no opening to be seen; one it worked around, in neutral words.
  */
 function RunRow({
   run,
@@ -585,8 +619,7 @@ function RunRow({
   const { i18n } = usePresentation();
   const first = run.counted[0];
   const glyph = stepIcon[first?.kind ?? "tool"];
-  const failed = runFailedText(run, i18n);
-  const around = workedAroundText(run, i18n);
+  const failure = failureNote(run, i18n);
   return (
     <li className="py-0.5 text-xs">
       <Collapsible.Root>
@@ -599,11 +632,8 @@ function RunRow({
           <Icon icon={glyph} size="sm" className="mt-px text-muted-foreground" />
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 wrap-break-word">
             <span>{runText(run, i18n)}</span>
-            {run.site !== null && (
-              <span className="font-mono text-2xs text-muted-foreground">{run.site}</span>
-            )}
-            {failed !== null && <Note text={failed} className={tone.failTone} />}
-            {around !== null && <Note text={around} className="text-muted-foreground" />}
+            <SiteNote site={run.site} />
+            <FailNote note={failure} tone={tone} />
           </span>
           {run.running && (
             <span className="mt-1 flex">

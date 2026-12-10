@@ -99,7 +99,7 @@ describe("workRows", () => {
       false,
     );
     const run = rows[0];
-    expect(run?._tag === "run" && [run.failed, run.workedAround]).toEqual([1, 1]);
+    expect(run?._tag === "run" && [run.failed, run.workedAround]).toEqual([true, true]);
     // A step that worked later in the turn, past another tool, gets past a lone failure too.
     const [failed, worked] = workRows(
       [command(), browse({ status: "failed" }), command()],

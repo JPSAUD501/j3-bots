@@ -15,14 +15,14 @@ export interface WorkRunRow {
   readonly steps: ReadonlyArray<WorkStep>;
   /** The steps the run counts: all of them but the quiet ones. */
   readonly counted: ReadonlyArray<WorkStep>;
-  /** How many of those failed with nothing after them that worked: what still went wrong. */
-  readonly failed: number;
+  /** One of those failed with nothing after it that worked: something still went wrong. */
+  readonly failed: boolean;
   /**
-   * How many of those failed and were worked around: a step after them, in
-   * the run or later in the turn, worked. The bot found another way, which
-   * is no failure the operator needs to see.
+   * One of those failed and was worked around: a step after it, in the run
+   * or later in the turn, worked. The bot found another way, which is no
+   * failure the operator needs to see.
    */
-  readonly workedAround: number;
+  readonly workedAround: boolean;
   /** One of its steps runs while the turn does. */
   readonly running: boolean;
   /** The last site its browser steps went to, if any said one. */
@@ -148,14 +148,13 @@ function runOf(
   const counted = steps.filter((step) => !isQuietStep(step));
   const site = steps.findLast((step) => step.browser?.site !== undefined)?.browser?.site ?? null;
   const failures = counted.filter((step) => step.status === "failed");
-  const workedAround = failures.filter((step) => around.has(step.id)).length;
   return {
     _tag: "run",
     id: first.id,
     steps,
     counted,
-    failed: failures.length - workedAround,
-    workedAround,
+    failed: failures.some((step) => !around.has(step.id)),
+    workedAround: failures.some((step) => around.has(step.id)),
     running: turnRuns && steps.some((step) => step.status === "running"),
     site,
   };

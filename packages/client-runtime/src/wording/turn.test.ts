@@ -45,6 +45,19 @@ describe("turnLine", () => {
     expect(turnLine(bot("Scout", working("src/app.ts", false, "read")), false, ctx).text).toBe(
       "Reading a file",
     );
+    const clicking: BotState = {
+      _tag: "working",
+      since: at(started),
+      stalled: false,
+      typing: false,
+      retrying: false,
+      activity: "browser_act",
+      activityKind: "tool",
+      tool: "browser",
+      browserAction: "click",
+      littleOnes: 0,
+    };
+    expect(turnLine(bot("Scout", clicking), false, ctx).text).toBe("Clicking on the page");
     expect(turnLine(bot("Scout", working(null)), false, ctx).text).toBe("Working");
     expect(turnLine(bot("Scout", working("git status")), true, ctx)).toEqual({
       text: "Last known: Running a command",
