@@ -20,6 +20,8 @@ export interface PageArea<Id> {
   readonly content: { readonly x: number; readonly y: number; readonly width: number };
   /** Its page's zoom: how many of the screen's pixels each of its CSS pixels takes. */
   readonly zoom: number;
+  /** How tall its strip's row is at its top, in its CSS pixels (`browserStripRow`). */
+  readonly strip: number;
 }
 
 /** `at`, in the CSS pixels of the page in `area`, on the screen. */
@@ -42,15 +44,14 @@ export const overStrip = (at: Point, width: number, strip: number): boolean =>
   at.x >= 0 && at.x <= width && at.y >= -TAB_STRIP_MAGNETISM && at.y <= strip + TAB_STRIP_MAGNETISM;
 
 /**
- * The first of `areas` whose strip, `strip` CSS pixels tall, is under
- * `point` on the screen; the areas come the one on top first, as best known.
+ * The first of `areas` whose strip is under `point` on the screen; the areas
+ * come the one on top first, as best known.
  */
 export const stripUnder = <Id>(
   point: Point,
   areas: ReadonlyArray<PageArea<Id>>,
-  strip: number,
 ): PageArea<Id> | undefined =>
-  areas.find((area) => overStrip(inPage(area, point), area.content.width / area.zoom, strip));
+  areas.find((area) => overStrip(inPage(area, point), area.content.width / area.zoom, area.strip));
 
 /**
  * Where a window goes for the pointer at `point` on the screen to stay on

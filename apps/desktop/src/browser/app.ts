@@ -64,6 +64,7 @@ import {
   type DesktopBrowserWindow,
   type FieldEdit,
   IPC_CHANNELS,
+  browserStripRow,
   CONTROLS_ROW,
   MAX_MENU_ROWS,
   type SearchEngine,
@@ -252,6 +253,9 @@ import type { ProtectedMedia } from "./protectedMedia.ts";
 // page says, or as a still picture while the page lies over it. A window's
 // tabs live on while it is put away, hidden, for the bots on them; the window
 // opens with them again.
+
+/** Windows, whose restored windows resize from a band at their top (`browserStripRow`). */
+const WINDOWS = process.platform === "win32";
 
 const decodeLink = Schema.decodeUnknownOption(BrowserLink);
 const decodeRef = Schema.decodeUnknownOption(BrowserTabRef);
@@ -2083,7 +2087,9 @@ export const serveBrowser = (options: {
       const kind = strip.kindOf(id) ?? "shared";
       // Its tab strip is its top row, which its controls share; an app's, its title bar.
       const window = windowWithControls(
-        appId === null ? CONTROLS_ROW.browserStrip : CONTROLS_ROW.webApp,
+        appId === null
+          ? browserStripRow({ windows: WINDOWS, fills: placed.maximized })
+          : CONTROLS_ROW.webApp,
         {
           ...placed.bounds,
           minWidth: BROWSER_WINDOW_SIZE.min.width,
@@ -2359,6 +2365,10 @@ export const serveBrowser = (options: {
       id: pane,
       content: pane.window.getContentBounds(),
       zoom: pane.window.webContents.getZoomFactor(),
+      strip: browserStripRow({
+        windows: WINDOWS,
+        fills: pane.window.isMaximized() || pane.window.isFullScreen(),
+      }),
     });
     /** How far `window`'s content is from its outer edge, which `setPosition` places. */
     const frameOf = (window: BrowserWindow): TabDrag.Point => {
@@ -2474,7 +2484,7 @@ export const serveBrowser = (options: {
       if (!drag.placeable) {
         // Where no window's place is known, only the strip of the window holding the pointer is found.
         const width = source.content.width / source.zoom;
-        const over = TabDrag.overStrip(at, width, CONTROLS_ROW.browserStrip);
+        const over = TabDrag.overStrip(at, width, source.strip);
         hover(drag, over ? { pane: drag.source, x: at.x } : null);
         return;
       }
@@ -2495,7 +2505,7 @@ export const serveBrowser = (options: {
           ? []
           : [areaOf(pane)];
       });
-      const under = TabDrag.stripUnder(point, areas, CONTROLS_ROW.browserStrip);
+      const under = TabDrag.stripUnder(point, areas);
       if (under === undefined) detach(drag, point);
       else attach(drag, under.id, TabDrag.inPage(under, point).x);
     };

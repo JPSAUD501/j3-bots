@@ -735,6 +735,32 @@ export type ThemeWindowColors = typeof ThemeWindowColors.Type;
  */
 export const CONTROLS_ROW = { main: 56, browserStrip: 40, appWindow: 44, webApp: 36 } as const;
 
+/**
+ * How deep the band at the top of a restored window on Windows is that resizes
+ * it: Electron answers the system with the top edge there before it asks the
+ * page, as deep as the window's sizing border and padding
+ * (`WinFrameView::FrameTopBorderThickness`), 8 of the screen's pixels with
+ * Windows' default metrics at any scale, as the metrics grow with it. It is
+ * counted in the page's pixels, which are the screen's at the page's own zoom;
+ * zoomed out, the strip's room above its tabs keeps them clear of it down to
+ * about 60%. A maximized window, or one in full screen, has none.
+ */
+const WINDOWS_TOP_RESIZE = 8;
+
+/**
+ * The height of the browser's tab strip row in a window, in CSS pixels. On
+ * Windows a restored window keeps the band the system resizes it from above
+ * the strip, so a press on a tab is the tab's, as Chrome's tab strip starts
+ * below that band (`BrowserFrameViewWin::TopAreaHeight`); maximized or in full
+ * screen, as elsewhere, the row is the strip's alone.
+ */
+export const browserStripRow = (window: {
+  readonly windows: boolean;
+  /** Maximized, or in full screen. */
+  readonly fills: boolean;
+}): number =>
+  CONTROLS_ROW.browserStrip + (window.windows && !window.fills ? WINDOWS_TOP_RESIZE : 0);
+
 /** The tallest top row the window's controls are drawn to fit, in the page's CSS pixels. */
 const MAX_CONTROLS_ROW = 160;
 
