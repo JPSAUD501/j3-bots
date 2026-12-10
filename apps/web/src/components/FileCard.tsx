@@ -5,7 +5,6 @@ import { CARD_PREVIEW_MAX_SIZE, documentKind } from "@j3-bots/client-runtime/doc
 import { fileIcon, showsImage } from "@j3-bots/client-runtime/presentation";
 import { fileDetail } from "@j3-bots/client-runtime/wording";
 import { useI18n } from "../app/context";
-import { cn } from "../lib/cn";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { useAttachmentImage } from "./attachmentImages";
 import { Blocks, Picture, SheetGrid } from "./documents/DocumentContentView";
@@ -30,15 +29,7 @@ export function FileKindIcon({ mediaType }: { mediaType: string }) {
  * A file in a conversation: its image, or its kind; its name and size.
  * Opening it shows it.
  */
-export function FileCard({
-  attachment,
-  onOpen,
-  className,
-}: {
-  attachment: Attachment;
-  onOpen: () => void;
-  className?: string;
-}) {
+function FileCard({ attachment, onOpen }: { attachment: Attachment; onOpen: () => void }) {
   const i18n = useI18n();
   const { t } = i18n;
   const image = useAttachmentImage(attachment);
@@ -47,10 +38,7 @@ export function FileCard({
       type="button"
       onClick={onOpen}
       aria-label={t("file.open", { name: attachment.name })}
-      className={cn(
-        "flex w-64 max-w-full items-center gap-3 rounded-md border border-border bg-surface px-3 py-2 text-start transition-colors duration-(--duration-fast) hover:bg-muted",
-        className,
-      )}
+      className="flex w-64 max-w-full items-center gap-3 rounded-md border border-border bg-surface px-3 py-2 text-start transition-colors duration-(--duration-fast) hover:bg-muted"
     >
       {image?._tag === "shown" ? (
         <img src={image.url} alt="" className="size-10 shrink-0 rounded-md bg-muted object-cover" />

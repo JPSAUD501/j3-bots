@@ -71,6 +71,7 @@ function Harness({
         intents={{
           ...source.intents,
           botApps: { ...source.intents.botApps, show: () => {} },
+          openBotSettings: () => {},
           attachFiles: (target, files) =>
             told.attached.push({ target, names: files.map((file) => file.name) }),
           setShown: (target) => told.onScreen.push(target),

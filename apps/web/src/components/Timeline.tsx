@@ -13,6 +13,7 @@ import type {
   ListingRef,
   MessageEntry,
   MessageQuote,
+  NoticeEntry,
   QuestionAnswers,
   ReactionEmoji,
   Room,
@@ -56,6 +57,7 @@ import {
   mentionedNames,
   mentionedWhoLeft,
   namedNoLonger,
+  noticeSettingsBot,
   type OpeningHold,
   type OwnAppClient,
   type OwnAppSetup,
@@ -138,6 +140,8 @@ export interface TimelineIntents {
    */
   readonly routineCard: (entryId: EntryId, name: string, command: RoutineCardCommand) => void;
   readonly openConversation: (botId: BotId) => void;
+  /** Opens the bot's details at its settings, which a notice names (`noticeSettingsBot`). */
+  readonly openBotSettings: (botId: BotId) => void;
   /** Opens the connector's page with its sign-in started. */
   readonly signInConnector: (entry: ConnectorAuthEntry) => void;
   /** The operator's answer to a connector's request, for its server only. */
@@ -300,15 +304,17 @@ export function Timeline({
   // What the rows do reads the timeline as it was last drawn, when they do it: the same functions
   // from one draw to the next, so a row whose entry did not change is not drawn again when only
   // what is around it did, as a letter typed in the composer or another entry arriving.
-  const latest = useRef({ intents, quotes, onOpenPair, onOpenRoom, onOpenBot });
+  const conversationBot = turnBot?.bot.id ?? null;
+  const latest = useRef({ intents, quotes, onOpenPair, onOpenRoom, onOpenBot, conversationBot });
   useLayoutEffect(() => {
-    latest.current = { intents, quotes, onOpenPair, onOpenRoom, onOpenBot };
-  }, [intents, quotes, onOpenPair, onOpenRoom, onOpenBot]);
+    latest.current = { intents, quotes, onOpenPair, onOpenRoom, onOpenBot, conversationBot };
+  }, [intents, quotes, onOpenPair, onOpenRoom, onOpenBot, conversationBot]);
   const [act] = useState<RowActs>(() => ({
     intents: () => latest.current.intents,
     quote: (quote) => latest.current.quotes.drafting?.quote(quote),
     openPair: (pair, at) => latest.current.onOpenPair(pair, at),
     openRoom: (roomId) => latest.current.onOpenRoom(roomId),
+    settingsBot: (notice) => noticeSettingsBot(notice, latest.current.conversationBot),
   }));
   const [openMention] = useState(
     () => (named: ConversationMention) =>
@@ -477,6 +483,8 @@ interface RowActs {
   readonly quote: (quote: MessageQuote) => void;
   readonly openPair: OpenPair;
   readonly openRoom: (roomId: RoomId) => void;
+  /** The bot whose settings a notice leads to, in this timeline's conversation (`noticeSettingsBot`). */
+  readonly settingsBot: (notice: NoticeEntry["notice"]) => BotId | null;
 }
 
 /**
@@ -747,6 +755,7 @@ const TimelineRow = memo(function TimelineRow({
             submitting={submitting}
             freeAnswers={freeAnswers}
             act={act.intents}
+            settingsBot={act.settingsBot}
             secrets={secrets}
           />
           {readOnly !== undefined && awaitsAnswer(entry) && (
@@ -847,12 +856,17 @@ function sameLine(a: LineOfEvents, b: LineOfEvents): boolean {
   return b._tag === a._tag && "entry" in b && a.entry === b.entry;
 }
 
+/** What opens the settings a notice names, or null for a notice that names none. */
+const settingsOpener = (botId: BotId | null, act: () => TimelineIntents) =>
+  botId === null ? null : () => act().openBotSettings(botId);
+
 /** One card or notice: what the bot asks of the operator, or something that stopped. */
 function Card({
   entry,
   submitting,
   freeAnswers,
   act,
+  settingsBot,
   secrets,
 }: {
   entry: CardEntry;
@@ -862,6 +876,7 @@ function Card({
   freeAnswers: boolean;
   /** What the operator can do from the timeline, as it is when they do it. */
   act: () => TimelineIntents;
+  settingsBot: RowActs["settingsBot"];
   /** The operator's secrets, for a bot's ask for one. */
   secrets: SecretsAccess | undefined;
 }) {
@@ -1005,6 +1020,7 @@ function Card({
       return (
         <NoticeLine
           entry={entry}
+          onOpenSettings={settingsOpener(settingsBot(entry.notice), act)}
           onRetry={() => act().retryNotice(entry.id)}
           onOpenConversation={() => {
             if (entry.notice._tag === "waiting-in-conversation") {

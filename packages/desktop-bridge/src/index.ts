@@ -816,7 +816,9 @@ export type TrayReport = typeof TrayReport.Type;
  * bot's browser on a tab (`front`: the one it uses), a teammate conversation
  * at one of its messages, a routine's runs, a connector's sign-in, the Apps
  * page or a bot app on its own screen, its versions open or not; and what a
- * bot's card there leads to: its details, or a new room with it.
+ * bot's card there leads to: its details, or a new room with it. A bot's
+ * details open `at` its settings, as a notice that names one of them asks,
+ * or at its routines, as its card's Routines does (decision 0186).
  */
 export const Destination = Schema.Union([
   AppTarget,
@@ -830,7 +832,10 @@ export const Destination = Schema.Union([
   Schema.TaggedStruct("connector", { connectorId: ConnectorId }),
   Schema.TaggedStruct("apps", {}),
   Schema.TaggedStruct("app", { appId: BotAppId, versions: Schema.Boolean }),
-  Schema.TaggedStruct("details", { botId: BotId }),
+  Schema.TaggedStruct("details", {
+    botId: BotId,
+    at: Schema.optionalKey(Schema.Literals(["settings", "routines"])),
+  }),
   Schema.TaggedStruct("new-room", { members: Schema.Array(BotId) }),
 ]);
 export type Destination = typeof Destination.Type;

@@ -586,7 +586,7 @@ export const EXTENSION_NOTES = {
  * not cause changed the tab. Fixed words, with no page text in them.
  */
 export const BROWSER_NOTES = {
-  off: "Your browser is off, so nothing was done. Your user can turn it on in your details.",
+  off: "Your browser is off, so nothing was done. Your user can turn it on in your details, under Settings.",
   unavailable: (problem: ServerBrowserProblem) =>
     `No browser is open to run the tab: the J3 Bots app is closed on your user's computers, and ${SERVER_PROBLEM[problem]}. Nothing was done. Tell your user, and go on with what needs no browser.`,
   noTab: (ref: string) =>

@@ -140,7 +140,7 @@ function CardBody({ bot, onDone }: { readonly bot: Bot; readonly onDone: () => v
         <CardAction
           icon={Clock}
           label={t("card.routinesAction", { name })}
-          onPress={act(() => navigation.push("details", { item, at: "routines" }))}
+          onPress={act(() => navigation.push("details", { item, page: "routines" }))}
         />
         <CardAction icon={Info} label={t("card.detailsAction", { name })} onPress={details} />
       </View>

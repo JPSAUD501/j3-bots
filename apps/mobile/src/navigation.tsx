@@ -17,7 +17,11 @@ import type {
   SkillScope,
   ThemeId,
 } from "@j3-bots/contracts";
-import { rosterKeyText, type SettingsPage } from "@j3-bots/client-runtime/presentation";
+import {
+  type BotDetailsPlace,
+  rosterKeyText,
+  type SettingsPage,
+} from "@j3-bots/client-runtime/presentation";
 import { settingsPageWords } from "@j3-bots/client-runtime/wording";
 import {
   CommonActions,
@@ -118,8 +122,14 @@ export type Screens = {
     readonly compose?: true | undefined;
     readonly at?: EntryId | undefined;
   };
-  /** `at` opens a bot's details at its routines, as its card's Routines does. */
-  details: { readonly item: RosterItemKey; readonly at?: "routines" };
+  /**
+   * A bot's or room's details. With `page`, one page of a bot's under their
+   * first (decision 0186), a screen of its own over them: its settings, as
+   * their Settings and a notice that names one open, or one of its lists in
+   * full, as a See all and its card's Routines open; or a room's members in
+   * full.
+   */
+  details: { readonly item: RosterItemKey; readonly page?: DetailsPlace };
   /**
    * The teammate conversation of two bots, read-only, opened at its latest
    * message or, with `at`, at the message one of whose cards that entry is.
@@ -193,6 +203,9 @@ type RoomFormFor =
   | { readonly _tag: "edit" | "unarchive"; readonly roomId: RoomId };
 
 export type Navigation = NativeStackNavigationProp<Screens>;
+
+/** A page of the details under their first: one of a bot's, or a room's members in full. */
+export type DetailsPlace = BotDetailsPlace | "members";
 
 /**
  * A route as `reset` takes it back, as it was: which screen and what it

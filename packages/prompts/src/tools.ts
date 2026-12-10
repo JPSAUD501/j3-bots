@@ -2138,7 +2138,7 @@ export const FILL_NOTES: Readonly<
   "secrets-unavailable":
     "Your user's secrets cannot be read right now. Tell them to open Secrets in their app.",
   "no-access":
-    "Your browser is off, so nothing was typed. Your user can turn it on in your details.",
+    "Your browser is off, so nothing was typed. Your user can turn it on in your details, under Settings.",
   "unknown-login":
     "No login of that name is one you may use. Nothing was typed. Check `list_secrets`.",
   "no-value": "That login has no such value. Nothing was typed.",
@@ -2166,7 +2166,7 @@ export const FORM_NOTES: Readonly<Record<FormFillRefusal | "filled", string>> = 
   filled:
     "Filled the form of the field that had focus. The tab is yours again; check the form before you send it.",
   "no-access":
-    "Your browser is off, so nothing was filled. Your user can turn it on in your details.",
+    "Your browser is off, so nothing was filled. Your user can turn it on in your details, under Settings.",
   "unknown-secret":
     "No address or card of that name is one you may use. Nothing was filled. Check `list_secrets`.",
   "no-tab": "You have no browser tab open. Nothing was filled.",

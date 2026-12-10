@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { roomStop, unarchivable } from "@j3-bots/client-runtime/presentation";
+import { roomStop, shortlist, unarchivable } from "@j3-bots/client-runtime/presentation";
 import type { Bot, Room } from "@j3-bots/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { Pressable, ScrollView, View } from "react-native";
@@ -21,12 +21,20 @@ import { Apart, Profile, ProfileLine } from "./Profile.tsx";
 import { StopRow, useFocusAfterStop } from "./StopRow.tsx";
 
 /**
- * A room's details: who is in it, how long bots may talk among
- * themselves, and what the operator does to the room itself. While the room's
+ * A room's details: who is in it, three members at most with See all, which
+ * opens them in full on a screen over these (`members`), how long bots may
+ * talk among themselves, and what the operator does to the room itself. While the room's
  * work is under way, Stop comes first under its profile, and asks first; a
  * room behind the scenes says so after it, with Bring back to the list.
  */
-export function RoomDetails({ room }: { readonly room: Room }) {
+export function RoomDetails({
+  room,
+  members: whole,
+}: {
+  readonly room: Room;
+  /** Its members in full, alone on the screen. */
+  readonly members: boolean;
+}) {
   const { t, plural } = useI18n();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Navigation>();
@@ -42,6 +50,21 @@ export function RoomDetails({ room }: { readonly room: Room }) {
     const bot = bots.get(id);
     return bot === undefined ? [] : [bot];
   });
+  if (whole) {
+    return (
+      <ScrollView
+        className="flex-1 bg-background"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+      >
+        <Section>
+          {members.map((bot) => (
+            <MemberRow key={bot.id} bot={bot} />
+          ))}
+        </Section>
+      </ScrollView>
+    );
+  }
+  const { rows, all } = shortlist(members);
   return (
     <ScrollView
       className="flex-1 bg-background"
@@ -108,13 +131,34 @@ export function RoomDetails({ room }: { readonly room: Room }) {
 
       {room.hidden && <BackstageNotice name={name} onBringBack={() => placing.bringBack(room)} />}
 
-      <Section title={t("room.membersTitle")}>
-        {members.length === 0 ? (
-          <Quiet>{t("room.noMembers")}</Quiet>
-        ) : (
-          members.map((bot) => <MemberRow key={bot.id} bot={bot} />)
-        )}
-      </Section>
+      {members.length > 0 && (
+        <Section
+          title={t("room.membersTitle")}
+          action={
+            all !== null && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("room.members.allLabel", { count: all })}
+                onPress={() =>
+                  navigation.push("details", {
+                    item: { _tag: "room", roomId: room.id },
+                    page: "members",
+                  })
+                }
+                className="-my-2 min-h-11 justify-center px-1"
+              >
+                <Text className="text-xs text-muted-foreground">
+                  {t("room.members.all", { count: all })}
+                </Text>
+              </Pressable>
+            )
+          }
+        >
+          {rows.map((bot) => (
+            <MemberRow key={bot.id} bot={bot} />
+          ))}
+        </Section>
+      )}
 
       <Section title={t("room.archiveSection")}>
         <View className="items-start gap-3">

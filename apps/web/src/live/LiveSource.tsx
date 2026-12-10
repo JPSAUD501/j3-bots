@@ -1284,7 +1284,7 @@ function LiveShell({
         return void navigate({
           to: "/bots/$botId",
           params: { botId: opened.botId },
-          search: { details: true },
+          search: { details: opened.at ?? true },
         });
       case "new-room":
         return setRoomForm({ _tag: "create", members: opened.members });
@@ -1835,11 +1835,15 @@ function LiveShell({
     closeLittleOne: littleOnes.close,
     openAttachment: attachments.open,
     openWorkImage: attachments.openWorkImage,
-    // Over its bot's details, which list it with the bot's other routines.
+    // Over its bot's details, which list it with the bot's other routines, on the page they show.
     openRoutine: (routineId) =>
       void navigate({
         to: ".",
-        search: (prev) => ({ ...prev, details: true, routine: routineId }),
+        search: (prev) => ({
+          ...prev,
+          details: prev.details === undefined || prev.details === false ? true : prev.details,
+          routine: routineId,
+        }),
       }),
     openConversation: (botId) => void goToBot(botId),
     signInConnector: (entry) =>

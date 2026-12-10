@@ -15,6 +15,7 @@ import {
   mentionedWhoLeft,
   named,
   namedNoLonger,
+  noticeSettingsBot,
   offeredReply,
   openingHeld,
   type OpeningHold,
@@ -423,6 +424,12 @@ export function ConversationView({
     /** A line that says an app has a new version opens the app's own screen at its versions. */
     openAppVersions: (appId: BotAppId) =>
       latest.current.navigation.push("app", { appId, versions: true }),
+    /** A notice that names a setting of a bot opens its details at its settings. */
+    openSettings: (botId: BotId) =>
+      latest.current.navigation.push("details", {
+        item: { _tag: "bot", botId },
+        page: "settings",
+      }),
   }));
   const { state, loadOlder, reveal, markRead } = useConversation(target);
   // In a bot's conversation, its turn under way shows in the timeline, once; one it answers in
@@ -505,6 +512,7 @@ export function ConversationView({
           onOpenBrowser={rowActs.openBrowser}
           onOpenPair={rowActs.openPair}
           onOpenAppVersions={rowActs.openAppVersions}
+          onOpenSettings={rowActs.openSettings}
         />
       </View>
     ),
@@ -907,6 +915,10 @@ function QuietRoom({ room, bottom }: { readonly room: Room; readonly bottom: num
   );
 }
 
+/** What opens the settings a notice names, or null for a notice that names none. */
+const settingsOpener = (botId: BotId | null, open: (botId: BotId) => void) =>
+  botId === null ? null : () => open(botId);
+
 /**
  * One row of the conversation: a time, a message, a card, a fold or a
  * notice, or a line for one of a kind this version does not know. It draws
@@ -924,6 +936,7 @@ export const Row = memo(function Row({
   onOpenBrowser,
   onOpenPair,
   onOpenAppVersions,
+  onOpenSettings,
 }: {
   readonly row: TimelineItem;
   /** For a turn's work, when its bot said something during the turn (`saidDuring`). */
@@ -941,6 +954,8 @@ export const Row = memo(function Row({
   readonly onOpenBrowser: (card: BrowserHelpEntry) => void;
   readonly onOpenPair: (pair: TeammateRunPair) => void;
   readonly onOpenAppVersions: (appId: BotAppId) => void;
+  /** Opens a bot's details at its settings, which a notice names (`noticeSettingsBot`). */
+  readonly onOpenSettings: (botId: BotId) => void;
 }) {
   const ctx = usePresentation();
   const client = useJ3Client();
@@ -1002,6 +1017,10 @@ export const Row = memo(function Row({
                   onOpen({ _tag: "bot", botId: entry.notice.botId });
                 }
               }}
+              onOpenSettings={settingsOpener(
+                noticeSettingsBot(entry.notice, turnBot?.bot.id ?? null),
+                onOpenSettings,
+              )}
             />
           ) : (
             <Card entry={entry} onOpenBrowser={onOpenBrowser} />

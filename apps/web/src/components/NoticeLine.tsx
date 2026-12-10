@@ -6,6 +6,7 @@ import {
   CirclePauseIcon,
   CornerDownRightIcon,
   OctagonPauseIcon,
+  Settings2Icon,
   ShieldAlertIcon,
   UserRoundCheckIcon,
 } from "lucide-react";
@@ -19,7 +20,7 @@ import { Icon } from "./ui/icon";
 /**
  * A quiet line where something stopped, or where a bot changed something the
  * operator should know about, with a way to retry when the server still
- * accepts one. The engine's technical words, of a failed turn or of why the
+ * accepts one, and a way to the settings it names (`noticeSettingsBot`). The engine's technical words, of a failed turn or of why the
  * bot asks before acting, stay behind Details. It is
  * part of the timeline, not an announcement: the header's live region is
  * what tells a screen reader the state changed.
@@ -28,10 +29,13 @@ export function NoticeLine({
   entry,
   onRetry,
   onOpenConversation,
+  onOpenSettings,
 }: {
   entry: NoticeEntry;
   onRetry: () => void;
   onOpenConversation: () => void;
+  /** Opens the details of the bot whose setting the notice names, at its settings; null for none. */
+  onOpenSettings: (() => void) | null;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -79,6 +83,12 @@ export function NoticeLine({
           <Button variant="ghost" size="sm" onClick={onOpenConversation}>
             <Icon icon={CornerDownRightIcon} size="sm" />
             {t("notice.openConversation")}
+          </Button>
+        )}
+        {onOpenSettings !== null && (
+          <Button variant="ghost" size="sm" onClick={onOpenSettings}>
+            <Icon icon={Settings2Icon} size="sm" />
+            {t("notice.openSettings")}
           </Button>
         )}
         {details !== undefined && (

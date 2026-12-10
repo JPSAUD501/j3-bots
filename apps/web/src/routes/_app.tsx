@@ -16,6 +16,7 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
+import { BotDetailsPlace } from "@j3-bots/client-runtime/presentation";
 import * as Schema from "effect/Schema";
 import { lazy } from "react";
 import type { AppsPlace } from "../components/apps/access";
@@ -35,7 +36,8 @@ const SourceProvider =
     : LiveSourceProvider;
 
 /**
- * What shows over the conversation: its details, and over a bot's details the
+ * What shows over the conversation: its details, at their first page or at a
+ * bot's settings or one of its lists in full (decision 0186), and over a bot's details the
  * runs of one of its routines; or instead of the details the bot's browser, on
  * one tab or on the one the bot uses, or its Telegram conversation's history.
  * In the address, so Back closes them and they close when the conversation
@@ -43,7 +45,7 @@ const SourceProvider =
  * Telegram history, opened at (decision 0153).
  */
 const Search = Schema.Struct({
-  details: Schema.optionalKey(Schema.Boolean),
+  details: Schema.optionalKey(Schema.Union([Schema.Boolean, BotDetailsPlace])),
   telegram: Schema.optionalKey(Schema.Boolean),
   at: Schema.optionalKey(EntryId),
   routine: Schema.optionalKey(RoutineId),
@@ -125,7 +127,8 @@ function AppLayout() {
         browser={browserSource}
         navigation={{
           selected,
-          detailsOpen: details === true && selected !== null,
+          detailsOpen: details !== undefined && details !== false && selected !== null,
+          detailsPage: details === undefined || typeof details === "boolean" ? "main" : details,
           select: (key) =>
             key === null
               ? navigate({ to: "/" })
@@ -145,6 +148,9 @@ function AppLayout() {
                     }
                   : {},
             }),
+          // A step Back goes through: Back from a page of the details returns to the one before.
+          showDetailsPage: (page) =>
+            navigate({ to: ".", search: { details: page === "main" ? true : page } }),
           telegramOpen: telegram === true && params.botId !== undefined,
           setTelegramOpen: (open) => navigate({ to: ".", search: open ? { telegram: true } : {} }),
           browser: browser ?? null,

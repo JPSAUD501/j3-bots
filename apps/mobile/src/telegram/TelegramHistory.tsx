@@ -282,6 +282,12 @@ export function TelegramHistory({
                               onOpenAppVersions={(appId) =>
                                 navigation.push("app", { appId, versions: true })
                               }
+                              onOpenSettings={(botId) =>
+                                navigation.push("details", {
+                                  item: { _tag: "bot", botId },
+                                  page: "settings",
+                                })
+                              }
                             />
                             {waitsForAnswer(row) && (
                               <Text className="px-4 pt-1 text-2xs text-muted-foreground">

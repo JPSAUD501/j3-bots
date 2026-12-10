@@ -7,6 +7,7 @@ import {
   CirclePause,
   CornerDownRight,
   OctagonPause,
+  Settings2,
   ShieldAlert,
   UserRoundCheck,
 } from "lucide-react-native";
@@ -18,7 +19,8 @@ import { usePresentation } from "../presentation.tsx";
 
 /**
  * A quiet line where something stopped, or where a bot changed something the
- * operator should know about, with Try again when the server still takes one.
+ * operator should know about, with Try again when the server still takes one,
+ * and Open settings where it names a setting of a bot (`noticeSettingsBot`).
  * The engine's technical words, of a failed turn or of why the bot asks
  * before acting, stay behind Details. It is part of the
  * conversation, not an announcement: the header says a change of state.
@@ -27,10 +29,13 @@ export function NoticeLine({
   entry,
   onRetry,
   onOpenConversation,
+  onOpenSettings,
 }: {
   readonly entry: NoticeEntry;
   readonly onRetry: () => void;
   readonly onOpenConversation: () => void;
+  /** Opens the details of the bot whose setting the notice names, at its settings; null for none. */
+  readonly onOpenSettings: (() => void) | null;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -88,6 +93,16 @@ export function NoticeLine({
           >
             <Icon icon={CornerDownRight} size="sm" color="accent-accent" />
             <Text className="text-xs text-accent">{t("notice.openConversation")}</Text>
+          </Pressable>
+        )}
+        {onOpenSettings !== null && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onOpenSettings}
+            className="min-h-11 flex-row items-center gap-1 px-2"
+          >
+            <Icon icon={Settings2} size="sm" color="accent-accent" />
+            <Text className="text-xs text-accent">{t("notice.openSettings")}</Text>
           </Pressable>
         )}
         {details !== undefined && (

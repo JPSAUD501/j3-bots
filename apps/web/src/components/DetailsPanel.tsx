@@ -26,7 +26,9 @@ import {
   GlobeIcon,
   NotebookTextIcon,
   PencilIcon,
+  type LucideIcon,
   RotateCcwIcon,
+  Settings2Icon,
   Share2Icon,
   ShieldCheckIcon,
   SquareIcon,
@@ -35,18 +37,22 @@ import {
 } from "lucide-react";
 import {
   useEffect,
-  useEffectEvent,
+  useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
-  type Ref,
   type RefObject,
 } from "react";
 import {
+  appsInDetails,
   BROWSER_SETUP_DOCS,
+  type BotDetailsPage,
   botStop,
   connectorsOf,
   roomStop,
+  routinesInDetails,
+  shortlist,
   type Teammate,
   unarchivable,
 } from "@j3-bots/client-runtime/presentation";
@@ -67,7 +73,7 @@ import { LiveBotAvatar } from "./avatar/mood";
 import { FaceOf } from "./avatar/FaceOf";
 import { AppTile } from "./apps/parts";
 import { DocsLink } from "./DocsLink";
-import { FileCard } from "./FileCard";
+import { FileKindIcon } from "./FileCard";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { RoutineRow } from "./RoutineRow";
 import { Button } from "./ui/button";
@@ -82,30 +88,49 @@ import { Icon } from "./ui/icon";
 interface PanelFrameProps {
   readonly title: string;
   readonly onClose: () => void;
+  /** On a page of the details under their first: Back to that first page, at every width. */
+  readonly onBack?: (() => void) | undefined;
   readonly headingRef?: RefObject<HTMLHeadingElement | null> | undefined;
   /** Names the pane for assistive technology. */
   readonly headingId?: string | undefined;
+  /** What scrolls, by the page it shows: a new page starts at its top. */
+  readonly page?: string | undefined;
   readonly children: ReactNode;
 }
 
 /**
  * The details region's frame: a quiet bar with the pane's name, a back button
- * on a phone and a close button on wider layouts, over what scrolls.
+ * on a phone and a close button on wider layouts, over what scrolls. A page
+ * under the first has its own Back, to the first, at every width.
  */
-function PanelFrame({ title, onClose, headingRef, headingId, children }: PanelFrameProps) {
+function PanelFrame({
+  title,
+  onClose,
+  onBack,
+  headingRef,
+  headingId,
+  page,
+  children,
+}: PanelFrameProps) {
   const { t } = useI18n();
   return (
     <div data-slot="details" className="flex h-full min-h-0 flex-col">
       <header className={paneBar}>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="@tablet:hidden"
-          onClick={onClose}
-          aria-label={t("details.back")}
-        >
-          <Icon icon={ChevronLeftIcon} />
-        </Button>
+        {onBack === undefined ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="@tablet:hidden"
+            onClick={onClose}
+            aria-label={t("details.back")}
+          >
+            <Icon icon={ChevronLeftIcon} />
+          </Button>
+        ) : (
+          <Button variant="ghost" size="icon" onClick={onBack} aria-label={t("details.toDetails")}>
+            <Icon icon={ChevronLeftIcon} />
+          </Button>
+        )}
         <h2 ref={headingRef} id={headingId} tabIndex={-1} className={cn(paneTitle, "px-2")}>
           {title}
         </h2>
@@ -119,7 +144,9 @@ function PanelFrame({ title, onClose, headingRef, headingId, children }: PanelFr
           <Icon icon={XIcon} />
         </Button>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-6">{children}</div>
+      <div key={page} className="min-h-0 flex-1 overflow-y-auto pb-6">
+        {children}
+      </div>
     </div>
   );
 }
@@ -148,7 +175,7 @@ function Profile({
         <span className="display-type min-w-0 text-2xl text-balance wrap-break-word">{name}</span>
         {badge}
       </p>
-      <div className="flex flex-col items-center gap-2 text-sm text-pretty text-muted-foreground">
+      <div className="flex w-full flex-col items-center gap-2 text-sm text-pretty text-muted-foreground">
         {lines}
       </div>
       {actions !== undefined && (
@@ -156,6 +183,51 @@ function Profile({
         <div className="mt-4 flex w-full justify-center gap-2 *:max-w-40 *:flex-1">{actions}</div>
       )}
     </section>
+  );
+}
+
+/**
+ * A bot's job, in two lines at most: a long one ends there, with See all,
+ * which shows the rest in place, and Show less, which folds it again. Keyed
+ * by its text, so a new job is read again, folded.
+ */
+function Job({ text }: { text: string }) {
+  const { t } = useI18n();
+  const ref = useRef<HTMLSpanElement>(null);
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  // Whether two lines leave some of it out, read again as the pane's width changes.
+  const [clipped, setClipped] = useState(false);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null || open) return;
+    const observer = new ResizeObserver(() =>
+      setClipped(element.scrollHeight > element.clientHeight + 1),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open]);
+  return (
+    <span className="flex w-full flex-col items-center gap-0.5">
+      <span
+        ref={ref}
+        id={id}
+        className={cn("max-w-full whitespace-pre-wrap", !open && "line-clamp-2")}
+      >
+        {text}
+      </span>
+      {(open || clipped) && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((shown) => !shown)}
+          className="rounded-sm text-xs text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          {open ? t("details.job.less") : t("details.job.more")}
+        </button>
+      )}
+    </span>
   );
 }
 
@@ -169,16 +241,23 @@ function Badge({ children }: { children: ReactNode }) {
 
 function DetailsSection({
   title,
+  action,
   children,
-  ref,
 }: {
-  title: string;
+  /** None for the one list of a page its bar names. */
+  title?: string | undefined;
+  /** Beside the title, at its end: a list's See all. */
+  action?: ReactNode;
   children: ReactNode;
-  ref?: Ref<HTMLElement>;
 }) {
   return (
-    <section ref={ref} className="scroll-mt-2 px-5 pt-5">
-      <h3 className="mb-2 text-xs font-medium text-muted-foreground">{title}</h3>
+    <section className="px-5 pt-5">
+      {title !== undefined && (
+        <div className="mb-2 flex min-h-5 items-center justify-between gap-2">
+          <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+          {action}
+        </div>
+      )}
       {children}
     </section>
   );
@@ -199,6 +278,51 @@ function Apart({ children }: { children: ReactNode }) {
     <section className="mx-5 mt-6 flex flex-col items-start gap-3 border-t border-border pt-5">
       {children}
     </section>
+  );
+}
+
+/** A list's See all, beside its title: the whole list on a page of its own. */
+function SeeAll({ label, aria, onOpen }: { label: string; aria: string; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={aria}
+      className="-my-1 rounded-sm px-1 py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      {label}
+    </button>
+  );
+}
+
+/**
+ * A list of the details' first page: shown only with something in it, its
+ * first rows (`shortlist`), and See all beside its title when it holds more.
+ * On the list's own page, every row, under the page's bar.
+ */
+function ListSection<T>(props: {
+  title: string;
+  items: ReadonlyArray<T> | null;
+  /** The list's own page, which shows it all under the page's bar. */
+  whole: boolean;
+  seeAll: (count: number) => { readonly label: string; readonly aria: string };
+  onSeeAll: () => void;
+  children: (rows: ReadonlyArray<T>) => ReactNode;
+}): ReactNode {
+  const { items } = props;
+  if (items === null || items.length === 0) return null;
+  if (props.whole) return <DetailsSection>{props.children(items)}</DetailsSection>;
+  const { rows, all } = shortlist(items);
+  const more = all === null ? null : props.seeAll(all);
+  return (
+    <DetailsSection
+      title={props.title}
+      action={
+        more !== null && <SeeAll label={more.label} aria={more.aria} onOpen={props.onSeeAll} />
+      }
+    >
+      {props.children(rows)}
+    </DetailsSection>
   );
 }
 
@@ -230,6 +354,19 @@ function StopPlace({ children }: { children: ReactNode }) {
   return <section className="appear px-3 pb-1">{children}</section>;
 }
 
+/** Moves focus to the pane's heading when its page changes, as a new screen takes it. */
+function useFocusOnPage(
+  page: string,
+  headingRef: RefObject<HTMLHeadingElement | null> | undefined,
+) {
+  const shown = useRef(page);
+  useEffect(() => {
+    if (shown.current === page) return;
+    shown.current = page;
+    headingRef?.current?.focus();
+  }, [page, headingRef]);
+}
+
 export interface BotDetailsIntents {
   readonly setRoutineEnabled: (routineId: RoutineId, enabled: boolean) => void;
   /** Shows the routine's recent runs. */
@@ -238,8 +375,8 @@ export interface BotDetailsIntents {
   readonly openMemoryFile: (path: MemoryPath) => void;
   /** Gives the bot the browser, or takes it away, from its next turn. */
   readonly setBrowser: (enabled: boolean) => void;
-  /** Absent where the bot cannot be edited. */
-  readonly editProfile?: () => void;
+  /** Absent where the bot cannot be edited; `"model"` opens its form at its model. */
+  readonly editProfile?: (at?: "model") => void;
   /** Stops the bot's work under way at once, as its keyboard shortcut does. */
   readonly stop: () => void;
   /** Stop, for an AI that ignores it (`botStop` is `force`), as the shortcut then does. */
@@ -257,7 +394,7 @@ export interface BotDetailsIntents {
   readonly openApp: (appId: BotAppId) => void;
 }
 
-interface BotDetailsProps {
+export interface BotDetailsProps {
   readonly bot: Bot;
   /** Null while they load, as for `files` and `memory`. */
   readonly routines: ReadonlyArray<Routine> | null;
@@ -271,11 +408,11 @@ interface BotDetailsProps {
   /** The apps it made, archived ones too; empty where the server keeps none. */
   readonly apps: ReadonlyArray<BotAppSummary>;
   /**
-   * Its card asked for its routines (decision 0102): they come into view,
-   * and `onAtRoutines` says the request is met, so it is met once.
+   * The page shown (decision 0186): the first, the bot's settings, or one of
+   * its lists in full; `onPage` moves between them.
    */
-  readonly atRoutines?: boolean;
-  readonly onAtRoutines?: () => void;
+  readonly page: BotDetailsPage;
+  readonly onPage: (page: BotDetailsPage) => void;
   /** The model's name as the engine reports it, or null if the engine does not offer it now. */
   readonly modelName: string | null;
   /** Whether the browser can run on the server's computer; null until the engine has said. */
@@ -293,9 +430,11 @@ interface BotDetailsProps {
 }
 
 /**
- * Answers: what is this bot, and what runs without me. While it has work to
- * stop, Stop comes first under its profile; while it is behind the scenes, a
- * line says so after that, with Bring back to the list.
+ * Answers: what is this bot, and what runs without me (decision 0186). Its
+ * first page has its profile; while it has work to stop, Stop under it; while
+ * it is behind the scenes, a line that says so; then only the lists that hold
+ * something, three rows each with See all; and last, Settings, a page of its
+ * own with its AI, what it may use, its memory, a fresh start and Delete.
  */
 export function BotDetails({
   bot,
@@ -305,8 +444,8 @@ export function BotDetails({
   connectors,
   teammates,
   apps,
-  atRoutines = false,
-  onAtRoutines,
+  page,
+  onPage,
   modelName,
   browserHost,
   intents,
@@ -317,93 +456,39 @@ export function BotDetails({
   headingRef,
   headingId,
 }: BotDetailsProps) {
-  const routinesRef = useRef<HTMLElement>(null);
-  const reachedRoutines = useEffectEvent(() => onAtRoutines?.());
-  useEffect(() => {
-    if (!atRoutines) return;
-    routinesRef.current?.scrollIntoView({ block: "start" });
-    reachedRoutines();
-  }, [atRoutines]);
   const i18n = useI18n();
   const { t } = i18n;
   const { name, title, job } = bot.profile;
-  const mode = permissionModeText(bot.permissionMode, i18n);
   const stopRef = useFocusAfterStop(headingRef);
   const stop = botStop(bot);
-  return (
+  useFocusOnPage(page, headingRef);
+  const frame = (pageTitle: string, children: ReactNode) => (
     <PanelFrame
-      title={t("conversation.details")}
+      title={pageTitle}
       onClose={onClose}
+      {...(page === "main" ? {} : { onBack: () => onPage("main") })}
       headingRef={headingRef}
       headingId={headingId}
+      page={page}
     >
-      <Profile
-        picture={<LiveBotAvatar bot={bot} size={96} />}
-        name={name}
-        badge={bot.primary ? <Badge>{t("details.primary")}</Badge> : undefined}
-        lines={
-          <>
-            {title !== "" && <span>{title}</span>}
-            <span className="whitespace-pre-wrap">
-              {job === "" ? t("details.noJob", { name }) : job}
-            </span>
-          </>
-        }
-        actions={
-          <>
-            {intents.editProfile && (
-              <Button
-                size="sm"
-                onClick={intents.editProfile}
-                aria-label={t("details.editProfile", { name })}
-              >
-                <Icon icon={PencilIcon} size="sm" />
-                {t("details.edit")}
-              </Button>
-            )}
-            <Button
-              size="sm"
-              onClick={intents.shareTemplate}
-              aria-label={t("details.shareTemplate")}
-            >
-              <Icon icon={Share2Icon} size="sm" />
-              {t("details.share")}
-            </Button>
-          </>
-        }
-      />
-
-      {stop !== "hidden" && (
-        <StopPlace>
-          <button
-            ref={stopRef}
-            type="button"
-            onClick={stop === "force" ? intents.forceStop : intents.stop}
-            aria-keyshortcuts={stopShortcut.aria}
-            className={stopRow}
-          >
-            <StopRowContent
-              label={stop === "force" ? t("details.forceStop") : t("details.stop")}
-              {...(stop === "force" ? { why: t("details.forceStop.why") } : {})}
-              end={
-                <Kbd aria-hidden className="pointer-coarse:hidden">
-                  {stopShortcut.label}
-                </Kbd>
-              }
-            />
-          </button>
-        </StopPlace>
-      )}
-      {bot.hidden && <BackstageNotice name={name} onBringBack={intents.show} />}
-
-      <DetailsSection title={t("details.routines")} ref={routinesRef}>
-        {routines === null ? (
-          <SkeletonRows />
-        ) : routines.length === 0 ? (
-          <Quiet>{t("details.noRoutines", { name })}</Quiet>
-        ) : (
+      {children}
+    </PanelFrame>
+  );
+  const lists = {
+    routines: (
+      <ListSection
+        title={t("details.routines")}
+        items={routines === null ? null : routinesInDetails(routines)}
+        whole={page === "routines"}
+        seeAll={(count) => ({
+          label: t("details.routines.all", { count }),
+          aria: t("details.routines.allLabel", { count }),
+        })}
+        onSeeAll={() => onPage("routines")}
+      >
+        {(rows) => (
           <ul className="appear -mx-2 flex flex-col">
-            {routines.map((routine) => (
+            {rows.map((routine) => (
               <RoutineRow
                 key={routine.id}
                 routine={routine}
@@ -413,39 +498,42 @@ export function BotDetails({
             ))}
           </ul>
         )}
-      </DetailsSection>
-
-      {apps.length > 0 && (
-        <DetailsSection title={t("details.apps")}>
+      </ListSection>
+    ),
+    apps: (
+      <ListSection
+        title={t("details.apps")}
+        items={appsInDetails(apps)}
+        whole={page === "apps"}
+        seeAll={(count) => ({
+          label: t("details.apps.all", { count }),
+          aria: t("details.apps.allLabel", { count }),
+        })}
+        onSeeAll={() => onPage("apps")}
+      >
+        {(rows) => (
           <ul className="appear -mx-2 flex flex-col">
-            {apps.map((app) => (
-              <li key={app.id}>
-                <button
-                  type="button"
-                  onClick={() => intents.openApp(app.id)}
-                  className={cn(rowButton, "items-center")}
-                >
-                  <AppTile app={app} size={32} />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm font-medium">{app.name}</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {app.archived
-                        ? `${t("apps.version", { version: app.version })} · ${t("apps.archivedGroup")}`
-                        : t("apps.version", { version: app.version })}
-                    </span>
-                  </span>
-                  <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
-                </button>
-              </li>
+            {rows.map((app) => (
+              <AppRow key={app.id} app={app} onOpen={() => intents.openApp(app.id)} />
             ))}
           </ul>
-        </DetailsSection>
-      )}
-
-      {teammates.length > 0 && (
-        <DetailsSection title={t("pairs.teammates")}>
+        )}
+      </ListSection>
+    ),
+    teammates: (
+      <ListSection
+        title={t("pairs.teammates")}
+        items={teammates}
+        whole={page === "teammates"}
+        seeAll={(count) => ({
+          label: t("details.teammates.all", { count }),
+          aria: t("details.teammates.allLabel", { count }),
+        })}
+        onSeeAll={() => onPage("teammates")}
+      >
+        {(rows) => (
           <ul className="appear -mx-2 flex flex-col [--avatar-cutout:var(--background)]">
-            {teammates.map((teammate) => (
+            {rows.map((teammate) => (
               <TeammateRow
                 key={teammate.peer}
                 teammate={teammate}
@@ -453,31 +541,247 @@ export function BotDetails({
               />
             ))}
           </ul>
-        </DetailsSection>
-      )}
+        )}
+      </ListSection>
+    ),
+    files: (
+      <ListSection
+        title={t("details.files")}
+        items={files}
+        whole={page === "files"}
+        seeAll={(count) => ({
+          label: t("details.files.all", { count }),
+          aria: t("details.files.allLabel", { count }),
+        })}
+        onSeeAll={() => onPage("files")}
+      >
+        {(rows) => (
+          <ul className="appear -mx-2 flex flex-col">
+            {rows.map((file) => (
+              <FileRow
+                key={file.attachment.id}
+                file={file}
+                onOpen={() => intents.openAttachment(file.attachment)}
+              />
+            ))}
+          </ul>
+        )}
+      </ListSection>
+    ),
+  };
+
+  switch (page) {
+    case "settings":
+      return frame(
+        t("details.settings"),
+        <BotSettings
+          bot={bot}
+          memory={memory}
+          connectors={connectors}
+          modelName={modelName}
+          browserHost={browserHost}
+          intents={intents}
+          telegram={telegram}
+          telegramSummary={telegramSummary}
+        />,
+      );
+    case "routines":
+      // The bot's card asks for its routines: with none yet, what one is and how to get one.
+      return frame(
+        t("details.routines"),
+        routines !== null && routines.length === 0 ? (
+          <DetailsSection>
+            <Quiet>{t("details.noRoutines", { name })}</Quiet>
+          </DetailsSection>
+        ) : (
+          lists.routines
+        ),
+      );
+    case "apps":
+      return frame(t("details.apps"), lists.apps);
+    case "teammates":
+      return frame(t("pairs.teammates"), lists.teammates);
+    case "files":
+      return frame(t("details.files"), lists.files);
+    case "main":
+      return frame(
+        t("conversation.details"),
+        <>
+          <Profile
+            picture={<LiveBotAvatar bot={bot} size={96} />}
+            name={name}
+            badge={bot.primary ? <Badge>{t("details.primary")}</Badge> : undefined}
+            lines={
+              <>
+                {title !== "" && <span>{title}</span>}
+                {job === "" ? (
+                  <span>{t("details.noJob", { name })}</span>
+                ) : (
+                  <Job key={job} text={job} />
+                )}
+              </>
+            }
+            actions={
+              <>
+                {intents.editProfile && (
+                  <Button
+                    size="sm"
+                    onClick={() => intents.editProfile?.()}
+                    aria-label={t("details.editProfile", { name })}
+                  >
+                    <Icon icon={PencilIcon} size="sm" />
+                    {t("details.edit")}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  onClick={intents.shareTemplate}
+                  aria-label={t("details.shareTemplate")}
+                >
+                  <Icon icon={Share2Icon} size="sm" />
+                  {t("details.share")}
+                </Button>
+              </>
+            }
+          />
+
+          {stop !== "hidden" && (
+            <StopPlace>
+              <button
+                ref={stopRef}
+                type="button"
+                onClick={stop === "force" ? intents.forceStop : intents.stop}
+                aria-keyshortcuts={stopShortcut.aria}
+                className={stopRow}
+              >
+                <StopRowContent
+                  label={stop === "force" ? t("details.forceStop") : t("details.stop")}
+                  {...(stop === "force" ? { why: t("details.forceStop.why") } : {})}
+                  end={
+                    <Kbd aria-hidden className="pointer-coarse:hidden">
+                      {stopShortcut.label}
+                    </Kbd>
+                  }
+                />
+              </button>
+            </StopPlace>
+          )}
+          {bot.hidden && <BackstageNotice name={name} onBringBack={intents.show} />}
+
+          {lists.routines}
+          {lists.apps}
+          {lists.teammates}
+          {lists.files}
+
+          {/* Everything else about the bot, one press away, after what it does. */}
+          <section className="mx-5 mt-6 border-t border-border pt-3">
+            <div className="-mx-2">
+              <button
+                type="button"
+                onClick={() => onPage("settings")}
+                className={cn(rowButton, "items-center")}
+              >
+                <Icon icon={Settings2Icon} className="text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                  {t("details.settings")}
+                </span>
+                <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
+              </button>
+            </div>
+          </section>
+        </>,
+      );
+  }
+}
+
+/**
+ * A bot's settings, a page of its details: its AI, what it may use (the
+ * browser, its connectors, Telegram), its memory, and, apart at the end, a
+ * fresh start and Delete.
+ */
+function BotSettings({
+  bot,
+  memory,
+  connectors,
+  modelName,
+  browserHost,
+  intents,
+  telegram,
+  telegramSummary,
+}: {
+  bot: Bot;
+  memory: ReadonlyArray<MemoryFile> | null;
+  connectors: ReadonlyArray<Connector> | null;
+  modelName: string | null;
+  browserHost: BrowserHostStatus | null;
+  intents: BotDetailsIntents;
+  telegram: ReactNode;
+  telegramSummary: TelegramSummary | undefined;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const { name } = bot.profile;
+  const mode = permissionModeText(bot.permissionMode, i18n);
+  const stop = botStop(bot);
+  const { editProfile } = intents;
+  // Both change in the bot's form, which opens at its model.
+  const openAi = editProfile === undefined ? undefined : () => editProfile("model");
+  return (
+    <>
+      <DetailsSection title={t("details.ai")}>
+        <dl className="-mx-2 flex flex-col">
+          <SettingRow icon={CpuIcon} term={t("details.runsOn")} onOpen={openAi}>
+            <dd className="text-sm">{modelName ?? t("details.modelUnavailable")}</dd>
+          </SettingRow>
+          <SettingRow icon={ShieldCheckIcon} term={t("details.permissionMode")} onOpen={openAi}>
+            <dd className="text-sm">{mode.name}</dd>
+            <dd className="text-xs text-muted-foreground">{mode.description}</dd>
+          </SettingRow>
+        </dl>
+      </DetailsSection>
+
+      <DetailsSection title={t("details.canUse")}>
+        <div className="flex flex-col gap-4">
+          <div className="flex items-start gap-3">
+            <Icon icon={GlobeIcon} className="mt-0.5 text-muted-foreground" />
+            <div className="min-w-0 flex-1">
+              <label htmlFor={`${bot.id}-browser`} className="block text-sm">
+                {t("details.browser.use")}
+              </label>
+              <p className="text-xs text-muted-foreground">{t("details.browser.hint", { name })}</p>
+              {bot.browser && stop !== "hidden" && (
+                <p className="text-xs text-muted-foreground">
+                  {t("details.browser.offStops", { name })}
+                </p>
+              )}
+              {bot.browser && browserHost?._tag === "setup-required" && (
+                <p className="mt-1 text-xs text-blocked">
+                  {t("details.browser.setup")}{" "}
+                  <DocsLink href={BROWSER_SETUP_DOCS}>{t("details.browser.howToFix")}</DocsLink>
+                </p>
+              )}
+            </div>
+            <Switch
+              id={`${bot.id}-browser`}
+              checked={bot.browser}
+              onCheckedChange={intents.setBrowser}
+            />
+          </div>
+          {connectors === null ? (
+            <SkeletonRows count={1} />
+          ) : (
+            <BotConnectors
+              connectors={connectorsOf(connectors, bot.id)}
+              name={name}
+              onOpen={intents.openConnectors}
+            />
+          )}
+        </div>
+      </DetailsSection>
 
       {telegram !== undefined && (
         <DetailsSection title={t("telegram.name")}>{telegram}</DetailsSection>
       )}
-
-      <DetailsSection title={t("details.files")}>
-        {files === null ? (
-          <SkeletonRows count={1} />
-        ) : files.length === 0 ? (
-          <Quiet>{t("details.noFiles", { name })}</Quiet>
-        ) : (
-          <div className="appear flex flex-col gap-1.5">
-            {files.map(({ attachment }) => (
-              <FileCard
-                key={attachment.id}
-                attachment={attachment}
-                onOpen={() => intents.openAttachment(attachment)}
-                className="w-full"
-              />
-            ))}
-          </div>
-        )}
-      </DetailsSection>
 
       <DetailsSection title={t("details.memory")}>
         {memory === null ? (
@@ -491,84 +795,23 @@ export function BotDetails({
         )}
       </DetailsSection>
 
-      <DetailsSection title={t("details.connectors")}>
-        {connectors === null ? (
-          <SkeletonRows count={1} />
-        ) : (
-          <BotConnectors
-            connectors={connectorsOf(connectors, bot.id)}
-            name={name}
-            onOpen={intents.openConnectors}
-          />
-        )}
-      </DetailsSection>
-
-      <DetailsSection title={t("details.model")}>
-        <dl className="flex flex-col gap-3 text-sm">
-          <div className="flex items-start gap-3">
-            <Icon icon={CpuIcon} className="mt-0.5 text-muted-foreground" />
-            <div className="min-w-0">
-              <dt className="sr-only">{t("details.runsOn")}</dt>
-              <dd>{modelName ?? t("details.modelUnavailable")}</dd>
-            </div>
-          </div>
-          <div className="flex items-start gap-3">
-            <Icon icon={ShieldCheckIcon} className="mt-0.5 text-muted-foreground" />
-            <div className="min-w-0">
-              <dt className="sr-only">{t("details.permissionMode")}</dt>
-              <dd>{mode.name}</dd>
-              <dd className="text-xs text-muted-foreground">{mode.description}</dd>
-            </div>
-          </div>
-        </dl>
-      </DetailsSection>
-
-      <DetailsSection title={t("details.browser")}>
-        <div className="flex items-start gap-3">
-          <Icon icon={GlobeIcon} className="mt-0.5 text-muted-foreground" />
-          <div className="min-w-0 flex-1">
-            <label htmlFor={`${bot.id}-browser`} className="block text-sm">
-              {t("details.browser.use")}
-            </label>
-            <p className="text-xs text-muted-foreground">{t("details.browser.hint", { name })}</p>
-            {bot.browser && stop !== "hidden" && (
-              <p className="text-xs text-muted-foreground">
-                {t("details.browser.offStops", { name })}
-              </p>
-            )}
-            {bot.browser && browserHost?._tag === "setup-required" && (
-              <p className="mt-1 text-xs text-blocked">
-                {t("details.browser.setup")}{" "}
-                <DocsLink href={BROWSER_SETUP_DOCS}>{t("details.browser.howToFix")}</DocsLink>
-              </p>
-            )}
-          </div>
-          <Switch
-            id={`${bot.id}-browser`}
-            checked={bot.browser}
-            onCheckedChange={intents.setBrowser}
-          />
-        </div>
-      </DetailsSection>
-
-      <DetailsSection title={t("details.workingContext")}>
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-xs text-muted-foreground">
-            {t("details.freshStartHint", { name })} {t("details.freshStartStops", { name })}
-          </p>
-          <Confirm
-            trigger={<Button size="sm" />}
-            title={t("details.freshStart.title", { name })}
-            body={t("details.freshStart.body", { name })}
-            cancel={t("details.freshStart.cancel")}
-            confirm={t("details.freshStart")}
-            onConfirm={intents.freshStart}
-          >
-            <Icon icon={RotateCcwIcon} size="sm" />
-            {t("details.freshStart")}
-          </Confirm>
-        </div>
-      </DetailsSection>
+      <Apart>
+        <h3 className="text-xs font-medium text-muted-foreground">{t("details.workingContext")}</h3>
+        <p className="text-xs text-muted-foreground">
+          {t("details.freshStartHint", { name })} {t("details.freshStartStops", { name })}
+        </p>
+        <Confirm
+          trigger={<Button size="sm" />}
+          title={t("details.freshStart.title", { name })}
+          body={t("details.freshStart.body", { name })}
+          cancel={t("details.freshStart.cancel")}
+          confirm={t("details.freshStart")}
+          onConfirm={intents.freshStart}
+        >
+          <Icon icon={RotateCcwIcon} size="sm" />
+          {t("details.freshStart")}
+        </Confirm>
+      </Apart>
 
       {/* Last and on its own, so the one action that cannot be undone is never next to another. */}
       <Apart>
@@ -578,7 +821,88 @@ export function BotDetails({
           onDelete={intents.deleteBot}
         />
       </Apart>
-    </PanelFrame>
+    </>
+  );
+}
+
+/**
+ * One of a bot's settings: its icon, what it is (for a screen reader) and its
+ * value; a row that opens where it changes, where it can be changed here.
+ */
+function SettingRow({
+  icon,
+  term,
+  onOpen,
+  children,
+}: {
+  icon: LucideIcon;
+  term: string;
+  onOpen: (() => void) | undefined;
+  children: ReactNode;
+}) {
+  const body = (
+    <>
+      <Icon icon={icon} className="mt-0.5 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <dt className="sr-only">{term}</dt>
+        {children}
+      </div>
+    </>
+  );
+  return onOpen === undefined ? (
+    <div className="flex items-start gap-3 px-2 py-2">{body}</div>
+  ) : (
+    <div>
+      <button type="button" onClick={onOpen} className={cn(rowButton, "items-start")}>
+        {body}
+        <Icon icon={ChevronRightIcon} className="mt-0.5 text-muted-foreground" />
+      </button>
+    </div>
+  );
+}
+
+/** One of the apps a bot made: its tile, its name, its version, and whether it is archived. */
+function AppRow({ app, onOpen }: { app: BotAppSummary; onOpen: () => void }) {
+  const { t } = useI18n();
+  return (
+    <li>
+      <button type="button" onClick={onOpen} className={cn(rowButton, "items-center")}>
+        <AppTile app={app} size={32} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-sm font-medium">{app.name}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {app.archived
+              ? `${t("apps.version", { version: app.version })} · ${t("apps.archivedGroup")}`
+              : t("apps.version", { version: app.version })}
+          </span>
+        </span>
+        <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
+      </button>
+    </li>
+  );
+}
+
+/** A file the bot sent: its kind, its name and when, in one row that opens it. */
+function FileRow({ file, onOpen }: { file: BotFile; onOpen: () => void }) {
+  const ctx = usePresentation();
+  const { attachment } = file;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={ctx.i18n.t("file.open", { name: attachment.name })}
+        className={cn(rowButton, "items-center")}
+      >
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+          <FileKindIcon mediaType={attachment.mediaType} />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm">{attachment.name}</span>
+        <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
+          {activityTime(file.createdAt, ctx)}
+        </span>
+      </button>
+    </li>
   );
 }
 
@@ -763,8 +1087,9 @@ export interface RoomDetailsIntents {
 }
 
 /**
- * A room's details: who is in it, how long bots may talk among
- * themselves, and what the operator does to the room itself. While the room's
+ * A room's details: who is in it, three members at most with See all, how
+ * long bots may talk among themselves, and what the operator does to the
+ * room itself. While the room's
  * work is under way, Stop comes first under its profile, and asks first;
  * while it is behind the scenes, a line says so after that, with Bring back to the list.
  */
@@ -791,12 +1116,50 @@ export function RoomDetails({
   });
   const stopping = roomStop(room);
   const stopRef = useFocusAfterStop(headingRef);
+  // Its members in full, with Back, once they are more than its first page lists.
+  const [page, setPage] = useState<"main" | "members">("main");
+  useFocusOnPage(page, headingRef);
+  const membersList = (
+    <ListSection
+      title={t("room.membersTitle")}
+      items={members}
+      whole={page === "members"}
+      seeAll={(count) => ({
+        label: t("room.members.all", { count }),
+        aria: t("room.members.allLabel", { count }),
+      })}
+      onSeeAll={() => setPage("members")}
+    >
+      {(rows) => (
+        <ul className="appear flex flex-col [--avatar-cutout:var(--background)]">
+          {rows.map((bot) => (
+            <MemberRow key={bot.id} bot={bot} />
+          ))}
+        </ul>
+      )}
+    </ListSection>
+  );
+  if (page === "members") {
+    return (
+      <PanelFrame
+        title={t("room.membersTitle")}
+        onClose={onClose}
+        onBack={() => setPage("main")}
+        headingRef={headingRef}
+        headingId={headingId}
+        page={page}
+      >
+        {membersList}
+      </PanelFrame>
+    );
+  }
   return (
     <PanelFrame
       title={t("conversation.details")}
       onClose={onClose}
       headingRef={headingRef}
       headingId={headingId}
+      page={page}
     >
       <Profile
         picture={
@@ -860,17 +1223,7 @@ export function RoomDetails({
         </StopPlace>
       )}
       {room.hidden && <BackstageNotice name={name} onBringBack={intents.show} />}
-      <DetailsSection title={t("room.membersTitle")}>
-        {members.length === 0 ? (
-          <Quiet>{t("room.noMembers")}</Quiet>
-        ) : (
-          <ul className="flex flex-col [--avatar-cutout:var(--background)]">
-            {members.map((bot) => (
-              <MemberRow key={bot.id} bot={bot} />
-            ))}
-          </ul>
-        )}
-      </DetailsSection>
+      {membersList}
       <DetailsSection title={t("room.archiveSection")}>
         {archived && !unarchivable(room) ? (
           <p className="text-xs text-muted-foreground">{t("room.staysArchived")}</p>
