@@ -5,7 +5,7 @@ import { cn } from "../lib/cn";
 import { Faces } from "./Faces";
 
 /** How big a face is on a group's label: a 15 px face in a 24 px chip. */
-export const GROUP_FACE_SIZE = 15;
+const GROUP_FACE_SIZE = 15;
 
 /**
  * A group of tabs' mark and name, as its chip on the strip and its card in a
