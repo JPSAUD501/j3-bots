@@ -4,7 +4,7 @@ import type { BrowserInternalPage, DesktopClosed, DesktopClosedTab } from "@j3-b
 import { AppWindowIcon } from "lucide-react";
 import { useI18n } from "../../app/context";
 import { Icon } from "../../components/ui/icon";
-import { SiteTile } from "./SiteTile";
+import { TabTile } from "./TabTile";
 import { groupTint, useGroupName } from "./TabGroups";
 
 // What was closed and can be opened again, as the browser's menu and the tab
@@ -50,7 +50,12 @@ export function ClosedRow({
       const name = closedTabName(entry.tab, named);
       return (
         <span className="flex min-w-0 flex-1 items-center gap-2.5">
-          <SiteTile url={entry.tab.url} title={name} icon={entry.tab.icon} />
+          <TabTile
+            url={entry.tab.url}
+            title={name}
+            icon={entry.tab.icon}
+            internal={entry.tab.internal}
+          />
           <span className="truncate">{name}</span>
         </span>
       );
