@@ -95,6 +95,7 @@ import * as Base64 from "effect/encoding/Base64";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AppData } from "../apps/AppData.ts";
@@ -120,6 +121,7 @@ import {
 import { ConnectorInputs } from "../connectors/ConnectorInputs.ts";
 import type { CallPlace } from "../turns/callSteps.ts";
 import { ConnectorSteps } from "../turns/ConnectorSteps.ts";
+import { type ActDid, BrowserActs } from "../turns/BrowserActs.ts";
 import { BrowserBatches } from "../turns/BrowserBatches.ts";
 import { PhoneSteps } from "../turns/PhoneSteps.ts";
 import { ComputerSteps } from "../turns/ComputerSteps.ts";
@@ -416,6 +418,8 @@ export const layer = Layer.effect(
     const phoneAccess = yield* PhoneAccess;
     const phoneSteps = yield* PhoneSteps;
     const browserBatches = yield* BrowserBatches;
+    const browserActs = yield* BrowserActs;
+    const layerScope = yield* Effect.scope;
     const random = yield* SecureRandom.SecureRandom;
     const phoneLinks = yield* PhoneLinks;
     const computerAccess = yield* ComputerAccess;
@@ -1477,6 +1481,29 @@ export const layer = Layer.effect(
 
     const decodeAction = Schema.decodeUnknownEffect(BrowserAction);
 
+    /**
+     * Where a browser call is, claimed for its turn: none for one no turn of
+     * the session holds, as a subagent's, or one that cannot be claimed now.
+     */
+    const placeOf = (tool: BrowserToolName, call: Call): Effect.Effect<Option.Option<CallPlace>> =>
+      turnTools
+        .claimConnectorCall({
+          tool,
+          requestId: call.requestId,
+          caller: call.caller,
+          arguments: call.arguments,
+        })
+        .pipe(Effect.asSome, Effect.orElseSucceed(Option.none));
+
+    /** Keeps what a call's actions did on its step, once the claim of `place` is known. */
+    const keepDid = (
+      place: Fiber.Fiber<Option.Option<CallPlace>>,
+      acts: ReadonlyArray<ActDid>,
+    ): Effect.Effect<void> =>
+      Effect.flatMap(Fiber.join(place), (found) =>
+        Option.isSome(found) ? browserActs.did(found.value, acts) : Effect.void,
+      );
+
     /** A batch's step as it runs, its action checked as `browser_act` checks one. */
     const planStep = (step: BrowserBatchStep, i: number): Effect.Effect<BatchPlanStep, Refused> => {
       const snapshot = step.snapshot ?? false;
@@ -1555,6 +1582,9 @@ export const layer = Layer.effect(
               } as const);
         }),
       ),
+      // The call is claimed for its turn beside the action, never before it, so its step can
+      // say what it did without the action waiting on the claim, or a claim that fails keeping
+      // it from running. Its step then says what it was to do.
       browser_act: framedHandler(browserTools.browser_act.input, (input, call) =>
         Effect.gen(function* () {
           const botId = yield* browsing(call.caller);
@@ -1562,9 +1592,12 @@ export const layer = Layer.effect(
           const action = yield* decodeAction(step, DECODE_OPTIONS).pipe(
             Effect.mapError((error) => new Refused({ reason: error.message })),
           );
-          const done = yield* browser.tools
+          const place = yield* Effect.forkIn(placeOf("browser_act", call), layerScope);
+          const { did, ...done } = yield* browser.tools
             .act(botId, tab, action)
             .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
+          if (did !== undefined)
+            yield* Effect.forkIn(keepDid(place, [{ step: 0, did }]), layerScope);
           const value = yield* encodeJson(BrowserActResult)(done).pipe(Effect.orDie);
           return { _tag: "result", value } as const;
         }),
@@ -1593,7 +1626,10 @@ export const layer = Layer.effect(
           const done = yield* browser.tools
             .batch(botId, input.tab, steps)
             .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
-          if (Option.isSome(place)) yield* browserBatches.ran(place.value, done.ran);
+          if (Option.isSome(place)) {
+            yield* browserBatches.ran(place.value, done.ran);
+            yield* browserActs.did(place.value, done.acts);
+          }
           const value = yield* encodeJson(BrowserBatchResult)(done.result).pipe(Effect.orDie);
           return { _tag: "result", value } as const;
         }),

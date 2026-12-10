@@ -56,6 +56,17 @@ const PAGES: Readonly<Record<string, string>> = {
       <label>Name on card <input id="holder" value="Ana Souza"></label>
     </form>
     <iframe srcdoc='<label>Numero do cartao <input name="cardnumber" value="5555555555554444"></label>'></iframe>`,
+  // Elements a step names by what the accessibility tree calls them.
+  "/names": `<meta charset="utf-8"><title>Names</title>
+    <label><input type="checkbox" id="direct"> Só voos diretos</label>
+    <button role="switch" aria-checked="false" aria-label="Notificações"
+      onclick="this.setAttribute('aria-checked', String(this.getAttribute('aria-checked') !== 'true'))"></button>
+    <label>E-mail <input id="email"></label>
+    <label>Senha <input type="password" id="password"></label>
+    <label>Mês <select><option value="1">Janeiro</option><option value="3">Março</option></select></label>
+    <button>Comprar</button>
+    <button>Plan: "Lisboa" it's ${"very ".repeat(30)}long</button>
+    <label><input type="checkbox" id="keep"> Keep hunter-two-secret <input type="password" value="hunter-two-secret"></label>`,
   "/dialog": `<title>Dialog</title><button onclick="document.title = String(confirm('Leave?'))">Leave</button>`,
   // A frame away from the corner, past a margin, a border and padding.
   "/settings": `<title>Settings</title>
@@ -194,6 +205,80 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
           reason(yield* Effect.flip(driver.act({ action: "click", locator: send }))),
           "stale-ref",
         );
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "says what each action did, by its element's role and name, and never what was typed",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/names` }, {});
+        const { tree } = yield* driver.snapshot({ includeImage: false });
+        const act = (action: Parameters<DriverPage["act"]>[0]) => driver.act(action);
+
+        // A box says whether the click left it checked.
+        const direct = refOf(tree, "Só voos diretos");
+        assert.deepStrictEqual(yield* act({ action: "click", locator: direct }), {
+          did: { target: { role: "checkbox", name: "Só voos diretos", checked: true } },
+        });
+        assert.deepStrictEqual(yield* act({ action: "click", locator: direct }), {
+          did: { target: { role: "checkbox", name: "Só voos diretos", checked: false } },
+        });
+        assert.deepStrictEqual(
+          yield* act({ action: "click", locator: refOf(tree, "Notificações") }),
+          { did: { target: { role: "switch", name: "Notificações", checked: true } } },
+        );
+
+        // A field by its name, the typing nowhere.
+        const typed = [
+          yield* act({ action: "type", locator: refOf(tree, "E-mail"), text: "ada@example.com" }),
+          yield* act({ action: "type", locator: refOf(tree, "Senha"), text: "hunter-three" }),
+        ];
+        assert.deepStrictEqual(typed, [
+          { did: { target: { role: "textbox", name: "E-mail" } } },
+          { did: { target: { role: "textbox", name: "Senha" } } },
+        ]);
+
+        // A select by its own name and the option's label.
+        assert.deepStrictEqual(
+          yield* act({ action: "select", locator: refOf(tree, "Mês"), values: ["3"] }),
+          {
+            selected: ["3"],
+            did: { target: { role: "combobox", name: "Mês" }, option: "Março" },
+          },
+        );
+
+        // A name YAML quotes, with quotes of its own, is cut with an ellipsis.
+        const plan = `aria-ref=${/- 'button "Plan: .*\[ref=(\S+?)\]/.exec(tree)?.[1] ?? ""}`;
+        const long = yield* act({ action: "click", locator: plan });
+        const name = long.did?.target?.name ?? "";
+        assert.strictEqual(name.length, 80);
+        assert.match(name, /^Plan: "Lisboa" it's very very .*…$/);
+        // A name holds what the page hides behind dots as the snapshot does: masked.
+        const keep = yield* act({
+          action: "click",
+          locator: refOf(tree, "Keep •••••••• ••••••••"),
+        });
+        assert.strictEqual(keep.did?.target?.name, `Keep ${MASKED_VALUE} ${MASKED_VALUE}`);
+        assert.notInclude(JSON.stringify(keep), "hunter-two-secret");
+
+        // A selector's element goes unnamed, and leaves the snapshot's refs working.
+        assert.deepStrictEqual(yield* act({ action: "click", locator: "text=Comprar" }), {});
+        assert.deepStrictEqual(yield* act({ action: "hover", locator: refOf(tree, "Comprar") }), {
+          did: { target: { role: "button", name: "Comprar" } },
+        });
+
+        // A named key is kept, a character never; a point has no element to name.
+        assert.deepStrictEqual(yield* act({ action: "press", key: "Enter" }), {
+          did: { key: "Enter" },
+        });
+        assert.deepStrictEqual(yield* act({ action: "press", key: "a", modifiers: ["Control"] }), {
+          did: { key: "Control+a" },
+        });
+        assert.deepStrictEqual(yield* act({ action: "press", key: "a" }), {});
+        assert.deepStrictEqual(yield* act({ action: "click", x: 5, y: 5 }), {});
       }).pipe(Effect.scoped),
     60_000,
   );

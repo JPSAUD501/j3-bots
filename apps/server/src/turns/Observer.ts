@@ -95,6 +95,7 @@ import { Wakes } from "./Wakes.ts";
 import { WorkSteps } from "./WorkSteps.ts";
 import { WorkImages } from "../attachments/WorkImages.ts";
 import { annotate } from "./ConnectorSteps.ts";
+import { annotateActs } from "./BrowserActs.ts";
 import { annotateBatch } from "./BrowserBatches.ts";
 import { annotatePhone } from "./PhoneSteps.ts";
 import { LittleOnes, toldOnes } from "./LittleOnes.ts";
@@ -1199,6 +1200,7 @@ export const layer = Layer.effect(
     const withConnector = annotate(sql);
     const withPhone = annotatePhone(sql);
     const withBatch = annotateBatch(sql);
+    const withActs = annotateActs(sql);
     const withComputer = annotateComputer(sql);
 
     /** Whether the fold holds the step already: a step is written again as it changes. */
@@ -1273,7 +1275,7 @@ export const layer = Layer.effect(
               stepId: shown.id,
               given: viewedImage,
             });
-      // What J3 Bots added to a connector's, the phone's, a batch's or a computer's step stays as
+      // What J3 Bots added to a connector's, the phone's, a browser action's or a computer's step stays as
       // the engine writes it again.
       const work = yield* withConnector(
         session.id,
@@ -1284,6 +1286,7 @@ export const layer = Layer.effect(
       ).pipe(
         Effect.flatMap((step) => withPhone(session.id, step)),
         Effect.flatMap((step) => withBatch(session.id, step)),
+        Effect.flatMap((step) => withActs(session.id, step)),
         Effect.flatMap((step) => withComputer(session.id, step)),
       );
       yield* sql`

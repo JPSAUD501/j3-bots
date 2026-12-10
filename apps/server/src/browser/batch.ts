@@ -2,6 +2,7 @@
 import {
   type BatchRan,
   type BotId,
+  type BrowserActDid,
   type BrowserAction,
   type BrowserBatchPage,
   type BrowserBatchResult,
@@ -40,10 +41,15 @@ export interface BatchTab {
   readonly page: Effect.Effect<BrowserPageState>;
 }
 
-/** What a batch did: its result as the bot reads it, and how far it got. */
+/**
+ * What a batch did: its result as the bot reads it, how far it got, and what
+ * each of its actions that ran did, by the step's number from 1, for its
+ * step in the conversation.
+ */
 export interface BatchDone {
   readonly result: BrowserBatchResult;
   readonly ran: BatchRan;
+  readonly acts: ReadonlyArray<{ readonly step: number; readonly did: BrowserActDid }>;
 }
 
 /** The least time a step starts with: less, and the batch stops before it. */
@@ -126,6 +132,7 @@ export const runBatch = Effect.fnUntraced(function* (
   const lines: Array<string> = [];
   const snapshots: Array<BrowserBatchPage & { readonly after: number }> = [];
   const notices = new Set<string>();
+  const acts: Array<{ readonly step: number; readonly did: BrowserActDid }> = [];
   let stop: { readonly why: "failed" | "person" | "time"; readonly text: string } | undefined;
   let done = 0;
   const noticed = <A extends { readonly notice?: string }>(value: A): A => {
@@ -167,7 +174,8 @@ export const runBatch = Effect.fnUntraced(function* (
           );
         case "act":
           return Effect.map(tools.act(botId, tab.ref, actionWithin(step.action, left)), (done) => {
-            const { selected } = noticed(done);
+            const { selected, did } = noticed(done);
+            if (did !== undefined) acts.push({ step: n, did });
             return selected === undefined ? "done" : `selected ${selected.join(", ") || "nothing"}`;
           });
         case "wait":
@@ -216,5 +224,6 @@ export const runBatch = Effect.fnUntraced(function* (
   return {
     result,
     ran: stop === undefined ? { done } : { done, stopped: stop.why },
+    acts,
   } satisfies BatchDone;
 });

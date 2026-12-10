@@ -2,6 +2,7 @@
 import type { ElementHandle, Locator } from "playwright-core";
 import { BrowserHostError } from "@j3-bots/contracts";
 import {
+  checkedState,
   focusTextTarget,
   holdsFocus,
   isConnected,
@@ -42,6 +43,8 @@ export interface Target {
   readonly scrollBy: (x: number, y: number) => Promise<void>;
   /** How many elements it matches now. */
   readonly count: () => Promise<number>;
+  /** Whether it is checked, read from the page: a box, a radio or a switch; so checked by the caller. */
+  readonly checked: () => Promise<unknown>;
 }
 
 export const locatorTarget = (name: string, locator: Locator): Target => ({
@@ -59,7 +62,11 @@ export const locatorTarget = (name: string, locator: Locator): Target => ({
   options: () => locator.evaluate(selectOptions),
   scrollBy: (x, y) => locator.evaluate(scrollElement, [x, y] as const),
   count: () => locator.count(),
+  checked: () => locator.evaluate(checkedState, null, { timeout: CHECKED_MS }),
 });
+
+/** How long reading whether a target is checked may take: the action is done, and this only names it. */
+const CHECKED_MS = 250;
 
 // Playwright's words for an element no longer in its document, or a handle of a page that left.
 const GONE =
@@ -92,4 +99,5 @@ export const handleTarget = <E>(name: string, handle: ElementHandle<E>): Target 
   scrollBy: (x, y) => onElement(() => handle.evaluate(scrollElement, [x, y] as const)),
   count: () =>
     onElement(() => handle.evaluate(isConnected)).then((connected) => (connected ? 1 : 0)),
+  checked: () => onElement(() => handle.evaluate(checkedState)),
 });

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
   ActivityKind,
+  BrowserActDid,
+  BrowserActTarget,
   BrowserStepAction,
   ComputerAction,
   CredentialFill,
@@ -90,6 +92,82 @@ const browserWords: Record<BrowserStepAction, { readonly did: Phrase; readonly d
   close: { did: "browser.step.close.did", doing: "browser.step.close.doing" },
   batch: { did: "tool.browser.did", doing: "tool.browser.doing" },
 };
+
+/** A key as a shortcut is written: `Ctrl+A`, `Esc`, `↓`. */
+const keyNames: Readonly<Record<string, string>> = {
+  Control: "Ctrl",
+  Escape: "Esc",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+};
+
+/** A key a step kept (`BrowserActDid.key`), as a person reads it: `Enter`, `Ctrl+A`. */
+const keyText = (key: string): string => {
+  // `+` joins the keys, and may be the key itself, last: "Control++".
+  const parts = key.endsWith("++") ? [...key.slice(0, -2).split("+"), "+"] : key.split("+");
+  return parts
+    .map((part) => keyNames[part] ?? ([...part].length === 1 ? part.toUpperCase() : part))
+    .join("+");
+};
+
+/** A click on an element in words: what it did to it, by its role and whether it is checked now. */
+const clickPhrase = (target: BrowserActTarget): KeyWith<"name"> => {
+  switch (target.role) {
+    case "checkbox":
+    case "menuitemcheckbox":
+      if (target.checked === undefined) return "browser.step.click.on";
+      return target.checked ? "browser.step.click.checked" : "browser.step.click.unchecked";
+    case "switch":
+      if (target.checked === undefined) return "browser.step.click.on";
+      return target.checked ? "browser.step.click.switchedOn" : "browser.step.click.switchedOff";
+    case "radio":
+    case "menuitemradio":
+    case "option":
+      return "browser.step.click.chose";
+    case "link":
+      return "browser.step.click.link";
+    default:
+      return "browser.step.click.on";
+  }
+};
+
+/**
+ * What a browser action did, by the element it went to, as its host told
+ * (`BrowserActDid`): "Checked “Direct flights only”", "Typed in “Email”",
+ * "Chose “March” in “Month”". Null where its host told nothing that names
+ * it, and the step says what it did on the page.
+ */
+function browserDidText(action: BrowserStepAction, did: BrowserActDid, { t }: I18n): string | null {
+  const { target, option, to, key } = did;
+  switch (action) {
+    case "click":
+      return target === undefined ? null : t(clickPhrase(target), { name: target.name });
+    case "type":
+      return target === undefined ? null : t("browser.step.type.in", { name: target.name });
+    case "hover":
+      return target === undefined ? null : t("browser.step.hover.on", { name: target.name });
+    case "select":
+      if (target === undefined) return null;
+      return option === undefined
+        ? t("browser.step.select.in", { name: target.name })
+        : t("browser.step.select.option", { name: target.name, option });
+    case "drag":
+      if (target !== undefined && to !== undefined)
+        return t("browser.step.drag.onTo", { name: target.name, to: to.name });
+      if (target !== undefined) return t("browser.step.drag.on", { name: target.name });
+      return to === undefined ? null : t("browser.step.drag.to", { to: to.name });
+    case "upload":
+      return target === undefined ? null : t("browser.step.upload.in", { name: target.name });
+    case "press":
+      return key === undefined ? null : t("browser.step.press.key", { key: keyText(key) });
+    case "scroll":
+      return target === undefined ? null : t("browser.step.scroll.in", { name: target.name });
+    default:
+      return null;
+  }
+}
 
 /** What a computer step did there, and on which computer: `{computer}`. */
 const computerWords: Record<
@@ -193,6 +271,12 @@ function stepWords(
       const count = browser.steps.length;
       return i18n.plural(running ? "browser.step.batch.doing" : "browser.step.batch.did", count);
     }
+    // Once it ran, an action its host named says what it did to which element.
+    const named =
+      running || browser.did === undefined
+        ? null
+        : browserDidText(browser.action, browser.did, i18n);
+    if (named !== null) return named;
     const words = browserWords[browser.action];
     return t(running ? words.doing : words.did);
   }

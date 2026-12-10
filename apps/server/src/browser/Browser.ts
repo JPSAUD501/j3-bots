@@ -5,7 +5,7 @@ import {
   AvatarChoice,
   type BotId,
   type BrowserAction,
-  type BrowserActResult,
+  type BrowserActOutcome,
   type BrowserBotName,
   type BrowserDialog,
   type BrowserDoneResult,
@@ -255,11 +255,12 @@ export interface BrowserTools {
     botId: BotId,
     input: BrowserToolInput<"browser_snapshot">,
   ) => Effect.Effect<Noticed<BrowserPageSnapshot>, BrowserToolRefused>;
+  /** Runs one action; what it did (`did`) is for its step, never for the bot. */
   readonly act: (
     botId: BotId,
     tab: BrowserTabRef | undefined,
     action: BrowserAction,
-  ) => Effect.Effect<BrowserActResult, BrowserToolRefused>;
+  ) => Effect.Effect<Noticed<BrowserActOutcome>, BrowserToolRefused>;
   /**
    * Runs `steps` in order on one tab, the one `tab` names or the bot's
    * current tab, each through the tool it stands for, within the call's

@@ -193,9 +193,62 @@ export const BrowserAction = Schema.Union([
 ]);
 export type BrowserAction = typeof BrowserAction.Type;
 
-/** What a `select` action leaves selected: the values of the options now chosen. */
+/** The longest name of an element, or of an option, an action's step keeps: a longer one is cut, with an ellipsis. */
+export const MAX_BROWSER_TARGET_NAME = 80;
+
+/** An element's accessible name, as a step keeps it. */
+export const BrowserTargetName = Schema.String.check(
+  Schema.isTrimmed(),
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_BROWSER_TARGET_NAME),
+);
+
+/** An element's WAI-ARIA role, as the accessibility tree gives it: `button`, `checkbox`, `textbox`. */
+export const BrowserTargetRole = Schema.String.check(Schema.isPattern(/^[a-z]{1,32}$/));
+
+/**
+ * The element an action went to, as the page's accessibility tree names it,
+ * the bot's snapshot alike: its role and its name, never its value.
+ * `checked`, for a box, a switch or a radio a left click went to, is whether
+ * it is checked once the click is done.
+ */
+export const BrowserActTarget = Schema.Struct({
+  role: BrowserTargetRole,
+  name: BrowserTargetName,
+  checked: Schema.optionalKey(Schema.Boolean),
+});
+export type BrowserActTarget = typeof BrowserActTarget.Type;
+
+/** A key `press` sent, as it names it: kept only for a named key, never for a character. */
+export const BrowserActKey = Schema.String.check(
+  Schema.isTrimmed(),
+  Schema.isMinLength(2),
+  Schema.isMaxLength(64),
+);
+
+/**
+ * What an action did, in what a person reads in its step: the element it
+ * went to (`target`), the option a `select` chose when it chose one
+ * (`option`, its label), where a `drag` let go (`to`), and the key a `press`
+ * sent when it is a named key or a shortcut (`key`). What a bot types is
+ * never kept. Each is left out where the host could not tell it: an action
+ * by a point, an element with no name, a host before 0.27.
+ */
+export const BrowserActDid = Schema.Struct({
+  target: Schema.optionalKey(BrowserActTarget),
+  option: Schema.optionalKey(BrowserTargetName),
+  to: Schema.optionalKey(BrowserActTarget),
+  key: Schema.optionalKey(BrowserActKey),
+});
+export type BrowserActDid = typeof BrowserActDid.Type;
+
+/**
+ * What an action did. `selected`: what a `select` action leaves selected,
+ * the values of the options now chosen. `did`: what its step says it did.
+ */
 export const BrowserActOutcome = Schema.Struct({
   selected: Schema.optionalKey(Schema.Array(Schema.String)),
+  did: Schema.optionalKey(BrowserActDid),
 });
 export type BrowserActOutcome = typeof BrowserActOutcome.Type;
 
@@ -470,7 +523,11 @@ export const BrowserSnapshotResult = Schema.Struct({
 });
 export type BrowserSnapshotResult = typeof BrowserSnapshotResult.Type;
 
-export const BrowserActResult = Schema.Struct({ ...BrowserActOutcome.fields, ...noticeField });
+/** What `browser_act` returns. What its step says it did goes to the conversation, not to the bot. */
+export const BrowserActResult = Schema.Struct({
+  selected: BrowserActOutcome.fields.selected,
+  ...noticeField,
+});
 export type BrowserActResult = typeof BrowserActResult.Type;
 
 export const BrowserEvaluateResult = Schema.Struct({
