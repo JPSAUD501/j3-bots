@@ -32,6 +32,7 @@ export {
 export {
   avatarShapeText,
   botColorText,
+  tabGroupName,
   botModelName,
   deleteBotText,
   effortText,

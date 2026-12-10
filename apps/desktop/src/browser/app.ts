@@ -1724,6 +1724,21 @@ export const serveBrowser = (options: {
       });
     };
 
+    /** The group each of the shared windows' tabs is in, as the server lists it. */
+    const groupedNow = (state: DesktopBrowserState) => {
+      const groups = new Map(
+        state.windows.flatMap((window) => window.groups.map((group) => [group.id, group])),
+      );
+      return state.tabs.map((tab) => {
+        const group = tab.group === null ? undefined : groups.get(tab.group);
+        return {
+          ref: tab.ref,
+          group:
+            group === undefined ? null : { id: group.id, title: group.title, color: group.color },
+        };
+      });
+    };
+
     let extensionsScheduled = false;
     /**
      * Tells the windows the extensions now, once for everything that changes
@@ -1923,6 +1938,7 @@ export const serveBrowser = (options: {
         if (!window.isDestroyed())
           window.webContents.send(IPC_CHANNELS.browserChanged, encodeState(stateFor(here)));
       }
+      runFork(browser.grouped(groupedNow(stateFor(null))));
       draw();
       if (!restoring) tabsKept.changed();
       closeEmpty();

@@ -20,6 +20,10 @@ export const siteOf = (url: string): string => {
   return hostname.startsWith("www.") ? hostname.slice(4) : hostname;
 };
 
+/** The letter that stands for a site where its icon would be. */
+export const siteLetter = (url: string, title: string) =>
+  (siteOf(url) || title).trim().charAt(0).toLocaleUpperCase() || "·";
+
 /** A point, in whatever units its space has. */
 export interface Point {
   readonly x: number;

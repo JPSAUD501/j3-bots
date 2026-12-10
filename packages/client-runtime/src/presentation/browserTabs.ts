@@ -5,6 +5,7 @@ import {
   type BrowserController,
   type BrowserInput,
   type BrowserTab,
+  type BrowserTabGroup,
   type BrowserTabHolder,
   type BrowserTabIcon,
   type BrowserTabRef,
@@ -58,6 +59,8 @@ export interface ViewerTab {
   readonly private: boolean;
   /** Its site's icon, once the browser running it drew one. */
   readonly icon: BrowserTabIcon | null;
+  /** The group its desktop's strip has it in, from a server and a desktop that share groups. */
+  readonly group: BrowserTabGroup | null;
 }
 
 const epochMs = (value: DateTime.Utc): number => DateTime.toEpochMillis(value);
@@ -104,6 +107,7 @@ export const sharedViewerTab = (tab: SharedBrowserTab, here: DeviceId | null): V
   holder: holderOf(tab.heldBy, here),
   private: tab.private,
   icon: tab.icon ?? null,
+  group: tab.group ?? null,
 });
 
 /**
@@ -126,6 +130,7 @@ export const botViewerTab = (tab: BrowserTab, here: DeviceId | null): ViewerTab 
     holder,
     private: false,
     icon: tab.icon ?? null,
+    group: null,
   };
 };
 
@@ -143,6 +148,41 @@ export const viewerTabsOf = (input: {
   const { shared, all, own, here } = input;
   if (shared) return all === null ? null : all.map((tab) => sharedViewerTab(tab, here));
   return own === null ? null : own.map((tab) => botViewerTab(tab, here));
+};
+
+/** One card of the tabs' grid: a tab alone, or a group as one card of its tabs. */
+export type TabGridCard =
+  | { readonly kind: "tab"; readonly tab: ViewerTab }
+  | {
+      readonly kind: "group";
+      readonly group: BrowserTabGroup;
+      /** Its tabs, in the order the list has them. */
+      readonly tabs: ReadonlyArray<ViewerTab>;
+    };
+
+/**
+ * The tabs' grid, as Chrome's on a phone: each tab in a group goes in the
+ * group's card, which takes the place of the group's first tab, and every
+ * other tab is a card of its own (decision 0183).
+ */
+export const tabGridOf = (tabs: ReadonlyArray<ViewerTab>): ReadonlyArray<TabGridCard> => {
+  const groups = new Map<string, ViewerTab[]>();
+  const cards: Array<TabGridCard> = [];
+  for (const tab of tabs) {
+    if (tab.group === null) {
+      cards.push({ kind: "tab", tab });
+      continue;
+    }
+    const held = groups.get(tab.group.id);
+    if (held !== undefined) {
+      held.push(tab);
+      continue;
+    }
+    const grouped = [tab];
+    groups.set(tab.group.id, grouped);
+    cards.push({ kind: "group", group: tab.group, tabs: grouped });
+  }
+  return cards;
 };
 
 /**

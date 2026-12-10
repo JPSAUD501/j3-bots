@@ -4224,6 +4224,7 @@ export const en = {
   "browser.sheet.waitForMe.line.other": "{names} stop on this tab until you say",
   "browser.sheet.reply": "Reply to {name}",
   "browser.sheet.nobody": "No bot is on this tab.",
+  "browser.grid.allTabs": "All tabs",
   "browser.grid.new": "New",
   "browser.grid.close": "Close {title}",
   "browser.grid.closed": "Tab closed.",

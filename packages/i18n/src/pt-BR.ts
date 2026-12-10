@@ -4292,6 +4292,7 @@ const sentences = {
   "browser.sheet.waitForMe.line.other": "{names} param nesta aba até você dizer",
   "browser.sheet.reply": "Responder para {name}",
   "browser.sheet.nobody": "Nenhum bot está nesta aba.",
+  "browser.grid.allTabs": "Todas as abas",
   "browser.grid.new": "Nova",
   "browser.grid.close": "Fechar {title}",
   "browser.grid.closed": "Aba fechada.",

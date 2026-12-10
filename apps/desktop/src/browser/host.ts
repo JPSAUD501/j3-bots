@@ -28,6 +28,7 @@ import {
   BrowserSignInAsked,
   BrowserPageState,
   type BrowserHeldExtension,
+  type BrowserTabGroup,
   type BrowserTabGroupAsked,
   type BrowserTabIcon,
   BrowserTabRef,
@@ -176,6 +177,13 @@ export interface DesktopBrowser {
   readonly close: (ref: BrowserTabRef) => Effect.Effect<void>;
   /** The tab the person has in front of them, or none. */
   readonly focus: (ref: BrowserTabRef | null) => Effect.Effect<void>;
+  /**
+   * The group each tab is in on the strip now, or none: the server hears of
+   * each shared tab whose group changed (decision 0182).
+   */
+  readonly grouped: (
+    tabs: ReadonlyArray<{ readonly ref: BrowserTabRef; readonly group: BrowserTabGroup | null }>,
+  ) => Effect.Effect<void>;
   /**
    * Shows the tab in `window` at `bounds`, in the window's own coordinates,
    * moving its view there if another window had it.
@@ -362,6 +370,10 @@ export interface BrowserPermissions {
   readonly automation: (tab: DesktopTab, automated: boolean) => Effect.Effect<void>;
 }
 
+/** Whether two of a tab's groups are the same as the server would list them. */
+const sameGroup = (a: BrowserTabGroup | null, b: BrowserTabGroup | null): boolean =>
+  a === null || b === null ? a === b : a.id === b.id && a.title === b.title && a.color === b.color;
+
 interface Entry {
   readonly tab: DesktopTab;
   readonly session: Session;
@@ -381,6 +393,8 @@ interface Entry {
   readonly drawing: TabDrawing;
   /** Its site's icon, as the tab shows it now. */
   icon: BrowserTabIcon | null;
+  /** The group the strip has it in, as the server was last told. */
+  group: BrowserTabGroup | null;
   /** The area of the viewer who holds it from another device: never while the person here uses it. */
   readonly viewer: ViewerArea;
   /**
@@ -1004,6 +1018,7 @@ export const makeDesktopBrowser = (options: {
           visited: new Set(),
           drawing: yield* makeTabDrawing(contents, drawingScript, scope),
           icon: null,
+          group: null,
           viewer: makeViewerArea({
             emulate: tab.driver.emulate,
             fork: (quiet) => run(Effect.forkIn(quiet, scope)),
@@ -1295,6 +1310,7 @@ export const makeDesktopBrowser = (options: {
               pointers: true,
               automation: true,
               icons: true,
+              groups: true,
               emulation: true,
               logins: true,
               snapshotBoxes: true,
@@ -1311,6 +1327,9 @@ export const makeDesktopBrowser = (options: {
             tabs,
             icons: listed.flatMap((entry) =>
               entry.icon === null ? [] : [{ tab: entry.tab.ref, icon: entry.icon }],
+            ),
+            groups: listed.flatMap((entry) =>
+              entry.group === null ? [] : [{ tab: entry.tab.ref, group: entry.group }],
             ),
             paints: paintsNow,
             ...(restored.length === 0 ? {} : { restored }),
@@ -1735,6 +1754,23 @@ export const makeDesktopBrowser = (options: {
           const entry = entries.get(ref);
           return entry === undefined ? Effect.void : ended(entry, false);
         }),
+      grouped: (grouping) =>
+        Effect.forEach(
+          grouping,
+          ({ ref, group }) =>
+            Effect.suspend(() => {
+              const entry = entries.get(ref);
+              if (entry === undefined || entry.ended || sameGroup(entry.group, group)) {
+                return Effect.void;
+              }
+              entry.group = group;
+              if (!entry.reported) return Effect.void;
+              return Effect.flatMap(entry.tab.driver.state, (page) =>
+                tell({ type: "tab.changed", page, group }),
+              );
+            }),
+          { discard: true },
+        ),
       focus: (ref) =>
         Effect.suspend(() => {
           const entry = ref === null ? undefined : entries.get(ref);

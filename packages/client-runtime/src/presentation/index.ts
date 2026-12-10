@@ -112,6 +112,7 @@ export {
   type PageSize,
   pagePoint,
   type Point,
+  siteLetter,
   siteOf,
 } from "./browser.ts";
 export {
@@ -141,6 +142,8 @@ export {
   pageUseStep,
   pointersInPicture,
   sharedViewerTab,
+  tabGridOf,
+  type TabGridCard,
   tabAfterClose,
   tabComputerName,
   tabFaces,

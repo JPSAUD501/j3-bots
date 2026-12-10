@@ -149,10 +149,6 @@ export const tabName = (
   return tab.title.trim() !== "" && tab.url !== "" ? tab.title : siteOf(tab.url) || named(null);
 };
 
-/** The letter that stands for a site where its icon would be. */
-export const siteLetter = (url: string, title: string) =>
-  (siteOf(url) || title).trim().charAt(0).toLocaleUpperCase() || "·";
-
 /** A file's size, as a person reads it. */
 export const sizeText = (bytes: number, locale: string) => {
   const [value, unit] =

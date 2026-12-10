@@ -53,6 +53,15 @@ export const avatarShapeText = (shape: AvatarShapeName, { t }: I18n) => t(`avata
 /** A bot color's name, as a picker reads it out. */
 export const botColorText = (color: BotColor, { t }: I18n) => t(`avatar.color.${color}`);
 
+/** What a group of tabs is called: its name, or for one with none, its color's ("Teal group"). */
+export const tabGroupName = (
+  group: { readonly title: string; readonly color: BotColor },
+  i18n: I18n,
+): string =>
+  group.title === ""
+    ? i18n.t("desktopBrowser.tabGroups.unnamed", { color: botColorText(group.color, i18n) })
+    : group.title;
+
 /** Why a file opened as a template cannot make a bot. */
 export function templateReadText(
   read: Exclude<TemplateRead, { readonly _tag: "template" }>,

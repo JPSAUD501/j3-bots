@@ -999,3 +999,24 @@ it.effect("lists a tab with the icon its browser drew, and without one once it h
     yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref && tab.icon === undefined));
   }).pipe(Effect.provide(TestDomain.layer)),
 );
+
+it.effect("lists a tab in the group its desktop's strip has it in, until it leaves the group", () =>
+  Effect.gen(function* () {
+    const bot = yield* createBot("Ana");
+    const { host } = yield* desktop(laptop, { screencast: true, input: true, groups: true });
+    const ref = yield* open(bot.id, "https://news.example.test/");
+    const [page] = yield* host.tabs;
+    assert.isDefined(page);
+    const group = { id: "g1", title: "Lisbon trip", color: "sky" } as const;
+    yield* host.emit({ type: "tab.changed", page, group });
+    yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref && tab.group?.id === "g1"));
+    // A change of its page alone says nothing of its group: it stays in it.
+    yield* host.emit({ type: "tab.changed", page: { ...page, title: "News" } });
+    const listed = yield* tabsWhen((tabs) =>
+      tabs.some((tab) => tab.ref === ref && tab.title === "News"),
+    );
+    assert.deepStrictEqual(listed.find((tab) => tab.ref === ref)?.group, group);
+    yield* host.emit({ type: "tab.changed", page, group: null });
+    yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref && tab.group === undefined));
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
