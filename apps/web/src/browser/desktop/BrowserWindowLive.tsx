@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SecretsHandle } from "@j3-bots/client-runtime";
-import { CONTROLS_ROW } from "@j3-bots/desktop-bridge";
+import { browserStripRow } from "@j3-bots/desktop-bridge";
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import { RosterProvider } from "../../app/context";
@@ -12,6 +12,7 @@ import { giveStockDark } from "../../preferences/preferences";
 import { ThemeRuntime } from "../../themes/ThemeRuntime";
 import { useReportWindowControls } from "../../live/windowControls";
 import { BrowserProvider, useBrowser } from "../context";
+import { onWindows } from "./controls";
 import { DesktopBrowser } from "./DesktopBrowser";
 import { useBrowserForms } from "./forms";
 import { useBrowserLogins } from "./logins";
@@ -34,9 +35,11 @@ function Themed({ app }: { readonly app: Desktop }) {
   const themes = useThemesView(j3);
   const intents = useMemo(() => themesIntents(j3), [j3]);
   const named = usePageNamer();
-  // Its tab strip is its top row, which its controls share.
-  useReportWindowControls(app, CONTROLS_ROW.browserStrip);
   const state = useDesktopBrowser(app.browser);
+  // Its tab strip is its top row, which its controls share, with the band a restored window
+  // resizes from on Windows above it.
+  const fills = state !== null && windowHere(state)?.fills === true;
+  useReportWindowControls(app, browserStripRow({ windows: onWindows, fills }));
   // The window goes by the name the person gave it, else by its tab in front, as Chrome's does.
   const front = state === null ? null : frontOf(state);
   const name = state === null ? "" : (windowHere(state)?.name ?? "");

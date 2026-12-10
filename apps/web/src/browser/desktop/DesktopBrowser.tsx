@@ -9,6 +9,7 @@ import {
 import {
   type BrowserShortcut,
   browserShortcutOf,
+  browserStripRow,
   type DesktopBrowserCommand,
   type DesktopBrowserTab,
 } from "@j3-bots/desktop-bridge";
@@ -32,7 +33,7 @@ import {
   childrenOf,
   useBookmarks,
 } from "./bookmarks/library";
-import { onMac } from "./controls";
+import { onMac, onWindows } from "./controls";
 import { CaretDialog } from "./CaretDialog";
 import { DrawnMenu } from "./DrawnMenu";
 import {
@@ -866,8 +867,12 @@ export function DesktopBrowser({
               onCover={onCover}
             />
           ) : (
-            /* The top row, which the window's controls may share. */
-            <div className="window-row flex items-end window-px-0">
+            /* The top row, which the window's controls share: on Windows, in a restored window, the
+               band the system resizes the window from lies above the strip. */
+            <div
+              className="window-row flex items-end window-px-0"
+              style={{ height: browserStripRow({ windows: onWindows, fills: reachesTop }) }}
+            >
               <div className="min-w-0 flex-1">
                 <TabStrip
                   bridge={bridge}
