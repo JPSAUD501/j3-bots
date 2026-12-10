@@ -82,7 +82,7 @@ import { DocumentsProvider } from "../components/documents/documents";
 import { DocumentViewer } from "../components/documents/DocumentViewer";
 import { sampleDocumentBytes } from "./sampleDocuments";
 import type { ShellData, ShellIntents } from "../shell/data";
-import type { TeamIntents } from "../components/teamDrag/TeamDrag";
+import type { TeamIntents } from "@j3-bots/client-runtime/wording";
 import type { SearchMessages } from "@j3-bots/client-runtime/react";
 import { sampleConnectorAppAccess } from "./sampleConnectorApps";
 import { sampleBotApps, sampleBotAppServer } from "./sampleBotApps";

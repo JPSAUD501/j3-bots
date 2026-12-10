@@ -5,12 +5,13 @@ import {
   type PinnedTile,
   pinKeyOf,
   type RoomItem,
+  rosterKeyOf,
 } from "@j3-bots/client-runtime/presentation";
 import { rosterLine } from "@j3-bots/client-runtime/wording";
 import { type BotAppSummary, pinKeyText } from "@j3-bots/contracts";
 import { motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
-import { type ComponentRef, useRef, useState } from "react";
-import { View } from "react-native";
+import { type ComponentRef, type Ref, useRef, useState } from "react";
+import { type GestureResponderEvent, View } from "react-native";
 import Animated, {
   LayoutAnimationConfig,
   LinearTransition,
@@ -24,9 +25,10 @@ import { useBots, usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { PIN_AVATAR, PIN_BAND } from "../screens/rosterEntries.ts";
 import { Text } from "../text.tsx";
-import { RoomAvatar, roomAvatarMembers } from "./avatar/BotAvatar.tsx";
+import { type AvatarHandle, RoomAvatar, roomAvatarMembers } from "./avatar/BotAvatar.tsx";
 import { LiveBotAvatar } from "./avatar/mood.tsx";
 import type { MenuAnchor } from "./Menu.tsx";
+import { DropPlace } from "./teamDrag/TeamDrag.tsx";
 
 const pop = reanimatedSpring(springs.pop);
 const slide = reanimatedSpring(springs.slide);
@@ -101,8 +103,9 @@ export function PinnedStrip({
               layout={making}
               style={{ width: cellWidth, height: cell }}
             >
-              <PinnedTileView
+              <PinnedPlace
                 tile={tile}
+                tileKey={key}
                 height={cell}
                 selected={selectedKey === key}
                 onOpen={() => onOpen(tile)}
@@ -117,6 +120,54 @@ export function PinnedStrip({
 }
 
 /** One tile of the strip, drawn as what it is. */
+/**
+ * A tile in the strip as a place to put a held bot, and a bot's tile as one
+ * to pick it up from (`TeamDrag`). An app's tile is neither.
+ */
+function PinnedPlace({
+  tile,
+  tileKey,
+  ...rest
+}: {
+  readonly tile: PinnedTile;
+  readonly tileKey: string;
+  readonly height: number;
+  readonly selected: boolean;
+  readonly onOpen: () => void;
+  readonly onMenu: (anchor: MenuAnchor) => void;
+}) {
+  const avatar = useRef<AvatarHandle>(null);
+  switch (tile._tag) {
+    case "bot":
+      return (
+        <DropPlace
+          dropKey={tileKey}
+          item={rosterKeyOf(tile.item)}
+          shape="tile"
+          bot={tile.item.bot}
+          avatar={avatar}
+        >
+          {(onHold) => (
+            <PinnedBot
+              item={tile.item}
+              avatarRef={avatar}
+              {...rest}
+              {...(onHold === undefined ? {} : { onHold })}
+            />
+          )}
+        </DropPlace>
+      );
+    case "room":
+      return (
+        <DropPlace dropKey={tileKey} item={rosterKeyOf(tile.item)} shape="tile" bot={null}>
+          {() => <PinnedRoom item={tile.item} {...rest} />}
+        </DropPlace>
+      );
+    case "app":
+      return <PinnedApp app={tile.app} {...rest} />;
+  }
+}
+
 export function PinnedTileView({
   tile,
   ...rest
@@ -141,6 +192,7 @@ export function PinnedTileView({
 function useTilePress(
   onOpen: (() => void) | undefined,
   onMenu: ((anchor: MenuAnchor) => void) | undefined,
+  onHold?: (x: number, y: number) => void,
 ) {
   const cell = useRef<ComponentRef<typeof View>>(null);
   // An avatar's light keeps its ring in the color under it, which turns muted while pressed.
@@ -155,8 +207,9 @@ function useTilePress(
       ...(onMenu === undefined
         ? {}
         : {
-            onLongPress: () => {
+            onLongPress: ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
               feelLongPress();
+              onHold?.(pageX, pageY);
               cell.current?.measureInWindow((x, y, width, height) =>
                 onMenu({ x, y, width, height }),
               );
@@ -173,19 +226,25 @@ export function PinnedBot({
   selected,
   onOpen,
   onMenu,
+  onHold,
+  avatarRef,
 }: {
   readonly item: BotItem;
   readonly height: number;
   readonly selected: boolean;
   readonly onOpen?: () => void;
   readonly onMenu?: (anchor: MenuAnchor) => void;
+  /** A long press that opens the menu also holds the bot (`TeamDrag`). */
+  readonly onHold?: (x: number, y: number) => void;
+  /** Its face, which looks at a bot held over it. */
+  readonly avatarRef?: Ref<AvatarHandle>;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
   const { bot } = item;
   const line = rosterLine(item, ctx);
   const needs = needsOperator(item);
-  const { pressed, props } = useTilePress(onOpen, onMenu);
+  const { pressed, props } = useTilePress(onOpen, onMenu, onHold);
   return (
     <PressScale
       {...props}
@@ -212,6 +271,7 @@ export function PinnedBot({
         size={PIN_AVATAR}
         ground={selected || pressed ? "muted" : "background"}
         markPrimary
+        {...(avatarRef === undefined ? {} : { ref: avatarRef })}
       />
       <Text
         numberOfLines={1}

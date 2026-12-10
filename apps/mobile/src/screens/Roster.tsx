@@ -56,6 +56,7 @@ import { AppsEntry } from "../components/AppsEntry.tsx";
 import { PinnedAppMenu, type PressedApp } from "../components/PinnedAppMenu.tsx";
 import type { PinMoves } from "../components/pinMoves.ts";
 import { PinnedStrip } from "../components/PinnedStrip.tsx";
+import { DropPlace, TeamDrag } from "../components/teamDrag/TeamDrag.tsx";
 import {
   keptScroll,
   listScroll,
@@ -259,6 +260,8 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
   const scrolling = useSharedValue(false);
   // How far the list is scrolled, which tells the row first in view, kept where it is as rows move.
   const [scroll] = useState(listScroll);
+  // Scrolled by a bot held at the list's edge.
+  const list = useRef<FlatList<RosterEntry>>(null);
   const searched = query.trim();
   const searching = searched !== "";
   const openMessage = useOpenMessage();
@@ -489,11 +492,6 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
       <UpdateNotice />
       <WhatsNewNotice />
       <WhatsNewAfterUpdate />
-      <BotMenu
-        pressed={pressed}
-        onClose={() => setPressed(null)}
-        onLeave={(item) => setLeaving((now) => new Set(now).add(rosterKeyText(rosterKeyOf(item))))}
-      />
       <RoomMenu
         pressed={pressedRoom}
         onClose={() => setPressedRoom(null)}
@@ -527,159 +525,201 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
       />
       <PinnedAppMenu pressed={pressedApp} onClose={() => setPressedApp(null)} />
       <PairMenu pressed={pressedPair} onClose={() => setPressedPair(null)} />
-      <AvatarHold held={scrolling}>
-        <RowMoves motion={motion} leaving={leaving} entering={entering}>
-          <FlatList
-            className="flex-1"
-            contentContainerStyle={{ paddingBottom: insets.bottom }}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            data={entries}
-            keyExtractor={(entry) => entry.key}
-            ListEmptyComponent={
-              searching && !foundNoMessage ? undefined : (
-                <View className="min-h-80">
-                  {searching ? (
-                    <EmptyState
-                      icon={SearchX}
-                      title={t("roster.noMatch", { query: query.trim() })}
-                    />
-                  ) : (
-                    <EmptyState
-                      icon={Bot}
-                      title={t("roster.empty")}
-                      body={t("roster.empty.body")}
-                      action={
-                        <Button
-                          variant="primary"
-                          label={t("roster.newBot")}
-                          onPress={() => navigation.navigate("newBot")}
-                        />
-                      }
-                    />
-                  )}
-                </View>
-              )
-            }
-            ListFooterComponent={
-              searching ? (
-                <MessageHits
-                  view={messages.view}
-                  onOpen={openMessage}
-                  onMore={messages.loadMore}
-                  onRetry={messages.retry}
-                />
-              ) : undefined
-            }
-            CellRendererComponent={ReorderCell}
-            renderScrollComponent={keptScroll}
-            // Android detaches rows laid out off screen by where they end up,
-            // so a row travelling across the view from above it to below it
-            // would never be drawn on the way.
-            removeClippedSubviews={false}
-            getItemLayout={rowLayout(entries)}
-            renderItem={({ item: entry }) => {
-              switch (entry.kind) {
-                case "pinned":
-                  return (
-                    <AvatarRow rows={onScreen} rowKey={entry.key}>
-                      <PinnedStrip
-                        tiles={entry.tiles}
-                        columns={entry.columns}
-                        width={width}
-                        height={entry.height}
-                        cell={entry.cell}
-                        selectedKey={selectedText}
-                        onOpen={openTile}
-                        onMenu={(tile, anchor) => pressTile(entry.tiles, tile, anchor)}
-                      />
-                    </AvatarRow>
-                  );
-                case "row": {
-                  const { item } = entry;
-                  const key = rosterKeyOf(item);
-                  const selected = entry.key === selectedText;
-                  return (
-                    <AvatarRow rows={onScreen} rowKey={entry.key}>
-                      <RowLift rowKey={entry.key} selected={selected}>
-                        {(avatar) => (
-                          <RosterRow
-                            item={item}
-                            height={entry.height}
-                            selected={selected}
-                            avatarRef={avatar}
-                            entrance={entering.has(entry.key)}
-                            onOpen={() => openConversation(key)}
-                            onMenu={(anchor) =>
-                              item._tag === "bot"
-                                ? setPressed({ item, from: "row", anchor })
-                                : setPressedRoom({ item, from: "row", anchor })
+      <TeamDrag
+        items={roster._tag === "loading" ? [] : roster.value}
+        scroll={{
+          at: scroll.at,
+          by: (dy) =>
+            list.current?.scrollToOffset({
+              offset: Math.max(0, scroll.at() + dy),
+              animated: false,
+            }),
+        }}
+        onLift={() => setPressed(null)}
+      >
+        {(scrolls) => (
+          <>
+            {/* In the drag's reach: its menu forms a room with another bot or a room. */}
+            <BotMenu
+              pressed={pressed}
+              onClose={() => setPressed(null)}
+              onLeave={(item) =>
+                setLeaving((now) => new Set(now).add(rosterKeyText(rosterKeyOf(item))))
+              }
+            />
+            <AvatarHold held={scrolling}>
+              <RowMoves motion={motion} leaving={leaving} entering={entering}>
+                <FlatList
+                  ref={list}
+                  scrollEnabled={scrolls}
+                  className="flex-1"
+                  contentContainerStyle={{ paddingBottom: insets.bottom }}
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="on-drag"
+                  data={entries}
+                  keyExtractor={(entry) => entry.key}
+                  ListEmptyComponent={
+                    searching && !foundNoMessage ? undefined : (
+                      <View className="min-h-80">
+                        {searching ? (
+                          <EmptyState
+                            icon={SearchX}
+                            title={t("roster.noMatch", { query: query.trim() })}
+                          />
+                        ) : (
+                          <EmptyState
+                            icon={Bot}
+                            title={t("roster.empty")}
+                            body={t("roster.empty.body")}
+                            action={
+                              <Button
+                                variant="primary"
+                                label={t("roster.newBot")}
+                                onPress={() => navigation.navigate("newBot")}
+                              />
                             }
                           />
                         )}
-                      </RowLift>
-                    </AvatarRow>
-                  );
-                }
-                case "section":
-                  return (
-                    <SectionHeader
-                      section={entry.section}
-                      height={entry.height}
-                      count={entry.count}
-                      unread={entry.unread}
-                      folded={entry.folded}
-                      onToggle={() => fold(entry.section)}
-                      onMenu={(anchor) =>
-                        setPressedSection({
-                          section: entry.section,
-                          count: entry.count,
-                          unread: entry.unread,
-                          folded: entry.folded,
-                          anchor,
-                        })
+                      </View>
+                    )
+                  }
+                  ListFooterComponent={
+                    searching ? (
+                      <MessageHits
+                        view={messages.view}
+                        onOpen={openMessage}
+                        onMore={messages.loadMore}
+                        onRetry={messages.retry}
+                      />
+                    ) : undefined
+                  }
+                  CellRendererComponent={ReorderCell}
+                  renderScrollComponent={keptScroll}
+                  // Android detaches rows laid out off screen by where they end up,
+                  // so a row travelling across the view from above it to below it
+                  // would never be drawn on the way.
+                  removeClippedSubviews={false}
+                  getItemLayout={rowLayout(entries)}
+                  renderItem={({ item: entry }) => {
+                    switch (entry.kind) {
+                      case "pinned":
+                        return (
+                          <AvatarRow rows={onScreen} rowKey={entry.key}>
+                            <PinnedStrip
+                              tiles={entry.tiles}
+                              columns={entry.columns}
+                              width={width}
+                              height={entry.height}
+                              cell={entry.cell}
+                              selectedKey={selectedText}
+                              onOpen={openTile}
+                              onMenu={(tile, anchor) => pressTile(entry.tiles, tile, anchor)}
+                            />
+                          </AvatarRow>
+                        );
+                      case "row": {
+                        const { item } = entry;
+                        const key = rosterKeyOf(item);
+                        const selected = entry.key === selectedText;
+                        return (
+                          <AvatarRow rows={onScreen} rowKey={entry.key}>
+                            <RowLift rowKey={entry.key} selected={selected}>
+                              {(avatar) => (
+                                <DropPlace
+                                  dropKey={entry.key}
+                                  item={key}
+                                  shape="row"
+                                  bot={item._tag === "bot" ? item.bot : null}
+                                  avatar={item._tag === "bot" ? avatar : null}
+                                >
+                                  {(onHold) => (
+                                    <RosterRow
+                                      item={item}
+                                      height={entry.height}
+                                      selected={selected}
+                                      avatarRef={avatar}
+                                      entrance={entering.has(entry.key)}
+                                      onOpen={() => openConversation(key)}
+                                      onMenu={(anchor) =>
+                                        item._tag === "bot"
+                                          ? setPressed({ item, from: "row", anchor })
+                                          : setPressedRoom({ item, from: "row", anchor })
+                                      }
+                                      {...(onHold === undefined ? {} : { onHold })}
+                                    />
+                                  )}
+                                </DropPlace>
+                              )}
+                            </RowLift>
+                          </AvatarRow>
+                        );
                       }
-                    />
-                  );
-                case "empty":
-                  return <SectionEmpty height={entry.height} />;
-                case "between":
-                  return <BetweenHeader height={entry.height} />;
-                case "pair":
-                  return (
-                    <PairRow
-                      pair={entry.pair}
-                      height={entry.height}
-                      onOpen={() => navigation.navigate("pair", { botIds: entry.pair.botIds })}
-                      onMenu={(anchor) => setPressedPair({ botIds: entry.pair.botIds, anchor })}
-                    />
-                  );
-                case "backstage":
-                  return (
-                    <BackstageRow
-                      items={entry.items}
-                      pairs={entry.pairs}
-                      height={entry.height}
-                      onOpen={() => navigation.navigate("backstage")}
-                    />
-                  );
-              }
-            }}
-            scrollEventThrottle={16}
-            onScroll={(event) => scroll.to(event.nativeEvent.contentOffset.y)}
-            onViewableItemsChanged={onViewable}
-            viewabilityConfig={ON_SCREEN}
-            extraData={selectedText}
-            onScrollBeginDrag={() => {
-              onTaken();
-              scrolling.set(true);
-            }}
-            onScrollEndDrag={() => scrolling.set(false)}
-            onMomentumScrollBegin={() => scrolling.set(true)}
-            onMomentumScrollEnd={() => scrolling.set(false)}
-          />
-        </RowMoves>
-      </AvatarHold>
+                      case "section":
+                        return (
+                          <SectionHeader
+                            section={entry.section}
+                            height={entry.height}
+                            count={entry.count}
+                            unread={entry.unread}
+                            folded={entry.folded}
+                            onToggle={() => fold(entry.section)}
+                            onMenu={(anchor) =>
+                              setPressedSection({
+                                section: entry.section,
+                                count: entry.count,
+                                unread: entry.unread,
+                                folded: entry.folded,
+                                anchor,
+                              })
+                            }
+                          />
+                        );
+                      case "empty":
+                        return <SectionEmpty height={entry.height} />;
+                      case "between":
+                        return <BetweenHeader height={entry.height} />;
+                      case "pair":
+                        return (
+                          <PairRow
+                            pair={entry.pair}
+                            height={entry.height}
+                            onOpen={() =>
+                              navigation.navigate("pair", { botIds: entry.pair.botIds })
+                            }
+                            onMenu={(anchor) =>
+                              setPressedPair({ botIds: entry.pair.botIds, anchor })
+                            }
+                          />
+                        );
+                      case "backstage":
+                        return (
+                          <BackstageRow
+                            items={entry.items}
+                            pairs={entry.pairs}
+                            height={entry.height}
+                            onOpen={() => navigation.navigate("backstage")}
+                          />
+                        );
+                    }
+                  }}
+                  scrollEventThrottle={16}
+                  onScroll={(event) => scroll.to(event.nativeEvent.contentOffset.y)}
+                  onViewableItemsChanged={onViewable}
+                  viewabilityConfig={ON_SCREEN}
+                  extraData={selectedText}
+                  onScrollBeginDrag={() => {
+                    onTaken();
+                    scrolling.set(true);
+                  }}
+                  onScrollEndDrag={() => scrolling.set(false)}
+                  onMomentumScrollBegin={() => scrolling.set(true)}
+                  onMomentumScrollEnd={() => scrolling.set(false)}
+                />
+              </RowMoves>
+            </AvatarHold>
+          </>
+        )}
+      </TeamDrag>
     </View>
   );
 }

@@ -1,16 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { needsOperator } from "@j3-bots/client-runtime";
 import {
+  formationPhase,
   littleOneDots,
   littleOnesAtWork,
   MAX_SHOWN_LITTLE_ONES,
 } from "@j3-bots/client-runtime/presentation";
-import { activityTime, type LineTone, rosterLine } from "@j3-bots/client-runtime/wording";
+import {
+  activityTime,
+  formationLine,
+  type LineTone,
+  rosterLine,
+} from "@j3-bots/client-runtime/wording";
 import type { Avatar, RosterItem } from "@j3-bots/contracts";
-import { layout, littleColors, littleDots, resolveAvatar } from "@j3-bots/design-tokens";
-import { type ComponentRef, type Ref, useRef, useState } from "react";
+import { layout, littleColors, littleDots, motion, resolveAvatar } from "@j3-bots/design-tokens";
+import { type ComponentRef, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { type GestureResponderEvent, View } from "react-native";
-import Animated, { ZoomOut } from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+  ZoomOut,
+} from "react-native-reanimated";
 import { useUniwind } from "uniwind";
 import { feelLongPress } from "../platform/haptics.ts";
 import type { MenuAnchor } from "./Menu.tsx";
@@ -19,7 +32,7 @@ import { SwapText } from "./SwapText.tsx";
 import { useI18n } from "../i18n.ts";
 import { useBots, usePresentation } from "../presentation.tsx";
 import { itemName } from "../screens/rosterItem.ts";
-import { popIn } from "../motion.ts";
+import { popIn, useReducedMotion } from "../motion.ts";
 import { PressScale } from "../press.tsx";
 import { useColor } from "../theme.ts";
 import {
@@ -103,6 +116,35 @@ function LittleDots({
   );
 }
 
+/** How long the line of a room building its team takes to dim and brighten again, in ms. */
+const BUILDING_BREATH = 1400;
+
+/**
+ * The line of a room whose bots are building their team, which breathes
+ * while they do: it dims and brightens, and comes to rest once they are
+ * ready. Under reduced motion it stays as it is.
+ */
+function TeamBuilding({
+  building,
+  children,
+}: {
+  readonly building: boolean;
+  readonly children: ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  const shine = useSharedValue(1);
+  useEffect(() => {
+    if (!building || reduced) {
+      shine.set(withTiming(1, { duration: motion.state }));
+      return;
+    }
+    const half = { duration: BUILDING_BREATH / 2 };
+    shine.set(withRepeat(withSequence(withTiming(0.4, half), withTiming(1, half)), -1));
+  }, [building, reduced, shine]);
+  const breathing = useAnimatedStyle(() => ({ opacity: shine.get() }));
+  return <Animated.View style={breathing}>{children}</Animated.View>;
+}
+
 /**
  * One bot or room: avatar, name and time, a bot's title in two lines at most,
  * and one line of status, in a row `height` tall (`RosterSizes`), 64 px at
@@ -122,6 +164,7 @@ export function RosterRow({
   entrance = false,
   onOpen,
   onMenu,
+  onHold,
   lifted = false,
 }: {
   readonly item: RosterItem;
@@ -137,6 +180,11 @@ export function RosterRow({
   /** Opens the row's menu, given where the row is on screen. */
   readonly onMenu?: (anchor: MenuAnchor) => void;
   /**
+   * A long press that opens the menu also holds the bot, where the finger
+   * is: moved from there, the bot lifts off the list (`TeamDrag`).
+   */
+  readonly onHold?: (x: number, y: number) => void;
+  /**
    * Drawn again over a menu's scrim, exactly where the row is: without the
    * list's inset, which the place it is drawn at already has.
    */
@@ -145,7 +193,10 @@ export function RosterRow({
   const ctx = usePresentation();
   const { t, plural } = useI18n();
   const bots = useBots();
-  const line = rosterLine(item, ctx);
+  // A room the operator just formed says how its team is building, until they write there.
+  const phase =
+    item._tag === "room" ? formationPhase(item.room, (id) => bots.get(id)?.state) : null;
+  const line = phase === null ? rosterLine(item, ctx) : formationLine(phase, ctx);
   const needs = needsOperator(item);
   const name = itemName(item);
   // What a bot is for, under its name, before what it is doing.
@@ -195,10 +246,12 @@ export function RosterRow({
         : {
             onLongPress: ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
               feelLongPress();
-              const menu = () =>
+              const menu = () => {
+                onHold?.(pageX, pageY);
                 row.current?.measureInWindow((x, y, width, height) =>
                   onMenu({ x, y, width, height }),
                 );
+              };
               const face = faceBox.current;
               if (card === null || face === null) return menu();
               face.measureInWindow((x, y, width, height) => {
@@ -267,7 +320,9 @@ export function RosterRow({
         </Animated.View>
         <Animated.View style={arrival.line} className="flex-row items-center gap-2">
           <View className="min-w-0 flex-1">
-            <SwapText text={line.text} className={`text-sm ${toneClass[line.tone]}`} />
+            <TeamBuilding building={phase === "building"}>
+              <SwapText text={line.text} className={`text-sm ${toneClass[line.tone]}`} />
+            </TeamBuilding>
           </View>
           {unreadDot && <View className="size-2 rounded-pill bg-accent" />}
         </Animated.View>

@@ -2530,6 +2530,7 @@ export const en = {
   "room.formation.ready": "Ready to work",
   "teamDrag.lifted":
     "Picked up {bot}. Move it onto a bot or a room and let go. Escape puts it back.",
+  "teamDrag.liftedTouch": "Picked up {bot}. Move it onto a bot or a room and let go.",
   "teamDrag.overBot": "Let go to form a room with {target}",
   "teamDrag.overRoom": "Let go to add {bot} to {room}",
   "teamDrag.full": "{room} is full: a room holds up to 6 bots.",

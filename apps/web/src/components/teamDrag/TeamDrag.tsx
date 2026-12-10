@@ -3,7 +3,6 @@ import {
   type Bot,
   type BotId,
   type PinKey,
-  type Room,
   type RoomId,
   ROOM_UNDO_SECONDS,
   type RosterItem,
@@ -14,8 +13,14 @@ import {
   dropOutcome,
   rosterKeyOf,
   rosterKeyText,
-  standInName,
 } from "@j3-bots/client-runtime/presentation";
+import {
+  putTogether,
+  takeBack,
+  type TeamAnswer,
+  type TeamIntents,
+  type UndoOffer,
+} from "@j3-bots/client-runtime/wording";
 import {
   createContext,
   type DragEvent,
@@ -31,23 +36,8 @@ import { useI18n } from "../../app/context";
 import { reducedMotion } from "../../lib/motion";
 import { FaceRegistry, isBotFace } from "./faces";
 import { DragGhost, type GhostOver, type GhostShape } from "./DragGhost";
-import { TeamUndo, type UndoOffer } from "./TeamUndo";
+import { TeamUndo } from "./TeamUndo";
 import type { AvatarHandle } from "../avatar/BotAvatar";
-
-/**
- * What putting bots together asks of the server (decision 0185): a room of
- * two is formed, or a bot joins a room; for a few seconds either is taken back.
- */
-export interface TeamIntents {
-  /** Forms a room of `members`, called `name` until they name it; the room, or null when it failed. */
-  readonly form: (members: readonly [BotId, BotId], name: string) => Promise<Room | null>;
-  /** The bot joins the room; the room, or null when it failed. */
-  readonly join: (roomId: RoomId, botId: BotId) => Promise<Room | null>;
-  /** Deletes a room just formed; whether it was. */
-  readonly undoForm: (roomId: RoomId) => Promise<boolean>;
-  /** Takes a join back while the bot has not been woken. */
-  readonly undoJoin: (roomId: RoomId, botId: BotId) => Promise<"undone" | "too-late" | "failed">;
-}
 
 /** The Pinned strip's own order, which a bot's tile dropped between two others changes. */
 export interface StripOrder {
@@ -153,7 +143,8 @@ export function TeamDrag({
   readonly intents: TeamIntents | null;
   readonly children: ReactNode;
 }) {
-  const { t, locale } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const [faces] = useState(() => new FaceRegistry());
   const [ghost, setGhost] = useState<GhostState | null>(null);
   const [offer, setOffer] = useState<UndoOffer | null>(null);
@@ -186,52 +177,14 @@ export function TeamDrag({
     heldFace.current?.face(partner ? [-0.55, -0.45] : null);
   };
 
+  const answered = (answer: TeamAnswer) => {
+    setOffer(answer.offer);
+    announce(answer.said);
+  };
+
   const put = (held: Bot, outcome: DropOutcome) => {
     if (intents === null) return;
-    switch (outcome._tag) {
-      case "form": {
-        const names = outcome.members.map((id) => nameOf({ _tag: "bot", botId: id }));
-        const name = standInName(names, locale);
-        void intents.form(outcome.members, name).then((room) => {
-          if (room === null) {
-            setOffer({ _tag: "failed", text: t("teamDrag.formFailed") });
-            announce(t("teamDrag.formFailed"));
-            return;
-          }
-          const text = t("teamDrag.formed", { names: name });
-          setOffer({ _tag: "formed", text, roomId: room.id, id: Date.now() });
-          announce(text);
-        });
-        return;
-      }
-      case "join": {
-        const room = nameOf({ _tag: "room", roomId: outcome.roomId });
-        const bot = held.profile.name;
-        void intents.join(outcome.roomId, held.id).then((joined) => {
-          if (joined === null) {
-            const text = t("teamDrag.joinFailed", { bot, room });
-            setOffer({ _tag: "failed", text });
-            announce(text);
-            return;
-          }
-          const text = t("teamDrag.joined", { bot, room });
-          setOffer({
-            _tag: "joined",
-            text,
-            roomId: outcome.roomId,
-            botId: held.id,
-            id: Date.now(),
-          });
-          announce(text);
-        });
-        return;
-      }
-      case "full":
-        announce(t("teamDrag.full", { room: nameOf({ _tag: "room", roomId: outcome.roomId }) }));
-        return;
-      case "none":
-        return;
-    }
+    void putTogether(intents, held, outcome, { i18n, nameOf })?.then(answered);
   };
 
   /** What the pointer at (`x`, `y`) is over, for the drag `drag`. */
@@ -514,6 +467,28 @@ export function TeamDrag({
     };
   }, [pressing]);
 
+  // Read by the drag's frames as the list is then.
+  const scrollNear = useEffectEvent((drag: Dragging) => {
+    const under = document.elementFromPoint(drag.x, drag.y);
+    const list =
+      (under instanceof Element ? under.closest<HTMLElement>("[data-roster-scroll]") : null) ??
+      drag.source.closest<HTMLElement>("[data-roster-scroll]");
+    if (list === null) return;
+    const rect = list.getBoundingClientRect();
+    const top = drag.y - rect.top;
+    const bottom = rect.bottom - drag.y;
+    const speed =
+      top < SCROLL_EDGE
+        ? -SCROLL_MOST * (1 - Math.max(0, top) / SCROLL_EDGE)
+        : bottom < SCROLL_EDGE
+          ? SCROLL_MOST * (1 - Math.max(0, bottom) / SCROLL_EDGE)
+          : 0;
+    if (speed === 0) return;
+    list.scrollTop += speed;
+    // What is under the pointer moved with the list.
+    aimAt(drag, targetAt(drag, drag.x, drag.y));
+  });
+
   // While a drag lasts, the lifted bot follows the pointer, a little behind it and tilted
   // the way it is pulled, and a list scrolls as the pointer nears its edge.
   const dragOn = ghost !== null && ghost.leaving === null;
@@ -550,43 +525,10 @@ export function TeamDrag({
     return () => cancelAnimationFrame(frame);
   }, [dragOn]);
 
-  const scrollNear = (drag: Dragging) => {
-    const under = document.elementFromPoint(drag.x, drag.y);
-    const list =
-      (under instanceof Element ? under.closest<HTMLElement>("[data-roster-scroll]") : null) ??
-      drag.source.closest<HTMLElement>("[data-roster-scroll]");
-    if (list === null) return;
-    const rect = list.getBoundingClientRect();
-    const top = drag.y - rect.top;
-    const bottom = rect.bottom - drag.y;
-    const speed =
-      top < SCROLL_EDGE
-        ? -SCROLL_MOST * (1 - Math.max(0, top) / SCROLL_EDGE)
-        : bottom < SCROLL_EDGE
-          ? SCROLL_MOST * (1 - Math.max(0, bottom) / SCROLL_EDGE)
-          : 0;
-    if (speed === 0) return;
-    list.scrollTop += speed;
-    // What is under the pointer moved with the list.
-    aimAt(drag, targetAt(drag, drag.x, drag.y));
-  };
-
-  const undo = (offered: UndoOffer) => {
+  const undo = (offered: Exclude<UndoOffer, { readonly _tag: "failed" }>) => {
     if (intents === null) return;
     setOffer(null);
-    if (offered._tag === "formed") {
-      void intents.undoForm(offered.roomId).then((undone) => {
-        const text = undone ? t("teamDrag.undone") : t("teamDrag.undoFailed");
-        if (!undone) setOffer({ _tag: "failed", text });
-        announce(text);
-      });
-    } else if (offered._tag === "joined") {
-      void intents.undoJoin(offered.roomId, offered.botId).then((result) => {
-        const text = result === "undone" ? t("teamDrag.undone") : t("teamDrag.undoFailed");
-        if (result !== "undone") setOffer({ _tag: "failed", text });
-        announce(text);
-      });
-    }
+    void takeBack(intents, offered, i18n).then(answered);
   };
 
   return (

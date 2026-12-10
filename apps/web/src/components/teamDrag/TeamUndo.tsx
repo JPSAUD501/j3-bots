@@ -1,24 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BotId, RoomId } from "@j3-bots/contracts";
+import type { UndoOffer } from "@j3-bots/client-runtime/wording";
 import { useEffect, useEffectEvent } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../../app/context";
-
-/**
- * What a drop just did, which Undo takes back while the bots have not been
- * woken: a room formed, or a bot that joined one. A drop that failed says
- * so, with nothing to undo.
- */
-export type UndoOffer =
-  | { readonly _tag: "formed"; readonly id: number; readonly text: string; readonly roomId: RoomId }
-  | {
-      readonly _tag: "joined";
-      readonly id: number;
-      readonly text: string;
-      readonly roomId: RoomId;
-      readonly botId: BotId;
-    }
-  | { readonly _tag: "failed"; readonly text: string };
 
 /**
  * A bar at the bottom of the window that says what the drop did, with Undo
@@ -34,7 +18,7 @@ export function TeamUndo({
   readonly offer: UndoOffer | null;
   /** How long Undo is offered, in ms: less than the server waits before it wakes the bots. */
   readonly undoFor: number;
-  readonly onUndo: (offer: UndoOffer) => void;
+  readonly onUndo: (offer: Exclude<UndoOffer, { readonly _tag: "failed" }>) => void;
   readonly onDone: () => void;
 }) {
   const { t } = useI18n();

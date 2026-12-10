@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { TeamIntents } from "../components/teamDrag/TeamDrag";
+import type { TeamIntents } from "@j3-bots/client-runtime/wording";
 import type { ProviderActions } from "../components/ProviderFix";
 import type { QuickSend, SearchMessages } from "@j3-bots/client-runtime/react";
 import type {

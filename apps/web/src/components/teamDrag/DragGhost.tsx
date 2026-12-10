@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Bot } from "@j3-bots/contracts";
 import { layout, motion, roomAvatarShare } from "@j3-bots/design-tokens";
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 import { reducedMotion } from "../../lib/motion";
@@ -61,8 +61,7 @@ export function DragGhost({
 }) {
   const size = AVATAR[shape];
   const partner = over !== null && over._tag !== "full" ? over.partner : null;
-  const gone = useRef(onGone);
-  gone.current = onGone;
+  const gone = useEffectEvent(onGone);
 
   // Picked up, it is frightened.
   useEffect(() => {
@@ -101,7 +100,7 @@ export function DragGhost({
         delay: leaving._tag === "in" && !still ? 120 : 0,
       },
     );
-    flight.onfinish = () => gone.current();
+    flight.onfinish = () => gone();
     return () => flight.cancel();
   }, [leaving, ref, size]);
 

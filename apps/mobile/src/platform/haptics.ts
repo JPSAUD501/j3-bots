@@ -3,6 +3,8 @@ import {
   AndroidHaptics,
   ImpactFeedbackStyle,
   impactAsync,
+  NotificationFeedbackType,
+  notificationAsync,
   performAndroidHapticsAsync,
 } from "expo-haptics";
 import { Platform } from "react-native";
@@ -26,4 +28,28 @@ export const feelSwipeReply = (): void => {
   void (Platform.OS === "android"
     ? performAndroidHapticsAsync(AndroidHaptics.Segment_Tick)
     : impactAsync(ImpactFeedbackStyle.Light));
+};
+
+/**
+ * The tick a bot gives as the finger that held it down moves and lifts it
+ * off the roster: on Android the system's drag start, on iOS a light impact.
+ */
+export const feelLift = (): void => {
+  void (Platform.OS === "android"
+    ? performAndroidHapticsAsync(AndroidHaptics.Drag_Start)
+    : impactAsync(ImpactFeedbackStyle.Light));
+};
+
+/** The tick a bot dropped on another bot or a room gives as it lands there. */
+export const feelLanding = (): void => {
+  void (Platform.OS === "android"
+    ? performAndroidHapticsAsync(AndroidHaptics.Confirm)
+    : notificationAsync(NotificationFeedbackType.Success));
+};
+
+/** What a room that is full gives a bot held over it: the system's refusal. */
+export const feelRefusal = (): void => {
+  void (Platform.OS === "android"
+    ? performAndroidHapticsAsync(AndroidHaptics.Reject)
+    : notificationAsync(NotificationFeedbackType.Warning));
 };

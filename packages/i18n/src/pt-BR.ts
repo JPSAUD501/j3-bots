@@ -2548,6 +2548,7 @@ const sentences = {
   "room.formation.building": "Montando o time…",
   "room.formation.ready": "Pronto para trabalhar",
   "teamDrag.lifted": "Você pegou {bot}. Leve até um bot ou uma sala e solte. Esc devolve.",
+  "teamDrag.liftedTouch": "Você pegou {bot}. Leve até um bot ou uma sala e solte.",
   "teamDrag.overBot": "Solte para formar uma sala com {target}",
   "teamDrag.overRoom": "Solte para pôr {bot} em {room}",
   "teamDrag.full": "{room} está cheia: uma sala tem no máximo 6 bots.",
