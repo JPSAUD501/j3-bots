@@ -1066,6 +1066,7 @@ function LiveShell({
   const sections = useReadable(j3.sections);
   const pins = useReadable(j3.pins);
   const appsKept = useReadable(j3.apps.supported);
+  const formsRooms = useReadable(j3.formsRooms);
   const appLibrary = useReadable(j3.apps.library);
   const bots = (roster ?? []).flatMap((row) => (row._tag === "bot" ? [row.bot] : []));
   const engine = useEngineStatus();
@@ -1910,6 +1911,29 @@ function LiveShell({
         }
       }),
     unarchiveRoom,
+    teams: formsRooms
+      ? {
+          form: (members, name) =>
+            j3
+              .formRoom(name, members)
+              .then((result) => (result._tag === "done" && stillPaired() ? result.value : null)),
+          join: (roomId, botId) =>
+            j3
+              .joinRoom(roomId, botId)
+              .then((result) => (result._tag === "done" && stillPaired() ? result.value : null)),
+          undoForm: (roomId) =>
+            j3.deleteRoom(roomId).then((result) => {
+              if (result._tag !== "done") return false;
+              leaveDeleted({ _tag: "room", roomId });
+              return true;
+            }),
+          undoJoin: (roomId, botId) =>
+            j3.undoJoin(roomId, botId).then((result) => {
+              if (result._tag === "done") return "undone";
+              return refusedWith(result, "undo-passed") ? "too-late" : "failed";
+            }),
+        }
+      : null,
     deleteRoom: (roomId) => {
       const name = roomOf(roomId)?.name ?? "";
       void j3.deleteRoom(roomId).then((result) => {

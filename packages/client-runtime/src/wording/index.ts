@@ -90,6 +90,7 @@ export {
 export {
   heldHelloText,
   type LineTone,
+  formationLine,
   memberList,
   noticeText,
   type PresentationContext,

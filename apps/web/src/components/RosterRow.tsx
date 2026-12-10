@@ -4,13 +4,14 @@ import { useRender } from "@base-ui/react/use-render";
 import type { Avatar, BotId, RosterItem } from "@j3-bots/contracts";
 import { needsOperator } from "@j3-bots/client-runtime";
 import {
+  formationPhase,
   littleOneDots,
   littleOnesAtWork,
   MAX_SHOWN_LITTLE_ONES,
   rosterKeyOf,
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
-import { useI18n, usePresentation } from "../app/context";
+import { useBots, useI18n, usePresentation } from "../app/context";
 import { type BotColor, layout, littleDots, resolveAvatar, stage } from "@j3-bots/design-tokens";
 import {
   type AnimationEvent,
@@ -23,8 +24,13 @@ import {
 import { cn } from "../lib/cn";
 import type { DataAttributes } from "../lib/dataAttributes";
 import { reducedMotion } from "../lib/motion";
-import { activityTime, type LineTone, rosterLine } from "@j3-bots/client-runtime/wording";
-import { type AvatarHandle, RoomAvatar } from "./avatar/BotAvatar";
+import {
+  activityTime,
+  formationLine,
+  type LineTone,
+  rosterLine,
+} from "@j3-bots/client-runtime/wording";
+import { type AvatarHandle, RoomAvatar, type RoomAvatarHandle } from "./avatar/BotAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
@@ -45,6 +51,8 @@ interface RosterRowProps extends useRender.ComponentProps<"button"> {
   readonly selected: boolean;
   /** A bot row's avatar, to make it move: a row that rises makes its bot hop. */
   readonly avatarRef?: Ref<AvatarHandle>;
+  /** A room row's faces, which turn down a bot dropped on a full room. */
+  readonly roomRef?: Ref<RoomAvatarHandle>;
   /**
    * A menu button sits over the row's end (`RosterEntry`): while the row is
    * hovered or holds focus, the time and the unread dot make way for it.
@@ -151,6 +159,7 @@ export function RosterRow({
   memberAvatars = [],
   selected,
   avatarRef,
+  roomRef,
   withMenu = false,
   entrance = false,
   render,
@@ -158,7 +167,11 @@ export function RosterRow({
 }: RosterRowProps) {
   const ctx = usePresentation();
   const { t } = useI18n();
-  const line = rosterLine(item, ctx);
+  const bots = useBots();
+  // A room the operator just formed says how its team is building, until they write there.
+  const phase =
+    item._tag === "room" ? formationPhase(item.room, (id) => bots.get(id)?.state) : null;
+  const line = phase === null ? rosterLine(item, ctx) : formationLine(phase, ctx);
   const needs = needsOperator(item);
   const name = item._tag === "bot" ? item.bot.profile.name : item.room.name;
   // A bot's title says what it is for: under its name, before what it is doing.
@@ -187,7 +200,10 @@ export function RosterRow({
             <span className="row-shadow" />
           </span>
         )}
-        <span {...(item._tag === "bot" ? cardFace : {})} className="row-body block">
+        <span
+          {...(item._tag === "bot" ? cardFace : {})}
+          className={cn("row-body block", phase === "building" && "team-glow")}
+        >
           {item._tag === "bot" ? (
             <AvatarMarks primary={item.bot.primary} size={layout.rosterAvatar.pointer}>
               <LiveBotAvatar
@@ -204,6 +220,7 @@ export function RosterRow({
               members={memberAvatars}
               size={layout.rosterAvatar.pointer}
               entrance={avatarEntrance}
+              {...(roomRef === undefined ? {} : { ref: roomRef })}
             />
           )}
         </span>
@@ -237,7 +254,10 @@ export function RosterRow({
           <span className="row-title line-clamp-2 text-xs text-muted-foreground">{title}</span>
         )}
         <span className="row-line flex items-center gap-2">
-          <SwapText text={line.text} className={cn("text-xs", toneClass[line.tone])} />
+          <SwapText
+            text={line.text}
+            className={cn("text-xs", toneClass[line.tone], phase === "building" && "team-building")}
+          />
           {item.unread &&
             (unreadDot ? (
               <span className={cn("ms-auto size-2 shrink-0 rounded-pill bg-accent", makesWay)}>

@@ -735,6 +735,8 @@ export interface J3Client {
   ) => Promise<Actions.IntentResult<MessageSearchPage>>;
   /** See `Roster.screenRecordings`: whether recording the screen is offered. */
   readonly screenRecordings: Readable<boolean>;
+  /** See `Roster.formsRooms`: whether a bot can be dropped on another bot or a room. */
+  readonly formsRooms: Readable<boolean>;
   readonly engine: Readable<Synced<EngineStatusValue>>;
   readonly settings: Readable<Synced<SettingsValue>>;
   /** Each section of Settings' latest save, under way or how it ended. */
@@ -972,6 +974,15 @@ export interface J3Client {
     changes: Details.RoomChanges,
   ) => Promise<Actions.IntentResult<Room>>;
   readonly deleteRoom: (roomId: RoomId) => Promise<Actions.IntentResult>;
+  /** See `Details.formRoom`. */
+  readonly formRoom: (
+    name: string,
+    members: ReadonlyArray<BotId>,
+  ) => Promise<Actions.IntentResult<Room>>;
+  /** See `Details.joinRoom`. */
+  readonly joinRoom: (roomId: RoomId, botId: BotId) => Promise<Actions.IntentResult<Room>>;
+  /** See `Details.undoJoin`. */
+  readonly undoJoin: (roomId: RoomId, botId: BotId) => Promise<Actions.IntentResult<Room>>;
   /** See `Roster.placeBot`. */
   readonly placeBot: (
     botId: BotId,
@@ -1363,6 +1374,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     freeAnswers: services.roster.freeAnswers,
     searchMessages: (query, offset) => run.promise(services.roster.searchMessages(query, offset)),
     screenRecordings: services.roster.screenRecordings,
+    formsRooms: services.roster.formsRooms,
     pairs: services.pairs.state,
     engine: services.engine.state,
     settings: services.settings.state,
@@ -1556,6 +1568,9 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     createRoom: (draft) => run.promise(services.details.createRoom(draft)),
     updateRoom: (roomId, changes) => run.promise(services.details.updateRoom(roomId, changes)),
     deleteRoom: (roomId) => run.promise(services.details.deleteRoom(roomId)),
+    formRoom: (name, members) => run.promise(services.details.formRoom(name, members)),
+    joinRoom: (roomId, botId) => run.promise(services.details.joinRoom(roomId, botId)),
+    undoJoin: (roomId, botId) => run.promise(services.details.undoJoin(roomId, botId)),
     placeBot: (botId, placement) => run.promise(services.roster.placeBot(botId, placement)),
     markRosterRead: (target, through) => run.promise(services.roster.markRead(target, through)),
     markUnread: (target) => run.promise(services.roster.markUnread(target)),

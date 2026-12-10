@@ -32,9 +32,12 @@ import {
   TagIcon,
   TheaterIcon,
   Trash2Icon,
+  UsersIcon,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
-import { useI18n } from "../app/context";
+import { useBots, useI18n } from "../app/context";
+import { BotAvatar, RoomAvatar } from "./avatar/BotAvatar";
+import { useTeamDrag } from "./teamDrag/TeamDrag";
 import { cn } from "../lib/cn";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm";
@@ -167,6 +170,78 @@ function SectionRows({ bot, menu }: { bot: Bot; menu: RosterMenuContext }) {
   );
 }
 
+/**
+ * Form a room with: the bots and the rooms this bot can be put with, as a
+ * drop on them would (decision 0185). A full room shows, and turns it down.
+ * Only from a server that forms rooms so.
+ */
+function FormRoomRows({ bot }: { bot: Bot }) {
+  const { t } = useI18n();
+  const bots = useBots();
+  const { teams } = useTeamDrag();
+  if (teams === null) return null;
+  const shown = teams.items.filter((item) =>
+    item._tag === "bot" ? !item.bot.hidden : !item.room.hidden,
+  );
+  const choices = shown.flatMap((item) => {
+    const key = rosterKeyOf(item);
+    const outcome = teams.outcome(bot.id, key);
+    return outcome._tag === "none" ? [] : [{ item, key, full: outcome._tag === "full" }];
+  });
+  const byName = (a: (typeof choices)[number], b: (typeof choices)[number]) =>
+    nameOf(a.item).localeCompare(nameOf(b.item));
+  const botChoices = choices.filter((choice) => choice.item._tag === "bot").sort(byName);
+  const roomChoices = choices.filter((choice) => choice.item._tag === "room").sort(byName);
+  if (choices.length === 0) return null;
+  return (
+    <MenuSubmenu icon={<Icon icon={UsersIcon} />} label={t("teamDrag.formWith")}>
+      {botChoices.map(({ item, key }) =>
+        item._tag === "bot" ? (
+          <MenuItem
+            key={item.bot.id}
+            icon={
+              <BotAvatar
+                avatar={item.bot.profile.avatar}
+                seed={item.bot.id}
+                state="idle"
+                size={20}
+                still
+              />
+            }
+            onClick={() => teams.put(bot.id, key)}
+          >
+            <span className="truncate">{item.bot.profile.name}</span>
+          </MenuItem>
+        ) : null,
+      )}
+      {botChoices.length > 0 && roomChoices.length > 0 && <MenuSeparator />}
+      {roomChoices.map(({ item, key, full }) =>
+        item._tag === "room" ? (
+          <MenuItem
+            key={item.room.id}
+            icon={
+              <RoomAvatar
+                members={item.room.members.flatMap((id) => {
+                  const member = bots.get(id);
+                  return member === undefined ? [] : [{ id, avatar: member.profile.avatar }];
+                })}
+                size={20}
+              />
+            }
+            disabled={full}
+            {...(full ? { hint: t("teamDrag.full", { room: item.room.name }) } : {})}
+            onClick={() => teams.put(bot.id, key)}
+          >
+            <span className="truncate">{item.room.name}</span>
+          </MenuItem>
+        ) : null,
+      )}
+    </MenuSubmenu>
+  );
+}
+
+const nameOf = (item: RosterItem) => (item._tag === "bot" ? item.bot.profile.name : item.room.name);
+
 /** Everything the operator can do to a bot from the roster. */
 function BotRows({
   item,
@@ -208,6 +283,7 @@ function BotRows({
           </MenuItem>
         ))}
       <SectionRows bot={bot} menu={menu} />
+      <FormRoomRows bot={bot} />
       {!bot.primary &&
         (primary === null ? (
           <MenuItem

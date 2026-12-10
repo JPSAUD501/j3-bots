@@ -21,6 +21,7 @@ import { pinsLine } from "./pins.ts";
 import { timeInSentence, type TimeContext } from "./time.ts";
 import { activityText, workDoneText } from "./work.ts";
 import { listFormat } from "../presentation/intl.ts";
+import type { FormationPhase } from "../presentation/teamForming.ts";
 
 export interface PresentationContext extends TimeContext {
   /** A bot's display name, or null if it no longer exists. */
@@ -310,6 +311,13 @@ export function noticeText(
       );
     case "pins-changed":
       return pinsLine(notice, ctx).text;
+    case "member-joined":
+      return t("notice.memberJoined", { bot: ctx.botName(notice.botId) ?? t("bot.unknown") });
+    case "room-named":
+      return t("notice.roomNamed", {
+        bot: ctx.botName(notice.botId) ?? t("bot.unknown"),
+        name: notice.name,
+      });
     case "telegram-gap":
       return t("telegram.gap", { since: timeInSentence(notice.since, ctx) });
     case "asks-before-acting": {
@@ -450,6 +458,17 @@ export function stateLine(
     case "idle":
       return null;
   }
+}
+
+/**
+ * A formed room's line while its team builds (`formationPhase`): "Building
+ * the team…" while a member still introduces itself, then "Ready to work".
+ */
+export function formationLine(phase: FormationPhase, ctx: PresentationContext): StatusLine {
+  return {
+    text: ctx.i18n.t(phase === "building" ? "room.formation.building" : "room.formation.ready"),
+    tone: "default",
+  };
 }
 
 /** A room's members by name, as one list in the reader's language. */

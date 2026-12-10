@@ -27,7 +27,6 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
-  type RefCallback,
 } from "react";
 import {
   arrangeRoster,
@@ -50,7 +49,6 @@ import {
 import { type SearchMessages, useMessageSearch } from "@j3-bots/client-runtime/react";
 import { stage } from "@j3-bots/design-tokens";
 import { useBots, useI18n } from "../app/context";
-import type { AvatarHandle } from "./avatar/BotAvatar";
 import type { PairIntents } from "./PairHeader";
 import { MessageHits } from "./MessageHits";
 import { BetweenBots } from "./PairRow";
@@ -73,6 +71,7 @@ import {
   WithMenu,
 } from "./RosterMenu";
 import { RosterRow } from "./RosterRow";
+import { useTeamDrag } from "./teamDrag/TeamDrag";
 import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 import { Hint } from "./ui/tooltip";
@@ -84,31 +83,6 @@ const sameKey = (item: RosterItem, key: RosterItemKey | null) =>
   (item._tag === "bot"
     ? key._tag === "bot" && key.botId === item.bot.id
     : key._tag === "room" && key.roomId === item.room.id);
-
-/** The bot rows' avatars, by row key, so a row that rises can make its bot hop. */
-class RowAvatars {
-  private readonly handles = new Map<string, AvatarHandle>();
-  private readonly refs = new Map<string, RefCallback<AvatarHandle>>();
-
-  /** The row's avatar ref, the same from render to render, so React keeps it attached. */
-  ref(key: string): RefCallback<AvatarHandle> {
-    const known = this.refs.get(key);
-    if (known !== undefined) return known;
-    const ref: RefCallback<AvatarHandle> = (handle) => {
-      if (handle === null) return;
-      this.handles.set(key, handle);
-      return () => {
-        if (this.handles.get(key) === handle) this.handles.delete(key);
-      };
-    };
-    this.refs.set(key, ref);
-    return ref;
-  }
-
-  hop(key: string): void {
-    this.handles.get(key)?.poke("hop");
-  }
-}
 
 /**
  * Who is new to the roster and comes in with an entrance (`rosterArrivals`),
@@ -248,7 +222,8 @@ export function Roster({
   const [question, setQuestion] = useState<RosterQuestion | null>(null);
   const [renaming, setRenaming] = useState<SectionId | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const [avatars] = useState(() => new RowAvatars());
+  // The rows' faces: a row that rises makes its bot hop, and a drag turns their eyes.
+  const { faces, teams } = useTeamDrag();
   const entering = useArrivals(items);
 
   const searching = query.trim() !== "";
@@ -279,7 +254,8 @@ export function Roster({
           <RosterRow
             item={item}
             withMenu
-            avatarRef={avatars.ref(key)}
+            avatarRef={faces.ref(key)}
+            roomRef={faces.ref(key)}
             entrance={entering.has(key)}
             selected={sameKey(item, selected)}
             render={rowLink(item)}
@@ -295,7 +271,7 @@ export function Roster({
     <ReorderList
       view={{ keys: rows.map((item) => rosterKeyText(rosterKeyOf(item))), query: view }}
       scroller={scroller}
-      onRise={(key) => avatars.hop(key)}
+      onRise={(key) => faces.hop(key)}
     >
       {rows.map(row)}
     </ReorderList>
@@ -457,7 +433,12 @@ export function Roster({
       {/* The lists keep their own place as rows move (`ReorderList`), so the browser's anchoring stays out. */}
       <div
         ref={scroller}
+        data-roster-scroll=""
         className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 [overflow-anchor:none]"
+        // A bot's row picked up and dropped on another puts them together (`TeamDrag`).
+        {...(teams === null
+          ? {}
+          : { onPointerDown: teams.onPointerDown, onDragStart: teams.onDragStart })}
       >
         {body}
       </div>

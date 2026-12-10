@@ -242,6 +242,18 @@ export class Details extends Context.Service<
     ) => Effect.Effect<IntentResult<Room>>;
     /** Deletes the room and everything said in it. Its bots stay. */
     readonly deleteRoom: (roomId: RoomId) => Effect.Effect<IntentResult>;
+    /**
+     * `room.form`: a room of these bots, called `name` (their names) until
+     * they name it, whose members introduce themselves once Undo has passed.
+     */
+    readonly formRoom: (
+      name: string,
+      members: ReadonlyArray<BotId>,
+    ) => Effect.Effect<IntentResult<Room>>;
+    /** `room.join`: the bot joins the room, and introduces itself once Undo has passed. */
+    readonly joinRoom: (roomId: RoomId, botId: BotId) => Effect.Effect<IntentResult<Room>>;
+    /** `room.undoJoin`: takes a join back while Undo lasts. */
+    readonly undoJoin: (roomId: RoomId, botId: BotId) => Effect.Effect<IntentResult<Room>>;
   }
 >()("@j3-bots/client-runtime/stores/Details") {}
 
@@ -537,6 +549,30 @@ export const layer = Layer.effect(
         .pipe(Effect.exit, Effect.map(intentResult));
     });
 
+    const formRoom = Effect.fn("Details.formRoom")(function* (
+      name: string,
+      members: ReadonlyArray<BotId>,
+    ) {
+      const commandId = yield* actions.commandId;
+      return yield* connection
+        .call((client) => client["room.form"]({ commandId, name, members }))
+        .pipe(Effect.exit, Effect.map(intentResult));
+    });
+
+    const joinRoom = Effect.fn("Details.joinRoom")(function* (roomId: RoomId, botId: BotId) {
+      const commandId = yield* actions.commandId;
+      return yield* connection
+        .call((client) => client["room.join"]({ commandId, roomId, botId }))
+        .pipe(Effect.exit, Effect.map(intentResult));
+    });
+
+    const undoJoin = Effect.fn("Details.undoJoin")(function* (roomId: RoomId, botId: BotId) {
+      const commandId = yield* actions.commandId;
+      return yield* connection
+        .call((client) => client["room.undoJoin"]({ commandId, roomId, botId }))
+        .pipe(Effect.exit, Effect.map(intentResult));
+    });
+
     return Details.of({
       files: files.acquire,
       memory: memory.acquire,
@@ -559,6 +595,9 @@ export const layer = Layer.effect(
       createRoom,
       updateRoom,
       deleteRoom,
+      formRoom,
+      joinRoom,
+      undoJoin,
     });
   }),
 );

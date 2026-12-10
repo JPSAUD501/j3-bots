@@ -37,6 +37,7 @@ import { LiveBotAvatar } from "./avatar/mood";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { NewMenu } from "./Roster";
+import { useTeamDrag } from "./teamDrag/TeamDrag";
 import { type FoldedSections, memberAvatarsOf } from "./RosterGroups";
 import { Button } from "./ui/button";
 import { Hint } from "./ui/tooltip";
@@ -73,6 +74,8 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
   const ctx = usePresentation();
   const { t } = useI18n();
   const bots = useBots();
+  const { faces } = useTeamDrag();
+  const key = rosterKeyText(rosterKeyOf(item));
   const line = rosterLine(item, ctx);
   const name = item._tag === "bot" ? item.bot.profile.name : item.room.name;
   const dot = dotOf(item, line.tone);
@@ -87,7 +90,7 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
     "data-selected": selected ? "" : undefined,
     "aria-current": selected ? "page" : undefined,
     // Which bot or room the face is, so focus can come back to it.
-    "data-roster-row": rosterKeyText(rosterKeyOf(item)),
+    "data-roster-row": key,
     ...cardRegion,
     ...card.focus,
     children: (
@@ -105,12 +108,13 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
                   unread={item.unread}
                   lastEntry={item.lastEntry}
                   size={40}
+                  ref={faces.ref(key)}
                 />
               </AvatarMarks>
             </span>
           ) : (
             <AvatarMarks status={dot} size={40}>
-              <RoomAvatar members={memberAvatarsOf(item, bots)} size={40} />
+              <RoomAvatar members={memberAvatarsOf(item, bots)} size={40} ref={faces.ref(key)} />
             </AvatarMarks>
           )}
           {unreadDot && (
@@ -229,6 +233,7 @@ export function RosterRail({
   ref,
 }: RosterRailProps) {
   const { t } = useI18n();
+  const { teams } = useTeamDrag();
   const arranged = arrangeRoster(orderRoster(items), sections ?? [], strip);
   const rows = (list: ReadonlyArray<RosterItem>): ReadonlyArray<RailEntry> =>
     list.map((item) => ({ _tag: "item", item }));
@@ -285,7 +290,15 @@ export function RosterRail({
         />
       </div>
       {/* Too narrow for a scrollbar beside the faces: it scrolls without one. */}
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto px-2 pb-2 [scrollbar-width:none]">
+      <div
+        data-roster-rail=""
+        data-roster-scroll=""
+        className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto px-2 pb-2 [scrollbar-width:none]"
+        // A bot's face picked up and dropped on another puts them together (`TeamDrag`).
+        {...(teams === null
+          ? {}
+          : { onPointerDown: teams.onPointerDown, onDragStart: teams.onDragStart })}
+      >
         {groups.map((group, index) => (
           <Fragment key={group.key}>
             {index > 0 && <hr aria-hidden className="my-1 w-6 shrink-0 border-border" />}

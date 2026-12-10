@@ -25,6 +25,8 @@ import {
   avatarSpiral,
   createAvatar,
   pokeAvatar,
+  holdAvatar,
+  faceAvatar,
   restAvatar,
   restingFace,
   setAvatarShape,
@@ -53,6 +55,10 @@ export const AvatarsAsleep = createContext(false);
 export interface AvatarHandle {
   /** Makes the bot answer: a hop, a nod, a morph, an entrance. */
   readonly poke: (poke: AvatarPoke) => void;
+  /** Picks the bot up, frightened, or sets it down (`holdAvatar`). */
+  readonly hold: (held: boolean) => void;
+  /** Turns its eye to a bot beside it, or back to its own business with null (`faceAvatar`). */
+  readonly face: (toward: readonly [number, number] | null) => void;
 }
 
 /** An avatar's entrance, when it is more than coming in at once. */
@@ -307,6 +313,8 @@ interface Controller {
   /** New props: a new state turns the sim, which eases into its pose; a still avatar redraws. */
   readonly update: (live: Live) => void;
   readonly poke: (poke: AvatarPoke) => void;
+  readonly hold: (held: boolean) => void;
+  readonly face: (toward: readonly [number, number] | null) => void;
 }
 
 /** Under this size, in px, an avatar is at list size: its entrance comes from just above its row. */
@@ -368,8 +376,9 @@ function mountAvatar(
     const enters = how === "arrive" || how === "drop";
     // Under reduced motion there is no entrance; a tap is answered by the face alone.
     if (enters && reducedMotion()) return;
-    // A still avatar is in a quiet place: it comes in when it is new, and answers nothing else.
-    if (live.still && !enters) return;
+    // A still avatar is in a quiet place: it comes in when it is new, turns down a bot
+    // dropped on its full room, and answers nothing else.
+    if (live.still && !enters && how !== "refuse") return;
     sim = pokeAvatar(sim, how);
     asked = performance.now() + ASKED_FOR;
     nudge();
@@ -413,6 +422,19 @@ function mountAvatar(
         else drawStill();
       },
       poke,
+      hold: (held) => {
+        // Under reduced motion the lifted row says it alone: the face rests.
+        if (live.stalled || live.state === "offline" || reducedMotion()) return;
+        sim = holdAvatar(sim, held);
+        asked = performance.now() + ASKED_FOR;
+        nudge();
+      },
+      face: (toward) => {
+        if (live.stalled || live.state === "offline" || reducedMotion()) return;
+        sim = faceAvatar(sim, toward);
+        asked = performance.now() + ASKED_FOR;
+        nudge();
+      },
     },
   };
 }
@@ -599,7 +621,15 @@ export function BotAvatar({
     };
   }, [seedNumber, size]);
 
-  useImperativeHandle(ref, () => ({ poke: (poke) => controller.current?.poke(poke) }), []);
+  useImperativeHandle(
+    ref,
+    () => ({
+      poke: (poke) => controller.current?.poke(poke),
+      hold: (held) => controller.current?.hold(held),
+      face: (toward) => controller.current?.face(toward),
+    }),
+    [],
+  );
 
   const style = { "--avatar-body": `var(--bot-${color})` } as CSSProperties;
   return (
@@ -647,15 +677,34 @@ export function roomAvatarMembers(
  * while offline. With `entrance`, its members come in one after the other,
  * and the room has landed once the last of them has.
  */
+/** What a room's faces answer together: both turn down a bot dropped on a full room. */
+export interface RoomAvatarHandle {
+  readonly poke: (poke: AvatarPoke) => void;
+}
+
 export function RoomAvatar({
   members,
   size,
   entrance = false,
+  ref,
 }: {
   readonly members: ReadonlyArray<RoomAvatarMember>;
   readonly size: number;
   readonly entrance?: boolean | AvatarEntrance;
+  readonly ref?: Ref<RoomAvatarHandle>;
 }) {
+  const backFace = useRef<AvatarHandle>(null);
+  const frontFace = useRef<AvatarHandle>(null);
+  useImperativeHandle(
+    ref,
+    () => ({
+      poke: (poke) => {
+        backFace.current?.poke(poke);
+        frontFace.current?.poke(poke);
+      },
+    }),
+    [],
+  );
   const [back, front] = members;
   const at = entrance === false ? null : entrance === true ? { delay: 0 } : entrance;
   const memberEntrance = (index: number, last: boolean): false | AvatarEntrance =>
@@ -682,6 +731,7 @@ export function RoomAvatar({
             size={part}
             still
             entrance={memberEntrance(0, front === undefined)}
+            ref={backFace}
           />
         </span>
       )}
@@ -695,6 +745,7 @@ export function RoomAvatar({
             still
             cutout
             entrance={memberEntrance(1, true)}
+            ref={frontFace}
           />
         </span>
       )}

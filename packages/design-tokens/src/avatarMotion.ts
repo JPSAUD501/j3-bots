@@ -663,6 +663,18 @@ const ACTS = {
     { until: 1.42, lid: 0, tall: 0.04, wide: 1.2, perk: 2 },
     { until: 1.9, lid: 0.3 },
   ],
+  // Set down where it was carried to, among its team: a breath out, a small hop, a smile.
+  relief: [
+    { until: 0.14, duck: 4, lid: 0.55 },
+    { until: 0.6, launch: 6, happy: 1, tall: 0.03 },
+    { until: 1.15, smile: 1, lid: 0, lean: -3 },
+  ],
+  // A room with no place left: it shakes its head.
+  no: [
+    { until: 0.06, duck: 1.5 },
+    { until: 0.62, shake: 7, lid: 0.22, look: [0, 0.15] },
+    { until: 0.85, lid: 0 },
+  ],
 } as const satisfies Record<string, ReadonlyArray<Beat>>;
 
 type ActName = keyof typeof ACTS;
@@ -814,6 +826,10 @@ export interface AvatarSim {
   /** Held down by a press, and since when. */
   readonly pressed: boolean;
   readonly pressedAt: number;
+  /** When the operator's hand picked it up and still holds it (`holdAvatar`); null when it is on the ground. */
+  readonly heldAt: number | null;
+  /** Where it looks, as the eye's -1 to 1 each way, at a bot beside it (`faceAvatar`); null when nothing has its eye. */
+  readonly facing: readonly [number, number] | null;
   /** How much larger the whole body is drawn, as a share: it swells as it takes a little one in. */
   readonly swell: SpringState;
   /** The body's lean, and the antenna tip's lag behind the body. */
@@ -1086,6 +1102,8 @@ export function createAvatar(seed: number, state: AvatarState): AvatarSim {
     jelly: REST,
     pressed: false,
     pressedAt: 0,
+    heldAt: null,
+    facing: null,
     swell: REST,
     tilt: { x: POSES[state].tilt, v: 0 },
     lagX: REST,
@@ -1171,6 +1189,10 @@ export type AvatarPoke =
   | "catch"
   /** Its step of a routine ended: it smiles a moment. */
   | "smile"
+  /** Set down by the hand that held it, where it wanted to go (`holdAvatar`): a breath out, a smile. */
+  | "relief"
+  /** It turns something down, as a room with no place left: it shakes its head. */
+  | "refuse"
   /** It comes in from above, into its place: an entrance. */
   | "arrive"
   /** The same from just above, as into a row of a list. */
@@ -1354,6 +1376,13 @@ export function pokeAvatar(sim: AvatarSim, poke: AvatarPoke): AvatarSim {
       return { ...begin(woken, "reach"), litAt: sim.time + 0.24 };
     case "smile":
       return begin(woken, "smile");
+    case "relief":
+      return {
+        ...begin({ ...woken, heldAt: null, facing: null }, "relief"),
+        litAt: sim.time + 0.3,
+      };
+    case "refuse":
+      return begin(woken, "no");
     case "arrive":
     case "drop":
       return {
@@ -1374,6 +1403,48 @@ export function pokeAvatar(sim: AvatarSim, poke: AvatarPoke): AvatarSim {
         nextAct: sim.time + 6,
       };
   }
+}
+
+/** How long a bot picked up takes to go from surprise to full fright, in seconds. */
+const FRIGHT = 0.18;
+
+/**
+ * `sim` picked up by the operator's hand, `held` true, or set down again
+ * (decision 0185). Held, its eye goes wide, its pupil small, its antenna stiff
+ * and it trembles, less once it has something to look at (`faceAvatar`). Set
+ * down, it calms at once; a drop that took it where it was going is the
+ * `relief` poke instead. A bot asleep is not frightened.
+ */
+export function holdAvatar(sim: AvatarSim, held: boolean): AvatarSim {
+  "worklet";
+  if (held === (sim.heldAt !== null)) return sim;
+  if (!held) return { ...sim, heldAt: null, quietSince: sim.time };
+  if (asleep(sim.state)) return sim;
+  return {
+    ...handOverLaugh(sim),
+    heldAt: sim.time,
+    pressed: false,
+    act: null,
+    quietSince: sim.time,
+  };
+}
+
+/**
+ * `sim` looking at a bot beside it, `toward` as the eye's -1 to 1 each way,
+ * or at nothing in particular again, null: two bots a drop would put
+ * together look at each other.
+ */
+export function faceAvatar(sim: AvatarSim, toward: readonly [number, number] | null): AvatarSim {
+  "worklet";
+  if (toward === null) return sim.facing === null ? sim : { ...sim, facing: null };
+  return { ...sim, facing: toward, quietSince: sim.time };
+}
+
+/** How frightened a bot held up is, 0 to 1: it calms a good deal once it has a bot to look at. */
+function fright(sim: AvatarSim): number {
+  "worklet";
+  if (sim.heldAt === null) return 0;
+  return smooth((sim.time - sim.heldAt) / FRIGHT) * (sim.facing === null ? 1 : 0.45);
 }
 
 /**
@@ -1558,6 +1629,8 @@ export function avatarBusy(sim: AvatarSim): boolean {
     sim.entering ||
     sim.air ||
     sim.pressed ||
+    sim.heldAt !== null ||
+    sim.facing !== null ||
     sim.act !== null ||
     sim.time - sim.litAt < 1 ||
     Math.abs(sim.swell.x) > 0.002 ||
@@ -1692,6 +1765,7 @@ export function stepAvatar(
   const reading = state === "working" ? 1.6 * readX : 0;
   const pondering = state === "thinking" ? -2.5 * side : 0;
   const gather = gathered(current);
+  const fear = fright(current);
   const leanBase = p.tilt + drift + reading + pondering + (attending?.x ?? 0) * 3.5 * attention;
   for (let pass = 0; pass < 8 && at < T - 1e-6; pass++) {
     const now = act === null ? null : beatAt(act, at - actAt);
@@ -1706,7 +1780,9 @@ export function stepAvatar(
     landed = Math.max(landed, moved.landed);
     const shaking =
       (beat?.shake ?? 0) * Math.sin(until * 42) + (beat?.sway ?? 0) * Math.sin(until * 5.2);
-    const trembling = current.pressed ? Math.sin(until * 47) * 2.2 * gather : 0;
+    const trembling =
+      (current.pressed ? Math.sin(until * 47) * 2.2 * gather : 0) +
+      (Math.sin(until * 53) * 1.7 + Math.sin(until * 29) * 0.7) * fear;
     tilt = springStep(
       tilt,
       leanBase + (beat?.lean ?? 0) * actSide + shaking + trembling,
@@ -1746,7 +1822,15 @@ export function stepAvatar(
   }
 
   // What it does by itself, on its seeded timers.
-  if (T > nextAct && act === null && !current.pressed && !air && !entering) {
+  if (
+    T > nextAct &&
+    act === null &&
+    !current.pressed &&
+    current.heldAt === null &&
+    current.facing === null &&
+    !air &&
+    !entering
+  ) {
     let chosen: ActName | null = null;
     if (state === "waiting" || state === "unread") {
       // Of three calls, never the last: never the last two would make them a fixed round.
@@ -1803,6 +1887,11 @@ export function stepAvatar(
   if (follows) {
     lookX += (pointerX - lookX) * attention;
     lookY += (pointerY - lookY) * attention;
+  }
+  // A bot beside it has its eye, over anything the pointer or the state would have it look at.
+  if (current.facing !== null) {
+    lookX = current.facing[0];
+    lookY = current.facing[1];
   }
   const look = beat?.look;
   if (look !== undefined) {
@@ -1862,32 +1951,50 @@ export function stepAvatar(
   const closing = p.shut !== null || happy > 0.5;
   const closeness = attending === null ? 0 : attending.closeness * attention;
   const pressing = current.pressed ? 0.15 + 0.45 * gather : 0;
+  // Frightened, its eye opens wide on a small pupil and its mouth drops open; looking at a
+  // bot beside it, its eye is wide and bright on it.
+  const facingNow = current.facing === null ? 0 : 1;
+  const wideOpen = Math.max(fear, facingNow * 0.6);
   const drowsy = state === "idle" ? calm : 0;
   const eased: Eased = {
-    lidTop: toward(e.lidTop, Math.max(beat?.lid ?? target.lidTop + drowsy * 0.3, pressing), k),
-    lidBottom: toward(
-      e.lidBottom,
-      Math.max(beat?.lidBottom ?? target.lidBottom, pressing * 0.8),
+    lidTop: toward(
+      e.lidTop,
+      Math.max(beat?.lid ?? (target.lidTop + drowsy * 0.3) * (1 - wideOpen), pressing),
       k,
     ),
-    pupil: toward(e.pupil, target.pupil + (beat?.wide ?? 0) + closeness * 1.3 - drowsy * 0.5, k),
-    shut: toward(e.shut, Math.max(target.shut, happy), kc),
+    lidBottom: toward(
+      e.lidBottom,
+      Math.max(beat?.lidBottom ?? target.lidBottom * (1 - wideOpen), pressing * 0.8),
+      k,
+    ),
+    pupil: toward(
+      e.pupil,
+      target.pupil +
+        (beat?.wide ?? 0) +
+        closeness * 1.3 -
+        drowsy * 0.5 -
+        fear * 2.8 +
+        facingNow * (1 - fear) * 0.9,
+      k,
+    ),
+    shut: toward(e.shut, Math.max(target.shut, happy) * (1 - fear), kc),
     // A shut eye keeps the bend it last had while it opens again; a happy one bends up.
     curve: closing ? toward(e.curve, happy > 0.5 ? 6.5 : target.curve, k) : e.curve,
     roll: closing ? toward(e.roll, happy > 0.5 ? 0 : target.roll, k) : e.roll,
     // It eases with the shut eye, so the laugh's ^ holds until the eye has opened.
     laugh: toward(e.laugh, beat?.laugh ?? 0, kc),
-    mouth: toward(e.mouth, Math.max(target.mouth, beat?.mouth ?? 0), km),
-    eyeLift: toward(e.eyeLift, target.eyeLift, k),
-    squash: toward(e.squash, target.squash - (beat?.tall ?? 0), k),
+    mouth: toward(e.mouth, Math.max(target.mouth, beat?.mouth ?? 0, fear * 0.4), km),
+    eyeLift: toward(e.eyeLift, target.eyeLift - 2.2 * wideOpen, k),
+    squash: toward(e.squash, target.squash - (beat?.tall ?? 0) - 0.04 * fear, k),
     antennaAngle: toward(
       e.antennaAngle,
-      target.antennaAngle + (attending?.x ?? 0) * 7 * attention + 25 * gather + 22 * drowsy,
+      (target.antennaAngle + (attending?.x ?? 0) * 7 * attention + 25 * gather + 22 * drowsy) *
+        (1 - 0.85 * fear),
       ks,
     ),
     antennaLength: toward(
       e.antennaLength,
-      target.antennaLength + (beat?.perk ?? 0) - 4 * gather - 2.5 * drowsy,
+      target.antennaLength + (beat?.perk ?? 0) - 4 * gather - 2.5 * drowsy + 5 * fear,
       k,
     ),
     lightScale: toward(e.lightScale, target.lightScale, k),

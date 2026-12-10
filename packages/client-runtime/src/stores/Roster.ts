@@ -110,6 +110,12 @@ export class Roster extends Context.Service<
      */
     readonly screenRecordings: Readable<boolean>;
     /**
+     * Whether the server forms and joins rooms with a gesture (`room.form`,
+     * `room.join`), as its latest roster snapshot says. Only then does a
+     * client let a bot be dropped on another bot or a room.
+     */
+    readonly formsRooms: Readable<boolean>;
+    /**
      * Whether the server writes down a screen recording's voice through its
      * speech recognition (`recordingTranscripts`), as its latest roster
      * snapshot says. Only then does the desktop app ask it to.
@@ -365,6 +371,7 @@ export const layer = Layer.effect(
     const quoteComments = new Cell(false);
     const pages = new Cell(false);
     const screenRecordings = new Cell(false);
+    const formsRooms = new Cell(false);
     const recordingTranscripts = new Cell(false);
     const themes = new Cell(false);
     const sharedBrowser = new Cell(false);
@@ -419,6 +426,7 @@ export const layer = Layer.effect(
       quoteComments.set(frame.quoteComments === true);
       pages.set(frame.pages === true);
       screenRecordings.set(frame.screenRecordings === true);
+      formsRooms.set(frame.formsRooms === true);
       recordingTranscripts.set(frame.recordingTranscripts === true);
       themes.set(frame.themes === true);
       sharedBrowser.set(frame.sharedBrowser === true);
@@ -719,6 +727,7 @@ export const layer = Layer.effect(
       quoteComments,
       pages,
       screenRecordings,
+      formsRooms,
       recordingTranscripts,
       themes,
       themesOn: Effect.fn("Roster.themesOn")(function* (client: J3RpcClient) {

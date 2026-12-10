@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
-import { type RoomId, ROOM_UNDO_SECONDS } from "@j3-bots/contracts";
+import { type Room, type RoomId, ROOM_UNDO_SECONDS } from "@j3-bots/contracts";
 import type { TurnId } from "@j3-bots/engine-t3";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import { ROOM_INTRODUCTION_LINES, ROOM_NAMING_LINE } from "@j3-bots/prompts";
@@ -79,6 +79,10 @@ const roomOf = (roomId: RoomId) =>
     return Option.getOrThrow(yield* (yield* Rooms).find(roomId));
   });
 
+/** How far an active room's team building has come. */
+const formationOf = (room: Room) =>
+  room.status === "active" ? room.formation : assert.fail(`room ${room.id} is ${room.status}`);
+
 it.effect("has the members of a formed room say what they bring, and name it once", () =>
   Effect.gen(function* () {
     const [scout, pip] = [yield* member("Scout"), yield* member("Pip")];
@@ -88,7 +92,7 @@ it.effect("has the members of a formed room say what they bring, and name it onc
       name: "Scout and Pip",
       members: [scout.bot.id, pip.bot.id],
     });
-    assert.deepStrictEqual(formed.formation, {
+    assert.deepStrictEqual(formationOf(formed), {
       introducing: [scout.bot.id, pip.bot.id],
       naming: true,
     });
@@ -126,20 +130,20 @@ it.effect("has the members of a formed room say what they bring, and name it onc
     );
     yield* finish(scout, scoutTurn, team);
     assert.strictEqual(yield* roomWakesOf(pip.bot.id, formed.id), 1);
-    assert.deepStrictEqual((yield* roomOf(formed.id)).formation, {
+    assert.deepStrictEqual(formationOf(yield* roomOf(formed.id)), {
       introducing: [pip.bot.id],
       naming: false,
     });
 
     yield* finish(pip, pipTurn, team);
-    assert.deepStrictEqual((yield* roomOf(formed.id)).formation, {
+    assert.deepStrictEqual(formationOf(yield* roomOf(formed.id)), {
       introducing: [],
       naming: false,
     });
 
     // Once the operator writes, the team is at work.
     yield* operatorWrites(formed.id, team, "Plan the launch.", nobody);
-    assert.isUndefined((yield* roomOf(formed.id)).formation);
+    assert.isUndefined(formationOf(yield* roomOf(formed.id)));
     yield* finish(scout, yield* nextTurn(scout.bot.id, scoutTurn), team);
     yield* finish(pip, yield* nextTurn(pip.bot.id, pipTurn), team);
   }).pipe(Effect.provide(TestDomain.layer)),
@@ -174,7 +178,7 @@ it.effect("has a bot that joins say in the room what it brings, its arrival show
     });
     assert.deepStrictEqual(joined.members, [scout.bot.id, pip.bot.id, lia.bot.id]);
     // A room the operator made is not one its members name.
-    assert.isUndefined(joined.formation);
+    assert.isUndefined(formationOf(joined));
 
     yield* undoPassed(team);
     const turnId = yield* nextTurn(lia.bot.id);

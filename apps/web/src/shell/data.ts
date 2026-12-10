@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { TeamIntents } from "../components/teamDrag/TeamDrag";
 import type { ProviderActions } from "../components/ProviderFix";
 import type { QuickSend, SearchMessages } from "@j3-bots/client-runtime/react";
 import type {
@@ -492,6 +493,12 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
    */
   readonly unarchiveRoom: (roomId: RoomId) => Promise<void>;
   readonly deleteRoom: (roomId: RoomId) => void;
+  /**
+   * Puts bots together with a gesture (decision 0185): a bot dropped on
+   * another forms a room, on a room joins it. Null from a server that does
+   * not, where the roster lifts nothing.
+   */
+  readonly teams: TeamIntents | null;
   /**
    * Opens the form that edits a bot's profile, model and permission mode, at
    * its title field for `"title"`, or with its model picker open for

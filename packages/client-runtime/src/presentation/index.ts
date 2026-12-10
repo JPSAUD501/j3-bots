@@ -712,3 +712,10 @@ export {
   type ThemeOrigin,
   themePalettes,
 } from "./themes.ts";
+export {
+  type DropOutcome,
+  dropOutcome,
+  type FormationPhase,
+  formationPhase,
+  standInName,
+} from "./teamForming.ts";

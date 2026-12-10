@@ -67,6 +67,9 @@ export type RoutineChanges = readonly [RoutineChange, ...RoutineChange[]];
  *   0131), with what changed; the line opens the app's versions. Version 1 is
  *   the app itself, drawn where it was published (`EntryPlace` `app`).
  * - `pins`: a bot changed the Pinned strip (decision 0132).
+ * - `member-joined`: the operator put a bot in this room with a gesture, and
+ *   its Undo passed (decision 0185).
+ * - `room-named`: a member gave the room the operator formed its name.
  * - `extension-site`: a bot turned an extension off or on again for a site,
  *   which holds for the operator's tabs of that site too (decision 0129).
  */
@@ -83,6 +86,8 @@ export type EventLine =
     }
   | { readonly _tag: "app-version"; readonly entry: BotAppEntry }
   | { readonly _tag: "pins"; readonly entry: NoticeOf<"pins-changed"> }
+  | { readonly _tag: "member-joined"; readonly entry: NoticeOf<"member-joined"> }
+  | { readonly _tag: "room-named"; readonly entry: NoticeOf<"room-named"> }
   | { readonly _tag: "extension-site"; readonly entry: NoticeOf<"extension-site"> };
 
 /** Every entry that is neither a message nor a turn's work. */
@@ -215,6 +220,10 @@ export function placeOf(entry: NonMessageEntry): EntryPlace {
         notice._tag === "room-paused"
       )
         return { _tag: "line", line: { _tag: "team", entry: { ...entry, notice } } };
+      if (notice._tag === "member-joined")
+        return { _tag: "line", line: { _tag: "member-joined", entry: { ...entry, notice } } };
+      if (notice._tag === "room-named")
+        return { _tag: "line", line: { _tag: "room-named", entry: { ...entry, notice } } };
       if (notice._tag === "pins-changed")
         return { _tag: "line", line: { _tag: "pins", entry: { ...entry, notice } } };
       if (notice._tag === "extension-site")
@@ -300,6 +309,8 @@ export function latestOfLine(line: EventLine): NonMessageEntry {
     case "app-version":
     case "pins":
     case "extension-site":
+    case "member-joined":
+    case "room-named":
       return line.entry;
   }
 }
@@ -350,6 +361,8 @@ export function eventLineOpens(line: EventLine, setting: LineSetting): EventLine
     case "look-changed":
     case "pins":
     case "extension-site":
+    case "member-joined":
+    case "room-named":
       return null;
     case "app-version":
       return { _tag: "app-versions", appId: line.entry.app.appId };

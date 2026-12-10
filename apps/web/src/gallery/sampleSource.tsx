@@ -56,11 +56,13 @@ import {
   type EntryTarget,
   type Mentions,
   type PairBotIds,
+  type NoticeEntry,
   type PinKey,
   pinKeyText,
   type Pins,
   type Room,
-  type RoomId,
+  RoomId,
+  ROOM_UNDO_SECONDS,
   type RosterItem,
   type Section,
   type TeammateMessage,
@@ -80,6 +82,7 @@ import { DocumentsProvider } from "../components/documents/documents";
 import { DocumentViewer } from "../components/documents/DocumentViewer";
 import { sampleDocumentBytes } from "./sampleDocuments";
 import type { ShellData, ShellIntents } from "../shell/data";
+import type { TeamIntents } from "../components/teamDrag/TeamDrag";
 import type { SearchMessages } from "@j3-bots/client-runtime/react";
 import { sampleConnectorAppAccess } from "./sampleConnectorApps";
 import { sampleBotApps, sampleBotAppServer } from "./sampleBotApps";
@@ -236,6 +239,170 @@ function updateBot(state: State, botId: BotId, update: (bot: Bot) => Bot): State
       item._tag === "bot" && item.bot.id === botId ? { ...item, bot: update(item.bot) } : item,
     ),
   };
+}
+
+/** A notice of the system's, as the server writes one. */
+const systemNotice = (notice: NoticeEntry["notice"]): DraftEntry => ({
+  _tag: "notice",
+  id: newId(),
+  author: { _tag: "system" },
+  createdAt: now(),
+  notice,
+  retryable: false,
+});
+
+/**
+ * Bots put together with a gesture, as the server does it (decision 0185),
+ * on the sample's clock: Undo for `ROOM_UNDO_SECONDS`, then each new member
+ * at work in turn, the first naming a formed room, each saying what it brings.
+ */
+function sampleTeams(get: () => State, update: (change: (state: State) => State) => void) {
+  let formed = 0;
+  const timers = new Map<RoomId, Array<number>>();
+  const later = (roomId: RoomId, ms: number, step: () => void) => {
+    const timer = window.setTimeout(step, ms);
+    timers.set(roomId, [...(timers.get(roomId) ?? []), timer]);
+  };
+  const forget = (roomId: RoomId) => {
+    for (const timer of timers.get(roomId) ?? []) window.clearTimeout(timer);
+    timers.delete(roomId);
+  };
+  const botOf = (botId: BotId) => botsOf(get()).find((bot) => bot.id === botId);
+  const withFormation = (
+    room: Room,
+    change: (introducing: ReadonlyArray<BotId>) => ReadonlyArray<BotId>,
+    naming?: boolean,
+  ): Room =>
+    room.status !== "active" || room.formation === undefined
+      ? room
+      : {
+          ...room,
+          formation: {
+            introducing: change(room.formation.introducing),
+            naming: naming ?? room.formation.naming,
+          },
+        };
+  /** Wakes `members` of the room once Undo has passed, one after the other. */
+  const build = (roomId: RoomId, members: ReadonlyArray<BotId>, how: "formed" | "joined") => {
+    const undo = ROOM_UNDO_SECONDS * 1000;
+    members.forEach((botId, index) => {
+      const start = undo + index * 900;
+      later(roomId, start, () =>
+        update((s) => {
+          const joined =
+            how === "joined"
+              ? withEntries(s, `room:${roomId}`, (entries) =>
+                  appended(entries, systemNotice({ _tag: "member-joined", botId })),
+                )
+              : s;
+          return updateBot(joined, botId, (bot) => ({
+            ...bot,
+            state: {
+              _tag: "thinking",
+              since: now(),
+              stalled: false,
+              typing: false,
+              retrying: false,
+            },
+          }));
+        }),
+      );
+      if (how === "formed" && index === 0) {
+        later(roomId, start + 1300, () => {
+          const bot = botOf(botId);
+          const name = `${(bot?.profile.title || "Project").split(" ")[0]} crew`;
+          update((s) =>
+            withEntries(
+              updateRoom(s, roomId, (room) =>
+                withFormation({ ...room, name }, (all) => all, false),
+              ),
+              `room:${roomId}`,
+              (entries) => appended(entries, systemNotice({ _tag: "room-named", botId, name })),
+            ),
+          );
+        });
+      }
+      later(roomId, start + 2600 + index * 700, () => {
+        const bot = botOf(botId);
+        const brings = bot?.profile.title
+          ? bot.profile.title.toLowerCase()
+          : "a fresh pair of eyes";
+        update((s) =>
+          updateBot(
+            updateRoom(
+              withEntries(s, `room:${roomId}`, (entries) =>
+                appended(
+                  entries,
+                  message({ _tag: "bot", botId }, `I bring ${brings}: that part is mine.`),
+                ),
+              ),
+              roomId,
+              (room) => withFormation(room, (all) => all.filter((id) => id !== botId)),
+            ),
+            botId,
+            (one) => ({ ...one, state: { _tag: "idle" } }),
+          ),
+        );
+      });
+    });
+  };
+  const teams: TeamIntents = {
+    form: (members, name) => {
+      const room: Room = {
+        id: RoomId.make(`formed-${++formed}`),
+        name,
+        status: "active",
+        members,
+        pinned: false,
+        hidden: false,
+        createdAt: now(),
+        work: "none",
+        forceStop: false,
+        answering: [],
+        memberWork: [],
+        formation: { introducing: members, naming: true },
+      };
+      update((s) => ({
+        ...s,
+        roster: [
+          { _tag: "room", room, lastEntry: null, lastActivityAt: room.createdAt, unread: false },
+          ...s.roster,
+        ],
+      }));
+      build(room.id, members, "formed");
+      return Promise.resolve(room);
+    },
+    join: (roomId, botId) => {
+      const found = get().roster.find(
+        (item): item is Extract<RosterItem, { readonly _tag: "room" }> =>
+          item._tag === "room" && item.room.id === roomId,
+      );
+      if (found === undefined || found.room.status !== "active") return Promise.resolve(null);
+      const room: Room = { ...found.room, members: [...found.room.members, botId] };
+      update((s) => updateRoom(s, roomId, () => room));
+      build(roomId, [botId], "joined");
+      return Promise.resolve(room);
+    },
+    undoForm: (roomId) => {
+      forget(roomId);
+      update((s) => ({
+        ...s,
+        roster: s.roster.filter((item) => !(item._tag === "room" && item.room.id === roomId)),
+      }));
+      return Promise.resolve(true);
+    },
+    undoJoin: (roomId, botId) => {
+      forget(roomId);
+      update((s) =>
+        updateRoom(s, roomId, (room) => ({
+          ...room,
+          members: room.members.filter((id) => id !== botId),
+        })),
+      );
+      return Promise.resolve("undone");
+    },
+  };
+  return teams;
 }
 
 /** Marks the bot's conversation or the room read or unread, as the server would. */
@@ -481,6 +648,7 @@ function sampleIntents(
   const answer = (entryId: EntryId, change: (entry: Entry) => Entry, reply: string) =>
     inFlight(entryId, change, () => resume(entryId, reply));
   const nothing = () => {};
+  const teams = sampleTeams(get, update);
 
   const changeDraft = (target: AppTarget, change: (draft: Draft) => Draft) =>
     update((s) => {
@@ -513,6 +681,7 @@ function sampleIntents(
         }),
     ),
     arrangePins: (arrange) => update((s) => ({ ...s, pins: arrange(s.pins) })),
+    teams,
     answerAppDelete: (entryId, remove) =>
       inFlight(entryId, (e) =>
         e._tag === "bot-app-delete" ? { ...e, status: remove ? "deleted" : "declined" } : e,
