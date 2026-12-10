@@ -251,11 +251,46 @@ export type FaceLight =
 export const tabFaces = (
   tab: ViewerTab,
   waitsForPerson: ReadonlySet<BotId>,
-): ReadonlyArray<{ readonly botId: BotId; readonly light: FaceLight }> =>
+): ReadonlyArray<LitFace> =>
   tab.onIt.map((botId) => ({
     botId,
     light: tab.acting === botId ? "acting" : waitsForPerson.has(botId) ? "waiting" : "still",
   }));
+
+/** A face on a tab, or on its group's chip, and how it is lit. */
+export interface LitFace {
+  readonly botId: BotId;
+  readonly light: FaceLight;
+}
+
+/** How many faces a group's chip shows: past them, the badges on its tabs say who else is there. */
+export const GROUP_CHIP_FACES = 2;
+
+/** The order a group's chip puts its faces in: the one waiting for the person first. */
+const urgency: Record<FaceLight, number> = { waiting: 0, acting: 1, still: 2 };
+
+/**
+ * The faces on a group's chip, from the faces on each of its tabs, in the
+ * tabs' order: every bot on one of its tabs now, once, lit as it is on the
+ * tab that needs the most of the person (waiting, then acting, then still),
+ * the most urgent first, at most `GROUP_CHIP_FACES`. A group no bot is on
+ * shows none: the chip says who is on its tabs, never whose the group is.
+ */
+export const groupFaces = (tabs: ReadonlyArray<ReadonlyArray<LitFace>>): ReadonlyArray<LitFace> => {
+  const byBot = new Map<BotId, LitFace>();
+  for (const faces of tabs) {
+    for (const face of faces) {
+      const had = byBot.get(face.botId);
+      if (had === undefined || urgency[face.light] < urgency[had.light]) {
+        byBot.set(face.botId, { botId: face.botId, light: face.light });
+      }
+    }
+  }
+  // A stable sort of a copy: bots as urgent as each other keep the order their tabs come in.
+  return [...byBot.values()]
+    .sort((a, b) => urgency[a.light] - urgency[b.light])
+    .slice(0, GROUP_CHIP_FACES);
+};
 
 /**
  * The bot whose work the live view keeps in sight: the one acting, else the

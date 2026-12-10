@@ -24,6 +24,7 @@ import {
   sharedViewerTab,
   shownTab,
   tabAfterClose,
+  groupFaces,
   tabFaces,
   tabLine,
   type ViewerTab,
@@ -183,6 +184,24 @@ describe("faces and following", () => {
       { botId: ana, light: "acting" },
       { botId: lia, light: "waiting" },
     ]);
+  });
+
+  it("puts on a group's chip each bot on its tabs once, the one waiting for the person first", () => {
+    const moss = BotId.make("bot-moss");
+    expect(
+      groupFaces([
+        [{ botId: ana, light: "still" }],
+        [
+          { botId: moss, light: "acting" },
+          { botId: lia, light: "still" },
+        ],
+        [{ botId: ana, light: "waiting" }],
+      ]),
+    ).toEqual([
+      { botId: ana, light: "waiting" },
+      { botId: moss, light: "acting" },
+    ]);
+    expect(groupFaces([[], []])).toEqual([]);
   });
 
   it("never shows a face on a private tab", () => {
