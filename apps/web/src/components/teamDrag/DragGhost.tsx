@@ -139,8 +139,8 @@ export function DragGhost({
         className={cn(
           "drag-lift",
           shape === "row"
-            ? "flex items-center gap-3 rounded-lg bg-popover px-3 py-2"
-            : "flex flex-col items-center gap-1 rounded-xl bg-popover p-1.5",
+            ? "flex items-center gap-3 rounded-lg bg-surface px-3 py-2"
+            : "flex flex-col items-center gap-1 rounded-xl bg-surface p-1.5",
         )}
       >
         {face}
