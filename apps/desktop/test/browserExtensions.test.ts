@@ -53,7 +53,9 @@ import {
 // Clear browsing data does. A fourth, with a key of its own, runs its script
 // on two sites, then on the one the person names in its details (decision
 // 0180), and not on a site blocked for every extension, its id and storage
-// kept through each change. Runs sandboxed where CI installs Chromium's
+// kept through each change; its sync storage is an area apart from its local
+// one, whose changes its page's script and its worker hear as sync's
+// (decision 0181). Runs sandboxed where CI installs Chromium's
 // sandbox helper: without the sandbox the browser runs no extension. Needs
 // the web client built and a display (`xvfb-run`), as the smoke does. No real
 // site is touched.
@@ -405,7 +407,10 @@ const LIBRARY = {
  * An extension whose script marks each page it runs in, on every site by
  * its ask, with a key of its own, as a person's extension in development
  * has, so its id is the key's wherever the browser loads it from. Its page
- * reads and writes its own storage.
+ * reads and writes its own storage. Its script marks the page with the
+ * `shade` it finds in `chrome.storage.sync` and each change of it it hears,
+ * with the area's name; its worker keeps the areas it hears change, in
+ * `chrome.storage.session`.
  */
 const SITE_TOOLS = {
   "manifest.json": JSON.stringify({
@@ -415,10 +420,25 @@ const SITE_TOOLS = {
     // A public key made for this test alone; no one holds its private half.
     key: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxfsnMJyqodCk9MNijPD1MkdTQU4eberWZAHOmhbwTatCf2hn84JjjNfVcqt3WrNQfmnwwuHGu8w1BBtbHfgl97BcsFAcorBpbhSWrDweje/xDG4Ke7v7TmkgVbwY22Z3xXcJGzKGma2Br57+R0l6T6KhVoqTawKiuY7yaJTwUK8LT9bGfWvqOTeyJCIZ4uceZIIAHTtMqhNruWA/ZKNnSD1q6oAZA1LY7kq0azzchSisbJ/Ag7JVJBlsHYLlr749ct9KAeoVxtiSr9jz5sM10lIhW0MWCP0k64i/6PMzOSFBkiXE6z7Ly8NrNZ9H5JYOOTs9YKEl2dxRkBX4TPLzQwIDAQAB",
     permissions: ["storage"],
+    background: { service_worker: "worker.js" },
     options_page: "page.html",
     content_scripts: [{ matches: ["http://*/*"], js: ["mark.js"], run_at: "document_end" }],
   }),
-  "mark.js": `document.documentElement.dataset.siteTools = "ran";`,
+  "mark.js": `const root = document.documentElement;
+root.dataset.siteTools = "ran";
+root.dataset.heard = "";
+chrome.storage.onChanged.addListener((changes, area) => {
+  if ("shade" in changes) root.dataset.heard += area + " " + changes.shade.newValue + ";";
+});
+chrome.storage.sync.get({ shade: "none" }, ({ shade }) => (root.dataset.shade = shade));`,
+  "worker.js": `let kept = Promise.resolve();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (!("shade" in changes)) return;
+  kept = kept.then(async () => {
+    const { heard = [] } = await chrome.storage.session.get("heard");
+    await chrome.storage.session.set({ heard: [...heard, area] });
+  });
+});`,
   "page.html": "<!doctype html><title>Site Tools page</title><p>Site Tools page</p>",
 };
 
@@ -1445,6 +1465,57 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         assert.strictEqual(yield* onBoth("all"), "ran ran");
 
+        // Its sync storage is an area of its own, beside its local one, and each of its contexts
+        // hears a change of either with the area's name: the script in the cove tab left open,
+        // and its worker. A script that runs after finds what was kept in sync.
+        const heardThere = inPage(app, cove("all-cove"), "document.documentElement.dataset.heard");
+        yield* toExtensions;
+        yield* ownPage;
+        assert.strictEqual(
+          yield* ask(
+            `chrome.storage.local.set({ shade: "sand" }).then(() => chrome.storage.sync.set({ shade: "teal" })).then(() => "set")`,
+          ),
+          "set",
+        );
+        assert.strictEqual(
+          yield* ask(
+            `Promise.all([chrome.storage.local.get("shade"), chrome.storage.sync.get(null), chrome.storage.local.getKeys()]).then(([local, sync, keys]) => [local.shade, JSON.stringify(sync), keys.join()].join(" "))`,
+          ),
+          'sand {"shade":"teal"} kept,shade',
+        );
+        yield* until(heardThere, (heard) => heard === "local sand;sync teal;");
+        yield* until(
+          ask(`chrome.storage.session.get("heard").then(({ heard = [] }) => heard.join(" "))`),
+          (heard) => heard === "local sync",
+        );
+        assert.strictEqual(
+          yield* ask(
+            `chrome.storage.local.clear().then(() => Promise.all([chrome.storage.local.getKeys(), chrome.storage.sync.get("shade")])).then(([keys, sync]) => keys.length + " " + sync.shade)`,
+          ),
+          "0 teal",
+        );
+        yield* ask(`chrome.storage.local.set({ kept: "yes" }).then(() => "set")`);
+        assert.strictEqual(
+          yield* ask(
+            `chrome.storage.sync.set({ big: "x".repeat(chrome.storage.sync.QUOTA_BYTES_PER_ITEM) }).then(() => "set", (cause) => cause.message)`,
+          ),
+          "Resource::kQuotaBytesPerItem quota exceeded",
+        );
+        assert.strictEqual(
+          yield* ask(
+            `chrome.storage.managed.set({ shade: "red" }).then(() => "set", (cause) => cause.message)`,
+          ),
+          "This is a read-only store.",
+        );
+        assert.strictEqual(yield* onBoth("synced"), "ran ran");
+        assert.strictEqual(
+          yield* until(
+            inPage(app, cove("synced-cove"), `document.documentElement.dataset.shade ?? ""`),
+            (shade) => shade !== "",
+          ),
+          "teal",
+        );
+
         // On specific sites, harbor alone: it runs there, not on cove, whose menu says so.
         yield* toExtensions;
         yield* step(async (window) => {
@@ -1471,8 +1542,10 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* ownPage;
         assert.strictEqual(yield* ask("chrome.runtime.id"), id);
         assert.strictEqual(
-          yield* ask(`chrome.storage.local.get("kept").then(({ kept }) => kept ?? "lost")`),
-          "yes",
+          yield* ask(
+            `Promise.all([chrome.storage.local.get("kept"), chrome.storage.sync.get("shade")]).then(([local, sync]) => (local.kept ?? "lost") + " " + (sync.shade ?? "lost"))`,
+          ),
+          "yes teal",
         );
 
         // On all sites again, with cove among the sites no extension is allowed on: harbor alone.

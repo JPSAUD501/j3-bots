@@ -19,6 +19,7 @@ export {
 } from "./matchPattern.ts";
 export {
   ALL_SITES,
+  type ContentPrelude,
   manifestReaches,
   narrowestSites,
   narrowsNothing,

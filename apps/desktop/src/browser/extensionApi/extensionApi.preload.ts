@@ -8,13 +8,15 @@ import {
   NATIVE_EVENT,
   NATIVE_POST,
 } from "./wire.ts";
+import { installStorageAreas } from "./storage.ts";
 import { installExtensionApis, type WorldBridge } from "./world.ts";
 
 // The preload of every frame and service worker of the shared tabs' session
 // (decision 0178), registered by `runtime.ts`. In an extension's own page or
 // worker it gives the main world the `chrome.*` APIs Electron leaves out
 // (`world.ts`), with the bridge to the main process as the function's
-// argument; a site's page or worker gets nothing. Who is calling is never
+// argument, and the storage areas it lacks (`storage.ts`) before them; a
+// site's page or worker gets nothing. Who is calling is never
 // taken from here: the main process reads it from the sender.
 
 const relay = (channel: string, deliver: (...args: ReadonlyArray<unknown>) => void): void => {
@@ -45,6 +47,8 @@ const bridge: WorldBridge = {
 const inFrame = typeof globalThis.document === "object";
 if (!inFrame || globalThis.location.protocol === "chrome-extension:") {
   try {
+    // First: `world.ts` freezes `chrome` once its APIs are there.
+    contextBridge.executeInMainWorld({ func: installStorageAreas });
     contextBridge.executeInMainWorld({ func: installExtensionApis, args: [bridge] });
   } catch (cause) {
     console.error("The extension's APIs could not be added", cause);
