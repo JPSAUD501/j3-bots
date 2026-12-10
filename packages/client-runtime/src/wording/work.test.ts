@@ -19,10 +19,9 @@ import {
   activityText,
   batchMarkText,
   batchStopText,
+  failureNote,
   fillDetail,
   formFillDetail,
-  runFailedText,
-  runningLine,
   runText,
   stepDetail,
   stepMark,
@@ -46,7 +45,6 @@ const fold = (status: WorkFoldEntry["status"]): WorkFoldEntry => ({
   stepCount: 3,
   apps: [],
   work: null,
-  run: null,
 });
 
 const finished = (ending: "completed" | "interrupted" | "failed") =>
@@ -276,12 +274,21 @@ describe("a run of steps alike", () => {
   };
   const ptBR = context("2026-11-20T15:00:00Z", "pt-BR", {}).i18n;
 
-  it("says the tool and how many times, and how many failed", () => {
-    const browsing = run([step(1, {}), step(2, { status: "failed" }), step(3, {})]);
-    expect(runText(browsing, ptBR)).toBe("Usou o navegador 3 vezes");
-    expect(runFailedText(browsing, ptBR)).toBe("1 falhou");
+  it("says what the run did, never how many times, and calmly a failure it got past", () => {
+    const browsing = run([step(1, {}), step(2, {}), step(3, { status: "failed" })]);
+    expect(runText(browsing, ptBR)).toBe("Usou o navegador");
+    expect(failureNote(browsing, ptBR)).toEqual({ text: "não deu certo", failed: true });
+    const gotPast = run([
+      step(1, { status: "failed" }),
+      step(2, { status: "failed" }),
+      step(3, {}),
+    ]);
+    expect(failureNote(gotPast, ptBR)).toEqual({
+      text: "não deu certo de primeira, então fez de outro jeito",
+      failed: false,
+    });
     const live = run([step(1, {}), step(2, { status: "running", finishedAt: null })], true);
-    expect(runText(live, ctx.i18n)).toBe("Using the browser · 2 times");
+    expect(runText(live, ctx.i18n)).toBe("Using the browser");
   });
 
   it("counts commands, and the files read, each once", () => {
@@ -291,7 +298,7 @@ describe("a run of steps alike", () => {
     expect(runText(run([read(1, "a.ts"), read(2, "b.ts"), read(3, "a.ts")]), ctx.i18n)).toBe(
       "Read 2 files",
     );
-    expect(runText(run([read(1, "a.ts"), read(2, "a.ts")]), ctx.i18n)).toBe("Read a file 2 times");
+    expect(runText(run([read(1, "a.ts"), read(2, "a.ts")]), ctx.i18n)).toBe("Read a file");
   });
 
   it("says what a browser step did and where, or only that it used the browser", () => {
@@ -354,18 +361,17 @@ describe("a run of steps alike", () => {
     expect(parts).toEqual(["Escreveu em “E-mail”", "Clicou na página"]);
   });
 
-  it("counts a browser batch's steps, and says where it stopped short and why", () => {
+  it("says a browser batch used the browser, never how many steps, and why it stopped short", () => {
     const steps = [{ action: "navigate" }, { action: "click" }, { action: "type" }] as const;
     const batch = (status: WorkStep["status"]) =>
       step(1, { status, browser: { action: "batch", steps: [...steps] } });
-    expect(stepText(batch("completed"), false, ctx.i18n)).toBe("Used the browser · 3 steps");
-    expect(stepText(batch("running"), true, ptBR)).toBe("Usando o navegador · 3 passos");
-    // One whose call did not name its steps says only that it used the browser.
-    expect(stepText(step(2, { browser: { action: "batch" } }), false, ctx.i18n)).toBe(
-      "Used the browser",
-    );
-    expect(batchStopText({ at: 2, why: "failed" }, ctx.i18n)).toBe("step 2 failed");
-    expect(batchStopText({ at: 3, why: "person" }, ptBR)).toBe("parou no passo 3");
+    expect(stepText(batch("completed"), false, ctx.i18n)).toBe("Used the browser");
+    expect(stepText(batch("running"), true, ptBR)).toBe("Usando o navegador");
+    // A step that failed says so as any failure does, not where it was.
+    expect(batchStopText({ at: 2, why: "failed" }, ctx.i18n)).toBeNull();
+    expect(batchStopText({ at: 3, why: "person" }, ptBR)).toBe("parou quando você usou a aba");
+    expect(batchStopText({ at: 3, why: "time" }, ctx.i18n)).toBe("ran out of time");
+    expect(batchStopText({ at: 3, why: "unknown" }, ctx.i18n)).toBe("stopped partway");
     const person = { at: 2, why: "person" } as const;
     expect(batchMarkText("stopped", person, ctx.i18n)).toBe("You used the tab");
     expect(batchMarkText("stopped", { at: 2, why: "time" }, ctx.i18n)).toBe("Out of time");
@@ -441,17 +447,5 @@ describe("a run of steps alike", () => {
     expect(stepText(read, false, ptBR)).toBe("Leu um arquivo em Studio PC");
     // Before the server said which computer, only that it used one.
     expect(stepText(computer(6, { action: "run" }), false, ptBR)).toBe("Usou um computador");
-  });
-
-  it("counts the run on a working bot's line only while its step is of the run", () => {
-    const working = {
-      activity: "Used the browser",
-      activityKind: "tool",
-      tool: "browser",
-    } as const;
-    const browsing = { kind: "tool", tool: "browser", count: 7 } as const;
-    expect(runningLine(working, browsing, ptBR)).toBe("Usando o navegador · 7 vezes");
-    expect(runningLine(working, { ...browsing, count: 1 }, ptBR)).toBeNull();
-    expect(runningLine(working, { kind: "command", tool: null, count: 3 }, ptBR)).toBeNull();
   });
 });

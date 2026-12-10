@@ -10,6 +10,7 @@ import {
   EntryOrder,
   type NoticeEntry,
   type RoutineChangeEntry,
+  type WorkFoldEntry,
   RoutineId,
 } from "@j3-bots/contracts";
 import type { OutgoingMessage } from "../stores/Conversations.ts";
@@ -60,6 +61,52 @@ describe("buildTimeline", () => {
     expect(items[3]?.kind === "divider" && items[3].at).toEqual(at("2026-11-20T10:30:00Z"));
   });
 
+  it("puts a finished turn's work under the reply it led to, and a running turn's where it is", () => {
+    const fold = (status: "running" | "finished"): WorkFoldEntry => ({
+      _tag: "work-fold",
+      id: EntryId.make(`fold-${status}`),
+      order: EntryOrder.make(2),
+      author: scout,
+      createdAt: at("2026-11-20T10:00:10Z"),
+      turnStartedAt: null,
+      stepCount: 2,
+      apps: [],
+      work: null,
+      status:
+        status === "running"
+          ? { _tag: "running" }
+          : {
+              _tag: "finished",
+              finishedAt: at("2026-11-20T10:00:50Z"),
+              ending: "completed",
+            },
+    });
+    const turn = (status: "running" | "finished") =>
+      buildTimeline([
+        message("2026-11-20T10:00:00Z"),
+        fold(status),
+        message("2026-11-20T10:00:30Z", scout),
+        message("2026-11-20T10:00:40Z", scout),
+        message("2026-11-20T10:00:50Z", wren),
+      ]);
+    expect(shape(turn("finished"))).toEqual([
+      "divider",
+      "single",
+      "first",
+      "last",
+      "work",
+      "single",
+    ]);
+    expect(shape(turn("running"))).toEqual([
+      "divider",
+      "single",
+      "work",
+      "first",
+      "last",
+      "single",
+    ]);
+  });
+
   it("shows a connector's app in the bot's reply where it was called, and an older fold's apps after its line", () => {
     const app = (n: number): ConnectorAppRef => ({
       viewId: ConnectorAppViewId.make(`app_${n}000000000000000`),
@@ -91,7 +138,6 @@ describe("buildTimeline", () => {
         stepCount: 2,
         apps: [app(2), app(3)],
         work: null,
-        run: null,
         status: { _tag: "running" },
       },
       message("2026-11-20T10:01:10Z", scout),

@@ -266,7 +266,6 @@ it.effect("pins every row of a varied home: previews, unread marks, activity and
         stepCount: 3,
         apps: [],
         work: null,
-        run: null,
         status: running
           ? { _tag: "running" }
           : { _tag: "finished", finishedAt: DateTime.makeUnsafe(2000), ending: "completed" },

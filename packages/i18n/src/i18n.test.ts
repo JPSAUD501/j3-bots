@@ -26,11 +26,11 @@ describe("createI18n", () => {
 
   it("chooses the plural sentence by the language's rules", () => {
     const en = createI18n("en");
-    expect(en.plural("work.steps", 1)).toBe("1 step");
-    expect(en.plural("work.steps", 0)).toBe("0 steps");
+    expect(en.plural("plan.after", 1)).toBe("1 more step");
+    expect(en.plural("plan.after", 0)).toBe("0 more steps");
     const pt = createI18n("pt-BR");
-    expect(pt.plural("work.steps", 1)).toBe("1 passo");
-    expect(pt.plural("work.steps", 3)).toBe("3 passos");
+    expect(pt.plural("plan.after", 1)).toBe("mais 1 passo");
+    expect(pt.plural("plan.after", 3)).toBe("mais 3 passos");
   });
 
   it("fills the other placeholders of a plural sentence", () => {
@@ -44,7 +44,7 @@ describe("i18nOf", () => {
     const part = i18nOf("en", { "roster.empty": "No bots yet." });
     expect(part.t("roster.empty")).toBe("No bots yet.");
     expect(() => part.t("roster.label")).toThrow("Missing message: roster.label");
-    expect(() => part.plural("work.steps", 2)).toThrow("Missing message: work.steps.other");
+    expect(() => part.plural("plan.after", 2)).toThrow("Missing message: plan.after.other");
   });
 });
 

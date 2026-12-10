@@ -413,6 +413,7 @@ export const layer = Layer.effect(
           activityKind: running ? step.kind : null,
           tool: running ? step.tool : null,
           ...(running && step.skill !== undefined ? { skill: step.skill } : {}),
+          ...(running && step.browser !== undefined ? { browserAction: step.browser.action } : {}),
           littleOnes: (work?.littleOnes.working ?? 0) + out,
         };
       }

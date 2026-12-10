@@ -10,7 +10,6 @@ import {
   type QuestionEntry,
   RoomId,
   type WholeQuestion,
-  nextRun,
   WorkStep,
   WorkStepId,
 } from "@j3-bots/contracts";
@@ -1214,39 +1213,6 @@ export const layer = Layer.effect(
       `,
     });
 
-    /**
-     * The fold's latest step that is not quiet (an update of the plan,
-     * `isQuietStep`), which the run its work is on ends at: from the newest
-     * back, so it reads one step or a few, never the fold's every step.
-     */
-    const latestLoud = SqlSchema.findAll({
-      Request: EntryId,
-      Result: Schema.Struct({ step_json: json(WorkStep) }),
-      execute: (foldId) => sql`
-        SELECT step_json FROM work_steps
-        WHERE entry_id = ${foldId}
-          AND NOT (json_extract(step_json, '$.kind') = 'tool'
-            AND json_extract(step_json, '$.tool') IS 'plan')
-        ORDER BY position DESC LIMIT 1
-      `,
-    });
-
-    /** Whether the bot said something in its fold's conversation since the fold, after `since`. */
-    const saidSince = SqlSchema.findAll({
-      Request: Schema.Struct({ foldId: EntryId, botId: BotId, since: Schema.String }),
-      Result: Schema.Struct({ said: Schema.Number }),
-      execute: ({ foldId, botId, since }) => sql`
-        SELECT 1 AS said
-        FROM entries said JOIN entries fold ON fold.id = ${foldId}
-        WHERE said.seq > fold.seq AND said.kind = 'message' AND said.author_bot_id = ${botId}
-          AND said.conversation_bot_id IS fold.conversation_bot_id
-          AND said.room_id IS fold.room_id
-          AND said.telegram_bot_id IS fold.telegram_bot_id
-          AND said.created_at > ${since}
-        LIMIT 1
-      `,
-    });
-
     const step = Effect.fn("Observer.step")(function* (
       session: Watched,
       turnId: TurnId,
@@ -1261,11 +1227,8 @@ export const layer = Layer.effect(
         return yield* touchActivity(session.id, turnId, at);
       }
       const foldId = yield* foldOf(session, turn.value);
-      // A step new to the fold counts in it and may extend the run its work is on; one written
-      // again, as it runs and as it ends, changes neither. What the run ended at before it, read
-      // before the step is kept, is all the run needs: the run grows a step at a time.
+      // A step new to the fold counts in it; one written again, as it runs and as it ends, does not.
       const fresh = (yield* stepKept({ foldId, stepId: engineStep.id })).length === 0;
-      const [previous] = fresh ? yield* latestLoud(foldId) : [];
       // The path of an image the step looked at stays here: the step names it by an id.
       const { viewedImage, ...shown } = engineStep;
       const image =
@@ -1304,18 +1267,7 @@ export const layer = Layer.effect(
       const fold = fresh ? yield* entries.find(foldId) : Option.none();
       if (Option.isSome(fold) && fold.value.entry._tag === "work-fold") {
         const shown = fold.value.entry;
-        const before = previous?.step_json ?? null;
-        // What the bot said since the step before ends the run its work was on.
-        const said =
-          before === null
-            ? false
-            : (yield* saidSince({
-                foldId,
-                botId: session.bot_id,
-                since: timeText(before.startedAt),
-              })).length > 0;
-        const run = nextRun(shown.run, before, work, said);
-        yield* entries.update({ ...shown, stepCount: shown.stepCount + 1, run });
+        yield* entries.update({ ...shown, stepCount: shown.stepCount + 1 });
       }
       yield* touchActivity(session.id, turnId, at);
     }, Effect.orDie);

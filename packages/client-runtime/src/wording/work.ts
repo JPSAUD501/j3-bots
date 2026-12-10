@@ -18,8 +18,8 @@ import type {
   WorkFoldEntry,
   WorkStep,
   WorkStepKind,
-  WorkRun,
   WorkTool,
+  Plan,
 } from "@j3-bots/contracts";
 import type { I18n, KeyWith, PhoneStepWords } from "@j3-bots/i18n";
 import { firstLine } from "../presentation/roster.ts";
@@ -266,11 +266,6 @@ function stepWords(
   }
   // A browser step that says what it did; one that does not says only that it used the browser.
   if (tool === "browser" && browser !== undefined && browser.action !== "unknown") {
-    // A batch that names its steps counts them: "Used the browser · 6 steps".
-    if (browser.action === "batch" && browser.steps !== undefined) {
-      const count = browser.steps.length;
-      return i18n.plural(running ? "browser.step.batch.doing" : "browser.step.batch.did", count);
-    }
     // Once it ran, an action its host named says what it did to which element.
     const named =
       running || browser.did === undefined
@@ -535,7 +530,8 @@ export function fillDetail(fill: CredentialFill, i18n: I18n): string {
 
 /**
  * What a working bot is doing, in a few words: the step it is on, in plain
- * words (`stepWords`), a connector's skill by name.
+ * words (`stepWords`), what a browser step does on the page, a connector's
+ * skill by name.
  */
 export function activityText(
   working: {
@@ -543,10 +539,13 @@ export function activityText(
     readonly activityKind: ActivityKind;
     readonly tool: StepTool;
     readonly skill?: StepSkill;
+    readonly browserAction?: StepBrowser["action"];
   },
   i18n: I18n,
 ): string {
-  return stepWords(working.activityKind, working.tool, working.skill, working.activity, true, i18n);
+  const { activityKind, tool, skill, activity, browserAction } = working;
+  const browser = browserAction === undefined ? undefined : { action: browserAction };
+  return stepWords(activityKind, tool, skill, activity, true, i18n, browser);
 }
 
 /**
@@ -590,31 +589,41 @@ const distinctLabels = (steps: ReadonlyArray<WorkStep>): number =>
   new Set(steps.map((step) => step.label ?? step.id)).size;
 
 /**
- * A run's line (`workRows`): its steps' words and how many times, "Used the
- * browser 10 times", "Using the browser · 4 times" while one of them runs; in
- * a count of their own where that is plainer, "Ran 3 commands", "Read 6
- * files", files counted once however often they were read.
+ * A run's line (`workRows`): what its steps did, in their words, "Used the
+ * browser", "Using the browser" while one of them runs, never how many
+ * times; the work itself where its plural says it plainly, "Ran 3
+ * commands", "Read 6 files", files counted once however often they were read.
  */
 export function runText(run: WorkRunRow, i18n: I18n): string {
   const { t } = i18n;
   const first = run.counted[0];
-  const count = run.counted.length;
   if (first === undefined) return t("summary.workFold");
   const words = (running: boolean) =>
     stepWords(first.kind, first.tool, first.skill, first.label, running, i18n);
-  if (run.running) return t("run.doing", { doing: words(true), count });
-  if (first.kind === "command") return t("run.commands", { count });
+  if (run.running) return words(true);
+  if (first.kind === "command") return t("run.commands", { count: run.counted.length });
   const files = distinctLabels(run.counted);
   if (first.kind === "read" && files > 1) return t("run.reads", { count: files });
   if (first.kind === "edit" && files > 1) return t("run.edits", { count: files });
-  return t("run.did", { did: words(false), count });
+  return words(false);
 }
 
-/** Where a browser batch stopped short, on its line: "step 3 failed", "stopped at step 3". */
-export function batchStopText(stop: BatchStop, i18n: I18n): string {
-  return i18n.t(stop.why === "failed" ? "browser.batch.failedAt" : "browser.batch.stoppedAt", {
-    step: stop.at,
-  });
+/**
+ * Why a browser batch stopped short of its end, on its line, when no step of
+ * it failed: "stopped when you used the tab", "ran out of time"; null for a
+ * step that failed, which the line says as any failure (`failureNote`).
+ */
+export function batchStopText(stop: BatchStop, i18n: I18n): string | null {
+  switch (stop.why) {
+    case "failed":
+      return null;
+    case "person":
+      return i18n.t("browser.batch.stoppedFor.person");
+    case "time":
+      return i18n.t("browser.batch.stoppedFor.time");
+    default:
+      return i18n.t("browser.batch.stoppedFor.other");
+  }
 }
 
 /**
@@ -640,27 +649,50 @@ export function batchMarkText(
   }
 }
 
-/** How many of a run's steps failed, "2 failed", or null when none did. */
-export function runFailedText(run: WorkRunRow, i18n: I18n): string | null {
-  return run.failed === 0 ? null : i18n.plural("run.failed", run.failed);
+/** What a line of the work says after its words of a failure in it (`failureNote`). */
+export interface FailureNote {
+  readonly text: string;
+  /** The bot did not get past it: the note takes the tone a failure takes in its turn. */
+  readonly failed: boolean;
 }
 
 /**
- * A working bot's line with the run its turn is on (`WorkFoldEntry.run`):
- * "Using the browser · 7 times", when the step it is on is of that run and
- * the run has more than one; else null, and the line says the step alone.
+ * What a line of the work says of a failure in it, never how many: "didn’t
+ * work" for one the bot did not get past; "didn’t work at first, so it went
+ * another way", in neutral words, for one it did, since the bot found
+ * another way; null for none.
  */
-export function runningLine(
+export function failureNote(
+  failure: { readonly failed: boolean; readonly workedAround: boolean },
+  i18n: I18n,
+): FailureNote | null {
+  if (failure.failed) return { text: i18n.t("work.didntWork"), failed: true };
+  if (failure.workedAround) return { text: i18n.t("work.workedAround"), failed: false };
+  return null;
+}
+
+/**
+ * What a bot is trying to do now, in one short line of plain words: the step
+ * of its plan it is on, in its own words, else what its step does, as
+ * closely as the server says it, "Clicking on the page", "Reading a file",
+ * "Running a command". Never a tool's name, a path or a command: a tool J3
+ * Bots cannot name, and a connector's skill, read as using one of its tools.
+ * Null for a bot with neither a step of its plan under way nor a step of its
+ * own, whose line says it is thinking.
+ */
+export function goalText(
   working: {
-    readonly activity: string | null;
     readonly activityKind: ActivityKind;
     readonly tool: StepTool;
-    readonly skill?: StepSkill;
-  },
-  run: WorkRun | null,
+    readonly browserAction?: StepBrowser["action"];
+  } | null,
+  plan: Plan | null,
   i18n: I18n,
 ): string | null {
-  if (run === null || run.count < 2) return null;
-  if (run.kind !== working.activityKind || run.tool !== working.tool) return null;
-  return i18n.t("run.doing", { doing: activityText(working, i18n), count: run.count });
+  const step = plan?.steps.find((one) => one.status === "running");
+  if (step !== undefined) return step.text;
+  if (working === null) return null;
+  const { activityKind, tool, browserAction } = working;
+  const browser = browserAction === undefined ? undefined : { action: browserAction };
+  return stepWords(activityKind, tool, undefined, null, true, i18n, browser);
 }

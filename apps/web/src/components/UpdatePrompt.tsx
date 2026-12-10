@@ -15,7 +15,7 @@ import { createContext, type ReactNode, use, useId } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { CommandLine } from "./CommandLine";
-import { Working } from "./EmptyStates";
+import { Working } from "./Working";
 import { Button } from "./ui/button";
 import { alertDialog, dialogBackdrop, dialogTitle } from "./ui/dialog";
 import { rosterEntry } from "./rosterEntry";

@@ -22,6 +22,7 @@ import {
 import { BotAvatar, RoomAvatar, roomAvatarMembers } from "./avatar/BotAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
 import { useConnectionLineShown } from "./ConnectionBanner";
+import { Working } from "./Working";
 import { Button } from "./ui/button";
 import { Kbd } from "./ui/kbd";
 import { EmptyState, StateMark } from "./ui/empty";
@@ -49,21 +50,6 @@ export function Centered({ children }: { children: ReactNode }) {
     <div className="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-6 py-10 text-center">
       {children}
     </div>
-  );
-}
-
-/** Three dots that pulse in turn: something is under way and will take a moment. */
-export function Working() {
-  return (
-    <span aria-hidden className="flex items-center gap-1.5">
-      {[0, 1, 2].map((dot) => (
-        <span
-          key={dot}
-          className="size-1.5 animate-[dot-pulse_1.2s_ease-in-out_infinite] rounded-pill bg-muted-foreground motion-reduce:animate-none"
-          style={{ animationDelay: `${dot * 160}ms` }}
-        />
-      ))}
-    </span>
   );
 }
 

@@ -13,7 +13,7 @@ import {
   SectionId,
 } from "./base.ts";
 import { UsageLimitKind } from "./engineStatus.ts";
-import { ActivityKind, StepSkill, StepTool } from "./work.ts";
+import { ActivityKind, BrowserStepAction, StepSkill, StepTool } from "./work.ts";
 
 const Token = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32));
 
@@ -176,6 +176,12 @@ export const BotState = Schema.Union([
     tool: StepTool,
     /** For a `connector-skill` step, the skill it loads, for clients to name in place of `activity`. */
     skill: Schema.optionalKey(StepSkill),
+    /**
+     * For a `browser` step, what it does on the page (`StepBrowser.action`),
+     * for clients to say in plain words, "Clicking on the page", in place of
+     * only that it uses the browser. Absent from a server that predates it.
+     */
+    browserAction: Schema.optionalKey(OpenLiterals(BrowserStepAction.literals)),
     /**
      * How many of its little ones work now (`LittleOnes.working`), in
      * whichever audience its turn speaks to, with those its turns that have

@@ -1193,7 +1193,6 @@ export function galleryVariants(now: DateTime.Utc) {
     stepCount,
     apps: [],
     work: null,
-    run: null,
     status,
   });
   const step = (

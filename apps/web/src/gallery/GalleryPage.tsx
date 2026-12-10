@@ -2748,6 +2748,9 @@ function CardsSection() {
           ))}
         </div>
       </Labeled>
+      <Labeled label="In the conversation, a settled card is one quiet line that opens to the card: signed in, a question answered, a command allowed, a credential not sent">
+        <SettledCards />
+      </Labeled>
     </Section>
   );
 }
@@ -2774,13 +2777,53 @@ function AskCards() {
   );
 }
 
+/** Cards the operator settled, as the conversation shows them: each one line that opens to its card. */
+function SettledCards() {
+  const gallerySecrets = useSampleSecrets({ state: "ready", now: () => SAMPLE_NOW });
+  const settled = [
+    variants.browserHelps.find((entry) => entry.status._tag === "done"),
+    variants.questions.find((entry) => entry.status._tag === "answered"),
+    variants.approvals
+      .map(({ entry }) => entry)
+      .find((entry) => entry.status._tag === "decided" && entry.status.decision !== "deny"),
+    variants.secrets.find((entry) => entry.status === "declined"),
+  ].filter((entry) => entry !== undefined);
+  return (
+    <div className="max-w-(--layout-text-column)">
+      <Timeline
+        rows={buildTimeline(settled)}
+        room={null}
+        workSteps={workSteps}
+        submitting={notSubmitting}
+        intents={timelineIntents}
+        secrets={gallerySecrets}
+        onOpenPair={nothing}
+        onOpenRoom={nothing}
+        onOpenBot={nothing}
+        quotes={appSampleQuotes}
+        recordScreen={null}
+      />
+    </div>
+  );
+}
+
 /** Scout in each state a turn under way can be in, from the sample's `now`. */
 const turnStates = (() => {
   const ago = (seconds: number) =>
     DateTime.makeUnsafe(DateTime.toEpochMillis(SAMPLE_NOW) - seconds * 1000);
   const as = (state: Bot["state"]): Bot => ({ ...team.bots.scout, state });
   const running = variants.folds[0];
-  const browsingRun: WorkFoldEntry["run"] = { kind: "tool", tool: "browser", count: 4 };
+  // A turn on a step of its plan: the line says that step, in the bot's words.
+  const planned: WorkFoldEntry["work"] = {
+    plan: {
+      steps: [
+        { text: "Find the March invoices", status: "done" },
+        { text: "Check the totals against the bank statement", status: "running" },
+        { text: "Write you a summary", status: "pending" },
+      ],
+    },
+    littleOnes: { ones: [], working: 0, total: 0 },
+  };
   return [
     {
       name: "thinking",
@@ -2820,8 +2863,8 @@ const turnStates = (() => {
       fold: running?.entry ?? null,
     },
     {
-      // The run its turn is on counts in its line: "Using the browser · 4 times".
-      name: "browsing",
+      // On a step of its plan, the line says that step, never the tool it is using.
+      name: "on its plan",
       bot: as({
         _tag: "working",
         since: ago(40),
@@ -2833,7 +2876,7 @@ const turnStates = (() => {
         tool: "browser",
         littleOnes: 0,
       }),
-      fold: running === undefined ? null : { ...running.entry, run: browsingRun },
+      fold: running === undefined ? null : { ...running.entry, work: planned },
     },
     {
       name: "waiting",
@@ -2871,6 +2914,7 @@ const turnStates = (() => {
       fold: running?.entry ?? null,
     },
     {
+      // On a browser step, what it does on the page.
       name: "past an hour",
       bot: as({
         _tag: "working",
@@ -2879,8 +2923,9 @@ const turnStates = (() => {
         typing: false,
         retrying: false,
         activity: null,
-        activityKind: null,
+        activityKind: "tool",
         tool: "browser",
+        browserAction: "navigate",
         littleOnes: 0,
       }),
       fold: running?.entry ?? null,
@@ -3167,7 +3212,7 @@ function WorkSection() {
   return (
     <AttachmentImagesProvider fetch={galleryImage}>
       <Section title="A turn's work">
-        <Labeled label="Under way: thinking before any step, typing the next message of a first contact, working on a step (its steps open), on the fourth step alike in a row, waiting on the operator, stalled, having trouble reaching its AI while it is tried again, past an hour">
+        <Labeled label="Under way: thinking before any step, typing the next message of a first contact, working on a step (its steps open), on a step of its plan, which its line says in the bot's words, waiting on the operator, stalled, having trouble reaching its AI while it is tried again, past an hour on a browser step, which its line says by what it does on the page">
           <div className="flex max-w-(--layout-text-column) flex-col gap-2">
             {turnStates.map(({ name, bot, fold }) => (
               <WorkFold
@@ -3227,7 +3272,8 @@ const foldWith = (id: string, work: TurnWork, live = true): WorkFoldEntry | null
 
 /**
  * One turn played from its first step to its end, from `beats`, with `reply`
- * under its row once the turn is over. Replay starts it again.
+ * over its row once the turn is over, as the conversation puts a finished
+ * turn's work under its reply. Replay starts it again.
  */
 function PlayedTurn({
   beats,
@@ -3265,13 +3311,6 @@ function PlayedOnce({
   const working = played.work.littleOnes.ones.filter((one) => one.status === "working").length;
   return (
     <div className="flex w-full flex-col">
-      <WorkFold
-        fold={foldWith("fold-played", played.work, played.live)}
-        live={played.live ? { bot: scoutWorking(played.doing, working), lastEntry: null } : null}
-        steps={null}
-        onOpenChange={nothing}
-        onOpenImage={nothing}
-      />
       {!played.live && reply !== null && (
         <div className="arrive mt-3">
           <MessageBubble
@@ -3282,6 +3321,13 @@ function PlayedOnce({
           />
         </div>
       )}
+      <WorkFold
+        fold={foldWith("fold-played", played.work, played.live)}
+        live={played.live ? { bot: scoutWorking(played.doing, working), lastEntry: null } : null}
+        steps={null}
+        onOpenChange={nothing}
+        onOpenImage={nothing}
+      />
     </div>
   );
 }

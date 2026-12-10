@@ -70,23 +70,27 @@ export function EmptyState({
   );
 }
 
-/** Three dots that pulse in turn, as on the web: something is under way and will take a moment. */
-export function Working() {
+/**
+ * Three dots that pulse in turn, as on the web: something is under way and
+ * will take a moment. `small` sits beside a line of small text, as a bot's
+ * work does.
+ */
+export function Working({ small = false }: { readonly small?: boolean }) {
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      className="flex-row items-center gap-1.5"
+      className={`flex-row items-center ${small ? "gap-0.75" : "gap-1.5"}`}
     >
       {[0, 1, 2].map((dot) => (
-        <Dot key={dot} delay={dot * 160} />
+        <Dot key={dot} delay={dot * 160} small={small} />
       ))}
     </View>
   );
 }
 
 /** One of the dots: up to full in 480 ms, back down in 480, still for 240. Reduced motion keeps it full. */
-function Dot(props: { readonly delay: number }) {
+function Dot(props: { readonly delay: number; readonly small: boolean }) {
   const reduced = useReducedMotion();
   const lit = useSharedValue(1);
   useEffect(() => {
@@ -114,5 +118,10 @@ function Dot(props: { readonly delay: number }) {
     opacity: 0.3 + 0.7 * lit.get(),
     transform: [{ scale: 0.8 + 0.2 * lit.get() }],
   }));
-  return <Animated.View className="size-1.5 rounded-pill bg-muted-foreground" style={pulse} />;
+  return (
+    <Animated.View
+      className={`${props.small ? "size-1" : "size-1.5"} rounded-pill bg-muted-foreground`}
+      style={pulse}
+    />
+  );
 }

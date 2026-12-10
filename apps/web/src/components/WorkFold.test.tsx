@@ -70,7 +70,6 @@ const fold = (turn: TurnWork, live: boolean, ended = !live): WorkFoldEntry => ({
   stepCount: 3,
   apps: [],
   work: turn,
-  run: null,
   status: !ended
     ? { _tag: "running" }
     : {
@@ -152,12 +151,13 @@ describe("a turn's row", () => {
       },
       false,
     );
-    expect(html).toContain("Worked");
-    expect(html).toContain("3 steps");
+    // Under the reply, a quiet way into the steps, with no count.
+    expect(html).toContain("See what it did");
+    expect(html).not.toContain("3 steps");
     expect(html).not.toContain("Checking prices");
   });
 
-  it("does not draw a plan of one step as a plan", () => {
+  it("does not draw a plan of one step as a plan, though its line says the step", () => {
     const html = row(
       {
         plan: { steps: [{ text: "Reply to the question", status: "running" }] },
@@ -165,7 +165,8 @@ describe("a turn's row", () => {
       },
       true,
     );
-    expect(html).not.toContain("Reply to the question");
+    expect(html).not.toContain("plan-step");
+    expect(html).toContain("Reply to the question");
     expect(html).toContain("Checking prices");
   });
 });
@@ -204,16 +205,20 @@ describe("a browser batch's line", () => {
       </RosterProvider>,
     );
 
-  it("counts its steps, and says where it stopped short and why", () => {
-    const html = opened(batch({ done: 2, stopped: "failed" }));
-    expect(html).toContain("Used the browser · 4 steps");
-    expect(html).toContain("step 3 failed");
+  it("says what it did and where, and why it stopped short", () => {
+    const failed = opened(batch({ done: 2, stopped: "failed" }));
+    expect(failed).toContain("Used the browser");
+    expect(failed).toContain("shop.example");
+    expect(failed).toContain("didn’t work");
+    expect(opened(batch({ done: 1, stopped: "person" }))).toContain(
+      "stopped when you used the tab",
+    );
   });
 
   it("says nothing of a stop when every step ran", () => {
     const html = opened(batch({ done: 4 }));
-    expect(html).toContain("Used the browser · 4 steps");
-    expect(html).not.toContain("failed");
+    expect(html).toContain("Used the browser");
+    expect(html).not.toContain("didn’t work");
     expect(html).not.toContain("stopped");
   });
 });
