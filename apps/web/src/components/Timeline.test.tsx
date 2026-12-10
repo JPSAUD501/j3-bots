@@ -36,6 +36,7 @@ const intents: TimelineIntents = {
   openWorkImage: nothing,
   openRoutine: nothing,
   openConversation: nothing,
+  openBotSettings: nothing,
   signInConnector: nothing,
   answerConnectorInput: nothing,
   openConnectorPage: nothing,

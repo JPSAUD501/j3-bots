@@ -25,6 +25,7 @@ import {
 import {
   arrangedOrder,
   arrangeRoster,
+  type BotDetailsPage,
   botStop,
   offeredReply,
   openingHeld,
@@ -125,8 +126,13 @@ const TelegramHistory = telegramHistory.Component;
 interface ShellNavigation {
   readonly selected: RosterItemKey | null;
   readonly detailsOpen: boolean;
+  /** The page of a bot's details shown (decision 0186): `main` for their first. */
+  readonly detailsPage: BotDetailsPage;
   readonly select: (key: RosterItemKey | null) => void;
+  /** Opens the details at their first page, or closes them. */
   readonly setDetailsOpen: (open: boolean) => void;
+  /** Opens the details at `page`, a step Back goes through. */
+  readonly showDetailsPage: (page: BotDetailsPage) => void;
   /** A bot's Telegram conversation's history shows, in the details' place. */
   readonly telegramOpen: boolean;
   /** Opens the history, closing the details or the browser, or closes it. */
@@ -248,8 +254,6 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   // press of Create, through the bot's arrival, until the new bot is in the roster and open, so
   // the home never shows in between.
   const [openingFirstBot, setOpeningFirstBot] = useState(false);
-  // The bot whose card asked for its routines, until its details have brought them into view.
-  const [routinesFor, setRoutinesFor] = useState<BotId | null>(null);
   if (openingFirstBot && item !== null) setOpeningFirstBot(false);
   // In the desktop app, its own browser, which has a window of its own.
   const desktopBrowser = useDesktopBrowserHere(desktop?.browser ?? null);
@@ -364,6 +368,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   const timelineIntents: TimelineIntents = {
     ...intents,
     botApps,
+    // A notice that names a setting of a bot opens its details at its settings.
+    openBotSettings: (botId) => openBotDetails(botId, "settings"),
     openBrowserHelp: (card) => {
       if (desktop === null || !openHelpInBrowser(desktop.browser, card, desktopBrowser?.tabs ?? []))
         intents.openBrowserHelp(card);
@@ -1107,8 +1113,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             connectors={data.connectors}
             teammates={teammatesOf(bot.id, pairs)}
             apps={(data.apps ?? []).filter((app) => app.madeBy === bot.id)}
-            atRoutines={routinesFor === bot.id}
-            onAtRoutines={() => setRoutinesFor(null)}
+            page={navigation.detailsPage}
+            onPage={navigation.showDetailsPage}
             modelName={botModelName(data.engine, bot)}
             stopShortcut={shortcuts.stop}
             browserHost={data.engine?.browser ?? null}
@@ -1150,7 +1156,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                 ),
               openPair: (botIds) => navigation.openPair(botIds, null),
               openApp: (appId) => navigation.showApps({ _tag: "app", appId, versions: false }),
-              ...(editProfile ? { editProfile: () => editProfile(bot.id) } : {}),
+              ...(editProfile ? { editProfile: (at) => editProfile(bot.id, at) } : {}),
             }}
           />
         );
@@ -1158,6 +1164,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
         const { room } = item;
         details = (
           <RoomDetails
+            key={room.id}
             room={item.room}
             intents={{
               editRoom: () => intents.editRoom(room.id),
@@ -1177,19 +1184,16 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     }
   }
 
-  const openBotDetails = (botId: BotId) => {
+  /** Opens a bot's conversation with its details, at their first page or at `page`. */
+  const openBotDetails = (botId: BotId, page: BotDetailsPage = "main") => {
     navigation.select({ _tag: "bot", botId });
-    navigation.setDetailsOpen(true);
-    setRoutinesFor(null);
+    navigation.showDetailsPage(page);
   };
   const cardIntents: BotCardIntents = {
     talk: (botId) => navigation.select({ _tag: "bot", botId }),
     startRoom: (botId) => intents.startRoomWith([botId]),
-    openRoutines: (botId) => {
-      openBotDetails(botId);
-      setRoutinesFor(botId);
-    },
-    openDetails: openBotDetails,
+    openRoutines: (botId) => openBotDetails(botId, "routines"),
+    openDetails: (botId) => openBotDetails(botId),
     send: intents.sendQuickMessage,
     routines: data.routines,
     showing: intents.setCardBot,

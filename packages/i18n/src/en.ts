@@ -1964,7 +1964,7 @@ export const en = {
   "fill.on": "On {origin}.",
   "fill.onSubmitted": "On {origin}, then sent the form.",
   "fill.submitted": "Then sent the form.",
-  "fill.refused.noAccess": "This bot’s browser is off. Turn it on in its details.",
+  "fill.refused.noAccess": "This bot’s browser is off. Turn it on in its settings.",
   "fill.refused.unknownLogin": "No saved login by that name may be used by this bot.",
   "fill.refused.noValue": "That login has nothing saved for this field.",
   "fill.refused.noTab": "The bot had no page open.",
@@ -2151,17 +2151,17 @@ export const en = {
   "notice.waitingInConversation": "{name} is waiting on you in its own conversation.",
   "notice.sessionLost": "Lost its working context. New messages wait until it has a new one.",
   "notice.sessionNotReady":
-    "Couldn’t get its working context ready, and keeps trying; new messages wait. If this doesn’t clear, check its model in its details.",
+    "Couldn’t get its working context ready, and keeps trying; new messages wait. If this doesn’t clear, check its model in its settings.",
   "notice.permissionModeRefused":
-    "Can’t work in {mode}: it isn’t allowed where J3 Bots runs. Messages wait until you choose a lower permission mode in its details.",
+    "Can’t work in {mode}: it isn’t allowed where J3 Bots runs. Messages wait until you choose a lower permission mode in its settings.",
   "notice.permissionModeAllowed":
-    "Can’t work in {mode}: only up to {allowed} is allowed where J3 Bots runs. Messages wait until you choose {allowed} or lower in its details.",
+    "Can’t work in {mode}: only up to {allowed} is allowed where J3 Bots runs. Messages wait until you choose {allowed} or lower in its settings.",
   "notice.memberModeRefused":
-    "{name} couldn’t take part: its permission mode isn’t allowed where J3 Bots runs. Messages for {name} wait until you choose a lower mode in its details.",
+    "{name} couldn’t take part: its permission mode isn’t allowed where J3 Bots runs. Messages for {name} wait until you choose a lower mode in its settings.",
   "notice.settingsHeld":
     "Its new settings apply once its background work ends, and messages wait until then. Stop it to apply them now.",
   "notice.asksBeforeActingAuto":
-    "Asks before each action: its AI can’t use {mode} with this account or model. Answer the questions as they come, or choose another model or permission mode in its details.",
+    "Asks before each action: its AI can’t use {mode} with this account or model. Answer the questions as they come, or choose another model or permission mode in its settings.",
   "notice.asksBeforeActingFullAccess":
     "Asks before acting, even with {mode}: its AI isn’t allowed to skip asking where J3 Bots runs. Answer the questions as they come.",
   "notice.observationFailed":
@@ -2181,6 +2181,7 @@ export const en = {
     "{extension} wasn’t added: the Chrome Web Store didn’t answer for a week.",
   "notice.retry": "Try again",
   "notice.openConversation": "Open",
+  "notice.openSettings": "Open settings",
 
   "eventLine.deletedBot": "a deleted bot",
   "eventLine.deletedRoom": "a deleted room",
@@ -2423,7 +2424,6 @@ export const en = {
   "details.apps": "Apps it made",
   "details.noRoutines": "Nothing runs on its own yet. Ask {name} to do something on a schedule.",
   "details.files": "Files",
-  "details.noFiles": "Files {name} sends you appear here.",
   "details.memory": "Memory",
   "details.noMemory": "{name} hasn’t saved anything to memory yet.",
   "details.model": "Model",
@@ -2459,6 +2459,21 @@ export const en = {
   "details.delete.bodyTelegram":
     "{name}, its conversation, memory and routines are deleted, and this can’t be undone. Files in its workspace are kept. @{username} stops answering on Telegram, but stays in your Telegram account until you delete it with /deletebot in @BotFather.",
   "details.delete.cancel": "Keep {name}",
+  "details.job.more": "See all",
+  "details.job.less": "Show less",
+  "details.routines.all": "See all {count}",
+  "details.routines.allLabel": "See all {count} routines",
+  "details.apps.all": "See all {count}",
+  "details.apps.allLabel": "See all {count} apps it made",
+  "details.teammates.all": "See all {count}",
+  "details.teammates.allLabel": "See all {count} teammates",
+  "details.files.all": "See all {count}",
+  "details.files.allLabel": "See all {count} files",
+  "details.settings": "Settings",
+  "details.settingsOf": "{name}’s settings",
+  "details.toDetails": "Back to the details",
+  "details.ai": "Its AI",
+  "details.canUse": "What it can use",
 
   "permission.supervised": "Supervised",
   "permission.supervised.description": "Asks before running commands or changing files.",
@@ -2476,6 +2491,8 @@ export const en = {
 
   "room.members": "{names}",
   "room.membersTitle": "Members",
+  "room.members.all": "See all {count}",
+  "room.members.allLabel": "See all {count} members",
   "room.answering.one": "{name} is answering…",
   "room.answering.some": "{names} are answering…",
   "room.answering.more": "{names}, and {count} more are answering…",
@@ -2486,7 +2503,6 @@ export const en = {
 
   "room.edit": "Edit {name}",
   "room.archivedLine": "Archived. What was said stays, and it takes no messages.",
-  "room.noMembers": "No bots are left in this room.",
   "room.archive": "Archive {name}",
   "room.archive.hint":
     "Archiving stops what the bots are doing here. What was said stays, and you can unarchive it later.",
@@ -4934,7 +4950,7 @@ export const en = {
   "telegram.settings.unlinkConfirm":
     "Your bots stop answering on Telegram until you link an account again. Their Telegram conversations stay here.",
   "telegram.settings.bots": "Bots on Telegram",
-  "telegram.settings.noBots": "None yet. Put a bot on Telegram from its details.",
+  "telegram.settings.noBots": "None yet. Put a bot on Telegram from its details, under Settings.",
   "telegram.settings.miniApps":
     "Telegram opens their panels and apps from this server’s address, which it is given: its public address, or its machine’s name in your tailnet.",
   "telegram.settings.noMiniApps":

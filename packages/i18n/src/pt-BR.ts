@@ -1983,7 +1983,7 @@ const sentences = {
   "fill.on": "Em {origin}.",
   "fill.onSubmitted": "Em {origin}, e enviou o formulário.",
   "fill.submitted": "E enviou o formulário.",
-  "fill.refused.noAccess": "O navegador deste bot está desligado. Ligue nos detalhes dele.",
+  "fill.refused.noAccess": "O navegador deste bot está desligado. Ligue nas configurações dele.",
   "fill.refused.unknownLogin": "Nenhum login salvo com esse nome pode ser usado por este bot.",
   "fill.refused.noValue": "Esse login não tem nada salvo para este campo.",
   "fill.refused.noTab": "O bot não tinha nenhuma página aberta.",
@@ -2171,17 +2171,17 @@ const sentences = {
   "notice.sessionLost":
     "Perdeu o contexto de trabalho. Novas mensagens esperam até ele ter um novo.",
   "notice.sessionNotReady":
-    "Não deu para preparar o contexto de trabalho, e continua tentando; novas mensagens esperam. Se não resolver, confira o modelo nos detalhes dele.",
+    "Não deu para preparar o contexto de trabalho, e continua tentando; novas mensagens esperam. Se não resolver, confira o modelo nas configurações dele.",
   "notice.permissionModeRefused":
-    "Não pode trabalhar em {mode}: isso não é permitido onde o J3 Bots roda. As mensagens esperam até você escolher um modo de permissão mais baixo nos detalhes dele.",
+    "Não pode trabalhar em {mode}: isso não é permitido onde o J3 Bots roda. As mensagens esperam até você escolher um modo de permissão mais baixo nas configurações dele.",
   "notice.permissionModeAllowed":
-    "Não pode trabalhar em {mode}: onde o J3 Bots roda, só é permitido até {allowed}. As mensagens esperam até você escolher {allowed} ou menos nos detalhes dele.",
+    "Não pode trabalhar em {mode}: onde o J3 Bots roda, só é permitido até {allowed}. As mensagens esperam até você escolher {allowed} ou menos nas configurações dele.",
   "notice.memberModeRefused":
-    "{name} não pôde participar: o modo de permissão dele não é permitido onde o J3 Bots roda. As mensagens para {name} esperam até você escolher um modo mais baixo nos detalhes dele.",
+    "{name} não pôde participar: o modo de permissão dele não é permitido onde o J3 Bots roda. As mensagens para {name} esperam até você escolher um modo mais baixo nas configurações dele.",
   "notice.settingsHeld":
     "As novas configurações valem quando o trabalho em segundo plano terminar, e as mensagens esperam até lá. Pare o bot para aplicá-las agora.",
   "notice.asksBeforeActingAuto":
-    "Pergunta antes de cada ação: a IA dele não pode usar {mode} com esta conta ou este modelo. Responda às perguntas conforme chegarem, ou escolha outro modelo ou modo de permissão nos detalhes dele.",
+    "Pergunta antes de cada ação: a IA dele não pode usar {mode} com esta conta ou este modelo. Responda às perguntas conforme chegarem, ou escolha outro modelo ou modo de permissão nas configurações dele.",
   "notice.asksBeforeActingFullAccess":
     "Pergunta antes de agir, mesmo com {mode}: a IA dele não pode deixar de perguntar onde o J3 Bots roda. Responda às perguntas conforme chegarem.",
   "notice.observationFailed":
@@ -2201,6 +2201,7 @@ const sentences = {
     "{extension} não foi adicionada: a Chrome Web Store não respondeu por uma semana.",
   "notice.retry": "Tentar de novo",
   "notice.openConversation": "Abrir",
+  "notice.openSettings": "Abrir configurações",
 
   "eventLine.deletedBot": "um bot excluído",
   "eventLine.deletedRoom": "uma sala excluída",
@@ -2441,7 +2442,6 @@ const sentences = {
   "details.noRoutines":
     "Nada roda sozinho ainda. Peça a {name} para fazer algo com horário marcado.",
   "details.files": "Arquivos",
-  "details.noFiles": "Os arquivos que {name} enviar aparecem aqui.",
   "details.memory": "Memória",
   "details.noMemory": "{name} ainda não guardou nada na memória.",
   "details.model": "Modelo",
@@ -2478,6 +2478,21 @@ const sentences = {
   "details.delete.bodyTelegram":
     "{name}, a conversa, a memória e as rotinas dele são excluídas, e isso não pode ser desfeito. Os arquivos no espaço de trabalho dele são mantidos. @{username} para de responder no Telegram, mas continua na sua conta do Telegram até você apagá-lo com /deletebot no @BotFather.",
   "details.delete.cancel": "Manter {name}",
+  "details.job.more": "Ver tudo",
+  "details.job.less": "Ver menos",
+  "details.routines.all": "Ver as {count}",
+  "details.routines.allLabel": "Ver as {count} rotinas",
+  "details.apps.all": "Ver os {count}",
+  "details.apps.allLabel": "Ver os {count} apps que fez",
+  "details.teammates.all": "Ver os {count}",
+  "details.teammates.allLabel": "Ver os {count} colegas",
+  "details.files.all": "Ver os {count}",
+  "details.files.allLabel": "Ver os {count} arquivos",
+  "details.settings": "Configurações",
+  "details.settingsOf": "Configurações de {name}",
+  "details.toDetails": "Voltar para os detalhes",
+  "details.ai": "Inteligência",
+  "details.canUse": "O que pode usar",
 
   "permission.supervised": "Supervisionado",
   "permission.supervised.description": "Pergunta antes de executar comandos ou alterar arquivos.",
@@ -2495,6 +2510,8 @@ const sentences = {
 
   "room.members": "{names}",
   "room.membersTitle": "Membros",
+  "room.members.all": "Ver os {count}",
+  "room.members.allLabel": "Ver os {count} membros",
   "room.answering.one": "{name} está respondendo…",
   "room.answering.some": "{names} estão respondendo…",
   "room.answering.more": "{names} e mais {count} estão respondendo…",
@@ -2505,7 +2522,6 @@ const sentences = {
 
   "room.edit": "Editar {name}",
   "room.archivedLine": "Arquivada. O que foi dito fica, e ela não recebe mensagens.",
-  "room.noMembers": "Não sobrou nenhum bot nesta sala.",
   "room.archive": "Arquivar {name}",
   "room.archive.hint":
     "Arquivar interrompe o que os bots estão fazendo aqui. O que foi dito fica, e você pode desarquivar depois.",
@@ -5008,7 +5024,8 @@ const sentences = {
   "telegram.settings.unlinkConfirm":
     "Seus bots param de responder no Telegram até você conectar uma conta de novo. As conversas do Telegram continuam aqui.",
   "telegram.settings.bots": "Bots no Telegram",
-  "telegram.settings.noBots": "Nenhum ainda. Coloque um bot no Telegram pelos detalhes dele.",
+  "telegram.settings.noBots":
+    "Nenhum ainda. Coloque um bot no Telegram pelos detalhes dele, em Configurações.",
   "telegram.settings.miniApps":
     "O Telegram abre os painéis e apps deles pelo endereço deste servidor, que ele recebe: o endereço público, ou o nome da máquina na sua tailnet.",
   "telegram.settings.noMiniApps":

@@ -38,6 +38,8 @@ function Harness() {
           detailsOpen: false,
           select: () => {},
           setDetailsOpen: () => {},
+          detailsPage: "main",
+          showDetailsPage: () => {},
           telegramOpen: true,
           setTelegramOpen: () => {},
           browser: null,

@@ -44,6 +44,8 @@ function Harness({ browser }: { readonly browser: BrowserSource }) {
           detailsOpen: false,
           select: () => {},
           setDetailsOpen: () => {},
+          detailsPage: "main",
+          showDetailsPage: () => {},
           telegramOpen: false,
           setTelegramOpen: () => {},
           browser: target,

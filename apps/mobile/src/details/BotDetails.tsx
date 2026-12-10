@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { loadedList, refusedWith } from "@j3-bots/client-runtime";
 import {
+  appsInDetails,
   asksYou,
   BROWSER_SETUP_DOCS,
+  type BotDetailsList,
+  type BotDetailsPage,
   botStop,
   connectorsOf,
+  routinesInDetails,
+  shortlist,
   type Teammate,
   teammatesOf,
   trackCast,
@@ -30,7 +35,9 @@ import {
   routineLines,
 } from "@j3-bots/client-runtime/wording";
 import {
+  type BotAppSummary,
   type Bot,
+  type BotFile,
   type Connector,
   hasSeveralSteps,
   type MemoryFile,
@@ -49,11 +56,12 @@ import {
   NotebookText,
   Eye,
   PlugZap,
+  Settings2,
   ShieldCheck,
   Webhook,
 } from "lucide-react-native";
-import { type ComponentRef, type ReactElement, useMemo, useRef } from "react";
-import { ScrollView, useWindowDimensions, View } from "react-native";
+import { type ReactElement, type ReactNode, useState } from "react";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { Text } from "../text.tsx";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BotAvatar } from "../components/avatar/BotAvatar.tsx";
@@ -68,12 +76,11 @@ import { Icon } from "../components/Icon.tsx";
 import type { Navigation } from "../navigation.tsx";
 import { useApps, useBots, usePresentation } from "../presentation.tsx";
 import { AppTile } from "../apps/parts.tsx";
-import { useReducedMotion } from "../motion.ts";
 import { useSay } from "../toast.tsx";
 import { Button, Switch } from "../ui.tsx";
-import { FileCard } from "../conversation/FileCard.tsx";
+import { FileKindIcon } from "../conversation/FileCard.tsx";
+import { useFileOpener } from "../conversation/FileOpener.tsx";
 import { RoutineSentence } from "../conversation/RoutineTrack.tsx";
-import { EntryWidths } from "../conversation/widths.ts";
 import { useShareBotTemplate } from "../template/share.ts";
 import { useBotPlacing } from "../screens/placing.ts";
 import { BackstageNotice } from "./BackstageNotice.tsx";
@@ -83,145 +90,326 @@ import { ConnectorTile, OpenRow, StatusWord } from "../connectors/parts.tsx";
 import { StopRow, useFocusAfterStop } from "./StopRow.tsx";
 import { TelegramSection } from "../telegram/TelegramSection.tsx";
 
+/** What each list of the first page says on its See all, and to a screen reader. */
+const seeAllWords = {
+  routines: ["details.routines.all", "details.routines.allLabel"],
+  apps: ["details.apps.all", "details.apps.allLabel"],
+  teammates: ["details.teammates.all", "details.teammates.allLabel"],
+  files: ["details.files.all", "details.files.allLabel"],
+} as const satisfies Record<BotDetailsList, readonly [string, string]>;
+
 /**
- * Answers: what is this bot, and what runs without me. Its profile, Stop
- * while it has work to stop, that it is behind the scenes while it is, its routines
- * with a switch to pause each, the files it sent, its memory, its
- * connectors, the apps it made, its place on Telegram, the teammates it wrote with, the model it runs on, a fresh
- * start, and, last and apart, deleting it.
+ * Answers: what is this bot, and what runs without me (decision 0186). Its
+ * first page has its profile, Stop while it has work to stop, that it is
+ * behind the scenes while it is, then only the lists that hold something
+ * (its routines, the apps it made, its teammates, the files it sent), three
+ * rows each with See all, and last, Settings. `page` is one of the screens
+ * those open over it: its settings, or one list in full.
  */
 export function BotDetails({
   bot,
   telegram,
-  at,
+  page,
 }: {
   readonly bot: Bot;
   /** The bot's Telegram conversation as its roster row carries it, so deleting the bot names its Telegram bot. */
   readonly telegram?: TelegramSummary | undefined;
-  /** Where it opens: at its routines, as the bot's card's Routines asks. */
-  readonly at?: "routines" | undefined;
+  readonly page: BotDetailsPage;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
-  const confirm = useConfirm();
   const insets = useSafeAreaInsets();
-  // The details take the window's width; a section is inset 20 px on each side.
-  const column = useWindowDimensions().width - 40;
-  const fileWidths = useMemo(() => ({ bubble: column, card: column, column }), [column]);
   const navigation = useNavigation<Navigation>();
   const actions = useBotActions();
   const placing = useBotPlacing();
   const shareTemplate = useShareBotTemplate();
-  const engine = useEngineStatus();
   const routines = loadedList(useRoutines(bot.id));
   const files = loadedList(useBotFiles(bot.id));
-  const memory = loadedList(useMemory({ _tag: "bot", botId: bot.id }));
-  const connectors = useConnectors();
   const pairs = usePairs();
   const teammates = pairs._tag === "ready" ? teammatesOf(bot.id, pairs.value) : [];
   const library = useApps();
   const apps = library === null ? [] : [...library.values()].filter((app) => app.madeBy === bot.id);
   const { name, title, job } = bot.profile;
+  const stop = botStop(bot);
+  const stopFocus = useFocusAfterStop(stop !== "hidden");
+  const open = (to: Exclude<BotDetailsPage, "main">) =>
+    navigation.push("details", { item: { _tag: "bot", botId: bot.id }, page: to });
+  const whole = page !== "main";
+
+  /** A list of the first page, or the whole of it on its own page. */
+  const list = <T,>(
+    of: BotDetailsList,
+    sectionTitle: string,
+    items: ReadonlyArray<T> | null,
+    rows: (shown: ReadonlyArray<T>) => ReactNode,
+  ) => {
+    if (items === null || items.length === 0) return null;
+    if (whole) return <Section>{rows(items)}</Section>;
+    const { rows: shown, all } = shortlist(items);
+    const [label, aria] = seeAllWords[of];
+    return (
+      <Section
+        title={sectionTitle}
+        action={
+          all !== null && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(aria, { count: all })}
+              onPress={() => open(of)}
+              className="-my-2 min-h-11 justify-center px-1"
+            >
+              <Text className="text-xs text-muted-foreground">{t(label, { count: all })}</Text>
+            </Pressable>
+          )
+        }
+      >
+        {rows(shown)}
+      </Section>
+    );
+  };
+  const lists = {
+    routines: list(
+      "routines",
+      t("details.routines"),
+      routines === null ? null : routinesInDetails(routines),
+      (shown) =>
+        shown.map((routine) => (
+          <RoutineRow
+            key={routine.id}
+            routine={routine}
+            onOpen={() =>
+              navigation.navigate("routineRuns", { botId: bot.id, routineId: routine.id })
+            }
+          />
+        )),
+    ),
+    apps: list("apps", t("details.apps"), appsInDetails(apps), (shown) =>
+      shown.map((app) => (
+        <AppRow key={app.id} app={app} onOpen={() => navigation.push("app", { appId: app.id })} />
+      )),
+    ),
+    teammates: list("teammates", t("pairs.teammates"), teammates, (shown) =>
+      shown.map((teammate) => (
+        <TeammateRow
+          key={teammate.peer}
+          teammate={teammate}
+          onOpen={() => navigation.navigate("pair", { botIds: teammate.pair.botIds })}
+        />
+      )),
+    ),
+    files: list("files", t("details.files"), files, (shown) =>
+      shown.map((file) => <FileRow key={file.attachment.id} file={file} />),
+    ),
+  };
+
+  const body = (() => {
+    switch (page) {
+      case "settings":
+        return <BotSettings bot={bot} telegram={telegram} />;
+      case "routines":
+        // The bot's card asks for its routines: with none yet, what one is and how to get one.
+        return routines !== null && routines.length === 0 ? (
+          <Section>
+            <Quiet>{t("details.noRoutines", { name })}</Quiet>
+          </Section>
+        ) : (
+          lists.routines
+        );
+      case "apps":
+      case "teammates":
+      case "files":
+        return lists[page];
+      case "main":
+        return (
+          <>
+            <Profile
+              picture={<LiveBotAvatar bot={bot} size={96} markPrimary />}
+              name={name}
+              headingRef={stopFocus.heading}
+              badge={bot.primary ? t("details.primary") : null}
+              lines={
+                <>
+                  {title !== "" && <ProfileLine>{title}</ProfileLine>}
+                  {job === "" ? (
+                    <ProfileLine>{t("details.noJob", { name })}</ProfileLine>
+                  ) : (
+                    <JobLines text={job} />
+                  )}
+                </>
+              }
+            >
+              <Button
+                variant="secondary"
+                label={t("details.edit")}
+                accessibilityLabel={t("details.editProfile", { name })}
+                onPress={() => navigation.navigate("editBot", { botId: bot.id })}
+              />
+              <Button
+                variant="secondary"
+                label={t("details.share")}
+                accessibilityLabel={t("details.shareTemplate")}
+                onPress={() => shareTemplate(bot.id)}
+              />
+            </Profile>
+
+            {stop === "offered" && (
+              <StopRow
+                label={t("details.stop")}
+                onPress={() => stopFocus.stopped(actions.stop(bot))}
+              />
+            )}
+            {stop === "force" && (
+              <StopRow
+                label={t("details.forceStop")}
+                why={t("details.forceStop.why")}
+                onPress={() => stopFocus.stopped(actions.forceStop(bot))}
+              />
+            )}
+
+            {bot.hidden && (
+              <BackstageNotice name={name} onBringBack={() => placing.bringBack(bot)} />
+            )}
+
+            {lists.routines}
+            {lists.apps}
+            {lists.teammates}
+            {lists.files}
+
+            {/* Everything else about the bot, one press away, after what it does. */}
+            <View className="mx-5 mt-8 border-t border-border pt-3">
+              <OpenRow label={t("details.settingsOf", { name })} onPress={() => open("settings")}>
+                <Icon icon={Settings2} color="accent-muted-foreground" />
+                <Text className="min-w-0 flex-1 text-base font-medium text-foreground">
+                  {t("details.settings")}
+                </Text>
+              </OpenRow>
+            </View>
+          </>
+        );
+    }
+  })();
+  return (
+    <ScrollView
+      className="flex-1 bg-background"
+      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+    >
+      {body}
+    </ScrollView>
+  );
+}
+
+/**
+ * A bot's job, in two lines at most: a long one ends there, with See all,
+ * which shows the rest in place, and Show less. Whether two lines leave some
+ * of it out is read from the whole text drawn where nothing shows it.
+ */
+function JobLines({ text }: { readonly text: string }) {
+  const { t } = usePresentation().i18n;
+  // The profile's lines take the window's width, less 20 px on each side.
+  const width = useWindowDimensions().width - 40;
+  const [read, setRead] = useState<{ readonly text: string; readonly lines: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  const clipped = read !== null && read.text === text && read.lines > 2;
+  return (
+    <View className="items-center">
+      <Text
+        numberOfLines={open ? undefined : 2}
+        className="mt-1 text-center text-sm text-muted-foreground"
+      >
+        {text}
+      </Text>
+      {(open || clipped) && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen((shown) => !shown)}
+          className="min-h-11 justify-center px-2"
+        >
+          <Text className="text-xs text-foreground underline">
+            {open ? t("details.job.less") : t("details.job.more")}
+          </Text>
+        </Pressable>
+      )}
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+        className="absolute start-0 top-0 opacity-0"
+      >
+        <Text
+          className="text-center text-sm"
+          style={{ width }}
+          onTextLayout={(event) => setRead({ text, lines: event.nativeEvent.lines.length })}
+        >
+          {text}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * A bot's settings, a screen over its details: its AI, what it may use (the
+ * browser, its connectors, Telegram), its memory, and, apart at the end, a
+ * fresh start and Delete.
+ */
+function BotSettings({
+  bot,
+  telegram,
+}: {
+  readonly bot: Bot;
+  readonly telegram: TelegramSummary | undefined;
+}) {
+  const ctx = usePresentation();
+  const { t } = ctx.i18n;
+  const confirm = useConfirm();
+  const navigation = useNavigation<Navigation>();
+  const actions = useBotActions();
+  const engine = useEngineStatus();
+  const memory = loadedList(useMemory({ _tag: "bot", botId: bot.id }));
+  const connectors = useConnectors();
+  const { name } = bot.profile;
   const mode = permissionModeText(bot.permissionMode, ctx.i18n);
   const modelName = botModelName(engine._tag === "ready" ? engine.value : null, bot);
   const browserNeedsSetup =
     engine._tag === "ready" && engine.value.browser?._tag === "setup-required";
-  const skeleton = (count: number) => <SkeletonRows count={count} />;
-  const stop = botStop(bot);
-  const stopFocus = useFocusAfterStop(stop !== "hidden");
-  const reduced = useReducedMotion();
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  // Asked to open at its routines, it goes there once, as their section is laid out.
-  const reached = useRef(at !== "routines");
+  // Both change in the bot's form, which opens at its model.
+  const openAi = () => navigation.navigate("editBot", { botId: bot.id, at: "model" });
+  const model = modelName ?? t("details.modelUnavailable");
   return (
-    <ScrollView
-      ref={scroll}
-      className="flex-1 bg-background"
-      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-    >
-      <Profile
-        picture={<LiveBotAvatar bot={bot} size={96} markPrimary />}
-        name={name}
-        headingRef={stopFocus.heading}
-        badge={bot.primary ? t("details.primary") : null}
-        lines={
-          <>
-            {title !== "" && <ProfileLine>{title}</ProfileLine>}
-            <ProfileLine>{job === "" ? t("details.noJob", { name }) : job}</ProfileLine>
-          </>
-        }
-      >
-        <Button
-          variant="secondary"
-          label={t("details.edit")}
-          accessibilityLabel={t("details.editProfile", { name })}
-          onPress={() => navigation.navigate("editBot", { botId: bot.id })}
-        />
-        <Button
-          variant="secondary"
-          label={t("details.share")}
-          accessibilityLabel={t("details.shareTemplate")}
-          onPress={() => shareTemplate(bot.id)}
-        />
-      </Profile>
+    <>
+      <Section title={t("details.ai")}>
+        <OpenRow label={`${t("details.runsOn")}: ${model}`} onPress={openAi}>
+          <Icon icon={Cpu} color="accent-muted-foreground" />
+          <Text className="min-w-0 flex-1 text-base text-foreground">{model}</Text>
+        </OpenRow>
+        <OpenRow
+          label={`${t("details.permissionMode")}: ${mode.name}. ${mode.description}`}
+          onPress={openAi}
+        >
+          <Icon icon={ShieldCheck} color="accent-muted-foreground" />
+          <View className="min-w-0 flex-1">
+            <Text className="text-base text-foreground">{mode.name}</Text>
+            <Text className="text-sm text-muted-foreground">{mode.description}</Text>
+          </View>
+        </OpenRow>
+      </Section>
 
-      {stop === "offered" && (
-        <StopRow label={t("details.stop")} onPress={() => stopFocus.stopped(actions.stop(bot))} />
-      )}
-      {stop === "force" && (
-        <StopRow
-          label={t("details.forceStop")}
-          why={t("details.forceStop.why")}
-          onPress={() => stopFocus.stopped(actions.forceStop(bot))}
-        />
-      )}
-
-      {bot.hidden && <BackstageNotice name={name} onBringBack={() => placing.bringBack(bot)} />}
-
-      <View
-        onLayout={(event) => {
-          if (reached.current) return;
-          reached.current = true;
-          scroll.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: !reduced });
-        }}
-      >
-        <Section title={t("details.routines")}>
-          {routines === null ? (
-            skeleton(2)
-          ) : routines.length === 0 ? (
-            <Quiet>{t("details.noRoutines", { name })}</Quiet>
-          ) : (
-            routines.map((routine) => (
-              <RoutineRow
-                key={routine.id}
-                routine={routine}
-                onOpen={() =>
-                  navigation.navigate("routineRuns", { botId: bot.id, routineId: routine.id })
-                }
-              />
-            ))
-          )}
-        </Section>
-      </View>
-
-      <Section title={t("details.files")}>
-        {files === null ? (
-          skeleton(1)
-        ) : files.length === 0 ? (
-          <Quiet>{t("details.noFiles", { name })}</Quiet>
+      <Section title={t("details.canUse")}>
+        <BrowserRow bot={bot} needsSetup={browserNeedsSetup} />
+        {connectors._tag === "loading" ? (
+          <SkeletonRows count={1} />
         ) : (
-          // The cards the conversation shows, as wide as the section lets them be.
-          <EntryWidths value={fileWidths}>
-            {files.map(({ attachment }) => (
-              <FileCard key={attachment.id} attachment={attachment} />
-            ))}
-          </EntryWidths>
+          <BotConnectors bot={bot} connectors={connectorsOf(connectors.value, bot.id)} />
         )}
       </Section>
 
+      {/* On a server with Telegram, always: where the bot stands there, and the step that moves it on. */}
+      <TelegramSection bot={bot} />
+
       <Section title={t("details.memory")}>
         {memory === null ? (
-          skeleton(1)
+          <SkeletonRows count={1} />
         ) : memory.length === 0 ? (
           <Quiet>{t("details.noMemory", { name })}</Quiet>
         ) : (
@@ -235,85 +423,7 @@ export function BotDetails({
         )}
       </Section>
 
-      <Section title={t("details.connectors")}>
-        {connectors._tag === "loading" ? (
-          skeleton(1)
-        ) : (
-          <BotConnectors bot={bot} connectors={connectorsOf(connectors.value, bot.id)} />
-        )}
-      </Section>
-
-      {/* Only a bot that made an app has this section. */}
-      {apps.length > 0 && (
-        <Section title={t("details.apps")}>
-          {apps.map((app) => {
-            const detail = app.archived
-              ? `${t("apps.version", { version: app.version })} · ${t("apps.archivedGroup")}`
-              : t("apps.version", { version: app.version });
-            return (
-              <OpenRow
-                key={app.id}
-                label={`${app.name}, ${detail}`}
-                onPress={() => navigation.push("app", { appId: app.id })}
-              >
-                <AppTile app={app} size={32} />
-                <View className="min-w-0 flex-1">
-                  <Text numberOfLines={1} className="text-base font-medium text-foreground">
-                    {app.name}
-                  </Text>
-                  <Text numberOfLines={1} className="text-sm text-muted-foreground">
-                    {detail}
-                  </Text>
-                </View>
-              </OpenRow>
-            );
-          })}
-        </Section>
-      )}
-      {/* On a server with Telegram, always: where the bot stands there, and the step that moves it on. */}
-      <TelegramSection bot={bot} />
-
-      {/* Only a bot that wrote with a teammate has this section. */}
-      {teammates.length > 0 && (
-        <Section title={t("pairs.teammates")}>
-          {teammates.map((teammate) => (
-            <TeammateRow
-              key={teammate.peer}
-              teammate={teammate}
-              onOpen={() => navigation.navigate("pair", { botIds: teammate.pair.botIds })}
-            />
-          ))}
-        </Section>
-      )}
-
-      <Section title={t("details.model")}>
-        <View className="flex-row items-start gap-3">
-          <Icon icon={Cpu} color="accent-muted-foreground" />
-          <Text
-            accessibilityLabel={`${t("details.runsOn")}: ${modelName ?? t("details.modelUnavailable")}`}
-            className="min-w-0 flex-1 text-base text-foreground"
-          >
-            {modelName ?? t("details.modelUnavailable")}
-          </Text>
-        </View>
-        <View className="flex-row items-start gap-3">
-          <Icon icon={ShieldCheck} color="accent-muted-foreground" />
-          <View
-            accessible
-            accessibilityLabel={`${t("details.permissionMode")}: ${mode.name}. ${mode.description}`}
-            className="min-w-0 flex-1"
-          >
-            <Text className="text-base text-foreground">{mode.name}</Text>
-            <Text className="text-sm text-muted-foreground">{mode.description}</Text>
-          </View>
-        </View>
-      </Section>
-
-      <Section title={t("details.browser")}>
-        <BrowserRow bot={bot} needsSetup={browserNeedsSetup} />
-      </Section>
-
-      <Section title={t("details.workingContext")}>
+      <Section title={t("details.workingContext")} apart>
         <Quiet>
           {t("details.freshStartHint", { name })} {t("details.freshStartStops", { name })}
         </Quiet>
@@ -344,7 +454,59 @@ export function BotDetails({
           onDelete={() => actions.remove(bot)}
         />
       </Apart>
-    </ScrollView>
+    </>
+  );
+}
+
+/** One of the apps a bot made: its tile, its name, its version, and whether it is archived. */
+function AppRow({ app, onOpen }: { readonly app: BotAppSummary; readonly onOpen: () => void }) {
+  const { t } = usePresentation().i18n;
+  const detail = app.archived
+    ? `${t("apps.version", { version: app.version })} · ${t("apps.archivedGroup")}`
+    : t("apps.version", { version: app.version });
+  return (
+    <OpenRow label={`${app.name}, ${detail}`} onPress={onOpen}>
+      <AppTile app={app} size={32} />
+      <View className="min-w-0 flex-1">
+        <Text numberOfLines={1} className="text-base font-medium text-foreground">
+          {app.name}
+        </Text>
+        <Text numberOfLines={1} className="text-sm text-muted-foreground">
+          {detail}
+        </Text>
+      </View>
+    </OpenRow>
+  );
+}
+
+/**
+ * A file the bot sent: its kind, its name and when, in one row that opens it
+ * (`FileOpener`); while its bytes come, it takes no second press.
+ */
+function FileRow({ file }: { readonly file: BotFile }) {
+  const ctx = usePresentation();
+  const opener = useFileOpener();
+  const { attachment } = file;
+  const opening = opener.opening(attachment);
+  const time = activityTime(file.createdAt, ctx);
+  return (
+    <PressScale
+      depth="row"
+      accessibilityRole="button"
+      accessibilityLabel={ctx.i18n.t("file.open", { name: attachment.name })}
+      accessibilityHint={time}
+      accessibilityState={{ busy: opening }}
+      onPress={opening ? undefined : () => opener.open(attachment)}
+      className="-mx-2 min-h-11 flex-row items-center gap-3 rounded-md px-2 py-1 active:bg-muted"
+    >
+      <View className="size-8 items-center justify-center rounded-md bg-muted">
+        <FileKindIcon mediaType={attachment.mediaType} />
+      </View>
+      <Text numberOfLines={1} className="min-w-0 flex-1 text-base text-foreground">
+        {attachment.name}
+      </Text>
+      <Text className="text-xs text-muted-foreground">{time}</Text>
+    </PressScale>
   );
 }
 

@@ -29,16 +29,19 @@ What this skill does not name may still exist, or may not. Say you are not sure 
 
 ## A bot's details
 
-From top to bottom:
+The first page shows what the bot does, from top to bottom:
 
-- **Profile:** name, title and job. "Edit {name}" changes the name, title, avatar, job, model and permission mode, and "Keep behind the scenes". "Share as template…" makes a template file of the bot, after showing everything it holds.
+- **Profile:** name, title and job; a long job shows two lines and "See all". "Edit {name}" changes the name, title, avatar, job, model and permission mode, and "Keep behind the scenes". "Share as template…" makes a template file of the bot, after showing everything it holds.
 - **"Stop what it's doing"**, while the bot has work running. Stopping does not undo what was already done.
-- **Routines:** each with its schedule, next run and last result, and a switch that pauses or resumes it. Pressing one shows its recent runs. To change, run or delete a routine, your user asks the bot; the app has no button for that.
-- **Files** the bot sent, **Memory** (each file can be opened and edited), **Connectors** this bot may use, with "Manage", and the teammates it talked to.
-- **Model** and **permission mode**: "Supervised" asks before running commands or changing files, "Auto-accept edits" changes files and asks before commands, "Auto" lets an automatic reviewer decide what needs approval, "Full access" asks nothing.
-- **Browser:** "Can browse the web", on for a new bot.
-- **Working context:** "Start fresh" clears what the bot holds in mind and stops its work; its conversation, memory, routines and files stay.
-- **"Delete {name}"**, last, after a confirmation: the bot, its conversation, memory and routines go, and this cannot be undone. Files in its workspace are kept.
+- Only the lists that hold something, each showing three with "See all N" for the rest: **Routines**, each with its schedule, next run and last result, and a switch that pauses or resumes it, which opens its recent runs when pressed; **Apps it made**; **Teammates** it talked to; **Files** the bot sent. To change, run or delete a routine, your user asks the bot; the app has no button for that.
+- **"Settings"**, last, opens a page of the details with Back:
+  - **Its AI:** the model, and the permission mode: "Supervised" asks before running commands or changing files, "Auto-accept edits" changes files and asks before commands, "Auto" lets an automatic reviewer decide what needs approval, "Full access" asks nothing. Each opens the bot's form at its model.
+  - **What it can use:** "Can browse the web", on for a new bot; the **Connectors** this bot may use, with "Manage"; and Telegram, where the server has it.
+  - **Memory:** each file can be opened and edited.
+  - **Working context:** "Start fresh" clears what the bot holds in mind and stops its work; its conversation, memory, routines and files stay.
+  - **"Delete {name}"**, last, after a confirmation: the bot, its conversation, memory and routines go, and this cannot be undone. Files in its workspace are kept.
+
+A notice in a conversation that asks your user to change the model or the permission mode has "Open settings", which opens that page.
 
 ## Apps
 

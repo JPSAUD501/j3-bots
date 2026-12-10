@@ -42,6 +42,8 @@ function Harness({
           detailsOpen,
           select,
           setDetailsOpen: () => {},
+          detailsPage: "main",
+          showDetailsPage: () => {},
           telegramOpen: false,
           setTelegramOpen: () => {},
           browser: null,

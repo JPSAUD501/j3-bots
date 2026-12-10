@@ -192,7 +192,7 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
   const card: BotCardIntents = {
     talk: (botId) => openInMain({ _tag: "conversation", botId }),
     startRoom: (botId) => openInMain({ _tag: "new-room", members: [botId] }),
-    openRoutines: (botId) => openInMain({ _tag: "details", botId }),
+    openRoutines: (botId) => openInMain({ _tag: "details", botId, at: "routines" }),
     openDetails: (botId) => openInMain({ _tag: "details", botId }),
     send: (input) => j3.send(input),
     routines: (botId) => (botId === cardBotId ? cardRoutines : null),
@@ -252,6 +252,7 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     },
     openRoutine: (routineId) => openInMain({ _tag: "routine", botId: primary.bot.id, routineId }),
     openConversation: (bot) => openInMain({ _tag: "conversation", botId: bot }),
+    openBotSettings: (botId) => openInMain({ _tag: "details", botId, at: "settings" }),
     signInConnector: (entry) => openInMain({ _tag: "connector", connectorId: entry.connectorId }),
     // The sheet before a recording opens in the main window, which hides as it starts.
     ...(recordsScreens

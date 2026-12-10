@@ -345,7 +345,7 @@ interface NewBot {
 }
 
 /** What the operator can ask for from the shell. Every intent is carried out by the client runtime. */
-export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
+export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBotSettings"> {
   /** The bot apps; the shell adds where one opens. */
   readonly botApps: BotAppServer;
   /**

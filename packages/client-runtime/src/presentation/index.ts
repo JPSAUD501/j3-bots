@@ -414,6 +414,15 @@ export {
   withoutDeleted,
 } from "./roomForm.ts";
 export {
+  appsInDetails,
+  DETAILS_ROWS,
+  noticeSettingsBot,
+  routinesInDetails,
+  type Shortlist,
+  shortlist,
+} from "./details.ts";
+export { type BotDetailsList, type BotDetailsPage, BotDetailsPlace } from "./detailsPlace.ts";
+export {
   buildPairTimeline,
   inPair,
   pairKeyText,

@@ -59,7 +59,7 @@ export const useChipLongPress = (): { readonly onLongPress?: () => void } => {
  * Pressing it opens it (`FileOpener`); while its bytes come, it says it is
  * opening and takes no second press.
  */
-export function FileCard({ attachment }: { readonly attachment: Attachment }) {
+function FileCard({ attachment }: { readonly attachment: Attachment }) {
   const i18n = useI18n();
   const { t } = i18n;
   const client = useJ3Client();
@@ -100,7 +100,7 @@ export function FileCard({ attachment }: { readonly attachment: Attachment }) {
 }
 
 /** The icon of a file's kind. */
-function FileKindIcon({
+export function FileKindIcon({
   mediaType,
   size = "md",
   color = "accent-muted-foreground",

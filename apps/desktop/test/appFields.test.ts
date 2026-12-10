@@ -93,7 +93,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             // The app in Portuguese, from Settings: its spelling follows, from the fake site.
             yield* Effect.promise(async () => {
               await main.getByText(bot.profile.name).first().click({ timeout: STEP });
-              await main.getByRole("button", { name: "Settings" }).click({ timeout: STEP });
+              await main
+                .getByRole("button", { name: "Settings", exact: true })
+                .click({ timeout: STEP });
               await main
                 .getByRole("navigation", { name: "Settings sections" })
                 .getByRole("button", { name: "Appearance" })

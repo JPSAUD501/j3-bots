@@ -138,7 +138,9 @@ import {
   type SignInView,
 } from "@j3-bots/client-runtime";
 import {
+  type BotDetailsPage,
   buildTimeline,
+  noticeSettingsBot,
   type ConnectorsPlace,
   EVERYONE,
   latestOfLine,
@@ -207,7 +209,7 @@ import {
 } from "../components/Composer";
 import { conversationChoicesOf } from "../components/mentionChoices";
 import { ConversationHeader } from "../components/ConversationHeader";
-import { BotDetails, RoomDetails } from "../components/DetailsPanel";
+import { BotDetails, type BotDetailsProps, RoomDetails } from "../components/DetailsPanel";
 import { ConnectionBanner, type LocalLine } from "../components/ConnectionBanner";
 import {
   ConnectInstead,
@@ -1617,6 +1619,7 @@ function RosterOrganizeSection() {
 
 const timelineIntents: TimelineIntents = {
   answerQuestion: nothing,
+  openBotSettings: nothing,
   routineCard: nothing,
   dismissQuestion: nothing,
   decideApproval: nothing,
@@ -3443,6 +3446,9 @@ function NoticesSection() {
               entry={entry}
               onRetry={nothing}
               onOpenConversation={nothing}
+              onOpenSettings={
+                noticeSettingsBot(entry.notice, team.bots.scout.id) === null ? null : nothing
+              }
             />
           ))}
         </div>
@@ -4080,8 +4086,9 @@ function RoutineTracksSection() {
       <Labeled label="Where it lives: the bot's routines, with who does it and the sentence; its runs, on its track at rest and each run's mini rail; quick access around the stop">
         <div className="flex flex-wrap items-start gap-4">
           <Pane>
-            <BotDetails
+            <SampleBotDetails
               bot={scout}
+              page="routines"
               apps={appsMadeBy(scout.id)}
               routines={[trackRoutine, ...(team.routines[scout.id] ?? [])]}
               memory={team.memory[scout.id] ?? []}
@@ -4117,96 +4124,171 @@ function RoutineTracksSection() {
   );
 }
 
+/** A bot's details as the shell shows them: See all, Settings and Back move between their pages. */
+function SampleBotDetails({
+  page: first = "main",
+  ...props
+}: Omit<BotDetailsProps, "page" | "onPage"> & { readonly page?: BotDetailsPage }) {
+  const [page, setPage] = useState<BotDetailsPage>(first);
+  return <BotDetails {...props} page={page} onPage={setPage} />;
+}
+
+/** A bot that has worked for months: a long job, many routines, files and apps. */
+const busyScout: Bot = {
+  ...team.bots.scout,
+  profile: {
+    ...team.bots.scout.profile,
+    job: "Keeps the shortlist of e-bikes for the operator's commute and watches their prices. Reads reviews on the sites the operator trusts, compares range, weight and service near home, and writes a short note when something changes. Asks before spending money, signing up anywhere or writing to a shop.",
+  },
+};
+const busyFiles = Object.values(team.files)
+  .flat()
+  .toSorted((x, y) => DateTime.toEpochMillis(y.createdAt) - DateTime.toEpochMillis(x.createdAt));
+/** A bot made a minute ago: nothing of its own yet. */
+const newBot: Bot = {
+  ...team.bots.moss,
+  profile: { ...team.bots.moss.profile, job: "" },
+};
+
+/** What a page of the details shows for the busy bot, but its page and its bot. */
+const busyDetails = {
+  apps: sampleBotApps,
+  routines: team.routines[team.bots.scout.id] ?? [],
+  memory: team.memory[team.bots.scout.id] ?? [],
+  files: busyFiles,
+  connectors: sampleConnectors,
+  teammates: teammatesOf(team.bots.scout.id, team.pairs),
+  modelName: "Claude Code · Claude Sonnet 5.5",
+  browserHost: READY_BROWSER,
+  intents: detailsIntents,
+  stopShortcut: shortcuts.stop,
+  onClose: nothing,
+} as const;
+
+/** A room of more members than its details list before See all. */
+const bigRoom: Room = {
+  ...team.room,
+  members: Object.values(team.bots).map((bot) => bot.id),
+};
+
 function DetailsSection() {
-  const { scout, moss, atlas } = team.bots;
+  const { scout, moss } = team.bots;
   const priceWatch = team.routines[scout.id]?.[0] ?? null;
   return (
     <Section title="Details panel">
       <div className="flex flex-wrap gap-4">
-        <Pane>
-          <BotDetails
-            bot={scout}
-            apps={appsMadeBy(scout.id)}
-            routines={team.routines[scout.id] ?? []}
-            memory={team.memory[scout.id] ?? []}
-            files={team.files[scout.id] ?? []}
-            connectors={sampleConnectors}
-            teammates={teammatesOf(scout.id, team.pairs)}
-            modelName="Claude Code · Claude Sonnet 5.5"
-            browserHost={READY_BROWSER}
-            intents={detailsIntents}
-            stopShortcut={shortcuts.stop}
-            onClose={nothing}
-          />
-        </Pane>
-        <Pane>
-          {/* The browser off: the operator turned it off. */}
-          <BotDetails
-            bot={{ ...atlas, browser: false }}
-            apps={appsMadeBy(atlas.id)}
-            routines={team.routines[atlas.id] ?? []}
-            memory={team.memory[atlas.id] ?? []}
-            files={team.files[atlas.id] ?? []}
-            connectors={sampleConnectors}
-            teammates={[]}
-            modelName="Claude Code · Claude Sonnet 5.5"
-            browserHost={READY_BROWSER}
-            intents={detailsIntents}
-            stopShortcut={shortcuts.stop}
-            onClose={nothing}
-          />
-        </Pane>
-        <Pane>
-          {/* The browser on, and the server's machine still needs setting up for it. */}
-          <BotDetails
-            bot={atlas}
-            apps={appsMadeBy(atlas.id)}
-            routines={team.routines[atlas.id] ?? []}
-            memory={team.memory[atlas.id] ?? []}
-            files={team.files[atlas.id] ?? []}
-            connectors={sampleConnectors}
-            teammates={[]}
-            modelName="Claude Code · Claude Sonnet 5.5"
-            browserHost={BROWSER_NEEDS_SETUP}
-            intents={detailsIntents}
-            stopShortcut={shortcuts.stop}
-            onClose={nothing}
-          />
-        </Pane>
-        <Pane>
-          {/* Behind the scenes, with nothing to stop: the line under its profile. No connector yet: the line that says to ask it. */}
-          <BotDetails
-            bot={{ ...moss, hidden: true }}
-            apps={appsMadeBy(moss.id)}
-            routines={[]}
-            memory={[]}
-            files={[]}
-            connectors={[]}
-            teammates={[]}
-            modelName={null}
-            browserHost={READY_BROWSER}
-            intents={detailsIntents}
-            stopShortcut={shortcuts.stop}
-            onClose={nothing}
-          />
-        </Pane>
-        <Pane>
-          {/* Its AI ignores the Stop: Force stop, with why. */}
-          <BotDetails
-            bot={{ ...scout, forceStop: true }}
-            apps={appsMadeBy(scout.id)}
-            routines={team.routines[scout.id] ?? []}
-            memory={team.memory[scout.id] ?? []}
-            files={team.files[scout.id] ?? []}
-            connectors={sampleConnectors}
-            teammates={[]}
-            modelName="Claude Code · Claude Sonnet 5.5"
-            browserHost={READY_BROWSER}
-            intents={detailsIntents}
-            stopShortcut={shortcuts.stop}
-            onClose={nothing}
-          />
-        </Pane>
+        <Labeled label="A busy bot: its job in two lines, three rows of each list with See all, then Settings">
+          <Pane>
+            <SampleBotDetails bot={busyScout} {...busyDetails} />
+          </Pane>
+        </Labeled>
+        <Labeled label="A bot made a minute ago: its profile and Settings, nothing empty">
+          <Pane>
+            <SampleBotDetails
+              bot={newBot}
+              apps={[]}
+              routines={[]}
+              memory={[]}
+              files={[]}
+              connectors={[]}
+              teammates={[]}
+              modelName="Claude Code · Claude Sonnet 5.5"
+              browserHost={READY_BROWSER}
+              intents={detailsIntents}
+              stopShortcut={shortcuts.stop}
+              onClose={nothing}
+            />
+          </Pane>
+        </Labeled>
+        <Labeled label="Its settings: its AI, what it can use, its memory, then Start fresh and Delete">
+          <Pane>
+            <SampleBotDetails bot={busyScout} {...busyDetails} page="settings" />
+          </Pane>
+        </Labeled>
+        <Labeled label="Settings of a bot new to everything: the browser needs setting up, no connector, no memory">
+          <Pane>
+            <SampleBotDetails
+              bot={newBot}
+              apps={[]}
+              routines={[]}
+              memory={[]}
+              files={[]}
+              connectors={[]}
+              teammates={[]}
+              modelName={null}
+              browserHost={BROWSER_NEEDS_SETUP}
+              intents={detailsIntents}
+              stopShortcut={shortcuts.stop}
+              onClose={nothing}
+              page="settings"
+            />
+          </Pane>
+        </Labeled>
+        <Labeled label="See all: one list in full, with Back">
+          <Pane>
+            <SampleBotDetails bot={busyScout} {...busyDetails} page="files" />
+          </Pane>
+        </Labeled>
+        <Labeled label="Its card's Routines, on a bot with none: what a routine is">
+          <Pane>
+            <SampleBotDetails
+              bot={newBot}
+              apps={[]}
+              routines={[]}
+              memory={[]}
+              files={[]}
+              connectors={[]}
+              teammates={[]}
+              modelName={null}
+              browserHost={READY_BROWSER}
+              intents={detailsIntents}
+              stopShortcut={shortcuts.stop}
+              onClose={nothing}
+              page="routines"
+            />
+          </Pane>
+        </Labeled>
+        <Labeled label="Behind the scenes, with nothing to stop: the line under its profile">
+          <Pane>
+            <SampleBotDetails
+              bot={{ ...moss, hidden: true }}
+              apps={appsMadeBy(moss.id)}
+              routines={[]}
+              memory={[]}
+              files={[]}
+              connectors={[]}
+              teammates={[]}
+              modelName={null}
+              browserHost={READY_BROWSER}
+              intents={detailsIntents}
+              stopShortcut={shortcuts.stop}
+              onClose={nothing}
+            />
+          </Pane>
+        </Labeled>
+        <Labeled label="Its AI ignores the Stop: Force stop, with why">
+          <Pane>
+            <SampleBotDetails bot={{ ...busyScout, forceStop: true }} {...busyDetails} />
+          </Pane>
+        </Labeled>
+        <Labeled label="While its lists load">
+          <Pane>
+            <SampleBotDetails
+              bot={scout}
+              apps={[]}
+              routines={null}
+              memory={null}
+              files={null}
+              connectors={null}
+              teammates={[]}
+              modelName="Claude Code · Claude Sonnet 5.5"
+              browserHost={READY_BROWSER}
+              intents={detailsIntents}
+              stopShortcut={shortcuts.stop}
+              onClose={nothing}
+            />
+          </Pane>
+        </Labeled>
         <Pane>
           <RoutineRunList
             routine={priceWatch}
@@ -4218,24 +4300,13 @@ function DetailsSection() {
           />
         </Pane>
         <Pane>
-          <BotDetails
-            bot={scout}
-            apps={appsMadeBy(scout.id)}
-            routines={null}
-            memory={null}
-            files={null}
-            connectors={null}
-            teammates={[]}
-            modelName="Claude Code · Claude Sonnet 5.5"
-            browserHost={READY_BROWSER}
-            intents={detailsIntents}
-            stopShortcut={shortcuts.stop}
-            onClose={nothing}
-          />
-        </Pane>
-        <Pane>
           <RoutineRunList routine={priceWatch} runs={null} />
         </Pane>
+        <Labeled label="A room of many: three members, then See all">
+          <Pane>
+            <RoomDetails room={bigRoom} intents={roomIntents} onClose={nothing} />
+          </Pane>
+        </Labeled>
         <Pane>
           <RoomDetails room={team.room} intents={roomIntents} onClose={nothing} />
         </Pane>
@@ -8016,7 +8087,11 @@ function QuickAccessFrame({
             bot={bot ?? row.bot}
             lastEntry={row.lastEntry}
             data={source.data}
-            intents={{ ...source.intents, botApps: { ...source.intents.botApps, show: nothing } }}
+            intents={{
+              ...source.intents,
+              botApps: { ...source.intents.botApps, show: nothing },
+              openBotSettings: nothing,
+            }}
             card={sampleCardIntents(source)}
             solid={solid}
             shown={shown}
@@ -8484,6 +8559,7 @@ function ShellFrame({
     setApps(place);
   };
   const [detailsOpen, setDetailsOpen] = useState(details);
+  const [detailsPage, setDetailsPage] = useState<BotDetailsPage>("main");
   const [telegramOpen, setTelegramOpen] = useState(telegram);
   const [browserTarget, setBrowserTarget] = useState<BrowserTabRef | "front" | null>(
     browser ? "front" : null,
@@ -8508,12 +8584,20 @@ function ShellFrame({
             setTelegramOpen(false);
             setAt(null);
           },
+          detailsPage,
           setDetailsOpen: (open) => {
             setDetailsOpen(open);
+            setDetailsPage("main");
             if (open) {
               setBrowserTarget(null);
               setTelegramOpen(false);
             }
+          },
+          showDetailsPage: (page) => {
+            setDetailsOpen(true);
+            setDetailsPage(page);
+            setBrowserTarget(null);
+            setTelegramOpen(false);
           },
           telegramOpen: telegramOpen && selected?._tag === "bot",
           setTelegramOpen: (open) => {
