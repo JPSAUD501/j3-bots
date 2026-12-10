@@ -7,8 +7,8 @@ import type {
   ExtensionWithdrawal,
 } from "@j3-bots/desktop-bridge/extensions";
 import type { KeyWith } from "@j3-bots/i18n";
-import { PuzzleIcon } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { ChevronRightIcon, PuzzleIcon } from "lucide-react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useI18n } from "../../../app/context";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
@@ -100,25 +100,28 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-2xl flex-col gap-5 p-6">
-        <header className="flex items-start gap-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <h1 className="display-type text-xl">{t("desktopBrowser.extensions")}</h1>
-            <p className="text-sm text-muted-foreground">
-              {t("desktopBrowser.extensions.description")}
-            </p>
-          </div>
-          {runs && (
-            <>
-              <Button size="sm" onClick={() => setView("sitePermissions")}>
-                {t("desktopBrowser.extensions.sitePermissions")}
-              </Button>
-              <Button size="sm" onClick={() => setView("shortcuts")}>
-                {t("desktopBrowser.extensions.shortcuts")}
-              </Button>
+        <header className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h1 className="display-type me-auto text-xl">{t("desktopBrowser.extensions")}</h1>
+            {runs && (
               <Button size="sm" onClick={() => command({ _tag: "loadUnpacked" })}>
                 {t("desktopBrowser.extensions.loadUnpacked")}
               </Button>
-            </>
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {t("desktopBrowser.extensions.description")}
+          </p>
+          {/* The views for every extension at once, each with its way back. */}
+          {runs && (
+            <div className="-ms-3 mt-1 flex flex-wrap gap-1">
+              <ViewButton onClick={() => setView("sitePermissions")}>
+                {t("desktopBrowser.extensions.sitePermissions")}
+              </ViewButton>
+              <ViewButton onClick={() => setView("shortcuts")}>
+                {t("desktopBrowser.extensions.shortcuts")}
+              </ViewButton>
+            </div>
           )}
         </header>
         {extensions?.unavailable === "no-sandbox" && (
@@ -147,6 +150,22 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
         </ul>
       </div>
     </div>
+  );
+}
+
+/** Opens a view of the page in place of the list. */
+function ViewButton({
+  onClick,
+  children,
+}: {
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Button size="sm" variant="ghost" className="gap-1 pe-2" onClick={onClick}>
+      {children}
+      <Icon icon={ChevronRightIcon} className="text-muted-foreground rtl:-scale-x-100" />
+    </Button>
   );
 }
 

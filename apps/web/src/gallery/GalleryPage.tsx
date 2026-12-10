@@ -13,6 +13,7 @@ import {
   type BotAppRef,
   BotId,
   type BotTemplate,
+  BrowserExtensionId,
   BrowserLoginOffer,
   Conflict,
   type Connector,
@@ -85,6 +86,7 @@ import type {
   ServerUpdate,
   UseThisComputerResult,
 } from "@j3-bots/desktop-bridge";
+import type { DesktopExtension, DesktopExtensions } from "@j3-bots/desktop-bridge/extensions";
 import {
   avatarCast,
   avatarShapeNames,
@@ -8553,15 +8555,18 @@ function DesktopBrowserFrame({
   onTabs,
   menu,
   logins,
+  extensions: held,
 }: {
   readonly state: DesktopBrowserState;
   /** The bot on each tab, whose badge is on its icon. */
   readonly onTabs?: ReadonlyMap<BrowserTabRef, TabFace>;
   readonly menu?: BrowserContextMenu;
   readonly logins?: BrowserLogins;
+  /** The extensions the browser runs, none by default. */
+  readonly extensions?: DesktopExtensions;
 }) {
   const [bridge] = useState(() => sampleDesktopBrowser(state, menu));
-  const [extensions] = useState(() => sampleDesktopExtensions());
+  const [extensions] = useState(() => sampleDesktopExtensions(held));
   const [bookmarks] = useState(() => sampleBookmarks(ids.scout));
   // Clearing a site's data from its info or the site settings, answered at once.
   const [source] = useState(() => sampleBrowser([]));
@@ -8581,6 +8586,57 @@ function DesktopBrowserFrame({
     </BrowserProvider>
   );
 }
+
+/** Two extensions the browser runs, as the extensions page lists them: fictional, with no icon. */
+const sampleExtensionsPage: DesktopExtensions = (() => {
+  const extension = (
+    id: string,
+    name: string,
+    description: string,
+    source: DesktopExtension["source"],
+  ): DesktopExtension => ({
+    id: BrowserExtensionId.make(id),
+    name,
+    version: "2.4.1",
+    description,
+    source,
+    on: true,
+    running: true,
+    failed: null,
+    pinned: true,
+    icon: null,
+    options: true,
+    permissions: ["storage", "tabs"],
+    hosts: ["<all_urls>"],
+    missing: [],
+    onServer: [],
+    button: true,
+    errors: 0,
+    commands: [],
+    siteAccess: { _tag: "all" },
+    siteAccessFixed: false,
+  });
+  return {
+    unavailable: null,
+    extensions: [
+      extension(
+        "kgcnbmplodafpbbhmhnhcjnaphhdaeoh",
+        "Reading Ruler",
+        "A line under the sentence you read.",
+        { _tag: "store", withdrawn: null, update: null },
+      ),
+      extension(
+        "bmhcfdmpjolkkfonaeijdpiaahdcekfn",
+        "Page Tint",
+        "Tints every page a little warmer at night.",
+        { _tag: "unpacked", path: "/home/ana/extensions/page-tint" },
+      ),
+    ],
+    blockedSites: [],
+    review: null,
+    adding: null,
+  };
+})();
 
 /** A link's menu, as the app opens it at the person's right-click on the page in front. */
 function PageMenuFrame() {
@@ -9265,6 +9321,26 @@ function DesktopBrowserSection() {
                   },
                 }),
               ])}
+            />
+          </Frame>
+          <Frame
+            label="The extensions page: what each one runs on and asks for, to turn on or off; adding one from the store; the views of every extension's site permissions and shortcuts under the page's words, and loading one from a folder beside its name"
+            width={760}
+            height={720}
+          >
+            <DesktopBrowserFrame
+              state={desktopBrowserAt([
+                sampleDesktopTab("extensions", { url: "", title: "", internal: "extensions" }),
+              ])}
+              extensions={sampleExtensionsPage}
+            />
+          </Frame>
+          <Frame label="The extensions page at a narrow width" width={400} height={640}>
+            <DesktopBrowserFrame
+              state={desktopBrowserAt([
+                sampleDesktopTab("extensions", { url: "", title: "", internal: "extensions" }),
+              ])}
+              extensions={sampleExtensionsPage}
             />
           </Frame>
           <Frame
