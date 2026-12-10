@@ -108,6 +108,7 @@ import { askedAnew, type Fetched, makeStoreExtensions, storeFolder } from "./ext
 import { makeKept } from "./kept.ts";
 import type { ExtensionHost } from "./extensionApi/loaded.ts";
 import { type ExtensionData, makeExtensionRuntime } from "./extensionApi/runtime.ts";
+import { installStorageAreas } from "./extensionApi/storage.ts";
 import { extensionLoaded, pageMayGo } from "./policy.ts";
 import { fitPopup } from "./popupFit.ts";
 import { makeSidePanelViews } from "./sidePanelViews.ts";
@@ -126,10 +127,21 @@ import { makeSidePanelViews } from "./sidePanelViews.ts";
 const EXTENSIONS_FILE = "browser-extensions.json";
 /**
  * Where, in the app's data, each extension the person narrowed the sites of
- * is copied with its manifest narrowed (decision 0180), in a folder named
- * by its id.
+ * is copied with its manifest narrowed (decision 0180), and each whose
+ * content scripts need the storage areas Electron lacks with them first
+ * (decision 0181), in a folder named by its id.
  */
 const SITES_FOLDER = "browser-extension-sites";
+
+/**
+ * The storage areas Electron lacks, as a script that runs first in the
+ * world of an extension's content scripts: the function the preload runs
+ * in its pages and worker, as its own text.
+ */
+const STORAGE_PRELUDE = {
+  file: "j3-bots-storage-areas.js",
+  text: `(${installStorageAreas.toString()})();\n`,
+};
 
 /**
  * Where the person's choices are kept: off, pinned, the folders they loaded,
@@ -606,9 +618,11 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   /**
    * The folder `entry` loads from, with `manifest` in its own: a copy whose
    * manifest asks for no site beyond what the person lets it (decision
-   * 0180), or its own folder where that narrows nothing. Its id comes from
-   * its key, so the copy is the same extension. One loaded from a folder
-   * with no key loads from there: its id is its folder's.
+   * 0180), and, for an extension with `storage`, whose content scripts run
+   * after the storage areas (decision 0181); or its own folder where that
+   * changes nothing. Its id comes from its key, so the copy is the same
+   * extension. One loaded from a folder with no key loads from there: its id
+   * is its folder's.
    */
   const folderToLoad = (entry: Known, manifest: ExtensionManifest) =>
     entry.source._tag === "unpacked" && manifest.key === undefined
@@ -619,6 +633,11 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
           sites: sitesOf(entry.id),
           // A folder the person loaded may change under it; the others change only with a version.
           fresh: entry.source._tag === "unpacked",
+          ...([...(manifest.permissions ?? []), ...(manifest.optional_permissions ?? [])].includes(
+            "storage",
+          )
+            ? { prelude: STORAGE_PRELUDE }
+            : {}),
         }).pipe(
           Effect.provideContext(context),
           Effect.mapError(

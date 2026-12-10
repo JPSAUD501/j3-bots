@@ -29,6 +29,10 @@ import {
 // stays, while the content scripts it declares leave that site out
 // (`exclude_matches`). Its optional host permissions stay as written: they
 // are what it may ask for, which is never granted here.
+//
+// The same copy carries what a browser must run in the world of an
+// extension's content scripts before any of its own, which nothing but the
+// manifest reaches either: the desktop's storage areas (decision 0181).
 
 /** Every site its manifest asks for, and none blocked: nothing is narrowed. */
 export const ALL_SITES: BrowserExtensionSites = { access: { _tag: "all" }, blocked: [] };
@@ -198,26 +202,60 @@ export const narrowestSites = (all: ReadonlyArray<BrowserExtensionSites>): Brows
     return { access: { _tag: "specific", sites }, blocked };
   }, ALL_SITES);
 
+/**
+ * `manifest` with the script `file` first in each of its content scripts
+ * that runs scripts in the extension's own world, so it runs there before
+ * any of the extension's: one in the page's world (`"world": "MAIN"`), or
+ * with styles alone, is left as it is.
+ */
+export const withPrelude = (manifest: ManifestRecord, file: string): ManifestRecord => {
+  const scripts = decodeRecords(manifest["content_scripts"]);
+  if (Option.isNone(scripts)) return manifest;
+  return {
+    ...manifest,
+    content_scripts: scripts.value.map((script) => {
+      const js = decodeStrings(script["js"]);
+      if (Option.isNone(js) || js.value.length === 0 || script["world"] === "MAIN") return script;
+      return { ...script, js: [file, ...js.value] };
+    }),
+  };
+};
+
+/** A script of the browser's own that runs first in the world of an extension's content scripts. */
+export interface ContentPrelude {
+  /** Its file's name in the copy: one the extension has of its own keeps the prelude out. */
+  readonly file: string;
+  readonly text: string;
+}
+
 /** The file beside a narrowed copy that says what it was made from, so one still true is not made again. */
 const MADE_FROM = ".made-from.json";
 const MadeFromJson = Schema.fromJsonString(
-  Schema.Struct({ source: Schema.String, manifest: Schema.String, sites: BrowserExtensionSites }),
+  Schema.Struct({
+    source: Schema.String,
+    manifest: Schema.String,
+    sites: BrowserExtensionSites,
+    prelude: Schema.NullOr(Schema.String),
+  }),
 );
 
 /**
  * The folder to load the extension in `source` from, so it reaches only
- * what `sites` lets it: `source` itself when that narrows nothing of its
- * manifest, or else a copy of it in `target` with its manifest narrowed
- * (`narrowedManifest`), its own `_metadata` left out. A copy made from the
- * same folder, manifest and sites before is loaded as it is, unless
- * `fresh`, as for a folder whose other files may have changed since.
- * Fails when the source has no manifest to read.
+ * what `sites` lets it, and its content scripts run after `prelude`, if
+ * given: `source` itself when neither changes its manifest, or else a copy
+ * of it in `target` with its manifest narrowed (`narrowedManifest`), the
+ * prelude written beside its files and named first in its content scripts
+ * (`withPrelude`), its own `_metadata` left out. A copy made from the same
+ * folder, manifest, sites and prelude before is loaded as it is, unless
+ * `fresh`, as for a folder whose other files may have changed since. Fails
+ * when the source has no manifest to read.
  */
 export const placeWithSites = Effect.fn("extensions.placeWithSites")(function* (input: {
   readonly source: string;
   readonly target: string;
   readonly sites: BrowserExtensionSites;
   readonly fresh: boolean;
+  readonly prelude?: ContentPrelude;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -230,7 +268,11 @@ export const placeWithSites = Effect.fn("extensions.placeWithSites")(function* (
   const encode = Schema.encodeEffect(ManifestRecordJson);
   const manifest = yield* Schema.decodeEffect(ManifestRecordJson)(text);
   const narrowed = narrowsNothing(input.sites) ? manifest : narrowedManifest(manifest, input.sites);
-  const written = yield* encode(narrowed);
+  const prelude =
+    input.prelude === undefined || (yield* fs.exists(path.join(input.source, input.prelude.file)))
+      ? null
+      : input.prelude;
+  const written = yield* encode(prelude === null ? narrowed : withPrelude(narrowed, prelude.file));
   if (written === (yield* encode(manifest))) {
     yield* gone;
     return input.source;
@@ -239,6 +281,7 @@ export const placeWithSites = Effect.fn("extensions.placeWithSites")(function* (
     source: input.source,
     manifest: text,
     sites: input.sites,
+    prelude: prelude?.text ?? null,
   });
   if (!input.fresh) {
     const was = yield* fs.readFileString(made).pipe(Effect.option);
@@ -250,6 +293,8 @@ export const placeWithSites = Effect.fn("extensions.placeWithSites")(function* (
   yield* fs.copy(input.source, input.target);
   yield* fs.remove(path.join(input.target, "_metadata"), { recursive: true, force: true });
   yield* fs.writeFileString(path.join(input.target, "manifest.json"), written);
+  if (prelude !== null)
+    yield* fs.writeFileString(path.join(input.target, prelude.file), prelude.text);
   yield* fs.writeFileString(made, stamp);
   return input.target;
 });

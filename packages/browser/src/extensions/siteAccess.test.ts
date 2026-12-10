@@ -12,6 +12,7 @@ import {
   narrowestSites,
   placeWithSites,
   siteOfUrl,
+  withPrelude,
 } from "./siteAccess.ts";
 
 const MANIFEST = {
@@ -185,5 +186,51 @@ it.effect(
       assert.isFalse(yield* fs.exists(target));
       // The original is as it was, but for the update the test made.
       assert.isTrue(yield* fs.exists(path.join(source, "_metadata", "verified_contents.json")));
+
+      // A prelude makes a copy even on every site, written beside the extension's files and run
+      // first in its own world; a new prelude makes the copy again.
+      const prelude = { file: "prelude.js", text: "// first" };
+      assert.strictEqual(
+        yield* placeWithSites({ source, target, sites: ALL_SITES, fresh: false, prelude }),
+        target,
+      );
+      assert.strictEqual(yield* fs.readFileString(path.join(target, "prelude.js")), "// first");
+      const preluded: unknown = JSON.parse(
+        yield* fs.readFileString(path.join(target, "manifest.json")),
+      );
+      assert.deepStrictEqual(preluded, withPrelude({ ...MANIFEST, version: "2.0" }, "prelude.js"));
+      yield* placeWithSites({
+        source,
+        target,
+        sites: ALL_SITES,
+        fresh: false,
+        prelude: { ...prelude, text: "// first, again" },
+      });
+      assert.strictEqual(
+        yield* fs.readFileString(path.join(target, "prelude.js")),
+        "// first, again",
+      );
+      // A file of the extension's own by that name stays its own, and nothing runs before it.
+      yield* fs.writeFileString(path.join(source, "prelude.js"), "// the extension's");
+      assert.strictEqual(
+        yield* placeWithSites({ source, target, sites: ALL_SITES, fresh: false, prelude }),
+        source,
+      );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it("runs a prelude first in each content script of the extension's own world, and in no other", () => {
+  const manifest = {
+    ...MANIFEST,
+    content_scripts: [
+      { matches: ["*://a.test/*"], js: ["notes.js"] },
+      { matches: ["*://a.test/*"], js: ["page.js"], world: "MAIN" },
+      { matches: ["*://a.test/*"], css: ["notes.css"] },
+    ],
+  };
+  assert.deepStrictEqual(withPrelude(manifest, "prelude.js").content_scripts, [
+    { matches: ["*://a.test/*"], js: ["prelude.js", "notes.js"] },
+    { matches: ["*://a.test/*"], js: ["page.js"], world: "MAIN" },
+    { matches: ["*://a.test/*"], css: ["notes.css"] },
+  ]);
+});

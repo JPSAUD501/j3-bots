@@ -783,15 +783,6 @@ export function installExtensionApis(bridge: WorldBridge): void {
       onClosed: routed("sidePanel.onClosed"),
     };
 
-  const storage = base("storage");
-  // Electron keeps `local` and `session` only: `sync`, as Chrome's with no one signed in, keeps here.
-  if (isObject(storage.local))
-    apis.storage = {
-      ...storage,
-      sync: storage.sync ?? storage.local,
-      managed: storage.managed ?? storage.local,
-    };
-
   const tabs = base("tabs");
   const query = method("tabs.query");
   const nativeExecute = tabs.executeScript;
