@@ -176,5 +176,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0179](0179-an-extensions-shortcuts-are-chromes-and-the-persons-to-change.md) | An extension's shortcuts are Chrome's, and the person's to change | Accepted for 0.26 |
 | [0180](0180-an-extensions-site-access-is-the-persons-through-a-narrowed-copy.md) | An extension's site access is the person's, through a narrowed copy | Accepted for 0.26 |
 | [0181](0181-an-extensions-sync-storage-is-kept-on-the-device-in-its-local-store.md) | An extension's sync storage is kept on the device, in its local store | Accepted for 0.26 |
+| [0182](0182-a-message-shows-whether-its-bot-read-it.md) | A message shows whether its bot read it | Accepted for 0.27 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

@@ -68,6 +68,9 @@ export {
 } from "./engine.ts";
 export {
   deliveryLine,
+  type DeliveryTicks,
+  deliveryTicks,
+  deliveryTicksLabel,
   draftFileDetail,
   fileDetail,
   fileProblemText,

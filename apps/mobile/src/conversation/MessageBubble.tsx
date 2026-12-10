@@ -10,7 +10,7 @@ import {
   sentQuotesShown,
   type TimelineMessage,
 } from "@j3-bots/client-runtime/presentation";
-import { deliveryLine, type RefusedMentions } from "@j3-bots/client-runtime/wording";
+import { deliveryLine, deliveryTicks, type RefusedMentions } from "@j3-bots/client-runtime/wording";
 import type { Avatar, BotId } from "@j3-bots/contracts";
 import { reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import { MonitorDot } from "lucide-react-native";
@@ -39,6 +39,7 @@ import { feelLongPress } from "../platform/haptics.ts";
 import { Text } from "../text.tsx";
 import { usePresentation } from "../presentation.tsx";
 
+import { DeliveryTicks } from "./DeliveryTicks.tsx";
 import { FileLongPress, MessageFile } from "./FileCard.tsx";
 import { VoiceTranscript } from "./VoiceTranscript.tsx";
 import { MessageText } from "./MessageText.tsx";
@@ -168,6 +169,7 @@ function LineAction(props: {
 export function MessageBubble({
   message,
   position,
+  inRoom = false,
   speaker = null,
   mentionable = [],
   onRetry,
@@ -181,6 +183,8 @@ export function MessageBubble({
 }: {
   readonly message: TimelineMessage;
   readonly position: GroupPosition;
+  /** It is a room's: the operator's ticks stand for every member it woke. */
+  readonly inRoom?: boolean;
   /**
    * In a room, the bot that said a bot's message: its name over the first
    * bubble of its group and its face beside the last, a deleted bot's too.
@@ -222,6 +226,7 @@ export function MessageBubble({
     ? deliveryLine(status, { submitting, refusedMentions, openingHold }, ctx)
     : null;
   useAnnounced(delivery);
+  const ticks = fromOperator ? deliveryTicks(status, submitting) : null;
   const bubble = useTint(tint).bubble;
   const motion = useArrival(arriving, fromOperator, message.text);
   const bubbleWidth = speaker === null ? widths.bubble : Math.max(0, widths.bubble - speakerGutter);
@@ -260,6 +265,13 @@ export function MessageBubble({
   const forwardedFrom = message._tag === "message" ? message.forwardedFrom : undefined;
   const repliesElsewhere = message._tag === "message" ? message.repliesElsewhere : undefined;
   const ink = fromOperator ? "text-bubble-operator-foreground" : "text-bubble-bot-foreground";
+  const hasWords =
+    message.text !== "" || quotes.length > 0 || pages.length > 0 || repliesElsewhere !== undefined;
+  // At the end of the message, as a messaging app has them: in its bubble when nothing follows
+  // the bubble, else on the line under its files.
+  const ticksInBubble =
+    ticks !== null && hasWords && (placed !== null || message.attachments.length === 0);
+  const ticksUnder = ticks !== null && !ticksInBubble;
   const chipInk = fromOperator
     ? "accent-bubble-operator-foreground"
     : "accent-bubble-bot-foreground";
@@ -268,10 +280,7 @@ export function MessageBubble({
     style: AnimatedStyle,
     ref?: Ref<ComponentRef<typeof View>>,
   ): ReactNode =>
-    (message.text !== "" ||
-      quotes.length > 0 ||
-      pages.length > 0 ||
-      repliesElsewhere !== undefined) && (
+    hasWords && (
       <View
         ref={ref}
         style={
@@ -283,30 +292,45 @@ export function MessageBubble({
           fromOperator ? `bg-bubble-operator ${operatorCorners[position]}` : botCorners[position]
         }`}
       >
-        <Animated.View style={style} className="gap-1.5">
-          {repliesElsewhere !== undefined && <ElsewhereQuote reply={repliesElsewhere} ink={ink} />}
-          <BubbleQuotes quotes={shownQuotes.above} ink={ink} />
-          {(message.text !== "" || pages.length > 0) && (
-            <MessageText
-              text={message.text}
-              mentionable={mentionable}
-              selectable={selectable}
+        {/* The operator's ticks end its last line when they fit there, else take a line of their
+            own at its end. */}
+        <View className={ticksInBubble ? "flex-row flex-wrap items-end justify-end gap-x-2" : ""}>
+          <Animated.View style={style} className={ticksInBubble ? "shrink gap-1.5" : "gap-1.5"}>
+            {repliesElsewhere !== undefined && (
+              <ElsewhereQuote reply={repliesElsewhere} ink={ink} />
+            )}
+            <BubbleQuotes quotes={shownQuotes.above} ink={ink} />
+            {(message.text !== "" || pages.length > 0) && (
+              <MessageText
+                text={message.text}
+                mentionable={mentionable}
+                selectable={selectable}
+                className={ink}
+                chips={{ quoted: shownQuotes.placed, paged: pages, color: chipInk }}
+                {...(placed === null
+                  ? {}
+                  : {
+                      placed: { files: message.attachments, offsets: placed, color: chipInk },
+                    })}
+              />
+            )}
+            <QuoteComments
+              quotes={shownQuotes.placed}
               className={ink}
-              chips={{ quoted: shownQuotes.placed, paged: pages, color: chipInk }}
-              {...(placed === null
-                ? {}
-                : {
-                    placed: { files: message.attachments, offsets: placed, color: chipInk },
-                  })}
+              color={chipInk}
+              selectable={selectable}
             />
+          </Animated.View>
+          {ticks !== null && ticksInBubble && (
+            <View className="mb-0.5">
+              <DeliveryTicks
+                ticks={ticks}
+                room={inRoom}
+                color="accent-bubble-operator-foreground"
+              />
+            </View>
           )}
-          <QuoteComments
-            quotes={shownQuotes.placed}
-            className={ink}
-            color={chipInk}
-            selectable={selectable}
-          />
-        </Animated.View>
+        </View>
       </View>
     );
   // Where the operator reacts to nothing and the message's menu holds nothing, a long press opens
@@ -442,16 +466,20 @@ export function MessageBubble({
           {t("message.lookingAt", { window: lookingAtLine(message.lookingAt) })}
         </Text>
       )}
-      {delivery !== null && (
+      {(delivery !== null || ticksUnder) && (
+        // What the operator's message's ticks cannot say: why it waits behind the bot's hello, or
+        // did not go; and the ticks of a message with no bubble, or whose files follow its bubble.
         <View
           style={{ maxWidth: widths.bubble }}
-          className="flex-row flex-wrap items-center justify-end"
+          className="flex-row flex-wrap items-center justify-end gap-x-1"
         >
-          <Text
-            className={`text-2xs ${troubled && !submitting ? "text-blocked" : "text-muted-foreground"}`}
-          >
-            {delivery}
-          </Text>
+          {delivery !== null && (
+            <Text
+              className={`text-2xs ${troubled && !submitting ? "text-blocked" : "text-muted-foreground"}`}
+            >
+              {delivery}
+            </Text>
+          )}
           {failed && (
             <LineAction
               label={retryLabel ?? t("message.retry")}
@@ -461,6 +489,9 @@ export function MessageBubble({
           )}
           {status._tag === "not-sent" && onDiscard !== undefined && (
             <LineAction label={t("message.discard")} onPress={onDiscard} />
+          )}
+          {ticks !== null && ticksUnder && (
+            <DeliveryTicks ticks={ticks} room={inRoom} color="accent-foreground" />
           )}
         </View>
       )}

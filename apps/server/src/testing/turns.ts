@@ -432,6 +432,14 @@ export const teammateMessagesFor = (botId: BotId) =>
 export const deliveryIs = (entryId: EntryId, tag: MessageDelivery["_tag"]) =>
   until(delivery(entryId).pipe(Effect.map((found) => found?._tag === tag)));
 
+/** Waits for every recipient's bot to have taken the message in. */
+export const readByAll = (entryId: EntryId) =>
+  until(
+    delivery(entryId).pipe(
+      Effect.map((found) => found?._tag === "delivered" && found.read === true),
+    ),
+  );
+
 /** Waits for the message to fail for `reason`. */
 export const failedAs = (
   entryId: EntryId,

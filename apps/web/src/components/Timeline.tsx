@@ -685,6 +685,7 @@ const TimelineRow = memo(function TimelineRow({
             <MessageBubble
               message={message}
               position={item.position}
+              inRoom={inRoom !== null}
               arriving={arriving}
               {...(flyFrom === undefined ? {} : { flyFrom })}
               mentionable={mentionable}
@@ -711,6 +712,7 @@ const TimelineRow = memo(function TimelineRow({
           <MessageBubble
             message={message}
             position={item.position}
+            inRoom={inRoom !== null}
             arriving={arriving}
             tint={
               author._tag === "bot" ? (profiles.get(author.botId)?.profile.avatar ?? null) : null

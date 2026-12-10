@@ -618,12 +618,22 @@ export const layer = Layer.effect(
     const foldOf = (session: Watched, turn: TurnRow) =>
       records.foldOf(session, turn, foldStatus(turn));
 
-    /** Something happened in a running turn: it is not stalled. */
-    const touchActivity = (sessionId: SessionRowId, turnId: TurnId, at: DateTime.Utc) =>
-      sql`
+    /**
+     * The turn did something, which only its bot's work does (a step, a tool
+     * call, speech, a request, its plan): it is not stalled, and the bot took
+     * in what the turn carries (`Ledger.read`).
+     */
+    const touchActivity = Effect.fn("Observer.touchActivity")(function* (
+      sessionId: SessionRowId,
+      turnId: TurnId,
+      at: DateTime.Utc,
+    ) {
+      yield* sql`
         UPDATE turns SET last_activity_at = MAX(last_activity_at, ${timeText(at)})
         WHERE session_id = ${sessionId} AND engine_turn_id = ${turnId} AND finished_at IS NULL
-      `.pipe(Effect.orDie, Effect.asVoid);
+      `.pipe(Effect.orDie);
+      yield* ledger.read(sessionId, turnId, at);
+    });
 
     // ---- The turn lifecycle -------------------------------------------------------
 
@@ -999,6 +1009,9 @@ export const layer = Layer.effect(
       // A routine run's attempt may have ended: its run settles, or its session retires.
       if (session.purpose === "side") yield* sql.afterCommit(signals.routines.fire);
       if (Option.isSome(turn)) {
+        // A turn that completed ran its bot's model to the end: whatever it
+        // carried was taken in, though it showed no work.
+        if (end.outcome._tag === "completed") yield* ledger.read(session.id, end.turnId, end.at);
         yield* endTurn(session, turn.value, end.outcome, end.at);
         // The history of each little one that ended with the turn is saved,
         // a read that failed before tried again.

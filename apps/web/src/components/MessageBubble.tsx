@@ -15,13 +15,14 @@ import {
   type TimelineMessage,
 } from "@j3-bots/client-runtime/presentation";
 import { useBotProfiles, usePresentation } from "../app/context";
-import { deliveryLine, type RefusedMentions } from "@j3-bots/client-runtime/wording";
+import { deliveryLine, deliveryTicks, type RefusedMentions } from "@j3-bots/client-runtime/wording";
 import { tintOf } from "../lib/botTint";
 import { cn } from "../lib/cn";
 import { play } from "../lib/motion";
 import { deferred } from "../lib/deferred";
 import { useFocusAfterActions } from "../lib/useFocusAfterActions";
 import { FaceOf } from "./avatar/FaceOf";
+import { DeliveryTicks } from "./DeliveryTicks";
 import { MessageFile } from "./FileCard";
 import { VoiceTranscript } from "./VoiceTranscript";
 import { MessageText } from "./MessageText";
@@ -75,6 +76,8 @@ interface MessageBubbleProps {
   /** A message the server has, or one of the operator's still on its way from this device. */
   readonly message: TimelineMessage;
   readonly position: GroupPosition;
+  /** It is a room's: the operator's ticks stand for every member it woke. */
+  readonly inRoom?: boolean;
   /**
    * In a room, the bot that said it: its name over the first bubble of its
    * group, its face beside the last, by shape only, and a deleted bot's as
@@ -143,6 +146,7 @@ interface MessageBubbleProps {
 export function MessageBubble({
   message,
   position,
+  inRoom = false,
   speaker = null,
   mentionable,
   onOpenAttachment,
@@ -207,6 +211,14 @@ export function MessageBubble({
   // The device could not record what the server answered: a problem, though nothing to retry.
   const troubled = failed || status._tag === "unrecorded";
   const deliveryText = deliveryLine(status, { submitting, refusedMentions, openingHold }, ctx);
+  const ticks = fromOperator ? deliveryTicks(status, submitting) : null;
+  const hasWords =
+    message.text !== "" || quotes.length > 0 || pages.length > 0 || repliesElsewhere !== undefined;
+  // At the end of the message, as a messaging app has them: in its bubble when nothing follows
+  // the bubble, else on the line under its files.
+  const ticksInBubble =
+    ticks !== null && hasWords && (placed !== null || message.attachments.length === 0);
+  const ticksUnder = ticks !== null && !ticksInBubble;
   // Sent again, Send again goes; focus that was on it moves to the message, which stays whatever
   // its delivery line then says, even nothing.
   const { target, actions } = useFocusAfterActions<HTMLDivElement>(failed);
@@ -307,10 +319,7 @@ export function MessageBubble({
               : t("message.forwardedFrom", { name: forwardedFrom.name })}
           </p>
         )}
-        {(message.text !== "" ||
-          quotes.length > 0 ||
-          pages.length > 0 ||
-          repliesElsewhere !== undefined) && (
+        {hasWords && (
           <div
             ref={bubbleRef}
             data-slot="bubble"
@@ -329,29 +338,43 @@ export function MessageBubble({
                   ],
             )}
           >
-            {/* One child, so a bot's text reveals with what it quotes. */}
-            <div className="flex flex-col gap-1.5">
-              {repliesElsewhere !== undefined && <ElsewhereQuote reply={repliesElsewhere} />}
-              {shownQuotes.above.length > 0 && <SentQuotes quotes={shownQuotes.above} />}
-              {(message.text !== "" || pages.length > 0) && (
-                <MessageText
-                  text={message.text}
-                  mentionable={mentionable ?? []}
-                  quoted={shownQuotes.placed}
-                  paged={pages}
-                  {...(message._tag === "message" ? { quoteId: message.id } : {})}
-                  {...(placed === null
-                    ? {}
-                    : {
-                        placed: {
-                          files: message.attachments,
-                          offsets: placed,
-                          onOpen: onOpenAttachment,
-                        },
-                      })}
+            {/* One child, so a bot's text reveals with what it quotes. The operator's ticks end
+                its last line when they fit there, else take a line of their own at its end. */}
+            <div
+              className={cn(
+                ticksInBubble && "flex flex-wrap items-end justify-end gap-x-2 gap-y-0.5",
+              )}
+            >
+              <div className="flex min-w-0 flex-col gap-1.5">
+                {repliesElsewhere !== undefined && <ElsewhereQuote reply={repliesElsewhere} />}
+                {shownQuotes.above.length > 0 && <SentQuotes quotes={shownQuotes.above} />}
+                {(message.text !== "" || pages.length > 0) && (
+                  <MessageText
+                    text={message.text}
+                    mentionable={mentionable ?? []}
+                    quoted={shownQuotes.placed}
+                    paged={pages}
+                    {...(message._tag === "message" ? { quoteId: message.id } : {})}
+                    {...(placed === null
+                      ? {}
+                      : {
+                          placed: {
+                            files: message.attachments,
+                            offsets: placed,
+                            onOpen: onOpenAttachment,
+                          },
+                        })}
+                  />
+                )}
+                <SentQuoteComments quotes={shownQuotes.placed} />
+              </div>
+              {ticks !== null && ticksInBubble && (
+                <DeliveryTicks
+                  ticks={ticks}
+                  room={inRoom}
+                  className="mb-1 -me-0.5 pointer-coarse:mb-1.5"
                 />
               )}
-              <SentQuoteComments quotes={shownQuotes.placed} />
             </div>
           </div>
         )}
@@ -421,13 +444,14 @@ export function MessageBubble({
         </p>
       )}
       {fromOperator && (
-        // How the operator's message fares. Its text is a live region from the moment the message
-        // is queued, so a change to it, such as a failure, is announced once, and Send again is not
-        // read as part of it. A delivered message leaves it empty, and empty it takes no room.
+        // What the operator's message's ticks cannot say: why it waits behind the bot's hello, or
+        // did not go. Its text is a live region from the moment the message is queued, so a change
+        // to it, such as a failure, is announced once, and Send again is not read as part of it.
+        // Empty, with no ticks of a message that has no bubble, it takes no room.
         <div
           className={cn(
             "flex max-w-(--layout-bubble-width) flex-wrap items-center justify-end gap-x-1 text-end text-2xs",
-            deliveryText === null && "absolute",
+            deliveryText === null && !ticksUnder && "absolute",
           )}
         >
           <span
@@ -464,6 +488,9 @@ export function MessageBubble({
             >
               {t("message.discard")}
             </Button>
+          )}
+          {ticks !== null && ticksUnder && (
+            <DeliveryTicks ticks={ticks} room={inRoom} className="me-1 text-foreground" />
           )}
         </div>
       )}

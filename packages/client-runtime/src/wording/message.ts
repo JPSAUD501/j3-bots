@@ -31,10 +31,60 @@ const notSentKeys = {
   unexpected: "message.notSent.unexpected",
 } as const satisfies Record<IntentFailure["_tag"], KeyWith>;
 
+/**
+ * The ticks at the end of the operator's message, as a messaging app's
+ * (decision 0182): a clock while this device waits for the server's answer,
+ * one tick once the server has it, two once every recipient's session has
+ * it, and two in the accent once every recipient's bot took it in. None on a
+ * message that did not go, or was stopped: its line says why.
+ */
+export type DeliveryTicks = "sending" | "sent" | "received" | "read";
+
+export function deliveryTicks(status: MessageStatus, submitting: boolean): DeliveryTicks | null {
+  switch (status._tag) {
+    case "sending":
+      return "sending";
+    case "unrecorded":
+    case "queued":
+      return "sent";
+    case "delivered":
+      return "received";
+    case "read":
+      return "read";
+    case "failed":
+      // A retry on its way is being sent again.
+      return submitting ? "sending" : null;
+    case "not-sent":
+    case "cancelled":
+      return null;
+  }
+}
+
+const ticksKeys = {
+  sending: "message.ticks.sending",
+  sent: "message.ticks.sent",
+  received: "message.ticks.received",
+  read: "message.ticks.read",
+} as const satisfies Record<DeliveryTicks, KeyWith>;
+
+/**
+ * What the ticks say to a screen reader and in a tooltip. In a room they
+ * stand for every member the message woke, as a group's ticks do.
+ */
+export function deliveryTicksLabel(ticks: DeliveryTicks, room: boolean, { t }: I18n): string {
+  if (room && ticks === "received") return t("message.ticks.receivedByAll");
+  if (room && ticks === "read") return t("message.ticks.readByAll");
+  return t(ticksKeys[ticks]);
+}
+
+/** The line under the operator's message, for what its ticks cannot say. */
 const statusKey = (status: MessageStatus, submitting: boolean): KeyWith | null => {
   switch (status._tag) {
     case "sending":
-      return "message.sending";
+    case "queued":
+    case "delivered":
+    case "read":
+      return null;
     case "not-sent":
       // Too long for the bot's engine is the one refusal the client cannot foresee and the operator can act on.
       if (refusedWith(status.failure, "message-length")) return "message.notSent.tooLong";
@@ -43,15 +93,11 @@ const statusKey = (status: MessageStatus, submitting: boolean): KeyWith | null =
       return notSentKeys[status.failure._tag];
     case "unrecorded":
       return "message.unrecorded";
-    case "queued":
-      return "message.queued";
-    case "delivered":
-      return null;
     case "cancelled":
       return "message.cancelled";
     case "failed":
-      // A retry on its way reads as queued again, which it is about to be.
-      return submitting ? "message.queued" : failedKeys[status.reason];
+      // A retry on its way shows as its ticks, sending.
+      return submitting ? null : failedKeys[status.reason];
   }
 };
 
@@ -75,12 +121,12 @@ export interface RefusedMentions {
 }
 
 /**
- * What the operator reads under their message, or null when there is nothing
- * to say. `submitting`: a retry is on its way. `refusedMentions`: what the
+ * What the operator reads under their message, or null when its ticks say
+ * it all. `submitting`: a retry is on its way. `refusedMentions`: what the
  * message mentions that the server refused it for, said in place of the
- * refusal. `openingHold`: what holds the bot's hello
- * back (`openingHeld`), which a message the server says waits behind it
- * (`behindOpening`) waits for too; any other message reads as queued.
+ * refusal. `openingHold`: what holds the bot's hello back (`openingHeld`),
+ * which a message the server says waits behind it (`behindOpening`) waits
+ * for too; any other waiting message has its one tick alone.
  */
 export function deliveryLine(
   status: MessageStatus,

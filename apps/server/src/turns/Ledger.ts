@@ -172,6 +172,8 @@ const sameDelivery = (a: MessageDelivery, b: MessageDelivery): boolean => {
       return b._tag === "failed" && a.reason === b.reason;
     case "pending":
       return b._tag === "pending" && a.behindOpening === b.behindOpening;
+    case "delivered":
+      return b._tag === "delivered" && a.read === b.read;
     default:
       return a._tag === b._tag;
   }
@@ -204,6 +206,18 @@ export class Ledger extends Context.Service<
      * no more (`settleRead`).
      */
     readonly deliver: (dispatchId: DispatchRowId, turnId: TurnId) => Effect.Effect<void>;
+    /**
+     * The bot took in what the turn carries, as the turn showed work (a step,
+     * a tool call, speech, a request, its plan) or ended completed: the
+     * dispatch that owns the turn is read, and so is each steer riding it
+     * that the turn had taken (`steer_taken`), and the messages they carry
+     * show it. Never before the turn started, and once.
+     */
+    readonly read: (
+      sessionId: SessionRowId,
+      turnId: TurnId,
+      at: DateTime.Utc,
+    ) => Effect.Effect<void>;
     /** Its work is over, with the turn's outcome; its wakes finish. */
     readonly finish: (dispatchId: DispatchRowId, outcome: TurnOutcome) => Effect.Effect<void>;
     /**
@@ -392,6 +406,7 @@ export const layer = Layer.effect(
       status: WakeStatus,
       failure_reason: Schema.NullOr(WakeFailure),
       dispatch_status: Schema.NullOr(DispatchStatus),
+      dispatch_read: Schema.BooleanFromBit,
       recipient_left: Schema.BooleanFromBit,
       waits_for_provider: Schema.BooleanFromBit,
     });
@@ -399,7 +414,8 @@ export const layer = Layer.effect(
       Request: EntryId,
       Result: DeliveryRow,
       execute: (entryId) => sql`
-        SELECT w.bot_id, w.status, w.failure_reason, d.status AS dispatch_status, w.recipient_left,
+        SELECT w.bot_id, w.status, w.failure_reason, d.status AS dispatch_status,
+          d.read_at IS NOT NULL AS dispatch_read, w.recipient_left,
           w.status = 'pending' AND w.behind_opening_id IS NOT NULL
             AND ${openingUnsentSql(sql, { wakeId: sql.literal("w.behind_opening_id") })}
             AS waits_for_provider
@@ -409,12 +425,34 @@ export const layer = Layer.effect(
       `,
     });
 
-    /** A message's delivery, from the wakes that carry it and nothing has retried. */
+    /**
+     * Whether the recipient's turn started with the wake: the engine started
+     * it, or the steer that carried it settled as taken.
+     */
+    const started = (row: typeof DeliveryRow.Type) =>
+      row.status === "finished" ||
+      (row.status === "dispatched" &&
+        (row.dispatch_status === "delivered" || row.dispatch_status === "finished"));
+
+    /**
+     * Whether the recipient's session has the wake: its turn started, or the
+     * engine took the dispatch that carries it, which it may still hold
+     * behind another turn or ride as a steer.
+     */
+    const received = (row: typeof DeliveryRow.Type) =>
+      started(row) || (row.status === "dispatched" && row.dispatch_status === "accepted");
+
+    /**
+     * A message's delivery, from the wakes that carry it and nothing has
+     * retried: `delivered` once every recipient's session has it, and `read`
+     * once every recipient's bot took it in (`Ledger.read`).
+     */
     const deliveryOf = (
       rows: ReadonlyArray<typeof DeliveryRow.Type>,
     ): MessageDelivery | undefined => {
       if (rows.length === 0) return undefined;
       let delivered = 0;
+      let read = 0;
       let cancelled = 0;
       for (const row of rows) {
         if (
@@ -426,15 +464,14 @@ export const layer = Layer.effect(
           return { _tag: "failed", reason: row.failure_reason };
         }
         if (row.status === "cancelled") cancelled++;
-        else if (
-          row.status === "finished" ||
-          (row.status === "dispatched" &&
-            (row.dispatch_status === "delivered" || row.dispatch_status === "finished"))
-        ) {
+        else if (received(row)) {
           delivered++;
+          if (row.dispatch_read) read++;
         }
       }
-      if (delivered === rows.length) return { _tag: "delivered" };
+      if (delivered === rows.length) {
+        return read === rows.length ? { _tag: "delivered", read: true } : { _tag: "delivered" };
+      }
       if (delivered + cancelled === rows.length) return { _tag: "cancelled" };
       return rows.some((row) => row.waits_for_provider)
         ? { _tag: "pending", behindOpening: true }
@@ -1013,10 +1050,14 @@ export const layer = Layer.effect(
         if (Option.isNone(found) || found.value.entry._tag !== "message") continue;
         const shown = found.value.entry;
         const rows = yield* deliveryRows(id);
-        const own = deliveryOf(rows.filter((row) => row.bot_id === botId));
+        // It received the message only if its turn started with it: what its
+        // session held, it will never run.
+        const own = rows.filter((row) => row.bot_id === botId);
         const delivery: MessageDelivery =
           deliveryOf(counted(rows.filter((row) => row.bot_id !== botId))) ??
-          (own?._tag === "delivered" ? own : { _tag: "cancelled" });
+          (own.length > 0 && own.every(started)
+            ? (deliveryOf(own) ?? { _tag: "cancelled" })
+            : { _tag: "cancelled" });
         if (!sameDelivery(delivery, shown.delivery)) yield* entries.update({ ...shown, delivery });
       }
     }, Effect.orDie);
@@ -1154,6 +1195,32 @@ export const layer = Layer.effect(
         ...settled.cancelled,
         ...settled.removed,
       ]);
+    }, Effect.orDie);
+
+    const read = Effect.fn("Ledger.read")(function* (
+      sessionId: SessionRowId,
+      turnId: TurnId,
+      at: DateTime.Utc,
+    ) {
+      // The turn's own dispatch, once its turn started (`dispatches_turn`), and
+      // the steers riding it that it took: one it has not taken may yet be
+      // requeued as a turn of its own.
+      const owned = yield* sql<{ readonly id: string }>`
+        UPDATE dispatches SET read_at = ${timeText(at)}
+        WHERE session_id = ${sessionId} AND engine_turn_id = ${turnId} AND read_at IS NULL
+          AND NOT (delivery = 'steer' AND engine_turn_id = steer_turn_id)
+          AND status IN ('delivered', 'finished')
+        RETURNING id
+      `;
+      const riding = yield* sql<{ readonly id: string }>`
+        UPDATE dispatches SET read_at = ${timeText(at)}
+        WHERE session_id = ${sessionId} AND status = 'accepted' AND delivery = 'steer'
+          AND steer_turn_id = ${turnId} AND steer_taken = 1 AND read_at IS NULL
+        RETURNING id
+      `;
+      for (const row of [...owned, ...riding]) {
+        yield* refreshMessages(yield* sourcesOf(DispatchRowId.make(row.id)));
+      }
     }, Effect.orDie);
 
     const finish = Effect.fn("Ledger.finish")(function* (
@@ -1322,6 +1389,7 @@ export const layer = Layer.effect(
       wakesOf,
       accept,
       deliver,
+      read,
       finish,
       closeDelivery,
       awaitContinuation,

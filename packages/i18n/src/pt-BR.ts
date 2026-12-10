@@ -293,7 +293,12 @@ const sentences = {
   "recording.interrupted":
     "Uma gravação que parou antes de você foi salva, e está na sua mensagem para {name}.",
 
-  "message.queued": "Na fila",
+  "message.ticks.sending": "Enviando",
+  "message.ticks.sent": "Enviada",
+  "message.ticks.received": "Recebida",
+  "message.ticks.receivedByAll": "Recebida por todos",
+  "message.ticks.read": "Lida",
+  "message.ticks.readByAll": "Lida por todos",
   "message.waitingForModel": "Enviada assim que a IA for conectada",
   "message.waitingForReset": "Enviada quando o limite de uso renovar",
   "message.waitingForResetAt": "Enviada quando o limite de uso renovar {when}",
@@ -2861,7 +2866,6 @@ const sentences = {
   "empty.quiet.room":
     "Nenhuma mensagem ainda. Todos aqui leem o que você escreve: sem @, responde quem tiver algo a acrescentar; um @ fala com os bots que você citar.",
 
-  "message.sending": "Enviando…",
   "message.notSent.left.one": "Não enviada: {names} não está mais nesta sala",
   "message.notSent.left.other": "Não enviada: {names} não estão mais nesta sala",
   "message.notSent.notMentionable.one": "Não enviada: não dá mais para mencionar {names} aqui",

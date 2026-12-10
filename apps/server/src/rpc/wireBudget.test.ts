@@ -58,7 +58,7 @@ const BUDGET = {
   /** The roster's first frame: eight bots and two rooms. */
   rosterSnapshot: 11_000,
   /** Everything every subscription sends through the turn. */
-  turn: 20_500,
+  turn: 22_800,
 } as const;
 
 type Rpcs = RpcGroup.Rpcs<typeof J3Rpcs>;

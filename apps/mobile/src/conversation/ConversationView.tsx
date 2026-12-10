@@ -1151,6 +1151,7 @@ function OutgoingMessage({
     <MessageBubble
       message={message}
       position={row.position}
+      inRoom={room !== null}
       arriving={arriving}
       mentionable={highlighted(message, message.labels)}
       onRetry={() =>
@@ -1214,6 +1215,7 @@ function ServerMessage({
     <MessageBubble
       message={message}
       position={row.position}
+      inRoom={room !== null}
       arriving={arriving}
       tint={sender?.profile.avatar ?? null}
       speaker={room !== null && author._tag === "bot" ? author.botId : null}

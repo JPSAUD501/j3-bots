@@ -344,7 +344,10 @@ export type MessageStatus =
    * behind the bot's hello, which waits for a provider.
    */
   | { readonly _tag: "queued"; readonly behindOpening?: true }
+  /** Every recipient's session has it. */
   | { readonly _tag: "delivered" }
+  /** Every recipient's bot took it in (decision 0182). */
+  | { readonly _tag: "read" }
   | { readonly _tag: "cancelled" }
   /** Retryable with `retryMessage`. */
   | { readonly _tag: "failed"; readonly reason: "rejected" | "unresolved" | "stopped" };
@@ -359,7 +362,7 @@ export const messageStatus = (message: MessageEntry | OutgoingMessage): MessageS
         ? { _tag: "queued", behindOpening: true }
         : { _tag: "queued" };
     case "delivered":
-      return { _tag: "delivered" };
+      return message.delivery.read === true ? { _tag: "read" } : { _tag: "delivered" };
     case "cancelled":
       return { _tag: "cancelled" };
     case "failed":
