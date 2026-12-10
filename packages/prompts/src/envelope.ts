@@ -688,6 +688,26 @@ export type SystemEvent =
        * bots' messages there wake nobody from then on.
        */
       readonly room: { readonly id: RoomId; readonly name: string };
+    }
+  | {
+      readonly name: "room-introduction";
+      /**
+       * The operator put the bot in this room with a gesture: they formed it
+       * by dropping one member on another (`formed`), or dropped the bot on it
+       * (`joined`). The bot says in the room what it brings.
+       */
+      readonly how: "formed" | "joined";
+      /** The room, its members in member order, this bot included. */
+      readonly room: {
+        readonly id: RoomId;
+        readonly name: string;
+        readonly members: ReadonlyArray<TeammateRef>;
+      };
+      /**
+       * The room's name is a stand-in, its members' names, until one of them
+       * gives it the name they agree on (`name_room`).
+       */
+      readonly naming: boolean;
     };
 
 export interface SystemWake extends WakeBase {
@@ -916,6 +936,27 @@ export const REACTION_LINE =
 export const ROOM_PAUSED_LINE =
   "A room of bots only that you started, below, paused: its bots answered each other as many rounds as such a room takes since your kickoff, and their messages there wake nobody now. Read it with `read_room` if you need to, then tell your user in a few words where it got to and what is left. If they want it to go on, start a new room on their word, whose kickoff picks up where this one stopped.";
 
+/**
+ * What a `room-introduction` event says, by how the bot came to the room:
+ * the operator's gesture made it one of a team, and its one short turn there
+ * says what it brings. It wakes nobody, so the introductions cost one turn
+ * each.
+ */
+export const ROOM_INTRODUCTION_LINES: { readonly [H in "formed" | "joined"]: string } = {
+  formed:
+    "Your user just put you and the other members below together in a new room: you are a team now. In this one short turn, `say` in the room, in one sentence and in your user's language, what you bring to this team, from your own job and title. Nothing else: no greeting round, no plan, no question. What you say there wakes nobody.",
+  joined:
+    "Your user just added you to the room below. Read its latest messages with `read_room` if you need to know what it works on. Then, in this one short turn, `say` in the room, in one sentence and in your user's language, what you bring to it, from your own job and title. Nothing else. What you say there wakes nobody.",
+};
+
+/**
+ * What a `room-introduction` event adds while the room is still called by
+ * its members' names: one member names it, before it speaks, and the first
+ * name given stands for every member.
+ */
+export const ROOM_NAMING_LINE =
+  "The room is called by its members' names until you agree on one. Before you speak, if no member has named it yet, call `name_room` with a short name, one to three words in your user's language, for what this team can do together, from every member's title. The first name given stands: if yours is refused because a member already named it, that name is the room's, and you may say you like it.";
+
 /** What happened, in one line. */
 const eventLine = (event: SystemEvent): string => {
   switch (event.name) {
@@ -947,6 +988,10 @@ const eventLine = (event: SystemEvent): string => {
       return REACTION_LINE;
     case "room-paused":
       return ROOM_PAUSED_LINE;
+    case "room-introduction":
+      return [ROOM_INTRODUCTION_LINES[event.how], ...(event.naming ? [ROOM_NAMING_LINE] : [])].join(
+        " ",
+      );
   }
 };
 
@@ -1884,6 +1929,20 @@ const writeBody = (w: EnvelopeWriter, wake: Wake): void => {
           ["id", event.room.id],
           ["name", event.room.name],
         ]);
+      }
+      if (event.name === "room-introduction") {
+        w.open("room", [
+          ["id", event.room.id],
+          ["name", event.room.name],
+        ]);
+        for (const member of event.room.members) {
+          w.empty("member", [
+            ["id", member.id],
+            ["name", member.name],
+            ["title", member.title === "" ? null : member.title],
+          ]);
+        }
+        w.close("room");
       }
       return;
     }

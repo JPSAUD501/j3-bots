@@ -261,6 +261,17 @@ export const WakePayload = Schema.Union([
    */
   Schema.TaggedStruct("room-paused", { roomId: RoomId }),
   /**
+   * The operator's gesture put the bot in room `roomId` (`Introductions`): a
+   * `system` wake for the room, once Undo has passed, whose short turn says
+   * there what it brings, and names the room while it waits for a name.
+   * `how` is `formed` for a member of a room the gesture formed, `joined` for
+   * a bot it added to one.
+   */
+  Schema.TaggedStruct("room-introduction", {
+    roomId: RoomId,
+    how: Schema.Literals(["formed", "joined"]),
+  }),
+  /**
    * The bot was just created: its first turn opens its conversation. A bot
    * another bot's `create_bot` made waits for the turn that made it
    * (`madeIn`) to end, which may place it in a room instead (`start_room`).

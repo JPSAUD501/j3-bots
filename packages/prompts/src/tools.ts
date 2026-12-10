@@ -414,6 +414,14 @@ const StartRoomInput = toolInput({
   ),
 });
 
+const NameRoomInput = toolInput({
+  room: described(Id, "The id of the room, as the event that woke you gives it."),
+  name: described(
+    RoomName,
+    "The name your user will see in their list: one to three words, in their language.",
+  ),
+});
+
 /** How many messages `search_messages` shows when the bot names no `count`, and the most it may. */
 export const MESSAGE_SEARCH_COUNT = { default: 10, max: 30 } as const;
 
@@ -1769,6 +1777,16 @@ export const tools = {
       "Returns whether it is listed now.",
     ],
     SetListedInput,
+  ),
+  name_room: define(
+    "name_room",
+    [
+      "Give a room your user just formed with a gesture the name its members agree on, while it is still called by its members' names: only then, and only as a member. The event that woke you says when.",
+      "The first name given stands for every member: once a member named it, the call is refused and says the name it has.",
+      "Your user sees the new name at once, and a quiet line in the room says you gave it.",
+      "Returns the room's name as saved.",
+    ],
+    NameRoomInput,
   ),
   update_bot: define(
     "update_bot",

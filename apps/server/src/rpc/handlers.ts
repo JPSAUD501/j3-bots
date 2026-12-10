@@ -333,6 +333,9 @@ export const handlers = J3Rpcs.toLayer(
       "room.update": ({ commandId, roomId, ...changes }) =>
         rooms.update({ commandId, roomId, changes }),
       "room.delete": (input) => rooms.remove(input),
+      "room.form": (input) => rooms.form(input),
+      "room.join": (input) => rooms.join(input),
+      "room.undoJoin": (input) => rooms.undoJoin(input),
       "room.stop": (input) => rooms.stop(input),
       "room.forceStop": (input) => rooms.forceStop(input),
       "routines.subscribe": ({ botId, after, withEvents, triggers }) =>

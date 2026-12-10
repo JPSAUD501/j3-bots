@@ -253,6 +253,10 @@ const systemEventOf = (
   askName: boolean,
   newsOf: (entryId: EntryId) => Effect.Effect<ReactionNews | null>,
   roomOf: (roomId: RoomId) => Effect.Effect<Option.Option<LiveRoom>>,
+  introduction: {
+    readonly teammate: (botId: BotId) => Effect.Effect<TeammateRef>;
+    readonly naming: (roomId: RoomId) => Effect.Effect<boolean>;
+  },
 ): Effect.Effect<SystemEvent | null> => {
   switch (payload._tag) {
     case "first-run":
@@ -310,6 +314,21 @@ const systemEventOf = (
           ? null
           : { name: "room-paused", room: { id: room.value.id, name: room.value.name } },
       );
+    case "room-introduction":
+      return Effect.gen(function* () {
+        const room = yield* roomOf(payload.roomId);
+        if (Option.isNone(room)) return null;
+        return {
+          name: "room-introduction",
+          how: payload.how,
+          room: {
+            id: room.value.id,
+            name: room.value.name,
+            members: yield* Effect.forEach(room.value.members, introduction.teammate),
+          },
+          naming: yield* introduction.naming(room.value.id),
+        } satisfies SystemEvent;
+      });
     case "message":
     case "answer":
     case "routine":
@@ -1489,6 +1508,13 @@ export const layer = Layer.effect(
 
     const newsOf = reactionNews({ entries, roomOf, teammate: teammateRef });
 
+    /** Whether the room is still called by its members' names, for them to name it (`name_room`). */
+    const namingOf = (roomId: RoomId) =>
+      sql<{ readonly naming: number }>`SELECT naming FROM rooms WHERE id = ${roomId}`.pipe(
+        Effect.map((rows) => rows[0]?.naming === 1),
+        Effect.orDie,
+      );
+
     /** A quote as `botId`'s envelope shows it: by the operator, by the bot itself, or by a teammate. */
     const quoteRef = Effect.fn("Pipeline.quoteRef")(function* (botId: BotId, quote: MessageQuote) {
       const { author } = quote;
@@ -1996,6 +2022,7 @@ export const layer = Layer.effect(
               head.payload_json._tag === "first-run" && (yield* opensAsking(plan.botId)),
               (entryId) => newsOf({ botId: plan.botId, entryId, forWake: true }),
               roomOf,
+              { teammate: teammateRef, naming: namingOf },
             )
           : null;
       const parts = head.kind === "system" ? [] : yield* Effect.forEach(plan.wakes, partOf);

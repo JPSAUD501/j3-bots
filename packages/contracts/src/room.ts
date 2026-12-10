@@ -16,6 +16,31 @@ export const RoomMembers = Schema.Array(BotId).check(
 export const RoomName = Label;
 
 /**
+ * How long a bot the operator puts in a room with a gesture (`room.form`,
+ * `room.join`) waits before it is woken to introduce itself, in seconds: what
+ * Undo has, so undoing costs the bots no usage. Clients offer Undo for less,
+ * since the server refuses it once the bot is woken.
+ */
+export const ROOM_UNDO_SECONDS = 6;
+
+/**
+ * A room the operator formed by dropping a bot on another (`room.form`), as
+ * its members build the team: each is woken, once Undo has passed, to say in
+ * one sentence what it brings, and while `naming` to agree on the room's name
+ * (`name_room`). `introducing` is the members whose introduction has not
+ * ended, in member order: not yet woken, or woken and still at it. A member
+ * whose turn cannot run, stuck or at a usage limit, stays in it and does not
+ * hold the room: clients read the room as ready once every member left in it
+ * is such a one (`formationPhase`). Sent until the operator first writes in
+ * the room.
+ */
+export const RoomFormation = Schema.Struct({
+  introducing: Schema.Array(BotId).check(Schema.isMaxLength(MAX_ROOM_MEMBERS)),
+  naming: Schema.Boolean,
+});
+export type RoomFormation = typeof RoomFormation.Type;
+
+/**
  * A room counts rounds of its bots answering each other since the operator's
  * word last reached it (decision 0042). Their word is round 0: their message
  * there, a bot's kickoff, or a request of theirs a bot relayed. A bot's
@@ -105,6 +130,8 @@ export const Room = Schema.Union([
     memberWork: Schema.Array(Schema.Struct({ botId: BotId, work: TurnWork }))
       .check(Schema.isMaxLength(MAX_ROOM_MEMBERS))
       .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+    /** The team its members build, for a room the operator formed (`RoomFormation`). */
+    formation: Schema.optionalKey(RoomFormation),
   }),
   Schema.Struct({
     ...roomFields,

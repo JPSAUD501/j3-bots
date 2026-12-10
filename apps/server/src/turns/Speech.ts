@@ -729,6 +729,28 @@ export const layer = Layer.effect(
         Effect.map(([row]) => row?.spoke ?? false),
       );
 
+    /**
+     * Whether the pinned turn is a bot's introduction in a room the operator
+     * put it in with a gesture: its dispatch carries a `room-introduction` wake.
+     */
+    const introducing = (found: Pin) =>
+      SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: Schema.Struct({ introducing: Schema.BooleanFromBit }),
+        execute: () => sql`
+          SELECT EXISTS (
+            SELECT 1 FROM dispatches it_dispatch
+            JOIN wakes it_wake ON it_wake.dispatch_id = it_dispatch.id
+            WHERE it_dispatch.session_id = ${found.sessionId}
+              AND it_dispatch.engine_turn_id = ${found.turnId}
+              AND json_extract(it_wake.payload_json, '$._tag') = 'room-introduction'
+          ) AS introducing
+        `,
+      })(undefined).pipe(
+        Effect.orDie,
+        Effect.map(([row]) => row?.introducing ?? false),
+      );
+
     /** The teammates whose messages the pinned turn's chain delivers: its `bot` wakes and held messages. */
     const sendersCarried = (found: Pin) =>
       SqlSchema.findAll({
@@ -1215,8 +1237,10 @@ export const layer = Layer.effect(
                 if (target._tag === "conversation") {
                   yield* saidInConversation(sql, found.sessionId, found.turnId, entry.id);
                 }
+                // A bot introducing itself in a room a gesture put it in wakes
+                // nobody: the introductions cost one turn each (`Introductions`).
                 const routed =
-                  Option.isSome(room) && entry._tag === "message"
+                  Option.isSome(room) && entry._tag === "message" && !(yield* introducing(found))
                     ? yield* routeRoomMessage(found, room.value, entry, "bot")
                     : null;
                 if (input.done === true) {

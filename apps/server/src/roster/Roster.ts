@@ -52,6 +52,8 @@ const SERVES = {
   recordingTranscripts: true,
   /** The server keeps themes (`ThemeRpcs`) and takes `say`'s theme offer, so clients offer them. */
   themes: true,
+  /** The server takes `room.form`, `room.join` and `room.undoJoin`, so clients offer the gesture. */
+  formsRooms: true,
   /** The server runs J3 Bots' own browsers and shares their tabs (decision 0110). */
   sharedBrowser: true,
   /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0113). */

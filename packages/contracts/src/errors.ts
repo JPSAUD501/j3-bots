@@ -95,6 +95,11 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
      */
     "room-bots-only",
     /**
+     * The moment to undo has passed: the bot that joined the room was already
+     * woken to introduce itself (`room.undoJoin`).
+     */
+    "undo-passed",
+    /**
      * Where the file would go now leads, through a symbolic link made after
      * start, out of the server's private data. Nothing was written; removing
      * the link lets it through again.
