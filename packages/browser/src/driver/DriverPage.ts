@@ -4,7 +4,9 @@
 // per page generation, the actions, `evaluate`, `waitFor` and the net error codes.
 import {
   type BrowserAction,
+  type BrowserActDid,
   type BrowserActOutcome,
+  type BrowserActTarget,
   type BrowserDialog,
   type BrowserEvaluation,
   type BrowserFillResult,
@@ -52,6 +54,7 @@ import {
 import { hostErrorOf } from "./errors.ts";
 import { pointerArrival } from "./pointerPace.ts";
 import { handleTarget, locatorTarget, type Target } from "./target.ts";
+import { actTarget, stepName, type TreeTarget, treeTargets } from "./targetName.ts";
 import { frameRefs, placeFrames } from "./frameBoxes.ts";
 import { FramesChanged, openReaders, type FrameReader } from "./frames.ts";
 import { type FillRequest, makeFill } from "./fill.ts";
@@ -199,6 +202,48 @@ const ACTION_GRACE_MS = 1_000;
 const UNRESPONSIVE_SCRIPT_MS = 1_000;
 const MAX_SCREENSHOT_WIDTH = 1280;
 const MAX_TARGET_CHARS = 200;
+/** How long reading whether a clicked box is checked may take, once the click is done. */
+const CHECKED_READ_MS = 250;
+/** The roles whose state a left click changes, which its step says. */
+const CHECKABLE = new Set(["checkbox", "menuitemcheckbox", "switch", "radio", "menuitemradio"]);
+/** A ref named alone, as `aria-ref=<ref>`. */
+const REF_ALONE = /^\s*aria-ref\s*=\s*(\S+)\s*$/;
+
+/** What an action did, each part where it is known. */
+interface DidParts {
+  readonly target?: BrowserActTarget | undefined;
+  readonly option?: string | undefined;
+  readonly to?: BrowserActTarget | undefined;
+  readonly key?: string | undefined;
+}
+
+/** An outcome that says what the action did, where anything of it is known. */
+const outcome = (
+  { target, option, to, key }: DidParts,
+  selected?: Array<string>,
+): BrowserActOutcome => {
+  const did: BrowserActDid = {
+    ...(target === undefined ? {} : { target }),
+    ...(option === undefined ? {} : { option }),
+    ...(to === undefined ? {} : { to }),
+    ...(key === undefined ? {} : { key }),
+  };
+  const known =
+    target !== undefined || option !== undefined || to !== undefined || key !== undefined;
+  return { ...(selected === undefined ? {} : { selected }), ...(known ? { did } : {}) };
+};
+
+/**
+ * The key a `press` sent, as its step keeps it: a named key, such as
+ * `Enter`, or a shortcut with Control, Alt or Meta. A character alone, with
+ * Shift or none, is typing, which a step never keeps.
+ */
+const keptKey = (key: string, modifiers: ReadonlyArray<string>): string | undefined => {
+  const shortcut = modifiers.some((modifier) => modifier !== "Shift");
+  if ([...key].length === 1 && !shortcut) return undefined;
+  const pressed = [...modifiers, key].join("+");
+  return pressed.length > 64 ? undefined : pressed;
+};
 const TYPE_PIECE = 64;
 
 const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, BrowserHostError> =>
@@ -283,11 +328,14 @@ export const makeDriverPage = (options: {
     let sequence = 0;
     let generation = "";
     const refs = new Map<string, string>();
+    /** The element each ref names, as the snapshot that gave it out named it, for an action's step. */
+    const named = new Map<string, TreeTarget>();
     /** Held while the browser numbers elements, and while a ref's element is looked up. */
     const refLock = yield* Semaphore.make(1);
     const forget = () => {
       generation = `${namespace}-${(++sequence).toString(36)}`;
       refs.clear();
+      named.clear();
     };
     forget();
 
@@ -482,7 +530,7 @@ export const makeDriverPage = (options: {
      */
     const locate = (name: string): Effect.Effect<Target, BrowserHostError, Scope.Scope> => {
       if (!/aria-ref/i.test(name)) return Effect.succeed(locatorTarget(name, page.locator(name)));
-      const ref = /^\s*aria-ref\s*=\s*(\S+)\s*$/.exec(name)?.[1];
+      const ref = REF_ALONE.exec(name)?.[1];
       if (ref === undefined)
         return Effect.fail(
           new BrowserHostError({
@@ -649,6 +697,34 @@ export const makeDriverPage = (options: {
       }
     });
 
+    /**
+     * The element `name` points at, as its step names it: a ref's, as the
+     * snapshot that gave the ref out named it, its hidden values masked. A
+     * selector's is not named: reading the page's tree again would replace
+     * the snapshot Playwright finds refs in, and every ref the bot holds
+     * would go stale.
+     */
+    const describe = (name: string): TreeTarget | undefined => {
+      const ref = REF_ALONE.exec(name)?.[1];
+      return ref === undefined ? undefined : named.get(ref);
+    };
+
+    /** Whether a box, a switch or a radio is checked once a click is done: none when it cannot be read. */
+    const checkedAfter = (target: Target): Effect.Effect<boolean | undefined> =>
+      attempt(() => target.checked()).pipe(
+        Effect.timeoutOption(Duration.millis(CHECKED_READ_MS)),
+        Effect.map((read) =>
+          Option.isSome(read) && typeof read.value === "boolean" ? read.value : undefined,
+        ),
+        Effect.orElseSucceed(() => undefined),
+      );
+
+    /** Whether a click changes what its element holds checked: a left click, once, on a box, a switch or a radio. */
+    const toggles = (shown: TreeTarget, action: Extract<BrowserAction, { action: "click" }>) =>
+      CHECKABLE.has(shown.role) &&
+      (action.button ?? "left") === "left" &&
+      (action.clickCount ?? 1) === 1;
+
     const notTextField = () =>
       new BrowserHostError({
         reason: "not-editable",
@@ -664,6 +740,7 @@ export const makeDriverPage = (options: {
         switch (action.action) {
           case "click": {
             const target = action.locator === undefined ? undefined : yield* locate(action.locator);
+            const shown = action.locator === undefined ? undefined : describe(action.locator);
             const point = yield* targetPoint(target, action);
             yield* pointTo(point, "click", deadline, pointer);
             const options = { button: action.button ?? "left", clickCount: action.clickCount ?? 1 };
@@ -676,31 +753,37 @@ export const makeDriverPage = (options: {
             yield* target === undefined
               ? clicked
               : clicked.pipe(Effect.catch(namedTimeout(target)));
-            return {};
+            if (target === undefined || shown === undefined) return {};
+            const checked = toggles(shown, action) ? yield* checkedAfter(target) : undefined;
+            return outcome({ target: actTarget(shown, checked) });
           }
           case "hover": {
             const target = action.locator === undefined ? undefined : yield* locate(action.locator);
+            const shown = action.locator === undefined ? undefined : describe(action.locator);
             const point = yield* targetPoint(target, action);
             yield* pointTo(point, "move", deadline, pointer);
             const timeout = yield* remaining(deadline);
             yield* attempt(() =>
               target === undefined ? page.mouse.move(point.x, point.y) : target.hover(timeout),
             );
-            return {};
+            return outcome({ target: shown === undefined ? undefined : actTarget(shown) });
           }
           case "type": {
             const target = action.locator === undefined ? undefined : yield* locate(action.locator);
+            // The field by its name alone: what is typed is never kept.
+            const shown = action.locator === undefined ? undefined : describe(action.locator);
+            const typed = outcome({ target: shown === undefined ? undefined : actTarget(shown) });
             if (target !== undefined) yield* pointToField(target, deadline, pointer);
             if (target !== undefined && action.clear === true) {
               const timeout = yield* remaining(deadline);
               if (yield* attempt(() => target.valueOnly())) {
                 yield* attempt(() => target.fill(action.text, timeout));
-                return {};
+                return typed;
               }
               // fill follows a label to its control and leaves it focused for the keys.
               yield* attempt(() => target.fill("", timeout));
               yield* typeKeys(action.text, deadline);
-              return {};
+              return typed;
             }
             const focused = yield* attempt(() =>
               target === undefined ? page.evaluate(focusTextTarget, null) : target.focusText(),
@@ -711,10 +794,11 @@ export const makeDriverPage = (options: {
               yield* attempt(() => page.keyboard.press("Delete"));
             }
             yield* typeKeys(action.text, deadline);
-            return {};
+            return typed;
           }
           case "select": {
             const target = yield* locate(action.locator);
+            const shown = describe(action.locator);
             const read: unknown = yield* attempt(() => target.options());
             const options = isOptions(read) ? read : null;
             if (options === null)
@@ -732,11 +816,25 @@ export const makeDriverPage = (options: {
             );
             const timeout = yield* remaining(deadline);
             const selected = yield* attempt(() => target.selectOption(values, timeout));
-            return { selected };
+            // One option chosen is named by its label; several, or none, by the list alone.
+            const [only, ...more] = selected;
+            const label =
+              only === undefined || more.length > 0
+                ? undefined
+                : options.find((option) => option.value === only)?.label;
+            return outcome(
+              {
+                target: shown === undefined ? undefined : actTarget(shown),
+                option: label === undefined ? undefined : stepName(label),
+              },
+              selected,
+            );
           }
           case "drag": {
             const source = yield* locate(action.source);
             const target = yield* locate(action.target);
+            const from = describe(action.source);
+            const to = describe(action.target);
             const start = yield* targetPoint(source, {});
             yield* pointTo(start, "move", deadline, pointer);
             const timeout = yield* remaining(deadline);
@@ -746,18 +844,22 @@ export const makeDriverPage = (options: {
             yield* attempt(() => page.mouse.move(end.x, end.y, { steps: 5 }));
             yield* attempt(() => page.mouse.up());
             yield* sendPoint(end, "move", pointer);
-            return {};
+            return outcome({
+              target: from === undefined ? undefined : actTarget(from),
+              to: to === undefined ? undefined : actTarget(to),
+            });
           }
           case "upload": {
             const target = yield* locate(action.locator);
+            const shown = describe(action.locator);
             const timeout = yield* remaining(deadline);
             yield* attempt(() => target.setInputFiles(action.paths, timeout));
-            return {};
+            return outcome({ target: shown === undefined ? undefined : actTarget(shown) });
           }
           case "press": {
-            const key = [...(action.modifiers ?? []), action.key].join("+");
-            yield* attempt(() => page.keyboard.press(key));
-            return {};
+            const modifiers = action.modifiers ?? [];
+            yield* attempt(() => page.keyboard.press([...modifiers, action.key].join("+")));
+            return outcome({ key: keptKey(action.key, modifiers) });
           }
           case "scroll": {
             const x = action.deltaX ?? 0;
@@ -767,8 +869,9 @@ export const makeDriverPage = (options: {
               return {};
             }
             const target = yield* locate(action.locator);
+            const shown = describe(action.locator);
             yield* attempt(() => target.scrollBy(x, y));
-            return {};
+            return outcome({ target: shown === undefined ? undefined : actTarget(shown) });
           }
         }
       });
@@ -936,6 +1039,7 @@ export const makeDriverPage = (options: {
         refs.set(ref, native);
         return `[ref=${ref}]`;
       });
+      for (const [ref, target] of treeTargets(rewritten)) named.set(ref, target);
       const truncated = rewritten.length > MAX_BROWSER_SNAPSHOT_LENGTH;
       const cut = truncated ? cutTree(rewritten) : rewritten;
       return {

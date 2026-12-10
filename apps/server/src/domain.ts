@@ -28,6 +28,7 @@ import * as Connectors from "./connectors/Connectors.ts";
 import * as ConnectorAsks from "./connectors/ConnectorAsks.ts";
 import * as ConnectorInputs from "./connectors/ConnectorInputs.ts";
 import * as ConnectorSteps from "./turns/ConnectorSteps.ts";
+import * as BrowserActs from "./turns/BrowserActs.ts";
 import * as BrowserBatches from "./turns/BrowserBatches.ts";
 import * as PhoneSteps from "./turns/PhoneSteps.ts";
 import * as ComputerSteps from "./turns/ComputerSteps.ts";
@@ -200,6 +201,7 @@ export const layer = Layer.mergeAll(
       ConnectorSteps.layer,
       PhoneSteps.layer,
       BrowserBatches.layer,
+      BrowserActs.layer,
       ComputerSteps.layer,
     ),
   ),

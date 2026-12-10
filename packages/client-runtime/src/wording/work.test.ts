@@ -13,6 +13,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 import { phoneStepWords } from "@j3-bots/i18n/phone-steps";
 import { at, context, plain } from "../../test/fixtures.ts";
+import { batchParts } from "../presentation/browserBatch.ts";
 import { workRows } from "../presentation/workRuns.ts";
 import {
   activityText,
@@ -300,6 +301,57 @@ describe("a run of steps alike", () => {
     expect(stepText(step(2, { browser: { action: "unknown" } }), false, ptBR)).toBe(
       "Usou o navegador",
     );
+  });
+
+  it("says what a browser action did to which element, once it ran", () => {
+    const did = (
+      action: NonNullable<WorkStep["browser"]>["action"],
+      done: NonNullable<NonNullable<WorkStep["browser"]>["did"]>,
+      status: WorkStep["status"] = "completed",
+    ) => step(1, { status, browser: { action, did: done } });
+    const box = (checked?: boolean) => ({
+      target: {
+        role: "checkbox",
+        name: "Só voos diretos",
+        ...(checked === undefined ? {} : { checked }),
+      },
+    });
+    expect(stepText(did("click", box(true)), false, ptBR)).toBe("Marcou “Só voos diretos”");
+    expect(stepText(did("click", box(false)), false, ctx.i18n)).toBe("Unchecked “Só voos diretos”");
+    expect(stepText(did("click", box()), false, ptBR)).toBe("Clicou em “Só voos diretos”");
+    const turnedOn = { target: { role: "switch", name: "Alerts", checked: true } };
+    expect(stepText(did("click", turnedOn), false, ctx.i18n)).toBe("Turned on “Alerts”");
+    const buy = { target: { role: "button", name: "Comprar" } };
+    expect(stepText(did("click", buy), false, ptBR)).toBe("Clicou em “Comprar”");
+    const email = { target: { role: "textbox", name: "E-mail" } };
+    expect(stepText(did("type", email), false, ptBR)).toBe("Escreveu em “E-mail”");
+    const month = { target: { role: "combobox", name: "Mês" }, option: "Março" };
+    expect(stepText(did("select", month), false, ptBR)).toBe("Escolheu “Março” em “Mês”");
+    const moved = {
+      target: { role: "listitem", name: "Card" },
+      to: { role: "list", name: "Done" },
+    };
+    expect(stepText(did("drag", moved), false, ctx.i18n)).toBe("Dragged “Card” to “Done”");
+    expect(stepText(did("press", { key: "Control+a" }), false, ctx.i18n)).toBe("Pressed Ctrl+A");
+    expect(stepText(did("press", { key: "ArrowDown" }), false, ptBR)).toBe("Apertou ↓");
+    // While it runs, and where nothing names the element, it says what it did on the page.
+    expect(stepText(did("click", buy, "running"), true, ptBR)).toBe("Clicando na página");
+    expect(stepText(did("press", {}), false, ptBR)).toBe("Apertou uma tecla na página");
+  });
+
+  it("names a batch's steps by what each did", () => {
+    const batch = step(1, {
+      browser: {
+        action: "batch",
+        steps: [
+          { action: "type", did: { target: { role: "textbox", name: "E-mail" } } },
+          { action: "click" },
+        ],
+        ran: { done: 2 },
+      },
+    });
+    const parts = batchParts(batch)?.parts.map((part) => stepText(part.step, false, ptBR));
+    expect(parts).toEqual(["Escreveu em “E-mail”", "Clicou na página"]);
   });
 
   it("counts a browser batch's steps, and says where it stopped short and why", () => {

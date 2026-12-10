@@ -2,7 +2,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Label, NonNegativeInt, OpenLiterals, PositiveInt, SkillName } from "./base.ts";
-import { MAX_BROWSER_BATCH_STEPS } from "./browserTools.ts";
+import { BrowserActDid, MAX_BROWSER_BATCH_STEPS } from "./browserTools.ts";
 import { COMPUTER_ACTIONS } from "./computer.ts";
 import { PHONE_ACTIONS } from "./phoneAbility.ts";
 
@@ -162,10 +162,15 @@ export const MAX_SITE_LENGTH = 253;
 /** The site a browser step went to: its host without `www.`. */
 const StepSite = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SITE_LENGTH));
 
-/** One step of a batch: its action, and the site it went to when it named an address. */
+/**
+ * One step of a batch: its action, the site it went to when it named an
+ * address, and, for an action that ran, what it did as its host told
+ * (`did`, `BrowserActDid`).
+ */
 export const BatchStepBrowser = Schema.Struct({
   action: OpenLiterals(BrowserStepAction.literals),
   site: Schema.optionalKey(StepSite),
+  did: Schema.optionalKey(BrowserActDid),
 });
 export type BatchStepBrowser = typeof BatchStepBrowser.Type;
 
@@ -186,13 +191,16 @@ export type BatchRan = typeof BatchRan.Type;
  * A `browser` step's action, and the site it went to when the step named an
  * address. A `batch` lists its steps, read from its call, and once it ran,
  * how far it got (`ran`), which the server adds; absent while it runs, and
- * when the server could not tell which call was the step's. An
- * action added after this build decodes as `unknown`, which a client words
- * as using the browser.
+ * when the server could not tell which call was the step's. An action of
+ * `browser_act`, once it ran, says what it did as its host told (`did`): the
+ * element by its name, never what was typed; absent while it runs, from a
+ * step before 0.27, and where the host could not tell. An action added after
+ * this build decodes as `unknown`, which a client words as using the browser.
  */
 export const StepBrowser = Schema.Struct({
   action: OpenLiterals(BrowserStepAction.literals),
   site: Schema.optionalKey(StepSite),
+  did: Schema.optionalKey(BrowserActDid),
   steps: Schema.optionalKey(
     Schema.NonEmptyArray(BatchStepBrowser).check(Schema.isMaxLength(MAX_BROWSER_BATCH_STEPS)),
   ),

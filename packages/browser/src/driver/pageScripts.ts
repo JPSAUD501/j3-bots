@@ -26,6 +26,7 @@ interface PageElement extends PageNode {
   readonly shadowRoot: PageShadowRoot | null;
   closest(selectors: string): PageElement | null;
   contains(other: PageNode | null): boolean;
+  getAttribute(name: string): string | null;
   scrollBy(x: number, y: number): void;
 }
 
@@ -39,6 +40,8 @@ interface PageInputElement extends PageHTMLElement {
   readonly type: string;
   readonly disabled: boolean;
   readonly readOnly: boolean;
+  readonly checked: boolean;
+  readonly indeterminate: boolean;
   value: string;
   /** Null for a type with no text selection, such as `email` or `number`. */
   readonly selectionStart: number | null;
@@ -198,6 +201,20 @@ export const isValueOnlyInput = (target: unknown): boolean => {
     element instanceof HTMLInputElement &&
     ["color", "date", "datetime-local", "month", "range", "time", "week"].includes(element.type)
   );
+};
+
+/**
+ * Whether the target, or the control it labels, is checked: a box, a radio,
+ * or an element with `aria-checked`. Null for any other element, and for
+ * one checked only in part.
+ */
+export const checkedState = (target: unknown): boolean | null => {
+  if (!(target instanceof Element)) return null;
+  const element = target instanceof HTMLLabelElement ? (target.control ?? target) : target;
+  if (element instanceof HTMLInputElement && ["checkbox", "radio"].includes(element.type))
+    return element.indeterminate ? null : element.checked;
+  const aria = element.getAttribute("aria-checked");
+  return aria === "true" ? true : aria === "false" ? false : null;
 };
 
 /** A `<select>`'s options, or null for any other element. */
