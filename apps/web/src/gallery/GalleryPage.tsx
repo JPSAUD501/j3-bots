@@ -292,6 +292,7 @@ import { DesktopBrowser } from "../browser/desktop/DesktopBrowser";
 import type { BrowserLogins } from "../browser/desktop/logins";
 import { BrowserHelpCard } from "../components/BrowserHelpCard";
 import { PointerStage } from "./PointerStage";
+import { Moments, Moods, Night, RoomLooks, Temperaments, Works } from "./personality";
 import type { BarPresence, TabFace } from "../browser/desktop/presence/bar";
 import { TabHold } from "../browser/TabHold";
 import {
@@ -504,6 +505,7 @@ export default function GalleryPage() {
                   <PrimitivesSection />
                   <MotionSection />
                   <AvatarsSection />
+                  <PersonalitySection />
                   <NotificationsSection />
                   <RosterSection />
                   <BotCardSection />
@@ -1080,6 +1082,64 @@ function MotionSection() {
           keeps the colors and drops every move.
         </p>
       </Labeled>
+    </Section>
+  );
+}
+
+/** How a bot carries itself besides its state (decision 0189), each frame by itself with `&frame=<key>`. */
+function PersonalitySection() {
+  const frames: ReadonlyArray<{
+    readonly key: string;
+    readonly label: string;
+    readonly frame: ReactNode;
+  }> = [
+    {
+      key: "temperaments",
+      label: "Temperament at card size: calm, middle, lively, idle",
+      frame: <Temperaments size={96} />,
+    },
+    {
+      key: "temperaments-list",
+      label: "The same at list size: quiet, as every face under 44 px",
+      frame: <Temperaments size={32} />,
+    },
+    {
+      key: "moods",
+      label: "Each mood, on a calm bot and on a lively one",
+      frame: <Moods size={64} />,
+    },
+    {
+      key: "works",
+      label: "Work: reading, writing, browsing, running a command, searching, and any other",
+      frame: <Works size={80} />,
+    },
+    {
+      key: "room",
+      label:
+        "A room: Ana and Bia wave as it shows; each looks at whoever answers, and nods as it finishes",
+      frame: <RoomLooks size={64} />,
+    },
+    {
+      key: "moments",
+      label: "Moments: a big task done, a first task, a milestone, back on its feet after an error",
+      frame: <Moments size={72} />,
+    },
+    {
+      key: "night",
+      label:
+        "The hour: idle by day, late in the evening, deep in the night; and the day's first open",
+      frame: <Night size={80} />,
+    },
+  ];
+  return (
+    <Section title="Personality">
+      {frames
+        .filter(({ key }) => only.frame === null || only.frame === key)
+        .map(({ key, label, frame }) => (
+          <Labeled key={key} label={label}>
+            {frame}
+          </Labeled>
+        ))}
     </Section>
   );
 }
@@ -8409,6 +8469,8 @@ function MiniAppFrame({
       id: bot.id,
       profile: { name: bot.profile.name, title: bot.profile.title, avatar: bot.profile.avatar },
       state: bot.state,
+      temperament: bot.temperament,
+      moment: bot.moment,
       stoppable: bot.state._tag === "working",
       browser: bot.browser,
     },

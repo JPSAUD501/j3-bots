@@ -45,12 +45,14 @@ It then opens every subscription a client opens and runs one turn: the operator'
 | Budget | Measured when set |
 | --- | --- |
 | A conversation's first frame (its newest hundred entries): 55,000 B | 50,181 B |
-| The roster's first frame: 11,000 B | 10,018 B |
+| The roster's first frame: 12,300 B | 11,158 B |
 | Everything every subscription sends through the turn: 22,800 B | 20,770 B |
 
 It also fails when a subscription sends a frame that repeats the one before it, byte for byte: that is a change sent whole for nothing.
 
 Each roster frame carries the version a client resumes from ([decision 0157](../decisions/0157-the-roster-resumes-from-a-version-of-the-servers-run.md)), about 28 B: a run of 40 random bits and a number. Through the turn's twelve roster frames that is about 340 B, and the turn measured 20,425 B with them. The operator's message is sent three times through the turn, as it is sent, as the engine takes it and as the bot reads it ([decision 0182](../decisions/0182-a-message-shows-whether-its-bot-read-it.md)), where it had been sent twice: about 420 B more, and 20,770 B in all.
+
+Each bot in the roster carries its temperament and what last happened to it, which its avatar shows ([decision 0189](../decisions/0189-a-bots-face-carries-its-temperament-its-mood-and-its-work.md)): about 33 B for a bot that has neither and about 145 B more for one that has set its temperament and worked, and the roster's first frame measured 11,158 B with them.
 
 When it fails, its message lists every frame it measured, by subscription, with its size and what it carried. Look first for what is sent whole where a part changed, or sent when nothing did. If the growth is real, raise the budget in the test to about a tenth over the new measurement and say why in the pull request.
 

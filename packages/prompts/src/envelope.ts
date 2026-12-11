@@ -358,6 +358,12 @@ interface WakeBase {
    * room, a teammate or a routine.
    */
   readonly channel?: "telegram";
+  /**
+   * Set while the bot has no temperament (decision 0189): it has not set one
+   * since it was made or its job changed. The closing line asks it to, in
+   * this turn, so setting it never takes a turn of its own.
+   */
+  readonly noTemperament?: true;
 }
 
 export type UserWake = WakeBase & {
@@ -790,9 +796,17 @@ export const ROOM_NEWCOMER_LINE =
 export const TELEGRAM_LINE =
   "Your user is in Telegram, in your Telegram conversation with them: a conversation of its own, beside your conversation in J3 Bots' apps, and what you `say` in this turn goes there. They see your messages, files and pictures there; a card you raise waits there too, and also in J3 Bots' apps.";
 
+/** What a wake of a bot with no temperament adds (`WakeBase.noTemperament`). */
+const TEMPERAMENT_LINE =
+  "Also, in this turn, set your temperament from your job with `update_profile` (`temperament` alone), and say nothing about it.";
+
 /** The line an envelope ends with. */
 const closingLine = (wake: Wake): string =>
-  wake.channel === "telegram" ? `${TELEGRAM_LINE} ${baseClosingLine(wake)}` : baseClosingLine(wake);
+  [
+    ...(wake.channel === "telegram" ? [TELEGRAM_LINE] : []),
+    baseClosingLine(wake),
+    ...(wake.noTemperament === true ? [TEMPERAMENT_LINE] : []),
+  ].join(" ");
 
 const baseClosingLine = (wake: Wake): string =>
   wake.kind === "room"

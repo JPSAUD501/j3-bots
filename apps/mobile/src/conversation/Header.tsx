@@ -7,12 +7,12 @@ import { ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { AccessibilityInfo, Pressable, View } from "react-native";
 import { Text } from "../text.tsx";
-import { AvatarStack, roomAvatarMembers } from "../components/avatar/BotAvatar.tsx";
 import { LiveBotAvatar, useOffline } from "../components/avatar/mood.tsx";
+import { RoomMemberStack } from "../components/avatar/RoomLooks.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { useLandingSpot } from "../onboarding/handoff.tsx";
-import { useBots, usePresentation } from "../presentation.tsx";
+import { usePresentation } from "../presentation.tsx";
 import { itemName } from "../screens/rosterItem.ts";
 import { TelegramButton } from "../telegram/TelegramButton.tsx";
 
@@ -44,7 +44,6 @@ export function ConversationHeader({
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
-  const bots = useBots();
   const name = itemName(item);
   // Under the name: who is in a room, or what a bot is for; a bot with no title has none.
   const under =
@@ -97,7 +96,7 @@ export function ConversationHeader({
               />
             </View>
           ) : (
-            <AvatarStack size={32} ground={ground} members={roomAvatarMembers(item.room, bots)} />
+            <RoomMemberStack size={32} ground={ground} room={item.room} />
           )}
           <View className="min-w-0 flex-1">
             <View className="flex-row items-center gap-0.5">

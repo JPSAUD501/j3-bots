@@ -20,7 +20,7 @@ export interface AvatarContext {
   readonly offline: boolean;
 }
 
-export interface AvatarMood {
+export interface AvatarLook {
   readonly state: AvatarState;
   /**
    * The server reports the turn as possibly stuck: the avatar holds still,
@@ -36,7 +36,7 @@ export interface AvatarMood {
  * that. A client that has lost the server shows every bot asleep, since what
  * it last heard may no longer be true.
  */
-export function avatarMood(state: BotState, context: AvatarContext): AvatarMood {
+export function avatarLook(state: BotState, context: AvatarContext): AvatarLook {
   if (context.offline) return { state: "offline", stalled: false };
   switch (state._tag) {
     case "blocked":

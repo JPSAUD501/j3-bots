@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Loaded } from "@j3-bots/client-runtime";
 import { type AvatarState } from "@j3-bots/design-tokens";
-import { avatarMood } from "@j3-bots/client-runtime/presentation";
+import { avatarLook } from "@j3-bots/client-runtime/presentation";
 import type { I18n } from "@j3-bots/i18n";
 import type { Avatar, BotId, Routine, RoutineRun, RosterItem } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
@@ -132,7 +132,7 @@ const botItem = (roster: ReadonlyArray<RosterItem>, botId: BotId): BotItem | und
   roster.find((item): item is BotItem => item._tag === "bot" && item.bot.id === botId);
 
 const botState = (item: BotItem): AvatarState =>
-  avatarMood(item.bot.state, { unread: item.unread, speaking: false, offline: false }).state;
+  avatarLook(item.bot.state, { unread: item.unread, speaking: false, offline: false }).state;
 
 /** A bot a widget shows: its look and its state now, to draw its face in. */
 export interface WidgetFace {

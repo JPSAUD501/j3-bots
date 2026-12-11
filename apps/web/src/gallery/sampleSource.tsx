@@ -968,6 +968,9 @@ function sampleIntents(
           opening: true,
           openingStarted: canSpeak,
           suggestedReply: null,
+          // A new bot sets its temperament in its opening turn.
+          temperament: null,
+          moment: null,
           createdAt: now(),
         };
         return {

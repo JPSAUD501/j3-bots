@@ -76,6 +76,8 @@ const miniAppBotOf = (bot: Bot): MiniAppBot => ({
   id: bot.id,
   profile: { name: bot.profile.name, title: bot.profile.title, avatar: bot.profile.avatar },
   state: bot.state,
+  temperament: bot.temperament,
+  moment: bot.moment,
   stoppable:
     bot.state._tag === "thinking" ||
     bot.state._tag === "working" ||

@@ -56,7 +56,7 @@ const BUDGET = {
   /** The conversation's first frame: its newest hundred entries. */
   conversationSnapshot: 55_000,
   /** The roster's first frame: eight bots and two rooms. */
-  rosterSnapshot: 11_000,
+  rosterSnapshot: 12_300,
   /** Everything every subscription sends through the turn. */
   turn: 22_800,
 } as const;

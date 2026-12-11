@@ -15,6 +15,7 @@ import {
   avatarBlush,
   avatarBusy,
   avatarCaret,
+  avatarHappyEye,
   avatarLife,
   avatarFace,
   avatarSeed,
@@ -23,12 +24,16 @@ import {
   avatarSpiral,
   createAvatar,
   pokeAvatar,
+  plainBearing,
   restAvatar,
   restingFace,
+  setAvatarBearing,
+  setAvatarGlance,
   setAvatarShape,
   setAvatarState,
   stepAvatar,
   stillFace,
+  type AvatarBearing,
   type AvatarPoke,
   type AvatarSim,
   type AvatarState,
@@ -79,6 +84,13 @@ export interface BotAvatarProps {
   readonly state: AvatarState;
   /** A stalled turn: the avatar holds its state's still form. */
   readonly stalled?: boolean;
+  /**
+   * How it carries itself besides its state (decision 0189): its temperament,
+   * its mood, the work it is on and the hour. Plain when left out.
+   */
+  readonly bearing?: AvatarBearing;
+  /** Where a teammate it looks at is, as an eye direction (`glanceToward`); null for nobody. */
+  readonly glance?: { readonly x: number; readonly y: number } | null;
   /** In px. It frames well at 24 in lists, 40 in the roster and 96 on a profile. */
   readonly size: number;
   /** Draws the state without motion: for previews of reduced motion, and quiet places. */
@@ -116,11 +128,12 @@ interface Parts {
   readonly pupil: SVGCircleElement;
   readonly glint: SVGCircleElement;
   readonly spiral: SVGPathElement;
-  readonly cheek: SVGPathElement;
   readonly upperLid: SVGPathElement;
   readonly lowerLid: SVGPathElement;
   readonly arc: SVGPathElement;
   readonly caret: SVGPathElement;
+  readonly happy: SVGPathElement;
+  readonly smile: SVGPathElement;
   readonly blush: SVGGElement;
   readonly mouth: SVGEllipseElement;
   readonly stalk: SVGPathElement;
@@ -152,11 +165,12 @@ function partsOf(svg: SVGSVGElement): Parts {
     pupil: part("pupil", SVGCircleElement),
     glint: part("glint", SVGCircleElement),
     spiral: part("spiral", SVGPathElement),
-    cheek: part("cheek", SVGPathElement),
     upperLid: part("upper-lid", SVGPathElement),
     lowerLid: part("lower-lid", SVGPathElement),
     arc: part("arc", SVGPathElement),
     caret: part("caret", SVGPathElement),
+    happy: part("happy", SVGPathElement),
+    smile: part("smile", SVGPathElement),
     blush: part("blush", SVGGElement),
     mouth: part("mouth", SVGEllipseElement),
     stalk: part("stalk", SVGPathElement),
@@ -239,7 +253,6 @@ export function painter(
       set(p.spiral, "opacity", n(f.spiral.opacity));
       set(p.spiral, "transform", matrixAttribute(f.spiral.turn));
     }
-    set(p.cheek, "d", f.cheek);
     set(p.upperLid, "d", f.upperLid);
     set(p.lowerLid, "d", f.lowerLid);
     set(p.arc, "d", f.arc);
@@ -247,6 +260,10 @@ export function painter(
     set(p.arc, "stroke-width", n(f.arcWidth));
     set(p.caret, "opacity", n(f.caretOpacity));
     set(p.caret, "stroke-width", n(f.caretWidth));
+    set(p.happy, "opacity", n(f.happyOpacity));
+    set(p.happy, "stroke-width", n(f.happyWidth));
+    set(p.smile, "d", f.smile);
+    set(p.smile, "stroke-width", n(f.smileWidth));
     set(p.blush, "visibility", f.blush > 0 ? "visible" : "hidden");
     if (f.blush > 0) set(p.blush, "opacity", n(f.blush * avatarEye.blushOpacity));
     set(p.mouth, "cx", n(f.mouth.cx));
@@ -305,7 +322,16 @@ interface Live {
   readonly stalled: boolean;
   readonly still: boolean;
   readonly shape: AvatarShapeName;
+  readonly bearing: AvatarBearing;
+  readonly glance: { readonly x: number; readonly y: number } | null;
 }
+
+/** `sim` following `live`: its state, shape, bearing and glance. */
+const following = (sim: AvatarSim, live: Live): AvatarSim =>
+  setAvatarGlance(
+    setAvatarBearing(setAvatarShape(setAvatarState(sim, live.state), live.shape), live.bearing),
+    live.glance,
+  );
 
 /** What a mounted avatar takes from its component. */
 interface Controller {
@@ -335,7 +361,7 @@ function mountAvatar(
   landed: () => void,
 ): { readonly controller: Controller; readonly stop: () => void } {
   let live = initial;
-  let sim = setAvatarShape(createAvatar(seed, live.state), live.shape);
+  let sim = following(createAvatar(seed, live.state), live);
   const draw = painter(
     svg,
     () => size,
@@ -418,7 +444,7 @@ function mountAvatar(
     controller: {
       update: (next) => {
         live = next;
-        sim = setAvatarShape(setAvatarState(sim, next.state), next.shape);
+        sim = following(sim, next);
         if (moving()) running.restate();
         else drawStill();
       },
@@ -487,7 +513,6 @@ export function AvatarParts({
               visibility="hidden"
             />
             <circle data-part="glint" fill={avatarEye.lens} opacity={0.92} />
-            <path data-part="cheek" fill="var(--avatar-body)" />
             <path data-part="upper-lid" fill="var(--avatar-body)" />
             <path data-part="lower-lid" fill="var(--avatar-body)" />
           </g>
@@ -501,6 +526,15 @@ export function AvatarParts({
             strokeLinejoin="round"
             opacity={0}
           />
+          <path
+            data-part="happy"
+            d={avatarHappyEye.d}
+            fill="none"
+            stroke={avatarEye.pupil}
+            strokeLinecap="round"
+            opacity={0}
+          />
+          <path data-part="smile" fill="none" stroke={avatarEye.pupil} strokeLinecap="round" />
           <g data-part="blush" fill={avatarEye.blush} visibility="hidden">
             {avatarBlush.map((cheek) => (
               <ellipse key={cheek.cx} {...cheek} />
@@ -565,6 +599,8 @@ export function BotAvatar({
   seed,
   state,
   stalled = false,
+  bearing = plainBearing,
+  glance = null,
   size,
   still = false,
   entrance = false,
@@ -576,13 +612,13 @@ export function BotAvatar({
   const { shape, color } = resolveAvatar(avatar);
   const svgRef = useRef<SVGSVGElement>(null);
   const controller = useRef<Controller | null>(null);
-  const latest = useRef<Live>({ state, stalled, still, shape });
+  const latest = useRef<Live>({ state, stalled, still, shape, bearing, glance });
   const seedNumber = avatarSeed(seed);
 
   useEffect(() => {
-    latest.current = { state, stalled, still, shape };
+    latest.current = { state, stalled, still, shape, bearing, glance };
     controller.current?.update(latest.current);
-  }, [state, stalled, still, shape]);
+  }, [state, stalled, still, shape, bearing, glance]);
 
   // One sim per bot: a new seed or size starts it again. Its entrance is its first mount's alone.
   const entranceAt = useRef(entrance === false ? null : entrance === true ? 0 : entrance.delay);

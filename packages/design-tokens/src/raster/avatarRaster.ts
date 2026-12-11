@@ -7,6 +7,7 @@
 import {
   AVATAR_EYE,
   avatarFrame,
+  avatarHappyEye,
   avatarSignals,
   avatarViewBox,
   resolveAvatar,
@@ -106,13 +107,19 @@ export function drawAvatar(
     if (frame.glint !== null) {
       canvas.fill(onEye(circle(frame.glint.x, frame.glint.y, frame.glint.r)), lens);
     }
-    for (const cover of [frame.cheek, frame.upperLid, frame.lowerLid]) {
+    for (const cover of [frame.upperLid, frame.lowerLid]) {
       if (cover !== "") canvas.fill(onEye(cover), bodyColor);
     }
   }
   if (frame.arcOpacity > 0) {
     canvas.stroke(onEye(frame.arc), frame.arcWidth * eyeUnit, lens, { opacity: frame.arcOpacity });
   }
+  if (frame.happyOpacity > 0) {
+    canvas.stroke(onEye(avatarHappyEye.d), frame.happyWidth * eyeUnit, pupil, {
+      opacity: frame.happyOpacity,
+    });
+  }
+  if (frame.smile !== "") canvas.stroke(onEye(frame.smile), frame.smileWidth * eyeUnit, pupil);
   if (frame.mouth.ry > 0) {
     const { cx, cy, rx, ry } = frame.mouth;
     // The mouth is drawn in the pupil's color, on the body.

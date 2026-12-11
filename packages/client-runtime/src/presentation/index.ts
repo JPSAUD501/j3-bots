@@ -55,11 +55,30 @@ export {
 } from "./modelPicker.ts";
 export {
   type AvatarContext,
-  avatarMood,
-  type AvatarMood,
+  avatarLook,
+  type AvatarLook,
   notificationState,
   speakingUntil,
 } from "./avatar.ts";
+export {
+  avatarWork,
+  bearingOf,
+  BIG_TASK_SECONDS,
+  botMood,
+  CLOSE_ROOMS,
+  closeTeammates,
+  finishedAnswering,
+  localDay,
+  localHour,
+  milestoneCounts,
+  MOMENT_FRESH,
+  type MomentPoke,
+  type MomentToPlay,
+  momentToPlay,
+  moodTimes,
+  pairKey,
+  roomGlances,
+} from "./personality.ts";
 export {
   createLitter,
   dismissLitter,

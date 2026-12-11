@@ -93,7 +93,7 @@ export function ConversationHeader({
             </span>
           </AvatarMarks>
         ) : (
-          <MemberStack members={subject.room.members} size={32} />
+          <MemberStack room={subject.room} size={32} />
         )}
         <span className="flex min-w-0 flex-col items-start">
           {/* Over the whole block, so the face is the title's too: under a resting pointer it opens

@@ -38,7 +38,7 @@ function cues(state: AvatarState, stalled = false, px = 40) {
           : "open";
   return {
     eye,
-    smiling: face.cheek > 0,
+    smiling: face.smile > 0,
     light: face.light,
     cut: frame.lightCut > frame.light.r,
     signal: face.signal,

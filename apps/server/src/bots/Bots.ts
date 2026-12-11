@@ -542,6 +542,18 @@ export const layer = Layer.effect(
       return bot;
     });
 
+    /**
+     * The changes, with the bot's temperament cleared when they give it a new
+     * job and set none: it set the temperament from its old job, and sets it
+     * again from the new one on its next wake (decision 0189).
+     */
+    const withTemperament = (changes: BotChanges, bot: Bot): BotChanges => {
+      const job = changes.profile?.job;
+      return job === undefined || job === bot.profile.job || changes.temperament !== undefined
+        ? changes
+        : { ...changes, temperament: null };
+    };
+
     const update = (input: {
       readonly commandId: CommandId;
       readonly botId: BotId;
@@ -564,7 +576,7 @@ export const layer = Layer.effect(
           input.changes.model !== undefined ||
           input.changes.browser !== undefined,
         chooser: "operator",
-        decide: () => Effect.succeedSome(input.changes),
+        decide: (before) => Effect.succeedSome(withTemperament(input.changes, before.bot)),
         ...(input.by === undefined || input.by === input.botId
           ? {}
           : { saved: lookChanged(input.by) }),

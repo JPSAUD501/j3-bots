@@ -1441,9 +1441,13 @@ export const layer = Layer.effect(
       // is the bot's to judge, and a teammate's conversation says who did it.
       update_profile: handler(tools.update_profile.input, (input, call) =>
         Effect.gen(function* () {
-          const { bot: target, avatar, ...rest } = input;
+          const { bot: target, avatar, temperament, ...rest } = input;
           if (Option.isNone(yield* store.find(call.caller.botId))) {
             return yield* new Refused({ reason: "You no longer exist." });
+          }
+          // A temperament comes from the bot's own job (decision 0189).
+          if (temperament !== undefined && target !== undefined && target !== call.caller.botId) {
+            return yield* new Refused({ reason: MANAGEMENT_REFUSED.othersTemperament });
           }
           const unknown = () =>
             new Refused({ reason: MANAGEMENT_REFUSED.unknownBot(target ?? call.caller.botId) });
@@ -1462,7 +1466,11 @@ export const layer = Layer.effect(
             .update({
               commandId: commandIdOf(call.requestId),
               botId: found.value.bot.id,
-              changes: { profile },
+              changes: {
+                // A temperament alone leaves the profile, and the instructions it renders, as they are.
+                ...(Object.keys(profile).length === 0 ? {} : { profile }),
+                ...(temperament === undefined ? {} : { temperament }),
+              },
               by: call.caller.botId,
             })
             .pipe(Effect.catchTag("NotFound", unknown), refuseFailure);

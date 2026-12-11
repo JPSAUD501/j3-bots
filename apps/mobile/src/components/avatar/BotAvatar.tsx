@@ -7,6 +7,7 @@ import {
   avatarBodyColor,
   avatarCaret,
   avatarEye,
+  avatarHappyEye,
   type AvatarFace,
   type AvatarFrame,
   avatarFrame,
@@ -15,6 +16,7 @@ import {
   type AvatarShapeName,
   avatarShapes,
   avatarShadow,
+  avatarSmile,
   avatarSignals,
   type AvatarSignal,
   avatarSparkles,
@@ -29,6 +31,7 @@ import {
   stage,
   avatarFace,
   avatarLife,
+  type AvatarBearing,
   type AvatarPoke,
   type AvatarSim,
   avatarSeed,
@@ -36,9 +39,12 @@ import {
   createAvatar,
   pointerNear,
   pokeAvatar,
+  plainBearing,
   plainTraits,
   restAvatar,
   restingFace,
+  setAvatarBearing,
+  setAvatarGlance,
   setAvatarShape,
   setAvatarState,
   stepAvatar,
@@ -292,6 +298,13 @@ export interface BotAvatarProps {
   readonly state: AvatarState;
   /** Its turn is stalled: it holds its still form. */
   readonly stalled?: boolean;
+  /**
+   * How it carries itself besides its state (decision 0189): its temperament,
+   * its mood, the work it is on and the hour. Plain when left out.
+   */
+  readonly bearing?: AvatarBearing;
+  /** Where a teammate it looks at is, as an eye direction (`glanceToward`); null for nobody. */
+  readonly glance?: { readonly x: number; readonly y: number } | null;
   /** In px. */
   readonly size: number;
   /** Draws the still form and never moves, as beside a message. */
@@ -419,10 +432,18 @@ function StillAvatar({
                   opacity={0.92}
                 />
               )}
-              <Path d={f.cheek} fill={paint.body} />
               <Path d={f.upperLid} fill={paint.body} />
               <Path d={f.lowerLid} fill={paint.body} />
             </>
+          ) : f.happyOpacity > 0 ? (
+            <Path
+              d={avatarHappyEye.d}
+              fill="none"
+              stroke={avatarEye.pupil}
+              strokeWidth={f.happyWidth}
+              strokeLinecap="round"
+              opacity={f.happyOpacity}
+            />
           ) : (
             <Path
               d={f.arc}
@@ -431,6 +452,15 @@ function StillAvatar({
               strokeWidth={f.arcWidth}
               strokeLinecap="round"
               opacity={f.arcOpacity}
+            />
+          )}
+          {f.smile !== "" && (
+            <Path
+              d={f.smile}
+              fill="none"
+              stroke={avatarEye.pupil}
+              strokeWidth={f.smileWidth}
+              strokeLinecap="round"
             />
           )}
         </G>
@@ -455,6 +485,8 @@ function MovingAvatar({
   seed,
   state,
   stalled = false,
+  bearing = plainBearing,
+  glance = null,
   size,
   cutout = false,
   ground = "background",
@@ -574,6 +606,14 @@ function MovingAvatar({
     });
   }, [shape, size, reduced, shapeValue, halfRate, resting, sim]);
 
+  // Its bearing and whom it looks at, which it eases into.
+  useEffect(() => {
+    sim.modify((current) => {
+      "worklet";
+      return setAvatarGlance(setAvatarBearing(current, bearing), glance);
+    });
+  }, [bearing, glance, sim]);
+
   // A change of state turns the sim, which eases into the new pose; a still avatar redraws.
   useEffect(() => {
     sim.modify((current) => {
@@ -676,12 +716,7 @@ function MovingAvatar({
             strokeLinecap="round"
           />
           <Silhouette shape={shape} body={paint.body} />
-          <Eye
-            frame={frame}
-            body={paint.body}
-            arcWidth={avatarFrame(shape, still, size).arcWidth}
-            caretWidth={avatarFrame(shape, still, size).caretWidth}
-          />
+          <Eye frame={frame} body={paint.body} {...strokesOf(avatarFrame(shape, still, size))} />
           <AnimatedEllipse animatedProps={mouthProps} rx={5.2} fill={avatarEye.pupil} />
           <AnimatedCircle animatedProps={cutProps} fill={cut} />
           <AnimatedG animatedProps={signalProps}>
@@ -769,23 +804,42 @@ export function LittleBody({
           strokeWidth={outline + littleFace.outline}
           strokeLinejoin="round"
         />
-        <Eye frame={frame} body={body} arcWidth={5} caretWidth={avatarCaret.smallWidth} />
+        <Eye
+          frame={frame}
+          body={body}
+          arcWidth={5}
+          caretWidth={avatarCaret.smallWidth}
+          happyWidth={avatarHappyEye.smallWidth}
+          smileWidth={avatarSmile.smallWidth}
+        />
         <AnimatedCircle animatedProps={lightProps} fill={rim} />
       </AnimatedG>
     </Svg>
   );
 }
 
+/** How wide an eye's strokes are at a size, which stays the same while it moves. */
+const strokesOf = (f: AvatarFrame) => ({
+  arcWidth: f.arcWidth,
+  caretWidth: f.caretWidth,
+  happyWidth: f.happyWidth,
+  smileWidth: f.smileWidth,
+});
+
 function Eye({
   frame,
   body,
   arcWidth,
   caretWidth,
+  happyWidth,
+  smileWidth,
 }: {
   readonly frame: SharedValue<AvatarFrame>;
   readonly body: string;
   readonly arcWidth: number;
   readonly caretWidth: number;
+  readonly happyWidth: number;
+  readonly smileWidth: number;
 }) {
   const eyePart = useDerivedValue(() => joined(frame.get().eye));
   const open = useDerivedValue(() => frame.get().open);
@@ -797,14 +851,16 @@ function Eye({
     const glint = frame.get().glint;
     return glint === null ? "0 0 0" : joined([glint.x, glint.y, glint.r]);
   });
-  // The cheek and both lids share the body's color, so one path draws them.
+  // Both lids share the body's color, so one path draws them.
   const lids = useDerivedValue(() => {
-    const { cheek, upperLid, lowerLid } = frame.get();
-    return cheek + upperLid + lowerLid;
+    const { upperLid, lowerLid } = frame.get();
+    return upperLid + lowerLid;
   });
   const arc = useDerivedValue(() => frame.get().arc);
   const arcOpacity = useDerivedValue(() => frame.get().arcOpacity);
   const caretOpacity = useDerivedValue(() => frame.get().caretOpacity);
+  const happyOpacity = useDerivedValue(() => frame.get().happyOpacity);
+  const smile = useDerivedValue(() => frame.get().smile);
   const spiralOpacity = useDerivedValue(() => frame.get().spiral.opacity);
   const spiralTurn = useDerivedValue(() => joined(frame.get().spiral.turn));
   const blush = useDerivedValue(() => frame.get().blush);
@@ -815,6 +871,8 @@ function Eye({
   const lidsProps = useAnimatedProps(() => ({ d: lids.get() }));
   const arcProps = useAnimatedProps(() => ({ d: arc.get(), opacity: arcOpacity.get() }));
   const caretProps = useAnimatedProps(() => ({ opacity: caretOpacity.get() }));
+  const happyProps = useAnimatedProps(() => ({ opacity: happyOpacity.get() }));
+  const smileProps = useAnimatedProps(() => ({ d: smile.get() }));
   const spiralProps = useAnimatedProps(() => ({
     opacity: spiralOpacity.get(),
     matrix: matrixOf(spiralTurn.get()),
@@ -855,6 +913,21 @@ function Eye({
         strokeWidth={caretWidth}
         strokeLinecap="round"
         strokeLinejoin="round"
+      />
+      <AnimatedPath
+        animatedProps={happyProps}
+        d={avatarHappyEye.d}
+        fill="none"
+        stroke={avatarEye.pupil}
+        strokeWidth={happyWidth}
+        strokeLinecap="round"
+      />
+      <AnimatedPath
+        animatedProps={smileProps}
+        fill="none"
+        stroke={avatarEye.pupil}
+        strokeWidth={smileWidth}
+        strokeLinecap="round"
       />
       <AnimatedG animatedProps={blushProps} fill={avatarEye.blush}>
         {avatarBlush.map((cheek) => (
@@ -1275,7 +1348,7 @@ export function RoomAvatar({
 }
 
 /** How much of each face in a stack the next one leaves showing. */
-const stackStep = 0.62;
+export const stackStep = 0.62;
 
 /**
  * Faces side by side, each over the one before it, as a header shows a room's

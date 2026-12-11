@@ -338,7 +338,16 @@ export {
   type RoomSubmission,
   useRoomForm,
 } from "./roomForm.ts";
-export { useAsleep, useAvatarMood } from "./avatar.ts";
+export {
+  markAppOpened,
+  type RoomGesture,
+  useAsleep,
+  useAvatarBearing,
+  useAvatarLook,
+  useDawn,
+  useMomentPlay,
+  useRoomLooks,
+} from "./avatar.ts";
 export { useFirstMessageWait } from "./opening.ts";
 export {
   type LittleRows,

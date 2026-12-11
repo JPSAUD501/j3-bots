@@ -147,6 +147,8 @@ export function bot(
     opening: false,
     openingStarted: false,
     suggestedReply: null,
+    temperament: null,
+    moment: null,
     createdAt: at("2026-01-01T00:00:00Z"),
     ...extra,
   };

@@ -250,6 +250,14 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
     answer: null,
     messages: [{ id: entryId, at, text: "text", attachments: [], lookingAt: null }],
   },
+  // A bot with no temperament yet (decision 0189).
+  {
+    ...base,
+    kind: "user",
+    noTemperament: true,
+    answer: null,
+    messages: [{ id: entryId, at, text: "text", attachments: [], lookingAt: null }],
+  },
   {
     ...base,
     kind: "user",

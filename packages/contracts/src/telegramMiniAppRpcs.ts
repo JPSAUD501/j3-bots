@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import { BotId, CommandId, EntryId, PositiveInt, RoutineId, Sequence } from "./base.ts";
-import { BotState, Profile } from "./bot.ts";
+import { Bot, BotState, Profile } from "./bot.ts";
 import {
   AppDataFrame,
   AppWriteOps,
@@ -55,6 +55,9 @@ export const MiniAppBot = Schema.Struct({
     avatar: Profile.fields.avatar,
   }),
   state: BotState,
+  /** As on `Bot`: how its face carries itself. Null from a server that predates it. */
+  temperament: Bot.fields.temperament,
+  moment: Bot.fields.moment,
   stoppable: Schema.Boolean,
   browser: Schema.Boolean,
 });

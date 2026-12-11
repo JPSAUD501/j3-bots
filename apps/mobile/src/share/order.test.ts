@@ -27,6 +27,8 @@ const bot = (
     openingStarted: false,
     browser: false,
     suggestedReply: null,
+    temperament: null,
+    moment: null,
     createdAt: DateTime.makeUnsafe(0),
   },
   lastEntry: null,

@@ -49,6 +49,8 @@ const bot = (state: BotState = { _tag: "idle" }): RosterItem => ({
     openingStarted: false,
     browser: false,
     suggestedReply: null,
+    temperament: null,
+    moment: null,
     createdAt: DateTime.makeUnsafe(0),
   },
   lastEntry: null,

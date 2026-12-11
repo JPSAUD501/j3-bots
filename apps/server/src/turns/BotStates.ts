@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   BotId,
+  type BotMoment,
   type BotState,
   type EngineStatus,
   EntryId,
@@ -96,6 +97,8 @@ export interface BotStanding {
    * otherwise (`Bot.opening`, `Bot.openingStarted`).
    */
   readonly opening: OpeningStage;
+  /** What last happened to it that its avatar shows (`Bot.moment`), or null for nothing yet. */
+  readonly moment: BotMoment | null;
 }
 
 export class BotStates extends Context.Service<
@@ -210,6 +213,58 @@ export const layer = Layer.effect(
         FROM sessions s JOIN turns t ON t.session_id = s.id
         WHERE ${sql.in("s.bot_id", botIds)} AND s.lost_at IS NULL AND t.finished_at IS NOT NULL
           AND t.quiet = 0 AND json_extract(t.work_json, '$.littleOnes.working') > 0
+        GROUP BY s.bot_id
+      `,
+    });
+
+    /**
+     * The bot's last two turns in its conversation and its rooms, newest
+     * first, which its moment is read from: a routine's side session and a
+     * quiet turn are not shown, so they are not counted either. `asked` says
+     * a message or an answer of the operator's woke the turn.
+     */
+    const lastTurns = SqlSchema.findAll({
+      Request: BotIds,
+      Result: Schema.Struct({
+        bot_id: BotId,
+        started_at: Time,
+        finished_at: Schema.NullOr(Time),
+        outcome_json: Schema.NullOr(json(TurnOutcome)),
+        worked: Schema.BooleanFromBit,
+        asked: Schema.BooleanFromBit,
+      }),
+      execute: (botIds) => sql`
+        SELECT l.bot_id, l.started_at, l.finished_at, l.outcome_json,
+          l.work_fold_entry_id IS NOT NULL AS worked,
+          EXISTS (
+            SELECT 1 FROM dispatches d JOIN wakes w ON w.dispatch_id = d.id
+            WHERE d.session_id = l.session_id AND d.engine_turn_id = l.engine_turn_id
+              AND w.kind = 'user'
+          ) AS asked
+        FROM (
+          SELECT s.bot_id, t.session_id, t.engine_turn_id, t.started_at, t.finished_at,
+            t.outcome_json, t.work_fold_entry_id,
+            ROW_NUMBER() OVER (
+              PARTITION BY s.bot_id ORDER BY t.started_at DESC, t.rowid DESC
+            ) AS place
+          FROM sessions s JOIN turns t ON t.session_id = s.id
+          WHERE ${sql.in("s.bot_id", botIds)} AND s.purpose = 'main' AND t.quiet = 0
+        ) l
+        WHERE l.place <= 2
+        ORDER BY l.bot_id, l.place
+      `,
+    });
+
+    /** How many turns with work each bot has ended well, in its conversation and its rooms. */
+    const finishedWork = SqlSchema.findAll({
+      Request: BotIds,
+      Result: Schema.Struct({ bot_id: BotId, n: Schema.Int }),
+      execute: (botIds) => sql`
+        SELECT s.bot_id, COUNT(*) AS n
+        FROM sessions s JOIN turns t ON t.session_id = s.id
+        WHERE ${sql.in("s.bot_id", botIds)} AND s.purpose = 'main' AND t.quiet = 0
+          AND t.work_fold_entry_id IS NOT NULL
+          AND json_extract(t.outcome_json, '$._tag') = 'completed'
         GROUP BY s.bot_id
       `,
     });
@@ -359,6 +414,8 @@ export const layer = Layer.effect(
         held: new Set((yield* heldSessions(botIds)).map((row) => row.bot_id)),
         ignoring: new Set((yield* ignoringSessions(botIds)).map((row) => row.bot_id)),
         openings: byBot(yield* openingWakes(botIds)),
+        lastTurns: Map.groupBy(yield* lastTurns(botIds), (row) => row.bot_id),
+        finishedWork: byBot(yield* finishedWork(botIds)),
       };
     }, sql.withTransaction);
 
@@ -441,6 +498,32 @@ export const layer = Layer.effect(
       return { _tag: "idle" };
     };
 
+    /**
+     * What last happened to the bot, from its last two turns (`lastTurns`):
+     * its last turn that has ended, when that ended well, and whether its
+     * last turn set off again after one that failed.
+     */
+    const momentOf = (botId: BotId, found: Facts): BotMoment | null => {
+      const [last, before] = found.lastTurns.get(botId) ?? [];
+      if (last === undefined) return null;
+      const ended = last.finished_at === null ? before : last;
+      const finished =
+        ended !== undefined &&
+        ended.finished_at !== null &&
+        ended.outcome_json?._tag === "completed"
+          ? {
+              at: ended.finished_at,
+              asked: ended.asked,
+              worked: ended.worked
+                ? Duration.toSeconds(DateTime.distance(ended.started_at, ended.finished_at))
+                : 0,
+              count: found.finishedWork.get(botId)?.n ?? 0,
+            }
+          : null;
+      const recovered = before?.outcome_json?._tag === "failed" ? last.started_at : null;
+      return { finished, recovered };
+    };
+
     const standings = Effect.fn("BotStates.standings")(function* (botIds: ReadonlyArray<BotId>) {
       const result = new Map<BotId, BotStanding>();
       if (botIds.length === 0) return result;
@@ -457,6 +540,7 @@ export const layer = Layer.effect(
           settingsHeld: found.held.has(botId),
           forceStop: found.ignoring.has(botId),
           opening: opening === undefined ? "none" : opening.started ? "started" : "to-come",
+          moment: momentOf(botId, found),
         });
       }
       return result;
