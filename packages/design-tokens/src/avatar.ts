@@ -61,10 +61,14 @@ export interface AvatarFace {
   readonly lidTop: number;
   /** How far the lower lid has come up, 0 to 1. */
   readonly lidBottom: number;
+  /** The upper lid's edge turned this many degrees, clockwise: a mood's slant (`moodLooks`). */
+  readonly slant: number;
   /** A blink in progress, 0 to 1: it shuts both lids at once. */
   readonly blink: number;
   /** The pupil's radius. */
   readonly pupil: number;
+  /** The glint larger by this share: a bright eye. */
+  readonly glint: number;
   /** Where the eye looks, each -1 to 1 of how far the pupil can travel. */
   readonly gazeX: number;
   readonly gazeY: number;
@@ -321,19 +325,23 @@ function onStep(n: number, step: number): number {
 
 /**
  * A circle's part on one side of the horizontal line `y = chord`: above it
- * when `above`, else below. All of the circle past an edge, nothing short of it.
+ * when `above`, else below, the line turned `turn` radians about the
+ * circle's middle. All of the circle past an edge, nothing short of it.
  */
-function segment(r: number, chord: number, above: boolean): string {
+function segment(r: number, chord: number, above: boolean, turn = 0): string {
   "worklet";
   const covered = above ? chord + r : r - chord;
   if (covered <= 0) return "";
   if (covered >= 2 * r) return `M${-r} 0A${r} ${r} 0 1 1 ${r} 0A${r} ${r} 0 1 1 ${-r} 0Z`;
-  const w = fixed(Math.sqrt(r * r - chord * chord));
-  const y = fixed(chord);
+  const w = Math.sqrt(r * r - chord * chord);
+  const cos = Math.cos(turn);
+  const sin = Math.sin(turn);
+  // The chord's ends, turned: they stay on the circle, so the arc between them is the circle's.
+  const end = (x: number) => `${fixed(x * cos - chord * sin)} ${fixed(x * sin + chord * cos)}`;
   const large = covered > r ? 1 : 0;
   return above
-    ? `M${-w} ${y}A${r} ${r} 0 ${large} 1 ${w} ${y}Z`
-    : `M${w} ${y}A${r} ${r} 0 ${large} 1 ${-w} ${y}Z`;
+    ? `M${end(-w)}A${r} ${r} 0 ${large} 1 ${end(w)}Z`
+    : `M${end(w)}A${r} ${r} 0 ${large} 1 ${end(-w)}Z`;
 }
 
 /** The part of the circle about (0, 0) of radius `outer` that the circle about (0, `cy`) of radius `r` covers. */
@@ -521,7 +529,7 @@ export function avatarFrame(
         : {
             x: length(px0 + pupil * 0.36),
             y: length(py0 - pupil * 0.38),
-            r: length(pupil * (little ? littleFace.glint : 0.27)),
+            r: length(pupil * (little ? littleFace.glint : 0.27 * (1 + face.glint))),
           },
     spiral: {
       opacity: onStep(dizzy, 1 / 32),
@@ -536,7 +544,7 @@ export function avatarFrame(
     },
     blush: onStep(clamp01(face.blush), 1 / 32),
     cheek: overlap(lid, length(R * 2 + 3 + (R + 2.4 - (R * 2 + 3)) * face.cheek), R + 1),
-    upperLid: segment(lid, top, true),
+    upperLid: segment(lid, top, true, turnOf((face.slant * Math.PI) / 180)),
     lowerLid: segment(lid, bottom, false),
     arc: `M${turn(-10.5, k * 0.45)}Q${turn(0, -k)} ${turn(10.5, k * 0.45)}`,
     arcOpacity: laughing ? 0 : shutOpacity,

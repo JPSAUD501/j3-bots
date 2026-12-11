@@ -14,8 +14,10 @@ import { readPng } from "./readPng.ts";
 const idle: AvatarFace = {
   lidTop: 0,
   lidBottom: 0,
+  slant: 0,
   blink: 0,
   pupil: 6.2,
+  glint: 0,
   gazeX: 0,
   gazeY: 0,
   shut: 0,

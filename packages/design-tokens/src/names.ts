@@ -119,3 +119,25 @@ export function freeAvatar(
       : best;
   }, first);
 }
+
+/**
+ * The axes of a bot's temperament (decision 0189): how it carries itself on
+ * its own, which the bot deduces from its job. `energy` is its tempo, how
+ * fast it breathes and how big it moves; `curiosity` is its attention, how
+ * often and how far its eye goes out to the world; `warmth` is how much of
+ * what it feels it shows, and how much it turns to others.
+ */
+export const temperamentAxes = ["energy", "curiosity", "warmth"] as const;
+
+export type TemperamentAxis = (typeof temperamentAxes)[number];
+
+/** How much of an axis a bot has. */
+export const temperamentLevels = ["low", "mid", "high"] as const;
+
+export type TemperamentLevel = (typeof temperamentLevels)[number];
+
+/** A bot's temperament: a level on each axis. */
+export type Temperament = { readonly [Axis in TemperamentAxis]: TemperamentLevel };
+
+/** The temperament of a bot that has not set its own yet: the middle of every axis. */
+export const neutralTemperament: Temperament = { energy: "mid", curiosity: "mid", warmth: "mid" };

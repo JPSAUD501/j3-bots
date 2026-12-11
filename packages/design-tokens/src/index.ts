@@ -2,6 +2,7 @@
 export * from "./appIconArt.ts";
 export * from "./avatar.ts";
 export * from "./avatarMotion.ts";
+export * from "./avatarPersonality.ts";
 export * from "./avatarShapes.ts";
 export * from "./botPalette.ts";
 export * from "./browserIconArt.ts";

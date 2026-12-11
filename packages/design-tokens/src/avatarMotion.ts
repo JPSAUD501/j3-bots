@@ -29,6 +29,10 @@
  * - Nothing it does by itself loops: its breath, its weight and its eye drift
  *   on smooth seeded noise (`avatarNoise`), its blinks and acts come at
  *   irregular times, and no act it picks by itself comes twice running.
+ * - What it does by itself follows its bearing (`setAvatarBearing`,
+ *   `avatarPersonality.ts`): its temperament sets its tempo, its attention
+ *   and how much it shows; a mood shows in its eye and how it stands; a kind
+ *   of work has a pose of its own; and late at night an idle bot is drowsier.
  *
  * The functions a frame runs are worklets, so the mobile app runs them on the
  * UI thread; elsewhere the directive is an ordinary string. As the app builds
@@ -43,6 +47,17 @@ import {
   type AvatarLight,
   type AvatarSignal,
 } from "./avatar.ts";
+import {
+  moodLooks,
+  plainBearing,
+  temperTraits,
+  workLooks,
+  type AvatarBearing,
+  type AvatarMoodName,
+  type AvatarWork,
+  type MoodLook,
+  type TemperTraits,
+} from "./avatarPersonality.ts";
 import type { AvatarShapeName } from "./names.ts";
 import { springs, springStep, stage, type SpringState } from "./springs.ts";
 
@@ -675,6 +690,114 @@ const ACTS = {
     { until: 1.42, lid: 0, tall: 0.04, wide: 1.2, perk: 2 },
     { until: 1.9, lid: 0.3 },
   ],
+  // Its signature moments (decision 0189), each three ways: for a calm bot, most bots and a
+  // lively one (`tempered`). A big task it was asked for, done: it stands tall, pleased.
+  doneCalm: [
+    { until: 0.6, tall: 0.06, lid: 0, wide: 0.6, perk: 3, look: [0, -0.45] },
+    { until: 1.7, tall: 0.05, smile: 1, lid: 0.2, perk: 3, look: [0, -0.35] },
+    { until: 2.1 },
+  ],
+  done: [
+    { until: 0.1, duck: 5 },
+    { until: 0.6, launch: 10, happy: 1, tall: 0.04, flick: 4 },
+    { until: 1.6, smile: 1, lid: 0, tall: 0.04, perk: 3, look: [0, -0.3] },
+  ],
+  doneLively: [
+    { until: 0.1, duck: 6 },
+    { until: 0.85, launch: 14, spin: 1, happy: 1, flick: 6 },
+    { until: 0.95, duck: 3 },
+    { until: 1.35, launch: 6, happy: 1 },
+    { until: 2, smile: 1, lid: 0, perk: 3 },
+  ],
+  // Its first task, done: it looks itself over, surprised, then it is pleased.
+  firstCalm: [
+    { until: 0.7, look: [0, 0.75], wide: 1.4, lid: 0 },
+    { until: 1.7, look: [0, -0.2], tall: 0.05, smile: 1, blush: 0.6, lid: 0 },
+    { until: 2.1 },
+  ],
+  first: [
+    { until: 0.6, look: [0, 0.75], wide: 1.6, lid: 0 },
+    { until: 0.7, duck: 4 },
+    { until: 1.2, launch: 8, happy: 1, blush: 0.8 },
+    { until: 1.9, smile: 1, blush: 0.8, lid: 0 },
+  ],
+  firstLively: [
+    { until: 0.5, look: [0, 0.75], wide: 1.8, lid: 0 },
+    { until: 0.6, duck: 5 },
+    { until: 1.2, launch: 12, spin: 1, happy: 1, blush: 1 },
+    { until: 1.9, smile: 1, blush: 1, lid: 0, flick: 4 },
+  ],
+  // A round count of tasks: it looks up at its light, which glows, and sparkles fly.
+  milestone: [
+    { until: 0.3, perk: 4, tall: 0.04, look: [0, -0.85], wide: 1 },
+    { until: 1.4, smile: 1, lid: 0, perk: 4, tall: 0.03, look: [0, -0.7] },
+    { until: 1.7 },
+  ],
+  // Back on its feet after an error: it composes itself.
+  composedCalm: [
+    { until: 0.9, tall: 0.05, lid: 0.5, mouth: 0.3 },
+    { until: 1.9, duck: 3, lid: 0.3 },
+    { until: 2.4, smile: 0.6, lid: 0 },
+  ],
+  composed: [
+    { until: 0.55, shake: 6, lid: 0.3 },
+    { until: 1.15, tall: 0.05, perk: 3, lid: 0, wide: 0.6 },
+    { until: 1.7, smile: 0.7, lid: 0 },
+  ],
+  composedLively: [
+    { until: 0.45, shake: 9, lid: 0.35, duck: 1 },
+    { until: 0.55, duck: 3 },
+    { until: 0.95, launch: 6, tall: 0.04, perk: 4, wide: 0.8, lid: 0 },
+    { until: 1.45, smile: 0.8, lid: 0 },
+  ],
+  // The day's first open: it stretches and wakes up.
+  dawnCalm: [
+    { until: 1.4, tall: 0.09, lid: 0.7, mouth: 0.8, perk: 4 },
+    { until: 2.2, duck: 2.5, lid: 0.3 },
+    { until: 2.6, lid: 0 },
+  ],
+  dawn: [
+    { until: 0.9, tall: 0.09, lid: 0.6, mouth: 0.6, perk: 4 },
+    { until: 1.3, shake: 4, lid: 0.2 },
+    { until: 1.6, lid: 0, wide: 0.6 },
+  ],
+  dawnLively: [
+    { until: 0.6, tall: 0.09, lid: 0.5, mouth: 0.4, perk: 5 },
+    { until: 0.7, duck: 3 },
+    { until: 1.05, launch: 5, wide: 0.8, lid: 0 },
+    { until: 1.4 },
+  ],
+  // A team: it nods to a teammate that finished, and hails one it often works with, its
+  // antenna waved their way. Its eye stays on them.
+  teamNod: [
+    { until: 0.16, duck: 2.4, lean: 2, lid: 0.3, smile: 0.4 },
+    { until: 0.5, lid: 0, smile: 0.4 },
+  ],
+  hail: [
+    { until: 0.12, flick: 7, perk: 3, smile: 0.6 },
+    { until: 0.26, flick: -3, perk: 3, smile: 0.6 },
+    { until: 0.5, flick: 5, smile: 0.8 },
+    { until: 0.85, smile: 0.6 },
+  ],
+  // Its work: a burst of keys as it writes, an impatient bounce as a command runs, a click
+  // as it browses.
+  keys: [
+    { until: 0.06, duck: 1.5 },
+    { until: 0.13 },
+    { until: 0.19, duck: 1.5 },
+    { until: 0.26 },
+    { until: 0.32, duck: 1.5 },
+    { until: 0.42 },
+  ],
+  tap: [
+    { until: 0.06, duck: 2 },
+    { until: 0.34, launch: 2.4 },
+    { until: 0.42 },
+  ],
+  click: [
+    { until: 0.1, duck: 1.4, shift: 0.8 },
+    { until: 0.32 },
+  ],
 } as const satisfies Record<string, ReadonlyArray<Beat>>;
 
 type ActName = keyof typeof ACTS;
@@ -765,6 +888,48 @@ export const avatarFavorites = {
 const FONDNESS = 0.3;
 
 /**
+ * What an idle bot of a temperament does more often, beyond what every bot
+ * does: a lively one bounces and dances, a calm one stretches and sways, a
+ * curious one looks about, an incurious one keeps to itself, a warm one hums
+ * and winks, a cool one flicks its antenna and scans.
+ */
+const TEMPER_ACTS = {
+  energy: [
+    ["stretch", "tilt", "hum"],
+    [],
+    ["bounce", "tapDance", "shuffle", "flick"],
+  ],
+  curiosity: [["stretch", "fidget"], [], ["around", "peek", "scan", "tilt"]],
+  warmth: [["flick", "scan"], [], ["hum", "wink"]],
+} as const satisfies {
+  readonly [Axis in "energy" | "curiosity" | "warmth"]: readonly [
+    ReadonlyArray<ActName>,
+    ReadonlyArray<ActName>,
+    ReadonlyArray<ActName>,
+  ];
+};
+/** How often an idle bot picks among what its temperament does more often. */
+const TEMPER_FONDNESS = 0.35;
+
+/**
+ * What a mood has an idle bot do, by its energy, calm or lively; a bot of
+ * middling energy does either. Proud preens or bounces; relieved stretches
+ * or shakes it off; content hums or winks; calm sways; sleepy dozes.
+ */
+const MOOD_ACTS = {
+  proud: [["preen", "stretch"], ["bounce", "tapDance"]],
+  relieved: [["stretch", "tilt"], ["wobble", "fidget"]],
+  focused: [[], []],
+  content: [["hum", "tilt"], ["wink", "shuffle"]],
+  calm: [["tilt", "around"], ["tilt", "around"]],
+  sleepy: [["yawn", "nodOff"], ["yawn", "fidget"]],
+} as const satisfies Readonly<
+  Record<AvatarMoodName, readonly [ReadonlyArray<ActName>, ReadonlyArray<ActName>]>
+>;
+/** How often, at a mood's full strength, an idle bot picks what the mood has it do. */
+const MOOD_FONDNESS = 0.5;
+
+/**
  * How a bot calms down after a long while left alone in idle: from `after`
  * seconds it slows, and by `full` it dozes, breathing slower and deeper,
  * its lids heavy and its antenna drooping, doing little and yawning. Anything
@@ -793,7 +958,9 @@ function beatAt(act: Act, seconds: number): { readonly beat: Beat; readonly inde
 interface Eased {
   readonly lidTop: number;
   readonly lidBottom: number;
+  readonly slant: number;
   readonly pupil: number;
+  readonly glint: number;
   readonly shut: number;
   readonly curve: number;
   readonly roll: number;
@@ -833,6 +1000,19 @@ export interface AvatarSim {
   readonly pose: AvatarPose | null;
   /** How much larger the whole body is drawn, as a share: it swells as it takes a little one in. */
   readonly swell: SpringState;
+  /** What the app says of the bot besides its state (`setAvatarBearing`), and its temperament as numbers. */
+  readonly bearing: AvatarBearing;
+  readonly temper: TemperTraits;
+  /** The mood it shows: a new one takes its place once it has faded out. */
+  readonly moodName: AvatarMoodName | null;
+  /** How strongly it shows, 0 to 1, easing toward the bearing's. */
+  readonly moodLevel: number;
+  /** Which way a teammate it looks at is, as its eye sees it (`setAvatarGlance`); null for none. */
+  readonly glance: { readonly x: number; readonly y: number } | null;
+  /** When a burst of sparkles last flew off it for a milestone. */
+  readonly sparkAt: number;
+  /** How far round its working ring has turned, in degrees: it turns as fast as its work goes. */
+  readonly ringTurn: number;
   /** The body's lean, and the antenna tip's lag behind the body. */
   readonly tilt: SpringState;
   readonly lagX: SpringState;
@@ -945,7 +1125,9 @@ function settled(state: AvatarState, traits: AvatarTraits, mouth: number): Eased
   return {
     lidTop: p.lidTop,
     lidBottom: p.lidBottom,
+    slant: 0,
     pupil: p.pupil,
+    glint: 0,
     shut: p.shut === null ? 0 : 1,
     curve: p.shut?.curve ?? 0,
     roll: p.shut?.roll ?? 0,
@@ -992,8 +1174,10 @@ function compose(
   return {
     lidTop: eased.lidTop,
     lidBottom: eased.lidBottom,
+    slant: eased.slant,
     blink,
     pupil: eased.pupil,
+    glint: eased.glint,
     gazeX: Math.min(1, Math.max(-1, gaze.x)),
     gazeY: Math.min(1, Math.max(-1, gaze.y)),
     shut: eased.shut,
@@ -1105,6 +1289,13 @@ export function createAvatar(seed: number, state: AvatarState): AvatarSim {
     pressedAt: 0,
     pose: null,
     swell: REST,
+    bearing: plainBearing,
+    temper: temperTraits(plainBearing.temperament),
+    moodName: null,
+    moodLevel: 0,
+    glance: null,
+    sparkAt: -9,
+    ringTurn: 0,
     tilt: { x: POSES[state].tilt, v: 0 },
     lagX: REST,
     lagY: REST,
@@ -1155,6 +1346,45 @@ export function setAvatarShape(sim: AvatarSim, shape: AvatarShapeName): AvatarSi
   return sim.shape === shape ? sim : { ...sim, shape };
 }
 
+/**
+ * `sim` with `bearing`: its temperament, its mood, the kind of work it is on
+ * and the hour. Nothing moves at once: its pose and its tempo ease over, and
+ * a new mood shows once the one before has faded out.
+ */
+export function setAvatarBearing(sim: AvatarSim, bearing: AvatarBearing): AvatarSim {
+  "worklet";
+  const before = sim.bearing;
+  if (before === bearing) return sim;
+  const t = bearing.temperament;
+  const sameTemper =
+    before.temperament.energy === t.energy &&
+    before.temperament.curiosity === t.curiosity &&
+    before.temperament.warmth === t.warmth;
+  // A new kind of work starts its eye on it afresh.
+  const newWork =
+    before.work !== bearing.work && sim.state === "working"
+      ? { readX: -0.6, readLine: 0, readUp: false, nextRead: sim.time + 0.2 }
+      : {};
+  return { ...sim, ...newWork, bearing, temper: sameTemper ? sim.temper : temperTraits(t) };
+}
+
+/**
+ * `sim` looking toward a teammate, `glance` the way to it as its eye sees it
+ * (`glanceToward`), or at nothing in particular with null. Only an idle bot
+ * looks: one at work keeps its eye on it.
+ */
+export function setAvatarGlance(
+  sim: AvatarSim,
+  glance: { readonly x: number; readonly y: number } | null,
+): AvatarSim {
+  "worklet";
+  const same =
+    glance === null
+      ? sim.glance === null
+      : sim.glance !== null && sim.glance.x === glance.x && sim.glance.y === glance.y;
+  return same ? sim : { ...sim, glance };
+}
+
 /** Something that happens to an avatar, which it answers. */
 export type AvatarPoke =
   /** A hop: it wants attention. */
@@ -1189,6 +1419,20 @@ export type AvatarPoke =
   | "catch"
   /** Its step of a routine ended: it smiles a moment. */
   | "smile"
+  /** A big task the operator asked for is done: it stands tall, pleased (decision 0189). */
+  | "done"
+  /** Its first task is done: it looks itself over, surprised, then is pleased. */
+  | "first"
+  /** It reached a round count of tasks: its light glows and sparkles fly. */
+  | "milestone"
+  /** It is back on its feet after an error: it composes itself. */
+  | "composed"
+  /** The operator opened the app for the first time today: it stretches. */
+  | "dawn"
+  /** A teammate it looks at finished: it nods to them. */
+  | "teamNod"
+  /** A teammate it often works with is beside it: it waves its antenna their way. */
+  | "hail"
   /** It comes in from above, into its place: an entrance. */
   | "arrive"
   /** The same from just above, as into a row of a list. */
@@ -1225,7 +1469,9 @@ function startBeat(sim: AvatarSim, beat: Beat | undefined, index: number): Avata
   return {
     ...sim,
     beat: index,
-    ...(beat.launch === undefined ? {} : { hop: launch(sim.hop, sim.air, beat.launch), air: true }),
+    ...(beat.launch === undefined
+      ? {}
+      : { hop: launch(sim.hop, sim.air, beat.launch * sim.temper.answer), air: true }),
     ...(beat.spin === undefined ? {} : { spinTo: sim.spinTo + 360 * beat.spin * sim.actSide }),
     ...(beat.kick === undefined ? {} : { jelly: { x: sim.jelly.x, v: sim.jelly.v + beat.kick } }),
   };
@@ -1288,13 +1534,50 @@ function smooth(t: number): number {
   return c * c * (3 - 2 * c);
 }
 
-/** How calm `sim` has grown, 0 to 1, from how long it has been left alone in idle (`avatarCalm`). */
+/**
+ * How calm `sim` has grown, 0 to 1, from how long it has been left alone in
+ * idle (`avatarCalm`), how late it is (`avatarNight`) and how sleepy it is:
+ * the night alone never puts it fully to sleep.
+ */
 function calmOf(sim: AvatarSim): number {
   "worklet";
   if (sim.state !== "idle") return 0;
-  return smooth(
+  const alone = smooth(
     (sim.time - sim.quietSince - avatarCalm.after) / (avatarCalm.full - avatarCalm.after),
   );
+  const sleepy = sim.moodName === "sleepy" ? sim.moodLevel * 0.75 : 0;
+  return Math.max(alone, sim.bearing.night * 0.85, sleepy);
+}
+
+/** Whether a mood shows in `state`: never while the bot needs the operator, is stuck or asleep. */
+function moodShows(state: AvatarState): boolean {
+  "worklet";
+  return state !== "waiting" && state !== "blocked" && state !== "offline";
+}
+
+/** The mood `sim` shows and how much of it, its warmth taken in; null for none. */
+function moodOf(sim: AvatarSim): { readonly look: MoodLook; readonly amount: number } | null {
+  "worklet";
+  if (sim.moodName === null || sim.moodLevel < 0.001 || !moodShows(sim.state)) return null;
+  return { look: moodLooks[sim.moodName], amount: sim.moodLevel * sim.temper.express };
+}
+
+/** A mood's factor `factor` on a time, as much of it as `amount` shows. */
+function moodFactor(factor: number, amount: number): number {
+  "worklet";
+  return 1 + (factor - 1) * Math.min(1, amount);
+}
+
+/** Of three ways to do something, the one for `sim`'s energy: calm, as most, lively. */
+function tempered(sim: AvatarSim, calm: ActName, most: ActName, lively: ActName): ActName {
+  "worklet";
+  return sim.temper.energy === 0 ? calm : sim.temper.energy === 2 ? lively : most;
+}
+
+/** The side `sim`'s teammate is on, for an act played their way. */
+function glanceSide(sim: AvatarSim): number {
+  "worklet";
+  return sim.glance !== null && sim.glance.x < 0 ? -1 : 1;
 }
 
 /** `sim` cheering, one of `CHEERS` other than the one it gave last, by `chance`. */
@@ -1385,6 +1668,23 @@ export function pokeAvatar(sim: AvatarSim, poke: AvatarPoke): AvatarSim {
       return { ...begin(woken, "reach"), litAt: sim.time + 0.24 };
     case "smile":
       return begin(woken, "smile");
+    case "done":
+      return {
+        ...begin(woken, tempered(sim, "doneCalm", "done", "doneLively")),
+        litAt: sim.time + 0.3,
+      };
+    case "first":
+      return begin(woken, tempered(sim, "firstCalm", "first", "firstLively"));
+    case "milestone":
+      return { ...begin(woken, "milestone"), litAt: sim.time + 0.2, sparkAt: sim.time + 0.3 };
+    case "composed":
+      return begin(woken, tempered(sim, "composedCalm", "composed", "composedLively"));
+    case "dawn":
+      return begin(woken, tempered(sim, "dawnCalm", "dawn", "dawnLively"));
+    case "teamNod":
+      return begin(woken, "teamNod", glanceSide(sim));
+    case "hail":
+      return begin(woken, "hail", glanceSide(sim));
     case "arrive":
     case "drop":
       return {
@@ -1538,15 +1838,21 @@ function breathe(sim: AvatarSim, dt: number, slow: number): AvatarSim {
   };
   const T = sim.time + dt;
   const calm = calmOf(sim);
+  const temper = sim.temper;
+  const mood = moodOf(sim);
+  const amount = mood?.amount ?? 0;
   let { blinkAt: blinkedAt, blinkFor, nextBlink } = sim;
   if (T > nextBlink) {
     blinkedAt = T;
-    blinkFor = calm > 0.6 ? 0.42 : 0.2 + next() * 0.06;
+    blinkFor = (calm > 0.6 ? 0.42 : 0.2 + next() * 0.06) * temper.blink;
     // An exponential wait, cut short of its longest, so blinks bunch and spread as an eye's do.
-    nextBlink = T + (next() < 0.16 ? 0.3 : 1.2 + -Math.log(1 - next() * 0.98) * 3.1 * (1 + calm));
+    const gap = temper.blinks * moodFactor(mood?.look.blinks ?? 1, amount);
+    nextBlink =
+      T + (next() < 0.16 ? 0.3 : 1.2 + -Math.log(1 - next() * 0.98) * 3.1 * (1 + calm) * gap);
   }
   const pace = 1 + 0.22 * avatarNoise(T * 0.17, sim.traits.noise + 23);
-  const rate = pace / (sim.traits.breath * (1 + 0.55 * calm) * (1 + slow));
+  const slower = temper.breath * moodFactor(mood?.look.breath ?? 1, amount);
+  const rate = pace / (sim.traits.breath * slower * (1 + 0.55 * calm) * (1 + slow));
   return {
     ...sim,
     time: T,
@@ -1563,12 +1869,170 @@ function breathOf(sim: AvatarSim): number {
   "worklet";
   if (asleep(sim.state)) return 0;
   const calm = calmOf(sim);
+  const mood = moodOf(sim);
+  const deeper = sim.temper.depth * moodFactor(mood?.look.depth ?? 1, mood?.amount ?? 0);
   const depth =
-    0.015 * (0.85 + 0.3 * avatarNoise(sim.time * 0.11, sim.traits.noise + 29)) * (1 + 0.35 * calm);
+    0.015 *
+    (0.85 + 0.3 * avatarNoise(sim.time * 0.11, sim.traits.noise + 29)) *
+    (1 + 0.35 * calm) *
+    deeper;
   const p = sim.breathPhase;
   // In quicker than out, so it reads as a breath and not a wobble.
   const shape = Math.sin(p) + 0.22 * Math.sin(2 * p + 0.8);
   return (stuck(sim.state) ? 0.35 : 1) * depth * shape;
+}
+
+/** Where a working bot's eye is along its work, and when it moves on. */
+interface Reading {
+  readonly readX: number;
+  readonly readLine: number;
+  readonly readUp: boolean;
+  readonly nextRead: number;
+}
+
+/** What a working bot's body does as its eye moves on: a small push to its squash, or an act. */
+type WorkMove = Reading & { readonly bump: number; readonly act: "keys" | "tap" | "click" | null };
+
+/**
+ * A working bot's eye on its work (`workLooks`), moved on at `T` by `next`'s
+ * draws: it reads in lines, a few jumps along, a sweep back and every few
+ * lines a look up; it types in bursts along a line; it scrolls down a page
+ * and back up; it waits on a command; it sweeps (`workLook`). Work of
+ * another kind is read in lines, a little quicker.
+ */
+function workStep(work: AvatarWork | null, r: Reading, T: number, next: () => number): WorkMove {
+  "worklet";
+  if (T <= r.nextRead) return { ...r, bump: 0, act: null };
+  switch (work) {
+    case "writing": {
+      const atEnd = r.readX > 0.45;
+      return {
+        readX: atEnd ? -0.5 : r.readX + 0.06 + next() * 0.05,
+        readLine: atEnd ? r.readLine + 1 : r.readLine,
+        readUp: false,
+        nextRead: T + 0.55 + next() * 0.9,
+        bump: 0,
+        act: "keys",
+      };
+    }
+    case "browsing": {
+      const atFoot = r.readLine >= 8;
+      return {
+        readX: (next() - 0.5) * 0.5,
+        readLine: atFoot ? 0 : r.readLine + 1,
+        readUp: false,
+        nextRead: T + (atFoot ? 0.5 : 0.35 + next() * 0.5),
+        bump: 0,
+        act: atFoot && next() < 0.5 ? "click" : null,
+      };
+    }
+    case "running":
+      return { ...r, nextRead: T + 2.2 + next() * 2.6, bump: 0, act: next() < 0.55 ? "tap" : null };
+    case "searching":
+      return { ...r, nextRead: T + 1, bump: 0, act: null };
+    case "reading":
+    case null: {
+      const slow = work === "reading" ? 1.6 : 1;
+      if (r.readUp) return { ...r, readUp: false, nextRead: T + 0.2 * slow, bump: 0, act: null };
+      if (r.readX < 0.5) {
+        return {
+          ...r,
+          readX: Math.min(0.6, r.readX + (0.22 + next() * 0.2) / slow),
+          nextRead: T + (0.15 + next() * 0.25) * slow,
+          bump: work === "reading" ? 0.12 : 0.25,
+          act: null,
+        };
+      }
+      const line = r.readLine + 1;
+      const up = line > 2 + next() * 3;
+      return {
+        readX: -0.62,
+        readLine: up ? 0 : line,
+        readUp: up,
+        nextRead: T + (up ? 0.55 + next() * 0.4 : 0.28) * slow,
+        bump: 0,
+        act: null,
+      };
+    }
+  }
+}
+
+/**
+ * Where a working bot's eye looks on its work at `T`, how far it leans with
+ * it, and how far its antenna swivels the other way (`workStep`).
+ */
+function workLook(
+  work: AvatarWork | null,
+  r: Reading,
+  T: number,
+  seed: number,
+): { readonly x: number; readonly y: number; readonly lean: number; readonly swivel: number } {
+  "worklet";
+  switch (work) {
+    case "writing":
+      return { x: r.readX, y: 0.72 + (r.readLine % 2) * 0.06, lean: 1.2 * r.readX, swivel: 0 };
+    case "browsing":
+      return { x: r.readX, y: -0.35 + r.readLine * 0.09, lean: 0, swivel: 0 };
+    case "running":
+      return { x: 0.04 + 0.05 * avatarNoise(T * 0.8, seed + 37), y: 0.06, lean: 0, swivel: 0 };
+    case "searching": {
+      const x = Math.min(1, Math.max(-1, 1.6 * avatarNoise(T * 0.42, seed + 41)));
+      return { x, y: -0.1 + 0.15 * avatarNoise(T * 0.3, seed + 43), lean: 4 * x, swivel: -14 * x };
+    }
+    case "reading":
+      return {
+        x: r.readUp ? 0.1 : r.readX,
+        y: r.readUp ? -0.3 : 0.42 + (r.readLine % 3) * 0.08,
+        lean: 1.2 * r.readX,
+        swivel: 0,
+      };
+    case null:
+      return {
+        x: r.readUp ? 0.1 : r.readX,
+        y: r.readUp ? -0.3 : 0.22 + (r.readLine % 3) * 0.09,
+        lean: 1.6 * r.readX,
+        swivel: 0,
+      };
+  }
+}
+
+/** What `temper` has an idle bot do more often (`TEMPER_ACTS`). */
+function temperActs(temper: TemperTraits): ReadonlyArray<ActName> {
+  "worklet";
+  return [
+    ...TEMPER_ACTS.energy[temper.energy],
+    ...TEMPER_ACTS.curiosity[temper.curiosity],
+    ...TEMPER_ACTS.warmth[temper.warmth],
+  ];
+}
+
+/**
+ * What an idle `sim` picks its next act from, by `fond` and `moody`, draws
+ * from 0 to 1: dozing, what dozes; else, as often as its mood shows, what the
+ * mood has it do; else, now and then, what its shape is fondest of or what
+ * its temperament does more often; else what every bot does.
+ */
+function idlePool(
+  sim: AvatarSim,
+  calm: number,
+  amount: number,
+  fond: number,
+  moody: number,
+): ReadonlyArray<ActName> {
+  "worklet";
+  if (calm > 0.6) return DOZING_ACTS;
+  if (sim.moodName !== null && moody < MOOD_FONDNESS * Math.min(1, amount)) {
+    const [calmActs, livelyActs] = MOOD_ACTS[sim.moodName];
+    const energy = sim.temper.energy;
+    const acts =
+      energy === 0 ? calmActs : energy === 2 ? livelyActs : fond < 0.5 ? calmActs : livelyActs;
+    if (acts.length > 0) return acts;
+  }
+  const favorites = sim.shape === null ? null : avatarFavorites[sim.shape];
+  if (favorites !== null && fond < FONDNESS) return favorites;
+  const flavour = temperActs(sim.temper);
+  if (flavour.length > 0 && fond < FONDNESS + TEMPER_FONDNESS) return flavour;
+  return IDLE_ACTS;
 }
 
 /**
@@ -1639,6 +2103,11 @@ export function stepAvatar(
   const traits = sim.traits;
   const sleeping = asleep(state);
   const calm = calmOf(sim);
+  const temper = sim.temper;
+  const mood = moodOf(sim);
+  const amount = mood?.amount ?? 0;
+  const work = state === "working" ? sim.bearing.work : null;
+  const workPose = work === null ? null : workLooks[work];
   let { blinkAt: blinkedAt } = breathed;
   let { nextGlance, nextFlick, nextAct, restX, restY, flickX, flickY } = sim;
   let { side, readX, readLine, readUp, nextRead, recent, calls, quietSince } = sim;
@@ -1657,15 +2126,15 @@ export function stepAvatar(
         restX = traits.gazeX;
         restY = traits.gazeY;
       } else {
-        restX = (next() - 0.5) * 1.5;
-        restY = (next() - 0.6) * 0.9;
+        restX = (next() - 0.5) * 1.5 * temper.range;
+        restY = (next() - 0.6) * 0.9 * temper.range;
       }
       // A big glance takes a blink with it, often, as an eye's does.
       if (Math.abs(restX - before) > 0.6 && next() < 0.4) {
         blinkedAt = T;
         current = { ...current, blinkFor: 0.2 };
       }
-      nextGlance = T + (1.4 + next() * 4.6) * (1 + 1.5 * calm);
+      nextGlance = T + (1.4 + next() * 4.6) * (1 + 1.5 * calm) * temper.glances;
     }
   } else if (state === "thinking") {
     // It looks up to one side, then the other, now and then.
@@ -1677,24 +2146,15 @@ export function stepAvatar(
         current = { ...current, blinkFor: 0.22 };
       }
     }
-  } else if (state === "working" && T > nextRead) {
-    // It reads in lines: a few jumps along, a sweep back, and every few lines a look up.
-    if (readUp) {
-      readUp = false;
-      nextRead = T + 0.2;
-    } else if (readX < 0.5) {
-      readX = Math.min(0.6, readX + 0.22 + next() * 0.2);
-      nextRead = T + 0.15 + next() * 0.25;
-      current = { ...current, jelly: { x: current.jelly.x, v: current.jelly.v + 0.25 } };
-    } else {
-      readX = -0.62;
-      readLine += 1;
-      nextRead = T + 0.28;
-      if (readLine > 2 + next() * 3) {
-        readLine = 0;
-        readUp = true;
-        nextRead = T + 0.55 + next() * 0.4;
-      }
+  }
+  // At work, its eye goes over the work the way the work goes (`workStep`).
+  let workAct: WorkMove["act"] = null;
+  if (state === "working") {
+    const moved = workStep(work, { readX, readLine, readUp, nextRead }, T, next);
+    ({ readX, readLine, readUp, nextRead } = moved);
+    workAct = moved.act;
+    if (moved.bump > 0) {
+      current = { ...current, jelly: { x: current.jelly.x, v: current.jelly.v + moved.bump } };
     }
   }
   // Small flicks about where it looks, so an eye held on something is never frozen.
@@ -1718,13 +2178,27 @@ export function stepAvatar(
     ? 0
     : (stuck(state) ? 0.3 : 1) *
       (1 - 0.6 * calm) *
+      temper.drift *
       (1.6 * avatarNoise(T * 0.23, traits.noise + 11) +
         0.7 * avatarNoise(T * 0.61, traits.noise + 17));
   const attention = sim.eased.attention;
-  const reading = state === "working" ? 1.6 * readX : 0;
+  const onWork =
+    state === "working"
+      ? workLook(work, { readX, readLine, readUp, nextRead }, T, traits.noise)
+      : null;
   const pondering = state === "thinking" ? -2.5 * side : 0;
   const gather = gathered(current);
-  const leanBase = p.tilt + drift + reading + pondering + (attending?.x ?? 0) * 3.5 * attention;
+  // It leans a little toward a teammate it looks at, and toward the pointer, as warm as it is.
+  const leaning =
+    ((state === "idle" ? (sim.glance?.x ?? 0) * 2.2 : 0) + (attending?.x ?? 0) * 3.5 * attention) *
+    temper.lean;
+  const leanBase =
+    (workPose?.tilt ?? p.tilt) +
+    drift +
+    (onWork?.lean ?? 0) +
+    pondering +
+    leaning +
+    (mood?.look.lean ?? 0) * amount;
   for (let pass = 0; pass < 8 && at < T - 1e-6; pass++) {
     const now = act === null ? null : beatAt(act, at - actAt);
     if (now === null) act = null;
@@ -1742,7 +2216,7 @@ export function stepAvatar(
     const trembling = current.pressed ? Math.sin(until * 47) * 2.2 * gather : 0;
     tilt = springStep(
       tilt,
-      leanBase + (beat?.lean ?? 0) * actSide + shaking + trembling,
+      leanBase + (beat?.lean ?? 0) * actSide * temper.answer + shaking + trembling,
       springs.soft.frequency,
       springs.soft.damping,
       seconds,
@@ -1778,9 +2252,9 @@ export function stepAvatar(
     current = { ...current, beat: 0 };
   }
 
-  // What it does by itself, on its seeded timers.
+  // What it does by itself, on its seeded timers, and what its work moves it to.
   if (
-    T > nextAct &&
+    (T > nextAct || workAct !== null) &&
     act === null &&
     current.pose === null &&
     !current.pressed &&
@@ -1788,7 +2262,9 @@ export function stepAvatar(
     !entering
   ) {
     let chosen: ActName | null = null;
-    if (state === "waiting" || state === "unread") {
+    if (workAct !== null) {
+      chosen = life === "full" ? workAct : null;
+    } else if (state === "waiting" || state === "unread") {
       // Of three calls, never the last: never the last two would make them a fixed round.
       chosen = pickFresh(state === "waiting" ? CALLS : NEWS, [recent[0], null], next());
       calls += 1;
@@ -1797,11 +2273,13 @@ export function stepAvatar(
       chosen = "sigh";
       nextAct = T + 6 + next() * 7;
     } else if (state === "idle" && life === "full") {
-      const favorites = sim.shape === null ? null : avatarFavorites[sim.shape];
-      const pool =
-        calm > 0.6 ? DOZING_ACTS : favorites !== null && next() < FONDNESS ? favorites : IDLE_ACTS;
-      chosen = pickFresh(pool, recent, next());
-      nextAct = T + (4 + next() * 9) * (1 + 2.2 * calm);
+      chosen = pickFresh(idlePool(sim, calm, amount, next(), next()), recent, next());
+      nextAct =
+        T +
+        (4 + next() * 9) *
+          (1 + 2.2 * calm) *
+          temper.acts *
+          moodFactor(mood?.look.acts ?? 1, amount);
     } else nextAct = T + 2 + next() * 2;
     if (chosen !== null) {
       recent = [chosen, recent[0]];
@@ -1824,14 +2302,15 @@ export function stepAvatar(
   let lookX = m.x;
   let lookY = m.y;
   if (state === "idle") {
-    lookX = restX;
-    lookY = restY + calm * 0.25;
+    // A teammate it looks at holds its eye in place of where it would rest it.
+    lookX = sim.glance?.x ?? restX;
+    lookY = (sim.glance?.y ?? restY) + calm * 0.25;
   } else if (state === "thinking") {
     lookX = 0.38 * side + 0.15 * avatarNoise(T * 0.6, traits.noise + 3);
     lookY = -0.6 + 0.14 * avatarNoise(T * 0.45, traits.noise + 5);
-  } else if (state === "working") {
-    lookX = readUp ? 0.1 : readX;
-    lookY = readUp ? -0.3 : 0.22 + (readLine % 3) * 0.09;
+  } else if (onWork !== null) {
+    lookX = onWork.x;
+    lookY = onWork.y;
   }
   if (!sleeping && !stuck(state)) {
     lookX += flickX;
@@ -1882,16 +2361,33 @@ export function stepAvatar(
 
   // The antenna's tip trails the body: behind a lean, a spin or a shift, below a rise, above a fall.
   const { frequency: pop, damping: popDamping } = springs.pop;
+  // A running command keeps its antenna humming.
+  const hum = work === "running" && life === "full" ? 0.45 * Math.sin(T * 57) : 0;
   const trailX =
     Math.min(9, Math.max(-9, -tilt.v * 0.06 - spin.v * 0.012 - shift.v * 0.3)) +
-    (beat?.flick ?? 0) * actSide;
+    (beat?.flick ?? 0) * actSide * temper.answer +
+    hum;
   const trailY = Math.min(8, Math.max(-9, -hop.v * 0.02));
   const lagX = springStep(sim.lagX, trailX, pop, popDamping, dt);
   const lagY = springStep(sim.lagY, trailY, pop, popDamping, dt);
   const lit = springStep(sim.lit, entering ? 0 : 1, pop, popDamping, dt);
   const swell = springStep(sim.swell, beat?.swell ?? 0, pop, popDamping, dt);
 
-  const target = settled(state, traits, m.mouth);
+  const settledPose = settled(state, traits, m.mouth);
+  const target: Eased =
+    workPose === null
+      ? settledPose
+      : {
+          ...settledPose,
+          lidTop: workPose.lid,
+          lidBottom: workPose.lidBottom,
+          pupil: workPose.pupil,
+          antennaAngle: workPose.antenna + traits.lean,
+          antennaLength: workPose.length,
+        };
+  // A mood's look, as much of it as shows; and how it stands, by its energy.
+  const moodLook = mood?.look;
+  const stance = moodShows(state) ? temper.stance : 0;
   const k = 1 - Math.exp(-dt * 13);
   const ks = 1 - Math.exp(-dt * 7);
   const kc = 1 - Math.exp(-dt * 16);
@@ -1904,13 +2400,31 @@ export function stepAvatar(
   const pressing = current.pressed ? 0.15 + 0.45 * gather : 0;
   const drowsy = state === "idle" ? calm : 0;
   const eased: Eased = {
-    lidTop: toward(e.lidTop, Math.max(beat?.lid ?? target.lidTop + drowsy * 0.3, pressing), k),
-    lidBottom: toward(
-      e.lidBottom,
-      Math.max(beat?.lidBottom ?? target.lidBottom, pressing * 0.8),
+    lidTop: toward(
+      e.lidTop,
+      Math.max(beat?.lid ?? target.lidTop + drowsy * 0.3 + (moodLook?.lid ?? 0) * amount, pressing),
       k,
     ),
-    pupil: toward(e.pupil, target.pupil + (beat?.wide ?? 0) + closeness * 1.3 - drowsy * 0.5, k),
+    lidBottom: toward(
+      e.lidBottom,
+      Math.max(
+        beat?.lidBottom ?? target.lidBottom + (moodLook?.lidBottom ?? 0) * amount,
+        pressing * 0.8,
+      ),
+      k,
+    ),
+    slant: toward(e.slant, beat?.lid === undefined ? (moodLook?.slant ?? 0) * amount : 0, ks),
+    pupil: toward(
+      e.pupil,
+      target.pupil +
+        (beat?.wide ?? 0) +
+        closeness * 1.3 -
+        drowsy * 0.5 +
+        (moodShows(state) ? temper.pupil : 0) +
+        (moodLook?.pupil ?? 0) * amount,
+      k,
+    ),
+    glint: toward(e.glint, (moodLook?.glint ?? 0) * amount, ks),
     shut: toward(e.shut, Math.max(target.shut, happy), kc),
     // A shut eye keeps the bend it last had while it opens again; a happy one bends up.
     curve: closing ? toward(e.curve, happy > 0.5 ? 6.5 : target.curve, k) : e.curve,
@@ -1918,24 +2432,59 @@ export function stepAvatar(
     // It eases with the shut eye, so the laugh's ^ holds until the eye has opened.
     laugh: toward(e.laugh, beat?.laugh ?? 0, kc),
     mouth: toward(e.mouth, Math.max(target.mouth, beat?.mouth ?? 0), km),
-    eyeLift: toward(e.eyeLift, target.eyeLift, k),
-    squash: toward(e.squash, target.squash - (beat?.tall ?? 0), k),
+    eyeLift: toward(e.eyeLift, target.eyeLift + (moodLook?.lift ?? 0) * amount, k),
+    squash: toward(
+      e.squash,
+      target.squash - (beat?.tall ?? 0) - (moodLook?.tall ?? 0) * amount - 0.012 * stance,
+      k,
+    ),
     antennaAngle: toward(
       e.antennaAngle,
-      target.antennaAngle + (attending?.x ?? 0) * 7 * attention + 25 * gather + 22 * drowsy,
+      target.antennaAngle +
+        (attending?.x ?? 0) * 7 * attention +
+        25 * gather +
+        22 * drowsy +
+        (moodLook?.antenna ?? 0) * amount -
+        4 * stance +
+        (onWork?.swivel ?? 0),
       ks,
     ),
     antennaLength: toward(
       e.antennaLength,
-      target.antennaLength + (beat?.perk ?? 0) - 4 * gather - 2.5 * drowsy,
+      target.antennaLength +
+        (beat?.perk ?? 0) -
+        4 * gather -
+        2.5 * drowsy +
+        (moodLook?.perk ?? 0) * amount +
+        1.2 * stance,
       k,
     ),
     lightScale: toward(e.lightScale, target.lightScale, k),
-    cheek: toward(e.cheek, Math.max(target.cheek, beat?.smile ?? 0, happy * 0.6), k),
+    cheek: toward(
+      e.cheek,
+      Math.max(
+        target.cheek,
+        beat?.smile ?? 0,
+        happy * 0.6,
+        (moodLook?.cheek ?? 0) * amount,
+        state === "idle" ? temper.smile : 0,
+      ),
+      k,
+    ),
     dizzy: toward(e.dizzy, beat?.dizzy ?? 0, k),
-    blush: toward(e.blush, beat?.blush ?? 0, ks),
-    attention: toward(e.attention, attending?.attention ?? 0, ks),
+    blush: toward(e.blush, Math.max(beat?.blush ?? 0, (moodLook?.blush ?? 0) * amount), ks),
+    attention: toward(e.attention, Math.min(1, (attending?.attention ?? 0) * temper.pointer), ks),
   };
+
+  // A mood eases in and out over a second or two; a new one shows once the last has faded.
+  const wanted = sim.bearing.mood;
+  let { moodName, moodLevel } = sim;
+  const goal = wanted !== null && wanted.name === moodName ? wanted.strength : 0;
+  moodLevel += (goal - moodLevel) * (1 - Math.exp(-dt * 1.8));
+  if (moodLevel < 0.02 && (wanted?.name ?? null) !== moodName) {
+    moodName = wanted?.name ?? null;
+  }
+  const ringTurn = (sim.ringTurn + dt * (workPose?.ring ?? 150)) % 360;
 
   return {
     ...current,
@@ -1978,6 +2527,9 @@ export function stepAvatar(
     readLine,
     readUp,
     nextRead,
+    moodName,
+    moodLevel,
+    ringTurn,
   };
 }
 
@@ -2058,13 +2610,15 @@ export function avatarFace(sim: AvatarSim): AvatarFace {
     { scale: 0.5 + 0.5 * Math.max(0, sim.lit.x), glow: glowAt(T - sim.litAt) },
     (T * 400) % 360,
     {
-      ring: (T * 150) % 360,
+      ring: sim.ringTurn,
       ping,
       pingOpacity: (1 - ping) * 0.9,
       arcs: [0.35 + 0.65 * wave, 0.35 + 0.65 * (1 - wave)],
       dots: [0.6 + 0.4 * Math.sin(T * 4.2), 0.6 + 0.4 * Math.sin(T * 4.2 - 1.3)],
     },
   );
-  const burst = laughing - avatarGiggle.sparkles;
+  // A laugh throws sparkles, and so does a milestone.
+  const laughBurst = laughing - avatarGiggle.sparkles;
+  const burst = laughBurst > 0 ? laughBurst : T - sim.sparkAt;
   return burst > 0 && burst < avatarSparkles.over ? { ...face, sparkles: burst } : face;
 }
