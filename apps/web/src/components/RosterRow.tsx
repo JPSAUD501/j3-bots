@@ -63,6 +63,8 @@ interface RosterRowProps extends useRender.ComponentProps<"button"> {
    * (`useArrival`).
    */
   readonly entrance?: boolean;
+  /** A room's members whose faces are still flying into its picture from a drag. */
+  readonly arrivingFaces?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -161,6 +163,7 @@ export function RosterRow({
   avatarRef,
   withMenu = false,
   entrance = false,
+  arrivingFaces,
   render,
   ...props
 }: RosterRowProps) {
@@ -216,6 +219,7 @@ export function RosterRow({
               members={memberAvatars}
               size={layout.rosterAvatar.pointer}
               entrance={avatarEntrance}
+              {...(arrivingFaces === undefined ? {} : { hidden: arrivingFaces })}
             />
           ) : (
             // A room the operator formed: its faces melt while its team builds, and come back ready.
@@ -224,6 +228,7 @@ export function RosterRow({
               phase={phase}
               size={layout.rosterAvatar.pointer}
               entrance={avatarEntrance}
+              {...(arrivingFaces === undefined ? {} : { hidden: arrivingFaces })}
             />
           )}
         </span>

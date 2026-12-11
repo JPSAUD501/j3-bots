@@ -1108,12 +1108,15 @@ function RoomPlace({
   y,
   size,
   entering,
+  hidden = false,
   children,
 }: {
   readonly x: number;
   readonly y: number;
   readonly size: number;
   readonly entering: EntryExitAnimationFunction | null;
+  /** Not drawn yet: its face is flying into this place from a drag. */
+  readonly hidden?: boolean;
   readonly children: ReactNode;
 }) {
   const reduced = useReducedMotion();
@@ -1147,7 +1150,12 @@ function RoomPlace({
       ]}
     >
       {/* Its own view, so what comes in does not take the place's moves from it. */}
-      <Animated.View {...(entering === null ? {} : { entering })}>{children}</Animated.View>
+      <Animated.View
+        {...(entering === null ? {} : { entering })}
+        style={hidden ? { opacity: 0 } : undefined}
+      >
+        {children}
+      </Animated.View>
     </Animated.View>
   );
 }
@@ -1161,7 +1169,9 @@ function RoomPlace({
  * into its place as the others move to theirs; with `split`, all of them come
  * out of its middle, as the faces a building team melted into come apart.
  * `awake` lets the faces move, as a team ready to work greets itself, and
- * `faceRef` gives each its handle.
+ * `faceRef` gives each its handle. `hidden` members are not drawn yet: their
+ * faces are flying into their places from a drag, and each shows where it
+ * lands, as it is.
  */
 export function RoomAvatar({
   members,
@@ -1171,6 +1181,7 @@ export function RoomAvatar({
   split = false,
   awake = false,
   faceRef,
+  hidden,
 }: {
   readonly members: ReadonlyArray<{ readonly id: string; readonly avatar: Avatar }>;
   readonly size: number;
@@ -1179,6 +1190,7 @@ export function RoomAvatar({
   readonly split?: boolean;
   readonly awake?: boolean;
   readonly faceRef?: (id: string) => Ref<AvatarHandle>;
+  readonly hidden?: ReadonlySet<string>;
 }) {
   const reduced = useReducedMotion();
   const state = useContext(AvatarsAsleep) ? "offline" : "idle";
@@ -1195,6 +1207,8 @@ export function RoomAvatar({
     place: { readonly x: number; readonly y: number; readonly size: number },
     index: number,
   ): EntryExitAnimationFunction | null => {
+    // A face flying in lands in its place itself.
+    if (hidden?.has(member.id) === true) return null;
     if (split) return growIn(place, size, true, index * 40, reduced);
     if (!first.has(member.id)) return growIn(place, size, false, 0, reduced);
     if (at === null) return null;
@@ -1216,6 +1230,7 @@ export function RoomAvatar({
             y={place.y}
             size={place.size}
             entering={entering(member, place, index)}
+            hidden={hidden?.has(member.id) === true}
           >
             <BotAvatar
               avatar={member.avatar}

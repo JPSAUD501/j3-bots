@@ -223,7 +223,7 @@ export function Roster({
   const [renaming, setRenaming] = useState<SectionId | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   // The rows' faces: a row that rises makes its bot hop, and a drag turns their eyes.
-  const { faces, teams } = useTeamDrag();
+  const { faces, teams, arriving } = useTeamDrag();
   const entering = useArrivals(items);
 
   const searching = query.trim() !== "";
@@ -243,8 +243,11 @@ export function Roster({
   const row = (item: RosterItem) => {
     const key = rosterKeyText(rosterKeyOf(item));
     const name = item._tag === "bot" ? item.bot.profile.name : item.room.name;
+    // A room a bot was carried into arrives through the faces flying into it: no entrance of its own.
+    const carried = arriving?.key === key ? arriving.faces : undefined;
+    const enters = entering.has(key) && carried === undefined;
     return (
-      <ReorderRow key={key} rowKey={key} entering={entering.has(key)}>
+      <ReorderRow key={key} rowKey={key} entering={enters}>
         <WithMenu
           rows={<RosterItemRows item={item} menu={menu} />}
           label={t("roster.menu", { name })}
@@ -255,7 +258,8 @@ export function Roster({
             item={item}
             withMenu
             avatarRef={faces.ref(key)}
-            entrance={entering.has(key)}
+            entrance={enters}
+            arrivingFaces={carried}
             selected={sameKey(item, selected)}
             render={rowLink(item)}
             memberAvatars={memberAvatarsOf(item, bots)}

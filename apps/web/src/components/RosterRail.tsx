@@ -38,7 +38,7 @@ import { LiveBotAvatar } from "./avatar/mood";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { NewMenu } from "./Roster";
-import { FormationPicture, useTeamDrag } from "./teamDrag/TeamDrag";
+import { FormationPicture, useArrivingFaces, useTeamDrag } from "./teamDrag/TeamDrag";
 import { type FoldedSections, memberAvatarsOf } from "./RosterGroups";
 import { Button } from "./ui/button";
 import { Hint } from "./ui/tooltip";
@@ -77,6 +77,7 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
   const bots = useBots();
   const { faces } = useTeamDrag();
   const key = rosterKeyText(rosterKeyOf(item));
+  const arriving = useArrivingFaces(key);
   const line = rosterLine(item, ctx);
   const name = item._tag === "bot" ? item.bot.profile.name : item.room.name;
   const dot = dotOf(item, line.tone);
@@ -119,12 +120,17 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
           ) : (
             <AvatarMarks status={dot} size={40}>
               {phase === null ? (
-                <RoomAvatar members={memberAvatarsOf(item, bots)} size={40} />
+                <RoomAvatar
+                  members={memberAvatarsOf(item, bots)}
+                  size={40}
+                  {...(arriving === undefined ? {} : { hidden: arriving })}
+                />
               ) : (
                 <FormationPicture.Component
                   members={memberAvatarsOf(item, bots)}
                   phase={phase}
                   size={40}
+                  {...(arriving === undefined ? {} : { hidden: arriving })}
                 />
               )}
             </AvatarMarks>

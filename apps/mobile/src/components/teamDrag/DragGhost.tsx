@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Avatar, Bot } from "@j3-bots/contracts";
 import {
-  flightAt,
+  type Flight,
+  flightLanded,
+  flightStart,
+  flightStep,
   layout,
   motion,
-  reanimatedSpring,
   roomPicture,
   shadows,
   teamMotion,
@@ -15,9 +17,8 @@ import Animated, {
   Easing,
   type SharedValue,
   useAnimatedStyle,
+  useFrameCallback,
   useSharedValue,
-  withSequence,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -55,14 +56,24 @@ export interface Square {
 
 /**
  * Where the ghost goes as it is let go: back to its place, card and face
- * together; or into a room, its face flying into `to` as its card fades.
- * Into a room it forms, the face behind its own lands with it, the two as
- * their room's picture over the bot it was put on (`together`); into a room
- * it joins, the room's face it showed goes, and its own lands in its place.
+ * together; or into a room, its face flying where `GhostAim` says as its card
+ * fades. Into a room it forms, the face behind its own flies with it, the two
+ * as their room's picture (`together`); into a room it joins, the room's face
+ * it showed goes, and its own flies to its place there.
  */
 export type GhostLeaving =
   | { readonly _tag: "back"; readonly to: Rect }
-  | { readonly _tag: "in"; readonly to: Square; readonly together: boolean };
+  | { readonly _tag: "in"; readonly together: boolean };
+
+/**
+ * Where a face let go into a room flies now, on the UI thread: the square it
+ * lands in, there for good once `final`, the room holding it; or nowhere, the
+ * put having failed (`gone`).
+ */
+export interface GhostAim extends Square {
+  readonly final: boolean;
+  readonly gone: boolean;
+}
 
 /** Where the ghost is, on the UI thread: its top left corner, and its lean. */
 export interface GhostPlace {
@@ -79,8 +90,10 @@ const AVATAR: Record<DropShape, number> = {
 /** The two places of a room of the held bot and the one it is over. */
 const [PAIR_BACK, PAIR_FRONT] = roomPicture(2).faces;
 
-/** The share of a flight's end over which the landed face fades into the picture it joined. */
-const HAND_OVER = 0.3;
+/** How long a face waits, in ms from its drop, for a room that does not show, before it fades where it is. */
+const WAIT = 2500;
+/** How fast the face's lean straightens as it flies, a second. */
+const UNLEAN = 9;
 
 /**
  * Where a face put on the row or tile at `rect` lands: on a bot, over its
@@ -100,9 +113,6 @@ export function landing(rect: Rect, shape: DropShape, join: boolean, members: nu
   const slot = picture.more?.slot ?? picture.faces[members] ?? { x: 0, y: 0, size: 1 };
   return { x: face.x + slot.x * side, y: face.y + slot.y * side, size: slot.size * side };
 }
-
-/** The flight's spring, as Reanimated takes it. */
-const flying = reanimatedSpring(teamMotion.flight.spring);
 
 /** The middle of the face, for the card at `x`, `y`, leaning `tilt` degrees and lifted `lift`, about its own middle. */
 function faceMiddle(
@@ -129,28 +139,34 @@ function faceMiddle(
  * card, a little larger, over the lift shadow, under the finger (`TeamDrag`
  * moves it). Its face is frightened while held (`teamMotion`); over a bot or
  * a room it would join, that face shows behind its own, as their room's
- * faces will. Let go on a place, its face flies on the flight's spring, along
- * a curve, into its place in the room's picture, as the card fades; anywhere
- * else, card and face go back together. Under reduced motion it does not
- * lift, lean or fly: it fades.
+ * faces will. Let go on a place, its face is thrown on the flight's spring,
+ * along a curve, into its place in the room's picture as `aim` has it at each
+ * frame, as the card fades; landed there, it hands over to the picture and
+ * fades (`onLanded`). Anywhere else, card and face go back together. Under
+ * reduced motion it does not lift, lean or fly: it fades.
  */
 export function DragGhost({
   bot,
   shape,
   width,
   place,
+  aim,
   over,
   leaving,
   heldFace,
+  onLanded,
   onGone,
 }: {
   readonly bot: Bot;
   readonly shape: DropShape;
   readonly width: number;
   readonly place: GhostPlace;
+  /** Where its face flies once let go into a room, as `TeamDrag` measures it. */
+  readonly aim: SharedValue<GhostAim>;
   readonly over: GhostOver | null;
   readonly leaving: GhostLeaving | null;
   readonly heldFace: RefObject<AvatarHandle | null>;
+  readonly onLanded: () => void;
   readonly onGone: () => void;
 }) {
   const reduced = useReducedMotion();
@@ -164,14 +180,12 @@ export function DragGhost({
   // The card's size and the face's place on it, as laid out.
   const card = useSharedValue({ width: 0, height: 0 });
   const spot = useSharedValue({ x: 0, y: 0 });
-  // The face's flight: from where it was let go to where it lands, and how far along.
-  const flight = useSharedValue<{
-    readonly from: { readonly x: number; readonly y: number };
-    readonly to: Square;
-    readonly tilt: number;
-    readonly lift: number;
-  } | null>(null);
-  const along = useSharedValue(0);
+  // The face's flight, once let go into a room: where it is on the spring, its lean as it
+  // was let go, and how long it has flown, in ms.
+  const flight = useSharedValue<Flight | null>(null);
+  const leant = useSharedValue(0);
+  const flown = useSharedValue(0);
+  const flies = useSharedValue(false);
   const faceShown = useSharedValue(1);
 
   // Picked up, it is frightened, and rises off the list.
@@ -190,6 +204,38 @@ export function DragGhost({
   }, [held, partner]);
 
   const gone = useEffectEvent(onGone);
+  const arrived = useEffectEvent(onLanded);
+  // Its face flies frame by frame toward where the room's place is then, and hands over once there.
+  const flying = useFrameCallback((frame) => {
+    "worklet";
+    const now = flight.get();
+    if (!flies.get() || now === null) return;
+    const seconds = Math.min(0.05, (frame.timeSincePreviousFrame ?? 0) / 1000);
+    flown.set(flown.get() + seconds * 1000);
+    const at = aim.get();
+    const end = (landed: boolean) => {
+      flies.set(false);
+      if (landed) scheduleOnRN(arrived);
+      faceShown.set(
+        withTiming(0, { duration: motion.fast }, (finished) => {
+          if (finished === true) scheduleOnRN(gone);
+        }),
+      );
+    };
+    if (at.gone || flown.get() > WAIT) {
+      // Turned down, or no room to go to: it fades where it is.
+      end(false);
+      return;
+    }
+    const to = { x: at.x + at.size / 2, y: at.y + at.size / 2, scale: at.size / size };
+    const next = flightStep(now, to, seconds);
+    flight.set(next);
+    if (at.final && flightLanded(next, to)) {
+      // Landed: the room's picture shows its faces under it, and it fades into them.
+      flight.set({ x: { x: to.x, v: 0 }, y: { x: to.y, v: 0 }, scale: { x: to.scale, v: 0 } });
+      end(true);
+    }
+  }, false);
   useEffect(() => {
     if (leaving === null) return;
     const done = (finished: boolean | undefined) => {
@@ -197,6 +243,7 @@ export function DragGhost({
       if (finished === true) scheduleOnRN(gone);
     };
     if (reduced) {
+      // It does not fly: the room shows its faces as it holds them.
       shown.set(withTiming(0, { duration: motion.fast }, done));
       return;
     }
@@ -211,45 +258,45 @@ export function DragGhost({
     }
     // The face is thrown into its place: on the flight's spring, which overshoots, along a curve.
     const lift = 1 + (teamMotion.lift.scale - 1) * raised.get();
-    flight.set({
-      from: faceMiddle(
-        place.x.get(),
-        place.y.get(),
-        place.tilt.get(),
-        lift,
-        card.get(),
-        spot.get(),
-        size,
-      ),
-      to: leaving.to,
-      tilt: place.tilt.get(),
+    const from = faceMiddle(
+      place.x.get(),
+      place.y.get(),
+      place.tilt.get(),
       lift,
-    });
-    along.set(0);
-    along.set(withSpring(1, flying));
-    // Landed, it settles and hands over to the picture it is now part of, fading as it does.
-    const { duration } = teamMotion.flight.spring;
-    faceShown.set(
-      withSequence(
-        withTiming(1, { duration: duration * (1 - HAND_OVER) }),
-        withTiming(0, { duration: duration * HAND_OVER }, done),
+      card.get(),
+      spot.get(),
+      size,
+    );
+    const first = aim.get();
+    flight.set(
+      flightStart(
+        { ...from, scale: lift },
+        { x: first.x + first.size / 2, y: first.y + first.size / 2, scale: first.size / size },
       ),
     );
+    leant.set(place.tilt.get());
+    flown.set(0);
+    flies.set(true);
+    flying.setActive(true);
     if (!leaving.together) {
       // Alone into its place: the room's face it showed behind its own goes.
       partnerShown.set(withTiming(0, { duration: motion.fast }));
       held.set(withTiming(1, { duration: motion.fast }));
     }
     shown.set(withTiming(0, { duration: motion.state, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }));
+    return () => flying.setActive(false);
   }, [
     leaving,
     reduced,
     place,
+    aim,
     raised,
     shown,
     flight,
-    along,
-    faceShown,
+    leant,
+    flown,
+    flies,
+    flying,
     partnerShown,
     held,
     card,
@@ -268,20 +315,15 @@ export function DragGhost({
   }));
   // The face rides on the card as it leans and lifts, until it flies on its own.
   const faceMoved = useAnimatedStyle(() => {
-    const flown = flight.get();
-    if (flown !== null) {
-      const progress = along.get();
-      const at = flightAt(progress, flown.from, {
-        x: flown.to.x + flown.to.size / 2,
-        y: flown.to.y + flown.to.size / 2,
-      });
+    const thrown = flight.get();
+    if (thrown !== null) {
       return {
         opacity: faceShown.get(),
         transform: [
-          { translateX: at.x - size / 2 },
-          { translateY: at.y - size / 2 },
-          { rotate: `${flown.tilt * (1 - progress)}deg` },
-          { scale: flown.lift + (flown.to.size / size - flown.lift) * progress },
+          { translateX: thrown.x.x - size / 2 },
+          { translateY: thrown.y.x - size / 2 },
+          { rotate: `${leant.get() * Math.exp((-UNLEAN * flown.get()) / 1000)}deg` },
+          { scale: thrown.scale.x },
         ],
       };
     }

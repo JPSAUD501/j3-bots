@@ -2,7 +2,7 @@
 import { type Bot, BotId, type Room, RoomId } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { at } from "../../test/fixtures.ts";
-import { dropOutcome, formationPhase } from "./teamForming.ts";
+import { deliveryPlace, dropOutcome, formationPhase } from "./teamForming.ts";
 
 const hal = BotId.make("hal");
 const ana = BotId.make("ana");
@@ -100,5 +100,34 @@ describe("formationPhase", () => {
 
   it("says nothing of a room that was not formed, or whose team is at work", () => {
     expect(formationPhase(launch, () => idle)).toBeNull();
+  });
+});
+
+describe("deliveryPlace", () => {
+  it("finds a room the bot forms once the roster has it, apart from one of the same bots formed before", () => {
+    const before = active("before", [fy, hal]);
+    const delivery = {
+      bot: fy,
+      outcome: { _tag: "form", members: [hal, fy] },
+      known: new Set([launch.id, before.id]),
+    } as const;
+    expect(deliveryPlace(delivery, [launch, before])).toBeNull();
+    const formed = active("formed", [hal, fy]);
+    expect(deliveryPlace(delivery, [launch, before, formed])).toEqual({
+      room: formed.id,
+      final: true,
+    });
+  });
+
+  it("goes to a room the bot joins, its place final once the room holds it", () => {
+    const delivery = {
+      bot: fy,
+      outcome: { _tag: "join", roomId: launch.id },
+      known: new Set([launch.id]),
+    } as const;
+    expect(deliveryPlace(delivery, [launch])).toEqual({ room: launch.id, final: false });
+    const joined = active("launch", [hal, ana, fy]);
+    expect(deliveryPlace(delivery, [joined])).toEqual({ room: launch.id, final: true });
+    expect(deliveryPlace(delivery, [])).toBeNull();
   });
 });

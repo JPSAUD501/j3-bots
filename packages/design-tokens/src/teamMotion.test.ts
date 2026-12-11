@@ -9,7 +9,15 @@ import {
   stepAvatar,
   type AvatarSim,
 } from "./avatarMotion.ts";
-import { poseAvatar, teamMotion } from "./teamMotion.ts";
+import {
+  type Flight,
+  flightLanded,
+  type FlightPlace,
+  flightStart,
+  flightStep,
+  poseAvatar,
+  teamMotion,
+} from "./teamMotion.ts";
 
 /** `sim` stepped at 60 frames a second for `seconds`, and whether it began an act of its own meanwhile. */
 const play = (sim: AvatarSim, seconds: number) => {
@@ -51,5 +59,47 @@ describe("a bot held in a pose", () => {
     expect(after.act).toBeNull();
     expect(after.pose).toBe(teamMotion.held);
     expect(pupil(after)).toBeLessThan(pupil(idle()) - 1.5);
+  });
+});
+
+/** `flight` flown at 60 frames a second toward where `to` says the place is at each frame, until it lands. */
+const fly = (flight: Flight, to: (frame: number) => FlightPlace) => {
+  let now = flight;
+  const path: Array<Flight> = [];
+  for (let frame = 0; frame < 240; frame++) {
+    now = flightStep(now, to(frame), 1 / 60);
+    path.push(now);
+    if (flightLanded(now, to(frame))) return { landed: true, frames: frame + 1, path };
+  }
+  return { landed: false, frames: 240, path };
+};
+
+describe("a face thrown into a room's picture", () => {
+  const from: FlightPlace = { x: 200, y: 400, scale: 1.04 };
+  const to: FlightPlace = { x: 40, y: 120, scale: 1.2 };
+
+  it("rises off the straight way, and lands in its place within a second", () => {
+    const { landed, frames, path } = fly(flightStart(from, to), () => to);
+    expect(landed).toBe(true);
+    expect(frames).toBeLessThan(60);
+    const last = path.at(-1);
+    expect(last?.scale.x).toBeCloseTo(to.scale, 2);
+    // How far above the straight line from `from` to `to` it went: it curves.
+    const above = Math.max(
+      ...path.map(({ x, y }) => {
+        const along = (x.x - from.x) / (to.x - from.x);
+        return from.y + (to.y - from.y) * along - y.x;
+      }),
+    );
+    expect(above).toBeGreaterThan(10);
+  });
+
+  it("bends toward a place that moves while it flies, and lands there", () => {
+    const moved: FlightPlace = { x: 40, y: 260, scale: 1.2 };
+    const { landed, path } = fly(flightStart(from, to), (frame) => (frame < 12 ? to : moved));
+    expect(landed).toBe(true);
+    const last = path.at(-1);
+    expect(last?.x.x).toBeCloseTo(moved.x, 0);
+    expect(last?.y.x).toBeCloseTo(moved.y, 0);
   });
 });

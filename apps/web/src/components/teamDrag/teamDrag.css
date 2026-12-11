@@ -110,7 +110,7 @@
 
   /*
    * A formed room's picture while its team builds (`FormationPicture`): its
-   * faces melt into one blob of their colors that swirls, with one eye; ready,
+   * faces melt into one blob of their colors that swirls, with two eyes; ready,
    * the blob pops away as a ring of their colors grows out and fades.
    */
   .team-faces.team-melted {
@@ -137,12 +137,25 @@
     position: absolute;
     inset: -12%;
     background: var(--team-blob);
-    filter: blur(3px);
+    filter: blur(1.5px);
     animation: team-swirl var(--team-swirl) linear infinite;
+  }
+
+  /* A light that stays where it is as the colors turn under it, so the turning reads. */
+  .team-blob::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background:
+      radial-gradient(circle at 32% 26%, oklch(1 0 0 / 0.35), transparent 42%),
+      radial-gradient(circle at 70% 85%, oklch(0 0 0 / 0.14), transparent 55%);
+    pointer-events: none;
   }
 
   .team-blob-eyes {
     position: absolute;
+    z-index: 1;
     left: 50%;
     top: 46%;
     width: 52%;

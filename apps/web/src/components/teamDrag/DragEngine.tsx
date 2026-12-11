@@ -6,12 +6,20 @@ import {
   rosterKeyOf,
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
-import { playAvatar, poseAvatar, roomPicture, teamMotion } from "@j3-bots/design-tokens";
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { motion, playAvatar, poseAvatar, roomPicture, teamMotion } from "@j3-bots/design-tokens";
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useI18n } from "../../app/context";
 import { reducedMotion } from "../../lib/motion";
 import type { AvatarHandle } from "../avatar/BotAvatar";
 import {
+  type Aim,
   DragGhost,
   faceTransform,
   GHOST_FACE,
@@ -23,7 +31,7 @@ import {
   type Square,
 } from "./DragGhost";
 import type { FaceRegistry } from "./faces";
-import type { StripOrder } from "./TeamDrag";
+import type { Destination, StripOrder } from "./TeamDrag";
 import "./teamDrag.css";
 
 /** How far the pointer moves, in px, before a press becomes a drag. */
@@ -32,10 +40,20 @@ const SLOP = 5;
 const ROW_EDGE = 0.22;
 /** The share of a tile's width, at each side, that moves it between tiles instead. */
 const TILE_EDGE = 0.25;
-/** How close to a list's top or bottom edge, in px, the list scrolls under a drag. */
-const SCROLL_EDGE = 44;
+/**
+ * How close to a list's top or bottom edge, in px, the list starts to scroll
+ * under a drag: close enough that the middle of the row at its edge still
+ * takes a drop. It scrolls faster as the pointer nears the edge, and fastest
+ * `SCROLL_PAST` px beyond it.
+ */
+const SCROLL_EDGE = 12;
+const SCROLL_PAST = 36;
 /** The fastest a list scrolls under a drag, in px a frame. */
 const SCROLL_MOST = 14;
+
+/** How fast a list scrolls with the pointer `inside` px from its edge, negative past it. */
+const scrollSpeed = (inside: number) =>
+  SCROLL_MOST * Math.min(1, Math.max(0, (SCROLL_EDGE - inside) / (SCROLL_EDGE + SCROLL_PAST)));
 
 /** Where a drag picked its bot up from, which decides how it is drawn and where it drops. */
 const shapeOf = (element: HTMLElement): GhostShape =>
@@ -98,7 +116,7 @@ interface GhostState {
  * the two faces of their room's picture; on a room, in the place its
  * picture gives a member more (`roomPicture`).
  */
-function landing(row: HTMLElement, outcome: DropOutcome, members: number): Square {
+function landing(row: HTMLElement, outcome: DropOutcome["_tag"], members: number): Square {
   // A room's picture, or a bot's own face.
   const face = (
     row.querySelector("[data-room-picture]") ??
@@ -106,10 +124,28 @@ function landing(row: HTMLElement, outcome: DropOutcome, members: number): Squar
     row
   ).getBoundingClientRect();
   const side = Math.min(face.width, face.height);
-  if (outcome._tag !== "join") return { x: face.left, y: face.top, size: side };
+  if (outcome !== "join") return { x: face.left, y: face.top, size: side };
   const picture = roomPicture(members + 1);
   const slot = picture.more?.slot ?? picture.faces[members] ?? { x: 0, y: 0, size: 1 };
   return { x: face.left + slot.x * side, y: face.top + slot.y * side, size: slot.size * side };
+}
+
+/** The row shown for the roster's `key`: in the list, the Pinned strip or the folded rail, whichever is on screen. */
+function rowOf(key: string): HTMLElement | null {
+  const rows = document.querySelectorAll<HTMLElement>(`[data-roster-row="${CSS.escape(key)}"]`);
+  return [...rows].find((row) => row.getClientRects().length > 0) ?? null;
+}
+
+/** Shows a row left faint while its bot was held, as the bot is let go. */
+function restore(source: HTMLElement) {
+  if (!source.hasAttribute("data-drag-source")) return;
+  source.removeAttribute("data-drag-source");
+  source.style.removeProperty("--drag-source");
+  if (reducedMotion()) return;
+  source.animate([{ opacity: teamMotion.lift.source }, { opacity: 1 }], {
+    duration: motion.slow,
+    easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+  });
 }
 
 /**
@@ -125,15 +161,21 @@ export function DragEngine({
   items,
   faces,
   strip,
+  destination,
   onDrop,
+  onArrived,
   announce,
 }: {
   readonly items: ReadonlyArray<RosterItem>;
   readonly faces: FaceRegistry;
   /** The Pinned strip shown now, whose tiles a held bot's tile can move between. */
   readonly strip: RefObject<StripOrder | null>;
+  /** Where the face of the bot let go last flies now, as the roster has it. */
+  readonly destination: Destination;
   /** A bot let go on a bot or a room: what `TeamDrag` puts together. */
   readonly onDrop: (held: Bot, outcome: DropOutcome) => void;
+  /** The face let go last is in its room, or gone: the room shows it. */
+  readonly onArrived: () => void;
   readonly announce: (text: string) => void;
 }) {
   const { t } = useI18n();
@@ -147,6 +189,11 @@ export function DragEngine({
   const heldFace = useRef<AvatarHandle>(null);
   // Bumped by each press, which listens on the window until it ends.
   const [pressing, setPressing] = useState(0);
+  // Read by a flying face's frames: where it goes, as the roster is now.
+  const goingTo = useRef(destination);
+  useLayoutEffect(() => {
+    goingTo.current = destination;
+  });
 
   const byKey = new Map(items.map((item) => [rosterKeyText(rosterKeyOf(item)), item]));
   const roomOf = (roomId: RoomId) => {
@@ -330,6 +377,11 @@ export function DragEngine({
 
   // A press that moves far enough is a drag.
   const begin = useEffectEvent((held: Pressed, x: number, y: number) => {
+    // A face still on its way from the last drop is there at once.
+    if (ghost !== null && ghost.leaving !== null) {
+      restore(ghost.source);
+      if (ghost.leaving._tag === "in") onArrived();
+    }
     const rect = held.source.getBoundingClientRect();
     const shape = shapeOf(held.source);
     const drag: Dragging = {
@@ -349,6 +401,9 @@ export function DragEngine({
     held.source.style.setProperty("--drag-source", String(teamMotion.lift.source));
     document.documentElement.setAttribute("data-team-dragging", "");
     document.getSelection()?.removeAllRanges();
+    // The press focused the row; lifted, it lets go of that focus, or Escape would ring it.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && held.source.contains(focused)) focused.blur();
     setGhost({
       source: held.source,
       bot: held.bot,
@@ -404,15 +459,26 @@ export function DragEngine({
       const { outcome } = target;
       heldFace.current?.change((sim) => playAvatar(poseAvatar(sim, null), teamMotion.relief));
       const members = outcome._tag === "join" ? (roomOf(outcome.roomId)?.members.length ?? 0) : 1;
-      // Where it lands, as the row it was dropped on moves while the face flies; where it last was once it goes.
+      // Where it lands: the room's row once the roster shows it, the row it was let go on until
+      // then, each read as the list moves under the face; where it last was once neither is there.
       const { element } = target;
-      let last = landing(element, outcome, members);
-      const to = () => {
-        if (element.isConnected) last = landing(element, outcome, members);
-        return last;
+      let last = landing(element, outcome._tag, members);
+      const to = (): Aim => {
+        const going = goingTo.current;
+        if (going._tag === "none") return { _tag: "gone" };
+        const room = going._tag === "on" ? rowOf(going.key) : null;
+        const row = room ?? (element.isConnected ? element : null);
+        if (row !== null) last = landing(row, outcome._tag, members);
+        return {
+          _tag: "flying",
+          to: last,
+          final: going._tag === "on" && going.final && room !== null,
+        };
       };
       // The faces it showed over the row stay with it as it flies there.
       const over = overOf(drag.bot, outcome);
+      // What stayed in its place comes back as the face sets off.
+      restore(drag.source);
       setGhost((now) =>
         now === null
           ? now
@@ -466,14 +532,11 @@ export function DragEngine({
       drag.source.closest<HTMLElement>("[data-roster-scroll]");
     if (list === null) return;
     const rect = list.getBoundingClientRect();
+    // Only over the list's own width: a bot carried out to the conversation scrolls nothing.
+    if (drag.x < rect.left || drag.x > rect.right) return;
     const top = drag.y - rect.top;
     const bottom = rect.bottom - drag.y;
-    const speed =
-      top < SCROLL_EDGE
-        ? -SCROLL_MOST * (1 - Math.max(0, top) / SCROLL_EDGE)
-        : bottom < SCROLL_EDGE
-          ? SCROLL_MOST * (1 - Math.max(0, bottom) / SCROLL_EDGE)
-          : 0;
+    const speed = scrollSpeed(bottom) - scrollSpeed(top);
     if (speed === 0) return;
     list.scrollTop += speed;
     // What is under the pointer moved with the list.
@@ -532,10 +595,11 @@ export function DragEngine({
         }}
         heldFace={heldFace}
         {...ghost}
+        onLanded={onArrived}
         onGone={() => {
-          // Its row shows again once the bot is back, or in the room it was put in.
-          ghost.source.removeAttribute("data-drag-source");
-          ghost.source.style.removeProperty("--drag-source");
+          // Its row shows again once the bot is back; the room it was put in shows its face.
+          restore(ghost.source);
+          if (ghost.leaving?._tag === "in") onArrived();
           setGhost(null);
         }}
       />

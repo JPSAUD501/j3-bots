@@ -25,7 +25,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle, Defs, LinearGradient, RadialGradient, Stop } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Stop } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { useUniwind } from "uniwind";
 import { useReducedMotion } from "../../motion.ts";
@@ -74,12 +74,15 @@ export function FormationPicture({
   size,
   ground = "background",
   entrance = false,
+  hidden,
 }: {
   readonly members: ReadonlyArray<Member>;
   readonly phase: FormationPhase;
   readonly size: number;
   readonly ground?: AvatarGround;
   readonly entrance?: false | AvatarEntrance;
+  /** Members whose faces are still flying in from a drag: they melt once every one has landed. */
+  readonly hidden?: ReadonlySet<string>;
 }) {
   const reduced = useReducedMotion();
   const [showing, setShowing] = useState<Showing>("faces");
@@ -102,11 +105,12 @@ export function FormationPicture({
   // Building, the faces melt into the blob once they are in; ready, a blob splits.
   if (phase === "building" && showing === "split") setShowing("faces");
   if (phase === "ready" && showing === "blob") setShowing("split");
+  const arrived = hidden === undefined || members.every((member) => !hidden.has(member.id));
   useEffect(() => {
-    if (phase !== "building" || !melting) return;
+    if (phase !== "building" || !melting || !arrived) return;
     const later = setTimeout(() => setShowing("blob"), MELT_AFTER);
     return () => clearTimeout(later);
-  }, [phase, melting]);
+  }, [phase, melting, arrived]);
 
   // Split, they greet each other once they are out, and then rest.
   useEffect(() => {
@@ -172,6 +176,7 @@ export function FormationPicture({
           awake={awake}
           faceRef={faceRef}
           entrance={entrance === false || showing !== "faces" ? false : entrance}
+          {...(hidden === undefined ? {} : { hidden })}
         />
       </Animated.View>
       {(showing === "blob" || showing === "split") && (
@@ -187,10 +192,20 @@ function useColors(members: ReadonlyArray<Member>): ReadonlyArray<string> {
   return members.map((member) => avatarBodyColor(resolveAvatar(member.avatar).color, theme, false));
 }
 
+/** The wedge of a circle of radius `r` about (`r`, `r`) from `from` to `to`, in degrees clockwise from the top. */
+function wedge(r: number, from: number, to: number): string {
+  const point = (angle: number) => {
+    const turn = ((angle - 90) * Math.PI) / 180;
+    return `${(r + r * Math.cos(turn)).toFixed(2)} ${(r + r * Math.sin(turn)).toFixed(2)}`;
+  };
+  return `M ${r} ${r} L ${point(from)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${point(to)} Z`;
+}
+
 /**
- * The building team: one soft blob of its members' colors, slowly swirling,
- * with a pair of eyes that blink now and then. It grows in as the faces melt
- * into it and, once `gone`, swells a little as it fades.
+ * The building team: one blob of its members' colors, a part for each, so
+ * two of close colors still read as two, slowly swirling under a light that
+ * stays put, with a pair of eyes that blink now and then. It grows in as the
+ * faces melt into it and, once `gone`, swells a little as it fades.
  */
 function Blob({
   members,
@@ -261,29 +276,35 @@ function Blob({
     >
       <Animated.View className="absolute inset-0" style={swirl}>
         <Svg width={side} height={side}>
-          <Defs>
-            {colors.map((color, index) => (
-              <RadialGradient key={members[index]?.id ?? index} id={`spot-${index}`}>
-                <Stop offset="0" stopColor={color} stopOpacity={1} />
-                <Stop offset="1" stopColor={color} stopOpacity={0} />
-              </RadialGradient>
-            ))}
-          </Defs>
           <Circle cx={half} cy={half} r={half} fill={colors[0] ?? "transparent"} />
-          {colors.map((color, index) => {
-            const angle = (2 * Math.PI * index) / Math.max(1, colors.length);
-            return (
-              <Circle
-                key={`${color}-${members[index]?.id ?? index}`}
-                cx={half + side * 0.22 * Math.cos(angle)}
-                cy={half + side * 0.22 * Math.sin(angle)}
-                r={half * 0.85}
-                fill={`url(#spot-${index})`}
-              />
-            );
-          })}
+          {colors.length > 1 &&
+            colors.map((color, index) => {
+              const part = 360 / colors.length;
+              return (
+                <Path
+                  key={`${color}-${members[index]?.id ?? index}`}
+                  d={wedge(half, index * part, (index + 1) * part)}
+                  fill={color}
+                />
+              );
+            })}
         </Svg>
       </Animated.View>
+      {/* The light stays where it is as the colors turn under it, so the turning reads. */}
+      <Svg width={side} height={side} style={{ position: "absolute" }}>
+        <Defs>
+          <RadialGradient id="blob-light" cx="0.32" cy="0.26" r="0.42">
+            <Stop offset="0" stopColor="#fff" stopOpacity={0.35} />
+            <Stop offset="1" stopColor="#fff" stopOpacity={0} />
+          </RadialGradient>
+          <RadialGradient id="blob-shade" cx="0.7" cy="0.85" r="0.55">
+            <Stop offset="0" stopColor="#000" stopOpacity={0.14} />
+            <Stop offset="1" stopColor="#000" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Circle cx={half} cy={half} r={half} fill="url(#blob-shade)" />
+        <Circle cx={half} cy={half} r={half} fill="url(#blob-light)" />
+      </Svg>
       <View className="flex-row" style={{ gap: eye * 0.5, marginTop: -side * 0.08 }}>
         {[0, 1].map((index) => (
           <Animated.View

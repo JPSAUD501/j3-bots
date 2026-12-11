@@ -43,6 +43,53 @@ export function dropOutcome(
 }
 
 /**
+ * A bot let go on a row (`DropOutcome`), on its way into a room: one it
+ * forms, which the roster shows once the server has made it, or one it
+ * joins. `known` are the rooms the roster had as it was let go, so a room it
+ * forms is told apart from one of the same bots formed before.
+ */
+export interface Delivery {
+  readonly bot: BotId;
+  readonly outcome: Extract<DropOutcome, { readonly _tag: "form" | "join" }>;
+  readonly known: ReadonlySet<RoomId>;
+}
+
+/**
+ * Where a delivered bot is going in the roster now: the room, and whether
+ * its place there is `final`, the room holding it. Null while a room it forms
+ * is not in the roster yet, or once a room it joins is gone.
+ */
+export interface DeliveryPlace {
+  readonly room: RoomId;
+  readonly final: boolean;
+}
+
+export function deliveryPlace(
+  delivery: Delivery,
+  rooms: ReadonlyArray<Room>,
+): DeliveryPlace | null {
+  const { outcome } = delivery;
+  if (outcome._tag === "join") {
+    const room = rooms.find((each) => each.id === outcome.roomId);
+    return room === undefined
+      ? null
+      : { room: room.id, final: room.members.includes(delivery.bot) };
+  }
+  const formed = rooms.find(
+    (room) =>
+      !delivery.known.has(room.id) &&
+      room.status === "active" &&
+      room.members.length === outcome.members.length &&
+      outcome.members.every((member) => room.members.includes(member)),
+  );
+  return formed === undefined ? null : { room: formed.id, final: true };
+}
+
+/** The faces a delivered bot's room keeps hidden until they land there: both of a room it forms, its own in one it joins. */
+export const deliveredFaces = (delivery: Delivery): ReadonlyArray<BotId> =>
+  delivery.outcome._tag === "form" ? delivery.outcome.members : [delivery.bot];
+
+/**
  * Where a room the operator formed is in building its team: `building` while
  * a member still introduces itself, `ready` once every member did, or can't
  * now (one at a usage limit or failed holds nobody up). Null for a room that

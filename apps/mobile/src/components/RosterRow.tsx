@@ -133,6 +133,7 @@ export function RosterRow({
   selected,
   avatarRef,
   entrance = false,
+  arrivingFaces,
   onOpen,
   onMenu,
   onHold,
@@ -146,6 +147,8 @@ export function RosterRow({
   readonly avatarRef?: Ref<AvatarHandle>;
   /** The bot or room is new to the roster: it arrives in its row (`useRowArrival`). */
   readonly entrance?: boolean;
+  /** A room's members whose faces are still flying into its picture from a drag. */
+  readonly arrivingFaces?: ReadonlySet<string> | undefined;
   /** Opens its conversation; a row drawn only to be seen, as over a menu, has none. */
   readonly onOpen?: () => void;
   /** Opens the row's menu, given where the row is on screen. */
@@ -264,6 +267,7 @@ export function RosterRow({
               ground={ground}
               members={roomAvatarMembers(item.room, bots)}
               entrance={arrival.avatarEntrance}
+              {...(arrivingFaces === undefined ? {} : { hidden: arrivingFaces })}
             />
           ) : (
             <FormationPicture
@@ -272,6 +276,7 @@ export function RosterRow({
               members={roomAvatarMembers(item.room, bots)}
               phase={phase}
               entrance={arrival.avatarEntrance}
+              {...(arrivingFaces === undefined ? {} : { hidden: arrivingFaces })}
             />
           )}
         </View>

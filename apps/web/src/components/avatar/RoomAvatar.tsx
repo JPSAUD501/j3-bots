@@ -50,6 +50,8 @@ const MORE = "+";
  *   as a formed room's do when its blob splits (`FormationPicture`).
  * - `awake`: its faces move as a bot's does, for as long as a greeting lasts;
  *   `faceRef` gives each one's handle.
+ * - `hidden`: members whose faces are not drawn yet, flying into their
+ *   places from a drag (`DragGhost`); each shows where it lands, as it is.
  */
 export function RoomAvatar({
   members,
@@ -58,6 +60,7 @@ export function RoomAvatar({
   split = false,
   awake = false,
   faceRef,
+  hidden,
 }: {
   readonly members: ReadonlyArray<RoomAvatarMember>;
   readonly size: number;
@@ -65,6 +68,7 @@ export function RoomAvatar({
   readonly split?: boolean;
   readonly awake?: boolean;
   readonly faceRef?: (id: string) => Ref<AvatarHandle>;
+  readonly hidden?: ReadonlySet<string>;
 }) {
   const picture = roomPicture(members.length);
   const shown = members.slice(0, picture.faces.length);
@@ -114,6 +118,8 @@ export function RoomAvatar({
     for (const [key, { face, place }] of now) {
       const from = before?.get(key);
       if (from === undefined && before === null && !split) continue;
+      // A face on its way here lands in its place itself.
+      if (hidden?.has(key) === true) continue;
       if (
         from !== undefined &&
         from.x === place.x &&
@@ -167,7 +173,11 @@ export function RoomAvatar({
             key={member.id}
             data-room-place={member.id}
             className="absolute origin-top-left"
-            style={{ left: place.x, top: place.y }}
+            style={{
+              left: place.x,
+              top: place.y,
+              ...(hidden?.has(member.id) === true ? { opacity: 0 } : {}),
+            }}
           >
             <BotAvatar
               avatar={member.avatar}

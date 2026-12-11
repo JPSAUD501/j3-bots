@@ -53,7 +53,7 @@ import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { type RosterMenuContext, RosterItemRows, SectionRowsOf, WithMenu } from "./RosterMenu";
 import { RosterRow } from "./RosterRow";
-import { useTeamDrag } from "./teamDrag/TeamDrag";
+import { useArrivingFaces, useTeamDrag } from "./teamDrag/TeamDrag";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
 import { EmptyLine } from "./ui/empty";
@@ -247,6 +247,9 @@ export function PinnedStrip({
             data-pin-index={index}
             draggable={move !== null && (teams === null || tile._tag !== "bot")}
             onDragStart={(event) => {
+              // A bot's tile picked up by the team drag, which cancels the native drag: no
+              // drag of the strip's starts, and none would end.
+              if (event.defaultPrevented) return;
               event.dataTransfer.effectAllowed = "move";
               setDragged(key);
             }}
@@ -355,6 +358,7 @@ function PinnedRoom({ item, selected, render, ...props }: PinnedRoomProps) {
   const { t } = useI18n();
   const bots = useBots();
   const { room } = item;
+  const arriving = useArrivingFaces(rosterKeyText(rosterKeyOf(item)));
   const own: ComponentProps<"button"> & DataAttributes = {
     className: tileClass,
     type: render ? undefined : "button",
@@ -364,7 +368,11 @@ function PinnedRoom({ item, selected, render, ...props }: PinnedRoomProps) {
     children: (
       <>
         <span className="flex h-15 w-13 items-end justify-center">
-          <RoomAvatar members={memberAvatarsOf(item, bots)} size={52} />
+          <RoomAvatar
+            members={memberAvatarsOf(item, bots)}
+            size={52}
+            {...(arriving === undefined ? {} : { hidden: arriving })}
+          />
         </span>
         <span className="flex max-w-full items-center gap-1">
           <span className={cn("truncate text-xs", item.unread ? "font-semibold" : "font-medium")}>

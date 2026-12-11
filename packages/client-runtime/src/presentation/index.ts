@@ -713,6 +713,10 @@ export {
   themePalettes,
 } from "./themes.ts";
 export {
+  type Delivery,
+  deliveredFaces,
+  deliveryPlace,
+  type DeliveryPlace,
   type DropOutcome,
   dropOutcome,
   type FormationPhase,

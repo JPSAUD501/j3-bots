@@ -56,7 +56,7 @@ import { AppsEntry } from "../components/AppsEntry.tsx";
 import { PinnedAppMenu, type PressedApp } from "../components/PinnedAppMenu.tsx";
 import type { PinMoves } from "../components/pinMoves.ts";
 import { PinnedStrip } from "../components/PinnedStrip.tsx";
-import { DropPlace, TeamDrag } from "../components/teamDrag/TeamDrag.tsx";
+import { type Arriving, DropPlace, TeamDrag } from "../components/teamDrag/TeamDrag.tsx";
 import {
   keptScroll,
   listScroll,
@@ -210,6 +210,17 @@ interface PressedSection {
  * messages whose words match (`MessageHits`). A long press on a bot, a
  * room, a pair or a section's header opens its menu.
  */
+/** Who is new to the roster and comes in with an entrance: not a room a bot was carried into, which arrives through its flight. */
+const withoutCarried = (
+  entering: ReadonlySet<string>,
+  arriving: Arriving | null,
+): ReadonlySet<string> => {
+  if (arriving === null || !entering.has(arriving.key)) return entering;
+  const rest = new Set(entering);
+  rest.delete(arriving.key);
+  return rest;
+};
+
 function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
   const { t } = useI18n();
   const client = useJ3Client();
@@ -537,7 +548,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
         }}
         onLift={() => setPressed(null)}
       >
-        {(scrolls) => (
+        {(scrolls, arriving) => (
           <>
             {/* In the drag's reach: its menu forms a room with another bot or a room. */}
             <BotMenu
@@ -548,7 +559,11 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
               }
             />
             <AvatarHold held={scrolling}>
-              <RowMoves motion={motion} leaving={leaving} entering={entering}>
+              <RowMoves
+                motion={motion}
+                leaving={leaving}
+                entering={withoutCarried(entering, arriving)}
+              >
                 <FlatList
                   ref={list}
                   scrollEnabled={scrolls}
@@ -638,7 +653,12 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
                                       height={entry.height}
                                       selected={selected}
                                       avatarRef={avatar}
-                                      entrance={entering.has(entry.key)}
+                                      entrance={
+                                        entering.has(entry.key) && arriving?.key !== entry.key
+                                      }
+                                      arrivingFaces={
+                                        arriving?.key === entry.key ? arriving.faces : undefined
+                                      }
                                       onOpen={() => openConversation(key)}
                                       onMenu={(anchor) =>
                                         item._tag === "bot"

@@ -9,6 +9,9 @@ import {
   type RosterItemKey,
 } from "@j3-bots/contracts";
 import {
+  type Delivery,
+  deliveredFaces,
+  deliveryPlace,
   type DropOutcome,
   dropOutcome,
   rosterKeyOf,
@@ -29,11 +32,33 @@ export interface StripOrder {
   readonly move: (key: PinKey, to: number) => void;
 }
 
+/**
+ * Where the face of a bot let go on a row flies: to the room it went into,
+ * once the roster shows it (`on`), and there for good once the room holds it
+ * (`final`); toward the row it was let go on until then (`waiting`); or
+ * nowhere, the put having failed (`none`).
+ */
+export type Destination =
+  | { readonly _tag: "waiting" }
+  | { readonly _tag: "on"; readonly key: string; readonly final: boolean }
+  | { readonly _tag: "none" };
+
+/**
+ * The row of a room a bot let go on a row is flying into, and the faces its
+ * picture keeps hidden until they land there: the room arrived through the
+ * flight, so it has no entrance of its own.
+ */
+interface Arriving {
+  readonly key: string;
+  readonly faces: ReadonlySet<string>;
+}
+
 /** What the roster's rows, tiles and faces share with the drag. */
 interface TeamDragValue {
   readonly faces: FaceRegistry;
   /** Null where bots cannot be put together: a server that does not, or no roster shown. */
   readonly teams: Teams | null;
+  readonly arriving: Arriving | null;
 }
 
 interface Teams {
@@ -47,10 +72,16 @@ interface Teams {
   readonly setStrip: (strip: StripOrder | null) => void;
 }
 
-const fallback: TeamDragValue = { faces: new FaceRegistry(), teams: null };
+const fallback: TeamDragValue = { faces: new FaceRegistry(), teams: null, arriving: null };
 const TeamDragContext = createContext<TeamDragValue>(fallback);
 
 export const useTeamDrag = (): TeamDragValue => use(TeamDragContext);
+
+/** The faces the picture of the roster's `key` keeps hidden while they fly into it, if any. */
+export const useArrivingFaces = (key: string): ReadonlySet<string> | undefined => {
+  const { arriving } = use(TeamDragContext);
+  return arriving?.key === key ? arriving.faces : undefined;
+};
 
 // What only a drag or a put needs comes after the roster shows: the drag itself, with the
 // lifted bot and its styles, the bar that offers Undo, and what both say.
@@ -77,12 +108,21 @@ export const FormationPicture = deferred(
     members,
     size,
     entrance,
+    hidden,
   }: {
     readonly members: ReadonlyArray<RoomAvatarMember>;
     readonly phase: FormationPhase;
     readonly size: number;
     readonly entrance?: false | AvatarEntrance;
-  }) => <RoomAvatar members={members} size={size} entrance={entrance ?? false} />,
+    readonly hidden?: ReadonlySet<string>;
+  }) => (
+    <RoomAvatar
+      members={members}
+      size={size}
+      entrance={entrance ?? false}
+      {...(hidden === undefined ? {} : { hidden })}
+    />
+  ),
 );
 
 /** What a formed room's row says, changing with a blur, with its code: plain words until then. */
@@ -105,7 +145,8 @@ export const BlurSwap = deferred(
  * it (`DragEngine`), and the row menu's Form a room with does the same. A
  * put leaves Undo for a few seconds, before the bots are woken. Every step
  * is announced. Rows, tiles and rail faces inside `data-team-drag` can be
- * picked up.
+ * picked up. From a drop until its face lands it holds where the face goes
+ * (`Destination`), and which room's row waits for it (`Arriving`).
  */
 export function TeamDrag({
   items,
@@ -121,6 +162,8 @@ export function TeamDrag({
   const [faces] = useState(() => new FaceRegistry());
   const [offer, setOffer] = useState<UndoOffer | null>(null);
   const [said, setSaid] = useState("");
+  // The bot let go on a row whose face is flying into its room, until it lands.
+  const [delivery, setDelivery] = useState<Delivery | null>(null);
   const strip = useRef<StripOrder | null>(null);
   const forms = intents !== null;
 
@@ -152,13 +195,42 @@ export function TeamDrag({
     setSaid(answer.said);
   };
 
-  const put = (held: Bot, outcome: DropOutcome) => {
+  const rooms = items.flatMap((item) => (item._tag === "room" ? [item.room] : []));
+  const place = delivery === null ? null : deliveryPlace(delivery, rooms);
+  const placeKey = place === null ? null : rosterKeyText({ _tag: "room", roomId: place.room });
+  const destination: Destination =
+    delivery === null
+      ? { _tag: "none" }
+      : place === null || placeKey === null
+        ? { _tag: "waiting" }
+        : { _tag: "on", key: placeKey, final: place.final };
+  const arriving: Arriving | null =
+    delivery === null || placeKey === null
+      ? null
+      : { key: placeKey, faces: new Set(deliveredFaces(delivery)) };
+
+  const put = (held: Bot, outcome: DropOutcome, delivered: Delivery | null = null) => {
     if (intents === null) return;
     void wording()
       .then(({ putTogether }) => putTogether(intents, held, outcome, { i18n, nameOf }))
       .then((answer) => {
-        if (answer !== null) answered(answer);
+        if (answer === null) return;
+        answered(answer);
+        // Turned down: the face it threw goes nowhere.
+        if (answer.offer?._tag === "failed") {
+          setDelivery((now) => (now === delivered ? null : now));
+        }
       });
+  };
+
+  /** A bot let go on a row: its face flies into the room it goes into, which waits for it. */
+  const dropped = (held: Bot, outcome: DropOutcome) => {
+    const delivered =
+      outcome._tag === "form" || outcome._tag === "join"
+        ? { bot: held.id, outcome, known: new Set(rooms.map((room) => room.id)) }
+        : null;
+    setDelivery(delivered);
+    put(held, outcome, delivered);
   };
 
   const undo = (offered: Exclude<UndoOffer, { readonly _tag: "failed" }>) => {
@@ -171,6 +243,7 @@ export function TeamDrag({
 
   const value: TeamDragValue = {
     faces,
+    arriving,
     teams:
       intents === null
         ? null
@@ -196,7 +269,9 @@ export function TeamDrag({
           items={items}
           faces={faces}
           strip={strip}
-          onDrop={put}
+          destination={destination}
+          onDrop={dropped}
+          onArrived={() => setDelivery(null)}
           announce={setSaid}
         />
       )}

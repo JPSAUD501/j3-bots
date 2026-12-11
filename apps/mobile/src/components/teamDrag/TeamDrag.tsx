@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { refusedWith } from "@j3-bots/client-runtime";
 import {
+  type Delivery,
+  deliveredFaces,
+  deliveryPlace,
   type DropOutcome,
   dropOutcome,
   rosterKeyOf,
@@ -38,7 +41,12 @@ import {
   useSyncExternalStore,
 } from "react";
 import { AccessibilityInfo, type GestureResponderEvent, View } from "react-native";
-import { useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { useI18n } from "../../i18n.ts";
 import { useReducedMotion } from "../../motion.ts";
 import { feelLanding, feelLift, feelRefusal } from "../../platform/haptics.ts";
@@ -46,12 +54,13 @@ import { useBots } from "../../presentation.tsx";
 import type { AvatarHandle } from "../avatar/BotAvatar.tsx";
 import {
   DragGhost,
+  type GhostAim,
   type GhostLeaving,
   type GhostOver,
   type GhostPlace,
   landing,
 } from "./DragGhost.tsx";
-import { teamMotion } from "@j3-bots/design-tokens";
+import { motion, teamMotion } from "@j3-bots/design-tokens";
 import { type DropShape, type DropTarget, type Mark, Marks, measured, type Rect } from "./marks.ts";
 import { posed, refusing, relieved } from "./moves.ts";
 import { TeamUndo } from "./TeamUndo.tsx";
@@ -68,6 +77,18 @@ const SCROLL_MOST = 12;
 const REMEASURE = 10;
 /** How long Undo is offered, in ms: a second less than the server waits to wake the bots. */
 const UNDO_FOR = (ROOM_UNDO_SECONDS - 1) * 1000;
+/** How often, in ms, the place a face flies to is measured again while it flies. */
+const AIM_EVERY = 80;
+
+/**
+ * The row of a room a bot let go on a row is flying into, and the faces its
+ * picture keeps hidden until they land there: the room arrived through the
+ * flight, so it has no entrance of its own.
+ */
+export interface Arriving {
+  readonly key: string;
+  readonly faces: ReadonlySet<string>;
+}
 
 /** The roster list's scroll, which a bot held at its edge moves. */
 export interface DragScroll {
@@ -127,10 +148,11 @@ interface Teams {
   /** Puts `held` on `target`, as a drop does: from the menu's Form a room with. */
   readonly put: (held: BotId, target: RosterItemKey) => void;
   /** Asks the server for what a drop of `held` with `outcome` does, and says what came of it. */
-  readonly land: (held: Bot, outcome: DropOutcome) => void;
+  readonly land: (held: Bot, outcome: DropOutcome, delivered?: Delivery | null) => void;
   readonly register: (target: DropTarget) => () => void;
   readonly arm: (armed: Armed) => void;
   readonly marks: Marks;
+  readonly arriving: Arriving | null;
 }
 
 const TeamDragContext = createContext<Teams | null>(null);
@@ -139,6 +161,12 @@ const TeamDragContext = createContext<Teams | null>(null);
 export const useTeams = (): Teams | null => use(TeamDragContext);
 
 const marksOff = new Marks();
+
+/** The faces the picture of the roster's `key` keeps hidden while they fly into it, if any. */
+export const useArrivingFaces = (key: string): ReadonlySet<string> | undefined => {
+  const arriving = use(TeamDragContext)?.arriving;
+  return arriving?.key === key ? arriving.faces : undefined;
+};
 
 /** How the place `key` is marked while a bot is held. */
 function useMark(teams: Teams | null, key: string): Mark | null {
@@ -218,6 +246,15 @@ export function DropPlace({
   const teams = useTeams();
   const view = useRef<ComponentRef<typeof View>>(null);
   const mark = useMark(teams, dropKey);
+  // Faint while its bot is held; back, as the bot is let go, within one fade.
+  const reduced = useReducedMotion();
+  const shown = useSharedValue(1);
+  const source = mark === "source";
+  useEffect(() => {
+    const to = source ? teamMotion.lift.source : 1;
+    shown.set(reduced ? to : withTiming(to, { duration: source ? motion.fast : motion.slow }));
+  }, [source, reduced, shown]);
+  const faded = useAnimatedStyle(() => ({ opacity: shown.get() }));
   useEffect(
     () => teams?.register({ key: dropKey, item, shape, view, avatar }),
     [teams, dropKey, item, shape, avatar],
@@ -227,11 +264,7 @@ export function DropPlace({
       ? undefined
       : (x: number, y: number) => teams.arm({ key: dropKey, bot, x, y });
   return (
-    <View
-      ref={view}
-      collapsable={false}
-      style={mark === "source" ? { opacity: teamMotion.lift.source } : undefined}
-    >
+    <Animated.View ref={view} collapsable={false} style={faded}>
       {children(onHold)}
       {(mark === "over" || mark === "full") && (
         <View
@@ -239,7 +272,7 @@ export function DropPlace({
           className={`absolute rounded-lg border-2 border-dashed ${shape === "row" ? "inset-y-0 inset-x-2" : "inset-0"} ${mark === "full" ? "border-blocked bg-blocked/7" : "border-accent bg-accent/8"}`}
         />
       )}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -252,7 +285,8 @@ export function DropPlace({
  * Near the list's edge the list scrolls. Let go anywhere else, it goes back.
  * What a drop did is offered back for a few seconds, before the bots are
  * woken. Screen readers hear each step. `children` is given whether the list
- * may scroll by itself: not while a bot is held, or about to be.
+ * may scroll by itself, not while a bot is held or about to be, and the row of
+ * a room a let-go face is flying into, which has no entrance of its own.
  */
 export function TeamDrag({
   items,
@@ -264,7 +298,7 @@ export function TeamDrag({
   readonly scroll: DragScroll;
   /** A held bot lifts: the menu its long press opened gives way. */
   readonly onLift: () => void;
-  readonly children: (scrolls: boolean) => ReactNode;
+  readonly children: (scrolls: boolean, arriving: Arriving | null) => ReactNode;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -288,7 +322,32 @@ export function TeamDrag({
   const y = useSharedValue(0);
   const tilt = useSharedValue(0);
   const place = useMemo<GhostPlace>(() => ({ x, y, tilt }), [x, y, tilt]);
+  const flyTo = useSharedValue<GhostAim>({ x: 0, y: 0, size: 0, final: false, gone: false });
   const book = useMemo(() => rosterBook(items, i18n), [items, i18n]);
+  // The bot let go on a row whose face is flying into its room, until it lands, and the
+  // row it was let go on, which it flies toward until the room shows.
+  const [delivery, setDelivery] = useState<Delivery | null>(null);
+  const letGoOn = useRef<{
+    readonly target: DropTarget;
+    readonly frame: Rect;
+    readonly join: boolean;
+    /** How many the room it joins held as it was let go. */
+    readonly members: number;
+  } | null>(null);
+  const rooms = useMemo(
+    () => items.flatMap((item) => (item._tag === "room" ? [item.room] : [])),
+    [items],
+  );
+  const deliveredTo = delivery === null ? null : deliveryPlace(delivery, rooms);
+  const deliveredKey =
+    deliveredTo === null ? null : rosterKeyText({ _tag: "room", roomId: deliveredTo.room });
+  const arriving = useMemo<Arriving | null>(
+    () =>
+      delivery === null || deliveredKey === null
+        ? null
+        : { key: deliveredKey, faces: new Set(deliveredFaces(delivery)) },
+    [delivery, deliveredKey],
+  );
 
   const answered = useCallback((answer: TeamAnswer) => {
     setOffer(answer.offer);
@@ -297,8 +356,14 @@ export function TeamDrag({
 
   const value = useMemo<Teams | null>(() => {
     if (intents === null) return null;
-    const land = (held: Bot, outcome: DropOutcome) =>
-      void putTogether(intents, held, outcome, { i18n, nameOf: book.nameOf })?.then(answered);
+    const land = (held: Bot, outcome: DropOutcome, delivered: Delivery | null = null) =>
+      void putTogether(intents, held, outcome, { i18n, nameOf: book.nameOf })?.then((answer) => {
+        answered(answer);
+        // Turned down: the face it threw goes nowhere.
+        if (answer.offer?._tag === "failed") {
+          setDelivery((now) => (now === delivered ? null : now));
+        }
+      });
     return {
       outcome: (held, target) => dropOutcome(held, target, book.roomOf),
       put: (held, target) => {
@@ -317,8 +382,43 @@ export function TeamDrag({
         setScrolls(false);
       },
       marks,
+      arriving,
     };
-  }, [intents, i18n, book, bots, targets, marks, answered]);
+  }, [intents, i18n, book, bots, targets, marks, answered, arriving]);
+
+  // While a face flies into a room, where it lands is measured again and again: the room's
+  // row once the list shows it, the row it was let go on until then, as the list moves.
+  const flyingIn = ghost?.leaving?._tag === "in";
+  const deliveredFinal = deliveredTo?.final === true;
+  const delivering = delivery !== null;
+  useEffect(() => {
+    if (!flyingIn) return;
+    const measure = () => {
+      const from = letGoOn.current;
+      if (!delivering || from === null) {
+        flyTo.set({ ...flyTo.get(), gone: true });
+        return;
+      }
+      const room =
+        deliveredKey === null
+          ? undefined
+          : [...targets.values()].find((target) => rosterKeyText(target.item) === deliveredKey);
+      const target = room ?? from.target;
+      void measured(target.view.current).then((rect) => {
+        if (rect === null) return;
+        const square = landing(
+          { ...rect, x: rect.x - from.frame.x, y: rect.y - from.frame.y },
+          target.shape,
+          from.join,
+          from.members,
+        );
+        flyTo.set({ ...square, final: deliveredFinal && room !== undefined, gone: false });
+      });
+    };
+    measure();
+    const every = setInterval(measure, AIM_EVERY);
+    return () => clearInterval(every);
+  }, [flyingIn, delivering, deliveredKey, deliveredFinal, targets, flyTo]);
 
   /** Measures every place again, as the list stands now. */
   const measureAll = (drag: Dragging) => {
@@ -466,6 +566,11 @@ export function TeamDrag({
     const source = press === null ? undefined : targets.get(press.key);
     if (press === null || source === undefined) return;
     const lift = finger.current.lift;
+    // A face still on its way from the last drop is there at once.
+    if (ghost !== null && ghost.leaving !== null) {
+      marks.set(ghost.source, null);
+      if (ghost.leaving._tag === "in") setDelivery(null);
+    }
     onLift();
     feelLift();
     announce(t("teamDrag.liftedTouch", { bot: press.bot.profile.name }));
@@ -523,18 +628,27 @@ export function TeamDrag({
       const { outcome } = aimed;
       const join = outcome._tag === "join";
       const members = join ? (book.roomOf(outcome.roomId)?.members.length ?? 0) : 1;
-      const to = landing(
-        inFrame(drag, nowAt(placed ?? drag.source)),
-        aimed.target.shape,
-        join,
-        members,
-      );
+      // It sets off toward the row it was let go on; the room's row, once there, takes over.
+      flyTo.set({
+        ...landing(inFrame(drag, nowAt(placed ?? drag.source)), aimed.target.shape, join, members),
+        final: false,
+        gone: false,
+      });
+      letGoOn.current = { target: aimed.target, frame: drag.frame, join, members };
+      const delivered: Delivery = {
+        bot: drag.bot.id,
+        outcome,
+        known: new Set(rooms.map((room) => room.id)),
+      };
+      setDelivery(delivered);
       heldFace.current?.change(relieved);
       feelLanding();
+      // What stayed in its place comes back as the face sets off.
+      marks.set(drag.source.target.key, null);
       setGhost((now) =>
-        now === null ? now : { ...now, leaving: { _tag: "in", to, together: !join } },
+        now === null ? now : { ...now, leaving: { _tag: "in", together: !join } },
       );
-      value?.land(drag.bot, aimed.outcome);
+      value?.land(drag.bot, outcome, delivered);
       return;
     }
     heldFace.current?.change(posed(null));
@@ -587,7 +701,7 @@ export function TeamDrag({
         onTouchEnd={disarm}
         onTouchCancel={disarm}
       >
-        {children(scrolls)}
+        {children(scrolls, arriving)}
         {ghost !== null && (
           <DragGhost
             bot={ghost.bot}
@@ -596,9 +710,13 @@ export function TeamDrag({
             over={ghost.over}
             leaving={ghost.leaving}
             place={place}
+            aim={flyTo}
             heldFace={heldFace}
+            onLanded={() => setDelivery(null)}
             onGone={() => {
               marks.set(ghost.source, null);
+              // The room it was let go into shows its face, landed or not.
+              if (ghost.leaving?._tag === "in") setDelivery(null);
               setGhost(null);
             }}
           />

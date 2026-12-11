@@ -6,6 +6,7 @@ import {
   pinKeyOf,
   type RoomItem,
   rosterKeyOf,
+  rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
 import { rosterLine } from "@j3-bots/client-runtime/wording";
 import { type BotAppSummary, pinKeyText } from "@j3-bots/contracts";
@@ -28,7 +29,7 @@ import { Text } from "../text.tsx";
 import { type AvatarHandle, RoomAvatar, roomAvatarMembers } from "./avatar/BotAvatar.tsx";
 import { LiveBotAvatar } from "./avatar/mood.tsx";
 import type { MenuAnchor } from "./Menu.tsx";
-import { DropPlace } from "./teamDrag/TeamDrag.tsx";
+import { DropPlace, useArrivingFaces } from "./teamDrag/TeamDrag.tsx";
 
 const pop = reanimatedSpring(springs.pop);
 const slide = reanimatedSpring(springs.slide);
@@ -301,6 +302,7 @@ function PinnedRoom({
   const bots = useBots();
   const { room } = item;
   const { pressed, props } = useTilePress(onOpen, onMenu);
+  const arriving = useArrivingFaces(rosterKeyText(rosterKeyOf(item)));
   return (
     <PressScale
       {...props}
@@ -317,6 +319,7 @@ function PinnedRoom({
         members={roomAvatarMembers(room, bots)}
         size={PIN_AVATAR}
         ground={selected || pressed ? "muted" : "background"}
+        {...(arriving === undefined ? {} : { hidden: arriving })}
       />
       <View className="max-w-full flex-row items-center gap-1">
         <Text

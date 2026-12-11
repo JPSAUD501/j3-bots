@@ -24,19 +24,27 @@ const MELT_AFTER = 350;
  */
 type Showing = "faces" | "blob" | "split";
 
-/** The blob's colors: each member's, in the room's order. */
+/** The share of each member's part of the blob that runs into the next one's. */
+const BLEND = 0.2;
+
+/**
+ * The blob's colors: a part of it for each member, in the room's order, each
+ * running softly into the next, so two members of close colors still read
+ * as two as it turns.
+ */
 const blobStyle = (members: ReadonlyArray<RoomAvatarMember>, size: number): CSSProperties => {
   const colors = members.map((member) => `var(--bot-${resolveAvatar(member.avatar).color})`);
-  const spots = colors.map((color, index) => {
-    const angle = (2 * Math.PI * index) / Math.max(1, colors.length);
-    const x = 50 + 24 * Math.cos(angle);
-    const y = 50 + 24 * Math.sin(angle);
-    return `radial-gradient(circle at ${x.toFixed(1)}% ${y.toFixed(1)}%, ${color} 0, transparent 58%)`;
-  });
+  const part = 360 / Math.max(1, colors.length);
+  const blend = part * BLEND;
+  const parts = colors.map(
+    (color, index) =>
+      `${color} ${(index * part + blend / 2).toFixed(1)}deg ${((index + 1) * part - blend / 2).toFixed(1)}deg`,
+  );
+  const first = colors[0] ?? "var(--muted)";
   return {
     width: size,
     height: size,
-    "--team-blob": [...spots, colors[0] ?? "var(--muted)"].join(", "),
+    "--team-blob": `conic-gradient(${first} 0deg, ${parts.join(", ")}, ${first} 360deg)`,
     "--team-ring": `conic-gradient(${[...colors, colors[0] ?? "var(--muted)"].join(", ")})`,
     "--team-swirl": `${teamMotion.building.swirl}s`,
     "--team-melt": `${teamMotion.building.melt}s`,
@@ -64,11 +72,14 @@ export function FormationPicture({
   phase,
   size,
   entrance = false,
+  hidden,
 }: {
   readonly members: ReadonlyArray<RoomAvatarMember>;
   readonly phase: FormationPhase;
   readonly size: number;
   readonly entrance?: false | AvatarEntrance;
+  /** Members whose faces are still flying in from a drag: they melt once every one has landed. */
+  readonly hidden?: ReadonlySet<string>;
 }) {
   const [showing, setShowing] = useState<Showing>("faces");
   // With an entrance, they melt once they have landed; one that does not play never lands.
@@ -81,11 +92,12 @@ export function FormationPicture({
   // Building, the faces melt into the blob once they are in; ready, a blob splits.
   if (phase === "building" && showing === "split") setShowing("faces");
   if (phase === "ready" && showing === "blob") setShowing("split");
+  const landed = hidden === undefined || members.every((member) => !hidden.has(member.id));
   useEffect(() => {
-    if (phase !== "building" || !melting) return;
+    if (phase !== "building" || !melting || !landed) return;
     const melt = window.setTimeout(() => setShowing("blob"), MELT_AFTER);
     return () => window.clearTimeout(melt);
-  }, [phase, melting]);
+  }, [phase, melting, landed]);
 
   // Split, they greet each other once they are out, and then rest.
   useEffect(() => {
@@ -133,6 +145,7 @@ export function FormationPicture({
           split={showing === "split"}
           awake={awake}
           faceRef={faceRef}
+          {...(hidden === undefined ? {} : { hidden })}
           entrance={
             entrance === false || showing !== "faces"
               ? false
