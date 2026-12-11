@@ -105,6 +105,27 @@ describe("Canvas", () => {
   ])("refuses a dash pattern of %s and %s", (on, off) => {
     expect(() => stroked([on, off])).toThrow(RangeError);
   });
+
+  it("keeps what a clip covers, as far as it covers each pixel, and clears the rest", () => {
+    const canvas = new Canvas(4, 1, [10, 20, 30]);
+    canvas.clip(flattenPath("M0 0L2.5 0L2.5 1L0 1Z"));
+    const alpha = Array.from({ length: 4 }, (_, x) => canvas.pixels[x * 4 + 3]);
+    expect(alpha).toEqual([255, 255, 128, 0]);
+    // Its color stays where any of it is kept.
+    expect(Array.from(canvas.pixels.subarray(8, 11))).toEqual([10, 20, 30]);
+  });
+
+  it("softens an edge two clipped layers share no more than one shape's own", () => {
+    // A layer and another over it, clipped once together, against one fill of the clip.
+    const clip = flattenPath("M0.5 0L4 0L4 1L0.5 1Z");
+    const layered = new Canvas(4, 1);
+    layered.fill(flattenPath("M0 0L4 0L4 1L0 1Z"), [0, 0, 0]);
+    layered.fill(flattenPath("M0 0L4 0L4 1L0 1Z"), [255, 255, 255]);
+    layered.clip(clip);
+    const single = new Canvas(4, 1);
+    single.fill(clip, [255, 255, 255]);
+    expect(Array.from(layered.pixels)).toEqual(Array.from(single.pixels));
+  });
 });
 
 describe("a gradient fill", () => {

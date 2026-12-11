@@ -184,15 +184,15 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
     plugins: [
       ["expo-font", fontsIn(projectRoot)],
       // The splash screen on the canvas of the theme the system is in, with
-      // the icon's mark in that theme's colors. It stays until the first screen
-      // has drawn in the operator's theme (index.ts).
+      // the app's icon on its plate. It stays until the first screen has drawn
+      // in the operator's theme (index.ts).
       [
         "expo-splash-screen",
         {
           backgroundColor: canvas.light,
-          image: icon("splash-light.png"),
+          image: icon("splash.png"),
           imageWidth: 288,
-          dark: { backgroundColor: canvas.dark, image: icon("splash-dark.png") },
+          dark: { backgroundColor: canvas.dark, image: icon("splash.png") },
         },
       ],
       // Its defaults keep the credential out of Android's backups: a restored

@@ -53,8 +53,9 @@ const MAC = process.platform === "darwin";
 const UNBOUND_ON_MAC: ReadonlySet<string> = new Set(["/", "CommandOrControl+B"]);
 
 /**
- * The tray's icon: the app icon's mark, its light in its waiting form while
- * something waits, in `theme`, the one the system draws its tray in.
+ * The tray's icon: the app icon's pair, both looking out with their lights in
+ * the waiting color while something waits, in `theme`, the one the system
+ * draws its tray in.
  */
 const trayIcon = (attention: boolean, theme: Theme) => {
   const size = process.platform === "linux" ? 24 : 16;
