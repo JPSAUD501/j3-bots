@@ -34,18 +34,26 @@ import {
   PinOffIcon,
   TheaterIcon,
 } from "lucide-react";
-import { type ComponentProps, type ReactElement, type ReactNode, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from "react";
 import { useBots, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import type { DataAttributes } from "../lib/dataAttributes";
 import { LiveBotAvatar } from "./avatar/mood";
-import { RoomAvatar } from "./avatar/BotAvatar";
+import { RoomAvatar } from "./avatar/RoomAvatar";
 import { AppTile } from "./apps/parts";
 import { MenuItem, MenuSeparator } from "./ui/menu";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { type RosterMenuContext, RosterItemRows, SectionRowsOf, WithMenu } from "./RosterMenu";
 import { RosterRow } from "./RosterRow";
+import { useArrivingFaces, useTeamDrag } from "./teamDrag/TeamDrag";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
 import { EmptyLine } from "./ui/empty";
@@ -118,7 +126,9 @@ interface PinnedTileProps extends useRender.ComponentProps<"button"> {
 /** A pinned bot: its avatar large, its name under it, and a dot while something is unread. */
 function PinnedTile({ item, selected, render, ...props }: PinnedTileProps) {
   const { t } = useI18n();
+  const { faces } = useTeamDrag();
   const { bot } = item;
+  const key = rosterKeyText(rosterKeyOf(item));
   // Its face and name open its card, over its face, as a roster row's do (decision 0102).
   const card = useBotCard(bot.id);
   const own: ComponentProps<"button"> & DataAttributes = {
@@ -127,7 +137,7 @@ function PinnedTile({ item, selected, render, ...props }: PinnedTileProps) {
     type: render ? undefined : "button",
     "data-selected": selected ? "" : undefined,
     "aria-current": selected ? "page" : undefined,
-    "data-roster-row": rosterKeyText(rosterKeyOf(item)),
+    "data-roster-row": key,
     ...cardRegion,
     ...card.focus,
     children: (
@@ -138,7 +148,13 @@ function PinnedTile({ item, selected, render, ...props }: PinnedTileProps) {
           className="flex h-15 items-end justify-center [--avatar-cutout:var(--sidebar)] group-hover/row:[--avatar-cutout:var(--row-hover)] group-data-selected/row:[--avatar-cutout:var(--muted)]"
         >
           <AvatarMarks primary={bot.primary} size={52}>
-            <LiveBotAvatar bot={bot} unread={item.unread} lastEntry={item.lastEntry} size={52} />
+            <LiveBotAvatar
+              bot={bot}
+              unread={item.unread}
+              lastEntry={item.lastEntry}
+              size={52}
+              ref={faces.ref(key)}
+            />
           </AvatarMarks>
         </span>
         <span className="flex max-w-full items-center gap-1">
@@ -198,8 +214,22 @@ export function PinnedStrip({
   const { t } = useI18n();
   const [dragged, setDragged] = useState<PinKey | null>(null);
   const { move } = actions;
+  const { teams } = useTeamDrag();
+  // A bot's tile is picked up as any bot is (`TeamDrag`): dropped on a tile it puts them
+  // together, dropped between two it moves there. A room's or an app's is dragged to move it.
+  const moveTo = useEffectEvent((key: PinKey, to: number) => move?.(key, to));
+  const ordered = move !== null;
+  useEffect(() => {
+    if (teams === null) return;
+    teams.setStrip(ordered ? { move: moveTo } : null);
+    return () => teams.setStrip(null);
+  }, [teams, ordered]);
   return (
-    <section aria-label={t("roster.pinned")} className="grid grid-cols-4 gap-1 pb-2">
+    <section
+      aria-label={t("roster.pinned")}
+      data-pinned-strip=""
+      className="grid grid-cols-4 gap-1 pb-2"
+    >
       {tiles.map((tile, index) => {
         const key = pinKeyOf(tile);
         const name = tile._tag === "app" ? tile.app.name : tileName(tile);
@@ -214,8 +244,12 @@ export function PinnedStrip({
           <div
             key={pinKeyText(key)}
             className="min-w-0"
-            draggable={move !== null}
+            data-pin-index={index}
+            draggable={move !== null && (teams === null || tile._tag !== "bot")}
             onDragStart={(event) => {
+              // A bot's tile picked up by the team drag, which cancels the native drag: no
+              // drag of the strip's starts, and none would end.
+              if (event.defaultPrevented) return;
               event.dataTransfer.effectAllowed = "move";
               setDragged(key);
             }}
@@ -324,6 +358,7 @@ function PinnedRoom({ item, selected, render, ...props }: PinnedRoomProps) {
   const { t } = useI18n();
   const bots = useBots();
   const { room } = item;
+  const arriving = useArrivingFaces(rosterKeyText(rosterKeyOf(item)));
   const own: ComponentProps<"button"> & DataAttributes = {
     className: tileClass,
     type: render ? undefined : "button",
@@ -333,7 +368,11 @@ function PinnedRoom({ item, selected, render, ...props }: PinnedRoomProps) {
     children: (
       <>
         <span className="flex h-15 w-13 items-end justify-center">
-          <RoomAvatar members={memberAvatarsOf(item, bots)} size={52} />
+          <RoomAvatar
+            members={memberAvatarsOf(item, bots)}
+            size={52}
+            {...(arriving === undefined ? {} : { hidden: arriving })}
+          />
         </span>
         <span className="flex max-w-full items-center gap-1">
           <span className={cn("truncate text-xs", item.unread ? "font-semibold" : "font-medium")}>

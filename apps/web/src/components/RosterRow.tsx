@@ -4,13 +4,14 @@ import { useRender } from "@base-ui/react/use-render";
 import type { Avatar, BotId, RosterItem } from "@j3-bots/contracts";
 import { needsOperator } from "@j3-bots/client-runtime";
 import {
+  formationPhase,
   littleOneDots,
   littleOnesAtWork,
   MAX_SHOWN_LITTLE_ONES,
   rosterKeyOf,
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
-import { useI18n, usePresentation } from "../app/context";
+import { useBots, useI18n, usePresentation } from "../app/context";
 import { type BotColor, layout, littleDots, resolveAvatar, stage } from "@j3-bots/design-tokens";
 import {
   type AnimationEvent,
@@ -23,12 +24,19 @@ import {
 import { cn } from "../lib/cn";
 import type { DataAttributes } from "../lib/dataAttributes";
 import { reducedMotion } from "../lib/motion";
-import { activityTime, type LineTone, rosterLine } from "@j3-bots/client-runtime/wording";
-import { type AvatarHandle, RoomAvatar } from "./avatar/BotAvatar";
+import {
+  activityTime,
+  formationLine,
+  type LineTone,
+  rosterLine,
+} from "@j3-bots/client-runtime/wording";
+import { type AvatarHandle } from "./avatar/BotAvatar";
+import { RoomAvatar } from "./avatar/RoomAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { SwapText } from "./SwapText";
+import { BlurSwap, FormationPicture } from "./teamDrag/TeamDrag";
 
 export const toneClass: Record<LineTone, string> = {
   default: "text-muted-foreground",
@@ -55,6 +63,8 @@ interface RosterRowProps extends useRender.ComponentProps<"button"> {
    * (`useArrival`).
    */
   readonly entrance?: boolean;
+  /** A room's members whose faces are still flying into its picture from a drag. */
+  readonly arrivingFaces?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -153,12 +163,17 @@ export function RosterRow({
   avatarRef,
   withMenu = false,
   entrance = false,
+  arrivingFaces,
   render,
   ...props
 }: RosterRowProps) {
   const ctx = usePresentation();
   const { t } = useI18n();
-  const line = rosterLine(item, ctx);
+  const bots = useBots();
+  // A room the operator just formed says how its team is building, until they write there.
+  const phase =
+    item._tag === "room" ? formationPhase(item.room, (id) => bots.get(id)?.state) : null;
+  const line = phase === null ? rosterLine(item, ctx) : formationLine(phase, ctx);
   const needs = needsOperator(item);
   const name = item._tag === "bot" ? item.bot.profile.name : item.room.name;
   // A bot's title says what it is for: under its name, before what it is doing.
@@ -166,7 +181,7 @@ export function RosterRow({
   // An idle bot's avatar already says it with its dark light; other rows mark it with a dot.
   const unreadDot = item.unread && (item._tag === "room" || item.bot.state._tag !== "idle");
   const makesWay = withMenu
-    ? "transition-opacity duration-(--duration-fast) pointer-fine:group-hover/entry:opacity-0 pointer-fine:group-focus-within/entry:opacity-0 pointer-fine:group-has-data-popup-open/entry:opacity-0"
+    ? "transition-opacity duration-(--duration-fast) pointer-fine:not-in-data-team-dragging:group-hover/entry:opacity-0 pointer-fine:group-focus-within/entry:opacity-0 pointer-fine:group-has-data-popup-open/entry:opacity-0"
     : undefined;
   // A room's light is its first member's color.
   const face = item._tag === "bot" ? item.bot.profile.avatar : memberAvatars[0]?.avatar;
@@ -199,11 +214,21 @@ export function RosterRow({
                 {...(avatarRef === undefined ? {} : { ref: avatarRef })}
               />
             </AvatarMarks>
-          ) : (
+          ) : phase === null ? (
             <RoomAvatar
               members={memberAvatars}
               size={layout.rosterAvatar.pointer}
               entrance={avatarEntrance}
+              {...(arrivingFaces === undefined ? {} : { hidden: arrivingFaces })}
+            />
+          ) : (
+            // A room the operator formed: its faces melt while its team builds, and come back ready.
+            <FormationPicture.Component
+              members={memberAvatars}
+              phase={phase}
+              size={layout.rosterAvatar.pointer}
+              entrance={avatarEntrance}
+              {...(arrivingFaces === undefined ? {} : { hidden: arrivingFaces })}
             />
           )}
         </span>
@@ -220,7 +245,7 @@ export function RosterRow({
             {...card.hover}
             className={cn("truncate text-sm", needs ? "font-semibold" : "font-medium")}
           >
-            {name}
+            {phase === null ? name : <BlurSwap.Component text={name} />}
           </span>
           {item.lastActivityAt && (
             <span
@@ -237,7 +262,16 @@ export function RosterRow({
           <span className="row-title line-clamp-2 text-xs text-muted-foreground">{title}</span>
         )}
         <span className="row-line flex items-center gap-2">
-          <SwapText text={line.text} className={cn("text-xs", toneClass[line.tone])} />
+          {phase === null ? (
+            <SwapText text={line.text} className={cn("text-xs", toneClass[line.tone])} />
+          ) : (
+            // A formed room's line changes a moment after its name does.
+            <BlurSwap.Component
+              text={line.text}
+              className={cn("text-xs", toneClass[line.tone])}
+              follows
+            />
+          )}
           {item.unread &&
             (unreadDot ? (
               <span className={cn("ms-auto size-2 shrink-0 rounded-pill bg-accent", makesWay)}>

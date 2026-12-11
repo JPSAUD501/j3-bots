@@ -403,5 +403,32 @@ function linePieces(line: EventLine, ctx: PresentationContext): Pieces {
         status: null,
       };
     }
+    case "member-joined": {
+      // "Lia joined": the newcomer's face leads, its name strong.
+      const { botId } = line.entry.notice;
+      const bot = ctx.botName(botId);
+      const parts = i18n.parts<"eventLine.memberJoined", Slot<"bot">>("eventLine.memberJoined", {
+        bot: BOT,
+      });
+      return {
+        lead: bot === null ? { _tag: "icon", icon: "room" } : { _tag: "bot", botId },
+        runs: runsOf(parts, { bot: bot ?? i18n.t("bot.unknown") }),
+        status: null,
+      };
+    }
+    case "room-named": {
+      // "Scout named the room Launch crew", both names strong.
+      const { botId, name } = line.entry.notice;
+      const bot = ctx.botName(botId);
+      const parts = i18n.parts<"eventLine.roomNamed", Slot<"bot" | "name">>("eventLine.roomNamed", {
+        bot: BOT,
+        name: NAME,
+      });
+      return {
+        lead: bot === null ? { _tag: "icon", icon: "room" } : { _tag: "bot", botId },
+        runs: runsOf(parts, { bot: bot ?? i18n.t("bot.unknown"), name }),
+        status: null,
+      };
+    }
   }
 }

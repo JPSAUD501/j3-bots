@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { useI18n } from "../app/context";
+import { FormRoomRows, useTeamDrag } from "./teamDrag/TeamDrag";
 import { cn } from "../lib/cn";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm";
@@ -176,6 +177,7 @@ function BotRows({
   menu: RosterMenuContext;
 }) {
   const { t } = useI18n();
+  const { teams } = useTeamDrag();
   const { bot } = item;
   const { intents, primary } = menu;
   const name = bot.profile.name;
@@ -208,6 +210,7 @@ function BotRows({
           </MenuItem>
         ))}
       <SectionRows bot={bot} menu={menu} />
+      {teams !== null && <FormRoomRows.Component bot={bot} />}
       {!bot.primary &&
         (primary === null ? (
           <MenuItem
@@ -359,7 +362,7 @@ export function WithMenu({
               size="icon-sm"
               aria-label={label}
               className={cn(
-                "absolute opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 data-popup-open:opacity-100 pointer-coarse:hidden",
+                "absolute opacity-0 group-focus-within/entry:opacity-100 not-in-data-team-dragging:group-hover/entry:opacity-100 data-popup-open:opacity-100 pointer-coarse:hidden",
                 buttonClassName,
               )}
             />

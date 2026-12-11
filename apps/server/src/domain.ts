@@ -61,6 +61,7 @@ import * as ProviderAccounts from "./providers/Accounts.ts";
 import * as ProviderChecks from "./providers/Checks.ts";
 import * as SignIns from "./providers/SignIns.ts";
 import * as Reactions from "./reactions/Reactions.ts";
+import * as Introductions from "./rooms/Introductions.ts";
 import * as RoomRouting from "./rooms/RoomRouting.ts";
 import * as Rooms from "./rooms/Rooms.ts";
 import * as Roster from "./roster/Roster.ts";
@@ -214,7 +215,7 @@ export const layer = Layer.mergeAll(
   Layer.provideMerge(RoomRouting.layer),
   Layer.provideMerge(OAuthSignIns.layer),
   Layer.provideMerge(ConnectorAuth.layer.pipe(Layer.provide(OAuthSignIns.connectorsLayer))),
-  Layer.provideMerge(Reactions.layer),
+  Layer.provideMerge(Layer.mergeAll(Reactions.layer, Introductions.layer)),
   Layer.provideMerge(
     Layer.mergeAll(
       Ledger.layer,

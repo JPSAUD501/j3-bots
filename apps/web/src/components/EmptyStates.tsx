@@ -19,7 +19,8 @@ import {
   type ProviderTone,
   heldHelloText,
 } from "@j3-bots/client-runtime/wording";
-import { BotAvatar, RoomAvatar, roomAvatarMembers } from "./avatar/BotAvatar";
+import { BotAvatar } from "./avatar/BotAvatar";
+import { RoomAvatar, roomAvatarMembers } from "./avatar/RoomAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
 import { useConnectionLineShown } from "./ConnectionBanner";
 import { Working } from "./Working";

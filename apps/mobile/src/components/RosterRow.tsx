@@ -1,13 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { needsOperator } from "@j3-bots/client-runtime";
 import {
+  formationPhase,
   littleOneDots,
   littleOnesAtWork,
   MAX_SHOWN_LITTLE_ONES,
 } from "@j3-bots/client-runtime/presentation";
-import { activityTime, type LineTone, rosterLine } from "@j3-bots/client-runtime/wording";
+import {
+  activityTime,
+  formationLine,
+  type LineTone,
+  rosterLine,
+} from "@j3-bots/client-runtime/wording";
 import type { Avatar, RosterItem } from "@j3-bots/contracts";
-import { layout, littleColors, littleDots, resolveAvatar } from "@j3-bots/design-tokens";
+import {
+  layout,
+  littleColors,
+  littleDots,
+  resolveAvatar,
+  teamMotion,
+} from "@j3-bots/design-tokens";
 import { type ComponentRef, type Ref, useRef, useState } from "react";
 import { type GestureResponderEvent, View } from "react-native";
 import Animated, { ZoomOut } from "react-native-reanimated";
@@ -31,6 +43,7 @@ import {
 import { LiveBotAvatar } from "./avatar/mood.tsx";
 import { useBotCardPress } from "./BotCard.tsx";
 import { arrivalClip, RowLight, useRowArrival } from "./RowArrival.tsx";
+import { FormationPicture } from "./teamDrag/FormationPicture.tsx";
 
 export const toneClass = {
   default: "text-muted-foreground",
@@ -120,8 +133,10 @@ export function RosterRow({
   selected,
   avatarRef,
   entrance = false,
+  arrivingFaces,
   onOpen,
   onMenu,
+  onHold,
   lifted = false,
 }: {
   readonly item: RosterItem;
@@ -132,10 +147,17 @@ export function RosterRow({
   readonly avatarRef?: Ref<AvatarHandle>;
   /** The bot or room is new to the roster: it arrives in its row (`useRowArrival`). */
   readonly entrance?: boolean;
+  /** A room's members whose faces are still flying into its picture from a drag. */
+  readonly arrivingFaces?: ReadonlySet<string> | undefined;
   /** Opens its conversation; a row drawn only to be seen, as over a menu, has none. */
   readonly onOpen?: () => void;
   /** Opens the row's menu, given where the row is on screen. */
   readonly onMenu?: (anchor: MenuAnchor) => void;
+  /**
+   * A long press that opens the menu also holds the bot, where the finger
+   * is: moved from there, the bot lifts off the list (`TeamDrag`).
+   */
+  readonly onHold?: (x: number, y: number) => void;
   /**
    * Drawn again over a menu's scrim, exactly where the row is: without the
    * list's inset, which the place it is drawn at already has.
@@ -145,7 +167,10 @@ export function RosterRow({
   const ctx = usePresentation();
   const { t, plural } = useI18n();
   const bots = useBots();
-  const line = rosterLine(item, ctx);
+  // A room the operator just formed says how its team is building, until they write there.
+  const phase =
+    item._tag === "room" ? formationPhase(item.room, (id) => bots.get(id)?.state) : null;
+  const line = phase === null ? rosterLine(item, ctx) : formationLine(phase, ctx);
   const needs = needsOperator(item);
   const name = itemName(item);
   // What a bot is for, under its name, before what it is doing.
@@ -195,10 +220,12 @@ export function RosterRow({
         : {
             onLongPress: ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
               feelLongPress();
-              const menu = () =>
+              const menu = () => {
+                onHold?.(pageX, pageY);
                 row.current?.measureInWindow((x, y, width, height) =>
                   onMenu({ x, y, width, height }),
                 );
+              };
               const face = faceBox.current;
               if (card === null || face === null) return menu();
               face.measureInWindow((x, y, width, height) => {
@@ -234,12 +261,22 @@ export function RosterRow({
               entrance={arrival.avatarEntrance}
               {...(avatarRef === undefined ? {} : { ref: avatarRef })}
             />
-          ) : (
+          ) : phase === null ? (
             <RoomAvatar
               size={layout.rosterAvatar.touch}
               ground={ground}
               members={roomAvatarMembers(item.room, bots)}
               entrance={arrival.avatarEntrance}
+              {...(arrivingFaces === undefined ? {} : { hidden: arrivingFaces })}
+            />
+          ) : (
+            <FormationPicture
+              size={layout.rosterAvatar.touch}
+              ground={ground}
+              members={roomAvatarMembers(item.room, bots)}
+              phase={phase}
+              entrance={arrival.avatarEntrance}
+              {...(arrivingFaces === undefined ? {} : { hidden: arrivingFaces })}
             />
           )}
         </View>
@@ -251,12 +288,22 @@ export function RosterRow({
         {/* A bot's title comes in with its name. */}
         <Animated.View style={arrival.name} className="gap-0.5">
           <View className="flex-row items-baseline gap-2">
-            <Text
-              numberOfLines={1}
-              className={`flex-1 text-base text-foreground ${needs ? "font-semibold" : "font-medium"}`}
-            >
-              {name}
-            </Text>
+            {phase === null ? (
+              <Text
+                numberOfLines={1}
+                className={`flex-1 text-base text-foreground ${needs ? "font-semibold" : "font-medium"}`}
+              >
+                {name}
+              </Text>
+            ) : (
+              // A forming room's name changes in place, as the team names it.
+              <View className="flex-1">
+                <SwapText
+                  text={name}
+                  className={`text-base text-foreground ${needs ? "font-semibold" : "font-medium"}`}
+                />
+              </View>
+            )}
             {time !== null && <Text className="text-2xs text-muted-foreground">{time}</Text>}
           </View>
           {title !== "" && (
@@ -267,7 +314,12 @@ export function RosterRow({
         </Animated.View>
         <Animated.View style={arrival.line} className="flex-row items-center gap-2">
           <View className="min-w-0 flex-1">
-            <SwapText text={line.text} className={`text-sm ${toneClass[line.tone]}`} />
+            <SwapText
+              text={line.text}
+              className={`text-sm ${toneClass[line.tone]}`}
+              // A forming room's line changes after its name.
+              delay={phase === null ? 0 : teamMotion.swap.stagger}
+            />
           </View>
           {unreadDot && <View className="size-2 rounded-pill bg-accent" />}
         </Animated.View>

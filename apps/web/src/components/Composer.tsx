@@ -63,7 +63,8 @@ import { cn } from "../lib/cn";
 import { play } from "../lib/motion";
 import { type FieldInput, followFieldInput } from "../lib/fieldEdit";
 import { useAttachmentImage } from "./attachmentImages";
-import { BotAvatar, RoomAvatar, type RoomAvatarMember } from "./avatar/BotAvatar";
+import { BotAvatar } from "./avatar/BotAvatar";
+import { RoomAvatar, type RoomAvatarMember } from "./avatar/RoomAvatar";
 import { DictationControl, DictationNotice, type DictationSource, useDictation } from "./Dictation";
 import {
   ChipField,

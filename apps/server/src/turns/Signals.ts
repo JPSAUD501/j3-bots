@@ -39,8 +39,10 @@ const makeTrigger = Effect.gen(function* () {
  * routine runner (a routine's wake was written, or a run's work ended); the observer (a session was recorded lost
  * or archived, so a stream it follows may be one to close); and, outside the
  * turn machinery, the phone delivery worker (a notification for a phone was
- * written, or a phone's link opened), and the browser help watcher (a
- * browser help card was written: its tab waits for the person).
+ * written, or a phone's link opened), the reaction worker, the browser help
+ * watcher (a browser help card was written: its tab waits for the person), and
+ * the worker that wakes the bots a gesture put in a room (an introduction was
+ * written).
  */
 export class Signals extends Context.Service<
   Signals,
@@ -57,6 +59,7 @@ export class Signals extends Context.Service<
     readonly phone: Trigger;
     readonly reactions: Trigger;
     readonly browserHelp: Trigger;
+    readonly introductions: Trigger;
   }
 >()("@j3-bots/server/turns/Signals") {}
 
@@ -76,6 +79,7 @@ export const layer = Layer.effect(
       phone: yield* makeTrigger,
       reactions: yield* makeTrigger,
       browserHelp: yield* makeTrigger,
+      introductions: yield* makeTrigger,
     });
   }),
 );

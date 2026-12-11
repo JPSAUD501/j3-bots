@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Avatar, Bot, BotId, Room } from "@j3-bots/contracts";
+import type { Avatar } from "@j3-bots/contracts";
 import {
   AVATAR_EYE,
   avatarEye,
@@ -10,8 +10,6 @@ import {
   littleFace,
   matrixAttribute,
   resolveAvatar,
-  roomAvatarShare,
-  stage,
   type AvatarFace,
   type AvatarShapeName,
   avatarBlush,
@@ -32,11 +30,11 @@ import {
   stepAvatar,
   stillFace,
   type AvatarPoke,
+  type AvatarSim,
   type AvatarState,
 } from "@j3-bots/design-tokens";
 import {
   createContext,
-  use,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -53,6 +51,13 @@ export const AvatarsAsleep = createContext(false);
 export interface AvatarHandle {
   /** Makes the bot answer: a hop, a nod, a morph, an entrance. */
   readonly poke: (poke: AvatarPoke) => void;
+  /**
+   * Moves it as something outside the avatar asks: holds it in a pose, or
+   * plays an act (`poseAvatar`, `playAvatar`), as a drag does with the bot it
+   * holds. Asleep or stalled, it keeps to itself; under reduced motion the
+   * face only breathes and blinks, so a pose or an act shows nothing.
+   */
+  readonly change: (change: (sim: AvatarSim) => AvatarSim) => void;
 }
 
 /** An avatar's entrance, when it is more than coming in at once. */
@@ -307,6 +312,7 @@ interface Controller {
   /** New props: a new state turns the sim, which eases into its pose; a still avatar redraws. */
   readonly update: (live: Live) => void;
   readonly poke: (poke: AvatarPoke) => void;
+  readonly change: (change: (sim: AvatarSim) => AvatarSim) => void;
 }
 
 /** Under this size, in px, an avatar is at list size: its entrance comes from just above its row. */
@@ -363,16 +369,20 @@ function mountAvatar(
     },
     svg,
   );
-  const poke = (how: AvatarPoke) => {
+  // What it is asked to do, from its owner: it moves at once, before the idle ones.
+  const change = (to: (sim: AvatarSim) => AvatarSim) => {
     if (live.stalled || live.state === "offline") return;
+    sim = to(sim);
+    asked = performance.now() + ASKED_FOR;
+    nudge();
+  };
+  const poke = (how: AvatarPoke) => {
     const enters = how === "arrive" || how === "drop";
     // Under reduced motion there is no entrance; a tap is answered by the face alone.
     if (enters && reducedMotion()) return;
     // A still avatar is in a quiet place: it comes in when it is new, and answers nothing else.
     if (live.still && !enters) return;
-    sim = pokeAvatar(sim, how);
-    asked = performance.now() + ASKED_FOR;
-    nudge();
+    change((now) => pokeAvatar(now, how));
   };
   let waiting = 0;
   let fade: Animation | null = null;
@@ -413,6 +423,7 @@ function mountAvatar(
         else drawStill();
       },
       poke,
+      change,
     },
   };
 }
@@ -599,7 +610,14 @@ export function BotAvatar({
     };
   }, [seedNumber, size]);
 
-  useImperativeHandle(ref, () => ({ poke: (poke) => controller.current?.poke(poke) }), []);
+  useImperativeHandle(
+    ref,
+    () => ({
+      poke: (poke) => controller.current?.poke(poke),
+      change: (change) => controller.current?.change(change),
+    }),
+    [],
+  );
 
   const style = { "--avatar-body": `var(--bot-${color})` } as CSSProperties;
   return (
@@ -623,81 +641,5 @@ export function BotAvatar({
     >
       <AvatarParts shape={shape} cutout={cutout} />
     </svg>
-  );
-}
-
-export interface RoomAvatarMember {
-  readonly id: string;
-  readonly avatar: Avatar;
-}
-
-/** The room's members as its avatar draws them, leaving out any bot not known yet. */
-export function roomAvatarMembers(
-  room: Room,
-  bots: ReadonlyMap<BotId, Bot>,
-): ReadonlyArray<RoomAvatarMember> {
-  return room.members.flatMap((id) => {
-    const bot = bots.get(id);
-    return bot ? [{ id: bot.id, avatar: bot.profile.avatar }] : [];
-  });
-}
-
-/**
- * Two members overlapping and still: a room, idle, or asleep with the bots
- * while offline. With `entrance`, its members come in one after the other,
- * and the room has landed once the last of them has.
- */
-export function RoomAvatar({
-  members,
-  size,
-  entrance = false,
-}: {
-  readonly members: ReadonlyArray<RoomAvatarMember>;
-  readonly size: number;
-  readonly entrance?: boolean | AvatarEntrance;
-}) {
-  const [back, front] = members;
-  const at = entrance === false ? null : entrance === true ? { delay: 0 } : entrance;
-  const memberEntrance = (index: number, last: boolean): false | AvatarEntrance =>
-    at === null
-      ? false
-      : {
-          delay: at.delay + index * stage.stagger,
-          ...(last && at.onLanded !== undefined ? { onLanded: at.onLanded } : {}),
-        };
-  const part = Math.round(size * roomAvatarShare);
-  const state = use(AvatarsAsleep) ? "offline" : "idle";
-  return (
-    <span
-      className="relative inline-block shrink-0"
-      style={{ width: size, height: size }}
-      aria-hidden
-    >
-      {back && (
-        <span className="absolute top-0 left-0">
-          <BotAvatar
-            avatar={back.avatar}
-            seed={back.id}
-            state={state}
-            size={part}
-            still
-            entrance={memberEntrance(0, front === undefined)}
-          />
-        </span>
-      )}
-      {front && (
-        <span className="absolute right-0 bottom-0">
-          <BotAvatar
-            avatar={front.avatar}
-            seed={front.id}
-            state={state}
-            size={part}
-            still
-            cutout
-            entrance={memberEntrance(1, true)}
-          />
-        </span>
-      )}
-    </span>
   );
 }

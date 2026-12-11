@@ -68,7 +68,7 @@ import {
   pairLine,
   permissionModeText,
 } from "@j3-bots/client-runtime/wording";
-import { RoomAvatar } from "./avatar/BotAvatar";
+import { RoomAvatar } from "./avatar/RoomAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
 import { FaceOf } from "./avatar/FaceOf";
 import { AppTile } from "./apps/parts";

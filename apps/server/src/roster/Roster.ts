@@ -52,6 +52,8 @@ const SERVES = {
   recordingTranscripts: true,
   /** The server keeps themes (`ThemeRpcs`) and takes `say`'s theme offer, so clients offer them. */
   themes: true,
+  /** The server takes `room.form`, `room.join` and `room.undoJoin`, so clients offer the gesture. */
+  formsRooms: true,
   /** The server runs J3 Bots' own browsers and shares their tabs (decision 0110). */
   sharedBrowser: true,
   /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0113). */
@@ -264,11 +266,13 @@ export const layer = Layer.effect(
       const roomItems = roomsNow.map((room, index): RosterItem => {
         const summary = summaries[botsNow.length + index];
         const last = Option.getOrNull(summary?.last ?? Option.none());
+        // A room the operator just formed comes in at the top, before its team has said a word.
+        const formedAt = room.status === "active" && room.formation !== undefined;
         return {
           _tag: "room",
           room,
           lastEntry: preview(last),
-          lastActivityAt: last?.createdAt ?? null,
+          lastActivityAt: last?.createdAt ?? (formedAt ? room.createdAt : null),
           unread: summary?.unread ?? false,
         };
       });

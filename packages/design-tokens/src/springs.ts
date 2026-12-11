@@ -290,6 +290,10 @@ export const stage = {
   rowDim: 640,
   rowLand: 900,
   burst: 3,
-  /** One that leaves the roster sinks and fades in this long, on the `out` ease. */
-  rowLeave: 220,
+  /**
+   * One that leaves the roster sinks and fades in this long, on the `out` ease:
+   * short enough that it is all but gone before the rows closing up on `slide`
+   * bring their words to where its words were.
+   */
+  rowLeave: 120,
 } as const;

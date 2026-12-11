@@ -2,7 +2,7 @@
 import type { BotId, PairBotIds } from "@j3-bots/contracts";
 import { memberStack } from "@j3-bots/client-runtime/presentation";
 import { pairOrder } from "@j3-bots/client-runtime/wording";
-import { roomAvatarShare } from "@j3-bots/design-tokens";
+import { roomPicture } from "@j3-bots/design-tokens";
 import { usePresentation } from "../../app/context";
 import { CardFace } from "../BotCard";
 import { cn } from "../../lib/cn";
@@ -14,7 +14,8 @@ import { FaceOf } from "./FaceOf";
  */
 export function PairAvatar({ botIds, size }: { botIds: PairBotIds; size: number }) {
   const [back, front] = pairOrder(botIds, usePresentation());
-  const part = Math.round(size * roomAvatarShare);
+  // Drawn as a room of two is.
+  const part = Math.round(size * (roomPicture(2).faces[0]?.size ?? 1));
   return (
     <span
       className="relative inline-block shrink-0"

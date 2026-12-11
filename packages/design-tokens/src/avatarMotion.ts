@@ -332,7 +332,7 @@ function launch(body: SpringState, air: boolean, height: number): SpringState {
  * the state's own. Sideways values (`lean`, `flick`, `shift`, a look's x) are
  * mirrored when the act plays to the other side.
  */
-interface Beat {
+export interface AvatarBeat {
   readonly until: number;
   /** Leaves the ground as the beat begins, to rise this high. */
   readonly launch?: number;
@@ -379,6 +379,18 @@ interface Beat {
   /** The whole body larger by this share. */
   readonly swell?: number;
 }
+
+type Beat = AvatarBeat;
+
+/**
+ * A pose an avatar is held in from outside until it is let go (`poseAvatar`):
+ * what a beat asks of the face and body, kept for as long as it is held. What
+ * starts with a beat (a launch, a spin, a push) has no place in a pose.
+ */
+export type AvatarPose = Omit<AvatarBeat, "until" | "launch" | "spin" | "kick">;
+
+/** An act: one of the avatar's own, or beats given from outside (`playAvatar`). */
+type Act = ActName | ReadonlyArray<Beat>;
 
 /**
  * The giggle's laugh, which hops the whole body: it leans back `lean` degrees
@@ -684,7 +696,7 @@ export const tapLadder = [
 const RESTING_ANSWER = 0.7;
 
 /** Whether `act` answers a tap. */
-function answersTap(act: ActName | null): boolean {
+function answersTap(act: Act | null): boolean {
   "worklet";
   switch (act) {
     case "hop":
@@ -760,13 +772,16 @@ const FONDNESS = 0.3;
  */
 export const avatarCalm = { after: 45, full: 300 } as const;
 
-/** The beat of `act` at `seconds` from its start, and where it is among them; null once it is over. */
-function beatAt(
-  act: ActName,
-  seconds: number,
-): { readonly beat: Beat; readonly index: number } | null {
+/** The beats of `act`. */
+function beatsOf(act: Act): ReadonlyArray<Beat> {
   "worklet";
-  const beats: ReadonlyArray<Beat> = ACTS[act];
+  return typeof act === "string" ? ACTS[act] : act;
+}
+
+/** The beat of `act` at `seconds` from its start, and where it is among them; null once it is over. */
+function beatAt(act: Act, seconds: number): { readonly beat: Beat; readonly index: number } | null {
+  "worklet";
+  const beats = beatsOf(act);
   for (let index = 0; index < beats.length; index++) {
     const beat = beats[index];
     if (beat !== undefined && seconds < beat.until) return { beat, index };
@@ -814,6 +829,8 @@ export interface AvatarSim {
   /** Held down by a press, and since when. */
   readonly pressed: boolean;
   readonly pressedAt: number;
+  /** The pose it is held in from outside, until it is let go (`poseAvatar`). */
+  readonly pose: AvatarPose | null;
   /** How much larger the whole body is drawn, as a share: it swells as it takes a little one in. */
   readonly swell: SpringState;
   /** The body's lean, and the antenna tip's lag behind the body. */
@@ -837,7 +854,7 @@ export interface AvatarSim {
   /** An entrance under way: the light stays dark until the body lands. */
   readonly entering: boolean;
   /** What it is doing, since when, to which side, and which of its beats last began. */
-  readonly act: ActName | null;
+  readonly act: Act | null;
   readonly actAt: number;
   readonly actSide: number;
   readonly beat: number;
@@ -1086,6 +1103,7 @@ export function createAvatar(seed: number, state: AvatarState): AvatarSim {
     jelly: REST,
     pressed: false,
     pressedAt: 0,
+    pose: null,
     swell: REST,
     tilt: { x: POSES[state].tilt, v: 0 },
     lagX: REST,
@@ -1178,11 +1196,12 @@ export type AvatarPoke =
 
 /**
  * `sim` with the pose a laugh has it in handed to its springs, for when
- * something cuts the laugh short: the laugh moves the body by itself
- * (`giggleAt`), and without this its lean, its rise and the antenna's whip
- * would vanish in a frame. Whatever comes next moves on from where it is.
+ * something cuts the laugh short, here or from outside (`poseAvatar`): the
+ * laugh moves the body by itself (`giggleAt`), and without this its lean, its
+ * rise and the antenna's whip would vanish in a frame. Whatever comes next
+ * moves on from where it is.
  */
-function handOverLaugh(sim: AvatarSim): AvatarSim {
+export function handOverLaugh(sim: AvatarSim): AvatarSim {
   "worklet";
   if (sim.act !== "giggle") return sim;
   const laugh = giggleAt(sim.time - sim.actAt);
@@ -1213,7 +1232,7 @@ function startBeat(sim: AvatarSim, beat: Beat | undefined, index: number): Avata
 }
 
 /** `sim` starting `act` now, in place of whatever it was doing. An act that opens with a launch or a spin starts it at once. */
-function begin(sim: AvatarSim, act: ActName, side = 1): AvatarSim {
+function begin(sim: AvatarSim, act: Act, side = 1): AvatarSim {
   "worklet";
   const started: AvatarSim = {
     ...handOverLaugh(sim),
@@ -1222,8 +1241,20 @@ function begin(sim: AvatarSim, act: ActName, side = 1): AvatarSim {
     actSide: side,
     beat: -1,
   };
-  return startBeat(started, ACTS[act][0], 0);
+  return startBeat(started, beatsOf(act)[0], 0);
 }
+
+/**
+ * `sim` playing `act`, beats given from outside, in place of any act it was
+ * doing, as the drag has a bot it holds shake its head (`teamMotion`). A pose
+ * it is held in (`poseAvatar`) shows again once the act is over. With a
+ * `side` of -1 it plays mirrored: its looks, leans and flicks to the other side.
+ */
+export const playAvatar: (
+  sim: AvatarSim,
+  act: ReadonlyArray<AvatarBeat>,
+  side?: number,
+) => AvatarSim = begin;
 
 /** Which of `acts` to do: any but the last two picked, by `chance`. */
 function pickFresh(
@@ -1558,6 +1589,7 @@ export function avatarBusy(sim: AvatarSim): boolean {
     sim.entering ||
     sim.air ||
     sim.pressed ||
+    sim.pose !== null ||
     sim.act !== null ||
     sim.time - sim.litAt < 1 ||
     Math.abs(sim.swell.x) > 0.002 ||
@@ -1679,7 +1711,7 @@ export function stepAvatar(
   let jelly = current.jelly;
   let landed = 0;
   let { act, actAt, actSide, entering, litAt } = sim;
-  let beat: Beat | null = null;
+  let beat: Beat | AvatarPose | null = null;
   let at = start;
   const m = motionAt(state, traits, T);
   const drift = sleeping
@@ -1696,8 +1728,9 @@ export function stepAvatar(
   for (let pass = 0; pass < 8 && at < T - 1e-6; pass++) {
     const now = act === null ? null : beatAt(act, at - actAt);
     if (now === null) act = null;
-    beat = now?.beat ?? null;
-    const until = beat === null ? T : Math.min(T, actAt + beat.until);
+    // Between acts, a pose it is held in shows as a beat that lasts.
+    beat = now?.beat ?? current.pose;
+    const until = now === null ? T : Math.min(T, actAt + now.beat.until);
     const seconds = until - at;
     const held = current.pressed ? 6 + 9 * gather : (beat?.duck ?? 0);
     const moved = moveBody(hop, air, held, seconds);
@@ -1746,7 +1779,14 @@ export function stepAvatar(
   }
 
   // What it does by itself, on its seeded timers.
-  if (T > nextAct && act === null && !current.pressed && !air && !entering) {
+  if (
+    T > nextAct &&
+    act === null &&
+    current.pose === null &&
+    !current.pressed &&
+    !air &&
+    !entering
+  ) {
     let chosen: ActName | null = null;
     if (state === "waiting" || state === "unread") {
       // Of three calls, never the last: never the last two would make them a fixed round.

@@ -54,8 +54,8 @@ function MentionChip({
 }
 
 /**
- * A room's mention where it stands in a message's text: its mark, two of its
- * members, and `@` and its name, on a neutral fill, since a room has no color
+ * A room's mention where it stands in a message's text: its mark, its
+ * members' picture, and `@` and its name, on a neutral fill, since a room has no color
  * of its own.
  */
 function RoomMentionChip({

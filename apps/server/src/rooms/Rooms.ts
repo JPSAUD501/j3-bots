@@ -6,12 +6,16 @@ import {
   Conflict,
   countBucket,
   Invalid,
+  MAX_ROOM_MEMBERS,
   NotFound,
   Room,
   RoomId,
+  type RoomFormation,
+  ROOM_UNDO_SECONDS,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -28,6 +32,7 @@ import { PinStore, pinnedColumn } from "../pins/PinStore.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { roomRefusals } from "../turns/modeRefusals.ts";
 import { RoomStates } from "../turns/RoomStates.ts";
+import { Signals } from "../turns/Signals.ts";
 import {
   type Shown,
   visibilityCommand,
@@ -49,6 +54,26 @@ const RoomRow = Schema.Struct({
 });
 
 const MemberRow = Schema.Struct({ room_id: RoomId, bot_id: BotId });
+
+/**
+ * A bot a gesture put in a room (`room_introductions`), and whether its
+ * introduction is still to end: not woken yet, or woken and its wake not
+ * over.
+ */
+const IntroductionRow = Schema.Struct({
+  room_id: RoomId,
+  bot_id: BotId,
+  formed: Flag,
+  introducing: Flag,
+});
+
+/** A room's own columns the formation reads: its stand-in name, and whether the operator wrote there. */
+const FormationRow = Schema.Struct({ id: RoomId, naming: Flag, operator_wrote: Flag });
+
+/** What a member's `name_room` did: named the room, or found it named already. */
+export type Naming =
+  | { readonly _tag: "named"; readonly name: string }
+  | { readonly _tag: "named-already"; readonly name: string };
 
 const decodeRoom = Schema.decodeUnknownEffect(Room);
 
@@ -107,6 +132,43 @@ export class Rooms extends Context.Service<
       readonly changes: RoomChanges;
     }) => Effect.Effect<Room, CommandError>;
     /**
+     * `room.form`: the operator's room, as `create` makes it, called `name`
+     * until its members name it, whose members are each woken
+     * `ROOM_UNDO_SECONDS` from now to introduce themselves (`Introductions`).
+     */
+    readonly form: (input: {
+      readonly commandId: CommandId;
+      readonly name: string;
+      readonly members: ReadonlyArray<BotId>;
+    }) => Effect.Effect<Room, CommandError>;
+    /**
+     * `room.join`: `botId` joins an active room, a room of bots only too,
+     * and is woken `ROOM_UNDO_SECONDS` from now to introduce itself.
+     */
+    readonly join: (input: {
+      readonly commandId: CommandId;
+      readonly roomId: RoomId;
+      readonly botId: BotId;
+    }) => Effect.Effect<Room, CommandError>;
+    /** `room.undoJoin`: takes a `join` back while its bot has not been woken. */
+    readonly undoJoin: (input: {
+      readonly commandId: CommandId;
+      readonly roomId: RoomId;
+      readonly botId: BotId;
+    }) => Effect.Effect<Room, CommandError>;
+    /**
+     * A member's `name_room`: gives a room the operator formed the name its
+     * members agree on, while it is called by its members' names, and shows a
+     * `room-named` notice there. The first name stands. Fails with
+     * `NotFound` for a room that is not active or a bot not in it.
+     */
+    readonly nameByMember: (input: {
+      readonly commandId: CommandId;
+      readonly roomId: RoomId;
+      readonly botId: BotId;
+      readonly name: string;
+    }) => Effect.Effect<Naming, NotFound | Conflict>;
+    /**
      * A bot's `set_listed` for a room, as `Bots.showOrHide` is for a bot:
      * decided by `visibilityRefusal` in the transaction that saves it.
      * Archived rooms included.
@@ -151,6 +213,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const telemetry = yield* Telemetry;
+    const signals = yield* Signals;
     const transaction = transactional(sql);
     const changes = yield* ChangeLog;
     const receipts = yield* CommandReceipts;
@@ -159,7 +222,8 @@ export const layer = Layer.effect(
     const states = yield* RoomStates;
     const ids = yield* Ids;
     const attachments = yield* Attachments;
-    const refusals = roomRefusals(sql, yield* Entries);
+    const entries = yield* Entries;
+    const refusals = roomRefusals(sql, entries);
 
     const SELECT = sql.literal(`
       SELECT id, name, status, ${pinnedColumn("room", "rooms")}, hidden, bots_only, archived_at,
@@ -192,6 +256,59 @@ export const layer = Layer.effect(
           ORDER BY room_id, position`,
     });
 
+    const introductionRows = SqlSchema.findAll({
+      Request: Schema.Array(RoomId),
+      Result: IntroductionRow,
+      execute: (roomIds) => sql`
+        SELECT ri.room_id, ri.bot_id, ri.formed,
+          ri.woken_at IS NULL OR w.status IN ('pending', 'dispatched') AS introducing
+        FROM room_introductions ri LEFT JOIN wakes w ON w.id = ri.wake_id
+        WHERE ${sql.in("ri.room_id", roomIds)}
+      `,
+    });
+    const formationRows = SqlSchema.findAll({
+      Request: Schema.Array(RoomId),
+      Result: FormationRow,
+      execute: (roomIds) => sql`
+        SELECT r.id, r.naming, EXISTS (
+          SELECT 1 FROM entries e
+          WHERE e.room_id = r.id AND e.kind = 'message' AND e.author_kind = 'operator'
+        ) AS operator_wrote
+        FROM rooms r WHERE ${sql.in("r.id", roomIds)}
+      `,
+    });
+
+    /**
+     * Each formed room's `formation`, by room, until the operator first
+     * writes there: its members whose introduction is still to end, in
+     * member order, and whether it waits for its name.
+     */
+    const formationsOf = Effect.fn("Rooms.formationsOf")(function* (
+      roomIds: ReadonlyArray<RoomId>,
+      members: ReadonlyArray<typeof MemberRow.Type>,
+    ) {
+      const introductions = yield* introductionRows(roomIds);
+      const formed = new Set(introductions.filter((row) => row.formed).map((row) => row.room_id));
+      if (formed.size === 0) return new Map<RoomId, RoomFormation>();
+      const rooms = yield* formationRows([...formed]);
+      const formations = new Map<RoomId, RoomFormation>();
+      for (const room of rooms) {
+        if (room.operator_wrote) continue;
+        const introducing = new Set(
+          introductions
+            .filter((row) => row.room_id === room.id && row.introducing)
+            .map((row) => row.bot_id),
+        );
+        formations.set(room.id, {
+          introducing: members
+            .filter((member) => member.room_id === room.id && introducing.has(member.bot_id))
+            .map((member) => member.bot_id),
+          naming: room.naming,
+        });
+      }
+      return formations;
+    });
+
     const toRooms = Effect.fn("Rooms.toRooms")(function* (
       rows: ReadonlyArray<typeof RoomRow.Type>,
     ) {
@@ -199,6 +316,7 @@ export const layer = Layer.effect(
       const roomIds = rows.map((row) => row.id);
       const members = yield* memberRows(roomIds);
       const activity = yield* states.activityOf(roomIds);
+      const formations = yield* formationsOf(roomIds, members);
       return yield* Effect.forEach(rows, (row) =>
         decodeRoom({
           id: row.id,
@@ -218,11 +336,15 @@ export const layer = Layer.effect(
             : { archivedAt: row.archived_at }),
         }).pipe(
           // Already decoded: only the rest of the room comes from its row.
-          Effect.map((room): Room =>
-            room.status === "active"
-              ? { ...room, memberWork: activity.get(row.id)?.memberWork ?? [] }
-              : room,
-          ),
+          Effect.map((room): Room => {
+            if (room.status !== "active") return room;
+            const formation = formations.get(row.id);
+            return {
+              ...room,
+              memberWork: activity.get(row.id)?.memberWork ?? [],
+              ...(formation === undefined ? {} : { formation }),
+            };
+          }),
         ),
       );
     }, Effect.orDie);
@@ -298,17 +420,19 @@ export const layer = Layer.effect(
       readonly hidden: boolean;
       readonly botsOnly: boolean;
       readonly madeBy: BotId | null;
+      /** Called by its members' names until they name it (`nameByMember`). */
+      readonly naming?: boolean;
     }) {
       yield* checkMembers(input.members);
       const id = RoomId.make(yield* ids.make("room"));
       const at = timeText(yield* DateTime.now);
       yield* sql`
         INSERT INTO rooms (
-          id, name, hidden, bots_only, made_by_bot_id, visibility_by_operator, created_at,
-          updated_at
+          id, name, hidden, bots_only, made_by_bot_id, visibility_by_operator, naming,
+          created_at, updated_at
         ) VALUES (
           ${id}, ${input.name}, ${input.hidden ? 1 : 0}, ${input.botsOnly ? 1 : 0}, ${input.madeBy},
-          ${input.madeBy === null ? 1 : 0}, ${at}, ${at}
+          ${input.madeBy === null ? 1 : 0}, ${input.naming === true ? 1 : 0}, ${at}, ${at}
         )
       `.pipe(Effect.orDie);
       yield* writeMembers(id, input.members);
@@ -413,6 +537,169 @@ export const layer = Layer.effect(
           }
           yield* changes.touch({ _tag: "room", roomId: room.id });
           return yield* require(room.id).pipe(Effect.orDie);
+        }),
+      });
+    });
+
+    /**
+     * Has `botIds` woken in `roomId` to introduce themselves once Undo has
+     * passed (`Introductions`), in the caller's transaction.
+     */
+    const introduce = Effect.fn("Rooms.introduce")(function* (
+      roomId: RoomId,
+      botIds: ReadonlyArray<BotId>,
+      formed: boolean,
+    ) {
+      const due = timeText(
+        DateTime.addDuration(yield* DateTime.now, Duration.seconds(ROOM_UNDO_SECONDS)),
+      );
+      for (const botId of botIds) {
+        yield* sql`
+          INSERT INTO room_introductions (room_id, bot_id, formed, due_at)
+          VALUES (${roomId}, ${botId}, ${formed ? 1 : 0}, ${due})
+          ON CONFLICT (room_id, bot_id) DO UPDATE SET
+            formed = excluded.formed, due_at = excluded.due_at, wake_id = NULL, woken_at = NULL
+        `.pipe(Effect.orDie);
+      }
+      yield* sql.afterCommit(signals.introductions.fire);
+    });
+
+    const form = Effect.fn("Rooms.form")(function* (input: {
+      readonly commandId: CommandId;
+      readonly name: string;
+      readonly members: ReadonlyArray<BotId>;
+    }) {
+      return yield* receipts.once({
+        commandId: input.commandId,
+        method: "room.form",
+        payload: input,
+        result: Room,
+        apply: Effect.gen(function* () {
+          const room = yield* insert({
+            name: input.name,
+            members: input.members,
+            hidden: false,
+            botsOnly: false,
+            madeBy: null,
+            naming: true,
+          });
+          yield* introduce(room.id, input.members, true);
+          return yield* require(room.id).pipe(Effect.orDie);
+        }),
+      });
+    });
+
+    const join = Effect.fn("Rooms.join")(function* (input: {
+      readonly commandId: CommandId;
+      readonly roomId: RoomId;
+      readonly botId: BotId;
+    }) {
+      return yield* receipts.once({
+        commandId: input.commandId,
+        method: "room.join",
+        payload: input,
+        result: Room,
+        apply: Effect.gen(function* () {
+          const room = yield* require(input.roomId);
+          if (room.status === "archived") return yield* new Conflict({ reason: "room-archived" });
+          if (room.members.includes(input.botId) || room.members.length >= MAX_ROOM_MEMBERS) {
+            return yield* new Invalid({ reason: "room-members" });
+          }
+          const members = [...room.members, input.botId];
+          yield* checkMembers(members);
+          yield* writeMembers(room.id, members);
+          yield* refusals.joined(room.id, [input.botId]);
+          yield* sql`
+            UPDATE rooms SET updated_at = ${timeText(yield* DateTime.now)} WHERE id = ${room.id}
+          `.pipe(Effect.orDie);
+          yield* introduce(room.id, [input.botId], false);
+          yield* changes.touch({ _tag: "room", roomId: room.id });
+          return yield* require(room.id).pipe(Effect.orDie);
+        }),
+      });
+    });
+
+    const waitingJoin = SqlSchema.findOneOption({
+      Request: Schema.Struct({ roomId: RoomId, botId: BotId }),
+      Result: Schema.Struct({ woken: Flag }),
+      execute: ({ roomId, botId }) => sql`
+        SELECT woken_at IS NOT NULL AS woken FROM room_introductions
+        WHERE room_id = ${roomId} AND bot_id = ${botId} AND formed = 0
+      `,
+    });
+
+    const undoJoin = Effect.fn("Rooms.undoJoin")(function* (input: {
+      readonly commandId: CommandId;
+      readonly roomId: RoomId;
+      readonly botId: BotId;
+    }) {
+      return yield* receipts.once({
+        commandId: input.commandId,
+        method: "room.undoJoin",
+        payload: input,
+        result: Room,
+        apply: Effect.gen(function* () {
+          const room = yield* require(input.roomId);
+          const joined = yield* waitingJoin(input).pipe(Effect.orDie);
+          if (Option.isNone(joined) || !room.members.includes(input.botId)) {
+            return yield* new NotFound({ resource: "room" });
+          }
+          if (joined.value.woken) return yield* new Conflict({ reason: "undo-passed" });
+          // It never spoke there nor was woken: it leaves as if it had never come.
+          yield* sql`
+            DELETE FROM room_introductions WHERE room_id = ${room.id} AND bot_id = ${input.botId}
+          `.pipe(Effect.orDie);
+          yield* writeMembers(
+            room.id,
+            room.members.filter((botId) => botId !== input.botId),
+          );
+          yield* work.leave(room.id, [input.botId]);
+          yield* changes.touch({ _tag: "room", roomId: room.id });
+          return yield* require(room.id).pipe(Effect.orDie);
+        }),
+      });
+    });
+
+    const nameByMember = Effect.fn("Rooms.nameByMember")(function* (input: {
+      readonly commandId: CommandId;
+      readonly roomId: RoomId;
+      readonly botId: BotId;
+      readonly name: string;
+    }) {
+      const NamingResult = Schema.Union([
+        Schema.TaggedStruct("named", { name: Schema.String }),
+        Schema.TaggedStruct("named-already", { name: Schema.String }),
+      ]);
+      return yield* receipts.once({
+        commandId: input.commandId,
+        method: "room.nameByMember",
+        payload: input,
+        result: NamingResult,
+        apply: Effect.gen(function* () {
+          const room = yield* require(input.roomId);
+          if (room.status !== "active" || !room.members.includes(input.botId)) {
+            return yield* new NotFound({ resource: "room" });
+          }
+          const { name } = input;
+          const [state] = yield* formationRows([room.id]).pipe(Effect.orDie);
+          if (state === undefined || !state.naming) {
+            return { _tag: "named-already", name: room.name } satisfies Naming;
+          }
+          yield* sql`
+            UPDATE rooms SET name = ${name}, naming = 0, updated_at = ${timeText(yield* DateTime.now)}
+            WHERE id = ${room.id}
+          `.pipe(Effect.orDie);
+          yield* entries.append({
+            target: { _tag: "room", roomId: room.id },
+            entry: {
+              _tag: "notice",
+              author: { _tag: "system" },
+              notice: { _tag: "room-named", botId: input.botId, name },
+              retryable: false,
+            },
+          });
+          yield* changes.touch({ _tag: "room", roomId: room.id });
+          return { _tag: "named", name } satisfies Naming;
         }),
       });
     });
@@ -556,6 +843,10 @@ export const layer = Layer.effect(
       create,
       open: insert,
       update,
+      form,
+      join,
+      undoJoin,
+      nameByMember,
       showOrHide,
       remove,
       stop,

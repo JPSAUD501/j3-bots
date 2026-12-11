@@ -1,0 +1,335 @@
+/*
+ * Putting bots together (decision 0188). The bot picked up lifts off its row
+ * as a card over a wide soft shadow, its face drawn over the card apart from
+ * it, so it can fly; its row waits, faint, until it is back. The row it
+ * would drop on shows a dashed outline over a light fill, in the blocked
+ * color for a full room; between two Pinned tiles a bar shows where a tile
+ * would go. How far each lifts and fades is `teamMotion`'s, set inline.
+ * Reduced motion keeps the outline and the colors and drops the movement.
+ * Loaded with the drag (`DragEngine`, `TeamUndo`), never with a window's
+ * first load.
+ */
+@layer components {
+  /* Over everything, the overlays included. */
+  .drag-ghost {
+    z-index: 60;
+    will-change: transform;
+  }
+
+  .drag-face {
+    z-index: 61;
+  }
+
+  .drag-lift {
+    box-shadow:
+      0 1px 3px oklch(0 0 0 / 0.08),
+      0 12px 24px -6px oklch(0 0 0 / 0.16),
+      0 28px 56px -12px oklch(0 0 0 / 0.22);
+    animation: drag-lift var(--duration-pop) var(--ease-pop) both;
+  }
+
+  .drag-held {
+    transition: scale var(--duration-state) var(--ease-pop);
+  }
+
+  .drag-partner {
+    animation: drag-partner var(--duration-state) var(--ease-pop) both;
+  }
+
+  [data-drag-source] {
+    opacity: var(--drag-source);
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+
+  [data-drop-over] {
+    outline: 2px dashed color-mix(in oklab, var(--accent) 80%, transparent);
+    outline-offset: -2px;
+    background-color: color-mix(in oklab, var(--accent) 8%, transparent);
+  }
+
+  [data-drop-over="full"] {
+    outline-color: color-mix(in oklab, var(--blocked) 75%, transparent);
+    background-color: color-mix(in oklab, var(--blocked) 7%, transparent);
+  }
+
+  [data-drop-side] {
+    position: relative;
+  }
+
+  [data-drop-side]::after {
+    content: "";
+    position: absolute;
+    top: 12%;
+    bottom: 12%;
+    width: 3px;
+    border-radius: 9999px;
+    background: var(--accent);
+  }
+
+  [data-drop-side="before"]::after {
+    left: -3px;
+  }
+
+  [data-drop-side="after"]::after {
+    right: -3px;
+  }
+
+  :root[data-team-dragging],
+  :root[data-team-dragging] * {
+    cursor: grabbing;
+    user-select: none;
+  }
+
+  /* At the window's foot: centered, and from a tablet up under the roster. */
+  .team-undo {
+    bottom: calc(var(--spacing) * 4);
+    display: flex;
+    justify-content: center;
+  }
+
+  @media (width >= 48rem) {
+    .team-undo {
+      justify-content: flex-start;
+    }
+  }
+
+  .team-undo-button:hover {
+    background-color: color-mix(in oklab, var(--background) 15%, transparent);
+  }
+
+  .team-undo-button:focus-visible {
+    outline-color: var(--background);
+  }
+
+  .undo-time {
+    background-color: color-mix(in oklab, var(--background) 40%, transparent);
+    animation-name: undo-time;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+  }
+
+  /*
+   * A formed room's picture while its team builds (`FormationPicture`): its
+   * faces melt into one blob of their colors that swirls, with two eyes; ready,
+   * the blob pops away as a ring of their colors grows out and fades.
+   */
+  .team-faces.team-melted {
+    scale: 0.5;
+    opacity: 0;
+    transition:
+      scale var(--team-melt) var(--ease-out),
+      opacity var(--team-melt) var(--ease-out);
+  }
+
+  .team-blob {
+    position: absolute;
+    inset: 4%;
+    overflow: hidden;
+    border-radius: 9999px;
+    animation: team-blob-in var(--team-melt) var(--ease-pop) both;
+  }
+
+  .team-blob-gone {
+    animation: team-blob-out var(--team-melt) var(--ease-out) forwards;
+  }
+
+  .team-blob-swirl {
+    position: absolute;
+    inset: -12%;
+    background: var(--team-blob);
+    filter: blur(1.5px);
+    animation: team-swirl var(--team-swirl) linear infinite;
+  }
+
+  /* A light that stays where it is as the colors turn under it, so the turning reads. */
+  .team-blob::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background:
+      radial-gradient(circle at 32% 26%, oklch(1 0 0 / 0.35), transparent 42%),
+      radial-gradient(circle at 70% 85%, oklch(0 0 0 / 0.14), transparent 55%);
+    pointer-events: none;
+  }
+
+  .team-blob-eyes {
+    position: absolute;
+    z-index: 1;
+    left: 50%;
+    top: 46%;
+    width: 52%;
+    translate: -50% -50%;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .team-blob-eye {
+    width: 42%;
+    aspect-ratio: 1;
+    border-radius: 9999px;
+    background: var(--team-lens);
+    display: grid;
+    place-items: center;
+    animation: team-eye 3.4s ease-in-out infinite;
+  }
+
+  .team-blob-eye > span {
+    width: 52%;
+    aspect-ratio: 1;
+    border-radius: 9999px;
+    background: var(--team-pupil);
+  }
+
+  .team-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background: var(--team-ring);
+    mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+    pointer-events: none;
+    animation: team-ring var(--team-ring-time) var(--ease-out) forwards;
+  }
+
+  /* What a formed room's row says changes with a blur (`BlurSwap`). */
+  .team-swap-in {
+    animation: team-swap-in var(--team-swap-time) var(--ease-out) var(--team-swap-delay, 0ms)
+      backwards;
+  }
+
+  .team-swap-out {
+    animation: team-swap-out var(--team-swap-time) var(--ease-out) forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .team-blob-swirl,
+    .team-blob-eye {
+      animation: none;
+    }
+
+    .team-faces.team-melted {
+      scale: 1;
+    }
+
+    .team-blob {
+      animation-name: team-fade-in;
+    }
+
+    .team-blob-gone {
+      animation-name: team-fade-out;
+    }
+
+    .team-ring {
+      display: none;
+    }
+
+    .team-swap-in,
+    .team-swap-out {
+      --team-swap-blur: 0px;
+    }
+
+    .drag-lift {
+      animation: none;
+    }
+
+    .drag-held {
+      transition: none;
+    }
+
+    .drag-partner {
+      animation: none;
+    }
+  }
+}
+
+@keyframes drag-lift {
+  from {
+    scale: 1;
+    box-shadow: 0 0 0 transparent;
+  }
+}
+
+@keyframes drag-partner {
+  from {
+    opacity: 0;
+    scale: 0.7;
+    translate: 0.25rem 0.25rem;
+  }
+}
+
+@keyframes team-blob-in {
+  from {
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+
+@keyframes team-blob-out {
+  to {
+    scale: 1.25;
+    opacity: 0;
+  }
+}
+
+@keyframes team-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes team-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes team-swirl {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes team-eye {
+  0%,
+  44%,
+  50%,
+  100% {
+    scale: 1 1;
+  }
+
+  47% {
+    scale: 1 0.12;
+  }
+}
+
+@keyframes team-ring {
+  from {
+    scale: var(--team-ring-from);
+    opacity: 1;
+  }
+
+  to {
+    scale: var(--team-ring-to);
+    opacity: 0;
+  }
+}
+
+@keyframes team-swap-in {
+  from {
+    opacity: 0;
+    filter: blur(var(--team-swap-blur));
+  }
+}
+
+@keyframes team-swap-out {
+  to {
+    opacity: 0;
+    filter: blur(var(--team-swap-blur));
+  }
+}
+
+@keyframes undo-time {
+  to {
+    scale: 0 1;
+  }
+}

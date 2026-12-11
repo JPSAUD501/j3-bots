@@ -10,6 +10,7 @@ import type {
 } from "@j3-bots/contracts";
 import {
   arrangeRoster,
+  formationPhase,
   type PinStrip,
   orderRoster,
   rosterKeyOf,
@@ -32,11 +33,12 @@ import {
 } from "react";
 import { useBots, useI18n, usePresentation } from "../app/context";
 import type { DataAttributes } from "../lib/dataAttributes";
-import { RoomAvatar } from "./avatar/BotAvatar";
+import { RoomAvatar } from "./avatar/RoomAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { NewMenu } from "./Roster";
+import { FormationPicture, useArrivingFaces, useTeamDrag } from "./teamDrag/TeamDrag";
 import { type FoldedSections, memberAvatarsOf } from "./RosterGroups";
 import { Button } from "./ui/button";
 import { Hint } from "./ui/tooltip";
@@ -73,12 +75,18 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
   const ctx = usePresentation();
   const { t } = useI18n();
   const bots = useBots();
+  const { faces } = useTeamDrag();
+  const key = rosterKeyText(rosterKeyOf(item));
+  const arriving = useArrivingFaces(key);
   const line = rosterLine(item, ctx);
   const name = item._tag === "bot" ? item.bot.profile.name : item.room.name;
   const dot = dotOf(item, line.tone);
   // An idle bot's face already says it with its own light, as its row does.
   const unreadDot = item.unread && (item._tag === "room" || item.bot.state._tag !== "idle");
   const card = useBotCard(item._tag === "bot" ? item.bot.id : null);
+  // A room the operator formed shows how its team builds, as its row does.
+  const phase =
+    item._tag === "room" ? formationPhase(item.room, (id) => bots.get(id)?.state) : null;
   const own: ComponentProps<"button"> & DataAttributes = {
     className:
       "group/row pressable flex size-14 shrink-0 items-center justify-center rounded-lg hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted",
@@ -87,7 +95,7 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
     "data-selected": selected ? "" : undefined,
     "aria-current": selected ? "page" : undefined,
     // Which bot or room the face is, so focus can come back to it.
-    "data-roster-row": rosterKeyText(rosterKeyOf(item)),
+    "data-roster-row": key,
     ...cardRegion,
     ...card.focus,
     children: (
@@ -105,12 +113,26 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
                   unread={item.unread}
                   lastEntry={item.lastEntry}
                   size={40}
+                  ref={faces.ref(key)}
                 />
               </AvatarMarks>
             </span>
           ) : (
             <AvatarMarks status={dot} size={40}>
-              <RoomAvatar members={memberAvatarsOf(item, bots)} size={40} />
+              {phase === null ? (
+                <RoomAvatar
+                  members={memberAvatarsOf(item, bots)}
+                  size={40}
+                  {...(arriving === undefined ? {} : { hidden: arriving })}
+                />
+              ) : (
+                <FormationPicture.Component
+                  members={memberAvatarsOf(item, bots)}
+                  phase={phase}
+                  size={40}
+                  {...(arriving === undefined ? {} : { hidden: arriving })}
+                />
+              )}
             </AvatarMarks>
           )}
           {unreadDot && (
@@ -229,6 +251,7 @@ export function RosterRail({
   ref,
 }: RosterRailProps) {
   const { t } = useI18n();
+  const { teams } = useTeamDrag();
   const arranged = arrangeRoster(orderRoster(items), sections ?? [], strip);
   const rows = (list: ReadonlyArray<RosterItem>): ReadonlyArray<RailEntry> =>
     list.map((item) => ({ _tag: "item", item }));
@@ -285,7 +308,13 @@ export function RosterRail({
         />
       </div>
       {/* Too narrow for a scrollbar beside the faces: it scrolls without one. */}
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto px-2 pb-2 [scrollbar-width:none]">
+      <div
+        data-roster-rail=""
+        data-roster-scroll=""
+        className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto px-2 pb-2 [scrollbar-width:none]"
+        // A bot's face picked up and dropped on another puts them together (`TeamDrag`).
+        data-team-drag={teams === null ? undefined : ""}
+      >
         {groups.map((group, index) => (
           <Fragment key={group.key}>
             {index > 0 && <hr aria-hidden className="my-1 w-6 shrink-0 border-border" />}

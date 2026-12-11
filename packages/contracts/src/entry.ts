@@ -1496,6 +1496,16 @@ const notices = <Failure extends Schema.Top>(failure: Failure) =>
      */
     Schema.TaggedStruct("room-paused", { botId: Schema.NullOr(BotId), roomId: RoomId }),
     /**
+     * In a room: the operator dropped bot `botId` on it, and it joined
+     * (`room.join`). Gone again if the operator undid it.
+     */
+    Schema.TaggedStruct("member-joined", { botId: BotId }),
+    /**
+     * In a room the operator formed: member `botId` gave it the name its
+     * members agreed on, `name` (`name_room`).
+     */
+    Schema.TaggedStruct("room-named", { botId: BotId, name: Label }),
+    /**
      * Bot `botId` changed the Pinned strip (decision 0132): what it pinned
      * and unpinned, and whether it moved what stayed. Shown where its turn
      * speaks, so the operator sees who arranged it.

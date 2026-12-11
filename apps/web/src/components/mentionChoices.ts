@@ -2,7 +2,7 @@
 import type { Addressing, Draft } from "@j3-bots/client-runtime";
 import type { AppTarget, Bot, BotId, Room, RoomId, RosterItem } from "@j3-bots/contracts";
 import { addressed, conversationMentionables, named } from "@j3-bots/client-runtime/presentation";
-import { roomAvatarMembers } from "./avatar/BotAvatar";
+import { roomAvatarMembers } from "./avatar/RoomAvatar";
 import type { MentionCandidate, MentionChoices } from "./Composer";
 
 /** The bots and the rooms of the roster, by id. */

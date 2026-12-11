@@ -19,11 +19,14 @@ export interface Deferred<P extends object> {
  * `load` fetches the component's code. `wanted` says, from its props, whether
  * it shows anything: a dialog that is always mounted, closed until the
  * operator opens it, renders nothing and fetches nothing until it is first
- * open. After that it stays mounted, so it closes as it opens.
+ * open. After that it stays mounted, so it closes as it opens. `fallback`,
+ * when given, shows in its place, with the same props, until its code is
+ * here: a plainer form of the same thing.
  */
 export function deferred<P extends object>(
   load: () => Promise<ComponentType<P>>,
   wanted: (props: P) => boolean = () => true,
+  fallback?: ComponentType<P>,
 ): Deferred<P> {
   let loading: Promise<ComponentType<P>> | null = null;
   let loaded: ComponentType<P> | null = null;
@@ -53,7 +56,9 @@ export function deferred<P extends object>(
     if (shown === null) setShown(current);
     const { Loaded } = current;
     return Loaded === null ? (
-      <Suspense fallback={null}>{createElement(Lazy, props)}</Suspense>
+      <Suspense fallback={fallback === undefined ? null : createElement(fallback, props)}>
+        {createElement(Lazy, props)}
+      </Suspense>
     ) : (
       createElement(Loaded, props)
     );

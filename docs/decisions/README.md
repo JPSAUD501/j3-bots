@@ -182,5 +182,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0185](0185-a-bots-request-for-help-is-done-in-its-own-tab.md) | A bot's request for help is done in its own tab | Accepted for 0.28 |
 | [0186](0186-a-bots-details-show-what-it-does-and-keep-settings-a-page-away.md) | A bot's details show what it does, and keep its settings a page away | Accepted for 0.28 |
 | [0187](0187-a-bots-work-reads-calm-and-a-settled-card-is-one-line.md) | A bot's work reads calm, and a settled card is one line | Accepted for 0.28 |
+| [0188](0188-bots-put-together-by-hand-build-their-team-themselves.md) | Bots put together by hand build their team themselves | Accepted for 0.28 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

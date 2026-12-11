@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { TeamDrag } from "../components/teamDrag/TeamDrag";
 import type {
   Avatar,
   BotAppId,
@@ -1209,59 +1210,61 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
           <AvatarConnection connected={data.connected}>
             <LinkOpenerContext value={openLink}>
               <LittleOneOpenerContext value={openLittleOne}>
-                <AppShell
-                  roster={roster}
-                  rail={rail}
-                  peeking={peeking}
-                  onPeekEnd={(returnFocus) => {
-                    setPeek(null);
-                    setSidebarFocus(returnFocus ? "search" : null);
-                  }}
-                  rosterFooter={
-                    <SettingsButton
-                      data={data}
-                      intents={intents}
-                      compact={railed && !peeking}
-                      browser={
-                        <>
-                          {data.apps !== null && (
-                            <AppsEntry
-                              apps={data.apps}
-                              selected={appsPlace?._tag === "list"}
+                <TeamDrag items={data.roster} intents={intents.teams}>
+                  <AppShell
+                    roster={roster}
+                    rail={rail}
+                    peeking={peeking}
+                    onPeekEnd={(returnFocus) => {
+                      setPeek(null);
+                      setSidebarFocus(returnFocus ? "search" : null);
+                    }}
+                    rosterFooter={
+                      <SettingsButton
+                        data={data}
+                        intents={intents}
+                        compact={railed && !peeking}
+                        browser={
+                          <>
+                            {data.apps !== null && (
+                              <AppsEntry
+                                apps={data.apps}
+                                selected={appsPlace?._tag === "list"}
+                                compact={railed && !peeking}
+                                render={navigation.appsLink({ _tag: "list" })}
+                              />
+                            )}
+                            <BrowserEntry
+                              bots={rosterBots}
+                              selected={item?._tag === "bot" ? item.bot.id : null}
+                              desktop={
+                                desktop === null
+                                  ? null
+                                  : {
+                                      bridge: desktop.browser,
+                                      tabs: new Set(desktopBrowser?.tabs.map((tab) => tab.ref)),
+                                    }
+                              }
                               compact={railed && !peeking}
-                              render={navigation.appsLink({ _tag: "list" })}
+                              onSee={(botId, tab) => seeTab(botId, tab)}
                             />
-                          )}
-                          <BrowserEntry
-                            bots={rosterBots}
-                            selected={item?._tag === "bot" ? item.bot.id : null}
-                            desktop={
-                              desktop === null
-                                ? null
-                                : {
-                                    bridge: desktop.browser,
-                                    tabs: new Set(desktopBrowser?.tabs.map((tab) => tab.ref)),
-                                  }
-                            }
-                            compact={railed && !peeking}
-                            onSee={(botId, tab) => seeTab(botId, tab)}
-                          />
-                        </>
-                      }
-                    />
-                  }
-                  conversation={conversation}
-                  details={details}
-                  asideKind={aside === "browser" ? "browser" : "details"}
-                  detailsHeadingId={detailsHeadingId}
-                  detailsHeadingRef={detailsHeadingRef}
-                  returnFocusRef={titleRef}
-                  active={active}
-                  layout={layout}
-                  containerRef={containerRef}
-                  conversationRef={setConversationRegion}
-                  onCloseDetails={closeAside}
-                />
+                          </>
+                        }
+                      />
+                    }
+                    conversation={conversation}
+                    details={details}
+                    asideKind={aside === "browser" ? "browser" : "details"}
+                    detailsHeadingId={detailsHeadingId}
+                    detailsHeadingRef={detailsHeadingRef}
+                    returnFocusRef={titleRef}
+                    active={active}
+                    layout={layout}
+                    containerRef={containerRef}
+                    conversationRef={setConversationRegion}
+                    onCloseDetails={closeAside}
+                  />
+                </TeamDrag>
               </LittleOneOpenerContext>
             </LinkOpenerContext>
           </AvatarConnection>

@@ -1411,6 +1411,32 @@ export const layer = Layer.effect(
           return { id: shown.id, listed: !shown.hidden } satisfies Schema.Json;
         }),
       ),
+      // A member of a room the operator formed names it once its members agree;
+      // the first name stands, and a later call is told the name it has.
+      name_room: handler(tools.name_room.input, (input, call) =>
+        Effect.gen(function* () {
+          const roomId = Option.getOrNull(Schema.decodeOption(RoomId)(input.room));
+          const unknown = () =>
+            new Refused({
+              reason: `Nothing changed: you are in no room with the id ${input.room}. Use the id the event that woke you gives.`,
+            });
+          if (roomId === null) return yield* unknown();
+          const named = yield* rooms
+            .nameByMember({
+              commandId: commandIdOf(call.requestId),
+              roomId,
+              botId: call.caller.botId,
+              name: input.name,
+            })
+            .pipe(Effect.catchTag("NotFound", unknown), refuseFailure);
+          if (named._tag === "named-already") {
+            return yield* new Refused({
+              reason: `Nothing changed: a member already named the room "${named.name}", and that name stands.`,
+            });
+          }
+          return { name: named.name } satisfies Schema.Json;
+        }),
+      ),
       // Any bot may change its own profile or a teammate's: the one it asks for
       // is the bot's to judge, and a teammate's conversation says who did it.
       update_profile: handler(tools.update_profile.input, (input, call) =>

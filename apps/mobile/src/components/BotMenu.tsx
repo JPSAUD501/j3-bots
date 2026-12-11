@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BotItem } from "@j3-bots/client-runtime/presentation";
+import { type BotItem, rosterKeyOf, rosterKeyText } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
 import { deleteBotText } from "@j3-bots/client-runtime/wording";
 import type { Section } from "@j3-bots/contracts";
@@ -24,6 +24,8 @@ import {
   Tag,
   Theater,
   Trash2,
+  Users,
+  Bot as BotIcon,
 } from "lucide-react-native";
 import { useState } from "react";
 import { useConfirm } from "../confirm.tsx";
@@ -38,6 +40,7 @@ import { Menu, type MenuAnchor, type MenuEntry } from "./Menu.tsx";
 import { moveEntries, type PinMoves } from "./pinMoves.ts";
 import { PinnedBot } from "./PinnedStrip.tsx";
 import { RosterRow } from "./RosterRow.tsx";
+import { useTeams } from "./teamDrag/TeamDrag.tsx";
 
 /**
  * A bot the operator long-pressed: its row, or its avatar in the pinned band,
@@ -54,7 +57,7 @@ export interface PressedBot {
 /** The menu's width when there is room for it: wide enough for its longest row on one line. */
 const WIDTH = 264;
 
-type Page = "main" | "sections" | "more";
+type Page = "main" | "sections" | "more" | "team";
 
 /**
  * What the operator can do to a bot from the roster, opened by a long press
@@ -90,6 +93,8 @@ export function BotMenu({
   const sections = useReadable(useJ3Client().sections);
   const folded = useFolded();
   const bots = useBots();
+  const teams = useTeams();
+  const roster = useReadable(useJ3Client().roster);
   const [page, setPage] = useState<Page>("main");
   // Each long press opens on the first page.
   const [shownFor, setShownFor] = useState(pressed);
@@ -173,11 +178,51 @@ export function BotMenu({
           },
         ]
       : [];
+  // The bots and rooms this one can be put with, as a drop on them would (decision 0188):
+  // bots, then rooms, each by name. A full room shows, and says so.
+  const choices =
+    teams === null || roster._tag === "loading"
+      ? []
+      : roster.value.flatMap((each) => {
+          if (each._tag === "bot" ? each.bot.hidden : each.room.hidden) return [];
+          const outcome = teams.outcome(bot.id, rosterKeyOf(each));
+          return outcome._tag === "none" ? [] : [{ each, full: outcome._tag === "full" }];
+        });
+  const byName = (a: { readonly name: string }, b: { readonly name: string }) =>
+    a.name.localeCompare(b.name, i18n.locale);
+  const team: ReadonlyArray<MenuEntry> = [
+    ...choices
+      .flatMap(({ each }) => (each._tag === "bot" ? [{ name: each.bot.profile.name, each }] : []))
+      .toSorted(byName),
+    ...choices
+      .flatMap(({ each, full }) =>
+        each._tag === "room" ? [{ name: each.room.name, each, full }] : [],
+      )
+      .toSorted(byName),
+  ].map((choice): MenuEntry => ({
+    key: rosterKeyText(rosterKeyOf(choice.each)),
+    label: choice.name,
+    icon: choice.each._tag === "bot" ? BotIcon : Users,
+    ...("full" in choice && choice.full ? { hint: t("teamDrag.full", { room: choice.name }) } : {}),
+    onPress: () => teams?.put(bot.id, rosterKeyOf(choice.each)),
+  }));
+  const forming: ReadonlyArray<MenuEntry> =
+    team.length === 0 || bot.hidden
+      ? []
+      : [
+          {
+            label: t("teamDrag.formWith"),
+            icon: Users,
+            opens: "page",
+            onPress: () => setPage("team"),
+          },
+        ];
   const main: ReadonlyArray<MenuEntry> = [
     ...reading,
     ...naming,
     ...placement,
     ...moveEntries(pressed.moves, t),
+    ...forming,
     ...filing,
     ...(bot.primary
       ? []
@@ -286,7 +331,15 @@ export function BotMenu({
       anchor={pressed.anchor}
       onClose={onClose}
       label={t("roster.menu", { name })}
-      entries={page === "main" ? main : page === "sections" ? filed : more}
+      entries={
+        page === "main"
+          ? main
+          : page === "sections"
+            ? filed
+            : page === "team"
+              ? [back, ...team]
+              : more
+      }
       page={page}
       {...(page === "main" ? {} : { onBack: () => setPage("main") })}
       edge="start"

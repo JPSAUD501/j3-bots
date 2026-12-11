@@ -111,12 +111,15 @@ const popup = () => document.querySelector<HTMLElement>("[data-bot-card]");
 const isOpen = () => popup()?.hasAttribute("data-open") === true;
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 const pointer = (
-  type: "pointerover" | "pointerout" | "pointermove",
+  type: "pointerover" | "pointerout" | "pointermove" | "pointerdown",
   target: Element,
   at: { readonly clientX: number; readonly clientY: number } = { clientX: 0, clientY: 0 },
+  buttons = 0,
 ) =>
   act(() => {
-    target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse", ...at }));
+    target.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, pointerType: "mouse", buttons, ...at }),
+    );
   });
 const key = (target: Element, init: KeyboardEventInit) =>
   act(() => {
@@ -183,6 +186,27 @@ describe("a bot's card", () => {
     wait(cardTiming.switch);
     expect(isOpen()).toBe(true);
     expect(popup()?.textContent).toContain("Atlas");
+  });
+
+  it("keeps out of the way of a held button: a press, or a drag passing over faces", () => {
+    pointer("pointerover", faceIn(wren()));
+    wait(cardTiming.rest / 2);
+    pointer("pointerdown", faceIn(wren()), { clientX: 0, clientY: 0 }, 1);
+    wait(cardTiming.rest);
+    expect(isOpen()).toBe(false);
+
+    // Dragged across another bot, the pointer resting on it while held.
+    pointer("pointerout", faceIn(wren()));
+    pointer("pointerover", faceIn(named("Atlas")), { clientX: 0, clientY: 0 }, 1);
+    wait(cardTiming.rest);
+    expect(isOpen()).toBe(false);
+
+    // A card already open goes as the held pointer moves on its face.
+    pointer("pointerout", faceIn(named("Atlas")));
+    openByHover();
+    expect(isOpen()).toBe(true);
+    pointer("pointermove", faceIn(wren()), { clientX: 30, clientY: 0 }, 1);
+    expect(isOpen()).toBe(false);
   });
 
   it("opens on keyboard focus without taking it; Tab enters it, Escape closes it and gives focus back", () => {

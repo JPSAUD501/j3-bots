@@ -330,6 +330,12 @@ const rosterWhole = {
    */
   themes: Schema.optionalKey(Schema.Literal(true)),
   /**
+   * Always `true` from a server that takes `room.form`, `room.join` and
+   * `room.undoJoin`; a client offers to form a room by dropping a bot on
+   * another, or on a room, only then.
+   */
+  formsRooms: Schema.optionalKey(Schema.Literal(true)),
+  /**
    * Always `true` from a server that runs J3 Bots' own browsers
    * (decision 0110): it serves `browser.subscribeAll`, `browser.open`
    * and `browser.close`, names the bot of each pointer, and takes page
@@ -1039,6 +1045,42 @@ export const RoomRpcs = RpcGroup.make(
     error: CommandError,
   }),
   Rpc.make("room.delete", { payload: { ...command, roomId: RoomId }, error: CommandError }),
+  /**
+   * The operator's gesture of dropping a bot on another: a room as
+   * `room.create` makes one, named `name` until its members agree on a name of
+   * their own, which then builds its team (`Room.formation`). Its members are
+   * woken `ROOM_UNDO_SECONDS` later, so a `room.delete` before then costs them
+   * nothing. Only from a server whose roster says `formsRooms`.
+   */
+  Rpc.make("room.form", {
+    payload: { ...command, name: RoomName, members: RoomMembers },
+    success: Room,
+    error: CommandError,
+  }),
+  /**
+   * The operator's gesture of dropping a bot on a room: `botId` joins it, a
+   * room of bots only too, and the room shows a `member-joined` notice. The bot
+   * is woken `ROOM_UNDO_SECONDS` later to say what it brings. Fails with
+   * `Invalid("room-members")` for a bot already in it or a room that holds
+   * `MAX_ROOM_MEMBERS`, and with `Conflict("room-archived")` in an archived
+   * room. Only from a server whose roster says `formsRooms`.
+   */
+  Rpc.make("room.join", {
+    payload: { ...command, roomId: RoomId, botId: BotId },
+    success: Room,
+    error: CommandError,
+  }),
+  /**
+   * Undo of a `room.join`: the bot leaves the room as if it had never joined,
+   * its notice with it. Fails with `Conflict("undo-passed")` once the bot was
+   * woken to introduce itself, and with `NotFound` for a bot that did not join
+   * it with `room.join`.
+   */
+  Rpc.make("room.undoJoin", {
+    payload: { ...command, roomId: RoomId, botId: BotId },
+    success: Room,
+    error: CommandError,
+  }),
   /**
    * Stops the work addressed to the room, as `bot.stop` stops a bot's: each
    * member's running or waiting turn for it, and background work those turns
