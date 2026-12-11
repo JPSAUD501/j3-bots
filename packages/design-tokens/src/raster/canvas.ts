@@ -487,6 +487,22 @@ export class Canvas {
     this.erase(covered);
   }
 
+  /** Clears what an outline of the subpaths `lineWidth` wide would cover, with round caps and joins. */
+  clearStroke(subpaths: ReadonlyArray<Subpath>, lineWidth: number) {
+    this.erase(strokeCoverage(subpaths, lineWidth, this.width, this.height));
+  }
+
+  /**
+   * Keeps only what the subpaths cover, as far as they cover each pixel, and
+   * clears the rest: what was painted is seen through them as through a
+   * window. Clipping once what was painted in layers keeps an edge the
+   * layers share as soft as one shape's, where clipping each layer would
+   * darken it.
+   */
+  clip(subpaths: ReadonlyArray<Subpath>) {
+    this.erase(coverage(subpaths, this.width, this.height).map((covered) => 1 - covered));
+  }
+
   /** Takes away as much of each pixel as `covered` says. */
   private erase(covered: Float32Array) {
     for (let i = 0; i < covered.length; i++) {

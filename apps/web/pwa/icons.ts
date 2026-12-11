@@ -4,7 +4,13 @@
  * platform's icon is.
  */
 import { colors } from "@j3-bots/design-tokens";
-import { desktopIcon, hexColor, icoFile, renderAppIcon } from "@j3-bots/design-tokens/raster";
+import {
+  desktopIcon,
+  hexColor,
+  icoFile,
+  maskableIcon,
+  renderAppIcon,
+} from "@j3-bots/design-tokens/raster";
 
 /** The light canvas, which the manifest also gives as the splash and theme color. */
 export const canvasColor = hexColor(colors.background.light);
@@ -15,12 +21,11 @@ export const plateIcon = (size: number) => renderAppIcon(desktopIcon(size));
 
 /**
  * An icon whose outline the system cuts, `size` px square: the plate over all
- * of it. The mark keeps inside the 80% circle a maskable icon is sure of, so
- * the same image serves where only the corners are cut (iOS) and where any
- * mask may be.
+ * of it. The faces and lights keep inside the 80% circle a maskable icon is
+ * sure of, and the bodies run on to its bottom edge, so the same image
+ * serves where only the corners are cut (iOS) and where any mask may be.
  */
-export const squareIcon = (size: number) =>
-  renderAppIcon({ size, plate: { kind: "square" }, framing: "plate", width: 1 });
+export const squareIcon = (size: number) => renderAppIcon(maskableIcon(size));
 
 /**
  * The favicon: an icon file with each size a tab, a bookmark or a shortcut

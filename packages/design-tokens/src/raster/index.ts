@@ -7,6 +7,7 @@
 export { hexColor, parseColor, toSrgb8, type LinearRgb } from "../color.ts";
 export {
   desktopIcon,
+  maskableIcon,
   renderAppIcon,
   renderTrayIcon,
   type AppIcon,

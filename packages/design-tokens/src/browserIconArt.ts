@@ -1,108 +1,250 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * J3 Browser's icon art, drawn by `raster/appIcon.ts` like the app's own. It
- * is a module of its own so that only what draws J3 Browser's icon loads it:
- * the rasterizer a client loads for avatars and the app's icon never reads
- * the pointer's tokens.
+ * J3 Browser's icon art, drawn by `raster/appIcon.ts` like the app's own: a
+ * white browser window on J3 Bots' plate, with the same pair peeking up over
+ * the bottom of its page. On a taskbar J3 Bots reads dark and J3 Browser as a
+ * white window, so the two tell apart at every size, and the pair keeps them
+ * one family.
  */
-import { iconArt, type IconArt, type PointerArrow } from "./appIconArt.ts";
-import { pointer } from "./pointer.ts";
-
-/** A bot's own rounded arrow (`pointer.ts`). */
-const botArrow: PointerArrow = { path: pointer.arrow, box: pointer.box, point: pointer.tip };
+import { iconArt, type IconArt } from "./appIconArt.ts";
 
 /**
- * The arrow at 16 px, in whole px, in the bot's arrow's box with its point
- * where that one's is: there the rounded arrow's tail and notch would blur
- * into a triangle.
- */
-const smallArrow: PointerArrow = {
-  path: "M5 3L30 28L17.5 28L5 34.25Z",
-  box: pointer.box,
-  point: pointer.tip,
-};
-
-/**
- * J3 Browser's icon: the brand mark with a bot's pointer over it, the arrow
- * every bot drives a page with, standing in the lower right where the 3's
- * lower bowl rounds off. J3 Browser is where the operator's bots browse beside
- * them. Each drawing puts the arrow as far into the plate's corner as it
- * goes, and the letters, at each size's weight and light, as large as they
- * stay clear of its cut and move up and to the left as little as they can.
- * Up to 24 px the arrow has no white edge, which would leave it little
- * color, and at 16 px it is drawn in whole px, as the rounded arrow would
- * blur into a triangle there.
+ * J3 Browser's icon. The window fills most of the plate, its bar tinted with
+ * an address pill and a dot in the iris of the bot in front. The pair peeks
+ * up from the bottom of the page, cut by its edge, and looks up at it.
+ *
+ * From 64 px up the faces keep their glint and smile. At 32 and 24 px the
+ * window takes more of the plate, the faces their larger eyes and no glint,
+ * and the address pill grows. At 16 px the window is the plate less a px all
+ * round, its bar is two px with the dot and no address, and the pair are two
+ * faces, each eye a lens of 3 or 4 px with its pupil turned up, and no
+ * antenna: at that size the white window is what tells the two icons apart.
  */
 export const browserIconArt: IconArt = {
   ...iconArt,
+  gaze: "up",
   drawings: [
     {
       from: 16,
-      weight: 14.5,
-      fit: 0.86,
-      drop: -13,
-      across: -13.5,
-      light: 9.6,
-      bright: true,
-      glow: false,
       plate: "flat",
-      // A pointer of whole px, 4 wide and 5 tall: its point, its slant and
-      // the step under it, as a pointer drawn in px has them.
-      pointer: {
-        arrow: smallArrow,
-        tip: { x: 68.75, y: 62.5 },
-        span: 32,
-        edge: 0,
-        cut: 6.25,
+      glow: false,
+      gap: 6.25,
+      window: {
+        x: 6.25,
+        y: 6.25,
+        width: 87.5,
+        height: 87.5,
+        radius: 12.5,
+        bar: 25,
+        address: null,
+        dot: { x: 25, r: 6.25 },
+      },
+      back: {
+        x: 28.125,
+        y: 71.875,
+        size: 65,
+        eye: 1.12,
+        pupil: 5.6,
+        look: { x: 0, y: -1.3 },
+        glint: false,
+        smile: 0,
+        smileWidth: 0,
+        antenna: 0,
+        lean: 0,
+        stalk: 0,
+        light: 0,
+      },
+      front: {
+        x: 68.75,
+        y: 75,
+        size: 68,
+        eye: 1.313,
+        pupil: 7.35,
+        look: { x: 0, y: -1.28 },
+        glint: false,
+        smile: 0,
+        smileWidth: 0,
+        antenna: 0,
+        lean: 0,
+        stalk: 0,
+        light: 0,
       },
     },
     {
       from: 24,
-      weight: 13,
-      fit: 0.97,
-      drop: -11,
-      across: -12.5,
-      light: 8.6,
-      bright: true,
-      glow: false,
       plate: "flat",
-      pointer: { arrow: botArrow, tip: { x: 71.75, y: 63 }, span: 44, edge: 0, cut: 4.2 },
+      glow: false,
+      gap: 4.2,
+      window: {
+        x: 8.3,
+        y: 10.4,
+        width: 83.4,
+        height: 81.3,
+        radius: 10.4,
+        bar: 16.7,
+        address: { x: 31.3, width: 52, height: 8.3 },
+        dot: { x: 20.8, r: 5.2 },
+      },
+      back: {
+        x: 30,
+        y: 70,
+        size: 60,
+        eye: 1.24,
+        pupil: 7.2,
+        glint: false,
+        smile: 0,
+        smileWidth: 0,
+        antenna: 10,
+        lean: 4,
+        stalk: 6,
+        light: 6.4,
+      },
+      front: {
+        x: 68,
+        y: 74,
+        size: 66,
+        eye: 1.24,
+        pupil: 7.2,
+        glint: false,
+        smile: 0,
+        smileWidth: 0,
+        antenna: 10,
+        lean: -4,
+        stalk: 6,
+        light: 6,
+      },
     },
     {
       from: 32,
-      weight: 12,
-      fit: 0.93,
-      drop: -12.5,
-      across: -12.5,
-      light: 8,
-      bright: true,
-      glow: false,
       plate: "flat",
-      pointer: { arrow: botArrow, tip: { x: 71, y: 62.5 }, span: 42, edge: 3.125, cut: 3.125 },
+      glow: false,
+      gap: 3.4,
+      window: {
+        x: 9.4,
+        y: 12.5,
+        width: 81.2,
+        height: 75,
+        radius: 9.4,
+        bar: 15.6,
+        address: { x: 30, width: 52, height: 7 },
+        dot: { x: 20.3, r: 4.2 },
+      },
+      back: {
+        x: 31,
+        y: 69,
+        size: 56,
+        eye: 1.18,
+        pupil: 7,
+        glint: false,
+        smile: 0,
+        smileWidth: 0,
+        antenna: 12,
+        lean: 4,
+        stalk: 5.5,
+        light: 6.2,
+      },
+      front: {
+        x: 67,
+        y: 73,
+        size: 62,
+        eye: 1.18,
+        pupil: 7,
+        glint: false,
+        smile: 0,
+        smileWidth: 0,
+        antenna: 12,
+        lean: -4,
+        stalk: 5.5,
+        light: 5.8,
+      },
     },
     {
       from: 48,
-      weight: 11,
-      fit: 0.9,
-      drop: -6.5,
-      across: -12,
-      light: 7.2,
-      bright: false,
-      glow: false,
       plate: "shaded",
-      pointer: { arrow: botArrow, tip: { x: 72, y: 64.25 }, span: 40, edge: 2.08, cut: 3.92 },
+      glow: false,
+      gap: 2.8,
+      window: {
+        x: 12,
+        y: 17,
+        width: 76,
+        height: 66,
+        radius: 9.5,
+        bar: 14.5,
+        address: { x: 30, width: 50, height: 6.4 },
+        dot: { x: 21, r: 3.6 },
+      },
+      back: {
+        x: 32,
+        y: 67,
+        size: 52,
+        eye: 1.08,
+        pupil: 6.8,
+        glint: true,
+        smile: 0.4,
+        smileWidth: 3.6,
+        antenna: 14,
+        lean: 4,
+        stalk: 4.8,
+        light: 5.6,
+      },
+      front: {
+        x: 66,
+        y: 68,
+        size: 58,
+        eye: 1.08,
+        pupil: 6.8,
+        glint: true,
+        smile: 0.4,
+        smileWidth: 3.6,
+        antenna: 14,
+        lean: -4,
+        stalk: 4.8,
+        light: 5.4,
+      },
     },
     {
       from: 64,
-      weight: 10.5,
-      fit: 0.86,
-      drop: -5,
-      across: -9,
-      light: 7.2,
-      bright: false,
-      glow: true,
       plate: "shaded",
-      pointer: { arrow: botArrow, tip: { x: 73, y: 65.75 }, span: 38, edge: 2.4, cut: 3.6 },
+      glow: false,
+      gap: 2.4,
+      window: {
+        x: 13,
+        y: 19,
+        width: 74,
+        height: 63,
+        radius: 9.5,
+        bar: 14,
+        address: { x: 30, width: 49, height: 6 },
+        dot: { x: 21.5, r: 3.2 },
+      },
+      back: {
+        x: 33,
+        y: 66,
+        size: 50,
+        eye: 1,
+        pupil: 6.6,
+        glint: true,
+        smile: 0.4,
+        smileWidth: 2.8,
+        antenna: 16,
+        lean: 4,
+        stalk: 4,
+        light: 5.2,
+      },
+      front: {
+        x: 66,
+        y: 67,
+        size: 56,
+        eye: 1,
+        pupil: 6.6,
+        glint: true,
+        smile: 0.4,
+        smileWidth: 2.8,
+        antenna: 16,
+        lean: -4,
+        stalk: 4,
+        light: 5,
+      },
     },
   ],
 };

@@ -22,9 +22,10 @@ import { launchCommand, windowsCommandLine } from "./restart.ts";
 // - macOS: the dock's menu on the app, which lists the sites installed as
 //   apps too (decision 0175): a Mac has no shortcut of its own for one.
 //
-// The name is the product's, so it is not translated. Its icon is J3 Bots'
-// mark with a bot's pointer over it (packages/design-tokens, `browserIconArt`),
-// so its taskbar button and its window are told apart from J3 Bots'.
+// The name is the product's, so it is not translated. Its icon is a white
+// window on J3 Bots' plate with the same pair of bots at the bottom of its
+// page (packages/design-tokens, `browserIconArt`), so its taskbar button and
+// its window are told apart from J3 Bots'.
 
 /** The name the system shows for the app's browser. */
 export const BROWSER_NAME = "J3 Browser";

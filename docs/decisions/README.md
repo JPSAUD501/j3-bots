@@ -71,7 +71,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0072](0072-errors-say-what-to-do-force-stop-and-whole-questions.md) | Errors say what to do, Stop can be forced, and questions arrive whole | Accepted |
 | [0073](0073-a-suggested-reply-follows-what-the-operator-saw.md) | A suggested reply follows what the operator saw, in the bot's own conversation only | Accepted |
 | [0075](0075-a-bot-sends-a-picture-as-a-photo-and-shows-what-it-looked-at-in-its-work.md) | A bot sends a picture as a photo, and shows an image it looked at in that step of its work | Accepted |
-| [0076](0076-the-brand-mark-is-j3-with-a-bots-light.md) | The brand mark is "j3", with a bot's light on | Accepted |
+| [0076](0076-the-brand-mark-is-j3-with-a-bots-light.md) | The brand mark is "j3", with a bot's light on | Superseded by [0190](0190-the-app-icon-is-a-pair-of-bots-arriving-and-j3-browsers-a-window-they-peek-into.md) |
 | [0077](0077-the-engine-moves-to-t3-code-0-1-13-and-no-older-engine-starts-on-its-data.md) | The engine moves to T3 Code 0.1.13, and no older engine starts on its data | Accepted |
 | [0078](0078-documents-open-in-a-viewer-of-the-apps-own.md) | Documents open in a viewer of the app's own, read on the client | Accepted |
 | [0079](0079-quick-access-brings-the-window-the-operator-was-in.md) | Quick access brings the window the operator was in | Accepted |
@@ -120,7 +120,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0123](0123-a-page-asked-about-stands-where-it-was-put.md) | A page asked about stands where it was put in the message | Accepted for 0.18 |
 | [0124](0124-a-releases-notes-are-one-typed-file-that-opens-after-an-update.md) | A release's notes are one typed file, with pictures and clips, that opens after an update | Accepted for 0.19; amended by [0158](0158-updates-come-by-themselves-while-no-one-is-at-work.md) |
 | [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md) | The browser is its own window, and its way in is in the sidebar | Accepted for 0.19; its one window has become as many as the person opens in [0142](0142-the-desktops-browser-has-windows-each-with-its-own-tabs.md) |
-| [0126](0126-j3-browsers-icon-is-the-mark-with-a-bots-pointer.md) | J3 Browser's icon is the mark with a bot's pointer over it | Accepted for 0.19 |
+| [0126](0126-j3-browsers-icon-is-the-mark-with-a-bots-pointer.md) | J3 Browser's icon is the mark with a bot's pointer over it | Superseded by [0190](0190-the-app-icon-is-a-pair-of-bots-arriving-and-j3-browsers-a-window-they-peek-into.md) |
 | [0127](0127-a-routine-watches-a-part-of-a-page-and-runs-when-it-changes.md) | A routine watches a part of a page, and runs when it changes | Accepted for 0.19 |
 | [0128](0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md) | The Android app keeps its own link to the server, and notifications come over it | Accepted for 0.19, amended by [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md) |
 | [0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md) | J3's browsers run extensions, and uBlock Origin Lite comes with them | Accepted for 0.19; the Chrome Web Store in 0.20; never in a private window, [0169](0169-private-browsing-is-a-window-as-in-chrome.md) |
@@ -184,5 +184,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0187](0187-a-bots-work-reads-calm-and-a-settled-card-is-one-line.md) | A bot's work reads calm, and a settled card is one line | Accepted for 0.28 |
 | [0188](0188-bots-put-together-by-hand-build-their-team-themselves.md) | Bots put together by hand build their team themselves | Accepted for 0.28 |
 | [0189](0189-a-bots-face-carries-its-temperament-its-mood-and-its-work.md) | A bot's face carries its temperament, its mood and its work | Accepted for 0.28 |
+| [0190](0190-the-app-icon-is-a-pair-of-bots-arriving-and-j3-browsers-a-window-they-peek-into.md) | The app icon is a pair of bots arriving, and J3 Browser's is a window they peek into | Accepted for 0.28 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.
