@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { avatarShapeNames, botColors } from "@j3-bots/design-tokens/names";
+import { avatarShapeNames, botColors, temperamentLevels } from "@j3-bots/design-tokens/names";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
@@ -34,6 +34,40 @@ export const AvatarChoice = Schema.Struct({
   color: Schema.Literals(botColors),
 });
 export type AvatarChoice = typeof AvatarChoice.Type;
+
+/**
+ * How a bot carries itself in its avatar (decision 0189): a level on each
+ * axis, which the bot sets itself from its job. Nobody else chooses it.
+ */
+export const Temperament = Schema.Struct({
+  energy: Schema.Literals(temperamentLevels),
+  curiosity: Schema.Literals(temperamentLevels),
+  warmth: Schema.Literals(temperamentLevels),
+});
+export type Temperament = typeof Temperament.Type;
+
+/**
+ * What last happened to a bot that its avatar shows (decision 0189), read
+ * from its turns in its conversation and its rooms: never from a client's
+ * guess, so a mood is never shown without the event behind it.
+ */
+export const BotMoment = Schema.Struct({
+  /** Its last turn that has ended, when it ended well; null otherwise. */
+  finished: Schema.NullOr(
+    Schema.Struct({
+      at: Schema.DateTimeUtc,
+      /** The operator asked for it: a message or an answer of theirs woke it. */
+      asked: Schema.Boolean,
+      /** How long the turn ran, in seconds, when it worked; 0 when it only answered. */
+      worked: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+      /** How many turns with work it has ended well, this one among them. */
+      count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    }),
+  ),
+  /** When it set off again after a turn that failed; null when its last turn did not follow one. */
+  recovered: Schema.NullOr(Schema.DateTimeUtc),
+});
+export type BotMoment = typeof BotMoment.Type;
 
 /** The longest text each profile field takes. */
 export const PROFILE_LIMITS = { name: 40, title: 40, job: 2_000 } as const;
@@ -252,6 +286,14 @@ export type BotMaker = typeof BotMaker.Type;
 export const Bot = Schema.Struct({
   id: BotId,
   profile: Profile,
+  /**
+   * How it carries itself, as it set it from its job (decision 0189); null
+   * until it has, and after its job changes until it sets it again, when it
+   * shows the middle of every axis. Null from a server that predates it.
+   */
+  temperament: Schema.NullOr(Temperament).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /** What last happened to it that its avatar shows. Null from a server that predates it. */
+  moment: Schema.NullOr(BotMoment).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /**
    * Who made it, for its card to say (decision 0102). Absent when the server
    * does not know: for a bot made before it kept that, and from a server

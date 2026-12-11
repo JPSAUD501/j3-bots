@@ -93,6 +93,70 @@ const workIn = (sessionId: SessionId) =>
     });
   });
 
+it.effect(
+  "tells what last happened to a bot: asked work it ended, and a turn after a failure",
+  () =>
+    Effect.gen(function* () {
+      const control = yield* TestEngineControl;
+      const states = yield* BotStates;
+      const bot = yield* createBot("Ana");
+      const session = yield* engineSession(bot.id);
+      const momentOf = Effect.map(
+        states.standings([bot.id]),
+        (all) => all.get(bot.id)?.moment ?? null,
+      );
+      const ends = (turnId: TurnId, outcome: Parameters<typeof control.finishTurn>[0]["outcome"]) =>
+        Effect.gen(function* () {
+          yield* control.finishTurn({ sessionId: session, turnId, outcome });
+          yield* turnEnded(bot.id);
+        });
+
+      // Its opening only answered: nobody asked for it, and it did no work.
+      const opened = yield* momentOf;
+      assert.deepStrictEqual(
+        opened?.finished && { asked: opened.finished.asked, worked: opened.finished.worked },
+        { asked: false, worked: 0 },
+      );
+
+      yield* sendToBot(bot.id, "Review the PR.");
+      const review = yield* nextTurn(bot.id);
+      yield* workIn(session)(review, "step-1");
+      yield* TestClock.adjust(Duration.minutes(12));
+      yield* ends(review, { _tag: "completed" });
+      const reviewed = yield* momentOf;
+      assert.deepStrictEqual(
+        reviewed?.finished && {
+          asked: reviewed.finished.asked,
+          worked: reviewed.finished.worked,
+          count: reviewed.finished.count,
+        },
+        { asked: true, worked: 12 * 60, count: 1 },
+      );
+      assert.isNull(reviewed?.recovered);
+
+      // A turn fails; the next one sets off again: the bot recovered.
+      yield* sendToBot(bot.id, "And the tests.");
+      const failing = yield* nextTurn(bot.id, review);
+      yield* ends(failing, { _tag: "failed", failure: "provider-error", retryAt: null });
+      yield* sendToBot(bot.id, "Try again.");
+      const again = yield* nextTurn(bot.id, failing);
+      const startedAgain = yield* DateTime.now;
+      const recovering = yield* momentOf;
+      assert.deepStrictEqual(recovering?.recovered, startedAgain);
+      // Ended well, it only answered: the work it has done is still the review.
+      yield* ends(again, { _tag: "completed" });
+      const recovered = yield* momentOf;
+      assert.deepStrictEqual(recovered?.recovered, startedAgain);
+      assert.deepStrictEqual(
+        recovered?.finished && {
+          worked: recovered.finished.worked,
+          count: recovered.finished.count,
+        },
+        { worked: 0, count: 1 },
+      );
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("shows a message read once its turn works, and a steer once the turn took it first", () =>
   Effect.gen(function* () {
     const { control, bot, session, turnId, steer } = yield* steering;

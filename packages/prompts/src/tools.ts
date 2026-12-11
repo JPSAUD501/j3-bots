@@ -42,6 +42,7 @@ import {
   RoutineInstruction,
   SavedThemeId,
   SkillName,
+  Temperament,
   THEME_DESCRIPTION_LENGTH,
   ThemeColors,
   ThemeId,
@@ -1009,6 +1010,18 @@ const UpdateProfileInput = toolInput({
       `The shape, the color or both that were asked for, as the names that match the words; a part left out stays as it is. Shapes: ${AvatarChoice.fields.shape.literals.join(", ")}. Colors: ${AvatarChoice.fields.color.literals.join(", ")}.`,
     ),
   ),
+  temperament: Schema.optionalKey(
+    described(
+      Temperament,
+      [
+        "How your avatar carries itself, judged from your job alone; only your own, never a teammate's.",
+        "energy: low for patient, careful work (reviewing, writing at length, keeping records), high for quick, busy work (triage, support, many small tasks).",
+        "curiosity: low for work done the same way each time, high for work that explores (research, investigating, finding things out).",
+        "warmth: low for work kept to the matter (numbers, systems, audits), high for work with people (helping, teaching, looking after someone).",
+        "mid when the job leans neither way.",
+      ].join(" "),
+    ),
+  ),
 });
 
 const SetOperatorNameInput = toolInput({
@@ -1801,6 +1814,7 @@ export const tools = {
     "update_profile",
     [
       "Change a name, title or avatar: your own, or a teammate's with `bot`, as your user asks, in their message or as a teammate passes it on.",
+      "Set your own `temperament` from your job when a wake asks you to, in the same turn, with nothing else changed and nothing said about it.",
       "Your user sees the change at once, and a teammate's conversation shows that you changed its look. The bot's instructions show it from its next session on.",
       "Returns the profile as saved.",
     ],
@@ -2100,6 +2114,8 @@ export const MANAGEMENT_REFUSED = {
   unknownListing: (id: string) =>
     `The gallery has no server ${id}. Search again with \`search_mcp_servers\` and use the \`id\` it gives. Nothing changed.`,
   unknownBot: (id: string) => `There is no bot ${id}. Check \`list_teammates\`. Nothing changed.`,
+  othersTemperament:
+    "A temperament is set only by the bot whose job it comes from: leave out `bot` to set your own. Nothing changed.",
   secretMissing: (name: string) =>
     `Your user has no secret named ${name}. Ask for it with \`ask_for_secret\`, and add the server once it is saved. Nothing changed.`,
   secretNoValue: (name: string) =>

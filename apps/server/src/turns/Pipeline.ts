@@ -776,7 +776,8 @@ export const layer = Layer.effect(
           // what renders longer later. A room's message is checked in the
           // room at its widest, which it may be by then.
           const at = yield* DateTime.now;
-          const base = { at, timeZone: yield* zoneOf };
+          // As long as it can render: with the line asking for a temperament.
+          const base = { at, timeZone: yield* zoneOf, noTemperament: true as const };
           // As long as it can render: every tool reaching its device.
           const sentFromWidest = widestSentFrom(yield* sentFromRef(sentFrom));
           const message = {
@@ -1805,7 +1806,11 @@ export const layer = Layer.effect(
       plan: Plan,
       room: LiveRoom,
       carried: ReadonlyArray<Unseen>,
-      base: { readonly at: DateTime.Utc; readonly timeZone: DateTime.TimeZone.Named },
+      base: {
+        readonly at: DateTime.Utc;
+        readonly timeZone: DateTime.TimeZone.Named;
+        readonly noTemperament?: true;
+      },
       fitsEngine: (wake: Wake) => boolean,
     ) {
       const sourceIds = plan.wakes.map((wake) => wake.source_entry_id);
@@ -1960,6 +1965,17 @@ export const layer = Layer.effect(
       return opened.length === 0;
     }, Effect.orDie);
 
+    /**
+     * Whether the bot has no temperament yet, which its envelope then asks it
+     * to set (decision 0189). A bot deleted meanwhile has none to set.
+     */
+    const lacksTemperament = Effect.fn("Pipeline.lacksTemperament")(function* (botId: BotId) {
+      const rows = yield* sql`
+        SELECT 1 FROM bots WHERE id = ${botId} AND temperament_json IS NULL
+      `;
+      return rows.length > 0;
+    }, Effect.orDie);
+
     const envelopeOf = Effect.fn("Pipeline.envelopeOf")(function* (
       plan: Plan,
       unseen: ReadonlyArray<Unseen>,
@@ -1970,6 +1986,7 @@ export const layer = Layer.effect(
         at: yield* DateTime.now,
         timeZone: yield* zoneOf,
         ...(plan.audience._tag === "telegram" ? { channel: "telegram" as const } : {}),
+        ...((yield* lacksTemperament(plan.botId)) ? { noTemperament: true as const } : {}),
       };
       const [head] = plan.wakes;
       if (head === undefined) {

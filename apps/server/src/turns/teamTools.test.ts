@@ -378,6 +378,54 @@ it.effect("changes a teammate's look, and the teammate's conversation says who d
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect(
+  "asks a bot for its temperament until it sets its own, and asks again after a new job",
+  () =>
+    Effect.gen(function* () {
+      const davi = yield* createBot("Davi");
+      const pedro = yield* createBot("Pedro");
+      const store = yield* BotStore;
+      const bots = yield* Bots;
+      const temperamentOf = (id: BotId) =>
+        Effect.map(store.find(id), (found) => Option.getOrThrow(found).bot.temperament);
+      const asksForIt = (session: SessionId) =>
+        Effect.map(received(session), (all) =>
+          (all.at(-1)?.text ?? "").includes("set your temperament"),
+        );
+      const lively = { energy: "high", curiosity: "mid", warmth: "high" } as const;
+
+      const { session, turnId } = yield* operatorAsks(davi, "Hi.");
+      assert.isTrue(yield* asksForIt(session));
+
+      // A temperament comes from the bot's own job: a teammate's is refused.
+      refusalOf(
+        yield* call(session, turnId, "update_profile", { bot: pedro.id, temperament: lively }),
+      );
+      assert.isNull(yield* temperamentOf(pedro.id));
+      yield* call(session, turnId, "update_profile", { temperament: lively });
+      assert.deepStrictEqual(yield* temperamentOf(davi.id), lively);
+      yield* endTurn(davi.id, session, turnId);
+
+      const next = yield* operatorAsks(davi, "Thanks.");
+      assert.isFalse(yield* asksForIt(next.session));
+      yield* endTurn(davi.id, next.session, next.turnId);
+
+      // The same job keeps it; a new one clears it until the bot sets it again.
+      yield* bots.update({
+        commandId: command(),
+        botId: davi.id,
+        changes: { profile: { job: davi.profile.job } },
+      });
+      assert.deepStrictEqual(yield* temperamentOf(davi.id), lively);
+      yield* bots.update({
+        commandId: command(),
+        botId: davi.id,
+        changes: { profile: { job: "Answers the support inbox." } },
+      });
+      assert.isNull(yield* temperamentOf(davi.id));
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("creates no bot in a turn the operator did not speak in", () =>
   Effect.gen(function* () {
     const scout = yield* primaryBot("Scout");

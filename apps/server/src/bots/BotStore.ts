@@ -2,6 +2,7 @@
 import {
   type Avatar,
   type Bot,
+  type BotMoment,
   type BotState,
   BotId,
   EffortLevel,
@@ -12,6 +13,7 @@ import {
   type Profile,
   SectionId,
   type SuggestedReply,
+  Temperament,
 } from "@j3-bots/contracts";
 import { EngineProjectId } from "@j3-bots/engine-t3";
 import * as Context from "effect/Context";
@@ -22,10 +24,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import { Flag, Time, timeText } from "../persistence/columns.ts";
+import { Flag, json, Time, timeText } from "../persistence/columns.ts";
 import { pinnedColumn } from "../pins/PinStore.ts";
 import { BotStates, type OpeningStage } from "../turns/BotStates.ts";
 import { SuggestedReplies } from "../turns/SuggestedReplies.ts";
+
+/** A temperament as its column keeps it. */
+const TemperamentColumn = json(Temperament);
 
 const BotRow = Schema.Struct({
   id: BotId,
@@ -47,6 +52,7 @@ const BotRow = Schema.Struct({
   visibility_by_operator: Flag,
   browser: Flag,
   section_id: Schema.NullOr(SectionId),
+  temperament_json: Schema.NullOr(TemperamentColumn),
   workspace_path: Schema.String,
   workspace_root: Schema.NullOr(Schema.String),
   engine_project_id: Schema.NullOr(EngineProjectId),
@@ -77,6 +83,7 @@ const toStored = (
   forceStop: boolean,
   opening: OpeningStage,
   suggestedReply: SuggestedReply | null,
+  moment: BotMoment | null,
 ): StoredBot => ({
   bot: {
     id: row.id,
@@ -86,6 +93,8 @@ const toStored = (
       avatar: { shape: row.avatar_shape, color: row.avatar_color },
       job: row.job,
     },
+    temperament: row.temperament_json,
+    moment,
     ...(row.made_by === null ? {} : { madeBy: { by: row.made_by, botId: row.made_by_bot_id } }),
     model: { providerId: row.provider_id, modelId: row.model_id },
     effort: row.effort,
@@ -165,6 +174,8 @@ export interface BotChanges {
   readonly browser?: boolean;
   /** The section the bot moves into, or null for none. It must exist. */
   readonly sectionId?: SectionId | null;
+  /** The temperament the bot set from its job, or null for none yet (decision 0189). */
+  readonly temperament?: Temperament | null;
 }
 
 const SELECT = `
@@ -172,7 +183,7 @@ const SELECT = `
     permission_mode, is_primary, ${pinnedColumn("bot", "bots")}, hidden, made_by_bot_id, made_by,
     visibility_by_operator,
     browser,
-    section_id, workspace_path, workspace_root, engine_project_id, created_at
+    section_id, temperament_json, workspace_path, workspace_root, engine_project_id, created_at
   FROM bots
 `;
 
@@ -306,6 +317,12 @@ export const layer = Layer.effect(
       }
       if (changes.browser !== undefined) columns["browser"] = changes.browser ? 1 : 0;
       if (changes.sectionId !== undefined) columns["section_id"] = changes.sectionId;
+      if (changes.temperament !== undefined) {
+        columns["temperament_json"] =
+          changes.temperament === null
+            ? null
+            : yield* Schema.encodeEffect(TemperamentColumn)(changes.temperament);
+      }
       yield* sql`UPDATE bots SET ${sql.update(columns)} WHERE id = ${id}`;
     }, Effect.orDie);
 
@@ -342,6 +359,7 @@ export const layer = Layer.effect(
             standing?.forceStop ?? false,
             standing?.opening ?? "none",
             suggestedReply,
+            standing?.moment ?? null,
           );
         }),
       );

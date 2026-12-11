@@ -378,13 +378,16 @@ it.effect("sends of its bot only what the panel shows", () =>
         Option.fromNullishOr(chunk.values[0]?.bot),
       );
     }
-    // Not its conversation (a suggested reply), its job, its model or its settings.
+    // Not its conversation (a suggested reply), its job, its model or its settings: only what
+    // its face and its panel show.
     assert.deepStrictEqual(Object.keys(sent.value).sort(), [
       "browser",
       "id",
+      "moment",
       "profile",
       "state",
       "stoppable",
+      "temperament",
     ]);
     assert.deepStrictEqual(Object.keys(decodeFields(sent.value["profile"])).sort(), [
       "avatar",

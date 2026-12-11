@@ -22,7 +22,7 @@ Hal after part 2.
 Hal after part 3.
 </data-NONCE>
 </j3-wake>
-In this room, `say` reaches everyone. You were addressed: read what the others already said, then answer.
+In this room, `say` reaches everyone. You were addressed: read what the others already said, then answer. Also, in this turn, set your temperament from your job with `update_profile` (`temperament` alone), and say nothing about it.
 
 === next envelope ===
 <j3-wake kind="room" at="1970-01-01T00:00:02+00:00" weekday="Thursday" tz="UTC">
@@ -34,4 +34,4 @@ In this room, `say` reaches everyone. You were addressed: read what the others a
 Ana, part 3: [c x45000]
 </message>
 </j3-wake>
-In this room, `say` reaches everyone. You were addressed: read what the others already said, then answer.
+In this room, `say` reaches everyone. You were addressed: read what the others already said, then answer. Also, in this turn, set your temperament from your job with `update_profile` (`temperament` alone), and say nothing about it.
