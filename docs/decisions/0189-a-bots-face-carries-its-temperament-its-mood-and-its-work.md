@@ -45,7 +45,9 @@ A mood is one of six, each from an event the server reports, and each fades on i
 | **calm** | 20 minutes after its last turn ended; full at 30 | Until sleepy |
 | **sleepy** | 90 minutes after; full at 2 hours | Until it is woken |
 
-A mood shows at rest, subtly, mostly in the eye and the posture: the lids' height and slant, the pupil, the glint, the cheek and blush, how the body stands and where the antenna points. Proud stands a little taller with a lower lid raised in a smile; relieved lets its antenna and shoulders down and breathes out longer; focused slants its upper lid and narrows its pupil; content blushes; calm and sleepy lower the lids, sleepy until it nods off. A mood also tilts which idle moves the bot picks, by its energy: a calm proud bot preens, a lively one bounces.
+A mood shows at rest, subtly, mostly in the eye and the posture: the lids' height and slant, the pupil, the glint, a smile under the eye and a blush on the cheeks beside it, how the body stands and where the antenna points. Proud stands a little taller, its eye open and bright over a broad smile; relieved lets its antenna and shoulders down, breathes out longer and smiles a little; focused slants its upper lid and narrows its pupil; content smiles and blushes; calm and sleepy lower the lids, sleepy until it nods off.
+
+- **A glad face reads glad at once.** The face has one eye and no mouth, so anything in the middle of it reads as a mouth. A glad eye stays open with a small smile, a ‿, under it, where a mouth would be; shut in a moment or a tap's answer, it is a dark, rounded ∩, never without the smile. A lower lid pushed up into the eye read as a droopy, sad eye, a blush right under it as tears, and the shut eye's wide white arch as a frown, so none of them is used for a glad face. A mood also tilts which idle moves the bot picks, by its energy: a calm proud bot preens, a lively one bounces.
 
 - **Only good or neutral moods.** There is no sad, bored or sulking mood, and none that waits on the operator: being needed shows as waiting and being stuck as blocked, as before, and those come from a real card or a real failure only.
 - **Never without its event.** The server reads the moment from the bot's turns in its conversation and its rooms (a routine's side session and quiet turns are left out); the client only fades it with time. A bot that waits on the operator or is blocked shows no mood.
@@ -54,12 +56,14 @@ A mood shows at rest, subtly, mostly in the eye and the posture: the lids' heigh
 
 A working bot's pose says what its step is, from what the client already receives (`activityKind`, `tool`, as the work display of [0187](0187-a-bots-work-reads-calm-and-a-settled-card-is-one-line.md) reads them):
 
-- **reading** (a file read): its eye goes along lines and down the page, its antenna leaning back;
-- **writing** (a file edited): it looks down, and types in bursts;
-- **browsing** (the web, or its browser): its eye wide, scrolling, now and then a click;
-- **running** (a command): its eye narrowed and steady, its antenna straight and humming, a tap now and then;
-- **searching**: its eye wide, sweeping;
-- anything else keeps the working pose of before.
+- **reading** (a file read): its eye jumps along a line in short steps and sweeps back to the start of the next, its antenna bent over like a lamp;
+- **writing** (a file edited): bent over, its eye low, it ticks along in a quick burst of keys, then glances up at what it wrote;
+- **browsing** (the web, or its browser): sitting back, its eye wide, it glides across the screen and rests on what it finds, now and then a click;
+- **running** (a command): its eye narrowed and still, its antenna straight and humming, the body keeping a steady pulse;
+- **searching**: its eye wide, darting from one far spot to another;
+- anything else keeps the working pose of before, its eye wandering a little and looking up now and then.
+
+Each is told by its rhythm within a couple of seconds, not only by its pose, since a still of one looks much like another.
 
 ### A team that sees itself
 
@@ -99,4 +103,5 @@ Under 44 px an avatar stays quiet: its temperament slows or quickens what little
 - **A wake of its own to set the temperament for each existing bot.** It would spend a turn on every bot at upgrade for nothing the operator asked.
 - **A mood the bot reports about itself, or one read from the conversation's tone.** It cannot be checked, and a model asked how it feels tends to perform. Events the server records are honest.
 - **Sad, bored or lonely moods.** They make the operator responsible for the bot's feelings, which the references that do this well avoid.
-- **Accessories.** Left out on purpose: the face stays one eye and an antenna.
+- **Accessories.** Left out on purpose: the face stays one eye and an antenna, with a smile under the eye when it is glad.
+- **A glad eye made by a lower lid or a cheek pushed up into it, or a shut eye bent into a wide arch.** On a face with no mouth they read as sad or as a frown.

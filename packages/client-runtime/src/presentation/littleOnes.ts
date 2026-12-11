@@ -86,7 +86,7 @@ interface Eased {
   readonly lidTop: number;
   readonly lidBottom: number;
   readonly pupil: number;
-  readonly cheek: number;
+  readonly smile: number;
   readonly shut: number;
   readonly curve: number;
   readonly antennaAngle: number;
@@ -175,7 +175,7 @@ interface Pose {
   readonly lidTop: number;
   readonly lidBottom: number;
   readonly pupil: number;
-  readonly cheek: number;
+  readonly smile: number;
   readonly shut: number;
   readonly curve: number;
   readonly antennaAngle: number;
@@ -190,7 +190,7 @@ const BORN: Pose = {
   lidTop: 0,
   lidBottom: 0,
   pupil: 9.6,
-  cheek: 0,
+  smile: 0,
   shut: 0,
   curve: 3,
   antennaAngle: 6,
@@ -216,7 +216,7 @@ const UP: Pose = { ...BORN, pupil: 9, lookX: 0, lookY: -0.95 };
 /** The pointer came over it. */
 const PERKED: Pose = { ...BORN, pupil: 9.4, lookX: 0.2, lookY: -0.3 };
 /** Going home, having done its part. */
-const HOME: Pose = { ...UP, pupil: 8.6, cheek: 1 };
+const HOME: Pose = { ...UP, pupil: 8.6, smile: 1 };
 /** It could not finish: its eye shut into a droop, its sprout fallen, slumped. */
 const FAILED: Pose = {
   ...BORN,
@@ -266,7 +266,7 @@ function settledAt(pose: Pose): Eased {
     lidTop: pose.lidTop,
     lidBottom: pose.lidBottom,
     pupil: pose.pupil,
-    cheek: pose.cheek,
+    smile: pose.smile,
     shut: pose.shut,
     curve: pose.curve,
     antennaAngle: pose.antennaAngle,
@@ -689,7 +689,7 @@ function move(one: LittleSim, from: number, to: number, place: LitterPlace): Lit
       lidTop: toward(e.lidTop, pose.lidTop, k),
       lidBottom: toward(e.lidBottom, pose.lidBottom, k),
       pupil: toward(e.pupil, pose.pupil, k),
-      cheek: toward(e.cheek, pose.cheek, k),
+      smile: toward(e.smile, pose.smile, k),
       shut: toward(e.shut, pose.shut, 1 - Math.exp(-dt * 16)),
       // A shut eye keeps the bend it last had while it opens again.
       curve: closing ? toward(e.curve, pose.curve, k) : e.curve,
@@ -912,7 +912,8 @@ function faceOf(
     curve: eased.curve,
     roll: 0,
     laugh: 0,
-    cheek: eased.cheek,
+    happy: 0,
+    smile: eased.smile,
     eyeLift: 0,
     mouth: 0,
     antennaAngle: eased.antennaAngle,
@@ -949,7 +950,7 @@ export function littleFace(one: LittleSim, time: number): AvatarFace {
   "worklet";
   const working = one.stage === "working";
   // A smiling eye does not blink.
-  const blink = one.eased.cheek > 0.5 ? 0 : blinkOf(time - one.blinkAt);
+  const blink = one.eased.smile > 0.5 ? 0 : blinkOf(time - one.blinkAt);
   return faceOf(
     one.eased,
     { x: one.gazeX.x, y: one.gazeY.x },

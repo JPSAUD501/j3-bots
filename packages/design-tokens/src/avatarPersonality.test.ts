@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vite-plus/test";
+import { avatarFrame } from "./avatar.ts";
 import {
   avatarFace,
   avatarSeed,
@@ -43,6 +44,48 @@ const play = (sim: AvatarSim, seconds: number, life: AvatarLife = "full") => {
 };
 
 const run = (sim: AvatarSim, seconds: number) => play(sim, seconds).sim;
+
+/** Where `sim`'s eye is, frame by frame at 60 a second, over `seconds`. */
+const trace = (sim: AvatarSim, seconds: number) => {
+  let next = sim;
+  const xs: Array<number> = [];
+  const ys: Array<number> = [];
+  for (let i = 0; i < Math.round(seconds * 60); i++) {
+    next = stepAvatar(next, 1 / 60, null);
+    xs.push(next.gazeX.x);
+    ys.push(next.gazeY.x);
+  }
+  return { xs, ys };
+};
+type Trace = ReturnType<typeof trace>;
+const spread = (values: ReadonlyArray<number>) => Math.max(...values) - Math.min(...values);
+const share = <T>(values: ReadonlyArray<T>, test: (value: T) => boolean) =>
+  values.filter(test).length / values.length;
+/** How far the eye travels a second, on average. */
+const speed = ({ xs, ys }: Trace) =>
+  (xs
+    .slice(1)
+    .reduce((sum, x, i) => sum + Math.hypot(x - (xs[i] ?? x), (ys[i + 1] ?? 0) - (ys[i] ?? 0)), 0) *
+    60) /
+  xs.length;
+/** Frame by frame, whether the eye is all but still. */
+const stillness = ({ xs, ys }: Trace) =>
+  xs
+    .slice(1)
+    .map((x, i) => Math.hypot(x - (xs[i] ?? x), (ys[i + 1] ?? 0) - (ys[i] ?? 0)) * 60 < 0.15);
+/** How many times the eye sweeps back to the left, at least half its reach within a quarter second. */
+const sweepsBack = ({ xs }: Trace) => {
+  let sweeps = 0;
+  let last = -Infinity;
+  xs.forEach((x, i) => {
+    const before = xs[i - 15];
+    if (before !== undefined && before - x > 0.5 && i - last > 15) {
+      sweeps += 1;
+      last = i;
+    }
+  });
+  return sweeps;
+};
 
 /** The highest `sim` rises off the ground over `seconds`. */
 const highest = (sim: AvatarSim, seconds: number) => {
@@ -108,19 +151,19 @@ describe("a mood", () => {
     const proudSim = run(bot("idle", { mood: mood("proud") }), 3);
     const proud = avatarFace(proudSim);
     expect(proud.eyeLift).toBeLessThan(plain.eyeLift - 1);
-    expect(proud.cheek).toBeGreaterThan(plain.cheek + 0.2);
+    expect(proud.smile).toBeGreaterThan(plain.smile + 0.5);
     expect(proud.glint).toBeGreaterThan(0.3);
 
     const over = avatarFace(run(setAvatarBearing(proudSim, plainBearing), 5));
     expect(over.eyeLift).toBeCloseTo(plain.eyeLift, 1);
-    expect(over.cheek).toBeCloseTo(plain.cheek, 1);
+    expect(over.smile).toBeCloseTo(plain.smile, 1);
   });
 
   it("never shows while the bot waits on the operator or is stuck", () => {
     for (const state of ["waiting", "blocked"] as const) {
       const without = avatarFace(run(bot(state), 3));
       const with_ = avatarFace(run(bot(state, { mood: mood("content") }), 3));
-      expect(with_.cheek).toBeCloseTo(without.cheek, 3);
+      expect(with_.smile).toBeCloseTo(without.smile, 3);
       expect(with_.lidTop).toBeCloseTo(without.lidTop, 3);
     }
   });
@@ -145,20 +188,29 @@ describe("a mood", () => {
 describe("work", () => {
   const at = (work: AvatarWork | null) => bot("working", { work });
 
-  it("holds the eye its own way for each kind", () => {
-    const writing = gaze(at("writing"), 10);
-    const browsing = gaze(at("browsing"), 10);
-    const running = gaze(at("running"), 10);
-    const searching = gaze(at("searching"), 10);
-    const reading = gaze(at("reading"), 10);
-    // Writing looks down at its keys; browsing scrolls a page; a command is watched, still;
-    // a search sweeps from side to side; reading runs along lines.
-    expect(writing.y).toBeGreaterThan(0.6);
-    expect(browsing.upDown).toBeGreaterThan(0.5);
-    expect(running.across).toBeLessThan(0.2);
-    expect(searching.across).toBeGreaterThan(1);
-    expect(reading.across).toBeGreaterThan(0.8);
-    expect(reading.y).toBeGreaterThan(0.3);
+  it("moves the eye in a rhythm of its own for each kind", () => {
+    const writing = trace(at("writing"), 10);
+    const browsing = trace(at("browsing"), 10);
+    const running = trace(at("running"), 10);
+    const searching = trace(at("searching"), 10);
+    const reading = trace(at("reading"), 10);
+    const other = trace(at(null), 10);
+    // Reading jumps along its lines and sweeps back to the start of the next, again and again.
+    expect(sweepsBack(reading)).toBeGreaterThanOrEqual(6);
+    expect(Math.min(...reading.ys)).toBeGreaterThan(0.1);
+    // Writing keeps its eye low on its keys, and glances up between bursts.
+    expect(share(writing.ys, (y) => y > 0.6)).toBeGreaterThan(0.5);
+    expect(Math.min(...writing.ys)).toBeLessThan(0);
+    // A command is watched, still.
+    expect(spread(running.xs)).toBeLessThan(0.2);
+    // A search darts far and fast; browsing looks across as far, slowly, resting on what it finds.
+    expect(spread(searching.xs)).toBeGreaterThan(1);
+    expect(spread(browsing.xs)).toBeGreaterThan(0.8);
+    expect(speed(searching)).toBeGreaterThan(2 * speed(browsing));
+    expect(share(stillness(browsing), (still) => still)).toBeGreaterThan(0.4);
+    // Work of another kind neither reads in lines nor darts.
+    expect(sweepsBack(other)).toBeLessThan(2);
+    expect(speed(other)).toBeLessThan(speed(reading));
   });
 
   it("types in bursts while it writes, and bounces now and then while a command runs", () => {
@@ -198,5 +250,50 @@ describe("a team", () => {
     const nodded = pokeAvatar(left, "teamNod");
     expect(nodded.act).toBe("teamNod");
     expect(nodded.actSide).toBe(-1);
+  });
+});
+
+describe("a glad face", () => {
+  // A face with one eye and no mouth reads any arch in its middle as a mouth: a white one
+  // bent up, or a glad eye with no smile under it, reads as a frown.
+  const neverFrowns = (sim: AvatarSim, seconds: number) => {
+    let next = sim;
+    let glad = 0;
+    for (let i = 0; i < Math.round(seconds * 60); i++) {
+      next = stepAvatar(next, 1 / 60, null);
+      const face = avatarFace(next);
+      for (const px of [32, 64, 96]) {
+        const frame = avatarFrame("drop", face, px);
+        if (frame.arcOpacity > 0) expect(face.curve).toBeLessThanOrEqual(0);
+        if (frame.happyOpacity > 0) {
+          glad += 1;
+          expect(frame.smile).not.toBe("");
+        }
+      }
+    }
+    return glad;
+  };
+
+  it("smiles under its eye, and never shows a frown, in its moments and its answers to taps", () => {
+    let glad = 0;
+    for (const temperament of [calm, plainBearing.temperament, lively]) {
+      const idle = bot("idle", { temperament });
+      for (const moment of ["done", "first", "milestone", "composed"] as const) {
+        glad += neverFrowns(pokeAvatar(idle, moment), 3);
+      }
+      for (const id of ["a", "b", "c", "d", "e", "f"]) {
+        const tapped = pokeAvatar(pokeAvatar(bot("idle", { temperament }, id), "press"), "tap");
+        glad += neverFrowns(tapped, 3);
+      }
+    }
+    expect(glad).toBeGreaterThan(0);
+  });
+
+  it("smiles in every glad mood", () => {
+    for (const name of ["proud", "relieved", "content"] as const) {
+      const face = avatarFace(run(bot("idle", { mood: mood(name) }), 3));
+      expect(avatarFrame("drop", face, 64).smile).not.toBe("");
+      expect(face.shut).toBe(0);
+    }
   });
 });

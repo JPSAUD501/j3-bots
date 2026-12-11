@@ -75,7 +75,7 @@ export const plainBearing: AvatarBearing = {
  * - `curiosity.blinks`: the gap between its blinks: a curious eye blinks less.
  * - `curiosity.pointer`: how much the pointer close by draws it.
  * - `warmth.express`: how strongly a mood shows on it.
- * - `warmth.smile`: its cheek up at rest.
+ * - `warmth.smile`: a slight smile under its eye at rest.
  * - `warmth.lean`: how far it leans toward the pointer or a teammate it looks at.
  */
 export const temperamentMotion = {
@@ -97,7 +97,7 @@ export const temperamentMotion = {
   },
   warmth: {
     express: [0.55, 1, 1.4],
-    smile: [0, 0, 0.16],
+    smile: [0, 0, 0.2],
     lean: [0.5, 1, 1.7],
   },
 } as const satisfies {
@@ -168,7 +168,7 @@ export function temperTraits(temperament: Temperament): TemperTraits {
  * - `lid`, `lidBottom`: the lids, 0 to 1, as a pose's; `slant` turns the upper
  *   lid's edge, in degrees, clockwise.
  * - `pupil`: added to its radius; `glint`: the glint larger by this share.
- * - `cheek`, `blush`: the eye smiling, the blush, 0 to 1.
+ * - `smile`, `blush`: the smile under the eye, the blush on its cheeks, 0 to 1.
  * - `lift`: the eye higher (negative) or lower in its place.
  * - `tall`: the body stretched up by this share; `perk` the antenna longer,
  *   `antenna` leaned this many degrees further, `lean` the body leaned
@@ -182,7 +182,7 @@ export interface MoodLook {
   readonly slant: number;
   readonly pupil: number;
   readonly glint: number;
-  readonly cheek: number;
+  readonly smile: number;
   readonly blush: number;
   readonly lift: number;
   readonly tall: number;
@@ -201,7 +201,7 @@ const look = (parts: Partial<MoodLook>): MoodLook => ({
   slant: 0,
   pupil: 0,
   glint: 0,
-  cheek: 0,
+  smile: 0,
   blush: 0,
   lift: 0,
   tall: 0,
@@ -216,17 +216,18 @@ const look = (parts: Partial<MoodLook>): MoodLook => ({
 });
 
 /**
- * Each mood's look. Proud stands tall with its eye up and bright; relieved
- * lets its lids and antenna down and breathes out deep; focused narrows and
- * slants its lid and leans in; content smiles with its eye; calm softens its
- * lids and slows; sleepy is heavy-lidded and droops.
+ * Each mood's look. Proud stands tall with its eye up and bright and a broad
+ * smile; relieved lets its lids and antenna down, breathes out deep and smiles
+ * a little; focused narrows and slants its lid and leans in; content smiles and
+ * blushes; calm softens its lids and slows; sleepy is heavy-lidded and droops.
+ * A glad mood keeps its eye open and smiles under it: a lid pushed up from
+ * below, on a face with no mouth, reads as a sad, teary eye.
  */
 export const moodLooks: Readonly<Record<AvatarMoodName, MoodLook>> = {
   proud: look({
-    lidBottom: 0.14,
     pupil: 0.3,
     glint: 0.45,
-    cheek: 0.32,
+    smile: 0.9,
     lift: -2.2,
     tall: 0.035,
     perk: 2.6,
@@ -235,8 +236,7 @@ export const moodLooks: Readonly<Record<AvatarMoodName, MoodLook>> = {
   }),
   relieved: look({
     lid: 0.24,
-    lidBottom: 0.08,
-    cheek: 0.22,
+    smile: 0.4,
     lift: 0.6,
     tall: -0.012,
     perk: -1.2,
@@ -256,8 +256,8 @@ export const moodLooks: Readonly<Record<AvatarMoodName, MoodLook>> = {
   content: look({
     lid: 0.1,
     glint: 0.3,
-    cheek: 0.42,
-    blush: 0.28,
+    smile: 0.6,
+    blush: 0.45,
     antenna: 3,
     breath: 1.1,
     acts: 1.2,
@@ -290,25 +290,25 @@ export const moodLooks: Readonly<Record<AvatarMoodName, MoodLook>> = {
  * `lid`, `lidBottom` and `pupil` in place of its own, the antenna leaned
  * `antenna` degrees and `length` long, the body leaned `tilt`, and its ring
  * turning `ring` degrees a second. Where its eye goes is the model's
- * (`avatarMotion.ts`, `workGaze`).
+ * (`avatarMotion.ts`, `workStep` and `workLook`).
  *
- * - reading: the eye down on a page, open, following its lines slowly; the
- *   antenna bent over it like a lamp.
- * - writing: the eye low and narrowed, drifting along as it types, the body
- *   tapping out bursts.
- * - browsing: the eye level and wide on a screen, scrolling down it and
- *   jumping back up.
- * - running: the eye fixed ahead, the antenna up and taut, humming, the ring
- *   turning fast, now and then an impatient bounce.
- * - searching: the eye sweeping from side to side, wide, the body leaning
- *   with it and the antenna swivelling the other way, like a radar.
+ * - reading: the eye down on a page, open, jumping along each line and
+ *   sweeping back to the next; the antenna bent over it like a lamp.
+ * - writing: the eye low and narrowed, ticking along as it types, the body
+ *   bent over and tapping out a burst, then a glance up at what it wrote.
+ * - browsing: sitting back, the eye level and wide, gliding across a screen
+ *   and resting on what it finds.
+ * - running: the eye narrowed and fixed ahead, the antenna up and taut,
+ *   humming, the ring turning fast and the body keeping a steady pulse.
+ * - searching: the eye wide open, darting far from one spot to another, the
+ *   body leaning with it and the antenna swivelling the other way.
  */
 export const workLooks = {
-  reading: { lid: 0.26, lidBottom: 0.1, pupil: 5.6, antenna: 44, length: 17, tilt: 5, ring: 110 },
-  writing: { lid: 0.4, lidBottom: 0.22, pupil: 5, antenna: 18, length: 16, tilt: 3, ring: 170 },
-  browsing: { lid: 0.12, lidBottom: 0.06, pupil: 6.6, antenna: 6, length: 18, tilt: 0, ring: 140 },
-  running: { lid: 0.3, lidBottom: 0.24, pupil: 5, antenna: 0, length: 20, tilt: 0, ring: 280 },
-  searching: { lid: 0.08, lidBottom: 0.04, pupil: 6.9, antenna: 0, length: 19, tilt: 0, ring: 150 },
+  reading: { lid: 0.2, lidBottom: 0.06, pupil: 5.8, antenna: 44, length: 17, tilt: 4, ring: 110 },
+  writing: { lid: 0.42, lidBottom: 0.2, pupil: 5, antenna: 18, length: 16, tilt: 6, ring: 170 },
+  browsing: { lid: 0.08, lidBottom: 0, pupil: 6.8, antenna: 4, length: 18, tilt: -2, ring: 120 },
+  running: { lid: 0.32, lidBottom: 0.26, pupil: 4.8, antenna: 0, length: 21, tilt: 0, ring: 300 },
+  searching: { lid: 0, lidBottom: 0, pupil: 7.2, antenna: 0, length: 19, tilt: 0, ring: 160 },
 } as const satisfies Readonly<
   Record<
     AvatarWork,

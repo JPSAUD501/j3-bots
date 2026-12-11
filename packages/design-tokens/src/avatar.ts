@@ -12,11 +12,11 @@
  * past it. The eye's parts are in the eye's own frame, centered on it, which
  * `AvatarFrame.eye` places on the body.
  *
- * Nothing is clipped: the eyelids and the cheek are drawn over the lens in
+ * Nothing is clipped: the eyelids are drawn over the lens in
  * the body's color, and a status light's cutout in the color of what the
  * avatar sits on, so a renderer only paints shapes in order, back to front:
  * the floor's shadow (large avatars only), stalk, body, lens, pupil, spiral,
- * glint, cheek, lids, closed-eye arc, laughing eye, blush, mouth, the light's
+ * glint, lids, closed-eye arc, happy eye, laughing eye, smile, blush, mouth, the light's
  * cutout, signal, light, and a laugh's sparkles (large avatars only).
  *
  * Its worklets take the values they use from where they are declared, as the
@@ -74,14 +74,21 @@ export interface AvatarFace {
   readonly gazeY: number;
   /** The eye closed into an arc, 0 open to 1: asleep or slumped. */
   readonly shut: number;
-  /** The closed eye's bend: positive smiles up, negative droops. */
+  /** The closed eye's bend: negative droops, as asleep; 0 is flat, as slumped. */
   readonly curve: number;
   /** The closed eye's tilt, in degrees. */
   readonly roll: number;
   /** The closed eye squeezed into a laugh, 0 to 1: from half on it shows as a thick dark ^ (`avatarCaret`) in place of its arc. */
   readonly laugh: number;
-  /** A cheek pushing up from under the eye, 0 to 1: the eye smiles. */
-  readonly cheek: number;
+  /**
+   * The shut eye glad, 0 to 1: from half on, a shut eye shows as a dark,
+   * rounded ∩ (`avatarHappyEye`) in place of its arc. It never shows without
+   * `smile` under it, so on a face with no other features it reads as a
+   * happy eye and never as a frowning mouth.
+   */
+  readonly happy: number;
+  /** A smile under the eye, 0 to 1: a ‿ in the pupil's color (`avatarSmile`), wider and deeper as it grows. */
+  readonly smile: number;
   /** How far the eye sits above its place. */
   readonly eyeLift: number;
   /** How open the mouth is, 0 to 1. */
@@ -150,7 +157,7 @@ export interface AvatarFrame {
   readonly body: AvatarMatrix;
   /** Places the eye's parts on the body. */
   readonly eye: AvatarMatrix;
-  /** Whether the lens, pupil, glint, cheek and lids show; a shut eye shows only its arc. */
+  /** Whether the lens, pupil, glint and lids show; a shut eye shows only its arc. */
   readonly open: boolean;
   readonly pupil: AvatarCircle;
   /** None on small avatars, where it would be a speck. */
@@ -160,7 +167,6 @@ export interface AvatarFrame {
   /** How strongly the blush shows (`avatarBlush`), 0 none. */
   readonly blush: number;
   /** Filled in the body's color. Empty paths draw nothing. */
-  readonly cheek: string;
   readonly upperLid: string;
   readonly lowerLid: string;
   /** The shut eye, stroked in the lens color, `arcWidth` wide with round caps. */
@@ -170,6 +176,12 @@ export interface AvatarFrame {
   /** The laughing eye (`avatarCaret`), stroked in the pupil's color, `caretWidth` wide with round caps and joins; it shows in place of the arc. */
   readonly caretOpacity: number;
   readonly caretWidth: number;
+  /** The glad shut eye (`avatarHappyEye`), stroked like the laughing one, `happyWidth` wide; it shows in place of the arc. */
+  readonly happyOpacity: number;
+  readonly happyWidth: number;
+  /** The smile (`avatarSmile`), in the eye's frame, stroked in the pupil's color, `smileWidth` wide with round caps. Empty when there is none. */
+  readonly smile: string;
+  readonly smileWidth: number;
   /** In the body's frame; filled in the pupil's color. No mouth when `ry` is 0. */
   readonly mouth: {
     readonly cx: number;
@@ -244,6 +256,34 @@ export const avatarCaret = {
 } as const;
 
 /**
+ * The glad shut eye, in the eye's frame: a rounded ∩, stroked in the pupil's
+ * color, narrower and taller than the arc a sleeping eye shows, so it reads as
+ * an eye squeezed in a smile. A wide, shallow arch in the middle of a face with
+ * no mouth reads as a frowning mouth, so this one is dark, high and round, and
+ * the smile under it always shows with it (decision 0189).
+ */
+export const avatarHappyEye = {
+  d: "M-8.5 3.5Q-8 -7 0 -7Q8 -7 8.5 3.5",
+  width: 4.2,
+  smallWidth: 5.5,
+} as const;
+
+/**
+ * The smile, a ‿ under the eye in the eye's frame, stroked in the pupil's
+ * color: at `smile` 0 it is `half` units to each side and `depth` deep, and it
+ * grows by `grow` of each at 1. It sits `y` below the eye's middle, where a
+ * mouth would be. An open mouth takes its place.
+ */
+export const avatarSmile = {
+  y: 19.5,
+  half: 3.6,
+  depth: 1.8,
+  grow: 1,
+  width: 2.8,
+  smallWidth: 3.8,
+} as const;
+
+/**
  * The sparkles a laugh throws off the top of a large avatar, in the box: three
  * four-pointed stars filled with `avatar-sparkle`, each out `life` seconds,
  * starting `at` seconds into the burst, rising `rise` units from `above` the
@@ -271,10 +311,14 @@ export const avatarSparkles = {
  */
 const SMALL_LAUGH_RISE = 0.5;
 
-/** The blush, two soft ovals under the eye in the eye's frame, filled with `avatarEye.blush`. */
+/**
+ * The blush, two soft ovals on the cheeks either side of the smile, in the
+ * eye's frame, filled with `avatarEye.blush`. Right under the eye they read as
+ * tears.
+ */
 export const avatarBlush = [
-  { cx: -17, cy: 11, rx: 5, ry: 2.8 },
-  { cx: 17, cy: 11, rx: 5, ry: 2.8 },
+  { cx: -14, cy: 21, rx: 4.2, ry: 2.4 },
+  { cx: 14, cy: 21, rx: 4.2, ry: 2.4 },
 ] as const;
 
 /**
@@ -342,19 +386,6 @@ function segment(r: number, chord: number, above: boolean, turn = 0): string {
   return above
     ? `M${end(-w)}A${r} ${r} 0 ${large} 1 ${end(w)}Z`
     : `M${end(w)}A${r} ${r} 0 ${large} 1 ${end(-w)}Z`;
-}
-
-/** The part of the circle about (0, 0) of radius `outer` that the circle about (0, `cy`) of radius `r` covers. */
-function overlap(outer: number, cy: number, r: number): string {
-  "worklet";
-  if (cy >= outer + r) return "";
-  const y0 = (outer * outer - r * r + cy * cy) / (2 * cy);
-  const x0 = Math.sqrt(Math.max(0, outer * outer - y0 * y0));
-  const upper = y0 > cy ? 1 : 0;
-  const lower = y0 < 0 ? 1 : 0;
-  const x = fixed(x0);
-  const y = fixed(y0);
-  return `M${-x} ${y}A${r} ${r} 0 ${upper} 1 ${x} ${y}A${outer} ${outer} 0 ${lower} 1 ${-x} ${y}Z`;
 }
 
 function clamp01(n: number): number {
@@ -516,6 +547,11 @@ export function avatarFrame(
   const ring = turnOf((face.ring * Math.PI) / 180);
   const shutOpacity = onStep(clamp01((face.shut - 0.5) * 2), 1 / 32);
   const laughing = face.laugh >= 0.5;
+  const glad = !laughing && face.happy >= 0.5;
+  // An open mouth takes the smile's place.
+  const smiling = onStep(clamp01(face.smile) * (1 - clamp01(face.mouth * 6)), 1 / 32);
+  const smileHalf = length(avatarSmile.half * (1 + avatarSmile.grow * smiling));
+  const smileDepth = length(avatarSmile.depth * (1 + avatarSmile.grow * smiling) * 2);
 
   return {
     body,
@@ -543,14 +579,20 @@ export function avatarFrame(
       ],
     },
     blush: onStep(clamp01(face.blush), 1 / 32),
-    cheek: overlap(lid, length(R * 2 + 3 + (R + 2.4 - (R * 2 + 3)) * face.cheek), R + 1),
     upperLid: segment(lid, top, true, turnOf((face.slant * Math.PI) / 180)),
     lowerLid: segment(lid, bottom, false),
     arc: `M${turn(-10.5, k * 0.45)}Q${turn(0, -k)} ${turn(10.5, k * 0.45)}`,
-    arcOpacity: laughing ? 0 : shutOpacity,
+    arcOpacity: laughing || glad ? 0 : shutOpacity,
     arcWidth: small ? 5 : 3.8,
     caretOpacity: laughing ? shutOpacity : 0,
     caretWidth: small ? avatarCaret.smallWidth : avatarCaret.width,
+    happyOpacity: glad ? shutOpacity : 0,
+    happyWidth: small ? avatarHappyEye.smallWidth : avatarHappyEye.width,
+    smile:
+      smiling === 0
+        ? ""
+        : `M${-smileHalf} ${avatarSmile.y}Q0 ${fixed(avatarSmile.y + smileDepth)} ${smileHalf} ${avatarSmile.y}`,
+    smileWidth: small ? avatarSmile.smallWidth : avatarSmile.width,
     mouth: {
       cx: shape.eye.x,
       cy: length(eyeY + R * scale + 6.5),

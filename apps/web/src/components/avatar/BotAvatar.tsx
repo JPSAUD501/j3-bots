@@ -16,6 +16,7 @@ import {
   avatarBlush,
   avatarBusy,
   avatarCaret,
+  avatarHappyEye,
   avatarLife,
   avatarFace,
   avatarSeed,
@@ -128,11 +129,12 @@ interface Parts {
   readonly pupil: SVGCircleElement;
   readonly glint: SVGCircleElement;
   readonly spiral: SVGPathElement;
-  readonly cheek: SVGPathElement;
   readonly upperLid: SVGPathElement;
   readonly lowerLid: SVGPathElement;
   readonly arc: SVGPathElement;
   readonly caret: SVGPathElement;
+  readonly happy: SVGPathElement;
+  readonly smile: SVGPathElement;
   readonly blush: SVGGElement;
   readonly mouth: SVGEllipseElement;
   readonly stalk: SVGPathElement;
@@ -164,11 +166,12 @@ function partsOf(svg: SVGSVGElement): Parts {
     pupil: part("pupil", SVGCircleElement),
     glint: part("glint", SVGCircleElement),
     spiral: part("spiral", SVGPathElement),
-    cheek: part("cheek", SVGPathElement),
     upperLid: part("upper-lid", SVGPathElement),
     lowerLid: part("lower-lid", SVGPathElement),
     arc: part("arc", SVGPathElement),
     caret: part("caret", SVGPathElement),
+    happy: part("happy", SVGPathElement),
+    smile: part("smile", SVGPathElement),
     blush: part("blush", SVGGElement),
     mouth: part("mouth", SVGEllipseElement),
     stalk: part("stalk", SVGPathElement),
@@ -251,7 +254,6 @@ export function painter(
       set(p.spiral, "opacity", n(f.spiral.opacity));
       set(p.spiral, "transform", matrixAttribute(f.spiral.turn));
     }
-    set(p.cheek, "d", f.cheek);
     set(p.upperLid, "d", f.upperLid);
     set(p.lowerLid, "d", f.lowerLid);
     set(p.arc, "d", f.arc);
@@ -259,6 +261,10 @@ export function painter(
     set(p.arc, "stroke-width", n(f.arcWidth));
     set(p.caret, "opacity", n(f.caretOpacity));
     set(p.caret, "stroke-width", n(f.caretWidth));
+    set(p.happy, "opacity", n(f.happyOpacity));
+    set(p.happy, "stroke-width", n(f.happyWidth));
+    set(p.smile, "d", f.smile);
+    set(p.smile, "stroke-width", n(f.smileWidth));
     set(p.blush, "visibility", f.blush > 0 ? "visible" : "hidden");
     if (f.blush > 0) set(p.blush, "opacity", n(f.blush * avatarEye.blushOpacity));
     set(p.mouth, "cx", n(f.mouth.cx));
@@ -508,7 +514,6 @@ export function AvatarParts({
               visibility="hidden"
             />
             <circle data-part="glint" fill={avatarEye.lens} opacity={0.92} />
-            <path data-part="cheek" fill="var(--avatar-body)" />
             <path data-part="upper-lid" fill="var(--avatar-body)" />
             <path data-part="lower-lid" fill="var(--avatar-body)" />
           </g>
@@ -522,6 +527,15 @@ export function AvatarParts({
             strokeLinejoin="round"
             opacity={0}
           />
+          <path
+            data-part="happy"
+            d={avatarHappyEye.d}
+            fill="none"
+            stroke={avatarEye.pupil}
+            strokeLinecap="round"
+            opacity={0}
+          />
+          <path data-part="smile" fill="none" stroke={avatarEye.pupil} strokeLinecap="round" />
           <g data-part="blush" fill={avatarEye.blush} visibility="hidden">
             {avatarBlush.map((cheek) => (
               <ellipse key={cheek.cx} {...cheek} />

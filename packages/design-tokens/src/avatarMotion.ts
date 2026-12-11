@@ -96,7 +96,8 @@ interface Pose {
   readonly tilt: number;
   readonly squash: number;
   readonly eyeLift: number;
-  readonly cheek: number;
+  /** The smile under the eye, 0 to 1. */
+  readonly smile: number;
   readonly lightScale: number;
   /** A shut eye, bent by `curve` and tilted by `roll`, for the states that close it. */
   readonly shut: { readonly curve: number; readonly roll: number } | null;
@@ -113,7 +114,7 @@ const pose = (p: Partial<Pose>): Pose => ({
   tilt: 0,
   squash: 0,
   eyeLift: 0,
-  cheek: 0,
+  smile: 0,
   lightScale: 1,
   shut: null,
   light: "body",
@@ -156,7 +157,7 @@ const POSES: Readonly<Record<AvatarState, Pose>> = {
   }),
   unread: pose({
     pupil: 7.2,
-    cheek: 1,
+    smile: 0.8,
     antennaAngle: -10,
     antennaLength: 18,
     light: "foreground",
@@ -367,9 +368,9 @@ export interface AvatarBeat {
   readonly shift?: number;
   /** Stretched taller by this share of its height. */
   readonly tall?: number;
-  /** The cheek up under the eye, 0 to 1: the eye smiles. */
+  /** The smile under the eye, 0 to 1. */
   readonly smile?: number;
-  /** The eye closed into a happy arc, 0 to 1. */
+  /** The eye shut glad, a dark ∩ with the smile under it, 0 to 1. */
   readonly happy?: number;
   /** The closed eye squeezed into a laugh, 0 to 1: a thick dark ^ in place of the arc. */
   readonly laugh?: number;
@@ -609,7 +610,7 @@ const ACTS = {
     { until: 0.2, duck: 8, lid: 0.6, swell: 0.1 },
     { until: 0.8, smile: 1, lid: 0, look: [0.3, -0.2] },
   ],
-  // A routine's step it did ended: the cheek up a moment.
+  // A routine's step it did ended: a smile a moment.
   smile: [{ until: 0.9, smile: 1, lid: 0 }],
   sulk: [
     { until: 0.12, duck: 4.5, lid: 0.6, swell: 0.04 },
@@ -734,9 +735,10 @@ const ACTS = {
     { until: 1.7 },
   ],
   // Back on its feet after an error: it composes itself.
+  // A calm bot draws a slow breath, its eye softened, lets it out, and smiles.
   composedCalm: [
-    { until: 0.9, tall: 0.05, lid: 0.5, mouth: 0.3 },
-    { until: 1.9, duck: 3, lid: 0.3 },
+    { until: 0.9, tall: 0.05, lid: 0.3 },
+    { until: 1.9, duck: 3, lid: 0.2, smile: 0.3 },
     { until: 2.4, smile: 0.6, lid: 0 },
   ],
   composed: [
@@ -969,13 +971,14 @@ interface Eased {
   readonly curve: number;
   readonly roll: number;
   readonly laugh: number;
+  readonly happy: number;
   readonly mouth: number;
   readonly eyeLift: number;
   readonly squash: number;
   readonly antennaAngle: number;
   readonly antennaLength: number;
   readonly lightScale: number;
-  readonly cheek: number;
+  readonly smile: number;
   readonly dizzy: number;
   readonly blush: number;
   /** How much the pointer has the eye, 0 to 1. */
@@ -1067,9 +1070,10 @@ export interface AvatarSim {
   readonly nextGlance: number;
   readonly nextFlick: number;
   readonly nextAct: number;
-  /** Thinking: the side its eye has turned to. Working: where along a line its eye reads, which line, and when it moves on. */
+  /** Thinking: the side its eye has turned to. Working: where on its work its eye is, across and down, how many moves it has made, and when it moves on. */
   readonly side: number;
   readonly readX: number;
+  readonly readY: number;
   readonly readLine: number;
   readonly readUp: boolean;
   readonly nextRead: number;
@@ -1136,13 +1140,14 @@ function settled(state: AvatarState, traits: AvatarTraits, mouth: number): Eased
     curve: p.shut?.curve ?? 0,
     roll: p.shut?.roll ?? 0,
     laugh: 0,
+    happy: 0,
     mouth,
     eyeLift: p.eyeLift,
     squash: p.squash,
     antennaAngle: antennaAngle(state, traits),
     antennaLength: p.antennaLength,
     lightScale: p.lightScale,
-    cheek: p.cheek,
+    smile: p.smile,
     dizzy: 0,
     blush: 0,
     attention: 0,
@@ -1188,7 +1193,8 @@ function compose(
     curve: eased.curve,
     roll: eased.roll,
     laugh: eased.laugh,
-    cheek: eased.cheek,
+    happy: eased.happy,
+    smile: eased.smile,
     eyeLift: eased.eyeLift,
     mouth: eased.mouth,
     antennaAngle: eased.antennaAngle,
@@ -1337,6 +1343,7 @@ export function createAvatar(seed: number, state: AvatarState): AvatarSim {
     nextAct: time + 2 + next() * 4,
     side: next() < 0.5 ? -1 : 1,
     readX: -0.6,
+    readY: 0,
     readLine: 0,
     readUp: false,
     nextRead: time,
@@ -1367,7 +1374,7 @@ export function setAvatarBearing(sim: AvatarSim, bearing: AvatarBearing): Avatar
   // A new kind of work starts its eye on it afresh.
   const newWork =
     before.work !== bearing.work && sim.state === "working"
-      ? { readX: -0.6, readLine: 0, readUp: false, nextRead: sim.time + 0.2 }
+      ? { readX: -0.6, readY: 0, readLine: 0, readUp: false, nextRead: sim.time + 0.2 }
       : {};
   return { ...sim, ...newWork, bearing, temper: sameTemper ? sim.temper : temperTraits(t) };
 }
@@ -1747,7 +1754,7 @@ export function setAvatarState(sim: AvatarSim, state: AvatarState): AvatarSim {
       return begin(turned, "tip");
     case "working":
       return begin(
-        { ...turned, readX: -0.6, readLine: 0, readUp: false, nextRead: sim.time + 0.3 },
+        { ...turned, readX: -0.6, readY: 0, readLine: 0, readUp: false, nextRead: sim.time + 0.3 },
         "duck",
       );
     case "waiting":
@@ -1895,9 +1902,10 @@ function breathOf(sim: AvatarSim): number {
   return (stuck(sim.state) ? 0.35 : 1) * depth * shape;
 }
 
-/** Where a working bot's eye is along its work, and when it moves on. */
+/** Where a working bot's eye is on its work, across and down, how many moves it has made, and when it moves on. */
 interface Reading {
   readonly readX: number;
+  readonly readY: number;
   readonly readLine: number;
   readonly readUp: boolean;
   readonly nextRead: number;
@@ -1908,61 +1916,101 @@ type WorkMove = Reading & { readonly bump: number; readonly act: "keys" | "tap" 
 
 /**
  * A working bot's eye on its work (`workLooks`), moved on at `T` by `next`'s
- * draws: it reads in lines, a few jumps along, a sweep back and every few
- * lines a look up; it types in bursts along a line; it scrolls down a page
- * and back up; it waits on a command; it sweeps (`workLook`). Work of
- * another kind is read in lines, a little quicker.
+ * draws. Each kind has a rhythm of its own, which tells it from the others
+ * within a couple of seconds:
+ *
+ * - reading: short jumps along a line, left to right, then one quick sweep
+ *   back to the start of the next line down, a page of four lines at a time;
+ * - writing: small, quick ticks along a line low down, a burst of keys, then a
+ *   glance up at what it wrote;
+ * - browsing: a look across a screen and a pause on what is there, slowly,
+ *   scrolling down at the end of a row, now and then a click;
+ * - running: the eye held still on the command, the body keeping a steady
+ *   pulse, now and then a tap;
+ * - searching: quick, wide darts from one far spot to another;
+ * - work of another kind: the eye wanders a little about its work, and now
+ *   and then looks up.
  */
 function workStep(work: AvatarWork | null, r: Reading, T: number, next: () => number): WorkMove {
   "worklet";
   if (T <= r.nextRead) return { ...r, bump: 0, act: null };
   switch (work) {
-    case "writing": {
-      const atEnd = r.readX > 0.45;
-      return {
-        readX: atEnd ? -0.5 : r.readX + 0.06 + next() * 0.05,
-        readLine: atEnd ? r.readLine + 1 : r.readLine,
-        readUp: false,
-        nextRead: T + 0.55 + next() * 0.9,
-        bump: 0,
-        act: "keys",
-      };
-    }
-    case "browsing": {
-      const atFoot = r.readLine >= 8;
-      return {
-        readX: (next() - 0.5) * 0.5,
-        readLine: atFoot ? 0 : r.readLine + 1,
-        readUp: false,
-        nextRead: T + (atFoot ? 0.5 : 0.35 + next() * 0.5),
-        bump: 0,
-        act: atFoot && next() < 0.5 ? "click" : null,
-      };
-    }
-    case "running":
-      return { ...r, nextRead: T + 2.2 + next() * 2.6, bump: 0, act: next() < 0.55 ? "tap" : null };
-    case "searching":
-      return { ...r, nextRead: T + 1, bump: 0, act: null };
-    case "reading":
-    case null: {
-      const slow = work === "reading" ? 1.6 : 1;
-      if (r.readUp) return { ...r, readUp: false, nextRead: T + 0.2 * slow, bump: 0, act: null };
-      if (r.readX < 0.5) {
+    case "reading": {
+      if (r.readX < 0.45) {
         return {
           ...r,
-          readX: Math.min(0.6, r.readX + (0.22 + next() * 0.2) / slow),
-          nextRead: T + (0.15 + next() * 0.25) * slow,
-          bump: work === "reading" ? 0.12 : 0.25,
+          readX: r.readX + 0.3,
+          nextRead: T + 0.22 + next() * 0.08,
+          bump: 0,
           act: null,
         };
       }
-      const line = r.readLine + 1;
-      const up = line > 2 + next() * 3;
+      const line = (r.readLine + 1) % 4;
+      return { ...r, readX: -0.6, readLine: line, nextRead: T + 0.3, bump: 0, act: null };
+    }
+    case "writing": {
+      if (r.readUp) {
+        return { ...r, readX: -0.45, readUp: false, nextRead: T + 0.25, bump: 0, act: null };
+      }
+      const tick = r.readLine + 1;
+      if (tick > 6) {
+        return {
+          ...r,
+          readLine: 0,
+          readUp: true,
+          nextRead: T + 0.7 + next() * 0.3,
+          bump: 0,
+          act: null,
+        };
+      }
       return {
-        readX: -0.62,
-        readLine: up ? 0 : line,
+        ...r,
+        readX: r.readX + 0.11,
+        readLine: tick,
+        nextRead: T + 0.12 + next() * 0.05,
+        bump: 0,
+        act: tick === 1 ? "keys" : null,
+      };
+    }
+    case "browsing": {
+      const atEnd = r.readX >= 0.45;
+      const down = atEnd ? (r.readY >= 0.2 ? -0.25 : r.readY + 0.22) : r.readY;
+      return {
+        ...r,
+        readX: atEnd ? -0.5 : r.readX + 0.5,
+        readY: down,
+        nextRead: T + 0.95 + next() * 0.5,
+        bump: 0,
+        act: !atEnd && next() < 0.25 ? "click" : null,
+      };
+    }
+    case "running": {
+      const beat = r.readLine + 1;
+      return {
+        ...r,
+        readLine: beat,
+        nextRead: T + 0.8,
+        bump: 0.32,
+        act: beat % 5 === 0 ? "tap" : null,
+      };
+    }
+    case "searching": {
+      const side = r.readX > 0 ? -1 : 1;
+      return {
+        ...r,
+        readX: side * (0.55 + next() * 0.4),
+        readY: -0.45 + next() * 0.8,
+        nextRead: T + 0.3 + next() * 0.25,
+        bump: 0,
+        act: null,
+      };
+    }
+    case null: {
+      const up = !r.readUp && next() < 0.25;
+      return {
+        ...r,
         readUp: up,
-        nextRead: T + (up ? 0.55 + next() * 0.4 : 0.28) * slow,
+        nextRead: T + (up ? 0.7 : 1.4 + next() * 1.2),
         bump: 0,
         act: null,
       };
@@ -1982,30 +2030,27 @@ function workLook(
 ): { readonly x: number; readonly y: number; readonly lean: number; readonly swivel: number } {
   "worklet";
   switch (work) {
-    case "writing":
-      return { x: r.readX, y: 0.72 + (r.readLine % 2) * 0.06, lean: 1.2 * r.readX, swivel: 0 };
-    case "browsing":
-      return { x: r.readX, y: -0.35 + r.readLine * 0.09, lean: 0, swivel: 0 };
-    case "running":
-      return { x: 0.04 + 0.05 * avatarNoise(T * 0.8, seed + 37), y: 0.06, lean: 0, swivel: 0 };
-    case "searching": {
-      const x = Math.min(1, Math.max(-1, 1.6 * avatarNoise(T * 0.42, seed + 41)));
-      return { x, y: -0.1 + 0.15 * avatarNoise(T * 0.3, seed + 43), lean: 4 * x, swivel: -14 * x };
-    }
     case "reading":
-      return {
-        x: r.readUp ? 0.1 : r.readX,
-        y: r.readUp ? -0.3 : 0.42 + (r.readLine % 3) * 0.08,
-        lean: 1.2 * r.readX,
-        swivel: 0,
-      };
+      return { x: r.readX, y: 0.3 + r.readLine * 0.13, lean: 1.2 * r.readX, swivel: 0 };
+    case "writing":
+      return r.readUp
+        ? { x: 0.15, y: -0.3, lean: -1, swivel: 0 }
+        : { x: r.readX, y: 0.78, lean: 0.8 * r.readX, swivel: 0 };
+    case "browsing":
+      return { x: r.readX, y: r.readY, lean: 0, swivel: 0 };
+    case "running":
+      return { x: 0.03 * avatarNoise(T * 0.5, seed + 37), y: 0.05, lean: 0, swivel: 0 };
+    case "searching":
+      return { x: r.readX, y: r.readY, lean: 3 * r.readX, swivel: -10 * r.readX };
     case null:
-      return {
-        x: r.readUp ? 0.1 : r.readX,
-        y: r.readUp ? -0.3 : 0.22 + (r.readLine % 3) * 0.09,
-        lean: 1.6 * r.readX,
-        swivel: 0,
-      };
+      return r.readUp
+        ? { x: 0.1, y: -0.35, lean: 0, swivel: 0 }
+        : {
+            x: 0.28 * avatarNoise(T * 0.35, seed + 47),
+            y: 0.3 + 0.12 * avatarNoise(T * 0.3, seed + 53),
+            lean: 0,
+            swivel: 0,
+          };
   }
 }
 
@@ -2123,7 +2168,7 @@ export function stepAvatar(
   const workPose = work === null ? null : workLooks[work];
   let { blinkAt: blinkedAt } = breathed;
   let { nextGlance, nextFlick, nextAct, restX, restY, flickX, flickY } = sim;
-  let { side, readX, readLine, readUp, nextRead, recent, calls, quietSince } = sim;
+  let { side, readX, readY, readLine, readUp, nextRead, recent, calls, quietSince } = sim;
   let current: AvatarSim = breathed;
 
   // The pointer close by, in a state that looks out at it, has its eye; once it has the
@@ -2163,8 +2208,8 @@ export function stepAvatar(
   // At work, its eye goes over the work the way the work goes (`workStep`).
   let workAct: WorkMove["act"] = null;
   if (state === "working") {
-    const moved = workStep(work, { readX, readLine, readUp, nextRead }, T, next);
-    ({ readX, readLine, readUp, nextRead } = moved);
+    const moved = workStep(work, { readX, readY, readLine, readUp, nextRead }, T, next);
+    ({ readX, readY, readLine, readUp, nextRead } = moved);
     workAct = moved.act;
     if (moved.bump > 0) {
       current = { ...current, jelly: { x: current.jelly.x, v: current.jelly.v + moved.bump } };
@@ -2197,7 +2242,7 @@ export function stepAvatar(
   const attention = sim.eased.attention;
   const onWork =
     state === "working"
-      ? workLook(work, { readX, readLine, readUp, nextRead }, T, traits.noise)
+      ? workLook(work, { readX, readY, readLine, readUp, nextRead }, T, traits.noise)
       : null;
   const pondering = state === "thinking" ? -2.5 * side : 0;
   const gather = gathered(current);
@@ -2341,7 +2386,9 @@ export function stepAvatar(
     lookX = look[0] * actSide;
     lookY = look[1];
   }
-  const gaze = state === "thinking" ? springs.slide : GLANCE;
+  // A thinking eye and one looking over a page it browses glide; any other darts.
+  const gaze =
+    state === "thinking" || (onWork !== null && work === "browsing") ? springs.slide : GLANCE;
   const gazeX = springStep(sim.gazeX, lookX, gaze.frequency, gaze.damping, dt);
   const gazeY = springStep(sim.gazeY, lookY, gaze.frequency, gaze.damping, dt);
 
@@ -2439,11 +2486,12 @@ export function stepAvatar(
     ),
     glint: toward(e.glint, (moodLook?.glint ?? 0) * amount, ks),
     shut: toward(e.shut, Math.max(target.shut, happy), kc),
-    // A shut eye keeps the bend it last had while it opens again; a happy one bends up.
-    curve: closing ? toward(e.curve, happy > 0.5 ? 6.5 : target.curve, k) : e.curve,
+    // A shut eye keeps the bend it last had while it opens again.
+    curve: closing ? toward(e.curve, target.curve, k) : e.curve,
     roll: closing ? toward(e.roll, happy > 0.5 ? 0 : target.roll, k) : e.roll,
-    // It eases with the shut eye, so the laugh's ^ holds until the eye has opened.
+    // They ease with the shut eye, so the laugh's ^ and the glad ∩ hold until the eye has opened.
     laugh: toward(e.laugh, beat?.laugh ?? 0, kc),
+    happy: toward(e.happy, happy, kc),
     mouth: toward(e.mouth, Math.max(target.mouth, beat?.mouth ?? 0), km),
     eyeLift: toward(e.eyeLift, target.eyeLift + (moodLook?.lift ?? 0) * amount, k),
     squash: toward(
@@ -2473,13 +2521,13 @@ export function stepAvatar(
       k,
     ),
     lightScale: toward(e.lightScale, target.lightScale, k),
-    cheek: toward(
-      e.cheek,
+    smile: toward(
+      e.smile,
       Math.max(
-        target.cheek,
+        target.smile,
         beat?.smile ?? 0,
-        happy * 0.6,
-        (moodLook?.cheek ?? 0) * amount,
+        happy,
+        (moodLook?.smile ?? 0) * amount,
         state === "idle" ? temper.smile : 0,
       ),
       k,
@@ -2537,6 +2585,7 @@ export function stepAvatar(
     nextAct,
     side,
     readX,
+    readY,
     readLine,
     readUp,
     nextRead,
@@ -2579,7 +2628,7 @@ export function restingFace(sim: AvatarSim, stalled = false): AvatarFace {
   const breath = breathOf(sim) * 0.7;
   if (answersTap(sim.act) && sim.time - sim.actAt < RESTING_ANSWER) {
     const laugh = sim.act === "giggle" ? 1 : 0;
-    return { ...still, breath, blink: 0, shut: 1, curve: 6.5, roll: 0, laugh };
+    return { ...still, breath, blink: 0, shut: 1, roll: 0, laugh, happy: 1, smile: 1 };
   }
   const blink = POSES[sim.state].shut !== null ? 0 : blinkAt(sim.time - sim.blinkAt, sim.blinkFor);
   return { ...still, blink, breath };
@@ -2597,7 +2646,7 @@ export function avatarFace(sim: AvatarSim): AvatarFace {
   // A smiling, happy or dizzy eye does not blink.
   const e = sim.eased;
   const blink =
-    (e.cheek > 0.5 && POSES[state].cheek === 0) || e.shut > 0.4 || e.dizzy > 0.4
+    (e.smile > 0.5 && POSES[state].smile === 0) || e.shut > 0.4 || e.dizzy > 0.4
       ? 0
       : blinkAt(T - sim.blinkAt, sim.blinkFor);
   const laughing = sim.act === "giggle" ? T - sim.actAt : 0;
