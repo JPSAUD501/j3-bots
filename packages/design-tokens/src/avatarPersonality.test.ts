@@ -21,6 +21,7 @@ import {
   type AvatarWork,
 } from "./avatarPersonality.ts";
 import type { Temperament } from "./names.ts";
+import { poseAvatar, teamMotion } from "./teamMotion.ts";
 
 const calm: Temperament = { energy: "low", curiosity: "low", warmth: "mid" };
 const lively: Temperament = { energy: "high", curiosity: "high", warmth: "high" };
@@ -217,6 +218,19 @@ describe("work", () => {
     expect(play(at("writing"), 6).acts).toContain("keys");
     expect(play(at("running"), 20).acts).toContain("tap");
     expect(play(at(null), 20).acts).toEqual([]);
+  });
+});
+
+describe("a bot held from outside", () => {
+  it("shows only the pose it is held in, and its mood and work again once let go", () => {
+    const busy = run(bot("working", { work: "reading", mood: mood("content") }), 3);
+    const held = run(poseAvatar(busy, teamMotion.held), 3);
+    expect(avatarFace(held).blush).toBeLessThan(0.02);
+    expect(sweepsBack(trace(held, 10))).toBeLessThan(2);
+
+    const letGo = run(poseAvatar(held, null), 3);
+    expect(avatarFace(letGo).blush).toBeGreaterThan(0.2);
+    expect(sweepsBack(trace(letGo, 10))).toBeGreaterThanOrEqual(6);
   });
 });
 

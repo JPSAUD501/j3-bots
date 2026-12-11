@@ -65,6 +65,8 @@ A working bot's pose says what its step is, from what the client already receive
 
 Each is told by its rhythm within a couple of seconds, not only by its pose, since a still of one looks much like another.
 
+A bot the operator holds in a drag ([0188](0188-bots-put-together-by-hand-build-their-team-themselves.md)) shows its fright alone: its mood and its work wait until it is set down, so a bot carried away from its reading does not keep reading, or smile through its fright.
+
 ### A team that sees itself
 
 - **In a room's conversation**, the members in its header look at the member answering, and nod to it as it finishes its part.

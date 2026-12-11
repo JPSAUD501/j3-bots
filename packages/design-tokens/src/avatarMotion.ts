@@ -1566,10 +1566,21 @@ function moodShows(state: AvatarState): boolean {
   return state !== "waiting" && state !== "blocked" && state !== "offline";
 }
 
-/** The mood `sim` shows and how much of it, its warmth taken in; null for none. */
+/**
+ * The mood `sim` shows and how much of it, its warmth taken in; null for none.
+ * A pose it is held in from outside (`poseAvatar`) is all its face shows until
+ * it is let go.
+ */
 function moodOf(sim: AvatarSim): { readonly look: MoodLook; readonly amount: number } | null {
   "worklet";
-  if (sim.moodName === null || sim.moodLevel < 0.001 || !moodShows(sim.state)) return null;
+  if (
+    sim.moodName === null ||
+    sim.moodLevel < 0.001 ||
+    sim.pose !== null ||
+    !moodShows(sim.state)
+  ) {
+    return null;
+  }
   return { look: moodLooks[sim.moodName], amount: sim.moodLevel * sim.temper.express };
 }
 
@@ -2164,7 +2175,9 @@ export function stepAvatar(
   const temper = sim.temper;
   const mood = moodOf(sim);
   const amount = mood?.amount ?? 0;
-  const work = state === "working" ? sim.bearing.work : null;
+  // Held in a pose from outside, it shows the pose and not its work, until it is let go.
+  const atWork = state === "working" && sim.pose === null;
+  const work = atWork ? sim.bearing.work : null;
   const workPose = work === null ? null : workLooks[work];
   let { blinkAt: blinkedAt } = breathed;
   let { nextGlance, nextFlick, nextAct, restX, restY, flickX, flickY } = sim;
@@ -2207,7 +2220,7 @@ export function stepAvatar(
   }
   // At work, its eye goes over the work the way the work goes (`workStep`).
   let workAct: WorkMove["act"] = null;
-  if (state === "working") {
+  if (atWork) {
     const moved = workStep(work, { readX, readY, readLine, readUp, nextRead }, T, next);
     ({ readX, readY, readLine, readUp, nextRead } = moved);
     workAct = moved.act;
@@ -2240,10 +2253,9 @@ export function stepAvatar(
       (1.6 * avatarNoise(T * 0.23, traits.noise + 11) +
         0.7 * avatarNoise(T * 0.61, traits.noise + 17));
   const attention = sim.eased.attention;
-  const onWork =
-    state === "working"
-      ? workLook(work, { readX, readY, readLine, readUp, nextRead }, T, traits.noise)
-      : null;
+  const onWork = atWork
+    ? workLook(work, { readX, readY, readLine, readUp, nextRead }, T, traits.noise)
+    : null;
   const pondering = state === "thinking" ? -2.5 * side : 0;
   const gather = gathered(current);
   // It leans a little toward a teammate it looks at, and toward the pointer, as warm as it is.
