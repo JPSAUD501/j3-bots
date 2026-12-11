@@ -10,6 +10,10 @@ These are the words J3 Bots uses in its interface, its prompts, its code and its
 
 **Profile.** What makes a bot recognizable: its name, a person's, its **title**, two to four words saying what it is for ("Bakery competitors", "Instagram posts"), shown with the name wherever the bot appears, an avatar (a shape and a color), and its **job**, a few sentences in plain language saying what the bot is for and where its limits are. Every bot made since [0101](../decisions/0101-a-bot-is-its-name-and-its-title-and-a-helper-waits-behind-the-scenes.md) has a title; one from before shows its name alone until it gets one. The job is the only per-bot instruction text. Everything else a bot learns goes to memory.
 
+**Temperament.** How a bot carries itself: its energy, its curiosity and its warmth, each low, middle or high. The bot sets it from its job, and sets it again after its job changes; the operator never picks it. It shows only in how the bot's avatar moves: its tempo, how often it looks about, how much it shows. A bot that has not set one yet looks neither calm nor lively ([0189](../decisions/0189-a-bots-face-carries-its-temperament-its-mood-and-its-work.md)).
+
+**Mood.** What the bot's avatar shows at rest for a few minutes after something real happened to it: proud after work the operator asked for, relieved after it got past a failure, focused in long work, content after a turn ended well, calm and then sleepy long after. A mood is never sad and never asks anything of the operator, and none shows without the event behind it ([0189](../decisions/0189-a-bots-face-carries-its-temperament-its-mood-and-its-work.md)).
+
 **Primary bot.** The one bot the operator treats as their default contact. New requests that belong to nobody go to it. It may create other bots, hand work to them, and check in on its own. J3 Bots works without one. Making another bot primary replaces the old one in the same change, so there are never two.
 
 **Teammate.** From one bot's point of view, any other bot of the same operator.
