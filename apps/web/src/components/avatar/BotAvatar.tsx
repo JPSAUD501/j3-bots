@@ -12,7 +12,6 @@ import {
   resolveAvatar,
   type AvatarFace,
   type AvatarShapeName,
-  type AvatarSim,
   avatarBlush,
   avatarBusy,
   avatarCaret,

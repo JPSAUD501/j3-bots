@@ -117,7 +117,14 @@ export function LiveBotAvatar({
   const look = useAvatarLook(bot, { unread, lastEntry, offline });
   const bearing = useAvatarBearing(bot);
   const face = useRef<AvatarHandle>(null);
-  useImperativeHandle(ref, () => ({ poke: (poke) => face.current?.poke(poke) }), []);
+  useImperativeHandle(
+    ref,
+    () => ({
+      poke: (poke) => face.current?.poke(poke),
+      change: (change) => face.current?.change(change),
+    }),
+    [],
+  );
 
   const shows = size >= MOMENT_SIZE;
   const playMoment = useCallback((poke: MomentPoke) => face.current?.poke(poke), []);
