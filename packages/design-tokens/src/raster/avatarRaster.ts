@@ -10,13 +10,13 @@ import {
   avatarSignals,
   avatarViewBox,
   resolveAvatar,
-  roomAvatarShare,
   type AvatarFace,
   type AvatarMatrix,
 } from "../avatar.ts";
 import { avatarShapes } from "../avatarShapes.ts";
 import { avatarEye, botPalette } from "../botPalette.ts";
 import { parseColor, toSrgb8, type LinearRgb, washedOut } from "../color.ts";
+import { roomPicture, type RoomSlot } from "../roomPicture.ts";
 import { colors, type Themed } from "../tokens.ts";
 import {
   Canvas,
@@ -196,9 +196,59 @@ export function renderStillAvatar(
 const ROOM_CUTOUT = 8;
 
 /**
- * Draws a room's first two members into `box` on `canvas`, overlapping, each
- * in `face`, as a room shows anywhere. The front one is cut out of the one
- * behind by a clear band. A member missing leaves its place as it was.
+ * The strokes of "+" and the digits, on a grid 6 wide and 10 tall, for the
+ * "+N" of a room of more than four: the raster has no type to set it in.
+ */
+const GLYPHS: Readonly<Record<string, string>> = {
+  "+": "M3 2.6L3 7.4M0.6 5L5.4 5",
+  "0": "M3 0Q6 0 6 5Q6 10 3 10Q0 10 0 5Q0 0 3 0",
+  "1": "M1 2L3.6 0L3.6 10",
+  "2": "M0.5 2.6Q0.5 0 3 0Q5.5 0 5.5 2.6Q5.5 4.4 3.6 6L0.5 10L5.6 10",
+  "3": "M0.6 1.2Q1.6 0 3 0Q5.5 0 5.5 2.5Q5.5 4.7 2.6 4.8Q5.8 4.9 5.8 7.4Q5.8 10 3 10Q1.3 10 0.4 8.7",
+  "4": "M4.3 10L4.3 0L0 7L6 7",
+  "5": "M5.4 0L1 0L0.6 4.6Q1.6 3.7 3 3.7Q5.8 3.7 5.8 6.8Q5.8 10 3 10Q1.3 10 0.4 8.8",
+  "6": "M5 0.6Q4.2 0 3 0Q0 0 0 5.6Q0 10 3 10Q5.8 10 5.8 7Q5.8 4.2 3 4.2Q1 4.2 0.1 6",
+  "7": "M0.3 0L5.8 0L2.2 10",
+  "8": "M3 4.6Q5.4 4.6 5.4 2.3Q5.4 0 3 0Q0.6 0 0.6 2.3Q0.6 4.6 3 4.6Q6 4.6 6 7.3Q6 10 3 10Q0 10 0 7.3Q0 4.6 3 4.6",
+  "9": "M5.9 4Q5 5.8 3 5.8Q0.2 5.8 0.2 3Q0.2 0 3 0Q6 0 6 4.4Q6 10 3 10Q1.8 10 1 9.4",
+};
+/** A glyph's width and the space after it, on the glyphs' grid. */
+const GLYPH_ADVANCE = 7.4;
+/** How tall the "+N" stands, as a share of its chip's side. */
+const MORE_HEIGHT = 0.36;
+
+/** `slot` of a picture in `box`, in px. */
+const placed = (box: AvatarBox, slot: RoomSlot): AvatarBox => ({
+  x: box.x + slot.x * box.size,
+  y: box.y + slot.y * box.size,
+  size: slot.size * box.size,
+});
+
+/** The "+N" chip of a room of more than four: a round of `muted`, its count in `muted-foreground`. */
+function drawMore(canvas: Canvas, count: number, theme: keyof Themed, at: AvatarBox) {
+  const r = at.size / 2;
+  canvas.fill(flattenPath(circle(at.x + r, at.y + r, r)), srgb(parseColor(colors.muted[theme])));
+  const text = `+${count}`;
+  const unit = (at.size * MORE_HEIGHT) / 10;
+  const width = (text.length * GLYPH_ADVANCE - (GLYPH_ADVANCE - 6)) * unit;
+  const left = at.x + r - width / 2;
+  const top = at.y + r - 5 * unit;
+  const ink = srgb(parseColor(colors["muted-foreground"][theme]));
+  [...text].forEach((glyph, index) => {
+    const d = GLYPHS[glyph];
+    if (d === undefined) return;
+    const strokes = mapSubpaths(flattenPath(d), (p) => ({
+      x: left + (index * GLYPH_ADVANCE + p.x) * unit,
+      y: top + p.y * unit,
+    }));
+    canvas.stroke(strokes, 1.5 * unit, ink);
+  });
+}
+
+/**
+ * Draws a room's picture into `box` on `canvas` (`roomPicture`): its members
+ * in their places, each in `face`, and past four the "+N" of the rest. A face
+ * drawn over another is cut out of it by a clear band.
  */
 function drawRoomAvatar(
   canvas: Canvas,
@@ -207,29 +257,30 @@ function drawRoomAvatar(
   theme: keyof Themed,
   box: AvatarBox,
 ) {
-  const part = box.size * roomAvatarShare;
-  const [back, front] = members;
-  if (back !== undefined) {
-    drawAvatar(canvas, back, face, theme, { x: box.x, y: box.y, size: part });
-  }
-  if (front !== undefined) {
-    const at = { x: box.x + box.size - part, y: box.y + box.size - part, size: part };
-    const shape = avatarShapes[resolveAvatar(front).shape];
-    const unit = part / avatarViewBox.size;
-    const outline = mapSubpaths(flattenPath(shape.path), (p) => ({
-      x: at.x + (p.x - avatarViewBox.x) * unit,
-      y: at.y + (p.y - avatarViewBox.y) * unit,
-    }));
-    canvas.clear(outline, (shape.outline + ROOM_CUTOUT) * unit);
-    drawAvatar(canvas, front, face, theme, at);
-  }
+  const picture = roomPicture(members.length);
+  picture.faces.forEach((slot, index) => {
+    const member = members[index];
+    if (member === undefined) return;
+    const at = placed(box, slot);
+    if (slot.cutout) {
+      const shape = avatarShapes[resolveAvatar(member).shape];
+      const unit = at.size / avatarViewBox.size;
+      const outline = mapSubpaths(flattenPath(shape.path), (p) => ({
+        x: at.x + (p.x - avatarViewBox.x) * unit,
+        y: at.y + (p.y - avatarViewBox.y) * unit,
+      }));
+      canvas.clear(outline, (shape.outline + ROOM_CUTOUT) * unit);
+    }
+    drawAvatar(canvas, member, face, theme, at);
+  });
+  if (picture.more !== null)
+    drawMore(canvas, picture.more.count, theme, placed(box, picture.more.slot));
 }
 
 /**
  * A still room avatar as a PNG `size` px square on a clear background, in
- * `theme`'s colors: its first two members, overlapping, each in `face`, as a
- * room shows anywhere. The front one is cut out of the one behind by a clear
- * band. A member missing leaves its place clear. `size` is a whole number of
+ * `theme`'s colors: its members in the room's picture (`roomPicture`), each
+ * in `face`, as a room shows anywhere. `size` is a whole number of
  * px, at least 1; anything else throws a `RangeError`.
  */
 export function renderStillRoomAvatar(

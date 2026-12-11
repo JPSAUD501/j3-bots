@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Bot } from "@j3-bots/contracts";
-import { layout, motion, poseAvatar, roomAvatarShare, teamMotion } from "@j3-bots/design-tokens";
-import { type RefObject, useEffect, useEffectEvent, useLayoutEffect } from "react";
+import {
+  flightAt,
+  layout,
+  motion,
+  poseAvatar,
+  roomPicture,
+  springPath,
+  teamMotion,
+} from "@j3-bots/design-tokens";
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 import { reducedMotion } from "../../lib/motion";
-import { type AvatarHandle, BotAvatar, type RoomAvatarMember } from "../avatar/BotAvatar";
+import { type AvatarHandle, BotAvatar } from "../avatar/BotAvatar";
 import { LiveBotAvatar } from "../avatar/mood";
+import type { RoomAvatarMember } from "../avatar/RoomAvatar";
 
 /** Where the bot was picked up: a roster row, a Pinned tile or a face on the folded rail. */
 export type GhostShape = "row" | "tile" | "face";
@@ -21,31 +30,113 @@ export type GhostOver =
   | { readonly _tag: "join"; readonly partner: RoomAvatarMember | null; readonly text: string }
   | { readonly _tag: "full"; readonly text: string };
 
-const AVATAR: Record<GhostShape, number> = {
+/** A square on the page, in viewport px. */
+export interface Square {
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+}
+
+/**
+ * How the ghost goes once let go: back to its place, card and face together;
+ * or into a room, its face flying into `to`, where that place is at each
+ * frame, as its card fades. Into a room
+ * it forms, the face behind its own lands with it, the two as their room's
+ * picture over the bot it was dropped on (`together`); into a room it joins,
+ * the room's face it showed fades and its own lands in its place there.
+ */
+export type GhostLeaving =
+  | { readonly _tag: "back"; readonly to: DOMRect }
+  | { readonly _tag: "in"; readonly to: () => Square; readonly together: boolean };
+
+/** Where the card is drawn and how far it leans, in degrees, which its face follows. */
+export interface GhostPose {
+  readonly x: number;
+  readonly y: number;
+  readonly tilt: number;
+}
+
+/** The card's size and the face's place on it, in the card's own px, as laid out. */
+export interface GhostGeometry {
+  readonly width: number;
+  readonly height: number;
+  readonly faceX: number;
+  readonly faceY: number;
+}
+
+/** The held face's size, in px, by where it was picked up. */
+export const GHOST_FACE: Record<GhostShape, number> = {
   row: layout.rosterAvatar.pointer,
   tile: 52,
   face: 40,
 };
 
+/** The two places of a room of the held bot and the one it is over. */
+const [PAIR_BACK, PAIR_FRONT] = roomPicture(2).faces;
+
+/** The share of a flight's end over which the landed face fades into the picture it joined. */
+const HAND_OVER = 0.3;
+
+/** The spring's `path` at `time`, a share of its duration, between its even steps. */
+function along(path: ReadonlyArray<number>, time: number): number {
+  const at = time * (path.length - 1);
+  const below = Math.floor(at);
+  const low = path[below] ?? 1;
+  const high = path[below + 1] ?? low;
+  return low + (high - low) * (at - below);
+}
+
+/** How much larger the lifted card and its face are drawn. */
+const liftScale = () => (reducedMotion() ? 1 : teamMotion.lift.scale);
+
+/** The middle of the face, in viewport px, for the card at `pose`, turning and lifting about the card's middle. */
+function faceMiddle(geometry: GhostGeometry, pose: GhostPose, size: number) {
+  const lift = liftScale();
+  const angle = (pose.tilt * Math.PI) / 180;
+  const dx = (geometry.faceX + size / 2 - geometry.width / 2) * lift;
+  const dy = (geometry.faceY + size / 2 - geometry.height / 2) * lift;
+  return {
+    x: pose.x + geometry.width / 2 + dx * Math.cos(angle) - dy * Math.sin(angle),
+    y: pose.y + geometry.height / 2 + dx * Math.sin(angle) + dy * Math.cos(angle),
+  };
+}
+
+/** The face's transform for the card at `pose`: on the card, as it leans and lifts. */
+export function faceTransform(
+  geometry: GhostGeometry,
+  pose: GhostPose,
+  size: number,
+  lift = liftScale(),
+): string {
+  const middle = faceMiddle(geometry, pose, size);
+  return `translate3d(${middle.x - size / 2}px, ${middle.y - size / 2}px, 0) rotate(${pose.tilt}deg) scale(${lift})`;
+}
+
 /**
- * The bot the operator holds: its row lifted off the roster, with a soft
- * shadow, following the pointer (`DragEngine` moves it). Its face is
- * frightened while held (`teamMotion`); over a bot or a room it would join,
- * that face shows behind its own, as their room's faces will. Let go, it
- * flies back to its place or into the row it was dropped on, then is gone.
- * Under reduced motion it neither tilts nor flies: it fades.
+ * The bot the operator holds: its row lifted off the roster as a card, a
+ * little larger over a wide soft shadow, following the pointer (`DragEngine`
+ * moves the card and its face). Its face is frightened while held
+ * (`teamMotion`); over a bot or a room it would join, that face shows behind
+ * its own, as their room's faces will. Let go on a place, its face flies on
+ * the flight's spring, along a curve, into its place in the room's picture,
+ * as the card fades; anywhere else, card and face go back together. Under
+ * reduced motion it neither lifts, tilts nor flies: it fades.
  */
 export function DragGhost({
   bot,
   shape,
   width,
+  height,
   left,
   top,
   over,
   leaving,
   heldFace,
+  poseNow,
+  onPlaced,
   onGone,
   ref,
+  faceRef,
 }: {
   readonly bot: Bot;
   readonly shape: GhostShape;
@@ -54,122 +145,219 @@ export function DragGhost({
   readonly left: number;
   readonly top: number;
   readonly over: GhostOver | null;
-  readonly leaving: { readonly _tag: "back" | "in"; readonly to: DOMRect } | null;
+  readonly leaving: GhostLeaving | null;
   readonly heldFace: RefObject<AvatarHandle | null>;
+  /** Where the card is now, as the engine moves it. */
+  readonly poseNow: () => GhostPose;
+  /** Told where the face sits on the card, once it is laid out, for the engine to move it with the card. */
+  readonly onPlaced: (geometry: GhostGeometry) => void;
   readonly onGone: () => void;
   readonly ref: RefObject<HTMLDivElement | null>;
+  readonly faceRef: RefObject<HTMLDivElement | null>;
 }) {
-  const size = AVATAR[shape];
+  const size = GHOST_FACE[shape];
   const partner = over !== null && over._tag !== "full" ? over.partner : null;
   const gone = useEffectEvent(onGone);
+  const spot = useRef<HTMLSpanElement>(null);
+  const geometry = useRef<GhostGeometry | null>(null);
+  const placedNow = useEffectEvent(onPlaced);
+  const posed = useEffectEvent(poseNow);
 
   // Picked up, it is frightened.
   useEffect(() => {
     heldFace.current?.change((sim) => poseAvatar(sim, teamMotion.held));
   }, [heldFace]);
 
-  // It starts where its row is, before its first frame.
+  // It starts where its row is, its face on it, before its first frame.
   useLayoutEffect(() => {
-    const element = ref.current;
-    if (element !== null) element.style.transform = `translate3d(${left}px, ${top}px, 0)`;
-  }, [ref, left, top]);
+    const card = ref.current;
+    const face = faceRef.current;
+    const place = spot.current;
+    if (card === null || face === null || place === null) return;
+    const placed: GhostGeometry = {
+      width: card.offsetWidth,
+      height: card.offsetHeight,
+      faceX: place.offsetLeft,
+      faceY: place.offsetTop,
+    };
+    geometry.current = placed;
+    placedNow(placed);
+    card.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+    face.style.transform = faceTransform(placed, { x: left, y: top, tilt: 0 }, size);
+  }, [ref, faceRef, left, top, size]);
 
   useEffect(() => {
-    const element = ref.current;
-    if (leaving === null || element === null) return;
-    const still = reducedMotion();
-    const to =
-      leaving._tag === "back"
-        ? `translate3d(${leaving.to.left}px, ${leaving.to.top}px, 0) rotate(0deg)`
-        : `translate3d(${leaving.to.left + 8}px, ${leaving.to.top + leaving.to.height / 2 - size / 2}px, 0) scale(0.55)`;
-    const flight = element.animate(
-      still
-        ? [{ opacity: 1 }, { opacity: 0 }]
-        : [
-            { transform: element.style.transform, opacity: 1 },
-            { transform: to, opacity: leaving._tag === "in" ? 0 : 1 },
-          ],
-      {
-        duration: still ? motion.fast : leaving._tag === "in" ? motion.state + 60 : motion.state,
-        easing:
-          leaving._tag === "in"
-            ? "cubic-bezier(0.5, 0, 0.75, 0)"
-            : "cubic-bezier(0.2, 0.8, 0.2, 1)",
+    const card = ref.current;
+    const face = faceRef.current;
+    const placed = geometry.current;
+    if (leaving === null || card === null || face === null || placed === null) return;
+    const flights: Array<Animation> = [];
+    if (reducedMotion()) {
+      for (const element of [face, card]) {
+        flights.push(
+          element.animate([{ opacity: 1 }, { opacity: 0 }], {
+            duration: motion.fast,
+            fill: "forwards",
+          }),
+        );
+      }
+    } else if (leaving._tag === "back") {
+      const home: GhostPose = { x: leaving.to.left, y: leaving.to.top, tilt: 0 };
+      const ease = {
+        duration: motion.state,
+        easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
         fill: "forwards",
-        // The relief plays as it goes in.
-        delay: leaving._tag === "in" && !still ? 120 : 0,
-      },
+      } as const;
+      flights.push(
+        face.animate(
+          [
+            { transform: face.style.transform },
+            { transform: faceTransform(placed, home, size, 1) },
+          ],
+          ease,
+        ),
+        card.animate(
+          [
+            { transform: card.style.transform },
+            { transform: `translate3d(${home.x}px, ${home.y}px, 0)` },
+          ],
+          ease,
+        ),
+      );
+    } else {
+      // The face is thrown into its place: on the flight's spring, which overshoots, along a curve.
+      const { spring } = teamMotion.flight;
+      const from = posed();
+      const start = faceMiddle(placed, from, size);
+      const lift = liftScale();
+      const path = springPath(spring.frequency, spring.damping, spring.duration / 1000);
+      if (!leaving.together) {
+        // Alone into its place: the room's face it showed behind its own goes.
+        face.querySelector(".drag-partner")?.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: motion.fast,
+          fill: "forwards",
+        });
+        const held = face.querySelector<HTMLElement>(".drag-held");
+        if (held !== null) held.style.scale = "1";
+      }
+      flights.push(
+        card.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: motion.state,
+          easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+          fill: "forwards",
+        }),
+      );
+      // The place is read on every frame: the list moves under the face as it flies, and it follows.
+      let frame = 0;
+      // Counted from its first frame: the page's work on the drop does not eat its start.
+      let began: number | null = null;
+      const landed = new Promise<void>((resolve) => {
+        const step = (now: number) => {
+          began ??= now;
+          const time = Math.min(1, (now - began) / spring.duration);
+          const progress = along(path, time);
+          const to = leaving.to();
+          const end = { x: to.x + to.size / 2, y: to.y + to.size / 2 };
+          const at = flightAt(progress, start, end);
+          const scale = lift + (to.size / size - lift) * progress;
+          face.style.transform = `translate3d(${at.x - size / 2}px, ${at.y - size / 2}px, 0) rotate(${from.tilt * (1 - progress)}deg) scale(${scale})`;
+          // Landed, it settles and hands over to the picture it is now part of, fading as it does.
+          face.style.opacity = String(Math.min(1, (1 - time) / HAND_OVER));
+          if (time < 1) frame = requestAnimationFrame(step);
+          else resolve();
+        };
+        frame = requestAnimationFrame(step);
+      });
+      void Promise.all([landed, ...flights.map((flight) => flight.finished)]).then(
+        () => gone(),
+        () => undefined,
+      );
+      return () => {
+        cancelAnimationFrame(frame);
+        flights.forEach((flight) => flight.cancel());
+      };
+    }
+    void Promise.all(flights.map((flight) => flight.finished)).then(
+      () => gone(),
+      () => undefined,
     );
-    flight.onfinish = () => gone();
-    return () => flight.cancel();
-  }, [leaving, ref, size]);
-
-  const face = (
-    <span className="relative block shrink-0" style={{ width: size, height: size }}>
-      {partner !== null && (
-        <span className="drag-partner absolute top-0 left-0" key={partner.id}>
-          <BotAvatar
-            avatar={partner.avatar}
-            seed={partner.id}
-            state="idle"
-            size={Math.round(size * roomAvatarShare)}
-            still
-          />
-        </span>
-      )}
-      <span
-        className="drag-held absolute inset-0 origin-bottom-right"
-        style={{ scale: partner === null ? 1 : roomAvatarShare }}
-      >
-        <LiveBotAvatar bot={bot} size={size} ref={heldFace} />
-      </span>
-    </span>
-  );
+    return () => flights.forEach((flight) => flight.cancel());
+  }, [leaving, ref, faceRef, size]);
 
   return createPortal(
-    <div
-      ref={ref}
-      aria-hidden
-      className="drag-ghost pointer-events-none fixed top-0 left-0"
-      style={shape === "row" ? { width } : undefined}
-    >
+    <>
       <div
-        data-shape={shape}
-        data-over={over?._tag}
-        className={cn(
-          "drag-lift",
-          shape === "row"
-            ? "flex items-center gap-3 rounded-lg bg-surface px-3 py-2"
-            : "flex flex-col items-center gap-1 rounded-xl bg-surface p-1.5",
-        )}
+        ref={ref}
+        aria-hidden
+        className="drag-ghost pointer-events-none fixed top-0 left-0"
+        style={shape === "row" ? { width } : undefined}
       >
-        {face}
-        {shape === "row" ? (
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-sm font-medium">{bot.profile.name}</span>
-            <span
-              className={cn(
-                "truncate text-xs",
-                over?._tag === "full" ? "text-blocked" : "text-muted-foreground",
-              )}
-            >
-              {over?.text ?? bot.profile.title}
+        <div
+          data-shape={shape}
+          data-over={over?._tag}
+          className={cn(
+            "drag-lift bg-surface",
+            shape === "row"
+              ? "flex items-center gap-3 rounded-xl px-3 py-2"
+              : "flex flex-col items-center gap-1 rounded-2xl p-1.5",
+          )}
+          style={{ minHeight: shape === "row" ? height : undefined, scale: liftScale() }}
+        >
+          {/* The face's place: the face itself is drawn apart, so it can fly on its own. */}
+          <span ref={spot} className="block shrink-0" style={{ width: size, height: size }} />
+          {shape === "row" ? (
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm font-medium">{bot.profile.name}</span>
+              <span
+                className={cn(
+                  "truncate text-xs",
+                  over?._tag === "full" ? "text-blocked" : "text-muted-foreground",
+                )}
+              >
+                {over?.text ?? bot.profile.title}
+              </span>
             </span>
-          </span>
-        ) : (
-          over !== null && (
-            <span
-              className={cn(
-                "max-w-40 truncate rounded-pill bg-foreground px-2 py-0.5 text-2xs text-background",
-                over._tag === "full" && "bg-blocked",
-              )}
-            >
-              {over.text}
-            </span>
-          )
-        )}
+          ) : (
+            over !== null && (
+              <span
+                className={cn(
+                  "max-w-40 truncate rounded-pill bg-foreground px-2 py-0.5 text-2xs text-background",
+                  over._tag === "full" && "bg-blocked",
+                )}
+              >
+                {over.text}
+              </span>
+            )
+          )}
+        </div>
       </div>
-    </div>,
+      <div
+        ref={faceRef}
+        aria-hidden
+        className="drag-ghost drag-face pointer-events-none fixed top-0 left-0"
+        style={{ width: size, height: size }}
+      >
+        <span className="relative block" style={{ width: size, height: size }}>
+          {partner !== null && PAIR_BACK !== undefined && (
+            <span className="drag-partner absolute top-0 left-0" key={partner.id}>
+              <BotAvatar
+                avatar={partner.avatar}
+                seed={partner.id}
+                state="idle"
+                size={Math.round(size * PAIR_BACK.size)}
+                still
+              />
+            </span>
+          )}
+          <span
+            className="drag-held absolute inset-0 origin-bottom-right"
+            style={{ scale: partner === null || PAIR_FRONT === undefined ? 1 : PAIR_FRONT.size }}
+          >
+            <LiveBotAvatar bot={bot} size={size} ref={heldFace} />
+          </span>
+        </span>
+      </div>
+    </>,
     document.body,
   );
 }

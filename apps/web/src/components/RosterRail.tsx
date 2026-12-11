@@ -10,6 +10,7 @@ import type {
 } from "@j3-bots/contracts";
 import {
   arrangeRoster,
+  formationPhase,
   type PinStrip,
   orderRoster,
   rosterKeyOf,
@@ -32,12 +33,12 @@ import {
 } from "react";
 import { useBots, useI18n, usePresentation } from "../app/context";
 import type { DataAttributes } from "../lib/dataAttributes";
-import { RoomAvatar } from "./avatar/BotAvatar";
+import { RoomAvatar } from "./avatar/RoomAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { NewMenu } from "./Roster";
-import { useTeamDrag } from "./teamDrag/TeamDrag";
+import { FormationPicture, useTeamDrag } from "./teamDrag/TeamDrag";
 import { type FoldedSections, memberAvatarsOf } from "./RosterGroups";
 import { Button } from "./ui/button";
 import { Hint } from "./ui/tooltip";
@@ -82,6 +83,9 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
   // An idle bot's face already says it with its own light, as its row does.
   const unreadDot = item.unread && (item._tag === "room" || item.bot.state._tag !== "idle");
   const card = useBotCard(item._tag === "bot" ? item.bot.id : null);
+  // A room the operator formed shows how its team builds, as its row does.
+  const phase =
+    item._tag === "room" ? formationPhase(item.room, (id) => bots.get(id)?.state) : null;
   const own: ComponentProps<"button"> & DataAttributes = {
     className:
       "group/row pressable flex size-14 shrink-0 items-center justify-center rounded-lg hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted",
@@ -114,7 +118,15 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
             </span>
           ) : (
             <AvatarMarks status={dot} size={40}>
-              <RoomAvatar members={memberAvatarsOf(item, bots)} size={40} />
+              {phase === null ? (
+                <RoomAvatar members={memberAvatarsOf(item, bots)} size={40} />
+              ) : (
+                <FormationPicture.Component
+                  members={memberAvatarsOf(item, bots)}
+                  phase={phase}
+                  size={40}
+                />
+              )}
             </AvatarMarks>
           )}
           {unreadDot && (

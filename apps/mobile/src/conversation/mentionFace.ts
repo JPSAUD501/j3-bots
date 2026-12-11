@@ -41,8 +41,8 @@ export function mentionFace(
 }
 
 /**
- * A room's mark as the composer's native field draws it in a mention: two of
- * its members, overlapping and at rest, as a PNG in base64, `px` px on a
+ * A room's mark as the composer's native field draws it in a mention: its
+ * members in the room's picture (`roomPicture`), at rest, as a PNG in base64, `px` px on a
  * screen of `scale` pixels per px, in `theme`'s colors. Each is drawn once.
  */
 export function roomMentionMark(
@@ -51,7 +51,7 @@ export function roomMentionMark(
   px: number,
   scale: number,
 ): string {
-  const looks = members.slice(0, 2).map(({ avatar }) => resolveAvatar(avatar));
+  const looks = members.map(({ avatar }) => resolveAvatar(avatar));
   const size = Math.max(1, Math.round(px * scale));
   const key = `room:${looks.map(({ shape, color }) => `${shape}/${color}`).join("+")}:${theme}:${size}`;
   return once(key, () => renderStillRoomAvatar(looks, stillFace("idle"), theme, size));

@@ -199,7 +199,8 @@ import { ConnectorAskCard } from "../components/connectors/ConnectorAskCard";
 import { ConnectorInputCard } from "../components/connectors/ConnectorInputCard";
 import { ConnectorsScreen } from "../components/connectors/ConnectorsDialog";
 import { AvatarPicker } from "../components/avatar/AvatarPicker";
-import { type AvatarHandle, BotAvatar, RoomAvatar } from "../components/avatar/BotAvatar";
+import { type AvatarHandle, BotAvatar } from "../components/avatar/BotAvatar";
+import { RoomAvatar } from "../components/avatar/RoomAvatar";
 import {
   Composer,
   type MentionCandidate,

@@ -628,12 +628,6 @@ export const avatarEnsemble = avatarCast
   .slice(0, 3)
   .map((avatar, index) => ({ avatar, size: index === 1 ? 56 : 40 }));
 
-/**
- * A room's avatar overlaps its first two members, each this share of the
- * box's side: the first at the top left, the second over it at the bottom right.
- */
-export const roomAvatarShare = 0.68;
-
 const isShape = (token: string): token is AvatarShapeName =>
   (avatarShapeNames as ReadonlyArray<string>).includes(token);
 const isColor = (token: string): token is BotColor =>

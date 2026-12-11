@@ -65,9 +65,13 @@ const botDrawing = (look: Look): Drawing => {
   };
 };
 
-/** A room as the roster shows it: its first two members, at rest. */
+/**
+ * A room as the roster shows it: its members in the picture its size gives
+ * (`roomPicture`), at rest. The key holds every member's look, so it changes
+ * as one joins or leaves, though past four only how many are left out shows.
+ */
 const roomDrawing = (members: ReadonlyArray<Look>): Drawing => {
-  const avatars = members.slice(0, 2).map((member) => resolveAvatar(member));
+  const avatars = members.map((member) => resolveAvatar(member));
   const face = stillFace("idle");
   return {
     key: keyOf(["room", avatars.map(({ shape, color }) => [shape, color]), face]),
@@ -79,7 +83,7 @@ const roomDrawing = (members: ReadonlyArray<Look>): Drawing => {
  * The faces a phone shows for its notifications and its conversations'
  * shortcuts (decision 0147), which the server draws, since a phone's link
  * runs with no JavaScript and the bot may have been made or changed while
- * the app was closed: a bot at rest, or a room's first two members, as
+ * the app was closed: a bot at rest, or a room's members in its picture, as
  * Android adaptive icons (`HTTP_PATHS.phoneFaces`). Each has a key that
  * changes with its look, which a `notify` names; drawn ones are kept for the
  * next phone that asks.

@@ -13,17 +13,16 @@ import {
   rosterLine,
 } from "@j3-bots/client-runtime/wording";
 import type { Avatar, RosterItem } from "@j3-bots/contracts";
-import { layout, littleColors, littleDots, motion, resolveAvatar } from "@j3-bots/design-tokens";
-import { type ComponentRef, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import {
+  layout,
+  littleColors,
+  littleDots,
+  resolveAvatar,
+  teamMotion,
+} from "@j3-bots/design-tokens";
+import { type ComponentRef, type Ref, useRef, useState } from "react";
 import { type GestureResponderEvent, View } from "react-native";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-  ZoomOut,
-} from "react-native-reanimated";
+import Animated, { ZoomOut } from "react-native-reanimated";
 import { useUniwind } from "uniwind";
 import { feelLongPress } from "../platform/haptics.ts";
 import type { MenuAnchor } from "./Menu.tsx";
@@ -32,7 +31,7 @@ import { SwapText } from "./SwapText.tsx";
 import { useI18n } from "../i18n.ts";
 import { useBots, usePresentation } from "../presentation.tsx";
 import { itemName } from "../screens/rosterItem.ts";
-import { popIn, useReducedMotion } from "../motion.ts";
+import { popIn } from "../motion.ts";
 import { PressScale } from "../press.tsx";
 import { useColor } from "../theme.ts";
 import {
@@ -44,6 +43,7 @@ import {
 import { LiveBotAvatar } from "./avatar/mood.tsx";
 import { useBotCardPress } from "./BotCard.tsx";
 import { arrivalClip, RowLight, useRowArrival } from "./RowArrival.tsx";
+import { FormationPicture } from "./teamDrag/FormationPicture.tsx";
 
 export const toneClass = {
   default: "text-muted-foreground",
@@ -114,35 +114,6 @@ function LittleDots({
       ))}
     </View>
   );
-}
-
-/** How long the line of a room building its team takes to dim and brighten again, in ms. */
-const BUILDING_BREATH = 1400;
-
-/**
- * The line of a room whose bots are building their team, which breathes
- * while they do: it dims and brightens, and comes to rest once they are
- * ready. Under reduced motion it stays as it is.
- */
-function TeamBuilding({
-  building,
-  children,
-}: {
-  readonly building: boolean;
-  readonly children: ReactNode;
-}) {
-  const reduced = useReducedMotion();
-  const shine = useSharedValue(1);
-  useEffect(() => {
-    if (!building || reduced) {
-      shine.set(withTiming(1, { duration: motion.state }));
-      return;
-    }
-    const half = { duration: BUILDING_BREATH / 2 };
-    shine.set(withRepeat(withSequence(withTiming(0.4, half), withTiming(1, half)), -1));
-  }, [building, reduced, shine]);
-  const breathing = useAnimatedStyle(() => ({ opacity: shine.get() }));
-  return <Animated.View style={breathing}>{children}</Animated.View>;
 }
 
 /**
@@ -287,11 +258,19 @@ export function RosterRow({
               entrance={arrival.avatarEntrance}
               {...(avatarRef === undefined ? {} : { ref: avatarRef })}
             />
-          ) : (
+          ) : phase === null ? (
             <RoomAvatar
               size={layout.rosterAvatar.touch}
               ground={ground}
               members={roomAvatarMembers(item.room, bots)}
+              entrance={arrival.avatarEntrance}
+            />
+          ) : (
+            <FormationPicture
+              size={layout.rosterAvatar.touch}
+              ground={ground}
+              members={roomAvatarMembers(item.room, bots)}
+              phase={phase}
               entrance={arrival.avatarEntrance}
             />
           )}
@@ -304,12 +283,22 @@ export function RosterRow({
         {/* A bot's title comes in with its name. */}
         <Animated.View style={arrival.name} className="gap-0.5">
           <View className="flex-row items-baseline gap-2">
-            <Text
-              numberOfLines={1}
-              className={`flex-1 text-base text-foreground ${needs ? "font-semibold" : "font-medium"}`}
-            >
-              {name}
-            </Text>
+            {phase === null ? (
+              <Text
+                numberOfLines={1}
+                className={`flex-1 text-base text-foreground ${needs ? "font-semibold" : "font-medium"}`}
+              >
+                {name}
+              </Text>
+            ) : (
+              // A forming room's name changes in place, as the team names it.
+              <View className="flex-1">
+                <SwapText
+                  text={name}
+                  className={`text-base text-foreground ${needs ? "font-semibold" : "font-medium"}`}
+                />
+              </View>
+            )}
             {time !== null && <Text className="text-2xs text-muted-foreground">{time}</Text>}
           </View>
           {title !== "" && (
@@ -320,9 +309,12 @@ export function RosterRow({
         </Animated.View>
         <Animated.View style={arrival.line} className="flex-row items-center gap-2">
           <View className="min-w-0 flex-1">
-            <TeamBuilding building={phase === "building"}>
-              <SwapText text={line.text} className={`text-sm ${toneClass[line.tone]}`} />
-            </TeamBuilding>
+            <SwapText
+              text={line.text}
+              className={`text-sm ${toneClass[line.tone]}`}
+              // A forming room's line changes after its name.
+              delay={phase === null ? 0 : teamMotion.swap.stagger}
+            />
           </View>
           {unreadDot && <View className="size-2 rounded-pill bg-accent" />}
         </Animated.View>

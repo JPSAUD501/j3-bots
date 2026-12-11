@@ -11,6 +11,7 @@ export * from "./connectorGlyphs.ts";
 export * from "./icons.ts";
 export * from "./names.ts";
 export * from "./pointer.ts";
+export * from "./roomPicture.ts";
 export * from "./springs.ts";
 export * from "./teamMotion.ts";
 export * from "./theme.ts";

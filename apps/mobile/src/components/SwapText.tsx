@@ -6,6 +6,7 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -28,16 +29,19 @@ interface Line {
 /**
  * One line of status that changes in place, as on the web: the old line
  * leaves upward as the new one rises in, on `motion.swap` and the `out`
- * ease. The first line, and every line under reduced motion, shows as it is.
+ * ease, `delay` ms after it changed. The first line, and every line under reduced motion, shows as it is.
  * Only the current line reaches TalkBack. The line keeps one line's height
  * and ends what does not fit with an ellipsis.
  */
 export function SwapText({
   text,
   className = "",
+  delay = 0,
 }: {
   readonly text: string;
   readonly className?: string;
+  /** How long after it changes it starts to, in ms: a line that follows another changes after it. */
+  readonly delay?: number;
 }) {
   const reduced = useReducedMotion();
   const [state, setState] = useState<{
@@ -77,7 +81,13 @@ export function SwapText({
         {text}
       </Text>
       {state.lines.map((line) => (
-        <SwapLine key={line.key} line={line} className={className} onGone={() => gone(line.key)} />
+        <SwapLine
+          key={line.key}
+          line={line}
+          className={className}
+          delay={delay}
+          onGone={() => gone(line.key)}
+        />
       ))}
     </View>
   );
@@ -86,10 +96,12 @@ export function SwapText({
 function SwapLine({
   line,
   className,
+  delay,
   onGone,
 }: {
   readonly line: Line;
   readonly className: string;
+  readonly delay: number;
   readonly onGone: () => void;
 }) {
   // -1 gone above, 0 in place, 1 still below.
@@ -98,14 +110,17 @@ function SwapLine({
   useEffect(() => {
     if (line.leaving) {
       place.set(
-        withTiming(-1, { duration: motion.swap, easing: out }, (finished) => {
-          if (finished === true) scheduleOnRN(done);
-        }),
+        withDelay(
+          delay,
+          withTiming(-1, { duration: motion.swap, easing: out }, (finished) => {
+            if (finished === true) scheduleOnRN(done);
+          }),
+        ),
       );
     } else if (line.rising) {
-      place.set(withTiming(0, { duration: motion.swap, easing: out }));
+      place.set(withDelay(delay, withTiming(0, { duration: motion.swap, easing: out })));
     }
-  }, [line.leaving, line.rising, place]);
+  }, [line.leaving, line.rising, place, delay]);
   const style = useAnimatedStyle(() => ({
     opacity: 1 - Math.abs(place.get()),
     transform: [{ translateY: place.get() * TRAVEL }],

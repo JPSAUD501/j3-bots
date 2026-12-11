@@ -5,13 +5,8 @@ import { useBots, useI18n, useRooms } from "../app/context";
 import { tintOf } from "../lib/botTint";
 import { cn } from "../lib/cn";
 import { cardFace, useBotCard } from "./BotCard";
-import {
-  AvatarsAsleep,
-  BotAvatar,
-  RoomAvatar,
-  type RoomAvatarMember,
-  roomAvatarMembers,
-} from "./avatar/BotAvatar";
+import { AvatarsAsleep, BotAvatar } from "./avatar/BotAvatar";
+import { RoomAvatar, type RoomAvatarMember, roomAvatarMembers } from "./avatar/RoomAvatar";
 
 /** The side of a mention's face, in px: as small as an event line's, so it sits in a line of text. */
 const MENTION_FACE = 16;
@@ -63,8 +58,8 @@ export function MentionChip({
 }
 
 /**
- * A room's mention where it stands in text: its mark, two of its members, and
- * `@` and its name, on a neutral fill, since a room has no color of its own.
+ * A room's mention where it stands in text: its mark, its members' picture,
+ * and `@` and its name, on a neutral fill, since a room has no color of its own.
  */
 export function RoomMentionChip({
   members,

@@ -1247,9 +1247,14 @@ function begin(sim: AvatarSim, act: Act, side = 1): AvatarSim {
 /**
  * `sim` playing `act`, beats given from outside, in place of any act it was
  * doing, as the drag has a bot it holds shake its head (`teamMotion`). A pose
- * it is held in (`poseAvatar`) shows again once the act is over.
+ * it is held in (`poseAvatar`) shows again once the act is over. With a
+ * `side` of -1 it plays mirrored: its looks, leans and flicks to the other side.
  */
-export const playAvatar: (sim: AvatarSim, act: ReadonlyArray<AvatarBeat>) => AvatarSim = begin;
+export const playAvatar: (
+  sim: AvatarSim,
+  act: ReadonlyArray<AvatarBeat>,
+  side?: number,
+) => AvatarSim = begin;
 
 /** Which of `acts` to do: any but the last two picked, by `chance`. */
 function pickFresh(

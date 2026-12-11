@@ -6,12 +6,22 @@ import {
   rosterKeyOf,
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
-import { playAvatar, poseAvatar, teamMotion } from "@j3-bots/design-tokens";
+import { playAvatar, poseAvatar, roomPicture, teamMotion } from "@j3-bots/design-tokens";
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import { reducedMotion } from "../../lib/motion";
 import type { AvatarHandle } from "../avatar/BotAvatar";
-import { DragGhost, type GhostOver, type GhostShape } from "./DragGhost";
+import {
+  DragGhost,
+  faceTransform,
+  GHOST_FACE,
+  type GhostGeometry,
+  type GhostLeaving,
+  type GhostOver,
+  type GhostPose,
+  type GhostShape,
+  type Square,
+} from "./DragGhost";
 import type { FaceRegistry } from "./faces";
 import type { StripOrder } from "./TeamDrag";
 import "./teamDrag.css";
@@ -79,8 +89,27 @@ interface GhostState {
   readonly left: number;
   readonly top: number;
   readonly over: GhostOver | null;
-  /** How it goes once let go: back to its place, or into the row it was dropped on. */
-  readonly leaving: { readonly _tag: "back" | "in"; readonly to: DOMRect } | null;
+  /** How it goes once let go: back to its place, or into the room it was put in. */
+  readonly leaving: GhostLeaving | null;
+}
+
+/**
+ * Where a face dropped on `row` lands: on a bot, over that bot's face, as
+ * the two faces of their room's picture; on a room, in the place its
+ * picture gives a member more (`roomPicture`).
+ */
+function landing(row: HTMLElement, outcome: DropOutcome, members: number): Square {
+  // A room's picture, or a bot's own face.
+  const face = (
+    row.querySelector("[data-room-picture]") ??
+    row.querySelector("svg.avatar") ??
+    row
+  ).getBoundingClientRect();
+  const side = Math.min(face.width, face.height);
+  if (outcome._tag !== "join") return { x: face.left, y: face.top, size: side };
+  const picture = roomPicture(members + 1);
+  const slot = picture.more?.slot ?? picture.faces[members] ?? { x: 0, y: 0, size: 1 };
+  return { x: face.left + slot.x * side, y: face.top + slot.y * side, size: slot.size * side };
 }
 
 /**
@@ -112,6 +141,9 @@ export function DragEngine({
   const pressed = useRef<Pressed | null>(null);
   const dragging = useRef<Dragging | null>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
+  const ghostFace = useRef<HTMLDivElement>(null);
+  const pose = useRef<GhostPose>({ x: 0, y: 0, tilt: 0 });
+  const geometry = useRef<GhostGeometry | null>(null);
   const heldFace = useRef<AvatarHandle>(null);
   // Bumped by each press, which listens on the window until it ends.
   const [pressing, setPressing] = useState(0);
@@ -311,7 +343,10 @@ export function DragEngine({
     };
     dragging.current = drag;
     pressed.current = null;
+    pose.current = { x: rect.left, y: rect.top, tilt: 0 };
     held.source.setAttribute("data-drag-source", "");
+    // What stays in its place shows faintly, until the bot is back or in a room.
+    held.source.style.setProperty("--drag-source", String(teamMotion.lift.source));
     document.documentElement.setAttribute("data-team-dragging", "");
     document.getSelection()?.removeAllRanges();
     setGhost({
@@ -366,13 +401,24 @@ export function DragEngine({
       return;
     }
     if (how === "drop" && target?._tag === "team" && target.outcome._tag !== "full") {
+      const { outcome } = target;
       heldFace.current?.change((sim) => playAvatar(poseAvatar(sim, null), teamMotion.relief));
+      const members = outcome._tag === "join" ? (roomOf(outcome.roomId)?.members.length ?? 0) : 1;
+      // Where it lands, as the row it was dropped on moves while the face flies; where it last was once it goes.
+      const { element } = target;
+      let last = landing(element, outcome, members);
+      const to = () => {
+        if (element.isConnected) last = landing(element, outcome, members);
+        return last;
+      };
+      // The faces it showed over the row stay with it as it flies there.
+      const over = overOf(drag.bot, outcome);
       setGhost((now) =>
         now === null
           ? now
-          : { ...now, leaving: { _tag: "in", to: target.element.getBoundingClientRect() } },
+          : { ...now, over, leaving: { _tag: "in", to, together: outcome._tag === "form" } },
       );
-      onDrop(drag.bot, target.outcome);
+      onDrop(drag.bot, outcome);
       return;
     }
     heldFace.current?.change((sim) => poseAvatar(sim, null));
@@ -435,8 +481,9 @@ export function DragEngine({
   });
 
   // While a drag lasts, the lifted bot follows the pointer, a little behind it and tilted
-  // the way it is pulled, and a list scrolls as the pointer nears its edge.
+  // the way it is pulled, its face on it, and a list scrolls as the pointer nears its edge.
   const dragOn = ghost !== null && ghost.leaving === null;
+  const faceSize = ghost === null ? 0 : GHOST_FACE[ghost.shape];
   useEffect(() => {
     if (!dragOn) return;
     const still = reducedMotion();
@@ -449,7 +496,9 @@ export function DragEngine({
       frame = requestAnimationFrame(step);
       const drag = dragging.current;
       const element = ghostRef.current;
-      if (drag === null || element === null) return;
+      const face = ghostFace.current;
+      const placed = geometry.current;
+      if (drag === null || element === null || face === null || placed === null) return;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const toX = drag.x - drag.offsetX;
@@ -463,22 +512,30 @@ export function DragEngine({
         y += (toY - y) * k;
         tilt += (Math.max(-6, Math.min(6, (toX - x) * 0.12)) - tilt) * (1 - Math.exp(-dt * 12));
       }
+      pose.current = { x, y, tilt };
       element.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${tilt}deg)`;
+      face.style.transform = faceTransform(placed, pose.current, faceSize);
       scrollNear(drag);
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [dragOn]);
+  }, [dragOn, faceSize]);
 
   return (
     ghost !== null && (
       <DragGhost
         ref={ghostRef}
+        faceRef={ghostFace}
+        poseNow={() => pose.current}
+        onPlaced={(placed) => {
+          geometry.current = placed;
+        }}
         heldFace={heldFace}
         {...ghost}
         onGone={() => {
-          // Its row shows again once the bot is back, or in the row it was dropped on.
+          // Its row shows again once the bot is back, or in the room it was put in.
           ghost.source.removeAttribute("data-drag-source");
+          ghost.source.style.removeProperty("--drag-source");
           setGhost(null);
         }}
       />

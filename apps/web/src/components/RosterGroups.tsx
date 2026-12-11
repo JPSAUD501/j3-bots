@@ -46,7 +46,7 @@ import { useBots, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import type { DataAttributes } from "../lib/dataAttributes";
 import { LiveBotAvatar } from "./avatar/mood";
-import { RoomAvatar } from "./avatar/BotAvatar";
+import { RoomAvatar } from "./avatar/RoomAvatar";
 import { AppTile } from "./apps/parts";
 import { MenuItem, MenuSeparator } from "./ui/menu";
 import { AvatarMarks } from "./avatar/AvatarMarks";

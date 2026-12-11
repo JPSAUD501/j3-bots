@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Avatar, Bot, BotId, Room } from "@j3-bots/contracts";
+import type { Avatar } from "@j3-bots/contracts";
 import {
   AVATAR_EYE,
   avatarEye,
@@ -10,8 +10,6 @@ import {
   littleFace,
   matrixAttribute,
   resolveAvatar,
-  roomAvatarShare,
-  stage,
   type AvatarFace,
   type AvatarShapeName,
   avatarBlush,
@@ -37,7 +35,6 @@ import {
 } from "@j3-bots/design-tokens";
 import {
   createContext,
-  use,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -644,81 +641,5 @@ export function BotAvatar({
     >
       <AvatarParts shape={shape} cutout={cutout} />
     </svg>
-  );
-}
-
-export interface RoomAvatarMember {
-  readonly id: string;
-  readonly avatar: Avatar;
-}
-
-/** The room's members as its avatar draws them, leaving out any bot not known yet. */
-export function roomAvatarMembers(
-  room: Room,
-  bots: ReadonlyMap<BotId, Bot>,
-): ReadonlyArray<RoomAvatarMember> {
-  return room.members.flatMap((id) => {
-    const bot = bots.get(id);
-    return bot ? [{ id: bot.id, avatar: bot.profile.avatar }] : [];
-  });
-}
-
-/**
- * Two members overlapping and still: a room, idle, or asleep with the bots
- * while offline. With `entrance`, its members come in one after the other,
- * and the room has landed once the last of them has.
- */
-export function RoomAvatar({
-  members,
-  size,
-  entrance = false,
-}: {
-  readonly members: ReadonlyArray<RoomAvatarMember>;
-  readonly size: number;
-  readonly entrance?: boolean | AvatarEntrance;
-}) {
-  const [back, front] = members;
-  const at = entrance === false ? null : entrance === true ? { delay: 0 } : entrance;
-  const memberEntrance = (index: number, last: boolean): false | AvatarEntrance =>
-    at === null
-      ? false
-      : {
-          delay: at.delay + index * stage.stagger,
-          ...(last && at.onLanded !== undefined ? { onLanded: at.onLanded } : {}),
-        };
-  const part = Math.round(size * roomAvatarShare);
-  const state = use(AvatarsAsleep) ? "offline" : "idle";
-  return (
-    <span
-      className="relative inline-block shrink-0"
-      style={{ width: size, height: size }}
-      aria-hidden
-    >
-      {back && (
-        <span className="absolute top-0 left-0">
-          <BotAvatar
-            avatar={back.avatar}
-            seed={back.id}
-            state={state}
-            size={part}
-            still
-            entrance={memberEntrance(0, front === undefined)}
-          />
-        </span>
-      )}
-      {front && (
-        <span className="absolute right-0 bottom-0">
-          <BotAvatar
-            avatar={front.avatar}
-            seed={front.id}
-            state={state}
-            size={part}
-            still
-            cutout
-            entrance={memberEntrance(1, true)}
-          />
-        </span>
-      )}
-    </span>
   );
 }

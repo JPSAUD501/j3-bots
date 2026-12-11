@@ -74,6 +74,7 @@ interface CardControl {
   readonly hoverEnter: (botId: BotId, event: PointerEvent<HTMLElement>) => void;
   readonly hoverMove: (botId: BotId, event: PointerEvent<HTMLElement>) => void;
   readonly hoverLeave: () => void;
+  readonly press: (event: PointerEvent<HTMLElement>) => void;
   readonly focus: (botId: BotId, event: FocusEvent<HTMLElement>) => void;
   readonly blur: (event: FocusEvent<HTMLElement>) => void;
   readonly triggerKey: (event: KeyboardEvent<HTMLElement>) => void;
@@ -223,10 +224,21 @@ export function BotCardProvider({
     }
   };
 
+  /** A card the pointer opened, or is about to, makes way. */
+  const putAway = () => {
+    clear(openTimer);
+    if (shownRef.current?.via === "hover") close();
+  };
+
   /** The pointer stopped, or came, on `botId`'s face or name: its card opens once it stays still there. */
   const restOn = (botId: BotId, event: PointerEvent<HTMLElement>) => {
     // A card the operator is working in, as typing its quick message, stays until they leave it.
     if (event.pointerType !== "mouse" || focusInside()) return;
+    // A held button is a drag or a selection under way, not a rest: no card comes or stays in its way.
+    if (event.buttons !== 0) {
+      putAway();
+      return;
+    }
     const trigger = event.currentTarget;
     const anchor = faceOf(trigger);
     if (clicked.current === anchor) return;
@@ -252,6 +264,9 @@ export function BotCardProvider({
       keyed.current = false;
       clear(openTimer);
       if (shownRef.current?.via === "hover") closeLater();
+    },
+    press: (event) => {
+      if (event.pointerType === "mouse") putAway();
     },
     focus: (botId, event) => {
       const element = event.currentTarget;
@@ -488,6 +503,7 @@ export function useBotCard(botId: BotId | null) {
       onPointerEnter: (event: PointerEvent<HTMLElement>) => control.hoverEnter(botId, event),
       onPointerMove: (event: PointerEvent<HTMLElement>) => control.hoverMove(botId, event),
       onPointerLeave: () => control.hoverLeave(),
+      onPointerDown: (event: PointerEvent<HTMLElement>) => control.press(event),
     },
     focus: {
       onFocus: (event: FocusEvent<HTMLElement>) => control.focus(botId, event),

@@ -44,7 +44,13 @@ import { useReducedMotion } from "../../motion.ts";
 import { feelLanding, feelLift, feelRefusal } from "../../platform/haptics.ts";
 import { useBots } from "../../presentation.tsx";
 import type { AvatarHandle } from "../avatar/BotAvatar.tsx";
-import { DragGhost, type GhostLeaving, type GhostOver, type GhostPlace } from "./DragGhost.tsx";
+import {
+  DragGhost,
+  type GhostLeaving,
+  type GhostOver,
+  type GhostPlace,
+  landing,
+} from "./DragGhost.tsx";
 import { teamMotion } from "@j3-bots/design-tokens";
 import { type DropShape, type DropTarget, type Mark, Marks, measured, type Rect } from "./marks.ts";
 import { posed, refusing, relieved } from "./moves.ts";
@@ -221,12 +227,16 @@ export function DropPlace({
       ? undefined
       : (x: number, y: number) => teams.arm({ key: dropKey, bot, x, y });
   return (
-    <View ref={view} collapsable={false} style={mark === "source" ? { opacity: 0.3 } : undefined}>
+    <View
+      ref={view}
+      collapsable={false}
+      style={mark === "source" ? { opacity: teamMotion.lift.source } : undefined}
+    >
       {children(onHold)}
       {(mark === "over" || mark === "full") && (
         <View
           pointerEvents="none"
-          className={`absolute rounded-lg border-2 border-dashed ${shape === "row" ? "inset-y-0 inset-x-2" : "inset-0"} ${mark === "full" ? "border-blocked" : "border-accent"}`}
+          className={`absolute rounded-lg border-2 border-dashed ${shape === "row" ? "inset-y-0 inset-x-2" : "inset-0"} ${mark === "full" ? "border-blocked bg-blocked/7" : "border-accent bg-accent/8"}`}
         />
       )}
     </View>
@@ -510,10 +520,20 @@ export function TeamDrag({
     }
     if (aimed !== null && (aimed.outcome._tag === "form" || aimed.outcome._tag === "join")) {
       const placed = drag.placed.find((each) => each.target.key === aimed.target.key);
-      const to = inFrame(drag, nowAt(placed ?? drag.source));
+      const { outcome } = aimed;
+      const join = outcome._tag === "join";
+      const members = join ? (book.roomOf(outcome.roomId)?.members.length ?? 0) : 1;
+      const to = landing(
+        inFrame(drag, nowAt(placed ?? drag.source)),
+        aimed.target.shape,
+        join,
+        members,
+      );
       heldFace.current?.change(relieved);
       feelLanding();
-      setGhost((now) => (now === null ? now : { ...now, leaving: { _tag: "in", to } }));
+      setGhost((now) =>
+        now === null ? now : { ...now, leaving: { _tag: "in", to, together: !join } },
+      );
       value?.land(drag.bot, aimed.outcome);
       return;
     }

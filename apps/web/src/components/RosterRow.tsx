@@ -30,11 +30,13 @@ import {
   type LineTone,
   rosterLine,
 } from "@j3-bots/client-runtime/wording";
-import { type AvatarHandle, RoomAvatar } from "./avatar/BotAvatar";
+import { type AvatarHandle } from "./avatar/BotAvatar";
+import { RoomAvatar } from "./avatar/RoomAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { SwapText } from "./SwapText";
+import { BlurSwap, FormationPicture } from "./teamDrag/TeamDrag";
 
 export const toneClass: Record<LineTone, string> = {
   default: "text-muted-foreground",
@@ -209,9 +211,17 @@ export function RosterRow({
                 {...(avatarRef === undefined ? {} : { ref: avatarRef })}
               />
             </AvatarMarks>
-          ) : (
+          ) : phase === null ? (
             <RoomAvatar
               members={memberAvatars}
+              size={layout.rosterAvatar.pointer}
+              entrance={avatarEntrance}
+            />
+          ) : (
+            // A room the operator formed: its faces melt while its team builds, and come back ready.
+            <FormationPicture.Component
+              members={memberAvatars}
+              phase={phase}
               size={layout.rosterAvatar.pointer}
               entrance={avatarEntrance}
             />
@@ -230,7 +240,7 @@ export function RosterRow({
             {...card.hover}
             className={cn("truncate text-sm", needs ? "font-semibold" : "font-medium")}
           >
-            {name}
+            {phase === null ? name : <BlurSwap.Component text={name} />}
           </span>
           {item.lastActivityAt && (
             <span
@@ -247,15 +257,16 @@ export function RosterRow({
           <span className="row-title line-clamp-2 text-xs text-muted-foreground">{title}</span>
         )}
         <span className="row-line flex items-center gap-2">
-          <SwapText
-            text={line.text}
-            className={cn(
-              "text-xs",
-              toneClass[line.tone],
-              // The team is still building: the line breathes, as other waits do.
-              phase === "building" && "animate-pulse motion-reduce:animate-none",
-            )}
-          />
+          {phase === null ? (
+            <SwapText text={line.text} className={cn("text-xs", toneClass[line.tone])} />
+          ) : (
+            // A formed room's line changes a moment after its name does.
+            <BlurSwap.Component
+              text={line.text}
+              className={cn("text-xs", toneClass[line.tone])}
+              follows
+            />
+          )}
           {item.unread &&
             (unreadDot ? (
               <span className={cn("ms-auto size-2 shrink-0 rounded-pill bg-accent", makesWay)}>

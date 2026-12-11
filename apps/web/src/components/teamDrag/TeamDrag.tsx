@@ -15,9 +15,13 @@ import {
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
 import type { TeamAnswer, TeamIntents, UndoOffer } from "@j3-bots/client-runtime/teamDrag";
+import type { FormationPhase } from "@j3-bots/client-runtime/presentation";
 import { createContext, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import { deferred, preloadWhenIdle } from "../../lib/deferred";
+import type { AvatarEntrance } from "../avatar/BotAvatar";
+import { RoomAvatar, type RoomAvatarMember } from "../avatar/RoomAvatar";
+import { SwapText } from "../SwapText";
 import { FaceRegistry } from "./faces";
 
 /** The Pinned strip's own order, which a bot's tile dropped between two others changes. */
@@ -63,6 +67,39 @@ export const FormRoomRows = deferred(() =>
 );
 
 /**
+ * A formed room's picture while its team builds and as it becomes ready,
+ * with its code: the room's plain picture until then.
+ */
+export const FormationPicture = deferred(
+  () => import("./FormationPicture").then((module) => module.FormationPicture),
+  undefined,
+  ({
+    members,
+    size,
+    entrance,
+  }: {
+    readonly members: ReadonlyArray<RoomAvatarMember>;
+    readonly phase: FormationPhase;
+    readonly size: number;
+    readonly entrance?: false | AvatarEntrance;
+  }) => <RoomAvatar members={members} size={size} entrance={entrance ?? false} />,
+);
+
+/** What a formed room's row says, changing with a blur, with its code: plain words until then. */
+export const BlurSwap = deferred(
+  () => import("./BlurSwap").then((module) => module.BlurSwap),
+  undefined,
+  ({
+    text,
+    className,
+  }: {
+    readonly text: string;
+    readonly className?: string;
+    readonly follows?: boolean;
+  }) => <SwapText text={text} {...(className === undefined ? {} : { className })} />,
+);
+
+/**
  * Lets the operator put bots together in the roster (decision 0188): a bot
  * picked up and dropped on another forms a room of the two, on a room joins
  * it (`DragEngine`), and the row menu's Form a room with does the same. A
@@ -88,7 +125,15 @@ export function TeamDrag({
   const forms = intents !== null;
 
   useEffect(() => {
-    if (forms) preloadWhenIdle(TeamUndo.preload, FormRoomRows.preload, wording);
+    if (forms) {
+      preloadWhenIdle(
+        TeamUndo.preload,
+        FormRoomRows.preload,
+        FormationPicture.preload,
+        BlurSwap.preload,
+        wording,
+      );
+    }
   }, [forms]);
 
   const byKey = new Map(items.map((item) => [rosterKeyText(rosterKeyOf(item)), item]));

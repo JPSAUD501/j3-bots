@@ -24,7 +24,7 @@ import {
   motion,
   reanimatedSpring,
   resolveAvatar,
-  roomAvatarShare,
+  roomPicture,
   springs,
   stage,
   avatarFace,
@@ -43,6 +43,7 @@ import {
   setAvatarState,
   stepAvatar,
   stillFace,
+  teamMotion,
 } from "@j3-bots/design-tokens";
 import { NavigationContext } from "@react-navigation/native";
 import {
@@ -1054,58 +1055,205 @@ const dropIn = (
   };
 };
 
+/** A room's picture changing its places: faces moving to theirs, and one coming in, on `teamMotion.picture`. */
+const placing = reanimatedSpring(teamMotion.picture.spring);
+
 /**
- * Two members overlapping and still: a room, idle, or asleep with the bots
- * while offline. With `entrance`, its members come in one after the other,
- * and the room has landed once the last of them has.
+ * A face coming into a room's picture after it showed: it grows in from
+ * small; or, as the picture splits out of its blob, from the middle.
+ */
+const growIn = (
+  slot: { readonly x: number; readonly y: number; readonly size: number },
+  side: number,
+  fromMiddle: boolean,
+  delay: number,
+  reduced: boolean,
+): EntryExitAnimationFunction => {
+  const { enter } = teamMotion.picture;
+  const dx = fromMiddle ? side / 2 - (slot.x + slot.size / 2) : 0;
+  const dy = fromMiddle ? side / 2 - (slot.y + slot.size / 2) : 0;
+  return () => {
+    "worklet";
+    if (reduced) {
+      return {
+        initialValues: { opacity: 0 },
+        animations: { opacity: withDelay(delay, withTiming(1, { duration: motion.fast })) },
+      };
+    }
+    return {
+      initialValues: {
+        opacity: 0,
+        transform: [{ translateX: dx }, { translateY: dy }, { scale: enter }],
+      },
+      animations: {
+        opacity: withDelay(delay, withTiming(1, { duration: motion.fast })),
+        transform: [
+          { translateX: withDelay(delay, withSpring(0, placing)) },
+          { translateY: withDelay(delay, withSpring(0, placing)) },
+          { scale: withDelay(delay, withSpring(1, placing)) },
+        ],
+      },
+    };
+  };
+};
+
+/**
+ * One place in a room's picture, `size` px square at `x`, `y`. Moved to
+ * another place, as the room grows or shrinks, it goes there on
+ * `teamMotion.picture`, by transform alone: drawn at its new size, scaled
+ * from its old one.
+ */
+function RoomPlace({
+  x,
+  y,
+  size,
+  entering,
+  children,
+}: {
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+  readonly entering: EntryExitAnimationFunction | null;
+  readonly children: ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  const left = useSharedValue(x);
+  const top = useSharedValue(y);
+  const side = useSharedValue(size);
+  useEffect(() => {
+    if (reduced) {
+      left.set(x);
+      top.set(y);
+      side.set(size);
+      return;
+    }
+    left.set(withSpring(x, placing));
+    top.set(withSpring(y, placing));
+    side.set(withSpring(size, placing));
+  }, [x, y, size, reduced, left, top, side]);
+  const placed = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: left.get() },
+      { translateY: top.get() },
+      { scale: side.get() / size },
+    ],
+  }));
+  return (
+    <Animated.View
+      style={[
+        { position: "absolute", top: 0, left: 0, width: size, height: size },
+        { transformOrigin: "top left" },
+        placed,
+      ]}
+    >
+      {/* Its own view, so what comes in does not take the place's moves from it. */}
+      <Animated.View {...(entering === null ? {} : { entering })}>{children}</Animated.View>
+    </Animated.View>
+  );
+}
+
+/**
+ * A room's members, still, in the picture its size gives (`roomPicture`):
+ * two overlapping, three in a triangle, four in a grid, and past four, three
+ * and how many more ("+2"). Idle, or asleep with the bots while offline.
+ * With `entrance`, its members come in one after the other, and the room has
+ * landed once the last of them has. A member who joins after it showed grows
+ * into its place as the others move to theirs; with `split`, all of them come
+ * out of its middle, as the faces a building team melted into come apart.
+ * `awake` lets the faces move, as a team ready to work greets itself, and
+ * `faceRef` gives each its handle.
  */
 export function RoomAvatar({
   members,
   size,
   ground = "background",
   entrance = false,
+  split = false,
+  awake = false,
+  faceRef,
 }: {
   readonly members: ReadonlyArray<{ readonly id: string; readonly avatar: Avatar }>;
   readonly size: number;
   readonly ground?: AvatarGround;
   readonly entrance?: boolean | AvatarEntrance;
+  readonly split?: boolean;
+  readonly awake?: boolean;
+  readonly faceRef?: (id: string) => Ref<AvatarHandle>;
 }) {
-  const [back, front] = members;
+  const reduced = useReducedMotion();
   const state = useContext(AvatarsAsleep) ? "offline" : "idle";
-  const part = Math.round(size * roomAvatarShare);
+  const picture = roomPicture(members.length);
   const at = entrance === false ? null : entrance === true ? { delay: 0 } : entrance;
-  const entering = (index: number, last: boolean) =>
-    at === null
-      ? {}
-      : {
-          entering: dropIn(part, at.delay + index * stage.stagger, last ? at.landed : undefined),
-        };
+  // Who the picture first showed: anyone else came in after, and grows into it.
+  const [first] = useState(() => new Set(members.map((member) => member.id)));
+  const shown = picture.faces.flatMap((slot, index) => {
+    const member = members[index];
+    return member === undefined ? [] : [{ member, slot, index }];
+  });
+  const entering = (
+    member: { readonly id: string },
+    place: { readonly x: number; readonly y: number; readonly size: number },
+    index: number,
+  ): EntryExitAnimationFunction | null => {
+    if (split) return growIn(place, size, true, index * 40, reduced);
+    if (!first.has(member.id)) return growIn(place, size, false, 0, reduced);
+    if (at === null) return null;
+    const last = index === shown.length - 1;
+    return dropIn(place.size, at.delay + index * stage.stagger, last ? at.landed : undefined);
+  };
   return (
     <View
       style={{ width: size, height: size }}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {back !== undefined && (
-        <Animated.View
-          style={{ position: "absolute", top: 0, left: 0 }}
-          {...entering(0, front === undefined)}
+      {shown.map(({ member, slot, index }) => {
+        const place = { x: slot.x * size, y: slot.y * size, size: Math.round(slot.size * size) };
+        return (
+          <RoomPlace
+            key={member.id}
+            x={place.x}
+            y={place.y}
+            size={place.size}
+            entering={entering(member, place, index)}
+          >
+            <BotAvatar
+              avatar={member.avatar}
+              seed={member.id}
+              state={state}
+              size={place.size}
+              still={!awake}
+              cutout={slot.cutout}
+              ground={ground}
+              {...(faceRef === undefined ? {} : { ref: faceRef(member.id) })}
+            />
+          </RoomPlace>
+        );
+      })}
+      {picture.more !== null && (
+        <RoomPlace
+          key="more"
+          x={picture.more.slot.x * size}
+          y={picture.more.slot.y * size}
+          size={Math.round(picture.more.slot.size * size)}
+          entering={null}
         >
-          <BotAvatar avatar={back.avatar} seed={back.id} state={state} size={part} still />
-        </Animated.View>
-      )}
-      {front !== undefined && (
-        <Animated.View style={{ position: "absolute", right: 0, bottom: 0 }} {...entering(1, true)}>
-          <BotAvatar
-            avatar={front.avatar}
-            seed={front.id}
-            state={state}
-            size={part}
-            still
-            cutout
-            ground={ground}
-          />
-        </Animated.View>
+          <View
+            className="items-center justify-center rounded-pill bg-muted"
+            style={{
+              width: Math.round(picture.more.slot.size * size),
+              height: Math.round(picture.more.slot.size * size),
+            }}
+          >
+            <Text
+              className="font-medium text-muted-foreground"
+              style={{ fontSize: Math.max(7, Math.round(picture.more.slot.size * size * 0.46)) }}
+              allowFontScaling={false}
+            >
+              +{picture.more.count}
+            </Text>
+          </View>
+        </RoomPlace>
       )}
     </View>
   );
