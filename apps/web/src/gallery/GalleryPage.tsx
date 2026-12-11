@@ -1086,31 +1086,60 @@ function MotionSection() {
   );
 }
 
-/** How a bot carries itself besides its state (decision 0189). */
+/** How a bot carries itself besides its state (decision 0189), each frame by itself with `&frame=<key>`. */
 function PersonalitySection() {
+  const frames: ReadonlyArray<{
+    readonly key: string;
+    readonly label: string;
+    readonly frame: ReactNode;
+  }> = [
+    {
+      key: "temperaments",
+      label: "Temperament at card size: calm, middle, lively, idle",
+      frame: <Temperaments size={96} />,
+    },
+    {
+      key: "temperaments-list",
+      label: "The same at list size: quiet, as every face under 44 px",
+      frame: <Temperaments size={32} />,
+    },
+    {
+      key: "moods",
+      label: "Each mood, on a calm bot and on a lively one",
+      frame: <Moods size={64} />,
+    },
+    {
+      key: "works",
+      label: "Work: reading, writing, browsing, running a command, searching, and any other",
+      frame: <Works size={80} />,
+    },
+    {
+      key: "room",
+      label:
+        "A room: Ana and Bia wave as it shows; each looks at whoever answers, and nods as it finishes",
+      frame: <RoomLooks size={64} />,
+    },
+    {
+      key: "moments",
+      label: "Moments: a big task done, a first task, a milestone, back on its feet after an error",
+      frame: <Moments size={72} />,
+    },
+    {
+      key: "night",
+      label:
+        "The hour: idle by day, late in the evening, deep in the night; and the day's first open",
+      frame: <Night size={80} />,
+    },
+  ];
   return (
     <Section title="Personality">
-      <Labeled label="Temperament at card size: calm, middle, lively, idle">
-        <Temperaments size={96} />
-      </Labeled>
-      <Labeled label="The same at list size: quiet, as every face under 44 px">
-        <Temperaments size={32} />
-      </Labeled>
-      <Labeled label="Each mood, on a calm bot and on a lively one">
-        <Moods size={64} />
-      </Labeled>
-      <Labeled label="Work: reading, writing, browsing, running a command, searching, and any other">
-        <Works size={80} />
-      </Labeled>
-      <Labeled label="A room: Ana and Bia wave as it shows; each looks at whoever answers, and nods as it finishes">
-        <RoomLooks size={64} />
-      </Labeled>
-      <Labeled label="Moments: a big task done, a first task, a milestone, back on its feet after an error">
-        <Moments size={72} />
-      </Labeled>
-      <Labeled label="The hour: idle by day, late in the evening, deep in the night; and the day's first open">
-        <Night size={80} />
-      </Labeled>
+      {frames
+        .filter(({ key }) => only.frame === null || only.frame === key)
+        .map(({ key, label, frame }) => (
+          <Labeled key={key} label={label}>
+            {frame}
+          </Labeled>
+        ))}
     </Section>
   );
 }

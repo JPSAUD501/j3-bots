@@ -29,6 +29,7 @@ import {
   stage,
   avatarFace,
   avatarLife,
+  type AvatarBearing,
   type AvatarPoke,
   type AvatarSim,
   avatarSeed,
@@ -36,9 +37,12 @@ import {
   createAvatar,
   pointerNear,
   pokeAvatar,
+  plainBearing,
   plainTraits,
   restAvatar,
   restingFace,
+  setAvatarBearing,
+  setAvatarGlance,
   setAvatarShape,
   setAvatarState,
   stepAvatar,
@@ -292,6 +296,13 @@ export interface BotAvatarProps {
   readonly state: AvatarState;
   /** Its turn is stalled: it holds its still form. */
   readonly stalled?: boolean;
+  /**
+   * How it carries itself besides its state (decision 0189): its temperament,
+   * its mood, the work it is on and the hour. Plain when left out.
+   */
+  readonly bearing?: AvatarBearing;
+  /** Where a teammate it looks at is, as an eye direction (`glanceToward`); null for nobody. */
+  readonly glance?: { readonly x: number; readonly y: number } | null;
   /** In px. */
   readonly size: number;
   /** Draws the still form and never moves, as beside a message. */
@@ -455,6 +466,8 @@ function MovingAvatar({
   seed,
   state,
   stalled = false,
+  bearing = plainBearing,
+  glance = null,
   size,
   cutout = false,
   ground = "background",
@@ -573,6 +586,14 @@ function MovingAvatar({
       return setAvatarShape(current, shape);
     });
   }, [shape, size, reduced, shapeValue, halfRate, resting, sim]);
+
+  // Its bearing and whom it looks at, which it eases into.
+  useEffect(() => {
+    sim.modify((current) => {
+      "worklet";
+      return setAvatarGlance(setAvatarBearing(current, bearing), glance);
+    });
+  }, [bearing, glance, sim]);
 
   // A change of state turns the sim, which eases into the new pose; a still avatar redraws.
   useEffect(() => {
@@ -1275,7 +1296,7 @@ export function RoomAvatar({
 }
 
 /** How much of each face in a stack the next one leaves showing. */
-const stackStep = 0.62;
+export const stackStep = 0.62;
 
 /**
  * Faces side by side, each over the one before it, as a header shows a room's

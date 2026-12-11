@@ -27,7 +27,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type AvatarHandle, BotAvatar } from "../components/avatar/BotAvatar";
 
 /** Three temperaments far apart: a calm, steady bot; one in the middle; a lively one. */
-export const sampleTemperaments: ReadonlyArray<{
+const sampleTemperaments: ReadonlyArray<{
   readonly name: string;
   readonly temperament: Temperament;
   readonly avatar: Avatar;
@@ -62,7 +62,7 @@ export function Temperaments({ size }: { size: number }) {
   return (
     <div
       data-gallery-block={`personality-temperaments-${size}`}
-      className="flex flex-wrap items-end gap-8 pt-10 pb-2"
+      className="flex w-fit flex-wrap items-end gap-8 pt-10 pb-2"
     >
       {sampleTemperaments.map(({ name, temperament, avatar }) => (
         <Captioned key={name} caption={name}>
@@ -83,7 +83,7 @@ export function Temperaments({ size }: { size: number }) {
 export function Moods({ size }: { size: number }) {
   const [calm, , lively] = sampleTemperaments;
   return (
-    <div data-gallery-block="personality-moods" className="flex flex-col gap-4 pt-10 pb-2">
+    <div data-gallery-block="personality-moods" className="flex w-fit flex-col gap-4 pt-10 pb-2">
       {[calm, lively].flatMap((one) =>
         one === undefined
           ? []
@@ -116,7 +116,7 @@ export function Works({ size }: { size: number }) {
   return (
     <div
       data-gallery-block="personality-works"
-      className="flex flex-wrap items-end gap-6 pt-10 pb-2"
+      className="flex w-fit flex-wrap items-end gap-6 pt-10 pb-2"
     >
       {works.map((work) => (
         <Captioned key={work ?? "other"} caption={work ?? "other work"}>
@@ -171,7 +171,7 @@ export function RoomLooks({ size }: { size: number }) {
     for (const member of gesture.toward.keys()) handles.current.get(member)?.poke(gesture.poke);
   }, [gesture]);
   return (
-    <div data-gallery-block="personality-room" className="flex items-end gap-0 pt-10 pb-2">
+    <div data-gallery-block="personality-room" className="flex w-fit items-end gap-0 pt-10 pb-2">
       {roomMembers.map((member, index) => {
         const other = looks.get(member.id);
         const at = other === undefined ? -1 : members.indexOf(other);
@@ -190,7 +190,9 @@ export function RoomLooks({ size }: { size: number }) {
               seed={member.id}
               state={state}
               glance={
-                at < 0 ? null : glanceToward({ x: index * step, y: 0 }, { x: at * step, y: 0 }, size)
+                at < 0
+                  ? null
+                  : glanceToward({ x: index * step, y: 0 }, { x: at * step, y: 0 }, size)
               }
               size={size}
             />
@@ -222,7 +224,7 @@ export function Moments({ size }: { size: number }) {
     };
   }, []);
   return (
-    <div data-gallery-block="personality-moments" className="flex flex-col gap-4 pt-12 pb-2">
+    <div data-gallery-block="personality-moments" className="flex w-fit flex-col gap-4 pt-12 pb-2">
       {[calm, lively].flatMap((one) =>
         one === undefined
           ? []
@@ -278,7 +280,7 @@ export function Night({ size }: { size: number }) {
   return (
     <div
       data-gallery-block="personality-night"
-      className="flex flex-wrap items-end gap-8 pt-10 pb-2"
+      className="flex w-fit flex-wrap items-end gap-8 pt-10 pb-2"
     >
       {hours.map(([caption, hour]) => (
         <Captioned key={caption} caption={caption}>
