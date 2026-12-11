@@ -32,6 +32,7 @@ import {
   type Bot,
   type BotFile,
   type BotState,
+  type Temperament,
   type Device,
   type EngineStatus,
   type Entry,
@@ -145,6 +146,19 @@ export function sampleTeam(now: DateTime.Utc) {
     ],
   };
 
+  // Each set from its job, as a bot sets its own; Moss, with no job yet, has none.
+  const temperaments: Readonly<Record<string, Temperament>> = {
+    Scout: { energy: "mid", curiosity: "high", warmth: "mid" },
+    Juniper: { energy: "high", curiosity: "mid", warmth: "high" },
+    Atlas: { energy: "low", curiosity: "low", warmth: "low" },
+    Wren: { energy: "low", curiosity: "mid", warmth: "mid" },
+    Ledger: { energy: "low", curiosity: "low", warmth: "mid" },
+    Otto: { energy: "mid", curiosity: "mid", warmth: "mid" },
+    Maple: { energy: "mid", curiosity: "high", warmth: "low" },
+    Iris: { energy: "high", curiosity: "high", warmth: "high" },
+    Pip: { energy: "mid", curiosity: "low", warmth: "high" },
+  };
+
   function bot(
     id: BotId,
     name: string,
@@ -182,6 +196,8 @@ export function sampleTeam(now: DateTime.Utc) {
       opening: false,
       openingStarted: false,
       suggestedReply: null,
+      temperament: temperaments[name] ?? null,
+      moment: null,
       createdAt: ago(60 * 24 * 30),
       ...(extra.madeBy === undefined ? {} : { madeBy: extra.madeBy }),
     };

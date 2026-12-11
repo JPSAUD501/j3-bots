@@ -12,6 +12,7 @@ import {
   resolveAvatar,
   type AvatarFace,
   type AvatarShapeName,
+  type AvatarSim,
   avatarBlush,
   avatarBusy,
   avatarCaret,
@@ -23,12 +24,16 @@ import {
   avatarSpiral,
   createAvatar,
   pokeAvatar,
+  plainBearing,
   restAvatar,
   restingFace,
+  setAvatarBearing,
+  setAvatarGlance,
   setAvatarShape,
   setAvatarState,
   stepAvatar,
   stillFace,
+  type AvatarBearing,
   type AvatarPoke,
   type AvatarSim,
   type AvatarState,
@@ -79,6 +84,13 @@ export interface BotAvatarProps {
   readonly state: AvatarState;
   /** A stalled turn: the avatar holds its state's still form. */
   readonly stalled?: boolean;
+  /**
+   * How it carries itself besides its state (decision 0189): its temperament,
+   * its mood, the work it is on and the hour. Plain when left out.
+   */
+  readonly bearing?: AvatarBearing;
+  /** Where a teammate it looks at is, as an eye direction (`glanceToward`); null for nobody. */
+  readonly glance?: { readonly x: number; readonly y: number } | null;
   /** In px. It frames well at 24 in lists, 40 in the roster and 96 on a profile. */
   readonly size: number;
   /** Draws the state without motion: for previews of reduced motion, and quiet places. */
@@ -305,7 +317,16 @@ interface Live {
   readonly stalled: boolean;
   readonly still: boolean;
   readonly shape: AvatarShapeName;
+  readonly bearing: AvatarBearing;
+  readonly glance: { readonly x: number; readonly y: number } | null;
 }
+
+/** `sim` following `live`: its state, shape, bearing and glance. */
+const following = (sim: AvatarSim, live: Live): AvatarSim =>
+  setAvatarGlance(
+    setAvatarBearing(setAvatarShape(setAvatarState(sim, live.state), live.shape), live.bearing),
+    live.glance,
+  );
 
 /** What a mounted avatar takes from its component. */
 interface Controller {
@@ -335,7 +356,7 @@ function mountAvatar(
   landed: () => void,
 ): { readonly controller: Controller; readonly stop: () => void } {
   let live = initial;
-  let sim = setAvatarShape(createAvatar(seed, live.state), live.shape);
+  let sim = following(createAvatar(seed, live.state), live);
   const draw = painter(
     svg,
     () => size,
@@ -418,7 +439,7 @@ function mountAvatar(
     controller: {
       update: (next) => {
         live = next;
-        sim = setAvatarShape(setAvatarState(sim, next.state), next.shape);
+        sim = following(sim, next);
         if (moving()) running.restate();
         else drawStill();
       },
@@ -565,6 +586,8 @@ export function BotAvatar({
   seed,
   state,
   stalled = false,
+  bearing = plainBearing,
+  glance = null,
   size,
   still = false,
   entrance = false,
@@ -576,13 +599,13 @@ export function BotAvatar({
   const { shape, color } = resolveAvatar(avatar);
   const svgRef = useRef<SVGSVGElement>(null);
   const controller = useRef<Controller | null>(null);
-  const latest = useRef<Live>({ state, stalled, still, shape });
+  const latest = useRef<Live>({ state, stalled, still, shape, bearing, glance });
   const seedNumber = avatarSeed(seed);
 
   useEffect(() => {
-    latest.current = { state, stalled, still, shape };
+    latest.current = { state, stalled, still, shape, bearing, glance };
     controller.current?.update(latest.current);
-  }, [state, stalled, still, shape]);
+  }, [state, stalled, still, shape, bearing, glance]);
 
   // One sim per bot: a new seed or size starts it again. Its entrance is its first mount's alone.
   const entranceAt = useRef(entrance === false ? null : entrance === true ? 0 : entrance.delay);

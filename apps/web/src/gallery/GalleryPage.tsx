@@ -292,6 +292,7 @@ import { DesktopBrowser } from "../browser/desktop/DesktopBrowser";
 import type { BrowserLogins } from "../browser/desktop/logins";
 import { BrowserHelpCard } from "../components/BrowserHelpCard";
 import { PointerStage } from "./PointerStage";
+import { Moments, Moods, Night, RoomLooks, Temperaments, Works } from "./personality";
 import type { BarPresence, TabFace } from "../browser/desktop/presence/bar";
 import { TabHold } from "../browser/TabHold";
 import {
@@ -504,6 +505,7 @@ export default function GalleryPage() {
                   <PrimitivesSection />
                   <MotionSection />
                   <AvatarsSection />
+                  <PersonalitySection />
                   <NotificationsSection />
                   <RosterSection />
                   <BotCardSection />
@@ -1079,6 +1081,35 @@ function MotionSection() {
           {press.roundScale} and a row to {press.rowScale}, then springs back on pop. Reduced motion
           keeps the colors and drops every move.
         </p>
+      </Labeled>
+    </Section>
+  );
+}
+
+/** How a bot carries itself besides its state (decision 0189). */
+function PersonalitySection() {
+  return (
+    <Section title="Personality">
+      <Labeled label="Temperament at card size: calm, middle, lively, idle">
+        <Temperaments size={96} />
+      </Labeled>
+      <Labeled label="The same at list size: quiet, as every face under 44 px">
+        <Temperaments size={32} />
+      </Labeled>
+      <Labeled label="Each mood, on a calm bot and on a lively one">
+        <Moods size={64} />
+      </Labeled>
+      <Labeled label="Work: reading, writing, browsing, running a command, searching, and any other">
+        <Works size={80} />
+      </Labeled>
+      <Labeled label="A room: Ana and Bia wave as it shows; each looks at whoever answers, and nods as it finishes">
+        <RoomLooks size={64} />
+      </Labeled>
+      <Labeled label="Moments: a big task done, a first task, a milestone, back on its feet after an error">
+        <Moments size={72} />
+      </Labeled>
+      <Labeled label="The hour: idle by day, late in the evening, deep in the night; and the day's first open">
+        <Night size={80} />
       </Labeled>
     </Section>
   );
@@ -8409,6 +8440,8 @@ function MiniAppFrame({
       id: bot.id,
       profile: { name: bot.profile.name, title: bot.profile.title, avatar: bot.profile.avatar },
       state: bot.state,
+      temperament: bot.temperament,
+      moment: bot.moment,
       stoppable: bot.state._tag === "working",
       browser: bot.browser,
     },

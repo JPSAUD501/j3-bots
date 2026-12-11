@@ -789,15 +789,8 @@ const ACTS = {
     { until: 0.32, duck: 1.5 },
     { until: 0.42 },
   ],
-  tap: [
-    { until: 0.06, duck: 2 },
-    { until: 0.34, launch: 2.4 },
-    { until: 0.42 },
-  ],
-  click: [
-    { until: 0.1, duck: 1.4, shift: 0.8 },
-    { until: 0.32 },
-  ],
+  tap: [{ until: 0.06, duck: 2 }, { until: 0.34, launch: 2.4 }, { until: 0.42 }],
+  click: [{ until: 0.1, duck: 1.4, shift: 0.8 }, { until: 0.32 }],
 } as const satisfies Record<string, ReadonlyArray<Beat>>;
 
 type ActName = keyof typeof ACTS;
@@ -894,11 +887,7 @@ const FONDNESS = 0.3;
  * and winks, a cool one flicks its antenna and scans.
  */
 const TEMPER_ACTS = {
-  energy: [
-    ["stretch", "tilt", "hum"],
-    [],
-    ["bounce", "tapDance", "shuffle", "flick"],
-  ],
+  energy: [["stretch", "tilt", "hum"], [], ["bounce", "tapDance", "shuffle", "flick"]],
   curiosity: [["stretch", "fidget"], [], ["around", "peek", "scan", "tilt"]],
   warmth: [["flick", "scan"], [], ["hum", "wink"]],
 } as const satisfies {
@@ -917,12 +906,27 @@ const TEMPER_FONDNESS = 0.35;
  * or shakes it off; content hums or winks; calm sways; sleepy dozes.
  */
 const MOOD_ACTS = {
-  proud: [["preen", "stretch"], ["bounce", "tapDance"]],
-  relieved: [["stretch", "tilt"], ["wobble", "fidget"]],
+  proud: [
+    ["preen", "stretch"],
+    ["bounce", "tapDance"],
+  ],
+  relieved: [
+    ["stretch", "tilt"],
+    ["wobble", "fidget"],
+  ],
   focused: [[], []],
-  content: [["hum", "tilt"], ["wink", "shuffle"]],
-  calm: [["tilt", "around"], ["tilt", "around"]],
-  sleepy: [["yawn", "nodOff"], ["yawn", "fidget"]],
+  content: [
+    ["hum", "tilt"],
+    ["wink", "shuffle"],
+  ],
+  calm: [
+    ["tilt", "around"],
+    ["tilt", "around"],
+  ],
+  sleepy: [
+    ["yawn", "nodOff"],
+    ["yawn", "fidget"],
+  ],
 } as const satisfies Readonly<
   Record<AvatarMoodName, readonly [ReadonlyArray<ActName>, ReadonlyArray<ActName>]>
 >;
@@ -1596,6 +1600,12 @@ function gathered(sim: AvatarSim): number {
   return sim.pressed ? smooth((sim.time - sim.pressedAt - GATHER.after) / GATHER.over) : 0;
 }
 
+/** Whether `state` is a bot at rest: idle, or with something of its own unread. */
+function atRest(state: AvatarState): boolean {
+  "worklet";
+  return state === "idle" || state === "unread";
+}
+
 /** `sim` after `poke`. */
 export function pokeAvatar(sim: AvatarSim, poke: AvatarPoke): AvatarSim {
   "worklet";
@@ -1680,10 +1690,13 @@ export function pokeAvatar(sim: AvatarSim, poke: AvatarPoke): AvatarSim {
     case "composed":
       return begin(woken, tempered(sim, "composedCalm", "composed", "composedLively"));
     case "dawn":
+      // Only at rest: it never covers work or what waits on the operator.
+      if (!atRest(sim.state)) return sim;
       return begin(woken, tempered(sim, "dawnCalm", "dawn", "dawnLively"));
     case "teamNod":
       return begin(woken, "teamNod", glanceSide(sim));
     case "hail":
+      if (!atRest(sim.state)) return sim;
       return begin(woken, "hail", glanceSide(sim));
     case "arrive":
     case "drop":
