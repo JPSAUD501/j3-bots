@@ -181,7 +181,7 @@ export function RosterRow({
   // An idle bot's avatar already says it with its dark light; other rows mark it with a dot.
   const unreadDot = item.unread && (item._tag === "room" || item.bot.state._tag !== "idle");
   const makesWay = withMenu
-    ? "transition-opacity duration-(--duration-fast) pointer-fine:group-hover/entry:opacity-0 pointer-fine:group-focus-within/entry:opacity-0 pointer-fine:group-has-data-popup-open/entry:opacity-0"
+    ? "transition-opacity duration-(--duration-fast) pointer-fine:not-in-data-team-dragging:group-hover/entry:opacity-0 pointer-fine:group-focus-within/entry:opacity-0 pointer-fine:group-has-data-popup-open/entry:opacity-0"
     : undefined;
   // A room's light is its first member's color.
   const face = item._tag === "bot" ? item.bot.profile.avatar : memberAvatars[0]?.avatar;

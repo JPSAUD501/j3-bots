@@ -412,7 +412,13 @@ export function TeamDrag({
           from.join,
           from.members,
         );
-        flyTo.set({ ...square, final: deliveredFinal && room !== undefined, gone: false });
+        // A row scrolled out of view takes the face only as far as the list's edge nearest it,
+        // where it stops clear of the edge by a quarter of the face: room for an antenna and the
+        // flight's overshoot.
+        const clear = square.size / 4;
+        const bottom = from.frame.height - square.size;
+        const y = square.y < 0 ? clear : square.y > bottom ? bottom - clear : square.y;
+        flyTo.set({ ...square, y, final: deliveredFinal && room !== undefined, gone: false });
       });
     };
     measure();

@@ -130,6 +130,23 @@ function landing(row: HTMLElement, outcome: DropOutcome["_tag"], members: number
   return { x: face.left + slot.x * side, y: face.top + slot.y * side, size: slot.size * side };
 }
 
+/**
+ * `square` on `row`, kept within what the list scrolling `row` shows: a row
+ * scrolled out of view takes a face only as far as the list's edge nearest
+ * it, so the face never flies out over the roster's header or the window.
+ */
+function inView(row: HTMLElement, square: Square): Square {
+  const list = row.closest<HTMLElement>("[data-roster-scroll]");
+  if (list === null) return square;
+  const { top, bottom } = list.getBoundingClientRect();
+  // Past an edge, it stops clear of it by a quarter of the face: room for an antenna and the
+  // flight's overshoot.
+  const clear = square.size / 4;
+  if (square.y < top) return { ...square, y: top + clear };
+  if (square.y + square.size > bottom) return { ...square, y: bottom - square.size - clear };
+  return square;
+}
+
 /** The row shown for the roster's `key`: in the list, the Pinned strip or the folded rail, whichever is on screen. */
 function rowOf(key: string): HTMLElement | null {
   const rows = document.querySelectorAll<HTMLElement>(`[data-roster-row="${CSS.escape(key)}"]`);
@@ -460,7 +477,8 @@ export function DragEngine({
       heldFace.current?.change((sim) => playAvatar(poseAvatar(sim, null), teamMotion.relief));
       const members = outcome._tag === "join" ? (roomOf(outcome.roomId)?.members.length ?? 0) : 1;
       // Where it lands: the room's row once the roster shows it, the row it was let go on until
-      // then, each read as the list moves under the face; where it last was once neither is there.
+      // then, each read as the list moves under the face and kept within what the list shows;
+      // where it last was once neither is there.
       const { element } = target;
       let last = landing(element, outcome._tag, members);
       const to = (): Aim => {
@@ -468,7 +486,7 @@ export function DragEngine({
         if (going._tag === "none") return { _tag: "gone" };
         const room = going._tag === "on" ? rowOf(going.key) : null;
         const row = room ?? (element.isConnected ? element : null);
-        if (row !== null) last = landing(row, outcome._tag, members);
+        if (row !== null) last = inView(row, landing(row, outcome._tag, members));
         return {
           _tag: "flying",
           to: last,

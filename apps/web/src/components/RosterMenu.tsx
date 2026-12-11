@@ -362,7 +362,7 @@ export function WithMenu({
               size="icon-sm"
               aria-label={label}
               className={cn(
-                "absolute opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 data-popup-open:opacity-100 pointer-coarse:hidden",
+                "absolute opacity-0 group-focus-within/entry:opacity-100 not-in-data-team-dragging:group-hover/entry:opacity-100 data-popup-open:opacity-100 pointer-coarse:hidden",
                 buttonClassName,
               )}
             />

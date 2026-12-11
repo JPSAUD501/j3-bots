@@ -39,7 +39,7 @@ function PairRow({ pair, selected, render, ...props }: PairRowProps) {
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-baseline gap-2">
             <span className="truncate text-sm font-medium">{pairTitle(pair.botIds, ctx)}</span>
-            <span className="ms-auto shrink-0 text-2xs text-muted-foreground tabular-nums transition-opacity duration-(--duration-fast) pointer-fine:group-hover/entry:opacity-0 pointer-fine:group-focus-within/entry:opacity-0 pointer-fine:group-has-data-popup-open/entry:opacity-0">
+            <span className="ms-auto shrink-0 text-2xs text-muted-foreground tabular-nums transition-opacity duration-(--duration-fast) pointer-fine:not-in-data-team-dragging:group-hover/entry:opacity-0 pointer-fine:group-focus-within/entry:opacity-0 pointer-fine:group-has-data-popup-open/entry:opacity-0">
               {activityTime(pair.lastMessage.createdAt, ctx)}
             </span>
           </span>
