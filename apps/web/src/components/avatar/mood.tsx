@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Bot, EntryPreview } from "@j3-bots/contracts";
-import { useAsleep, useAvatarMood } from "@j3-bots/client-runtime/react";
+import { useAsleep, useAvatarLook } from "@j3-bots/client-runtime/react";
 import { type ReactNode, type Ref, use } from "react";
 import { type AvatarEntrance, type AvatarHandle, AvatarsAsleep, BotAvatar } from "./BotAvatar";
 
@@ -38,7 +38,7 @@ export function LiveBotAvatar({
   readonly ref?: Ref<AvatarHandle>;
 }) {
   const offline = use(AvatarsAsleep);
-  const mood = useAvatarMood(bot, { unread, lastEntry, offline });
+  const mood = useAvatarLook(bot, { unread, lastEntry, offline });
   return (
     <BotAvatar
       avatar={bot.profile.avatar}

@@ -3,7 +3,7 @@ import { BotId, EntryId, type BotState, type NotificationKind } from "@j3-bots/c
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 import { at, preview } from "../../test/fixtures.ts";
-import { avatarMood, notificationState, speakingUntil } from "./avatar.ts";
+import { avatarLook, notificationState, speakingUntil } from "./avatar.ts";
 
 const since = at("2026-11-20T10:00:00Z");
 const working: BotState = {
@@ -19,11 +19,11 @@ const working: BotState = {
 };
 const quiet = { unread: false, speaking: false, offline: false };
 
-describe("avatarMood", () => {
+describe("avatarLook", () => {
   it("shows a turn under way as thinking or working, and an idle bot as idle", () => {
-    expect(avatarMood({ _tag: "idle" }, quiet)).toEqual({ state: "idle", stalled: false });
+    expect(avatarLook({ _tag: "idle" }, quiet)).toEqual({ state: "idle", stalled: false });
     expect(
-      avatarMood(
+      avatarLook(
         {
           _tag: "thinking",
           since,
@@ -34,29 +34,29 @@ describe("avatarMood", () => {
         quiet,
       ).state,
     ).toBe("thinking");
-    expect(avatarMood(working, quiet).state).toBe("working");
+    expect(avatarLook(working, quiet).state).toBe("working");
   });
 
   it("shows an idle bot with something unread as unread, and a busy one as busy", () => {
-    expect(avatarMood({ _tag: "idle" }, { ...quiet, unread: true }).state).toBe("unread");
-    expect(avatarMood(working, { ...quiet, unread: true }).state).toBe("working");
+    expect(avatarLook({ _tag: "idle" }, { ...quiet, unread: true }).state).toBe("unread");
+    expect(avatarLook(working, { ...quiet, unread: true }).state).toBe("working");
   });
 
   it("lets a bot speak over its turn, but never over what waits on the operator", () => {
     const speaking = { ...quiet, speaking: true };
-    expect(avatarMood(working, speaking).state).toBe("speaking");
-    expect(avatarMood({ _tag: "idle" }, { ...speaking, unread: true }).state).toBe("speaking");
+    expect(avatarLook(working, speaking).state).toBe("speaking");
+    expect(avatarLook({ _tag: "idle" }, { ...speaking, unread: true }).state).toBe("speaking");
     expect(
-      avatarMood({ _tag: "waiting", entryId: EntryId.make("q"), since: null }, speaking).state,
+      avatarLook({ _tag: "waiting", entryId: EntryId.make("q"), since: null }, speaking).state,
     ).toBe("waiting");
     expect(
-      avatarMood({ _tag: "blocked", failure: "usage-limit", retryAt: null }, speaking).state,
+      avatarLook({ _tag: "blocked", failure: "usage-limit", retryAt: null }, speaking).state,
     ).toBe("blocked");
   });
 
   it("shows every bot asleep while the client cannot see the server", () => {
     expect(
-      avatarMood(
+      avatarLook(
         { _tag: "waiting", entryId: EntryId.make("q"), since: null },
         { ...quiet, offline: true },
       ),
@@ -64,12 +64,12 @@ describe("avatarMood", () => {
   });
 
   it("holds a stalled turn still, thinking or working alike", () => {
-    expect(avatarMood({ ...working, stalled: true }, quiet)).toEqual({
+    expect(avatarLook({ ...working, stalled: true }, quiet)).toEqual({
       state: "working",
       stalled: true,
     });
     expect(
-      avatarMood(
+      avatarLook(
         {
           _tag: "thinking",
           since,

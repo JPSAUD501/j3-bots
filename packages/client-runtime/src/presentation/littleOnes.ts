@@ -902,8 +902,10 @@ function faceOf(
   return {
     lidTop: eased.lidTop,
     lidBottom: eased.lidBottom,
+    slant: 0,
     blink,
     pupil: eased.pupil,
+    glint: 0,
     gazeX: Math.min(1, Math.max(-1, gaze.x)),
     gazeY: Math.min(1, Math.max(-1, gaze.y)),
     shut: eased.shut,
