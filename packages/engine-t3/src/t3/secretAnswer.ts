@@ -10,7 +10,7 @@ import type { SecretAnswer } from "../Engine.ts";
  * value for exactly those fields (`answersSecretRequest`). The card numbers
  * the fields in the order the bot asked for them. The engine takes a request
  * with fields only as `values`, keyed by every one of its names and no other,
- * and one without as `secret` (**Read** at `bc0f04d`, `SecretRequests.ts`,
+ * and one without as `secret` (**Read** at `64fe9a6`, `SecretRequests.ts`,
  * `answerValues`).
  */
 export const secretAnswerFor = (

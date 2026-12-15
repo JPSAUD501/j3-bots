@@ -17,7 +17,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 // nothing else of T3 Code's home: never its secrets, its database or its
 // settings.
 //
-// **Read** at `bc0f04d` (T3 Code 0.1.13): the server writes
+// **Read** at `64fe9a6` (T3 Code 0.1.16): the server writes
 // `<home>/userdata/server-runtime.json` with its `port`, and no token
 // (`serverRuntimeState.ts`); its default port is 3773 (`config.ts`); it
 // answers `GET /.well-known/t3/environment` without authentication; it
@@ -43,7 +43,7 @@ const RUNTIME_FILE_LIMIT = 16 * 1024;
 
 /**
  * The person's T3 Code home, as T3 Code itself resolves it (**Read** at
- * `bc0f04d`, `resolveBaseDir` and `expandHomePath` in `os-jank.ts`):
+ * `64fe9a6`, `resolveBaseDir` and `expandHomePath` in `os-jank.ts`):
  * `T3CODE_HOME` when the server's environment sets it, trimmed, with a
  * leading `~`, `~/` or `~\` read as the user's home folder; else `.t3` in
  * the user's home folder (`%USERPROFILE%` on Windows). T3 Code resolves a

@@ -392,7 +392,7 @@ export const serve = Effect.fn("desktop.updates")(function* (
        * installer starts it on Windows, and `restartApp` starts an AppImage,
        * which electron-updater replaced. What the restart brings back is kept
        * and the server this computer runs is stopped first, as T3 Code's
-       * desktop stops its own (read at bc0f04d,
+       * desktop stops its own (read at 64fe9a6,
        * `apps/desktop/src/updates/DesktopUpdates.ts`). Where "Updating J3
        * Bots…" shows, the Windows installer shows its own progress after it
        * rather than install silently, so nothing looks frozen until the new

@@ -14,7 +14,7 @@ import { ProviderAccounts } from "./Accounts.ts";
  * limit that reset or a harness that broke shows without the operator asking.
  * The engine has a periodic check of its own, but runs it only while one of
  * its clients reports being in front of someone, which J3 Bots never does
- * (**Read** at `bc0f04d`, `shouldRefreshOnInterval` in
+ * (**Read** at `64fe9a6`, `shouldRefreshOnInterval` in
  * `provider-core/src/server/managedProvider.ts` and `shouldRunScopeWork` in
  * `background/BackgroundPolicy.ts`). A check the engine cannot take now is
  * skipped: the next one comes as scheduled, and the engine checks each

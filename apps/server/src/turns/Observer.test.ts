@@ -947,8 +947,8 @@ it.effect("retries a held queue's resume whose reply was lost", () =>
 );
 
 // The engine starts a requeued steer on the model it was sent with, and moves
-// the session back to it (**Read** at bc0f04d, `Orchestrator.ts`,
-// `queuedRunModelSelection`, L1077-1085).
+// the session back to it (**Read** at 64fe9a6, `Orchestrator.ts`,
+// `queuedRunModelSelection`, L1190-1198).
 it.effect(
   "brings the session back to the bot's model after a requeued steer ran on an older one",
   () =>

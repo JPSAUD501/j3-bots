@@ -9,7 +9,7 @@ import { chromeFolders, chromePlatformOf } from "./chrome.ts";
 
 // What the server's own browser, Chrome for Testing (`chrome.ts`), needs from
 // a Linux host: the checks T3 Code's `t3 browser setup` makes for its browser
-// (**Read** at `bc0f04d`, `apps/server/src/preview/PreviewBrowserHost.ts` and
+// (**Read** at `64fe9a6`, `apps/server/src/preview/PreviewBrowserHost.ts` and
 // `apps/server/src/cli/browser.ts`), made for this one. Nothing here changes
 // the host. The fix is plain commands that run, as root, only system tools:
 // never the browser or J3 Bots, files the service account can replace.

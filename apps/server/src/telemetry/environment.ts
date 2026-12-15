@@ -2,7 +2,7 @@
 
 // Whether the server's environment lets it send usage data at all, and where
 // to. The operator's switch in Settings decides the rest (`TelemetrySwitch`).
-// The rules follow T3 Code's at `bc0f04d` (`AnalyticsService.ts` and
+// The rules follow T3 Code's at `64fe9a6` (`AnalyticsService.ts` and
 // `packages/shared/src/otelEnvironment.ts`, MIT), with J3 Bots' own names.
 
 /** J3 Bots' PostHog project, US cloud. */

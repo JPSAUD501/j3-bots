@@ -3578,6 +3578,9 @@ export const en = {
   "accounts.compaction.off": "Never",
   "accounts.compaction.off.hint":
     "Only when the context is full. A turn after a long wait resends all of it.",
+  "accounts.backgroundCompaction": "Compact in the background",
+  "accounts.backgroundCompaction.hint":
+    "As a bot’s context nears its limit, a summary is made while it works, so it never stops mid-task to compact. Each summary uses some of your AI plan, even when the bot finishes before it needs it.",
   "newBot.model": "Runs on",
   "editBot.permissionMode": "Permission mode",
   "editBot.nextTurn": "{name} uses the new settings from its next task.",

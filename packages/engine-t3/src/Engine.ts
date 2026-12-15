@@ -72,7 +72,7 @@ export type Delivery =
    * command (`/name` first, no attachments), which a provider would run in
    * place of the turn's task. It refuses (`DispatchRejected`) a steer into a
    * turn that waits behind another, or that ended any way but completing.
-   * **Read** at `bc0f04d`, `CommandPolicy.ts`, `resolveMessageDispatch` and
+   * **Read** at `64fe9a6`, `CommandPolicy.ts`, `resolveMessageDispatch` and
    * `resolveMessageDispatchIntent`, and `Orchestrator.ts`, `dispatchSteerIntoRun`.
    */
   | { readonly _tag: "steer"; readonly turnId: TurnId };
@@ -90,7 +90,7 @@ export type DispatchDisposition =
   /**
    * A `start` became turn `turnId`, which waits behind a turn that began before
    * the engine applied the start. It is delivered when `turnId` starts, and
-   * never if `stop` cancels it first. **Read** at `bc0f04d`.
+   * never if `stop` cancels it first. **Read** at `64fe9a6`.
    */
   | { readonly _tag: "queued"; readonly turnId: TurnId }
   /**
@@ -103,14 +103,14 @@ export type DispatchDisposition =
    * steers it in when the turn starts, or runs it as the follow-up turn if the
    * turn ends first), or its provider steers only by interrupting the turn and
    * restarting it with the message, which keeps `turnId` (one turn, several
-   * attempts). **Read** at `bc0f04d`.
+   * attempts). **Read** at `64fe9a6`.
    */
   | { readonly _tag: "steered"; readonly turnId: TurnId }
   /**
    * A `steer` became turn `turnId` of its own: the target turn had completed or
    * was completing, its provider can neither steer nor restart, or the message
    * reads as a slash command. It starts at once if the session is idle, or
-   * after the running turn otherwise. **Read** at `bc0f04d`.
+   * after the running turn otherwise. **Read** at `64fe9a6`.
    */
   | { readonly _tag: "new-turn"; readonly turnId: TurnId };
 
@@ -149,7 +149,7 @@ export interface StagedAttachment {
   /**
    * Until when a dispatch can name it, first send or resend. The engine
    * removes an upload no message names after 24 hours, and a claimed one stays
-   * as the source of copies until then (**Read** at `bc0f04d`,
+   * as the source of copies until then (**Read** at `64fe9a6`,
    * `apps/server/src/attachmentStore.ts`); the adapter reports half of that.
    * Past it, stage the file again before the next send, first send or
    * recovery alike.
@@ -162,8 +162,8 @@ export interface StagedAttachment {
  * engine takes a dismissal only of a question that does not hold its turn,
  * and refuses it for every question a harness asks while its turn waits
  * (**Verified** on `0.1.11` with the scripted agent, and the code it rests on
- * is unchanged at `bc0f04d`: "This question needs an answer. Answer it or
- * stop the turn."; **Read** at `bc0f04d`,
+ * is unchanged at `64fe9a6`: "This question needs an answer. Answer it or
+ * stop the turn."; **Read** at `64fe9a6`,
  * `Orchestrator.ts`, `dispatchThreadUserInputDismiss`, which takes it only for
  * a request whose `responseCapability` is `message`, and the Claude Code,
  * Codex and ACP adapters, which give every question they wait on `live`).
@@ -347,7 +347,7 @@ export interface EngineOptions {
    * `promptSuggestionsEnabled`, which every provisioning writes and a change
    * while the engine runs updates. Codex follows a change at its next turn;
    * Claude Code when a session next starts its harness process (**Read** at
-   * `bc0f04d`, `ProviderSessionManager.ts`, `promptSuggestionsEnabled`, read
+   * `64fe9a6`, `ProviderSessionManager.ts`, `promptSuggestionsEnabled`, read
    * per Codex turn and per Claude Code query).
    */
   readonly suggestReplies: Stream.Stream<boolean>;
@@ -355,10 +355,18 @@ export interface EngineOptions {
    * When a Claude Code session nobody is in compacts its context
    * (`IdleCompaction`): the current value, then every change. The engine
    * reads it as its `idleCompaction`, which every provisioning writes and a
-   * change while the engine runs updates (**Read** at `bc0f04d`,
+   * change while the engine runs updates (**Read** at `64fe9a6`,
    * `contracts/src/settings.ts`, `IDLE_COMPACTION_MODES`).
    */
   readonly idleCompaction: Stream.Stream<IdleCompaction>;
+  /**
+   * Whether the harnesses compact a session's context in the background as
+   * it nears its limit, so the swap lands between turns (decision 0191): the
+   * current value, then every change. The engine reads it as its
+   * `backgroundCompactionEnabled`, which every provisioning writes and a
+   * change while the engine runs updates.
+   */
+  readonly backgroundCompaction: Stream.Stream<boolean>;
   /**
    * The folder of the skills every bot shares, one folder per skill with a
    * `SKILL.md`. Each Claude Code and Codex instance lists them as its own
@@ -581,7 +589,7 @@ export class Engine extends Context.Service<
      * The workspace folder is left alone. Succeeds if the project is already
      * gone. The engine drops the project's settings overrides, its browser
      * access with them, and at its start any a failed removal left (**Read**
-     * at `bc0f04d`: `ProjectService.ts`, `clearProjectSettingsOverrides`;
+     * at `64fe9a6`: `ProjectService.ts`, `clearProjectSettingsOverrides`;
      * `ProjectSettingsOverrideSweep.ts`).
      */
     readonly removeProject: (projectId: EngineProjectId) => Effect.Effect<void, EngineDown>;
@@ -627,7 +635,7 @@ export class Engine extends Context.Service<
      *
      * A change can replace the session's provider session: on Claude Code a
      * permission mode always does, which ends a turn running there (**Read**
-     * at `bc0f04d`, `Orchestrator.ts` L4871-4913, `ClaudeAdapterV2.ts` L660).
+     * at `64fe9a6`, `Orchestrator.ts` L5309-5367, `ClaudeAdapterV2.ts` L797).
      * So it is refused with `SessionBusy`, sending nothing, while the adapter
      * sees a turn preparing, starting or running in the session; a turn that
      * only waits in the queue does not count. Like the dispatch's busy check,
@@ -744,12 +752,12 @@ export class Engine extends Context.Service<
      * and holds the queue, then a cancel for each turn waiting in the engine's
      * queue. It also disarms a pending usage-limit continuation. The engine's
      * stop is always sent, also to a session with no running turn, since
-     * background work can outlive its turn (**Read** at `bc0f04d`,
+     * background work can outlive its turn (**Read** at `64fe9a6`,
      * `Orchestrator.ts`, `dispatchThreadStop`).
      *
      * Success acknowledges the commands; it does not mean they took effect.
      * The engine interrupts a provider turn asynchronously (**Read** at
-     * `bc0f04d`, `Orchestrator.ts`, `dispatchThreadStop`: the interrupt is an
+     * `64fe9a6`, `Orchestrator.ts`, `dispatchThreadStop`: the interrupt is an
      * effect run after the commit). The events say when they did: the running
      * turn's `turn-finished`, a `turn-finished` with `cancelled` for each
      * waiting turn, `steer-dropped` for each untaken steer,
@@ -758,7 +766,7 @@ export class Engine extends Context.Service<
      * `runnableTurns` for the background work of a turn that had already
      * ended and for a turn the engine started or queued on its own. An
      * acknowledged stop's interrupt can still fail and leave such work
-     * running (**Read**, `Orchestrator.ts`, L14183-14212): the marker reports
+     * running (**Read**, `Orchestrator.ts`, L15633-15668): the marker reports
      * it pending as long as the engine's own state holds it.
      *
      * A message the engine counts as a user's releases the hold Stop put on
@@ -789,7 +797,7 @@ export class Engine extends Context.Service<
      * (`stop-ignored`): the engine kills the session's own agent processes,
      * never one another session shares, then ends turn `turnId` as
      * interrupted, or settles the background work it left once it ended, and
-     * releases its provider session (**Read** at `bc0f04d`,
+     * releases its provider session (**Read** at `64fe9a6`,
      * `ThreadManagementService.ts`, `forceStopThread`). A turn waiting behind
      * it is not ended: that is the Stop's to cancel. What the agent already
      * did stays done, and the next turn starts a new provider session.
@@ -831,13 +839,13 @@ export class Engine extends Context.Service<
      * applies once. `refused` when the engine will not continue that turn
      * now: a newer turn started, a request of the session is open, or the
      * turn neither failed at a usage limit nor was interrupted (**Read** at
-     * `bc0f04d`, `Orchestrator.ts`, `manualContinuationOfRunId`; an
+     * `64fe9a6`, `Orchestrator.ts`, `manualContinuationOfRunId`; an
      * interrupted turn's **Verified** by the conformance scenarios). The
      * refusal is the key's for good; the engine's own continuation, if still
      * armed, is left as it was.
      *
      * The engine resumes the provider's own conversation, with no new
-     * message, which Claude Code and Codex can (**Read** at `bc0f04d`,
+     * message, which Claude Code and Codex can (**Read** at `64fe9a6`,
      * `resumeTurn` in `ClaudeAdapterV2.ts` and `CodexAdapterV2.ts`). An agent
      * that cannot, as an ACP agent, gets a continuation that fails before it
      * starts (**Verified**, conformance scenarios). Only Claude Code and Codex
@@ -946,7 +954,7 @@ export class Engine extends Context.Service<
      * Code, Codex 0.165 and later), and may make none; a newer one replaces
      * it, whatever turn it follows. The
      * engine keeps them in memory only, so an engine restart loses them. It
-     * keeps none for a deleted session (**Read** at `bc0f04d`,
+     * keeps none for a deleted session (**Read** at `64fe9a6`,
      * `ProviderSessionManager.ts`, `subscribePromptSuggestion`;
      * `ClaudeAdapterV2.ts`, `prompt_suggestion`; `CodexAdapterV2.ts`,
      * `samplePromptSuggestion`).

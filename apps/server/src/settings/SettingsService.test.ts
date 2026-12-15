@@ -10,6 +10,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as TestDomain from "../testing/domain.ts";
+import { AccountPreferences } from "./AccountPreferences.ts";
 import { BasePrompt, layer as basePromptLayer } from "./BasePrompt.ts";
 import { SettingsService, layer as settingsServiceLayer } from "./SettingsService.ts";
 import { SettingsStore, layer as settingsStoreLayer } from "./SettingsStore.ts";
@@ -275,5 +276,30 @@ it.effect("changes the update channel only while nothing holds it steady", () =>
     assert.strictEqual((yield* Fiber.join(steady)).updateChannel, "stable");
     yield* Fiber.join(change);
     assert.strictEqual((yield* settings.get).updateChannel, "nightly");
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("compacts in the background until the operator turns it off, and tells the engine", () =>
+  Effect.gen(function* () {
+    const settings = yield* SettingsService;
+    const preferences = yield* AccountPreferences;
+    assert.isTrue((yield* settings.get).backgroundCompaction);
+    const following = yield* Deferred.make<void>();
+    const told = yield* preferences.backgroundCompaction.pipe(
+      Stream.tap(() => Deferred.succeed(following, undefined)),
+      Stream.take(2),
+      Stream.runCollect,
+      Effect.forkChild,
+    );
+    yield* Deferred.await(following);
+
+    const saved = yield* settings.update({
+      commandId: CommandId.make("background-off"),
+      changes: { backgroundCompaction: false },
+    });
+
+    assert.isFalse(saved.backgroundCompaction);
+    assert.isFalse((yield* settings.get).backgroundCompaction);
+    assert.deepStrictEqual(yield* Fiber.join(told), [true, false]);
   }).pipe(Effect.provide(TestDomain.layer)),
 );

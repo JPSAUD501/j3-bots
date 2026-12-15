@@ -55,7 +55,7 @@ export type InstanceSpec =
 
 /**
  * Whether two specs of an instance run the same: all but its name, which the
- * engine changes without rebuilding the instance (**Read** at `bc0f04d`,
+ * engine changes without rebuilding the instance (**Read** at `64fe9a6`,
  * `runtimeEqual` in `ProviderInstanceRegistry.ts`). A secret variable counts
  * by its name, and an agent's own by its value too; an operator's variable
  * whose value changed is sent again by `Engine.storeProviderVariables`.
@@ -117,6 +117,8 @@ export interface ProvisionInput {
   readonly suggestReplies: boolean;
   /** When an idle Claude Code session compacts its context (`EngineOptions.idleCompaction`). */
   readonly idleCompaction: IdleCompaction;
+  /** Whether sessions compact in the background (`EngineOptions.backgroundCompaction`). */
+  readonly backgroundCompaction: boolean;
   /**
    * The server user's home folder (`HOME`), which the commands a Codex bot
    * runs get back (`codexConfig`), or undefined when the server has none, as
@@ -131,7 +133,7 @@ export interface ProvisionInput {
  * replaces both at once and a write cut short leaves the one before it whole.
  * It is the single source of what every provisioning writes. The engine never
  * reads it: it reads and removes only the secrets its settings name (**Read**
- * at `bc0f04d`, `serverSettings.ts`).
+ * at `64fe9a6`, `serverSettings.ts`).
  */
 export const StoredConnection = Schema.Struct({ baseUrl: Schema.String, key: Schema.String });
 type StoredConnection = typeof StoredConnection.Type;
@@ -171,8 +173,8 @@ export const TOOL_SERVER = "j3";
  * The engine's own tool server, as the harnesses name its tools:
  * `mcp__t3-code__delegate_task` on Claude Code, `t3-code.delegate_task` on
  * Codex and on ACP agents. **Verified** on `0.1.11`: a step of the scripted
- * agent's `delegate_task` call carried `t3-code.delegate_task`; the code it
- * rests on is unchanged at `bc0f04d`.
+ * agent's `delegate_task` call carried `t3-code.delegate_task`; the name is
+ * unchanged at `64fe9a6` (`T3_MCP_SERVER_NAME`, `contracts/src/agentTools.ts:28`).
  */
 export const ENGINE_TOOL_SERVER = "t3-code";
 
@@ -208,11 +210,27 @@ const ENGINE_BROWSER_TOOLS = [
 ] as const;
 
 /**
+ * The engine's tools for linked machines, by their bare names: they hand a
+ * thread to another machine or link one, which J3 Bots' engine never has.
+ * The engine lists them unless a machine-wide policy turns links off: the
+ * setting that kept them off is gone after `0.1.13` (**Read** at `64fe9a6`,
+ * `hiddenWhileLinksOff` in `mcp/McpInvocationContext.ts` and
+ * `mcp/toolkits/orchestrator/tools.ts`).
+ */
+const ENGINE_LINK_TOOLS = [
+  "t3_thread_handoff",
+  "t3_environment_links",
+  "t3_environment_link",
+  "t3_environment_unlink",
+] as const;
+
+/**
  * Claude Code tools that reach a person outside J3 Bots or vanish with the
- * session, and the engine's browser tools. Removed from the model's tool
- * list; the base prompt names the J3 Bots replacement for each. Codex takes
- * no such list: there the engine's browser tools stay listed, and refuse
- * every call while the engine's browser is off.
+ * session, and the engine's browser and link tools. Removed from the model's
+ * tool list; the base prompt names J3 Bots' replacement for those that have
+ * one. Codex takes no such list: there the engine's browser tools stay
+ * listed, and refuse every call while the engine's browser is off, and its
+ * link tools stay listed, with no machine to link to.
  */
 const CLAUDE_DISALLOWED_TOOLS = [
   "AskUserQuestion",
@@ -223,7 +241,9 @@ const CLAUDE_DISALLOWED_TOOLS = [
   "CronList",
   "ScheduleWakeup",
   "PushNotification",
-  ...ENGINE_BROWSER_TOOLS.map((tool) => `mcp__${ENGINE_TOOL_SERVER}__${tool}`),
+  ...[...ENGINE_BROWSER_TOOLS, ...ENGINE_LINK_TOOLS].map(
+    (tool) => `mcp__${ENGINE_TOOL_SERVER}__${tool}`,
+  ),
 ];
 
 /**
@@ -249,7 +269,7 @@ const claudeLaunchArgs = (systemPromptFile: string, toolBridge: ToolBridge) =>
 const ENGINE_SETTINGS = {
   // The engine looks up each harness's latest release, which the operator's
   // update needs (`server.updateProvider`). Set, as every setting here is,
-  // so it holds whatever the file said before. **Read** at `bc0f04d`,
+  // so it holds whatever the file said before. **Read** at `64fe9a6`,
   // `enrichProviderSnapshotWithVersionAdvisory` in
   // `provider-core/src/server/maintenanceResolver.ts`.
   enableProviderUpdateChecks: true,
@@ -260,20 +280,20 @@ const ENGINE_SETTINGS = {
   autoResumeLimitedThreads: true,
   // A turn an engine restart cuts short stays ended (`interrupted`): the engine
   // arms no restart continuation, whose pending state it never reports over
-  // the socket J3 Bots reads. **Read** at `bc0f04d`, `RestartContinuation.ts`.
+  // the socket J3 Bots reads. **Read** at `64fe9a6`, `RestartContinuation.ts`.
   continueThreadsAfterServerUpdate: false,
   // Also drops the engine's device instructions from every session.
   enableAgentDeviceAccess: false,
   // A bot browses with J3 Bots' own browser (decision 0110), never the
   // engine's; the engine's default is on. Releases before 0.16 turned it on
   // per project, which the adapter clears (`withoutBrowserAccess`).
-  // **Read** at `bc0f04d`, `contracts/src/settings.ts`.
+  // **Read** at `64fe9a6`, `contracts/src/settings.ts`.
   enableAgentBrowserAccess: false,
 } as const;
 
 /**
  * The engine's word for when an idle Claude Code session compacts (**Read**
- * at `bc0f04d`, `IDLE_COMPACTION_MODES` in `contracts/src/settings.ts`).
+ * at `64fe9a6`, `IDLE_COMPACTION_MODES` in `contracts/src/settings.ts`).
  * Before the cache expires unless the operator chose otherwise: an unattended
  * bot has nobody to press a compact button.
  */
@@ -303,17 +323,16 @@ export const driverOf = (harness: "claude-code" | "codex") => DRIVERS[harness];
  * probe runs the harness on the server user's own `~/.claude` and `~/.codex`,
  * which it creates and writes. So J3 Bots names every one of them, turned
  * off, and the engine checks and runs only J3 Bots' own instances. **Read**
- * at `bc0f04d`, `deriveProviderInstanceConfigMap` in
+ * at `64fe9a6`, `deriveProviderInstanceConfigMap` in
  * `ProviderInstanceRegistryHydration.ts` and `BUILT_IN_DRIVERS` in
  * `builtInDrivers.ts` (the ACP registry has no default instance); **Verified**
  * on `0.1.11` (`docs/architecture/engine.md#isolation`), and the code it rests
- * on is unchanged at `bc0f04d`.
+ * on is unchanged at `64fe9a6`. Grok's driver is gone by `64fe9a6`.
  */
 const ENGINE_DEFAULT_INSTANCES = [
   "codex",
   "claudeAgent",
   "cursor",
-  "grok",
   "fx",
   "opencode",
   "antigravity",
@@ -338,14 +357,14 @@ const codexProcessHome = (path: Path.Path, input: ProvisionInput, instanceId: st
     ? undefined
     : path.join(engineFolders(path, input.home).codexHomes, instanceId);
 
-/** Where the engine's secret store keeps one instance variable. **Read** at `bc0f04d`, `settingsSecrets.ts`. */
+/** Where the engine's secret store keeps one instance variable. **Read** at `64fe9a6`, `settingsSecrets.ts`. */
 const secretFileName = (instanceId: string, variable: string) =>
   `provider-env-${Base64Url.encode(instanceId)}-${Base64Url.encode(variable)}.bin`;
 
 /**
  * The variable whose value `file` holds in the secret store for
  * `instanceId`'s instance, or undefined for another instance's file or any
- * other file. Read at bc0f04d: the engine names each one so.
+ * other file. Read at 64fe9a6: the engine names each one so.
  */
 const secretFileVariable = (instanceId: string, file: string): string | undefined => {
   const prefix = `provider-env-${Base64Url.encode(instanceId)}-`;
@@ -411,7 +430,7 @@ const CLAUDE_MCP_VARIABLES: ReadonlyArray<SettingsVariable> = [
  * Codex instance itself, so an operator's own of that name would replace
  * what the harness needs: the connection's key, the harness's home
  * (`CLAUDE_CONFIG_DIR` and `CODEX_HOME`, which the engine sets from its
- * `homePath`, **Read** at `bc0f04d`), Codex's own `HOME`, the variables of
+ * `homePath`, **Read** at `64fe9a6`), Codex's own `HOME`, the variables of
  * {@link instanceVariables}, and every name of J3 Bots' own (`J3_`).
  */
 export const reservedVariable = (name: string): boolean =>
@@ -455,7 +474,7 @@ const instanceVariables = (
 /**
  * The executable a Claude Code or Codex instance runs, when J3 Bots installed
  * it or the operator chose one: the engine's `binaryPath`, which it runs in
- * place of the command on its `PATH` (**Read** at `bc0f04d`, `ClaudeSettings` and `CodexSettings` in
+ * place of the command on its `PATH` (**Read** at `64fe9a6`, `ClaudeSettings` and `CodexSettings` in
  * `contracts/src/settings.ts`).
  */
 const binaryPath = (spec: { readonly executable: string | undefined }) =>
@@ -463,7 +482,7 @@ const binaryPath = (spec: { readonly executable: string | undefined }) =>
 
 /**
  * The models the operator added, as the engine's `customModels`, which it
- * lists with the harness's catalog and marks custom (**Read** at `bc0f04d`,
+ * lists with the harness's catalog and marks custom (**Read** at `64fe9a6`,
  * `CustomModelSetting` in `contracts/src/model.ts`); left out when there are
  * none, as the engine's own default.
  */
@@ -520,6 +539,7 @@ const engineSettings = (
   ...ENGINE_SETTINGS,
   promptSuggestionsEnabled: input.suggestReplies,
   idleCompaction: engineIdleCompaction(input.idleCompaction),
+  backgroundCompactionEnabled: input.backgroundCompaction,
   providerInstances: Object.fromEntries([
     ...ENGINE_DEFAULT_INSTANCES.map((driver) => [driver, { driver, enabled: false }] as const),
     ...input.instances.map(
@@ -848,7 +868,7 @@ const removeSecretsBut = Effect.fnUntraced(function* (
  * in the engine's secret store: a value is written, null keeps the one
  * stored, and the value of a name left out is deleted. The connection's key
  * is left to `writeInstance`. The engine reads these files at each change of
- * its settings (**Read** at `bc0f04d`, `materializeSettingsSecrets` in
+ * its settings (**Read** at `64fe9a6`, `materializeSettingsSecrets` in
  * `serverSettings.ts`), so a running engine takes them with the next upsert
  * of the instance.
  */

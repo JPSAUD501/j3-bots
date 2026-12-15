@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @effect-diagnostics nodeBuiltinImport:off -- the harness finds and kills the engine process it started.
 import * as NodeProcess from "node:process";
-import { ModelId, ProviderId } from "@j3-bots/contracts";
+import { type IdleCompaction, ModelId, ProviderId } from "@j3-bots/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it, layer } from "@effect/vitest";
 import { CommandId, MessageId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
@@ -17,6 +17,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -128,6 +129,7 @@ const options = Effect.map(paths, ({ home, agent, sharedSkills }): EngineOptions
   basePrompt: Stream.make(""),
   suggestReplies: Stream.make(false),
   idleCompaction: Stream.make("before-cache-expires"),
+  backgroundCompaction: Stream.make(true),
   // Only Claude Code and Codex list skills, and the bench runs neither.
   sharedSkills,
   botSkills: "skills",
@@ -335,6 +337,53 @@ const j3Sessions = Effect.fnUntraced(function* (executable: string, home: string
 });
 
 describe("Engine conformance, real engine only", () => {
+  it.live(
+    "carries the operator's compaction choices into the running engine",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const base = yield* options;
+        const idle = yield* SubscriptionRef.make<IdleCompaction>("before-cache-expires");
+        const background = yield* SubscriptionRef.make(true);
+        // The engine keeps only what differs from its defaults, so a key may be absent.
+        const Saved = Schema.fromJsonString(
+          Schema.Struct({
+            idleCompaction: Schema.optional(Schema.String),
+            backgroundCompactionEnabled: Schema.optional(Schema.Boolean),
+          }),
+        );
+        const saved = fs
+          .readFileString(path.join(engineFolders(path, base.home).userdata, "settings.json"))
+          .pipe(Effect.flatMap(Schema.decodeEffect(Saved)));
+
+        yield* Effect.gen(function* () {
+          yield* engineReady;
+          const before = yield* saved;
+          assert.strictEqual(before.idleCompaction, "beforeCacheExpires");
+          assert.isTrue(before.backgroundCompactionEnabled);
+
+          yield* SubscriptionRef.set(idle, "off");
+          yield* SubscriptionRef.set(background, false);
+          yield* saved.pipe(
+            Effect.filterOrFail(
+              (now) => now.idleCompaction === "off" && now.backgroundCompactionEnabled !== true,
+            ),
+            Effect.retry({ schedule: Schedule.spaced("250 millis"), times: 80 }),
+          );
+        }).pipe(
+          Effect.provide(
+            engineLayer({
+              ...base,
+              idleCompaction: SubscriptionRef.changes(idle),
+              backgroundCompaction: SubscriptionRef.changes(background),
+            }),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(platform)),
+    { timeout: 120_000 },
+  );
+
   it.live(
     "revokes the token minted without the browser scope once it mints one with it",
     () =>

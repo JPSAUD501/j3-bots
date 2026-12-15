@@ -25,14 +25,14 @@ import { heldCallLabel } from "./toolNames.ts";
 // A file change's diff does not reach the adapter with the item. The engine
 // strips `diffStr`, `oldStr` and `newStr` from every `file_change` it sends on
 // a thread's stream, live or in a snapshot, unless the change failed (Read at
-// bc0f04d, `WireProjection.ts`, `projectTurnItemForWire`, used by `ws.ts` for
+// 64fe9a6, `WireProjection.ts`, `projectTurnItemForWire`, used by `ws.ts` for
 // replays and snapshots and by `EventSink.ts` for live events). So an approval
 // whose held file change came without its diff is first a summary, and the
 // adapter fetches the item whole with `orchestration.getTurnItem`, which keeps
 // the diff (`projectTurnItemForDetail`, through `ThreadManagementService`). The
 // fetched item counts only for the version of the item it was fetched for.
 //
-// Read at bc0f04d: Claude Code's command item is not the command as it runs.
+// Read at 64fe9a6: Claude Code's command item is not the command as it runs.
 // `commandInputFromClaudeTool` records the Bash tool's `command` trimmed, so a
 // trailing escaped space (`echo a\ `) is lost from it. Its approval prompt is
 // that same `command` untrimmed, taken first under the same non-blank test;
@@ -49,7 +49,7 @@ export type FileChangeItem = Extract<Item, { type: "file_change" }>;
 type RuntimeRequest = OrchestrationV2RuntimeRequest;
 export type Approval = Extract<EngineRequest, { _tag: "approval" }>;
 
-/** The engine's drivers for Codex and Claude Code, as its items name them. Read at bc0f04d. */
+/** The engine's drivers for Codex and Claude Code, as its items name them. Read at 64fe9a6. */
 const CODEX = "codex";
 const CLAUDE = "claudeAgent";
 
@@ -99,13 +99,58 @@ const UNSHOWABLE_BUT_CRLF = /\r(?!\n)|\p{Bidi_Control}/u;
 
 /**
  * What the engine appends to a text it cut: at 32 KiB when it stores a file
- * change's diff, and at 256 KiB when `getTurnItem` returns it (Read at bc0f04d,
+ * change's diff, and at 256 KiB when `getTurnItem` returns it (Read at 64fe9a6,
  * `WireProjection.ts`, `truncateDetail`, called by `boundFileChangeForStorage`
  * from `ProviderEventIngestor.ts` and by `projectTurnItemForDetail`). A diff
  * that ends with it is not the whole change. A diff that happens to end with
  * these words is taken for a cut one, which only costs it its exactness.
  */
 const TRUNCATED = "\n… output truncated for transport";
+
+/** Git's line after a hunk whose last line ends in no line break. */
+const NO_FINAL_NEWLINE = "\\ No newline at end of file";
+
+const patchOfOneHunk = (hunk: string) =>
+  new RegExp(String.raw`^diff --git [^\n]*\n--- [^\n]*\n\+\+\+ [^\n]*\n${hunk}\n`);
+
+/** The header of a Git patch adding or deleting a whole file, its line count captured. */
+const WHOLE_FILE_PATCH = {
+  add: patchOfOneHunk(String.raw`@@ -0,0 \+1,(\d+) @@`),
+  delete: patchOfOneHunk(String.raw`@@ -1,(\d+) \+0,0 @@`),
+};
+
+/**
+ * The text the card shows for one file's change, from the `diffStr` the engine
+ * recorded: for a file Codex adds or deletes, the file's contents. Codex
+ * records such a file, when it is not empty, as a Git patch whose one hunk
+ * holds every line (**Read** at `64fe9a6`, `CodexAdapterV2.ts`:
+ * `codexFileChangePatch` at `:209-240`, used for a lone file at `:5080-5084`).
+ * The contents come back whole, or ending in `TRUNCATED` when the engine cut
+ * the patch, and `undefined` when the record is no such patch.
+ */
+const changeText = (
+  driver: string | undefined,
+  operation: ApprovalChange["operation"],
+  given: string,
+): string | undefined => {
+  if (driver !== CODEX || (operation !== "add" && operation !== "delete") || given === "") {
+    return given;
+  }
+  const header = WHOLE_FILE_PATCH[operation].exec(given);
+  if (header === null) return undefined;
+  const count = Number(header[1]);
+  const sign = operation === "add" ? "+" : "-";
+  const body = given.slice(header[0].length).split("\n");
+  const lines: Array<string> = [];
+  for (const line of body) {
+    if (lines.length === count || !line.startsWith(sign)) break;
+    lines.push(line.slice(1));
+  }
+  const rest = body.slice(lines.length).join("\n");
+  if (lines.length === count && rest === "") return `${lines.join("\n")}\n`;
+  if (lines.length === count && rest === `${NO_FINAL_NEWLINE}\n`) return lines.join("\n");
+  return `${lines.join("\n")}${TRUNCATED}`;
+};
 
 const trimmed = (text: string | null | undefined) => {
   const kept = text?.trim() ?? "";
@@ -115,7 +160,7 @@ const trimmed = (text: string | null | undefined) => {
 /**
  * What `prompt` says besides `action`: the lines after it when it opens with
  * it, as Codex's prompt for a command does, followed by the directory it runs
- * in and the host it reaches (**Read** at bc0f04d, `CodexAdapterV2.ts`
+ * in and the host it reaches (**Read** at 64fe9a6, `CodexAdapterV2.ts`
  * `codexCommandApprovalPrompt`); otherwise the whole prompt.
  */
 const afterAction = (prompt: string | null | undefined, action: string) => {
@@ -127,7 +172,7 @@ const afterAction = (prompt: string | null | undefined, action: string) => {
 
 /**
  * What a grant for the session allows from then on, by the provider that takes
- * it and the kind of action shown exactly. Read at bc0f04d:
+ * it and the kind of action shown exactly. Read at 64fe9a6:
  *
  * - Codex: `CodexAdapterV2` keeps, per provider thread and runtime mode, the
  *   request kinds granted for the session. `acceptForSession` adds "command" or
@@ -192,7 +237,7 @@ interface ConnectorCall {
  * skills, which are not pre-approved (decision 0049). Claude Code's prompt
  * for an MCP tool is the tool's `command` argument when it has one, so the
  * card of `add_mcp_server` for a command server, or of a connector tool,
- * could show that alone, as a shell command; the card names the tool instead. **Read** at `bc0f04d`: the
+ * could show that alone, as a shell command; the card names the tool instead. **Read** at `64fe9a6`: the
  * approval and the call share the tool use's id as a strong native id
  * (`ClaudeAdapterV2.ts`, `buildApprovalRequestArtifacts` and
  * `buildToolCallArtifacts`), and the prompt prefers `command` (`canUseTool`).
@@ -269,7 +314,7 @@ export function fileChangeWithoutDiff(
   if (gated?.type !== "file_change" || gated.diffStr !== undefined) return undefined;
   // The card shows a diff for one file only, so a change of several is never
   // exact. Codex records one patch over every file of such a change (Read at
-  // bc0f04d, `CodexAdapterV2.ts`, `codexMultiFilePatch`), which the card does
+  // 64fe9a6, `CodexAdapterV2.ts`, `codexFileChangePatch`), which the card does
   // not show.
   return (gated.changes?.length ?? 0) > 1 ? undefined : gated;
 }
@@ -294,11 +339,10 @@ const commandOf = (approval: ApprovalItem, gated: GatedItem & { type: "command_e
  * Whether the card, showing `kept` of a file change's `given` diff, shows all
  * of it. Codex records an update's unified diff, whose trailing line breaks end
  * its last line and whose lines may end in CRLF, as a file with CRLF line
- * endings has them. For any other change it records the file's contents as
- * they are (Read at bc0f04d, `CodexAdapterV2` and the `tool_call_restricted_granular`
- * fixture), and Claude Code records its tool's output, so there a dropped
- * trailing line break is content the card leaves out: a file that ends in
- * none, one or two line breaks would look the same.
+ * endings has them. For an added or deleted file the card shows the file's
+ * contents ({@link changeText}), and Claude Code records its tool's output, so
+ * there a dropped trailing line break is content the card leaves out: a file
+ * that ends in none, one or two line breaks would look the same.
  */
 const diffShown = (operation: ApprovalChange["operation"], given: string, kept: string) =>
   operation === "update"
@@ -312,7 +356,7 @@ const isOperation = (operation: string): operation is NonNullable<ApprovalChange
 /**
  * A change's operation as the card names it, or `null` when the engine names
  * none or one the card does not know. Codex names `add`, `delete` and
- * `update`, a move being an update (Read at bc0f04d, `CodexAdapterV2.ts`,
+ * `update`, a move being an update (Read at 64fe9a6, `CodexAdapterV2.ts`,
  * `buildFileChangeArtifacts`).
  */
 const operationOf = (operation: string | undefined): ApprovalChange["operation"] =>
@@ -353,13 +397,17 @@ const exactOf = (
     // The card shows a diff for one file only: with several changes, a diff
     // the engine recorded may cover only part of them, and Codex's patch over
     // all of them is not shown.
-    const given = gated.diffStr ?? "";
-    const diff = changes.length <= 1 ? verbatim(given) : undefined;
     const operation = operationOf(changes[0]?.operation);
+    const given =
+      changes.length <= 1
+        ? changeText(gated.nativeItemRef?.driver, operation, gated.diffStr ?? "")
+        : undefined;
+    const diff = given === undefined ? undefined : verbatim(given);
     return {
       action: paths.text,
       detail: diff === undefined ? null : { operation, text: diff.text },
       exact:
+        given !== undefined &&
         diff !== undefined &&
         diff.whole &&
         !given.endsWith(TRUNCATED) &&
@@ -378,7 +426,7 @@ const exactOf = (
  * the approval lists its options, it takes one only if they hold
  * `acceptForSession`; when it lists none, the engine's own client offers
  * "Always allow this session", and Codex and Claude Code take it (Read at
- * bc0f04d, `ComposerPendingApprovalActions.tsx`).
+ * 64fe9a6, `ComposerPendingApprovalActions.tsx`).
  */
 const sessionGrantOf = (kind: Approval["kind"], approval: ApprovalItem): SessionGrant | null => {
   if (kind !== "command" && kind !== "file-change") return null;

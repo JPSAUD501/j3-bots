@@ -490,9 +490,12 @@ const STEP_COMMANDS = ["git status", "pnpm test", "pnpm lint", "git diff --stat"
  *   of the bot's tools end to end with no model.
  *
  * No script starts work on its own after its turn: the engine offers a
- * continuation only to agents it recognizes by name (**Read**, `bc0f04d`,
- * `provider-acp-registry/src/server/adapter.ts`), and this agent claims no
- * other agent's name. Only the engine's own delegated task outlives a turn.
+ * continuation only to agents it recognizes by name, and follows an agent's
+ * work after its turn only over ACP v2 (**Read** at `64fe9a6`,
+ * `provider-acp/src/server/adapter.ts:3090-3096`,
+ * `provider-acp-registry/src/server/adapter.ts:306-307`). This agent claims
+ * no other agent's name and answers protocol 1. Only the engine's own
+ * delegated task outlives a turn.
  */
 const SCRIPTS: Record<string, (turn: Turn) => Promise<StopReason>> = {
   plain: async (turn) => {

@@ -123,13 +123,13 @@ const passes = (name: string, platform: string) =>
  * `T3CODE_FEATURE_FLAGS` is set, empty: the engine turns on T3 Code's
  * feature flags from it, and when its own environment lacks the variable it
  * copies the one the server user's login shell exports, which is meant for
- * their own T3 Code (**Read** at `bc0f04d`, `os-jank.ts`
+ * their own T3 Code (**Read** at `64fe9a6`, `os-jank.ts`
  * `applyLoginShellEnvironment`, `FeatureFlags.ts` `parseList`). Empty, it is
  * present, so nothing is copied, and it names no flag.
  *
  * T3 Code's own telemetry is off. Its product analytics go to T3's ingest by
  * default, unless `T3CODE_TELEMETRY_ENABLED` is false, `DO_NOT_TRACK` is set
- * or it runs in CI (**Read** at `bc0f04d`, `AnalyticsService.ts`); its relay
+ * or it runs in CI (**Read** at `64fe9a6`, `AnalyticsService.ts`); its relay
  * tracing follows the same opt-outs (`otelEnvironment.ts`
  * `isRelayTracingEnabled`), and `T3CODE_OTEL_SDK_DISABLED` true turns off every
  * OpenTelemetry export, a saved one included (`otelEnvironment.ts` `load`,

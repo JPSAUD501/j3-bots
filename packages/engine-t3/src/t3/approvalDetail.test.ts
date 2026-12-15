@@ -40,6 +40,18 @@ const noProviders: Providers = {
 // runtime request names what it asks about: the whole item, or, for one of
 // several approvals under one item, a native id of its own.
 
+/**
+ * The `diffStr` Codex records for a lone file it adds, as `codexFileChangePatch`
+ * writes it at `64fe9a6`: a Git patch whose one hunk holds every line.
+ */
+const addedFile = (path: string, contents: string) => {
+  const lines = contents.split("\n");
+  if (contents.endsWith("\n")) lines.pop();
+  const hunk = lines.map((line) => `+${line}`).join("\n");
+  const ending = contents.endsWith("\n") ? "" : "\\ No newline at end of file\n";
+  return `diff --git "a/${path}" "b/${path}"\n--- /dev/null\n+++ "b/${path}"\n@@ -0,0 +1,${lines.length} @@\n${hunk}\n${ending}`;
+};
+
 const decodeItem = Schema.decodeUnknownSync(OrchestrationV2TurnItem);
 const decodeRequest = Schema.decodeUnknownSync(OrchestrationV2RuntimeRequest);
 const at = DateTime.makeUnsafe("2026-11-20T12:00:00Z");
@@ -246,14 +258,13 @@ describe("approvalOf", () => {
   });
 
   it("shows a new file's contents exactly only when the card leaves none of them out", () => {
-    // Codex records an added file's contents, not a unified diff, as `diffStr`.
     const shownFor = (contents: string) => {
       const asks = request("add-1");
       const asked = approval("add-1", { requestKind: "file-change", prompt: "Adds a file" });
       const held = item("add-1", {
         type: "file_change",
         fileName: "probe.txt",
-        diffStr: contents,
+        diffStr: addedFile("probe.txt", contents),
         changes: [{ operation: "add", path: "probe.txt" }],
       });
       return approvalOf(asked, asks, [asked, held], none);
@@ -489,7 +500,7 @@ describe("approvalOf", () => {
     const asked = approval("patch-10", { requestKind: "file-change", prompt: "add big.txt" });
     const held = fileChange("patch-10", {
       changes: [{ operation: "add", path: "big.txt" }],
-      diffStr: "first line\nsecond line\n… output truncated for transport",
+      diffStr: `${addedFile("big.txt", "first line\nsecond line\nthird line\n").split("+third")[0]}\n… output truncated for transport`,
     });
     const shown = approvalOf(asked, asks, [asked, held], none);
     assert.strictEqual(shown.exact, false);
@@ -540,7 +551,7 @@ describe("an approval's card while it waits", () => {
     );
     const whole = fileChange("patch-11", {
       changes: [{ operation: "add", path: "notes.md" }],
-      diffStr: "- Keep this list item",
+      diffStr: addedFile("notes.md", "- Keep this list item"),
     });
     return { mirror, view, told: event, asks, held, whole };
   };
@@ -647,7 +658,7 @@ describe("an approval's card while it waits", () => {
     const heldLater = { ...held, updatedAt: later };
     const wholeLater = fileChange("patch-11", {
       changes: [{ operation: "add", path: "notes.md" }],
-      diffStr: "- Keep this list item\n- And this one",
+      diffStr: addedFile("notes.md", "- Keep this list item\n- And this one"),
       updatedAt: later,
     });
     // The item moved on while its first version was being fetched, and was asked for again.

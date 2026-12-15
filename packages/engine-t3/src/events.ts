@@ -58,13 +58,13 @@ export const TurnCause = Schema.Union([
    * completion's message carries the run that delegated them
    * (`delegatedCompletion.parentRunId`), and a notice of one, such as its
    * question, names the task, whose `subagent` item is in that run (**Read**
-   * at `bc0f04d`, `DelegatedTaskQuestionReactor.ts`, L35-61). A harness's wake (a background
+   * at `64fe9a6`, `DelegatedTaskQuestionReactor.ts`, L35-61). A harness's wake (a background
    * command, a monitor, a subagent) carries no run id: its notice says what
    * kind of work reported and, for a single native subagent, may name the
    * child thread it ran in (`childThreadId`), never the run that started it.
    * Its turn has `null`, as does a turn another client started. **Read** at
-   * `bc0f04d`: `ProviderContinuationService.ts` L177-192 and L247-264,
-   * `ProviderContinuationRequests.ts` L15-35, `notification.ts` L136-170.
+   * `64fe9a6`: `ProviderContinuationService.ts` L177-192 and L247-264,
+   * `ProviderContinuationRequests.ts` L15-35, `notification.ts` L136-172.
    * The origin is the same in each of the turn's events, also after a steer.
    */
   Schema.TaggedStruct("background", { origin: Schema.NullOr(TurnId) }),
@@ -180,13 +180,13 @@ export type ToolCall = typeof ToolCall.Type;
  * the conditions the engine's worker checks, and then follows the engine's own
  * record of it, the armed recovery and its `autoResume`. The conditions: the
  * session's latest executed turn (queued turns and turns cancelled before they
- * started do not count) failed; its root failure, the latest failed error on
- * the turn's root node, is a usage limit whose reset lies after the turn's
- * end; the session is not archived or settled and waits on no request; and
- * the recovery is armed for that turn and reset, or not armed yet with the
- * reset less than a day past. A snooze only delays a continuation; it never
- * prevents one. **Read** at `bc0f04d`: `ProjectionStore.ts`
- * (`getLimitRecoveryCandidates`), `UsageLimitRecoveryWorker.ts`
+ * started do not count) failed, on the account the session still uses; its
+ * root failure, the latest failed error on the turn's root node, is a usage
+ * limit whose reset lies after the turn's end; the session is not archived or
+ * settled and waits on no request; and the recovery is armed for that turn
+ * and reset, or not armed yet with the reset less than a day past. A snooze
+ * only delays a continuation; it never prevents one. **Read** at `64fe9a6`:
+ * `ProjectionStore.ts` (`getLimitRecoveryCandidates`), `usageLimitRecovery.ts`
  * (`limitRecoveryCommand`, `MAX_OVERDUE_ARM_MS`).
  */
 export const PendingContinuation = Schema.Struct({ resumesAt: Schema.DateTimeUtc });
@@ -203,8 +203,8 @@ export const BackgroundWork = Schema.Struct({
   /**
    * The turns whose work is pending, in the order they ran: the run the
    * engine attributes each task or item to, the one that was executing when
-   * the work first appeared (**Read** at `bc0f04d`, `ProjectionStore.ts`,
-   * `attributePendingBackgroundTasks`, L955-972; a turn item's own `runId`).
+   * the work first appeared (**Read** at `64fe9a6`, `ProjectionStore.ts`,
+   * `attributePendingBackgroundTasks`, L1151-1179; a turn item's own `runId`).
    */
   turns: Schema.Array(TurnId),
   /** Pending work the engine attributes to no turn. */
@@ -370,7 +370,7 @@ export type DelegatedResult = typeof DelegatedResult.Type;
  * logs every one of them, these included.
  * - `asks-before-acting`: the bot's AI fell back to asking before each action
  *   in a turn whose permission mode is Auto or Full access, because its own
- *   settings, account or model do not allow that mode. **Read** at `bc0f04d`:
+ *   settings, account or model do not allow that mode. **Read** at `64fe9a6`:
  *   `ClaudeAdapterV2.ts`, `announceAutoFallback`, once per provider session,
  *   and the bypass downgrade notice, once per engine thread while the engine
  *   runs; each again after the engine restarts.
@@ -423,8 +423,8 @@ export const SessionEvent = Schema.Union([
    *   listed: what it explained is over;
    * - `model` is the session's model as the engine holds it now: the model
    *   of the last turn it started, since it moves the session's selection to
-   *   each turn's as the turn starts (**Read** at `bc0f04d`, `Orchestrator.ts`,
-   *   `startNextQueuedRun`, L3289). `null` on an instance J3 Bots did not set
+   *   each turn's as the turn starts (**Read** at `64fe9a6`, `Orchestrator.ts`,
+   *   `startNextQueuedRun`, L3506). `null` on an instance J3 Bots did not set
    *   up;
    * - `queueHeld` says the session's queue is held now. If it is, this event
    *   stands for the hold, as a `queue-held` would, and its cursor is the
@@ -472,7 +472,7 @@ export const SessionEvent = Schema.Union([
      * J3 Bots has no provider for. It need not be the session's latest
      * model: the engine starts a waiting turn on the model it was queued
      * with, an unread steer it requeued included, and moves the session back
-     * to it (**Read** at `bc0f04d`, `Orchestrator.ts`, `requeueUnreadSteers`
+     * to it (**Read** at `64fe9a6`, `Orchestrator.ts`, `requeueUnreadSteers`
      * and `startNextQueuedRun`).
      */
     model: Schema.NullOr(ModelChoice),
@@ -500,13 +500,12 @@ export const SessionEvent = Schema.Union([
    * ends first, the carrier is the follow-up of `steer-requeued`.
    *
    * `steered`: the steered turn took the message: the dispatch was delivered,
-   * and it finishes with that turn. This is the engine's claim, and two
-   * provider paths make it without proof the model read the message: Codex
-   * acknowledges a steer when it is sent, never when it is consumed, and
-   * Claude Code marks a steer taken when offering it to the running turn
-   * fails. **Read** at `bc0f04d`: `Orchestrator.ts` (`requeueUnreadSteers`,
-   * `queued-message.promote-to-steer`), `CodexAdapterV2.ts` and
-   * `ClaudeAdapterV2.ts` (`steerTurn`).
+   * and it finishes with that turn. This is the engine's claim, and one
+   * provider path makes it without proof the model read the message: Claude
+   * Code and Codex mark a steer taken when offering it to the running turn
+   * fails. **Read** at `64fe9a6`: `Orchestrator.ts` (`requeueUnreadSteers`,
+   * `queued-message.promote-to-steer`), `ClaudeAdapterV2.ts` (`steerTurn`,
+   * L16575-16586) and `CodexAdapterV2.ts` (L9812-9845).
    */
   Schema.TaggedStruct("steered", { ...at, key: IdempotencyKey, turnId: TurnId }),
   /**
@@ -517,14 +516,14 @@ export const SessionEvent = Schema.Union([
    * before the turn's `turn-finished`, and only while the turn runs; the
    * steer then settles as `steered`, or `steer-dropped` if a Stop cancelled
    * its record first. The engine records the steer as handed over before
-   * the provider has it (**Read** at `bc0f04d`, `Orchestrator.ts`,
-   * L6660-6688). On Claude Code the record then waits until Claude echoes
-   * the steer as it starts on it, or offering it failed, so a steer there is
-   * taken only once its record has waited and moved on; Codex acknowledges
-   * it when it is sent, so there the first record counts (`ClaudeAdapterV2.ts`
-   * L15191, L10171 and L15199; `CodexAdapterV2.ts`). A steer kept aside until
-   * its target's provider turn starts is taken, if at all, once the engine
-   * steered it in.
+   * the provider has it (**Read** at `64fe9a6`, `Orchestrator.ts`,
+   * L7352-7380). On Claude Code and Codex the record then waits until the
+   * agent echoes the steer as it starts on it, or offering it failed, so a
+   * steer there is taken only once its record has waited and moved on
+   * (`ClaudeAdapterV2.ts` L16575 and L11108-11120; `CodexAdapterV2.ts`
+   * L9812-9845 and `markSteerRecorded`, L2913-2922). On an ACP agent the
+   * first record counts. A steer kept aside until its target's provider turn
+   * starts is taken, if at all, once the engine steered it in.
    */
   Schema.TaggedStruct("steer-taken", { ...at, key: IdempotencyKey, turnId: TurnId }),
   /**
@@ -550,14 +549,14 @@ export const SessionEvent = Schema.Union([
    * session runs as the task ends or asks, whichever turn delegated it, on Codex and,
    * since `0.1.11`, on Claude Code; only with no turn running does it start
    * a turn that names the turn that delegated it, which is a `background`
-   * turn with that `origin` (**Read** at `bc0f04d`, `Orchestrator.ts`,
-   * L7890-7936). Sent once per result, by `resultId`, once the turn it
+   * turn with that `origin` (**Read** at `64fe9a6`, `Orchestrator.ts`,
+   * L8652-8701). Sent once per result, by `resultId`, once the turn it
    * landed in has ended with it, after that turn's `turn-finished`: the turn
    * reads it all the same. A report whose hand-over failed, or that the
    * running turn declined, which the engine runs as a queued turn of its own
    * opened with the same message, is not sent: that turn is a `background`
-   * turn whose `origin` is the delegating turn (**Read** at `bc0f04d`,
-   * `EffectWorker.ts` L366-423).
+   * turn whose `origin` is the delegating turn (**Read** at `64fe9a6`,
+   * `EffectWorker.ts` L400-457).
    */
   Schema.TaggedStruct("delegated-result", { ...at, result: DelegatedResult }),
   /**
@@ -565,7 +564,7 @@ export const SessionEvent = Schema.Union([
    * its own: the engine records the failure with the attempt it is on, as an
    * error item still running while it retries, which completes once an
    * attempt succeeds and fails once it gives up, ending the turn as failed
-   * (**Read** at `bc0f04d`, T3 Code's own client, `session-logic.ts`,
+   * (**Read** at `64fe9a6`, T3 Code's own client, `session-logic.ts`,
    * `providerErrorPresentation`). Told when it changes, while the turn runs;
    * a turn's end ends it.
    */
@@ -574,7 +573,7 @@ export const SessionEvent = Schema.Union([
    * The engine's stop reached the session's latest turn, or the background
    * work that turn left, and its provider did not confirm it in time: the
    * engine marks the stop unresponsive, and its own client then offers Force
-   * stop (**Read** at `bc0f04d`: the `run_interrupt_request` item's
+   * stop (**Read** at `64fe9a6`: the `run_interrupt_request` item's
    * `unresponsiveAt`, and `threadExecution.ts`, `presentRunStop`). `turnId`
    * is that turn, null once no stop is ignored: the turn ended or the
    * provider answered. Told when it changes. `Engine.forceStop` ends it.
@@ -615,8 +614,8 @@ export const SessionEvent = Schema.Union([
    * it, so this can arrive after that request. An `open` call can be told
    * again, with the digest of other input: the engine may record a call
    * before its arguments and record it again with them once it runs, as an
-   * ACP agent reports it (**Read** at `bc0f04d`,
-   * `provider-acp/src/server/adapter.ts`, L5699-5700, L5852). A turn's end
+   * ACP agent reports it (**Read** at `64fe9a6`,
+   * `provider-acp/src/server/adapter.ts`, L6802-6803, L6956). A turn's end
    * closes every call of the turn still open, without a `closed` for each.
    */
   Schema.TaggedStruct("tool-call", {
@@ -692,7 +691,7 @@ export const SessionEvent = Schema.Union([
      * this turn, so the engine ran it in a fresh provider conversation that
      * starts from the engine's own summary of the old one. The session's
      * working context is no longer the one J3 Bots built. **Read** at
-     * `bc0f04d`, `ProviderTurnStartService.ts`: a failed native resume records
+     * `64fe9a6`, `ProviderTurnStartService.ts`: a failed native resume records
      * a `handoff` item at the run's start before the run's message.
      */
     contextRecovered: Schema.Boolean,
@@ -701,9 +700,9 @@ export const SessionEvent = Schema.Union([
    * The pending continuation of the ended turn `turnId` will not run: `stop`
    * disarmed it (the engine's armed recovery no longer resumes on its own), a
    * newer turn started in the session, or the session stopped qualifying for
-   * it (archived, waiting on a request, or past the one-day limit). **Read**
-   * at `bc0f04d`: `Orchestrator.ts` (`holdStoppedThread`),
-   * `UsageLimitRecoveryWorker.ts`.
+   * it (archived, waiting on a request, moved to another account, or past the
+   * one-day limit). **Read** at `64fe9a6`: `Orchestrator.ts`
+   * (`holdStoppedThread`), `usageLimitRecovery.ts`.
    */
   Schema.TaggedStruct("continuation-dropped", { ...at, turnId: TurnId }),
   /**
@@ -713,7 +712,7 @@ export const SessionEvent = Schema.Union([
    * the server answers it with `Engine.resumeQueue`, naming this cursor. A
    * hold the engine puts back in answer to that resume, before any turn
    * started, is not reported until its cause has passed: then it comes as a
-   * new `queue-held`. **Read** at `bc0f04d`: `Orchestrator.ts`
+   * new `queue-held`. **Read** at `64fe9a6`: `Orchestrator.ts`
    * (`startNextQueuedRun`, `queue.resume`); the hold is a field of each
    * waiting run.
    */

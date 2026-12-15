@@ -818,10 +818,10 @@ const idleCompactions: ReadonlyArray<IdleCompaction> = ["before-cache-expires", 
 
 /**
  * What applies to every account, folded under one Advanced at the foot of
- * the page: how often they are checked and when a waiting bot's context is
- * compacted, each saved as it is chosen, from a server that offers them;
- * and, in the app on the server's own computer, an endpoint instead of the
- * accounts' sign-ins.
+ * the page: how often they are checked, when a waiting bot's context is
+ * compacted and whether it compacts in the background, each saved as it is
+ * chosen, from a server that offers them; and, in the app on the server's
+ * own computer, an endpoint instead of the accounts' sign-ins.
  */
 function AccountsAdvanced({
   harnessSettings,
@@ -837,6 +837,7 @@ function AccountsAdvanced({
   const settings = harnessSettings?.settings ?? null;
   const minutes = settings?.providerCheckMinutes;
   const compaction = settings?.idleCompaction;
+  const background = settings?.backgroundCompaction;
   const offered =
     harnessSettings !== undefined && minutes !== undefined && compaction !== undefined;
   if (!offered && connect._tag !== "here") return null;
@@ -845,6 +846,7 @@ function AccountsAdvanced({
   const readOnly = saving || connected !== true;
   const shownMinutes = (saving ? save.changes.providerCheckMinutes : undefined) ?? minutes;
   const shownCompaction = (saving ? save.changes.idleCompaction : undefined) ?? compaction;
+  const shownBackground = (saving ? save.changes.backgroundCompaction : undefined) ?? background;
   const choose = (changes: HarnessSettingsChanges) => {
     if (!readOnly) onSave?.({ section: "harnesses", changes });
   };
@@ -909,9 +911,19 @@ function AccountsAdvanced({
                   {t(`accounts.compaction.${shownCompaction}.hint`)}
                 </p>
               </div>
+              {shownBackground !== undefined && (
+                <SwitchRow
+                  label={t("accounts.backgroundCompaction")}
+                  hint={t("accounts.backgroundCompaction.hint")}
+                  checked={shownBackground}
+                  readOnly={readOnly}
+                  onChange={(on) => choose({ backgroundCompaction: on })}
+                />
+              )}
               {save?._tag === "failed" &&
                 (save.changes.providerCheckMinutes !== undefined ||
-                  save.changes.idleCompaction !== undefined) && (
+                  save.changes.idleCompaction !== undefined ||
+                  save.changes.backgroundCompaction !== undefined) && (
                   <p role="alert" className="text-xs text-blocked">
                     {t("settings.saveFailed")}
                   </p>

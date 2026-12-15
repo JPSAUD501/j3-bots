@@ -21,7 +21,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 // xAI and OpenRouter, each with the operator's own key, straight from the
 // J3 Bots server. The requests follow T3 Code's own cloud speech
 // (`apps/server/src/speech/CloudSpeech.ts` and `fillerWords.ts` at
-// `bc0f04d`, MIT, © T3 Tools Inc.): the endpoints, the models it sends to,
+// `64fe9a6`, MIT, © T3 Tools Inc.): the endpoints, the models it sends to,
 // the form fields each provider takes, and OpenRouter's catalog of models
 // that keep no data (**Read**). Not one request was made to a provider while
 // this was written: the tests answer as a provider would. Nothing here logs

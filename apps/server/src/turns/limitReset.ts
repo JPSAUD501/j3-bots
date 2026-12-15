@@ -62,7 +62,7 @@ export const spentReset = (
  *
  * The failure's reset is what the provider's error carried, and it can be
  * later than usage comes back: Codex's is the latest reset of every spent
- * window, its credits' included (**Read** at T3 Code `bc0f04d`,
+ * window, its credits' included (**Read** at T3 Code `64fe9a6`,
  * `codexUsageLimitResetAt`), so a spent weekly window and spent monthly
  * credits give the credits' renewal, weeks after Codex runs again
  * (**Verified** by the owner on 2026-12-10).

@@ -57,9 +57,13 @@ export type ReportedProvider = typeof ReportedProvider.Type;
 const ReportedProviders = ForwardCompatibleArray(ReportedProvider);
 
 /**
- * The engine's config stream event (`ServerConfigStreamEvent`, **Read** at
- * `bc0f04d`, `server.ts`), member for member, with the two that carry the
- * provider list reading it as `ReportedProvider`s.
+ * The engine's config stream events the adapter can receive
+ * (`ServerConfigStreamEvent`, **Read** at `64fe9a6`, `server.ts:1396-1409`),
+ * with the two that carry the provider list reading it as `ReportedProvider`s.
+ * The engine sends its other five only to a subscriber that asks for them
+ * (`compactSnapshot`, `settingsPatched`, `hostPressureUpdated`,
+ * `discoveryUpdated`, `checkStampsUpdated`: `ws.ts:485-524`, `:705-760`,
+ * `:799-902`, `:4547`), and the adapter asks for none.
  */
 export const ConfigStreamEvent = Schema.Union([
   ServerConfigStreamSnapshotEvent.mapFields(
@@ -87,7 +91,7 @@ export const SubscribeServerConfigRpc = WsSubscribeServerConfigRpc.setSuccess(
  * The providers the engine reports, from a config stream event: the whole
  * list, on a snapshot or a status change. Other events say nothing about
  * them. The adapter subscribes without `providerStatusDeltas`, so the engine
- * sends every change as a whole list (**Read** at `bc0f04d`, `rpc.ts`,
+ * sends every change as a whole list (**Read** at `64fe9a6`, `rpc.ts`,
  * `WsSubscribeServerConfigRpc`).
  */
 export const providersOfEvent = (
@@ -117,7 +121,7 @@ const unavailable = (reason: UnavailableReason, detail?: string) =>
  * Codex instance before its first check since the engine started: enabled,
  * not installed, a `warning` and its sign-in `unknown`. A check that does not
  * find the harness reports an `error` instead, and one that finds it signed
- * out reports `unauthenticated`. **Read** at `bc0f04d`,
+ * out reports `unauthenticated`. **Read** at `64fe9a6`,
  * `makePendingClaudeProvider` in `ClaudeProvider.ts` and
  * `makePendingCodexProvider` in `CodexProvider.ts`, published first by
  * `makeManagedServerProvider` in `provider-core/src/server/managedProvider.ts`.
@@ -136,12 +140,13 @@ const notCheckedYet = (provider: ProviderInstance, engine: ReportedProvider) =>
  * first check under way. The engine starts that check in the background once
  * it is ready and ignores its failure: a check that fails or dies leaves the
  * placeholder until the periodic refresh, five minutes later by default and
- * only when something asks for it (**Read** at `bc0f04d`,
+ * only when something asks for it (**Read** at `64fe9a6`,
  * `makeManagedServerProvider` in `provider-core/src/server/managedProvider.ts`,
  * `DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL` in `contracts/src/settings.ts`).
- * A check that ends takes at most 45 seconds: Claude Code's version check
- * allows 20 and its capabilities probe 25, Codex's probe 20 (**Read** at
- * `bc0f04d`, `ClaudeProvider.ts` and `CodexProvider.ts`). Past the budget, the
+ * A check that ends takes at most about 53 seconds: Claude Code's version
+ * check allows 20, its capabilities probe 25 and the reads of its usage and
+ * settings after it 4 each, Codex's probe 20 (**Read** at `64fe9a6`,
+ * `ClaudeProvider.ts` and `CodexProvider.ts`). Past the budget, the
  * placeholder is `unavailable` without `checking`.
  */
 export const FIRST_CHECK_BUDGET = Duration.seconds(90);
@@ -149,7 +154,7 @@ export const FIRST_CHECK_BUDGET = Duration.seconds(90);
 /**
  * The version number in a version the engine reports: the whole of it, as
  * Codex's (the part of its user agent after the slash, **Read** at
- * `bc0f04d`, `CodexProvider.ts`), or the first `x.y.z` in it, with its
+ * `64fe9a6`, `CodexProvider.ts`), or the first `x.y.z` in it, with its
  * prerelease, as in what `claude --version` prints.
  */
 const versionNumberIn = (reported: string | null | undefined): string | null =>
@@ -163,7 +168,7 @@ const versionNumberIn = (reported: string | null | undefined): string | null =>
  *   not flagged incompatible, and not in error, unless the error is only that
  *   it is signed out. The engine reports a Claude Code or Codex it ran and
  *   found signed out as an `error` with its sign-in `unauthenticated`
- *   (**Read** at `bc0f04d`, `checkClaudeProviderStatus` in
+ *   (**Read** at `64fe9a6`, `checkClaudeProviderStatus` in
  *   `ClaudeProvider.ts` and `accountProbeStatus` in `CodexProvider.ts`): it
  *   ran the executable all the same, and a first install is always signed
  *   out;
@@ -263,7 +268,7 @@ const modelsOf = (engine: ReportedProvider | undefined): ProviderStatus["models"
  * What the engine words a check of Claude Code or Codex with when it did not
  * answer in time: "Timed out while checking Codex app-server provider
  * status." and "Claude Agent CLI is installed but failed to run. Timed out
- * while running command." (**Read** at `bc0f04d`, `CodexProvider.ts` and
+ * while running command." (**Read** at `64fe9a6`, `CodexProvider.ts` and
  * `ClaudeProvider.ts`). The engine reports no other sign of it.
  */
 const TIMED_OUT = /\btimed out\b/i;
@@ -303,7 +308,7 @@ export const checkTimedOut = (
  * - an instance the engine could not create at all (`availability:
  *   "unavailable"`, which it reports neither installed nor enabled), as for
  *   settings it cannot read or a driver that failed to start: `failed`
- *   (**Read** at `bc0f04d`, `unavailableProviderSnapshot.ts`), checked
+ *   (**Read** at `64fe9a6`, `unavailableProviderSnapshot.ts`), checked
  *   before the instance's own `enabled`;
  * - not found, which the engine reports as not installed: `not-installed`;
  * - missing from the engine's list, as before it was provisioned or when its
@@ -312,10 +317,10 @@ export const checkTimedOut = (
  *   Code and Codex to an endpoint (an ACP agent has no such command, and is
  *   `failed`);
  * - in error, as a check that found the harness but could not run it, or
- *   timed out (**Read** at `bc0f04d`, `ClaudeProvider.ts`): `failed`;
+ *   timed out (**Read** at `64fe9a6`, `ClaudeProvider.ts`): `failed`;
  * - otherwise `ready`. A harness reached through an endpoint's key reports
  *   its sign-in as `unknown` or authenticated; its first turn says whether
- *   the key works. **Read** at `bc0f04d`, `ServerProvider` in `server.ts`.
+ *   the key works. **Read** at `64fe9a6`, `ServerProvider` in `server.ts`.
  *
  * The engine's own words go with `not-installed` and `failed` as `detail`,
  * cut to what J3 Bots holds: its `message`, or for an instance it could not
@@ -388,7 +393,7 @@ const FIVE_HOURS = 5 * 60;
 /**
  * Which limit a window the engine reports for an instance is, in J3 Bots'
  * terms (`UsageLimitKind`), by the ids and kinds T3 Code gives each harness's
- * windows (**Read** at `bc0f04d`, `claudeUsageLimits.ts` and
+ * windows (**Read** at `64fe9a6`, `claudeUsageLimits.ts` and
  * `codexUsageLimits.ts`):
  * - Codex's `individual` window, "Monthly credit limit", is the credits a
  *   member of a workspace may spend once the plan's allowance is spent, and
@@ -397,7 +402,7 @@ const FIVE_HOURS = 5 * 60;
  *   credits still spent (**Verified** by the owner on 2026-12-10, a ChatGPT
  *   business workspace); that Claude Code's extra usage gates nothing while
  *   the plan has room is **Assumed**, as Claude Code draws on it only once
- *   the plan's limit is hit (`overageStatus`, **Read** at `bc0f04d`,
+ *   the plan's limit is hit (`overageStatus`, **Read** at `64fe9a6`,
  *   `ClaudeAdapterV2.ts`);
  * - a `session` window five hours long, Claude Code's and Codex's paid
  *   plans' first window: `five-hour`. One of another length has no kind;
@@ -430,7 +435,7 @@ const kindOf = (
  * Whether a window limits only some of the instance's models: one the engine
  * names models or providers for, or one of Claude Code's weekly limits of a
  * model (`seven_day_<model>`, which T3 Code applies only to that model:
- * `windowLimitsModel` in `claudeUsageLimits.ts`, **Read** at `bc0f04d`).
+ * `windowLimitsModel` in `claudeUsageLimits.ts`, **Read** at `64fe9a6`).
  * Codex's limits of a model never reach the list (`codexRateLimitsToWindows`).
  */
 const isScoped = (provider: ProviderInstance, window: ServerProviderUsageWindow) =>
@@ -442,7 +447,7 @@ const isScoped = (provider: ProviderInstance, window: ServerProviderUsageWindow)
  * The usage windows the engine reports for an instance, in its order (by
  * kind, then id), with their labels as it words them: percent used, 0 to 100,
  * the reset when it gives one, which limit it is (`kindOf`) and whether it
- * limits only some models (`isScoped`) (**Read** at `bc0f04d`,
+ * limits only some models (`isScoped`) (**Read** at `64fe9a6`,
  * `ServerProviderUsageLimits` in `providerUsageLimits.ts`). The windows it
  * kept after a failed check count; an instance it reads no usage for, as one
  * reached through a provider connection, has none (**Verified** on release
@@ -482,14 +487,15 @@ const versionLabel = (version: string | null | undefined): string | null =>
 
 /**
  * The version of the harness the engine found, on the terms T3 Code's own
- * client offers an update in its settings (**Read** at `bc0f04d`,
+ * client offers an update in its settings (**Read** at `64fe9a6`,
  * `isProviderSettingsUpdateCandidate` in
- * `apps/web/src/components/ProviderUpdateLaunchNotification.logic.ts`): a
- * newer version is shown only when the engine reports the installed one
+ * `apps/web/src/components/ProviderUpdateLaunchNotification.logic.ts:149-159`):
+ * a newer version is shown only when the engine reports the installed one
  * `behind_latest` and does not report the latest broken or unsupported with
  * the engine; it can be updated when the instance is enabled and the engine
- * says it can, with a command. `installed` is the version the engine's
- * advisory read, else the one its check reported.
+ * says it can. With no command, the engine runs an installer itself (`:174`).
+ * `installed` is the version the engine's advisory read, else the one its
+ * check reported.
  */
 const versionOf = (engine: ReportedProvider | undefined): ProviderVersion | undefined => {
   if (engine === undefined || !engine.installed) return undefined;
@@ -504,11 +510,7 @@ const versionOf = (engine: ReportedProvider | undefined): ProviderVersion | unde
   return {
     installed: versionLabel(advisory?.currentVersion ?? engine.version),
     latest,
-    canUpdate:
-      latest !== null &&
-      engine.enabled &&
-      advisory?.canUpdate === true &&
-      advisory.updateCommand !== null,
+    canUpdate: latest !== null && engine.enabled && advisory?.canUpdate === true,
   };
 };
 
@@ -532,7 +534,7 @@ const updateDetail = (message: string | null | undefined) =>
 
 /**
  * The update last asked for, from the engine's `updateState` (**Read** at
- * `bc0f04d`, `ServerProviderUpdateState` in `contracts/src/server.ts`, set by
+ * `64fe9a6`, `ServerProviderUpdateState` in `contracts/src/server.ts`, set by
  * `ProviderMaintenanceRunner.updateProvider`): `queued` and `running` are
  * `running`; `succeeded`, which the engine also reports for a harness that
  * was already up to date, is `updated`; `unchanged`, which it reports when

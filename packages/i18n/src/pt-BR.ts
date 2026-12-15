@@ -3623,6 +3623,9 @@ const sentences = {
   "accounts.compaction.off": "Nunca",
   "accounts.compaction.off.hint":
     "Só quando o contexto enche. Um turno depois de uma longa espera reenvia tudo.",
+  "accounts.backgroundCompaction": "Compactar em segundo plano",
+  "accounts.backgroundCompaction.hint":
+    "Quando o contexto de um bot chega perto do limite, um resumo é feito enquanto ele trabalha, para ele não parar no meio de uma tarefa para compactar. Cada resumo gasta um pouco do seu plano de IA, mesmo quando o bot termina antes de precisar dele.",
   "newBot.model": "Roda em",
   "editBot.permissionMode": "Modo de permissão",
   "editBot.nextTurn": "{name} usa as novas configurações a partir da próxima tarefa.",

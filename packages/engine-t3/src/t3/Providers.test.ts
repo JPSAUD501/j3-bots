@@ -213,7 +213,7 @@ describe("providerStatuses", () => {
   });
 
   it("reports the usage windows the engine reports, as percent used with their resets", () => {
-    // As Claude Code's probe reports a subscription (**Read** at `bc0f04d`,
+    // As Claude Code's probe reports a subscription (**Read** at `64fe9a6`,
     // `claudeUsageResponseToLimits`): a five-hour and a weekly window, and a
     // weekly one for a single model with no reset given.
     const status = statusOf(claude, {
@@ -265,7 +265,7 @@ describe("providerStatuses", () => {
 
   it("tells a Codex workspace's credits from the plan's windows", () => {
     // As Codex's rate limits reach the engine for a member of a ChatGPT
-    // business workspace (**Read** at `bc0f04d`, `codexRateLimitsToWindows`):
+    // business workspace (**Read** at `64fe9a6`, `codexRateLimitsToWindows`):
     // the plan's five-hour and weekly windows, then the member's credits.
     const status = statusOf(codex, {
       usageLimits: {
@@ -323,7 +323,7 @@ describe("providerStatuses", () => {
 
   it("keeps the windows the engine kept after a failed check", () => {
     // The engine merges a turn's rate-limit updates into limits whose last
-    // probe failed, and keeps them marked unavailable (**Read** at `bc0f04d`,
+    // probe failed, and keeps them marked unavailable (**Read** at `64fe9a6`,
     // `applyUsageLimitsUpdate`).
     const status = statusOf(claude, {
       usageLimits: {
@@ -410,15 +410,16 @@ describe("versions and updates", () => {
       readonly [ProviderInstance, Record<string, unknown>, ProviderStatus["version"]]
     > = [
       [claude, { versionAdvisory: advisory({}) }, { ...behind, canUpdate: true }],
-      // The engine cannot update it itself, or has no command for it.
-      [
-        claude,
-        { versionAdvisory: advisory({ canUpdate: false }) },
-        { ...behind, canUpdate: false },
-      ],
+      // No command: an installer the engine runs itself.
       [
         claude,
         { versionAdvisory: advisory({ updateCommand: null }) },
+        { ...behind, canUpdate: true },
+      ],
+      // The engine cannot update it itself.
+      [
+        claude,
+        { versionAdvisory: advisory({ canUpdate: false }) },
         { ...behind, canUpdate: false },
       ],
       [claude, { enabled: false, versionAdvisory: advisory({}) }, { ...behind, canUpdate: false }],

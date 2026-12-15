@@ -32,7 +32,7 @@ import { TelemetrySwitch } from "./TelemetrySwitch.ts";
 // timers and retries to keep in step with the server's stop. The shape of it
 // (a UUID per event, batches, backoff, a bounded buffer, a batch dropped after
 // bounded retries, a shutdown flush bounded in time) follows T3 Code's
-// `apps/server/src/telemetry/AnalyticsService.ts` at `bc0f04d` (MIT).
+// `apps/server/src/telemetry/AnalyticsService.ts` at `64fe9a6` (MIT).
 
 /** What the server says about itself in every event. */
 export interface ServerDimensions {

@@ -12,11 +12,11 @@ import { engineFolders } from "./PrivateFiles.ts";
 // removes both. Nothing else here knows where the engine kept them.
 //
 // - The profiles: `server-browser/profiles/<profile>/` in the engine's state
-//   folder, `userdata` (**Read** at `bc0f04d`,
+//   folder, `userdata` (**Read** at `64fe9a6`,
 //   `apps/server/src/preview/ServerBrowser.ts`, `profilesDir`, and
 //   `apps/server/src/config.ts`, `stateDir`).
 // - The browser: `tools/chrome-headless-shell/<platform>/<version>/` under the
-//   engine's data folder (**Read** at `bc0f04d`,
+//   engine's data folder (**Read** at `64fe9a6`,
 //   `apps/server/src/preview/PreviewBrowser.ts`). Its platform is Chrome for
 //   Testing's name for the build: `linux64` and `linux-arm64` are **Read**
 //   there; `mac-arm64`, `mac-x64` and `win64`, and the `.exe` on Windows, are

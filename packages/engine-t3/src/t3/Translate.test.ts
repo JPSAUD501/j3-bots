@@ -102,6 +102,11 @@ describe("engineAnswersOf", () => {
     assert.isUndefined(
       engineAnswersOf([colour, tags], answers({ "question-2": { optionIds: [], text: "Soon" } })),
     );
+    // An ACP form that requires a few choices takes no words in their place.
+    const atLeastTwo = { ...tags, allowCustomAnswer: true, required: true, minSelections: 2 };
+    assert.isUndefined(
+      engineAnswersOf([atLeastTwo], answers({ "question-1": { optionIds: [], text: "Soon" } })),
+    );
   });
 
   it("keeps an answer to a question whose id is `__proto__`", () => {
@@ -170,7 +175,7 @@ describe("a start the engine queues behind another turn", () => {
 
   // The pinned engine creates the queued run, with no item for its message,
   // and records the message as `queued_turn` only when the run leaves the queue
-  // (**Read** at `bc0f04d`, `Orchestrator.ts`, L8285-8337 and L3133-3195).
+  // (**Read** at `64fe9a6`, `Orchestrator.ts`, L9065-9117 and L3350-3412).
   it("is queued from its run, before the engine records its message", () => {
     const mirror = emptyMirror();
     mirror.runs.set(running.id, running);
@@ -460,7 +465,7 @@ const pendingIn = (
 });
 const NONE = pendingIn([]);
 describe("backgroundWorkOf", () => {
-  // The engine's rule (**Read** at `bc0f04d`, `derivePendingBackgroundWork`).
+  // The engine's rule (**Read** at `64fe9a6`, `derivePendingBackgroundWork`).
   it("counts live work left by an ended run, as the engine's stop does", () => {
     const mirror = emptyMirror();
     applyEvent(mirror, run("completed", 1));
@@ -493,7 +498,7 @@ describe("backgroundWorkOf", () => {
   });
 
   // Each piece goes to the run the engine gives it: a task's stamped run, an
-  // item's own (**Read** at `bc0f04d`, `ProjectionStore.ts`, L955-972).
+  // item's own (**Read** at `64fe9a6`, `ProjectionStore.ts`, L1151-1179).
   it("attributes each piece of work to the turn that started it, in the order they ran", () => {
     const mirror = emptyMirror();
     applyEvent(mirror, run("running", 1));
@@ -519,7 +524,7 @@ describe("backgroundWorkOf", () => {
 
   // Claude Code reports a monitor the agent awaits as a task of its provider
   // thread, with no run: the engine's projection stamps the run that reported
-  // it (**Read** at `bc0f04d`, `ProjectionStore.ts`, L955-972; the
+  // it (**Read** at `64fe9a6`, `ProjectionStore.ts`, L1151-1179; the
   // `claude_background_monitor_wake` fixture).
   it("counts a task that holds the agent's completion as the turn's hand-off", () => {
     const mirror = emptyMirror();
@@ -652,10 +657,10 @@ describe("backgroundWorkOf", () => {
 
   // The engine's stop fires when its rule counts work, which reads the active
   // provider thread's tasks, and interrupts the latest run's provider thread
-  // (**Read** at `bc0f04d`, `Orchestrator.ts`, L14692-14731, L14111-14132). A
+  // (**Read** at `64fe9a6`, `Orchestrator.ts`, L16194-16235, L15556-15578). A
   // fresh-context start reports its new provider thread with no thread event,
   // and the projection makes any reported one active unless it only reserves
-  // a seat (`ProjectionStore.ts`, L1172-1180).
+  // a seat (`ProjectionStore.ts`, L1374-1382).
   it("counts as stoppable the latest run's provider thread's tasks, when the stop fires", () => {
     const mirror = emptyMirror();
     applyEvent(
@@ -688,12 +693,12 @@ describe("backgroundWorkOf", () => {
     assert.deepStrictEqual(backgroundWorkOf(mirror).pending, pendingIn(["run-2"], false, false));
   });
 
-  // A fresh-context start queued behind a turn leaves the old provider session
-  // running while it has background work; its provider thread reports the task
-  // until it ends, and the engine's stop does not reach it (**Read** at
-  // `bc0f04d`, `Orchestrator.ts`, L2851-2894, L14193-14243; the testkit's
-  // "Fresh context with an old session's background task").
-  it("reports a task an old provider session still runs after a fresh context, out of the stop's reach", () => {
+  // On Codex a fresh-context start opens a new provider thread in the same
+  // provider session, which the engine keeps; the old provider thread reports
+  // its task until it ends, and the engine's stop, which interrupts the latest
+  // run, does not reach it (**Read** at `64fe9a6`, `Orchestrator.ts`,
+  // L1737-1750, L16222-16235; `CodexAdapterV2.ts`, L375).
+  it("reports a task an old provider thread still runs after a fresh context, out of the stop's reach", () => {
     const mirror = emptyMirror();
     applyEvent(
       mirror,
@@ -705,9 +710,8 @@ describe("backgroundWorkOf", () => {
     const old = { providerSessionId: "session-1" };
     applyEvent(mirror, providerThread(["task-old"], undefined, "run-1", old));
     applyEvent(mirror, run("completed", 1));
-    applyEvent(mirror, providerSession("provider-session.attached", "session-2", "ready"));
     const onFresh = { providerThreadId: "provider-thread-2" };
-    const fresh = { id: "provider-thread-2", providerSessionId: "session-2", firstRunOrdinal: 2 };
+    const fresh = { id: "provider-thread-2", providerSessionId: "session-1", firstRunOrdinal: 2 };
     const freshCommand = (status: string) =>
       item({
         id: "item-fresh-command",
@@ -740,7 +744,7 @@ describe("backgroundWorkOf", () => {
   });
 
   // The engine binds a session to the thread only when it is attached
-  // (**Read** at `bc0f04d`, `ProjectionStore.ts`, L2879-2932).
+  // (**Read** at `64fe9a6`, `ProjectionStore.ts`, L3259-3312).
   it("drops an old provider session's work once it is detached, also after a late update", () => {
     const mirror = emptyMirror();
     applyEvent(mirror, event("thread.created", appThread));
@@ -765,8 +769,8 @@ describe("backgroundWorkOf", () => {
   });
 
   // Follow-ups can share a child thread, and the engine's rule counts agents,
-  // one per child thread (**Read** at `bc0f04d`,
-  // `orchestrationV2PendingBackgroundWork.ts`, L318-326). Each follow-up is
+  // one per child thread (**Read** at `64fe9a6`,
+  // `orchestrationV2PendingBackgroundWork.ts`, L339-347). Each follow-up is
   // still the work of the turn that sent it.
   it("keeps every turn that sent a follow-up to a shared child thread", () => {
     const mirror = emptyMirror();
@@ -783,9 +787,9 @@ describe("backgroundWorkOf", () => {
 
   // The engine's stop fires on its rule's list, which reads the active
   // provider thread's tasks and the live items before it keeps one subagent
-  // per child thread (**Read** at `bc0f04d`,
-  // `orchestrationV2PendingBackgroundWork.ts`, L289-326; `Orchestrator.ts`,
-  // L14718-14731).
+  // per child thread (**Read** at `64fe9a6`,
+  // `orchestrationV2PendingBackgroundWork.ts`, L310-347; `Orchestrator.ts`,
+  // L16222-16235).
   it("counts a live subagent item as firing the stop, though another provider thread lists its child thread first", () => {
     const mirror = emptyMirror();
     applyEvent(
@@ -833,7 +837,7 @@ describe("backgroundWorkOf", () => {
   });
 
   // The stream sends a dynamic tool input above 16 KiB as `{summary, truncated}`
-  // (**Read** at `bc0f04d`, `WireProjection.ts`, `summarizeDynamicValue`).
+  // (**Read** at `64fe9a6`, `WireProjection.ts`, `summarizeDynamicValue`).
   it("asks the item fetched whole whether a tool the stream summarized is persistent", () => {
     const mirror = emptyMirror();
     applyEvent(mirror, run("completed", 1));
@@ -872,7 +876,7 @@ describe("backgroundWorkOf", () => {
 });
 
 // A wake's run opens with a message the engine records in the same command
-// (**Read** at `bc0f04d`, `Orchestrator.ts`, L8387 with L8461).
+// (**Read** at `64fe9a6`, `Orchestrator.ts`, L9167 with L9241).
 describe("the cause of a turn the engine started on its own", () => {
   const wakeMessage = (delegatedBy?: string) =>
     event("message.updated", {
@@ -956,7 +960,7 @@ describe("the cause of a turn the engine started on its own", () => {
   });
 
   // The engine creates the queued run before it records the run's message
-  // (**Read** at `bc0f04d`, `Orchestrator.ts`, L8401 and L8461).
+  // (**Read** at `64fe9a6`, `Orchestrator.ts`, L9181 and L9241).
   it("tells a wake queued behind another turn by its origin from the queue on", () => {
     const mirror = emptyMirror();
     applyEvent(mirror, run("running", 1));
@@ -986,7 +990,7 @@ describe("the cause of a turn the engine started on its own", () => {
   });
 
   // A steering restart moves the run's `userMessageId` to the steer, on the
-  // same run (**Read** at `bc0f04d`, `Orchestrator.ts`, L7028-7038).
+  // same run (**Read** at `64fe9a6`, `Orchestrator.ts`, L7746-7756).
   it("keeps its origin when a steer restarts the turn", () => {
     const { mirror, view } = startedWake("run-1");
     applyEvent(mirror, steerItem);
@@ -1006,7 +1010,7 @@ describe("the cause of a turn the engine started on its own", () => {
 
   // A snapshot has no run's first record: the opening is the user message
   // under the run that no message item carries, the one the notification
-  // item stands for (**Read** at `bc0f04d`, `notification.ts`, L229-253).
+  // item stands for (**Read** at `64fe9a6`, `notification.ts`, L231-255).
   it("keeps its origin in a snapshot taken after a steer restarted the turn", () => {
     const steerMessage = {
       ...wakeMessage().payload,
@@ -1049,8 +1053,8 @@ describe("the cause of a turn the engine started on its own", () => {
 });
 
 // The engine's stop is acknowledged once queued; its interrupt can still fail
-// and leave the tool running (**Read** at `bc0f04d`, `Orchestrator.ts`,
-// L14736-14765). The engine's shell row lists it, from the stored input, for
+// and leave the tool running (**Read** at `64fe9a6`, `Orchestrator.ts`,
+// L16240-16269). The engine's shell row lists it, from the stored input, for
 // as long as it runs and is not persistent.
 describe("workInShell", () => {
   const settled = { activeRunId: null, status: "completed" } as const;
@@ -1136,8 +1140,8 @@ describe("what a Stop leaves to run", () => {
   });
 
   // The archive's dispatch writes `thread.archived` before the cancels of the
-  // turns still queued (**Read** at `bc0f04d`, `Orchestrator.ts`, L5680-5688,
-  // L5762-5790).
+  // turns still queued (**Read** at `64fe9a6`, `Orchestrator.ts`, L6236-6244,
+  // L6318-6346).
   it("ends an archived session's stream after its queued turns' cancels, with a run still starting", () => {
     const mirror = emptyMirror();
     applyEvent(mirror, event("thread.created", appThread));
@@ -1159,7 +1163,7 @@ describe("what a Stop leaves to run", () => {
 
 // The pinned ACP adapter records a call the agent reported without
 // arguments as `{}`, then records it again with them once it runs (**Read**
-// at `bc0f04d`, `provider-acp/src/server/adapter.ts`, L5699-5700, L5852).
+// at `64fe9a6`, `provider-acp/src/server/adapter.ts`, L6802-6803, L6956).
 describe("a `j3` call recorded before its arguments", () => {
   const say = (input: unknown, status: string) =>
     item({ id: "item-say", type: "dynamic_tool", toolName: "j3.say", input, status });
@@ -1402,8 +1406,8 @@ describe("a `j3` call that manages MCP servers or skills", () => {
 
 describe("a turn the engine ran on recovered context", () => {
   // The engine records a `handoff` item in the run when the provider could not
-  // resume its own conversation (**Read** at `bc0f04d`,
-  // `ProviderTurnStartService.ts`, L2008, "Recovered context").
+  // resume its own conversation (**Read** at `64fe9a6`,
+  // `ProviderTurnStartService.ts`, L2137, "Recovered context").
   const handoff = item({
     id: "item-handoff",
     type: "handoff",
@@ -1478,7 +1482,7 @@ describe("a turn told after it ran", () => {
 });
 
 // Claude Code's own tools reach the engine as dynamic tools, titled by the
-// adapter (**Read** in T3 Code at `bc0f04d`, `ClaudeAdapterV2.ts`,
+// adapter (**Read** in T3 Code at `64fe9a6`, `ClaudeAdapterV2.ts`,
 // `CLAUDE_KNOWN_TOOL_CLASSIFICATIONS` and `formatReadToolLabel`).
 describe("a Claude Code tool's step", () => {
   const steps = (events: ReadonlyArray<EventBody>) =>
@@ -1523,8 +1527,8 @@ describe("a Claude Code tool's step", () => {
       [{ kind: "tool", tool: null, label: "Skill: release-notes" }],
     );
   });
-  // The engine names the image a `Read` looked at (**Read** at `bc0f04d`,
-  // `ClaudeAdapterV2.ts` L7928); the server reads it, so it travels with the step.
+  // The engine names the image a `Read` looked at (**Read** at `64fe9a6`,
+  // `ClaudeAdapterV2.ts` L8759); the server reads it, so it travels with the step.
   it("carries the path of an image it looked at, with the step", () => {
     const mirror = emptyMirror();
     applyEvent(mirror, run("running", 1, { providerInstanceId: "claudeAgent" }));
@@ -1590,11 +1594,12 @@ describe("what a running turn takes from outside it", () => {
 
   /**
    * The engine's record of a report it steered into `run-2`, at `status`: a
-   * notice, not a user message (**Read** at `bc0f04d`, `notificationTurnItem`).
+   * notice, not a user message, under the message's own item id (**Read** at
+   * `64fe9a6`, `notificationTurnItem`, `userTurnItem`).
    */
   const steeredIn = (messageId: string, status: string) =>
     item({
-      id: `item-${messageId}`,
+      id: `turn-item:message:${messageId}`,
       runId: "run-2",
       ordinal: 20,
       type: "notification",
@@ -1604,7 +1609,7 @@ describe("what a running turn takes from outside it", () => {
       status,
     });
 
-  // **Read** at `bc0f04d`, `Orchestrator.ts`, L7890-7936: the engine steers a
+  // **Read** at `64fe9a6`, `Orchestrator.ts`, L8652-8700: the engine steers a
   // completion into whatever run is running.
   it("tells a delegated task's result steered into another turn once that turn ends with it", () => {
     const mirror = emptyMirror();
@@ -1626,8 +1631,61 @@ describe("what a running turn takes from outside it", () => {
     );
   });
 
+  /**
+   * The results told once `run-2` ends with the completion unread at
+   * `status`, while `run-1`'s tasks are at `disposition`, and with a Stop of
+   * `run-2` if `stopped`.
+   */
+  const toldUnread = (status: string, disposition: string, stopped = false) => {
+    const mirror = emptyMirror();
+    applyEvent(
+      mirror,
+      run("completed", 1, {
+        delegatedCompletion: { disposition, nextGeneration: 2, delivery: null },
+      }),
+    );
+    applyEvent(mirror, run("running", 2));
+    const { view } = replacement(mirror, false, at, new Map(), noProviders);
+    applyEvent(mirror, completion("run-2"));
+    applyEvent(mirror, steeredIn("message-result", status));
+    if (stopped) {
+      applyEvent(
+        mirror,
+        item({
+          id: "item-interrupt",
+          runId: "run-2",
+          type: "run_interrupt_request",
+          status: "completed",
+          message: "Stop requested",
+        }),
+      );
+    }
+    applyEvent(mirror, run("completed", 2));
+    const told = results(diff(mirror, view, at, noProviders));
+    assert.deepStrictEqual(
+      replacement(mirror, true, at, new Map(), noProviders).event.delegatedResults,
+      told,
+    );
+    return told;
+  };
+
+  // **Read** at `64fe9a6`, `Orchestrator.ts`, `reopenUnreadDelegatedSteers`:
+  // the engine delivers an unread completion again with a wake of its own.
+  it("tells no completion the turn it landed in ended without reading", () => {
+    for (const status of ["pending", "cancelled", "interrupted"]) {
+      assert.deepStrictEqual(toldUnread(status, "open"), [], status);
+    }
+  });
+
+  // **Read** at `64fe9a6`, `Orchestrator.ts`, `reopenUnreadDelegatedSteers`:
+  // a Stop of the turn, or of the delegating turn's tasks, drops it instead.
+  it("tells an unread completion the engine drops", () => {
+    assert.deepStrictEqual(toldUnread("pending", "open", true), [RESULT]);
+    assert.deepStrictEqual(toldUnread("cancelled", "stopped"), [RESULT]);
+  });
+
   // The engine runs a report whose hand-over failed as a run of its own
-  // (**Read** at `bc0f04d`, `EffectWorker.ts`, L366-423), and that run is
+  // (**Read** at `64fe9a6`, `EffectWorker.ts`, L400-457), and that run is
   // where the report is answered.
   it("tells no result the engine runs as a turn of its own after the turn it landed in", () => {
     // The engine sends it again as the turn ends, and its message moves there.
@@ -1702,7 +1760,7 @@ describe("what a running turn takes from outside it", () => {
     });
 
   // The engine steers a delegated task's notice as it does its completion
-  // (**Read** at `bc0f04d`, `Orchestrator.ts`, L7890-7936).
+  // (**Read** at `64fe9a6`, `Orchestrator.ts`, L8652-8700).
   it("tells a delegated task's question steered into another turn, by the turn that delegated it", () => {
     const mirror = emptyMirror();
     applyEvent(mirror, run("completed", 1));
@@ -1711,7 +1769,8 @@ describe("what a running turn takes from outside it", () => {
     const { view } = replacement(mirror, false, at, new Map(), noProviders);
 
     applyEvent(mirror, question("run-2"));
-    applyEvent(mirror, steeredIn("message-question", "completed"));
+    // Unread: the engine never delivers a notice again.
+    applyEvent(mirror, steeredIn("message-question", "pending"));
     applyEvent(mirror, run("completed", 2));
     assert.deepStrictEqual(results(diff(mirror, view, at, noProviders)), [
       {
@@ -1760,7 +1819,7 @@ describe("what a running turn takes from outside it", () => {
     events.flatMap((body) => (body._tag === "steer-taken" ? [[body.key, body.turnId]] : []));
 
   // The engine requeues only a steer whose record still waits (**Read** at
-  // `bc0f04d`, `Orchestrator.ts`, `requeueUnreadSteers`).
+  // `64fe9a6`, `Orchestrator.ts`, `requeueUnreadSteers`).
   it("tells a steer taken once its record no longer waits, while the turn runs, on Codex", () => {
     const mirror = emptyMirror();
     applyEvent(mirror, run("running", 1));
@@ -1784,8 +1843,8 @@ describe("what a running turn takes from outside it", () => {
 
   // The engine records a steer as handed over before Claude has it, and
   // Claude's driver then holds it waiting until Claude echoes it (**Read** at
-  // `bc0f04d`, `Orchestrator.ts` L6660-6688, `ClaudeAdapterV2.ts` L15191,
-  // L10171).
+  // `64fe9a6`, `Orchestrator.ts` L7352-7380, `ClaudeAdapterV2.ts` L16575,
+  // L11115).
   it("tells a steer taken on Claude Code only once Claude echoed it", () => {
     const claude: Providers = {
       modelOf: () => null,
@@ -1864,7 +1923,7 @@ describe("what a running turn takes from outside it", () => {
 
   // The engine checks the run against the state it read when the steer came
   // in and commits the restart after the provider's end of the run (**Read**
-  // at `bc0f04d`, `Orchestrator.ts`, the steer's status check and its
+  // at `64fe9a6`, `Orchestrator.ts`, the steer's status check and its
   // `steering_restart` attempt; **Verified** with the scripted agent).
   const ends = (events: ReadonlyArray<EventBody>) =>
     events.flatMap((body) =>
@@ -2141,7 +2200,7 @@ describe("a turn's plan and little ones", () => {
 describe("a provider the engine retries", () => {
   // The engine records a failure it retries as an error item with the attempt
   // it is on, running while it retries, completed once an attempt succeeds,
-  // failed once it gives up (**Read** at `bc0f04d`, T3 Code's `session-logic.ts`,
+  // failed once it gives up (**Read** at `64fe9a6`, T3 Code's `session-logic.ts`,
   // `providerErrorPresentation`).
   const retryItem = (status: string) =>
     item({

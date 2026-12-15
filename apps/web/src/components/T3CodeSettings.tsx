@@ -631,7 +631,7 @@ function ConnectedT3Code({
   // T3 Code's approval page on the bots' computer opens only there.
   const canApprove = connected && (onBotsComputer || !onLoopback);
   // T3 Code serves its own app at the address it serves MCP from, Sharing &
-  // access among its pages (**Read** at `bc0f04d`, `/settings/access`), and
+  // access among its pages (**Read** at `64fe9a6`, `/settings/access`), and
   // opens it where its approval page opens.
   const accessPage =
     origin !== null && (onBotsComputer || !onLoopback)

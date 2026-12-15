@@ -26,7 +26,6 @@ import {
   ThreadId,
   TurnItemId,
   type ChatAttachment,
-  ClientServerSettingsPatch,
   type OrchestrationV2Command,
   type OrchestrationV2ThreadStreamItem,
 } from "@t3tools/contracts";
@@ -108,7 +107,7 @@ import {
 } from "../ids.ts";
 import { boundedCommand } from "./Command.ts";
 import { makeEngineRpc } from "./Connection.ts";
-import { type InstanceMutation, withoutBrowserAccess } from "./Settings.ts";
+import { type InstanceMutation, type SettingsPatch, withoutBrowserAccess } from "./Settings.ts";
 import { secretAnswerFor } from "./secretAnswer.ts";
 import {
   checkAccess,
@@ -233,11 +232,13 @@ const STEER_EXPIRY = Duration.times(COMMAND_TIMEOUT, 2);
 
 /**
  * How long the engine may take to answer a request to check a provider
- * again, which it answers once the check ends: up to 45 seconds for one
- * that ends (`FIRST_CHECK_BUDGET` says why), after reading Windows' PATH
- * again, with the room the first check's budget leaves.
+ * again, which it answers once the check ends: up to about 53 seconds for
+ * one that ends (`FIRST_CHECK_BUDGET` says why), then up to 25 more while it
+ * finishes reading the harness's details, after reading Windows' PATH again
+ * (**Read** at `64fe9a6`, `ENRICHMENT_REFRESH_TIMEOUT` and
+ * `awaitEnrichmentOnRefresh` in `provider-core/src/server/managedProvider.ts`).
  */
-const RECHECK_TIMEOUT = Duration.seconds(90);
+const RECHECK_TIMEOUT = Duration.seconds(120);
 /** How long `synchronize` waits for the engine's marker on each stream. */
 const SYNC_TIMEOUT = Duration.seconds(30);
 /** How long fetching an approval's file change may take; past it the card stays a summary. */
@@ -286,19 +287,22 @@ const isEngineDown = Schema.is(Schema.Union([EngineUnavailable, EngineIncompatib
 /**
  * The engine error whose reply proves a command was refused, applying
  * nothing, and that the engine keeps the refusal for its key: a rejected
- * receipt found by a resend. **Read** at `bc0f04d`, `Orchestrator.ts`,
+ * receipt found by a resend. **Read** at `64fe9a6`, `Orchestrator.ts`,
  * `dispatchWithReceiptEffect`, `replayCommandReceipt`.
  */
 const PREVIOUSLY_REJECTED = "OrchestratorCommandPreviouslyRejectedError";
 /**
  * The engine errors whose reply proves a command was refused for the mode it
  * would run in, applying nothing, and that the engine kept no receipt for:
- * "Refusals depend on modes the user can change; a recorded rejection would
- * block the retry". The runtime-mode ceiling of an administrator's policy
- * refuses a thread created in, or switched to, a mode above it, and a turn
- * that would run in one. The dispatch mode limit binds only the engine's
- * agent and MCP callers, never `/ws`; it is listed for the day it does.
- * **Read** at `bc0f04d`, `Orchestrator.ts`, `dispatchWithReceiptEffect`,
+ * "Refusals depend on modes or an open question the user can change; a
+ * recorded rejection would block the retry". The runtime-mode ceiling of an
+ * administrator's policy refuses a thread created in, or switched to, a mode
+ * above it, and a turn that would run in one. The dispatch mode limit binds
+ * only the engine's agent and MCP callers, never `/ws`; it is listed for the
+ * day it does. The third such refusal, an agent's steer into a turn waiting
+ * on a question (`OrchestratorSteerBlockedByQuestionError`), is for MCP
+ * callers alone, and is not about a mode. **Read** at `64fe9a6`,
+ * `Orchestrator.ts:18562-18571` (`dispatchCommandWithReceipt`), `:7437-7448`,
  * `refuseAboveRuntimeModeCeiling`, and `DispatchModeLimit.ts`.
  */
 const MODE_LIMITS: ReadonlySet<string> = new Set([
@@ -308,12 +312,12 @@ const MODE_LIMITS: ReadonlySet<string> = new Set([
 /**
  * Refused before the engine looks at the key: a staged file it cannot claim.
  * The server names only files staged and still usable, so this is its bug.
- * **Read** at `bc0f04d`, `ThreadMessageIntake.dispatchCommand`.
+ * **Read** at `64fe9a6`, `ThreadMessageIntake.dispatchCommand`.
  */
 const CLAIM_ERROR = "AttachmentClaimError";
 /**
  * A reply's cause keeps the engine error's class name and message, and nothing
- * else of it (**Read** at `bc0f04d`: `ws.ts`, the cause is a `Schema.Defect`).
+ * else of it (**Read** at `64fe9a6`: `ws.ts`, the cause is a `Schema.Defect`).
  */
 const decodeErrorName = Schema.decodeUnknownOption(Schema.Struct({ name: Schema.String }));
 const decodeUploadInput = Schema.decodeUnknownEffect(AttachmentCreateUploadUrlInput);
@@ -458,7 +462,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
    * Whether `instanceId` is a Claude Code instance. Claude Code echoes a
    * steer, takes a level its model lacks as its default, and clears a level
    * only in a new process, which the engine starts at the next turn (**Read**
-   * at `bc0f04d`, `claudeModelOptions.ts` `compileClaudeModelSelection`,
+   * at `64fe9a6`, `claudeModelOptions.ts` `compileClaudeModelSelection`,
    * `ClaudeAdapterV2.ts` `canApplyClaudeSelectionLive`).
    */
   const isClaudeCode = (instanceId: string) =>
@@ -499,6 +503,10 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   /** When an idle Claude Code session compacts, as last given, which each provisioning writes. */
   const idleCompaction = yield* Ref.make<IdleCompaction>(
     Option.getOrElse(yield* Stream.runHead(options.idleCompaction), () => "before-cache-expires"),
+  );
+  /** Whether sessions compact in the background, as last given, which each provisioning writes. */
+  const backgroundCompaction = yield* Ref.make(
+    Option.getOrElse(yield* Stream.runHead(options.backgroundCompaction), () => true),
   );
   /** One writer of the engine's settings, the connection and the harness homes at a time. */
   const provisioning = yield* Semaphore.make(1);
@@ -578,7 +586,10 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
           })),
         );
       },
-      echoesSteers: (instanceId) => byInstance.get(instanceId)?.harness === "claude-code",
+      echoesSteers: (instanceId) => {
+        const harness = byInstance.get(instanceId)?.harness;
+        return harness === "claude-code" || harness === "codex";
+      },
       redact: (text) => redact(text, known),
     } satisfies Providers;
   });
@@ -594,6 +605,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
       sharedSkills: options.sharedSkills,
       suggestReplies: yield* Ref.get(suggestReplies),
       idleCompaction: yield* Ref.get(idleCompaction),
+      backgroundCompaction: yield* Ref.get(backgroundCompaction),
       userHome,
     };
   });
@@ -965,7 +977,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
    * submission of a command it refused while planning with the same kind of
    * error as any other. A resend answers `{sequence}` if the key was applied,
    * and `OrchestratorCommandPreviouslyRejectedError` if it was refused.
-   * **Read** at `bc0f04d`, `dispatchWithReceiptEffect`, `replayCommandReceipt`.
+   * **Read** at `64fe9a6`, `dispatchWithReceiptEffect`, `replayCommandReceipt`.
    * A refusal for the mode the command would run in (`MODE_LIMITS`) leaves no
    * receipt and is answered as it is, so it is `mode-refused` at once. A reply
    * lost on the way is `EngineIndeterminate`, resolved by sending the same key
@@ -1193,15 +1205,18 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   /**
    * Writes one of the operator's choices into the running engine's settings,
    * which it reads live: the switch for suggested replies (**Read** at
-   * `bc0f04d`, `ProviderSessionManager.ts`, `promptSuggestionsEnabled`) and
-   * when idle sessions compact (`idleCompaction`, read at each idle check).
-   * Provisioning writes both before each start; each is written again each
+   * `64fe9a6`, `ProviderSessionManager.ts`, `promptSuggestionsEnabled`), when
+   * idle sessions compact (`idleCompaction`, read at each idle check), and
+   * whether sessions compact in the background (`backgroundCompactionEnabled`,
+   * read at each turn and each compaction decision; **Read** at `64fe9a6`,
+   * `BackgroundCompactionService.ts` and `ProviderTurnStartService.ts`).
+   * Provisioning writes each before each start; each is written again each
    * time the engine becomes ready, since a change made while the engine was
    * starting reaches neither. A lost reply is tried again; an engine that is
    * not ready waits for its next start, and a newer value replaces one still
    * being written.
    */
-  const writeSetting = (patch: typeof ClientServerSettingsPatch.Type, what: string) =>
+  const writeSetting = (patch: SettingsPatch, what: string) =>
     ready.pipe(
       Effect.andThen(
         rpc["server.updateSettings"]({ patch }).pipe(
@@ -1231,7 +1246,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   const followSetting = <A>(
     values: Stream.Stream<A>,
     current: Ref.Ref<A>,
-    patchOf: (value: A) => typeof ClientServerSettingsPatch.Type,
+    patchOf: (value: A) => SettingsPatch,
     what: string,
   ) =>
     Stream.merge(
@@ -1256,6 +1271,12 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     idleCompaction,
     (mode) => ({ idleCompaction: engineIdleCompaction(mode) }),
     "idle compaction",
+  );
+  yield* followSetting(
+    options.backgroundCompaction,
+    backgroundCompaction,
+    (enabled) => ({ backgroundCompactionEnabled: enabled }),
+    "background compaction",
   );
 
   const openSession = Effect.fn("Engine.openSession")(function* (input: {
@@ -1371,13 +1392,13 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     // run, as the engine does itself on a change of runtime mode: the next
     // turn starts a new one, whose tool credential the engine issues with
     // what the project allows then, and resumes the conversation natively
-    // (**Read** at `bc0f04d`, `prepareMcpSession`; `provider-session.detach`
+    // (**Read** at `64fe9a6`, `prepareMcpSession`; `provider-session.detach`
     // is **Verified**, below). One that has stopped starts again anyway.
     const live = liveProviderSessions(mirror).length > 0;
     const reload = input.reloadTools === true && live;
     // Claude Code clears a level in a new process, which the engine starts at
     // the next turn, and the turn fails there while background work would
-    // end (**Read** at `bc0f04d`, `ClaudeAdapterV2.ts`, the query replacement
+    // end (**Read** at `64fe9a6`, `ClaudeAdapterV2.ts`, the query replacement
     // that background work blocks): the change waits for the work instead.
     const clearsLevel =
       live &&
@@ -1478,7 +1499,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   /**
    * The engine's stop, then a cancel per waiting run. Each command is answered
    * once the engine recorded it: the provider's interrupt runs after (**Read**
-   * at `bc0f04d`, `dispatchThreadStop`), and the events say when it took.
+   * at `64fe9a6`, `dispatchThreadStop`), and the events say when it took.
    *
    * The engine's stop is sent whatever the session looks like: the server
    * stops every session it recorded as a target, and the engine's stop
@@ -1558,7 +1579,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
    * Releases a held queue, keyed by the hold it answers. The engine refuses a
    * resume while the session waits on a usage limit, whose continuation runs
    * first; that counts as done, since the hold is reported again when a turn
-   * starts while it lasts. **Read** at `bc0f04d`, `Orchestrator.ts`,
+   * starts while it lasts. **Read** at `64fe9a6`, `Orchestrator.ts`,
    * `queue.resume`.
    */
   const resumeQueue = Effect.fn("Engine.resumeQueue")(function* (input: {
@@ -1584,11 +1605,12 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
    * run (`manualContinuationOfRunId`), as T3 Code's own client sends to
    * continue a limited thread. The engine starts it at once, since no run is
    * active, whatever reset it armed: only a run already active makes a
-   * message wait (**Read** at `bc0f04d`, `Orchestrator.ts`, `shouldQueue`
-   * in the `message.dispatch` handler). It words the run's message itself,
-   * so the text sent is empty. Its own continuation then finds a newer run
-   * than the one it armed for, and stops there (`limitRecoveryCommand` in
-   * `UsageLimitRecoveryWorker.ts`). A refusal leaves a rejected receipt,
+   * message wait (**Read** at `64fe9a6`, `Orchestrator.ts`, `shouldQueue`
+   * in the `message.dispatch` handler, L8872-8878). It words the run's
+   * message itself, so the text sent is empty. Its own continuation then
+   * finds a newer run than the one it armed for, and stops there
+   * (`getLimitRecoveryCandidates` in `ProjectionStore.ts`, which takes only
+   * the latest executed run). A refusal leaves a rejected receipt,
    * which a resend finds.
    */
   const continueAfterLimit = Effect.fn("Engine.continueAfterLimit")(function* (input: {
@@ -1671,7 +1693,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
    * Before a turn, the thread's level follows what the engine reports for its
    * model now. The engine passes a harness other than Claude Code the level
    * as it is, and a model that no longer takes it, as after an update of its
-   * harness, fails the turn (**Read** at `bc0f04d`, `CodexAdapterV2.ts`
+   * harness, fails the turn (**Read** at `64fe9a6`, `CodexAdapterV2.ts`
    * `startTurn`): the level is dropped, so the turn runs at the default, and
    * asked for again once the engine reports it again. Claude Code takes such
    * a level as its default itself. A model the engine does not report now is
@@ -1885,7 +1907,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   /**
    * Sends an answer to an approval or a question, settled by its key's receipt
    * as a dispatch is (`sendByReceipt`). The engine replays a command id it
-   * already applied (**Read**, `bc0f04d`, `Orchestrator.ts`), so a retry with
+   * already applied (**Read**, `64fe9a6`, `Orchestrator.ts`), so a retry with
    * the same key succeeds even after the answer closed the request. A refusal
    * is final for the key, since the engine keeps its rejected receipt:
    * `RequestClosed` when the request is no longer pending, `AnswerRejected`
@@ -1947,7 +1969,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
    * One secret submission per request at a time, so a second submission sees
    * the request closed. The engine also takes one answer at a time, across
    * every request, and a later answer to the same request finds it answered
-   * (**Read** at `bc0f04d`, `SecretRequests.answer`, `answerLock`).
+   * (**Read** at `64fe9a6`, `SecretRequests.answer`, `answerLock`).
    */
   const secretLocks = new Map<string, { readonly lock: Semaphore.Semaphore; holders: number }>();
   const withSecretLock = <A, E, R>(key: string, effect: Effect.Effect<A, E, R>) =>
@@ -2535,7 +2557,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
 
   /**
    * The engine's own refresh of one instance, bypassing what it cached, as
-   * its web interface's Refresh does (**Read** at `bc0f04d`,
+   * its web interface's Refresh does (**Read** at `64fe9a6`,
    * `server.refreshProviders` in `contracts/src/rpc.ts`). Its answer is not
    * read: what the check finds arrives on the config stream like any other.
    */
@@ -2610,7 +2632,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   const engineScope = yield* Effect.scope;
 
   /**
-   * The engine's own update of a harness (**Read** at `bc0f04d`,
+   * The engine's own update of a harness (**Read** at `64fe9a6`,
    * `server.updateProvider`, `ProviderMaintenanceRunner.updateProvider`): it
    * waits for the sessions of that harness that are opening, keeps new ones
    * waiting, runs the maker's update command (`claude update`, `codex
@@ -2621,7 +2643,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
    * own, and neither has the engine's update: an installer stopped mid-install
    * leaves the harness half replaced, so the engine runs the update in its own
    * scope, with no timeout, and only its shutdown stops it; a dropped request
-   * does not (**Read** at `bc0f04d`, `providerMaintenanceRunner.ts`, the
+   * does not (**Read** at `64fe9a6`, `providerMaintenanceRunner.ts`, the
    * update forked into the service's scope and its `Effect.onInterrupt`). The
    * request ends with the connection. A refusal to start, and a request lost
    * on the way, for which the engine reports no state, are kept as the
@@ -2668,7 +2690,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
    * provisioning writes it, or removed. The engine saves it and answers; a
    * watcher of its own then closes the instance that changed, ending what
    * ran on it, and builds it again from the new entry (**Read** at
-   * `bc0f04d`, `ProviderInstanceRegistryHydration.ts`, `layerSettingsWatcher`,
+   * `64fe9a6`, `ProviderInstanceRegistryHydration.ts`, `layerSettingsWatcher`,
    * and `ProviderInstanceRegistry.ts`, `makeReconcile`, which closes the old
    * instance's scope before it builds the new one). A change of only the
    * display name or accent colour keeps the instance (`runtimeEqual`). The

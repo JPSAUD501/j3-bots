@@ -11,9 +11,10 @@ import { SettingsStore } from "./SettingsStore.ts";
  * The operator's choices for every AI account at once (decision 0122): how
  * often they are checked (`Settings.providerCheckMinutes`), which the server's
  * own checks follow (`providers/Checks.ts`), and when an idle Claude Code
- * session compacts (`Settings.idleCompaction`), which the engine is given as
- * a stream (`EngineOptions.idleCompaction`). Built under the engine, as the
- * switch for suggested replies is.
+ * session compacts (`Settings.idleCompaction`) and whether a session compacts
+ * in the background as it nears its limit (`Settings.backgroundCompaction`),
+ * which the engine is given as streams (`EngineOptions`). Built under the
+ * engine, as the switch for suggested replies is.
  */
 export class AccountPreferences extends Context.Service<
   AccountPreferences,
@@ -22,7 +23,9 @@ export class AccountPreferences extends Context.Service<
     readonly checkMinutes: Stream.Stream<number>;
     /** When an idle session compacts, now and then each change. */
     readonly idleCompaction: Stream.Stream<IdleCompaction>;
-    /** Reads both again from the saved settings, after the operator changed one. */
+    /** Whether a session compacts in the background, now and then each change. */
+    readonly backgroundCompaction: Stream.Stream<boolean>;
+    /** Reads them again from the saved settings, after the operator changed one. */
     readonly refresh: Effect.Effect<void>;
   }
 >()("@j3-bots/server/settings/AccountPreferences") {}
@@ -35,6 +38,7 @@ export const layer = Layer.effect(
       Effect.map((settings) => ({
         checkMinutes: settings.providerCheckMinutes ?? DEFAULT_PROVIDER_CHECK_MINUTES,
         idleCompaction: settings.idleCompaction ?? ("before-cache-expires" as const),
+        backgroundCompaction: settings.backgroundCompaction ?? true,
       })),
     );
     const current = yield* SubscriptionRef.make(yield* read);
@@ -46,6 +50,10 @@ export const layer = Layer.effect(
       ),
       idleCompaction: changes.pipe(
         Stream.map((now) => now.idleCompaction),
+        Stream.changes,
+      ),
+      backgroundCompaction: changes.pipe(
+        Stream.map((now) => now.backgroundCompaction),
         Stream.changes,
       ),
       refresh: SubscriptionRef.updateEffect(current, () => read),
