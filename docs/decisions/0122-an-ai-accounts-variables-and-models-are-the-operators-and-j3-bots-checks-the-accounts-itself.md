@@ -1,6 +1,6 @@
 # 0122: An AI account's variables and models are the operator's, and J3 Bots checks the accounts itself
 
-**Status:** Accepted for 0.18. Amends [0108](0108-the-operator-sets-up-each-ai-account-and-picks-a-bots-model-as-in-t3-code.md): Advanced now also holds an account's variables and its models added by id, and Settings → Providers gains a page-wide Advanced.
+**Status:** Accepted for 0.18; amended by [0191](0191-the-engine-moves-to-t3-code-0-1-16-and-bots-compact-in-the-background.md), which adds a switch for background compaction under the page's Advanced. Amends [0108](0108-the-operator-sets-up-each-ai-account-and-picks-a-bots-model-as-in-t3-code.md): Advanced now also holds an account's variables and its models added by id, and Settings → Providers gains a page-wide Advanced.
 
 ## Context
 

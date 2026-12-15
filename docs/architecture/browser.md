@@ -87,7 +87,7 @@ The person's sign-ins are one jar on the server, which every host's store agrees
 - **Navigate.** Stops a script that keeps the page from answering, waits for the commit, then for the readiness asked. A page whose resources stall past the time is reported loading, not failed. A page that fails to load reports the browser's net error as `loadError`, and the tab keeps the address that failed. Only `http:` and `https:` open.
 - **Screencast.** One per tab, which the server shares among its viewers. A second takes the place of the first, which ends, and its end stops nothing of the second's. A screencast that ends acknowledges the frames it held, whether another took its place or its stream ended. The one asked for last is the one watched: the first may belong to a feed the server closed, which a desktop host lets go of only after the next has asked (see [server.md](server.md), "One feed per tab"). One frame is out at a time. While it is, only the newest waits, and every frame dropped is acknowledged to Chromium at once.
 
-The snapshot, the masking, the actions and `evaluate` follow T3 Code's `ServerBrowserPage.ts` (**Read** at `bc0f04d`). T3 Code gives refs out per snapshot and runs one step on a tab at a time; J3 Bots keeps refs per document and finds a ref's element once, since several bots read and act on one tab.
+The snapshot, the masking, the actions and `evaluate` follow T3 Code's `ServerBrowserPage.ts` (**Read** at `64fe9a6`). T3 Code gives refs out per snapshot and runs one step on a tab at a time; J3 Bots keeps refs per document and finds a ref's element once, since several bots read and act on one tab.
 
 ## Site icons
 
@@ -289,7 +289,7 @@ The desktop app's own browser (`apps/desktop/src/browser`) is the page host for 
 - **Links in conversations** open in a new tab of the person's in the browser window used last, in front, which the bots see too, when **Open links from conversations here**, in Settings → Browser, is on (`openLinks` in the app's settings, off at first). Only a plain click on an `http:` or `https:` link does: with a modifier key or the middle button, it opens where the system opens it, as before.
 - **Local mode** starts the server with `J3_BROWSER_SERVER_HOST=off`, so its bots use the desktop's browser only.
 
-The desktop host's placing of downloads, the hidden painting, the relay's reach and what a page has without asking follow T3 Code's `apps/desktop/src/preview/DesktopBrowserHost.ts` and `BrowserSession.ts` (**Read** at `bc0f04d`); `apps/desktop/NOTICE` carries the license, and the package ships it with `packages/browser/NOTICE` in `dist/notices`.
+The desktop host's placing of downloads, the hidden painting, the relay's reach and what a page has without asking follow T3 Code's `apps/desktop/src/preview/DesktopBrowserHost.ts` and `BrowserSession.ts` (**Read** at `64fe9a6`); `apps/desktop/NOTICE` carries the license, and the package ships it with `packages/browser/NOTICE` in `dist/notices`.
 
 ## Protected video
 
