@@ -28,6 +28,7 @@ const backgroundCompaction: Feature = {
     en: "Settings → Providers → Advanced → Compact in the background",
     "pt-BR": "Configurações → Provedores → Avançado → Compactar em segundo plano",
   },
+  pulls: [667],
 };
 
 const idleCompactionNow: Feature = {
@@ -46,6 +47,7 @@ const idleCompactionNow: Feature = {
     en: "Settings → Providers → Advanced",
     "pt-BR": "Configurações → Provedores → Avançado",
   },
+  pulls: [667],
 };
 
 export const v0_29_0: ReleaseNotes = {
