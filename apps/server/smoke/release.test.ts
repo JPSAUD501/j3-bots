@@ -267,7 +267,7 @@ it.layer(services, { excludeTestServices: true })("release archive", (it) => {
           ),
           "codex never ran in a home of J3 Bots' own",
         );
-        assert.deepStrictEqual(yield* fs.readDirectory(userHome), []);
+        assert.deepStrictEqual(yield* fs.readDirectory(userHome, { recursive: true }), []);
       }).pipe(Effect.scoped),
     Duration.toMillis(Duration.minutes(10)),
   );
