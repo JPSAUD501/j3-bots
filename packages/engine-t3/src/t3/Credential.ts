@@ -13,7 +13,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { boundedCommand } from "./Command.ts";
+import { engineCommand } from "./Command.ts";
 import { engineFolders, type PrivateFiles } from "./PrivateFiles.ts";
 
 // The bearer token J3 Bots signs in to its engine with. It is minted by the
@@ -137,7 +137,7 @@ const authSession = Effect.fnUntraced(function* (
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const [command, ...rest] = args;
-  const run = boundedCommand(executable, [
+  const run = yield* engineCommand(executable, [
     "auth",
     "session",
     ...(command === undefined ? [] : [command]),

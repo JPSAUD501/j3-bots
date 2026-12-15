@@ -105,7 +105,7 @@ import {
   type SyncToken,
   TurnId,
 } from "../ids.ts";
-import { boundedCommand } from "./Command.ts";
+import { engineCommand } from "./Command.ts";
 import { makeEngineRpc } from "./Connection.ts";
 import { type InstanceMutation, type SettingsPatch, withoutBrowserAccess } from "./Settings.ts";
 import { secretAnswerFor } from "./secretAnswer.ts";
@@ -2966,7 +2966,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     const executable = yield* Deferred.await(installed);
     const output = yield* spawner
       .string(
-        boundedCommand(executable, [
+        yield* engineCommand(executable, [
           "auth",
           "pairing",
           "create",

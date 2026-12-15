@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import * as ChildProcess from "effect/process/ChildProcess";
 
 /** How long a short command (unpacking the engine, minting a credential, `ps`) gets to stop. */
@@ -138,10 +139,10 @@ const passes = (name: string, platform: string) =>
  * `DO_NOT_TRACK` is not used: the engine passes it to every harness, where it
  * would mean something else.
  *
- * `NODE_DISABLE_COMPILE_CACHE` is set: the engine's command keeps Node's
- * compile cache in `$XDG_CACHE_HOME`, or on Linux in the operator's own
- * `~/.cache` (**Read** at `64fe9a6`, `cliCompileCache.ts`), and J3 Bots leaves
- * that home as it was. A bot's Node keeps none either, as before.
+ * `NODE_DISABLE_COMPILE_CACHE` is set: each run of the engine's command keeps
+ * Node's compile cache in `$XDG_CACHE_HOME`, or on Linux in the operator's
+ * own `~/.cache` (**Read** at `64fe9a6`, `cliCompileCache.ts`), and J3 Bots
+ * leaves that home as it was. A bot's Node keeps none either, as before.
  */
 export const engineEnvironment = (
   parent: Readonly<Record<string, string | undefined>>,
@@ -157,3 +158,16 @@ export const engineEnvironment = (
   T3CODE_OTEL_SDK_DISABLED: "true",
   NODE_DISABLE_COMPILE_CACHE: "1",
 });
+
+/**
+ * A run of the engine's own command line (`auth …`), with the environment it
+ * serves with: with the server's whole one, it would read what that one
+ * configures, and keep a compile cache in the operator's home.
+ */
+export const engineCommand = (executable: string, args: ReadonlyArray<string>) =>
+  Effect.sync(() =>
+    boundedCommand(executable, args, {
+      env: engineEnvironment(process.env, process.platform),
+      extendEnv: false,
+    }),
+  );
