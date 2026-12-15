@@ -137,6 +137,11 @@ const passes = (name: string, platform: string) =>
  * server's environment, so nothing in that environment turns them back on.
  * `DO_NOT_TRACK` is not used: the engine passes it to every harness, where it
  * would mean something else.
+ *
+ * `NODE_DISABLE_COMPILE_CACHE` is set: the engine's command keeps Node's
+ * compile cache in `$XDG_CACHE_HOME`, or on Linux in the operator's own
+ * `~/.cache` (**Read** at `64fe9a6`, `cliCompileCache.ts`), and J3 Bots leaves
+ * that home as it was. A bot's Node keeps none either, as before.
  */
 export const engineEnvironment = (
   parent: Readonly<Record<string, string | undefined>>,
@@ -150,4 +155,5 @@ export const engineEnvironment = (
   T3CODE_FEATURE_FLAGS: "",
   T3CODE_TELEMETRY_ENABLED: "false",
   T3CODE_OTEL_SDK_DISABLED: "true",
+  NODE_DISABLE_COMPILE_CACHE: "1",
 });
