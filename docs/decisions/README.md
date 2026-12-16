@@ -116,7 +116,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0119](0119-a-teammate-carries-the-operators-request.md) | A teammate carries the operator's request, and any bot changes a teammate's look | Accepted for 0.18 |
 | [0120](0120-conversations-the-operator-is-not-in-wait-behind-the-scenes.md) | Conversations the operator is not in wait behind the scenes | Accepted for 0.18 |
 | [0121](0121-an-update-waits-for-the-persons-restart-on-one-channel.md) | A desktop update waits for the operator's restart, and the apps follow their server's channel | Accepted for 0.18; amended by [0158](0158-updates-come-by-themselves-while-no-one-is-at-work.md) |
-| [0122](0122-an-ai-accounts-variables-and-models-are-the-operators-and-j3-bots-checks-the-accounts-itself.md) | An AI account's variables and models are the operator's, and J3 Bots checks the accounts itself | Accepted for 0.18 |
+| [0122](0122-an-ai-accounts-variables-and-models-are-the-operators-and-j3-bots-checks-the-accounts-itself.md) | An AI account's variables and models are the operator's, and J3 Bots checks the accounts itself | Accepted for 0.18; Advanced's background compaction added by [0191](0191-the-engine-moves-to-t3-code-0-1-16-and-bots-compact-in-the-background.md) |
 | [0123](0123-a-page-asked-about-stands-where-it-was-put.md) | A page asked about stands where it was put in the message | Accepted for 0.18 |
 | [0124](0124-a-releases-notes-are-one-typed-file-that-opens-after-an-update.md) | A release's notes are one typed file, with pictures and clips, that opens after an update | Accepted for 0.19; amended by [0158](0158-updates-come-by-themselves-while-no-one-is-at-work.md) |
 | [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md) | The browser is its own window, and its way in is in the sidebar | Accepted for 0.19; its one window has become as many as the person opens in [0142](0142-the-desktops-browser-has-windows-each-with-its-own-tabs.md) |
@@ -185,5 +185,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0188](0188-bots-put-together-by-hand-build-their-team-themselves.md) | Bots put together by hand build their team themselves | Accepted for 0.28 |
 | [0189](0189-a-bots-face-carries-its-temperament-its-mood-and-its-work.md) | A bot's face carries its temperament, its mood and its work | Accepted for 0.28 |
 | [0190](0190-the-app-icon-is-a-pair-of-bots-arriving-and-j3-browsers-a-window-they-peek-into.md) | The app icon is a pair of bots arriving, and J3 Browser's is a window they peek into | Accepted for 0.28 |
+| [0191](0191-the-engine-moves-to-t3-code-0-1-16-and-bots-compact-in-the-background.md) | The engine moves to T3 Code 0.1.16, and bots compact in the background | Accepted for 0.29 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

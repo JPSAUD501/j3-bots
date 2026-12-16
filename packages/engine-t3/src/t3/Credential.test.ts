@@ -58,6 +58,7 @@ const mintingCli = (token: string, sessions: ReadonlyArray<ListedSession> = []) 
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(4242),
         exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+        exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(0) }),
         isRunning: Effect.succeed(false),
         kill: () => Effect.void,
         stdin: Sink.drain,

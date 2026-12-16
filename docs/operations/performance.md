@@ -1,6 +1,6 @@
 # Performance
 
-What keeps J3 Bots fast and light, the two budgets CI holds every change to, and the speed bench that measures how fast the clients feel. A change that loads more before a window shows anything, or sends a client more through a turn, fails its pull request until it either stops doing so or raises the budget and says why. The approach follows T3 Code's own regression budgets (`docs/internals/16_performance-regressions.md`, **Read** at `bc0f04d`). Why J3 Bots loads, sends and indexes as it does is in [decision 0105](../decisions/0105-the-web-client-loads-what-a-window-shows-and-ci-holds-it-to-a-budget.md).
+What keeps J3 Bots fast and light, the two budgets CI holds every change to, and the speed bench that measures how fast the clients feel. A change that loads more before a window shows anything, or sends a client more through a turn, fails its pull request until it either stops doing so or raises the budget and says why. The approach follows T3 Code's own regression budgets (`docs/internals/16_performance-regressions.md`, **Read** at `64fe9a6`). Why J3 Bots loads, sends and indexes as it does is in [decision 0105](../decisions/0105-the-web-client-loads-what-a-window-shows-and-ci-holds-it-to-a-budget.md).
 
 ## The web budget
 

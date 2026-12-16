@@ -42,6 +42,8 @@ it("starts the engine with only what a process needs to run and reach the networ
       // T3 Code's analytics, relay tracing and OpenTelemetry export, off whatever the server's environment says.
       T3CODE_TELEMETRY_ENABLED: "false",
       T3CODE_OTEL_SDK_DISABLED: "true",
+      // So the engine keeps no compile cache in the operator's ~/.cache.
+      NODE_DISABLE_COMPILE_CACHE: "1",
     },
   );
 });
@@ -81,6 +83,7 @@ it("on Windows, passes what a program there needs to start, whatever the case of
       T3CODE_FEATURE_FLAGS: "",
       T3CODE_TELEMETRY_ENABLED: "false",
       T3CODE_OTEL_SDK_DISABLED: "true",
+      NODE_DISABLE_COMPILE_CACHE: "1",
     },
   );
 });

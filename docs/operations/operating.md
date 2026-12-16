@@ -248,10 +248,10 @@ It says what it does and asks first (`--yes` answers for a script). The data dir
 
 A release refuses a database a newer release migrated, naming the migration it does not know, so starting an older release by hand on newer data fails: roll back instead.
 
-**The engine's own data goes forward and back with the update.** An update that moves to a release pinned to a newer engine, as 0.12.0 moves T3 Code from 0.1.11 to 0.1.13, lets that engine migrate its own database the first time it starts; on a large one this adds some time to the first start. An older engine would start on that database all the same and then fail on what it cannot read, so it never gets the chance:
+**The engine's own data goes forward and back with the update.** An update that moves to a release pinned to a newer engine, as 0.29.0 moves T3 Code from 0.1.13 to 0.1.16, lets that engine migrate its own database the first time it starts; on a large one this adds some time to the first start, since 0.1.16 rebuilds its message search index. An older engine would start on that database all the same and then fail on what it cannot read, so it never gets the chance:
 
 - The snapshot holds the engine's database and settings with J3 Bots' database, and `--rollback`, or a failed update, puts them back together. The release you go back to runs its engine on the data as it was before the update.
-- J3 Bots' database records the newest engine that ran on the data directory, and a release pinned to an older engine refuses to start on it, by hand or otherwise: `The engine's data on this home was last run by engine 0.1.13, …`, with the rollback as the fix. A release from before this record refuses the database anyway, for the migration it does not know.
+- J3 Bots' database records the newest engine that ran on the data directory, and a release pinned to an older engine refuses to start on it, by hand or otherwise: `The engine's data on this home was last run by engine 0.1.16, …`, with the rollback as the fix. A release from before this record refuses the database anyway, for the migration it does not know.
 - The desktop app's server works the same way: its update takes the same snapshot, and an app older than the release that last ran keeps running that release.
 
 An update that moves the server's browser to a newer version downloads that one, about 210 MB, the first time a tab opens on the server after it, and keeps the one before beside it in `browser/chrome/` for a rollback. Nothing removes an old one: delete a folder there that no release you may go back to pins.

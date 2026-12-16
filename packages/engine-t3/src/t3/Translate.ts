@@ -258,7 +258,7 @@ const isThread = Schema.is(OrchestrationV2AppThread);
 /**
  * The run that delegated the task a message reports on, if it is one: a
  * completion names it (`delegatedCompletion.parentRunId`); a notice of a
- * delegated task, such as its question (**Read** at `bc0f04d`,
+ * delegated task, such as its question (**Read** at `64fe9a6`,
  * `DelegatedTaskQuestionReactor.ts`, `wakeParent`, L35-61), names only the
  * task, whose `subagent` item is in the run that delegated it.
  */
@@ -278,6 +278,8 @@ interface DelegatedResultRecord {
   readonly runId: string;
   readonly origin: string;
   readonly text: string;
+  /** A task's completion, which the engine delivers again if it went unread; not a notice. */
+  readonly completion: boolean;
 }
 
 /**
@@ -285,12 +287,12 @@ interface DelegatedResultRecord {
  * one that delegated the task (`delegatorOf`): its completion or a notice the
  * engine steered into a running run, which is not that run's opening
  * message. The engine steers either so whenever a run of the session runs as
- * it arrives, whichever run delegated the task (**Read** at `bc0f04d`,
- * `Orchestrator.ts`, L7890-7936). One that opens a run of its own names the
+ * it arrives, whichever run delegated the task (**Read** at `64fe9a6`,
+ * `Orchestrator.ts`, L8652-8700). One that opens a run of its own names the
  * delegating run as that run's origin instead (`causeOf`), and one steered
  * into the delegating run reaches it there. A steer the running turn declines
  * comes back as a queued run that opens with the same message
- * (`EffectWorker.ts`, L366-423), so it is answered there.
+ * (`EffectWorker.ts`, L400-457), so it is answered there.
  */
 const delegatedResultOf = (
   message: Message,
@@ -301,7 +303,12 @@ const delegatedResultOf = (
   if (runId === null || openings.get(runId) === message.id) return undefined;
   const origin = delegatorOf(message, items);
   if (origin === null || runId === origin) return undefined;
-  return { runId, origin, text: message.text };
+  return {
+    runId,
+    origin,
+    text: message.text,
+    completion: message.delegatedCompletion !== undefined,
+  };
 };
 
 /**
@@ -325,9 +332,9 @@ export const applyEvent = (mirror: Mirror, event: OrchestrationV2DomainEvent): b
     case "run.created":
     case "run.updated":
       // The first record of a run carries the message it opened with: the
-      // engine creates it with that message (**Read** at `bc0f04d`,
-      // `Orchestrator.ts`, L8292, L8735, L9556) and a steering restart moves
-      // `userMessageId` to the steer later, on the same run (L7028-7038). A
+      // engine creates it with that message (**Read** at `64fe9a6`,
+      // `Orchestrator.ts`, L9072, L9519, L10369) and a steering restart moves
+      // `userMessageId` to the steer later, on the same run (L7746-7756). A
       // run the mirror had from a snapshot already has its opening, if any.
       if (!mirror.runs.has(event.payload.id)) {
         mirror.openings.set(event.payload.id, event.payload.userMessageId);
@@ -353,8 +360,8 @@ export const applyEvent = (mirror: Mirror, event: OrchestrationV2DomainEvent): b
       //
       // The provider thread the event reports becomes the thread's active
       // one, unless it only reserves a seat for a queued run, as the engine's
-      // projection applies it (**Read** at `bc0f04d`, `ProjectionStore.ts`,
-      // L1172-1182): a fresh-context start switches it so, with no thread
+      // projection applies it (**Read** at `64fe9a6`, `ProjectionStore.ts`,
+      // L1374-1384): a fresh-context start switches it so, with no thread
       // event, and the engine's stop fires only for the active one's tasks or
       // live items (`backgroundWorkOf`).
       if (
@@ -374,12 +381,12 @@ export const applyEvent = (mirror: Mirror, event: OrchestrationV2DomainEvent): b
       // As for a provider thread: only `backgroundWorkOf` reads it. The
       // engine's stored projection binds a session to the thread when it is
       // attached and unbinds it when it is detached; an update changes only
-      // its status (**Read** at `bc0f04d`, `ProjectionStore.ts`, L2879-2932).
+      // its status (**Read** at `64fe9a6`, `ProjectionStore.ts`, L3259-3312).
       // The engine reads a thread's sessions through those bindings: the
       // records a command such as the stop starts from, the snapshots
-      // (`readCanonicalProjection`, L4411-4434) and recovery (L5822-5837).
+      // (`readCanonicalProjection`, L5269-5292) and recovery (L7042-7057).
       // Its in-memory projector upserts a session on an update too
-      // (`applyToProjection`, L1159-1164), but it only folds a command's own
+      // (`applyToProjection`, L1361-1366), but it only folds a command's own
       // events onto the records that command read from the store, so the
       // bindings are what the next command sees, and the adapter follows
       // them: an update for a session not attached, such as a late one after
@@ -396,9 +403,9 @@ export const applyEvent = (mirror: Mirror, event: OrchestrationV2DomainEvent): b
       return false;
     case "message.updated": {
       // The engine records a run's opening message in the command that
-      // creates the run, after `run.created` (**Read** at `bc0f04d`,
-      // `Orchestrator.ts`: the queued run at L8401 and its message at L8461,
-      // a start at L8893 and L8945, L9930 and L9978), so a turn's origin is
+      // creates the run, after `run.created` (**Read** at `64fe9a6`,
+      // `Orchestrator.ts`: the queued run at L9181 and its message at L9241,
+      // a start at L9677 and L9729, L10748 and L10796), so a turn's origin is
       // known before it can start, though not yet when the run is created
       // queued. Only the run's opening message counts: a delegated
       // completion steered into a running run is not that run's cause.
@@ -432,9 +439,9 @@ export const applyEvent = (mirror: Mirror, event: OrchestrationV2DomainEvent): b
  * The provider thread with each of its tasks attributed to the run it first
  * appeared under, as the engine's projection stamps it: an adapter resends its
  * whole roster without runs, so a task keeps the run it had, and a new one
- * takes the run of the event that reported it (**Read** at `bc0f04d`,
- * `ProjectionStore.ts`, `attributePendingBackgroundTasks`, L955-972, applied
- * at L1183-1189). The stream carries the event as the adapter reported it; a
+ * takes the run of the event that reported it (**Read** at `64fe9a6`,
+ * `ProjectionStore.ts`, `attributePendingBackgroundTasks`, L1151-1179, applied
+ * at L1385-1391). The stream carries the event as the adapter reported it; a
  * snapshot carries the stamped thread.
  */
 const attributeTasks = (
@@ -465,7 +472,7 @@ export const isRetired = (mirror: Mirror) =>
  * `thread.deleted` event stamps `deletedAt`: the engine's word that the
  * session is gone. A read of a deleted thread fails as one the engine has no
  * record of (`isMissingThread`), and the deletion purges its history
- * (**Read** at `bc0f04d`, `orchestration-v2/ProjectionStore.ts`
+ * (**Read** at `64fe9a6`, `orchestration-v2/ProjectionStore.ts`
  * `getThreadSnapshotWindow`, `ThreadDeletion.ts`).
  */
 export const isDeleted = (mirror: Mirror) =>
@@ -478,7 +485,7 @@ export const isDeleted = (mirror: Mirror) =>
  * `thread.archived` first, then a `run.updated` that cancels each turn still
  * queued or preparing; a turn already starting or running gets no end from
  * it, only perhaps from its provider session's detach (**Read** at
- * `bc0f04d`, `Orchestrator.ts`, the `thread.archive` dispatch). So an
+ * `64fe9a6`, `Orchestrator.ts`, the `thread.archive` dispatch). So an
  * archived session's stream ends once none of its turns waits, after the
  * cancels are told, and whatever is still open there ends with it.
  */
@@ -500,7 +507,7 @@ export const isEnded = (run: Run) => ENDED.has(run.status);
 
 /**
  * Whether the run's provider turn started. A run is `starting` before that,
- * with no `startedAt`, and can still fail there (**Read** at `bc0f04d`,
+ * with no `startedAt`, and can still fail there (**Read** at `64fe9a6`,
  * `Orchestrator.ts`).
  */
 const hasStarted = (run: Run) =>
@@ -554,8 +561,8 @@ const openingFromItems = (items: ReadonlyArray<Item>, run: Run): string | undefi
  * The message a run opened with, in a snapshot, where the run's first record
  * is not to be had: from its items, or else the user message the engine
  * records under the run that none of its message items carries, the one a
- * notification item stands for (**Read** at `bc0f04d`, `notification.ts`,
- * `notificationTurnItem`, L229-253).
+ * notification item stands for (**Read** at `64fe9a6`, `notification.ts`,
+ * `notificationTurnItem`, L231-255).
  */
 const snapshotOpening = (
   run: Run,
@@ -585,13 +592,13 @@ const openingMessageOf = (mirror: Mirror, run: Run): string | undefined =>
  * it at once. It creates such a run `queued`, with no item for its message,
  * where a start it begins at once is `starting` from the outset; it records
  * the message, marked `queued_turn`, only as the run leaves the queue (**Read**
- * at `bc0f04d`, `Orchestrator.ts`: the queued run at L8285-8337, the start at
- * L8728-8738, the promotion at L3133-3195). A follow-up the engine queues for
+ * at `64fe9a6`, `Orchestrator.ts`: the queued run at L9065-9117, the start at
+ * L9512-9522, the promotion at L3350-3412). A follow-up the engine queues for
  * an unread steer reuses the steer's item, marked `queued_turn` at once
- * (L8469-8492). A run cancelled while it waited keeps neither mark: the engine
- * clears its queue position (L1248-1263), and its message was never recorded,
+ * (L9249-9272). A run cancelled while it waited keeps neither mark: the engine
+ * clears its queue position (L1375-1390), and its message was never recorded,
  * which a start the engine begins at once always is, in the same command
- * (L8831-8966).
+ * (L9615-9750).
  */
 const wasQueued = (mirror: Mirror, run: Run) => {
   if (run.status === "queued") return true;
@@ -604,7 +611,7 @@ const wasQueued = (mirror: Mirror, run: Run) => {
 /**
  * A run that carries a steer the engine keeps aside until its target run's
  * provider turn starts. When the target starts, the engine cancels the carrier
- * and steers its message into the target (**Read** at `bc0f04d`,
+ * and steers its message into the target (**Read** at `64fe9a6`,
  * `Orchestrator.ts`, `queued-message.promote-to-steer`); when a Stop reaches
  * the target first, the steer is dropped. Either way the carrier is no turn,
  * and its cancellation is the steer's, reported as the steer's settlement. It
@@ -671,7 +678,7 @@ const FAILURES: Record<OrchestrationV2ProviderFailureClass, FailureClass> = {
 /**
  * J3 Bots' class of a provider failure. A Claude Code turn the API refused for
  * its sign-in (HTTP 401) is recorded as a `provider_error` with code
- * `api_error_401` (**Read** at `bc0f04d`, `ClaudeAdapterV2.ts`, the result's
+ * `api_error_401` (**Read** at `64fe9a6`, `ClaudeAdapterV2.ts`, the result's
  * failure): the operator's next step is to sign in again, as for a
  * `permission_error`.
  */
@@ -690,7 +697,7 @@ const errorsOf = (mirror: Mirror, run: Run) =>
 
 /**
  * The failure the engine holds against the run: the latest failed error item
- * of its root node, by update time. **Read** at `bc0f04d`, `ProjectionStore.ts`
+ * of its root node, by update time. **Read** at `64fe9a6`, `ProjectionStore.ts`
  * (`getLimitRecoveryCandidates`) and `shared/src/orchestrationV2ThreadError.ts`
  * (`latestRootProviderFailureItem`), which `Orchestrator.ts` applies.
  */
@@ -738,7 +745,7 @@ const LIVE_ITEM: ReadonlySet<Item["status"]> = new Set(["idle", "pending", "runn
  * Whether the engine is trying the run's provider again after a failure: an
  * error item of the run that carries a retry and is still running. It
  * completes once an attempt succeeds and fails once the engine gives up
- * (**Read** at `bc0f04d`, T3 Code's client, `session-logic.ts`,
+ * (**Read** at `64fe9a6`, T3 Code's client, `session-logic.ts`,
  * `providerErrorPresentation`).
  */
 const isRetrying = (mirror: Mirror, run: Run) =>
@@ -751,10 +758,12 @@ const INTERRUPTIBLE_RUN: ReadonlySet<Run["status"]> = new Set(["preparing", "sta
  * offering Force stop. The run a stop acts on is the latest run still
  * interruptible, else the latest one that was not only queued. Its stop is
  * ignored once the engine marks its interrupt request unresponsive, until a
- * result of the interrupt is recorded; on a run that has ended, it is the stop
- * of the background work the run left. **Read** at `bc0f04d`,
- * `packages/client-runtime/src/state/threadExecution.ts`, `presentRunStop`, and
- * `ThreadManagementService.ts`, `forceStopThread`, which picks the same run.
+ * result of the interrupt is recorded; a cancelled request or result counts
+ * for neither. On a run that has ended, it is the stop of the background work
+ * the run left. **Read** at `64fe9a6`,
+ * `packages/client-runtime/src/state/threadExecution.ts`, `presentRunStop`,
+ * L773-806, and `ThreadManagementService.ts`, `forceStopThread`, which picks
+ * the same run.
  */
 const stopIgnoredRun = (mirror: Mirror): Run | undefined => {
   let active: Run | undefined;
@@ -767,6 +776,7 @@ const stopIgnoredRun = (mirror: Mirror): Run | undefined => {
   if (run === undefined) return undefined;
   let ignored = false;
   for (const item of itemsOf(mirror, run)) {
+    if (item.status === "cancelled") continue;
     if (item.type === "run_interrupt_result") return undefined;
     if (item.type === "run_interrupt_request") ignored = item.unresponsiveAt !== undefined;
   }
@@ -776,7 +786,7 @@ const stopIgnoredRun = (mirror: Mirror): Run | undefined => {
 /**
  * Whether the engine ran the turn in a fresh provider conversation seeded with
  * its own summary of the old one: the run carries a `handoff` item. At
- * `bc0f04d` the engine records one when the provider fails to resume its
+ * `64fe9a6` the engine records one when the provider fails to resume its
  * native session (`ProviderTurnStartService.ts`, "Recovered context"), and when
  * a thread moves to another provider or imports another thread's context
  * (`Orchestrator.ts`), which J3 Bots never asks for. **Read**.
@@ -786,13 +796,13 @@ const hasRecoveredContext = (mirror: Mirror, run: Run) =>
 
 /**
  * A task the provider reports that holds the agent's completion: the agent
- * resumes when it ends. The engine's rule (**Read** at `bc0f04d`,
+ * resumes when it ends. The engine's rule (**Read** at `64fe9a6`,
  * `orchestrationV2PendingBackgroundWork.ts`, `backgroundWorkHoldsCompletion`,
- * L102-121): one the agent marked awaited (`contracts/orchestrationV2.ts`,
- * L1197-1201), or a subagent or background task. A command or a monitor
+ * L102-128): one the agent marked awaited (`contracts/orchestrationV2.ts`,
+ * L1292-1296), or a subagent or background task. A command or a monitor
  * holds only when awaited: it is as often a dev server or its watchdog as a
  * wait. Claude Code wakes the session when a background shell or a monitor
- * ends, awaited or not (**Read**, `ClaudeAdapterV2.ts`, L6780-6781; the
+ * ends, awaited or not (**Read**, `ClaudeAdapterV2.ts`, L7358-7359; the
  * `claude_background_task_wake` and `claude_background_monitor_wake`
  * fixtures), so one not awaited may still bring a background turn.
  */
@@ -835,9 +845,9 @@ const BACKGROUND_ITEM: ReadonlySet<Item["type"]> = new Set([
 
 /**
  * The stream's stand-in for a dynamic tool input above 16 KiB, which drops
- * the input's `persistent` flag. **Read** at `bc0f04d`, `WireProjection.ts`,
- * `summarizeDynamicValue` (L29, L69-107) as `projectTurnItemForWire` applies
- * it to a dynamic tool (L190-197).
+ * the input's `persistent` flag. **Read** at `64fe9a6`, `WireProjection.ts`,
+ * `summarizeDynamicValue` (L33, L384-422) as `projectTurnItemForWire` applies
+ * it to a dynamic tool (L513-520).
  */
 const isSummarizedInput = (input: unknown) =>
   Predicate.hasProperty(input, "summary") &&
@@ -846,9 +856,9 @@ const isSummarizedInput = (input: unknown) =>
 
 /**
  * How a live dynamic tool counts in the engine's rule. One the agent keeps
- * running on purpose never counts (**Read** at `bc0f04d`,
+ * running on purpose never counts (**Read** at `64fe9a6`,
  * `orchestrationV2PendingBackgroundWork.ts`, `pendingBackgroundTurnItems`,
- * L242-258). For an input the stream summarized, the adapter's read of the
+ * L262-278). For an input the stream summarized, the adapter's read of the
  * item tells (`toolPersistence.ts`): until a read settles it, the tool is
  * pending, so a Stop waits on it and keeps sending fresh rounds while it does.
  * One no read of the item can decide is `undecided`: the engine's own
@@ -929,11 +939,14 @@ export interface MirroredWork {
 
 /**
  * The engine's id of the pending task a live item is listed as (**Read** at
- * `bc0f04d`, `orchestrationV2PendingBackgroundWork.ts`,
- * `nativeTaskIdFromTurnItem`, L234-240): the provider's id of the item, or the
- * item's own.
+ * `64fe9a6`, `orchestrationV2PendingBackgroundWork.ts`,
+ * `nativeTaskIdFromTurnItem`, L250-260): a task the engine delegated itself
+ * by its task id, else the provider's id of the item, or the item's own.
  */
-const taskIdOf = (item: Item) => item.nativeItemRef?.nativeId ?? item.id;
+const taskIdOf = (item: Item) =>
+  item.type === "subagent" && item.origin === "app_owned" && item.subagentId.length > 0
+    ? item.subagentId
+    : (item.nativeItemRef?.nativeId ?? item.id);
 
 /**
  * Background work by the turn that started it, the turns in the order they
@@ -971,20 +984,20 @@ export const liveProviderSessions = (mirror: Mirror): ReadonlyArray<string> =>
  * Whether a provider thread other than the one the engine's stop interrupts
  * still runs its tasks: one from before a fresh-context start.
  *
- * A fresh-context start moves the thread to a new provider thread, and
- * releases the old one's provider session only when the provider hosts one
- * provider thread per session and the session has no background work: a
- * queued fresh start leaves a busy session running, as one a schedule sends
- * does, and any other start the engine would begin at once is refused
- * (**Read** at `bc0f04d`, `Orchestrator.ts`, `sessionsReleasedByFreshContext`,
- * L1563-1576, applied at L2851-2894 and L8602-8622; the testkit's "Fresh
- * context with an old session's background task"). The old provider thread
- * keeps reporting its tasks until they end, or until archiving the thread
- * detaches every session (L4869-4892). So its tasks count while it is one of
- * the thread's own conversations, not a subagent's, and its provider session
- * is one the engine keeps: bound to the thread, as a released one is
- * detached in the same command (L3383-3394, L8977-8988), and neither stopped
- * nor failed, as the engine judges a session it could still release.
+ * A fresh-context start moves the thread to a new provider thread. The old
+ * one's provider session stays when the provider hosts many provider threads
+ * in one session, as Codex does; otherwise the engine releases it. A busy one
+ * it ends at a queued start and refuses to end at a start it would begin at
+ * once, except that a schedule's start leaves it running either way, and J3
+ * Bots sends none (**Read** at `64fe9a6`, `Orchestrator.ts`,
+ * `sessionsReleasedByFreshContext`, L1737-1750, applied at L3065-3082 and
+ * L9380-9406). The old provider thread keeps reporting its tasks until they
+ * end, or until archiving or settling the thread detaches every session
+ * (L5306-5328). So its tasks count while it is one of the thread's own
+ * conversations, not a subagent's, and its provider session is one the engine
+ * keeps: bound to the thread, as a released one is detached in the same
+ * command (L3596-3606, L9761-9772), and neither stopped nor failed, as the
+ * engine judges a session it could still release.
  */
 const isKeptProviderThread = (mirror: Mirror, thread: ProviderThread) => {
   const session =
@@ -1021,22 +1034,22 @@ interface PendingEntry {
  * own rule counts work: with no run active and the latest run settled, a task
  * the active provider thread reports, every provider thread's while it has
  * none, or a live command, dynamic tool or subagent item outside a
- * rolled-back run (**Read** at `bc0f04d`, `orchestrationV2PendingBackgroundWork.ts`,
- * `derivePendingBackgroundWork`, L261-330, and `pendingBackgroundTurnItems`,
- * L243-258). It then interrupts the latest run's provider thread, and another
+ * rolled-back run (**Read** at `64fe9a6`, `orchestrationV2PendingBackgroundWork.ts`,
+ * `derivePendingBackgroundWork`, L281-351, and `pendingBackgroundTurnItems`,
+ * L263-278). It then interrupts the latest run's provider thread, and another
  * provider thread only at the provider turn of a live item, an interrupt
  * that lands only after the stop answered (`Orchestrator.ts`,
- * `dispatchThreadStop`, L14692-14731; `dispatchRunInterrupt`, L14111-14243).
+ * `dispatchThreadStop`, L16194-16235; `dispatchRunInterrupt`, L15556-15698).
  * The work it ends is that thread's tasks and the live items, whichever run
  * started them; the active provider thread decides only whether it fires,
  * and a late report from an old provider thread can make that one active.
  *
  * Work is listed in the order the engine reads it, the latest run's provider
- * thread's tasks, then live items by ordinal (`ProjectionStore.ts`, L3911),
+ * thread's tasks, then live items by ordinal (`ProjectionStore.ts`, L4828),
  * then the kept provider threads' tasks, one entry per task id. The engine's
  * rule then keeps one subagent per child thread, as follow-ups can share a
  * child thread and it counts agents (`orchestrationV2PendingBackgroundWork.ts`,
- * L318-326). That never empties a list, so
+ * L339-347). That never empties a list, so
  * whether the stop fires is read before it, and the session's work keeps
  * every follow-up: it says which turns own pending work, not how many agents
  * run, and a follow-up from another turn is that turn's work too. Each piece
@@ -1141,13 +1154,13 @@ export const reportedWorkOf = (
  * the engine's own projection of the thread's pending work: the shell row
  * `getThreadFamily` returns, whose `pendingBackgroundTasks` the engine derives
  * by the same rule over the stored items, inputs whole (**Read** at
- * `bc0f04d`, `ProjectionStore.ts:9287-9301`, from
- * `selectShellPendingTurnItemRows` at `:8817-8831`;
- * `orchestrationV2PendingBackgroundWork.ts:243-258`). A tool it lists is
+ * `64fe9a6`, `ProjectionStore.ts:11510-11517`, from
+ * `selectShellPendingTurnItemRows` at `:10941-10956`;
+ * `orchestrationV2PendingBackgroundWork.ts:263-278`). A tool it lists is
  * pending; one it does not list ended, or runs on purpose. The shell lists
  * nothing while its own run gate holds (`derivePendingBackgroundWork`,
- * L270-285): a run active, or a latest run, which it picks by its own rule
- * (`ProjectionStore.ts:8425-8452`), that has not settled. It cannot say then,
+ * L290-306): a run active, or a latest run, which it picks by its own rule
+ * (`ProjectionStore.ts:10509-10536`), that has not settled. It cannot say then,
  * and neither can a shell that is missing: the tools count as pending, and a
  * Stop waits on them, sending fresh rounds, until a later read can say.
  */
@@ -1178,7 +1191,7 @@ const completedMillis = (run: Run) =>
 /**
  * The run the engine's usage-limit recovery looks at: of the runs that
  * executed, one that has not ended, else the one that ended last. **Read** at
- * `bc0f04d`, `ProjectionStore.ts`, `getLimitRecoveryCandidates`
+ * `64fe9a6`, `ProjectionStore.ts`, `getLimitRecoveryCandidates`
  * (`latestExecutedRun`).
  */
 const latestExecutedRun = (mirror: Mirror): Run | undefined =>
@@ -1197,12 +1210,14 @@ const MAX_OVERDUE_ARM = Duration.days(1);
 
 /**
  * The resume the engine will start on its own for an ended run, by its rule
- * for a usage limit (**Read** at `bc0f04d`: `ProjectionStore.ts`,
- * `getLimitRecoveryCandidates`, and `UsageLimitRecoveryWorker.ts`,
+ * for a usage limit (**Read** at `64fe9a6`: `ProjectionStore.ts`,
+ * `getLimitRecoveryCandidates`, L6110-6247, and `usageLimitRecovery.ts`,
  * `limitRecoveryCommand`): the run is the thread's latest executed run and
- * failed, its root failure is a usage limit whose reset comes after the run
- * ended, the thread is neither archived nor settled, and no runtime request
- * of the thread is pending.
+ * failed on the thread's provider instance, its root failure is a usage limit
+ * whose reset comes after the run ended, the thread is neither archived nor
+ * settled, and no runtime request of the thread is pending. The engine also
+ * arms none for a subagent thread of a settled, archived or deleted parent;
+ * J3 Bots starts each session itself, with no parent.
  *
  * The engine arms the resume asynchronously, so the prediction is reconciled
  * with its record once it exists: an armed recovery for this run and reset
@@ -1217,6 +1232,7 @@ const continuationOf = (
 ): PendingContinuation | null => {
   const thread = mirror.thread;
   if (run.status !== "failed" || thread === undefined) return null;
+  if (run.providerInstanceId !== thread.providerInstanceId) return null;
   if (thread.archivedAt !== null || thread.settledOverride === "settled") return null;
   if (latestExecutedRun(mirror)?.id !== run.id) return null;
   const failure = rootFailureOf(mirror, run)?.failure;
@@ -1270,7 +1286,7 @@ type DynamicTool = Extract<Item, { type: "dynamic_tool" }>;
 
 /**
  * How each harness names a `j3` tool on the engine's item: `mcp__j3__say` on
- * Claude Code, `j3.say` on Codex and on ACP agents (**Read** at `bc0f04d`,
+ * Claude Code, `j3.say` on Codex and on ACP agents (**Read** at `64fe9a6`,
  * `ensureToolCallStarted`; the ACP form **Verified** on the engine's own MCP
  * server).
  */
@@ -1394,8 +1410,8 @@ const stepOf = (item: Item): EngineStep | undefined => {
     finishedAt: LIVE_ITEM.has(item.status) ? null : (item.completedAt ?? item.updatedAt),
     // The path the harness read the image from, as it gave it: Claude Code's
     // and an ACP agent's `Read` of an image file, Codex's `imageView` (**Read**
-    // at `bc0f04d`, `ClaudeAdapterV2.ts` L7928, `CodexAdapterV2.ts` L6224,
-    // `provider-acp/src/server/adapter.ts` L2175).
+    // at `64fe9a6`, `ClaudeAdapterV2.ts` L8759, `CodexAdapterV2.ts` L6851,
+    // `provider-acp/src/server/adapter.ts` L2505).
     ...(item.type === "dynamic_tool" && item.viewedImagePath !== undefined
       ? { viewedImage: item.viewedImagePath }
       : {}),
@@ -1434,14 +1450,14 @@ const PLAN_STATUS: Record<TodoList["steps"][number]["status"], PlanStepStatus> =
  * The turn's plan: the latest list of what is left to do its harness kept in
  * the run. Each list the harness writes is a `todo_list` item, which the
  * engine records with the plan it updates (`plan.updated`) and in the same
- * run (**Read** at `bc0f04d`: `ClaudeAdapterV2.ts`,
- * `emitClaudePlanProjection`, L9090-9212; `CodexAdapterV2.ts`,
- * `buildTodoListArtifacts`, L4980-5058; the ACP, Cursor and OpenCode
+ * run (**Read** at `64fe9a6`: `ClaudeAdapterV2.ts`,
+ * `emitClaudePlanProjection`, L10027-10149; `CodexAdapterV2.ts`,
+ * `buildTodoListArtifacts`, L5512-5590; the ACP, Cursor and OpenCode
  * adapters alike). The latest item by ordinal is the plan that stands, as the
  * engine's own client picks it, since the plans' ids cannot order the
- * replacements within a run (`ProjectionStore.ts`, L4045-4070). A subagent's
+ * replacements within a run (`ProjectionStore.ts`, L4962-4987). A subagent's
  * own list is never one of the run's: Claude Code's is left out by the
- * adapter (L11735), and Codex's child keeps its in its own thread. A list
+ * adapter (L13682), and Codex's child keeps its in its own thread. A list
  * with no step is no plan.
  */
 const planOf = (items: ReadonlyArray<Item>): Plan | null => {
@@ -1485,10 +1501,10 @@ const CLAUDE_CODE = "claudeAgent";
 /**
  * Whether the item's title describes the subagent. Only Claude Code's does:
  * it is the subagent's short description (`task_started`'s `description`,
- * **Read** at `bc0f04d`, `ClaudeAdapterV2.ts` L12359-12382). A Codex
- * subagent's title is its agent path, a name (`CodexAdapterV2.ts` L4002),
+ * **Read** at `64fe9a6`, `ClaudeAdapterV2.ts` L13445-13468). A Codex
+ * subagent's title is its agent path, a name (`CodexAdapterV2.ts` L4453),
  * and a delegated task's is the bot's own title for it, else a thread title
- * the engine makes up with a count (`Orchestrator.ts` L10147-10152).
+ * the engine makes up with a count (`Orchestrator.ts` L10968-10973).
  */
 const describedByTitle = (item: Subagent) =>
   item.origin === "provider_native" && item.driver === CLAUDE_CODE;
@@ -1502,8 +1518,8 @@ const describedByTitle = (item: Subagent) =>
  * history is in the child thread the engine runs it in (`childThreadId`): the
  * engine writes there the instructions as a user message, every item of the
  * subagent's work and its result as an assistant message (**Read** at
- * `bc0f04d`, `ClaudeAdapterV2.ts`, `emitSubagentConversationMessage`,
- * L8157-8205, and its callers, L9002-9095). A task that runs in a linked
+ * `64fe9a6`, `ClaudeAdapterV2.ts`, `emitSubagentConversationMessage`,
+ * L8983-9031, and its callers, L9876-9964). A task that runs in a linked
  * environment (`remoteChild`) has none here.
  */
 const littleOneOf = (item: Subagent): EngineLittleOne => {
@@ -1524,7 +1540,7 @@ const littleOneOf = (item: Subagent): EngineLittleOne => {
 /**
  * The turn's plan and its little ones. The engine records every subagent of
  * a run as an item of that run, a nested one too: Claude Code's runs in the
- * same run, under the subagent that started it (**Read** at `bc0f04d`,
+ * same run, under the subagent that started it (**Read** at `64fe9a6`,
  * `ClaudeAdapterV2.ts`, `updateClaudeSubagentNode`), so they are flattened
  * into the turn's. A Codex child's own subagents are items of the child's
  * thread, which J3 Bots does not follow.
@@ -1684,12 +1700,29 @@ const positionOf = (id: string, pattern: RegExp): number | undefined => {
 
 /**
  * What the engine takes for an option: its value, or its label when it has
- * none, exactly as the engine's own client sends it. **Read** at `bc0f04d`,
+ * none, exactly as the engine's own client sends it. **Read** at `64fe9a6`,
  * `packages/client-runtime/src/state/pendingUserInput.ts`
  * (`resolvePendingUserInputOptionValue`).
  */
 const optionValueOf = (option: EngineQuestion["options"][number]) =>
   option.value ?? option.label.trim();
+
+/**
+ * Whether the engine's own client sends a typed answer to the question: unless
+ * the question refuses one, or is a required multi-select with a minimum
+ * number of choices, which words cannot stand in for. **Read** at `64fe9a6`,
+ * `packages/client-runtime/src/state/pendingUserInput.ts`
+ * (`resolvePendingUserInputAnswer`, L68-75); only an ACP elicitation form
+ * sets that minimum (`provider-acp/src/server/elicitationForm.ts`,
+ * L303-309).
+ */
+const takesText = (question: EngineQuestion) =>
+  question.allowCustomAnswer !== false &&
+  !(
+    question.multiSelect === true &&
+    question.required === true &&
+    question.minSelections !== undefined
+  );
 
 const questionOf = (question: EngineQuestion, index: number): WholeQuestion => ({
   id: questionIdAt(index),
@@ -1705,14 +1738,15 @@ const questionOf = (question: EngineQuestion, index: number): WholeQuestion => (
       : { preview: option.preview.slice(0, 4000) }),
   })),
   // The engine's own client takes a typed answer unless the question refuses
-  // one. **Read** at `bc0f04d`: the Claude adapter (`AskUserQuestion`, whose
+  // one. **Read** at `64fe9a6`: the Claude adapter (`AskUserQuestion`, whose
   // answer is free text, an "Other" included) and the Codex adapter
   // (`item/tool/requestUserInput`, whose answers are strings) never set
   // `allowCustomAnswer`, so their questions always take the operator's own
   // words. Only providers whose question cannot hold free text refuse it, as
   // an ACP elicitation form with fixed choices does; there the card keeps to
-  // its options, since the harness would have nowhere to put the words.
-  acceptsText: question.allowCustomAnswer !== false,
+  // its options, since the harness would have nowhere to put the words. Nor
+  // do words stand in for a required number of choices (`takesText`).
+  acceptsText: takesText(question),
   multiple: question.multiSelect ?? false,
 });
 
@@ -1730,9 +1764,12 @@ const questionRequestOf = (item: UserInputRequest): EngineRequest | undefined =>
  * values, one that takes one choice the value itself. A question with neither
  * is left unanswered; a card has none, since it takes an answer to every
  * question. The result holds each question id as its own key, `__proto__`
- * included. **Read** at `bc0f04d`,
+ * included. **Read** at `64fe9a6`,
  * `packages/client-runtime/src/state/pendingUserInput.ts`
- * (`resolvePendingUserInputAnswer`).
+ * (`resolvePendingUserInputAnswer`, L62-99). That client also holds back a
+ * multi-select answer with fewer choices than the question's
+ * `minSelections`; a card has no such minimum, so an answer here keeps
+ * whatever the operator chose.
  */
 export const engineAnswersOf = (
   questions: ReadonlyArray<EngineQuestion>,
@@ -1745,7 +1782,7 @@ export const engineAnswersOf = (
     if (question === undefined) return undefined;
     const typed = answer.text?.trim() ?? "";
     if (typed.length > 0) {
-      if (question.allowCustomAnswer === false) return undefined;
+      if (!takesText(question)) return undefined;
       result.push([question.id, typed]);
       continue;
     }
@@ -1874,7 +1911,7 @@ const requestOf = (mirror: Mirror, item: Item): RequestState | undefined => {
     case "secret_request": {
       // A request names its values by the bot's own names; the card numbers them, and an
       // answer is mapped back by position (`T3Engine.respondSecret`). The engine takes at most
-      // eight (**Read** at `bc0f04d`, `orchestratorMcp.ts`, `RequestSecretFields`); a record
+      // eight (**Read** at `64fe9a6`, `orchestratorMcp.ts`, `RequestSecretFields`); a record
       // with more is not a card this adapter offers, and the request waits out its timeout.
       const fields = item.fields ?? [];
       if (fields.length > MAX_SECRET_REQUEST_FIELDS) return undefined;
@@ -1903,11 +1940,11 @@ const requestOf = (mirror: Mirror, item: Item): RequestState | undefined => {
               field.placeholder === undefined || field.placeholder.trim() === ""
                 ? null
                 : label(field.placeholder, "Value"),
-            // Masked unless the bot said the value is not secret (**Read** at `bc0f04d`,
+            // Masked unless the bot said the value is not secret (**Read** at `64fe9a6`,
             // `orchestrationV2.ts`, `OrchestrationV2SecretRequestField`).
             masked: field.secret !== false,
           })),
-          // A request with fields always goes to files (**Read** at `bc0f04d`,
+          // A request with fields always goes to files (**Read** at `64fe9a6`,
           // `OrchestratorMcpService.ts`, `requestSecret`), and says so in its record.
           delivery: item.delivery === "file" ? "file" : "reference",
         },
@@ -2062,7 +2099,7 @@ type Settlement =
 
 /**
  * How a steer settled, once its target run has ended, from the engine's own
- * record of it. **Read** at `bc0f04d`, `Orchestrator.ts`, `requeueUnreadSteers`:
+ * record of it. **Read** at `64fe9a6`, `Orchestrator.ts`, `requeueUnreadSteers`:
  * once the run settles, the engine takes a steer whose item is still pending as
  * unread. It marks it cancelled if Stop reached the run, and otherwise queues
  * it as a run of its own, opened with the steer's message. Any other item
@@ -2270,7 +2307,7 @@ const liveBackground = (mirror: Mirror): ReadonlySet<string> =>
  * `moved` says a turn started or finished in this batch.
  *
  * The engine answers a resume with a new hold, before any turn starts, while a
- * replaced provider session still runs background work (**Read** at `bc0f04d`,
+ * replaced provider session still runs background work (**Read** at `64fe9a6`,
  * `Orchestrator.ts`, `startNextQueuedRun`). The engine learns that from the
  * provider process (`sessionHasBackgroundWork`), which is not on the wire, so
  * such a hold is reported once some of the background work live when it began
@@ -2329,11 +2366,12 @@ export interface Providers {
   readonly modelOf: (selection: Run["modelSelection"]) => ModelChoice | null;
   /**
    * Whether the instance's provider tells the engine when it has read a steer.
-   * Claude Code's does: the engine records a steer as `completed` as it hands
-   * it over, the driver marks it `pending` and then `completed` again once the
-   * model echoes it (**Read** at `bc0f04d`, `Orchestrator.ts` L6660-6688,
-   * `ClaudeAdapterV2.ts` L15191 and L10171). The others leave the engine's
-   * first record standing.
+   * Claude Code's and Codex's do: the engine records a steer as `completed` as
+   * it hands it over, the driver marks it `pending` and then `completed` again
+   * once the model echoes it, or once offering it failed (**Read** at
+   * `64fe9a6`, `Orchestrator.ts` L7352-7380, `ClaudeAdapterV2.ts` L16575 and
+   * L11115, `CodexAdapterV2.ts` L9812-9845 and `markSteerRecorded`,
+   * L2913-2922). An ACP agent leaves the engine's first record standing.
    */
   readonly echoesSteers: (instanceId: Run["providerInstanceId"]) => boolean;
   /**
@@ -2364,19 +2402,51 @@ const isTaken = (mirror: Mirror, providers: Providers, steer: SteerRecord): bool
 };
 
 /**
+ * The engine's item for a message it steered into a run, by the message's id
+ * (**Read** at `64fe9a6`, `userTurnItem` in
+ * `packages/provider-core/src/server/IdAllocator.ts`).
+ */
+const steeredItemId = (messageId: string) => `turn-item:message:${encodeURIComponent(messageId)}`;
+
+/**
+ * Whether the engine delivers again a completion steered into `run` that the
+ * provider never read, once `run` ended: it hands it to a new wake and marks
+ * its item `interrupted`, or offers again the wake it was. It does neither
+ * once a Stop reached `run`, or once the delegating run's tasks were stopped
+ * or disposed of (**Read** at `64fe9a6`, `Orchestrator.ts`,
+ * `reopenUnreadDelegatedSteers`, L17599-17679, run as a run ends,
+ * L19038-19044; the Stop by `hasRunInterruptRequest` in `ProjectionStore.ts`,
+ * which skips a cancelled request).
+ */
+const redelivers = (mirror: Mirror, run: Run, record: DelegatedResultRecord, item: Item) => {
+  if (item.status === "interrupted") return true;
+  if (item.status !== "pending" && item.status !== "cancelled") return false;
+  const stopped = itemsOf(mirror, run).some(
+    (other) => other.type === "run_interrupt_request" && other.status !== "cancelled",
+  );
+  return !stopped && mirror.runs.get(record.origin)?.delegatedCompletion?.disposition === "open";
+};
+
+/**
  * Whether a report the engine steered into another run stayed there: that run
  * has ended, and no run opens with the report. The engine runs a report whose
  * hand-over failed, or that the running turn declined, as a run of its own
- * (**Read** at `bc0f04d`, `EffectWorker.ts`, L366-423), and that run is where
- * it is answered. It records the report in the run as a `notification` item,
- * which it never requeues as it does an unread steer (`requeueUnreadSteers` takes only
- * `user_message` items; `notificationTurnItem` in
- * `packages/provider-core/src/server/notification.ts`, L229-253), so one the
- * provider never took stayed too, and is brought back.
+ * (**Read** at `64fe9a6`, `EffectWorker.ts`), and that run is where it is
+ * answered. It records the report in the run as a `notification` item. A
+ * task's completion the provider never read, the engine mostly delivers
+ * again (`redelivers`), so that one does not stay. A completion it drops, and
+ * a task's notice, such as its question, which is never delivered again
+ * (`notificationTurnItem` in
+ * `packages/provider-core/src/server/notification.ts`), stay even unread,
+ * and are brought back.
  */
 const stayedIn = (mirror: Mirror, messageId: string, record: DelegatedResultRecord): boolean => {
   const run = mirror.runs.get(record.runId);
   if (run === undefined || !isEnded(run)) return false;
+  const item = mirror.items.get(steeredItemId(messageId));
+  if (record.completion && item !== undefined && redelivers(mirror, run, record, item)) {
+    return false;
+  }
   return !runsInOrder(mirror).some(
     (other) => other.id !== run.id && openingMessageOf(mirror, other) === messageId,
   );
@@ -2781,9 +2851,9 @@ export const queuedRuns = (mirror: Mirror) =>
  * The session's runs the engine can still run: those waiting in its queue,
  * steers kept aside included, and those preparing, starting or running. These
  * are the runs a Stop ends: the engine's stop interrupts the latest one
- * preparing, starting or running and holds the queue (**Read** at `bc0f04d`,
- * `Orchestrator.ts`, `dispatchThreadStop`, L14718-14722, and
- * `holdStoppedThread`, L13666-13712), and the adapter cancels each waiting
+ * preparing, starting or running and holds the queue (**Read** at `64fe9a6`,
+ * `Orchestrator.ts`, `dispatchThreadStop`, L16222-16226, and
+ * `holdStoppedThread`, L15098-15144), and the adapter cancels each waiting
  * one. A run the engine starts, or queues, on its own (a provider
  * notification, a background task's completion, a scheduled task) is among
  * them as soon as the engine created it, before any event tells of it as a
@@ -2833,6 +2903,6 @@ export const nothingToStop = (
 /**
  * Whether the engine holds the session's queue: its waiting runs do not start
  * on their own. The engine marks each waiting run, not the thread (**Read** at
- * `bc0f04d`, `OrchestrationV2Run.queueHeld`).
+ * `64fe9a6`, `OrchestrationV2Run.queueHeld`).
  */
 const isQueueHeld = (mirror: Mirror) => queuedRuns(mirror).some((run) => run.queueHeld === true);

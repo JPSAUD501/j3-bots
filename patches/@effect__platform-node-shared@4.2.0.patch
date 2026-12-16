@@ -1,8 +1,8 @@
 diff --git a/dist/NodeChildProcessSpawner.js b/dist/NodeChildProcessSpawner.js
-index 1e1123a7e7f4df662d656d2128cb9f70349a467f..a85e547fd9c810e4d04792ace6c09fb753ba3a6f 100644
+index 3f8f1f1d151de7f87f23afebe74ca017d13e2fe9..6694b95310a21e9c43fec26bc51c08c6e4cb8c14 100644
 --- a/dist/NodeChildProcessSpawner.js
 +++ b/dist/NodeChildProcessSpawner.js
-@@ -87,7 +87,10 @@ const taskkill = (childProcess, onExit = () => {}) => {
+@@ -108,7 +108,10 @@ const taskkill = (childProcess, onExit = () => {}) => {
      onExit(null);
      return;
    }
@@ -15,10 +15,10 @@ index 1e1123a7e7f4df662d656d2128cb9f70349a467f..a85e547fd9c810e4d04792ace6c09fb7
    }, onExit);
  };
 diff --git a/src/NodeChildProcessSpawner.ts b/src/NodeChildProcessSpawner.ts
-index 12b2f8146785f3e613289dd9edf94d65f3a59950..7454c0bc0992f269f948cdd0bc17dab2d50793f4 100644
+index 218cc9eaf5baebdc7513255626137f86fda1f567..a31b9ecd2d4308a2861295efe38aed575828b39d 100644
 --- a/src/NodeChildProcessSpawner.ts
 +++ b/src/NodeChildProcessSpawner.ts
-@@ -157,8 +157,11 @@ const taskkill = (
+@@ -206,8 +206,11 @@ const taskkill = (
      onExit(null)
      return
    }

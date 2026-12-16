@@ -1253,6 +1253,9 @@ export function sampleTeam(now: DateTime.Utc) {
     updateChannel: "stable",
     autoUpdateHarnesses: true,
     suggestReplies: true,
+    providerCheckMinutes: 5,
+    idleCompaction: "before-cache-expires",
+    backgroundCompaction: true,
     voice: {
       place: "automatic",
       provider: "openai",

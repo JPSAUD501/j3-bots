@@ -11,7 +11,7 @@ import type { IdempotencyKey, SessionId } from "../ids.ts";
 // is committed apart from the thread's commands, and can land in between. A
 // steer the engine carries by restarting the turn then starts the ended run
 // again, as a new attempt of the same run with the steer as its message
-// (**Read** at `bc0f04d`, `Orchestrator.ts`: the steer's
+// (**Read** at `64fe9a6`, `Orchestrator.ts`: the steer's
 // `targetRun.status !== "running"` check, and the `steering_restart` attempt
 // after `decideSteeringExecution`; **Verified** on a running server with the
 // scripted agent, whose provider steers by restarting). A turn's end told at

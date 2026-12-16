@@ -26,6 +26,7 @@ The page has one more **Advanced** at its foot, for what applies to every accoun
 
 - **Check your accounts**: every minute, 5 minutes, 15 minutes, every hour, or only when J3 Bots starts.
 - **Compact a waiting bot's context**: before the cache expires (the default), when the bot is next woken, or never. Each choice has a line saying what it costs.
+- **Compact in the background**: on by default, so a long conversation compacts without the bot stopping for it. Its line says it spends tokens even when the summary goes unused ([0191](../decisions/0191-the-engine-moves-to-t3-code-0-1-16-and-bots-compact-in-the-background.md)).
 - **The provider connection**, in the app on the server's own computer only ([0066](../decisions/0066-connecting-an-ai-is-picking-the-account-you-have.md)).
 
 ## Android
@@ -34,7 +35,7 @@ Android shows the same first screen: the state, Checked … with Check again, ea
 
 ## What T3 Code has, and what J3 Bots does with it
 
-J3 Bots runs T3 Code as its engine ([0001](../decisions/0001-t3-code-as-unmodified-engine.md)). Every row below is **Read** in T3 Code's source at `bc0f04d` (`apps/web/src/components/settings/`, `packages/contracts/src/settings.ts` and `providerInstance.ts`).
+J3 Bots runs T3 Code as its engine ([0001](../decisions/0001-t3-code-as-unmodified-engine.md)). Every row below is **Read** in T3 Code's source at `64fe9a6` (`apps/web/src/components/settings/`, `packages/contracts/src/settings.ts` and `providerInstance.ts`).
 
 | T3 Code | J3 Bots | Why |
 | --- | --- | --- |
@@ -49,6 +50,7 @@ J3 Bots runs T3 Code as its engine ([0001](../decisions/0001-t3-code-as-unmodifi
 | Hidden models and their order | Not offered | Stars put the models a person uses first, and nobody asked to hide one |
 | Provider health check interval | Check your accounts | T3 Code's runs only while one of its own clients is in front of someone, so J3 Bots runs its own |
 | Compact idle threads, environment-wide | Compact a waiting bot's context | |
+| Background compaction, environment-wide | Compact in the background, on by default | A bot that stops to compact keeps the person waiting ([0191](../decisions/0191-the-engine-moves-to-t3-code-0-1-16-and-bots-compact-in-the-background.md)) |
 | Compact idle threads and auto-compact window, per instance | Not offered | One setting covers it; additive later |
 | Accent colour per instance | Not offered | A bot has its own colour; an account's would compete with it |
 | Codex setup mode (shared or managed home) | Not offered | J3 Bots owns every home ([0019](../decisions/0019-codex-runs-with-a-home-of-its-own.md)) |

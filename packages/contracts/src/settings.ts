@@ -195,6 +195,15 @@ export const Settings = Schema.Struct({
    */
   idleCompaction: Schema.optionalKey(IdleCompaction),
   /**
+   * Whether a bot's harness summarizes its context in the background as it
+   * nears its limit, so the swap happens between turns instead of a turn
+   * waiting on a compaction (decision 0191). On by default; each summary is
+   * a request on the operator's AI plan, spent even when the bot ends before
+   * it is used. Absent from a server of 0.28 or older, which never did: a
+   * client then shows no switch for it.
+   */
+  backgroundCompaction: Schema.optionalKey(Schema.Boolean),
+  /**
    * Whether the server updates itself to a verified, newer release on its
    * channel once no bot has work running (decision 0158), on by default.
    * Off, it waits for the operator, as the update prompt asks. Absent from a
@@ -259,6 +268,11 @@ export const SettingsChange = Schema.Struct({
    */
   providerCheckMinutes: Schema.optionalKey(ProviderCheckMinutes),
   idleCompaction: Schema.optionalKey(IdleCompaction),
+  /**
+   * Sent only to a server whose settings carry `backgroundCompaction`: an
+   * older one would take the rest of the change and drop it.
+   */
+  backgroundCompaction: Schema.optionalKey(Schema.Boolean),
   /**
    * Sent only to a server whose settings carry `automaticUpdates`: an older
    * one would take the rest of the change and drop it.

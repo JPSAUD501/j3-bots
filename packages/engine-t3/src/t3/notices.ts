@@ -10,8 +10,8 @@ import { driverOf } from "./Provision.ts";
 // something of them or explain what would otherwise confuse them, in
 // J3 Bots' words (`EngineNotice`); the adapter logs every one.
 //
-// What T3 Code 0.1.13 records as a notice, and what becomes of each, by
-// where it comes from (**Read** at `bc0f04d`). Shown:
+// What T3 Code 0.1.16 records as a notice, and what becomes of each, by
+// where it comes from (**Read** at `64fe9a6`). Shown:
 // - Claude Code's Auto mode is not in effect for a turn that asked for it
 //   (`auto-mode-unavailable:`, `ClaudeAdapterV2.ts` `announceAutoFallback`),
 //   or its bypass for one that asked for Full access
@@ -22,9 +22,11 @@ import { driverOf } from "./Provision.ts";
 //   which the turn's own failure says, with its reset.
 // - A steer Stop reached before the AI read it (`unread-steer:`, and
 //   `Orchestrator.ts`): the steer's own state says it (`steer-dropped`).
-// - An MCP server that needs a sign-in (Claude Code) or failed to start
-//   (Codex): the only server J3 Bots gives a harness is its own `j3` bridge,
-//   which needs none; a connector the bot cannot reach says so in its work.
+// - An MCP server that needs a sign-in (Claude Code, and the engine's own
+//   gateway for a server added through its tools: `mcp/McpSignInNotices.ts`)
+//   or failed to start (Codex): the only server J3 Bots gives a harness is its
+//   own `j3` bridge, which needs none; a connector the bot cannot reach says so
+//   in its work.
 // - Claude Code's own warnings, and hooks that stopped a turn (Claude Code's
 //   blocking notices, Codex's stop reason in `RunExecutionService.ts`):
 //   free text J3 Bots cannot put in plain words. A turn that ended without
@@ -34,7 +36,7 @@ import { driverOf } from "./Provision.ts";
 // - Branch renames, native forks and imported sessions
 //   (`ThreadLaunchService.ts`, `ProviderTurnStartService.ts`,
 //   `AgentSessionImporter.ts`): J3 Bots uses none of them.
-// - An ACP or Pi agent's notices: free text of the agent's own.
+// - An ACP, Cursor or Pi agent's notices: free text of the agent's own.
 // Compaction and the work a session does after its turn are not notices,
 // and are not shown either (decision 0083).
 

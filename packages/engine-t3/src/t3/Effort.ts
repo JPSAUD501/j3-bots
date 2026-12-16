@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 
 /**
  * The ids the engine gives a model's reasoning control: Claude Code's
- * `effort` and Codex's `reasoningEffort` (**Read** at `bc0f04d`,
+ * `effort` and Codex's `reasoningEffort` (**Read** at `64fe9a6`,
  * `ClaudeModelCatalog.ts` `claudeReportedModels`, `CodexProvider.ts`
  * `mapCodexModelCapabilities`).
  */
@@ -18,14 +18,14 @@ const REASONING_CONTROLS: ReadonlySet<string> = new Set(["effort", "reasoningEff
 
 /**
  * Claude Code's choice that sends no effort, so that Claude Code picks its
- * own: not a level (**Read** at `bc0f04d`, `claudeReportedModels`).
+ * own: not a level (**Read** at `64fe9a6`, `claudeReportedModels`).
  */
 const HARNESS_DEFAULT = "default";
 
 /**
  * The model's reasoning control, as the engine reports it: one of
  * `REASONING_CONTROLS`, or the select an ACP agent marks as its reasoning
- * (`role: "reasoning"`, **Read** at `bc0f04d`, `model.ts`).
+ * (`role: "reasoning"`, **Read** at `64fe9a6`, `model.ts`).
  */
 const reasoningControl = (model: ServerProviderModel): SelectProviderOptionDescriptor | undefined =>
   model.capabilities?.optionDescriptors?.find(
@@ -38,7 +38,7 @@ const decodeLevel = Schema.decodeUnknownOption(EffortLevel);
 
 /**
  * The levels of effort the model takes, in the engine's order, which is
- * lowest first for Claude Code (**Read** at `bc0f04d`, `CLAUDE_EFFORT_LEVELS`)
+ * lowest first for Claude Code (**Read** at `64fe9a6`, `CLAUDE_EFFORT_LEVELS`)
  * and Codex's own order for Codex (**Assumed** lowest first). The harness's
  * default is not a level: choosing none is. A level whose id J3 Bots cannot
  * hold is left out.
@@ -54,7 +54,7 @@ export const effortsOf = (model: ServerProviderModel): ReadonlyArray<EffortChoic
   );
 
 /**
- * How the engine reports a model's fast mode (**Read** at `bc0f04d`): Claude
+ * How the engine reports a model's fast mode (**Read** at `64fe9a6`): Claude
  * Code's as a `fastMode` switch (`claudeModelOptions.ts`
  * `compileClaudeModelSelection`, the Opus profiles of `model-manifest.json`),
  * Codex's as a `serviceTier` select whose `fast` choice it sends as its fast
@@ -91,7 +91,7 @@ export const hasFastMode = (model: ServerProviderModel): boolean => fastOption(m
  * or a fast mode the engine does not report for the model now, nor for a
  * model it does not report, which then runs at the default. The engine would
  * send Codex a level the model lacks as it is, and Codex would fail the turn
- * (**Read** at `bc0f04d`, `CodexAdapterV2.ts` `startTurn`). Undefined when
+ * (**Read** at `64fe9a6`, `CodexAdapterV2.ts` `startTurn`). Undefined when
  * none is asked.
  */
 export const modelOptions = (

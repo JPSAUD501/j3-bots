@@ -20,7 +20,7 @@ import { CONNECTION_FILE, StoredConnection } from "./Provision.ts";
 /**
  * T3 Code's trace file and the files it moves aside, newest first:
  * `userdata/logs/server.trace.ndjson`, then `.1` to `.10`, one JSON span per
- * line (**Read** at `bc0f04d`, `config.ts` `serverTracePath` and
+ * line (**Read** at `64fe9a6`, `config.ts` `serverTracePath` and
  * `traceMaxFiles`, `shared/logging.ts` for the rotation). The local file is
  * written whatever the engine's export settings, so turning its telemetry
  * off leaves it (**Read**, `Observability.ts`, `makeLocalFileTracer`).

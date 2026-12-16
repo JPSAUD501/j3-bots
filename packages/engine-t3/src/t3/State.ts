@@ -9,7 +9,7 @@ import { engineFolders } from "./PrivateFiles.ts";
 // it cannot read (docs/architecture/engine.md, "Upgrading the engine"). So the
 // state an older engine runs on is always the copy from before the update.
 
-/** The engine's database, in its `userdata` folder (**Read** at `bc0f04d`: `apps/server/src/config.ts:150-154`). */
+/** The engine's database, in its `userdata` folder (**Read** at `64fe9a6`: `apps/server/src/config.ts:153-157`). */
 const DATABASE = "statev2.sqlite";
 
 /**

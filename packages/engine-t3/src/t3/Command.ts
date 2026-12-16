@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import * as ChildProcess from "effect/process/ChildProcess";
 
 /** How long a short command (unpacking the engine, minting a credential, `ps`) gets to stop. */
@@ -123,13 +124,13 @@ const passes = (name: string, platform: string) =>
  * `T3CODE_FEATURE_FLAGS` is set, empty: the engine turns on T3 Code's
  * feature flags from it, and when its own environment lacks the variable it
  * copies the one the server user's login shell exports, which is meant for
- * their own T3 Code (**Read** at `bc0f04d`, `os-jank.ts`
+ * their own T3 Code (**Read** at `64fe9a6`, `os-jank.ts`
  * `applyLoginShellEnvironment`, `FeatureFlags.ts` `parseList`). Empty, it is
  * present, so nothing is copied, and it names no flag.
  *
  * T3 Code's own telemetry is off. Its product analytics go to T3's ingest by
  * default, unless `T3CODE_TELEMETRY_ENABLED` is false, `DO_NOT_TRACK` is set
- * or it runs in CI (**Read** at `bc0f04d`, `AnalyticsService.ts`); its relay
+ * or it runs in CI (**Read** at `64fe9a6`, `AnalyticsService.ts`); its relay
  * tracing follows the same opt-outs (`otelEnvironment.ts`
  * `isRelayTracingEnabled`), and `T3CODE_OTEL_SDK_DISABLED` true turns off every
  * OpenTelemetry export, a saved one included (`otelEnvironment.ts` `load`,
@@ -137,6 +138,11 @@ const passes = (name: string, platform: string) =>
  * server's environment, so nothing in that environment turns them back on.
  * `DO_NOT_TRACK` is not used: the engine passes it to every harness, where it
  * would mean something else.
+ *
+ * `NODE_DISABLE_COMPILE_CACHE` is set: each run of the engine's command keeps
+ * Node's compile cache in `$XDG_CACHE_HOME`, or on Linux in the operator's
+ * own `~/.cache` (**Read** at `64fe9a6`, `cliCompileCache.ts`), and J3 Bots
+ * leaves that home as it was. A bot's Node keeps none either, as before.
  */
 export const engineEnvironment = (
   parent: Readonly<Record<string, string | undefined>>,
@@ -150,4 +156,18 @@ export const engineEnvironment = (
   T3CODE_FEATURE_FLAGS: "",
   T3CODE_TELEMETRY_ENABLED: "false",
   T3CODE_OTEL_SDK_DISABLED: "true",
+  NODE_DISABLE_COMPILE_CACHE: "1",
 });
+
+/**
+ * A run of the engine's own command line (`auth …`), with the environment it
+ * serves with: with the server's whole one, it would read what that one
+ * configures, and keep a compile cache in the operator's home.
+ */
+export const engineCommand = (executable: string, args: ReadonlyArray<string>) =>
+  Effect.sync(() =>
+    boundedCommand(executable, args, {
+      env: engineEnvironment(process.env, process.platform),
+      extendEnv: false,
+    }),
+  );

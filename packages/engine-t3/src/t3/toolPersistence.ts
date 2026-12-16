@@ -31,9 +31,9 @@ export const hasPersistentFlag = (input: unknown) =>
 
 /**
  * What `getTurnItem` ends a dynamic tool input with when it cut it short.
- * **Read** at `bc0f04d`, `WireProjection.ts`: it cuts a string input, or any
- * other input's JSON text, at 256 KiB (`MAX_ON_DEMAND_BYTES`, L30-31;
- * `boundDynamicValue`, L212-224; `projectTurnItemForDetail`, L255-266).
+ * **Read** at `64fe9a6`, `WireProjection.ts`: it cuts a string input, or any
+ * other input's JSON text, at 256 KiB (`MAX_ON_DEMAND_BYTES`, L34 and L41;
+ * `boundDynamicValue`, L543-555; `projectTurnItemForDetail`, L586-601).
  */
 const TRUNCATION_MARKER = "\n… output truncated for transport";
 

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The engine's limits on the files one message carries and on each upload.
-// **Read** at `bc0f04d`: `packages/contracts/src/chatAttachment.ts`
+// **Read** at `64fe9a6`: `packages/contracts/src/chatAttachment.ts`
 // (`PROVIDER_SEND_TURN_*`, `getProviderAttachmentLimitError`) and
 // `packages/contracts/src/assets.ts` (`AttachmentCreateUploadUrlInput`: a
 // trimmed name of 1 to 255 characters, a trimmed media type of 1 to 100, one of
 // the four image types for an image, and no empty upload).
 const MAX_ATTACHMENTS = 100;
+// The engine's cap for a client on no direct route. The adapter is on one
+// (loopback), where the engine takes files of up to 2 GiB (`ws.ts:4826-4831`,
+// `auth/utils.ts:193-200`), but it keeps this cap: a larger file reaches the
+// bot through its workspace, and the engine keeps no copy of it.
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_INLINE_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_INLINE_IMAGE_BYTES_TOTAL = 80 * 1024 * 1024;

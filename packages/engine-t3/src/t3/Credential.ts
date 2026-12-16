@@ -13,7 +13,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { boundedCommand } from "./Command.ts";
+import { engineCommand } from "./Command.ts";
 import { engineFolders, type PrivateFiles } from "./PrivateFiles.ts";
 
 // The bearer token J3 Bots signs in to its engine with. It is minted by the
@@ -27,7 +27,7 @@ import { engineFolders, type PrivateFiles } from "./PrivateFiles.ts";
  * (`Settings.ts`); and manage providers, for the operator's update of
  * a harness (`server.updateProvider`) and to replace a provider instance
  * for the harness J3 Bots installed (`setHarnessExecutable`), both of which
- * need `providers:manage` (**Read** at `bc0f04d`,
+ * need `providers:manage` (**Read** at `64fe9a6`,
  * `apps/server/src/auth/RpcAuthorization.ts`). A stored token without one of
  * them is refused by `checkAccess`, and the supervisor mints a new one with
  * all of them.
@@ -56,7 +56,7 @@ const IssuedSession = Schema.Struct({
 /**
  * What `t3 auth session list --json` prints, as far as the adapter reads it: no
  * token, only each session's id and the label it was issued with (**Read** at
- * `bc0f04d`, `apps/server/src/cliAuthFormat.ts` `formatSessionList`).
+ * `64fe9a6`, `apps/server/src/cliAuthFormat.ts` `formatSessionList`).
  */
 const ListedSessions = Schema.Array(
   Schema.Struct({
@@ -137,7 +137,7 @@ const authSession = Effect.fnUntraced(function* (
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const [command, ...rest] = args;
-  const run = boundedCommand(executable, [
+  const run = yield* engineCommand(executable, [
     "auth",
     "session",
     ...(command === undefined ? [] : [command]),
@@ -280,11 +280,11 @@ export type Access = "granted" | "refused" | "unreachable";
  * Whether the engine accepts `token` with every scope the adapter needs. It
  * answers `GET /api/auth/session` for any caller, with `authenticated: false`
  * for a token it does not accept, so a refusal is definitive and a failed
- * request only says the engine was not reached. **Read** at `bc0f04d`,
+ * request only says the engine was not reached. **Read** at `64fe9a6`,
  * `packages/contracts/src/environmentHttp.ts` (`session`, `OptionalBearerHeaders`).
  * The answer's `scopes` lists only the scopes older clients know; what the
  * token is granted is its `permissions`, which the engine's own
- * `sessionGrantsScope` reads (**Read** at `bc0f04d`, `contracts/src/auth.ts`,
+ * `sessionGrantsScope` reads (**Read** at `64fe9a6`, `contracts/src/auth.ts`,
  * `authScopeResponse`, which lists `preview:operate` there alone; **Verified**:
  * a token issued with `settings:write` reports it only there).
  */

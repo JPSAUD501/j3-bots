@@ -156,6 +156,7 @@ export const layer = Layer.effect(
           saved.providerCheckMinutes ??
           DEFAULT_PROVIDER_CHECK_MINUTES,
         idleCompaction: changes.idleCompaction ?? saved.idleCompaction ?? "before-cache-expires",
+        backgroundCompaction: changes.backgroundCompaction ?? saved.backgroundCompaction ?? true,
         automaticUpdates: changes.automaticUpdates ?? saved.automaticUpdates ?? true,
         passwordLeakDetection: changes.passwordLeakDetection ?? saved.passwordLeakDetection ?? true,
         ...(saved.telemetry === undefined
@@ -174,7 +175,11 @@ export const layer = Layer.effect(
     const applied = Effect.fn("SettingsService.applied")(function* (changes: SettingsChanges) {
       if (changes.operatorName !== undefined) yield* basePrompt.refresh;
       if (changes.suggestReplies !== undefined) yield* suggestReplies.refresh;
-      if (changes.providerCheckMinutes !== undefined || changes.idleCompaction !== undefined) {
+      if (
+        changes.providerCheckMinutes !== undefined ||
+        changes.idleCompaction !== undefined ||
+        changes.backgroundCompaction !== undefined
+      ) {
         yield* accountPreferences.refresh;
       }
       // At once: what waits to be sent is dropped as it turns off.

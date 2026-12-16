@@ -36,7 +36,7 @@ const CUSTOM = TelemetryModel.make("custom");
  * `o3-mini`: versions of one or two digits, a date as `20YYMMDD`. A gateway
  * model in that shape tells nothing a public name does not. The engine does
  * not mark every model someone else named: Claude
- * Code lists a gateway's models as its own (**Read** at `bc0f04d`,
+ * Code lists a gateway's models as its own (**Read** at `64fe9a6`,
  * `ClaudeModelCatalog.ts`, `claudeReportedModels`), and a gateway can name a
  * model anything.
  */

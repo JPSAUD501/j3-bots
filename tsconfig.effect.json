@@ -126,6 +126,13 @@
               "**/integration/**/*"
             ],
             "options": { "diagnosticSeverity": { "effectFnOpportunity": "off" } }
+          },
+          {
+            // T3 Code's vendored contracts. Upstream runs these rules through
+            // Oxlint and suppresses them with Oxlint comments, which this
+            // language service does not read.
+            "include": ["**/vendor/t3-contracts/**/*"],
+            "options": { "diagnosticSeverity": { "overriddenSchemaConstructor": "off" } }
           }
         ]
       }

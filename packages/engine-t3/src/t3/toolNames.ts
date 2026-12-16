@@ -191,7 +191,7 @@ interface Native {
 
 /**
  * The harnesses' own tools that reach the engine as plain tool calls, by
- * their bare names. Claude Code's are **Read** in T3 Code at `bc0f04d`
+ * their bare names. Claude Code's are **Read** in T3 Code at `64fe9a6`
  * (`ClaudeAdapterV2.ts`, `CLAUDE_KNOWN_TOOL_CLASSIFICATIONS`): `Read`, `Grep`,
  * `Glob`, `LS` and `TaskStop` arrive as dynamic tools, with the call's input.
  * Codex's `view_image`, and `WebFetch` from an agent that reports it as a
@@ -213,10 +213,10 @@ const nativeTools: ReadonlyMap<string, Native> = new Map([
  * or of a task the engine delegates, each a little one of the turn (decision
  * 0070). The engine records the plan as a `todo_list` item and each subagent
  * and delegated task as a `subagent` item of the same run, which the adapter
- * reads instead (**Read** at `bc0f04d`: `ClaudeAdapterV2.ts`, a `TodoWrite`
- * call L12595 and `task_started` L12337-12382; `CodexAdapterV2.ts`,
- * `turn/plan/updated` L5317; `Orchestrator.ts`, a delegated task's item
- * L10210-10233). Claude Code's `Agent` call reaches the engine as no item of
+ * reads instead (**Read** at `64fe9a6`: `ClaudeAdapterV2.ts`, a `TodoWrite`
+ * call L13682 and `task_started` L13423-13468; `CodexAdapterV2.ts`,
+ * `turn/plan/updated` L5849; `Orchestrator.ts`, a delegated task's item
+ * L11031-11054). Claude Code's `Agent` call reaches the engine as no item of
  * its own, and `Task` is its older name; Codex's `update_plan` is
  * **Assumed** to reach it as a tool call, if at all.
  */

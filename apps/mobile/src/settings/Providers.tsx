@@ -227,8 +227,9 @@ const idleCompactions: ReadonlyArray<IdleCompaction> = ["before-cache-expires", 
 
 /**
  * What applies to every account, folded under Advanced: how often they are
- * checked, and when a waiting bot's context is compacted. Each is saved as
- * it is chosen; a server that predates them shows nothing.
+ * checked, when a waiting bot's context is compacted, and whether it
+ * compacts in the background. Each is saved as it is chosen; a server that
+ * predates them shows nothing.
  */
 function AccountsAdvanced(props: { readonly connected: boolean }) {
   const i18n = useI18n();
@@ -239,12 +240,17 @@ function AccountsAdvanced(props: { readonly connected: boolean }) {
   const [open, setOpen] = useState(false);
   const [watching, setWatching] = useState(false);
   if (settings._tag !== "ready") return null;
-  const { providerCheckMinutes: minutes, idleCompaction: compaction } = settings.value;
+  const {
+    providerCheckMinutes: minutes,
+    idleCompaction: compaction,
+    backgroundCompaction: background,
+  } = settings.value;
   if (minutes === undefined || compaction === undefined) return null;
   const saving = save._tag === "saving";
   const readOnly = saving || !props.connected;
   const shownMinutes = (saving ? save.changes.providerCheckMinutes : undefined) ?? minutes;
   const shownCompaction = (saving ? save.changes.idleCompaction : undefined) ?? compaction;
+  const shownBackground = (saving ? save.changes.backgroundCompaction : undefined) ?? background;
   const choose = (changes: HarnessSettingsChanges) => {
     if (readOnly) return;
     setWatching(true);
@@ -302,11 +308,21 @@ function AccountsAdvanced(props: { readonly connected: boolean }) {
               />
             ))}
           </View>
+          {shownBackground !== undefined && (
+            <SwitchRow
+              label={t("accounts.backgroundCompaction")}
+              hint={t("accounts.backgroundCompaction.hint")}
+              value={shownBackground}
+              readOnly={readOnly}
+              onChange={(on) => choose({ backgroundCompaction: on })}
+            />
+          )}
           <Problem>
             {watching &&
             save._tag === "failed" &&
             (save.changes.providerCheckMinutes !== undefined ||
-              save.changes.idleCompaction !== undefined)
+              save.changes.idleCompaction !== undefined ||
+              save.changes.backgroundCompaction !== undefined)
               ? t("settings.saveFailed")
               : null}
           </Problem>

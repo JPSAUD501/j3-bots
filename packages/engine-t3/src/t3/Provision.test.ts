@@ -38,6 +38,7 @@ const machine = Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto, 
 const Settings = Schema.fromJsonString(
   Schema.Struct({
     idleCompaction: Schema.optional(Schema.String),
+    backgroundCompactionEnabled: Schema.optional(Schema.Boolean),
     providerInstances: Schema.Record(
       Schema.String,
       Schema.Struct({
@@ -121,6 +122,7 @@ const setUp = Effect.gen(function* () {
     basePrompt: 'Say "done" when done.',
     suggestReplies: true,
     idleCompaction: "before-cache-expires" as const,
+    backgroundCompaction: true,
     sharedSkills: path.join(home, "shared-skills"),
     userHome: "/home/sam",
   };
@@ -839,6 +841,18 @@ describe("idle compaction", () => {
       assert.strictEqual((yield* settings).idleCompaction, "onReturn");
       yield* provision({ ...input, idleCompaction: "off" });
       assert.strictEqual((yield* settings).idleCompaction, "off");
+    }).pipe(Effect.scoped, Effect.provide(machine)),
+  );
+});
+
+describe("background compaction", () => {
+  it.effect("follows the operator's switch", () =>
+    Effect.gen(function* () {
+      const { input, settings } = yield* setUp;
+      yield* provision({ ...input, backgroundCompaction: false });
+      assert.isFalse((yield* settings).backgroundCompactionEnabled);
+      yield* provision({ ...input, backgroundCompaction: true });
+      assert.isTrue((yield* settings).backgroundCompactionEnabled);
     }).pipe(Effect.scoped, Effect.provide(machine)),
   );
 });

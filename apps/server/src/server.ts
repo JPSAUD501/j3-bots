@@ -116,6 +116,7 @@ const engine = Layer.unwrap(
       basePrompt: basePrompt.text,
       suggestReplies: suggestReplies.enabled,
       idleCompaction: accountPreferences.idleCompaction,
+      backgroundCompaction: accountPreferences.backgroundCompaction,
       sharedSkills: layout.sharedSkills,
       botSkills: WORKSPACE_ENTRIES.skills,
       // The adapter's writes go through the same containment check as the server's.

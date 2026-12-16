@@ -13,7 +13,7 @@ const model = (optionDescriptors: ReadonlyArray<unknown>) =>
     capabilities: { optionDescriptors },
   });
 
-// As Claude Code's catalog reports a model (`claudeReportedModels`, at `bc0f04d`).
+// As Claude Code's catalog reports a model (`claudeReportedModels`, at `64fe9a6`).
 const claudeModel = model([
   {
     id: "effort",
@@ -30,7 +30,7 @@ const claudeModel = model([
   { id: "fastMode", label: "Fast Mode", type: "boolean" },
 ]);
 
-// As Codex reports one (`mapCodexModelCapabilities`, at `bc0f04d`).
+// As Codex reports one (`mapCodexModelCapabilities`, at `64fe9a6`).
 const codexModel = model([
   {
     id: "reasoningEffort",
@@ -51,7 +51,7 @@ const codexModel = model([
   },
 ]);
 
-// A Codex model with a fast tier, and one past it (`CodexProvider.ts`, at `bc0f04d`).
+// A Codex model with a fast tier, and one past it (`CodexProvider.ts`, at `64fe9a6`).
 const codexFastModel = model([
   {
     id: "serviceTier",
