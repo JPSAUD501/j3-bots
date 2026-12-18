@@ -203,7 +203,7 @@ describe("the server runtime", () => {
       expect(readJson(NodePath.join(runtime, "release.json"))).toEqual({
         version: "1.4.0",
         platform,
-        node: "26.13.1",
+        node: nodePin(platform, PACKAGE).version,
         engine: "0.1.11",
       });
       expect(checkServerRuntime(runtime, { platform, version: "1.4.0" }).platform).toBe(platform);
