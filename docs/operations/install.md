@@ -80,7 +80,7 @@ With `--no-service`, nothing runs yet: start the server in a terminal with `j3-b
 `install.sh` runs `j3-bots doctor` once, before it installs the service; run it again whenever something looks wrong. It changes nothing, and is safe while the service runs. Its one request to another machine is the engine download check below. Right after `install.sh`, with the service running and no provider connected yet, it says:
 
 ```text
-✓ Node            Node 26.13.1.
+✓ Node            Node 26.15.1.
 ✓ This user       j3bots keeps no SSH private key directly in ~/.ssh and is in no group that can become root.
 ✓ Configuration   /home/j3bots/.j3-bots/config.json is valid.
 ✓ Data directory  /home/j3bots/.j3-bots, open to this user only.
@@ -295,7 +295,7 @@ J3 Bots runs on a Raspberry Pi 4 with 4 GB of memory or more, on 64-bit Raspberr
 
 ## From a checkout
 
-For development, or to run a commit no release has. Needs Node 26 (J3 Bots is built and tested on 26.13.1), pnpm 12 and Git:
+For development, or to run a commit no release has. Needs Node 26 (J3 Bots is built and tested on 26.15.1), pnpm 12 and Git:
 
 ```sh
 git clone https://github.com/JPSAUD501/j3-bots.git ~/j3-bots
