@@ -13,10 +13,9 @@ import {
   type RosterItemKey,
   RosterVersion,
   type Section,
-  type WorkStep,
   WorkStepId,
-  type WorkTool,
 } from "@j3-bots/contracts";
+import type { TurnId } from "@j3-bots/engine-t3";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import { isDeepStrictEqual } from "node:util";
 import * as DateTime from "effect/DateTime";
@@ -33,9 +32,8 @@ import { Sections } from "../sections/Sections.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { member, operatorWrites, roomWith, to } from "../testing/rooms.ts";
 import {
-  awaitEntry,
   createBot,
-  engineSession,
+  finishRunning,
   heldForTeammates,
   nextTurn,
   sendToBot,
@@ -49,7 +47,7 @@ const command = () => CommandId.make(`command-${++commands}`);
 
 const nameOf = (item: RosterItem) => (item._tag === "bot" ? item.bot.profile.name : item.room.name);
 
-it.effect("orders pinned first, then what calls for the operator, then the latest activity", () =>
+it.effect("orders pinned first, then by the last message, a new bot by when it was made", () =>
   Effect.gen(function* () {
     const bots = yield* Bots;
     const entries = yield* Entries;
@@ -85,56 +83,144 @@ it.effect("orders pinned first, then what calls for the operator, then the lates
     yield* say(unread.id, "bot");
     yield* say(recent.id, "operator");
     yield* say(hidden.id, "operator");
+    yield* create("New");
 
     const items = yield* roster.items;
 
-    assert.deepStrictEqual(items.map(nameOf), ["Pinned", "Unread", "Hidden", "Recent", "Quiet"]);
+    assert.deepStrictEqual(items.map(nameOf), [
+      "Pinned",
+      "New",
+      "Hidden",
+      "Recent",
+      "Unread",
+      "Quiet",
+    ]);
     assert.deepStrictEqual(items.filter((item) => item.unread).map(nameOf), ["Unread"]);
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
-it.effect(
-  "previews a bot's work by the step that says what it did, not its last look at a background task",
-  () =>
-    Effect.gen(function* () {
-      const control = yield* TestEngineControl;
-      const roster = yield* Roster;
-      const bot = yield* createBot("Ana");
-      const session = yield* engineSession(bot.id);
-      yield* sendToBot(bot.id, "Run the tests.");
-      const turnId = yield* nextTurn(bot.id);
-      const at = yield* DateTime.now;
-      const step = (id: string, kind: WorkStep["kind"], tool: WorkTool | null, label: string) =>
-        control.step({
-          sessionId: session,
+/** The bots, rooms left out, in the roster's order. */
+const botRows = Effect.gen(function* () {
+  const items = yield* (yield* Roster).items;
+  return items.flatMap((item) => (item._tag === "bot" ? [item] : []));
+});
+
+it.effect("keeps a bot at work in its place, in a room or alone, until it says something", () =>
+  Effect.gen(function* () {
+    const control = yield* TestEngineControl;
+    const entries = yield* Entries;
+    const [ana, bo] = [yield* member("Ana"), yield* member("Bo")];
+    const room = yield* roomWith(ana, [bo]);
+    const later = TestClock.adjust("1 second");
+    const works = (turnId: TurnId) =>
+      Effect.gen(function* () {
+        const at = yield* DateTime.now;
+        yield* control.step({
+          sessionId: ana.session,
           turnId,
           step: {
-            id: WorkStepId.make(id),
-            kind,
-            tool,
-            label,
+            id: WorkStepId.make(`step-${turnId}`),
+            kind: "command",
+            tool: null,
+            label: "pnpm test",
             status: "completed",
             startedAt: at,
             finishedAt: at,
           },
         });
-      yield* step("step-1", "command", null, "pnpm test");
-      yield* step("step-2", "tool", "task-status", "Checked on a background task");
-      yield* control.finishTurn({ sessionId: session, turnId, outcome: { _tag: "completed" } });
-      yield* turnEnded(bot.id);
-      yield* until(
-        awaitEntry(bot.id, "work-fold").pipe(Effect.map((fold) => fold.status._tag === "finished")),
-      );
-
-      const items = yield* roster.items;
-      const item = items.find((found) => found._tag === "bot" && found.bot.id === bot.id);
-      assert.strictEqual(item?.lastEntry?.kind, "work-fold");
-      assert.deepStrictEqual(item?.lastEntry?.step, {
-        kind: "command",
-        tool: null,
-        label: "pnpm test",
       });
-    }).pipe(Effect.provide(TestDomain.layer)),
+    const foldsAre = (count: number) =>
+      until(
+        entries
+          .ofKind({ _tag: "conversation", botId: ana.bot.id }, "work-fold")
+          .pipe(Effect.map((folds) => folds.length === count)),
+      );
+    const rows = Effect.map(botRows, (items) =>
+      items.map((item) => [nameOf(item), item.lastEntry?.text, item.unread]),
+    );
+    yield* later;
+    yield* sendToBot(ana.bot.id, "Run the tests.");
+    const alone = yield* nextTurn(ana.bot.id);
+    yield* later;
+    yield* sendToBot(bo.bot.id, "Good morning.");
+    const working = [
+      ["Bo", "Good morning.", false],
+      ["Ana", "Run the tests.", false],
+    ];
+
+    yield* later;
+    yield* works(alone);
+    yield* foldsAre(1);
+    assert.deepStrictEqual(yield* rows, working);
+
+    yield* finishRunning(ana.bot.id);
+    yield* turnEnded(ana.bot.id);
+    const answered = [
+      ["Ana", "Done.", true],
+      ["Bo", "Good morning.", false],
+    ];
+    assert.deepStrictEqual(yield* rows, answered);
+
+    // Bo is written to last; then Ana works in the room, whose work her own conversation shows.
+    yield* later;
+    yield* sendToBot(bo.bot.id, "Any news?");
+    yield* later;
+    yield* operatorWrites(room.id, [ana, bo], "Check the build.", to(ana));
+    yield* works(yield* nextTurn(ana.bot.id));
+    yield* foldsAre(2);
+    assert.deepStrictEqual(yield* rows, [
+      ["Bo", "Any news?", false],
+      ["Ana", "Done.", true],
+    ]);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("shows a failure as unread where the row stands, and reads it through the preview", () =>
+  Effect.gen(function* () {
+    const entries = yield* Entries;
+    const [ana, bo] = [yield* createBot("Ana"), yield* createBot("Bo")];
+    const conversation = { _tag: "conversation", botId: ana.id } as const;
+    const later = TestClock.adjust("1 second");
+    yield* later;
+    yield* sendToBot(ana.id, "Look into the outage.");
+    yield* later;
+    yield* sendToBot(bo.id, "Good morning.");
+    yield* later;
+    yield* entries.append({
+      target: conversation,
+      entry: {
+        _tag: "notice",
+        author: { _tag: "system" },
+        notice: { _tag: "turn-failed", failure: "provider-error" },
+        retryable: true,
+      },
+    });
+    yield* entries.append({
+      target: conversation,
+      entry: {
+        _tag: "work-fold",
+        author: { _tag: "bot", botId: ana.id },
+        turnStartedAt: null,
+        stepCount: 0,
+        apps: [],
+        work: null,
+        status: { _tag: "running" },
+      },
+    });
+
+    const items = yield* botRows;
+    assert.deepStrictEqual(
+      items.map((item) => [nameOf(item), item.lastEntry?.kind, item.unread]),
+      [
+        ["Bo", "message", false],
+        ["Ana", "notice", true],
+      ],
+    );
+    const order = items[1]?.lastEntry?.order;
+    if (order == null) return assert.fail("Ana's row previews nothing");
+    yield* entries.markRead(conversation, order);
+    assert.isFalse((yield* botRows)[1]?.unread);
+  }).pipe(Effect.provide(TestDomain.layer)),
 );
 
 it.effect("never previews a teammate message, nor counts it unread", () =>
@@ -195,16 +281,6 @@ it.effect("pins every row of a varied home: previews, unread marks, activity and
     const operator: Author = { _tag: "operator" };
     const bot = (botId: BotId): Author => ({ _tag: "bot", botId });
     const at = (seconds: number) => DateTime.formatIso(DateTime.makeUnsafe(seconds * 1000));
-    const step = (id: string, label: string, status: WorkStep["status"], tool: string | null) =>
-      JSON.stringify({
-        id,
-        kind: tool === null ? "command" : "tool",
-        tool,
-        label,
-        status,
-        startedAt: at(1),
-        finishedAt: status === "running" ? null : at(2),
-      });
 
     yield* create("Quiet");
     const unread = yield* create("Unread");
@@ -251,36 +327,23 @@ it.effect("pins every row of a varied home: previews, unread marks, activity and
       urgent: false,
       state: "sent",
     });
-    // Two folds: one finished on a command, then housekeeping; one still running.
+    // One whose work ended after its message, and one at work that has said nothing yet.
     const worker = yield* create("Worker");
-    const folds: Array<{ readonly bot: BotId; readonly running: boolean }> = [
-      { bot: worker.id, running: false },
-    ];
+    yield* add(conversation(worker.id), message(bot(worker.id), "The tests pass."));
     const busy = yield* create("Busy");
-    folds.push({ bot: busy.id, running: true });
-    for (const { bot: botId, running } of folds) {
-      const fold = yield* add(conversation(botId), {
+    for (const [botId, status] of [
+      [worker.id, { _tag: "finished", finishedAt: DateTime.makeUnsafe(2000), ending: "completed" }],
+      [busy.id, { _tag: "running" }],
+    ] as const) {
+      yield* add(conversation(botId), {
         _tag: "work-fold",
         author: bot(botId),
         turnStartedAt: null,
         stepCount: 3,
         apps: [],
         work: null,
-        status: running
-          ? { _tag: "running" }
-          : { _tag: "finished", finishedAt: DateTime.makeUnsafe(2000), ending: "completed" },
+        status,
       });
-      const steps = [
-        step("s1", "pnpm install", "completed", null),
-        step("s2", running ? "pnpm build" : "pnpm test", running ? "running" : "completed", null),
-        step("s3", "Checked on a background task", "completed", "task-status"),
-      ];
-      for (const [position, json] of steps.entries()) {
-        yield* sql`
-          INSERT INTO work_steps (entry_id, step_id, position, step_json)
-          VALUES (${fold.id}, ${`s${position + 1}`}, ${position}, ${json})
-        `;
-      }
     }
 
     // On Telegram: one bot with something unread, refused and waiting there,
@@ -365,8 +428,6 @@ it.effect("pins every row of a varied home: previews, unread marks, activity and
             entry.text.length > 40
               ? `${entry.text.length} long, …${entry.text.slice(-8)}`
               : entry.text,
-            entry.step?.label ?? null,
-            entry.ending,
             entry.notice?._tag ?? null,
             entry.recipientId === null ? null : names.get(entry.recipientId),
             DateTime.formatIso(entry.createdAt),
@@ -394,84 +455,42 @@ it.effect("pins every row of a varied home: previews, unread marks, activity and
       [
         {
           "lastActivityAt": "1970-01-01T00:00:10.000Z",
-          "lastEntry": "message | 0 | operator | Remind me tomorrow. |  |  |  |  | 1970-01-01T00:00:10.000Z",
+          "lastEntry": "message | 0 | operator | Remind me tomorrow. |  |  | 1970-01-01T00:00:10.000Z",
           "row": "bot: Pinned",
           "unread": false,
         },
         {
-          "lastActivityAt": "1970-01-01T00:00:37.000Z",
-          "lastEntry": "message | 0 | Long | Closing up. |  |  |  |  | 1970-01-01T00:00:37.000Z",
+          "lastActivityAt": "1970-01-01T00:00:38.000Z",
+          "lastEntry": "message | 0 | Long | Closing up. |  |  | 1970-01-01T00:00:38.000Z",
           "row": "room: Archived",
           "unread": true,
         },
         {
-          "lastActivityAt": "1970-01-01T00:00:32.000Z",
-          "lastEntry": "message | 0 | Unread | Who takes QA? |  |  |  |  | 1970-01-01T00:00:32.000Z",
-          "row": "room: Launch",
-          "unread": true,
+          "lastActivityAt": null,
+          "lastEntry": null,
+          "row": "room: Empty",
+          "unread": false,
         },
         {
-          "lastActivityAt": "1970-01-01T00:00:23.000Z",
-          "lastEntry": "work-fold | 0 | Busy |  | pnpm build |  |  |  | 1970-01-01T00:00:23.000Z",
-          "row": "bot: Busy",
-          "unread": true,
-        },
-        {
-          "lastActivityAt": "1970-01-01T00:00:22.000Z",
-          "lastEntry": "work-fold | 0 | Worker |  | pnpm test | completed |  |  | 1970-01-01T00:00:22.000Z",
-          "row": "bot: Worker",
-          "unread": true,
-        },
-        {
-          "lastActivityAt": "1970-01-01T00:00:18.000Z",
-          "lastEntry": "message | 0 | Teammate | Before the handoff. |  |  |  |  | 1970-01-01T00:00:18.000Z",
-          "row": "bot: Teammate",
-          "unread": true,
-        },
-        {
-          "lastActivityAt": "1970-01-01T00:00:16.000Z",
-          "lastEntry": "question | 0 | Asking | Ship it? |  |  |  |  | 1970-01-01T00:00:16.000Z",
-          "row": "bot: Asking",
-          "unread": true,
-        },
-        {
-          "lastActivityAt": "1970-01-01T00:00:14.000Z",
-          "lastEntry": "message | 0 | Long | 199 long, …aaaaaaaa |  |  |  |  | 1970-01-01T00:00:14.000Z",
-          "row": "bot: Long",
-          "unread": true,
-        },
-        {
-          "lastActivityAt": "1970-01-01T00:00:12.000Z",
-          "lastEntry": "message | 0 | Hidden | Nobody sees this. |  |  |  |  | 1970-01-01T00:00:12.000Z",
-          "row": "bot: Hidden",
-          "unread": true,
-        },
-        {
-          "lastActivityAt": "1970-01-01T00:00:08.000Z",
-          "lastEntry": "message | 0 | Reacted | Lunch? |  |  |  |  | 1970-01-01T00:00:08.000Z",
-          "row": "bot: Reacted",
-          "unread": true,
-        },
-        {
-          "lastActivityAt": "1970-01-01T00:00:03.000Z",
-          "lastEntry": "message | 0 | Unread | The draft is ready. |  |  |  |  | 1970-01-01T00:00:03.000Z",
-          "row": "bot: Unread",
-          "unread": true,
-        },
-        {
-          "lastActivityAt": "1970-01-01T00:00:34.000Z",
-          "lastEntry": "message | 0 | Read | Went well. |  |  |  |  | 1970-01-01T00:00:34.000Z",
+          "lastActivityAt": "1970-01-01T00:00:35.000Z",
+          "lastEntry": "message | 0 | Read | Went well. |  |  | 1970-01-01T00:00:35.000Z",
           "row": "room: Retro",
           "unread": false,
         },
         {
-          "lastActivityAt": "1970-01-01T00:00:30.000Z",
-          "lastEntry": "message | 0 | operator | In the app. |  |  |  |  | 1970-01-01T00:00:25.000Z",
+          "lastActivityAt": "1970-01-01T00:00:33.000Z",
+          "lastEntry": "message | 0 | Unread | Who takes QA? |  |  | 1970-01-01T00:00:33.000Z",
+          "row": "room: Launch",
+          "unread": true,
+        },
+        {
+          "lastActivityAt": "1970-01-01T00:00:31.000Z",
+          "lastEntry": "message | 0 | operator | In the app. |  |  | 1970-01-01T00:00:26.000Z",
           "row": "bot: Telegram",
           "telegram": {
             "blocked": false,
-            "lastActivityAt": "1970-01-01T00:00:30.000Z",
-            "lastEntry": "message | 3 | operator | From my phone. |  |  |  |  | 1970-01-01T00:00:30.000Z",
+            "lastActivityAt": "1970-01-01T00:00:31.000Z",
+            "lastEntry": "message | 3 | operator | From my phone. |  |  | 1970-01-01T00:00:31.000Z",
             "live": false,
             "state": "active",
             "undelivered": [
@@ -481,18 +500,6 @@ it.effect("pins every row of a varied home: previews, unread marks, activity and
             "username": "bot_0_bot",
             "waiting": true,
           },
-          "unread": false,
-        },
-        {
-          "lastActivityAt": "1970-01-01T00:00:06.000Z",
-          "lastEntry": "message | 1 | operator | Thanks! |  |  |  |  | 1970-01-01T00:00:06.000Z",
-          "row": "bot: Read",
-          "unread": false,
-        },
-        {
-          "lastActivityAt": null,
-          "lastEntry": null,
-          "row": "bot: Quiet",
           "unread": false,
         },
         {
@@ -515,7 +522,61 @@ it.effect("pins every row of a varied home: previews, unread marks, activity and
         {
           "lastActivityAt": null,
           "lastEntry": null,
-          "row": "room: Empty",
+          "row": "bot: Busy",
+          "unread": false,
+        },
+        {
+          "lastActivityAt": "1970-01-01T00:00:21.000Z",
+          "lastEntry": "message | 0 | Worker | The tests pass. |  |  | 1970-01-01T00:00:21.000Z",
+          "row": "bot: Worker",
+          "unread": true,
+        },
+        {
+          "lastActivityAt": "1970-01-01T00:00:18.000Z",
+          "lastEntry": "message | 0 | Teammate | Before the handoff. |  |  | 1970-01-01T00:00:18.000Z",
+          "row": "bot: Teammate",
+          "unread": true,
+        },
+        {
+          "lastActivityAt": "1970-01-01T00:00:16.000Z",
+          "lastEntry": "question | 0 | Asking | Ship it? |  |  | 1970-01-01T00:00:16.000Z",
+          "row": "bot: Asking",
+          "unread": true,
+        },
+        {
+          "lastActivityAt": "1970-01-01T00:00:14.000Z",
+          "lastEntry": "message | 0 | Long | 199 long, …aaaaaaaa |  |  | 1970-01-01T00:00:14.000Z",
+          "row": "bot: Long",
+          "unread": true,
+        },
+        {
+          "lastActivityAt": "1970-01-01T00:00:12.000Z",
+          "lastEntry": "message | 0 | Hidden | Nobody sees this. |  |  | 1970-01-01T00:00:12.000Z",
+          "row": "bot: Hidden",
+          "unread": true,
+        },
+        {
+          "lastActivityAt": "1970-01-01T00:00:08.000Z",
+          "lastEntry": "message | 0 | Reacted | Lunch? |  |  | 1970-01-01T00:00:08.000Z",
+          "row": "bot: Reacted",
+          "unread": true,
+        },
+        {
+          "lastActivityAt": "1970-01-01T00:00:06.000Z",
+          "lastEntry": "message | 1 | operator | Thanks! |  |  | 1970-01-01T00:00:06.000Z",
+          "row": "bot: Read",
+          "unread": false,
+        },
+        {
+          "lastActivityAt": "1970-01-01T00:00:03.000Z",
+          "lastEntry": "message | 0 | Unread | The draft is ready. |  |  | 1970-01-01T00:00:03.000Z",
+          "row": "bot: Unread",
+          "unread": true,
+        },
+        {
+          "lastActivityAt": null,
+          "lastEntry": null,
+          "row": "bot: Quiet",
           "unread": false,
         },
       ]

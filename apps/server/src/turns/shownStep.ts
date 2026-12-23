@@ -20,8 +20,8 @@ const SHOWN_FIRST = `
 
 /**
  * The step that says what each of many work folds' work is doing or did
- * (`SHOWN_FIRST`), in one query; a fold with no step has none. Both the
- * roster's preview and a working bot's state show it.
+ * (`SHOWN_FIRST`), in one query; a fold with no step has none. A working
+ * bot's state shows it.
  */
 export const shownSteps = (sql: SqlClient.SqlClient) => {
   const rows = SqlSchema.findAll({

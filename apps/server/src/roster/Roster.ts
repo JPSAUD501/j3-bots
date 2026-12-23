@@ -2,7 +2,6 @@
 import {
   type Bot,
   type BotId,
-  type Entry,
   type PinKey,
   type PinsVersion,
   type Room,
@@ -21,7 +20,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { BotStore } from "../bots/BotStore.ts";
 import { TelegramSummaries } from "../channels/telegram/Summaries.ts";
-import { Entries } from "../entries/Entries.ts";
+import { Entries, type TargetSummary } from "../entries/Entries.ts";
 import { previewOf } from "../entries/preview.ts";
 import {
   ChangeLog,
@@ -34,7 +33,6 @@ import { Rooms } from "../rooms/Rooms.ts";
 import { Sections } from "../sections/Sections.ts";
 import { type RoomActivity, RoomStates } from "../turns/RoomStates.ts";
 import { sameWork } from "../turns/turnWork.ts";
-import { WorkSteps } from "../turns/WorkSteps.ts";
 
 /** What the server serves beside the roster, as every frame that stands for the whole roster says. */
 const SERVES = {
@@ -133,26 +131,17 @@ const createdAtOf = (item: RosterItem) =>
 
 const pinnedOf = (item: RosterItem) => (item._tag === "bot" ? item.bot.pinned : item.room.pinned);
 
-/** Whether the item asks for the operator: something unread, or a bot waiting on them. */
-const callsOf = (item: RosterItem) =>
-  item.unread || (item._tag === "bot" && item.bot.state._tag === "waiting");
+/** What places an item: its last message, or its creation while it has none. */
+const placedAt = (item: RosterItem) => item.lastActivityAt ?? createdAtOf(item);
 
 /**
- * The roster's order: pinned first, then what calls for the operator, then the
- * most recent activity, then the oldest created. Hidden bots are in the list:
- * clients keep them out of view, and search still finds them.
+ * The roster's order: pinned first, then the latest message, then the oldest
+ * created. Hidden bots are in the list: clients keep them out of view, and
+ * search still finds them.
  */
 const compare = (a: RosterItem, b: RosterItem): number => {
   if (pinnedOf(a) !== pinnedOf(b)) return pinnedOf(a) ? -1 : 1;
-  if (callsOf(a) !== callsOf(b)) return callsOf(a) ? -1 : 1;
-  // Newest activity first; an item with none yet after every item with some.
-  if (a.lastActivityAt === null || b.lastActivityAt === null) {
-    if (a.lastActivityAt !== b.lastActivityAt) return a.lastActivityAt === null ? 1 : -1;
-  } else {
-    const activity = DateTime.Order(b.lastActivityAt, a.lastActivityAt);
-    if (activity !== 0) return activity;
-  }
-  return DateTime.Order(createdAtOf(a), createdAtOf(b));
+  return DateTime.Order(placedAt(b), placedAt(a)) || DateTime.Order(createdAtOf(a), createdAtOf(b));
 };
 
 /**
@@ -196,7 +185,6 @@ export const layer = Layer.effect(
     const entries = yield* Entries;
     const changes = yield* ChangeLog;
     const roomStates = yield* RoomStates;
-    const workSteps = yield* WorkSteps;
     const telegram = yield* TelegramSummaries;
 
     /**
@@ -212,45 +200,34 @@ export const layer = Layer.effect(
         ...roomsNow.map((room) => ({ _tag: "room", roomId: room.id }) as const),
       ]);
       const onTelegram = yield* telegram.of(botsNow.map((bot) => bot.id));
-      const lasts = [
-        ...summaries.map((summary) => Option.getOrNull(summary.last)),
-        ...[...onTelegram.values()].map((summary) => Option.getOrNull(summary.last)),
-      ];
-      // A work fold shows the step that says what it did.
-      const steps = yield* workSteps.shown(
-        lasts.flatMap((last) => (last?._tag === "work-fold" ? [last.id] : [])),
-      );
-      const preview = (last: Entry | null) =>
-        last === null ? null : previewOf(last, steps.get(last.id) ?? null);
+      const preview = (summary: Pick<TargetSummary, "last"> | undefined) =>
+        summary === undefined ? null : Option.getOrNull(Option.map(summary.last, previewOf));
 
       const botItems = botsNow.map((bot, index): RosterItem => {
-        const last = Option.getOrNull(summaries[index]?.last ?? Option.none());
-        const unread = summaries[index]?.unread ?? false;
+        const summary = summaries[index];
+        const lastMessageAt = summary?.lastMessageAt ?? null;
+        const unread = summary?.unread ?? false;
         const onIt = onTelegram.get(bot.id);
         if (onIt === undefined) {
           return {
             _tag: "bot",
             bot,
-            lastEntry: preview(last),
-            lastActivityAt: last?.createdAt ?? null,
+            lastEntry: preview(summary),
+            lastActivityAt: lastMessageAt,
             unread,
           };
         }
         // The row sorts by whichever of the bot's conversations spoke last; the
         // unread mark stays the apps' own, since Telegram told of its messages.
         const { username, state, blocked, waiting, live, undelivered } = onIt;
-        const telegramLast = Option.getOrNull(onIt.last);
-        const activity = [last?.createdAt, telegramLast?.createdAt].flatMap((at) =>
-          at === undefined ? [] : [at],
-        );
         return {
           _tag: "bot",
           bot,
-          lastEntry: preview(last),
-          lastActivityAt: activity.reduce<DateTime.Utc | null>(
-            (latest, at) => (latest === null ? at : DateTime.max(latest, at)),
-            null,
-          ),
+          lastEntry: preview(summary),
+          lastActivityAt:
+            lastMessageAt === null || onIt.lastMessageAt === null
+              ? (lastMessageAt ?? onIt.lastMessageAt)
+              : DateTime.max(lastMessageAt, onIt.lastMessageAt),
           unread,
           telegram: {
             username,
@@ -260,21 +237,22 @@ export const layer = Layer.effect(
             waiting,
             live,
             undelivered,
-            lastEntry: preview(telegramLast),
-            lastActivityAt: telegramLast?.createdAt ?? null,
+            lastEntry: preview(onIt),
+            lastActivityAt: onIt.lastMessageAt,
           },
         };
       });
       const roomItems = roomsNow.map((room, index): RosterItem => {
         const summary = summaries[botsNow.length + index];
-        const last = Option.getOrNull(summary?.last ?? Option.none());
-        // A room the operator just formed comes in at the top, before its team has said a word.
-        const formedAt = room.status === "active" && room.formation !== undefined;
+        // A client that predates placing a row by its creation lists one with
+        // no message last: the room the operator just formed is not to land there.
+        const formedAt =
+          room.status === "active" && room.formation !== undefined ? room.createdAt : null;
         return {
           _tag: "room",
           room,
-          lastEntry: preview(last),
-          lastActivityAt: last?.createdAt ?? (formedAt ? room.createdAt : null),
+          lastEntry: preview(summary),
+          lastActivityAt: summary?.lastMessageAt ?? formedAt,
           unread: summary?.unread ?? false,
         };
       });

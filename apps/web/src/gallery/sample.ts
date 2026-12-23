@@ -56,7 +56,7 @@ import {
   type WorkStep,
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
-import { ordered, previewOf, type DraftEntry } from "./entries";
+import { ordered, rowOf, type DraftEntry } from "./entries";
 import { sampleConnectorAppRef } from "./sampleConnectorApps";
 import { scoutLittleOnes } from "./sampleLittleOnes";
 import { sampleVisuals } from "./visuals";
@@ -903,15 +903,13 @@ export function sampleTeam(now: DateTime.Utc) {
     [`room:${ids.fairStands}`]: ordered(botsOnlyEntries),
   };
 
-  const lastOf = (key: string) => entries[key]?.at(-1) ?? null;
+  const rowAt = (key: string) => rowOf(entries[key] ?? []);
 
   function botItem(b: Bot, unread = false, telegram?: TelegramSummary): RosterItem {
-    const last = lastOf(`bot:${b.id}`);
     return {
       _tag: "bot",
       bot: b,
-      lastEntry: last && previewOf(last),
-      lastActivityAt: last?.createdAt ?? null,
+      ...rowAt(`bot:${b.id}`),
       unread,
       ...(telegram === undefined ? {} : { telegram }),
     };
@@ -919,7 +917,6 @@ export function sampleTeam(now: DateTime.Utc) {
 
   // Juniper is on Telegram, where a question waits: its row says so, and its header has the way in.
   const juniperOnTelegram = TelegramUsername.make("juniper_home_bot");
-  const juniperTelegramLast = lastOf(`telegram:${ids.juniper}`);
   const telegram: TelegramStatus = {
     hub: {
       username: TelegramUsername.make("my_j3_hub_bot"),
@@ -946,8 +943,6 @@ export function sampleTeam(now: DateTime.Utc) {
     miniApps: true,
   };
 
-  const roomLast = lastOf(`room:${ids.newsletter}`);
-  const botsOnlyLast = lastOf(`room:${ids.fairStands}`);
   const roster: RosterItem[] = [
     botItem(bots.scout),
     botItem(bots.juniper, false, {
@@ -958,8 +953,7 @@ export function sampleTeam(now: DateTime.Utc) {
       waiting: true,
       live: false,
       undelivered: [],
-      lastEntry: juniperTelegramLast && previewOf(juniperTelegramLast),
-      lastActivityAt: juniperTelegramLast?.createdAt ?? null,
+      ...rowAt(`telegram:${ids.juniper}`),
     }),
     botItem(bots.atlas),
     botItem(bots.wren, true),
@@ -972,15 +966,13 @@ export function sampleTeam(now: DateTime.Utc) {
     {
       _tag: "room",
       room,
-      lastEntry: roomLast && previewOf(roomLast),
-      lastActivityAt: roomLast?.createdAt ?? null,
+      ...rowAt(`room:${ids.newsletter}`),
       unread: true,
     },
     {
       _tag: "room",
       room: botsOnlyRoom,
-      lastEntry: botsOnlyLast && previewOf(botsOnlyLast),
-      lastActivityAt: botsOnlyLast?.createdAt ?? null,
+      ...rowAt(`room:${ids.fairStands}`),
       unread: false,
     },
   ];

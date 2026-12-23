@@ -1848,6 +1848,51 @@ const entryKinds = Entry.members.map((member) => member.fields._tag.schema.liter
 /** The kind of an entry this build knows, as the server stores it beside the entry. */
 export const EntryKind = Schema.Literals(entryKinds);
 
+/**
+ * What an entry is to the roster's row of its conversation or room:
+ *
+ * - `message`: something said, by anyone, or a card in which a bot addresses
+ *   the operator. It places the row, is what the row previews, and makes it
+ *   unread unless the operator wrote it.
+ * - `record`: something that happened there, as a turn that failed or a
+ *   routine that ran. The row previews it and reads unread, so the operator
+ *   learns of it, and stays where it is.
+ * - `work`: what a bot did on its way, or sent a teammate. The row takes no
+ *   notice of it, so a bot at work stays in its place until it says something.
+ */
+export type EntryStanding = "message" | "record" | "work";
+
+/** The standing of each kind of entry: a kind added to `Entry` is decided here. */
+export const entryStanding = (kind: Entry["_tag"]): EntryStanding => {
+  switch (kind) {
+    case "message":
+    case "question":
+    case "approval":
+    case "secret-request":
+    case "secret-ask":
+    case "browser-help":
+    case "connector-auth":
+    case "connector-input":
+    case "connector-ask":
+    case "bot-app-delete":
+    case "browser-extension":
+      return "message";
+    case "notice":
+    case "connector-app":
+    case "bot-app":
+    case "routine-change":
+    case "event-routine-change":
+    case "watch-routine-change":
+    case "routine-run":
+    case "event-routine-run":
+    case "watch-routine-run":
+      return "record";
+    case "work-fold":
+    case "handoff":
+      return "work";
+  }
+};
+
 /** What keeps an entry in its place in a conversation. */
 const placement = { id: EntryId, order: EntryOrder, createdAt: Schema.DateTimeUtc };
 
@@ -1961,12 +2006,9 @@ export const entryText = (entry: Entry): string => {
   }
 };
 
-/** How a work fold's turn ended, once it has; null for a fold still running and every other entry. */
-export const foldEnding = (entry: Entry): TurnEnding | null =>
-  entry._tag === "work-fold" && entry.status._tag === "finished" ? entry.status.ending : null;
-
 /**
- * What the roster shows under a name: the latest entry, cut short. `text` is
+ * What the roster shows under a name: the latest entry that is not a bot's
+ * work (`entryStanding`), cut short. `text` is
  * the message, the question or the action, at most `PREVIEW_LENGTH` characters,
  * and empty for entries with no text of their own.
  */
@@ -1985,15 +2027,14 @@ export const EntryPreview = Schema.Struct({
   /** A teammate message's recipient; `null` for every other entry. */
   recipientId: Schema.NullOr(BotId),
   /**
-   * A work fold's last step, which says what the bot did; `null` for a fold
-   * with none, for every other entry, and from a server that predates it.
+   * A work fold's last step, which says what the bot did, from a server that
+   * still previews folds; `null` for a fold with none and every other entry.
    */
   step: Schema.NullOr(StepSummary).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /**
-   * How a work fold's turn ended, once it has (`foldEnding`), so a fold of no
-   * steps, a turn stopped or failed before its first, says so; `null` while
-   * it runs, for every other entry, and from a server that predates it. A
-   * failed turn's notice comes after its fold, so the roster previews that.
+   * How a work fold's turn ended, once it has, from a server that still
+   * previews folds, so one of no steps says how it ended; `null` while it
+   * runs and for every other entry.
    */
   ending: Schema.NullOr(TurnEnding).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /**

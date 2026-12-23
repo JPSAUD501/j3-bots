@@ -229,8 +229,13 @@ export const RosterItem = Schema.Union([
   Schema.TaggedStruct("bot", {
     bot: Bot,
     lastEntry: Schema.NullOr(EntryPreview),
+    /**
+     * When the last message there was sent (`entryStanding`), in either of the
+     * bot's conversations, which places the row; null while there is none, and
+     * the row then stands by when it was created.
+     */
     lastActivityAt: Schema.NullOr(Schema.DateTimeUtc),
-    /** The conversation has entries after the operator's read mark. */
+    /** A bot or J3 Bots wrote something there, not work, after the operator's read mark. */
     unread: Schema.Boolean,
     /**
      * The bot's Telegram conversation, when the bot has a Telegram bot: only
@@ -241,6 +246,10 @@ export const RosterItem = Schema.Union([
   Schema.TaggedStruct("room", {
     room: Room,
     lastEntry: Schema.NullOr(EntryPreview),
+    /**
+     * As a bot's: when the last message in the room was sent. A room the
+     * operator just formed has its creation here until its team speaks.
+     */
     lastActivityAt: Schema.NullOr(Schema.DateTimeUtc),
     unread: Schema.Boolean,
   }),

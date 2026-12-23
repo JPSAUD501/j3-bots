@@ -87,7 +87,7 @@ import type { SearchMessages } from "@j3-bots/client-runtime/react";
 import { sampleConnectorAppAccess } from "./sampleConnectorApps";
 import { sampleBotApps, sampleBotAppServer } from "./sampleBotApps";
 import { ShellSourceProvider, type ShellSource } from "../shell/source";
-import { ordered, previewOf, type DraftEntry, withOwnReaction } from "./entries";
+import { ordered, rowOf, type DraftEntry, withOwnReaction } from "./entries";
 import { ids, SAMPLE_NOW, sampleTeam, type SampleTeam } from "./sample";
 import { sampleSentEvents } from "./usageData";
 import { sampleBrowser } from "./sampleBrowser";
@@ -198,14 +198,11 @@ function withEntries(
   update: (entries: ReadonlyArray<Entry>) => Entry[],
 ): State {
   const entries = update(state.entries[key] ?? []);
-  const last = entries.at(-1) ?? null;
   return {
     ...state,
     entries: { ...state.entries, [key]: entries },
     roster: state.roster.map((item) =>
-      itemKey(item) === key
-        ? { ...item, lastEntry: last && previewOf(last), lastActivityAt: last?.createdAt ?? null }
-        : item,
+      itemKey(item) === key ? { ...item, ...rowOf(entries) } : item,
     ),
   };
 }

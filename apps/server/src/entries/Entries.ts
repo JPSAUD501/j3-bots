@@ -9,7 +9,10 @@ import {
   type Reactor,
   Entry,
   EntryId,
+  EntryKind,
   EntryOrder,
+  type EntryStanding,
+  entryStanding,
   type EntryTarget,
   type Conflict,
   NotFound,
@@ -122,9 +125,20 @@ const SUMMARY_SOURCES = {
   room: { table: "rooms", key: "id", column: "room_id" },
 } as const satisfies Record<EntryTarget["_tag"], { table: string; key: string; column: string }>;
 
+/** The kinds of entry with one of these standings (`entryStanding`). */
+const kindsStanding = (...standings: ReadonlyArray<EntryStanding>) =>
+  EntryKind.literals.filter((kind) => standings.includes(entryStanding(kind)));
+
+/** What places a conversation or room in the roster. */
+const MESSAGE_KINDS = kindsStanding("message");
+
+/** What its row there previews, and what makes it unread. */
+const SHOWN_KINDS = kindsStanding("message", "record");
+
 const SummaryRow = Schema.Struct({
   target_id: Schema.String,
   last_id: Schema.NullOr(EntryId),
+  last_message_at: Schema.NullOr(Time),
   unread: Flag,
 });
 
@@ -149,11 +163,13 @@ const toEntry = Effect.fn("Entries.toEntry")(function* (
 
 /** What the roster needs to know about a conversation or room. */
 export interface TargetSummary {
-  /** The latest entry other than a teammate message, which never stands for its conversation. */
+  /** The latest entry other than a bot's work, which never stands for its conversation. */
   readonly last: Option.Option<Entry>;
+  /** When the latest message was sent, which places the target in the roster. */
+  readonly lastMessageAt: DateTime.Utc | null;
   /**
    * Whether a bot or J3 Bots wrote something after the operator's read mark,
-   * other than a teammate message.
+   * other than work.
    */
   readonly unread: boolean;
 }
@@ -252,7 +268,7 @@ export class Entries extends Context.Service<
     readonly markRead: (target: EntryTarget, through: EntryOrder) => Effect.Effect<void, NotFound>;
     /**
      * Moves the operator's read mark back to just before the last entry a bot
-     * or J3 Bots wrote, other than a teammate message, which makes the target
+     * or J3 Bots wrote, other than a bot's work, which makes the target
      * unread; a target with none stays as it is.
      */
     readonly markUnread: (input: {
@@ -321,11 +337,10 @@ export const layer = Layer.effect(
 
     /**
      * The entries that make a target unread: what a bot or J3 Bots wrote,
-     * except a teammate message, which is the bots' business and never
-     * calls for the operator, and what a bot did on their own screen, which
-     * they watched.
+     * except a bot's work, which never calls for the operator. The roster
+     * previews every one of them, so a read through the preview passes them all.
      */
-    const counted = sql`author_kind <> 'operator' AND kind NOT IN ('handoff', 'screen-run')`;
+    const counted = sql`author_kind <> 'operator' AND ${sql.in("kind", SHOWN_KINDS)}`;
 
     const exists = Effect.fn("Entries.exists")(function* (target: EntryTarget) {
       const { table, row } = markOf(target);
@@ -668,7 +683,7 @@ export const layer = Layer.effect(
     const summaries = Effect.fn("Entries.summaries")(function* (
       targets: ReadonlyArray<EntryTarget>,
     ) {
-      // Each target's last entry and whether it is unread, a query for each
+      // Each target's last entry and message, and whether it is unread, a query for each
       // kind of target: each reads its target's newest entries from the end of
       // its index, as one target's read would.
       const found = new Map<string, typeof SummaryRow.Type>();
@@ -682,8 +697,11 @@ export const layer = Layer.effect(
         const rows = yield* sql`
           SELECT ${outer} AS target_id,
             (SELECT id FROM entries
-             WHERE ${sql.literal(column)} = ${outer} AND kind <> 'handoff'
+             WHERE ${sql.literal(column)} = ${outer} AND ${sql.in("kind", SHOWN_KINDS)}
              ORDER BY position DESC LIMIT 1) AS last_id,
+            (SELECT created_at FROM entries
+             WHERE ${sql.literal(column)} = ${outer} AND ${sql.in("kind", MESSAGE_KINDS)}
+             ORDER BY position DESC LIMIT 1) AS last_message_at,
             EXISTS (
               SELECT 1 FROM entries
               WHERE ${sql.literal(column)} = ${outer} AND ${counted}
@@ -707,9 +725,10 @@ export const layer = Layer.effect(
         const row = found.get(
           `${target._tag}:${target._tag === "room" ? target.roomId : target.botId}`,
         );
-        if (row === undefined) return { last: Option.none(), unread: false };
+        if (row === undefined) return { last: Option.none(), lastMessageAt: null, unread: false };
         return {
           last: Option.fromNullishOr(row.last_id === null ? undefined : lasts.get(row.last_id)),
+          lastMessageAt: row.last_message_at,
           unread: row.unread,
         };
       });

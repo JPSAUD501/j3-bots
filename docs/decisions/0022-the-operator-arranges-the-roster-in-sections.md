@@ -32,5 +32,5 @@ The same change adds **Mark as unread** (`entries.markUnread`), behind the same 
 - **Sections on each device.** Free to build and needing no protocol, but the operator would arrange the roster again on every device, unlike pins and hidden bots.
 - **Tags, a bot in several groups.** More flexible, and the roster would show a bot several times or need rules for which group wins. One section per bot matches how the operator reads the list: once, top to bottom.
 - **Nested sections, or rooms in sections.** Neither was asked for, and both make the roster harder to scan on a phone.
-- **A manual order of bots inside a section.** The roster's order (what needs the operator, then the latest activity) already places them; a second order would fight it.
+- **A manual order of bots inside a section.** The roster's order (the last message in each, the latest first) already places them; a second order would fight it.
 - **A protocol bump.** It would protect nothing an older client can see, and would lock installed apps out of every newer server.
