@@ -462,7 +462,7 @@ export type Frozen =
       readonly _tag: "parked";
       readonly asks: boolean;
       readonly problem: NonNullable<ParkedTab["problem"]> | null;
-      /** The computer it last ran on, which closes its own copy if it opens elsewhere. */
+      /** The computer it last ran on, away now, which closes its own copy if it opens elsewhere. */
       readonly device: DeviceId | null;
     }
   /** A browser is opening the parked tab, or is about to for this view. */
@@ -530,7 +530,8 @@ export const frozenOf = (input: {
 }): Frozen => {
   if (!input.online) return { _tag: "you-offline" };
   const { where } = input;
-  if (where?.kind === "parked") {
+  // A view that ended has something of its own to say, and nothing to open the page with.
+  if (where?.kind === "parked" && input.status !== "ended") {
     if (where.opens === "now" || where.opens === "opening") return { _tag: "opening" };
     return {
       _tag: "parked",

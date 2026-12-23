@@ -237,18 +237,21 @@ export const driverTabCalls = (
       on(tab, (driver) => driver.snapshot({ includeImage, boxes })),
     act: ({ tab, action }) =>
       on(tab, (driver) =>
-        driver.act(action, {
-          point: (point, kind, aim) =>
-            pointer({
-              type: "pointer",
-              tab,
-              action: kind,
-              x: point.x,
-              y: point.y,
-              ...(aim === undefined ? {} : { aim }),
-            }),
-          drawn: drawn(tab),
-        }),
+        Effect.flatMap(
+          driver.act(action, {
+            point: (point, kind, aim) =>
+              pointer({
+                type: "pointer",
+                tab,
+                action: kind,
+                x: point.x,
+                y: point.y,
+                ...(aim === undefined ? {} : { aim }),
+              }),
+            drawn: drawn(tab),
+          }),
+          (done) => Effect.map(driver.documents, (document) => ({ ...done, document })),
+        ),
       ),
     evaluate: ({ tab, expression, awaitPromise, timeoutMs }) =>
       on(tab, (driver) => driver.evaluate({ expression, awaitPromise, timeoutMs })),

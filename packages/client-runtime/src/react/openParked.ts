@@ -8,9 +8,10 @@ import type { BrowserViewState } from "../stores/browserView.ts";
  * Opens the tab a page view shows again, parked. By itself, when it opens so:
  * the person sees the page rather than a picture of it. Else once they press
  * for it, with the function this gives. Both wait for the view's socket, since
- * the list of tabs says a page is paused before its view is open: a press
- * meanwhile is kept for that tab. For a view of the page only, never for a
- * still of it.
+ * the list of tabs says a page is paused before its view is open. A press
+ * stands for that tab until the page opens or fails to: the server gives an
+ * opening up when the view's socket drops, so each new socket asks again. For
+ * a view of the page only, never for a still of it.
  */
 export const useOpenParked = (input: {
   /** The tab the view shows, or null with none. */
@@ -27,14 +28,19 @@ export const useOpenParked = (input: {
   }, [view, opens]);
 
   const pressed = useRef<BrowserTabRef | null>(null);
+  const kind = where?.kind;
+  const problem = where?.kind === "parked" ? where.problem : undefined;
+  // Before the one below: a page that opened while the socket was away is not asked for again.
   useEffect(() => {
-    if (!connected || view === null) return;
-    if (pressed.current !== null && pressed.current === tab) view.send({ type: "open" });
-    pressed.current = null;
+    if (problem !== undefined || (kind !== undefined && kind !== "parked")) pressed.current = null;
+  }, [kind, problem]);
+  useEffect(() => {
+    if (pressed.current !== tab) pressed.current = null;
+    else if (tab !== null && connected) view?.send({ type: "open" });
   }, [tab, view, connected]);
 
   return () => {
-    if (connected && view !== null) view.send({ type: "open" });
-    else pressed.current = tab;
+    pressed.current = tab;
+    if (connected) view?.send({ type: "open" });
   };
 };

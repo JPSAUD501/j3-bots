@@ -285,6 +285,10 @@ describe("a frozen picture", () => {
     expect(at("now")._tag).toBe("opening");
     expect(at("opening")._tag).toBe("opening");
     expect(at("asked")).toEqual({ _tag: "parked", asks: true, problem: null, device: null });
+    // A view that ended, as one another device replaced, could not open it: a press would do nothing.
+    expect(
+      frozenOf({ where: { kind: "parked", opens: "asked" }, online: true, status: "ended" })._tag,
+    ).toBe("live");
   });
 });
 

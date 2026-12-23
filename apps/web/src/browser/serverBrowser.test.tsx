@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
-import { AiSessionProvider } from "@j3-bots/client-runtime/react";
-import { type BotId, type BrowserTabRef, Conflict } from "@j3-bots/contracts";
+import { AiSessionProvider, useOpenParked } from "@j3-bots/client-runtime/react";
+import {
+  type BotId,
+  type BrowserInput,
+  BrowserTabRef,
+  type BrowserTabWhere,
+  Conflict,
+} from "@j3-bots/contracts";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -278,5 +284,48 @@ describe("the server's browser on the web, with no bot on a tab", () => {
     expect(viewer().querySelector("[role='alert']")?.textContent).toBe(
       "No browser can open a tab now. Open J3 Bots on a computer, or set up the server’s browser.",
     );
+  });
+});
+
+describe("a press for a paused page", () => {
+  const view = { send: vi.fn<(input: BrowserInput) => void>() };
+  const tab = BrowserTabRef.make("tab-news");
+
+  function Page(props: { readonly where: BrowserTabWhere; readonly connected: boolean }) {
+    const press = useOpenParked({
+      tab,
+      where: props.where,
+      view,
+      state: {
+        status: { _tag: props.connected ? "live" : "reconnecting" },
+        viewport: null,
+        control: null,
+        where: props.where,
+      },
+    });
+    return (
+      <button type="button" onClick={press}>
+        Open
+      </button>
+    );
+  }
+  const show = (where: BrowserTabWhere, connected: boolean) =>
+    act(() => root.render(<Page where={where} connected={connected} />));
+
+  it("is sent again once the connection it was made on is back, until the page opens or fails", () => {
+    view.send.mockClear();
+    show({ kind: "parked", opens: "asked" }, true);
+    act(() => button("Open").click());
+    expect(view.send).toHaveBeenCalledTimes(1);
+    // The server gives the opening up as the phone goes, and says so once it is back.
+    show({ kind: "parked", opens: "opening" }, true);
+    show({ kind: "parked", opens: "opening" }, false);
+    show({ kind: "parked", opens: "asked" }, true);
+    expect(view.send).toHaveBeenCalledTimes(2);
+
+    show({ kind: "parked", opens: "asked", problem: "browser-full" }, true);
+    show({ kind: "parked", opens: "asked" }, false);
+    show({ kind: "parked", opens: "asked" }, true);
+    expect(view.send).toHaveBeenCalledTimes(2);
   });
 });

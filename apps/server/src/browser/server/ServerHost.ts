@@ -465,19 +465,16 @@ export const launchServerHost = (input: {
       // A page of another site shows the icon kept for it at once, and its own once it loaded.
       let iconSite: string | null = null;
       let iconLooked = "";
-      let documentsTold = 0;
       yield* driver.changes.pipe(
         Stream.runForEach((state) =>
           Effect.gen(function* () {
             const tab = tabs.get(ref);
             const site = iconOrigin(state.url);
-            const documents = yield* driver.documents;
             const changed = {
               type: "tab.changed" as const,
               page: state,
-              ...(documents === documentsTold ? {} : { newDocument: true as const }),
+              document: yield* driver.documents,
             };
-            documentsTold = documents;
             if (tab !== undefined && site !== iconSite) {
               iconSite = site;
               tab.icon = icons.known(state.url);

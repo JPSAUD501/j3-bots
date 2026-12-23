@@ -628,6 +628,8 @@ export const BROWSER_NOTES = {
     `The page opened a new tab, ${ref}, which is now your current tab. Go on there if that is where the work went, or name the tab you were on.`,
   pageOpenedTab: (ref: string) =>
     `A page you were on opened a new tab, ${ref}. Name it in \`tab\` to work there.`,
+  closedNewTab: (opener: string) =>
+    `The tab you closed was a new one, which the page you were on had opened. That page is still open, in ${opener}, which is your current tab again.`,
   actedSince: (name: string) =>
     `${name} acted on this tab since you last used it. Take a fresh snapshot before you act.`,
   downloaded: (path: string) => `A file downloaded from this tab is in your workspace at ${path}.`,
@@ -659,6 +661,8 @@ export const BATCH_NOTES = {
     `By the end of step ${step} of ${of} the page had opened a new tab, which is now your current tab: \`page\` is its page.${notRun(step + 1, of)}`,
   newTab:
     "The page had opened a new tab by then, which is now your current tab: `page` is its page.",
+  closedTab: (step: number, of: number) =>
+    `By the end of step ${step} of ${of} the page had opened a new tab, which has closed since: \`page\` is the page you were on, still your current tab.${notRun(step + 1, of)}`,
   openingTab: (step: number, of: number) =>
     `Step ${step} of ${of} made the page ask for a new window, and no tab has come of it yet: \`page\` is the page you were on.${notRun(step + 1, of)} If a tab comes, your next result says so.`,
   outOfTime: "its 3 minutes ran out.",

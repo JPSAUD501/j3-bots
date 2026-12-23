@@ -75,6 +75,7 @@ import { DeviceAuth } from "../auth/DeviceAuth.ts";
 import { BotStore } from "../bots/BotStore.ts";
 import { Devices } from "../devices/Devices.ts";
 import { Ids } from "../Ids.ts";
+import { makeNewTabs, type NewTab } from "./newTabs.ts";
 import { makeRegistryStore, type StoredTab } from "./registry.ts";
 import { ServerBrowser, ServerBrowserUnavailable } from "./server/ServerBrowser.ts";
 import type { NotAdded } from "./server/storeExtensions.ts";
@@ -267,9 +268,14 @@ export interface TabHands {
 
 type Noticed<A> = A & { readonly notice?: string };
 
+/** Whether a call is a step of a batch, whose own answer tells the bot what its steps do not. */
+const StepOfBatch = Context.Reference<boolean>("@j3-bots/server/browser/StepOfBatch", {
+  defaultValue: () => false,
+});
+
 /**
- * The tab an action or a dialog's answer made its page open (`opened`), the bot's current tab
- * now; or, `opening`, that the page asked for a window and no tab has come of it yet.
+ * The tab an action or a dialog's answer made its page open (`opened`), the bot's current tab as
+ * the answer is made; or, `opening`, that the page asked for a window and no tab has come of it yet.
  */
 interface Opened {
   readonly opened?: BrowserOpenedTab;
@@ -518,8 +524,10 @@ interface Tab {
    * it opens, or they leave. Whoever looks later tries afresh.
    */
   problem: BrowserTabProblem | null;
-  /** Whether something was typed on the document its page shows. */
-  typed: boolean;
+  /** The document its page shows, as its host counts them: 0 until it says one. */
+  document: number;
+  /** The last document something was typed on, while its page may still show it. */
+  typedOn: number | null;
   /** When each bot last used it. */
   readonly bots: Map<BotId, number>;
   usedAt: number;
@@ -541,6 +549,10 @@ interface Tab {
   readonly seen: Map<BotId, Seen>;
   /** Lines each bot reads with its next result here: what happened meanwhile. */
   readonly pending: Map<BotId, Array<string>>;
+  /** The bots' calls that run on it now. */
+  readonly calls: Set<{ readonly botId: BotId }>;
+  /** Every tab its page opened, in order, closed ones included. */
+  readonly opened: Array<BrowserTabRef>;
   /**
    * Whether its host was last told a bot is on it (`tab.automation`), on a
    * host with `automation`: null until it is told, and again once the tab
@@ -556,27 +568,12 @@ interface Reopening {
   readonly done: Deferred.Deferred<Host, NoPlace | BrowserHostError | OpeningGivenUp>;
   /** Whether a bot asked for it: it then opens whether or not the person still looks. */
   forBot: boolean;
-  /** Whether it has a place in the server's browser, until it is done. */
-  placed: boolean;
   givenUp: boolean;
   fiber: Fiber.Fiber<void> | null;
 }
 
 /** When a person or a bot last used or looked at `tab`: it is idle from then. */
 const idleSince = (tab: Tab) => Math.max(tab.usedAt, tab.watchedAt);
-
-/** The tab a page opened that took the place of a bot's current tab, `from`. */
-interface Untold {
-  readonly tab: BrowserTabRef;
-  readonly from: BrowserTabRef;
-}
-
-/** A batch a bot runs on `tab`. `before`: the tab it was yet to be told of as the batch began. */
-interface RunningBatch {
-  readonly botId: BotId;
-  readonly tab: BrowserTabRef;
-  readonly before: Untold | undefined;
-}
 
 const keyOfWhere = (where: BrowserTabWhere): HostKey | null => {
   switch (where.kind) {
@@ -644,14 +641,7 @@ export const layer = Layer.effect(
     const hosts = new Map<HostKey, Host>();
     /** Each bot's current tab: the one it last opened or used. */
     const current = new Map<BotId, BrowserTabRef>();
-    /** The last tab a page opened in place of each bot's current one, until the bot is told of it. */
-    const untold = new Map<BotId, Untold>();
-    const batches = new Set<RunningBatch>();
-    /** Whether a batch tells the bot of `opened` itself, as it stops there: its steps' answers then do not. */
-    const batchTells = (botId: BotId, opened: Untold) =>
-      [...batches].some(
-        (batch) => batch.botId === botId && batch.tab === opened.from && batch.before !== opened,
-      );
+    const newTabs = makeNewTabs();
     /**
      * The tabs a browser help card waits on, as `BrowserHelp` last said: no
      * bot works in one until its card closes (decision 0185).
@@ -683,6 +673,8 @@ export const layer = Layer.effect(
     const roomLock = yield* Semaphore.make(1);
     /** Server tabs placed and not registered there yet, counted against the cap. */
     let serverPending = 0;
+    /** The openings again among them, until each is done: also of a tab that closed meanwhile. */
+    const placed = new Set<Reopening>();
     let server: Scope.Closeable | null = null;
     /** The server's browser's start under way, which every caller waits for. */
     let serverStarting: Deferred.Deferred<Host, ServerBrowserUnavailable> | null = null;
@@ -888,7 +880,8 @@ export const layer = Layer.effect(
         where: input.where,
         ranIn: runsIn(input.where),
         problem: null,
-        typed: false,
+        document: 0,
+        typedOn: null,
         bots: new Map(input.onIt.map((botId) => [botId, input.usedAt])),
         usedAt: input.usedAt,
         watchedAt: input.usedAt,
@@ -902,6 +895,8 @@ export const layer = Layer.effect(
         reopening: null,
         seen: new Map(),
         pending: new Map(),
+        calls: new Set(),
+        opened: [],
         automationTold: null,
         automationLock: yield* Semaphore.make(1),
       };
@@ -931,12 +926,21 @@ export const layer = Layer.effect(
       yield* hostMoved(tab);
     });
 
-    /** Forgets a tab: it closed. */
+    /**
+     * Forgets a tab: it closed. A bot whose current tab it was is back on the page that opened it,
+     * if that is still open.
+     */
     const forget = Effect.fnUntraced(function* (tab: Tab) {
       if (tabs.get(tab.ref) !== tab) return;
       tabs.delete(tab.ref);
-      for (const [botId, ref] of current) if (ref === tab.ref) current.delete(botId);
-      for (const [botId, opened] of untold) if (opened.tab === tab.ref) untold.delete(botId);
+      const opener = tab.openedBy.kind === "page" ? tabs.get(tab.openedBy.tab) : undefined;
+      for (const [botId, ref] of current) {
+        if (ref !== tab.ref) continue;
+        if (opener === undefined || !forBots(opener)) current.delete(botId);
+        else current.set(botId, opener.ref);
+      }
+      newTabs.closed(tab.ref);
+      if (tab.reopening !== null) yield* giveUp(tab.reopening);
       yield* tab.control.close;
       yield* store.remove(tab.ref);
       yield* Scope.close(tab.scope, Exit.void);
@@ -961,7 +965,8 @@ export const layer = Layer.effect(
       if (!forBots(tab)) return yield* forget(tab);
       yield* moveTo(tab, { kind: "parked" });
       tab.problem = crashed && tab.viewers > 0 ? "browser-page-crashed" : null;
-      tab.typed = false;
+      tab.document = 0;
+      tab.typedOn = null;
       tab.loading = false;
       tab.dialog = null;
       tab.passkey = null;
@@ -1114,13 +1119,17 @@ export const layer = Layer.effect(
       tab.icon = icon;
       tab.group = group;
       // A pop-up becomes the current tab of the bots whose current tab opened
-      // it, unless it is private: no bot ever has one.
-      if (opener !== null && !isPrivate) {
+      // it, unless it is private: no bot ever has one. They are told of it, and
+      // so is a bot with a call on that page that is on another tab meanwhile.
+      if (openerTab !== undefined && !isPrivate) {
+        openerTab.opened.push(tab.ref);
+        const toTell = new Set([...openerTab.calls].map(({ botId }) => botId));
         for (const [botId, ref] of current) {
-          if (ref !== opener) continue;
+          if (ref !== openerTab.ref) continue;
           current.set(botId, tab.ref);
-          untold.set(botId, { tab: tab.ref, from: opener });
+          toTell.add(botId);
         }
+        newTabs.opened({ tab: tab.ref, from: openerTab.ref }, toTell);
       }
       yield* persist(tab);
       yield* bump;
@@ -1166,7 +1175,10 @@ export const layer = Layer.effect(
             learnPage(tab, event.page);
             learnIcon(tab, event);
             learnGroup(tab, event);
-            if (event.newDocument === true) tab.typed = false;
+            if (event.document !== undefined) {
+              tab.document = event.document;
+              if (tab.typedOn !== null && tab.typedOn < event.document) tab.typedOn = null;
+            }
             if (moved) yield* persist(tab);
             return yield* bump;
           }
@@ -1536,10 +1548,8 @@ export const layer = Layer.effect(
       if (host === undefined) return;
       const live = [...tabs.values()].filter((tab) => tab.where.kind === "server");
       if (live.length + serverPending < SERVER_TAB_CAP) return;
-      const leaving = [...tabs.values()].find(
-        ({ reopening }) => reopening !== null && reopening.givenUp && reopening.placed,
-      )?.reopening;
-      if (leaving !== undefined && leaving !== null) {
+      const leaving = [...placed].find((reopening) => reopening.givenUp);
+      if (leaving !== undefined) {
         yield* Effect.exit(Deferred.await(leaving.done));
         return yield* makeRoomOnServer;
       }
@@ -1556,7 +1566,8 @@ export const layer = Layer.effect(
       }
       idle.sort(
         (left, right) =>
-          Number(left.typed) - Number(right.typed) || idleSince(left) - idleSince(right),
+          Number(left.typedOn !== null) - Number(right.typedOn !== null) ||
+          idleSince(left) - idleSince(right),
       );
       const oldest = idle[0];
       if (oldest === undefined) return yield* new ServerFull();
@@ -1593,7 +1604,7 @@ export const layer = Layer.effect(
      */
     const withPlace = <A, E>(
       place: (target: Host) => Effect.Effect<A, E>,
-      onServer: () => void = () => undefined,
+      onServer: () => unknown = () => undefined,
     ): Effect.Effect<A, E | NoPlace> =>
       Effect.uninterruptibleMask((restore) =>
         roomLock
@@ -1634,6 +1645,13 @@ export const layer = Layer.effect(
             const at = yield* now;
             const automated =
               !helpWaiting.has(tab.ref) && (reopening.forBot || onItOf(tab, at).length > 0);
+            // A host that took the tab may hold it though it did not open: its own, it keeps it, as
+            // a desktop that brought the tab back meanwhile.
+            const closeThere = Effect.suspend(() =>
+              tabs.get(tab.ref) === tab && hostOf(tab) === target
+                ? Effect.void
+                : target.host.close(tab.ref).pipe(Effect.ignore),
+            );
             const opening = target.host
               .open({
                 tab: tab.ref,
@@ -1645,15 +1663,8 @@ export const layer = Layer.effect(
                 ...(reopening.forBot ? {} : { readiness: "domContentLoaded" as const }),
               })
               .pipe(
-                // A host that took the tab and failed its page may still hold it.
-                Effect.tapError(() =>
-                  hostOf(tab) === target
-                    ? Effect.void
-                    : target.host.close(tab.ref).pipe(Effect.ignore),
-                ),
-                Effect.onInterrupt(() =>
-                  reopening.givenUp ? target.host.close(tab.ref).pipe(Effect.ignore) : Effect.void,
-                ),
+                Effect.tapError(() => closeThere),
+                Effect.onInterrupt(() => (reopening.givenUp ? closeThere : Effect.void)),
               );
             // The page open, its tab goes to it whoever left meanwhile.
             return yield* Effect.uninterruptibleMask((restore) =>
@@ -1671,7 +1682,6 @@ export const layer = Layer.effect(
                     return yield* new BrowserHostError({ reason: "closed" });
                   }
                   learnPage(tab, page);
-                  tab.typed = false;
                   // Used now, also by a person: a tab they only looked at counts as unused from here.
                   tab.usedAt = yield* now;
                   yield* moveTo(tab, whereOfHello(target.hello));
@@ -1683,15 +1693,13 @@ export const layer = Layer.effect(
               ),
             );
           }),
-        () => {
-          reopening.placed = true;
-        },
+        () => placed.add(reopening),
       );
 
     /**
      * The opening again of `tab`, which has no host: the one under way, or a new
      * one. It runs on its own, so whoever asked first and left, as a viewer that
-     * closed, cuts it off for no one else (`giveUpOpening`).
+     * closed, cuts it off for no one else (`passOver`).
      */
     const openAgain = (tab: Tab, by: "bot" | "person") =>
       Effect.suspend(() => {
@@ -1702,7 +1710,6 @@ export const layer = Layer.effect(
         const reopening: Reopening = {
           done: Deferred.makeUnsafe(),
           forBot: by === "bot",
-          placed: false,
           givenUp: false,
           fiber: null,
         };
@@ -1718,6 +1725,7 @@ export const layer = Layer.effect(
           Effect.onExit((exit) =>
             Effect.suspend(() => {
               tab.reopening = null;
+              placed.delete(reopening);
               Deferred.doneUnsafe(
                 reopening.done,
                 Exit.isFailure(exit) && reopening.givenUp ? Exit.fail(new OpeningGivenUp()) : exit,
@@ -1735,27 +1743,36 @@ export const layer = Layer.effect(
         );
       });
 
-    /**
-     * Gives up `tab`'s opening again, once the last person who looked at it left and no bot asked
-     * for it: one who looks through several paused tabs takes no place for those they passed.
-     */
-    const giveUpOpening = (tab: Tab) =>
+    /** Gives an opening again up, for whoever asked for it. */
+    const giveUp = (reopening: Reopening) =>
       Effect.suspend(() => {
-        const reopening = tab.reopening;
-        if (reopening === null || reopening.forBot || reopening.fiber === null) return Effect.void;
+        if (reopening.fiber === null) return Effect.void;
         reopening.givenUp = true;
         return Effect.asVoid(Effect.forkIn(Fiber.interrupt(reopening.fiber), serviceScope));
       });
 
+    /**
+     * The last person who looked at `tab` left: its opening again is given up unless a bot asked
+     * for it, so one who looks through several paused tabs takes no place for those they passed.
+     * One a desktop brought back meanwhile runs already: there is nothing to give up.
+     */
+    const passOver = (tab: Tab) =>
+      Effect.suspend(() =>
+        tab.reopening === null || tab.reopening.forBot || hostOf(tab) !== undefined
+          ? Effect.void
+          : giveUp(tab.reopening),
+      );
+
     /** The host `tab` runs on, for a bot that works on it, opening it again first when it has none. */
     const liveHost = (tab: Tab): Effect.Effect<Host, BrowserToolRefused> =>
       Effect.suspend(() => {
+        if (tabs.get(tab.ref) !== tab) return Effect.fail(refusal(BROWSER_NOTES.closed));
         const running = tab.reopening === null ? hostOf(tab) : undefined;
         if (running !== undefined) return Effect.succeed(running);
         return Effect.flatMap(openAgain(tab, "bot"), ({ done }) => Deferred.await(done)).pipe(
           Effect.catchTags({
             BrowserHostError: (error) => Effect.fail(hostFailed(error)),
-            // The bot asked as the person left: it opens anew, for the bot.
+            // The bot asked as the person left: it opens anew, for the bot, unless it closed.
             OpeningGivenUp: () => liveHost(tab),
           }),
           refusingNoPlace,
@@ -1808,70 +1825,91 @@ export const layer = Layer.effect(
       tab.seen.set(botId, { actions: tab.actionCount, reopened: tab.reopened });
     };
 
+    /** How an answer about `tab` tells the bot of a tab a page of it opened. */
+    const newTabLine = (botId: BotId, tab: Tab, opened: NewTab) =>
+      current.get(botId) !== opened.tab
+        ? BROWSER_NOTES.pageOpenedTab(opened.tab)
+        : opened.tab === tab.ref
+          ? BROWSER_NOTES.pageOpenedThis
+          : BROWSER_NOTES.pageOpenedCurrent(opened.tab);
+
     /**
      * What changed `tab` since the bot last used it that it did not cause, a
      * line each, and the note that it sees the tab as it is now. A refusal says
      * nothing of what the page itself named, as a download's file, nor that the
-     * person uses the tab: a later result does.
+     * person uses the tab: a later result does. `told` is the new tab the
+     * answer gives the bot as its current one, which it is from here.
      */
     const newsFor = Effect.fnUntraced(function* (
       botId: BotId,
       tab: Tab,
       answer: "result" | "refusal",
+      told?: BrowserTabRef,
     ) {
       const before = tab.seen.get(botId);
-      seesNow(botId, tab);
+      const sees = { actions: tab.actionCount, reopened: tab.reopened } satisfies Seen;
+      const other =
+        before === undefined
+          ? undefined
+          : tab.actions.findLast((action) => action.n > before.actions && action.by !== botId);
+      const actedSince = other === undefined ? [] : [yield* nameOf(other.by)];
+      const personUses =
+        answer === "result" && (yield* tab.control.state).holder?.kind === "person";
+      if (
+        told !== undefined &&
+        current.get(botId) !== told &&
+        tabs.get(told)?.bots.has(botId) === true
+      ) {
+        current.set(botId, told);
+        yield* bump;
+      }
+      // All that is told is taken here, at once: an answer cut off before it takes nothing.
+      if (tab.bots.has(botId)) tab.seen.set(botId, sees);
       const lines: Array<string> = [];
       if (answer === "result") {
         lines.push(...(tab.pending.get(botId) ?? []));
         tab.pending.delete(botId);
       }
-      const opened = untold.get(botId);
-      if (opened !== undefined && !batchTells(botId, opened)) {
-        untold.delete(botId);
-        lines.push(
-          opened.tab === tab.ref
-            ? BROWSER_NOTES.pageOpenedThis
-            : current.get(botId) === opened.tab
-              ? BROWSER_NOTES.pageOpenedCurrent(opened.tab)
-              : BROWSER_NOTES.pageOpenedTab(opened.tab),
-        );
-      }
-      if (answer === "result" && (yield* tab.control.state).holder?.kind === "person")
-        lines.push(BROWSER_NOTES.personUsing);
-      if (before !== undefined && tab.reopened > before.reopened)
+      for (const opened of newTabs.tell(botId, told)) lines.push(newTabLine(botId, tab, opened));
+      if (personUses) lines.push(BROWSER_NOTES.personUsing);
+      if (before !== undefined && sees.reopened > before.reopened)
         lines.push(BROWSER_NOTES.reopened);
-      if (before !== undefined) {
-        const other = [...tab.actions]
-          .reverse()
-          .find((action) => action.n > before.actions && action.by !== botId);
-        if (other !== undefined) lines.push(BROWSER_NOTES.actedSince(yield* nameOf(other.by)));
-      }
+      lines.push(...actedSince.map(BROWSER_NOTES.actedSince));
       return lines;
     });
 
     /**
      * `run`, a bot's call on `tab`, with the news of the tab in its answer, or in its refusal:
      * what a bot is not told, such as that it is on another tab now, is often why it was refused.
-     * Read as the answer is made, so a call cut off before it takes no news with it.
+     * Read as the answer is made, so a call cut off before it takes no news with it. A step of a
+     * batch answers the batch, not the bot, so it takes none. `told` gives the new tab the answer
+     * itself tells of, as the bot's current one.
      */
-    const answering = <A extends object>(
+    const answering = Effect.fnUntraced(function* <A extends object>(
       botId: BotId,
       tab: Tab,
       run: Effect.Effect<A, BrowserToolRefused>,
-    ): Effect.Effect<Noticed<A>, BrowserToolRefused> =>
-      run.pipe(
+      told: (value: A) => BrowserTabRef | undefined = () => undefined,
+    ): Effect.fn.Return<Noticed<A>, BrowserToolRefused> {
+      if (yield* StepOfBatch) return yield* run;
+      const call = { botId };
+      return yield* Effect.acquireUseRelease(
+        Effect.sync(() => tab.calls.add(call)),
+        () => run,
+        () => Effect.sync(() => tab.calls.delete(call)),
+      ).pipe(
         Effect.matchEffect({
           onFailure: (refused) =>
             Effect.flatMap(newsFor(botId, tab, "refusal"), (news) =>
               Effect.fail(refusal([refused.text, ...news].join(" "))),
             ),
           onSuccess: (value) =>
-            Effect.map(newsFor(botId, tab, "result"), (news): Noticed<A> =>
+            Effect.map(newsFor(botId, tab, "result", told(value)), (news): Noticed<A> =>
               news.length === 0 ? value : { ...value, notice: news.join(" ") },
             ),
         }),
       );
+    });
 
     /** The person's tab in front of them now: the latest focused tab of any desktop. */
     const lookingTab = (): Tab | undefined => {
@@ -1953,11 +1991,12 @@ export const layer = Layer.effect(
       );
     });
 
-    /** Runs `run` as the bot's action on the tab, under its lease. */
+    /** Runs `run` as the bot's action on the tab, under its lease. `told` as `answering` takes it. */
     const acting = Effect.fnUntraced(function* <A extends object>(
       botId: BotId,
       ref: BrowserTabRef | undefined,
       run: (host: Host, tab: Tab) => Effect.Effect<A, BrowserHostError | BrowserToolRefused>,
+      told?: (value: A) => BrowserTabRef | undefined,
     ) {
       const tab = yield* resolve(botId, ref);
       const leased = underLease(
@@ -1973,63 +2012,40 @@ export const layer = Layer.effect(
           return yield* run(host, tab);
         }),
       );
-      return yield* answering(botId, tab, Effect.andThen(notWaitingForHelp(tab), leased));
+      return yield* answering(botId, tab, Effect.andThen(notWaitingForHelp(tab), leased), told);
     });
 
-    /** Waits until `find` gives a tab whose page has loaded, at most `OPENED_TAB_WAIT`. */
-    const untilLoaded = (find: () => Tab | undefined) =>
-      SubscriptionRef.changes(version).pipe(
+    /**
+     * The tab the page of `tab` opened since it had opened `before` tabs, once its page has
+     * loaded, or as it is after `OPENED_TAB_WAIT`: nothing when it closed meanwhile. `said`: its
+     * host saw the page open a window, so the tab is on its way, as its own event. Neither its
+     * address nor its title goes in a fixed sentence: both are the page's.
+     */
+    const openedBy = Effect.fnUntraced(function* (
+      tab: Tab,
+      before: number,
+      said: boolean,
+    ): Effect.fn.Return<Opened> {
+      const came = () => tab.opened.length > before;
+      const open = () =>
+        tab.opened
+          .slice(before)
+          .map((ref) => tabs.get(ref))
+          .find((each) => each !== undefined);
+      if (!said && open() === undefined) return {};
+      yield* SubscriptionRef.changes(version).pipe(
         Stream.filter(() => {
-          const found = find();
-          return found !== undefined && found.url !== "" && !found.loading;
+          const found = open();
+          return found === undefined ? came() : found.url !== "" && !found.loading;
         }),
         Stream.runHead,
         Effect.timeoutOption(OPENED_TAB_WAIT),
       );
-
-    /**
-     * The tab `botId`'s action on `tab` made its page open, told to the bot by
-     * this. `said`: its host saw the page open a window, so the tab is on its
-     * way, as its own event. Neither its address nor its title goes in a fixed
-     * sentence: both are the page's.
-     */
-    const openedBy = Effect.fnUntraced(function* (
-      botId: BotId,
-      tab: Tab,
-      said: boolean,
-    ): Effect.fn.Return<Opened> {
-      const opened = () => {
-        const found = untold.get(botId);
-        // One opened by another bot's action, while this one waited for the tab, is not its
-        // current tab: its next result tells it of that one.
-        return found?.from === tab.ref && current.get(botId) === found.tab
-          ? tabs.get(found.tab)
-          : undefined;
-      };
-      if (!said && opened() === undefined) return {};
-      yield* untilLoaded(opened);
-      const found = opened();
-      if (found === undefined) return said ? { opening: true } : {};
-      untold.delete(botId);
-      return { opened: { tab: found.ref, url: found.url, title: found.title } };
+      const found = open();
+      if (found !== undefined)
+        return { opened: { tab: found.ref, url: found.url, title: found.title } };
+      return came() ? {} : { opening: true };
     });
-
-    /**
-     * The tab the page of `batch` opened that no step of it told of, as one its page opened
-     * between two steps: the bot's current tab from here, told to it by the batch.
-     */
-    const openedDuring = (batch: RunningBatch) =>
-      Effect.suspend(() => {
-        const found = untold.get(batch.botId);
-        if (found === undefined || found === batch.before || found.from !== batch.tab)
-          return Effect.succeed(null);
-        untold.delete(batch.botId);
-        current.set(batch.botId, found.tab);
-        return Effect.as(
-          untilLoaded(() => tabs.get(found.tab)),
-          found.tab,
-        );
-      });
 
     /**
      * The files a bot names in its workspace, put on `host` for `tab`, as
@@ -2242,19 +2258,30 @@ export const layer = Layer.effect(
             );
         }),
       act: (botId, ref, action) =>
-        acting(botId, ref, (host, tab) =>
-          Effect.gen(function* () {
+        acting(
+          botId,
+          ref,
+          Effect.fnUntraced(function* (host, tab) {
+            const fills = FILLS.has(action.action);
             // Noted first: an action that fails partway may have typed some of it.
-            if (FILLS.has(action.action)) tab.typed = true;
-            const { opened: said, ...outcome } = yield* host.host.act({
+            if (fills) tab.typedOn = tab.document;
+            const before = tab.opened.length;
+            const {
+              opened: said,
+              document,
+              ...outcome
+            } = yield* host.host.act({
               tab: tab.ref,
               action:
                 action.action === "upload"
                   ? { ...action, paths: yield* uploadPaths(botId, host, tab, action.paths) }
                   : action,
             });
-            return { ...outcome, ...(yield* openedBy(botId, tab, said === true)) };
+            // It may have waited for another document, and typed there.
+            if (fills && document !== undefined) tab.typedOn = document;
+            return { ...outcome, ...(yield* openedBy(tab, before, said === true)) };
           }),
+          ({ opened }) => opened?.tab,
         ),
       batch: Effect.fn("Browser.tools.batch")(function* (
         botId: BotId,
@@ -2263,7 +2290,7 @@ export const layer = Layer.effect(
       ) {
         const end = (yield* now) + Duration.toMillis(BATCH_STEPS_WITHIN);
         const tab = yield* resolve(botId, ref);
-        const batch: RunningBatch = { botId, tab: tab.ref, before: untold.get(botId) };
+        const before = tab.opened.length;
         const run = runBatch(
           tools,
           botId,
@@ -2271,16 +2298,23 @@ export const layer = Layer.effect(
             ref: tab.ref,
             personHolds: Effect.map(tab.control.state, (state) => state.holder?.kind === "person"),
             page: (ref) => Effect.sync(() => pageOf(tabs.get(ref) ?? tab)),
-            opened: openedDuring(batch),
+            opened: Effect.map(openedBy(tab, before, false), ({ opened }) => opened?.tab ?? null),
           },
           steps,
           end,
         );
-        return yield* Effect.acquireUseRelease(
-          Effect.sync(() => batches.add(batch)),
-          () => run,
-          () => Effect.sync(() => batches.delete(batch)),
+        const { notice, ...done } = yield* answering(
+          botId,
+          tab,
+          Effect.provideService(run, StepOfBatch, true),
+          ({ result }) => (result.page.tab === tab.ref ? undefined : result.page.tab),
         );
+        if (notice === undefined) return done;
+        const own = done.result.notice;
+        return {
+          ...done,
+          result: { ...done.result, notice: own === undefined ? notice : `${own} ${notice}` },
+        };
       }),
       evaluate: (botId, input) =>
         acting(botId, input.tab, (host, tab) =>
@@ -2305,17 +2339,21 @@ export const layer = Layer.effect(
             .pipe(Effect.as({})),
         ),
       dialog: (botId, input) =>
-        acting(botId, input.tab, (host, tab) =>
-          Effect.gen(function* () {
+        acting(
+          botId,
+          input.tab,
+          Effect.fnUntraced(function* (host, tab) {
+            const before = tab.opened.length;
             const { opened: said } = yield* host.host.dialog({
               tab: tab.ref,
               accept: input.accept,
               ...(input.promptText === undefined ? {} : { promptText: input.promptText }),
             });
             tab.dialog = null;
-            const opened = yield* openedBy(botId, tab, said === true);
+            const opened = yield* openedBy(tab, before, said === true);
             return { ...pageOf(tab), ...opened };
           }),
+          ({ opened }) => opened?.tab,
         ),
       close: Effect.fn("Browser.tools.close")(function* (
         botId: BotId,
@@ -2328,23 +2366,29 @@ export const layer = Layer.effect(
           Effect.gen(function* () {
             yield* stillOn(botId);
             yield* notWaitingForHelp(tab);
-            // Read before it closes: its host's word of that forgets the tab, and its news with it.
-            const news = yield* newsFor(botId, tab, "result");
+            // The bot named no tab, so it may not know it is on this one. Read before it closes:
+            // its host's word of that forgets the tab, and that the bot was yet to be told of it.
+            const unknown = input.tab === undefined ? newTabs.untold(botId, tab.ref) : undefined;
             const host = hostOf(tab);
             if (host !== undefined) yield* host.host.close(tab.ref);
-            return news;
+            return { unknown };
           }),
         );
-        const { news } = yield* answering(
+        const { unknown, notice } = yield* answering(
           botId,
           tab,
-          Effect.andThen(
-            notWaitingForHelp(tab),
-            Effect.map(leased, (news) => ({ news })),
+          notWaitingForHelp(tab).pipe(
+            Effect.andThen(leased),
+            Effect.tap(() => forget(tab)),
           ),
         );
-        yield* forget(tab);
-        return news.length === 0 ? {} : { notice: news.join(" ") };
+        const lines = [
+          ...(unknown !== undefined && current.get(botId) === unknown.from
+            ? [BROWSER_NOTES.closedNewTab(unknown.from)]
+            : []),
+          ...(notice === undefined ? [] : [notice]),
+        ];
+        return lines.length === 0 ? {} : { notice: lines.join(" ") };
       }),
       extensions: Effect.fn("Browser.tools.extensions")(function* (
         botId: BotId,
@@ -2404,18 +2448,23 @@ export const layer = Layer.effect(
      * A parked tab opens by itself for the person who looks at it when it last ran in the server's
      * browser, or while a browser help card waits on it, which only they can answer. Any other
      * opens once they press for it: the computer it last ran on may have it still, with what they
-     * typed there, and closes that copy when it comes back to find the tab open elsewhere.
+     * typed there, and closes that copy when it comes back to find the tab open elsewhere. That
+     * computer is named only while it is away: one connected says itself which tabs it holds.
      */
     const whereOf = (tab: Tab): BrowserTabWhere => {
       if (tab.where.kind === "desktop" && hostOf(tab) === undefined)
         return { ...tab.where, away: true };
       if (tab.where.kind !== "parked") return tab.where;
+      const away =
+        tab.ranIn !== null && tab.ranIn !== "server" && !hosts.has(desktopKey(tab.ranIn))
+          ? tab.ranIn
+          : null;
       const byItself = tab.problem === null && (tab.ranIn === "server" || helpWaiting.has(tab.ref));
       return {
         kind: "parked",
         opens: tab.reopening !== null ? "opening" : byItself ? "now" : "asked",
         ...(tab.problem === null ? {} : { problem: tab.problem }),
-        ...(tab.ranIn === null || tab.ranIn === "server" ? {} : { device: tab.ranIn }),
+        ...(away === null ? {} : { device: away }),
       };
     };
 
@@ -2561,7 +2610,7 @@ export const layer = Layer.effect(
             tab.viewers--;
             tab.watchedAt = yield* now;
             if (tab.viewers > 0) return;
-            yield* giveUpOpening(tab);
+            yield* passOver(tab);
             if (tab.problem === null) return;
             tab.problem = null;
             yield* bump;
@@ -2610,7 +2659,7 @@ export const layer = Layer.effect(
     const typedIn = (ref: BrowserTabRef) =>
       Effect.sync(() => {
         const tab = tabs.get(ref);
-        if (tab !== undefined) tab.typed = true;
+        if (tab !== undefined) tab.typedOn = tab.document;
       });
 
     const withdraw = Effect.fn("Browser.withdraw")(function* (botId: BotId) {
@@ -2624,7 +2673,7 @@ export const layer = Layer.effect(
         }
       }
       current.delete(botId);
-      untold.delete(botId);
+      newTabs.left(botId);
       yield* bump;
     });
 
@@ -2707,7 +2756,7 @@ export const layer = Layer.effect(
           yield* forget(tab);
           continue;
         }
-        const idle = tab.typed ? TYPED_TAB_IDLE : SERVER_TAB_IDLE;
+        const idle = tab.typedOn !== null ? TYPED_TAB_IDLE : SERVER_TAB_IDLE;
         if (tab.where.kind === "server" && at - idleSince(tab) >= Duration.toMillis(idle)) {
           // Parked first, so the host's word that the tab closed is not taken for a close.
           yield* park(tab);

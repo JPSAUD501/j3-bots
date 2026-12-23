@@ -498,13 +498,13 @@ export const makeFakePageHost = (
       Queue.offerUnsafe(watcher.queue, frame);
     };
 
-    const changed = (tab: FakeTab, newDocument = false) =>
+    const changed = (tab: FakeTab) =>
       tab.private
         ? Effect.void
         : PubSub.publish(events, {
             type: "tab.changed",
             page: tab.state,
-            ...(newDocument ? { newDocument: true as const } : {}),
+            document: tab.generation,
           });
 
     const onTab = <A>(
@@ -635,7 +635,7 @@ export const makeFakePageHost = (
       navigate: ({ tab, to }) =>
         onTab("tab.navigate", tab, (found) =>
           go(found, to.kind === "url" ? to.url : found.state.url).pipe(
-            Effect.andThen(Effect.suspend(() => changed(found, true))),
+            Effect.andThen(Effect.suspend(() => changed(found))),
             Effect.as(found.state),
           ),
         ),
@@ -663,7 +663,7 @@ export const makeFakePageHost = (
               : "locator" in action
                 ? [action.locator]
                 : [],
-          ).pipe(Effect.as({})),
+          ).pipe(Effect.map(() => ({ document: found.generation }))),
         ),
       evaluate: ({ tab }) => onTab("tab.evaluate", tab, () => Effect.succeed({ value: null })),
       waitFor: ({ tab, condition }) =>

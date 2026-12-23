@@ -233,10 +233,11 @@ export type BrowserTabProblem = (typeof BROWSER_TAB_PROBLEMS)[number];
  *   that uses it opens it again where a new tab opens: in the app the person
  *   used last, else on the server. So does the person who watches it, with an
  *   `open` frame, as `opens` says: `now`, as their view shows it; `asked`,
- *   once they press for it, since the computer it last ran on (`device`, when
- *   known) closes its own copy when it comes back, or since it just failed
- *   (`problem`); `opening`, a browser is opening it already. A server before
- *   `opens` never sends it: only a bot opens a parked tab there.
+ *   once they press for it, since the computer it last ran on may have it
+ *   still (`device`, when known and away now: it closes its own copy when it
+ *   comes back), or since it just failed (`problem`); `opening`, a browser is
+ *   opening it already. A server before `opens` never sends it: only a bot
+ *   opens a parked tab there.
  */
 export const BrowserTabWhere = Schema.Union([
   Schema.Struct({

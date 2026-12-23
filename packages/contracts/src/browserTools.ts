@@ -251,12 +251,15 @@ export type BrowserActDid = typeof BrowserActDid.Type;
  * What an action did. `selected`: what a `select` action leaves selected,
  * the values of the options now chosen. `did`: what its step says it did.
  * `opened`: the page opened a window while the action ran, which the host
- * tells of apart as a tab (`tab.opened`). A host from before it never says so.
+ * tells of apart as a tab (`tab.opened`). `document`: the document the page
+ * showed as the action ended, by how many it has had. A host from before
+ * either never says it.
  */
 export const BrowserActOutcome = Schema.Struct({
   selected: Schema.optionalKey(Schema.Array(Schema.String)),
   did: Schema.optionalKey(BrowserActDid),
   opened: Schema.optionalKey(Schema.Literal(true)),
+  document: Schema.optionalKey(NonNegativeInt),
 });
 export type BrowserActOutcome = typeof BrowserActOutcome.Type;
 

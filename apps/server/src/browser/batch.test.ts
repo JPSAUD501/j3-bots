@@ -76,7 +76,7 @@ const tools = (
 const onTab = (personHolds: Effect.Effect<boolean> = Effect.succeed(false)): BatchTab => ({
   ref: tab,
   personHolds,
-  page: () => Effect.succeed(page("https://shop.example/known")),
+  page: (ref) => Effect.succeed({ ...page("https://shop.example/known"), tab: ref }),
   opened: Effect.succeed(null),
 });
 
@@ -271,6 +271,37 @@ it.effect("reads the tab the page opened when the step it came during failed", (
     assert.deepStrictEqual(done.ran, { done: 0, stopped: "failed" });
     assert.deepStrictEqual(reads, [pay]);
     assert.include(done.result.notice ?? "", "now your current tab");
+  }),
+);
+
+it.effect("reads the page it was on when the new tab closed before it was read", () =>
+  Effect.gen(function* () {
+    const batchTools = tools([]);
+    const pay = BrowserTabRef.make("tab-pay");
+    const reads: Array<BrowserTabRef | undefined> = [];
+    const done = yield* runBatch(
+      {
+        ...batchTools,
+        snapshot: (botId, input) => {
+          reads.push(input.tab);
+          return input.tab === pay
+            ? Effect.fail(new BrowserToolRefused({ text: "No such tab." }))
+            : batchTools.snapshot(botId, input);
+        },
+      },
+      ana,
+      {
+        ...onTab(),
+        page: () => Effect.succeed(page("https://shop.example/known")),
+        opened: Effect.succeed(pay),
+      },
+      [waitFor("Thanks"), click("aria-ref=e5")],
+      end,
+    );
+    assert.deepStrictEqual(reads, [pay, tab]);
+    assert.deepStrictEqual(done.ran, { done: 1, stopped: "new-tab" });
+    assert.include(done.result.stopped ?? "", "has closed since");
+    assert.isUndefined(done.result.page.unread);
   }),
 );
 

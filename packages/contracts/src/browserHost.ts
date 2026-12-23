@@ -685,11 +685,11 @@ export const BrowserHostEvent = Schema.Union([
     /** The group the tab is in now, from a host with `groups`; left out, it is where it was. */
     group: Schema.optionalKey(Schema.NullOr(BrowserTabGroup)),
     /**
-     * The page is another document than when the host last told of it, whatever its address: what
-     * was typed on the one before is gone. Only the server's own host says so, since only its
-     * tabs are let go once unused.
+     * Which document the page shows, by how many it has had (`BrowserActOutcome.document`): what
+     * was typed on one before is gone, whatever the address. Only the server's own host says it,
+     * since only its tabs are let go once unused.
      */
-    newDocument: Schema.optionalKey(Schema.Literal(true)),
+    document: Schema.optionalKey(NonNegativeInt),
   }),
   Schema.Struct({
     type: Schema.Literal("tab.closed"),
