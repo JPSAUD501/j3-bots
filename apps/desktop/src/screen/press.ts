@@ -32,7 +32,7 @@ const VERBS: Readonly<Record<Language, ReadonlySet<string>>> = {
   ),
 };
 const LINKS: Readonly<Record<Language, ReadonlySet<string>>> = {
-  en: setOf("on the there here in to button tab menu link icon"),
+  en: setOf("on at the there here in to button tab menu link icon"),
   "pt-BR": setOf("em no na o a ali la aqui ai botao aba menu link icone de do da"),
 };
 /** What may follow the name and leaves it as it is: courtesy, or another step. */
@@ -45,7 +45,7 @@ const AFTER: Readonly<Record<Language, ReadonlySet<string>>> = {
 const PLACES: Readonly<Record<Language, ReadonlySet<string>>> = {
   en: setOf("on in at the there here up down top bottom left right side bar menu corner"),
   "pt-BR": setOf(
-    "no na em ali la aqui ai a ao cima baixo topo canto lado esquerda direita barra menu lateral",
+    "no na em do da ali la aqui ai a ao cima baixo topo canto lado esquerda direita barra menu lateral",
   ),
 };
 
@@ -118,8 +118,12 @@ export const pressIn = (
     }
     // Two things of one name, or the start of another's.
     if (other !== undefined || one.at === null || matters(one.words)) return null;
-    const [next, then] = rest.slice(longest);
-    const placed = over && rest.slice(longest).every((word) => PLACES[language].has(word));
+    const after = rest.slice(longest);
+    const [next, then] = after;
+    // Until they stop, its last word must be a place's own: "na" may begin anything.
+    const placed =
+      after.every((word) => PLACES[language].has(word)) &&
+      (over || !LINKS[language].has(after.at(-1) ?? ""));
     if (next !== undefined && !placed && !AFTER[language].has(next)) return null;
     if (next === "por" && (then === undefined ? over : then !== "favor")) return null;
     const longer = ({ words: its }: { readonly words: ReadonlyArray<string> }) => {

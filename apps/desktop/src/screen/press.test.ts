@@ -43,8 +43,9 @@ it("waits while a longer name may still come", () => {
   assert.strictEqual(pressed("Clica em Clientes", { whole: false, over: true }), "Clientes");
 });
 
-it("takes a place said after the one name there is for nothing more, once they stopped", () => {
+it("takes a place said after the one name there is for nothing more", () => {
   assert.strictEqual(pressed("Clica em Clientes ali no menu", { over: true }), "Clientes");
+  assert.strictEqual(pressed("Clica em Clientes, na barra do lado"), "Clientes");
   assert.isNull(pressed("Clica em Clientes no"));
   assert.isNull(pressed("Clica em Filtrar ali em cima", { over: true }));
 });
