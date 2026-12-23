@@ -11,6 +11,8 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as ScreenMarksRouteImport } from './routes/screen-marks'
+import { Route as ScreenBarRouteImport } from './routes/screen-bar'
 import { Route as RecordRouteImport } from './routes/record'
 import { Route as QuickRouteImport } from './routes/quick'
 import { Route as GalleryRouteImport } from './routes/gallery'
@@ -26,6 +28,16 @@ import { Route as AppBotsBotIdRouteImport } from './routes/_app/bots.$botId'
 import { Route as AppAppsAppIdRouteImport } from './routes/_app/apps.$appId'
 import { Route as AppPairsABRouteImport } from './routes/_app/pairs.$a.$b'
 
+const ScreenMarksRoute = ScreenMarksRouteImport.update({
+  id: '/screen-marks',
+  path: '/screen-marks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ScreenBarRoute = ScreenBarRouteImport.update({
+  id: '/screen-bar',
+  path: '/screen-bar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RecordRoute = RecordRouteImport.update({
   id: '/record',
   path: '/record',
@@ -102,6 +114,8 @@ export interface FileRoutesByFullPath {
   '/gallery': typeof GalleryRoute
   '/quick': typeof QuickRoute
   '/record': typeof RecordRoute
+  '/screen-bar': typeof ScreenBarRoute
+  '/screen-marks': typeof ScreenMarksRoute
   '/app-window/$appId': typeof AppWindowAppIdRoute
   '/setup/android': typeof SetupAndroidRoute
   '/telegram/mini-app': typeof TelegramMiniAppRoute
@@ -116,6 +130,8 @@ export interface FileRoutesByTo {
   '/gallery': typeof GalleryRoute
   '/quick': typeof QuickRoute
   '/record': typeof RecordRoute
+  '/screen-bar': typeof ScreenBarRoute
+  '/screen-marks': typeof ScreenMarksRoute
   '/app-window/$appId': typeof AppWindowAppIdRoute
   '/setup/android': typeof SetupAndroidRoute
   '/telegram/mini-app': typeof TelegramMiniAppRoute
@@ -133,6 +149,8 @@ export interface FileRoutesById {
   '/gallery': typeof GalleryRoute
   '/quick': typeof QuickRoute
   '/record': typeof RecordRoute
+  '/screen-bar': typeof ScreenBarRoute
+  '/screen-marks': typeof ScreenMarksRoute
   '/app-window/$appId': typeof AppWindowAppIdRoute
   '/setup/android': typeof SetupAndroidRoute
   '/telegram/mini-app': typeof TelegramMiniAppRoute
@@ -151,6 +169,8 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/quick'
     | '/record'
+    | '/screen-bar'
+    | '/screen-marks'
     | '/app-window/$appId'
     | '/setup/android'
     | '/telegram/mini-app'
@@ -165,6 +185,8 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/quick'
     | '/record'
+    | '/screen-bar'
+    | '/screen-marks'
     | '/app-window/$appId'
     | '/setup/android'
     | '/telegram/mini-app'
@@ -181,6 +203,8 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/quick'
     | '/record'
+    | '/screen-bar'
+    | '/screen-marks'
     | '/app-window/$appId'
     | '/setup/android'
     | '/telegram/mini-app'
@@ -198,6 +222,8 @@ export interface RootRouteChildren {
   GalleryRoute: typeof GalleryRoute
   QuickRoute: typeof QuickRoute
   RecordRoute: typeof RecordRoute
+  ScreenBarRoute: typeof ScreenBarRoute
+  ScreenMarksRoute: typeof ScreenMarksRoute
   AppWindowAppIdRoute: typeof AppWindowAppIdRoute
   SetupAndroidRoute: typeof SetupAndroidRoute
   TelegramMiniAppRoute: typeof TelegramMiniAppRoute
@@ -205,6 +231,20 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/screen-marks': {
+      id: '/screen-marks'
+      path: '/screen-marks'
+      fullPath: '/screen-marks'
+      preLoaderRoute: typeof ScreenMarksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/screen-bar': {
+      id: '/screen-bar'
+      path: '/screen-bar'
+      fullPath: '/screen-bar'
+      preLoaderRoute: typeof ScreenBarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/record': {
       id: '/record'
       path: '/record'
@@ -332,6 +372,8 @@ const rootRouteChildren: RootRouteChildren = {
   GalleryRoute: GalleryRoute,
   QuickRoute: QuickRoute,
   RecordRoute: RecordRoute,
+  ScreenBarRoute: ScreenBarRoute,
+  ScreenMarksRoute: ScreenMarksRoute,
   AppWindowAppIdRoute: AppWindowAppIdRoute,
   SetupAndroidRoute: SetupAndroidRoute,
   TelegramMiniAppRoute: TelegramMiniAppRoute,

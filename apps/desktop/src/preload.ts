@@ -101,6 +101,9 @@ const bridge: DesktopBridge = {
   askScreenAccess: () => ipcRenderer.invoke(IPC_CHANNELS.askScreenAccess),
   shortcutStatus: () => ipcRenderer.invoke(IPC_CHANNELS.shortcut),
   setShortcut: (accelerator) => ipcRenderer.invoke(IPC_CHANNELS.setShortcut, { accelerator }),
+  screenShortcutStatus: () => ipcRenderer.invoke(IPC_CHANNELS.screenShortcut),
+  setScreenShortcut: (accelerator) =>
+    ipcRenderer.invoke(IPC_CHANNELS.setScreenShortcut, { accelerator }),
   useThisComputer: () => ipcRenderer.invoke(IPC_CHANNELS.useThisComputer),
   connectToServerInstead: () => ipcRenderer.invoke(IPC_CHANNELS.connectToServerInstead),
   localDevice: (request) => ipcRenderer.invoke(IPC_CHANNELS.localDevice, request),
@@ -172,6 +175,20 @@ const bridge: DesktopBridge = {
       ipcRenderer.removeListener(IPC_CHANNELS.recorderCue, forward);
     };
   },
+  screenHome: (home) => ipcRenderer.send(IPC_CHANNELS.screenHome, home),
+  openScreen: (request) => ipcRenderer.send(IPC_CHANNELS.openScreen, request),
+  screenBarSaid: (said) => ipcRenderer.send(IPC_CHANNELS.screenBarSaid, said),
+  screenLooked: (looked) => ipcRenderer.send(IPC_CHANNELS.screenLooked, looked),
+  screenSame: (same) => ipcRenderer.send(IPC_CHANNELS.screenSame, same),
+  onScreenBar: (listener) => listen(IPC_CHANNELS.screenBar, listener),
+  onScreenBarCue: (listener) => listen(IPC_CHANNELS.screenBarCue, listener),
+  onScreenMarks: (listener) => {
+    const stop = listen(IPC_CHANNELS.screenMarks, listener);
+    // Listening now: the main process sends the marks as they are.
+    ipcRenderer.send(IPC_CHANNELS.screenMarksWanted);
+    return stop;
+  },
+  screenNotes: (notes) => ipcRenderer.send(IPC_CHANNELS.screenNotes, notes),
   linkBrowser: (link) => ipcRenderer.send(IPC_CHANNELS.browserLink, link),
   browserState: () => ipcRenderer.invoke(IPC_CHANNELS.browserState),
   onBrowser: (listener) => listen(IPC_CHANNELS.browserChanged, listener),

@@ -355,6 +355,12 @@ export const Bot = Schema.Struct({
    */
   forceStop: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   /**
+   * The bot is at a request on a person's own screen (decision 0192), beside
+   * its turns: its state does not say so. Clients offer the Stop while it is
+   * true, whatever the state. False from a server that predates it.
+   */
+  onScreen: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  /**
    * The bot's opening, the first turn in which it speaks first, is still to
    * come or under way. While it is, its roster row says the bot is getting
    * ready, whatever its state between turns. False from a server that

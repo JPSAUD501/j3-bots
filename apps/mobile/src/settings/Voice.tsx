@@ -8,12 +8,12 @@ import { dictationPath } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, useReadable, useSettings } from "@j3-bots/client-runtime/react";
 import {
   CLOUD_PROVIDER_KEY_PAGES,
-  CLOUD_PROVIDER_NAMES,
   dictationBlockWords,
   dictationFailureWords,
   languageName,
 } from "@j3-bots/client-runtime/wording";
 import {
+  CLOUD_PROVIDER_NAMES,
   type CloudVoiceModel,
   CloudVoiceProvider,
   DICTATION_LANGUAGES,

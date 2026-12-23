@@ -254,6 +254,7 @@ export function TelegramHistory({
                 onOpenBot={onOpenBot}
                 quotes={{ reveal, drafting: null }}
                 recordScreen={null}
+                openScreen={null}
                 readOnly={{ actions, cardNote: t("telegram.history.cardBoth"), under }}
                 openAt={openAt}
               />

@@ -170,7 +170,7 @@ export const layer = Layer.effect(
           );
           if (!free) return yield* refused("busy");
           if (!request.stopWork) {
-            const bots = (yield* runningWork.bots).length;
+            const bots = (yield* runningWork.everywhere).length;
             if (bots > 0) return yield* refused("work-running", bots);
           }
           const run: UpdateRun = {

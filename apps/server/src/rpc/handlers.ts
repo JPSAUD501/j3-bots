@@ -370,12 +370,14 @@ export const handlers = J3Rpcs.toLayer(
       // starts no more after it.
       "engine.removeProvider": (input) =>
         Effect.flatMap(accounts.find(input.providerId), (account) => {
-          if (Option.isNone(account) || !account.value.added) return accounts.remove(input);
+          // The account chosen for bots on the screen may have been this one.
+          const remove = accounts.remove(input).pipe(Effect.tap(() => settings.applied({})));
+          if (Option.isNone(account) || !account.value.added) return remove;
           const stop = signIns.cancel({
             harness: account.value.harness,
             providerId: input.providerId,
           });
-          return stop.pipe(Effect.andThen(accounts.remove(input)), Effect.andThen(stop));
+          return stop.pipe(Effect.andThen(remove), Effect.andThen(stop));
         }),
       "usage.turns": ({ limit }) => usage.turns({ period: USAGE_PERIOD, limit }),
       "settings.get": () => settings.get,

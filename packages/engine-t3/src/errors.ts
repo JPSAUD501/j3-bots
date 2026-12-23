@@ -313,6 +313,29 @@ export class ModelUnavailable extends Schema.TaggedError<ModelUnavailable>()("Mo
 }
 
 /**
+ * A provider's harness cannot be run beside the engine
+ * (`Engine.harnessLaunch`):
+ *
+ * - `unknown`: the engine runs no such provider;
+ * - `disabled`: it is turned off, by the operator or because its folder could
+ *   not be prepared;
+ * - `not-a-harness`: it is neither Claude Code nor Codex;
+ * - `connection`: the provider connection stored cannot be read, and without
+ *   it the harness would run on whatever else its folder is signed in to.
+ */
+export class HarnessNotLaunchable extends Schema.TaggedError<HarnessNotLaunchable>()(
+  "HarnessNotLaunchable",
+  {
+    providerId: ProviderId,
+    reason: Schema.Literals(["unknown", "disabled", "not-a-harness", "connection"]),
+  },
+) {
+  override get message(): string {
+    return `The harness of ${this.providerId} cannot be started (${this.reason}).`;
+  }
+}
+
+/**
  * Every engine command can fail this way. `EngineUnavailable` and
  * `EngineIncompatible` applied nothing; `EngineIndeterminate` may have.
  */

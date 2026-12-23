@@ -2,7 +2,12 @@
 import "./index.css";
 
 import { MINI_APP_PAGE } from "@j3-bots/contracts";
-import { QUICK_ACCESS_PATH, RECORDER_PATH } from "@j3-bots/desktop-bridge";
+import {
+  QUICK_ACCESS_PATH,
+  RECORDER_PATH,
+  SCREEN_BAR_PATH,
+  SCREEN_MARKS_PATH,
+} from "@j3-bots/desktop-bridge";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -36,14 +41,17 @@ if (import.meta.env.PROD && desktop === null && !miniApp && "serviceWorker" in n
   });
 }
 
-// The desktop app's quick access window shows one conversation, and its
-// recorder's window only its control: links to the app and clicks on
-// notifications are the main window's to take, never a Mini App's.
-if (
-  window.location.pathname !== QUICK_ACCESS_PATH &&
-  window.location.pathname !== RECORDER_PATH &&
-  !miniApp
-) {
+/** The desktop app's small windows, each of which shows one thing. */
+const smallWindows: ReadonlyArray<string> = [
+  QUICK_ACCESS_PATH,
+  RECORDER_PATH,
+  SCREEN_BAR_PATH,
+  SCREEN_MARKS_PATH,
+];
+
+// Links to the app and clicks on notifications are the main window's to
+// take, never one of those or a Mini App's.
+if (!smallWindows.includes(window.location.pathname) && !miniApp) {
   // Before the page finishes loading: a window the service worker opened for a
   // notification click is handed the click then.
   listenForNotificationClicks(desktop);

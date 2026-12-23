@@ -66,6 +66,8 @@ const SERVES = {
   apps: true,
   /** The server serves the computer link (`HTTP_PATHS.computerLink`, decision 0143). */
   computers: true,
+  /** The server serves the screen link (`HTTP_PATHS.screenLink`, decision 0192). */
+  screenRuns: true,
   /** `secrets.matchLogins` compares a login with the saved ones. */
   loginMatches: true,
   /** The server connects the person's own T3 Code (`T3CodeRpcs`, `withLoopback`, decision 0116). */

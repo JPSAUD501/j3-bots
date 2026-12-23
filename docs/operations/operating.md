@@ -144,6 +144,20 @@ Pressed over another app, the shortcut reads that app's window and shows it as c
 
 Only the X11 read was checked on a running system, under Xvfb without a compositing manager; the rest follows each system's documentation ([Clients: Desktop](../architecture/clients.md#desktop) marks each).
 
+## A bot on your screen
+
+The desktop app can put a bot on the screen of the computer it runs on, with its mouse and keyboard, while you watch ([Experience](../product/experience.md#a-bot-on-your-screen), [decision 0192](../decisions/0192-a-bot-on-the-operators-screen-runs-beside-the-engine.md)). It needs a server from 0.30, reached over HTTPS or on the same computer, and a Claude or ChatGPT account the engine is signed in to. With an older server the shortcut only brings the app forward. What it can do depends on the system:
+
+| Where | What to expect |
+| --- | --- |
+| Windows | Everything, through Windows PowerShell 5.1 from `System32`; a policy that stops Windows PowerShell or `Add-Type` leaves the bot able to show things only. On a computer still busy after Windows was installed, getting to the screen can take up to a minute; after that the bar says it can’t use the mouse and keyboard right now, with **Try again**. It does nothing in a window that runs as administrator. After the computer was locked, press **Try again** on the bar. |
+| macOS | Everything, once System Settings → Privacy & Security allows J3 Bots under Screen Recording and under Accessibility; the bar asks for each while it is missing. Not checked on a Mac yet. |
+| Linux on X11 | Everything. Locking the screen stops it when the desktop tells of the lock and `dbus-monitor` is installed, as it mostly is. No password field is detected, so do not ask it to type where one has the cursor. |
+| GNOME on Wayland | Everything but `Esc` twice, with GNOME 45 or later. GNOME asks the first time, in a window where "Allow Remote Interaction" must be turned on before sharing. It needs `gjs` and the GStreamer plugins `pipewire`, `base` and `good`: on Debian and Ubuntu, `sudo apt install gjs gstreamer1.0-pipewire gstreamer1.0-plugins-base gstreamer1.0-plugins-good`. With PipeWire 1.6 and `gir1.2-gst-plugins-base-1.0` too, your pointer goes back to where you had it after each click; without them it stays where the bot clicked. Text with a character your keyboard layout does not have, such as an emoji, goes through your clipboard, which is then put back. |
+| Other Wayland desktops | It sees the screen you share and tells you what to do. No app may use the mouse there. |
+
+The app's settings file keeps `screenShortcut`, `screenAgreed`, which is whether you let bots start there, and `screenGrant`, what GNOME gave for that. To be asked again, quit the app and remove the last two.
+
 ## Recording the screen in the desktop app
 
 The desktop app records every screen, the voice, keys, clicks and the window in front into one zip for a bot ([Experience](../product/experience.md#showing-a-bot-your-screen), [decision 0098](../decisions/0098-the-desktop-app-records-the-screen-for-a-bot.md)). It offers this only while it follows a server that takes recordings, from 0.14.0. What it records depends on the system:

@@ -13,7 +13,6 @@ import {
   dictationFailureWords,
   elapsedWords,
 } from "@j3-bots/client-runtime/wording";
-import type { I18n } from "@j3-bots/i18n";
 import { CheckIcon, CircleAlertIcon, LoaderCircleIcon, MicIcon, XIcon } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -28,6 +27,7 @@ import {
 import { useI18n } from "../app/context";
 import { shellShortcuts } from "../shell/shortcuts";
 import { selectInField } from "./ChipField";
+import { type MicrophoneFailure, microphoneFailureWords } from "./microphoneFailure";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
 
@@ -37,16 +37,13 @@ import { Icon } from "./ui/icon";
 // keep typing meanwhile; the words' place moves along with what they type.
 // Nothing is sent by itself.
 
-/** Why the microphone did not open. */
-export type MicrophoneFailure = "denied" | "no-microphone" | "failed";
-
-export type MicrophoneOpening =
+type MicrophoneOpening =
   /** Recording; `stop` lets the microphone go. */
   | { readonly _tag: "open"; readonly stop: () => void }
   | { readonly _tag: "failed"; readonly reason: MicrophoneFailure };
 
 /** What the microphone hands over while it records. */
-interface MicrophoneListener {
+export interface MicrophoneListener {
   /** A piece of the recording: mono samples at the voice socket's rate, a tenth of a second. */
   readonly samples: (samples: Float32Array) => void;
   /** The microphone stopped by itself, as when it was unplugged. */
@@ -111,16 +108,6 @@ export const littleEndian = (samples: Float32Array): Uint8Array => {
   for (const [index, sample] of samples.entries()) view.setFloat32(index * 4, sample, true);
   return bytes;
 };
-
-/** Why the microphone did not open, and what the operator does about it. */
-export const microphoneFailureWords = (
-  reason: MicrophoneFailure,
-  app: DictationSource["app"],
-  { t }: I18n,
-): string =>
-  reason === "denied"
-    ? t(app === "desktop" ? "dictation.denied.desktop" : "dictation.denied.browser")
-    : t(reason === "no-microphone" ? "dictation.noMicrophone" : "dictation.microphoneFailed");
 
 const isOver = (state: DictationState) => state._tag === "done" || state._tag === "failed";
 

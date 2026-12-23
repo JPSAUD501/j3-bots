@@ -84,6 +84,7 @@ const withRuns = <A, E, R>(
                 RunningWork,
                 RunningWork.of({
                   bots: Effect.sync(() => machine.working),
+                  everywhere: Effect.sync(() => machine.working),
                   botsOn: () => Effect.sync(() => machine.working),
                   sessionsOn: () => Effect.succeed([]),
                 }),

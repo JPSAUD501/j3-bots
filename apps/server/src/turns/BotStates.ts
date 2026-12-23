@@ -91,6 +91,8 @@ export interface BotStanding {
    * and no Force stop of that turn waits for the engine yet.
    */
   readonly forceStop: boolean;
+  /** Whether it is at a request on a person's screen (`Bot.onScreen`). */
+  readonly onScreen: boolean;
   /**
    * Where the bot's opening is: still to come while its `first-run` wake
    * waits, started once the wake is in a dispatch, and over, or never was,
@@ -349,6 +351,17 @@ export const layer = Layer.effect(
       `,
     });
 
+    const screenRuns = SqlSchema.findAll({
+      Request: BotIds,
+      Result: Found,
+      execute: (botIds) => sql`
+        SELECT DISTINCT entries.conversation_bot_id AS bot_id
+        FROM screen_requests JOIN entries ON entries.id = screen_requests.entry_id
+        WHERE screen_requests.ended IS NULL
+          AND ${sql.in("entries.conversation_bot_id", botIds)}
+      `,
+    });
+
     /** Each bot whose `first-run` wake waits, and whether one is in a dispatch. */
     const openingWakes = SqlSchema.findAll({
       Request: BotIds,
@@ -413,6 +426,7 @@ export const layer = Layer.effect(
         providers: new Map((yield* providers(botIds)).map((row) => [row.id, row.provider_id])),
         held: new Set((yield* heldSessions(botIds)).map((row) => row.bot_id)),
         ignoring: new Set((yield* ignoringSessions(botIds)).map((row) => row.bot_id)),
+        onScreen: new Set((yield* screenRuns(botIds)).map((row) => row.bot_id)),
         openings: byBot(yield* openingWakes(botIds)),
         lastTurns: Map.groupBy(yield* lastTurns(botIds), (row) => row.bot_id),
         finishedWork: byBot(yield* finishedWork(botIds)),
@@ -539,6 +553,7 @@ export const layer = Layer.effect(
           state: state._tag === "working" || out === 0 ? state : { ...state, littleOnes: out },
           settingsHeld: found.held.has(botId),
           forceStop: found.ignoring.has(botId),
+          onScreen: found.onScreen.has(botId),
           opening: opening === undefined ? "none" : opening.started ? "started" : "to-come",
           moment: momentOf(botId, found),
         });

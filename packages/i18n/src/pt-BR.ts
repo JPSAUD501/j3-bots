@@ -163,6 +163,7 @@ const sentences = {
   "summary.connectorAsked": "{name} pediu uma resposta sua",
   "summary.app": "Mostrou um app de {name}",
   "summary.botApp": "Criou um app: {name}",
+  "summary.screenRun": "Na sua tela",
   "summary.asksDeleteApp": "Pede para excluir {name}",
   "summary.askedDeleteApp": "Pediu para excluir {name}",
   "summary.asksExtension": "Pergunta sobre a extensão {name}",
@@ -239,6 +240,9 @@ const sentences = {
   "message.offer.recordScreen": "Gravar a tela",
   "message.offer.recordScreen.elsewhere":
     "Para gravar a tela, abra o app J3 Bots no seu computador.",
+  "message.offer.useScreen": "Fazer na sua tela",
+  "message.offer.useScreen.elsewhere":
+    "Para fazer isto na sua tela, abra o app J3 Bots no seu computador.",
   "message.offer.applyTheme": "Aplicar tema",
   "message.offer.applyTheme.inUse": "Em uso",
   "message.offer.applyTheme.gone": "Este tema foi apagado.",
@@ -291,6 +295,80 @@ const sentences = {
   "recorder.stop": "Parar",
   "recorder.discard": "Descartar",
   "recorder.keep": "Manter",
+
+  // A bot on the person's own screen (decision 0192): the bar
+  "screenBar.label": "{name} na sua tela",
+  "screenBar.ask": "Peça a {name}…",
+  "screenBar.askElse": "Peça outra coisa…",
+  "screenBar.send": "Enviar",
+  "screenBar.tell": "Fale ou escreva para {name}…",
+  "screenBar.microphone.on": "Ligar o microfone",
+  "screenBar.microphone.off": "Desligar o microfone",
+  "screenBar.microphone.starting": "Ligando o microfone…",
+  "screenBar.microphone.heardBy": "{account} ouve você. Clique para desligar o microfone.",
+  "screenBar.said": "O que {name} disse",
+  "screenBar.close": "Fechar",
+  "screenBar.stop": "Parar",
+  "screenBar.stop.escape": "Pare aqui, ou aperte Esc duas vezes",
+  "screenBar.opening": "Chegando à sua tela",
+  "screenBar.looking": "Olhando a sua tela",
+  "screenBar.stillLooking": "Ainda olhando a sua tela",
+  "screenBar.waiting": "{name} espera você",
+  "screenBar.yours": "Sua vez",
+  "screenBar.did": "Pronto",
+  "screenBar.stopped": "Parou",
+  "screenBar.notNow": "Agora não",
+  "screenBar.yes": "Sim",
+  "screenBar.again": "Tentar de novo",
+  "screenBar.dismiss": "Dispensar",
+  "screenBar.deaf.denied":
+    "O J3 Bots não pode usar o microfone. Permita nas configurações de privacidade do sistema e tente de novo.",
+  "screenBar.deaf.silence": "O microfone se desligou: ninguém falou nada por 5 minutos.",
+  "screenBar.deaf.nobody":
+    "Para falar com {name}, conecte uma conta do ChatGPT ou configure o ditado em Configurações.",
+  "screenBar.deaf.limit": "A conta que ouve você chegou ao limite. Você ainda pode escrever.",
+  "screenBar.deaf.signed-out": "A conta que ouve você saiu. Entre de novo em Configurações.",
+  "screenBar.deaf.unavailable":
+    "{name} não consegue ouvir você agora. Escreva, ou ligue o microfone de novo.",
+  "screenBar.gnomeAsks":
+    "Na janela que o GNOME abriu, ligue “Permitir interação remota” e clique em Compartilhar.",
+  "screenBar.pointsOnly": "Aqui {name} vê e aponta, mas não clica.",
+  "screenBar.consent.sees":
+    "Quando você pede algo, {name} recebe imagens da sua tela inteira. Elas vão para a sua conta {account}, e o J3 Bots não guarda nenhuma.",
+  "screenBar.consent.account": "de IA",
+  "screenBar.consent.hears":
+    "O microfone já começa ligado. Enquanto estiver, {name} recebe essas imagens mesmo antes de você pedir. Tudo o que ele ouve vai para {listener}, e as palavras vão junto com as imagens.",
+  "screenBar.consent.hears.later":
+    "Quando uma conta do ChatGPT ou um serviço de ditado puder ouvir você, o microfone passa a começar ligado. Enquanto estiver, {name} recebe essas imagens mesmo antes de você pedir. Tudo o que ele ouve vai para lá, e as palavras vão junto com as imagens.",
+  "screenBar.consent.listener": "a sua conta do ChatGPT ou o seu serviço de ditado",
+  "screenBar.consent.listeners": "{live}, ou para {phrases} quando não der para ouvir por ali",
+  "screenBar.consent.uses":
+    "{name} usa o seu mouse e o seu teclado, e pode fazer tudo o que você pode. Fique por perto enquanto isso.",
+  "screenBar.consent.stop": "Mexa no mouse e o bot espera. Para parar, use o botão quadrado.",
+  "screenBar.consent.stop.escape":
+    "Mexa no mouse e o bot espera. Para parar, use o botão quadrado ou aperte Esc duas vezes.",
+  "screenBar.consent.stop.pointsOnly": "Para parar, use o botão quadrado.",
+  "screenBar.consent.screen": "Gravação de Tela, para ver a sua tela",
+  "screenBar.consent.control": "Acessibilidade, para usar o mouse e o teclado",
+  "screenBar.consent.allow": "Permitir",
+  "screenBar.consent.agree": "Pode começar, {name}",
+  "screenProblem.limit": "Sua conta de IA chegou ao limite. Tente de novo mais tarde.",
+  "screenProblem.signed-out": "Sua conta de IA saiu. Entre de novo em Configurações.",
+  "screenProblem.model": "Esta conta de IA não roda {name} aqui. Escolha outra em Configurações.",
+  "screenProblem.too-long": "Isso precisou de passos demais. Peça a {name} uma parte menor.",
+  "screenProblem.unavailable": "A IA não respondeu.",
+  "screenProblem.offline": "Não deu para falar com seu servidor agora.",
+  "screenProblem.insecure":
+    "A conexão com seu servidor não é criptografada, então a sua tela não passa por ela.",
+  "screenProblem.no-account": "Conecte uma conta do Claude ou do ChatGPT em Configurações.",
+  "screenProblem.chosen-account":
+    "A conta de IA que você escolheu para a sua tela não roda agora. Escolha outra em Configurações.",
+  "screenProblem.capture": "O J3 Bots não consegue ver a sua tela.",
+  "screenProblem.control": "O J3 Bots não consegue usar o mouse e o teclado agora.",
+  "screenProblem.declined": "{name} precisa de “Permitir interação remota” ligado.",
+  "screenProblem.private": "{name} não olha janelas privadas. Feche a sua antes.",
+  "screenProblem.update": "Atualize o J3 Bots aqui e no seu servidor para usar isto.",
+  "screenProblem.bot": "Este bot não existe mais.",
 
   "recording.fileName": "Gravação de tela {date}.zip",
   "recording.failed.screen": "A gravação parou: o J3 Bots não conseguiu gravar a tela.",
@@ -2264,6 +2342,8 @@ const sentences = {
   "eventLine.roomNamed": "{bot} deu à sala o nome {name}",
   "eventLine.operatorNamed": "{bot} salvou seu nome: {name}",
   "eventLine.extensionSiteOff": "{bot} desligou {extension} em {site}, também nas suas abas de lá",
+  "eventLine.onScreenNow": "Na sua tela agora",
+  "eventLine.onScreen": "Na sua tela · {duration}",
   "eventLine.extensionSiteOn": "{bot} religou {extension} em {site}, também nas suas abas de lá",
   "eventLine.withStatus": "{line}, {status}",
   "eventLine.opensPair": "Abre a conversa deles",
@@ -2457,6 +2537,7 @@ const sentences = {
   "composer.attach.files": "Arquivos",
   "composer.add": "Adicionar à mensagem",
   "composer.recordScreen": "Gravar a tela",
+  "composer.useScreen": "Abrir {name} na sua tela",
   "composer.dictate": "Ditar uma mensagem",
   "composer.send": "Enviar mensagem",
   "composer.suggestion": "Resposta sugerida: {text}",
@@ -3626,6 +3707,10 @@ const sentences = {
   "accounts.backgroundCompaction": "Compactar em segundo plano",
   "accounts.backgroundCompaction.hint":
     "Quando o contexto de um bot chega perto do limite, um resumo é feito enquanto ele trabalha, para ele não parar no meio de uma tarefa para compactar. Cada resumo gasta um pouco do seu plano de IA, mesmo quando o bot termina antes de precisar dele.",
+  "accounts.screen": "Na sua tela",
+  "accounts.screen.automatic": "Automático",
+  "accounts.screen.hint":
+    "A IA que um bot usa quando trabalha na tela do seu computador. Seja qual for, uma conta do ChatGPT conectada pode ouvir você enquanto fala.",
   "newBot.model": "Roda em",
   "editBot.permissionMode": "Modo de permissão",
   "editBot.nextTurn": "{name} usa as novas configurações a partir da próxima tarefa.",
@@ -3946,6 +4031,11 @@ const sentences = {
     "Este desktop não deixa apps usarem um atalho fora da própria janela, então {shortcut} só abre o acesso rápido com o J3 Bots em primeiro plano.",
   "settings.shortcut.requested":
     "O seu desktop decide se {shortcut} funciona fora do J3 Bots, e pode não avisar. Se nada acontecer lá fora, ele não permitiu; dentro do J3 Bots o atalho continua funcionando.",
+  "settings.screenShortcut": "Atalho para a sua tela",
+  "settings.screenShortcut.registered":
+    "Pressione {shortcut} em qualquer lugar para ter o seu bot principal na sua tela, onde ele vê o que você vê e faz coisas para você.",
+  "settings.screenShortcut.unavailable":
+    "Este desktop não deixa apps usarem um atalho fora da própria janela, então {shortcut} só funciona com o J3 Bots em primeiro plano.",
   "settings.lookingAt": "Quando você abre o acesso rápido sobre outro app",
   "settings.lookingAt.title": "Incluir o título da janela",
   "settings.lookingAt.title.hint":
@@ -3960,6 +4050,7 @@ const sentences = {
   "desktop.menu.app": "J3 Bots",
   "desktop.menu.show": "Mostrar o J3 Bots",
   "desktop.menu.quickAccess": "Acesso rápido",
+  "desktop.menu.onScreen": "Bot na sua tela",
   "quickAccess.label": "Acesso rápido a {name}",
   "quickAccess.openConversation": "Abrir conversa",
   "quickAccess.close": "Fechar o acesso rápido",

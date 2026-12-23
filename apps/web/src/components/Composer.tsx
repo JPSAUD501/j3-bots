@@ -10,6 +10,7 @@ import {
   ArrowUpIcon,
   AudioLinesIcon,
   MonitorDotIcon,
+  MonitorIcon,
   PaperclipIcon,
   PlusIcon,
   UsersIcon,
@@ -199,6 +200,8 @@ interface ComposerProps {
    * `+` then offers it beside files. Only the desktop app records.
    */
   readonly onRecordScreen?: () => void;
+  /** Puts the bot on the person's screen (decision 0192): `+` offers it too. Only the desktop app does. */
+  readonly onOpenScreen?: () => void;
   /** `+`'s menu is open as the composer first shows, as the gallery shows it. */
   readonly addMenuOpen?: boolean;
   readonly onSend: () => void;
@@ -394,6 +397,7 @@ export function Composer({
   onDetachFile,
   onOpenFile,
   onRecordScreen,
+  onOpenScreen,
   addMenuOpen = false,
   onSend,
   dictation: dictationSource,
@@ -846,7 +850,7 @@ export function Composer({
         <div className="flex items-end gap-1">
           {onAttachFiles && (
             <>
-              {onRecordScreen === undefined ? (
+              {onRecordScreen === undefined && onOpenScreen === undefined ? (
                 <Button
                   variant="ghost-muted"
                   size="icon-pill"
@@ -879,9 +883,16 @@ export function Composer({
                     >
                       {t("composer.attach.files")}
                     </MenuItem>
-                    <MenuItem icon={<Icon icon={MonitorDotIcon} />} onClick={onRecordScreen}>
-                      {t("composer.recordScreen")}
-                    </MenuItem>
+                    {onRecordScreen !== undefined && (
+                      <MenuItem icon={<Icon icon={MonitorDotIcon} />} onClick={onRecordScreen}>
+                        {t("composer.recordScreen")}
+                      </MenuItem>
+                    )}
+                    {onOpenScreen !== undefined && (
+                      <MenuItem icon={<Icon icon={MonitorIcon} />} onClick={onOpenScreen}>
+                        {t("composer.useScreen", { name: recipient })}
+                      </MenuItem>
+                    )}
                   </MenuPopup>
                 </Menu>
               )}

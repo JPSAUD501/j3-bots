@@ -18,6 +18,7 @@ import {
   MAX_PAGE_URL_LENGTH,
   MAX_PINS,
   MAX_REACTION_LENGTH,
+  MAX_SCREEN_GOAL_LENGTH,
   MAX_SECRET_ASK_NOTE_LENGTH,
   MAX_SEARCH_QUERY_LENGTH,
   MAX_SECRET_NAME_LENGTH,
@@ -290,8 +291,14 @@ const SayInput = toolInput({
             "The id of a built-in theme, or of one saved with `theme_save`.",
           ),
         }),
+        Schema.Struct({
+          use_screen: described(
+            text(1, MAX_SCREEN_GOAL_LENGTH),
+            "What to do on the screen, in your user's words, as one request that stands by itself.",
+          ),
+        }),
       ]),
-      '`"record-screen"`, rarely, not by default: a Record your screen button under this message, for when your user describes a task they do on their computer that you would understand better by watching it. Their recording comes as a .zip file; its README.md says how to read it. `{ "apply_theme": id }`: an Apply theme button, which shows that theme on every device your user has.',
+      '`"record-screen"`, rarely, not by default: a Record your screen button under this message, for when your user describes a task they do on their computer that you would understand better by watching it. Their recording comes as a .zip file; its README.md says how to read it. `{ "apply_theme": id }`: an Apply theme button, which shows that theme on every device your user has. `{ "use_screen": goal }`: a Do it on your screen button, for what can only be done on your user\'s own computer, such as in an app they are signed in to or a setting there: pressed in the desktop app, it puts you on their screen, with mouse and keyboard, while they watch. You learn how it went in your next turn.',
     ),
   ),
   done: Schema.optionalKey(
@@ -465,6 +472,24 @@ const ReadRoomInput = toolInput({
       `How many messages to show at most. Defaults to ${ROOM_READ_COUNT.default}.`,
     ).annotate({ default: ROOM_READ_COUNT.default }),
   ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(ROOM_READ_COUNT.default))),
+});
+
+/** How many requests `read_screen_runs` shows when the bot names no `count`, and the most it may. */
+export const SCREEN_HISTORY_COUNT = { default: 10, max: 50 } as const;
+
+const ReadScreenRunsInput = toolInput({
+  count: Schema.optionalKey(
+    described(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: SCREEN_HISTORY_COUNT.max })),
+      `How many requests to show at most, the newest. Defaults to ${SCREEN_HISTORY_COUNT.default}.`,
+    ).annotate({ default: SCREEN_HISTORY_COUNT.default }),
+  ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(SCREEN_HISTORY_COUNT.default))),
+  skip: Schema.optionalKey(
+    described(
+      Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+      "How many of the newest requests to skip, to read the ones before. Defaults to 0.",
+    ).annotate({ default: 0 }),
+  ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 });
 
 const RememberInput = toolInput({
@@ -1677,6 +1702,14 @@ export const tools = {
       "Returns the messages that match, best match first, each with where it was said, its author, its time and the names of its files, and whether more match.",
     ],
     SearchMessagesInput,
+  ),
+  read_screen_runs: define(
+    "read_screen_runs",
+    [
+      "Read what your user had you do on their own computer's screen, where you speak, point and click beside them in runs apart from this session: each request in their words, what you did and said, and how it ended.",
+      "Your next envelope tells you of each run in short. Read this when your user refers to one you don't remember or need the details of. The conversation shows them only that you were there and for how long.",
+    ],
+    ReadScreenRunsInput,
   ),
   start_room: define(
     "start_room",

@@ -37,6 +37,9 @@ const run = Effect.fn("LinkHandler.run")(
   Effect.map(Option.flatten),
 );
 
+/** The desktop entry of an AppImage or a development build, which it writes itself, without `.desktop`. */
+export const ownEntry = (scheme: string): string => `${scheme}-links`;
+
 const registerOnLinux = Effect.fn("LinkHandler.registerOnLinux")(function* (scheme: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -45,7 +48,7 @@ const registerOnLinux = Effect.fn("LinkHandler.registerOnLinux")(function* (sche
     Option.getOrElse(dataHome, () => path.join(app.getPath("home"), ".local", "share")),
     "applications",
   );
-  const entryName = `${scheme}-links.desktop`;
+  const entryName = `${ownEntry(scheme)}.desktop`;
   const entry = renderLinkHandlerEntry({
     name: app.isPackaged ? "J3 Bots" : "J3 Bots Development",
     command: launchCommand(),

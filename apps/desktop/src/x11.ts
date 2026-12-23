@@ -8,9 +8,11 @@ import type * as Scope from "effect/Scope";
 
 // The little of the X protocol (X Window System Protocol, version 11) the app
 // speaks itself, on the display's socket: Electron exposes neither whether a
-// compositing manager runs (compositing.ts) nor which window is in front and
-// what it is called (lookingAt/x11.ts). A connection sends requests one after
-// another and takes their replies in order: every request sent here has one.
+// compositing manager runs (compositing.ts), nor which window is in front and
+// what it is called (lookingAt/x11.ts), nor a way to use the mouse and the
+// keyboard (screen/hands/x11.ts). A connection sends requests one after
+// another and takes their replies in order. A request without a reply goes
+// with one that has: whatever error it met comes before that reply.
 
 /** An X display on this computer: its number, and the screen windows open on. */
 export interface XDisplay {
@@ -96,8 +98,11 @@ const setupRequest = (cookie: Uint8Array | null): Uint8Array => {
   return request;
 };
 
-/** A request of `units` four-byte units with `opcode`, its data byte, and its body written by `write`. */
-const request = (
+/**
+ * A request of `units` four-byte units with `opcode`, its data byte, and its body written by `write`.
+ * An extension's request has its opcode, and its number in the extension as the data byte.
+ */
+export const request = (
   opcode: number,
   data: number,
   units: number,
@@ -159,6 +164,23 @@ export const getImage = (drawable: number, width: number, height: number): Uint8
     view.setUint16(14, height, true);
     view.setUint32(16, 0xffffffff, true);
   });
+
+/** GetInputFocus: what the app asks to know the server is done with all it was sent before. */
+const getInputFocus = (): Uint8Array => request(43, 0, 1);
+
+/** QueryExtension: whether the server has the extension `name`, and the opcode of its requests. */
+export const queryExtension = (name: string): Uint8Array => {
+  const text = new TextEncoder().encode(name);
+  const bytes = request(98, 0, (8 + text.length + padded(text.length)) / 4, (view) =>
+    view.setUint16(4, text.length, true),
+  );
+  bytes.set(text, 8);
+  return bytes;
+};
+
+/** The opcode a QueryExtension reply gives; `null` when the server has no such extension. */
+export const extensionOf = (reply: Reply): number | null =>
+  readUint8(reply, 8) === 1 ? readUint8(reply, 9) : null;
 
 /** Where an atom, a window or another four-byte value stands in a reply. */
 export const VALUE_AT = 8;
@@ -264,38 +286,70 @@ export interface XConnection {
    * with an error, or the connection ended or went quiet first.
    */
   readonly ask: (request: Uint8Array) => Effect.Effect<Reply | null>;
+  /**
+   * Sends `requests`, which have no reply, all at once, and answers whether
+   * the server took every one: not when one met an error, or the connection
+   * ended or went quiet first.
+   */
+  readonly tell: (requests: ReadonlyArray<Uint8Array>) => Effect.Effect<boolean>;
 }
 
 /** What waits on the server: the setup's reply first, then each request's in turn. */
-type Waiting = (reply: Reply | null) => void;
+interface Waiting {
+  /** The request's number on the connection, whose low 16 bits its reply or error carries. */
+  readonly sequence: number;
+  /** Whether a request without a reply, sent just before this one, met an error. */
+  refused: boolean;
+  readonly resume: (reply: Reply | null, refused: boolean) => void;
+}
+
+const ERROR = 0;
+const REPLY = 1;
+/** An extension's event of any length, which it gives as a reply does. */
+const GENERIC_EVENT = 35;
 
 /**
  * A connection to the X server listening at `path`, with `cookie` when there
  * is one; `null` when the server refused it or did not answer within
  * `timeoutMs`. Each request then has `timeoutMs` of quiet before the
- * connection is given up. Closed with its scope.
+ * connection is given up; one that asks nothing stays open. `onEvent` takes
+ * each event the server sends, whole. Closed with its scope; `onEnd` says it
+ * ended before that.
  */
 export const connectX = (options: {
   readonly path: string;
   readonly cookie: Uint8Array | null;
   readonly timeoutMs: number;
+  readonly onEvent?: (event: Uint8Array) => void;
+  readonly onEnd?: () => void;
 }): Effect.Effect<XConnection | null, never, Scope.Scope> =>
   Effect.acquireRelease(
     Effect.sync(() => {
       const socket = NodeNet.connect({ path: options.path });
       let received = Buffer.alloc(0);
       let ended = false;
+      let sent = 0;
       const waiting: Array<Waiting> = [];
       let setupLength: number | null = null;
       const end = () => {
         if (ended) return;
         ended = true;
         socket.destroy();
-        for (const resume of waiting.splice(0)) resume(null);
+        for (const { resume } of waiting.splice(0)) resume(null, true);
       };
-      socket.setTimeout(options.timeoutMs, end);
-      socket.on("error", end);
-      socket.on("close", end);
+      const lost = () => {
+        if (ended) return;
+        end();
+        options.onEnd?.();
+      };
+      const next = () => {
+        waiting.shift();
+        if (waiting.length === 0) socket.setTimeout(0);
+      };
+      socket.setTimeout(options.timeoutMs);
+      socket.on("timeout", lost);
+      socket.on("error", lost);
+      socket.on("close", lost);
       socket.on("connect", () => socket.write(setupRequest(options.cookie)));
       // Chunks wait apart until the reply they belong to is whole, and are
       // joined once: a window's picture is megabytes in 64 KB chunks.
@@ -318,49 +372,76 @@ export const connectX = (options: {
           if (setupLength === null) {
             if (received.length < 8) return short(8);
             // Success is 1; a refusal (0) and a second round of authentication (2) are not.
-            if (received.readUInt8(0) !== 1) return end();
+            if (received.readUInt8(0) !== 1) return lost();
             setupLength = 8 + received.readUInt16LE(6) * 4;
           }
           const first = waiting[0];
-          if (first === undefined) return short(0);
           if (setupLength > 0) {
+            if (first === undefined) return short(0);
             if (received.length < setupLength) return short(setupLength);
             const reply = received.subarray(0, setupLength);
             received = received.subarray(setupLength);
             setupLength = 0;
-            waiting.shift();
-            first(reply);
+            next();
+            first.resume(reply, false);
             continue;
           }
           if (received.length < 32) return short(32);
-          const kind = received.readUInt8(0);
-          // An event the app never asked for: passed over.
-          if (kind > 1) {
-            received = received.subarray(32);
+          // The top bit marks an event another client sent.
+          const kind = received.readUInt8(0) & 0x7f;
+          const length =
+            kind === REPLY || kind === GENERIC_EVENT ? 32 + received.readUInt32LE(4) * 4 : 32;
+          if (received.length < length) return short(length);
+          const message = received.subarray(0, length);
+          received = received.subarray(length);
+          if (kind !== REPLY && kind !== ERROR) {
+            options.onEvent?.(message);
             continue;
           }
-          const length = kind === 1 ? 32 + received.readUInt32LE(4) * 4 : 32;
-          if (received.length < length) return short(length);
-          const reply = received.subarray(0, length);
-          received = received.subarray(length);
-          waiting.shift();
-          first(kind === 1 ? reply : null);
+          if (first === undefined) continue;
+          // An error of another request than the one that waits: one without a reply, sent with it.
+          if (kind === ERROR && message.readUInt16LE(2) !== (first.sequence & 0xffff)) {
+            first.refused = true;
+            continue;
+          }
+          next();
+          first.resume(kind === REPLY ? message : null, first.refused);
         }
       });
-      const wait = (send: Uint8Array | null) =>
-        Effect.callback<Reply | null>((resume) => {
-          if (ended) return resume(Effect.succeed(null));
-          waiting.push((reply) => resume(Effect.succeed(reply)));
-          if (send !== null) socket.write(send);
+      /** Sends `requests` and waits for the last one's reply; with none, for the setup's. */
+      const wait = <A>(
+        requests: ReadonlyArray<Uint8Array>,
+        answer: (reply: Reply | null, refused: boolean) => A,
+      ) =>
+        Effect.callback<A>((resume) => {
+          if (ended) return resume(Effect.succeed(answer(null, true)));
+          sent += requests.length;
+          waiting.push({
+            sequence: sent,
+            refused: false,
+            resume: (reply, refused) => resume(Effect.succeed(answer(reply, refused))),
+          });
+          socket.setTimeout(options.timeoutMs);
+          if (requests.length > 0) socket.write(Buffer.concat(requests));
         });
       return { wait, end };
     }),
     ({ end }) => Effect.sync(end),
   ).pipe(
     Effect.flatMap(({ wait }) =>
-      wait(null).pipe(
+      wait([], (reply) => reply).pipe(
         Effect.map((setup): XConnection | null =>
-          setup === null ? null : { setup, ask: (request) => wait(request) },
+          setup === null
+            ? null
+            : {
+                setup,
+                ask: (request) => wait([request], (reply) => reply),
+                tell: (requests) =>
+                  wait(
+                    [...requests, getInputFocus()],
+                    (reply, refused) => reply !== null && !refused,
+                  ),
+              },
         ),
       ),
     ),

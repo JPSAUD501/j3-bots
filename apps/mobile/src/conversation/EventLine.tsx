@@ -22,6 +22,7 @@ import {
   LayoutGrid,
   type LucideIcon,
   MessagesSquare,
+  Monitor,
   Pin,
   Trash2,
   Users,
@@ -46,6 +47,7 @@ const icons: Record<EventIcon, LucideIcon> = {
   room: Users,
   app: LayoutGrid,
   pin: Pin,
+  screen: Monitor,
 };
 
 /**

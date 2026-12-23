@@ -18,6 +18,7 @@ import {
 } from "./schedule.ts";
 import type { PresentationContext } from "./status.ts";
 import { listFormat, numberFormat } from "../presentation/intl.ts";
+import { millisBetween, shortDuration } from "../presentation/time.ts";
 
 /** The glyph a line leads with when no bot's face does. */
 export type EventIcon =
@@ -28,7 +29,8 @@ export type EventIcon =
   | "message"
   | "room"
   | "app"
-  | "pin";
+  | "pin"
+  | "screen";
 
 /** What a line leads with: the other bot's face, or a glyph. */
 export type EventLead =
@@ -400,6 +402,21 @@ function linePieces(line: EventLine, ctx: PresentationContext): Pieces {
       return {
         lead: bot === null ? { _tag: "icon", icon: "message" } : { _tag: "bot", botId },
         runs: runsOf(parts, { bot: bot ?? i18n.t("bot.unknown"), extension, site }),
+        status: null,
+      };
+    }
+    case "screen-run": {
+      // "On your screen · 4 min", as a call is told of.
+      const { startedAt, status } = line.entry;
+      const text =
+        status._tag === "live"
+          ? i18n.t("eventLine.onScreenNow")
+          : i18n.t("eventLine.onScreen", {
+              duration: shortDuration(millisBetween(startedAt, status.at), i18n),
+            });
+      return {
+        lead: { _tag: "icon", icon: "screen" },
+        runs: [{ text, strong: false, at: 0 }],
         status: null,
       };
     }

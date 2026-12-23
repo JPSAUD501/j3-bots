@@ -26,6 +26,7 @@ const bot = (
     opening: false,
     openingStarted: false,
     browser: false,
+    onScreen: false,
     suggestedReply: null,
     temperament: null,
     moment: null,

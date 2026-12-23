@@ -42,6 +42,7 @@ import * as TelemetryReports from "./telemetry/Reports.ts";
 import * as TelemetryStore from "./telemetry/TelemetryStore.ts";
 import * as TelemetrySwitch from "./telemetry/TelemetrySwitch.ts";
 import * as SkillRepositories from "./skills/SkillRepositories.ts";
+import * as ScreenModels from "./screen/ScreenModels.ts";
 import * as DiskSpace from "./system/DiskSpace.ts";
 import * as CloudSpeech from "./voice/CloudSpeech.ts";
 import * as PwnedPasswords from "./secrets/PwnedPasswords.ts";
@@ -176,7 +177,8 @@ export const layer = (options: { readonly adminPipe: Option.Option<Pipe.Inherite
     ),
     Layer.provide(
       Layer.mergeAll(
-        engine,
+        // The harnesses again, for bots on people's screens, on the engine's own accounts.
+        ScreenModels.layer.pipe(Layer.provide(Layout.layer), Layer.provideMerge(engine)),
         // Telegram's Bot API, which only Telegram's channel calls, once the person set it up.
         TelegramBotApi.layer,
         DiskSpace.layer,

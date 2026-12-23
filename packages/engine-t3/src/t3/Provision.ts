@@ -10,7 +10,8 @@ import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { IdleCompaction } from "@j3-bots/contracts";
-import type { ToolBridge } from "../Engine.ts";
+import type { HarnessLaunch, ToolBridge } from "../Engine.ts";
+import { launchWords } from "./launchWords.ts";
 import { engineFolders, harnessDefaultHomes, type PrivateFiles } from "./PrivateFiles.ts";
 import { linkSharedSkills } from "./SkillLinks.ts";
 import { editToml, type TomlEdit, type TomlInline, type TomlTable } from "./toml.ts";
@@ -312,6 +313,12 @@ const DRIVERS = {
   "acp-local": "acpRegistry",
 } as const;
 
+/** Each harness's command on the `PATH`, and the variable that names its home. */
+const HARNESSES = {
+  "claude-code": { command: "claude", homeVariable: "CLAUDE_CONFIG_DIR" },
+  codex: { command: "codex", homeVariable: "CODEX_HOME" },
+} as const;
+
 /** The engine's driver for an instance of Claude Code or Codex. */
 export const driverOf = (harness: "claude-code" | "codex") => DRIVERS[harness];
 
@@ -352,7 +359,11 @@ const ENGINE_DEFAULT_INSTANCES = [
  * commands a Codex bot runs get the server user's home back (`codexConfig`),
  * so undefined when the server has no `HOME`.
  */
-const codexProcessHome = (path: Path.Path, input: ProvisionInput, instanceId: string) =>
+const codexProcessHome = (
+  path: Path.Path,
+  input: Pick<ProvisionInput, "home" | "userHome">,
+  instanceId: string,
+) =>
   input.userHome === undefined
     ? undefined
     : path.join(engineFolders(path, input.home).codexHomes, instanceId);
@@ -454,7 +465,7 @@ export const reservedVariable = (name: string): boolean =>
  */
 const instanceVariables = (
   path: Path.Path,
-  input: ProvisionInput,
+  input: Pick<ProvisionInput, "home" | "userHome">,
   spec: InstanceSpec,
 ): ReadonlyArray<SettingsVariable> => {
   switch (spec.kind) {
@@ -817,10 +828,10 @@ const writeJson = Effect.fnUntraced(function* (files: PrivateFiles, file: string
 type SecretStore = Pick<ProvisionInput, "home" | "files">;
 
 /**
- * The values the secret store holds for `names` of `instanceId`'s instance,
- * in order; a name with no value stored is left out.
+ * What the secret store holds for `names` of `instanceId`'s instance, in
+ * order; a name with no value stored is left out.
  */
-export const storedVariableValues = Effect.fnUntraced(function* (
+export const storedVariables = Effect.fnUntraced(function* (
   home: string,
   instanceId: string,
   names: ReadonlyArray<string>,
@@ -828,14 +839,56 @@ export const storedVariableValues = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { secrets } = engineFolders(path, home);
-  const values: Array<Redacted.Redacted<string>> = [];
+  const values = new Map<string, Redacted.Redacted<string>>();
   for (const name of names) {
     const value = yield* fs
       .readFileString(path.join(secrets, secretFileName(instanceId, name)))
       .pipe(Effect.option);
-    if (Option.isSome(value)) values.push(Redacted.make(value.value));
+    if (Option.isSome(value)) values.set(name, Redacted.make(value.value));
   }
   return values;
+});
+
+/**
+ * What runs `spec`'s harness by itself, beside the engine
+ * (`Engine.harnessLaunch`), with the environment the engine would give it:
+ * `inherited`, the engine's own, then the instance's variables, and its home
+ * over both. The engine names Claude Code's and Codex's home variables so,
+ * and finds each by its bare name when the instance names no executable
+ * (**Read** at `64fe9a6`, `ClaudeAdapterV2.ts`, `CodexAdapterV2.ts`). It also
+ * adds what the server user's login shell has on its `PATH`, which this does
+ * not.
+ */
+export const instanceLaunch = Effect.fn("engine.instanceLaunch")(function* (
+  input: Pick<ProvisionInput, "home" | "userHome"> & {
+    readonly inherited: Readonly<Record<string, string>>;
+    readonly platform: string;
+  },
+  spec: Extract<InstanceSpec, { readonly kind: HarnessLaunch["harness"] }>,
+) {
+  const path = yield* Path.Path;
+  const connection = yield* readConnection(input.home);
+  // Windows compares names without case: a variable of the instance's takes
+  // the place of an inherited one written another way.
+  const keyOf = (name: string) => (input.platform === "win32" ? name.toUpperCase() : name);
+  const variables = new Map<string, readonly [name: string, value: Redacted.Redacted<string>]>();
+  const set = (name: string, value: Redacted.Redacted<string>) =>
+    variables.set(keyOf(name), [name, value]);
+  for (const [name, value] of Object.entries(input.inherited)) set(name, Redacted.make(value));
+  for (const { name, value } of instanceVariables(path, input, spec)) {
+    set(name, Redacted.make(value));
+  }
+  if (connection !== null) set(KEY_VARIABLE, Redacted.make(connection.key));
+  const stored = yield* storedVariables(input.home, spec.instanceId, spec.variables);
+  for (const [name, value] of stored) set(name, value);
+  const { command, homeVariable } = HARNESSES[spec.kind];
+  set(homeVariable, Redacted.make(spec.home));
+  return {
+    harness: spec.kind,
+    command: spec.executable ?? command,
+    launchArguments: launchWords(spec.launchArguments),
+    environment: new Map(variables.values()),
+  } satisfies HarnessLaunch;
 });
 
 /** The variables of `spec`'s instance whose values are in the secret store, but the connection's key. */

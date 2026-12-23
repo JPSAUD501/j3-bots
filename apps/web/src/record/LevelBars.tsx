@@ -34,7 +34,8 @@ export function LevelBars({
       bars.current.forEach((bar, index) => {
         if (bar === null) return;
         const weight = WEIGHTS[index] ?? 1;
-        bar.style.transform = `scaleY(${REST + (1 - REST) * shown * weight})`;
+        // The property its class sets at rest: a `transform` would only shrink it further.
+        bar.style.scale = `1 ${REST + (1 - REST) * shown * weight}`;
       });
       frame = requestAnimationFrame(draw);
     };

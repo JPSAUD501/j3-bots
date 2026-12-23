@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type Accelerator, DEFAULT_SHORTCUT } from "@j3-bots/desktop-bridge";
+import {
+  type Accelerator,
+  DEFAULT_SCREEN_SHORTCUT,
+  DEFAULT_SHORTCUT,
+} from "@j3-bots/desktop-bridge";
 import { type KeyboardEvent, useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { pressedShortcut, shortcutLabel } from "../lib/accelerator";
@@ -14,12 +18,35 @@ type Outcome =
   | { readonly _tag: "notSaved" }
   | { readonly _tag: "needsModifier" };
 
+/** Each global shortcut: what it is unless changed, and what it says it opens. */
+const shortcuts = {
+  "quick-access": {
+    preset: DEFAULT_SHORTCUT,
+    title: "settings.shortcut",
+    registered: "settings.shortcut.registered",
+    unavailable: "settings.shortcut.unavailable",
+  },
+  screen: {
+    preset: DEFAULT_SCREEN_SHORTCUT,
+    title: "settings.screenShortcut",
+    registered: "settings.screenShortcut.registered",
+    unavailable: "settings.screenShortcut.unavailable",
+  },
+} as const;
+
 /**
- * The desktop app's global shortcut: what it is, whether it works on this
+ * One of the desktop app's global shortcuts, by what it `opens`: what it is, whether it works on this
  * desktop, and a way to choose another by pressing it. A shortcut the system
  * or another app holds is never taken in place of one that works.
  */
-export function ShortcutSetting({ shortcut }: { shortcut: DesktopShortcut }) {
+export function ShortcutSetting({
+  opens,
+  shortcut,
+}: {
+  readonly opens: keyof typeof shortcuts;
+  readonly shortcut: DesktopShortcut;
+}) {
+  const { preset, ...words } = shortcuts[opens];
   const { t } = useI18n();
   const mac = isMac();
   const labelId = useId();
@@ -67,13 +94,18 @@ export function ShortcutSetting({ shortcut }: { shortcut: DesktopShortcut }) {
       });
     }
     if (outcome?._tag === "notSaved") return t("settings.shortcut.notSaved", { shortcut: current });
-    return t(`settings.shortcut.${state}`, { shortcut: current });
+    return t(
+      state === "registered" || state === "unavailable"
+        ? words[state]
+        : `settings.shortcut.${state}`,
+      { shortcut: current },
+    );
   })();
 
   return (
     <div className="flex flex-col gap-1.5">
       <p id={labelId} className="text-xs">
-        {t("settings.shortcut")}
+        {t(words.title)}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Kbd aria-labelledby={labelId} className="h-7 px-2 text-sm text-foreground">
@@ -93,16 +125,16 @@ export function ShortcutSetting({ shortcut }: { shortcut: DesktopShortcut }) {
         >
           {t("settings.shortcut.change")}
         </Button>
-        {accelerator !== DEFAULT_SHORTCUT && !recording && (
+        {accelerator !== preset && !recording && (
           <Button
             size="sm"
             variant="ghost"
             aria-disabled={changing || undefined}
             onClick={() => {
-              if (!changing) change(DEFAULT_SHORTCUT);
+              if (!changing) change(preset);
             }}
           >
-            {t("settings.shortcut.reset", { shortcut: shortcutLabel(DEFAULT_SHORTCUT, mac) })}
+            {t("settings.shortcut.reset", { shortcut: shortcutLabel(preset, mac) })}
           </Button>
         )}
       </div>

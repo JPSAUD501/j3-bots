@@ -43,6 +43,7 @@ import { DEFECT_RETRY, type Pass, onePassAtATime, passOutcome, reconcile } from 
 import { roomsIgnoredStopSql } from "./RoomStates.ts";
 import { SessionGate } from "./SessionGate.ts";
 import { sessionLoss } from "./sessionRecords.ts";
+import { LiveScreens } from "../screen/LiveScreens.ts";
 import { Signals } from "./Signals.ts";
 import { stopKey, stopTargets } from "./stopTargets.ts";
 import { LittleOnes } from "./LittleOnes.ts";
@@ -222,6 +223,7 @@ export const layer = Layer.effect(
     const gate = yield* SessionGate;
     const ledger = yield* Ledger;
     const signals = yield* Signals;
+    const screens = yield* LiveScreens;
     const observer = yield* Observer;
     const readiness = yield* Readiness;
     const receipts = yield* CommandReceipts;
@@ -549,6 +551,7 @@ export const layer = Layer.effect(
           }
           yield* record(input.botId, { _tag: "bot" });
           yield* stopRoutineRuns(input.botId);
+          yield* sql.afterCommit(screens.halt(input.botId));
         }),
       });
     });

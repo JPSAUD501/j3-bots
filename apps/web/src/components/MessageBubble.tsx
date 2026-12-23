@@ -30,6 +30,7 @@ import { ElsewhereQuote, ReplyButton, SentQuoteComments, SentQuotes } from "./Qu
 import { type OnReact, ReactButton, ReactionPills, type ReactionView } from "./Reactions";
 import { ApplyThemeOffer } from "./ApplyThemeOffer";
 import { RecordOffer, type RecordScreen } from "./RecordOffer";
+import { type OpenScreen, ScreenOffer } from "./ScreenOffer";
 import { SpeakerFace, SpeakerName, speakerGutter } from "./Speaker";
 import { VisualCard } from "./VisualCard";
 import { Button } from "./ui/button";
@@ -54,6 +55,10 @@ export const botCorners: Record<GroupPosition, string> = {
   middle: "rounded-l-sm",
   last: "rounded-l-sm",
 };
+
+/** A message's bubble, whoever wrote it: its room and its words' size. */
+const bubbleClass =
+  "rounded-bubble px-3 py-1.5 text-base pointer-coarse:py-2 pointer-coarse:text-lg";
 
 // A bot's text shows from the top down, a soft edge sweeping over it, at a reading pace: the
 // bubble has its full size from the start, so nothing below it moves.
@@ -135,6 +140,11 @@ interface MessageBubbleProps {
    */
   readonly recordScreen?: RecordScreen;
   /**
+   * Where a bot's offer to do something on the person's screen leads, which
+   * shows under its message. Without it, it shows none.
+   */
+  readonly openScreen?: OpenScreen;
+  /**
    * What the operator can do with a message of a conversation they only read
    * here, in place of React and Reply: a bar under it that shows while the
    * pointer is on the message or focus is in it.
@@ -164,6 +174,7 @@ export function MessageBubble({
   reply,
   sourceLit = false,
   recordScreen,
+  openScreen,
   readOnlyActions,
 }: MessageBubbleProps) {
   const ctx = usePresentation();
@@ -199,6 +210,13 @@ export function MessageBubble({
     message.author._tag === "bot" &&
     message.offer?.kind === "record-screen"
       ? (recordScreen ?? null)
+      : null;
+  const onScreen =
+    message._tag === "message" &&
+    message.author._tag === "bot" &&
+    message.offer?.kind === "use-screen" &&
+    openScreen !== undefined
+      ? { botId: message.author.botId, goal: message.offer.goal ?? null, screen: openScreen }
       : null;
   const offeredTheme =
     message._tag === "message" &&
@@ -325,7 +343,8 @@ export function MessageBubble({
             data-slot="bubble"
             title={time}
             className={cn(
-              "max-w-full rounded-bubble px-3 py-1.5 text-base pointer-coarse:py-2 pointer-coarse:text-lg",
+              "max-w-full",
+              bubbleClass,
               fromOperator
                 ? [
                     "origin-bottom-right bg-bubble-operator text-bubble-operator-foreground",
@@ -426,6 +445,7 @@ export function MessageBubble({
         </div>
       )}
       {recording !== null && <RecordOffer recording={recording} />}
+      {onScreen !== null && <ScreenOffer {...onScreen} />}
       {offeredTheme !== null && <ApplyThemeOffer themeId={offeredTheme} />}
       {reactions !== null && (
         <ReactionPills

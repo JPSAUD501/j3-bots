@@ -32,6 +32,7 @@ export * from "./readingList.ts";
 export * from "./room.ts";
 export * from "./routine.ts";
 export * from "./rpc.ts";
+export * from "./screen.ts";
 export * from "./search.ts";
 export * from "./secrets.ts";
 export * from "./section.ts";

@@ -324,6 +324,12 @@ const rosterWhole = {
    */
   computers: Schema.optionalKey(Schema.Literal(true)),
   /**
+   * Always `true` from a server that serves the screen link
+   * (`HTTP_PATHS.screenLink`, decision 0192); the desktop app offers to
+   * have a bot on the screen only then.
+   */
+  screenRuns: Schema.optionalKey(Schema.Literal(true)),
+  /**
    * Always `true` from a server that serves `ThemeRpcs` and takes
    * `say`'s theme offer; a client offers saved themes, the server's
    * default and Create from colors only then.

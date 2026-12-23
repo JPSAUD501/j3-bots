@@ -77,6 +77,7 @@ import {
   EngineIncompatible,
   EngineIndeterminate,
   EngineUnavailable,
+  HarnessNotLaunchable,
   ModelUnavailable,
   OpenRejected,
   PermissionModeRefused,
@@ -105,7 +106,7 @@ import {
   type SyncToken,
   TurnId,
 } from "../ids.ts";
-import { engineCommand } from "./Command.ts";
+import { engineCommand, engineEnvironment } from "./Command.ts";
 import { makeEngineRpc } from "./Connection.ts";
 import { type InstanceMutation, type SettingsPatch, withoutBrowserAccess } from "./Settings.ts";
 import { secretAnswerFor } from "./secretAnswer.ts";
@@ -150,6 +151,7 @@ import {
   instanceIdFor,
   provision,
   forgetInstanceSecrets,
+  instanceLaunch,
   provisionInstance,
   sameInstance,
   sameRuntime,
@@ -158,7 +160,7 @@ import {
   linkHomeSkills,
   linkProjectSkills,
   writeBasePrompt,
-  storedVariableValues,
+  storedVariables,
   storeVariables,
   type InstanceSpec,
 } from "./Provision.ts";
@@ -541,14 +543,15 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     ) {
       return read.values;
     }
-    const values = (yield* storedVariableValues(
+    const stored = yield* storedVariables(
       options.home,
       instanceIdFor(provider.id),
       provider.variables,
     ).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
-    )).map((value) => Redacted.value(value));
+    );
+    const values = [...stored.values()].map((value) => Redacted.value(value));
     yield* Ref.update(variableValues, (known) =>
       new Map(known).set(provider.id, { names: provider.variables, values }),
     );
@@ -2951,6 +2954,40 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   }, provisioning.withPermits(1));
 
   /**
+   * How to run a provider's harness beside the engine (`Engine.harnessLaunch`),
+   * on the executable the engine runs it on now.
+   */
+  const harnessLaunch = Effect.fn("Engine.harnessLaunch")(function* (providerId: ProviderId) {
+    const refused = (reason: HarnessNotLaunchable["reason"]) =>
+      new HarnessNotLaunchable({ providerId, reason });
+    const provider = (yield* SubscriptionRef.get(providers)).find(({ id }) => id === providerId);
+    if (provider === undefined) return yield* refused("unknown");
+    const spec = (yield* liveSpecOf)(provider);
+    if (spec.kind === "acp-local") return yield* refused("not-a-harness");
+    if (!spec.enabled || (yield* Ref.get(provisioned)).disabled.has(spec.instanceId)) {
+      return yield* refused("disabled");
+    }
+    return yield* instanceLaunch(
+      {
+        home: options.home,
+        userHome,
+        inherited: engineEnvironment(process.env, process.platform),
+        platform: process.platform,
+      },
+      spec,
+    ).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+      Effect.catch((cause) =>
+        Effect.logWarning("A harness cannot run beside the engine", { cause }).pipe(
+          Effect.annotateLogs({ providerId }),
+          Effect.andThen(refused("connection")),
+        ),
+      ),
+    );
+  });
+
+  /**
    * Sends the engine again what it did not take, every `REDELIVERY_INTERVAL`
    * while it runs, so an account turned off or removed is not left running
    * there until the next start.
@@ -3105,6 +3142,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     setHarnessExecutable,
     setProviders,
     storeProviderVariables,
+    harnessLaunch,
     consoleLink,
     linkSharedSkills: linkSharedSkillsNow,
     linkBotSkills,

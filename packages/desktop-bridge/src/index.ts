@@ -41,6 +41,7 @@ export * from "./presence.ts";
 export * from "./inPage.ts";
 export * from "./connections.ts";
 export * from "./recording.ts";
+export * from "./screen.ts";
 // The server, as the desktop app keeps it: the origin the contract defines.
 export { ServerOrigin } from "@j3-bots/contracts";
 
@@ -1034,6 +1035,9 @@ export type Accelerator = typeof Accelerator.Type;
 /** The shortcut that opens quick access until the operator chooses another. */
 export const DEFAULT_SHORTCUT: Accelerator = "CommandOrControl+Shift+J";
 
+/** The shortcut that puts the primary bot on the screen until the operator chooses another. */
+export const DEFAULT_SCREEN_SHORTCUT: Accelerator = "CommandOrControl+Shift+Y";
+
 /**
  * Whether the global shortcut works. `registered`: it does. `taken`: another
  * app or the system holds it. `unavailable`: this desktop lets no app hold a
@@ -1172,6 +1176,8 @@ export const HostedBridge = Schema.Struct({
   askScreenAccess: Callable,
   shortcutStatus: Callable,
   setShortcut: Callable,
+  screenShortcutStatus: Callable,
+  setScreenShortcut: Callable,
   useThisComputer: Callable,
   connectToServerInstead: Callable,
   localDevice: Callable,
@@ -1206,6 +1212,15 @@ export const HostedBridge = Schema.Struct({
   recorderControl: Callable,
   recorderFailed: Callable,
   onRecorderCue: Callable,
+  screenHome: Callable,
+  openScreen: Callable,
+  screenBarSaid: Callable,
+  screenLooked: Callable,
+  screenSame: Callable,
+  screenNotes: Callable,
+  onScreenBar: Callable,
+  onScreenBarCue: Callable,
+  onScreenMarks: Callable,
   linkBrowser: Callable,
   browserState: Callable,
   onBrowser: Callable,

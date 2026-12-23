@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { MicrophoneOpening, OpenMicrophone } from "../components/Dictation";
+import type { MicrophoneListener } from "../components/Dictation";
+import type { MicrophoneFailure } from "../components/microphoneFailure";
 import { PCM_CAPTURE } from "./pcmCapture";
 import worklet from "./pcmCapture.worklet.ts?worker&url";
 
@@ -8,8 +9,16 @@ import worklet from "./pcmCapture.worklet.ts?worker&url";
 // apps/web/src/speech/browserPcmCapture.ts, MIT): `getUserMedia`, then an
 // audio worklet that hands the page mono samples at the voice socket's rate.
 
+/** Opens the microphone, and hands over its track beside the samples of it. */
+export type OpenTrack = (
+  listener: MicrophoneListener,
+) => Promise<
+  | { readonly _tag: "open"; readonly track: MediaStreamTrack; readonly stop: () => void }
+  | { readonly _tag: "failed"; readonly reason: MicrophoneFailure }
+>;
+
 /** Why the microphone did not open, from the error `getUserMedia` or the audio graph threw. */
-const failureOf = (error: unknown): Extract<MicrophoneOpening, { _tag: "failed" }>["reason"] => {
+const failureOf = (error: unknown): MicrophoneFailure => {
   if (!(error instanceof DOMException)) return "failed";
   switch (error.name) {
     case "NotAllowedError":
@@ -25,10 +34,10 @@ const failureOf = (error: unknown): Extract<MicrophoneOpening, { _tag: "failed" 
 
 /**
  * Opens the microphone, mono with the system's echo cancellation and noise
- * suppression, and records until `stop`: every track stopped and the audio
+ * suppression, and records until `stop`: the track stopped and the audio
  * context closed, so the system's microphone indicator goes out at once.
  */
-export const openMicrophone: OpenMicrophone = async (listener) => {
+export const openMicrophone: OpenTrack = async (listener) => {
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -37,12 +46,14 @@ export const openMicrophone: OpenMicrophone = async (listener) => {
   } catch (error) {
     return { _tag: "failed", reason: failureOf(error) };
   }
+  const [track] = stream.getAudioTracks();
+  if (track === undefined) return { _tag: "failed", reason: "no-microphone" };
   const context = new AudioContext();
   let stopped = false;
   const stop = () => {
     if (stopped) return;
     stopped = true;
-    for (const track of stream.getTracks()) track.stop();
+    track.stop();
     void context.close();
   };
   const lost = () => {
@@ -58,7 +69,7 @@ export const openMicrophone: OpenMicrophone = async (listener) => {
     });
     node.port.start();
     node.addEventListener("processorerror", lost);
-    for (const track of stream.getTracks()) track.addEventListener("ended", lost);
+    track.addEventListener("ended", lost);
     context.createMediaStreamSource(stream).connect(node);
     // The worklet writes no output: connected, the graph runs, and nothing is heard.
     node.connect(context.destination);
@@ -67,5 +78,5 @@ export const openMicrophone: OpenMicrophone = async (listener) => {
     stop();
     return { _tag: "failed", reason: failureOf(error) };
   }
-  return { _tag: "open", stop };
+  return { _tag: "open", track, stop };
 };

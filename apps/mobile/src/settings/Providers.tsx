@@ -21,6 +21,7 @@ import {
   engineProblem,
   providerCheckChoices,
   providerCheckText,
+  screenAccountChoices,
   timeInSentence,
 } from "@j3-bots/client-runtime/wording";
 import { useState } from "react";
@@ -104,6 +105,7 @@ export function ProvidersSection() {
         <HarnessSwitch setting="autoUpdateHarnesses" connected={connected} />
       )}
       <HarnessSwitch setting="suggestReplies" connected={connected} />
+      <ScreenAccount engine={engine} connected={connected} />
       <AccountsAdvanced connected={connected} />
     </Section>
   );
@@ -216,6 +218,61 @@ function HarnessSwitch(props: {
       {/* Only under the switch whose save failed: the two share one save. */}
       <Problem>
         {watching && save._tag === "failed" && save.changes[props.setting] !== undefined
+          ? t("settings.saveFailed")
+          : null}
+      </Problem>
+    </View>
+  );
+}
+
+/**
+ * The account a bot on the person's computer's screen runs on (decision
+ * 0192). Saves as it is chosen; a server that predates it shows nothing.
+ */
+function ScreenAccount(props: { readonly engine: EngineStatus; readonly connected: boolean }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const client = useJ3Client();
+  const settings = useSettings();
+  const save: SettingsSaves["harnesses"] = useReadable(client.settingsSaves.harnesses);
+  const saving = save._tag === "saving";
+  // A save under way when Settings opened is followed by the choice it changes.
+  const [watching, setWatching] = useState(saving && save.changes.screenProvider !== undefined);
+  if (settings._tag !== "ready") return null;
+  const current = settings.value.screenProvider;
+  if (current === undefined) return null;
+  const chosen =
+    saving && save.changes.screenProvider !== undefined ? save.changes.screenProvider : current;
+  const choices = screenAccountChoices(props.engine, chosen, i18n);
+  if (choices.length === 0) return null;
+  const readOnly = saving || !props.connected;
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t("accounts.screen")}
+      className="gap-1"
+    >
+      <Text className="text-xs font-medium text-muted-foreground">{t("accounts.screen")}</Text>
+      {choices.map((choice) => (
+        <ChoiceRow
+          key={choice.id ?? ""}
+          kind="one"
+          label={choice.name}
+          selected={choice.id === chosen}
+          unavailable={readOnly}
+          onPress={() => {
+            if (readOnly) return;
+            setWatching(true);
+            void client.updateSettings({
+              section: "harnesses",
+              changes: { screenProvider: choice.id },
+            });
+          }}
+        />
+      ))}
+      <Quiet>{t("accounts.screen.hint")}</Quiet>
+      <Problem>
+        {watching && save._tag === "failed" && save.changes.screenProvider !== undefined
           ? t("settings.saveFailed")
           : null}
       </Problem>

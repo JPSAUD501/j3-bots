@@ -95,6 +95,7 @@ import { WhatsNewAfterUpdate } from "../components/WhatsNew";
 import { SignOutDevice } from "../components/SignOutDevice";
 import { Button } from "../components/ui/button";
 import { recordScreenIn } from "../components/RecordOffer";
+import { openScreenWith } from "../components/ScreenOffer";
 import { TelegramButton } from "../components/telegram/TelegramButton";
 import { telegramDetails, telegramHistory } from "../components/telegram/deferred";
 import { Timeline, type TimelineIntents } from "../components/Timeline";
@@ -959,6 +960,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                     onOpenBot={(botId) => navigation.select({ _tag: "bot", botId })}
                     quotes={{ reveal, drafting }}
                     recordScreen={writes ? recordScreenIn(intents.recordScreen, target) : null}
+                    openScreen={writes ? openScreenWith(intents.openScreen) : null}
                     openAt={!telegramOpen && view.phase === "ready" ? navigation.at : null}
                   />
                 </AppStageProvider>

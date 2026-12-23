@@ -20,14 +20,16 @@ import { isHidden, needsOperator } from "../stores/Roster.ts";
 
 /**
  * What the bot's Stop offers: `force` while its AI ignores a Stop
- * (`Bot.forceStop`), which a Force stop ends; `offered` while a turn runs, or
- * background work holds a change of its settings, which stopping applies.
+ * (`Bot.forceStop`), which a Force stop ends; `offered` while a turn runs, it
+ * is at a request on a person's screen, or background work holds a change of
+ * its settings, which stopping applies.
  */
 export type BotStop = "hidden" | "offered" | "force";
 
 export const botStop = (bot: Bot): BotStop => {
   if (bot.forceStop) return "force";
-  return bot.state._tag === "thinking" || bot.state._tag === "working" || bot.settingsHeld
+  const { state, onScreen, settingsHeld } = bot;
+  return state._tag === "thinking" || state._tag === "working" || onScreen || settingsHeld
     ? "offered"
     : "hidden";
 };

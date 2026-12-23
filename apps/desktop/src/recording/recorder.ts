@@ -734,6 +734,8 @@ export const serve = Effect.fn("desktop.recorder")(function* (options: Options) 
   return {
     /** Whether a recording is under way. */
     recording: () => live !== null,
+    /** Whether `window` is the recorder's control, which stays in sight while it records. */
+    owns: (window: BrowserWindow) => window === live?.pill,
     /**
      * Whether `contents` may have the screens: only the recorder's control,
      * while it records. Electron names no type for a screen's capture

@@ -337,6 +337,26 @@ export const CatchUpNote = Schema.Union([
    * none is left but its own. One per bot and message while it waits.
    */
   Schema.TaggedStruct("reactions", { entryId: EntryId }),
+  /**
+   * The operator had the bot on their own screen (decision 0192), which its
+   * main session did not see: what they asked there, each with what the bot
+   * did and said, one thing a line, and how it ended; `left` is how many
+   * before those are not told. One per time on the screen (`entryId`) while
+   * it waits.
+   */
+  Schema.TaggedStruct("screen-run", {
+    entryId: EntryId,
+    startedAt: Schema.DateTimeUtc,
+    requests: Schema.Array(
+      Schema.Struct({
+        at: Schema.DateTimeUtc,
+        asked: Schema.String,
+        text: Schema.String,
+        ended: Schema.Literals(["done", "stopped", "failed"]),
+      }),
+    ),
+    left: Schema.Int,
+  }),
   /** The bot's main session was replaced; `digest` is what the new one is told of the conversation. */
   Schema.TaggedStruct("session-rotated", {
     digest: Schema.Array(

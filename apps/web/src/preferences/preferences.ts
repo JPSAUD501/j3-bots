@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type Appearance, LANGUAGES, ThemeId } from "@j3-bots/contracts";
 import { colors } from "@j3-bots/design-tokens";
+import { PAGES_LOOK_KEYS } from "@j3-bots/desktop-bridge";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
-import { drawLook, keepLook, LOOK_KEY, lookFrom, storedLook, type ThemeLook } from "../themes/look";
-import { LANGUAGE_KEY } from "./keys";
+import { drawLook, keepLook, lookFrom, storedLook, type ThemeLook } from "../themes/look";
 
 /**
  * The appearance this browser shows, the theme it picked and its language.
@@ -23,7 +23,11 @@ const AppearanceChoice = Schema.Literals(["system", "light", "dark"]);
 const LanguageChoice = Schema.Literals(["system", ...LANGUAGES]);
 export type LanguageChoice = typeof LanguageChoice.Type;
 
-const KEYS = { appearance: "j3:appearance", language: LANGUAGE_KEY, theme: "j3:theme" } as const;
+const KEYS = {
+  appearance: PAGES_LOOK_KEYS.appearance,
+  language: PAGES_LOOK_KEYS.language,
+  theme: "j3:theme",
+} as const;
 
 interface Preferences {
   readonly appearance: Appearance;
@@ -121,7 +125,7 @@ function refresh() {
 
 systemDark.addEventListener("change", refresh);
 window.addEventListener("storage", (event) => {
-  if (event.key === LOOK_KEY) {
+  if (event.key === PAGES_LOOK_KEYS.theme) {
     // Another page of this app, such as the main window, changed the theme.
     look = lookFrom(event.newValue);
     drawLook(shownLook());

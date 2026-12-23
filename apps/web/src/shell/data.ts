@@ -465,6 +465,12 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
    * browser, where a bot's offer to record says to open the app on the computer.
    */
   readonly recordScreen?: (target: AppTarget) => void;
+  /**
+   * In the desktop app facing a server that serves it, puts the bot on the
+   * person's screen (decision 0192), with `goal` already written in its bar.
+   * Absent elsewhere, where a bot's offer to do so says to open the app.
+   */
+  readonly openScreen?: (botId: BotId, goal: string | null) => void;
   /** Resolves with the new bot's id once the server has created it, or with why it did not. */
   readonly createBot: (draft: NewBot) => Promise<IntentResult<BotId>>;
   readonly newBot: () => void;
@@ -585,6 +591,8 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   readonly browserImport?: DesktopBrowserImportIntents;
   /** In the desktop app, the global shortcut that shows it. Absent in a browser. */
   readonly shortcut?: DesktopShortcut;
+  /** In the desktop app, the global shortcut that puts the primary bot on the screen. Absent in a browser. */
+  readonly screenShortcut?: DesktopShortcut;
   /**
    * In the desktop app connected to a server that has it, whether bots may
    * use this computer (decision 0148), which the app keeps. Absent in a
@@ -763,7 +771,7 @@ export interface DesktopBrowserImportIntents {
   readonly bookmarks: BookmarksWriter | null;
 }
 
-/** The desktop app's global shortcut, which shows it with the cursor in the composer. */
+/** A global shortcut of the desktop app's: quick access's, or the one that puts the primary bot on the screen. */
 export interface DesktopShortcut {
   /** The shortcut, and whether it works. */
   readonly status: ShortcutStatus;

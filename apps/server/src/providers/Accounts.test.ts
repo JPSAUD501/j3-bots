@@ -8,6 +8,7 @@ import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import { ServerConfig } from "../config.ts";
 import { homeLayout } from "../home/entries.ts";
+import { SettingsService } from "../settings/SettingsService.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { ProviderAccounts } from "./Accounts.ts";
 
@@ -90,24 +91,29 @@ it.effect("turns the first account of a harness off and on, and never removes it
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
-it.effect("removes an account the operator added, with the sign-in in its home", () =>
-  Effect.gen(function* () {
-    const accounts = yield* ProviderAccounts;
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const { home } = yield* ServerConfig;
-    const added = yield* accounts.add({ commandId: command(), harness: "codex", name: "Codex" });
-    const folder = homeLayout(path, home).providerHome(added);
-    yield* fs.makeDirectory(folder, { recursive: true });
-    yield* fs.writeFileString(path.join(folder, "auth.json"), "{}");
-    yield* accounts.remove({ commandId: command(), providerId: added });
-    assert.isFalse((yield* lastGiven).some((provider) => provider.id === added));
-    assert.isFalse(yield* fs.exists(folder));
-    const missing = yield* accounts
-      .setUp({ commandId: command(), providerId: added, changes: { enabled: false } })
-      .pipe(Effect.flip);
-    assert.deepInclude(missing, { _tag: "NotFound", resource: "provider" });
-  }).pipe(Effect.provide(TestDomain.layer)),
+it.effect(
+  "removes an account the operator added, with the sign-in in its home and the choice of it",
+  () =>
+    Effect.gen(function* () {
+      const accounts = yield* ProviderAccounts;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { home } = yield* ServerConfig;
+      const settings = yield* SettingsService;
+      const added = yield* accounts.add({ commandId: command(), harness: "codex", name: "Codex" });
+      yield* settings.update({ commandId: command(), changes: { screenProvider: added } });
+      const folder = homeLayout(path, home).providerHome(added);
+      yield* fs.makeDirectory(folder, { recursive: true });
+      yield* fs.writeFileString(path.join(folder, "auth.json"), "{}");
+      yield* accounts.remove({ commandId: command(), providerId: added });
+      assert.isFalse((yield* lastGiven).some((provider) => provider.id === added));
+      assert.isFalse(yield* fs.exists(folder));
+      assert.isNull((yield* settings.get).screenProvider);
+      const missing = yield* accounts
+        .setUp({ commandId: command(), providerId: added, changes: { enabled: false } })
+        .pipe(Effect.flip);
+      assert.deepInclude(missing, { _tag: "NotFound", resource: "provider" });
+    }).pipe(Effect.provide(TestDomain.layer)),
 );
 
 it.effect(

@@ -113,6 +113,10 @@ export const IPC_CHANNELS = {
   shortcut: "j3bots:shortcut",
   /** `ShortcutRequest`, answered with `ShortcutChange`. */
   setShortcut: "j3bots:set-shortcut",
+  /** The screen's own shortcut (decision 0192). Answers `ShortcutStatus`. */
+  screenShortcut: "j3bots:screen-shortcut",
+  /** `ShortcutRequest` for the screen's own shortcut, answered with `ShortcutChange`. */
+  setScreenShortcut: "j3bots:set-screen-shortcut",
   /** Runs the bots on this computer, and loads the page again on its server. Answers `UseThisComputerResult`. */
   useThisComputer: "j3bots:use-this-computer",
   /**
@@ -202,6 +206,25 @@ export const IPC_CHANNELS = {
   recorderFailed: "j3bots:recorder-failed",
   /** From the main process, to the recorder's page: `RecorderCue`. */
   recorderCue: "j3bots:recorder-cue",
+  /** `ScreenHome`, from the main window's page, each time it changes. Not answered. */
+  screenHome: "j3bots:screen-home",
+  /** `ScreenOpen`: puts a bot on the screen. Not answered. */
+  openScreen: "j3bots:open-screen",
+  /** `ScreenBarSaid`, from the bar's page only. Not answered. */
+  screenBarSaid: "j3bots:screen-bar-said",
+  /** `ScreenLooked`, from the bar's page only. Not answered. */
+  screenLooked: "j3bots:screen-looked",
+  /** `ScreenSame`, from the bar's page only. Not answered. */
+  screenSame: "j3bots:screen-same",
+  /** From the main process, to the bar's page: `ScreenBar`. */
+  screenBar: "j3bots:screen-bar",
+  /** From the main process, to the bar's page: `ScreenBarCue`. */
+  screenBarCue: "j3bots:screen-bar-cue",
+  /** The marks' page is loaded and asks for the `ScreenMarks`. Not answered. */
+  screenMarksWanted: "j3bots:screen-marks-wanted",
+  screenNotes: "j3bots:screen-notes",
+  /** From the main process, to the marks' page: `ScreenMarks`. */
+  screenMarks: "j3bots:screen-marks",
   /**
    * `BrowserLink`, from the main window's page: the server the browser serves,
    * as the page is signed in to it, or `null`. Not answered.
@@ -431,6 +454,8 @@ export interface DesktopBridge {
   readonly askScreenAccess: () => Promise<unknown>;
   readonly shortcutStatus: () => Promise<unknown>;
   readonly setShortcut: (accelerator: string) => Promise<unknown>;
+  readonly screenShortcutStatus: () => Promise<unknown>;
+  readonly setScreenShortcut: (accelerator: string) => Promise<unknown>;
   readonly useThisComputer: () => Promise<unknown>;
   readonly connectToServerInstead: () => Promise<unknown>;
   /** Signs this computer in to its own server (a `LocalDeviceRequest`). */
@@ -502,6 +527,24 @@ export interface DesktopBridge {
   readonly recorderFailed: (failure: unknown) => void;
   /** Calls `listener` with each cue for the recorder (a `RecorderCue`); answers a function that stops it. */
   readonly onRecorderCue: (listener: (cue: unknown) => void) => () => void;
+  /** Tells the app which bot its shortcut puts on the screen (a `ScreenHome`). */
+  readonly screenHome: (home: unknown) => void;
+  /** Puts a bot on the screen (a `ScreenOpen`). */
+  readonly openScreen: (request: unknown) => void;
+  /** What the person did on the bar (a `ScreenBarSaid`). */
+  readonly screenBarSaid: (said: unknown) => void;
+  /** A picture of the screen the app asked for (a `ScreenLooked`). */
+  readonly screenLooked: (looked: unknown) => void;
+  /** Whether the screen still looks as it did (a `ScreenSame`). */
+  readonly screenSame: (same: unknown) => void;
+  /** Calls `listener` with each `ScreenBar`; answers a function that stops it. */
+  readonly onScreenBar: (listener: (bar: unknown) => void) => () => void;
+  /** Calls `listener` with each `ScreenBarCue`; answers a function that stops it. */
+  readonly onScreenBarCue: (listener: (cue: unknown) => void) => () => void;
+  /** Asks for the marks, then calls `listener` with each `ScreenMarks`; answers a function that stops it. */
+  readonly onScreenMarks: (listener: (marks: unknown) => void) => () => void;
+  /** Where the marks' page put its notes (a `ScreenNotes`). */
+  readonly screenNotes: (notes: unknown) => void;
   /** Tells the app which server its browser serves (a `BrowserLink`). */
   readonly linkBrowser: (link: unknown) => void;
   readonly browserState: () => Promise<unknown>;

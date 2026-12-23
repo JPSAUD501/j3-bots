@@ -194,6 +194,8 @@ function previewSummary(
       return t("summary.app", { name: text });
     case "bot-app":
       return t("summary.botApp", { name: text });
+    case "screen-run":
+      return t("summary.screenRun");
     case "bot-app-delete":
       return t(current ? "summary.asksDeleteApp" : "summary.askedDeleteApp", { name: text });
     case "browser-extension":

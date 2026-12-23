@@ -22,6 +22,7 @@ import { addressingOf, mentionChoicesOf } from "../components/mentionChoices";
 import { toneClass } from "../components/RosterRow";
 import { SwapText } from "../components/SwapText";
 import { recordScreenIn } from "../components/RecordOffer";
+import { openScreenWith } from "../components/ScreenOffer";
 import { Timeline, type TimelineIntents } from "../components/Timeline";
 import { EarlierEntries } from "../components/EarlierEntries";
 import { scrollToEnd, ToLatest } from "../components/ToLatest";
@@ -85,6 +86,7 @@ export type QuickAccessIntents = TimelineIntents &
     | "forceStopBot"
     | "secrets"
     | "recordScreen"
+    | "openScreen"
   >;
 
 interface QuickAccessProps {
@@ -463,6 +465,7 @@ export function QuickAccess({
                               : null,
                           }}
                           recordScreen={recordScreenIn(intents.recordScreen, target)}
+                          openScreen={openScreenWith(intents.openScreen)}
                         />
                       </div>
                     </div>

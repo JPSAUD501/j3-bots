@@ -74,6 +74,7 @@ import {
   SiteOrigin,
 } from "@j3-bots/contracts";
 import {
+  DEFAULT_SCREEN_SHORTCUT,
   type BrowserContextMenu,
   type BrowserWindowKind,
   type DesktopBrowserState,
@@ -111,6 +112,7 @@ import {
   avatarStates,
 } from "@j3-bots/design-tokens";
 import * as DateTime from "effect/DateTime";
+import * as Struct from "effect/Struct";
 import { ChevronLeftIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { ReleaseNotesPage } from "../components/ReleaseNotesPage";
 import { WhatsNewSection } from "../components/WhatsNew";
@@ -402,6 +404,11 @@ import { ShownThemesProvider } from "../themes/ThemeRuntime";
 import { sampleSentEvents } from "./usageData";
 import { SentPanel } from "../components/UsageData";
 import { useSampleSecrets } from "./sampleSecrets";
+import { sampleBar, sampleCursor, sampleMarks, screenBotOf, screenProblems } from "./sampleScreen";
+import { ShortcutSetting } from "../components/ShortcutSetting";
+import type { EarsState } from "../screen/ears";
+import { ScreenBar, type ScreenBarProps } from "../screen/ScreenBar";
+import { ScreenMarks } from "../screen/ScreenMarks";
 import { ordered, withOwnReaction } from "./entries";
 import { galleryVariants } from "./variants";
 import { galleryImage } from "./workImages";
@@ -515,6 +522,8 @@ export default function GalleryPage() {
                   <QuotesSection />
                   <RecordOfferSection />
                   <ScreenRecordingSection />
+                  <OpeningOnYourScreenSection />
+                  <OnYourScreenSection />
                   <DocumentsSection />
                   <CardsSection />
                   <BrowserLineSection />
@@ -1922,6 +1931,7 @@ function BubblesSection() {
               drafting: null,
             }}
             recordScreen={null}
+            openScreen={null}
           />
         </div>
       </Labeled>
@@ -1942,6 +1952,7 @@ function BubblesSection() {
               drafting: null,
             }}
             recordScreen={null}
+            openScreen={null}
           />
         </div>
       </Labeled>
@@ -2217,6 +2228,422 @@ function ScreenRecordingSection() {
   );
 }
 
+const earsOff: EarsState = { _tag: "off", why: null };
+const earsOn = { _tag: "on", level: heldLevel, by: "ChatGPT", worded: 0 } satisfies EarsState;
+
+/** A wallpaper under what floats over the screen, a light one or a dark one, as a photo would be. */
+const wallpapers: Readonly<Record<keyof Themed, string>> = {
+  light:
+    "radial-gradient(60% 80% at 20% 10%, #fdf3dc 0%, transparent 70%), radial-gradient(70% 70% at 85% 25%, #9cc7e8 0%, transparent 70%), radial-gradient(90% 60% at 60% 100%, #7fa86b 0%, transparent 75%), linear-gradient(#cfe3ef, #c9b98a)",
+  dark: "radial-gradient(50% 70% at 75% 15%, #58407c 0%, transparent 70%), radial-gradient(80% 60% at 15% 90%, #0e3a4a 0%, transparent 75%), radial-gradient(40% 40% at 55% 60%, #a14e3a 0%, transparent 80%), linear-gradient(#141627, #0b0d14)",
+};
+
+function BarFrame({
+  label,
+  height,
+  wallpaper,
+  bar,
+  ears = bar.hears === null ? earsOff : earsOn,
+  ...props
+}: { label: string; height: number; wallpaper: keyof Themed } & Pick<ScreenBarProps, "bar"> &
+  Partial<Omit<ScreenBarProps, "bar">>) {
+  return (
+    <Frame label={label} width={420} height={height}>
+      <div
+        className="flex h-full items-start justify-center pt-2"
+        style={{ background: wallpapers[wallpaper] }}
+      >
+        <ScreenBar
+          bar={bar}
+          ears={ears}
+          onMicrophone={nothing}
+          onWrote={nothing}
+          focus={0}
+          tellsPointsOnly={false}
+          said={nothing}
+          {...props}
+        />
+      </div>
+    </Frame>
+  );
+}
+
+/** A page of some other app, whose colors are its own: what the marks are drawn over. */
+function SamplePage({ theme }: { theme: keyof Themed }) {
+  const dark = theme === "dark";
+  const line = dark ? "#2c3140" : "#d9dee7";
+  return (
+    <div
+      className="absolute inset-0 text-sm"
+      style={{ background: dark ? "#11141c" : "#f7f8fa", color: dark ? "#d5dae6" : "#2a3140" }}
+    >
+      <p className="absolute top-5 left-10 text-lg font-semibold">Invoice 2041</p>
+      {["Design work", "Hosting, October", "Shipping"].map((item, index) => (
+        <p
+          key={item}
+          className="absolute left-10 flex w-64 justify-between border-b py-1.5"
+          style={{ top: 60 + index * 34, borderColor: line }}
+        >
+          <span>{item}</span>
+          <span className="tabular-nums">{["1,180.00", "84.00", "48.00"][index]}</span>
+        </p>
+      ))}
+      <p className="absolute top-[164px] left-10 flex h-9 w-64 items-center justify-between font-semibold">
+        <span>Total</span>
+        <span className="tabular-nums">1,312.00</span>
+      </p>
+      <p className="absolute top-20 right-6 text-xs">Invoices (12)</p>
+      <div
+        className="absolute flex h-9 w-32 items-center justify-center rounded-md text-xs font-semibold"
+        style={{ left: 576, top: 354, background: "#2f6fed", color: "#ffffff" }}
+      >
+        Save changes
+      </div>
+    </div>
+  );
+}
+
+function OnYourScreenSection() {
+  const { scout, wren } = team.bots;
+  const answer =
+    "It still has last month’s shipping in it, R$ 48. Take that line out and it adds up to R$ 1,264, which is what you quoted.";
+  return (
+    <Section title="A bot on your screen" stacked>
+      {(theme) => (
+        <>
+          <Labeled label="The bar at the top of the screen, over a wallpaper: the first time, what the bot sees and uses, and what macOS still has to allow">
+            <div className="flex flex-wrap gap-4">
+              <BarFrame
+                label="First time"
+                height={380}
+                wallpaper={theme}
+                bar={sampleBar(scout, {
+                  _tag: "consent",
+                  needs: [],
+                  hears: { live: "ChatGPT", phrases: "OpenAI" },
+                })}
+              />
+              <BarFrame
+                label="First time on macOS, permissions to give"
+                height={450}
+                wallpaper={theme}
+                bar={sampleBar(scout, {
+                  _tag: "consent",
+                  needs: ["screen", "control"],
+                  hears: { live: "ChatGPT", phrases: null },
+                })}
+              />
+              <BarFrame
+                label="First time where it can only point, with nothing to hear them yet"
+                height={360}
+                wallpaper={theme}
+                bar={sampleBar(
+                  scout,
+                  { _tag: "consent", needs: [], hears: { live: null, phrases: null } },
+                  { acts: false, escapeStops: false, account: null },
+                )}
+              />
+            </div>
+          </Labeled>
+          <Labeled label="One line, the microphone and one round button; the face says the state">
+            <div className="flex flex-wrap gap-4">
+              <BarFrame
+                label="Opening"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(
+                  scout,
+                  { _tag: "opening", asks: false, asked: false },
+                  { hears: null },
+                )}
+              />
+              <BarFrame
+                label="Opening, while GNOME asks the person"
+                height={128}
+                wallpaper={theme}
+                bar={sampleBar(
+                  scout,
+                  { _tag: "opening", asks: true, asked: false },
+                  { hears: null },
+                )}
+              />
+              <BarFrame
+                label="Opening, with a request that waits for it"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "opening", asks: false, asked: true })}
+              />
+              <BarFrame
+                label="Ready, listening"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "ready" })}
+              />
+              <BarFrame
+                label="Ready, with the microphone being turned on"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "ready" })}
+                ears={{ ...earsOn, by: null }}
+              />
+              <BarFrame
+                label="Ready, with the microphone off"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "ready" })}
+                ears={earsOff}
+              />
+              <BarFrame
+                label="The microphone pressed where nothing can hear"
+                height={130}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "ready" })}
+                ears={{ _tag: "off", why: "nobody" }}
+              />
+              <BarFrame
+                label="Ready, with what the bot offered"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(
+                  scout,
+                  { _tag: "ready" },
+                  { goal: "Export this month’s hours as a CSV" },
+                )}
+              />
+              <BarFrame
+                label="Ready, where it can only point"
+                height={112}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "ready" }, { acts: false })}
+                tellsPointsOnly
+              />
+              <BarFrame
+                label="The microphone is not allowed"
+                height={160}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "ready" })}
+                ears={{ _tag: "off", why: "denied" }}
+              />
+              <BarFrame
+                label="Working, nothing said yet"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "working", doing: null })}
+              />
+              <BarFrame
+                label="Working"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "working", doing: "Reading the invoice" })}
+              />
+              <BarFrame
+                label="Working, a long line"
+                height={80}
+                wallpaper={theme}
+                bar={sampleBar(scout, {
+                  _tag: "working",
+                  doing: "Looking through last month’s invoices for the one with the shipping",
+                })}
+              />
+              <BarFrame
+                label="Asking for something else while it works"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "working", doing: "Reading the invoice" })}
+                focus={1}
+              />
+              <BarFrame
+                label="Waiting for the person"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(wren, { _tag: "waiting" })}
+              />
+              <BarFrame
+                label="Asking"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, {
+                  _tag: "asking",
+                  text: "Remove this line?",
+                  told: null,
+                  about: null,
+                })}
+              />
+              <BarFrame
+                label="Asking, a long question"
+                height={120}
+                wallpaper={theme}
+                bar={sampleBar(scout, {
+                  _tag: "asking",
+                  text: "Send this to all 212 people on the list? It can’t be taken back.",
+                  told: null,
+                  about: null,
+                })}
+              />
+              <BarFrame
+                label="Asking about a part of the screen, above it"
+                height={150}
+                wallpaper={theme}
+                bar={sampleBar(
+                  scout,
+                  {
+                    _tag: "asking",
+                    text: "Send it now?",
+                    told: "It goes to all 212 people on the list.",
+                    about: { from: { x: 0, y: 0 }, to: { x: 80, y: 30 } },
+                  },
+                  { beside: { side: "above", beak: 60 } },
+                )}
+              />
+              <BarFrame
+                label="A step for the person, at a part of the screen"
+                height={150}
+                wallpaper={theme}
+                bar={sampleBar(
+                  scout,
+                  {
+                    _tag: "yours",
+                    told: "1 of 3. Select the table and open Data.",
+                    about: { from: { x: 0, y: 0 }, to: { x: 80, y: 30 } },
+                  },
+                  { beside: { side: "right", beak: 40 } },
+                )}
+              />
+              <BarFrame
+                label="A step for the person, with no room beside it"
+                height={120}
+                wallpaper={theme}
+                bar={sampleBar(scout, {
+                  _tag: "yours",
+                  told: "1 of 3. Select the table and open Data.",
+                  about: null,
+                })}
+              />
+              <BarFrame
+                label="Stopped"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "stopped" })}
+              />
+            </div>
+          </Labeled>
+          <Labeled label="What it says hangs under the bar and grows downward; a long answer scrolls">
+            <div className="flex flex-wrap gap-4">
+              <BarFrame
+                label="Speaking"
+                height={150}
+                wallpaper={theme}
+                bar={sampleBar(
+                  scout,
+                  { _tag: "working", doing: "Reading the invoice" },
+                  { balloon: { text: "It still has last month’s", writing: true } },
+                )}
+              />
+              <BarFrame
+                label="Said, and ready again"
+                height={190}
+                wallpaper={theme}
+                bar={sampleBar(
+                  scout,
+                  { _tag: "ready" },
+                  { balloon: { text: answer, writing: false } },
+                )}
+              />
+              <BarFrame
+                label="A very long answer"
+                height={400}
+                wallpaper={theme}
+                bar={sampleBar(
+                  scout,
+                  { _tag: "ready" },
+                  { balloon: { text: Array(8).fill(answer).join("\n\n"), writing: false } },
+                )}
+              />
+            </div>
+          </Labeled>
+          <Labeled label="Every problem, in one plain sentence">
+            <div className="flex flex-wrap gap-4">
+              {Struct.keys(screenProblems).map((problem) => (
+                <BarFrame
+                  key={problem}
+                  label={`Problem: ${problem}`}
+                  height={128}
+                  wallpaper={theme}
+                  bar={sampleBar(scout, {
+                    _tag: "problem",
+                    problem,
+                    again: screenProblems[problem],
+                  })}
+                />
+              ))}
+            </div>
+          </Labeled>
+          <Frame
+            label="What it draws over the screen: frames with a note each, one at the edge, and its own pointer, which just clicked"
+            width={760}
+            height={420}
+            replay
+          >
+            <div className="relative h-full">
+              <SamplePage theme={theme} />
+              <ScreenMarks
+                bot={screenBotOf(scout)}
+                marks={sampleMarks}
+                cursor={sampleCursor}
+                bar={null}
+                reading={null}
+                onNotes={() => {}}
+              />
+            </div>
+          </Frame>
+        </>
+      )}
+    </Section>
+  );
+}
+
+/** The ways to put a bot on the screen. */
+function OpeningOnYourScreenSection() {
+  const { scout } = team.bots;
+  const draftKey = useId();
+  return (
+    <Section title="Opening a bot on your screen">
+      <Labeled label="+ in the desktop app's composer, a bot's offer there and in a browser, and the shortcut">
+        <div className="flex max-w-(--layout-text-column) flex-col gap-4 pt-36">
+          <Composer
+            draftKey={draftKey}
+            recipient={scout.profile.name}
+            value=""
+            onValueChange={nothing}
+            onAttachFiles={nothing}
+            onRecordScreen={nothing}
+            onOpenScreen={nothing}
+            addMenuOpen
+            onSend={nothing}
+          />
+          {([{ _tag: "here", open: nothing }, { _tag: "elsewhere" }] as const).map((open) => (
+            <MessageBubble
+              key={open._tag}
+              message={variants.screenOffer}
+              position="single"
+              onOpenAttachment={nothing}
+              onRetry={nothing}
+              openScreen={open}
+            />
+          ))}
+          <ShortcutSetting
+            opens="screen"
+            shortcut={{
+              status: { accelerator: DEFAULT_SCREEN_SHORTCUT, state: "registered" },
+              change: () => Promise.resolve(null),
+            }}
+          />
+        </div>
+      </Labeled>
+    </Section>
+  );
+}
+
 function QuotesSection() {
   const { quotes } = variants;
   const scoutName = team.bots.scout.profile.name;
@@ -2390,6 +2817,7 @@ function QuotingDemo() {
         onOpenBot={nothing}
         quotes={{ reveal: revealIn(entries), drafting }}
         recordScreen={null}
+        openScreen={null}
       />
       <Composer
         draftKey={draftKey}
@@ -2863,6 +3291,7 @@ function SettledCards() {
         onOpenBot={nothing}
         quotes={appSampleQuotes}
         recordScreen={null}
+        openScreen={null}
       />
     </div>
   );
@@ -3075,6 +3504,7 @@ function StagedConversation({
                 onOpenBot={nothing}
                 quotes={appSampleQuotes}
                 recordScreen={null}
+                openScreen={null}
               />
             </AppStageProvider>
           </div>
@@ -3104,6 +3534,7 @@ function ConnectorAppsSection() {
         onOpenBot={nothing}
         quotes={appSampleQuotes}
         recordScreen={null}
+        openScreen={null}
       />
     </div>
   );
@@ -3211,6 +3642,7 @@ function BotAppsSection() {
         onOpenBot={nothing}
         quotes={appSampleQuotes}
         recordScreen={null}
+        openScreen={null}
       />
     </div>
   );

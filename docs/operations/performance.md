@@ -11,6 +11,8 @@ What a browser loads before each window of the web client can show anything, in 
 | `app` | The app: the roster, a conversation, a room |
 | `quick` | Quick access, the desktop app's small window |
 | `record` | The desktop app's screen recorder |
+| `screen-bar` | The bar of a bot on the person's screen, on the desktop app (decision 0192) |
+| `screen-marks` | What that bot draws over the screen |
 | `app-window` | A bot app in its own window, on the desktop app |
 | `mini-app` | A bot's panel and apps, opened in Telegram (decision 0136) |
 | `setup` | The page a phone opens to set up the Android app (decision 0139) |

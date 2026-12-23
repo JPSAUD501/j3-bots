@@ -87,6 +87,7 @@ import {
   engineProblem,
   providerCheckChoices,
   providerCheckText,
+  screenAccountChoices,
   settingsPageWords,
   timeInSentence,
   timeZoneHint,
@@ -166,6 +167,7 @@ export type SettingsIntents = Pick<
   | "whatsNew"
   | "usageData"
   | "shortcut"
+  | "screenShortcut"
   | "browserImport"
   | "lookingAt"
   | "spelling"
@@ -631,6 +633,7 @@ function PageBody({
             desktop={intents.server !== undefined || intents.local !== undefined}
             unencrypted={data.signInUnencrypted}
             shortcut={intents.shortcut}
+            screenShortcut={intents.screenShortcut}
             lookingAt={intents.lookingAt}
           />
           {intents.tailscale !== undefined && (
@@ -770,6 +773,7 @@ export function EngineSection({
       {harnessSettings !== undefined && (
         <HarnessSwitch setting="suggestReplies" {...harnessSettings} />
       )}
+      {harnessSettings !== undefined && <ScreenAccount engine={engine} {...harnessSettings} />}
       {!stale && <AccountsAdvanced harnessSettings={harnessSettings} connect={connect} />}
     </Section>
   );
@@ -1293,6 +1297,63 @@ function HarnessSwitch({
         {watching &&
           save._tag === "failed" &&
           save.changes[setting] !== undefined &&
+          t("settings.saveFailed")}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The account a bot on the person's screen runs on (decision 0192). Saves as
+ * it is chosen; a server that predates it shows nothing.
+ */
+function ScreenAccount({
+  engine,
+  settings,
+  save,
+  connected,
+  onSave,
+}: HarnessSettingsProps & { readonly engine: EngineStatus }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const id = useId();
+  const saving = save._tag === "saving";
+  // A save under way when Settings opened is followed by the choice it changes.
+  const [watching, setWatching] = useState(saving && save.changes.screenProvider !== undefined);
+  const current = settings?.screenProvider;
+  if (current === undefined) return null;
+  const chosen =
+    saving && save.changes.screenProvider !== undefined ? save.changes.screenProvider : current;
+  const choices = screenAccountChoices(engine, chosen, i18n);
+  if (choices.length === 0) return null;
+  const readOnly = saving || !connected;
+  return (
+    <div className="flex w-full flex-col gap-1">
+      <label htmlFor={id} className="text-xs">
+        {t("accounts.screen")}
+      </label>
+      <Select
+        id={id}
+        value={chosen ?? ""}
+        aria-readonly={readOnly}
+        onChange={(event) => {
+          const choice = choices.find((one) => (one.id ?? "") === event.currentTarget.value);
+          if (readOnly || choice === undefined) return;
+          setWatching(true);
+          onSave({ section: "harnesses", changes: { screenProvider: choice.id } });
+        }}
+      >
+        {choices.map((choice) => (
+          <option key={choice.id ?? ""} value={choice.id ?? ""}>
+            {choice.name}
+          </option>
+        ))}
+      </Select>
+      <p className="text-2xs text-pretty text-muted-foreground">{t("accounts.screen.hint")}</p>
+      <p role="status" className="text-xs text-blocked empty:sr-only">
+        {watching &&
+          save._tag === "failed" &&
+          save.changes.screenProvider !== undefined &&
           t("settings.saveFailed")}
       </p>
     </div>
@@ -1847,26 +1908,29 @@ export function LookingAtSetting({ lookingAt }: { lookingAt: DesktopLookingAt })
 
 /**
  * What holds for this device alone, in the `desktop` app: its global
- * `shortcut`, and that its sign-in is stored `unencrypted` when it is, as
+ * shortcuts, and that its sign-in is stored `unencrypted` when it is, as
  * that is less safe than the operator would expect. Nothing in a browser.
  */
 function ThisDeviceSection({
   desktop,
   unencrypted,
   shortcut,
+  screenShortcut,
   lookingAt,
 }: {
   desktop: boolean;
   unencrypted: boolean;
   shortcut: DesktopShortcut | undefined;
+  screenShortcut: DesktopShortcut | undefined;
   lookingAt: DesktopLookingAt | undefined;
 }) {
   const { t } = useI18n();
-  if (shortcut === undefined && !unencrypted) return null;
+  if (shortcut === undefined && screenShortcut === undefined && !unencrypted) return null;
   return (
     <Section title={t(desktop ? "settings.thisDevice" : "settings.browser")}>
-      {shortcut !== undefined && <ShortcutSetting shortcut={shortcut} />}
+      {shortcut !== undefined && <ShortcutSetting opens="quick-access" shortcut={shortcut} />}
       {lookingAt !== undefined && <LookingAtSetting lookingAt={lookingAt} />}
+      {screenShortcut !== undefined && <ShortcutSetting opens="screen" shortcut={screenShortcut} />}
       {unencrypted && (
         <p className="text-xs text-muted-foreground">{t("settings.thisDevice.unencrypted")}</p>
       )}

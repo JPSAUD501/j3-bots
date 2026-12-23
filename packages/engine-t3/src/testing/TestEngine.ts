@@ -41,6 +41,7 @@ import {
   DispatchRejected,
   EngineIndeterminate,
   EngineUnavailable,
+  HarnessNotLaunchable,
   ModelUnavailable,
   OpenRejected,
   PermissionModeRefused,
@@ -85,6 +86,7 @@ import {
   ToolCallId,
   TurnId,
 } from "../ids.ts";
+import { launchWords } from "../t3/launchWords.ts";
 import { toolInputDigest } from "../toolCaller.ts";
 
 // An in-memory engine that keeps the `Engine` contract, for testing the server
@@ -1619,6 +1621,26 @@ const make = Effect.gen(function* () {
         }
         storedVariables.set(providerId, kept);
         return true;
+      }),
+    // On the providers last set; there is no key to give, since none is kept.
+    harnessLaunch: (providerId) =>
+      Effect.suspend(() => {
+        const refused = (reason: HarnessNotLaunchable["reason"]) =>
+          Effect.fail(new HarnessNotLaunchable({ providerId, reason }));
+        const provider = providerLists.at(-1)?.find(({ id }) => id === providerId);
+        if (provider === undefined) return refused("unknown");
+        if (provider.harness === "acp-command") return refused("not-a-harness");
+        if (!provider.enabled) return refused("disabled");
+        return Effect.succeed({
+          harness: provider.harness,
+          command: provider.binaryPath ?? provider.harness,
+          launchArguments: launchWords(provider.launchArguments),
+          environment: new Map(
+            [...(storedVariables.get(providerId) ?? [])].map(
+              ([name, value]) => [name, Redacted.make(value)] as const,
+            ),
+          ),
+        });
       }),
 
     consoleLink: command(Effect.succeed("http://127.0.0.1/test-engine")),

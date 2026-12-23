@@ -74,12 +74,13 @@ export interface CloudSpeechOptions {
 
 /**
  * What a provider hears: a dictation's recording, mono 32-bit float PCM at
- * `VOICE_SAMPLE_RATE`, little-endian, or a voice message's OGG file (Opus
- * inside), which every provider reads as it is.
+ * `VOICE_SAMPLE_RATE`, little-endian; or a file every provider reads as it
+ * is: a voice message's OGG (Opus inside), or a WAV of 16-bit samples, as
+ * what is said to a bot on the screen comes.
  */
 export type CloudAudio =
   | { readonly _tag: "pcm"; readonly pcm: Uint8Array }
-  | { readonly _tag: "ogg"; readonly bytes: Uint8Array };
+  | { readonly _tag: "ogg" | "wav"; readonly bytes: Uint8Array };
 
 export class CloudSpeech extends Context.Service<
   CloudSpeech,
@@ -164,10 +165,26 @@ export const withoutFillers = (text: string, language: string): string => {
  * it is, which OpenAI and xAI both read (**Read**, their transcription
  * references) and OpenRouter takes as `ogg`.
  */
-const fileOf = (audio: CloudAudio): AudioFile =>
-  audio._tag === "pcm"
-    ? { bytes: waveOf(audio.pcm), type: "audio/wav", name: "dictation.wav", format: "wav" }
-    : { bytes: new Uint8Array(audio.bytes), type: "audio/ogg", name: "voice.ogg", format: "ogg" };
+const fileOf = (audio: CloudAudio): AudioFile => {
+  switch (audio._tag) {
+    case "pcm":
+      return { bytes: waveOf(audio.pcm), type: "audio/wav", name: "dictation.wav", format: "wav" };
+    case "wav":
+      return {
+        bytes: new Uint8Array(audio.bytes),
+        type: "audio/wav",
+        name: "dictation.wav",
+        format: "wav",
+      };
+    case "ogg":
+      return {
+        bytes: new Uint8Array(audio.bytes),
+        type: "audio/ogg",
+        name: "voice.ogg",
+        format: "ogg",
+      };
+  }
+};
 
 /** The request for OpenAI or xAI: a form with the recording last, since xAI reads nothing after it. */
 const formBody = (

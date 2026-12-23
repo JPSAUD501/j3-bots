@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Label, MAX_LABEL_LENGTH, PositiveInt } from "./base.ts";
+import { Label, MAX_LABEL_LENGTH, PositiveInt, ProviderId } from "./base.ts";
 import { ModelChoice } from "./bot.ts";
 import { TelemetrySetting } from "./telemetry.ts";
 import { UpdateChannel } from "./update.ts";
@@ -204,6 +204,12 @@ export const Settings = Schema.Struct({
    */
   backgroundCompaction: Schema.optionalKey(Schema.Boolean),
   /**
+   * The AI account a bot on the person's screen runs on (decision 0192):
+   * null to let the server choose: one with allowance left before any
+   * without, then the bot's own. Absent from a server that predates it.
+   */
+  screenProvider: Schema.optionalKey(Schema.NullOr(ProviderId)),
+  /**
    * Whether the server updates itself to a verified, newer release on its
    * channel once no bot has work running (decision 0158), on by default.
    * Off, it waits for the operator, as the update prompt asks. Absent from a
@@ -273,6 +279,8 @@ export const SettingsChange = Schema.Struct({
    * older one would take the rest of the change and drop it.
    */
   backgroundCompaction: Schema.optionalKey(Schema.Boolean),
+  /** Sent only to a server whose settings carry `screenProvider`. */
+  screenProvider: Schema.optionalKey(Schema.NullOr(ProviderId)),
   /**
    * Sent only to a server whose settings carry `automaticUpdates`: an older
    * one would take the rest of the change and drop it.

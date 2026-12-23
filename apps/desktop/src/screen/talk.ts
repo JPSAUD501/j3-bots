@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {
+  type Language,
+  MAX_SCREEN_REQUEST_LENGTH,
+  type ScreenNames,
+  type ScreenSaid,
+} from "@j3-bots/contracts";
+
+// What a person says to the bot on their screen, as they say it (decision
+// 0195). The words come about a second after they are said, a few at a time,
+// and end wherever the person is. Here is what they mean for when the bot is
+// asked: at the name of something on the screen, at a word that takes back
+// what came before it, and once the person stops. What the words ask for is
+// for the model alone.
+//
+// Times are the caller's, in ms.
+
+/** How long after the last piece of live words the next may still be on its way. */
+const PIECES_APART = 600;
+/** How long after they were said words may still come. */
+const WORDS_LATE = 1_500;
+/** How long a silence is no longer a breath. */
+const BREATH = 1_000;
+/**
+ * How long a voice goes on with no words of it coming before it is taken for
+ * the room: they come about a second late, and the first of them later.
+ */
+const WORDLESS = 2_500;
+
+/** How many new words are worth asking with, and how many when no names are known. */
+const WORTH_ASKING = 5;
+const WORTH_ASKING_UNNAMED = 3;
+
+/** What, at the start of a clause, takes back what was said before it. */
+const TAKES_BACK: Readonly<Record<Language, RegExp>> = {
+  en: clauseStart("no", "wait", "stop", "sorry", "hold on", "actually", "i mean"),
+  // Not "no", which here is "in the".
+  "pt-BR": clauseStart(
+    "não",
+    "nao",
+    "espera",
+    "peraí",
+    "para",
+    "pare",
+    "desculpa",
+    "quer dizer",
+    "na verdade",
+    "aliás",
+  ),
+};
+
+function clauseStart(...words: ReadonlyArray<string>): RegExp {
+  return new RegExp(`(?:^|[.,;:?!…—–]| -) *(?:${words.join("|")})(?![\\p{L}\\p{N}])`, "giu");
+}
+
+const CLAUSE_ENDS = /[.,;:?!…—–]\s*$/;
+
+/** The words of `text` alone, without case or accents. */
+const wordsOf = (text: string): ReadonlyArray<string> =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== "");
+
+/**
+ * The name the end of `said` points at: from its last word back, the one that
+ * goes furthest along with what was said from there. None while two go as far.
+ */
+const pointedAt = (
+  said: ReadonlyArray<string>,
+  names: ReadonlyArray<ReadonlyArray<string>>,
+): string | null => {
+  for (let at = said.length - 1; at >= 0; at--) {
+    // "de", "em", "the": the start of too many.
+    if ((said[at]?.length ?? 0) <= 2) continue;
+    let furthest = 0;
+    let found: ReadonlyArray<string> | null = null;
+    for (const name of names) {
+      let along = 0;
+      while (along < name.length && name[along] === said[at + along]) along++;
+      if (along > furthest) {
+        furthest = along;
+        found = name;
+      } else if (along === furthest) found = null;
+    }
+    if (found !== null) return found.join(" ");
+  }
+  return null;
+};
+
+/**
+ * Where the bot is, for whether to ask it with what was just said: `idle`, at
+ * no request; `listening`, waiting for the person to say more; `thinking`, with
+ * nothing of its answer here yet; `acting`, at what it answered.
+ */
+export type TalkStage = "idle" | "listening" | "thinking" | "acting";
+
+export interface Talk {
+  /** The microphone is on: words come `live`, as they are said, or a recording at a time. */
+  readonly begin: (language: Language, live: boolean) => void;
+  /** The next of what is heard live, often a part of a word. */
+  readonly piece: (text: string, now: number) => void;
+  /**
+   * A recording, which began then, is on its way to be written down, and then
+   * what it said: nothing, when it could not be.
+   */
+  readonly recorded: (began: number) => void;
+  readonly phrase: (text: string) => void;
+  /** A voice is heard right now. */
+  readonly voiced: (now: number) => void;
+  /** Nothing hears the microphone any more: only what was recorded is still to come. */
+  readonly end: () => void;
+  /** What can be pressed on the screen. */
+  readonly named: (names: ScreenNames) => void;
+  readonly speaking: (now: number) => boolean;
+  /** When the person will have stopped, if nothing more is heard. */
+  readonly restsAt: () => number;
+  /** What was said since the request began. */
+  readonly words: () => string;
+  /** Whether the bot is to be asked, or asked again, with what was said. */
+  readonly asks: (stage: TalkStage, now: number) => boolean;
+  /** Whether there are words the bot was not told. */
+  readonly fresh: () => boolean;
+  /** Whether what the bot was told was taken back since. */
+  readonly takenBack: () => boolean;
+  /** Whether the bot was last told all of what was said, the person having stopped. */
+  readonly whole: () => boolean;
+  /** What to tell the bot, which then knows it; null for nothing new. */
+  readonly tell: (now: number) => ScreenSaid | null;
+  /** The bot never got what it was last told: that is new to it again. */
+  readonly untell: () => void;
+  /** The request is done with: what comes, and what the bot was not told, is another. */
+  readonly next: () => void;
+  /** Forgets all that was said. */
+  readonly clear: () => void;
+  /** The same, with what was said until now and is still to come. */
+  readonly void: (now: number) => void;
+}
+
+export const makeTalk = (): Talk => {
+  let language: Language = "en";
+  let live = true;
+  let names: ReadonlyArray<ReadonlyArray<string>> = [];
+  /** All that was said since the request began, and how much of it the bot was told. */
+  let text = "";
+  let told = "";
+  let toldBefore = "";
+  let toldOver = true;
+  let lastPiece = Number.NEGATIVE_INFINITY;
+  let lastVoice = Number.NEGATIVE_INFINITY;
+  let voiceBegan = Number.NEGATIVE_INFINITY;
+  /** Recordings still being written down, and those before them whose words no longer count. */
+  let unwritten = 0;
+  let voided = 0;
+  /** What was said before this no longer counts, whenever it comes. */
+  let voidedAt = Number.NEGATIVE_INFINITY;
+
+  const backsIn = (said: string) => said.match(TAKES_BACK[language])?.length ?? 0;
+  const hasWords = (said: string) => /[\p{L}\p{N}]/u.test(said);
+  /** The words from the first of them on: what the live voice puts before it ends what came earlier. */
+  const shown = () => text.replace(/^[^\p{L}\p{N}]+/u, "").trimEnd();
+  const restsAt = () =>
+    Math.max(
+      lastPiece + PIECES_APART,
+      live
+        ? Math.min(lastVoice + BREATH, Math.max(lastPiece, voiceBegan) + WORDLESS)
+        : lastVoice + BREATH,
+    );
+  const speaking = (now: number) => unwritten > 0 || now < restsAt();
+  const fresh = () => hasWords(text.slice(told.length));
+  const takenBack = () => fresh() && backsIn(text) > backsIn(told);
+  const forget = (said: string) => {
+    text = said;
+    told = "";
+    toldBefore = "";
+    toldOver = true;
+  };
+
+  return {
+    begin: (spoken, asSaid) => {
+      language = spoken;
+      live = asSaid;
+    },
+    piece: (more, now) => {
+      if (now < voidedAt + WORDS_LATE) return;
+      text += more;
+      lastPiece = now;
+    },
+    recorded: (began) => {
+      if (began < voidedAt) voided += 1;
+      else unwritten += 1;
+    },
+    phrase: (said) => {
+      if (voided > 0) {
+        voided -= 1;
+        return;
+      }
+      unwritten -= 1;
+      // Each is a clause of its own, however it was written down.
+      if (said !== "") text += hasWords(text) && !CLAUSE_ENDS.test(text) ? `, ${said}` : ` ${said}`;
+    },
+    voiced: (now) => {
+      if (now - lastVoice > BREATH) voiceBegan = now;
+      lastVoice = now;
+    },
+    end: () => {
+      lastPiece = Number.NEGATIVE_INFINITY;
+      lastVoice = Number.NEGATIVE_INFINITY;
+    },
+    named: (now) => {
+      names = now.map(wordsOf).filter((name) => name.length > 0);
+    },
+    speaking,
+    restsAt,
+    words: shown,
+    asks: (stage, now) => {
+      if (stage !== "idle" && takenBack()) return true;
+      if (stage === "acting") return false;
+      const stopped = !speaking(now);
+      if (stage === "listening" && stopped) return true;
+      if (!fresh()) return false;
+      const said = wordsOf(text);
+      const before = wordsOf(told);
+      const name = pointedAt(said, names);
+      if (name !== null && name !== pointedAt(before, names)) return true;
+      if (stage === "thinking") return false;
+      const worth = names.length > 0 ? WORTH_ASKING : WORTH_ASKING_UNNAMED;
+      return stopped || said.length - before.length >= worth;
+    },
+    fresh,
+    takenBack,
+    whole: () => toldOver,
+    tell: (now) => {
+      const over = !speaking(now);
+      if (!hasWords(text) || (!fresh() && over === toldOver && told !== "")) return null;
+      toldBefore = told;
+      told = text;
+      toldOver = over;
+      return { text: shown().slice(-MAX_SCREEN_REQUEST_LENGTH).trim(), over };
+    },
+    untell: () => {
+      told = toldBefore;
+    },
+    next: () => forget(text.slice(told.length)),
+    clear: () => forget(""),
+    void: (now) => {
+      forget("");
+      voided += unwritten;
+      unwritten = 0;
+      voidedAt = now;
+    },
+  };
+};

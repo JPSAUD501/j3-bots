@@ -53,6 +53,8 @@ export class Layout extends Context.Service<
      * an empty `package.json` (`CommandSessionOptions.launcherFolder`).
      */
     readonly launcherFolder: string;
+    /** What the open conversations of bots on people's screens are started with. */
+    readonly screenFolder: string;
     /**
      * `location`, once where it really is, links resolved (through its nearest
      * parent that exists, for one not created yet), is inside the home and
@@ -126,6 +128,7 @@ export const layer = Layer.effect(
       browser: layout.browser,
       channels: layout.channels,
       launcherFolder: layout.launcherFolder,
+      screenFolder: layout.screenFolder,
       writable,
       writeFile,
     });

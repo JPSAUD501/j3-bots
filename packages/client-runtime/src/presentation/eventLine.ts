@@ -15,6 +15,7 @@ import {
   type RoomId,
   type RoutineChangeEntry,
   type RoutineId,
+  type ScreenRunEntry,
   type WatchRoutineChangeEntry,
   type WorkFoldEntry,
 } from "@j3-bots/contracts";
@@ -72,6 +73,8 @@ export type RoutineChanges = readonly [RoutineChange, ...RoutineChange[]];
  * - `room-named`: a member gave the room the operator formed its name.
  * - `extension-site`: a bot turned an extension off or on again for a site,
  *   which holds for the operator's tabs of that site too (decision 0129).
+ * - `screen-run`: the bot is on the person's own screen, or was, and for how
+ *   long (decision 0192).
  */
 export type EventLine =
   | { readonly _tag: "teammates"; readonly run: TeammateRun }
@@ -88,7 +91,8 @@ export type EventLine =
   | { readonly _tag: "pins"; readonly entry: NoticeOf<"pins-changed"> }
   | { readonly _tag: "member-joined"; readonly entry: NoticeOf<"member-joined"> }
   | { readonly _tag: "room-named"; readonly entry: NoticeOf<"room-named"> }
-  | { readonly _tag: "extension-site"; readonly entry: NoticeOf<"extension-site"> };
+  | { readonly _tag: "extension-site"; readonly entry: NoticeOf<"extension-site"> }
+  | { readonly _tag: "screen-run"; readonly entry: ScreenRunEntry };
 
 /** Every entry that is neither a message nor a turn's work. */
 export type NonMessageEntry = Exclude<Entry, MessageEntry | WorkFoldEntry | ConnectorAppEntry>;
@@ -111,7 +115,10 @@ export type TrackChangeEntry = (
  * a routine's track: drawn as a card.
  */
 export type CardEntry =
-  | Exclude<NonMessageEntry, HandoffEntry | RoutineChangeEntry | OutsideRoutineChange | BotAppEntry>
+  | Exclude<
+      NonMessageEntry,
+      HandoffEntry | RoutineChangeEntry | OutsideRoutineChange | BotAppEntry | ScreenRunEntry
+    >
   | TrackChangeEntry;
 
 const isTrackChange = (entry: RoutineChange): entry is TrackChangeEntry =>
@@ -180,7 +187,7 @@ function teammateRun(entries: readonly [HandoffEntry, ...HandoffEntry[]]): Teamm
 
 /**
  * How an entry that is neither a message nor a turn's work is shown: in a
- * line, as a card, or, for the first version of a bot's app, as the app.
+ * line, as a card, or for the first version of a bot's app as the app.
  */
 export type EntryPlace =
   | { readonly _tag: "line"; readonly line: EventLine }
@@ -234,6 +241,8 @@ export function placeOf(entry: NonMessageEntry): EntryPlace {
       return entry.app.version === 1
         ? { _tag: "app", entry }
         : { _tag: "line", line: { _tag: "app-version", entry } };
+    case "screen-run":
+      return { _tag: "line", line: { _tag: "screen-run", entry } };
     default:
       return { _tag: "card", entry };
   }
@@ -311,6 +320,7 @@ export function latestOfLine(line: EventLine): NonMessageEntry {
     case "extension-site":
     case "member-joined":
     case "room-named":
+    case "screen-run":
       return line.entry;
   }
 }
@@ -363,6 +373,7 @@ export function eventLineOpens(line: EventLine, setting: LineSetting): EventLine
     case "extension-site":
     case "member-joined":
     case "room-named":
+    case "screen-run":
       return null;
     case "app-version":
       return { _tag: "app-versions", appId: line.entry.app.appId };

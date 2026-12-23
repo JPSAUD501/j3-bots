@@ -279,6 +279,10 @@ describe("botStop", () => {
     ).toBe("offered");
   });
 
+  it("offers Stop to a bot at a request on a person's screen", () => {
+    expect(botStop(bot("Scout", { _tag: "idle" }, { onScreen: true }))).toBe("offered");
+  });
+
   it("offers Stop to a bot at rest whose background work holds a change of its settings", () => {
     expect(botStop(bot("Scout", { _tag: "idle" }, { settingsHeld: true }))).toBe("offered");
   });

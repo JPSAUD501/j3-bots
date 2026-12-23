@@ -67,6 +67,7 @@ import {
   isConnectorTool,
   MANAGEMENT_REFUSED,
   MESSAGE_SEARCH_COUNT,
+  SCREEN_HISTORY_COUNT,
   PHONE_CONTACTS_DEFAULT,
   PHONE_EVENTS_DAYS,
   PHONE_EVENTS_DEFAULT,
@@ -98,6 +99,7 @@ import * as Layer from "effect/Layer";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import { AppData } from "../apps/AppData.ts";
 import { BotApps } from "../apps/BotApps.ts";
 import { Bookmarks } from "../bookmarks/Bookmarks.ts";
@@ -133,6 +135,7 @@ import { type PhoneCallFailed, PhoneLinks } from "../phone/PhoneLinks.ts";
 import { Pins } from "../pins/Pins.ts";
 import { Rooms } from "../rooms/Rooms.ts";
 import { Entries } from "../entries/Entries.ts";
+import { screenHistory } from "../screen/screenHistory.ts";
 import { botSearch } from "../search/botSearch.ts";
 import { MessageSearch } from "../search/MessageSearch.ts";
 import { SettingsStore } from "../settings/SettingsStore.ts";
@@ -436,6 +439,10 @@ export const layer = Layer.effect(
       entries: yield* Entries,
       bots: store,
       rooms,
+      settings: yield* SettingsStore,
+    });
+    const readScreenRuns = screenHistory({
+      sql: yield* SqlClient.SqlClient,
       settings: yield* SettingsStore,
     });
 
@@ -946,6 +953,16 @@ export const layer = Layer.effect(
           searchMessages(caller.botId, {
             query: input.query,
             count: input.count ?? MESSAGE_SEARCH_COUNT.default,
+            skip: input.skip ?? 0,
+          }),
+          (text): Answered => ({ _tag: "text", text, isError: false }),
+        ),
+      ),
+      // Framed the same way: what was on their screen may have written it.
+      read_screen_runs: framedHandler(tools.read_screen_runs.input, (input, { caller }) =>
+        Effect.map(
+          readScreenRuns(caller.botId, {
+            count: input.count ?? SCREEN_HISTORY_COUNT.default,
             skip: input.skip ?? 0,
           }),
           (text): Answered => ({ _tag: "text", text, isError: false }),

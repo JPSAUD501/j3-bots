@@ -440,19 +440,26 @@ export const MessagePages = Schema.Array(MessagePage).check(Schema.isMaxLength(M
  * What a bot's message can offer the operator, as one button under it:
  * `record-screen` opens the desktop app's screen recorder (decision 0098);
  * `apply-theme` shows the theme `themeId` on the device it is pressed on
- * (decision 0104).
+ * (decision 0104); `use-screen` puts the bot on the screen of the desktop app
+ * it is pressed in, with `goal` as what the person asks (decision 0192).
  */
-export const MESSAGE_OFFER_KINDS = ["record-screen", "apply-theme"] as const;
+export const MESSAGE_OFFER_KINDS = ["record-screen", "apply-theme", "use-screen"] as const;
+
+/** The longest thing a bot may offer to do on the screen, in characters. */
+export const MAX_SCREEN_GOAL_LENGTH = 500;
 
 /**
  * An offer a bot's message carries. Its kind stays open, and a client shows
  * none for one added after it (`unknown`); fields added later to an offer are
  * passed over by a client that predates them. `themeId` comes with
- * `apply-theme` only.
+ * `apply-theme` only, and `goal` with `use-screen` only.
  */
 export const MessageOffer = Schema.Struct({
   kind: OpenLiterals(MESSAGE_OFFER_KINDS),
   themeId: Schema.optionalKey(ThemeId),
+  goal: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SCREEN_GOAL_LENGTH)),
+  ),
 });
 export type MessageOffer = typeof MessageOffer.Type;
 
@@ -1791,6 +1798,23 @@ export const ReceivedWatchRoutineRunEntry = Schema.TaggedStruct("watch-routine-r
 });
 export type ReceivedWatchRoutineRunEntry = typeof ReceivedWatchRoutineRunEntry.Type;
 
+/**
+ * A time a bot was on the person's own screen (decision 0192), told as a call
+ * is: one entry from when it came there until the bar closed, whatever they
+ * asked meanwhile. There is none for a time the bot did nothing in. What was
+ * asked, done and said is kept apart, for the bot (`read_screen_runs`).
+ */
+export const ScreenRunEntry = Schema.TaggedStruct("screen-run", {
+  ...entry,
+  author: BotAuthor,
+  startedAt: Schema.DateTimeUtc,
+  status: Schema.Union([
+    Schema.TaggedStruct("live", {}),
+    Schema.TaggedStruct("ended", { at: Schema.DateTimeUtc }),
+  ]),
+});
+export type ScreenRunEntry = typeof ScreenRunEntry.Type;
+
 export const Entry = Schema.Union([
   MessageEntry,
   QuestionEntry,
@@ -1814,6 +1838,7 @@ export const Entry = Schema.Union([
   EventRoutineRunEntry,
   WatchRoutineChangeEntry,
   WatchRoutineRunEntry,
+  ScreenRunEntry,
 ]);
 export type Entry = typeof Entry.Type;
 
@@ -1879,6 +1904,7 @@ export const ReceivedEntry = Schema.Union([
   EventRoutineRunEntry,
   ReceivedWatchRoutineChangeEntry,
   ReceivedWatchRoutineRunEntry,
+  ScreenRunEntry,
   UnknownEntry,
 ]);
 export type ReceivedEntry = typeof ReceivedEntry.Type;
@@ -1890,7 +1916,8 @@ export const PREVIEW_LENGTH = 200;
  * The text an entry leads with, which its preview carries: the message, the
  * first question, the action, what is asked for (a credential's label, a
  * browser step's note), the name of a secret asked for, the connector a card is
- * about, the tool whose app a bot showed, the routine's name; empty
+ * about, the tool whose app a bot showed, the routine's name, what a bot was
+ * asked to do on the screen; empty
  * for an entry with no text of its own.
  */
 export const entryText = (entry: Entry): string => {
@@ -1927,6 +1954,7 @@ export const entryText = (entry: Entry): string => {
     case "watch-routine-change":
     case "watch-routine-run":
       return entry.name;
+    case "screen-run":
     case "work-fold":
     case "notice":
       return "";

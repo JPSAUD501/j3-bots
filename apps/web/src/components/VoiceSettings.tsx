@@ -6,12 +6,12 @@ import type { DictationHandle, SettingsSaves } from "@j3-bots/client-runtime";
 import { useAnswer } from "@j3-bots/client-runtime/react";
 import {
   CLOUD_PROVIDER_KEY_PAGES,
-  CLOUD_PROVIDER_NAMES,
   dictationBlockWords,
   dictationFailureWords,
   languageName,
 } from "@j3-bots/client-runtime/wording";
 import {
+  CLOUD_PROVIDER_NAMES,
   type CloudVoiceKeys,
   CloudVoiceProvider,
   DICTATION_LANGUAGES,
@@ -36,7 +36,8 @@ import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { useLoadedHandle } from "../lib/useLoadedHandle";
 import type { ShellIntents, VoiceSettingsIntents } from "../shell/data";
-import { littleEndian, microphoneFailureWords } from "./Dictation";
+import { littleEndian } from "./Dictation";
+import { microphoneFailureWords } from "./microphoneFailure";
 import { Section, SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
 import { ChoiceIndicator, choiceRow } from "./ui/choice";

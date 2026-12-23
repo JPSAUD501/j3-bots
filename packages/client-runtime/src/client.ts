@@ -1123,6 +1123,8 @@ export interface J3Client {
    * Settings → This computer only then.
    */
   readonly computers: Readable<boolean>;
+  /** See `Roster.screenRuns`: whether the desktop app offers to have a bot on the screen. */
+  readonly screenRuns: Readable<boolean>;
   /** Every tab, live while held; see `Browser.allTabs`. */
   readonly openAllBrowserTabs: () => LoadedHandle<ReadonlyArray<SharedBrowserTab>>;
   /** Opens a tab for the person, at `url` or blank; see `Browser.open`. */
@@ -1816,6 +1818,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     addresses: services.roster.addresses,
     cards: services.roster.cards,
     computers: services.roster.computers,
+    screenRuns: services.roster.screenRuns,
     openAllBrowserTabs: () => {
       const { value, release } = hold(services.browser.allTabs);
       return { state: value, release };

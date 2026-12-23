@@ -683,7 +683,7 @@ export function installExtensionApis(bridge: WorldBridge): void {
     apis.privacy = {
       network: {
         networkPredictionEnabled: setting(true),
-        webRTCIPHandlingPolicy: setting("default"),
+        webRTCIPHandlingPolicy: setting("default_public_interface_only"),
       },
       services: {
         autofillAddressEnabled: setting(true),

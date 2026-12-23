@@ -1966,6 +1966,17 @@ html[data-recorder="solid"] #root {
 }
 
 /*
+ * A bot on the person's screen (decision 0192, `screen/`): both pages are
+ * see-through around what they draw. The bar's page tells the app the room
+ * it needs, and the marks' covers the whole screen.
+ */
+html[data-screen],
+html[data-screen] body {
+  overflow: hidden;
+  background: transparent;
+}
+
+/*
  * A theme's background image (decision 0104), behind the conversation, under
  * a veil of the canvas so every word on it stays readable: `--theme-veil`,
  * which the theme's colors give, at least 84% and more where a picture's

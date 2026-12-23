@@ -5,6 +5,7 @@ import {
   type IdleCompaction,
   type ModelChoice,
   type NotificationSettingsChange,
+  type ProviderId,
   type Settings as SettingsValue,
   TimeZone,
   type VoiceSettingsChange,
@@ -75,8 +76,9 @@ export interface ServerUpdatesChanges {
  * What the harnesses do on their own: whether the server updates the copies it
  * installed, and whether they guess the operator's next message after a turn.
  * Fields left out keep their value; `suggestReplies` goes only to a server
- * whose settings carry it, and `providerCheckMinutes`, `idleCompaction` and
- * `backgroundCompaction` only to one whose settings carry them.
+ * whose settings carry it, and `providerCheckMinutes`, `idleCompaction`,
+ * `backgroundCompaction` and `screenProvider` (the account a bot on the screen
+ * runs on, null to let the server choose) only to one whose settings carry them.
  */
 export interface HarnessSettingsChanges {
   readonly autoUpdateHarnesses?: boolean;
@@ -84,6 +86,7 @@ export interface HarnessSettingsChanges {
   readonly providerCheckMinutes?: number;
   readonly idleCompaction?: IdleCompaction;
   readonly backgroundCompaction?: boolean;
+  readonly screenProvider?: ProviderId | null;
 }
 
 /**

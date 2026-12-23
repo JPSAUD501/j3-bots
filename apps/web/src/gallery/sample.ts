@@ -186,6 +186,7 @@ export function sampleTeam(now: DateTime.Utc) {
       fast: false,
       permissionMode: extra.permissionMode ?? "supervised",
       browser: true,
+      onScreen: false,
       primary: extra.primary ?? false,
       pinned: extra.pinned ?? false,
       hidden: extra.hidden ?? false,
@@ -1256,6 +1257,7 @@ export function sampleTeam(now: DateTime.Utc) {
     providerCheckMinutes: 5,
     idleCompaction: "before-cache-expires",
     backgroundCompaction: true,
+    screenProvider: null,
     voice: {
       place: "automatic",
       provider: "openai",

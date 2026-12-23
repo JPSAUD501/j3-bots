@@ -21,10 +21,11 @@ import type {
   DesktopSpelling,
   DesktopStartup,
 } from "../shell/data";
-import { desktop } from "./desktop";
+import { type Desktop, desktop } from "./desktop";
+import { desktopScreen } from "./desktopScreen";
 import { trayReport } from "./tray";
 
-// What the desktop app's window, menus, tray and global shortcut need from the page.
+// What the desktop app's window, menus, tray and global shortcuts need from the page.
 
 /** Tells the desktop app the language the page shows, which its menus follow. */
 export function useReportLanguage(): void {
@@ -63,19 +64,52 @@ export function useReportTray(
   useEffect(() => () => desktop?.reportTray(trayReport(null, null)), []);
 }
 
-/** The desktop app's global shortcut, read once; absent in a browser, and until the app answers. */
-export function useDesktopShortcut(): DesktopShortcut | undefined {
+/**
+ * Tells the desktop app which bot its shortcut puts on the screen: the
+ * primary one of `roster`, under `pairing`, while the server serves it, and
+ * none once this page stops following that pairing.
+ */
+export function useReportScreenHome(
+  roster: ReadonlyArray<RosterItem> | null,
+  pairing: DeviceId | null,
+  served: boolean,
+): void {
+  const primary = roster?.find((row) => row._tag === "bot" && row.bot.primary);
+  const bot = served && primary?._tag === "bot" ? primary.bot : null;
+  const id = bot?.id;
+  const name = bot?.profile.name;
+  const avatar = bot?.profile.avatar;
+  useEffect(() => {
+    desktopScreen?.home(
+      pairing === null || id === undefined || name === undefined || avatar === undefined
+        ? null
+        : { bot: { id, name, avatar }, pairing },
+    );
+  }, [pairing, id, name, avatar]);
+  useEffect(() => () => desktopScreen?.home(null), []);
+}
+
+/** Where the desktop app keeps one of its global shortcuts. */
+type ShortcutKept = Pick<Desktop, "shortcutStatus" | "setShortcut">;
+
+/** The desktop app's shortcut for quick access; see `useShortcut`. */
+export const useDesktopShortcut = () => useShortcut(desktop);
+
+/** Its shortcut that puts the primary bot on the screen (decision 0192); see `useShortcut`. */
+export const useDesktopScreenShortcut = () => useShortcut(desktopScreen);
+
+/** A global shortcut, read once; absent in a browser, and until the app answers. */
+function useShortcut(app: ShortcutKept | null): DesktopShortcut | undefined {
   const [status, setStatus] = useState<ShortcutStatus | null>(null);
   useEffect(() => {
     let current = true;
-    void desktop?.shortcutStatus().then((read) => {
+    void app?.shortcutStatus().then((read) => {
       if (current && read !== null) setStatus(read);
     });
     return () => {
       current = false;
     };
-  }, []);
-  const app = desktop;
+  }, [app]);
   if (app === null || status === null) return undefined;
   return {
     status,

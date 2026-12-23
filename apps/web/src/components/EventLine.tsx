@@ -22,6 +22,7 @@ import {
   LayoutGridIcon,
   type LucideIcon,
   MessagesSquareIcon,
+  MonitorIcon,
   PinIcon,
   Trash2Icon,
   UsersIcon,
@@ -47,6 +48,7 @@ const icons: Record<EventIcon, LucideIcon> = {
   room: UsersIcon,
   app: LayoutGridIcon,
   pin: PinIcon,
+  screen: MonitorIcon,
 };
 
 const markTone: Record<EventMark["tone"], string> = {

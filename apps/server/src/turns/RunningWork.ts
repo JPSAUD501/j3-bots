@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { EngineState } from "../engine/EngineState.ts";
+import { LiveScreens } from "../screen/LiveScreens.ts";
 import { SessionRowId } from "./model.ts";
 import { Observer } from "./Observer.ts";
 import { sessionWork } from "./sessionWork.ts";
@@ -35,9 +36,14 @@ export class RunningWork extends Context.Service<
   {
     readonly bots: Effect.Effect<ReadonlyArray<BotId>>;
     /**
-     * The bots with work running in sessions on `providerId`: the provider
-     * each session runs on, which a bot whose model changed may still have
-     * a session of until it is stopped.
+     * The bots with work running anywhere, on a person's screen too
+     * (decision 0192): what a stop of the server stops.
+     */
+    readonly everywhere: Effect.Effect<ReadonlyArray<BotId>>;
+    /**
+     * The bots with work running on `providerId`, on a person's screen or in
+     * sessions: the provider each session runs on, which a bot whose model
+     * changed may still have a session of until it is stopped.
      */
     readonly botsOn: (providerId: ProviderId) => Effect.Effect<ReadonlyArray<BotId>>;
     /** The engine's sessions still in use on `providerId`, running or not. */
@@ -51,6 +57,7 @@ export const layer = Layer.effect(
     const sql = yield* SqlClient.SqlClient;
     const engineState = yield* EngineState;
     const observer = yield* Observer;
+    const screens = yield* LiveScreens;
     const work = sessionWork(sql);
 
     /** Every session the engine still has in use, retired by J3 Bots or not; on one provider when given. */
@@ -115,6 +122,17 @@ export const layer = Layer.effect(
         Effect.map((sessions) => sessions.map((session) => session.engine_session_id)),
       );
 
-    return RunningWork.of({ bots: busy(null), botsOn: busy, sessionsOn });
+    const onScreensToo = Effect.fn("RunningWork.onScreensToo")(function* (
+      providerId: ProviderId | null,
+    ) {
+      return [...new Set([...(yield* busy(providerId)), ...(yield* screens.working(providerId))])];
+    });
+
+    return RunningWork.of({
+      bots: busy(null),
+      everywhere: onScreensToo(null),
+      botsOn: onScreensToo,
+      sessionsOn,
+    });
   }),
 );

@@ -641,7 +641,7 @@ export const layer = Layer.effect(
     /**
      * The file of `message`, stored as the operator's; none when it carries
      * none or it is too big. A voice message is written down first, for its
-     * bot to read (`Voice.transcribeVoice`).
+     * bot to read (`Voice.transcribeFile`).
      */
     const receiveFile = Effect.fn("Telegram.receiveFile")(function* (
       token: BotToken,
@@ -665,8 +665,11 @@ export const layer = Layer.effect(
         .pipe(Effect.option);
       if (Option.isNone(stored)) return { _tag: "failed" } as const;
       if (found.voice) {
-        const transcript = yield* voice.transcribeVoice(bytes.value);
-        yield* attachments.setTranscript(stored.value.id, transcript);
+        const words = yield* voice.transcribeFile({ _tag: "ogg", bytes: bytes.value });
+        yield* attachments.setTranscript(
+          stored.value.id,
+          words._tag === "silent" ? { _tag: "none", reason: "failed" } : words,
+        );
       }
       return { _tag: "stored", id: stored.value.id } as const;
     });

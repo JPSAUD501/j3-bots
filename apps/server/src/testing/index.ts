@@ -13,6 +13,7 @@ import * as MediaSocket from "../browser/MediaSocket.ts";
 import * as Http from "../http.ts";
 import * as Handlers from "../rpc/handlers.ts";
 import * as RpcSocket from "../RpcSocket.ts";
+import * as ScreenLinkSocket from "../screen/LinkSocket.ts";
 import * as Ports from "../system/Ports.ts";
 import * as RefusedNames from "../web/RefusedNames.ts";
 import * as TestDomain from "./domain.ts";
@@ -35,6 +36,8 @@ export { TestCloudSpeech } from "./cloudSpeech.ts";
 export { TestDiskSpace } from "./diskSpace.ts";
 export { TestPwnedPasswords } from "./pwnedPasswords.ts";
 export { botAsks, nextTurn, sendToBot, turnFinishes } from "./turns.ts";
+export { TestScreenModels } from "./screenModels.ts";
+export { type ScriptedReply, scriptedScreenModel } from "@j3-bots/screen-models/testing";
 export { miniAppInitData, miniAppLayer } from "./miniApp.ts";
 export { onTelegram } from "./telegramAccount.ts";
 export { Telegram } from "../channels/telegram/Telegram.ts";
@@ -51,8 +54,8 @@ type TapServices = Layer.Success<typeof TestDomain.layer> | CurrentDevice | Serv
 
 /**
  * The server as a client meets it, for client tests: its HTTP routes and
- * its RPC, media and desktop browser host sockets on a free loopback port,
- * over the in-memory engine and a fresh database. `taps` replaces handlers with ones that wrap the server's own
+ * its RPC, media, desktop browser host and screen sockets on a free loopback
+ * port, over the in-memory engine and a fresh database. `taps` replaces handlers with ones that wrap the server's own
  * (`J3Rpcs.accessHandler`), for a test that watches a call, holds it or
  * refuses it at an exact point; every other call is the server's own. What
  * else the taps need (`R`), the layer needs.
@@ -66,6 +69,7 @@ export const layer = <Tapped extends ServerHandlers, R = never>(
       RpcSocket.layer(J3Rpcs, taps.pipe(Layer.provideMerge(Handlers.handlers))),
       MediaSocket.route,
       HostSocket.route,
+      ScreenLinkSocket.route,
     ),
     NodeHttpServer.layerTest,
     { logAddress: false },

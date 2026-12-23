@@ -159,6 +159,10 @@ export const layer = Layer.effect(
         backgroundCompaction: changes.backgroundCompaction ?? saved.backgroundCompaction ?? true,
         automaticUpdates: changes.automaticUpdates ?? saved.automaticUpdates ?? true,
         passwordLeakDetection: changes.passwordLeakDetection ?? saved.passwordLeakDetection ?? true,
+        screenProvider:
+          changes.screenProvider === undefined
+            ? (saved.screenProvider ?? null)
+            : changes.screenProvider,
         ...(saved.telemetry === undefined
           ? {}
           : {
