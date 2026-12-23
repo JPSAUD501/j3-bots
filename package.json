@@ -9,6 +9,7 @@
     "lint": "scripts/check-spdx.sh && vp lint --report-unused-disable-directives --deny-warnings",
     "fmt": "vp fmt",
     "fmt:check": "vp fmt --check",
+    "docs:check": "node scripts/check-docs.ts",
     "test": "vp run -r test && vp test run --dir scripts",
     "knip": "knip",
     "vendor:t3-contracts": "scripts/vendor-t3-contracts.sh",

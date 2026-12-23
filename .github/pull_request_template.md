@@ -18,10 +18,12 @@ Every commit is signed off (`git commit -s`): see CONTRIBUTING.md.
 
 ## Hit every surface
 
-<!-- For a change to something the operator can do (docs/engineering/standards.md). Tick what you checked; for what does not apply, say why. -->
+<!-- For a change to something the operator can do (AGENTS.md). Tick what you checked; for what does not apply, say why. -->
 
 - [ ] Web
 - [ ] Desktop
 - [ ] Mobile
+- [ ] The bots' tools, when a bot can do it too
 - [ ] Both themes
+- [ ] Both languages
 - [ ] The reverse action: what can be turned on can be turned off

@@ -197,9 +197,11 @@ Each runs the harness's own sign-in in your terminal for the first account of th
 
 `--device-auth` makes Codex show a page and a code to enter in a browser on any device. Without it, Codex opens a browser on this machine and waits for it to come back, which a browser on your laptop cannot do over SSH. Codex revokes the sign-in it finds in its home before it starts a new one, so `provider login codex` runs it in a new, empty folder inside the home, private to you, and moves the `auth.json` it writes into the home only once the sign-in succeeded: a failed or cancelled sign-in leaves the one there as it was, and the folder is removed however the sign-in ends.
 
+According to Claude Code's documentation, its sign-in with a subscription ends on a date that using it does not extend, so bots on it would stop then until you sign in again. `CLAUDE_CONFIG_DIR=~/.j3-bots/providers/claude-code claude auth status --text` shows the date.
+
 The engine notices a new sign-in when it checks its providers again. `j3-bots doctor` shows what it reports; `systemctl --user restart j3-bots` makes it check now, and stops the work bots have running.
 
-While a provider connection is stored, J3 Bots sets the harnesses up to use it, so a sign-in is not expected to be used then, and `provider login` says so. No command removes a stored connection yet. Each sign-in has been started on a test machine, where Claude Code printed its sign-in page and Codex 0.171.0 a page and a code, and stopped there; none has been completed with a real account ([open question 2](../open-questions.md#2-does-a-subscription-sign-in-work-inside-a-j3-owned-provider-home)).
+While a provider connection is stored, J3 Bots sets the harnesses up to use it, so a sign-in is not expected to be used then, and `provider login` says so. No command removes a stored connection yet. Each sign-in has been started on a test machine, where Claude Code printed its sign-in page and Codex 0.171.0 a page and a code, and stopped there; none has been completed with a real account.
 
 ### From the app, on the same computer
 

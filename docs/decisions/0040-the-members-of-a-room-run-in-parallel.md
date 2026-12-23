@@ -2,11 +2,9 @@
 
 **Status:** Accepted
 
-Supersedes [0011](0011-a-room-runs-one-turn-at-a-time.md).
-
 ## Context
 
-Until 0.6.0 a room ran one turn at a time across all its members ([0011](0011-a-room-runs-one-turn-at-a-time.md)): its wakes went one by one, by priority and then as written, and each member's envelope carried the replies before it. That suited a room where the operator's message woke one bot and a reply woke only the members it mentioned.
+Until 0.6.0 a room ran one turn at a time across all its members: its wakes went one by one, by priority and then as written, and each member's envelope carried the replies before it. That suited a room where the operator's message woke one bot and a reply woke only the members it mentioned.
 
 In 0.6.0 a room message that mentions nobody wakes every other member, the operator's and a bot's alike, and a message that mentions members wakes them ([0039](0039-a-room-has-no-host.md)); every member reads every message. Under one turn at a time, the operator's message to a room of four would be answered by four turns in a row, each a minute or more, and every reply would queue three more behind them. The owner wants a room to behave like a group: when they write, every member starts answering at once, and each speaks when it has something to add.
 
@@ -29,11 +27,11 @@ The one-turn rule protected five things: replies that never overlap; a member's 
 - **More turns for one message.** A reply that mentions nobody wakes every other member, and a member already running takes the replies after its turn, in one envelope: a burst of replies is one more turn for it, not one per reply. The room's guard bounds how long bots go on answering each other; coalescing bounds how often one member runs for it.
 - **The concurrency budget decides how parallel a room is.** With the default of two turns, a room of four starts two members at once and the others as slots free, each with the replies before it. The operator raises the budget for more.
 - **The allowance is spent sooner.** Parallel members spend the same turns at once rather than one after another.
-- What 0011 needed to keep a room in line goes with it: the room's order of wakes across members, the operator's exception for a member that holds a slot, and the reads of whether anything of the room is live. A continuation the engine resumes, a dispatch whose recovery gave up, and a turn the engine starts for background work may run beside other members' turns, as any member's turn now does.
+- What one turn at a time needed to keep a room in line goes with it: the room's order of wakes across members, the operator's exception for a member that holds a slot, and the reads of whether anything of the room is live. A continuation the engine resumes, a dispatch whose recovery gave up, and a turn the engine starts for background work may run beside other members' turns, as any member's turn now does.
 - The partial indexes on the room's open dispatches, running turns and pending wakes stay: the room's work state (`Room.work`) reads them.
 
 ## What was rejected
 
-- **One turn at a time (0011).** Every member reading every message makes a room as slow as all its members in turn, and a reply sets off a queue of turns the operator watches go one by one.
+- **One turn at a time.** Every member reading every message makes a room as slow as all its members in turn, and a reply sets off a queue of turns the operator watches go one by one.
 - **Parallel for the operator's message, one at a time for the bots' replies.** Fewer overlapping replies after the first round, but two rules for one room, and a member's reply would wait behind members still answering the operator.
 - **Steering a member's running turn with another member's reply alone.** The member would see the reply sooner. Only the operator's word steers a turn, and replies reach a running turn only beside it ([0005](0005-j3-bots-owns-wakes.md)): a bot's message steered into another bot's turn would land in the middle of work the member planned without it, and an engine that runs a steer as a new attempt of the turn would restart a member every time another spoke.

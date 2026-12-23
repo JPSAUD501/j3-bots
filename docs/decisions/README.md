@@ -1,8 +1,6 @@
 # Decision records
 
-A record exists for a decision that would be expensive to reverse. Each one states the context, the decision, what it costs, and what was rejected.
-
-**Accepted** records are settled. **Proposed** records are recommendations waiting for the project owner. A **Superseded** record says what it decided, why it was dropped, and which record replaced it.
+These records are being folded into the pages of their topics, and no new one is written: [Documentation](../../AGENTS.md#documentation) says where a decision goes now. Until a record is folded, it says what was decided, what it costs and what was rejected.
 
 | # | Decision | Status |
 | --- | --- | --- |
@@ -16,10 +14,8 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0008](0008-license.md) | License: AGPL-3.0-or-later with an app-store permission, contributions signed off | Accepted |
 | [0009](0009-a-wake-is-sent-at-most-once.md) | A wake is sent at most once, and uncertainty fails visibly | Accepted |
 | [0010](0010-workers-reconcile-durable-state.md) | The turn machinery's workers reconcile durable state | Accepted |
-| [0011](0011-a-room-runs-one-turn-at-a-time.md) | A room runs one turn at a time | Superseded by [0040](0040-the-members-of-a-room-run-in-parallel.md) |
 | [0012](0012-desktop-reaches-the-server-directly.md) | The desktop renders the bundled web build and calls the server from its own origin | Accepted |
 | [0013](0013-background-work-belongs-to-the-turn-that-started-it.md) | Background work belongs to the turn that started it | Accepted |
-| [0014](0014-push-goes-through-a-push-sender.md) | Push goes through a push sender, and Expo's service is the first | Superseded by [0128](0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md) |
 | [0015](0015-a-release-is-a-self-contained-archive.md) | A release is self-contained: an archive per Linux architecture, and a server runtime in each desktop package | Accepted |
 | [0016](0016-an-update-keeps-a-snapshot-to-roll-back-to.md) | An update keeps a snapshot to roll back to | Accepted |
 | [0017](0017-the-android-app-is-a-signed-apk-on-the-release.md) | The Android app is an APK on the release, signed with the project's key | Accepted |
@@ -33,8 +29,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0025](0025-a-file-stands-where-the-operator-placed-it.md) | A file stands where the operator placed it, as a mark in the draft's text | Accepted |
 | [0026](0026-a-bot-uses-connected-services-through-j3-bots.md) | A bot uses connected services through J3 Bots, which holds the sign-in | Accepted; "the operator connects, a bot only suggests" superseded by [0049](0049-the-bots-manage-mcp-servers-and-skills.md) |
 | [0027](0027-connector-tools-reach-a-bot-through-the-j3-bridge.md) | Connector tools reach a bot through the `j3` bridge, under the bot's permission mode | Accepted |
-| [0028](0028-one-secret-store-for-logins-and-connector-secrets.md) | One secret store for logins and connector secrets | Superseded by [0046](0046-secrets-the-operator-types-a-bot-uses-a-reference.md) |
-| [0029](0029-the-vault-key-comes-from-a-master-password-held-in-memory.md) | The vault's key comes from a master password, held in memory | Superseded by [0046](0046-secrets-the-operator-types-a-bot-uses-a-reference.md) |
 | [0030](0030-a-visual-is-part-of-say.md) | A visual is part of `say`, drawn by J3 Bots' clients in a sandbox | Accepted |
 | [0031](0031-a-release-is-signed-and-a-nightly-is-a-pre-release-of-the-next-patch.md) | A release is signed, and a nightly is a pre-release of the next patch | Accepted |
 | [0032](0032-updates-are-served-outside-the-protocol.md) | Updates are served outside the protocol, and offer only a signed, newer release | Accepted; fields added as [0051](0051-an-update-asks-in-front-and-goes-server-first.md) says |
@@ -71,7 +65,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0072](0072-errors-say-what-to-do-force-stop-and-whole-questions.md) | Errors say what to do, Stop can be forced, and questions arrive whole | Accepted |
 | [0073](0073-a-suggested-reply-follows-what-the-operator-saw.md) | A suggested reply follows what the operator saw, in the bot's own conversation only | Accepted |
 | [0075](0075-a-bot-sends-a-picture-as-a-photo-and-shows-what-it-looked-at-in-its-work.md) | A bot sends a picture as a photo, and shows an image it looked at in that step of its work | Accepted |
-| [0076](0076-the-brand-mark-is-j3-with-a-bots-light.md) | The brand mark is "j3", with a bot's light on | Superseded by [0190](0190-the-app-icon-is-a-pair-of-bots-arriving-and-j3-browsers-a-window-they-peek-into.md) |
 | [0077](0077-the-engine-moves-to-t3-code-0-1-13-and-no-older-engine-starts-on-its-data.md) | The engine moves to T3 Code 0.1.13, and no older engine starts on its data | Accepted |
 | [0078](0078-documents-open-in-a-viewer-of-the-apps-own.md) | Documents open in a viewer of the app's own, read on the client | Accepted |
 | [0079](0079-quick-access-brings-the-window-the-operator-was-in.md) | Quick access brings the window the operator was in | Accepted |
@@ -120,7 +113,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0123](0123-a-page-asked-about-stands-where-it-was-put.md) | A page asked about stands where it was put in the message | Accepted for 0.18 |
 | [0124](0124-a-releases-notes-are-one-typed-file-that-opens-after-an-update.md) | A release's notes are one typed file, with pictures and clips, that opens after an update | Accepted for 0.19; amended by [0158](0158-updates-come-by-themselves-while-no-one-is-at-work.md) |
 | [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md) | The browser is its own window, and its way in is in the sidebar | Accepted for 0.19; its one window has become as many as the person opens in [0142](0142-the-desktops-browser-has-windows-each-with-its-own-tabs.md) |
-| [0126](0126-j3-browsers-icon-is-the-mark-with-a-bots-pointer.md) | J3 Browser's icon is the mark with a bot's pointer over it | Superseded by [0190](0190-the-app-icon-is-a-pair-of-bots-arriving-and-j3-browsers-a-window-they-peek-into.md) |
 | [0127](0127-a-routine-watches-a-part-of-a-page-and-runs-when-it-changes.md) | A routine watches a part of a page, and runs when it changes | Accepted for 0.19 |
 | [0128](0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md) | The Android app keeps its own link to the server, and notifications come over it | Accepted for 0.19, amended by [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md) |
 | [0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md) | J3's browsers run extensions, and uBlock Origin Lite comes with them | Accepted for 0.19; the Chrome Web Store in 0.20; never in a private window, [0169](0169-private-browsing-is-a-window-as-in-chrome.md) |
@@ -186,5 +178,3 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0189](0189-a-bots-face-carries-its-temperament-its-mood-and-its-work.md) | A bot's face carries its temperament, its mood and its work | Accepted for 0.28 |
 | [0190](0190-the-app-icon-is-a-pair-of-bots-arriving-and-j3-browsers-a-window-they-peek-into.md) | The app icon is a pair of bots arriving, and J3 Browser's is a window they peek into | Accepted for 0.28 |
 | [0191](0191-the-engine-moves-to-t3-code-0-1-16-and-bots-compact-in-the-background.md) | The engine moves to T3 Code 0.1.16, and bots compact in the background | Accepted for 0.29 |
-
-When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

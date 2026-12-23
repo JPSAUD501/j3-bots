@@ -10,30 +10,28 @@ You need the Node release named in `engines.node` in the root `package.json`, th
 
 ```sh
 pnpm install
-pnpm typecheck
-pnpm lint        # also checks every source file's SPDX header
-pnpm fmt:check   # `pnpm fmt` rewrites the files it would change
-pnpm test
-pnpm knip        # unused files, dependencies and exports
 ```
 
-These are the checks CI runs on every pull request. CI also builds the release archive for x64 and arm64 and runs it, runs the desktop app's smoke test, compiles the Android app when a change touches what it is built from, and checks that every commit is signed off ([below](#sign-off)).
+[AGENTS.md](AGENTS.md#verifying) lists the checks, whole and focused, and how to start a development server. CI runs all of them on every pull request. It also builds the release archive for x64 and arm64 and runs it, runs the desktop app's smoke test, compiles the Android app when a change touches what it is built from, and checks that every commit is signed off ([below](#sign-off)).
 
 To run J3 Bots from a checkout, see [Installing J3 Bots: from a checkout](docs/operations/install.md#from-a-checkout).
 
 ## What a change has to meet
 
-Read [AGENTS.md](AGENTS.md), then [docs/README.md](docs/README.md) and the [engineering standards](docs/engineering/standards.md). In short:
+[AGENTS.md](AGENTS.md) is written for people and agents alike: the project's words, what J3 Bots holds to, where code lives, what a test is for, what belongs in the docs, and what a pull request contains. On top of it, every source file you add starts with `SPDX-License-Identifier: AGPL-3.0-or-later`, and nothing in it is copied from another product unless its license allows it ([Original text](#original-text)).
 
-- **The project's words.** Bot, conversation, session, engine and wake mean what [Concepts](docs/product/concepts.md) says, in code, interface text and docs.
-- **TypeScript, strict.** No `any`, no cast to quiet the compiler, and data from outside the process decoded with a schema.
-- **Boundaries.** Only `packages/engine-t3` knows T3 Code. Clients talk only to the J3 Bots server, through `packages/contracts`.
-- **Tests of behavior that can break.** No test for what the types already guarantee, and none that asserts something removed stays removed.
-- **The cause fixed**, not worked around.
-- **An SPDX header**, `SPDX-License-Identifier: AGPL-3.0-or-later`, at the top of every source file you add.
-- **One problem per pull request.** Its title has a conventional-commit prefix and says what changed for the person using J3 Bots. Its body gives the problem, the fix and how you verified it. The pull request template asks for the rest, including [Hit every surface](docs/engineering/standards.md#changes).
-- **Docs that say what the code does.** A change that makes a document wrong rewrites it in the same pull request.
-- **Original text.** No prompts, code or assets copied from another product unless its license allows it, and then with attribution ([Prior art](docs/research/prior-art.md)).
+### Original text
+
+No prompts, code or assets are copied from another product unless its license allows it, and then with attribution.
+
+A third-party repository circulates what it presents as a capture of Grok Bot's system prompt, tool definitions and skills. It is unofficial and unconfirmed. It was read once during research, to understand which mechanisms such a product needs: how turns are framed, how non-user turns are marked, how speech is separated from scratch text, how routines report.
+
+How it is handled in this project:
+
+- **No text from it is copied** into J3 Bots' prompts, tool descriptions or documentation. J3 Bots' prompts are written from scratch, in different words, for different tools and constraints.
+- **It is not stored in this repository**, and must not be added.
+- Mechanisms are not anyone's property: marking who started a turn, delivering speech through a tool, keeping a small pinned memory. J3 Bots adopts mechanisms. It does not adopt wording, product-specific rules or names.
+- Contributors should write prompt changes from J3 Bots' own behavior evals and their own judgment, not from that capture.
 
 ## Sign-off
 

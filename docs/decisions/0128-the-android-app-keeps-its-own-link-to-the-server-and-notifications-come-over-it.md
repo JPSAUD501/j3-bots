@@ -1,12 +1,12 @@
 # 0128: The Android app keeps its own link to the server, and notifications come over it
 
-**Status:** Accepted for 0.19, amended by [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md). Supersedes [0014](0014-push-goes-through-a-push-sender.md). Answers [open question 4](../open-questions.md#4-how-do-notifications-reach-a-phone-while-the-app-is-closed) for Android; its battery cost is still to be measured there.
+**Status:** Accepted for 0.19, amended by [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md). Its battery cost is still to be measured.
 
 ## Context
 
-A phone with the app closed has no socket open to the server. Decision 0014 sent its notifications through Expo's push service, which hands each one to Google's or Apple's. That needs credentials tied to the published app: an Expo project, and on Android a Firebase project, which belong to whoever publishes the build. The project holds neither, so no release build ever turned push on, and push was never tried on a device. It would also have put Expo, and Google or Apple, in the path of every notification, which sees its title and body.
+A phone with the app closed has no socket open to the server. It was to get its notifications through Expo's push service, which hands each one to Google's or Apple's. That needs credentials tied to the published app: an Expo project, and on Android a Firebase project, which belong to whoever publishes the build. The project holds neither, so no release build ever turned push on, and push was never tried on a device. It would also have put Expo, and Google or Apple, in the path of every notification, which sees its title and body.
 
-J3 Bots runs on the person's own machine and subscriptions ([vision](../vision.md)), so its notifications should need no key, no backend and no third party of the project's: the person's phone and the person's server, nothing between them.
+J3 Bots runs on the person's own machine and subscriptions ([what J3 Bots holds to](../../AGENTS.md#what-j3-bots-holds-to)), so its notifications should need no key, no backend and no third party of the project's: the person's phone and the person's server, nothing between them.
 
 ## Decision
 
@@ -52,7 +52,7 @@ The link is a channel between the phone and its server, not a notification pipe 
 
 ## Rejected
 
-**Expo's push service** (decision 0014). It needs an Expo project and a Firebase project the publisher holds, which the project does not, and puts Expo and Google in the path of every notification.
+**Expo's push service.** It needs an Expo project and a Firebase project the publisher holds, which the project does not, and puts Expo and Google in the path of every notification.
 
 **Firebase Cloud Messaging directly.** The same credentials on every server, where anyone could read them out, and Google in the path.
 

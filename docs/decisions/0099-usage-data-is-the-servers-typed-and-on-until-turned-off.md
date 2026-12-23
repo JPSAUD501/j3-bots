@@ -1,6 +1,6 @@
 # 0099: Usage data is the server's, typed, and on until the operator turns it off
 
-**Status:** Accepted. Replaces "no telemetry by default" in the [vision](../vision.md) and in [Security](../architecture/security.md#what-is-logged).
+**Status:** Accepted. Replaces "no telemetry by default" in the project's principles and in [Security](../architecture/security.md#what-is-logged).
 
 ## Context
 
