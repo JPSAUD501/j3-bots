@@ -50,20 +50,18 @@ export const makeNames = Effect.fn("ScreenNames.make")(function* (
         const isOn = at !== null && at.x < picture.width && at.y < picture.height;
         names.push({ name, at: isOn ? at : null });
       };
-      const tell = (least: number) =>
-        Effect.suspend(() => {
-          if (names.length - told < least) return Effect.void;
-          told = names.length;
-          return send({ type: "names", picture: nth, names: [...names] });
-        });
+      const tell = (whole: boolean) => {
+        told = names.length;
+        return send({ type: "names", picture: nth, names: [...names], whole });
+      };
       yield* ask(account, { text: SCREEN_NAMES_ASK, picture: picture.jpeg, speech: null }).pipe(
         Stream.runForEach((piece) => {
           for (const line of cutter.take(piece)) take(line);
-          return tell(AT_ONCE);
+          return names.length - told < AT_ONCE ? Effect.void : tell(false);
         }),
       );
       take(cutter.end());
-      yield* tell(1);
+      if (names.length > 0) yield* tell(true);
     },
     Effect.catchTag("ScreenModelFailed", ({ reason, detail }) =>
       Effect.logWarning("What is on a screen was not named").pipe(

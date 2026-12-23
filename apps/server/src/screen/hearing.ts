@@ -92,9 +92,17 @@ export const makeHearing = Effect.fn("ScreenHearing.make")(function* (input: {
     return { on, scope, opening } satisfies Seat;
   });
   const leave = ({ scope }: Seat) => Effect.forkIn(Scope.close(scope, Exit.void), seats);
+  /** Whether a seat's ears were ready once and are there no more. */
+  const isGone = ({ opening }: Seat) =>
+    Effect.suspend(() => {
+      const ready = opening.pollUnsafe();
+      return ready !== undefined && Exit.isSuccess(ready) && Exit.isSuccess(ready.value)
+        ? ready.value.value.gone
+        : Effect.succeed(false);
+    });
   const prepare = Effect.gen(function* () {
     const by = yield* live;
-    if (next !== null && next.on === by?.provider.id) return;
+    if (next !== null && next.on === by?.provider.id && !(yield* isGone(next))) return;
     const before = next;
     next = by === null ? null : yield* openSeat(by.provider.id, by.ears);
     if (before !== null) yield* leave(before);
@@ -110,7 +118,7 @@ export const makeHearing = Effect.fn("ScreenHearing.make")(function* (input: {
       const waiting = next;
       next = null;
       const ready = yield* take(waiting);
-      if (Exit.isSuccess(ready)) return ready.value;
+      if (Exit.isSuccess(ready) && !(yield* ready.value.gone)) return ready.value;
     }
     return yield* yield* Effect.flatMap(openSeat(on, ears), take);
   });

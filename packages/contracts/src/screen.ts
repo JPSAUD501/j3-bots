@@ -484,7 +484,13 @@ export const ScreenServerFrame = Schema.Union([
     id: ScreenListenId,
     text: Schema.String.check(Schema.isMaxLength(MAX_SCREEN_REQUEST_LENGTH)),
   }),
-  Schema.Struct({ type: Schema.Literal("names"), picture: PositiveInt, names: ScreenNames }),
+  Schema.Struct({
+    type: Schema.Literal("names"),
+    picture: PositiveInt,
+    names: ScreenNames,
+    /** Whether these are all of them, or more are still being read. */
+    whole: Schema.Boolean,
+  }),
   Schema.Struct({
     type: Schema.Literal("reply"),
     request: ScreenRequestId,

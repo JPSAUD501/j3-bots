@@ -150,27 +150,26 @@ const open = Effect.fn("CodexEars.open")(function* (
     }),
   );
   const take = Effect.fn("CodexEars.take")(function* (call: Parameters<ReadyEars["take"]>[0]) {
-    yield* Effect.acquireRelease(
-      server.request(
-        "thread/realtime/start",
-        {
-          threadId: thread,
-          version: "v3",
-          // The only one a call takes: what it says is never played.
-          outputModality: "audio",
-          includeStartupContext: false,
-          clientManagedHandoffs: true,
-          delegationAckFiller: false,
-          prompt: call.prompt,
-          initialItems: [{ role: "developer", text: call.vocabulary }],
-          transport: { type: "webrtc", sdp: call.offer },
-        },
-        Option.some,
-      ),
-      () => {
-        server.ask("thread/realtime/stop", { threadId: thread }, () => undefined);
-        return Deferred.await(closed).pipe(Effect.timeoutOption(STOP_BUDGET));
+    // Before the call is asked for: one given up on while Codex says nothing ends too.
+    yield* Effect.addFinalizer(() => {
+      server.ask("thread/realtime/stop", { threadId: thread }, () => undefined);
+      return Deferred.await(closed).pipe(Effect.timeoutOption(STOP_BUDGET));
+    });
+    yield* server.request(
+      "thread/realtime/start",
+      {
+        threadId: thread,
+        version: "v3",
+        // The only one a call takes: what it says is never played.
+        outputModality: "audio",
+        includeStartupContext: false,
+        clientManagedHandoffs: true,
+        delegationAckFiller: false,
+        prompt: call.prompt,
+        initialItems: [{ role: "developer", text: call.vocabulary }],
+        transport: { type: "webrtc", sdp: call.offer },
       },
+      Option.some,
     );
     return {
       answer: yield* Deferred.await(answer).pipe(
@@ -182,7 +181,7 @@ const open = Effect.fn("CodexEars.open")(function* (
       ended: Deferred.await(ended),
     };
   });
-  return { take };
+  return { take, gone: Deferred.isDone(ended) };
 });
 
 /** Codex's live voice, with `model` for the turns it begins and never gets to finish. */

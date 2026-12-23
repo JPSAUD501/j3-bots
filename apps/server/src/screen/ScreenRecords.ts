@@ -43,9 +43,12 @@ const MAX_STEPS = 200;
 /**
  * One thing a bot did on the person's screen: what it was at, in its own
  * words (`did`), what it said to the person (`said`), and what it asked them,
- * with their answer, or null when none came (`asked`).
+ * with their answer, or null when none came (`asked`). `offered` comes first
+ * where the request itself was an offer of the bot's, in its own words, which
+ * the person pressed.
  */
 const ScreenStep = Schema.Union([
+  Schema.TaggedStruct("offered", {}),
   Schema.TaggedStruct("did", { text: Schema.String }),
   Schema.TaggedStruct("said", { text: Schema.String }),
   Schema.TaggedStruct("asked", { text: Schema.String, yes: Schema.NullOr(Schema.Boolean) }),
@@ -96,8 +99,8 @@ interface FreshStep {
 
 /** The records of one bot's time on a screen. */
 export interface ScreenRecords {
-  /** Opens the record of a request, in the person's words. */
-  readonly open: (asked: string) => Effect.Effect<ScreenRecord>;
+  /** Opens the record of a request, in the person's words, or in the bot's when it `offered` it. */
+  readonly open: (asked: string, offered: boolean) => Effect.Effect<ScreenRecord>;
 }
 
 const stepOf = (command: ScreenCommand): ScreenStep | null => {
@@ -123,16 +126,25 @@ export const holdsUp = (command: ScreenCommand): boolean =>
   command._tag === "wait" ||
   command._tag === "wait-user";
 
-const inWords = (step: ScreenStep): string => {
+/** Whether a request was an offer of the bot's that the person pressed. */
+export const wasOffered = (steps: ReadonlyArray<ScreenStep>): boolean =>
+  steps[0]?._tag === "offered";
+
+/** What a step says, a line of it; none for what goes with the request itself. */
+const inWords = (step: ScreenStep): ReadonlyArray<string> => {
   switch (step._tag) {
+    case "offered":
+      return [];
     case "did":
-      return step.text;
+      return [step.text];
     case "said":
-      return `You said: ${step.text}`;
+      return [`You said: ${step.text}`];
     case "asked":
-      return `You asked: ${step.text} ${
-        step.yes === null ? "They did not answer." : step.yes ? "They said yes." : "They said no."
-      }`;
+      return [
+        `You asked: ${step.text} ${
+          step.yes === null ? "They did not answer." : step.yes ? "They said yes." : "They said no."
+        }`,
+      ];
   }
 };
 
@@ -146,7 +158,7 @@ const newestWithin = (lines: ReadonlyArray<string>, length: number): ReadonlyArr
 /** What a request did, a thing a line, the newest of it within `length`. */
 export const accountOf = (steps: ReadonlyArray<ScreenStep>, length: number): string =>
   newestWithin(
-    steps.map((step) => inWords(step).slice(0, STEP_LENGTH)),
+    steps.flatMap(inWords).map((line) => line.slice(0, STEP_LENGTH)),
     length,
   ).join("\n");
 
@@ -268,13 +280,17 @@ export const layer = Layer.effect(
         return added;
       });
 
-      const open = Effect.fn("ScreenRunStore.open")(function* (words: string) {
+      const open = Effect.fn("ScreenRunStore.open")(function* (words: string, offered: boolean) {
         let asked = words;
         /** The steps a look has settled. */
         let settled: ReadonlyArray<ScreenStep> = [];
         let fresh: ReadonlyArray<FreshStep> = [];
         let behind = false;
-        const steps = () => [...settled, ...fresh.map(({ step }) => step)].slice(-MAX_STEPS);
+        const first: ReadonlyArray<ScreenStep> = offered ? [{ _tag: "offered" }] : [];
+        const steps = () => [
+          ...first,
+          ...[...settled, ...fresh.map(({ step }) => step)].slice(-MAX_STEPS),
+        ];
 
         const began = yield* DateTime.now;
         const { entry, seq } = yield* Effect.gen(function* () {
@@ -282,7 +298,8 @@ export const layer = Layer.effect(
           const at = timeText(began);
           const [row] = yield* sql<{ readonly seq: number }>`
             INSERT INTO screen_requests (entry_id, asked, steps_json, started_at, updated_at)
-            VALUES (${entry.id}, ${asked}, '[]', ${at}, ${at}) RETURNING seq
+            VALUES (${entry.id}, ${asked}, ${yield* encodeSteps(first)}, ${at}, ${at})
+            RETURNING seq
           `;
           if (row === undefined) return yield* Effect.die("A row was added");
           // Its bot is at a request from here to its end (`Bot.onScreen`).
@@ -348,7 +365,7 @@ export const layer = Layer.effect(
             });
             return working;
           },
-          told: () => steps().map(inWords),
+          told: () => steps().flatMap(inWords),
           close: Effect.fn("ScreenRunStore.close")(
             function* (end) {
               fresh = fresh.filter((step) => !step.behind);
@@ -359,6 +376,7 @@ export const layer = Layer.effect(
               yield* note(botId, entry, {
                 at: began,
                 asked,
+                offered,
                 text: accountOf(steps(), NOTE_LENGTH),
                 ended: end,
               });

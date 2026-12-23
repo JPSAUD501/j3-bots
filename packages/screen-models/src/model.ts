@@ -75,6 +75,8 @@ export interface ScreenEars {
 
 /** Ears that wait for their call. */
 export interface ReadyEars {
+  /** Whether they ended by themselves as they waited, and take no call. */
+  readonly gone: Effect.Effect<boolean>;
   /**
    * Answers the page's call, which lasts until the scope closes. The words go
    * to the page over the call itself.

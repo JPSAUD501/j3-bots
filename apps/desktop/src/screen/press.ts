@@ -38,7 +38,8 @@ const LINKS: Readonly<Record<Language, ReadonlySet<string>>> = {
 /** What may follow the name and leaves it as it is: courtesy, or another step. */
 const AFTER: Readonly<Record<Language, ReadonlySet<string>>> = {
   en: setOf("please and then"),
-  "pt-BR": setOf("por e depois"),
+  // "Por" is the start of "por favor", and of "por último". "Depois" alone is "after".
+  "pt-BR": setOf("por e"),
 };
 
 /**
@@ -47,7 +48,14 @@ const AFTER: Readonly<Record<Language, ReadonlySet<string>>> = {
  * it, whatever was said.
  */
 const MATTERS =
-  /^(?:delet|remov|eras|clear|discard|send|submit|pay|buy|purchas|checkout|publish|post$|instal|uninstal|confirm|accept|agree|allow|approv|reject|authori|sign|log|shut|restart|reset|format|subscrib|unsubscrib|transfer|finish|continu|next$|ok$|okay$|yes$|share|invit|merge|deploy|exclu|apag|elimin|limpar|descart|envi|mand|pag(?:ar|ue|amento)|compr|finaliz|conclu|public|postar|desinstal|aceit|concord|permit|autoriz|aprov|rejeit|recus|assin|cancel|sair|sai$|encerr|deslig|reinici|redefin|restaur|formatar|transfer|avanc|proxim|sim$|compartilh|convid|implant)/;
+  /^(?:delet|remov|eras|clear|discard|send|submit|pay|buy|purchas|checkout|publish|post$|instal|uninstal|confirm|accept|agree|allow|approv|reject|authori|sign|log|shut|restart|reset|format|subscrib|unsubscrib|transfer|finish|continu|next$|ok$|okay$|yes$|share|invit|merge|deploy|empty|block$|deactivat|disabl|disconnect|revok|forward$|repl(?:y|ies)$|donat|call$|password|exclu|apag|elimin|limpar|descart|envi|mand|pag(?:ar|ue|amento)|compr|finaliz|conclu|public|postar|desinstal|aceit|concord|permit|autoriz|aprov|rejeit|recus|assin|cancel|sair|sai$|encerr|deslig|reinici|redefin|restaur|formatar|transfer|avanc|proxim|sim$|compartilh|convid|implant|esvazi|bloque|desativ|desconect|revog|encaminh|respond|reserv|contrat|doar$|pix$|ligar$|senha)/;
+
+/** The same, of names whose words say it only together. */
+const MATTERS_TOGETHER =
+  /^(?:(?:place|complete) .*order|(?:order|book) now|move to (?:the )?(?:trash|bin)|turn off|make .*admin|(?:fazer|fechar|realizar) .*(?:pedido|compra)|(?:pedir|comprar) agora|mover para (?:a )?lixeira|tornar .*admin.*)/;
+
+const matters = (words: ReadonlyArray<string>): boolean =>
+  words.some((word) => MATTERS.test(word)) || MATTERS_TOGETHER.test(words.join(" "));
 
 /** A thing on the screen, and where to press it. */
 export interface Place {
@@ -57,17 +65,20 @@ export interface Place {
 
 /**
  * What `said` asks to be pressed, by the one name of `names` it gives whole.
- * With `over` nothing more is said; until then a longer name may still come.
+ * With `over` nothing more is said; until then a longer name may still come,
+ * one of `names` or, until they are `whole`, one not read yet.
  */
 export const pressIn = (
   said: string,
   {
     language,
     names,
+    whole,
     over,
   }: {
     readonly language: Language;
     readonly names: ScreenNames;
+    readonly whole: boolean;
     readonly over: boolean;
   },
 ): Place | null => {
@@ -89,16 +100,15 @@ export const pressIn = (
       return null;
     }
     // Two things of one name, or the start of another's.
-    if (other !== undefined || one.at === null || one.words.some((word) => MATTERS.test(word))) {
-      return null;
-    }
-    const next = rest[longest];
+    if (other !== undefined || one.at === null || matters(one.words)) return null;
+    const [next, then] = rest.slice(longest);
     if (next !== undefined && !AFTER[language].has(next)) return null;
+    if (next === "por" && (then === undefined ? over : then !== "favor")) return null;
     const longer = ({ words: its }: { readonly words: ReadonlyArray<string> }) => {
-      const whole = its.join(" ");
-      return whole.length > goesOn.length && whole.startsWith(goesOn);
+      const full = its.join(" ");
+      return full.length > goesOn.length && full.startsWith(goesOn);
     };
-    return !over && next === undefined && known.some(longer)
+    return !over && next === undefined && (!whole || known.some(longer))
       ? null
       : { name: one.name, at: one.at };
   }

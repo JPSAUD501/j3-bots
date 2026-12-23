@@ -670,9 +670,10 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
         for (const each of [window, marksWindow]) {
           if (each !== null && !each.isDestroyed()) each.hide();
         }
-        if (listens === null) return Effect.void;
-        // Only the page can end what hears the person at the service, which goes on otherwise.
+        // The page has the microphone, maybe with nothing to hear it yet. Only it can end what
+        // hears the person at the service, which goes on otherwise.
         cue({ _tag: "hush" });
+        if (listens === null) return Effect.void;
         return Deferred.await(listens).pipe(
           Effect.timeoutOption(HUSHES_WITHIN),
           Effect.andThen(Effect.sync(hushed)),

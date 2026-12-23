@@ -8,9 +8,9 @@ export const HELD_VOICE = "j3-held-voice";
 
 /** What the page tells the worklet: to keep the sound, or to give it, what it kept first. */
 export type HeldVoiceAsk = "hold" | "play";
-/** What the worklet tells the page: whether what it gives is behind what is said now. */
+/** What the worklet tells the page: how far what it gives is behind what is said now, in seconds. */
 export interface HeldVoiceTold {
-  readonly behind: boolean;
+  readonly behind: number;
 }
 
 /** How long the pieces are that a silence is told in, in seconds. */
@@ -70,9 +70,9 @@ export class HeldVoice {
     this.holding = false;
   }
 
-  /** Whether what it gives is behind what is said now. */
-  get behind(): boolean {
-    return !this.holding && this.kept.length > PASSING;
+  /** How far what it gives is behind what is said now, in seconds. */
+  get behind(): number {
+    return this.holding || this.kept.length <= PASSING ? 0 : this.kept.length * PIECE;
   }
 
   /** Takes what is said now, and fills `out` with what is to be heard. */
@@ -123,7 +123,7 @@ export class HeldVoice {
     this.given = 0;
     this.kept.shift();
     this.quiet = last.silent ? this.quiet + 1 : 0;
-    while (this.behind && this.quiet >= PAUSE / PIECE && this.kept[0]?.silent === true) {
+    while (this.behind > 0 && this.quiet >= PAUSE / PIECE && this.kept[0]?.silent === true) {
       this.kept.shift();
     }
   }

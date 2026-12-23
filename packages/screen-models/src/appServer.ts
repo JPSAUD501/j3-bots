@@ -179,6 +179,7 @@ export const startAppServer = Effect.fn("CodexAppServer.start")(function* (input
   /** What waits for an answer, by the number it was asked with. */
   const asked = new Map<number, (answer: Option.Option<unknown>) => void>();
   let requests = 0;
+  let isOver = false;
   const child = yield* startChild({
     launch: input.launch,
     args: [
@@ -203,6 +204,7 @@ export const startAppServer = Effect.fn("CodexAppServer.start")(function* (input
       onAnswer?.("result" in message ? Option.some(message.result) : Option.none());
     },
     onEnded: () => {
+      isOver = true;
       input.onEnded();
       for (const onAnswer of asked.values()) onAnswer(Option.none());
       asked.clear();
@@ -210,6 +212,10 @@ export const startAppServer = Effect.fn("CodexAppServer.start")(function* (input
   });
 
   const ask: AppServer["ask"] = (method, params, onAnswer) => {
+    if (isOver) {
+      onAnswer(Option.none());
+      return;
+    }
     requests++;
     asked.set(requests, onAnswer);
     child.send({ id: requests, method, params });

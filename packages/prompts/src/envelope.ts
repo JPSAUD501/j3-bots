@@ -1424,20 +1424,34 @@ const writeAppContext = (
 export interface ScreenRequestTold {
   readonly at: DateTime.Utc;
   readonly asked: string;
+  /** Those are the words of an offer of the bot's, which the user pressed. */
+  readonly offered?: boolean;
   /** What the bot did and said, a thing a line. */
   readonly text: string;
   readonly ended: "working" | "done" | "stopped" | "failed";
 }
 
-/** What `ended` says of a request on the user's screen. */
-export const SCREEN_ENDED_LINE =
-  '`ended` is "stopped" where they stopped you before it was finished, and "failed" where it ended unfinished, which they saw.';
+/** What the attributes of `requests` on the user's screen say. */
+export const screenRequestsLine = (requests: ReadonlyArray<ScreenRequestTold>): string => {
+  const ended =
+    '`ended` is "stopped" where they stopped you before it was finished, and "failed" where it ended unfinished, which they saw.';
+  return requests.some(({ offered }) => offered === true)
+    ? `${ended} \`offered\` is on what you had offered them: they pressed it, and the words are yours.`
+    : ended;
+};
 
-/** A request on the user's screen: their words, then what the bot did and said. */
+/** A request on the user's screen: their words, or the bot's offer, then what the bot did and said. */
 export const writeScreenRequest = (w: EnvelopeWriter, request: ScreenRequestTold): void => {
   const source: Attributes = [["source", "screen-run"]];
+  const whose: Attributes =
+    request.offered === true
+      ? [
+          ["from", "you"],
+          ["offered", "pressed"],
+        ]
+      : [["from", "user"]];
   w.data(
-    [...source, ["from", "user"], ["at", w.time(request.at)], ["ended", request.ended]],
+    [...source, ...whose, ["at", w.time(request.at)], ["ended", request.ended]],
     request.asked,
   );
   if (request.text.trim() !== "") w.data([...source, ["from", "you"]], request.text);
@@ -1472,7 +1486,7 @@ const writeSinceLastTurn = (w: EnvelopeWriter, items: ReadonlyArray<CatchUpItem>
         break;
       case "screen-run":
         w.line(
-          `Your user had you on their own computer's screen from ${w.time(item.startedAt)}, in a run apart from this session. It is told so you know, not to do again: what they asked there, oldest first, each with what you did and said. ${SCREEN_ENDED_LINE}`,
+          `Your user had you on their own computer's screen from ${w.time(item.startedAt)}, in a run apart from this session. It is told so you know, not to do again: what they asked there, oldest first, each with what you did and said. ${screenRequestsLine(item.requests)}`,
         );
         if (item.left > 0) {
           w.line(

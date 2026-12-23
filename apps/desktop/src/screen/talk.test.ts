@@ -52,7 +52,10 @@ const LONG: ReadonlyArray<readonly [number, string]> = [
 const talkIn = (language: Language, names: ReadonlyArray<string> = NAMES) => {
   const talk = makeTalk();
   talk.begin(language, true);
-  talk.named(names.map((name) => ({ name, at: null })));
+  talk.named(
+    names.map((name) => ({ name, at: null })),
+    true,
+  );
   return talk;
 };
 

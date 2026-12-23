@@ -22,7 +22,8 @@ afterEach(() => {
 /** The bar's microphone, with a microphone, calls and an app the test plays. */
 const bench = (refused: MicrophoneFailure | null = null) => {
   const said: Array<ScreenBarSaid> = [];
-  const microphones: Array<MicrophoneListener & { open: boolean; held: boolean }> = [];
+  const microphones: Array<MicrophoneListener & { open: boolean; held: boolean; behind: number }> =
+    [];
   const calls: Array<CallListener & { answers: Array<string>; letGo: () => void }> = [];
   let isOff = false;
   let couldHear = false;
@@ -50,7 +51,7 @@ const bench = (refused: MicrophoneFailure | null = null) => {
       said.push({ ...what, id: nth(what.id - before) });
     },
     open: (listener) => {
-      const microphone = { ...listener, open: refused === null, held: true };
+      const microphone = { ...listener, open: refused === null, held: true, behind: 0 };
       microphones.push(microphone);
       if (refused !== null) return Promise.resolve({ _tag: "failed", reason: refused });
       return Promise.resolve({
@@ -63,7 +64,7 @@ const bench = (refused: MicrophoneFailure | null = null) => {
         hold: () => {
           microphone.held = true;
         },
-        behind: () => false,
+        behind: () => microphone.behind,
         stop: () => {
           microphone.open = false;
         },
@@ -182,6 +183,46 @@ describe("the bar's microphone", () => {
     ears.hearing(both, "en");
     await wait();
     expect(microphones).toHaveLength(1);
+  });
+
+  it("has what was said before anything heard it still heard once it is off", async () => {
+    const { ears, said, calls, microphones, sound, wait } = bench();
+    ears.hearing(both, "en");
+    await wait();
+    await sound(0.002, 1);
+    await sound(0.3, 1);
+    ears.toggle();
+    expect(microphones[0]?.open).toBe(false);
+    await wait(1_000);
+    calls[0]?.began();
+    expect(microphones[0]?.held).toBe(false);
+    calls[0]?.heard("open the orders");
+    await wait(2_000);
+    calls[0]?.letGo();
+    await wait();
+    expect(said.filter(({ _tag }) => _tag !== "voiced").slice(-3)).toEqual([
+      { _tag: "mute" },
+      { _tag: "piece", text: "open the orders" },
+      { _tag: "unlisten" },
+    ]);
+  });
+
+  it("records what a call that dropped was not given yet", async () => {
+    const { calls, microphones, said, sound, wait, begun } = bench();
+    await begun();
+    calls[0]?.ended();
+    await wait(600);
+    const [microphone] = microphones;
+    if (microphone === undefined) throw new Error("No microphone");
+    microphone.behind = 2;
+    calls[1]?.began();
+    await sound(0.002, 0.5);
+    await sound(0.3, 1);
+    calls[1]?.ended();
+    microphone.behind = 0;
+    await wait(600);
+    await sound(0.002, 1);
+    expect(said.filter(({ _tag }) => _tag === "phrase")).toHaveLength(1);
   });
 
   it("listens again only once what heard before has let go", async () => {

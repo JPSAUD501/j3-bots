@@ -216,8 +216,6 @@ interface Request {
   press: Place | null;
   /** Whether that was done, and the bot has written no command since. */
   pressed: boolean;
-  /** Whether the bot goes once it is finished, and how many words it goes with. */
-  leaves: { readonly words: number } | null;
 }
 
 /** An act under way, which the person's own input ends, or a word of theirs that takes it back. */
@@ -319,6 +317,8 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
   let request: Request | null = null;
   /** Whether the bot was asked for it, and told what was said until then. */
   let asked = false;
+  /** When the goodbye the bot is to go with will have been read; null while it stays. */
+  let goesAt: number | null = null;
   let job: Fiber.Fiber<void> | null = null;
 
   const talk = makeTalk();
@@ -961,7 +961,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
                 show({ balloon: { text: command.text, writing: false } });
               }
               if (command.leaves) {
-                current.leaves = { words: command.text?.split(/\s+/).length ?? 0 };
+                goesAt = now() + readingTime(command.text?.split(/\s+/).length ?? 0);
               }
               return DONE;
             case "box":
@@ -1028,6 +1028,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         spoken = false,
       ) {
         if (!spoken) yield* quiet;
+        goesAt = null;
         // Theirs is another screen now.
         if (used) dropMarks(() => true);
         const person = used || uncovered;
@@ -1071,6 +1072,8 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         picture = namedOn;
         pictured = ports.ownInPictures ? (view.cursor?.to ?? null) : null;
         yield* comeForth;
+        // What was drawn for the request before goes first, and the place is compared then.
+        marked = false;
         const click = { button: "left", times: 1, held: [], target: name } as const;
         const outcome = yield* act(null, { _tag: "click", at, ...click });
         current.pressed = outcome._tag === "done";
@@ -1085,6 +1088,8 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         const { id, written, press } = current;
         if (written !== null) lastInput = Number.NEGATIVE_INFINITY;
         if (press !== null) yield* pressFirst(press);
+        // What they say from here on stops nothing the bot itself does.
+        current.press = null;
         const sight = yield* seeFor(current.pressed);
         if (typeof sight === "string") return sight;
         asked = true;
@@ -1216,6 +1221,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
 
   /** Ends the request there is, and shows `phase`. */
   const cut = (phase: RunView["phase"]) => {
+    goesAt = null;
     const before = request;
     request = null;
     asking = null;
@@ -1246,8 +1252,33 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     show({ phase: problemPhase(problem, false) });
   };
 
+  /**
+   * Has the bot go once its goodbye was read, unless they are asking for more:
+   * words still on their way are waited for, and those that ask for nothing
+   * do not keep it. Answers whether it goes.
+   */
+  const goes = Effect.gen(function* () {
+    const again = Duration.toMillis(STOPPED_AGAIN);
+    if (request !== null) return false;
+    while (goesAt !== null) {
+      const reads = goesAt - now();
+      if (reads > 0 || talk.speaking(now())) {
+        yield* Effect.sleep(Duration.millis(Math.max(reads, talk.restsAt() - now(), again)));
+        continue;
+      }
+      spoke();
+      if (request !== null || goesAt === null) return false;
+      goesAt = null;
+      if (!fieldFree.isOpen()) return false;
+      ports.leave();
+      return true;
+    }
+    return false;
+  });
+
   /** Has the bar and the screen show that the bot is at a request. */
   const begins = () => {
+    goesAt = null;
     toldAt = Number.NEGATIVE_INFINITY;
     readAt = Number.NEGATIVE_INFINITY;
     dropMarks(() => true);
@@ -1275,14 +1306,14 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       shows: written !== null,
       press,
       pressed: false,
-      leaves: null,
     };
     request = current;
     asked = false;
     asking = null;
     agreedAt = null;
     theirs = null;
-    if (written !== null) {
+    if (written === null) talk.renew();
+    else {
       talk.clear();
       begins();
     }
@@ -1293,13 +1324,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         yield* serve(current).pipe(Effect.ensuring(endLoan(({ giveBack }) => giveBack)));
         if (request !== null) return;
         spoke();
-        if (current.leaves !== null && request === null) {
-          // It is read first, and whatever they ask for meanwhile keeps the bot here.
-          const rests = Math.max(readingTime(current.leaves.words), talk.restsAt() - now());
-          yield* Effect.sleep(Duration.millis(rests));
-          if (fieldFree.isOpen()) return ports.leave();
-        }
-        glance();
+        if (!(yield* goes)) glance();
       }),
     );
   };
@@ -1326,6 +1351,8 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
   const spoke = () => {
     stopping?.interruptUnsafe();
     stopping = null;
+    // "No, wait", said to the bot's goodbye, keeps it whatever comes after.
+    if (talk.takenBack()) goesAt = null;
     const its = request?.written === null && !request.pressed ? request.press : null;
     if (request !== null && its !== null && talk.press("all", now())?.name !== its.name) {
       request.press = null;
@@ -1404,7 +1431,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           spoke();
           return;
         case "names":
-          talk.named(frame.names);
+          talk.named(frame.names, frame.whole);
           namedOn = frame.picture === pictures ? sent : null;
           // They may have said one before it was known.
           if (hears) spoke();

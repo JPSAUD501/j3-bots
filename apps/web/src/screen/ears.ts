@@ -178,6 +178,8 @@ export const makeEars = ({
         end(true);
         return;
       }
+      // One that is off may still have what was said before anything heard it.
+      last?.hearing(next);
       current?.listening?.hearing(next);
       // One that already failed on the way would only fail again.
       if (failed || (heard() === could && known)) return;
@@ -189,7 +191,10 @@ export const makeEars = ({
       if (cue._tag === "hush") {
         left = true;
         end(true);
-      } else current?.listening?.cue(cue);
+      } else {
+        last?.cue(cue);
+        current?.listening?.cue(cue);
+      }
     },
     close: () => {
       hearing = null;

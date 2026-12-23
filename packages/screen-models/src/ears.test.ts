@@ -139,6 +139,18 @@ describe.skipIf(process.platform === "win32")("live ears on Codex", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.live("take no call once their process ended", () =>
+    Effect.gen(function* () {
+      const { ears } = yield* earsOn({}, "setTimeout(() => process.exit(), 1_500);");
+      const failure = yield* Effect.gen(function* () {
+        const ready = yield* ears.open;
+        while (!(yield* ready.gone)) yield* Effect.sleep("20 millis");
+        return yield* Effect.flip(ready.take({ offer: "offer", prompt: "", vocabulary: "" }));
+      }).pipe(Effect.scoped);
+      assert.strictEqual(failure.reason, "unavailable");
+    }).pipe(Effect.scoped),
+  );
+
   it.live("tell when the call ends by itself", () =>
     Effect.gen(function* () {
       const { ears } = yield* earsOn({}, `process.env.FAKE_ENDS = "yes";`);

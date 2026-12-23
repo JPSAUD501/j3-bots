@@ -219,7 +219,12 @@ export interface ScreenRan {
 /** What a session that takes over a run is told of it: words only. */
 export interface ScreenRecap {
   /** The run's earlier requests, oldest first, each with how it ended. */
-  readonly earlier: ReadonlyArray<{ readonly asked: string; readonly ended: string }>;
+  readonly earlier: ReadonlyArray<{
+    readonly asked: string;
+    /** In the words of the bot's own offer, which the person pressed. */
+    readonly offered: boolean;
+    readonly ended: string;
+  }>;
   /** What the bot did and said about the request at hand, oldest first. */
   readonly steps: ReadonlyArray<string>;
 }
@@ -326,7 +331,12 @@ const recapLines = (recap: ScreenRecap): ReadonlyArray<string> => [
     ? []
     : [
         "Before this, on this screen, your user asked:",
-        ...recap.earlier.map(({ asked, ended }) => `- ${defuseTags(asked)} (${defuseTags(ended)})`),
+        ...recap.earlier.map(({ asked, offered, ended }) => {
+          const whose = offered
+            ? "you offered it, in these words of yours, and they pressed it; "
+            : "";
+          return `- ${defuseTags(asked)} (${whose}${defuseTags(ended)})`;
+        }),
       ]),
   ...(recap.steps.length === 0
     ? []
@@ -419,8 +429,8 @@ X,Y name
 
 - \`X,Y\` are pixels of the picture, from its top left corner: the middle of the thing.
 - Each name as a person would say it aloud, in the words on the screen, without its shortcut, its count or its state. At most five words.
-- No \`X,Y\`, only the name, for what deletes, sends, pays, installs, signs out or confirms something, and for what a single click does not open.
-- What a person would most likely press first. At most 80, none twice.
+- No \`X,Y\`, only the name, for what deletes, empties, sends, orders, books, pays, installs, signs out or confirms something, calls or blocks someone, or changes an account, a password or who can see or do what; and for what a single click does not open.
+- What a person would most likely press first. At most 80, none twice: a name that several things have goes once, without \`X,Y\`.
 - The window in front, then what else shows.`;
 
 /** The text beside a picture for {@link SCREEN_NAMES_INSTRUCTIONS}. */

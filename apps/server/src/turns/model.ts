@@ -351,6 +351,8 @@ export const CatchUpNote = Schema.Union([
       Schema.Struct({
         at: Schema.DateTimeUtc,
         asked: Schema.String,
+        // The words of an offer of the bot's, which they pressed; absent from a note kept before it was told.
+        offered: Schema.optionalKey(Schema.Boolean),
         text: Schema.String,
         ended: Schema.Literals(["done", "stopped", "failed"]),
       }),

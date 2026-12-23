@@ -735,6 +735,7 @@ it.effect(
         type: "names",
         picture: 1,
         names: ["Orders", "Customers"].map((name) => ({ name, at: null })),
+        whole: true,
       });
       hears(run, "Open the");
       yield* TestClock.adjust(0);
@@ -760,6 +761,7 @@ const named = (picture: number): ScreenServerFrame => ({
     { name: "Orders", at: { x: 100, y: 50 } },
     { name: "Customers", at: { x: 200, y: 50 } },
   ],
+  whole: true,
 });
 
 it.effect("presses by itself what is said whole, once, and has the bot see what came of it", () =>
@@ -777,6 +779,33 @@ it.effect("presses by itself what is said whole, once, and has the bot see what 
     const request = said.findLast(({ type }) => type === "request");
     assert(request?.type === "request");
     assert.deepStrictEqual(request.pressed, { name: "Orders", at: { x: 100, y: 50 } });
+  }).pipe(Effect.scoped),
+);
+
+it.effect("tells the bot all that was asked when it presses after the bot was told", () =>
+  Effect.gen(function* () {
+    const { run, said, acts, reply } = yield* openRun();
+    run.spoken(listens);
+    yield* TestClock.adjust(0);
+    hears(run, "Open the orders and make one");
+    yield* TestClock.adjust(STOPS_MS);
+    // What is on the screen is known only now, with the bot asked already.
+    run.heard(named(2));
+    yield* TestClock.adjust(STOPS_MS + FIRST_ACT_MS);
+    assert.strictEqual(acts.length, 1);
+    const request = said.at(-1);
+    assert(request?.type === "request" && request.wish._tag === "said");
+    assert.strictEqual(request.wish.text, "Open the orders and make one");
+    assert.strictEqual(request.pressed?.name, "Orders");
+
+    // What they say next leaves alone what the bot is writing.
+    yield* reply([type("Hello there")]);
+    hears(run, ". Call it Ada");
+    yield* TestClock.adjust(ACT_MS + STOPS_MS);
+    assert.deepStrictEqual(acts.at(-1), { _tag: "type", text: "Hello there" });
+    const looked = said.findLast(({ type: kind }) => kind === "looked");
+    assert(looked?.type === "looked");
+    assert.deepStrictEqual(reasons(looked), ["done"]);
   }).pipe(Effect.scoped),
 );
 
@@ -1087,6 +1116,45 @@ it.effect("goes once its goodbye was read, unless it is asked for more meanwhile
     yield* TestClock.adjust(5_000);
     assert.strictEqual(left, 1);
   }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "stays for who goes on speaking as it says goodbye, and goes when that asks nothing",
+  () =>
+    Effect.gen(function* () {
+      let left = 0;
+      const { run, said, reply } = yield* openRun({ leave: () => void (left += 1) });
+      const goodbye = [{ _tag: "done", text: "Bye, then.", leaves: true }] as const;
+      const speaks = Effect.fnUntraced(function* (words: string) {
+        for (let part = 0; part < 4; part++) {
+          run.spoken({ _tag: "voiced" });
+          yield* TestClock.adjust(500);
+        }
+        hears(run, words);
+        yield* TestClock.adjust(STOPS_MS + 1_000);
+      });
+      run.spoken(listens);
+      run.ask(wrote("that was all"));
+      yield* TestClock.adjust(0);
+      yield* reply(goodbye, "nothing");
+      // The words come after the goodbye was read.
+      yield* speaks("Thanks");
+      assert.strictEqual(left, 0);
+      yield* reply([], "nothing");
+      yield* TestClock.adjust(1_000);
+      assert.strictEqual(left, 1);
+
+      run.ask(wrote("that was all"));
+      yield* TestClock.adjust(0);
+      yield* reply(goodbye, "nothing");
+      yield* speaks("Wait, open the orders");
+      const request = said.findLast(({ type }) => type === "request");
+      assert(request?.type === "request" && request.wish._tag === "said");
+      assert.strictEqual(request.wish.text, "Wait, open the orders");
+      yield* reply([], "nothing");
+      yield* TestClock.adjust(5_000);
+      assert.strictEqual(left, 1);
+    }).pipe(Effect.scoped),
 );
 
 it.effect(

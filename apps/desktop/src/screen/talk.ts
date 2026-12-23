@@ -104,8 +104,8 @@ export interface Talk {
   readonly voiced: (now: number) => void;
   /** Nothing hears the microphone any more: only what was recorded is still to come. */
   readonly end: () => void;
-  /** What can be pressed on the screen. */
-  readonly named: (names: ScreenNames) => void;
+  /** What can be pressed on the screen: all of it, once `whole`. */
+  readonly named: (names: ScreenNames, whole: boolean) => void;
   readonly speaking: (now: number) => boolean;
   /** When the person will have stopped, if nothing more is heard. */
   readonly restsAt: () => number;
@@ -129,6 +129,8 @@ export interface Talk {
   readonly tell: (now: number) => ScreenSaid | null;
   /** The bot never got what it was last told: that is new to it again. */
   readonly untell: () => void;
+  /** The bot is asked anew: all that was said is new to it. */
+  readonly renew: () => void;
   /** The request is done with: what comes, and what the bot was not told, is another. */
   readonly next: () => void;
   /** Forgets all that was said. */
@@ -141,6 +143,7 @@ export const makeTalk = (): Talk => {
   let language: Language = "en";
   let live = true;
   let places: ScreenNames = [];
+  let isWhole = false;
   let names: ReadonlyArray<ReadonlyArray<string>> = [];
   /** All that was said since the request began, and how much of it the bot was told. */
   let text = "";
@@ -208,8 +211,9 @@ export const makeTalk = (): Talk => {
       lastPiece = Number.NEGATIVE_INFINITY;
       lastVoice = Number.NEGATIVE_INFINITY;
     },
-    named: (now) => {
+    named: (now, whole) => {
       places = now;
+      isWhole = whole;
       names = now.map(({ name }) => wordsOf(name)).filter((name) => name.length > 0);
     },
     speaking,
@@ -232,7 +236,8 @@ export const makeTalk = (): Talk => {
     press: (of, now) => {
       const isWritten = typeof of === "object";
       const said = isWritten ? of.written : of === "all" ? text : text.slice(told.length);
-      return pressIn(said, { language, names: places, over: isWritten || !speaking(now) });
+      const over = isWritten || !speaking(now);
+      return pressIn(said, { language, names: places, whole: isWhole, over });
     },
     fresh,
     takenBack,
@@ -248,6 +253,7 @@ export const makeTalk = (): Talk => {
     untell: () => {
       told = toldBefore;
     },
+    renew: () => forget(text),
     next: () => forget(text.slice(told.length)),
     clear: () => forget(""),
     void: (now) => {

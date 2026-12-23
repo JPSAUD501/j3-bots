@@ -268,6 +268,16 @@ it.effect("does what it offered with what it noted for it, and asks before what 
       assert.include(text, "Export the hours");
       assert.include(text, "Ana's team is Blue.");
       assert.include(text, "The words are yours, not theirs");
+
+      // Nor are they theirs to the main session, afterwards.
+      yield* ended(bot.id);
+      yield* link.say({ type: "bye" });
+      yield* Fiber.await(link.serving);
+      yield* sendToBot(bot.id, "Thanks!");
+      yield* nextTurn(bot.id);
+      const control = yield* TestEngineControl;
+      const told = (yield* control.dispatches(yield* engineSession(bot.id))).at(-1)?.text ?? "";
+      assert.match(told, /from="you" offered="pressed"[^>]*>\s*Export the hours/);
     }),
   ),
 );
@@ -730,6 +740,7 @@ it.effect("has an account with a live voice hear the person, whichever one the b
       const lost = yield* Deferred.make<never, ScreenModelFailed>();
       const ears: ScreenEars = {
         open: Effect.succeed({
+          gone: Effect.succeed(false),
           take: ({ offer }) =>
             Effect.acquireRelease(
               Effect.sync(() => {
@@ -769,6 +780,26 @@ it.effect("has an account with a live voice hear the person, whichever one the b
   ),
 );
 
+it.effect("readies other ears for a call when those that waited for it are gone", () =>
+  inDomain(
+    Effect.gen(function* () {
+      let opened = 0;
+      const ears: ScreenEars = {
+        open: Effect.sync(() => {
+          const answer = `ears ${(opened += 1)}`;
+          return {
+            gone: Effect.succeed(answer === "ears 1"),
+            take: () => Effect.succeed({ answer, ended: Effect.never }),
+          };
+        }),
+      };
+      const { link } = yield* onScreen([{ account: CODEX, ears, replies: [] }]);
+      yield* link.say({ type: "listen", id: nth(1), offer: "one", language: "en" });
+      assert.strictEqual((yield* link.next("listening")).answer, "ears 2");
+    }),
+  ),
+);
+
 it.effect("has the next call go to another account once one did not take it", () =>
   inDomain(
     Effect.gen(function* () {
@@ -776,6 +807,7 @@ it.effect("has the next call go to another account once one did not take it", ()
       const rang = yield* Deferred.make<void>();
       const earsOf = (name: string, takes: boolean): ScreenEars => ({
         open: Effect.succeed({
+          gone: Effect.succeed(false),
           take: () =>
             Effect.suspend(() => {
               asked.push(name);
@@ -809,6 +841,7 @@ it.effect("says so when something can hear the person that could not before", ()
       yield* setStatus(CODEX, gone);
       const ears: ScreenEars = {
         open: Effect.succeed({
+          gone: Effect.succeed(false),
           take: () => Effect.succeed({ answer: "answer", ended: Effect.never }),
         }),
       };

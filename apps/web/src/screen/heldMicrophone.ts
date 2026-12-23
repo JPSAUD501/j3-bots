@@ -14,8 +14,8 @@ export interface HeldMicrophone {
   readonly play: () => void;
   /** Keeps what is said from now on. */
   readonly hold: () => void;
-  /** Whether the track is still giving what was said before now. */
-  readonly behind: () => boolean;
+  /** How far what the track gives is behind what is said now, in seconds. */
+  readonly behind: () => number;
   /** Lets the microphone go: the track goes on with what was said until then. */
   readonly stop: () => void;
   /** Ends the track too. */
@@ -40,7 +40,7 @@ export const openHeldMicrophone: OpenHeld = async (listener) => {
       channelCount: 1,
       outputChannelCount: [1],
     });
-    let behind = false;
+    let behind = 0;
     node.port.onmessage = ({ data }: MessageEvent<HeldVoiceTold>) => {
       ({ behind } = data);
     };
@@ -57,7 +57,11 @@ export const openHeldMicrophone: OpenHeld = async (listener) => {
     return {
       _tag: "open",
       track,
-      play: () => ask("play"),
+      play: () => {
+        // All of it, until the worklet says how much that is.
+        behind = Number.POSITIVE_INFINITY;
+        ask("play");
+      },
       hold: () => ask("hold"),
       behind: () => behind,
       stop: microphone.stop,

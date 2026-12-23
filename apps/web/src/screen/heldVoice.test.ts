@@ -37,7 +37,7 @@ describe("what is said before anything hears it", () => {
     const heard = through(voice, 0.001, 1.6);
     expect(loud(heard.slice(0, 0.2 * RATE))).toBe(0);
     expect(loud(heard.slice(0.35 * RATE, 1.25 * RATE))).toBeGreaterThan(0.8);
-    expect(voice.behind).toBe(false);
+    expect(voice.behind).toBe(0);
     // What is said now is heard now.
     expect(loud(through(voice, 0.3, 0.2))).toBeGreaterThan(0.6);
   });

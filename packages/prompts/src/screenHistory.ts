@@ -4,7 +4,7 @@ import * as DateTime from "effect/DateTime";
 import type * as Effect from "effect/Effect";
 import {
   EnvelopeWriter,
-  SCREEN_ENDED_LINE,
+  screenRequestsLine,
   type ScreenRequestTold,
   type WriterClock,
   writeScreenRequest,
@@ -43,7 +43,7 @@ const write = (history: ScreenHistory, nonce: string) => {
     );
   } else {
     w.line(
-      `What your user asked of you on their own computer's screen, oldest first, each with what you did and said there. ${SCREEN_ENDED_LINE}`,
+      `What your user asked of you on their own computer's screen, oldest first, each with what you did and said there. ${screenRequestsLine(history.requests)}`,
     );
     let from: number | null = null;
     for (const { run, ...request } of history.requests) {

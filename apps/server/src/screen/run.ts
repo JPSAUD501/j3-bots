@@ -210,12 +210,14 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
   let sent: Array<SentLine> = [];
   /** The words of the request that runs: more of them come while the person says it. */
   let asked = "";
+  /** Whether those are the words of an offer of the bot's, which the person pressed. */
+  let offered = false;
   /** What is kept of it; nothing yet of one said aloud that the bot did nothing about. */
   let kept: ScreenRecord | null = null;
   /** The last request was cut short, by a stop or by another: the model was in the middle of it. */
   let cutShort = false;
   /** The requests of this run that ended, in words, for a conversation that takes over. */
-  const earlier: Array<{ readonly asked: string; readonly ended: string }> = [];
+  const earlier: Array<ScreenRecap["earlier"][number]> = [];
 
   const openSeat = Effect.fnUntraced(function* (model: ScreenModel) {
     const scope = yield* Scope.fork(seats);
@@ -332,7 +334,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
   /** What is kept of the request that runs, from here on. */
   const keep = Effect.suspend(() =>
     kept === null
-      ? Effect.tap(records.open(asked), (record) => Effect.sync(() => (kept = record)))
+      ? Effect.tap(records.open(asked, offered), (record) => Effect.sync(() => (kept = record)))
       : Effect.succeed(kept),
   ).pipe(Effect.uninterruptible);
 
@@ -672,6 +674,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       Effect.gen(function* () {
         yield* readAccounts(yield* restore(input.accountsNow));
         asked = request.wish.text;
+        offered = request.wish._tag === "written" && request.wish.offer !== null;
         if (request.wish._tag === "written" || request.pressed !== null) yield* keep;
         // Likely all of it: the next is asked for on the screen as it is now.
         if (request.pressed !== null && latest !== null) {
@@ -685,7 +688,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
         const close = (ended: ScreenEnd, words: string) =>
           Effect.suspend(() => {
             if (record === null) return Effect.void;
-            earlier.push({ asked: record.asked, ended: words });
+            earlier.push({ asked: record.asked, offered, ended: words });
             return record.close(ended);
           });
         if (Exit.isSuccess(exit)) return yield* close("done", "done");
