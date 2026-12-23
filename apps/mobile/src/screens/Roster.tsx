@@ -64,6 +64,7 @@ import {
   RowLift,
   RowMoves,
   rowLayout,
+  useLeavingRows,
   useRowMotion,
 } from "../components/Reorder.tsx";
 import { MessageHits } from "../components/MessageHits.tsx";
@@ -94,7 +95,7 @@ import { useAppLinks } from "../appLinks.ts";
 import { Button } from "../ui.tsx";
 import { useTextLines } from "../lines.tsx";
 import { toggleFolded, useFolded } from "./folded.ts";
-import { useSectionActions } from "./placing.ts";
+import { useChangeFailed, useSectionActions } from "./placing.ts";
 import { useRosterItem } from "./rosterItem.ts";
 import { foundEntries, type RosterEntry, rosterEntries, rosterSizes } from "./rosterEntries.ts";
 
@@ -232,6 +233,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
   const pairs = usePairs();
   const folded = useFolded();
   const sectionActions = useSectionActions();
+  const changeFailed = useChangeFailed();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Navigation>();
   const bots = useBots();
@@ -329,18 +331,13 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
     entries === null ? null : { rows: entries, query: searched },
     scroll,
   );
-  // The bot whose menu is open, and the rows the operator just moved out of the list, which fade
-  // away as they go; a row the list no longer has needs nothing more.
+  // The bot whose menu is open.
   const [pressed, setPressed] = useState<PressedBot | null>(null);
   const [pressedSection, setPressedSection] = useState<PressedSection | null>(null);
   const [pressedPair, setPressedPair] = useState<PressedPair | null>(null);
   const [pressedRoom, setPressedRoom] = useState<PressedRoom | null>(null);
   const [pressedApp, setPressedApp] = useState<PressedApp | null>(null);
-  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
-  const listed = new Set(entries?.map((entry) => entry.key));
-  if ([...leaving].some((key) => !listed.has(key))) {
-    setLeaving(new Set([...leaving].filter((key) => listed.has(key))));
-  }
+  const { leaving, leave } = useLeavingRows(new Set(entries?.map((entry) => entry.key)));
   if (entries === null) return <Connecting />;
   const openTile = (tile: PinnedTile) => {
     switch (tile._tag) {
@@ -365,7 +362,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
     const key = pinKeyOf(tile);
     const at = tiles.indexOf(tile);
     const to = (place: number) => () =>
-      void client.arrangePins((strip) => movePin(strip, shown, key, place));
+      void client.arrangePins((strip) => movePin(strip, shown, key, place)).then(changeFailed);
     return {
       left: at > 0 ? to(at - 1) : null,
       right: at < tiles.length - 1 ? to(at + 1) : null,
@@ -387,18 +384,24 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
   };
   // Folding a section fades its rows out as the rows under it close up; opening it, they fade in.
   const fold = (section: Section) => {
-    if (!folded.has(section.id)) {
+    const toggle = () =>
+      toggleFolded(
+        section.id,
+        (sections ?? []).map((each) => each.id),
+      );
+    if (folded.has(section.id)) {
+      toggle();
+    } else {
       const at = entries.findIndex((entry) => entry.key === `section:${section.id}`);
       const next = entries.findIndex(
         (entry, index) => index > at && entry.kind !== "row" && entry.kind !== "empty",
       );
       const inside = entries.slice(at + 1, next === -1 ? undefined : next);
-      setLeaving((now) => new Set([...now, ...inside.map((entry) => entry.key)]));
+      leave(
+        inside.map((entry) => entry.key),
+        toggle,
+      );
     }
-    toggleFolded(
-      section.id,
-      (sections ?? []).map((each) => each.id),
-    );
   };
   const sectionEntries: ReadonlyArray<MenuEntry> =
     pressedSection === null
@@ -506,7 +509,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
       <RoomMenu
         pressed={pressedRoom}
         onClose={() => setPressedRoom(null)}
-        onLeave={(item) => setLeaving((now) => new Set(now).add(rosterKeyText(rosterKeyOf(item))))}
+        onLeave={(item, go) => leave([rosterKeyText(rosterKeyOf(item))], go)}
       />
       <Menu
         anchor={pressedSection?.anchor ?? null}
@@ -554,9 +557,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
             <BotMenu
               pressed={pressed}
               onClose={() => setPressed(null)}
-              onLeave={(item) =>
-                setLeaving((now) => new Set(now).add(rosterKeyText(rosterKeyOf(item))))
-              }
+              onLeave={(item, go) => leave([rosterKeyText(rosterKeyOf(item))], go)}
             />
             <AvatarHold held={scrolling}>
               <RowMoves

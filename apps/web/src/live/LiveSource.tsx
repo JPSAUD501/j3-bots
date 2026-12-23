@@ -1182,7 +1182,7 @@ function LiveShell({
   const openMemoryKey =
     memoryView === null ? null : memorySaveKey(memoryScopeOf(memoryView), memoryView.path);
   // What is open now, for a save that ends after its form closed.
-  // And the conversation on screen, for a deletion that ends after the operator moved on.
+  // And the conversation on screen, which a deletion from the roster's menu may not be about.
   const open = useRef<{
     bot: BotId | null;
     memory: string | null;
@@ -1190,7 +1190,7 @@ function LiveShell({
     onScreen: string | null;
   }>({ bot: null, memory: null, room: null, onScreen: null });
   const say = useSay();
-  /** The roster shows a change once the server has it: one that did not take says so. */
+  /** The roster shows a change at once, and as it was again if the server refuses it, which this says. */
   const rosterChanged = (result: IntentResult<unknown>) => {
     if (result._tag === "failed" && stillPaired()) say(t("roster.changeFailed"));
   };
@@ -1218,7 +1218,7 @@ function LiveShell({
   useEffect(() => {
     open.current = { bot: editingBot, memory: openMemoryKey, room: roomForm, onScreen: viewKey };
   }, [editingBot, openMemoryKey, roomForm, viewKey]);
-  /** Leaves a conversation that was just deleted, unless the operator already moved on. */
+  /** Leaves the conversation being deleted, when it is the one on screen. */
   const leaveDeleted = (deleted: AppTarget) => {
     if (open.current.onScreen === targetKey(deleted)) void navigate({ to: "/" });
   };
@@ -1930,12 +1930,10 @@ function LiveShell({
             j3
               .joinRoom(roomId, botId)
               .then((result) => (result._tag === "done" && stillPaired() ? result.value : null)),
-          undoForm: (roomId) =>
-            j3.deleteRoom(roomId).then((result) => {
-              if (result._tag !== "done") return false;
-              leaveDeleted({ _tag: "room", roomId });
-              return true;
-            }),
+          undoForm: (roomId) => {
+            leaveDeleted({ _tag: "room", roomId });
+            return j3.deleteRoom(roomId).then((result) => result._tag === "done");
+          },
           undoJoin: (roomId, botId) =>
             j3.undoJoin(roomId, botId).then((result) => {
               if (result._tag === "done") return "undone";
@@ -1945,10 +1943,9 @@ function LiveShell({
       : null,
     deleteRoom: (roomId) => {
       const name = roomOf(roomId)?.name ?? "";
+      leaveDeleted({ _tag: "room", roomId });
       void j3.deleteRoom(roomId).then((result) => {
-        if (!stillPaired()) return;
-        if (result._tag === "done") leaveDeleted({ _tag: "room", roomId });
-        else say(t("room.deleteFailed", { name }));
+        if (result._tag === "failed" && stillPaired()) say(t("room.deleteFailed", { name }));
       });
     },
     editProfile: (botId, at) => {
@@ -1973,11 +1970,12 @@ function LiveShell({
               : t("details.freshStart.failed"),
           ),
         ),
-    deleteBot: (botId) =>
+    deleteBot: (botId) => {
+      leaveDeleted({ _tag: "conversation", botId });
       void j3.deleteBot(botId, false).then((result) => {
-        if (result._tag === "done") leaveDeleted({ _tag: "conversation", botId });
-        else say(t("details.deleteFailed"));
-      }),
+        if (result._tag === "failed" && stillPaired()) say(t("details.deleteFailed"));
+      });
+    },
     updateSettings: (change) => void j3.updateSettings(change),
     setSettingsOpen,
     showSettingsPage: setSettingsPage,

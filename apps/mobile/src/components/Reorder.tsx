@@ -98,6 +98,34 @@ export function useRowMotion(
   return { motion: drawn.motion, onTaken };
 }
 
+/**
+ * The rows leaving the list by the operator's own hand, among those `listed`,
+ * for `RowMoves`; a row the list no longer has needs nothing more. `leave`
+ * marks rows as leaving, then does `go`, which takes them out: a row fades
+ * away only when it was drawn once knowing that it leaves.
+ */
+export function useLeavingRows(listed: ReadonlySet<string>): {
+  readonly leaving: ReadonlySet<string>;
+  readonly leave: (keys: ReadonlyArray<string>, go: () => void) => void;
+} {
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const going = useRef<ReadonlyArray<() => void>>([]);
+  if ([...leaving].some((key) => !listed.has(key))) {
+    setLeaving(new Set([...leaving].filter((key) => listed.has(key))));
+  }
+  // After every commit: the one that marked the rows is the first after `leave`.
+  useEffect(() => {
+    const now = going.current;
+    going.current = [];
+    for (const go of now) go();
+  });
+  const leave = (keys: ReadonlyArray<string>, go: () => void) => {
+    going.current = [...going.current, go];
+    setLeaving((now) => new Set([...now, ...keys]));
+  };
+  return { leaving, leave };
+}
+
 const slide = reanimatedSpring(springs.slide);
 const soft = reanimatedSpring(springs.soft);
 

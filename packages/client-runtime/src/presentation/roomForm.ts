@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { RoomChanges, RoomDraft } from "../stores/Details.ts";
+import type { RoomDraft } from "../stores/Details.ts";
+import type { RoomChanges } from "../stores/rosterChanges.ts";
 import type { BotId, Room } from "@j3-bots/contracts";
 
 /** How many bots a room holds, as the server checks. */

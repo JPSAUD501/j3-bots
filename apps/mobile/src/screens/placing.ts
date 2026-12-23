@@ -11,8 +11,8 @@ import { useSay } from "../toast.tsx";
 /**
  * Where the operator puts a bot in the roster: pinned, behind the scenes, back in the list,
  * made the primary bot or moved between sections, and whether its
- * conversation reads as unread. Each changes nothing on screen until the
- * server has it, and says in a toast when it did not take.
+ * conversation reads as unread. Each shows at once, offline too; one the
+ * server refuses goes back to how it was, and a toast says so.
  */
 export function useBotPlacing() {
   const client = useJ3Client();
@@ -77,9 +77,8 @@ export function useBotPlacing() {
 
 /**
  * Where the operator puts a room in the roster: pinned at the top of the
- * list, behind the scenes, or back in the list. As with a
- * bot, nothing changes on screen until the server has it, and a toast says
- * when it did not take.
+ * list, behind the scenes, or back in the list. As with a bot, each shows at
+ * once, and a toast says when it did not take.
  */
 export function useRoomPlacing() {
   const client = useJ3Client();
@@ -125,8 +124,8 @@ export function useSectionActions() {
   };
 }
 
-/** Says in a toast that a roster change did not take; the roster still shows what the server has. */
-function useChangeFailed(): (result: IntentResult<unknown>) => void {
+/** Says in a toast that a roster change did not take; the roster shows it as it was again. */
+export function useChangeFailed(): (result: IntentResult<unknown>) => void {
   const { t } = useI18n();
   const say = useSay();
   return (result) => {

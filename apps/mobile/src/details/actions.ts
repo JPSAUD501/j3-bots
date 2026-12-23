@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { refusedWith } from "@j3-bots/client-runtime";
-import { ROOM_MEMBERS, roomStopFailed } from "@j3-bots/client-runtime/presentation";
+import { ROOM_MEMBERS, rosterKeyText, roomStopFailed } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client } from "@j3-bots/client-runtime/react";
-import type { Bot, Room } from "@j3-bots/contracts";
+import type { Bot, Room, RosterItemKey } from "@j3-bots/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { useI18n } from "../i18n.ts";
 import type { Navigation } from "../navigation.tsx";
 import { useSay } from "../toast.tsx";
 
 /**
- * Leaves for the roster once what the screen showed is deleted, unless the
- * operator moved on meanwhile.
+ * Leaves the screen of what is about to be deleted for the roster, before it
+ * goes, so the screen never shows it gone. Another's screen stays, as when a
+ * bot is deleted from the roster beside the conversation of another.
  */
 const useLeaveDeleted = () => {
   const navigation = useNavigation<Navigation>();
-  return () => {
-    if (navigation.isFocused()) navigation.popTo("roster", { item: undefined });
+  return (deleted: RosterItemKey) => {
+    const { routes, index } = navigation.getState();
+    const params = routes[index]?.params;
+    const shown = params !== undefined && "item" in params ? params.item : undefined;
+    if (shown !== undefined && rosterKeyText(shown) === rosterKeyText(deleted)) {
+      navigation.popTo("roster", { item: undefined });
+    }
   };
 };
 
@@ -42,12 +48,13 @@ export function useBotActions() {
               : t("details.freshStart.failed"),
           ),
         ),
-    /** Resolves once the server answered, whatever it said. */
-    remove: (bot: Bot): Promise<void> =>
-      client.deleteBot(bot.id, false).then((result) => {
-        if (result._tag === "done") leaveDeleted();
-        else say(t("details.deleteFailed"));
-      }),
+    /** The bot goes at once. Resolves once the server answered, whatever it said. */
+    remove: (bot: Bot): Promise<void> => {
+      leaveDeleted({ _tag: "bot", botId: bot.id });
+      return client.deleteBot(bot.id, false).then((result) => {
+        if (result._tag === "failed") say(t("details.deleteFailed"));
+      });
+    },
   };
 }
 
@@ -95,11 +102,12 @@ export function useRoomActions() {
         else say(t("room.unarchiveFailed", { name: room.name }));
       });
     },
-    /** Resolves like `archive`. */
-    remove: (room: Room): Promise<void> =>
-      client.deleteRoom(room.id).then((result) => {
-        if (result._tag === "done") leaveDeleted();
-        else say(t("room.deleteFailed", { name: room.name }));
-      }),
+    /** The room goes at once. Resolves like `archive`. */
+    remove: (room: Room): Promise<void> => {
+      leaveDeleted({ _tag: "room", roomId: room.id });
+      return client.deleteRoom(room.id).then((result) => {
+        if (result._tag === "failed") say(t("room.deleteFailed", { name: room.name }));
+      });
+    },
   };
 }

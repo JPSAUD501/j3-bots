@@ -70,9 +70,8 @@ type Page = "main" | "sections" | "more" | "team";
  * Move behind the scenes. The system's Back on a page a row opened goes back
  * to the first page. Sections and Mark as unread are offered once the roster
  * has loaded its sections; Mark as read, only with the preview's place to
- * read through. `onLeave` hears of a row about to
- * leave the list by the operator's hand, before the server has it, so it can
- * go smoothly.
+ * read through. `onLeave` hears of a row about to leave the list by the
+ * operator's hand, with what takes it out, so it can go smoothly.
  */
 export function BotMenu({
   pressed,
@@ -81,7 +80,7 @@ export function BotMenu({
 }: {
   readonly pressed: PressedBot | null;
   readonly onClose: () => void;
-  readonly onLeave: (bot: BotItem) => void;
+  readonly onLeave: (bot: BotItem, go: () => void) => void;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -110,8 +109,9 @@ export function BotMenu({
   const name = bot.profile.name;
   // A row moved into a folded section leaves the list; a pinned bot stays in its band.
   const moveTo = (section: Section | null) => {
-    if (section !== null && folded.has(section.id) && pressed.from === "row") onLeave(item);
-    placing.move(bot, section);
+    const go = () => placing.move(bot, section);
+    if (section !== null && folded.has(section.id) && pressed.from === "row") onLeave(item, go);
+    else go();
   };
   const order = item.lastEntry?.order ?? null;
   const reading: ReadonlyArray<MenuEntry> = item.unread
@@ -161,10 +161,7 @@ export function BotMenu({
           : {
               label: t("roster.pin"),
               icon: Pin,
-              onPress: () => {
-                onLeave(item);
-                placing.pin(bot);
-              },
+              onPress: () => onLeave(item, () => placing.pin(bot)),
             },
       ];
   // A bot with no title: the way to give it one, until it has one.
@@ -241,10 +238,7 @@ export function BotMenu({
       : {
           label: t("backstage.move"),
           icon: Theater,
-          onPress: () => {
-            onLeave(item);
-            placing.moveBackstage(bot);
-          },
+          onPress: () => onLeave(item, () => placing.moveBackstage(bot)),
         },
     { label: t("roster.more"), icon: Ellipsis, opens: "page", onPress: () => setPage("more") },
   ];
@@ -319,10 +313,7 @@ export function BotMenu({
           body: deleteBotText(item, i18n),
           cancel: t("details.delete.cancel", { name }),
           confirm: t("details.delete", { name }),
-          onConfirm: () => {
-            onLeave(item);
-            void actions.remove(bot);
-          },
+          onConfirm: () => onLeave(item, () => void actions.remove(bot)),
         }),
     },
   ];
