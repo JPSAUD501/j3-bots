@@ -39,6 +39,11 @@ export interface BatchTab {
   readonly personHolds: Effect.Effect<boolean>;
   /** The page of `ref`, this tab or one its page opened, as the server knows it, without asking its host. */
   readonly page: (ref: BrowserTabRef) => Effect.Effect<BrowserPageState>;
+  /**
+   * The tab this one's page opened that no step's result told of, as one that came after its
+   * step: the bot's current tab then. Null for none, and again once it was asked.
+   */
+  readonly opened: Effect.Effect<BrowserTabRef | null>;
 }
 
 /**
@@ -123,9 +128,9 @@ const batchPage = <P extends BrowserBatchPage>({
  * stands for, so it waits for the tab and holds the bot's lease as that tool
  * does. Stops at the first step that fails, before a step while the person
  * holds the tab, before a step once `end` (a time in milliseconds) is near,
- * and after one whose page opened a new tab, since the steps left were planned
- * for one page; nothing after runs. Then reads the page once, the new tab's
- * when there is one: the bot's work goes on there.
+ * and once the page opened a new tab, whichever step it came of, since the
+ * steps left were planned for one page; nothing after runs. Then reads the page
+ * once, the new tab's when there is one: the bot's work goes on there.
  */
 export const runBatch = Effect.fnUntraced(function* (
   tools: BatchTools,
@@ -144,8 +149,16 @@ export const runBatch = Effect.fnUntraced(function* (
     if (value.notice !== undefined) notices.add(value.notice);
     return value;
   };
-  /** The tab a step made the page open. */
-  let opened: BrowserTabRef | undefined;
+  /** The tab the page opened, and whether it asked for a window no tab has come of. */
+  let opened: BrowserTabRef | null = null;
+  let opening = false;
+  const stepOpened = (done: {
+    readonly opened?: { readonly tab: BrowserTabRef };
+    readonly opening?: true;
+  }) => {
+    opened = done.opened?.tab ?? null;
+    opening = done.opening === true;
+  };
   const read = Effect.suspend(() => {
     const ref = opened ?? tab.ref;
     return tools.snapshot(botId, { tab: ref }).pipe(
@@ -185,7 +198,7 @@ export const runBatch = Effect.fnUntraced(function* (
         case "act":
           return Effect.map(tools.act(botId, tab.ref, actionWithin(step.action, left)), (done) => {
             const { selected, did } = noticed(done);
-            opened = done.opened?.tab;
+            stepOpened(done);
             if (did !== undefined) acts.push({ step: n, did });
             return selected === undefined ? "done" : `selected ${selected.join(", ") || "nothing"}`;
           });
@@ -198,12 +211,15 @@ export const runBatch = Effect.fnUntraced(function* (
             })
             .pipe(Effect.map(noticed), Effect.as("done"));
         case "dialog":
-          return Effect.map(tools.dialog(botId, { ...step.input, tab: tab.ref }), (page) =>
-            pageLine(noticed(page)),
-          );
+          return Effect.map(tools.dialog(botId, { ...step.input, tab: tab.ref }), (page) => {
+            stepOpened(page);
+            return pageLine(noticed(page));
+          });
       }
     })();
     const ran = yield* run.pipe(Effect.timeoutOption(Duration.millis(left)), Effect.result);
+    // Of any step, also one that failed: the page the bot planned it for may be behind the new tab.
+    opened ??= yield* tab.opened;
     if (Result.isFailure(ran)) {
       // The person kept the step from running; anything else is the step's own failure.
       if (yield* tab.personHolds) {
@@ -221,15 +237,25 @@ export const runBatch = Effect.fnUntraced(function* (
     }
     lines.push(`${n}. ${name}: ${ran.success.value}`);
     done = n;
-    if (step.snapshot) snapshots.push({ after: n, ...(yield* read) });
-    if (opened !== undefined) {
-      const text = BATCH_NOTES.openedTab(n, steps.length);
+    if (step.snapshot) {
+      snapshots.push({ after: n, ...(yield* read) });
+      // One that came while the page was read: the next step is not run on the page before it.
+      opened ??= yield* tab.opened;
+    }
+    if (opened !== null || opening) {
+      const text = (opened === null ? BATCH_NOTES.openingTab : BATCH_NOTES.openedTab)(
+        n,
+        steps.length,
+      );
       if (n < steps.length) stop = { why: "new-tab", text };
       else notices.add(text);
       break;
     }
   }
 
+  // One that stopped for another reason says of the new tab beside it.
+  if (opened !== null && stop !== undefined && stop.why !== "new-tab")
+    notices.add(BATCH_NOTES.newTab);
   const page = yield* read;
   const result: BrowserBatchResult = {
     steps: lines,

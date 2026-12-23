@@ -260,6 +260,10 @@ export const BrowserActOutcome = Schema.Struct({
 });
 export type BrowserActOutcome = typeof BrowserActOutcome.Type;
 
+/** What came of a dialog's answer. `opened`: the page opened a window as it went on, as for an action. */
+export const BrowserDialogOutcome = Schema.Struct({ opened: BrowserActOutcome.fields.opened });
+export type BrowserDialogOutcome = typeof BrowserDialogOutcome.Type;
+
 /**
  * What `browser_wait_for` waits for: every condition given at once. A
  * locator matching an element, text in the page, or the address holding a
@@ -520,7 +524,7 @@ const noticeField = { notice: Schema.optionalKey(Schema.String) };
 export const BrowserTabsResult = Schema.Struct({ tabs: Schema.Array(BrowserToolTab) });
 export type BrowserTabsResult = typeof BrowserTabsResult.Type;
 
-/** What `browser_open`, `browser_navigate` and `browser_dialog` return: the page now. */
+/** What `browser_open` and `browser_navigate` return: the page now. */
 export const BrowserTabResult = Schema.Struct({ ...BrowserPageState.fields, ...noticeField });
 export type BrowserTabResult = typeof BrowserTabResult.Type;
 
@@ -539,6 +543,13 @@ export const BrowserOpenedTab = Schema.Struct({
   title: Schema.String,
 });
 export type BrowserOpenedTab = typeof BrowserOpenedTab.Type;
+
+/** What `browser_dialog` returns: the page after the answer, and `opened`, the tab it then opened. */
+export const BrowserDialogResult = Schema.Struct({
+  ...BrowserTabResult.fields,
+  opened: Schema.optionalKey(BrowserOpenedTab),
+});
+export type BrowserDialogResult = typeof BrowserDialogResult.Type;
 
 /**
  * What `browser_act` returns: `opened`, the tab the action made the page

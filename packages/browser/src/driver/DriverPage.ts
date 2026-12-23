@@ -9,6 +9,7 @@ import {
   type BrowserActOutcome,
   type BrowserActTarget,
   type BrowserDialog,
+  type BrowserDialogOutcome,
   type BrowserEvaluation,
   type BrowserFillResult,
   type BrowserFormFillResult,
@@ -119,6 +120,8 @@ export interface DriverPage {
    * with the next of these.
    */
   readonly changes: Stream.Stream<BrowserPageState>;
+  /** How many documents the page has had: an address its script changes by itself is no new one. */
+  readonly documents: Effect.Effect<number>;
   /**
    * The page as a bot reads it, with refs that hold until the document
    * changes. Hidden values are masked. With `boxes`, each element carries
@@ -145,10 +148,11 @@ export interface DriverPage {
       readonly timeoutMs?: number | undefined;
     },
   ) => Effect.Effect<BrowserPageState, BrowserHostError>;
+  /** Answers the page's dialog, and says whether the page opened a window as it went on. */
   readonly answerDialog: (
     accept: boolean,
     promptText?: string,
-  ) => Effect.Effect<void, BrowserHostError>;
+  ) => Effect.Effect<BrowserDialogOutcome, BrowserHostError>;
   /**
    * Ends the passkey requests the page waits on (`passkey` in its state), as
    * the person's cancel in Chrome's own dialog does: the page is told no.
@@ -375,7 +379,7 @@ export const makeDriverPage = (options: {
     let loadError: BrowserLoadError | null = null;
     const frameSessions = new Map<Frame, Promise<CDPSession>>();
 
-    /** How many documents the page has had: a page's own drawing of the pointer starts over with each. */
+    /** The documents so far: a page's own drawing of the pointer starts over with each. */
     let documents = 0;
     const onDocument = (event: { readonly frame: { readonly parentId?: string } }) => {
       // The main frame's, and only on a new document: one within it is `navigatedWithinDocument`.
@@ -1486,7 +1490,21 @@ export const makeDriverPage = (options: {
           detail: "No dialog is open.",
         });
       dialog = undefined;
+      const openedBefore = windowsOpened;
       yield* attempt(() => (accept ? open.accept(promptText) : open.dismiss()));
+      // The page's script goes on only now, and may open a window or another dialog. One run after
+      // it, on the session that hears of windows, ends once it is done. Leaving the page runs none.
+      const wentOn = Effect.suspend(() =>
+        dialog === undefined
+          ? Effect.raceFirst(
+              attempt(() => cdp.send("Runtime.evaluate", { expression: "0" })),
+              dialogOpens,
+            )
+          : Effect.void,
+      );
+      if (open.type() !== "beforeunload")
+        yield* wentOn.pipe(Effect.timeoutOption(UNRESPONSIVE_SCRIPT_MS), Effect.ignore);
+      return windowsOpened === openedBefore ? {} : { opened: true as const };
     });
 
     const MOUSE_TYPE = { move: "mouseMoved", down: "mousePressed", up: "mouseReleased" } as const;
@@ -1552,6 +1570,7 @@ export const makeDriverPage = (options: {
       waitFor,
       navigate,
       answerDialog,
+      documents: Effect.sync(() => documents),
       endPasskey: passkeys.end,
       screenshot: (options) => shoot(options.format, options.quality),
       input,

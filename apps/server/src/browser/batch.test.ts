@@ -77,6 +77,7 @@ const onTab = (personHolds: Effect.Effect<boolean> = Effect.succeed(false)): Bat
   ref: tab,
   personHolds,
   page: () => Effect.succeed(page("https://shop.example/known")),
+  opened: Effect.succeed(null),
 });
 
 const end = Duration.toMillis(Duration.minutes(2));
@@ -219,6 +220,57 @@ it.effect("ends on the tab a step made the page open, whether or not steps were 
     assert.deepStrictEqual(whole.ran, { done: 1 });
     assert.include(whole.result.notice ?? "", "now your current tab");
     assert.deepStrictEqual(reads, [checkout, checkout]);
+  }),
+);
+
+it.effect(
+  "stops at a step that asked for a window no tab has come of yet, on the page it was on",
+  () =>
+    Effect.gen(function* () {
+      const calls: Array<string> = [];
+      const batchTools = tools(calls);
+      const done = yield* runBatch(
+        {
+          ...batchTools,
+          act: (...input) => Effect.as(batchTools.act(...input), { opening: true }),
+        },
+        ana,
+        onTab(),
+        [go("https://shop.example/"), click("aria-ref=e4"), waitFor("Thanks")],
+        end,
+      );
+      assert.deepStrictEqual(calls, [
+        "navigate https://shop.example/",
+        "click aria-ref=e4",
+        "read",
+      ]);
+      assert.deepStrictEqual(done.ran, { done: 2, stopped: "new-tab" });
+      assert.include(done.result.stopped ?? "", "no tab has come of it yet");
+      assert.strictEqual(done.result.page.url, "https://shop.example/");
+    }),
+);
+
+it.effect("reads the tab the page opened when the step it came during failed", () =>
+  Effect.gen(function* () {
+    const pay = BrowserTabRef.make("tab-pay");
+    const batchTools = tools([], new Map([["wait Thanks", "It did not come in time."]]));
+    const reads: Array<BrowserTabRef | undefined> = [];
+    const done = yield* runBatch(
+      {
+        ...batchTools,
+        snapshot: (botId, input) => {
+          reads.push(input.tab);
+          return batchTools.snapshot(botId, input);
+        },
+      },
+      ana,
+      { ...onTab(), opened: Effect.succeed(pay) },
+      [waitFor("Thanks"), click("aria-ref=e5")],
+      end,
+    );
+    assert.deepStrictEqual(done.ran, { done: 0, stopped: "failed" });
+    assert.deepStrictEqual(reads, [pay]);
+    assert.include(done.result.notice ?? "", "now your current tab");
   }),
 );
 

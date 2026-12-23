@@ -1070,6 +1070,19 @@ it.effect("tells the bot of the tab its action made the page open, in the action
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+/** `opener`'s page on `host` opens the tab `ref`, some time after the action that led to it. */
+const opensLater = (host: FakePageHost, opener: BrowserTabRef, ref: BrowserTabRef) =>
+  Effect.gen(function* () {
+    const page = yield* host.open({
+      tab: ref,
+      url: "https://pay.example.test/",
+      private: false,
+      background: true,
+    });
+    yield* host.emit({ type: "tab.opened", page, opener, private: false });
+    yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref));
+  });
+
 it.effect("tells the bot with its next result of a tab its page opened after the action", () =>
   Effect.gen(function* () {
     const { tools } = yield* Browser;
@@ -1077,25 +1090,99 @@ it.effect("tells the bot with its next result of a tab its page opened after the
     const { host } = yield* desktop(laptop);
     const shop = yield* open(bot.id, "https://shop.example.test/");
     const pay = BrowserTabRef.make("tab-pay");
-    const opensPay = Effect.gen(function* () {
-      const page = yield* host.open({
-        tab: pay,
-        url: "https://pay.example.test/",
-        private: false,
-        background: true,
-      });
-      yield* host.emit({ type: "tab.opened", page, opener: shop, private: false });
-      yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === pay));
-    });
     const done = yield* tools
       .act(bot.id, undefined, { action: "press", key: "Enter" })
       .pipe(Effect.orDie);
     assert.isUndefined(done.opened);
-    yield* opensPay;
+    yield* opensLater(host, shop, pay);
     // It named the tab it was on, so it hears where the work went.
     const back = yield* tools.snapshot(bot.id, { tab: shop }).pipe(Effect.orDie);
     assert.strictEqual(back.notice, BROWSER_NOTES.pageOpenedTab(pay));
     assert.isUndefined((yield* tools.snapshot(bot.id, { tab: pay }).pipe(Effect.orDie)).notice);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("tells the bot of the tab its page opened later in the refusal of its next call", () =>
+  Effect.gen(function* () {
+    const { tools } = yield* Browser;
+    const bot = yield* createBot("Ana");
+    const { host } = yield* desktop(laptop);
+    const url = "https://shop.example.test/";
+    yield* host.serve(url, { title: "Shop", tree: '- button "Pay" [ref=e5]' });
+    const shop = yield* open(bot.id, url);
+    const { tree } = yield* tools.snapshot(bot.id, {}).pipe(Effect.orDie);
+    const ref = /\[ref=([^\]]+)\]/.exec(tree)?.[1] ?? "";
+    yield* opensLater(host, shop, BrowserTabRef.make("tab-pay"));
+    // It does not know it is on another page, where a ref of the shop's names nothing.
+    const refused = yield* tools
+      .act(bot.id, undefined, { action: "click", locator: `aria-ref=${ref}` })
+      .pipe(Effect.flip);
+    assert.include(refused.text, BROWSER_NOTES.pageOpenedThis);
+    assert.isUndefined((yield* tools.snapshot(bot.id, {}).pipe(Effect.orDie)).notice);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("tells the bot of a tab opened later though a call was cut off in between", () =>
+  Effect.gen(function* () {
+    const { tools } = yield* Browser;
+    const bot = yield* createBot("Ana");
+    const fake = yield* makeFakePageHost({ host: { kind: "desktop", device: laptop } });
+    const waiting = yield* Deferred.make<void>();
+    yield* attach({
+      ...fake,
+      waitFor: () => Effect.andThen(Deferred.succeed(waiting, undefined), Effect.never),
+    });
+    yield* heard(fake);
+    const shop = yield* open(bot.id, "https://shop.example.test/");
+    yield* opensLater(fake, shop, BrowserTabRef.make("tab-pay"));
+    const cut = yield* tools.waitFor(bot.id, { text: "Thanks" }).pipe(Effect.forkChild);
+    yield* Deferred.await(waiting);
+    yield* Fiber.interrupt(cut);
+    const read = yield* tools.snapshot(bot.id, {}).pipe(Effect.orDie);
+    assert.strictEqual(read.notice, BROWSER_NOTES.pageOpenedThis);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("stops a batch at the tab a dialog's answer opened, and at one that came late", () =>
+  Effect.gen(function* () {
+    const browser = yield* Browser;
+    const { tools } = browser;
+    const bot = yield* createBot("Ana");
+    const fake = yield* makeFakePageHost({ host: { kind: "desktop", device: laptop } });
+    const pay = BrowserTabRef.make("tab-pay");
+    let shop = pay;
+    const opens = Effect.suspend(() => opensLater(fake, shop, pay)).pipe(
+      Effect.provideService(Browser, browser),
+    );
+    yield* attach({
+      ...fake,
+      // The page goes on as the dialog closes, and opens its tab.
+      dialog: () => Effect.as(opens, { opened: true as const }),
+      // It opens its tab while the bot waits, with no word of its host.
+      waitFor: () => opens,
+    });
+    yield* heard(fake);
+    for (const step of [
+      { _tag: "dialog", snapshot: false, input: { accept: true } },
+      { _tag: "wait", snapshot: false, input: { text: "Added" } },
+    ] as const) {
+      shop = yield* open(bot.id, "https://shop.example.test/");
+      const done = yield* tools
+        .batch(bot.id, shop, [
+          step,
+          { _tag: "act", snapshot: false, action: { action: "press", key: "Enter" } },
+        ])
+        .pipe(Effect.orDie);
+      assert.deepStrictEqual(done.ran, { done: 1, stopped: "new-tab" });
+      assert.strictEqual(done.result.page.tab, pay);
+      // The batch told of it, and once.
+      assert.isUndefined(done.result.notice);
+      const next = yield* tools.snapshot(bot.id, {}).pipe(Effect.orDie);
+      assert.strictEqual(next.tab, pay);
+      assert.isUndefined(next.notice);
+      yield* tools.close(bot.id, {}).pipe(Effect.orDie);
+    }
+    assert.isFalse((yield* fake.calls).some((call) => call.call === "tab.act"));
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
@@ -1159,9 +1246,169 @@ it.effect(
       assert.strictEqual((yield* Fiber.join(anas)).opened?.tab, popup.ref);
       // Ana keeps the tab for a moment after her action.
       yield* TestClock.adjust(Duration.seconds(6));
-      assert.isUndefined((yield* Fiber.join(ruis)).opened);
+      const typed = yield* Fiber.join(ruis);
+      assert.isUndefined(typed.opened);
+      assert.include(typed.notice ?? "", BROWSER_NOTES.pageOpenedTab(popup.ref));
       const next = yield* tools.snapshot(rui.id, {}).pipe(Effect.orDie);
       assert.strictEqual(next.tab, shop);
-      assert.strictEqual(next.notice, BROWSER_NOTES.pageOpenedTab(popup.ref));
+      assert.isUndefined(next.notice);
     }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("keeps what was typed on a page whose script changes its address, until it is left", () =>
+  Effect.gen(function* () {
+    const { tools } = yield* Browser;
+    const bot = yield* createBot("Ana");
+    const ref = yield* open(bot.id, "https://shop.example.test/checkout/address");
+    yield* tools.act(bot.id, ref, { action: "type", text: "Lisbon" }).pipe(Effect.orDie);
+    const host = yield* (yield* TestServerBrowser).running;
+    yield* heard(host);
+    const goesTo = (url: string, newDocument: boolean) =>
+      Effect.gen(function* () {
+        const page = (yield* host.tabs).find((each) => each.tab === ref);
+        assert.isDefined(page);
+        yield* host.emit({
+          type: "tab.changed",
+          page: { ...page, url },
+          ...(newDocument ? { newDocument: true as const } : {}),
+        });
+        yield* tabsWhen((tabs) => tabs.some((tab) => tab.url === url));
+      });
+    const kind = Effect.map(
+      tabsWhen(() => true),
+      (tabs) => tabs[0]?.where.kind,
+    );
+    yield* goesTo("https://shop.example.test/checkout/review", false);
+    yield* TestClock.adjust(Duration.minutes(10));
+    assert.strictEqual(yield* kind, "server");
+    yield* goesTo("https://shop.example.test/thanks", true);
+    yield* TestClock.adjust(Duration.minutes(1));
+    assert.strictEqual(yield* kind, "parked");
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+/** Four tabs the server's browser let go of, unused. */
+const fourParked = (botId: BotId) =>
+  Effect.gen(function* () {
+    const refs = yield* Effect.forEach([0, 1, 2, 3], (n) =>
+      // The bot keeps each for a moment after it opens it.
+      Effect.tap(open(botId, `https://page${n}.example.test/`), TestClock.adjust(BOT_LEASE)),
+    );
+    yield* TestClock.adjust(Duration.minutes(6));
+    yield* tabsWhen((tabs) => tabs.every((tab) => tab.where.kind === "parked"));
+    return refs;
+  });
+
+/** Where `ref` runs, as a client reads it now. */
+const whereNow = (ref: BrowserTabRef) =>
+  Effect.map(
+    tabsWhen(() => true),
+    (tabs) => tabs.find((tab) => tab.ref === ref)?.where,
+  );
+
+/** The person looks at `ref`, and opens it again when it is parked, until the scope this gives closes. */
+const looksAt = (ref: BrowserTabRef) =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.make();
+    const watched = yield* (yield* Browser).watch(ref).pipe(Scope.provide(scope));
+    yield* Option.getOrThrow(watched).open;
+    return scope;
+  });
+
+/** Waits until the server's browser has begun to open `ref`'s page. */
+const opening = (ref: BrowserTabRef) =>
+  Effect.gen(function* () {
+    const server = yield* TestServerBrowser;
+    while (true) {
+      const running = yield* server.current;
+      if (Option.isSome(running) && (yield* running.value.tabs).some((tab) => tab.tab === ref))
+        return;
+      yield* Effect.yieldNow;
+    }
+  });
+
+it.effect("opens the page a person stops at, giving up those they passed before they opened", () =>
+  Effect.gen(function* () {
+    const server = yield* TestServerBrowser;
+    const bot = yield* createBot("Ana");
+    const [first, second, third, last] = yield* fourParked(bot.id);
+    assert.isDefined(last);
+    // Pages that take longer to load than the person takes to pass them.
+    yield* server.opensTake(Effect.never);
+    for (const ref of [first, second, third]) {
+      assert.isDefined(ref);
+      const looking = yield* looksAt(ref);
+      yield* opening(ref);
+      yield* Scope.close(looking, Exit.void);
+    }
+    yield* server.opensTake(Effect.void);
+    yield* looksAt(last);
+    yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === last && tab.where.kind === "server"));
+    assert.deepStrictEqual(
+      (yield* (yield* server.running).tabs).map((tab) => tab.tab),
+      [last],
+    );
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("goes on opening a page for the bot that asked for it too, once the person left", () =>
+  Effect.gen(function* () {
+    const { tools } = yield* Browser;
+    const server = yield* TestServerBrowser;
+    const bot = yield* createBot("Ana");
+    const [ref] = yield* fourParked(bot.id);
+    assert.isDefined(ref);
+    const loaded = yield* Deferred.make<void>();
+    yield* server.opensTake(Deferred.await(loaded));
+    const looking = yield* looksAt(ref);
+    yield* opening(ref);
+    const read = yield* tools.snapshot(bot.id, { tab: ref }).pipe(Effect.orDie, Effect.forkChild);
+    yield* Effect.repeat(Effect.yieldNow, { times: 50 });
+    yield* Scope.close(looking, Exit.void);
+    yield* Deferred.succeed(loaded, undefined);
+    assert.strictEqual((yield* Fiber.join(read)).tab, ref);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("tells why a page did not open only to who watched it, and opens it afresh later", () =>
+  Effect.gen(function* () {
+    const { tools } = yield* Browser;
+    const server = yield* TestServerBrowser;
+    const bot = yield* createBot("Ana");
+    const [ref] = yield* fourParked(bot.id);
+    assert.isDefined(ref);
+    yield* server.refuse("sandbox");
+    // The bot's try, with nobody there to see it fail.
+    yield* tools.snapshot(bot.id, { tab: ref }).pipe(Effect.flip);
+    assert.deepStrictEqual(yield* whereNow(ref), { kind: "parked", opens: "now" });
+
+    const looking = yield* looksAt(ref);
+    const failed = yield* tabsWhen((tabs) =>
+      tabs.some(({ where }) => where.kind === "parked" && where.problem !== undefined),
+    );
+    assert.deepStrictEqual(failed.find((tab) => tab.ref === ref)?.where, {
+      kind: "parked",
+      opens: "asked",
+      problem: "browser-unavailable",
+    });
+    yield* Scope.close(looking, Exit.void);
+    assert.deepStrictEqual(yield* whereNow(ref), { kind: "parked", opens: "now" });
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("makes room with a tab bots used a while ago before one a person just looked at", () =>
+  Effect.gen(function* () {
+    const { tools } = yield* Browser;
+    const bot = yield* createBot("Ana");
+    const read = yield* open(bot.id, "https://news.example.test/");
+    const looking = yield* looksAt(read);
+    yield* TestClock.adjust(Duration.minutes(1));
+    const older = yield* open(bot.id, "https://shop.example.test/");
+    yield* open(bot.id, "https://mail.example.test/");
+    yield* TestClock.adjust(Duration.minutes(1));
+    yield* Scope.close(looking, Exit.void);
+    yield* tools.open(bot.id, { url: "https://maps.example.test/" }).pipe(Effect.orDie);
+    assert.strictEqual((yield* whereNow(read))?.kind, "server");
+    assert.strictEqual((yield* whereNow(older))?.kind, "parked");
+  }).pipe(Effect.provide(TestDomain.layer)),
 );

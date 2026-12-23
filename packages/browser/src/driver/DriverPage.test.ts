@@ -73,7 +73,9 @@ const PAGES: Readonly<Record<string, string>> = {
   "/shop": `<title>Shop</title>
     <a href="/other" target="_blank">Pay</a>
     <button onclick="window.open('/other')">Preview</button>
-    <button onclick="document.title = 'stayed'">Stay</button>`,
+    <button onclick="document.title = 'stayed'">Stay</button>
+    <button onclick="if (confirm('Leave?')) window.open('/other')">Ask</button>
+    <button onclick="history.pushState(null, '', '/shop/review')">Continue</button>`,
   // A frame away from the corner, past a margin, a border and padding.
   "/settings": `<title>Settings</title>
     <label>Display name <input></label>
@@ -622,6 +624,28 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
         assert.strictEqual(yield* opened("Pay"), true);
         assert.isUndefined(yield* opened("Stay"));
         assert.strictEqual(yield* opened("Preview"), true);
+        // One the page opens as its dialog closes comes of the answer.
+        assert.isUndefined(yield* opened("Ask"));
+        assert.deepStrictEqual(yield* driver.answerDialog(true), { opened: true });
+        assert.isUndefined(yield* opened("Ask"));
+        assert.deepStrictEqual(yield* driver.answerDialog(false), {});
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "counts a new document, and not an address the page's script changes",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/shop` }, {});
+        const shop = yield* driver.documents;
+        const { tree } = yield* driver.snapshot({ includeImage: false });
+        yield* driver.act({ action: "click", locator: refOf(tree, "Continue") });
+        assert.strictEqual((yield* driver.state).url, `${SITE}/shop/review`);
+        assert.strictEqual(yield* driver.documents, shop);
+        yield* driver.navigate({ kind: "url", url: `${SITE}/other` }, {});
+        assert.strictEqual(yield* driver.documents, shop + 1);
       }).pipe(Effect.scoped),
     60_000,
   );

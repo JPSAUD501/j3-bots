@@ -498,8 +498,14 @@ export const makeFakePageHost = (
       Queue.offerUnsafe(watcher.queue, frame);
     };
 
-    const changed = (tab: FakeTab) =>
-      tab.private ? Effect.void : PubSub.publish(events, { type: "tab.changed", page: tab.state });
+    const changed = (tab: FakeTab, newDocument = false) =>
+      tab.private
+        ? Effect.void
+        : PubSub.publish(events, {
+            type: "tab.changed",
+            page: tab.state,
+            ...(newDocument ? { newDocument: true as const } : {}),
+          });
 
     const onTab = <A>(
       call: string,
@@ -629,7 +635,7 @@ export const makeFakePageHost = (
       navigate: ({ tab, to }) =>
         onTab("tab.navigate", tab, (found) =>
           go(found, to.kind === "url" ? to.url : found.state.url).pipe(
-            Effect.andThen(changed(found)),
+            Effect.andThen(Effect.suspend(() => changed(found, true))),
             Effect.as(found.state),
           ),
         ),
@@ -670,7 +676,7 @@ export const makeFakePageHost = (
                 new BrowserHostError({ reason: "invalid-target", detail: "No dialog is open." }),
               );
             found.state = { ...found.state, dialog: null };
-            return changed(found);
+            return Effect.as(changed(found), {});
           }),
         ),
       screenshot: ({ tab, format }) =>
