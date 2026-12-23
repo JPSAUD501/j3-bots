@@ -59,7 +59,7 @@ const MATTERS =
 
 /** The same, of names whose words say it only together. */
 const MATTERS_TOGETHER =
-  /^(?:(?:place|complete) .*order|(?:order|book) now|move to (?:the )?(?:trash|bin)|turn off|make .*admin|(?:fazer|fechar|realizar) .*(?:pedido|compra)|(?:pedir|comprar) agora|mover para (?:a )?lixeira|tornar .*admin.*)/;
+  /^(?:(?:place|complete) .*order|(?:order|book) now|move to (?:the )?(?:trash|bin)|don t save|nao salvar|turn off|make .*admin|(?:fazer|fechar|realizar) .*(?:pedido|compra)|(?:pedir|comprar) agora|mover para (?:a )?lixeira|tornar .*admin.*)/;
 
 const matters = (words: ReadonlyArray<string>): boolean =>
   words.some((word) => MATTERS.test(word)) || MATTERS_TOGETHER.test(words.join(" "));

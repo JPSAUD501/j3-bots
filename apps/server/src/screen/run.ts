@@ -26,6 +26,7 @@ import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FiberHandle from "effect/FiberHandle";
@@ -173,12 +174,17 @@ const DONE: ScreenOutcome = { _tag: "done" };
 
 /**
  * Whether the screen bears out a reply that ended with `done`: all it did ran,
- * and the screen is another one since. Where the bot's own arrow is in the
- * pictures, that alone makes it another, and says nothing.
+ * and the screen is another one since. The person's pointer is in the pictures,
+ * and where the app's own bar, frames and arrow are too, a picture has a
+ * `bar`: any of these alone makes it another, and says nothing.
  */
-const bearsOut = ({ picture, person, said, outcomes }: Look, before: ScreenPicture): boolean =>
-  picture !== before &&
-  picture.own === null &&
+const bearsOut = (
+  { picture, pointer, person, said, outcomes }: Look,
+  before: { readonly picture: ScreenPicture; readonly pointer: ScreenPoint | null },
+): boolean =>
+  picture !== before.picture &&
+  picture.bar === null &&
+  Equal.equals(pointer, before.pointer) &&
   !person &&
   said === null &&
   outcomes.every(({ outcome }) => outcome._tag === "done");
@@ -689,7 +695,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       });
       yield* kept?.ended(look.outcomes) ?? Effect.void;
       // What the person had to be asked about is always looked at.
-      if (answer.closes && over && !questioned && bearsOut(look, picture)) {
+      if (answer.closes && over && !questioned && bearsOut(look, { picture, pointer })) {
         return yield* closeReply("nothing");
       }
       ({ picture, pointer } = look);

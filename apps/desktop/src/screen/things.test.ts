@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
 import type { Thing } from "./hands/hands.ts";
-import { carefulOf, merged, placedOf } from "./things.ts";
+import { aimedAt, carefulOf, merged, placedOf } from "./things.ts";
 
 /** A thing 100 by 20, by its corner. */
 const thing = (name: string, x: number, y: number, leads = true): Thing => ({
@@ -31,6 +31,11 @@ describe("what can be pressed, by name", () => {
     assert.deepStrictEqual(merged(placed, [{ name: "Don't Save", at: { x: 70, y: 4 } }], none), [
       { name: "Don't Save", at: { x: 50, y: 10 } },
     ]);
+  });
+
+  it("leaves a click of the model's where it is when the thing of that name is another", () => {
+    const placed = placedOf([thing("Close", 100, 0)], onPicture);
+    assert.deepStrictEqual(aimedAt({ x: 150, y: 40 }, "Close", placed), { x: 150, y: 40 });
   });
 
   it("keeps what needs care without a place on the next picture, until the model gives one", () => {

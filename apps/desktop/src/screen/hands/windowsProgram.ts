@@ -1074,7 +1074,7 @@ public static class J3Hands {
 
   const int Bounds = 30001, Kind = 30003, NameOf = 30005, Enabled = 30010, Password = 30019,
     Offscreen = 30022, Framework = 30024, Expands = 30028, Invokes = 30031, Selects = 30036;
-  const int MenuBar = 50010, SplitButton = 50031, TitleBar = 50037;
+  const int Button = 50000, MenuBar = 50010, SplitButton = 50031, TitleBar = 50037;
   // Button, CheckBox, ComboBox, Edit, Hyperlink, ListItem, MenuItem, RadioButton, TabItem, TreeItem, DataItem, SplitButton, HeaderItem
   static readonly int[] Pressed = { 50000, 50002, 50003, 50004, 50005, 50007, 50011, 50013, 50019, 50024, 50029, SplitButton, 50035 };
   // ComboBox, Edit, Hyperlink, TabItem
@@ -1218,6 +1218,9 @@ public static class J3Hands {
       for (int nth = 0; nth < length; nth++) {
         IElement part = inside.GetElement(nth);
         int kind = (int)part.GetCachedPropertyValue(Kind);
+        // A title bar's own buttons and menu are the window's: they tell nothing of the app,
+        // and the menu's "System" would share its name with what the app shows.
+        if (of.Value == TitleBar && (kind == MenuBar || kind == Button)) continue;
         Rect area = AreaOf(part);
         // One with no size of its own may hold others that have.
         bool sized = area.Right > area.Left && area.Bottom > area.Top;
@@ -1228,9 +1231,7 @@ public static class J3Hands {
         bool shows = area.Right > area.Left && area.Bottom > area.Top;
         if (sized && !shows) continue;
         if (shows && IsPressed(part, kind) && !take(part, area)) return false;
-        // A title bar's is the window's own, whose "System" would share its name with what the app shows.
-        bool isWindows = kind == MenuBar && of.Value == TitleBar;
-        if (Array.IndexOf(Ends, kind) < 0 && !isWindows) parts.Enqueue(new KeyValuePair<IElement, int>(part, kind));
+        if (Array.IndexOf(Ends, kind) < 0) parts.Enqueue(new KeyValuePair<IElement, int>(part, kind));
       }
     }
     return whole;

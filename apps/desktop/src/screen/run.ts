@@ -258,6 +258,12 @@ const pointsOf = (act: ScreenAct): ReadonlyArray<ScreenPoint> => {
  */
 const SURE_MS = 300;
 
+/**
+ * How long what was found at a place is taken to be there still: past that,
+ * as while they say where it is, the page may have moved.
+ */
+const CHECK_HOLDS_MS = 400;
+
 /** The keys that move the page under what is drawn on it. */
 const PAGING: ReadonlySet<string> = new Set(["pageup", "pagedown", "home", "end"]);
 
@@ -841,6 +847,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
             const refused = yield* readyAt(command, target, spots, expected);
             if (refused !== null) return refused;
             clears();
+            const checkedAt = now();
             const rested = lastMove;
             arrives ??= goTo(target);
             while (true) {
@@ -849,9 +856,10 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
               if (left <= 0) break;
               yield* Effect.sleep(Duration.millis(left));
             }
-            if (lastMove === rested) break;
+            const isChecked = now() - checkedAt <= CHECK_HOLDS_MS;
             // With the arrow on it in the pictures, the place cannot be compared again.
-            if (ports.ownInPictures) {
+            if (lastMove === rested && (isChecked || ports.ownInPictures)) break;
+            if (lastMove !== rested && ports.ownInPictures) {
               used = true;
               return notDone("person");
             }
@@ -1484,7 +1492,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     if (request === null || its === null) press = pressSaid();
     else {
       const said = talk.press("all", now());
-      if (request !== null && said?.name === its.name) request.press = said;
+      if (request !== null && said !== null && isAmong(its.name, [said.name])) request.press = said;
       else {
         // Something else, which is pressed in its place when it is as plain.
         press = said?.trails === false ? said : null;

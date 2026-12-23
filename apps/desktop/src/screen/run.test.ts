@@ -909,6 +909,25 @@ it.effect("waits with a press they go on to say the place of, and does it once t
   }).pipe(Effect.scoped),
 );
 
+it.effect("presses what they correct themselves to, and nothing once they take it back", () =>
+  Effect.gen(function* () {
+    for (const [more, presses] of [
+      [", no, customers", 1],
+      [", please, no", 0],
+    ] as const) {
+      const { run, acts } = yield* openRun();
+      run.spoken(listens);
+      yield* TestClock.adjust(0);
+      run.heard(named(1));
+      hears(run, "Open the orders");
+      yield* TestClock.adjust(100);
+      hears(run, more);
+      yield* TestClock.adjust(STOPS_MS + FIRST_ACT_MS);
+      assert.strictEqual(acts.length, presses, more);
+    }
+  }).pipe(Effect.scoped),
+);
+
 it.effect("leaves no trace of talk that asked nothing, and asks with what comes after it", () =>
   Effect.gen(function* () {
     const views: Array<RunView["phase"]> = [];
@@ -1058,6 +1077,22 @@ it.effect("takes what says more than a yes to a question for more to know", () =
     yield* TestClock.adjust(STOPS_MS);
     assert.deepStrictEqual(reasons(lastLook()), ["said", "skipped"]);
     assert.isUndefined(said.find(({ type }) => type === "answered"));
+  }).pipe(Effect.scoped),
+);
+
+it.effect("tells what they said as the question went up, once they answered it", () =>
+  Effect.gen(function* () {
+    const { run, acts, reply, lastLook } = yield* openRun();
+    run.spoken(listens);
+    hears(run, "Delete the order");
+    yield* TestClock.adjust(0);
+    yield* reply([{ _tag: "ask", text: "Delete it?" }, click(5, 5)]);
+    hears(run, " and print the photos");
+    yield* TestClock.adjust(10_000);
+    hears(run, " Yes");
+    yield* TestClock.adjust(10_000);
+    assert.strictEqual(acts.length, 1);
+    assert.strictEqual(lastLook().said?.text, "Delete the order and print the photos");
   }).pipe(Effect.scoped),
 );
 
@@ -1238,7 +1273,7 @@ it.effect("presses what the app in use names, unless something else is there by 
         things: {
           on: () =>
             Effect.succeed({
-              placed: [{ name: "Orders", at: { x: 100, y: 50 }, leads: true }],
+              placed: [{ name: "Orders", at: { x: 100, y: 50 }, area: null, leads: true }],
               whole: true,
             }),
           namesAt: () => Effect.succeed([there]),

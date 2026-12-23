@@ -175,9 +175,9 @@ export function ScreenBar({
   const written = text.trim() !== "";
   // They asked for the field.
   const [writing, setWriting] = useState(false);
-  // They took it while the bot was at something, which waits: until they speak instead.
+  // They took it, and the bot waits for what they write: until they speak instead.
   const [claim, setClaim] = useState<{ readonly worded: number } | null>(null);
-  const claims = () => setClaim(resting ? null : { worded });
+  const claims = () => setClaim({ worded });
   const leaveField = () => {
     setWriting(false);
     setClaim(null);
@@ -190,8 +190,8 @@ export function ScreenBar({
   const [worked, setWorked] = useState(atWork);
   if (worked !== atWork) {
     setWorked(atWork);
-    // The bot begins at what they said: the line shows what it does, with nothing of theirs in the field.
-    if (atWork && !written) leaveField();
+    // The bot begins at what they said: the line shows what it does, unless they took the field since.
+    if (atWork && !written && claim === null) leaveField();
   }
   // The field is to take the keys: as it first shows, and each time they ask for it.
   const [takes, setTakes] = useState(true);
@@ -215,7 +215,10 @@ export function ScreenBar({
     if (event.target instanceof Element && event.target.matches("input, textarea")) return;
     if (event.key === "Escape") {
       // One meant to stop the bot does not close the bar.
-      if (resting && armed) said({ _tag: "close" });
+      if (!resting || !armed) return;
+      // What they have half written is not lost with the bar.
+      if (written) write();
+      else said({ _tag: "close" });
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -230,7 +233,12 @@ export function ScreenBar({
   const form = useId();
 
   const deaf = ears._tag === "off" ? ears.why : null;
-  const end = <EndButton bar={bar} armed={armed} said={said} />;
+  const ends = (what: ScreenBarSaid) => {
+    // Stopped halfway through writing, they go on with it.
+    if (written) setTakes(true);
+    said(what);
+  };
+  const end = <EndButton bar={bar} armed={armed} said={ends} />;
 
   if (phase._tag === "consent") {
     return <screenConsent.Component bar={bar} phase={phase} end={end} said={said} />;
@@ -656,8 +664,10 @@ function Field({
   const taken = useEffectEvent(onTaken);
   useLayoutEffect(() => {
     if (!takes) return;
-    input.current?.focus({ preventScroll: true });
-    input.current?.select();
+    const field = input.current;
+    field?.focus({ preventScroll: true });
+    // What is there already is gone on with.
+    field?.setSelectionRange(field.value.length, field.value.length);
     taken();
   }, [takes]);
   const empty = text.trim() === "";

@@ -253,14 +253,13 @@ describe("the bar of a bot on the screen", () => {
     expect(said).toContainEqual({ _tag: "close" });
   });
 
-  it("holds the bot with the microphone on only once something is written", () => {
+  it("holds the bot from when they take the field, and keeps it as the bot begins at what they said before", () => {
     show(barOf({ _tag: "ready" }), 1, on);
     expect(document.activeElement).toBe(field());
-    expect(said).toEqual([]);
-    write("Not that");
     expect(said).toEqual([{ _tag: "typing", on: true }]);
-    write("");
-    expect(said.at(-1)).toEqual({ _tag: "typing", on: false });
+    show(barOf({ _tag: "working", doing: null }), 1, on);
+    expect(document.activeElement).toBe(field());
+    expect(said).toHaveLength(1);
   });
 
   it("shows what the bot begins at when they speak over the field they opened once it was stopped", () => {

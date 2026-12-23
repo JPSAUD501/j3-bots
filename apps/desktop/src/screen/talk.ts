@@ -201,6 +201,9 @@ export const makeTalk = (): Talk => {
   let beforeAsked = 0;
   let unwrittenBefore = 0;
 
+  /** How many words that take back were in it when the bot was to be asked anew: they are part of what it is asked. */
+  let served = 0;
+
   const backsIn = (said: string) => said.match(TAKES_BACK[language])?.length ?? 0;
   const hasWords = (said: string) => /[\p{L}\p{N}]/u.test(said);
   /** The words from the first of them on: what the live voice puts before it ends what came earlier. */
@@ -214,7 +217,7 @@ export const makeTalk = (): Talk => {
     );
   const speaking = (now: number) => unwritten > 0 || now < restsAt();
   const fresh = () => hasWords(text.slice(told.length));
-  const takenBack = () => fresh() && backsIn(text) > backsIn(told);
+  const takenBack = () => fresh() && backsIn(text) > Math.max(served, backsIn(told));
   /** Whether live words that come `now` were said before the question: they come late. */
   const isBeforeAsked = (now: number) =>
     now < (voiceBegan >= askedOn ? voiceBegan + WORDS_LATE - BREATH : askedOn + WORDS_LATE);
@@ -229,6 +232,7 @@ export const makeTalk = (): Talk => {
     told = "";
     toldBefore = "";
     toldOver = true;
+    served = 0;
   };
 
   return {
@@ -301,6 +305,8 @@ export const makeTalk = (): Talk => {
       const over = isWritten || !speaking(now);
       const back = isWritten ? undefined : [...said.matchAll(AMENDS[language])].at(-1);
       const from = back === undefined ? 0 : back.index + back[0].length;
+      // Taken back with nothing in its place: "por favor, não clica ainda".
+      if (!isWritten && backsIn(said.slice(from)) > 0) return null;
       const before = isWritten ? "" : text.slice(0, text.length - said.length + from);
       const amends = back !== undefined && asksPress(before, language);
       return pressIn(said.slice(from), {
@@ -329,8 +335,13 @@ export const makeTalk = (): Talk => {
       return { yes: answer === "yes", sureAt };
     },
     settle: () => {
-      told = text;
-      toldOver = true;
+      // What they said before the question, and the bot was not told, is still new to it.
+      if (worthOf(wordsOf(text.slice(told.length, beforeAsked))) > 0) {
+        text = text.slice(0, beforeAsked);
+      } else {
+        told = text;
+        toldOver = true;
+      }
       lastPiece = Number.NEGATIVE_INFINITY;
       lastVoice = Number.NEGATIVE_INFINITY;
     },
@@ -348,7 +359,10 @@ export const makeTalk = (): Talk => {
     untell: () => {
       told = toldBefore;
     },
-    renew: () => forget(text),
+    renew: () => {
+      forget(text);
+      served = backsIn(text);
+    },
     next: () => forget(text.slice(told.length)),
     clear: () => forget(""),
     void: (now) => {

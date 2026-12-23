@@ -133,7 +133,7 @@ ${
 }- Every step you \`ask\` before, as "Who decides" has it, you ask before when they say it aloud too, even when they asked for exactly that: a name may have been heard wrong. Ask${draws ? ", with a `box` on the control itself," : ""} as soon as it is settled, its step right after it.
 - \`listen\`, alone, when nothing is settled yet, when what they want is already done or its \`ask\` still shows, and when they only talk about the screen or to someone else.
 - A correction, as "no, wait", replaces what they said before it.
-- They may answer an \`ask\` aloud. A plain yes or no reaches you as its answer, like a click. Words that say more come to you as words: go on only when they clearly agree to exactly what you asked, and \`ask\` again when they changed any of it.
+- They may answer an \`ask\` aloud. A plain yes or no reaches you as its answer, like a click. Words that say more are no answer, even when they agree, and take the question off the screen: \`ask\` it again, its step right after it, unless they changed what they want.
 - What they say while you are at something steers it: go on with it unless they change or stop it, and never answer talk that is not for you.
 - \`done\` and \`leave\` only once they stopped. Until then, \`listen\`.
 `;
@@ -308,15 +308,18 @@ const waitsForUser = (line: string) => /^\s*(?:ask|wait user)\b/i.test(line);
 const ranLines = (ran: ReadonlyArray<ScreenRan>, each: boolean): ReadonlyArray<string> => {
   if (ran.length === 0) return [];
   const lines: Array<string> = [];
+  // A yes alone reads as one still to be acted on: what ran on it is named too.
+  let names = each;
   for (const { line, outcome } of ran) {
     const written = `\`${defuseTags(line)}\``;
     if (outcome._tag === "answered") {
       lines.push(`${written}: your user answered ${outcome.yes ? "yes" : "no"}.`);
+      names = true;
     } else if (outcome._tag === "not-done" && outcome.reason !== "skipped") {
       const { reason } = outcome;
       const why = reason === "said" && waitsForUser(line) ? OFF_THE_SCREEN : NOT_DONE[reason];
       lines.push(`${written} was not done: ${why}.`);
-    } else if (each && outcome._tag === "done") lines.push(`${written} ran.`);
+    } else if (names && outcome._tag === "done") lines.push(`${written} ran.`);
   }
   const skipped = ran.filter(
     ({ outcome }) => outcome._tag === "not-done" && outcome.reason === "skipped",

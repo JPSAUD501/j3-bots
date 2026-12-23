@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { MAX_SCREEN_NAMES, type ScreenNames, type ScreenPoint } from "@j3-bots/contracts";
+import {
+  MAX_SCREEN_NAMES,
+  type ScreenArea,
+  type ScreenNames,
+  type ScreenPoint,
+} from "@j3-bots/contracts";
 import type { ScreenSpot } from "@j3-bots/desktop-bridge/screen";
 import type * as Effect from "effect/Effect";
 import { contains, type Rectangle, type Size } from "./geometry.ts";
@@ -15,12 +20,16 @@ import { wordsOf } from "./press.ts";
 const MOST_WORDS = 8;
 /** How far from the middle of a thing the model may aim and mean it, in a picture's pixels. */
 const AIMED_NEAR = 48;
+/** How far past the edge of a thing it may still be meant, in the same. */
+const AIM_SLIPS = 4;
 
 /** A thing that can be pressed, on a picture. */
 export interface Placed {
   readonly name: string;
   /** Its middle; null when that is out of the picture, or another thing's. */
   readonly at: ScreenPoint | null;
+  /** All of it; null when a part of that is out of the picture. */
+  readonly area: ScreenArea | null;
   /** A press of it only leads somewhere, so it needs no word of the model's. */
   readonly leads: boolean;
 }
@@ -80,11 +89,25 @@ export const placedOf = (
     const isTaken = single.some(
       (other) => other !== one && holds(one.area, other.area) && contains(other.area, middle),
     );
-    return { name: saidOf(one.name), at: isTaken ? null : toPicture(middle), leads: one.leads };
+    const from = toPicture({ x, y });
+    const to = toPicture({ x: x + width - 1, y: y + height - 1 });
+    return {
+      name: saidOf(one.name),
+      at: isTaken ? null : toPicture(middle),
+      area: from === null || to === null ? null : { from, to },
+      leads: one.leads,
+    };
   });
 };
 
-/** Where to press what the model aimed at: the middle of the one thing of that name near there, or where it said. */
+/** Whether `at` is on `area`, or slipped just off it. */
+const isOn = (at: ScreenPoint, { from, to }: ScreenArea): boolean =>
+  at.x >= from.x - AIM_SLIPS &&
+  at.x <= to.x + AIM_SLIPS &&
+  at.y >= from.y - AIM_SLIPS &&
+  at.y <= to.y + AIM_SLIPS;
+
+/** Where to press what the model aimed at: the middle of the one thing of that name there, or where it said. */
 export const aimedAt = (
   at: ScreenPoint,
   name: string,
@@ -92,6 +115,8 @@ export const aimedAt = (
 ): ScreenPoint => {
   const near = placed.flatMap((one) =>
     one.at !== null &&
+    one.area !== null &&
+    isOn(at, one.area) &&
     keyOf(one.name) === keyOf(name) &&
     Math.hypot(one.at.x - at.x, one.at.y - at.y) <= AIMED_NEAR
       ? [one.at]
