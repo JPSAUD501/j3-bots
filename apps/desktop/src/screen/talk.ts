@@ -6,7 +6,7 @@ import {
   type ScreenSaid,
 } from "@j3-bots/contracts";
 import { answerIn } from "./answer.ts";
-import { type Place, pressIn, wordsOf } from "./press.ts";
+import { asksPress, LEADS, type Place, pressIn, wordsOf } from "./press.ts";
 
 // What a person says to the bot on their screen, as they say it (decision
 // 0195). The words come about a second after they are said, a few at a time,
@@ -53,9 +53,32 @@ const TAKES_BACK: Readonly<Record<Language, RegExp>> = {
   ),
 };
 
+/**
+ * What takes back all that came before it, so that only what follows still
+ * holds: a "no" that stands alone, as "não clica em" is one of what follows.
+ */
+const AMENDS: Readonly<Record<Language, RegExp>> = {
+  en: amendsWith("no|wait|stop|hold on", "sorry|actually|i mean"),
+  "pt-BR": amendsWith("não|nao|espera|peraí|para|pare", "desculpa|quer dizer|na verdade|aliás"),
+};
+
+function amendsWith(alone: string, always: string): RegExp {
+  const ends = "(?=\\s*(?:[.,;:?!…—–]|$))";
+  return new RegExp(
+    `(?:^|[.,;:?!…—–]| -)\\s*(?:(?:${alone})${ends}|(?:${always})(?![\\p{L}\\p{N}]))`,
+    "giu",
+  );
+}
+
 function clauseStart(...words: ReadonlyArray<string>): RegExp {
   return new RegExp(`(?:^|[.,;:?!…—–]| -) *(?:${words.join("|")})(?![\\p{L}\\p{N}])`, "giu");
 }
+
+/** The ways to say `name` from one of its later words on: "Olívia Barros" for "Excluir Olívia Barros". */
+const tailsOf = (name: ReadonlyArray<string>): ReadonlyArray<string> =>
+  name.flatMap((_, from) =>
+    from === 0 || name.length - from >= 2 ? [name.slice(from).join(" ")] : [],
+  );
 
 const CLAUSE_ENDS = /[.,;:?!…—–]\s*$/;
 
@@ -195,6 +218,11 @@ export const makeTalk = (): Talk => {
   /** Whether live words that come `now` were said before the question: they come late. */
   const isBeforeAsked = (now: number) =>
     now < (voiceBegan >= askedOn ? voiceBegan + WORDS_LATE - BREATH : askedOn + WORDS_LATE);
+  /** How many words there are but for the courtesy before them, which asks nothing yet. */
+  const worthOf = (words: ReadonlyArray<string>) => {
+    const from = words.findIndex((word) => !LEADS[language].has(word));
+    return from === -1 ? 0 : words.length - from;
+  };
   const forget = (said: string) => {
     beforeAsked = Math.max(0, beforeAsked - (text.length - said.length));
     text = said;
@@ -245,7 +273,10 @@ export const makeTalk = (): Talk => {
     named: (now, whole) => {
       places = now;
       isWhole = whole;
-      names = now.map(({ name }) => wordsOf(name)).filter((name) => name.length > 0);
+      // Once each: two of one name would leave none that goes furthest.
+      names = [...new Set(now.flatMap(({ name }) => tailsOf(wordsOf(name))))].map((name) =>
+        name.split(" "),
+      );
     },
     speaking,
     restsAt,
@@ -262,13 +293,23 @@ export const makeTalk = (): Talk => {
       if (name !== null && name !== pointedAt(before, names)) return true;
       if (stage === "thinking") return false;
       const worth = names.length > 0 ? WORTH_ASKING : WORTH_ASKING_UNNAMED;
-      return stopped || said.length - before.length >= worth;
+      return stopped || worthOf(said) - worthOf(before) >= worth;
     },
     press: (of, now) => {
       const isWritten = typeof of === "object";
       const said = isWritten ? of.written : of === "all" ? text : text.slice(told.length);
       const over = isWritten || !speaking(now);
-      return pressIn(said, { language, names: places, whole: isWhole, over });
+      const back = isWritten ? undefined : [...said.matchAll(AMENDS[language])].at(-1);
+      const from = back === undefined ? 0 : back.index + back[0].length;
+      const before = isWritten ? "" : text.slice(0, text.length - said.length + from);
+      const amends = back !== undefined && asksPress(before, language);
+      return pressIn(said.slice(from), {
+        language,
+        names: places,
+        whole: isWhole,
+        over,
+        amends,
+      });
     },
     asked: (now) => {
       askedOn = now;

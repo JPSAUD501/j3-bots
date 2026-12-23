@@ -326,6 +326,37 @@ it.effect("is one entry for all of a time on the screen, which its main session 
   ),
 );
 
+it.effect("ends at a done with no words beside a click only once the screen has changed", () =>
+  inDomain(
+    Effect.gen(function* () {
+      const { bot, link, models } = yield* onScreen([
+        {
+          account: CLAUDE,
+          replies: [
+            says("click 10,20 : Orders", "done"),
+            says("click 10,20 : Orders", "done"),
+            says("ask : Delete it?", "click 10,20 : Delete", "done"),
+            says("done"),
+          ],
+        },
+      ]);
+      yield* link.request({ text: "Open the orders" });
+      // The first click changed nothing to see.
+      yield* link.looked(yield* link.reply, { picture: null });
+      yield* link.looked(yield* link.reply);
+      assert.strictEqual((yield* link.next("reply-end")).next, "nothing");
+      assert.strictEqual(models[0]?.turns.length, 2);
+      assert.strictEqual((yield* ended(bot.id)).ended, "done");
+
+      // What it had to ask about is looked at, whatever the screen shows.
+      yield* link.request({ text: "Delete the first" });
+      yield* link.looked(yield* link.reply);
+      assert.strictEqual((yield* link.reply).next, "nothing");
+      assert.strictEqual(models[0]?.turns.length, 4);
+    }),
+  ),
+);
+
 it.effect(
   "holds back a done written beside a click until the bot has seen what the click did",
   () =>

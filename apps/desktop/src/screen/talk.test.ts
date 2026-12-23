@@ -106,6 +106,16 @@ it("asks sooner with any words where no names are known", () => {
   assert.deepStrictEqual(askedWith(CORRECTED, [])[0], [1603, "Fica ali em"]);
 });
 
+it("asks at a name said from its second word on, and not for courtesy alone", () => {
+  const asks = (said: string) => {
+    const talk = talkIn("pt-BR", ["Excluir Olívia Barros", "Editar Olívia Barros", "Pedidos"]);
+    talk.piece(said, 0);
+    return talk.asks("idle", 0);
+  };
+  assert.isTrue(asks("Vê a Olívia Barros"));
+  assert.isFalse(asks("Olha só, então, por favor, agora eu queria que você"));
+});
+
 it("takes the start of a clause alone for a word that takes back, in the language spoken", () => {
   const takesBack = (language: Language, more: string) => {
     const talk = talkIn(language);
@@ -121,6 +131,25 @@ it("takes the start of a clause alone for a word that takes back, in the languag
   assert.isTrue(takesBack("pt-BR", " — não"));
   assert.isFalse(takesBack("pt-BR", ". No menu de cima"));
   assert.isFalse(takesBack("pt-BR", " e baixa para mim"));
+});
+
+it("presses what a correction leaves standing, and nothing they say not to", () => {
+  const presses = (said: string) => {
+    const talk = makeTalk();
+    talk.begin("pt-BR", true);
+    talk.named(
+      ["Pedidos", "Clientes"].map((name, x) => ({ name, at: { x, y: 0 } })),
+      true,
+    );
+    talk.piece(said, 0);
+    return talk.press("all", 5_000)?.name ?? null;
+  };
+  assert.strictEqual(presses("Fica ali em pedidos. Não, espera. Fica em clientes,"), "Clientes");
+  assert.strictEqual(presses("Abre pedidos, não, clientes"), "Clientes");
+  assert.strictEqual(presses("Abre pedidos, quer dizer, clientes"), "Clientes");
+  assert.isNull(presses("Abre pedidos. Não clica em clientes"));
+  assert.isNull(presses("Apaga o primeiro, não, clientes"));
+  assert.isNull(presses("Abre pedidos, não"));
 });
 
 it("is over once neither words nor a voice come, and not taken in by a room that hums", () => {

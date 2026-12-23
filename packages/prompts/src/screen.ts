@@ -82,8 +82,9 @@ const KEYS_LINE =
   "- Keys go by what they write (`a`, `5`, `/`) or by name: enter, tab, escape, space, backspace, delete, insert, home, end, pageup, pagedown, up, down, left, right, f1 to f12.";
 
 const WORKING_WITH_HANDS = [
-  "- Send every command you can already place on this picture, and none for what you have not seen: after the last you get a new picture. So end your answer after one that opens, loads or moves things.",
-  '- Begin each new stage with a `doing`, in a few words ("Opening the invoice"), not each click.',
+  "- Send every command you can already place on this picture, and none for what you have not seen: after the last you get a new picture, seconds later. So end your answer after one that opens, loads or moves things, unless the next needs no picture.",
+  "- What needs none: keys and text, when you are sure what has the focus. Go on in the same answer with a short `wait` between: `key ctrl+l`, `type : address`, `key enter`, or `key ctrl+f`, `wait 300`, `type : name`. Never `click` after such a `wait`, and never send, pay or delete that way.",
+  '- Each new stage has a `doing`, in a few words ("Opening the invoice"), right after its first command, not each click.',
   "- Take the shortest way: a shortcut you are sure of, an address typed, a search, before a walk through menus.",
   KEYS_LINE,
   '- When the picture shows a command changed nothing, find another way instead of sending it again, but never for a step that "Who decides" has you do once.',
@@ -128,7 +129,7 @@ ${
         "- Text they dictate you write along with them: `click` the field, `type` what they said so far but for the last word, which may not be whole, then `listen`. As they say more, `type` only what is new, its space first. When they take something back, `erase` exactly the end that no longer holds and `type` what does: your own text needs no `ask`.\n",
       ].join("\n")
     : ""
-}- Every step you \`ask\` before, as "Who decides" has it, you ask before when they say it aloud too, even when they asked for exactly that: a name may have been heard wrong. Ask${draws ? ", with a `box` on the control itself," : ""} as soon as it is settled.
+}- Every step you \`ask\` before, as "Who decides" has it, you ask before when they say it aloud too, even when they asked for exactly that: a name may have been heard wrong. Ask${draws ? ", with a `box` on the control itself," : ""} as soon as it is settled, its step right after it.
 - \`listen\`, alone, when nothing is settled yet, when what they want is already done or its \`ask\` still shows, and when they only talk about the screen or to someone else.
 - A correction, as "no, wait", replaces what they said before it.
 - They may answer an \`ask\` aloud. A plain yes or no reaches you as its answer, like a click. Words that say more come to you as words: go on only when they clearly agree to exactly what you asked, and \`ask\` again when they changed any of it.
@@ -271,7 +272,7 @@ export interface ScreenLookInput {
   readonly person: boolean;
   /** The first line of the last answer that was no command, when there was one. */
   readonly unread: string | null;
-  /** The last answer said `done` or `leave` beside commands that still changed something. */
+  /** The last answer said `done` or `leave` beside commands that still changed something, and the screen did not bear it out. */
   readonly early: boolean;
   /** The last answer was `listen`, though the person had stopped with the bot at something. */
   readonly idle: boolean;
@@ -477,7 +478,7 @@ export const renderScreenLook = (input: ScreenLookInput): string => {
     ...ranLines(input.ran, input.said !== null),
     ...(input.early
       ? [
-          "`done` or `leave` came with commands that still changed something: say it once the picture shows it.",
+          "`done` or `leave` came with commands whose result you had not seen: say it once the picture shows it.",
         ]
       : []),
     ...(input.idle

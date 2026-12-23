@@ -17,8 +17,8 @@ export const wordsOf = (text: string): ReadonlyArray<string> =>
 
 const setOf = (words: string): ReadonlySet<string> => new Set(words.split(" "));
 
-/** What may come before the verb, and between it and the name. */
-const LEADS: Readonly<Record<Language, ReadonlySet<string>>> = {
+/** What may come before the verb, and between it and the name: it asks for nothing by itself. */
+export const LEADS: Readonly<Record<Language, ReadonlySet<string>>> = {
   en: setOf("please now then ok okay so and can could you just look i want would like to"),
   "pt-BR": setOf(
     "por favor agora entao ok ai e depois so pode voce olha eu quero queria gostaria que vai",
@@ -41,6 +41,13 @@ const AFTER: Readonly<Record<Language, ReadonlySet<string>>> = {
   // "Por" is the start of "por favor", and of "por último". "Depois" alone is "after".
   "pt-BR": setOf("por e"),
 };
+/** Where the thing is, said after its name: it is the only one of that name, so this changes nothing. */
+const PLACES: Readonly<Record<Language, ReadonlySet<string>>> = {
+  en: setOf("on in at the there here up down top bottom left right side bar menu corner"),
+  "pt-BR": setOf(
+    "no na em ali la aqui ai a ao cima baixo topo canto lado esquerda direita barra menu lateral",
+  ),
+};
 
 /**
  * A name of what sends, spends, deletes, installs, changes who can do what, or
@@ -57,6 +64,12 @@ const MATTERS_TOGETHER =
 const matters = (words: ReadonlyArray<string>): boolean =>
   words.some((word) => MATTERS.test(word)) || MATTERS_TOGETHER.test(words.join(" "));
 
+/** Whether `said` asks for a press, of whatever it is. */
+export const asksPress = (said: string, language: Language): boolean => {
+  const words = wordsOf(said);
+  return VERBS[language].has(words.find((word) => !LEADS[language].has(word)) ?? "");
+};
+
 /** A thing on the screen, and where to press it. */
 export interface Place {
   readonly name: string;
@@ -66,7 +79,8 @@ export interface Place {
 /**
  * What `said` asks to be pressed, by the one name of `names` it gives whole.
  * With `over` nothing more is said; until then a longer name may still come,
- * one of `names` or, until they are `whole`, one not read yet.
+ * one of `names` or, until they are `whole`, one not read yet. With `amends`,
+ * it takes the place of another they had asked to be pressed, and the name alone will do.
  */
 export const pressIn = (
   said: string,
@@ -75,19 +89,22 @@ export const pressIn = (
     names,
     whole,
     over,
+    amends = false,
   }: {
     readonly language: Language;
     readonly names: ScreenNames;
     readonly whole: boolean;
     readonly over: boolean;
+    readonly amends?: boolean;
   },
 ): Place | null => {
   const words = wordsOf(said);
   let at = 0;
   while (LEADS[language].has(words[at] ?? "")) at++;
-  if (!VERBS[language].has(words[at] ?? "")) return null;
+  if (VERBS[language].has(words[at] ?? "")) at++;
+  else if (!amends) return null;
   const known = names.map((name) => ({ ...name, words: wordsOf(name.name) }));
-  for (at++; at < words.length; at++) {
+  for (; at < words.length; at++) {
     const rest = words.slice(at);
     const goesOn = rest.join(" ");
     const found = known.filter(
@@ -102,7 +119,8 @@ export const pressIn = (
     // Two things of one name, or the start of another's.
     if (other !== undefined || one.at === null || matters(one.words)) return null;
     const [next, then] = rest.slice(longest);
-    if (next !== undefined && !AFTER[language].has(next)) return null;
+    const placed = over && rest.slice(longest).every((word) => PLACES[language].has(word));
+    if (next !== undefined && !placed && !AFTER[language].has(next)) return null;
     if (next === "por" && (then === undefined ? over : then !== "favor")) return null;
     const longer = ({ words: its }: { readonly words: ReadonlyArray<string> }) => {
       const full = its.join(" ");

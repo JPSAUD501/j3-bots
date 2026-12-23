@@ -23,6 +23,7 @@ import {
 } from "@j3-bots/prompts";
 import type { ScreenModel, ScreenSession } from "@j3-bots/screen-models";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -143,7 +144,12 @@ interface Opened {
 interface Answer {
   /** A line that is no command, where the reply was cut or that was all it said. */
   readonly unread: string | null;
+  /** It said it was done beside commands that still changed something. */
   readonly early: boolean;
+  /** So early, but with no word on what the bot had not seen yet: the screen may bear it out by itself. */
+  readonly closes: boolean;
+  /** It asked the person something. */
+  readonly asks: boolean;
   readonly finished: boolean;
   /** The look that cut it short. */
   readonly look: Look | null;
@@ -155,6 +161,8 @@ interface Answer {
 const BROKEN_OFF: Answer = {
   unread: null,
   early: false,
+  closes: false,
+  asks: false,
   finished: false,
   look: null,
   commanded: true,
@@ -162,6 +170,19 @@ const BROKEN_OFF: Answer = {
 };
 
 const DONE: ScreenOutcome = { _tag: "done" };
+
+/**
+ * Whether the screen bears out a reply that ended with `done`: all it did ran,
+ * and the screen is another one since. Where the bot's own arrow is in the
+ * pictures, that alone makes it another, and says nothing.
+ */
+const bearsOut = ({ picture, person, said, outcomes }: Look, before: ScreenPicture): boolean =>
+  picture !== before &&
+  picture.own === null &&
+  !person &&
+  said === null &&
+  outcomes.every(({ outcome }) => outcome._tag === "done");
+
 const NOT_SEEN: ScreenOutcome = { _tag: "not-done", reason: "skipped" };
 
 /**
@@ -374,6 +395,8 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
     const cutter = lineCutter();
     let acted = false;
     let early = false;
+    let closes = false;
+    let asks = false;
     let finished = false;
     let commanded = false;
     let listens = false;
@@ -397,8 +420,13 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       for (const command of read) {
         const commandId = ScreenCommandId.make(++commands);
         at.commands.push({ id: commandId, command });
-        yield* send({ type: "command", reply: id, id: commandId, command });
-        yield* record.sent(commandId, command);
+        // The person waits for the one, and nobody for the other.
+        yield* Effect.uninterruptible(
+          Effect.andThen(
+            send({ type: "command", reply: id, id: commandId, command }),
+            record.sent(commandId, command),
+          ),
+        );
       }
       return at;
     });
@@ -455,14 +483,17 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
           const [command] = read.commands;
           if (command?._tag === "done") {
             // It has not seen what its own clicks did: it says so after the next look.
-            if (acted) early = true;
-            else {
+            if (acted) {
+              early = true;
+              closes = command.text === null && !command.leaves;
+            } else {
               finished = true;
               yield* issue(line, read.commands);
             }
             return true;
           }
           acted ||= read.commands.some(holdsUp);
+          asks ||= command?._tag === "ask";
           yield* issue(line, read.commands);
           return true;
         }
@@ -508,6 +539,8 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
     return {
       unread: unread ?? (commanded || listens ? null : prose),
       early,
+      closes: closes && cutBy === null,
+      asks,
       finished: finished && cutBy === null,
       look: cutBy,
       commanded,
@@ -539,10 +572,13 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
     let read = false;
     let last = { unread: null as string | null, early: false, idle: false };
     let asking = true;
-    /** The model has written a command for it. */
+    /** The model has written a command for it, and has asked the person something. */
     let commanded = false;
+    let questioned = false;
     let empty = 0;
     let retried = false;
+    /** When the model first wrote something for the last look, in ms. */
+    let wroteAt: number | null = null;
 
     /** Shows the model the screen as it is, which it answers. */
     const writes = Effect.gen(function* () {
@@ -573,7 +609,13 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       return turnOn(at, renderScreenLook(text), picture, () => {
         at.told = true;
         read = true;
-      });
+      }).pipe(
+        Stream.tap(() =>
+          wroteAt === null
+            ? Effect.map(Clock.currentTimeMillis, (now) => void (wroteAt = now))
+            : Effect.void,
+        ),
+      );
     }).pipe(Stream.unwrap);
 
     /**
@@ -615,7 +657,10 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
         look: yield* Deferred.make<Look>(),
       };
       open = opened;
+      const showed = yield* Clock.currentTimeMillis;
+      wroteAt = null;
       const answer = yield* answered(opened);
+      const wrote = yield* Clock.currentTimeMillis;
       // All of it was, when the reply is whole.
       const owed = answer.look !== null && !read;
       asking &&= owed;
@@ -625,6 +670,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       // at something, which it may have taken for the end of what they said.
       const idle = !cut && over && answer.listens && !answer.commanded;
       commanded ||= answer.commanded;
+      questioned ||= answer.asks;
       // What was pressed for it may have been all of it.
       const pressedOnly = request.pressed !== null && !commanded;
       if (answer.finished || (idle && (kept === null || last.idle || pressedOnly))) {
@@ -633,7 +679,19 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       empty = cut || answer.commanded || answer.listens ? 0 : empty + 1;
       if (empty > MAX_EMPTY_REPLIES) return yield* failed("unavailable", "No commands came");
       const look = answer.look ?? (yield* nextLook(answer.listens && !over ? "words" : "look"));
+      yield* tookTime({
+        look: looks,
+        firstMs: wroteAt === null ? null : wroteAt - showed,
+        wroteMs: wrote - showed,
+        appMs: (yield* Clock.currentTimeMillis) - wrote,
+        cut,
+        outcomes: look.outcomes,
+      });
       yield* kept?.ended(look.outcomes) ?? Effect.void;
+      // What the person had to be asked about is always looked at.
+      if (answer.closes && over && !questioned && bearsOut(look, picture)) {
+        return yield* closeReply("nothing");
+      }
       ({ picture, pointer } = look);
       ran = [...(owed ? ran : []), ...ranSince(look.outcomes)];
       person = look.person || (owed && person);
@@ -649,6 +707,29 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
     if (kept === null) return yield* closeReply("nothing");
     return yield* failed("too-long", "The request took too many looks");
   });
+
+  /** Where the time of a look went, for a request that was slow: numbers alone, and nothing of what it was about. */
+  const tookTime = ({
+    outcomes,
+    ...times
+  }: {
+    readonly look: number;
+    /** From the look to the model's first word, to its last, and from there to the app's next look. */
+    readonly firstMs: number | null;
+    readonly wroteMs: number;
+    readonly appMs: number;
+    readonly cut: boolean;
+    readonly outcomes: Look["outcomes"];
+  }) =>
+    Effect.logInfo("A look of a screen run").pipe(
+      Effect.annotateLogs({
+        ...times,
+        commands: outcomes.length,
+        notDone: outcomes.flatMap(({ outcome }) =>
+          outcome._tag === "not-done" ? [outcome.reason] : [],
+        ),
+      }),
+    );
 
   const closeReply = (next: ReplyEnd["next"]) =>
     Effect.suspend(() =>

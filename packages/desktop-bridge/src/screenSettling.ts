@@ -14,7 +14,7 @@ const NEVER_STILL = 1500;
  * The system sends none of a screen that did not change, so past this the
  * newest one still shows it as it is.
  */
-const NO_FRAME = 150;
+const NO_FRAME = 80;
 
 /** How far a pixel's gray may move, of 255, without counting as a change. */
 const GRAY_NOISE = 14;

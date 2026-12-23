@@ -43,6 +43,12 @@ it("waits while a longer name may still come", () => {
   assert.strictEqual(pressed("Clica em Clientes", { whole: false, over: true }), "Clientes");
 });
 
+it("takes a place said after the one name there is for nothing more, once they stopped", () => {
+  assert.strictEqual(pressed("Clica em Clientes ali no menu", { over: true }), "Clientes");
+  assert.isNull(pressed("Clica em Clientes no"));
+  assert.isNull(pressed("Clica em Filtrar ali em cima", { over: true }));
+});
+
 it("leaves to the model what leaves a doubt, and what is asked before", () => {
   for (const said of [
     "Não clica em Clientes",

@@ -9,7 +9,7 @@ The owner asked for a bot that works beside the person on their own screen: the 
 It is only useful when it is quick, and three things decide that:
 
 - **The answer is text that is acted on as it is written.** Commands come as lines, and each runs once its line ends. A tool call would arrive only once it is whole.
-- **One answer holds several steps.** The model looks again after what changes the screen, not after every click.
+- **One answer holds several steps.** The model looks again after what changes the screen, not after every click. A look costs about 3 s, so what needs none goes in the same answer: keys and text whose place is sure, with a short `wait` between them, the step an `ask` is about, which runs on a yes, and a `done` with no words. That one holds when every command ran and the screen is another one since, with no more asked of the model. It does not where the person was asked something, and not where the bot's arrow is in the pictures (X11 and macOS), as that alone changes them: then the model looks, as it does before it says anything of a result.
 - **What came of the last steps travels with the next picture**, so looking costs no turn of its own.
 
 A bot's session in the engine gives none of the three. The engine holds streamed text back to the end of a paragraph or a list item (**Read**), each call to a tool is a turn of the model, and a bot's instructions and tools are long. Codex's live voice cannot be the bot: it takes no pictures and gives no answer in text alone. It is its ears ([0195](0195-a-bot-on-the-screen-hears-the-person-as-they-speak.md)).
@@ -18,7 +18,7 @@ A bot's session in the engine gives none of the three. The engine holds streamed
 
 **A bot on the operator's screen is a screen run: a conversation with a model of its own, which the server holds beside the engine, on an AI account the operator is signed in to. The desktop app sends pictures and requests over a link of its own, and does, draws, guards and stops everything by itself.**
 
-- **What each side does.** The server holds the model, reads its text into numbered commands as it comes, and keeps the record. The app takes the pictures, does the commands in order, draws, and decides when one is not done. A stop, or the operator's hand on the mouse, never waits for the network.
+- **What each side does.** The server holds the model, reads its text into numbered commands as it comes, and keeps the record. The app takes the pictures, does the commands in order, draws, and decides when one is not done. A stop, or the operator's own press or key, never waits for the network.
 - **The link.** `GET /api/screen/link`, with the device's token, while a bot is on the screen. It has a version of its own (`SCREEN_LINK_PROTOCOL_VERSION`), and protocol 11 is unchanged: a server says it has it with `screenRuns: true` in the roster snapshot. Pictures go only over HTTPS, or to a server on the same computer.
 - **The models.** `packages/screen-models` runs the operator's own Claude Code and Codex, with the account's connection and with no tool, file, shell, resume or instruction of anyone else's. Codex runs `gpt-6.1-terra`, or `gpt-6.3-astra` where that is not offered. Claude Code runs the newest Sonnet, or the newest Opus where there is none, and never a Haiku, which missed small targets.
 - **The account** is the operator's choice in Settings → Providers, or the server's: one with allowance left, then the bot's own. One that reaches its limit or is signed out hands over to the next in the middle of a request.

@@ -45,14 +45,15 @@ import { openingPhase, problemPhase, type RunView } from "./view.ts";
 
 // A bot on this screen, over one link (decision 0192). The server only writes
 // commands: here they are done one at a time, in order, and here is every
-// rule about when one is not. The person comes first: their own mouse or
-// keyboard interrupts the bot, which waits until they stop and then looks
-// again rather than go on with a plan made for another screen.
+// rule about when one is not. The person comes first: what they press or type
+// interrupts the bot, which waits until they stop and then looks again rather
+// than go on with a plan made for another screen. A mouse they only move
+// changes nothing it planned: the act waits until their hand rests.
 //
 // The bot has a pointer of its own, which is only drawn: the hands borrow the
 // person's for the instant of an act (decision 0194). So before each act at a
 // point, the drawn one travels there, and the person has that long to see
-// where it goes and to stop it with a move of their own.
+// where it goes, to hold it off with their own mouse, or to stop it.
 //
 // What they say aloud reaches the bot as they say it (decision 0195):
 // `talk.ts` says when it is worth asking with. It holds up nothing the bot is
@@ -63,8 +64,11 @@ import { openingPhase, problemPhase, type RunView } from "./view.ts";
 
 /** How long the person must leave the mouse and the keyboard alone before the bot goes on. */
 const QUIET = Duration.seconds(1);
-/** How long the hand that said yes must rest before the bot takes the mouse: its last moves are no takeover. */
-const HAND_RESTS = Duration.millis(250);
+/**
+ * How long a mouse they only moved must rest before the bot borrows the
+ * pointer: a hand stops for less than this between getting somewhere and pressing.
+ */
+const HAND_RESTS = Duration.millis(400);
 /** How often the hands are asked whether the person still holds a button or a key. */
 const HELD_AGAIN = Duration.millis(100);
 /** How often it is asked again whether the person stopped, while a recording is written down. */
@@ -72,7 +76,7 @@ const STOPPED_AGAIN = Duration.millis(100);
 /** How many answers in a row a newly said name may cut short: the next one is let finish. */
 const MOST_CUTS = 2;
 /** How long at least between two glances at the screen because the person begins to speak, in ms. */
-const GLANCES_APART = 10_000;
+const GLANCES_APART = 3_000;
 /** What is said this soon after a question went up was said before it was read, in ms. */
 const BEFORE_READ = 1_500;
 /** How long what changed of the marks may still show the old in a picture of the screen, in ms. */
@@ -221,6 +225,8 @@ interface Request {
 /** An act under way, which the person's own input ends, or a word of theirs that takes it back. */
 interface Doing {
   readonly points: boolean;
+  /** What it does is where the pointer is: a mere move of the mouse ends it too. */
+  readonly yields: boolean;
   /** Half a text is no easier to take back than all of it: only the person's own input ends this. */
   readonly writes: boolean;
   readonly stopped: Deferred.Deferred<"person" | "said">;
@@ -360,11 +366,11 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
   let typed = "";
   /** Whether the person may have moved it off that before the look. */
   let uncovered = false;
+  /** When they last did anything but move the mouse, and when they last did that, in ms. */
   let lastInput = Number.NEGATIVE_INFINITY;
+  let lastMove = Number.NEGATIVE_INFINITY;
   let doing: Doing | null = null;
   let asking: Deferred.Deferred<boolean> | null = null;
-  /** When the person said yes, in ms, until the bot next takes the mouse. */
-  let agreedAt: number | null = null;
   /** Ends once the person says the step they were shown is done. */
   let theirs: Deferred.Deferred<void> | null = null;
   /** Open while the person does not write on the bar. */
@@ -389,19 +395,23 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
 
   /** Whether the person holds a button or a key, which no input says while they do. */
   const holds = ports.hands?.holds ?? Effect.succeed(false);
-  /** Until the person has left the mouse and the keyboard alone for `rest`, from `since` on at the least. */
-  const rests = Effect.fnUntraced(function* (rest: Duration.Duration, since = lastInput) {
-    while (true) {
-      const wait = Math.max(since, lastInput) + Duration.toMillis(rest) - now();
-      if (wait > 0) yield* Effect.sleep(Duration.millis(wait));
-      else if (yield* holds) yield* Effect.sleep(HELD_AGAIN);
-      else return;
-    }
-  });
-  /** Until the person is at rest, which the bar says; answers whether it had to wait for it. */
-  const quiet = Effect.gen(function* () {
-    if (lastInput + Duration.toMillis(QUIET) <= now() && !(yield* holds)) return false;
-    yield* waitingWhile(rests(QUIET));
+  /** When what they did is over, in ms, if they do no more. */
+  const doneAt = () => lastInput + Duration.toMillis(QUIET);
+  /** The same for an act that borrows the pointer: their hand rests too. */
+  const freeAt = () => Math.max(doneAt(), lastMove + Duration.toMillis(HAND_RESTS));
+  /** Until `at`, which what they do puts off, with the bar saying so; answers whether it had to wait. */
+  const quiet = Effect.fnUntraced(function* (at: () => number) {
+    if (at() <= now() && !(yield* holds)) return false;
+    yield* waitingWhile(
+      Effect.gen(function* () {
+        while (true) {
+          const wait = at() - now();
+          if (wait > 0) yield* Effect.sleep(Duration.millis(wait));
+          else if (yield* holds) yield* Effect.sleep(HELD_AGAIN);
+          else return;
+        }
+      }),
+    );
     return true;
   });
 
@@ -657,17 +667,16 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
 
       /**
        * Whether the arrow may set off before the screen is made ready for an
-       * act: where no picture shows it, and nobody is waited for, nor the hand
-       * that just said yes.
+       * act: where no picture shows it, and nobody is waited for. A mouse that
+       * moves holds off the act alone.
        */
       const mayAim = () =>
         ports.hands !== null &&
-        agreedAt === null &&
         !ports.ownInPictures &&
         !used &&
         !stirred &&
         fieldFree.isOpen() &&
-        now() - lastInput >= Duration.toMillis(QUIET);
+        doneAt() <= now();
 
       /** Whether the arrow came near `at` since the picture, or left it: its own move changed the place. */
       const arrowMoved = (at: ScreenSpot) => {
@@ -683,17 +692,11 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         spots: ReadonlyArray<ScreenSpot>,
       ) {
         while (true) {
-          // Only the last moves of the hand that said yes, not one long after.
-          const agreed =
-            agreedAt !== null && now() - agreedAt < Duration.toMillis(QUIET) ? agreedAt : null;
-          agreedAt = null;
-          let unsure = false;
-          if (agreed !== null && !stirred) yield* rests(HAND_RESTS, agreed);
-          if (agreed === null || stirred) unsure = yield* quiet;
+          const waited = yield* quiet(freeAt);
           if (stirred && marked) return notDone("person");
-          unsure ||= stirred;
+          const unsure = waited || stirred;
           stirred = false;
-          const rested = lastInput;
+          const rested = freeAt();
           // They took to the bar's field meanwhile: its keys stay with them.
           if (used || !fieldFree.isOpen()) return notDone("person");
           const moved = yield* ports.makeRoom(spots);
@@ -708,7 +711,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
             if (!(yield* ports.same(target))) return notDone("changed");
           }
           // Still at rest, after all of that.
-          if (lastInput === rested) return null;
+          if (freeAt() === rested) return null;
         }
       });
 
@@ -745,6 +748,9 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         };
         /** Has the arrow set off for `to`; when it is there, in ms. */
         const goTo = (to: ScreenSpot) => setOff(to, { label: nameOf() });
+        const clears = () => {
+          if (movesPage(command)) dropMarks(() => true);
+        };
         let arrives = aimed?.id === id ? aimed.arrives : null;
         aimed = null;
         if (command._tag === "erase" && !typed.endsWith(command.text)) return notDone("not-typed");
@@ -753,21 +759,31 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           yield* ports.giveKeysBack;
           if (yield* ports.ownKeys) return notDone("own-window");
           cursorBack();
+          clears();
         } else {
           if (arrives !== null) cursorBack(nameOf());
           else if (mayAim()) arrives = goTo(target);
-          const refused = yield* readyAt(command, target, spots);
-          if (refused !== null) return refused;
-        }
-        if (movesPage(command)) dropMarks(() => true);
-        const stopped = yield* Deferred.make<"person" | "said">();
-        let played = false;
-        const does = Effect.gen(function* () {
-          if (target !== undefined) {
+          while (true) {
+            const refused = yield* readyAt(command, target, spots);
+            if (refused !== null) return refused;
+            clears();
+            const rested = lastMove;
             arrives ??= goTo(target);
             // Nobody but these words says what the app presses by itself.
             const sure = isOwn && current.written === null ? saidAt + SURE_MS : 0;
             yield* Effect.sleep(Duration.millis(Math.max(0, arrives - now(), sure - now())));
+            if (lastMove === rested) break;
+            // With the arrow on it in the pictures, the place cannot be compared again.
+            if (ports.ownInPictures) {
+              used = true;
+              return notDone("person");
+            }
+          }
+        }
+        const stopped = yield* Deferred.make<"person" | "said">();
+        let played = false;
+        const does = Effect.gen(function* () {
+          if (target !== undefined) {
             lent = true;
             hovers = false;
           }
@@ -781,7 +797,8 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           if (talk.takenBack() || (isOwn && current.press === null)) {
             return Effect.succeed(notDone("said"));
           }
-          doing = { points: target !== undefined, writes: writes(command), stopped };
+          const yields = command._tag === "drag" || command._tag === "move";
+          doing = { points: target !== undefined, yields, writes: writes(command), stopped };
           const before = typed;
           // Whatever stops it halfway, what is before the caret is not known then.
           if (command._tag !== "move" && command._tag !== "scroll") typed = "";
@@ -909,7 +926,6 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         asking = answer;
         const yes = yield* beside(id, (about) => ({ _tag: "asking", text, ...about }), answer);
         asking = null;
-        if (yes) agreedAt = now();
         first = true;
         yield* ports.say({ type: "answered", id, yes });
         return yes;
@@ -1028,7 +1044,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         answered: ScreenReplyId,
         spoken = false,
       ) {
-        if (!spoken) yield* quiet;
+        if (!spoken) yield* quiet(doneAt);
         goesAt = null;
         // Theirs is another screen now.
         if (used) dropMarks(() => true);
@@ -1087,7 +1103,10 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         hovers = false;
         uncovered = false;
         const { id, written, press } = current;
-        if (written !== null) lastInput = Number.NEGATIVE_INFINITY;
+        if (written !== null) {
+          lastInput = Number.NEGATIVE_INFINITY;
+          lastMove = Number.NEGATIVE_INFINITY;
+        }
         if (press !== null) yield* pressFirst(press);
         // What they say from here on stops nothing the bot itself does.
         current.press = null;
@@ -1311,7 +1330,6 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     request = current;
     asked = false;
     asking = null;
-    agreedAt = null;
     theirs = null;
     if (written === null) talk.renew();
     else {
@@ -1370,11 +1388,17 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       }
     }
     const its = request?.written === null && !request.pressed ? request.press : null;
-    if (request !== null && its !== null && talk.press("all", now())?.name !== its.name) {
-      request.press = null;
-      if (doing !== null) Deferred.doneUnsafe(doing.stopped, Effect.succeed("said"));
+    let press: Place | null = null;
+    if (request === null || its === null) press = pressSaid();
+    else {
+      const said = talk.press("all", now());
+      if (said?.name !== its.name) {
+        // Something else, which is pressed in its place when it is as plain.
+        press = said;
+        request.press = null;
+        if (doing !== null) Deferred.doneUnsafe(doing.stopped, Effect.succeed("said"));
+      }
     }
-    const press = its === null ? pressSaid() : null;
     if (press !== null) start(null, press);
     else if (request !== null) {
       // Said in place of the answer that is waited for: the bot is to know of it first.
@@ -1480,7 +1504,8 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         stop();
         return;
       }
-      lastInput = now();
+      if (input === "moved") lastMove = now();
+      else lastInput = now();
       if (input === "used") used = true;
       if (input === "stirred") stirred = true;
       if (input !== "moved") typed = "";
@@ -1494,8 +1519,8 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           cursorLeaves();
         }
       }
-      // Moving the mouse holds up nothing the bot does with the keyboard.
-      const holdsUp = input !== "moved" || doing === null || doing.points;
+      // Moving the mouse holds up nothing the bot is at, but for what goes where the mouse goes.
+      const holdsUp = input !== "moved" || doing === null || doing.yields;
       if (view.cursor?.away === false && holdsUp) {
         show({ cursor: { ...view.cursor, away: true } });
       }

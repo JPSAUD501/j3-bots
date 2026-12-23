@@ -28,6 +28,8 @@ const ACT_MS = 100;
 const FIRST_ACT_MS = ARRIVES_MS + ACT_MS;
 /** How long of an act is left once it was played, for the pointer to go back. */
 const GOES_BACK_MS = 20;
+/** How long a mouse the person only moved rests before the bot borrows the pointer. */
+const HAND_RESTS_MS = 400;
 
 const click = (x: number, y: number): ScreenCommand => ({
   _tag: "click",
@@ -191,7 +193,7 @@ it.effect("gives way to the person mid-act, and looks again once they stop", () 
     yield* TestClock.adjust(0);
     yield* reply([click(10, 10), type("hello")]);
     yield* TestClock.adjust(ARRIVES_MS);
-    run.person("moved");
+    run.person("used");
     yield* TestClock.adjust(0);
     assert.strictEqual(letGo(), 1);
     assert.deepStrictEqual(view().phase, { _tag: "waiting" });
@@ -208,7 +210,7 @@ it.effect("gives way to the person mid-act, and looks again once they stop", () 
   }).pipe(Effect.scoped),
 );
 
-it.effect("shows where it goes before it acts there, and the person's own move stops it", () =>
+it.effect("shows where it goes before it acts there, and a press of the person's stops it", () =>
   Effect.gen(function* () {
     const views: Array<RunView> = [];
     const cursor = () => views.at(-1)?.cursor ?? null;
@@ -220,29 +222,39 @@ it.effect("shows where it goes before it acts there, and the person's own move s
     yield* reply([click(100, 50)]);
     assert.deepInclude(cursor(), { from: null, to: { x: 201, y: 101 }, clicked: null });
     yield* TestClock.adjust(ARRIVES_MS - 50);
-    run.person("moved");
+    run.person("used");
     assert.isTrue(cursor()?.away);
-    yield* TestClock.adjust(1_000);
+    yield* TestClock.adjust(2_000);
     assert.deepStrictEqual(reasons(lastLook()), ["person"]);
     assert.deepStrictEqual(acts, []);
     assert.isFalse(cursor()?.away);
   }).pipe(Effect.scoped),
 );
 
-it.effect("waits again for a person who moves the mouse while the place is looked at", () =>
+it.effect("holds an act off while the person only moves the mouse, and plans nothing anew", () =>
   Effect.gen(function* () {
-    const { run, acts, reply } = yield* openRun({
-      same: () => Effect.as(Effect.sleep(100), true),
+    let compared = 0;
+    const { run, said, acts, reply, lastLook } = yield* openRun({
+      same: () => Effect.sync(() => (compared += 1) > 0),
     });
     run.ask(wrote("press it"));
     yield* TestClock.adjust(0);
     yield* reply([click(100, 50)]);
-    yield* TestClock.adjust(90);
-    run.person("moved");
-    yield* TestClock.adjust(1_000);
+    for (let moves = 0; moves < 10; moves++) {
+      yield* TestClock.adjust(100);
+      run.person("moved");
+    }
+    yield* TestClock.adjust(HAND_RESTS_MS - 1);
     assert.deepStrictEqual(acts, []);
-    yield* TestClock.adjust(100 + FIRST_ACT_MS);
+    yield* TestClock.adjust(1);
     assert.strictEqual(acts.length, 1);
+    // What is there may have changed in all that time.
+    assert.strictEqual(compared, 2);
+    run.person("moved");
+    yield* TestClock.adjust(ACT_MS);
+    assert.strictEqual(said.length, 2);
+    assert.deepStrictEqual(reasons(lastLook()), ["done"]);
+    assert.isFalse(lastLook().person);
   }).pipe(Effect.scoped),
 );
 
@@ -253,7 +265,7 @@ it.effect("says an act is done when the person comes as the pointer goes back", 
     yield* TestClock.adjust(0);
     yield* reply([click(10, 10), type("hello")]);
     yield* TestClock.adjust(FIRST_ACT_MS - GOES_BACK_MS / 2);
-    run.person("moved");
+    run.person("used");
     yield* TestClock.adjust(1_000);
     assert.deepStrictEqual(reasons(lastLook()), ["done", "person"]);
     assert.isTrue(lastLook().person);
@@ -519,14 +531,13 @@ it.effect("does what comes after a question only when the person says yes", () =
 
     yield* reply([question, click(5, 5)]);
     run.answer(true);
-    // Their hand comes to rest after it pressed Yes.
+    // Their hand comes to rest after it pressed Yes, with the arrow there already.
     yield* TestClock.adjust(200);
     run.person("moved");
-    yield* TestClock.adjust(200);
-    assert.isNull(view().cursor);
-    yield* TestClock.adjust(50);
     assert.isNotNull(view().cursor);
-    yield* TestClock.adjust(ARRIVES_MS);
+    yield* TestClock.adjust(HAND_RESTS_MS - 1);
+    assert.strictEqual(acts.length, 0);
+    yield* TestClock.adjust(1);
     assert.strictEqual(acts.length, 1);
     yield* TestClock.adjust(1_000);
     assert.deepStrictEqual(reasons(lastLook()), ["answered", "done"]);
