@@ -1359,9 +1359,17 @@ it.effect("tells a bot its tab closed before it acts on the page it is back on",
     yield* closes;
     const refused = yield* tools.act(bot.id, undefined, press).pipe(Effect.flip);
     assert.include(refused.text, BROWSER_NOTES.currentClosed(shop));
+    // One sent with it, before the bot read that, was meant for the closed page too.
+    const beside = yield* tools.act(bot.id, undefined, press).pipe(Effect.flip);
+    assert.include(beside.text, BROWSER_NOTES.currentClosed(shop));
     assert.deepStrictEqual(yield* acts, []);
+    // A bot that names its tab knows where it is.
+    assert.isUndefined((yield* tools.act(bot.id, shop, press).pipe(Effect.orDie)).notice);
     yield* tools.act(bot.id, undefined, press).pipe(Effect.orDie);
-    assert.deepStrictEqual(yield* acts, [{ call: "tab.act", tab: shop }]);
+    assert.deepStrictEqual(yield* acts, [
+      { call: "tab.act", tab: shop },
+      { call: "tab.act", tab: shop },
+    ]);
 
     // A read touches nothing, so it goes through, and says so.
     yield* host.close(pay);
@@ -1371,6 +1379,7 @@ it.effect("tells a bot its tab closed before it acts on the page it is back on",
     const read = yield* tools.snapshot(bot.id, {}).pipe(Effect.orDie);
     assert.strictEqual(read.tab, shop);
     assert.strictEqual(read.notice, BROWSER_NOTES.currentClosed(shop));
+    assert.isUndefined((yield* tools.act(bot.id, undefined, press).pipe(Effect.orDie)).notice);
 
     // One the bot was never told of, or closed itself, is no news.
     yield* host.close(pay);

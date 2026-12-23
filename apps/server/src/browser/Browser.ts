@@ -655,7 +655,11 @@ export const layer = Layer.effect(
     /** Each bot's current tab: the one it last opened or used. */
     const current = new Map<BotId, BrowserTabRef>();
     const newTabs = makeNewTabs();
-    /** The current tab of each bot that closed by no doing of the bot, until the bot is told. */
+    /**
+     * The current tab of each bot that closed by no doing of the bot, until the bot shows it knows
+     * where it is: it reads the page it is on, names a tab or opens one. Being told is not enough:
+     * a bot may have sent its next call before it read the answer.
+     */
     const closedUnder = new Map<BotId, BrowserTabRef>();
     /**
      * The tabs a browser help card waits on, as `BrowserHelp` last said: no
@@ -965,7 +969,7 @@ export const layer = Layer.effect(
         if (back) current.set(botId, opener.ref);
         else current.delete(botId);
         const knew = newTabs.untold(botId, tab.ref) === undefined;
-        if ((knew || !back) && !closedUnder.has(botId)) closedUnder.set(botId, tab.ref);
+        if (knew || !back) closedUnder.set(botId, tab.ref);
       }
       newTabs.closed(tab.ref);
       if (tab.reopening !== null) yield* giveUp(tab.reopening);
@@ -1929,8 +1933,8 @@ export const layer = Layer.effect(
       }
       for (const opened of newTabs.tell(botId, told)) lines.push(newTabLine(botId, tab, opened));
       // Also when the tab this answer tells of, as the bot's current one, closed as it was made.
-      const closed = closedUnder.delete(botId) || (told !== undefined && !tabs.has(told));
-      const instead = closed ? unnamedTab(botId) : undefined;
+      if (told !== undefined && !tabs.has(told)) closedUnder.set(botId, told);
+      const instead = closedUnder.has(botId) ? unnamedTab(botId) : undefined;
       if (instead !== undefined) lines.push(BROWSER_NOTES.currentClosed(instead.ref));
       if (personUses) lines.push(BROWSER_NOTES.personUsing);
       if (before !== undefined && sees.reopened > before.reopened)
@@ -1990,8 +1994,9 @@ export const layer = Layer.effect(
     };
 
     /**
-     * Refuses an action that names no tab once the bot's current tab closed and the bot was not
-     * told: it was meant for that page, and would land on another. The refusal tells it.
+     * Refuses an action that names no tab once the bot's current tab closed, until the bot knows
+     * where it is (`closedUnder`): it was meant for that page, and would land on another. The
+     * refusal tells it.
      */
     const notElsewhere = (botId: BotId, ref: BrowserTabRef | undefined) =>
       Effect.suspend(() =>
@@ -2064,7 +2069,8 @@ export const layer = Layer.effect(
       run: (host: Host, tab: Tab) => Effect.Effect<A, BrowserHostError>,
     ) {
       const tab = yield* resolve(botId, ref);
-      return yield* answering(
+      const closed = closedUnder.get(botId);
+      const read = yield* answering(
         botId,
         tab,
         Effect.gen(function* () {
@@ -2072,10 +2078,14 @@ export const layer = Layer.effect(
           const host = yield* liveHost(tab);
           yield* stillOn(botId);
           yield* using(botId, tab);
+          if (ref !== undefined) closedUnder.delete(botId);
           yield* stepBegins(tab);
           return yield* run(host, tab).pipe(Effect.mapError(hostFailed));
         }),
       );
+      // The answer told it, with the page it is on now. One that closed meanwhile still stands.
+      if (closedUnder.get(botId) === closed) closedUnder.delete(botId);
+      return read;
     });
 
     /** Runs `run` as the bot's action on the tab, under its lease. `told` as `answering` takes it. */
@@ -2093,6 +2103,7 @@ export const layer = Layer.effect(
           const host = yield* liveHost(tab);
           yield* stillOn(botId);
           yield* using(botId, tab);
+          if (ref !== undefined) closedUnder.delete(botId);
           tab.actionCount++;
           tab.actions.push({ n: tab.actionCount, by: botId });
           if (tab.actions.length > ACTION_LOG) tab.actions.shift();
