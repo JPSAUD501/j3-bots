@@ -884,6 +884,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         if (part !== null) draw(id, part, null);
         show({ phase: phaseOf({ told, about: part }) });
         waitsSince = now();
+        talk.asked(now());
         const end = yield* Deferred.await(ended).pipe(
           Effect.ensuring(
             Effect.sync(() => {
@@ -1353,6 +1354,21 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     stopping = null;
     // "No, wait", said to the bot's goodbye, keeps it whatever comes after.
     if (talk.takenBack()) goesAt = null;
+    if (asking !== null || theirs !== null) {
+      const answer = talk.answers(view.phase._tag === "asking" ? view.phase.text : null);
+      if (answer !== null) {
+        const left = answer.sureAt - now();
+        if (left > 0) {
+          // With a recording still to be written down, that has it looked at again.
+          if (Number.isFinite(left)) spokeIn(left);
+          return;
+        }
+        talk.settle();
+        if (asking !== null) Deferred.doneUnsafe(asking, Effect.succeed(answer.yes));
+        else if (theirs !== null) Deferred.doneUnsafe(theirs, Effect.void);
+        return;
+      }
+    }
     const its = request?.written === null && !request.pressed ? request.press : null;
     if (request !== null && its !== null && talk.press("all", now())?.name !== its.name) {
       request.press = null;
@@ -1370,11 +1386,10 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       Queue.offerUnsafe(request.frames, { type: "spoke" });
     } else if (ready && talk.asks("idle", now())) start(null);
     const rests = talk.restsAt() - now();
-    if (rests > 0) {
-      stopping = runFork(
-        Effect.sleep(Duration.millis(rests)).pipe(Effect.andThen(Effect.sync(spoke))),
-      );
-    }
+    if (rests > 0) spokeIn(rests);
+  };
+  const spokeIn = (ms: number) => {
+    stopping = runFork(Effect.sleep(Duration.millis(ms)).pipe(Effect.andThen(Effect.sync(spoke))));
   };
 
   /** The person is at what the bot was at: it lets go. */

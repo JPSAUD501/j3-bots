@@ -5,6 +5,7 @@ import {
   type ScreenNames,
   type ScreenSaid,
 } from "@j3-bots/contracts";
+import { answerIn } from "./answer.ts";
 import { type Place, pressIn, wordsOf } from "./press.ts";
 
 // What a person says to the bot on their screen, as they say it (decision
@@ -22,6 +23,8 @@ const PIECES_APART = 600;
 const WORDS_LATE = 1_500;
 /** How long a silence is no longer a breath. */
 const BREATH = 1_000;
+/** How long after its last word a yes or a no is all they say, once their voice has rested too. */
+const ANSWERED = 400;
 /**
  * How long a voice goes on with no words of it coming before it is taken for
  * the room: they come about a second late, and the first of them later.
@@ -119,6 +122,18 @@ export interface Talk {
    * anything else or leaves a doubt.
    */
   readonly press: (of: "all" | "since" | { readonly written: string }, now: number) => Place | null;
+  /** A question, or a step left to them, shows from now on: what they say next may answer it. */
+  readonly asked: (now: number) => void;
+  /**
+   * The answer in what they said since: to `question`, or, with none, that they
+   * did their step. It holds once it is `sureAt` and nothing more came; null for
+   * no words yet, or for words that say more.
+   */
+  readonly answers: (
+    question: string | null,
+  ) => { readonly yes: boolean; readonly sureAt: number } | null;
+  /** What was said until now has served: it is nothing new to the bot. */
+  readonly settle: () => void;
   /** Whether there are words the bot was not told. */
   readonly fresh: () => boolean;
   /** Whether what the bot was told was taken back since. */
@@ -158,6 +173,10 @@ export const makeTalk = (): Talk => {
   let voided = 0;
   /** What was said before this no longer counts, whenever it comes. */
   let voidedAt = Number.NEGATIVE_INFINITY;
+  /** When the last question came up, the words said before it, and the recordings of such still to come. */
+  let askedOn = Number.POSITIVE_INFINITY;
+  let beforeAsked = 0;
+  let unwrittenBefore = 0;
 
   const backsIn = (said: string) => said.match(TAKES_BACK[language])?.length ?? 0;
   const hasWords = (said: string) => /[\p{L}\p{N}]/u.test(said);
@@ -173,7 +192,11 @@ export const makeTalk = (): Talk => {
   const speaking = (now: number) => unwritten > 0 || now < restsAt();
   const fresh = () => hasWords(text.slice(told.length));
   const takenBack = () => fresh() && backsIn(text) > backsIn(told);
+  /** Whether live words that come `now` were said before the question: they come late. */
+  const isBeforeAsked = (now: number) =>
+    now < (voiceBegan >= askedOn ? voiceBegan + WORDS_LATE - BREATH : askedOn + WORDS_LATE);
   const forget = (said: string) => {
+    beforeAsked = Math.max(0, beforeAsked - (text.length - said.length));
     text = said;
     told = "";
     toldBefore = "";
@@ -189,10 +212,14 @@ export const makeTalk = (): Talk => {
       if (now < voidedAt + WORDS_LATE) return;
       text += more;
       lastPiece = now;
+      if (isBeforeAsked(now)) beforeAsked = text.length;
     },
     recorded: (began) => {
       if (began < voidedAt) voided += 1;
-      else unwritten += 1;
+      else {
+        unwritten += 1;
+        if (began < askedOn) unwrittenBefore += 1;
+      }
     },
     phrase: (said) => {
       if (voided > 0) {
@@ -202,6 +229,10 @@ export const makeTalk = (): Talk => {
       unwritten -= 1;
       // Each is a clause of its own, however it was written down.
       if (said !== "") text += hasWords(text) && !CLAUSE_ENDS.test(text) ? `, ${said}` : ` ${said}`;
+      if (unwrittenBefore > 0) {
+        unwrittenBefore -= 1;
+        beforeAsked = text.length;
+      }
     },
     voiced: (now) => {
       if (now - lastVoice > BREATH) voiceBegan = now;
@@ -239,6 +270,29 @@ export const makeTalk = (): Talk => {
       const over = isWritten || !speaking(now);
       return pressIn(said, { language, names: places, whole: isWhole, over });
     },
+    asked: (now) => {
+      askedOn = now;
+      beforeAsked = text.length;
+      unwrittenBefore = unwritten;
+    },
+    answers: (question) => {
+      const answer = answerIn(text.slice(beforeAsked), { language, question });
+      if (answer === null) return null;
+      const sureAt =
+        unwritten > 0
+          ? Number.POSITIVE_INFINITY
+          : live
+            ? // A room may never be still.
+              Math.max(lastPiece + ANSWERED, Math.min(lastVoice + BREATH, lastPiece + WORDS_LATE))
+            : lastVoice + BREATH;
+      return { yes: answer === "yes", sureAt };
+    },
+    settle: () => {
+      told = text;
+      toldOver = true;
+      lastPiece = Number.NEGATIVE_INFINITY;
+      lastVoice = Number.NEGATIVE_INFINITY;
+    },
     fresh,
     takenBack,
     whole: () => toldOver,
@@ -260,6 +314,7 @@ export const makeTalk = (): Talk => {
       forget("");
       voided += unwritten;
       unwritten = 0;
+      unwrittenBefore = 0;
       voidedAt = now;
     },
   };

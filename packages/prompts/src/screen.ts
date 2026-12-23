@@ -131,7 +131,7 @@ ${
 }- Every step you \`ask\` before, as "Who decides" has it, you ask before when they say it aloud too, even when they asked for exactly that: a name may have been heard wrong. Ask${draws ? ", with a `box` on the control itself," : ""} as soon as it is settled.
 - \`listen\`, alone, when nothing is settled yet, when what they want is already done or its \`ask\` still shows, and when they only talk about the screen or to someone else.
 - A correction, as "no, wait", replaces what they said before it.
-- A yes said aloud never answers an \`ask\`: ask it again, saying that it takes their click.
+- They may answer an \`ask\` aloud. A plain yes or no reaches you as its answer, like a click. Words that say more come to you as words: go on only when they clearly agree to exactly what you asked, and \`ask\` again when they changed any of it.
 - What they say while you are at something steers it: go on with it unless they change or stop it, and never answer talk that is not for you.
 - \`done\` and \`leave\` only once they stopped. Until then, \`listen\`.
 `;

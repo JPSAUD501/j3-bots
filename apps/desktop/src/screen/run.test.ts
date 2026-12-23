@@ -782,6 +782,34 @@ it.effect("presses by itself what is said whole, once, and has the bot see what 
   }).pipe(Effect.scoped),
 );
 
+it.effect("takes a yes said aloud to its question, and nothing said before it", () =>
+  Effect.gen(function* () {
+    const { run, acts, view, reply, lastLook } = yield* openRun();
+    const question: ScreenCommand = { _tag: "ask", text: "Delete the order?" };
+    run.spoken(listens);
+    run.spoken({ _tag: "voiced" });
+    hears(run, "Delete the order");
+    yield* TestClock.adjust(0);
+    yield* reply([question, click(5, 5)]);
+    // The last of what they said before it, which comes late.
+    hears(run, " okay");
+    yield* TestClock.adjust(3_000);
+    assert.strictEqual(view().phase._tag, "asking");
+
+    run.spoken({ _tag: "voiced" });
+    yield* TestClock.adjust(1_000);
+    hears(run, " Yes, go");
+    yield* TestClock.adjust(200);
+    assert.strictEqual(view().phase._tag, "asking");
+    hears(run, " ahead.");
+    yield* TestClock.adjust(400 + 2 * FIRST_ACT_MS);
+    assert.strictEqual(acts.length, 1);
+    yield* TestClock.adjust(1_000);
+    assert.deepStrictEqual(reasons(lastLook()), ["answered", "done"]);
+    assert.isNull(lastLook().said);
+  }).pipe(Effect.scoped),
+);
+
 it.effect("tells the bot all that was asked when it presses after the bot was told", () =>
   Effect.gen(function* () {
     const { run, said, acts, reply } = yield* openRun();
@@ -986,7 +1014,7 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-it.effect("takes what is said to a question for more to know, never for a yes", () =>
+it.effect("takes what says more than a yes to a question for more to know", () =>
   Effect.gen(function* () {
     const { run, said, view, reply, lastLook } = yield* openRun();
     run.spoken(listens);
@@ -997,7 +1025,7 @@ it.effect("takes what is said to a question for more to know, never for a yes", 
     hears(run, " please");
     yield* TestClock.adjust(10_000);
     assert.strictEqual(view().phase._tag, "asking");
-    hears(run, " Yes");
+    hears(run, " Yes, and the other one");
     yield* TestClock.adjust(STOPS_MS);
     assert.deepStrictEqual(reasons(lastLook()), ["said", "skipped"]);
     assert.isUndefined(said.find(({ type }) => type === "answered"));
