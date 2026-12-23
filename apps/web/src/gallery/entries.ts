@@ -43,10 +43,12 @@ export const rowOf = (
   entries: ReadonlyArray<Entry>,
 ): Pick<RosterItem, "lastEntry" | "lastActivityAt"> => {
   const last = entries.findLast((entry) => entryStanding(entry._tag) !== "work");
-  const message = entries.findLast((entry) => entryStanding(entry._tag) === "message");
+  const placing = entries.findLast((entry) =>
+    ["message", "call"].includes(entryStanding(entry._tag)),
+  );
   return {
     lastEntry: last === undefined ? null : previewOf(last),
-    lastActivityAt: message?.createdAt ?? null,
+    lastActivityAt: placing?.createdAt ?? null,
   };
 };
 

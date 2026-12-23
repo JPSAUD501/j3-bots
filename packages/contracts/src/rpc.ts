@@ -231,12 +231,15 @@ export const RosterItem = Schema.Union([
     lastEntry: Schema.NullOr(EntryPreview),
     /**
      * When the last message there was sent (`entryStanding`), in either of the
-     * bot's conversations, or a run of its routine last asked for a yes, which
-     * places the row; null while there is none, and the row then stands by
-     * when it was created.
+     * bot's conversations, a run of its routine last asked for a yes, or the
+     * bot last came on the operator's screen, which places the row; null while
+     * there is none, and the row then stands by when it was created.
      */
     lastActivityAt: Schema.NullOr(Schema.DateTimeUtc),
-    /** A bot or J3 Bots wrote something there, not work, after the operator's read mark. */
+    /**
+     * A bot or J3 Bots wrote something there after the operator's read mark
+     * that makes it unread (`entryStanding`).
+     */
     unread: Schema.Boolean,
     /**
      * The bot's Telegram conversation, when the bot has a Telegram bot: only

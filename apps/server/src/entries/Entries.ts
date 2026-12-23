@@ -146,12 +146,15 @@ const kindsStanding = (...standings: ReadonlyArray<EntryStanding>) =>
   EntryKind.literals.filter((kind) => standings.includes(entryStanding(kind)));
 
 /** What places a conversation or room in the roster. */
-const MESSAGE_KINDS = kindsStanding("message");
+const PLACING_KINDS = kindsStanding("message", "call");
+
+/** What makes one unread, when a bot or J3 Bots wrote it. */
+const UNREAD_KINDS = kindsStanding("message", "record");
 
 /**
- * Everything but a bot's work: what its row there previews, and what makes it
- * unread. Written out rather than bound, as SQLite matches a query with a
- * partial index only by the text of its filter (migration 0120).
+ * Everything but a bot's work: what its row there previews. Written out rather
+ * than bound, as SQLite matches a query with a partial index only by the text
+ * of its filter (migration 0120).
  */
 const SHOWN = `kind NOT IN (${kindsStanding("work")
   .map((kind) => `'${kind}'`)
@@ -209,8 +212,8 @@ export interface TargetSummary {
    */
   readonly lastMessageAt: DateTime.Utc | null;
   /**
-   * Whether a bot or J3 Bots wrote something after the operator's read mark,
-   * other than work.
+   * Whether a bot or J3 Bots wrote something after the operator's read mark
+   * that makes the target unread (`entryStanding`).
    */
   readonly unread: boolean;
 }
@@ -307,7 +310,7 @@ export class Entries extends Context.Service<
     readonly markRead: (target: EntryTarget, through: EntryOrder) => Effect.Effect<void, NotFound>;
     /**
      * Moves the operator's read mark back to just before the last entry a bot
-     * or J3 Bots wrote, other than a bot's work, which makes the target
+     * or J3 Bots wrote of those that make a target unread, so this one is
      * unread; a target with none stays as it is.
      */
     readonly markUnread: (input: {
@@ -376,10 +379,11 @@ export const layer = Layer.effect(
 
     /**
      * The entries that make a target unread: what a bot or J3 Bots wrote,
-     * except a bot's work, which never calls for the operator. The roster
-     * previews every one of them, so a read through the preview passes them all.
+     * except a bot's work, which never calls for the operator, and its time on
+     * their screen, which they saw. The roster previews every one of them, so a
+     * read through the preview passes them all.
      */
-    const counted = sql`author_kind <> 'operator' AND ${sql.literal(SHOWN)}`;
+    const counted = sql`author_kind <> 'operator' AND ${sql.in("kind", UNREAD_KINDS)}`;
 
     const exists = Effect.fn("Entries.exists")(function* (target: EntryTarget) {
       const { table, row } = markOf(target);
@@ -749,11 +753,11 @@ export const layer = Layer.effect(
         const rows = yield* sql`
           SELECT ${outer} AS target_id,
             (SELECT id ${written} ORDER BY position DESC LIMIT 1) AS last_id,
-            (SELECT created_at ${written} AND ${sql.in("kind", MESSAGE_KINDS)}
+            (SELECT created_at ${written} AND ${sql.in("kind", PLACING_KINDS)}
              ORDER BY position DESC LIMIT 1) AS last_message_at,
             ${asked} AS asked_at,
             EXISTS (
-              SELECT 1 ${written} AND author_kind <> 'operator'
+              SELECT 1 ${written} AND ${counted}
                 AND position > COALESCE(${sql.literal(table)}.read_through_order, -1)
             ) AS unread
           FROM ${sql.literal(table)} WHERE ${sql.in(key, ids)}

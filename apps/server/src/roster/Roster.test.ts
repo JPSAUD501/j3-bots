@@ -175,7 +175,7 @@ it.effect("keeps a bot at work in its place, in a room or alone, until it says s
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
-it.effect("shows a failure as unread where the row stands, and reads it through the preview", () =>
+it.effect("shows a failure as unread where its row stands, and a time on the screen as read", () =>
   Effect.gen(function* () {
     const entries = yield* Entries;
     const [ana, bo] = [yield* createBot("Ana"), yield* createBot("Bo")];
@@ -220,6 +220,19 @@ it.effect("shows a failure as unread where the row stands, and reads it through 
     if (order == null) return assert.fail("Ana's row previews nothing");
     yield* entries.markRead(conversation, order);
     assert.isFalse((yield* botRows)[1]?.unread);
+
+    yield* later;
+    yield* entries.append({
+      target: conversation,
+      entry: {
+        _tag: "screen-run",
+        author: { _tag: "bot", botId: ana.id },
+        startedAt: yield* DateTime.now,
+        status: { _tag: "live" },
+      },
+    });
+    const [first] = yield* botRows;
+    assert.deepStrictEqual([first?.lastEntry?.kind, first?.unread], ["screen-run", false]);
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 

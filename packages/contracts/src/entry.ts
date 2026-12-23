@@ -1858,10 +1858,13 @@ export const EntryKind = Schema.Literals(entryKinds);
  *   routine that ran. The row previews it and reads unread, so the operator
  *   learns of it, and stays where it is. A routine's run that comes to ask
  *   for a yes, on the card written at its start, places the row from then on.
+ * - `call`: a time a bot spent with the operator on their own screen, as a
+ *   call they made. It places the row as it starts and is what the row
+ *   previews, and never makes it unread: they were there.
  * - `work`: what a bot did on its way, or sent a teammate. The row takes no
  *   notice of it, so a bot at work stays in its place until it says something.
  */
-export type EntryStanding = "message" | "record" | "work";
+export type EntryStanding = "message" | "record" | "call" | "work";
 
 /** The standing of each kind of entry: a kind added to `Entry` is decided here. */
 export const entryStanding = (kind: Entry["_tag"]): EntryStanding => {
@@ -1888,6 +1891,8 @@ export const entryStanding = (kind: Entry["_tag"]): EntryStanding => {
     case "event-routine-run":
     case "watch-routine-run":
       return "record";
+    case "screen-run":
+      return "call";
     // The server's roster indexes leave these kinds out by name (its migration
     // 0120): one added here needs them made again.
     case "work-fold":
