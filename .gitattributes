@@ -1,0 +1,4 @@
+# What a bot reads is the same text wherever the server is built: a checkout
+# on Windows would otherwise end these files' lines with CRLF.
+packages/prompts/src/templates/*.md text eol=lf
+packages/prompts/src/skills/*.md text eol=lf
