@@ -144,9 +144,9 @@ Pressed over another app, the shortcut reads that app's window and shows it as c
 
 Only the X11 read was checked on a running system, under Xvfb without a compositing manager; the rest follows each system's documentation ([Clients: Desktop](../architecture/clients.md#desktop) marks each).
 
-## A bot on your screen
+## Helping Hand: a bot on your screen
 
-The desktop app can put a bot on the screen of the computer it runs on, with its mouse and keyboard, while you watch ([Experience](../product/experience.md#a-bot-on-your-screen), [decision 0192](../decisions/0192-a-bot-on-the-operators-screen-runs-beside-the-engine.md)). It needs a server from 0.30, reached over HTTPS or on the same computer, and a Claude or ChatGPT account the engine is signed in to. With an older server the shortcut only brings the app forward. What it can do depends on the system:
+The desktop app can put a bot on the screen of the computer it runs on, with its mouse and keyboard, while you watch ([Experience](../product/experience.md#helping-hand-a-bot-on-your-screen), [decision 0192](../decisions/0192-a-bot-on-the-operators-screen-runs-beside-the-engine.md)). It needs a server from 0.30, reached over HTTPS or on the same computer, and a Claude or ChatGPT account the engine is signed in to. With an older server the shortcut only brings the app forward. What it can do depends on the system:
 
 | Where | What to expect |
 | --- | --- |

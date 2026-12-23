@@ -163,7 +163,7 @@ const sentences = {
   "summary.connectorAsked": "{name} pediu uma resposta sua",
   "summary.app": "Mostrou um app de {name}",
   "summary.botApp": "Criou um app: {name}",
-  "summary.screenRun": "Na sua tela",
+  "summary.screenRun": "Mãozinha",
   "summary.asksDeleteApp": "Pede para excluir {name}",
   "summary.askedDeleteApp": "Pediu para excluir {name}",
   "summary.asksExtension": "Pergunta sobre a extensão {name}",
@@ -240,9 +240,9 @@ const sentences = {
   "message.offer.recordScreen": "Gravar a tela",
   "message.offer.recordScreen.elsewhere":
     "Para gravar a tela, abra o app J3 Bots no seu computador.",
-  "message.offer.useScreen": "Fazer na sua tela",
+  "message.offer.useScreen": "Pedir uma mãozinha",
   "message.offer.useScreen.elsewhere":
-    "Para fazer isto na sua tela, abra o app J3 Bots no seu computador.",
+    "Para usar a Mãozinha, abra o app J3 Bots no seu computador.",
   "message.offer.applyTheme": "Aplicar tema",
   "message.offer.applyTheme.inUse": "Em uso",
   "message.offer.applyTheme.gone": "Este tema foi apagado.",
@@ -297,7 +297,7 @@ const sentences = {
   "recorder.keep": "Manter",
 
   // A bot on the person's own screen (decision 0192): the bar
-  "screenBar.label": "{name} na sua tela",
+  "screenBar.label": "Mãozinha de {name}",
   "screenBar.ask": "Peça a {name}…",
   "screenBar.askElse": "Peça outra coisa…",
   "screenBar.send": "Enviar",
@@ -362,7 +362,7 @@ const sentences = {
     "A conexão com seu servidor não é criptografada, então a sua tela não passa por ela.",
   "screenProblem.no-account": "Conecte uma conta do Claude ou do ChatGPT em Configurações.",
   "screenProblem.chosen-account":
-    "A conta de IA que você escolheu para a sua tela não roda agora. Escolha outra em Configurações.",
+    "A conta de IA que você escolheu para a Mãozinha não roda agora. Escolha outra em Configurações.",
   "screenProblem.capture": "O J3 Bots não consegue ver a sua tela.",
   "screenProblem.control": "O J3 Bots não consegue usar o mouse e o teclado agora.",
   "screenProblem.declined": "{name} precisa de “Permitir interação remota” ligado.",
@@ -2342,8 +2342,8 @@ const sentences = {
   "eventLine.roomNamed": "{bot} deu à sala o nome {name}",
   "eventLine.operatorNamed": "{bot} salvou seu nome: {name}",
   "eventLine.extensionSiteOff": "{bot} desligou {extension} em {site}, também nas suas abas de lá",
-  "eventLine.onScreenNow": "Na sua tela agora",
-  "eventLine.onScreen": "Na sua tela · {duration}",
+  "eventLine.onScreenNow": "Dando uma mãozinha agora",
+  "eventLine.onScreen": "Mãozinha · {duration}",
   "eventLine.extensionSiteOn": "{bot} religou {extension} em {site}, também nas suas abas de lá",
   "eventLine.withStatus": "{line}, {status}",
   "eventLine.opensPair": "Abre a conversa deles",
@@ -2537,7 +2537,7 @@ const sentences = {
   "composer.attach.files": "Arquivos",
   "composer.add": "Adicionar à mensagem",
   "composer.recordScreen": "Gravar a tela",
-  "composer.useScreen": "Abrir {name} na sua tela",
+  "composer.useScreen": "Pedir uma mãozinha a {name}",
   "composer.dictate": "Ditar uma mensagem",
   "composer.send": "Enviar mensagem",
   "composer.suggestion": "Resposta sugerida: {text}",
@@ -3707,7 +3707,7 @@ const sentences = {
   "accounts.backgroundCompaction": "Compactar em segundo plano",
   "accounts.backgroundCompaction.hint":
     "Quando o contexto de um bot chega perto do limite, um resumo é feito enquanto ele trabalha, para ele não parar no meio de uma tarefa para compactar. Cada resumo gasta um pouco do seu plano de IA, mesmo quando o bot termina antes de precisar dele.",
-  "accounts.screen": "Na sua tela",
+  "accounts.screen": "Mãozinha",
   "accounts.screen.automatic": "Automático",
   "accounts.screen.hint":
     "A IA que um bot usa quando trabalha na tela do seu computador. Seja qual for, uma conta do ChatGPT conectada pode ouvir você enquanto fala.",
@@ -4031,9 +4031,9 @@ const sentences = {
     "Este desktop não deixa apps usarem um atalho fora da própria janela, então {shortcut} só abre o acesso rápido com o J3 Bots em primeiro plano.",
   "settings.shortcut.requested":
     "O seu desktop decide se {shortcut} funciona fora do J3 Bots, e pode não avisar. Se nada acontecer lá fora, ele não permitiu; dentro do J3 Bots o atalho continua funcionando.",
-  "settings.screenShortcut": "Atalho para a sua tela",
+  "settings.screenShortcut": "Atalho da Mãozinha",
   "settings.screenShortcut.registered":
-    "Pressione {shortcut} em qualquer lugar para ter o seu bot principal na sua tela, onde ele vê o que você vê e faz coisas para você.",
+    "Pressione {shortcut} em qualquer lugar para pedir uma mãozinha ao seu bot principal: ele vê o que você vê e faz coisas na sua tela para você.",
   "settings.screenShortcut.unavailable":
     "Este desktop não deixa apps usarem um atalho fora da própria janela, então {shortcut} só funciona com o J3 Bots em primeiro plano.",
   "settings.lookingAt": "Quando você abre o acesso rápido sobre outro app",
@@ -4050,7 +4050,7 @@ const sentences = {
   "desktop.menu.app": "J3 Bots",
   "desktop.menu.show": "Mostrar o J3 Bots",
   "desktop.menu.quickAccess": "Acesso rápido",
-  "desktop.menu.onScreen": "Bot na sua tela",
+  "desktop.menu.onScreen": "Mãozinha",
   "quickAccess.label": "Acesso rápido a {name}",
   "quickAccess.openConversation": "Abrir conversa",
   "quickAccess.close": "Fechar o acesso rápido",

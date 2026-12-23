@@ -298,7 +298,7 @@ const SayInput = toolInput({
           ),
         }),
       ]),
-      '`"record-screen"`, rarely, not by default: a Record your screen button under this message, for when your user describes a task they do on their computer that you would understand better by watching it. Their recording comes as a .zip file; its README.md says how to read it. `{ "apply_theme": id }`: an Apply theme button, which shows that theme on every device your user has. `{ "use_screen": goal }`: a Do it on your screen button, for what can only be done on your user\'s own computer, such as in an app they are signed in to or a setting there: pressed in the desktop app, it puts you on their screen, with mouse and keyboard, while they watch. You learn how it went in your next turn.',
+      '`"record-screen"`, rarely, not by default: a Record your screen button under this message, for when your user describes a task they do on their computer that you would understand better by watching it. Their recording comes as a .zip file; its README.md says how to read it. `{ "apply_theme": id }`: an Apply theme button, which shows that theme on every device your user has. `{ "use_screen": goal }`: a Get a helping hand button, for what can only be done on your user\'s own computer, such as in an app they are signed in to or a setting there: pressed in the desktop app, it puts you on their screen, with mouse and keyboard, while they watch. You learn how it went in your next turn.',
     ),
   ),
   done: Schema.optionalKey(
@@ -1706,7 +1706,7 @@ export const tools = {
   read_screen_runs: define(
     "read_screen_runs",
     [
-      "Read what your user had you do on their own computer's screen, where you speak, point and click beside them in runs apart from this session: each request in their words, what you did and said, and how it ended.",
+      "Read what your user had you do on their own computer's screen, where you speak, point and click beside them in runs apart from this session (the app calls it Helping Hand, Mãozinha in Portuguese): each request in their words, what you did and said, and how it ended.",
       "Your next envelope tells you of each run in short. Read this when your user refers to one you don't remember or need the details of. The conversation shows them only that you were there and for how long.",
     ],
     ReadScreenRunsInput,

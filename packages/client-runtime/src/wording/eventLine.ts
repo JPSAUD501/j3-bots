@@ -406,7 +406,7 @@ function linePieces(line: EventLine, ctx: PresentationContext): Pieces {
       };
     }
     case "screen-run": {
-      // "On your screen · 4 min", as a call is told of.
+      // "Helping Hand · 4 min", as a call is told of.
       const { startedAt, status } = line.entry;
       const text =
         status._tag === "live"

@@ -51,7 +51,7 @@ describe("a bot's offer to do something on the screen", () => {
   it("opens that bot with what it offered, where there is a screen to open it on", () => {
     const open = vi.fn();
     show({ _tag: "here", open });
-    act(() => button("Do it on your screen")?.click());
+    act(() => button("Get a helping hand")?.click());
     expect(open).toHaveBeenCalledExactlyOnceWith("scout", "Export the hours");
   });
 
