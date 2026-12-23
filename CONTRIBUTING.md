@@ -18,7 +18,7 @@ To run J3 Bots from a checkout, see [Installing J3 Bots: from a checkout](docs/o
 
 ## What a change has to meet
 
-[AGENTS.md](AGENTS.md) is written for people and agents alike: the project's words, what J3 Bots holds to, where code lives, what a test is for, what belongs in the docs, and what a pull request contains. On top of it, every source file you add starts with `SPDX-License-Identifier: AGPL-3.0-or-later`, and what you submit is original.
+[AGENTS.md](AGENTS.md) is written for people and agents alike: the project's words, what J3 Bots holds to, where code lives, what a test is for, what belongs in the docs, and what a pull request contains. On top of it, every source file you add starts with `SPDX-License-Identifier: AGPL-3.0-or-later`, and nothing in it is copied from another product unless its license allows it ([Original text](#original-text)).
 
 ### Original text
 

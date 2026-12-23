@@ -49,8 +49,12 @@ describe("check-docs.ts", () => {
         "```md",
         "[in a fence](nowhere.md)",
         "```",
+        "A claim.[^1]",
+        "",
+        "[^1]: Footnote text",
       ].join("\n"),
-      "src/a.ts": "// See docs/guide.md#twice. Not vendor/docs/nowhere.md.\n",
+      "src/a.ts":
+        "// See docs/guide.md#twice and ../docs/guide.md. Not electron/docs/nowhere.md.\n",
     });
 
     expect(result.stderr).toBe("");
@@ -60,9 +64,9 @@ describe("check-docs.ts", () => {
   it("refuses a missing file and a missing heading, and says where each is", () => {
     const result = check({
       "docs/guide.md": GUIDE,
-      "docs/index.md": "# Index\n\n[a](gone.md)\n[b](guide.md#not-a-heading)\n",
+      "docs/index.md": "# Index\n\n[a](gone.md)\n[b](guide.md#not-a-heading)\n[c](100%.md)\n",
       "src/a.ts": [
-        "// See docs/gone.md.",
+        "// See docs/gone.md and ../docs/moved.md.",
         'const HELP = "https://github.com/JPSAUD501/j3-bots/blob/main/docs/guide.md#gone";',
       ].join("\n"),
     });
@@ -71,9 +75,11 @@ describe("check-docs.ts", () => {
     expect(result.stderr.trim().split("\n")).toEqual([
       "docs/index.md:3: no such file: gone.md",
       "docs/index.md:4: no such heading: guide.md#not-a-heading",
+      "docs/index.md:5: a malformed % escape: 100%.md",
       "src/a.ts:2: no such heading: docs/guide.md#gone",
       "src/a.ts:1: no such file: docs/gone.md",
-      "4 broken links.",
+      "src/a.ts:1: no such file: ../docs/moved.md",
+      "6 broken links.",
     ]);
   });
 });

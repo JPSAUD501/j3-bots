@@ -574,7 +574,7 @@ Because the main session does not see what a side session did, the server keeps 
 
 **Rotation.** The server replaces a bot's main session when any of these is true:
 
-- it ran 200 turns, a guess, as the digest's size is, to be tuned once real conversations show how a session's cost grows with its turns;
+- it ran 200 turns, a guess, as the digest's size is, to be tuned once real conversations show how a session's cost grows with its turns. How full the model's context is is no reason to rotate: Claude Code and Codex compact a full one on their own, and their summary keeps more of the work than the digest does;
 - the engine ran a turn on recovered context because the provider could not resume its own conversation (the turn ends with `contextRecovered`, [Engine](engine.md#the-adapters-interface));
 - the operator moved the bot to another provider (another model on the same provider stays in the session, aligned as **Settings alignment** below describes);
 - the operator asked for a fresh start (`bot.freshStart`).

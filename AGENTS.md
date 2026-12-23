@@ -37,8 +37,8 @@ Use the words in [Concepts](docs/product/concepts.md) exactly, in code, interfac
 ## Ways to hurt someone
 
 1. **Killing by pattern.** Never `pkill -f`, or kill a process you found by matching a name, a path or a worktree. The machine may be running the person's own J3 Bots, other agents and other checkouts, and your own process has this folder in its arguments. Kill only a process you started and whose id you kept.
-2. **Starting on the real home.** `~/.j3-bots` holds a person's real bots, and it is where a server started from this checkout looks by default. Always give a development server a home and ports of its own ([below](#a-development-server)). Never open the real one to write, migrate or clean it.
-3. **Breaking what installed apps load from `main`.** They fetch the pictures of every past release from `docs/releases/media/`, and open `docs/product/usage-data.md` and `docs/operations/browser-secrets-and-connectors.md#what-the-machine-needs`. Never change, move or remove a published media file, and keep those two addresses answering.
+2. **Starting on the real home.** `~/.j3-bots` holds a person's real bots, and it is where a server started from this checkout looks by default. Always give a development server a home and ports of its own ([below](#a-development-server)). The `j3-bots` commands look there too, so one run without `J3_HOME` talks to the person's own server. Never open the real home to write, migrate or clean it.
+3. **Breaking what installed apps load from `main`.** They fetch the pictures of every past release from `docs/releases/media/`, and open `docs/product/usage-data.md`, `docs/operations/browser-secrets-and-connectors.md#what-the-machine-needs` and, up to 0.9, `docs/operations/install.md#connect-the-providers`. Never change, move or remove a published media file, and keep those three addresses answering.
 
 ## Hit every surface
 
@@ -59,7 +59,7 @@ CI runs these on every pull request. Each works from the root:
 pnpm typecheck    # every package, then scripts/
 pnpm lint         # oxlint, and the SPDX header of every source file
 pnpm fmt:check    # `pnpm fmt` rewrites the files it would change
-pnpm docs:check   # every link and docs/ path in the repository leads somewhere
+pnpm docs:check   # links in Markdown, and the docs/ files that code names
 pnpm test
 pnpm knip         # unused files, dependencies and exports
 pnpm web-budget   # builds the web client and weighs each window's first load
@@ -85,12 +85,21 @@ cd packages/<package> && pnpm run typecheck && pnpm run test
 The scripted agent answers through the real engine without a model, so it costs nothing. `J3_ENGINE_BINARY` names an engine you already have, which saves the download.
 
 ```sh
-J3_HOME="$(mktemp -d)" J3_HOST=127.0.0.1 J3_PORT=4871 J3_TOOL_PORT=4872 J3_ENGINE_PORT=4873 \
+export J3_HOME="$(mktemp -d)" && echo "$J3_HOME"
+J3_HOST=127.0.0.1 J3_PORT=4871 J3_TOOL_PORT=4872 J3_ENGINE_PORT=4873 \
   J3_SCRIPTED_AGENT="$PWD/packages/engine-t3/scripted-agent/agent.ts" \
   pnpm --filter @j3-bots/server start
 ```
 
-`VITE_J3_SERVER=http://127.0.0.1:4871 pnpm --filter @j3-bots/web dev` puts the web client in front of it. Without that variable the web client shows a sample team, and `/gallery` shows every component in every state.
+Then, with the server running, make a pairing code and put the web client in front of it. In any other shell, set `J3_HOME` to the folder printed above first: without it, `pair` makes a code on the person's own server.
+
+```sh
+export J3_HOME=<the folder printed above>
+node apps/server/src/bin.ts pair
+VITE_J3_SERVER=http://127.0.0.1:4871 pnpm --filter @j3-bots/web dev   # http://localhost:5833 asks for the code
+```
+
+Without `VITE_J3_SERVER` the web client shows a sample team, and `/gallery` shows every component in every state.
 
 ## Tests
 

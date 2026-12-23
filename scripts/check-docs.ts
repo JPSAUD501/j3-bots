@@ -2,9 +2,10 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- a check run by plain Node, outside any Effect program.
 //
 // Fails when a link inside the repository leads nowhere: a relative link in a
-// Markdown file, a path under docs/ that code or a workflow names, or an
+// Markdown file, a file under docs/ that code or a workflow names, or an
 // address of a file on this repository's main branch. A link's file and its
-// heading must both exist.
+// heading must both exist. A comment that cites another project's docs puts the
+// project in front, as in `electron/docs/api/window-open.md`, and is left alone.
 //
 //   node scripts/check-docs.ts [folder of a checkout]
 import * as NodeChildProcess from "node:child_process";
@@ -72,20 +73,30 @@ const hasAnchor = (file: string, anchor: string) => {
   return known.has(anchor);
 };
 
+/** `text` with its percent escapes read, or nothing when one of them is malformed. */
+const decoded = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return undefined;
+  }
+};
+
 let broken = 0;
 /** Reports `link`, found at `index` of `text`, unless it leads from the folder `from` to a file and heading that exist. */
 const check = (file: string, text: string, index: number, from: string, link: string) => {
-  const [target = "", anchor = ""] = link.split("#");
+  const [target, anchor] = link.split("#").map(decoded);
   const path =
-    target === ""
-      ? file
-      : NodePath.posix.join(target.startsWith("/") ? "." : from, decodeURI(target));
+    target === "" ? file : NodePath.posix.join(target?.startsWith("/") ? "." : from, target ?? "");
   const known = path.replace(/^\/|\/$/g, "");
-  const problem = !paths.has(known)
-    ? "no such file"
-    : anchor !== "" && known.endsWith(".md") && !hasAnchor(known, decodeURIComponent(anchor))
-      ? "no such heading"
-      : undefined;
+  const problem =
+    target === undefined || (anchor === undefined && link.includes("#"))
+      ? "a malformed % escape"
+      : !paths.has(known)
+        ? "no such file"
+        : anchor && known.endsWith(".md") && !hasAnchor(known, anchor)
+          ? "no such heading"
+          : undefined;
   if (problem === undefined) return;
   broken += 1;
   console.error(`${file}:${text.slice(0, index).split("\n").length}: ${problem}: ${link}`);
@@ -93,8 +104,9 @@ const check = (file: string, text: string, index: number, from: string, link: st
 
 const ON_MAIN =
   /(?:github\.com\/JPSAUD501\/j3-bots\/(?:blob|tree)|raw\.githubusercontent\.com\/JPSAUD501\/j3-bots)\/main\/([\w./-]*[\w/-](?:#[\w-]+)?)/g;
-// A whole file name, and not a folder named docs inside another path or address.
-const DOCS_PATH = /(?<![\w./@-])docs\/[\w./-]*\.[a-z]\w*(?:#[\w-]+)?/g;
+// A whole file name, from the root or relative to the file that names it, and
+// not a folder named docs inside another path or address.
+const DOCS_PATH = /(?<![\w./@-])(?:\.{1,2}\/)*docs\/[\w./-]*\.[a-z]\w*(?:#[\w-]+)?/g;
 
 for (const file of files) {
   if (SKIPPED.some((path) => file.startsWith(path))) continue;
@@ -105,7 +117,9 @@ for (const file of files) {
     check(file, text, index, ".", link);
   }
   if (!markdown) {
-    for (const { index, 0: link } of text.matchAll(DOCS_PATH)) check(file, text, index, ".", link);
+    for (const { index, 0: link } of text.matchAll(DOCS_PATH)) {
+      check(file, text, index, link.startsWith(".") ? NodePath.posix.dirname(file) : ".", link);
+    }
     continue;
   }
   const prose = withoutFences(text).replaceAll(
@@ -114,7 +128,7 @@ for (const file of files) {
   );
   const links = [
     ...prose.matchAll(/\]\(\s*<?([^\s<>()]+)/g),
-    ...prose.matchAll(/^[ \t]*\[[^\]]+\]:[ \t]*<?([^\s<>]+)/gm),
+    ...prose.matchAll(/^[ \t]*\[(?!\^)[^\]]+\]:[ \t]*<?([^\s<>]+)/gm),
     ...prose.matchAll(/<\w+[^>]*?\s(?:href|src|srcset)="([^\s"]+)/g),
   ];
   for (const { index, 1: link = "" } of links) {
