@@ -77,13 +77,15 @@ const open = (query: string, headers: Readonly<Record<string, string>> = {}) =>
       ),
       Effect.forkScoped,
     );
-    /** The next message, passing over who acts on the tab and pings, which these tests do not follow. */
+    /** The next message, passing over who acts on the tab, where it runs and pings, which these tests do not follow. */
     const next: Effect.Effect<Received> = Effect.gen(function* () {
       while (true) {
         const message = yield* Queue.take(received);
         if (
           message._tag !== "frame" ||
-          (message.frame.type !== "control" && message.frame.type !== "ping")
+          (message.frame.type !== "control" &&
+            message.frame.type !== "where" &&
+            message.frame.type !== "ping")
         ) {
           return message;
         }
