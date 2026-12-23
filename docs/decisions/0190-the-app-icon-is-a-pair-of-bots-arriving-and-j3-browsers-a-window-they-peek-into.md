@@ -1,10 +1,10 @@
 # 0190: The app icon is a pair of bots arriving, and J3 Browser's is a window they peek into
 
-**Status:** Accepted for 0.28. Supersedes [0076](0076-the-brand-mark-is-j3-with-a-bots-light.md) and [0126](0126-j3-browsers-icon-is-the-mark-with-a-bots-pointer.md).
+**Status:** Accepted for 0.28.
 
 ## Context
 
-Until now every platform's icon was "j3" as a white lettermark on the chrome's near-black, the dot of the j a bot's status light ([0076](0076-the-brand-mark-is-j3-with-a-bots-light.md)). J3 Browser's was the same mark with a bot's pointer over it ([0126](0126-j3-browsers-icon-is-the-mark-with-a-bots-pointer.md)).
+Until now every platform's icon was "j3" as a white lettermark on the chrome's near-black, the dot of the j a bot's status light. J3 Browser's was the same mark with a bot's pointer over it.
 
 0076 named its cost: the mark has no face. To someone non-technical, two white characters on black say "developer tool", and the icon showed nothing of the bots the app is built around. Since then the bots have grown faces and personality: a smile under the eye, moods, a temperament ([0189](0189-a-bots-face-carries-its-temperament-its-mood-and-its-work.md)). They are what the product is, and the icon left them out. J3 Browser's pointer was hard to tell from the mark below 32 px, and on a taskbar the two icons were two dark squares.
 

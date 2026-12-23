@@ -31,8 +31,9 @@ import { LittleOnes } from "./LittleOnes.ts";
 import { WorkSteps } from "./WorkSteps.ts";
 
 /**
- * A main session that ran this many turns is replaced. Provisional, until
- * real conversations tune it (`docs/open-questions.md`, 6).
+ * A main session that ran this many turns is replaced, since what a turn costs
+ * the engine grows with every turn its thread holds. The number is a guess, to
+ * tune once real conversations show how fast that cost grows.
  */
 export const ROTATE_AFTER_RUNS = 200;
 

@@ -123,7 +123,7 @@ One file per release, `packages/i18n/src/releaseNotes/v<x.y.z>.ts`, of type `Rel
 - **`updating`:** the protocol and whether it is the release before's, what an app or a server that has not updated yet shows, then each part: the server, from Settings → About and updates or `j3-bots update` on its machine, with this release's migrations and what each changes; the desktop app and the Android app, which follow the server from the update prompt; the web client, which comes with the server. Then, under a "Rolling back" heading, what `j3-bots update --rollback` to the release before puts back, what is lost with it, and whether the apps still talk to the older server.
 - **`limits`:** under a "Not tried for real yet" heading, what was checked only by tests or fakes; under "Limits of this version", what does not work yet.
 
-The apps show every release up to the one their server runs, from the notes they shipped with, so notes cannot be changed for a release that is already out without shipping a newer app. Their media is never changed or removed once released: a fix comes under another name.
+The notes of 0.17.1 and earlier are only on their GitHub releases. The apps show every later release, up to the one their server runs, from the notes they shipped with, so notes cannot be changed for a release that is already out without shipping a newer app. Their media is never changed or removed once released: a fix comes under another name.
 
 ## If something goes wrong
 

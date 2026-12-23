@@ -2,11 +2,9 @@
 
 **Status:** Accepted
 
-Supersedes [0011](0011-a-room-runs-one-turn-at-a-time.md).
-
 ## Context
 
-Until 0.6.0 a room ran one turn at a time across all its members ([0011](0011-a-room-runs-one-turn-at-a-time.md)): its wakes went one by one, by priority and then as written, and each member's envelope carried the replies before it. That suited a room where the operator's message woke one bot and a reply woke only the members it mentioned.
+Until 0.6.0 a room ran one turn at a time across all its members: its wakes went one by one, by priority and then as written, and each member's envelope carried the replies before it. That suited a room where the operator's message woke one bot and a reply woke only the members it mentioned.
 
 In 0.6.0 a room message that mentions nobody wakes every other member, the operator's and a bot's alike, and a message that mentions members wakes them ([0039](0039-a-room-has-no-host.md)); every member reads every message. Under one turn at a time, the operator's message to a room of four would be answered by four turns in a row, each a minute or more, and every reply would queue three more behind them. The owner wants a room to behave like a group: when they write, every member starts answering at once, and each speaks when it has something to add.
 

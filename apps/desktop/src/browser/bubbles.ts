@@ -28,7 +28,7 @@ import {
 // (`createWindow`, Read in Electron's `lib/browser/guest-window-manager.ts`
 // at main). A same-origin `about:blank` window opened that way stays in its
 // opener's process, which can draw in it directly (Read in Electron's
-// `docs/api/window-open.md` at main): no page is loaded, and nothing more
+// documentation of `window.open` at main): no page is loaded, and nothing more
 // runs for it. The page says where each bubble goes and when it shows.
 
 /** A browser's window's bubbles, while it is open. */

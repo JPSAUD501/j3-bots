@@ -4,7 +4,7 @@
 
 ## Context
 
-A bot that keeps the operator's notes, tickets or calendar needs to reach the services that hold them. Most of those services now publish an MCP server, often a remote one behind an OAuth sign-in, and the [vision](../vision.md) puts a gallery of them in scope: J3 Bots builds no integration of its own for any service, and bots reach other services through MCP servers, those the harness already has and those the operator connects.
+A bot that keeps the operator's notes, tickets or calendar needs to reach the services that hold them. Most of those services now publish an MCP server, often a remote one behind an OAuth sign-in, and the [non-goals](../../AGENTS.md#non-goals) put a gallery of them in scope: J3 Bots builds no integration of its own for any service, and bots reach other services through MCP servers, those the harness already has and those the operator connects.
 
 The harnesses can do this themselves, and neither way fits a bot:
 
@@ -13,7 +13,7 @@ The harnesses can do this themselves, and neither way fits a bot:
 
 ## Decision
 
-**J3 Bots is the MCP client and the OAuth client for every connector, and holds every secret a connector needs.** A bot calls a connector's tools through J3 Bots ([decision 0027](0027-connector-tools-reach-a-bot-through-the-j3-bridge.md)); the server calls the connector, adding its token or key itself, and gives the bot the result. No token, key, client secret or header value, nor an address or command argument that carries one, reaches a bot, a harness's configuration, a prompt, an entry, a log line or a client. They live in the vault, sealed with the logins ([decision 0028](0028-one-secret-store-for-logins-and-connector-secrets.md)).
+**J3 Bots is the MCP client and the OAuth client for every connector, and holds every secret a connector needs.** A bot calls a connector's tools through J3 Bots ([decision 0027](0027-connector-tools-reach-a-bot-through-the-j3-bridge.md)); the server calls the connector, adding its token or key itself, and gives the bot the result. No token, key, client secret or header value, nor an address or command argument that carries one, reaches a bot, a harness's configuration, a prompt, an entry, a log line or a client. They live in the vault, sealed with the logins.
 
 - **A connector** is a remote MCP server reached over Streamable HTTP, or one the server starts by command. Both are generic: the gallery is J3 Bots' own curated list (original text, glyphs J3 Bots draws) and the MCP Registry's search, and nothing in the server knows a particular service.
 - **The operator connects; a bot only suggests.** Any paired client can add a connector, sign in to it and choose which bots use it. A bot can put a suggestion card in its conversation and nothing more: no bot tool adds a connector or grants one, since that would widen what the bot can reach on its own say.

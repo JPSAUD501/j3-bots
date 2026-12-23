@@ -199,7 +199,7 @@ Each runs the harness's own sign-in in your terminal for the first account of th
 
 The engine notices a new sign-in when it checks its providers again. `j3-bots doctor` shows what it reports; `systemctl --user restart j3-bots` makes it check now, and stops the work bots have running.
 
-While a provider connection is stored, J3 Bots sets the harnesses up to use it, so a sign-in is not expected to be used then, and `provider login` says so. No command removes a stored connection yet. Each sign-in has been started on a test machine, where Claude Code printed its sign-in page and Codex 0.171.0 a page and a code, and stopped there; none has been completed with a real account ([open question 2](../open-questions.md#2-does-a-subscription-sign-in-work-inside-a-j3-owned-provider-home)).
+While a provider connection is stored, J3 Bots sets the harnesses up to use it, so a sign-in is not expected to be used then, and `provider login` says so. No command removes a stored connection yet. Each sign-in has been started on a test machine, where Claude Code printed its sign-in page and Codex 0.171.0 a page and a code, and stopped there; none has been completed with a real account.
 
 ### From the app, on the same computer
 

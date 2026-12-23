@@ -4,7 +4,7 @@
 
 ## Context
 
-[0108](0108-the-operator-sets-up-each-ai-account-and-picks-a-bots-model-as-in-t3-code.md) gave each account T3 Code's switch, name, executable, launch arguments and home. The owner compared the page with T3 Code's Providers settings again and asked for everything T3 Code offers that J3 Bots can honour, with the simple path first and the rest one level down ([Design: AI accounts](../design/ai-accounts.md) maps each feature).
+[0108](0108-the-operator-sets-up-each-ai-account-and-picks-a-bots-model-as-in-t3-code.md) gave each account T3 Code's switch, name, executable, launch arguments and home. The owner compared the page with T3 Code's Providers settings again and asked for everything T3 Code offers that J3 Bots can honour, with the simple path first and the rest one level down.
 
 Three of the engine's features carry the cost (**Read** at `bc0f04d`):
 

@@ -6,7 +6,7 @@
 
 The owner asked for what every chat app has: answering one message in particular, and pointing at the words of one. A conversation with a bot runs long, a room has several voices, and "the second one" or "what you said earlier" is a guess for the bot and for whoever reads it later. Two gestures cover it: **Reply**, on a whole message, and **Quote**, on a passage the operator selects.
 
-T3 Code's own client has a Cite action on a selection of an assistant's text, which the agent receives as a quoted selector with words around it to find it again ([prior art](../research/prior-art.md); read in `pingdotgg/t3code` at `v0.1.13`, `apps/web/src/components/chat/AssistantSelectionToolbar.tsx` and `assistantCitations.ts`). J3 Bots owns its conversations, so it builds its own: what is quoted is checked by the server and kept with the message.
+T3 Code's own client has a Cite action on a selection of an assistant's text, which the agent receives as a quoted selector with words around it to find it again (read in `pingdotgg/t3code` at `v0.1.13`, `apps/web/src/components/chat/AssistantSelectionToolbar.tsx` and `assistantCitations.ts`). J3 Bots owns its conversations, so it builds its own: what is quoted is checked by the server and kept with the message.
 
 ## Decision
 

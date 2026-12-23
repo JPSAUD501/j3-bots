@@ -4,7 +4,7 @@ Evals that run the real J3 Bots server and engine against real models. They spen
 
 ## The three-bot room
 
-Checks M3's "done when" ([Roadmap](../docs/roadmap.md#m3-more-than-one-bot)): a three-bot room completes a multi-step task without a loop and without a bot that had nothing to do speaking. Its deterministic counterpart, which runs in CI on the in-memory engine, is `apps/server/src/rooms/ThreeBotRoom.test.ts`.
+Checks that a three-bot room completes a multi-step task without a loop and without a bot that had nothing to do speaking. Its deterministic counterpart, which runs in CI on the in-memory engine, is `apps/server/src/rooms/ThreeBotRoom.test.ts`.
 
 Each run:
 

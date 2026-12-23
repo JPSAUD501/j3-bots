@@ -26,7 +26,7 @@ When a bot asks, pick an option or answer in your own words.
 
 ## Status
 
-Early. The install command below installs the latest published release; what each release contains and what does not work yet is in its [release notes](docs/releases/). To run unreleased code, install [from a checkout](docs/operations/install.md#from-a-checkout).
+Early. The install command below installs the latest published release; what each release contains and what does not work yet is in its [release notes](https://github.com/JPSAUD501/j3-bots/releases). To run unreleased code, install [from a checkout](docs/operations/install.md#from-a-checkout).
 
 | Area        | State                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -55,10 +55,9 @@ Later, `j3-bots update` moves to a newer release and puts the one before back by
 ## Read next
 
 - [Installing J3 Bots](docs/operations/install.md), then [operating it](docs/operations/operating.md) and [reaching it from elsewhere](docs/operations/exposing.md)
-- [Vision and principles](docs/vision.md)
+- [What J3 Bots holds to](AGENTS.md#what-j3-bots-holds-to), and what it will not become
 - [Product concepts](docs/product/concepts.md)
 - [Architecture overview](docs/architecture/overview.md)
-- [Roadmap](docs/roadmap.md)
 - [Full documentation index](docs/README.md)
 
 ## License

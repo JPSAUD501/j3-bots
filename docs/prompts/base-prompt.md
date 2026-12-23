@@ -32,4 +32,4 @@ Notes for editors:
 - The prompt explains why a rule exists wherever the reason is not obvious. A bot that understands the reason applies the rule to cases the text did not foresee.
 - It is written in the second person, in prose, with few absolute words. Emphasis is reserved for the few rules where a mistake cannot be undone or where the host pulls hardest the other way.
 - It must stay short enough to be read on every session start. The budget is 3,000 words for `base.md`, counted as runs of non-whitespace that contain a letter or a digit, so Markdown markers do not count. A structure test enforces it.
-- It is original text. See [Prior art](../research/prior-art.md).
+- It is original text. See [Contributing](../../CONTRIBUTING.md#original-text).
