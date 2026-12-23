@@ -6,14 +6,14 @@ import {
   type ScreenHearing,
   type ScreenServerFrame,
 } from "@j3-bots/contracts";
+import { IPC_CHANNELS } from "@j3-bots/desktop-bridge";
 import {
-  IPC_CHANNELS,
   type ScreenBarSaid,
   ScreenHome,
   ScreenOpen,
   type ScreenReading,
   type ScreenSpot,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/screen";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";

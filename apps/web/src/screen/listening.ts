@@ -7,7 +7,7 @@ import {
   ScreenListenId,
   type ScreenRequestFailure,
 } from "@j3-bots/contracts";
-import type { ScreenBarSaid, ScreenEarsCue } from "@j3-bots/desktop-bridge";
+import type { ScreenBarSaid, ScreenEarsCue } from "@j3-bots/desktop-bridge/screen";
 import type { MicrophoneFailure } from "../components/microphoneFailure";
 import type { OpenTrack } from "../live/microphone";
 import type { Level } from "../record/level";

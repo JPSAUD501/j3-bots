@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { SCREEN_PICTURE_SIDE } from "@j3-bots/contracts";
-import type { ScreenLooked, ScreenSpot } from "@j3-bots/desktop-bridge";
+import type { ScreenLooked, ScreenSpot } from "@j3-bots/desktop-bridge/screen";
 import type { DesktopVideo } from "../record/capture";
 import { patchAround, sameLook } from "@j3-bots/desktop-bridge/screenLikeness";
 import { type Glance, settling } from "@j3-bots/desktop-bridge/screenSettling";

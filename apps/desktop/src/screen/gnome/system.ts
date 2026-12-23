@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { ScreenSpot } from "@j3-bots/desktop-bridge";
+import type { ScreenSpot } from "@j3-bots/desktop-bridge/screen";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

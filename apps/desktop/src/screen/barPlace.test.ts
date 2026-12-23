@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
-import { SCREEN_QUESTION_MARGIN } from "@j3-bots/desktop-bridge";
+import { SCREEN_QUESTION_MARGIN } from "@j3-bots/desktop-bridge/screen";
 import { barAside, barBeside, barBounds, homeAnchor } from "./barPlace.ts";
 
 /** A screen to the right of another, under a panel. */

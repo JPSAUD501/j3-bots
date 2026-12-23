@@ -31,7 +31,8 @@ describe("a line of a screen reply", () => {
       acts: true,
       draws: true,
     });
-    const lines = (/```\n([\s\S]*?)\n```/.exec(taught)?.[1] ?? "").split("\n");
+    // A checkout on Windows ends the template's lines with CRLF.
+    const lines = (/```\r?\n([\s\S]*?)\r?\n```/.exec(taught)?.[1] ?? "").split(/\r?\n/);
     assert.isAbove(lines.length, 15);
     for (const line of lines) {
       const [written = ""] = line.split(/\s{2,}/);

@@ -6,7 +6,7 @@ import {
   speechGrown,
   speechHolds,
 } from "@j3-bots/design-tokens";
-import { SCREEN_QUESTION_MARGIN, type ScreenBeside } from "@j3-bots/desktop-bridge";
+import { SCREEN_QUESTION_MARGIN, type ScreenBeside } from "@j3-bots/desktop-bridge/screen";
 import { grown, type Rectangle, type Size } from "./geometry.ts";
 
 // Where the bar stands on the screen a bot is on (decision 0192): at the top,

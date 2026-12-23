@@ -4,7 +4,7 @@ import {
   type ScreenBar as ScreenBarState,
   type ScreenBarCue,
   type ScreenBarSaid,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/screen";
 import { useReadable } from "@j3-bots/client-runtime/react";
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";

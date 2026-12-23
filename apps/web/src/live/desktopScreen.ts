@@ -2,8 +2,8 @@
 // A bot on the person's own screen (decision 0192), as the desktop app's
 // bridge gives it to its pages, decoded: the ways in from the main window,
 // the bar's page and the marks' page.
+import { type HostedBridge, ShortcutChange, ShortcutStatus } from "@j3-bots/desktop-bridge";
 import {
-  type HostedBridge,
   ScreenBar,
   ScreenBarCue,
   ScreenBarSaid,
@@ -13,9 +13,7 @@ import {
   ScreenNotes,
   ScreenOpen,
   ScreenSame,
-  ShortcutChange,
-  ShortcutStatus,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/screen";
 import type { Bot, BotId, DeviceId } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 import { ask, following, hostedBridge } from "./desktop";

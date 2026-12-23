@@ -5,7 +5,7 @@ import type {
   ScreenMark,
   ScreenPhase,
   ScreenProblem,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/screen";
 
 /** What a run shows: the parts of the bar that are its to say, and the marks over the screen. */
 export interface RunView {

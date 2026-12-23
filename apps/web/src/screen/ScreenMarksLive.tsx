@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { ScreenMarks as ScreenMarksState } from "@j3-bots/desktop-bridge";
+import type { ScreenMarks as ScreenMarksState } from "@j3-bots/desktop-bridge/screen";
 import { useEffect, useState } from "react";
 import type { DesktopScreen } from "../live/desktopScreen";
 import { useSeeThroughPage } from "./page";
 import { ScreenMarks } from "./ScreenMarks";
+// This page reads nothing of it, and index.html loads it already: the one
+// window that did not import it would split the chunk they all start from
+// ("Shared code stays shared", docs/operations/performance.md).
+import "../app/context";
 
 /** The page of the window over the person's screen: it draws what the app says, and nothing else. */
 export function ScreenMarksLive({ app }: { readonly app: DesktopScreen }) {

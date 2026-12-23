@@ -8,7 +8,7 @@ import {
   type ScreenBot,
   type ScreenProblem,
   type ScreenSpot,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/screen";
 import {
   type AvatarState,
   type BotColor,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ScreenArea, ScreenPoint } from "@j3-bots/contracts";
-import type { ScreenSpot } from "@j3-bots/desktop-bridge";
+import type { ScreenSpot } from "@j3-bots/desktop-bridge/screen";
 
 // Three measures of one screen (decision 0192): a picture's pixels, which the
 // model points at; the screen's logical pixels from its top left, a

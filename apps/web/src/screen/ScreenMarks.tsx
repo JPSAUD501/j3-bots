@@ -24,7 +24,7 @@ import type {
   ScreenPart,
   ScreenReading,
   ScreenSpot,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/screen";
 import {
   type CSSProperties,
   useEffect,

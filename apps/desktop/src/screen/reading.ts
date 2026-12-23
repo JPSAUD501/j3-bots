@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ScreenArea } from "@j3-bots/contracts";
-import type { ScreenReading } from "@j3-bots/desktop-bridge";
+import type { ScreenReading } from "@j3-bots/desktop-bridge/screen";
 import { nativeImage } from "electron";
 import type { Size } from "./geometry.ts";
 

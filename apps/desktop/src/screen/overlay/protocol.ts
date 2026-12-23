@@ -5,7 +5,7 @@ import {
   ScreenEarsCue,
   ScreenMarks,
   ScreenSpot,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/screen";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as Rpc from "effect/rpc/Rpc";

@@ -26,25 +26,6 @@ import * as Schema from "effect/Schema";
 // every click through, and draw what the bot shows. The main process decides
 // everything either of them shows.
 
-/** The path of the page the bar shows. */
-export const SCREEN_BAR_PATH = "/screen-bar";
-
-/** The path of the page that draws a bot's marks over the screen. */
-export const SCREEN_MARKS_PATH = "/screen-marks";
-
-/**
- * Where the app's pages keep how they look on this device, in the page's own
- * storage: the appearance, the language, and the theme as it is drawn. The
- * main process reads them there for a run's windows on Wayland, whose pages
- * are in another process and share no storage with these. The client's
- * index.html reads them too, before the first paint: keep it in step.
- */
-export const PAGES_LOOK_KEYS = {
-  appearance: "j3:appearance",
-  language: "j3:language",
-  theme: "j3:theme-look",
-} as const;
-
 /** The bot on the screen, as its bar shows it. */
 export const ScreenBot = Schema.Struct({ id: BotId, name: Label, avatar: Avatar });
 export type ScreenBot = typeof ScreenBot.Type;

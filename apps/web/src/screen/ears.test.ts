@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { SCREEN_SPEECH_RATE, type ScreenHearing, ScreenListenId } from "@j3-bots/contracts";
-import type { ScreenBarSaid, ScreenEarsCue } from "@j3-bots/desktop-bridge";
+import type { ScreenBarSaid, ScreenEarsCue } from "@j3-bots/desktop-bridge/screen";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { MicrophoneListener } from "../components/Dictation";
 import type { MicrophoneFailure } from "../components/microphoneFailure";

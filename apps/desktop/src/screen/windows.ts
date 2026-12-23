@@ -6,10 +6,8 @@ import {
   speechGrown,
   speechReading,
 } from "@j3-bots/design-tokens";
+import { IPC_CHANNELS, SCREEN_BAR_PATH, SCREEN_MARKS_PATH } from "@j3-bots/desktop-bridge";
 import {
-  IPC_CHANNELS,
-  SCREEN_BAR_PATH,
-  SCREEN_MARKS_PATH,
   ScreenBar,
   ScreenBarCue,
   ScreenBarSaid,
@@ -21,7 +19,7 @@ import {
   type ScreenPart,
   ScreenSame,
   type ScreenSpot,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/screen";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Cell, type Readable } from "@j3-bots/client-runtime";
 import type { Language, ScreenHearing } from "@j3-bots/contracts";
-import type { ScreenEarsCue } from "@j3-bots/desktop-bridge";
+import type { ScreenEarsCue } from "@j3-bots/desktop-bridge/screen";
 import type { Level } from "../record/level";
 import type { Kept } from "./kept";
 import { listen, type Listening, type ListeningEnd, type ListeningOptions } from "./listening";

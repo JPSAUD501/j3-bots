@@ -8,7 +8,7 @@ import type {
   ScreenMark,
   ScreenPhase,
   ScreenProblem,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/screen";
 
 export const screenBotOf = ({ id, profile: { name, avatar } }: Bot): ScreenBot => ({
   id,

@@ -41,7 +41,6 @@ export * from "./presence.ts";
 export * from "./inPage.ts";
 export * from "./connections.ts";
 export * from "./recording.ts";
-export * from "./screen.ts";
 // The server, as the desktop app keeps it: the origin the contract defines.
 export { ServerOrigin } from "@j3-bots/contracts";
 
@@ -866,6 +865,25 @@ export type ShellCommand = typeof ShellCommand.Type;
 
 /** The path of the app's page the quick access window shows. */
 export const QUICK_ACCESS_PATH = "/quick";
+
+/** The path of the page a screen run's bar shows. */
+export const SCREEN_BAR_PATH = "/screen-bar";
+
+/** The path of the page that draws a bot's marks over the screen. */
+export const SCREEN_MARKS_PATH = "/screen-marks";
+
+/**
+ * Where the app's pages keep how they look on this device, in the page's own
+ * storage: the appearance, the language, and the theme as it is drawn. The
+ * main process reads them there for a run's windows on Wayland, whose pages
+ * are in another process and share no storage with these. The client's
+ * index.html reads them too, before the first paint: keep it in step.
+ */
+export const PAGES_LOOK_KEYS = {
+  appearance: "j3:appearance",
+  language: "j3:language",
+  theme: "j3:theme-look",
+} as const;
 
 /**
  * An app the desktop app shows in a window of its own, beside the main one,

@@ -5,7 +5,7 @@ import type {
   ScreenBar as ScreenBarState,
   ScreenBarSaid,
   ScreenPhase,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/screen";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createTestRoot } from "../app/testRoot";

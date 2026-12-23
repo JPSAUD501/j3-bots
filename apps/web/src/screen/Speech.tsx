@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type BotColor, speech, speechColors, speechText } from "@j3-bots/design-tokens";
-import type { ScreenBeside, ScreenSpot } from "@j3-bots/desktop-bridge";
+import type { ScreenBeside, ScreenSpot } from "@j3-bots/desktop-bridge/screen";
 import type { CSSProperties } from "react";
 
 /** The room between a note's words and its edge, in px. */

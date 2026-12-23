@@ -16,7 +16,12 @@ import {
   type ScreenServerFrame,
 } from "@j3-bots/contracts";
 import { pointer, speechShows } from "@j3-bots/design-tokens";
-import type { ScreenMark, ScreenPart, ScreenProblem, ScreenSpot } from "@j3-bots/desktop-bridge";
+import type {
+  ScreenMark,
+  ScreenPart,
+  ScreenProblem,
+  ScreenSpot,
+} from "@j3-bots/desktop-bridge/screen";
 import {
   ARRIVES_MS,
   GRIP_MS,

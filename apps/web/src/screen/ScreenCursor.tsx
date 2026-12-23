@@ -12,7 +12,7 @@ import type {
   ScreenCursor as ScreenCursorState,
   ScreenPart,
   ScreenSpot,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/screen";
 import {
   ARRIVES_MS,
   glideBetween,

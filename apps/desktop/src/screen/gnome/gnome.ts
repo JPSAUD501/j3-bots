@@ -3,7 +3,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeReadline from "node:readline";
 import { SCREEN_PICTURE_SIDE, type ScreenKey, type ScreenNamedKey } from "@j3-bots/contracts";
-import type { ScreenSpot } from "@j3-bots/desktop-bridge";
+import type { ScreenSpot } from "@j3-bots/desktop-bridge/screen";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";

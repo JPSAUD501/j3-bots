@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { ScreenPermission, ScreenProblem, ScreenSpot } from "@j3-bots/desktop-bridge";
+import type { ScreenPermission, ScreenProblem, ScreenSpot } from "@j3-bots/desktop-bridge/screen";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import { desktopCapturer, screen, shell, systemPreferences } from "electron";

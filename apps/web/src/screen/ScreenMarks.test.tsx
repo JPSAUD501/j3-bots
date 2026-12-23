@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BotId } from "@j3-bots/contracts";
-import type { ScreenBot, ScreenMark, ScreenNotes } from "@j3-bots/desktop-bridge";
+import type { ScreenBot, ScreenMark, ScreenNotes } from "@j3-bots/desktop-bridge/screen";
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { createTestRoot } from "../app/testRoot";
