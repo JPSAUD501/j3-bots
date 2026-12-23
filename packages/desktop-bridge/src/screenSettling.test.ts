@@ -60,7 +60,7 @@ describe("a picture of the screen as it is now", () => {
 
   it("is the newest one when the screen is still and the system sends no other", () => {
     const wait = settling(1000, false, null);
-    expect(wait.ready(1149)).toBe(false);
-    expect(wait.ready(1150)).toBe(true);
+    expect(wait.ready(1079)).toBe(false);
+    expect(wait.ready(1080)).toBe(true);
   });
 });
