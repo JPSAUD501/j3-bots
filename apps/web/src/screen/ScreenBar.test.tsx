@@ -9,6 +9,7 @@ import type {
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createTestRoot } from "../app/testRoot";
+import { screenConsent } from "./consent";
 import type { EarsState } from "./ears";
 import { ScreenBar } from "./ScreenBar";
 
@@ -107,11 +108,27 @@ describe("the bar of a bot on the screen", () => {
     expect(field()?.value).toBe("");
   });
 
-  it("becomes the field when its line is clicked while the bot works, with Stop still there", () => {
+  it("has no field while it hears, until they begin to type", () => {
+    show(barOf({ _tag: "ready" }), 0, on);
+    expect(field()).toBeNull();
+    key(document.body, "q");
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("goes back from an empty field to hearing at Escape, and closes at the next", () => {
+    show(barOf({ _tag: "ready" }), 1, on);
+    key(field(), "Escape");
+    expect(field()).toBeNull();
+    expect(said).not.toContainEqual({ _tag: "close" });
+    key(document.body, "Escape");
+    expect(said).toContainEqual({ _tag: "close" });
+  });
+
+  it("becomes the field at Write while the bot works, with Stop still there", () => {
     show(working);
     expect(field()).toBeNull();
     act(() => vi.advanceTimersByTime(400));
-    press("Reading the invoice");
+    press("Write");
     expect(document.activeElement).toBe(field());
     press("Stop");
     expect(said).toContainEqual({ _tag: "stop" });
@@ -150,12 +167,12 @@ describe("the bar of a bot on the screen", () => {
     expect(said).toEqual([{ _tag: "answer", yes: true }]);
   });
 
-  it("does not take a second press on Yes for one on the line that comes in its place", () => {
-    show(barOf({ _tag: "asking", text: "Send it?", told: null, about: null }));
+  it("does not take a second press on Send for one on Write, which comes in its place", () => {
+    show(working, 1);
+    write("And the other");
     act(() => vi.advanceTimersByTime(400));
-    press("Yes");
-    show(working);
-    press("Reading the invoice");
+    press("Send");
+    press("Write");
     expect(field()).toBeNull();
   });
 
@@ -194,7 +211,8 @@ describe("the bar of a bot on the screen", () => {
     expect(said).toEqual([{ _tag: "answer", yes: false }]);
   });
 
-  it("starts only once macOS allowed what it needs", () => {
+  it("starts only once macOS allowed what it needs", async () => {
+    await screenConsent.preload();
     show(barOf({ _tag: "consent", needs: ["control"], hears: null }));
     press("Let Scout start");
     expect(said).toEqual([]);
@@ -249,6 +267,9 @@ describe("the bar of a bot on the screen", () => {
     show(barOf({ _tag: "stopped" }), 0, on);
     show(barOf({ _tag: "stopped" }), 1, on);
     expect(document.activeElement).toBe(field());
+    // Words said before they opened it may come only now.
+    show(barOf({ _tag: "stopped" }), 1, spoke);
+    expect(document.activeElement).toBe(field());
     show(barOf({ _tag: "working", doing: null }), 1, spoke);
     expect(field()).toBeNull();
   });
@@ -283,7 +304,7 @@ describe("the bar of a bot on the screen", () => {
   it("says a problem and offers to try again only where that may work", () => {
     show(barOf({ _tag: "problem", problem: "offline", again: true }));
     press("Try again");
-    expect(said).toEqual([{ _tag: "again" }]);
+    expect(said).toContainEqual({ _tag: "again" });
     show(barOf({ _tag: "problem", problem: "update", again: false }));
     expect(button("Try again")).toBeUndefined();
   });

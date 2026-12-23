@@ -539,7 +539,6 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
             shown = true;
             window.show();
             window.focus();
-            cue({ _tag: "focus" });
             return;
           case "blind":
             source = null;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { MAX_SCREEN_REQUEST_LENGTH, type ScreenHearing } from "@j3-bots/contracts";
+import { MAX_SCREEN_REQUEST_LENGTH } from "@j3-bots/contracts";
 import {
   SCREEN_QUESTION_MARGIN,
   type ScreenBar as ScreenBarState,
@@ -16,15 +16,7 @@ import {
   speech,
   speechText,
 } from "@j3-bots/design-tokens";
-import {
-  ArrowUpIcon,
-  EyeIcon,
-  MicIcon,
-  MousePointerIcon,
-  OctagonPauseIcon,
-  SquareIcon,
-  XIcon,
-} from "lucide-react";
+import { ArrowUpIcon, KeyboardIcon, MicIcon, MicOffIcon, SquareIcon, XIcon } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -35,6 +27,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { useI18n } from "../app/context";
 import { BotAvatar } from "../components/avatar/BotAvatar";
 import { microphoneFailureWords } from "../components/microphoneFailure";
@@ -43,9 +36,12 @@ import { Button } from "../components/ui/button";
 import { Icon, type IconGlyph } from "../components/ui/icon";
 import { cn } from "../lib/cn";
 import { LevelBars } from "../record/LevelBars";
+import { hanging, noDrag, WIDTH } from "./barLook";
+import { screenConsent } from "./consent";
 import type { Deafness, EarsState } from "./ears";
 import { standsBeside } from "./question";
 import { Beak, NOTE_ROOM, noteLook } from "./Speech";
+import { VoiceString } from "./VoiceString";
 
 export interface ScreenBarProps {
   readonly bar: ScreenBarState;
@@ -61,11 +57,6 @@ export interface ScreenBarProps {
   readonly said: (said: ScreenBarSaid) => void;
 }
 
-const noDrag = "[-webkit-app-region:no-drag]";
-
-/** Everything in the bar's window is this wide, so nothing in it ever moves sideways. */
-const WIDTH = "w-95";
-
 /** The space between the bar and what hangs under it, in px. */
 const GAP = 6;
 /** Where the beak of what the bot says stands along the bar, in px: at its face, clear of the note's corner. */
@@ -75,14 +66,14 @@ const FACE_AT = 28;
 const STILL_LOOKING = 3000;
 
 /**
- * How long a question shows before it can be answered, and the bar's line and
- * its last button before they take a press, in ms: they come up where another
+ * How long a question shows before it can be answered, and Write and the bar's
+ * last button before they take a press, in ms: they come up where another
  * button was, and a press meant for that must not say yes, open the field,
  * stop what was just sent, nor close the bar.
  */
 const ARMS_AFTER = 350;
 
-/** What the bar's one line is now. */
+/** What stands between the bar's face and its buttons. */
 type Mode = "asking" | "over" | "field" | "line";
 
 type Phase<Tag extends ScreenBarState["phase"]["_tag"]> = Extract<
@@ -93,7 +84,7 @@ type Phase<Tag extends ScreenBarState["phase"]["_tag"]> = Extract<
 /** The problems no other request gets past. */
 const OVER: ReadonlySet<ScreenProblem> = new Set(["insecure", "update", "bot"]);
 
-/** Whether the phase itself is the field: the bot waits for a request. */
+/** Whether the bot waits for a request. */
 const rests = ({ phase }: ScreenBarState) =>
   phase._tag === "ready" ||
   (phase._tag === "opening" && !phase.asked) ||
@@ -107,10 +98,11 @@ const busy = ({ phase }: ScreenBarState) =>
   phase._tag === "asking" ||
   (phase._tag === "opening" && phase.asked);
 
-const modeOf = (bar: ScreenBarState, writing: boolean): Mode => {
+/** The field is there only while they write, or where nothing hears them. */
+const modeOf = (bar: ScreenBarState, hears: boolean, writes: boolean): Mode => {
   if (bar.phase._tag === "asking" || bar.phase._tag === "yours") return "asking";
   if (bar.phase._tag === "problem" && OVER.has(bar.phase.problem)) return "over";
-  return writing || rests(bar) ? "field" : "line";
+  return writes || (!hears && rests(bar)) ? "field" : "line";
 };
 
 /** What the bar's last button does. */
@@ -156,12 +148,12 @@ const faceOf = ({ phase, balloon }: ScreenBarState, ears: EarsState): AvatarStat
 };
 
 /**
- * The bar of a bot on the person's screen (decision 0192): its face, one
- * line, the microphone (decision 0195) and one round button, with what it
- * said hanging below. Everything it shows comes from the app; what is the
- * page's own is the field's text and the microphone. The line becomes the field when the person clicks it or
- * presses the shortcut, so they can ask for something else while the bot
- * works, and never by itself.
+ * The bar of a bot on the person's screen (decision 0192): its face, what it
+ * is at with the string it hears them through, and round buttons that keep
+ * their places, with what it said hanging below. Everything it shows comes
+ * from the app; what is the page's own is the microphone and the field's
+ * text. While the microphone is on there is no field until they ask for it,
+ * with its button or the shortcut, or begin to type.
  */
 export function ScreenBar({
   bar,
@@ -175,33 +167,34 @@ export function ScreenBar({
   const { t } = useI18n();
   const { bot, phase } = bar;
   const asks = phase._tag === "asking" || phase._tag === "yours";
-  // The person turned the line into the field.
-  const [writing, setWriting] = useState(false);
-  const [text, setText] = useState("");
-  const written = text.trim() !== "";
-  // They took the field while the bot was at something, to write: until they speak instead.
-  const [claim, setClaim] = useState<{ readonly worded: number } | null>(null);
-  const worded = ears._tag === "on" ? ears.worded : 0;
+  const hears = ears._tag === "on";
+  const worded = hears ? ears.worded : 0;
   const resting = rests(bar);
   const atWork = !resting && phase._tag !== "stopped";
-  if (claim !== null && !written && worded > claim.worded) {
+  const [text, setText] = useState("");
+  const written = text.trim() !== "";
+  // They asked for the field.
+  const [writing, setWriting] = useState(false);
+  // They took it while the bot was at something, which waits: until they speak instead.
+  const [claim, setClaim] = useState<{ readonly worded: number } | null>(null);
+  const claims = () => setClaim(resting ? null : { worded });
+  const leaveField = () => {
+    setWriting(false);
     setClaim(null);
-    if (atWork) setWriting(false);
-  }
-  const claims = () => {
-    if (!resting) setClaim({ worded });
   };
+  // At rest their words may be ones from before, still on their way: only the bot's work ends the field there.
+  if (claim !== null && !written && worded > claim.worded) {
+    if (atWork) leaveField();
+    else setClaim(null);
+  }
   const [worked, setWorked] = useState(atWork);
   if (worked !== atWork) {
     setWorked(atWork);
     // The bot begins at what they said: the line shows what it does, with nothing of theirs in the field.
-    if (atWork && !written) {
-      setWriting(false);
-      setClaim(null);
-    }
+    if (atWork && !written) leaveField();
   }
-  // The field is to take the keys as it next shows: the person asked for it, here or with the shortcut.
-  const [takes, setTakes] = useState(false);
+  // The field is to take the keys: as it first shows, and each time they ask for it.
+  const [takes, setTakes] = useState(true);
   const write = () => {
     setWriting(true);
     setTakes(true);
@@ -214,33 +207,47 @@ export function ScreenBar({
     if (!asks && phase._tag !== "consent") write();
   }
 
-  const deaf = ears._tag === "off" ? ears.why : null;
+  const mode = modeOf(bar, hears, writing);
   const armed = useArmed(busy(bar) ? "stop" : "close");
+  const typed = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (phase._tag === "consent" || mode === "asking" || mode === "over") return;
+    // Where something is written, the keys are its own.
+    if (event.target instanceof Element && event.target.matches("input, textarea")) return;
+    if (event.key === "Escape") {
+      // One meant to stop the bot does not close the bar.
+      if (resting && armed) said({ _tag: "close" });
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    // The field has the keys before the letter is written, so it goes there. "Dead" begins an accent.
+    if (event.key === "Dead" || event.key.trim().length === 1) flushSync(write);
+  });
+  useEffect(() => {
+    const listener = (event: globalThis.KeyboardEvent) => typed(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+  const form = useId();
+
+  const deaf = ears._tag === "off" ? ears.why : null;
   const end = <EndButton bar={bar} armed={armed} said={said} />;
 
   if (phase._tag === "consent") {
-    return (
-      <Consent
-        bar={bar}
-        phase={phase}
-        end={end}
-        said={said}
-        onAgree={() => {
-          setTakes(true);
-          said({ _tag: "agree" });
-        }}
-      />
-    );
+    return <screenConsent.Component bar={bar} phase={phase} end={end} said={said} />;
   }
 
-  /** What the empty field says: to speak only once nothing they say is lost. */
-  const invitation = () => {
-    const speak = ears._tag === "on" && ears.takes;
-    if (phase._tag === "opening" && !speak) return t("screenBar.opening");
-    if (ears._tag === "on" && !speak) return t("screenBar.microphone.starting");
-    if (!resting && phase._tag !== "opening") return t("screenBar.askElse");
-    return t(ears._tag === "on" ? "screenBar.tell" : "screenBar.ask", { name: bot.name });
-  };
+  /** What the empty field says. */
+  const invitation =
+    phase._tag === "opening" && !hears
+      ? t("screenBar.opening")
+      : resting || phase._tag === "opening"
+        ? t("screenBar.ask", { name: bot.name })
+        : t("screenBar.askElse");
+  /** What they can say in place of a press on an answer. */
+  const aloud =
+    hears && ears.takes
+      ? t(phase._tag === "yours" ? "screenBar.sayDone" : "screenBar.sayYesNo")
+      : null;
   const answer = (yes: boolean) =>
     said(phase._tag === "asking" ? { _tag: "answer", yes } : { _tag: yes ? "did" : "stop" });
   // Nothing does with no run there, unless one is on its way.
@@ -253,20 +260,29 @@ export function ScreenBar({
         phase={phase}
         beside={bar.beside}
         microphone={
-          canHear && ears._tag === "on" && <Microphone ears={ears} onNote onClick={onMicrophone} />
+          canHear && hears && <Microphone ears={ears} meter onNote onClick={onMicrophone} />
         }
+        aloud={aloud}
         onAnswer={answer}
       />
     );
   }
 
-  const mode = modeOf(bar, writing);
-  const microphone = canHear && <Microphone ears={ears} onClick={onMicrophone} />;
-  /** Asks for something: the bar goes back to its line, which says what the bot is at. */
+  const microphone = canHear && (
+    <Microphone
+      ears={ears}
+      meter={mode !== "line"}
+      onClick={() => {
+        // With nothing written, turned on it is to speak, and turned off to write.
+        if (!written) leaveField();
+        if (hears) setTakes(true);
+        onMicrophone();
+      }}
+    />
+  );
   const request = (sent: ScreenBarSaid) => {
     said(sent);
     onWrote();
-    setWriting(false);
   };
   const problem =
     phase._tag === "problem" ? t(`screenProblem.${phase.problem}`, { name: bot.name }) : null;
@@ -275,23 +291,27 @@ export function ScreenBar({
     <div className={cn("flex flex-col gap-1.5", WIDTH)}>
       <section
         aria-label={t("screenBar.label", { name: bot.name })}
-        className="flex min-h-10 items-center gap-2 rounded-[20px] border border-border bg-surface ps-1.5 pe-1 text-sm text-foreground shadow-lift [-webkit-app-region:drag]"
+        className="flex min-h-10 flex-wrap items-center gap-x-2 rounded-[20px] border border-border bg-surface ps-1.5 pe-1 text-sm text-foreground shadow-lift [-webkit-app-region:drag]"
       >
-        <BotAvatar avatar={bot.avatar} seed={bot.id} state={faceOf(bar, ears)} size={24} />
+        <BotAvatar
+          avatar={bot.avatar}
+          seed={bot.id}
+          state={faceOf(bar, ears)}
+          size={28}
+          className="my-1.25 self-start"
+        />
         {asks ? (
-          <Question key={keyOf(phase)} phase={phase} onAnswer={answer}>
-            {microphone}
-            {end}
-          </Question>
+          <Question key={keyOf(phase)} phase={phase} aloud={aloud} onAnswer={answer} />
         ) : mode === "field" ? (
           <Field
+            id={form}
             text={text}
             takes={takes}
             onTaken={() => setTakes(false)}
             // With the microphone on, one who has written nothing may be speaking.
-            holds={ears._tag === "off" || written || claim !== null}
+            holds={!hears || written || claim !== null}
             onPress={claims}
-            placeholder={invitation()}
+            placeholder={invitation}
             onText={(next) => {
               setText(next);
               // What is being written stays in sight, whatever the bot begins at meanwhile.
@@ -302,37 +322,48 @@ export function ScreenBar({
             onSend={() => {
               request({ _tag: "write", text: text.trim() });
               setText("");
+              leaveField();
             }}
             onLeave={() => {
-              setClaim(null);
-              if (text !== "") setText("");
-              else if (resting) said({ _tag: "close" });
-              else setWriting(false);
+              if (text !== "") {
+                setText("");
+                setClaim(null);
+              } else if (resting && !hears) said({ _tag: "close" });
+              else leaveField();
             }}
-          >
-            {microphone}
-            {end}
-          </Field>
+          />
         ) : mode === "over" ? (
-          <>
-            <p role="alert" className="min-w-0 flex-1 py-2 text-pretty">
-              {problem}
-            </p>
-            <span className={cn("flex", noDrag)}>{end}</span>
-          </>
+          <p role="alert" className="min-w-0 flex-1 py-2 text-pretty">
+            {problem}
+          </p>
         ) : (
-          <>
-            <LineButton onClick={write}>
-              <span role="status" className="flex min-w-0 flex-1">
-                <Line bar={bar} />
-              </span>
-            </LineButton>
-            <span className={cn("flex shrink-0 items-center gap-0.5", noDrag)}>
-              {microphone}
-              {end}
-            </span>
-          </>
+          <Line bar={bar} ears={ears} />
         )}
+        {/* The same buttons in the same places whatever stands before them: none moves under a press. */}
+        <span className={cn("flex h-9.5 shrink-0 items-center gap-0.5 self-start", noDrag)}>
+          {mode === "field" && written ? (
+            <Button
+              type="submit"
+              form={form}
+              size="icon-sm"
+              variant="primary"
+              aria-label={t("screenBar.send")}
+              title={t("screenBar.send")}
+              className="size-7"
+            >
+              <Icon icon={ArrowUpIcon} size="sm" />
+            </Button>
+          ) : (
+            (mode === "line" || (mode === "field" && (hears || !resting))) && (
+              <WriteButton
+                writing={mode === "field"}
+                onClick={mode === "field" ? leaveField : write}
+              />
+            )
+          )}
+          {mode !== "over" && microphone}
+          {end}
+        </span>
       </section>
       {deaf !== null && (
         <Aside alert>
@@ -383,30 +414,31 @@ const useSeen = (shown = true): boolean => {
   return seen;
 };
 
-/** The bar's line where a press on it makes it the field. */
-function LineButton({
+/** The press that puts the field in the string's place, and takes it away again. */
+function WriteButton({
+  writing,
   onClick,
-  children,
 }: {
+  readonly writing: boolean;
   readonly onClick: () => void;
-  readonly children: ReactNode;
 }) {
   const { t } = useI18n();
+  // It comes up where Send was.
   const seen = useSeen();
   return (
-    <button
-      type="button"
-      title={t("screenBar.askElse")}
-      className={cn(
-        "flex min-h-9 min-w-0 flex-1 cursor-text items-center rounded-sm py-2 text-start text-pretty focus-visible:outline-2 focus-visible:outline-accent",
-        noDrag,
-      )}
+    <Button
+      size="icon-sm"
+      variant="ghost-muted"
+      aria-pressed={writing}
+      aria-label={t("screenBar.write")}
+      title={t("screenBar.write")}
+      className={cn("size-7", writing && "bg-muted text-foreground")}
       onClick={() => {
         if (seen) onClick();
       }}
     >
-      {children}
-    </button>
+      <Icon icon={KeyboardIcon} size="sm" />
+    </Button>
   );
 }
 
@@ -480,13 +512,16 @@ function EndButton({
   );
 }
 
-/** The microphone: how loud it is while something hears it, and the press that turns it on or off. */
+/** The microphone: the press that turns it on or off, and how loud it is where no string shows that. */
 function Microphone({
   ears,
+  meter,
   onNote = false,
   onClick,
 }: {
   readonly ears: EarsState;
+  /** Nothing else shows how loud it is. */
+  readonly meter: boolean;
   /** It stands on a note, whose colors are not the theme's. */
   readonly onNote?: boolean;
   readonly onClick: () => void;
@@ -506,7 +541,9 @@ function Microphone({
       {...(onNote && { style: { color: speech.answer } })}
       onClick={onClick}
     >
-      {on ? (
+      {!on ? (
+        <Icon icon={MicOffIcon} size="sm" />
+      ) : meter ? (
         <LevelBars level={ears.level} label={t("recorder.voice")} className="h-4 gap-0.5" />
       ) : (
         <Icon icon={MicIcon} size="sm" />
@@ -515,10 +552,10 @@ function Microphone({
   );
 }
 
-/** What the bot is at, in one line that changes in place. */
-function Line({ bar }: { readonly bar: ScreenBarState }) {
+/** What the bot is at, in one line that changes in place, and the string it hears the person through. */
+function Line({ bar, ears }: { readonly bar: ScreenBarState; readonly ears: EarsState }) {
   const { t } = useI18n();
-  const { phase } = bar;
+  const { bot, phase } = bar;
   const quiet = phase._tag === "working" && phase.doing === null;
   const [late, setLate] = useState(false);
   if (!quiet && late) setLate(false);
@@ -527,17 +564,50 @@ function Line({ bar }: { readonly bar: ScreenBarState }) {
     const timer = window.setTimeout(() => setLate(true), STILL_LOOKING);
     return () => window.clearTimeout(timer);
   }, [quiet]);
-  const { text, muted } = ((): { readonly text: string; readonly muted: boolean } => {
+  const words = ((): { readonly text: string; readonly muted: boolean } | null => {
     if (phase._tag === "waiting")
-      return { text: t("screenBar.waiting", { name: bar.bot.name }), muted: false };
+      return { text: t("screenBar.waiting", { name: bot.name }), muted: false };
     if (phase._tag === "stopped") return { text: t("screenBar.stopped"), muted: true };
     // A request waits for the screen, which GNOME may still be asking about.
-    if (phase._tag === "opening") return { text: t("screenBar.opening"), muted: true };
-    if (phase._tag === "working" && phase.doing !== null)
-      return { text: phase.doing, muted: false };
-    return { text: t(late ? "screenBar.stillLooking" : "screenBar.looking"), muted: true };
+    if (phase._tag === "opening" && phase.asked)
+      return { text: t("screenBar.opening"), muted: true };
+    if (phase._tag === "working") {
+      if (phase.doing !== null) return { text: phase.doing, muted: false };
+      return { text: t(late ? "screenBar.stillLooking" : "screenBar.looking"), muted: true };
+    }
+    if (ears._tag === "off") return null;
+    if (!ears.takes) return { text: t("screenBar.microphone.starting"), muted: true };
+    // Until they have spoken once: what to do here.
+    return ears.worded === 0 && phase._tag !== "problem"
+      ? { text: t("screenBar.speak"), muted: true }
+      : null;
   })();
-  return <SwapText text={text} {...(muted && { className: "text-muted-foreground" })} />;
+  return (
+    <div className="flex min-h-9.5 min-w-0 flex-1 items-center">
+      <span
+        role="status"
+        // What drags the window shows no tooltip, and this one has the words whole.
+        className={cn("flex min-w-0", words !== null && "me-2.5", noDrag)}
+        {...(words !== null && { title: words.text })}
+      >
+        {words !== null ? (
+          <SwapText
+            text={words.text}
+            className={cn("swap-in", words.muted && "text-muted-foreground")}
+          />
+        ) : (
+          <span className="sr-only">{t("screenBar.hears", { name: bot.name })}</span>
+        )}
+      </span>
+      {ears._tag === "on" && (
+        <VoiceString
+          level={ears.level}
+          taut={ears.takes}
+          color={`var(--bot-${resolveAvatar(bot.avatar).color})`}
+        />
+      )}
+    </div>
+  );
 }
 
 /**
@@ -546,6 +616,7 @@ function Line({ bar }: { readonly bar: ScreenBarState }) {
  * has the keys and `holds` for them.
  */
 function Field({
+  id,
   text,
   holds,
   takes,
@@ -557,8 +628,9 @@ function Field({
   onLost,
   onSend,
   onLeave,
-  children,
 }: {
+  /** The form's, which the bar's Send submits. */
+  readonly id: string;
   readonly text: string;
   readonly holds: boolean;
   /** It is to take the keys, which `onTaken` says it did. */
@@ -572,9 +644,7 @@ function Field({
   readonly onLost: () => void;
   readonly onSend: () => void;
   readonly onLeave: () => void;
-  readonly children: ReactNode;
 }) {
-  const { t } = useI18n();
   const input = useRef<HTMLInputElement>(null);
   const [keys, setKeys] = useState(false);
   const typing = useRef(false);
@@ -586,7 +656,7 @@ function Field({
   const taken = useEffectEvent(onTaken);
   useLayoutEffect(() => {
     if (!takes) return;
-    input.current?.focus();
+    input.current?.focus({ preventScroll: true });
     input.current?.select();
     taken();
   }, [takes]);
@@ -597,7 +667,8 @@ function Field({
   useEffect(() => () => tell(false), []);
   return (
     <form
-      className="flex min-w-0 flex-1 items-center gap-0.5"
+      id={id}
+      className="swap-in flex min-w-0 flex-1 items-center"
       onSubmit={(event) => {
         event.preventDefault();
         if (empty) return;
@@ -631,21 +702,6 @@ function Field({
           onLeave();
         }}
       />
-      <span className={cn("flex shrink-0 items-center gap-0.5", noDrag)}>
-        {!empty && (
-          <Button
-            type="submit"
-            size="icon-sm"
-            variant="primary"
-            aria-label={t("screenBar.send")}
-            title={t("screenBar.send")}
-            className="size-7"
-          >
-            <Icon icon={ArrowUpIcon} size="sm" />
-          </Button>
-        )}
-        {children}
-      </span>
     </form>
   );
 }
@@ -676,30 +732,34 @@ const keyOf = (phase: Asks) => `${phase.told ?? ""} ${phase._tag === "asking" ? 
 /** The bot asks before it goes on, or waits for a step of the person's, on the bar itself. */
 function Question({
   phase,
+  aloud,
   onAnswer,
-  children,
 }: {
   readonly phase: Asks;
+  /** What they can say instead; null while nothing hears them. */
+  readonly aloud: string | null;
   readonly onAnswer: (yes: boolean) => void;
-  readonly children: ReactNode;
 }) {
   const { t } = useI18n();
   const id = useId();
   const { answer, onKeyDown } = useAnswer(onAnswer);
-  const text = phase._tag === "asking" ? phase.text : t("screenBar.yours");
+  // A step that says what to do needs no "Your turn" under it.
+  const text =
+    phase._tag === "asking" ? phase.text : phase.told === null ? t("screenBar.yours") : null;
   return (
-    <div
-      role="group"
-      aria-labelledby={id}
-      // A question that leaves the answers no room beside it has them on a line of their own.
-      className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2"
-      onKeyDown={onKeyDown}
-    >
-      <p id={id} role="alert" className="min-w-0 grow py-2 text-pretty break-words">
+    <>
+      <p id={id} role="alert" className="min-w-0 flex-1 py-2 text-pretty break-words">
         {phase.told !== null && <span className="block">{phase.told}</span>}
         {text}
       </p>
-      <span className={cn("flex min-h-9 shrink-0 items-center gap-1", noDrag)}>
+      {/* Read before the bar's own buttons, and drawn under them. */}
+      <div
+        role="group"
+        aria-labelledby={id}
+        className={cn("order-last flex basis-full items-center gap-1 ps-9 pe-0.5 pb-1.5", noDrag)}
+        onKeyDown={onKeyDown}
+      >
+        <span className="me-auto text-xs text-muted-foreground">{aloud}</span>
         {phase._tag === "asking" && (
           <Button size="sm" variant="ghost" className="h-7 px-2.5" onClick={() => answer(false)}>
             {t("screenBar.notNow")}
@@ -708,9 +768,8 @@ function Question({
         <Button size="sm" variant="primary" className="h-7 px-3" onClick={() => answer(true)}>
           {t(phase._tag === "asking" ? "screenBar.yes" : "screenBar.did")}
         </Button>
-        {children}
-      </span>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -738,12 +797,15 @@ function QuestionBeside({
   phase,
   beside,
   microphone,
+  aloud,
   onAnswer,
 }: {
   readonly bot: ScreenBot;
   readonly phase: Asks;
   readonly beside: ScreenBeside | null;
   readonly microphone: ReactNode;
+  /** What they can say instead; null while nothing hears them. */
+  readonly aloud: string | null;
   readonly onAnswer: (yes: boolean) => void;
 }) {
   const { t } = useI18n();
@@ -785,8 +847,9 @@ function QuestionBeside({
               {question}
             </p>
           )}
-          <span className="flex items-center gap-1.5">
+          <span className="flex flex-wrap items-center justify-end gap-1.5">
             {microphone}
+            {aloud !== null && <span className="pe-1 text-[15px] font-normal">{aloud}</span>}
             <AnswerButton onClick={() => answer(false)}>
               {t(question === null ? "screenBar.stop" : "screenBar.notNow")}
             </AnswerButton>
@@ -826,9 +889,6 @@ function AnswerButton({
     </button>
   );
 }
-
-/** What hangs under the bar: a surface as wide as it. */
-const hanging = "rounded-[20px] border border-border bg-surface text-sm shadow-lift";
 
 /**
  * What the bot said about nothing on the screen, as it says it: a note as
@@ -946,130 +1006,4 @@ function WhyDeaf({ why, name }: { readonly why: Deafness; readonly name: string 
     case "unavailable":
       return i18n.t("screenBar.deaf.unavailable", { name });
   }
-}
-
-/** That the microphone starts on, or will once something can hear, and where its sound goes. */
-function WhatHears({
-  hears,
-  name,
-}: {
-  readonly hears: ScreenHearing | null;
-  readonly name: string;
-}) {
-  const { t } = useI18n();
-  if (hears === null) {
-    return t("screenBar.consent.hears", { name, listener: t("screenBar.consent.listener") });
-  }
-  const { live, phrases } = hears;
-  const listener = live ?? phrases;
-  if (listener === null) return t("screenBar.consent.hears.later", { name });
-  return t("screenBar.consent.hears", {
-    name,
-    listener:
-      live === null || phrases === null || live === phrases
-        ? listener
-        : t("screenBar.consent.listeners", { live, phrases }),
-  });
-}
-
-/**
- * The first time on this computer: what the bot sees and uses, where the
- * pictures go, how to stop it, and what macOS still has to allow.
- */
-function Consent({
-  bar,
-  phase,
-  end,
-  said,
-  onAgree,
-}: {
-  readonly bar: ScreenBarState;
-  readonly phase: Phase<"consent">;
-  readonly end: ReactNode;
-  readonly said: (said: ScreenBarSaid) => void;
-  readonly onAgree: () => void;
-}) {
-  const { t } = useI18n();
-  const id = useId();
-  const { bot, acts } = bar;
-  const { needs, hears } = phase;
-  const ready = needs.length === 0;
-  return (
-    <section aria-labelledby={id} className={cn("text-foreground shadow-lift", hanging, WIDTH)}>
-      <header className="flex h-10 items-center gap-2 ps-1.5 pe-1 [-webkit-app-region:drag]">
-        <BotAvatar avatar={bot.avatar} seed={bot.id} state="idle" size={24} />
-        <h1 id={id} className="min-w-0 flex-1 truncate font-semibold">
-          {t("screenBar.label", { name: bot.name })}
-        </h1>
-        <span className={cn("flex", noDrag)}>{end}</span>
-      </header>
-      <ul className="flex flex-col gap-2.5 px-4 pt-1.5 pb-3">
-        <Fact icon={EyeIcon}>
-          {t("screenBar.consent.sees", {
-            name: bot.name,
-            account: bar.account ?? t("screenBar.consent.account"),
-          })}
-        </Fact>
-        <Fact icon={MicIcon}>
-          <WhatHears hears={hears} name={bot.name} />
-        </Fact>
-        <Fact icon={MousePointerIcon}>
-          {t(acts ? "screenBar.consent.uses" : "screenBar.pointsOnly", { name: bot.name })}
-        </Fact>
-        <Fact icon={OctagonPauseIcon}>
-          {t(
-            !acts
-              ? "screenBar.consent.stop.pointsOnly"
-              : bar.escapeStops
-                ? "screenBar.consent.stop.escape"
-                : "screenBar.consent.stop",
-          )}
-        </Fact>
-      </ul>
-      {!ready && (
-        <ul
-          aria-label={t("recordSheet.access")}
-          className="mx-4 flex flex-col border-t border-border py-1.5"
-        >
-          {needs.map((permission) => (
-            <li key={permission} className="flex min-h-9 items-center gap-2">
-              <span className="min-w-0 flex-1 text-xs text-pretty">
-                {t(`screenBar.consent.${permission}`)}
-              </span>
-              <Button
-                size="sm"
-                className="h-7 px-2.5"
-                onClick={() => said({ _tag: "allow", permission })}
-              >
-                {t("screenBar.consent.allow")}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="flex justify-end px-3 pb-3">
-        <Button
-          size="sm"
-          variant="primary"
-          aria-disabled={!ready || undefined}
-          onClick={() => {
-            if (ready) onAgree();
-          }}
-        >
-          {t("screenBar.consent.agree", { name: bot.name })}
-        </Button>
-      </div>
-    </section>
-  );
-}
-
-function Fact({ icon, children }: { readonly icon: IconGlyph; readonly children: ReactNode }) {
-  return (
-    <li className="flex gap-2.5 text-pretty">
-      <span className="flex h-5 items-center text-muted-foreground">
-        <Icon icon={icon} size="sm" />
-      </span>
-      <span className="min-w-0 flex-1">{children}</span>
-    </li>
-  );
 }

@@ -2229,13 +2229,15 @@ function ScreenRecordingSection() {
 }
 
 const earsOff: EarsState = { _tag: "off", why: null };
+/** On, with nobody speaking now, though they have before. */
 const earsOn = {
   _tag: "on",
-  level: heldLevel,
+  level: { open: () => ({ read: () => 0, close: () => undefined }) },
   by: "ChatGPT",
   takes: true,
-  worded: 0,
+  worded: 1,
 } satisfies EarsState;
+const earsHearing: EarsState = { ...earsOn, level: heldLevel };
 
 /** A wallpaper under what floats over the screen, a light one or a dark one, as a photo would be. */
 const wallpapers: Readonly<Record<keyof Themed, string>> = {
@@ -2246,15 +2248,19 @@ const wallpapers: Readonly<Record<keyof Themed, string>> = {
 
 function BarFrame({
   label,
+  width = 420,
   height,
   wallpaper,
   bar,
   ears = bar.hears === null ? earsOff : earsOn,
   ...props
-}: { label: string; height: number; wallpaper: keyof Themed } & Pick<ScreenBarProps, "bar"> &
+}: { label: string; width?: number; height: number; wallpaper: keyof Themed } & Pick<
+  ScreenBarProps,
+  "bar"
+> &
   Partial<Omit<ScreenBarProps, "bar">>) {
   return (
-    <Frame label={label} width={420} height={height}>
+    <Frame label={label} width={width} height={height}>
       <div
         className="flex h-full items-start justify-center pt-2"
         style={{ background: wallpapers[wallpaper] }}
@@ -2351,10 +2357,21 @@ function OnYourScreenSection() {
               />
             </div>
           </Labeled>
-          <Labeled label="One line, the microphone and one round button; the face says the state">
+          <Labeled label="What it is at, the string it hears the person through, and round buttons that keep their places; the face says the state">
             <div className="flex flex-wrap gap-4">
               <BarFrame
                 label="Opening"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(
+                  scout,
+                  { _tag: "opening", asks: false, asked: false },
+                  { hears: null },
+                )}
+                ears={{ ...earsOn, by: null, takes: false, worded: 0 }}
+              />
+              <BarFrame
+                label="Opening, with the microphone off"
                 height={64}
                 wallpaper={theme}
                 bar={sampleBar(
@@ -2380,17 +2397,31 @@ function OnYourScreenSection() {
                 bar={sampleBar(scout, { _tag: "opening", asks: false, asked: true })}
               />
               <BarFrame
-                label="Ready, listening"
+                label="Ready, before their first words"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "ready" })}
+                ears={{ ...earsOn, worded: 0 }}
+              />
+              <BarFrame
+                label="Ready, and they speak"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "ready" })}
+                ears={earsHearing}
+              />
+              <BarFrame
+                label="Ready, and nobody speaks"
                 height={64}
                 wallpaper={theme}
                 bar={sampleBar(scout, { _tag: "ready" })}
               />
               <BarFrame
-                label="Ready, with the microphone being turned on"
+                label="Ready, writing with the microphone on"
                 height={64}
                 wallpaper={theme}
                 bar={sampleBar(scout, { _tag: "ready" })}
-                ears={{ ...earsOn, by: null, takes: false }}
+                focus={1}
               />
               <BarFrame
                 label="Ready, with the microphone off"
@@ -2433,8 +2464,22 @@ function OnYourScreenSection() {
                 bar={sampleBar(scout, { _tag: "working", doing: "Reading the invoice" })}
               />
               <BarFrame
+                label="Working, and they speak over it"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(wren, { _tag: "working", doing: "Reading the invoice" })}
+                ears={earsHearing}
+              />
+              <BarFrame
+                label="Working, with the microphone off"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "working", doing: "Reading the invoice" })}
+                ears={earsOff}
+              />
+              <BarFrame
                 label="Working, a long line"
-                height={80}
+                height={64}
                 wallpaper={theme}
                 bar={sampleBar(scout, {
                   _tag: "working",
@@ -2456,7 +2501,7 @@ function OnYourScreenSection() {
               />
               <BarFrame
                 label="Asking"
-                height={64}
+                height={100}
                 wallpaper={theme}
                 bar={sampleBar(scout, {
                   _tag: "asking",
@@ -2475,9 +2520,11 @@ function OnYourScreenSection() {
                   told: null,
                   about: null,
                 })}
+                ears={earsHearing}
               />
               <BarFrame
                 label="Asking about a part of the screen, above it"
+                width={480}
                 height={150}
                 wallpaper={theme}
                 bar={sampleBar(
@@ -2493,6 +2540,7 @@ function OnYourScreenSection() {
               />
               <BarFrame
                 label="A step for the person, at a part of the screen"
+                width={480}
                 height={150}
                 wallpaper={theme}
                 bar={sampleBar(
@@ -2507,7 +2555,7 @@ function OnYourScreenSection() {
               />
               <BarFrame
                 label="A step for the person, with no room beside it"
-                height={120}
+                height={100}
                 wallpaper={theme}
                 bar={sampleBar(scout, {
                   _tag: "yours",

@@ -36,6 +36,8 @@ function useSize(
     const element = root.current;
     if (element === null || !shown) return;
     const observer = new ResizeObserver(() => {
+      // The first yes is still on its way (`consent.ts`): the window would show with nothing in it.
+      if (element.childElementCount === 0) return;
       const { offsetWidth: width, offsetHeight: height } = element;
       if (width > 0 && height > 0) app.said({ _tag: "size", width, height, beside });
     });
