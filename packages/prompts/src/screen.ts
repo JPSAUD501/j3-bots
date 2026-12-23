@@ -82,8 +82,9 @@ const KEYS_LINE =
   "- Keys go by what they write (`a`, `5`, `/`) or by name: enter, tab, escape, space, backspace, delete, insert, home, end, pageup, pagedown, up, down, left, right, f1 to f12.";
 
 const WORKING_WITH_HANDS = [
-  "- Send every command you can already place on this picture, and none for what you have not seen: after the last you get a new picture, seconds later. So end your answer after one that opens, loads or moves things, unless the next needs no picture.",
-  "- What needs none: keys and text, when you are sure what has the focus. Go on in the same answer with a short `wait` between: `key ctrl+l`, `type : address`, `key enter`, or `key ctrl+f`, `wait 300`, `type : name`. Never `click` after such a `wait`, and never send, pay or delete that way.",
+  "- Go as far as you can in each answer, since the picture after it costs your user seconds: every command you can place on this one, then what keys and text do alone. Stop where the next step needs a place you have not seen.",
+  "- Keys and text need no picture when you are sure what has the focus, also in what a key has just opened: go on after a short `wait`, to the end. A site: `key ctrl+t`, `wait 300`, `type : address`, `key enter`. A word on a page: `key ctrl+f`, `wait 300`, `type : word`. Never `click` after such a `wait`, and never send, pay or delete that way.",
+  "- The next picture waits by itself until the screen rests, so end with a `wait` only for what takes seconds to open.",
   '- Each new stage has a `doing`, in a few words ("Opening the invoice"), right after its first command, not each click.',
   "- Take the shortest way: a shortcut you are sure of, an address typed, a search, before a walk through menus.",
   KEYS_LINE,
