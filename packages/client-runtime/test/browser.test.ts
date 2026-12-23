@@ -222,6 +222,14 @@ it.layer(server, { excludeTestServices: true })("the bot's browser", (it) => {
     }).pipe(Effect.scoped, Effect.provide(client)),
   );
 
+  it.effect("says where the tab runs, as an app without the list of tabs reads it", () =>
+    Effect.gen(function* () {
+      const { view } = yield* watch(yield* scene);
+      const { where } = yield* waitFor(view.state, (state) => state.where !== null);
+      assert.deepStrictEqual(where, { kind: "server" });
+    }).pipe(Effect.scoped, Effect.provide(client)),
+  );
+
   it.effect("stops for good when the tab closes", () =>
     Effect.gen(function* () {
       const opened = yield* scene;

@@ -410,6 +410,11 @@ export const makeDriverPage = (options: {
     const onDialogClosed = () => {
       dialog = undefined;
     };
+    /** How many windows the page opened, by a link, a form or its script: each is a tab of its own. */
+    let windowsOpened = 0;
+    const onWindowOpen = () => {
+      windowsOpened++;
+    };
     const onRequest = (request: Request) => {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loadError = null;
     };
@@ -427,12 +432,14 @@ export const makeDriverPage = (options: {
     page.on("requestfailed", onRequestFailed);
     cdp.on("Page.javascriptDialogClosed", onDialogClosed);
     cdp.on("Page.frameNavigated", onDocument);
+    cdp.on("Page.windowOpen", onWindowOpen);
     // The page's events reach this session only once it asks for them.
     yield* attempt(() => cdp.send("Page.enable")).pipe(Effect.ignore);
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         cdp.off("Page.javascriptDialogClosed", onDialogClosed);
         cdp.off("Page.frameNavigated", onDocument);
+        cdp.off("Page.windowOpen", onWindowOpen);
         for (const session of frameSessions.values())
           void session.then((opened) => opened.detach()).catch(() => undefined);
         frameSessions.clear();
@@ -961,7 +968,9 @@ export const makeDriverPage = (options: {
 
     /**
      * One action, within its time. An action that opens a dialog ends there,
-     * for the bot to answer it: the page runs nothing until then.
+     * for the bot to answer it: the page runs nothing until then. One during
+     * which the page opened a window says so, for whoever drives it to wait
+     * for that tab.
      */
     const act = (
       action: BrowserAction,
@@ -972,6 +981,7 @@ export const makeDriverPage = (options: {
         const timeoutMs =
           ("timeoutMs" in action ? action.timeoutMs : undefined) ?? DEFAULT_BROWSER_TIMEOUT_MS;
         const deadline = yield* deadlineIn(timeoutMs);
+        const openedBefore = windowsOpened;
         return yield* Effect.raceFirst(
           runAction(action, deadline, pointer).pipe(Effect.scoped),
           dialogOpens.pipe(
@@ -1000,6 +1010,9 @@ export const makeDriverPage = (options: {
                 }),
               ),
           }),
+          Effect.map((done) =>
+            windowsOpened === openedBefore ? done : { ...done, opened: true as const },
+          ),
         );
       });
 

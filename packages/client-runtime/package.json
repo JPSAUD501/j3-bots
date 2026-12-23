@@ -30,6 +30,10 @@
       "types": "./src/react/index.ts",
       "import": "./src/react/index.ts"
     },
+    "./react/openParked": {
+      "types": "./src/react/openParked.ts",
+      "import": "./src/react/openParked.ts"
+    },
     "./react/readable": {
       "types": "./src/react/readable.ts",
       "import": "./src/react/readable.ts"

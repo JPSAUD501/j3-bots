@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { botColors } from "@j3-bots/design-tokens/names";
 import * as Schema from "effect/Schema";
-import { BotId, DeviceId, MAX_ID_LENGTH, NonNegativeInt } from "./base.ts";
+import { BotId, DeviceId, MAX_ID_LENGTH, NonNegativeInt, OpenLiterals } from "./base.ts";
 
 // J3 Bots' browser (decision 0110): tabs J3 Bots runs itself, on a desktop
 // app's own browser or on the server's, shared by the person and every bot
@@ -198,6 +198,26 @@ export const BrowserPasskey = Schema.Struct({
 export type BrowserPasskey = typeof BrowserPasskey.Type;
 
 /**
+ * Why a parked tab did not open again for the person, or closed as they
+ * watched it. No browser could take it: the server's cannot start
+ * (`browser-unavailable`) or this server runs none (`browser-app-only`), or
+ * it is full (`browser-full`). The one that took it did not open its page: not
+ * in time (`browser-page-timeout`), or failing (`browser-page-failed`), or it
+ * refuses the address (`browser-address-refused`). Or its page or its browser
+ * stopped working (`browser-page-crashed`).
+ */
+export const BROWSER_TAB_PROBLEMS = [
+  "browser-unavailable",
+  "browser-app-only",
+  "browser-full",
+  "browser-page-timeout",
+  "browser-page-failed",
+  "browser-address-refused",
+  "browser-page-crashed",
+] as const;
+export type BrowserTabProblem = (typeof BROWSER_TAB_PROBLEMS)[number];
+
+/**
  * Where a tab runs now.
  *
  * - `desktop`: in the J3 Bots app on that computer, in its own browser.
@@ -211,7 +231,12 @@ export type BrowserPasskey = typeof BrowserPasskey.Type;
  * - `parked`: its host went away (the app closed, or the server's browser
  *   let an idle tab go). It keeps its address and title, and the next bot
  *   that uses it opens it again where a new tab opens: in the app the person
- *   used last, else on the server.
+ *   used last, else on the server. So does the person who watches it, with an
+ *   `open` frame, as `opens` says: `now`, as their view shows it; `asked`,
+ *   once they press for it, since the computer it last ran on (`device`, when
+ *   known) closes its own copy when it comes back, or since it just failed
+ *   (`problem`); `opening`, a browser is opening it already. A server before
+ *   `opens` never sends it: only a bot opens a parked tab there.
  */
 export const BrowserTabWhere = Schema.Union([
   Schema.Struct({
@@ -221,7 +246,12 @@ export const BrowserTabWhere = Schema.Union([
     pointers: Schema.optionalKey(Schema.Literal(true)),
   }),
   Schema.Struct({ kind: Schema.Literal("server") }),
-  Schema.Struct({ kind: Schema.Literal("parked") }),
+  Schema.Struct({
+    kind: Schema.Literal("parked"),
+    opens: Schema.optionalKey(OpenLiterals(["now", "opening", "asked"])),
+    problem: Schema.optionalKey(OpenLiterals(BROWSER_TAB_PROBLEMS)),
+    device: Schema.optionalKey(DeviceId),
+  }),
 ]);
 export type BrowserTabWhere = typeof BrowserTabWhere.Type;
 
@@ -608,7 +638,7 @@ export const BrowserServerFrame = Schema.Union([
    * The person's input was not applied: the tab runs in no browser now, so
    * nothing took it, and it holds the tab for nobody. `away`: the app it
    * runs in lost its connection, and the tab waits for it (`BrowserTabWhere`
-   * `away`); `parked`: it runs nowhere until a bot uses it again. One for
+   * `away`); `parked`: it runs nowhere until it is opened again. One for
    * each input that would have used the page or answered its dialog, never
    * for moving the pointer. Only from a server that shares its tabs.
    */
@@ -616,6 +646,8 @@ export const BrowserServerFrame = Schema.Union([
     type: Schema.Literal("refused"),
     reason: Schema.Literals(["away", "parked"]),
   }),
+  /** Where the tab runs, as the list of tabs says it, as the socket opens and on every change. */
+  Schema.Struct({ type: Schema.Literal("where"), where: BrowserTabWhere }),
   /** The tab is closed, or never existed. */
   Schema.Struct({ type: Schema.Literal("gone") }),
   /** Sent every 15 s; answer with `pong`. A socket silent for 45 s is taken for dropped. */
@@ -744,6 +776,13 @@ export const BrowserClientFrame = Schema.Union([
     type: Schema.Literal("release"),
     idle: Schema.optionalKey(Schema.Literal(true)),
   }),
+  /**
+   * Open the tab again, parked: the person is looking at its page. Never sent
+   * for a picture alone, as a list of tabs takes, which starts no browser. Does
+   * nothing while the tab runs, or a browser is opening it. How it goes is the
+   * tab's `where`.
+   */
+  Schema.Struct({ type: Schema.Literal("open") }),
   ...pageInputFrames,
   Schema.Struct({ type: Schema.Literal("navigate"), url: BrowserWebAddress }),
   Schema.Struct({ type: Schema.Literal("back") }),

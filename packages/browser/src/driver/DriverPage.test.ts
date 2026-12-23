@@ -69,6 +69,11 @@ const PAGES: Readonly<Record<string, string>> = {
     <button>Plan: "Lisboa" it's ${"very ".repeat(30)}long</button>
     <label><input type="checkbox" id="keep"> Keep hunter-two-secret <input type="password" value="hunter-two-secret"></label>`,
   "/dialog": `<title>Dialog</title><button onclick="document.title = String(confirm('Leave?'))">Leave</button>`,
+  // What opens a new tab: a link that asks for one, and the page's own script.
+  "/shop": `<title>Shop</title>
+    <a href="/other" target="_blank">Pay</a>
+    <button onclick="window.open('/other')">Preview</button>
+    <button onclick="document.title = 'stayed'">Stay</button>`,
   // A frame away from the corner, past a margin, a border and padding.
   "/settings": `<title>Settings</title>
     <label>Display name <input></label>
@@ -598,6 +603,25 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
         assert.strictEqual((yield* driver.state).dialog?.kind, "confirm");
         yield* driver.answerDialog(false);
         assert.strictEqual((yield* driver.state).title, "false");
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "says when an action made the page open a new tab, and not when it did not",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/shop` }, {});
+        const { tree } = yield* driver.snapshot({ includeImage: false });
+        const opened = (name: string) =>
+          Effect.map(
+            driver.act({ action: "click", locator: refOf(tree, name) }),
+            (done) => done.opened,
+          );
+        assert.strictEqual(yield* opened("Pay"), true);
+        assert.isUndefined(yield* opened("Stay"));
+        assert.strictEqual(yield* opened("Preview"), true);
       }).pipe(Effect.scoped),
     60_000,
   );

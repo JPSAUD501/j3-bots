@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BotId, Conflict, NotFound } from "@j3-bots/contracts";
+import { BotId, Conflict, DeviceId, NotFound } from "@j3-bots/contracts";
 import { createI18n } from "@j3-bots/i18n";
 import { describe, expect, it } from "vite-plus/test";
-import { liveLine, tabLineWords, tabOpenFailed } from "./browser.ts";
+import { liveLine, pausedWords, tabLineWords, tabOpenFailed } from "./browser.ts";
 
 const ana = BotId.make("ana");
 const lia = BotId.make("lia");
@@ -59,6 +59,42 @@ describe("tabOpenFailed", () => {
   });
 });
 
+const parked = { _tag: "parked", asks: true, problem: null, device: null } as const;
+
+describe("pausedWords", () => {
+  const en = createI18n("en");
+
+  it("says which computer had the page, that it closes there, and how to open it here", () => {
+    const left = { ...parked, device: DeviceId.make("laptop") };
+    expect(pausedWords(left, "Laptop", en)).toEqual({
+      title: "This page is paused",
+      body: "It was open on Laptop, which disconnected. Opening it here closes it there.",
+      action: "Open the page",
+    });
+    expect(pausedWords(left, null, en).body).toContain("on a computer that disconnected");
+    expect(pausedWords(parked, null, en).body).toBe("No browser has it open now.");
+  });
+
+  it("gives the reason it did not open, and another try", () => {
+    expect(pausedWords({ ...parked, problem: "browser-page-timeout" }, null, en)).toEqual({
+      title: "This page didn’t open",
+      body: "The page didn’t load in time. Try again.",
+      action: "Try again",
+    });
+    // One a later server added says that much.
+    expect(pausedWords({ ...parked, problem: "unknown" }, null, en).body).toBe(
+      "Couldn’t open this page.",
+    );
+    expect(pausedWords({ ...parked, problem: "browser-page-crashed" }, null, en).title).toBe(
+      "This page stopped working",
+    );
+  });
+
+  it("offers nothing on a server where only a bot opens it again", () => {
+    expect(pausedWords({ ...parked, asks: false }, null, en).action).toBeNull();
+  });
+});
+
 describe("liveLine", () => {
   const en = createI18n("en");
   const pt = createI18n("pt-BR");
@@ -78,9 +114,9 @@ describe("liveLine", () => {
     expect(liveLine({ frozen: live, line: "Ana", refused: "away", computer: "Laptop" }, en)).toBe(
       "Not sent: Laptop disconnected",
     );
-    expect(
-      liveLine({ frozen: { _tag: "parked" }, line: "Ana", refused: "parked", computer: null }, en),
-    ).toBe("Not sent: this page is paused");
+    expect(liveLine({ frozen: parked, line: "Ana", refused: "parked", computer: null }, en)).toBe(
+      "Not sent: this page is paused",
+    );
     expect(liveLine({ frozen: live, line: "Ana", refused: null, computer: "Laptop" }, en)).toBe(
       "Ana",
     );

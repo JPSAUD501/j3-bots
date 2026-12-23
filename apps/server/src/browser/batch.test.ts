@@ -76,7 +76,7 @@ const tools = (
 const onTab = (personHolds: Effect.Effect<boolean> = Effect.succeed(false)): BatchTab => ({
   ref: tab,
   personHolds,
-  page: Effect.succeed(page("https://shop.example/known")),
+  page: () => Effect.succeed(page("https://shop.example/known")),
 });
 
 const end = Duration.toMillis(Duration.minutes(2));
@@ -182,6 +182,43 @@ it.effect("starts no step without time left for it", () =>
     assert.deepStrictEqual(calls, ["read"]);
     assert.deepStrictEqual(done.result.steps, []);
     assert.deepStrictEqual(done.ran, { done: 0, stopped: "time" });
+  }),
+);
+
+it.effect("ends on the tab a step made the page open, whether or not steps were left", () =>
+  Effect.gen(function* () {
+    const checkout = BrowserTabRef.make("tab-checkout");
+    const calls: Array<string> = [];
+    const batchTools = tools(calls);
+    const reads: Array<BrowserTabRef | undefined> = [];
+    const opening: BatchTools = {
+      ...batchTools,
+      act: (botId, ref, action) =>
+        Effect.map(batchTools.act(botId, ref, action), (done) => ({
+          ...done,
+          opened: { tab: checkout, url: "https://pay.example/", title: "Pay" },
+        })),
+      snapshot: (botId, input) => {
+        reads.push(input.tab);
+        return batchTools.snapshot(botId, input);
+      },
+    };
+    const short = yield* runBatch(
+      opening,
+      ana,
+      onTab(),
+      [click("aria-ref=e4"), waitFor("Added"), click("aria-ref=e5")],
+      end,
+    );
+    // Nothing after it ran: the steps left were planned for the page before.
+    assert.deepStrictEqual(calls, ["click aria-ref=e4", "read"]);
+    assert.deepStrictEqual(short.ran, { done: 1, stopped: "new-tab" });
+    assert.include(short.result.stopped ?? "", "2 to 3");
+
+    const whole = yield* runBatch(opening, ana, onTab(), [click("aria-ref=e4")], end);
+    assert.deepStrictEqual(whole.ran, { done: 1 });
+    assert.include(whole.result.notice ?? "", "now your current tab");
+    assert.deepStrictEqual(reads, [checkout, checkout]);
   }),
 );
 

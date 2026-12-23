@@ -259,23 +259,32 @@ describe("the tabs", () => {
 
 describe("a frozen picture", () => {
   it("says this device is offline first, then that the computer went away", () => {
-    const parked = viewerTab({ where: { kind: "parked" } });
-    expect(frozenOf({ tab: parked, online: false, status: "live" })._tag).toBe("you-offline");
-    expect(frozenOf({ tab: parked, online: true, status: "live" })._tag).toBe("parked");
-    expect(frozenOf({ tab: viewerTab(), online: true, status: "reconnecting" })._tag).toBe(
+    const parked = { kind: "parked" } as const;
+    const onServer = { kind: "server" } as const;
+    expect(frozenOf({ where: parked, online: false, status: "live" })._tag).toBe("you-offline");
+    expect(frozenOf({ where: parked, online: true, status: "live" })._tag).toBe("parked");
+    expect(frozenOf({ where: onServer, online: true, status: "reconnecting" })._tag).toBe(
       "reconnecting",
     );
-    expect(frozenOf({ tab: viewerTab(), online: true, status: "live" })._tag).toBe("live");
+    expect(frozenOf({ where: onServer, online: true, status: "live" })._tag).toBe("live");
   });
 
   it("says the tab's computer disconnected while it may still come back", () => {
     const device = DeviceId.make("laptop");
-    const away = viewerTab({ where: { kind: "desktop", device, away: true } });
-    expect(frozenOf({ tab: away, online: true, status: "live" })._tag).toBe("away");
-    expect(frozenOf({ tab: away, online: true, status: "reconnecting" })._tag).toBe("away");
-    expect(frozenOf({ tab: away, online: false, status: "live" })._tag).toBe("you-offline");
-    const back = viewerTab({ where: { kind: "desktop", device } });
-    expect(frozenOf({ tab: back, online: true, status: "live" })._tag).toBe("live");
+    const away = { kind: "desktop", device, away: true } as const;
+    expect(frozenOf({ where: away, online: true, status: "live" })._tag).toBe("away");
+    expect(frozenOf({ where: away, online: true, status: "reconnecting" })._tag).toBe("away");
+    expect(frozenOf({ where: away, online: false, status: "live" })._tag).toBe("you-offline");
+    const back = { kind: "desktop", device } as const;
+    expect(frozenOf({ where: back, online: true, status: "live" })._tag).toBe("live");
+  });
+
+  it("is on its way, not paused, while a browser opens it or is about to for this view", () => {
+    const at = (opens: "now" | "opening" | "asked") =>
+      frozenOf({ where: { kind: "parked", opens }, online: true, status: "live" });
+    expect(at("now")._tag).toBe("opening");
+    expect(at("opening")._tag).toBe("opening");
+    expect(at("asked")).toEqual({ _tag: "parked", asks: true, problem: null, device: null });
   });
 });
 

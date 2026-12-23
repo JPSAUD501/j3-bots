@@ -441,20 +441,32 @@ export const needsYouElsewhere = (
 ): boolean =>
   tabs.some((tab) => tab.ref !== shown && tab.onIt.some((botId) => waitsForPerson.has(botId)));
 
+type ParkedTab = Extract<BrowserTabWhere, { readonly kind: "parked" }>;
+
 /**
  * Why the live view's picture is frozen, if it is: the computer the tab
- * runs on went away, or this device lost its network. The bots go on by
- * themselves either way, so it says what happened and asks nothing.
+ * runs on went away, no browser has the tab open, or this device lost its
+ * network. The bots go on by themselves each time.
  */
 export type Frozen =
   | { readonly _tag: "live" }
   /** This device is offline: the bots go on on the computer. */
   | { readonly _tag: "you-offline" }
   /**
-   * No browser has the tab open now: its computer went away, it sat unused,
-   * or the server restarted. The next bot to use it opens it again.
+   * No browser has the tab open now, and it stays so until the person asks
+   * for it (`asks`), or the next bot uses it. A server from before `opens`
+   * leaves it to the bots. `problem`: why it did not open for the person, or
+   * stopped as they watched it.
    */
-  | { readonly _tag: "parked" }
+  | {
+      readonly _tag: "parked";
+      readonly asks: boolean;
+      readonly problem: NonNullable<ParkedTab["problem"]> | null;
+      /** The computer it last ran on, which closes its own copy if it opens elsewhere. */
+      readonly device: DeviceId | null;
+    }
+  /** A browser is opening the parked tab, or is about to for this view. */
+  | { readonly _tag: "opening" }
   /**
    * The computer that runs the tab (`tabComputer`) disconnected a moment
    * ago: the page stops on its last picture and takes no input. Back within
@@ -473,15 +485,16 @@ export const closeFailed = (result: IntentResult): boolean =>
   !(result.failure._tag === "refused" && result.failure.error._tag === "NotFound");
 
 /**
- * The name of the computer whose J3 Bots app runs the tab; null when none
- * does, and while this device does not know its name.
+ * The name of the computer whose J3 Bots app runs the tab, or ran a parked
+ * one last; null when none does, and while this device does not know its name.
  */
 export const tabComputerName = (
   tab: ViewerTab | null,
   devices: Synced<ReadonlyArray<Device>>,
 ): string | null => {
   const where = tab?.where;
-  if (where?.kind !== "desktop" || devices._tag !== "ready") return null;
+  if (where === undefined || where === null || where.kind === "server") return null;
+  if (where.device === undefined || devices._tag !== "ready") return null;
   return devices.value.find((device) => device.id === where.device)?.name ?? null;
 };
 
@@ -505,14 +518,27 @@ export const viewLiveness = (state: BrowserViewState | null): ViewLiveness => {
   }
 };
 
+/** Whether a view of a tab at `where` opens it again by itself, as its page shows. */
+export const opensByItself = (where: BrowserTabWhere | null): boolean =>
+  where?.kind === "parked" && where.opens === "now";
+
 export const frozenOf = (input: {
-  readonly tab: ViewerTab | null;
+  /** Where the tab runs; null with no tab, and from a server that does not say. */
+  readonly where: BrowserTabWhere | null;
   readonly online: boolean;
   readonly status: ViewLiveness;
 }): Frozen => {
   if (!input.online) return { _tag: "you-offline" };
-  const where = input.tab?.where;
-  if (where?.kind === "parked") return { _tag: "parked" };
+  const { where } = input;
+  if (where?.kind === "parked") {
+    if (where.opens === "now" || where.opens === "opening") return { _tag: "opening" };
+    return {
+      _tag: "parked",
+      asks: where.opens !== undefined,
+      problem: where.problem ?? null,
+      device: where.device ?? null,
+    };
+  }
   if (where?.kind === "desktop" && where.away === true) return { _tag: "away" };
   if (input.status === "reconnecting") return { _tag: "reconnecting" };
   return { _tag: "live" };
@@ -553,6 +579,7 @@ export const usesPage = (input: BrowserInput): boolean => {
     case "probe":
     case "take":
     case "release":
+    case "open":
       return false;
     case "wheel":
     case "key":

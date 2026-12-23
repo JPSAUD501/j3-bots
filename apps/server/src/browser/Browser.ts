@@ -6,6 +6,7 @@ import {
   type BotId,
   type BrowserAction,
   type BrowserActOutcome,
+  type BrowserActResult,
   type BrowserBotName,
   type BrowserDialog,
   type BrowserDoneResult,
@@ -18,6 +19,7 @@ import {
   type BrowserHostExtension,
   type BrowserHostHello,
   type BrowserLoadError,
+  type BrowserOpenedTab,
   type BrowserPageState,
   type BrowserPointerAim,
   type BrowserPageSnapshot,
@@ -26,6 +28,7 @@ import {
   type BrowserTabGroup,
   type BrowserTabIcon,
   type BrowserTabOpener,
+  type BrowserTabProblem,
   type BrowserTabGroupAsked,
   BrowserTabRef,
   type BrowserTabResult,
@@ -80,6 +83,7 @@ import { FillHoldRefused, type PersonTab, TabAccess } from "./TabAccess.ts";
 import { type ActRefused, makeTabControl, QUEUE_WAIT, type TabControl } from "./TabControl.ts";
 import { type BatchDone, type BatchPlanStep, runBatch } from "./batch.ts";
 import { BROWSER_CALL_DEADLINE } from "../tools/protocol.ts";
+import { BROWSER_HELP_WAIT } from "./browserHelpRules.ts";
 
 // J3 Bots' browser (decision 0110): every tab, wherever it runs, as one
 // shared list. Tabs belong to nobody: each bot that may browse sees every
@@ -89,7 +93,7 @@ import { BROWSER_CALL_DEADLINE } from "../tools/protocol.ts";
 // keeps its ref when it moves. This service decides where a new tab opens
 // (the desktop the person used last, else the server), parks a tab whose
 // host went away, and opens a parked tab again where tabs open now when a
-// bot uses it. Who acts on a tab is each tab's `TabControl`.
+// bot uses it or the person looks at it. Who acts on a tab is each tab's `TabControl`.
 
 /** How long a desktop's tabs wait for it to come back before they are parked. */
 export const DESKTOP_GRACE = Duration.seconds(45);
@@ -97,6 +101,11 @@ export const DESKTOP_GRACE = Duration.seconds(45);
 export const SERVER_TAB_CAP = 3;
 /** How long a server tab may go unused and unwatched before it is parked. */
 const SERVER_TAB_IDLE = Duration.minutes(5);
+/**
+ * The same for one with something typed on its page, which parking would lose: a half-filled
+ * form outlives the bot's question about it, as long as a browser help card waits.
+ */
+const TYPED_TAB_IDLE = BROWSER_HELP_WAIT;
 /** How long a tab no person opened may go unused before it is closed. */
 const UNUSED_TAB_LIFE = Duration.hours(24);
 /** How long a bot counts as on a tab after it last used it. */
@@ -105,6 +114,11 @@ const ON_IT_FOR = Duration.minutes(30);
 const SWEEP_EVERY = Duration.seconds(30);
 /** How long a host has to answer whether a bot is on a tab, before it is told again later. */
 const AUTOMATION_ANSWER = Duration.seconds(5);
+/**
+ * How long an action that made its page open a window waits for the tab, and for its page to
+ * load, before it answers with the tab as it is.
+ */
+const OPENED_TAB_WAIT = Duration.seconds(3);
 /** The actions on a tab whose authors a bot is told of. */
 const ACTION_LOG = 20;
 /** A bot's color, as a group of tabs wears it: one this version knows. */
@@ -167,31 +181,30 @@ const refusingNoPlace = <A, E, R>(effect: Effect.Effect<A, E | NoPlace, R>) =>
   );
 
 /**
- * Why no tab opened for the person, as `browser.open` answers it. A host's
- * own words are not kept: they may hold the address the person asked for.
+ * Why no tab opened for the person. A host's own words are not kept: they
+ * may hold the address the person asked for.
  */
-const openConflict = (error: NoPlace | BrowserHostError): Conflict => {
+const openProblem = (
+  error: NoPlace | BrowserHostError,
+): Exclude<BrowserTabProblem, "browser-page-crashed"> => {
   switch (error._tag) {
     case "ServerFull":
-      return new Conflict({ reason: "browser-full" });
+      return "browser-full";
     case "ServerBrowserUnavailable":
-      return new Conflict({
-        reason:
-          error.reason === "off" || error.reason === "platform"
-            ? "browser-app-only"
-            : "browser-unavailable",
-      });
+      return error.reason === "off" || error.reason === "platform"
+        ? "browser-app-only"
+        : "browser-unavailable";
     case "BrowserHostError":
-      return new Conflict({
-        reason:
-          error.reason === "refused"
-            ? "browser-address-refused"
-            : error.reason === "timeout"
-              ? "browser-page-timeout"
-              : "browser-page-failed",
-      });
+      return error.reason === "refused"
+        ? "browser-address-refused"
+        : error.reason === "timeout"
+          ? "browser-page-timeout"
+          : "browser-page-failed";
   }
 };
+
+/** An address without its fragment: another one is another document. */
+const documentOf = (url: string) => url.split("#", 1)[0];
 
 /** A tab a viewer watches: its host while it has one, and who acts on it. */
 export interface WatchedTab {
@@ -205,6 +218,12 @@ export interface WatchedTab {
   /** The tab as the list shows it, now and on every change, until it closes. */
   readonly tab: Stream.Stream<SharedBrowserTab>;
   readonly control: TabControl;
+  /**
+   * Opens the tab again for the person who watches it, while it is parked.
+   * It opens on its own, once however many ask, a bot's call included, and
+   * how it goes is in `tab`'s `where`.
+   */
+  readonly open: Effect.Effect<void>;
   /** Whether `host`, one the tab ran on, lays a page out at a viewer's size (`emulation`). */
   readonly emulates: (host: PageHost) => boolean;
   /** Ends once the tab closes. */
@@ -259,12 +278,15 @@ export interface BrowserTools {
     botId: BotId,
     input: BrowserToolInput<"browser_snapshot">,
   ) => Effect.Effect<Noticed<BrowserPageSnapshot>, BrowserToolRefused>;
-  /** Runs one action; what it did (`did`) is for its step, never for the bot. */
+  /**
+   * Runs one action; what it did (`did`) is for its step, never for the bot.
+   * `opened`: the tab the action made the page open, the bot's current tab now.
+   */
   readonly act: (
     botId: BotId,
     tab: BrowserTabRef | undefined,
     action: BrowserAction,
-  ) => Effect.Effect<Noticed<BrowserActOutcome>, BrowserToolRefused>;
+  ) => Effect.Effect<BrowserActResult & Pick<BrowserActOutcome, "did">, BrowserToolRefused>;
   /**
    * Runs `steps` in order on one tab, the one `tab` names or the bot's
    * current tab, each through the tool it stands for, within the call's
@@ -359,6 +381,11 @@ export class Browser extends Context.Service<
      * their input is then not applied.
      */
     readonly personUsed: (ref: BrowserTabRef, device: DeviceId) => Effect.Effect<boolean>;
+    /**
+     * Something was typed on `ref`'s page, by the person or the server's fill,
+     * that only its browser holds: the tab is kept open longer while unused.
+     */
+    readonly typedIn: (ref: BrowserTabRef) => Effect.Effect<void>;
     /**
      * `botId` may browse no more, its browser turned off or the bot deleted:
      * its queued actions fail, its leases end, and it is on no tab.
@@ -471,6 +498,12 @@ interface Tab {
   group: BrowserTabGroup | null;
   /** Where it runs, also while it waits for its desktop to come back. */
   where: BrowserTabWhere;
+  /** Where it last ran: null when no one knows, as for a tab parked since before a restart. */
+  ranIn: "server" | DeviceId | null;
+  /** Why it did not open again for the last who asked, or that its page crashed: until it opens. */
+  problem: BrowserTabProblem | null;
+  /** Whether something was typed on its page since it went to its address. */
+  typed: boolean;
   /** When each bot last used it. */
   readonly bots: Map<BotId, number>;
   usedAt: number;
@@ -485,7 +518,7 @@ interface Tab {
   /** The host it runs on now: set as it moves, and as its host goes. */
   readonly hostChanges: SubscriptionRef.SubscriptionRef<Option.Option<PageHost>>;
   /** Its opening again after its host lost it, while that runs. */
-  reopening: Deferred.Deferred<Host, BrowserToolRefused> | null;
+  reopening: Deferred.Deferred<Host, NoPlace | BrowserHostError> | null;
   /** What each bot saw of it when it last used it. */
   readonly seen: Map<BotId, Seen>;
   /** Lines each bot reads with its next result here: what happened meanwhile. */
@@ -511,6 +544,18 @@ const keyOfWhere = (where: BrowserTabWhere): HostKey | null => {
   }
 };
 
+/** Where a tab at `where` runs, as `Tab.ranIn` keeps it, or null for one that runs nowhere. */
+const runsIn = (where: BrowserTabWhere): Tab["ranIn"] => {
+  switch (where.kind) {
+    case "parked":
+      return null;
+    case "server":
+      return "server";
+    case "desktop":
+      return where.device;
+  }
+};
+
 const whereOfHello = (hello: BrowserHostHello): BrowserTabWhere =>
   hello.host.kind === "server"
     ? { kind: "server" }
@@ -519,6 +564,9 @@ const whereOfHello = (hello: BrowserHostHello): BrowserTabWhere =>
         device: hello.host.device,
         ...(hello.capabilities.pointers === true ? { pointers: true } : {}),
       };
+
+/** The actions that leave something on the page that only its browser holds. */
+const FILLS: ReadonlySet<BrowserAction["action"]> = new Set(["type", "select", "upload"]);
 
 /** What a bot saw of a tab when it last used it, for the notice of its next call. */
 interface Seen {
@@ -551,6 +599,11 @@ export const layer = Layer.effect(
     const hosts = new Map<HostKey, Host>();
     /** Each bot's current tab: the one it last opened or used. */
     const current = new Map<BotId, BrowserTabRef>();
+    /**
+     * The tab a page opened that took the place of a bot's current tab, `from`, until the bot
+     * is told of it: by the action that opened it, or with its next result.
+     */
+    const untold = new Map<BotId, { readonly tab: BrowserTabRef; readonly from: BrowserTabRef }>();
     /**
      * The tabs a browser help card waits on, as `BrowserHelp` last said: no
      * bot works in one until its card closes (decision 0185).
@@ -785,6 +838,9 @@ export const layer = Layer.effect(
         icon: null,
         group: null,
         where: input.where,
+        ranIn: runsIn(input.where),
+        problem: null,
+        typed: false,
         bots: new Map(input.onIt.map((botId) => [botId, input.usedAt])),
         usedAt: input.usedAt,
         control,
@@ -818,6 +874,10 @@ export const layer = Layer.effect(
       // A group is a strip's: a tab that goes to another host leaves it, and its new desktop says its own.
       if (keyOfWhere(where) !== keyOfWhere(tab.where)) tab.group = null;
       tab.where = where;
+      if (where.kind !== "parked") {
+        tab.ranIn = runsIn(where);
+        tab.problem = null;
+      }
       if (where.kind === "server") serverUsedAt = yield* now;
       yield* hostMoved(tab);
     });
@@ -827,6 +887,7 @@ export const layer = Layer.effect(
       if (tabs.get(tab.ref) !== tab) return;
       tabs.delete(tab.ref);
       for (const [botId, ref] of current) if (ref === tab.ref) current.delete(botId);
+      for (const [botId, opened] of untold) if (opened.tab === tab.ref) untold.delete(botId);
       yield* tab.control.close;
       yield* store.remove(tab.ref);
       yield* Scope.close(tab.scope, Exit.void);
@@ -843,11 +904,15 @@ export const layer = Layer.effect(
     /**
      * Parks a tab: its host lost it or let it go. It keeps its ref, address and title. One no
      * bot may use is forgotten instead: a private tab leaves nothing behind, and a new tab of
-     * the person's that never went anywhere has nothing to open again.
+     * the person's that never went anywhere has nothing to open again. `crashed`: its page
+     * stopped working, or its browser did under a person who watches it, so it opens again only
+     * when asked, rather than crash over and over in front of them.
      */
-    const park = Effect.fnUntraced(function* (tab: Tab) {
+    const park = Effect.fnUntraced(function* (tab: Tab, crashed = false) {
       if (!forBots(tab)) return yield* forget(tab);
       yield* moveTo(tab, { kind: "parked" });
+      tab.problem = crashed ? "browser-page-crashed" : null;
+      tab.typed = false;
       tab.loading = false;
       tab.dialog = null;
       tab.passkey = null;
@@ -865,6 +930,7 @@ export const layer = Layer.effect(
     });
 
     const learnPage = (tab: Tab, page: BrowserPageState) => {
+      if (documentOf(page.url) !== documentOf(tab.url)) tab.typed = false;
       tab.url = page.url;
       tab.title = page.title;
       tab.loading = page.loading;
@@ -1002,7 +1068,11 @@ export const layer = Layer.effect(
       // A pop-up becomes the current tab of the bots whose current tab opened
       // it, unless it is private: no bot ever has one.
       if (opener !== null && !isPrivate) {
-        for (const [botId, ref] of current) if (ref === opener) current.set(botId, tab.ref);
+        for (const [botId, ref] of current) {
+          if (ref !== opener) continue;
+          current.set(botId, tab.ref);
+          untold.set(botId, { tab: tab.ref, from: opener });
+        }
       }
       yield* persist(tab);
       yield* bump;
@@ -1055,7 +1125,7 @@ export const layer = Layer.effect(
             const tab = own(event.tab);
             if (tab === undefined) return;
             // A tab that crashed is parked, so the bots on it can open it again.
-            return yield* event.crashed ? park(tab) : forget(tab);
+            return yield* event.crashed ? park(tab, true) : forget(tab);
           }
           case "tab.focused": {
             const at = yield* now;
@@ -1123,7 +1193,8 @@ export const layer = Layer.effect(
       if (hosts.get(entry.key) !== entry) return;
       hosts.delete(entry.key);
       if (entry.key === SERVER) {
-        for (const tab of tabs.values()) if (keyOfWhere(tab.where) === SERVER) yield* park(tab);
+        for (const tab of tabs.values())
+          if (keyOfWhere(tab.where) === SERVER) yield* park(tab, tab.viewers > 0);
         return yield* bump;
       }
       for (const tab of tabs.values())
@@ -1406,8 +1477,10 @@ export const layer = Layer.effect(
     // Placement
 
     /**
-     * Parks the least used server tab nobody acts on, holds or watches, once
-     * the cap is reached. With every one of them in use, there is no room.
+     * Parks the least used server tab nobody acts on, holds or watches, and no
+     * browser help card waits on, once the cap is reached: one with something
+     * typed on its page only when every other is in use. With every one of them
+     * in use, there is no room.
      */
     const makeRoomOnServer = Effect.gen(function* () {
       const host = hosts.get(SERVER);
@@ -1417,9 +1490,17 @@ export const layer = Layer.effect(
       const idle: Array<Tab> = [];
       for (const tab of live) {
         const state = yield* tab.control.state;
-        if (state.acting === null && state.holder === null && tab.viewers === 0) idle.push(tab);
+        if (
+          state.acting === null &&
+          state.holder === null &&
+          tab.viewers === 0 &&
+          !helpWaiting.has(tab.ref)
+        )
+          idle.push(tab);
       }
-      idle.sort((left, right) => left.usedAt - right.usedAt);
+      idle.sort(
+        (left, right) => Number(left.typed) - Number(right.typed) || left.usedAt - right.usedAt,
+      );
       const oldest = idle[0];
       if (oldest === undefined) return yield* new ServerFull();
       // Parked first, so the host's word that the tab closed is not taken for a close.
@@ -1469,47 +1550,94 @@ export const layer = Layer.effect(
     const hostFailed = (error: BrowserHostError) => refusal(error.message);
 
     /**
-     * The host `tab` runs on, opening it again where tabs open now when it
-     * has none, for a bot that works on it: its first page says so. A tab
-     * opened again keeps its ref and its last address.
+     * Opens `tab` again where tabs open now, for a bot that works on it or the
+     * person who looks at it. It keeps its ref and its last address, and each
+     * bot's next result there says it was opened again.
      */
-    const reopen = (tab: Tab) =>
+    const reopen = (tab: Tab, by: "bot" | "person") =>
       withPlace((target) =>
         Effect.gen(function* () {
           if (tab.url.length > 0) yield* target.signIns.prepare(tab.url);
+          const at = yield* now;
+          const automated =
+            !helpWaiting.has(tab.ref) && (by === "bot" || onItOf(tab, at).length > 0);
           const page = yield* target.host
             .open({
               tab: tab.ref,
               ...(tab.url.length === 0 ? {} : { url: tab.url }),
               background: true,
               private: false,
-              // Only a bot opens a tab again, to work on it.
-              automated: true,
+              automated,
+              // The person watches the rest of the page load, as in any browser.
+              ...(by === "person" ? { readiness: "domContentLoaded" as const } : {}),
             })
-            .pipe(Effect.mapError(hostFailed));
+            .pipe(
+              // A host that took the tab and failed its page may still hold it.
+              Effect.tapError(() =>
+                hostOf(tab) === target
+                  ? Effect.void
+                  : target.host.close(tab.ref).pipe(Effect.ignore),
+              ),
+            );
+          // While it opened, the tab closed, its desktop came back with it, or this host went.
+          const running = tabs.get(tab.ref) === tab ? hostOf(tab) : undefined;
+          if (running !== undefined && running !== target) {
+            yield* target.host.close(tab.ref).pipe(Effect.ignore);
+            return running;
+          }
+          if (tabs.get(tab.ref) !== tab || hosts.get(target.key) !== target) {
+            yield* target.host.close(tab.ref).pipe(Effect.ignore);
+            return yield* new BrowserHostError({ reason: "closed" });
+          }
           learnPage(tab, page);
+          tab.typed = false;
+          // Used now, also by a person: it stays open as long as any other once they leave it.
+          tab.usedAt = yield* now;
           yield* moveTo(tab, whereOfHello(target.hello));
-          yield* openedTold(tab, target, true);
+          yield* openedTold(tab, target, automated);
           tab.reopened++;
-          yield* bump;
+          yield* persist(tab);
           return target;
         }),
-      ).pipe(refusingNoPlace);
+      );
 
+    /**
+     * The opening again of `tab`, which has no host: the one under way, or a new
+     * one. It runs on its own, so whoever asked first and left, as a viewer that
+     * closed, cuts it off for no one else.
+     */
+    const openAgain = (tab: Tab, by: "bot" | "person") =>
+      Effect.suspend(() => {
+        if (tab.reopening !== null) return Effect.succeed(tab.reopening);
+        const reopening = Deferred.makeUnsafe<Host, NoPlace | BrowserHostError>();
+        tab.reopening = reopening;
+        tab.problem = null;
+        return bump.pipe(
+          Effect.andThen(reopen(tab, by)),
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (hostOf(tab) === undefined) tab.problem = openProblem(error);
+            }),
+          ),
+          Effect.onExit((exit) =>
+            Effect.suspend(() => {
+              tab.reopening = null;
+              Deferred.doneUnsafe(reopening, exit);
+              return bump;
+            }),
+          ),
+          Effect.forkIn(serviceScope),
+          Effect.as(reopening),
+        );
+      });
+
+    /** The host `tab` runs on, for a bot that works on it, opening it again first when it has none. */
     const liveHost = Effect.fnUntraced(function* (tab: Tab) {
-      // Calls that find the tab parked together open it once.
-      if (tab.reopening !== null) return yield* Deferred.await(tab.reopening);
-      const running = hostOf(tab);
+      const running = tab.reopening === null ? hostOf(tab) : undefined;
       if (running !== undefined) return running;
-      const reopening = Deferred.makeUnsafe<Host, BrowserToolRefused>();
-      tab.reopening = reopening;
-      return yield* reopen(tab).pipe(
-        Effect.onExit((exit) =>
-          Effect.sync(() => {
-            tab.reopening = null;
-            Deferred.doneUnsafe(reopening, exit);
-          }),
-        ),
+      return yield* Effect.flatMap(openAgain(tab, "bot"), Deferred.await).pipe(
+        Effect.catchTag("BrowserHostError", (error) => Effect.fail(hostFailed(error))),
+        refusingNoPlace,
       );
     });
 
@@ -1564,6 +1692,14 @@ export const layer = Layer.effect(
       tab.pending.delete(botId);
       const state = yield* tab.control.state;
       if (state.holder?.kind === "person") lines.push(BROWSER_NOTES.personUsing);
+      const opened = untold.get(botId);
+      untold.delete(botId);
+      if (opened !== undefined)
+        lines.push(
+          opened.tab === tab.ref
+            ? BROWSER_NOTES.pageOpenedThis
+            : BROWSER_NOTES.pageOpenedTab(opened.tab),
+        );
       if (before !== undefined && tab.reopened > before.reopened)
         lines.push(BROWSER_NOTES.reopened);
       if (before !== undefined) {
@@ -1687,6 +1823,32 @@ export const layer = Layer.effect(
         }),
       );
       return withNotice(value, notice);
+    });
+
+    /**
+     * The tab `botId`'s action on `tab` made its page open, told to the bot by
+     * this: null when it opened none. `said`: its host saw the page open a
+     * window, so the tab is on its way, as its own event. Neither its address
+     * nor its title goes in a fixed sentence: both are the page's.
+     */
+    const openedBy = Effect.fnUntraced(function* (botId: BotId, tab: Tab, said: boolean) {
+      const opened = () => {
+        const found = untold.get(botId);
+        return found?.from === tab.ref ? tabs.get(found.tab) : undefined;
+      };
+      if (!said && opened() === undefined) return null;
+      yield* SubscriptionRef.changes(version).pipe(
+        Stream.filter(() => {
+          const found = opened();
+          return found !== undefined && found.url !== "" && !found.loading;
+        }),
+        Stream.runHead,
+        Effect.timeoutOption(OPENED_TAB_WAIT),
+      );
+      const found = opened();
+      if (found === undefined) return null;
+      untold.delete(botId);
+      return { tab: found.ref, url: found.url, title: found.title } satisfies BrowserOpenedTab;
     });
 
     /**
@@ -1879,7 +2041,12 @@ export const layer = Layer.effect(
                 ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs }),
               }),
             ),
-            Effect.tap((page) => Effect.sync(() => learnPage(tab, page))),
+            Effect.tap((page) =>
+              Effect.sync(() => {
+                learnPage(tab, page);
+                tab.typed = false;
+              }),
+            ),
           ),
         ),
       snapshot: (botId, input) =>
@@ -1901,13 +2068,19 @@ export const layer = Layer.effect(
         }),
       act: (botId, ref, action) =>
         acting(botId, ref, (host, tab) =>
-          action.action === "upload"
-            ? uploadPaths(botId, host, tab, action.paths).pipe(
-                Effect.flatMap((paths) =>
-                  host.host.act({ tab: tab.ref, action: { ...action, paths } }),
-                ),
-              )
-            : host.host.act({ tab: tab.ref, action }),
+          Effect.gen(function* () {
+            // Noted first: an action that fails partway may have typed some of it.
+            if (FILLS.has(action.action)) tab.typed = true;
+            const { opened: said, ...outcome } = yield* host.host.act({
+              tab: tab.ref,
+              action:
+                action.action === "upload"
+                  ? { ...action, paths: yield* uploadPaths(botId, host, tab, action.paths) }
+                  : action,
+            });
+            const opened = yield* openedBy(botId, tab, said === true);
+            return opened === null ? outcome : { ...outcome, opened };
+          }),
         ),
       batch: Effect.fn("Browser.tools.batch")(function* (
         botId: BotId,
@@ -1922,7 +2095,7 @@ export const layer = Layer.effect(
           {
             ref: tab.ref,
             personHolds: Effect.map(tab.control.state, (state) => state.holder?.kind === "person"),
-            page: Effect.sync(() => pageOf(tab)),
+            page: (ref) => Effect.sync(() => pageOf(tabs.get(ref) ?? tab)),
           },
           steps,
           end,
@@ -2035,6 +2208,27 @@ export const layer = Layer.effect(
     // -----------------------------------------------------------------------
     // Clients
 
+    /**
+     * Where a tab runs, as clients read it. A desktop's tab whose app is gone waits for it: away.
+     *
+     * A parked tab opens by itself for the person who looks at it when it last ran in the server's
+     * browser, or while a browser help card waits on it, which only they can answer. Any other
+     * opens once they press for it: the computer it last ran on may have it still, with what they
+     * typed there, and closes that copy when it comes back to find the tab open elsewhere.
+     */
+    const whereOf = (tab: Tab): BrowserTabWhere => {
+      if (tab.where.kind === "desktop" && hostOf(tab) === undefined)
+        return { ...tab.where, away: true };
+      if (tab.where.kind !== "parked") return tab.where;
+      const byItself = tab.problem === null && (tab.ranIn === "server" || helpWaiting.has(tab.ref));
+      return {
+        kind: "parked",
+        opens: tab.reopening !== null ? "opening" : byItself ? "now" : "asked",
+        ...(tab.problem === null ? {} : { problem: tab.problem }),
+        ...(tab.ranIn === null || tab.ranIn === "server" ? {} : { device: tab.ranIn }),
+      };
+    };
+
     const sharedOf = Effect.fnUntraced(function* (tab: Tab, at: number) {
       const state = yield* tab.control.state;
       return {
@@ -2042,11 +2236,7 @@ export const layer = Layer.effect(
         url: tab.url,
         title: tab.title,
         loading: tab.loading,
-        // A desktop's tab whose app is gone waits for it: away.
-        where:
-          tab.where.kind === "desktop" && hostOf(tab) === undefined
-            ? { ...tab.where, away: true }
-            : tab.where,
+        where: whereOf(tab),
         openedBy: tab.openedBy,
         onIt: onItOf(tab, at),
         acting: state.acting,
@@ -2145,7 +2335,7 @@ export const layer = Layer.effect(
           },
           (_tab, open) => open,
         ).pipe(
-          Effect.mapError(openConflict),
+          Effect.mapError((error) => new Conflict({ reason: openProblem(error) })),
           Effect.onExit((exit) =>
             Effect.andThen(
               Effect.sync(() => {
@@ -2190,6 +2380,11 @@ export const layer = Layer.effect(
           Stream.changesWith(sameFrame),
         ),
         control: tab.control,
+        open: Effect.suspend(() =>
+          tabs.get(ref) !== tab || tab.where.kind !== "parked"
+            ? Effect.void
+            : Effect.asVoid(openAgain(tab, "person")),
+        ),
         emulates: (host) =>
           [...hosts.values()].some(
             (entry) => entry.host === host && entry.hello.capabilities.emulation === true,
@@ -2216,6 +2411,12 @@ export const layer = Layer.effect(
       return true;
     });
 
+    const typedIn = (ref: BrowserTabRef) =>
+      Effect.sync(() => {
+        const tab = tabs.get(ref);
+        if (tab !== undefined) tab.typed = true;
+      });
+
     const withdraw = Effect.fn("Browser.withdraw")(function* (botId: BotId) {
       for (const tab of tabs.values()) {
         yield* tab.control.withdraw(botId);
@@ -2227,6 +2428,7 @@ export const layer = Layer.effect(
         }
       }
       current.delete(botId);
+      untold.delete(botId);
       yield* bump;
     });
 
@@ -2259,10 +2461,16 @@ export const layer = Layer.effect(
     ) {
       const before = helpWaiting;
       helpWaiting = waiting;
+      const at = yield* now;
       // Each tab whose card opened or closed is told at once whether a bot is on it now.
       for (const tab of tabs.values()) {
-        if (before.has(tab.ref) !== waiting.has(tab.ref)) yield* tellAutomationAside(tab);
+        if (before.has(tab.ref) === waiting.has(tab.ref)) continue;
+        // Unused from here on, not since before its card: the bot is about to go on there.
+        tab.usedAt = at;
+        yield* tellAutomationAside(tab);
       }
+      // A parked tab opens for whoever looks at it while its card waits.
+      yield* bump;
     });
 
     // -----------------------------------------------------------------------
@@ -2292,6 +2500,8 @@ export const layer = Layer.effect(
         if (!tab.private) yield* tellAutomationAside(tab);
         const state = yield* tab.control.state;
         if (state.acting !== null || state.holder !== null || tab.viewers > 0) continue;
+        // The person has yet to do the step its browser help card asks of them there.
+        if (helpWaiting.has(tab.ref)) continue;
         const host = hostOf(tab);
         if (
           tab.openedBy.kind !== "person" &&
@@ -2301,7 +2511,8 @@ export const layer = Layer.effect(
           yield* forget(tab);
           continue;
         }
-        if (tab.where.kind === "server" && at - tab.usedAt >= Duration.toMillis(SERVER_TAB_IDLE)) {
+        const idle = tab.typed ? TYPED_TAB_IDLE : SERVER_TAB_IDLE;
+        if (tab.where.kind === "server" && at - tab.usedAt >= Duration.toMillis(idle)) {
           // Parked first, so the host's word that the tab closed is not taken for a close.
           yield* park(tab);
           if (host !== undefined) yield* host.host.close(tab.ref).pipe(Effect.ignore);
@@ -2360,6 +2571,7 @@ export const layer = Layer.effect(
       watch,
       pointers: Stream.fromPubSub(pointers),
       personUsed,
+      typedIn,
       withdraw,
       attachHost: attach,
       serverProblem: SubscriptionRef.changes(serverProblem),
@@ -2426,6 +2638,7 @@ export const tabAccessLayer = Layer.effect(
         yield* Fiber.interrupt(holding);
         return yield* new FillHoldRefused({ reason: "held" });
       }
+      yield* browser.typedIn(ref);
       return {
         host: after.value.host.value,
         page: after.value.page,

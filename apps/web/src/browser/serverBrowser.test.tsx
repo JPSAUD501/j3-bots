@@ -7,7 +7,7 @@ import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createTestRoot } from "../app/testRoot";
 import { ids } from "../gallery/sample";
-import { sampleBrowser } from "../gallery/sampleBrowser";
+import { SAMPLE_COMPUTER, sampleBrowser } from "../gallery/sampleBrowser";
 import { useSampleSource } from "../gallery/sampleSource";
 import { Shell } from "../shell/Shell";
 import type { BrowserSource } from "./source";
@@ -141,12 +141,18 @@ const viewerOpened = async () => {
   return viewer();
 };
 
-/** The app at `width`, on a server whose browser has no tab, with the browser opened from the globe. */
-const openFromGlobe = async (width: number, browser: BrowserSource) => {
+/** Waits until `check` holds, as the sample's browser takes its time. */
+const until = async (check: () => boolean) => {
+  for (let tries = 0; tries < 200 && !check(); tries++) await settle();
+  expect(check()).toBe(true);
+};
+
+/** The app at `width`, with the browser opened from the globe, which `label` names. */
+const openFromGlobe = async (width: number, browser: BrowserSource, label = "Open browser") => {
   vi.stubGlobal("ResizeObserver", observerAt(width));
   await act(async () => root.render(<Harness browser={browser} />));
   await settle();
-  act(() => button("Open browser").click());
+  act(() => button(label).click());
   return viewerOpened();
 };
 
@@ -224,6 +230,37 @@ describe("the server's browser on the web, with no bot on a tab", () => {
     await settle();
     expect(viewer().textContent).not.toContain("Preparing the browser…");
     expect(button("1 tab", viewer())).toBeDefined();
+  });
+
+  it.each([
+    ["a phone's window", 400],
+    ["a wide window", 1600],
+  ])("opens a page its computer left once the person asks, in %s", async (_, width) => {
+    const open = await openFromGlobe(
+      width,
+      sampleBrowser([ids.scout], {
+        shared: true,
+        paused: { kind: "parked", opens: "asked", device: SAMPLE_COMPUTER.id },
+      }),
+      "Open Scout’s browser",
+    );
+    // The card comes with the list of tabs, before the page's own view: a press then counts too.
+    await until(() => open.textContent?.includes("It was open on Studio computer") === true);
+    act(() => button("Open the page", open).click());
+    await until(() => open.textContent?.includes("Opening the page…") === true);
+    await until(() => open.textContent?.includes("Opening the page…") === false);
+    expect(open.textContent).not.toContain("This page is paused");
+  });
+
+  it("opens a page that waited unused by itself, with no word of a pause", async () => {
+    const sample = sampleBrowser([ids.scout], {
+      shared: true,
+      paused: { kind: "parked", opens: "now" },
+    });
+    const open = await openFromGlobe(400, sample, "Open Scout’s browser");
+    expect(open.textContent).toContain("Opening the page…");
+    await until(() => open.textContent?.includes("Opening the page…") === false);
+    expect(open.textContent).not.toContain("This page is paused");
   });
 
   it("says why when no browser can open a tab, and what would let it", async () => {

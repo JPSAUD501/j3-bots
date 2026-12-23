@@ -23,12 +23,19 @@ import {
   useBrowserView,
   useDevices,
   useJ3Client,
+  useOpenParked,
   usePageUse,
   useReadable,
   useRefusedInput,
   useSelected,
 } from "@j3-bots/client-runtime/react";
-import { botNames, liveLine, tabLineWords, tabOpenFailed } from "@j3-bots/client-runtime/wording";
+import {
+  botNames,
+  liveLine,
+  pausedWords,
+  tabLineWords,
+  tabOpenFailed,
+} from "@j3-bots/client-runtime/wording";
 import type { BotId, BrowserTabRef } from "@j3-bots/contracts";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import * as DateTime from "effect/DateTime";
@@ -250,7 +257,9 @@ function TabLive({
   );
   const use = usePageUse({ tab, send: view?.send ?? null, shared });
   const online = useOnline();
-  const frozen = frozenOf({ tab, online, status: viewLiveness(state) });
+  const runs = tab?.where ?? null;
+  const frozen = frozenOf({ where: runs, online, status: viewLiveness(state) });
+  const openParked = useOpenParked({ tab: tab?.ref ?? null, where: runs, view, state });
   const refused = useRefusedInput(view?.refused ?? null);
   const computer = tabComputerName(tab, useDevices());
   const status = state?.status._tag;
@@ -401,6 +410,8 @@ function TabLive({
               preparing={preparing}
               state={state}
               frozen={frozen}
+              computer={computer}
+              onOpen={openParked}
               onShowHere={onRetry}
               onNewTab={shared ? () => setOpened("new") : null}
             />
@@ -764,9 +775,10 @@ function LiveBar({
 
 /**
  * What stands in the page's place: the last picture, dimmed under a calm
- * card, while the page is frozen; else how the view is coming, or why it
- * ended. With no tab, from a server that shares its tabs, a new one, and
- * that the browser is being prepared while one asked for is not open yet.
+ * card, while the page is frozen, with the way to open it here when it is
+ * the person's to open; else how the view is coming, or why it ended. With
+ * no tab, from a server that shares its tabs, a new one, and that the
+ * browser is being prepared while one asked for is not open yet.
  */
 function InPlace({
   tab,
@@ -774,6 +786,8 @@ function InPlace({
   preparing,
   state,
   frozen,
+  computer,
+  onOpen,
   onShowHere,
   onNewTab,
 }: {
@@ -783,6 +797,10 @@ function InPlace({
   readonly preparing: boolean;
   readonly state: BrowserViewState | null;
   readonly frozen: Frozen;
+  /** The computer a paused page was open on, when its name is known. */
+  readonly computer: string | null;
+  /** Opens the paused page again. */
+  readonly onOpen: () => void;
   readonly onShowHere: () => void;
   /** Opens a new tab; null from a server before shared tabs, where the person opens none. */
   readonly onNewTab: (() => void) | null;
@@ -810,7 +828,7 @@ function InPlace({
       />
     );
   if (frozen._tag === "parked" || frozen._tag === "you-offline") {
-    const parked = frozen._tag === "parked";
+    const paused = frozen._tag === "parked" ? pausedWords(frozen, computer, ctx.i18n) : null;
     return (
       <>
         {still}
@@ -821,14 +839,20 @@ function InPlace({
             style={{ elevation: OVERLAY_ELEVATION }}
           >
             <Text accessibilityRole="header" className="text-base font-medium text-foreground">
-              {t(parked ? "browser.frozen.parked.title" : "browser.frozen.youOffline.title")}
+              {paused?.title ?? t("browser.frozen.youOffline.title")}
+            </Text>
+            <Text className="text-sm text-muted-foreground">
+              {paused?.body ?? t("browser.frozen.youOffline.body")}
             </Text>
             {time !== null && (
-              <Text className="text-sm text-muted-foreground">
-                {t(parked ? "browser.frozen.parked.body" : "browser.frozen.youOffline.body", {
-                  time,
-                })}
+              <Text className="text-xs text-muted-foreground">
+                {t("browser.frozen.lastPicture", { time })}
               </Text>
+            )}
+            {paused !== null && paused.action !== null && (
+              <View className="mt-2 flex-row">
+                <Button variant="primary" label={paused.action} onPress={onOpen} />
+              </View>
             )}
           </View>,
         )}

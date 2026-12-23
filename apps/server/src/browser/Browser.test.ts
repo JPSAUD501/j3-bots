@@ -55,11 +55,16 @@ const desktop = (device: DeviceId, capabilities?: BrowserHostHello["capabilities
       ...(capabilities === undefined ? {} : { capabilities }),
     });
     const attached = yield* attach(host);
-    // The server hears the host's events from here on.
+    yield* heard(host);
+    return { host, attached };
+  });
+
+/** Waits until the server hears `host`'s events. */
+const heard = (host: FakePageHost) =>
+  Effect.gen(function* () {
     while (!(yield* host.calls).some((call) => call.call === "host.events")) {
       yield* Effect.yieldNow;
     }
-    return { host, attached };
   });
 
 const attach = (host: FakePageHost) =>
@@ -1019,4 +1024,98 @@ it.effect("lists a tab in the group its desktop's strip has it in, until it leav
     yield* host.emit({ type: "tab.changed", page, group: null });
     yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref && tab.group === undefined));
   }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+/** Fake `host`, whose page opens `ref` at `url` when a bot presses a key in `opener`. */
+const openingOnKey = (
+  host: FakePageHost,
+  opener: () => BrowserTabRef,
+  popup: { readonly ref: BrowserTabRef; readonly url: string },
+): FakePageHost => ({
+  ...host,
+  act: (input) =>
+    host.act(input).pipe(
+      Effect.tap(() =>
+        host
+          .open({ tab: popup.ref, url: popup.url, private: false, background: true })
+          .pipe(
+            Effect.flatMap((page) =>
+              host.emit({ type: "tab.opened", page, opener: opener(), private: false }),
+            ),
+          ),
+      ),
+      Effect.map((done) => ({ ...done, opened: true as const })),
+    ),
+});
+
+it.effect("tells the bot of the tab its action made the page open, in the action's answer", () =>
+  Effect.gen(function* () {
+    const { tools } = yield* Browser;
+    const bot = yield* createBot("Ana");
+    const fake = yield* makeFakePageHost({ host: { kind: "desktop", device: laptop } });
+    const popup = { ref: BrowserTabRef.make("tab-pay"), url: "https://pay.example.test/" };
+    let shop = popup.ref;
+    yield* attach(openingOnKey(fake, () => shop, popup));
+    yield* heard(fake);
+    shop = yield* open(bot.id, "https://shop.example.test/");
+
+    const done = yield* tools
+      .act(bot.id, undefined, { action: "press", key: "Enter" })
+      .pipe(Effect.orDie);
+    assert.deepStrictEqual(done.opened, { tab: popup.ref, url: popup.url, title: "" });
+    // Told once: the read that follows, on the new tab, has nothing to add.
+    const read = yield* tools.snapshot(bot.id, {}).pipe(Effect.orDie);
+    assert.strictEqual(read.tab, popup.ref);
+    assert.isUndefined(read.notice);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("tells the bot with its next result of a tab its page opened after the action", () =>
+  Effect.gen(function* () {
+    const { tools } = yield* Browser;
+    const bot = yield* createBot("Ana");
+    const { host } = yield* desktop(laptop);
+    const shop = yield* open(bot.id, "https://shop.example.test/");
+    const pay = BrowserTabRef.make("tab-pay");
+    const opensPay = Effect.gen(function* () {
+      const page = yield* host.open({
+        tab: pay,
+        url: "https://pay.example.test/",
+        private: false,
+        background: true,
+      });
+      yield* host.emit({ type: "tab.opened", page, opener: shop, private: false });
+      yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === pay));
+    });
+    const done = yield* tools
+      .act(bot.id, undefined, { action: "press", key: "Enter" })
+      .pipe(Effect.orDie);
+    assert.isUndefined(done.opened);
+    yield* opensPay;
+    // It named the tab it was on, so it hears where the work went.
+    const back = yield* tools.snapshot(bot.id, { tab: shop }).pipe(Effect.orDie);
+    assert.strictEqual(back.notice, BROWSER_NOTES.pageOpenedTab(pay));
+    assert.isUndefined((yield* tools.snapshot(bot.id, { tab: pay }).pipe(Effect.orDie)).notice);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "keeps a tab with something typed on its page past the time an unused one is let go",
+  () =>
+    Effect.gen(function* () {
+      const { tools } = yield* Browser;
+      const bot = yield* createBot("Ana");
+      const typed = yield* open(bot.id, "https://form.example.test/");
+      yield* tools.act(bot.id, typed, { action: "type", text: "Lisbon" }).pipe(Effect.orDie);
+      const read = yield* open(bot.id, "https://news.example.test/");
+      yield* TestClock.adjust(Duration.minutes(10));
+      const tabs = yield* tabsWhen((all) => all.some((tab) => tab.where.kind === "parked"));
+      const kindOf = (ref: BrowserTabRef) => tabs.find((tab) => tab.ref === ref)?.where.kind;
+      assert.strictEqual(kindOf(read), "parked");
+      assert.strictEqual(kindOf(typed), "server");
+
+      // For long, not for ever.
+      yield* TestClock.adjust(Duration.hours(1));
+      yield* tabsWhen((all) => all.every((tab) => tab.where.kind === "parked"));
+    }).pipe(Effect.provide(TestDomain.layer)),
 );

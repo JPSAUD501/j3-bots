@@ -250,10 +250,13 @@ export type BrowserActDid = typeof BrowserActDid.Type;
 /**
  * What an action did. `selected`: what a `select` action leaves selected,
  * the values of the options now chosen. `did`: what its step says it did.
+ * `opened`: the page opened a window while the action ran, which the host
+ * tells of apart as a tab (`tab.opened`). A host from before it never says so.
  */
 export const BrowserActOutcome = Schema.Struct({
   selected: Schema.optionalKey(Schema.Array(Schema.String)),
   did: Schema.optionalKey(BrowserActDid),
+  opened: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BrowserActOutcome = typeof BrowserActOutcome.Type;
 
@@ -484,7 +487,7 @@ export type BrowserBotName = typeof BrowserBotName.Type;
  * A tab as `browser_tabs` lists it to a bot. A private tab is never listed.
  *
  * - `where`: `app` on the person's computer (`computer` names it), `server`,
- *   or `parked`, which the next use opens again on the server.
+ *   or `parked`, which the next use opens again.
  * - `looking`: the tab the person has in front of them in the app now.
  * - `current`: this bot's current tab.
  * - `using`: who holds the tab now. A bot that is not this one, or the
@@ -529,9 +532,21 @@ export const BrowserSnapshotResult = Schema.Struct({
 });
 export type BrowserSnapshotResult = typeof BrowserSnapshotResult.Type;
 
-/** What `browser_act` returns. What its step says it did goes to the conversation, not to the bot. */
+/** A tab a page opened, which is now the bot's current tab. */
+export const BrowserOpenedTab = Schema.Struct({
+  tab: BrowserTabRef,
+  url: Schema.String,
+  title: Schema.String,
+});
+export type BrowserOpenedTab = typeof BrowserOpenedTab.Type;
+
+/**
+ * What `browser_act` returns: `opened`, the tab the action made the page
+ * open. What its step says it did goes to the conversation, not to the bot.
+ */
 export const BrowserActResult = Schema.Struct({
   selected: BrowserActOutcome.fields.selected,
+  opened: Schema.optionalKey(BrowserOpenedTab),
   ...noticeField,
 });
 export type BrowserActResult = typeof BrowserActResult.Type;

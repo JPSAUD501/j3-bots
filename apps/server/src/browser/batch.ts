@@ -37,8 +37,8 @@ export interface BatchTab {
   readonly ref: BrowserTabRef;
   /** The person holds the tab now: their input took it, or they asked the bots to wait. */
   readonly personHolds: Effect.Effect<boolean>;
-  /** The page as the server knows it, without asking its host. */
-  readonly page: Effect.Effect<BrowserPageState>;
+  /** The page of `ref`, this tab or one its page opened, as the server knows it, without asking its host. */
+  readonly page: (ref: BrowserTabRef) => Effect.Effect<BrowserPageState>;
 }
 
 /**
@@ -51,6 +51,9 @@ export interface BatchDone {
   readonly ran: BatchRan;
   readonly acts: ReadonlyArray<{ readonly step: number; readonly did: BrowserActDid }>;
 }
+
+/** Why a batch stops short, as its server says it. */
+type BatchStopped = Exclude<NonNullable<BatchRan["stopped"]>, "unknown">;
 
 /** The least time a step starts with: less, and the batch stops before it. */
 const LEAST_FOR_A_STEP = Duration.seconds(2);
@@ -119,8 +122,10 @@ const batchPage = <P extends BrowserBatchPage>({
  * Runs `steps` in order on `tab` as `botId`'s, each through the tool it
  * stands for, so it waits for the tab and holds the bot's lease as that tool
  * does. Stops at the first step that fails, before a step while the person
- * holds the tab, and before a step once `end` (a time in milliseconds) is
- * near; nothing after runs. Then reads the page once.
+ * holds the tab, before a step once `end` (a time in milliseconds) is near,
+ * and after one whose page opened a new tab, since the steps left were planned
+ * for one page; nothing after runs. Then reads the page once, the new tab's
+ * when there is one: the bot's work goes on there.
  */
 export const runBatch = Effect.fnUntraced(function* (
   tools: BatchTools,
@@ -133,18 +138,23 @@ export const runBatch = Effect.fnUntraced(function* (
   const snapshots: Array<BrowserBatchPage & { readonly after: number }> = [];
   const notices = new Set<string>();
   const acts: Array<{ readonly step: number; readonly did: BrowserActDid }> = [];
-  let stop: { readonly why: "failed" | "person" | "time"; readonly text: string } | undefined;
+  let stop: { readonly why: BatchStopped; readonly text: string } | undefined;
   let done = 0;
   const noticed = <A extends { readonly notice?: string }>(value: A): A => {
     if (value.notice !== undefined) notices.add(value.notice);
     return value;
   };
-  const read = tools.snapshot(botId, { tab: tab.ref }).pipe(
-    Effect.map((snapshot) => batchPage(noticed(snapshot))),
-    Effect.catchTag("BrowserToolRefused", (refused) =>
-      Effect.map(tab.page, (page): BrowserBatchPage => ({ ...page, unread: refused.text })),
-    ),
-  );
+  /** The tab a step made the page open. */
+  let opened: BrowserTabRef | undefined;
+  const read = Effect.suspend(() => {
+    const ref = opened ?? tab.ref;
+    return tools.snapshot(botId, { tab: ref }).pipe(
+      Effect.map((snapshot) => batchPage(noticed(snapshot))),
+      Effect.catchTag("BrowserToolRefused", (refused) =>
+        Effect.map(tab.page(ref), (page): BrowserBatchPage => ({ ...page, unread: refused.text })),
+      ),
+    );
+  });
 
   for (const [i, step] of steps.entries()) {
     const n = i + 1;
@@ -175,6 +185,7 @@ export const runBatch = Effect.fnUntraced(function* (
         case "act":
           return Effect.map(tools.act(botId, tab.ref, actionWithin(step.action, left)), (done) => {
             const { selected, did } = noticed(done);
+            opened = done.opened?.tab;
             if (did !== undefined) acts.push({ step: n, did });
             return selected === undefined ? "done" : `selected ${selected.join(", ") || "nothing"}`;
           });
@@ -211,6 +222,12 @@ export const runBatch = Effect.fnUntraced(function* (
     lines.push(`${n}. ${name}: ${ran.success.value}`);
     done = n;
     if (step.snapshot) snapshots.push({ after: n, ...(yield* read) });
+    if (opened !== undefined) {
+      const text = BATCH_NOTES.openedTab(n, steps.length);
+      if (n < steps.length) stop = { why: "new-tab", text };
+      else notices.add(text);
+      break;
+    }
   }
 
   const page = yield* read;

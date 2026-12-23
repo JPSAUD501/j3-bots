@@ -1649,7 +1649,16 @@ export const layer = Layer.effect(
             .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
           if (did !== undefined)
             yield* Effect.forkIn(keepDid(place, [{ step: 0, did }]), layerScope);
-          const value = yield* encodeJson(BrowserActResult)(done).pipe(Effect.orDie);
+          const value = yield* encodeJson(BrowserActResult)(
+            done.opened === undefined
+              ? done
+              : {
+                  ...done,
+                  notice: [done.notice, BROWSER_NOTES.actOpened]
+                    .filter((line) => line !== undefined)
+                    .join(" "),
+                },
+          ).pipe(Effect.orDie);
           return { _tag: "result", value } as const;
         }),
       ),
