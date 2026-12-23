@@ -1119,3 +1119,49 @@ it.effect(
       yield* tabsWhen((all) => all.every((tab) => tab.where.kind === "parked"));
     }).pipe(Effect.provide(TestDomain.layer)),
 );
+
+it.effect(
+  "tells a bot that waited for the tab of what another's action opened, not as its own",
+  () =>
+    Effect.gen(function* () {
+      const { tools } = yield* Browser;
+      const ana = yield* createBot("Ana");
+      const rui = yield* createBot("Rui");
+      const fake = yield* makeFakePageHost({ host: { kind: "desktop", device: laptop } });
+      const popup = { ref: BrowserTabRef.make("tab-pay"), url: "https://pay.example.test/" };
+      let shop = popup.ref;
+      const opens = openingOnKey(fake, () => shop, popup);
+      const pressed = yield* Deferred.make<void>();
+      const ready = yield* Deferred.make<void>();
+      yield* attach({
+        ...fake,
+        act: (input) =>
+          input.action.action === "press"
+            ? Deferred.succeed(pressed, undefined).pipe(
+                Effect.andThen(Deferred.await(ready)),
+                Effect.andThen(opens.act(input)),
+              )
+            : fake.act(input),
+      });
+      yield* heard(fake);
+      shop = yield* open(ana.id, "https://shop.example.test/");
+      yield* tools.snapshot(rui.id, { tab: shop }).pipe(Effect.orDie);
+
+      const anas = yield* tools
+        .act(ana.id, shop, { action: "press", key: "Enter" })
+        .pipe(Effect.forkChild);
+      yield* Deferred.await(pressed);
+      const ruis = yield* tools
+        .act(rui.id, shop, { action: "type", text: "42" })
+        .pipe(Effect.forkChild);
+      yield* Effect.repeat(Effect.yieldNow, { times: 50 });
+      yield* Deferred.succeed(ready, undefined);
+      assert.strictEqual((yield* Fiber.join(anas)).opened?.tab, popup.ref);
+      // Ana keeps the tab for a moment after her action.
+      yield* TestClock.adjust(Duration.seconds(6));
+      assert.isUndefined((yield* Fiber.join(ruis)).opened);
+      const next = yield* tools.snapshot(rui.id, {}).pipe(Effect.orDie);
+      assert.strictEqual(next.tab, shop);
+      assert.strictEqual(next.notice, BROWSER_NOTES.pageOpenedTab(popup.ref));
+    }).pipe(Effect.provide(TestDomain.layer)),
+);

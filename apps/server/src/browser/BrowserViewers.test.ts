@@ -687,3 +687,32 @@ it.effect(
       });
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
+
+it.effect("keeps a page open for the person who looks away from it for a moment", () =>
+  Effect.gen(function* () {
+    const browser = yield* Browser;
+    const phone = yield* pairDevice("Phone");
+    const bot = yield* createNewBot("Ana");
+    const ref = yield* botOpens(bot.id, "https://example.com/");
+    const where = browser.all.pipe(
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+      Effect.map((list) => list.tabs.find((tab) => tab.ref === ref)?.where.kind),
+    );
+    const client = yield* fakeLink;
+    const viewing = yield* connect(phone, ref, client.link);
+    yield* whereSays(client, (at) => at.kind === "server");
+    // They read it for longer than the server's browser keeps a tab no one uses.
+    for (let minute = 0; minute < 10; minute += 0.5) {
+      yield* TestClock.adjust(Duration.seconds(30));
+      yield* client.say({ type: "pong" });
+      yield* settle;
+    }
+    yield* client.link.close(1000, "Gone");
+    yield* Fiber.await(viewing);
+    yield* TestClock.adjust(Duration.minutes(2));
+    assert.strictEqual(yield* where, "server");
+    yield* TestClock.adjust(Duration.minutes(4));
+    assert.strictEqual(yield* where, "parked");
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);

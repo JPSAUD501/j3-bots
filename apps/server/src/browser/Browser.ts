@@ -507,6 +507,8 @@ interface Tab {
   /** When each bot last used it. */
   readonly bots: Map<BotId, number>;
   usedAt: number;
+  /** When a viewer last left it: a page someone just looked at is not idle yet. */
+  watchedAt: number;
   readonly control: TabControl;
   readonly scope: Scope.Closeable;
   /** Its last actions, with who made each. */
@@ -843,6 +845,7 @@ export const layer = Layer.effect(
         typed: false,
         bots: new Map(input.onIt.map((botId) => [botId, input.usedAt])),
         usedAt: input.usedAt,
+        watchedAt: input.usedAt,
         control,
         scope,
         actions: [],
@@ -1591,7 +1594,7 @@ export const layer = Layer.effect(
           }
           learnPage(tab, page);
           tab.typed = false;
-          // Used now, also by a person: it stays open as long as any other once they leave it.
+          // Used now, also by a person: a tab they only looked at counts as unused from here.
           tab.usedAt = yield* now;
           yield* moveTo(tab, whereOfHello(target.hello));
           yield* openedTold(tab, target, automated);
@@ -1834,7 +1837,11 @@ export const layer = Layer.effect(
     const openedBy = Effect.fnUntraced(function* (botId: BotId, tab: Tab, said: boolean) {
       const opened = () => {
         const found = untold.get(botId);
-        return found?.from === tab.ref ? tabs.get(found.tab) : undefined;
+        // One opened by another bot's action, while this one waited for the tab, is not its
+        // current tab: its next result tells it of that one.
+        return found?.from === tab.ref && current.get(botId) === found.tab
+          ? tabs.get(found.tab)
+          : undefined;
       };
       if (!said && opened() === undefined) return null;
       yield* SubscriptionRef.changes(version).pipe(
@@ -2367,8 +2374,9 @@ export const layer = Layer.effect(
           tab.viewers++;
         }),
         () =>
-          Effect.sync(() => {
+          Effect.map(now, (at) => {
             tab.viewers--;
+            tab.watchedAt = at;
           }),
       );
       return Option.some({
@@ -2512,7 +2520,8 @@ export const layer = Layer.effect(
           continue;
         }
         const idle = tab.typed ? TYPED_TAB_IDLE : SERVER_TAB_IDLE;
-        if (tab.where.kind === "server" && at - tab.usedAt >= Duration.toMillis(idle)) {
+        const idleSince = Math.max(tab.usedAt, tab.watchedAt);
+        if (tab.where.kind === "server" && at - idleSince >= Duration.toMillis(idle)) {
           // Parked first, so the host's word that the tab closed is not taken for a close.
           yield* park(tab);
           if (host !== undefined) yield* host.host.close(tab.ref).pipe(Effect.ignore);
