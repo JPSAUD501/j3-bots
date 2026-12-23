@@ -54,6 +54,7 @@ import { SettingsStore } from "../settings/SettingsStore.ts";
 import { Ledger } from "../turns/Ledger.ts";
 import { notices } from "../turns/notices.ts";
 import { rotationRequests } from "../turns/rotationRequests.ts";
+import { LiveScreens } from "../screen/LiveScreens.ts";
 import { Signals } from "../turns/Signals.ts";
 import { Stops } from "../turns/Stops.ts";
 import { conversation, type MadeIn } from "../turns/model.ts";
@@ -292,6 +293,7 @@ export const layer = Layer.effect(
     const wakes = yield* Wakes;
     const ledger = yield* Ledger;
     const browser = yield* Browser;
+    const screens = yield* LiveScreens;
     const bookmarks = yield* Bookmarks;
     const channelTokens = yield* ChannelTokens;
     const { notify } = notices(sql, yield* Entries);
@@ -940,6 +942,7 @@ export const layer = Layer.effect(
               yield* changes.touch({ _tag: "bot", botId: input.botId });
               yield* sql.afterCommit(workspaces.remove(input.botId, input.deleteFiles));
               yield* sql.afterCommit(browser.withdraw(input.botId));
+              yield* sql.afterCommit(screens.remove(input.botId));
               yield* sql.afterCommit(bookmarks.botRemoved);
               // Its channels' tokens, which nothing uses any more. Tokens that
               // cannot be read now are forgotten as Telegram next starts.

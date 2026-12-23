@@ -138,8 +138,12 @@ const ComputerLinkOf021 = Schema.Struct({
  * engines they added (`browserSearchEngines`), whether what is typed there
  * goes to that engine for the searches it suggests (`browserSearchSuggest`),
  * on until the person turns it off, and whether it shows the whole address
- * while no one types (`browserFullUrls`), off until the person turns it on.
- * None is a secret.
+ * while no one types (`browserFullUrls`), off until the person turns it on,
+ * the global shortcut that puts a bot on the screen (`screenShortcut`, `null`
+ * for the default), whether the person agreed to a bot seeing and using it
+ * (`screenAgreed`), and what GNOME gave for the leave to do so, so that it
+ * asks the person only once (`screenGrant`). None is a secret: that last one
+ * opens nothing for any other app.
  */
 export const Settings = Schema.Struct({
   mode: Schema.NullOr(DesktopMode),
@@ -174,6 +178,9 @@ export const Settings = Schema.Struct({
   askWhereToSave: Schema.Boolean,
   browserHome: BrowserHome,
   browserCaret: BrowserCaret,
+  screenShortcut: Schema.NullOr(Accelerator),
+  screenAgreed: Schema.Boolean,
+  screenGrant: Schema.NullOr(Schema.String.check(Schema.isMaxLength(1024))),
 });
 export type Settings = typeof Settings.Type;
 
@@ -210,6 +217,9 @@ const EMPTY: Settings = {
   askWhereToSave: false,
   browserHome: { button: false, page: null },
   browserCaret: { on: false, ask: true },
+  screenShortcut: null,
+  screenAgreed: false,
+  screenGrant: null,
 };
 
 const decodeStored = Schema.decodeUnknownOption(
@@ -237,6 +247,7 @@ const decodeComputerLinkNow = Schema.decodeUnknownOption(ComputerLinkSettings);
 const decodeComputerLinkOf021 = Schema.decodeUnknownOption(ComputerLinkOf021);
 const decodeConnections = Schema.decodeUnknownOption(BrowserConnections);
 const decodeSearchEngine = Schema.decodeUnknownOption(SearchEngineId);
+const decodeGrant = Schema.decodeUnknownOption(Settings.fields.screenGrant);
 const decodeSearchEngines = Schema.decodeUnknownOption(Schema.Array(CustomSearchEngine));
 
 /**
@@ -319,6 +330,9 @@ export const decodeSettings = (
     askWhereToSave,
     browserHome,
     browserCaret,
+    screenShortcut,
+    screenAgreed,
+    screenGrant,
   } = stored.value;
   const keptServer = Option.flatMap(decodeServer(server), (origin) => {
     const checked = parseServerAddress(origin);
@@ -357,6 +371,9 @@ export const decodeSettings = (
   const keptAskWhereToSave = decodeFlag(askWhereToSave);
   const keptHome = decodeHome(browserHome);
   const keptCaret = decodeCaret(browserCaret);
+  const keptScreenShortcut = decodeShortcut(screenShortcut);
+  const keptScreenAgreed = decodeFlag(screenAgreed);
+  const keptScreenGrant = decodeGrant(screenGrant);
   const dropped: Array<keyof Settings> = [];
   if (mode !== undefined && mode !== null && Option.isNone(keptMode)) dropped.push("mode");
   if (server !== undefined && server !== null && Option.isNone(keptServer)) dropped.push("server");
@@ -424,6 +441,15 @@ export const decodeSettings = (
   }
   if (browserHome !== undefined && Option.isNone(keptHome)) dropped.push("browserHome");
   if (browserCaret !== undefined && Option.isNone(keptCaret)) dropped.push("browserCaret");
+  if (
+    screenShortcut !== undefined &&
+    screenShortcut !== null &&
+    Option.isNone(keptScreenShortcut)
+  ) {
+    dropped.push("screenShortcut");
+  }
+  if (screenAgreed !== undefined && Option.isNone(keptScreenAgreed)) dropped.push("screenAgreed");
+  if (screenGrant !== undefined && Option.isNone(keptScreenGrant)) dropped.push("screenGrant");
   return {
     settings: {
       mode: Option.getOrNull(keptMode),
@@ -458,6 +484,9 @@ export const decodeSettings = (
       askWhereToSave: Option.getOrElse(keptAskWhereToSave, () => EMPTY.askWhereToSave),
       browserHome: Option.getOrElse(keptHome, () => EMPTY.browserHome),
       browserCaret: Option.getOrElse(keptCaret, () => EMPTY.browserCaret),
+      screenShortcut: Option.getOrNull(keptScreenShortcut),
+      screenAgreed: Option.getOrElse(keptScreenAgreed, () => EMPTY.screenAgreed),
+      screenGrant: Option.getOrElse(keptScreenGrant, () => EMPTY.screenGrant),
     },
     dropped,
   };

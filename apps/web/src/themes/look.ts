@@ -18,18 +18,14 @@
  * window that only follows the theme never loads the derivation.
  */
 import { THEME_BACKGROUND_VARIABLE } from "@j3-bots/design-tokens";
-import { ThemeWindowColors } from "@j3-bots/desktop-bridge";
+import { PAGES_LOOK_KEYS, ThemeWindowColors } from "@j3-bots/desktop-bridge";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 /** The root's selector while a theme shows; index.html sets the attribute with the cached sheet. */
 export const THEME_ROOT = ":root[data-theme]";
 
-/**
- * Where the look is kept. index.html reads it before the first paint: keep
- * the key, the elements' ids and the fields in step with it.
- */
-export const LOOK_KEY = "j3:theme-look";
+/** The ids of the look's elements, which index.html makes before the first paint: keep it in step. */
 const COLORS_ID = "j3-theme";
 const OWN_CSS_ID = "j3-theme-css";
 
@@ -55,7 +51,7 @@ const decodeLook = Schema.decodeUnknownOption(Schema.fromJsonString(ThemeLook));
 /** The look kept in storage, as index.html put it back. */
 export function storedLook(): ThemeLook | null {
   try {
-    return Option.getOrNull(decodeLook(localStorage.getItem(LOOK_KEY)));
+    return Option.getOrNull(decodeLook(localStorage.getItem(PAGES_LOOK_KEYS.theme)));
   } catch {
     return null;
   }
@@ -114,8 +110,8 @@ export function holdOwnCss(held: boolean) {
 /** Keeps `look` for the next page, and for the other pages of this origin open now. */
 export function keepLook(look: ThemeLook | null) {
   try {
-    if (look === null) localStorage.removeItem(LOOK_KEY);
-    else localStorage.setItem(LOOK_KEY, JSON.stringify(look));
+    if (look === null) localStorage.removeItem(PAGES_LOOK_KEYS.theme);
+    else localStorage.setItem(PAGES_LOOK_KEYS.theme, JSON.stringify(look));
   } catch {
     // The look still shows on this page; the next one starts from the stock theme.
   }

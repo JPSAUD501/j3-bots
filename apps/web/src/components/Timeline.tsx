@@ -84,6 +84,7 @@ import { QuestionCard } from "./QuestionCard";
 import { QuoteOnSelection } from "./QuoteOnSelection";
 import { type GoToQuote, lightSource, OpenQuote } from "./Quotes";
 import type { RecordScreen } from "./RecordOffer";
+import type { OpenScreen } from "./ScreenOffer";
 import { RoutineTrack } from "./RoutineTrack";
 import { BrowserHelpCard } from "./BrowserHelpCard";
 import { SecretAskCard } from "./SecretAskCard";
@@ -233,6 +234,8 @@ interface TimelineProps {
    * null where the operator cannot write, which shows no offer.
    */
   readonly recordScreen: RecordScreen | null;
+  /** Where a bot's offer to do something on the screen leads here (`openScreenWith`); null as for `recordScreen`. */
+  readonly openScreen: OpenScreen | null;
   /**
    * A conversation the operator reads here and writes in elsewhere, as a
    * bot's Telegram conversation (decision 0133): its messages take no
@@ -281,6 +284,7 @@ export function Timeline({
   onOpenBot,
   quotes,
   recordScreen,
+  openScreen,
   readOnly,
   openAt = null,
 }: TimelineProps) {
@@ -421,10 +425,10 @@ export function Timeline({
               case "message": {
                 const { message } = item;
                 const status = messageStatus(message);
-                const offersRecording =
-                  message._tag === "message" &&
-                  message.author._tag === "bot" &&
-                  message.offer?.kind === "record-screen";
+                const offers =
+                  message._tag === "message" && message.author._tag === "bot"
+                    ? message.offer?.kind
+                    : undefined;
                 return (
                   <TimelineRow
                     key={item.key}
@@ -438,7 +442,10 @@ export function Timeline({
                     {...(message._tag === "message" && status._tag === "queued"
                       ? { openingHold }
                       : {})}
-                    {...(offersRecording && recordScreen !== null ? { recordScreen } : {})}
+                    {...(offers === "record-screen" && recordScreen !== null
+                      ? { recordScreen }
+                      : {})}
+                    {...(offers === "use-screen" && openScreen !== null ? { openScreen } : {})}
                     {...(message._tag === "outgoing" && status._tag === "not-sent"
                       ? {
                           refusal: refusalOf(
@@ -565,6 +572,7 @@ interface RowProps {
   readonly replyFull?: boolean;
   readonly openingHold?: OpeningHold | null;
   readonly recordScreen?: RecordScreen;
+  readonly openScreen?: OpenScreen;
   readonly refusal?: Refusal | null;
   readonly secrets?: SecretsAccess;
   readonly connectorApp?: ConnectorAppAccess;
@@ -592,6 +600,7 @@ const TimelineRow = memo(function TimelineRow({
   replyFull,
   openingHold = null,
   recordScreen,
+  openScreen,
   refusal = null,
   secrets,
   connectorApp,
@@ -739,6 +748,7 @@ const TimelineRow = memo(function TimelineRow({
               ? {}
               : { reply: { onReply: () => act.quote(replyTo(message)), full: replyFull } })}
             {...(recordScreen === undefined ? {} : { recordScreen })}
+            {...(openScreen === undefined ? {} : { openScreen })}
             {...(readOnly === undefined ? {} : { readOnlyActions: readOnly.actions(message) })}
             submitting={submitting}
             openingHold={openingHold}
@@ -793,6 +803,7 @@ const ROW_PROPS = everyKey<RowProps>()([
   "replyFull",
   "openingHold",
   "recordScreen",
+  "openScreen",
   "refusal",
   "secrets",
   "connectorApp",

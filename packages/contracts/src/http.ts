@@ -184,6 +184,15 @@ export const HTTP_PATHS = {
    */
   computerLink: "/api/computer/link",
   /**
+   * A screen link (decision 0192): the desktop app dials it while a person
+   * has a bot on their screen, `ScreenClientFrame` and `ScreenServerFrame` as
+   * JSON text. The upgrade carries the device token as a bearer; one without
+   * a valid token is answered 401 and never becomes a socket.
+   * `SCREEN_CLOSE_CODES` lists why the server closes one. Only a server whose
+   * roster snapshot carries `screenRuns` has it.
+   */
+  screenLink: "/api/screen/link",
+  /**
    * `POST` a `MiniAppOpen` as JSON, no credential: a Mini App's page proves
    * itself with what Telegram gave it (decision 0136). Answers a
    * `SocketTicketGrant` for `telegramMiniAppSocket`, or 401 with

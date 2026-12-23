@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   type Accelerator,
+  DEFAULT_SCREEN_SHORTCUT,
   DEFAULT_SHORTCUT,
   IPC_CHANNELS,
   type LocalServerState,
@@ -39,8 +40,9 @@ import { makeTrayState, type TrayView } from "./trayState.ts";
 
 // The ways to the app from outside its page: the application menu, which
 // names every action with its shortcut; the tray, which lists the bots and
-// rooms that need the operator and opens the window; and the global
-// shortcut, which opens and closes quick access (`quickAccess.ts`). The page
+// rooms that need the operator and opens the window; and the two global
+// shortcuts, one that opens and closes quick access (`quickAccess.ts`) and
+// one that puts the primary bot on the screen (`screen/serve.ts`). The page
 // decides what each command does, as it does for its own keys: the app only
 // hands it the command.
 
@@ -77,8 +79,10 @@ interface Options {
   readonly fromApp: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean;
   /** Restores, shows and focuses the window. */
   readonly bringForward: () => void;
-  /** What the global shortcut does: opens quick access, or closes it. */
+  /** What quick access's shortcut does: opens it, or closes it. */
   readonly toggleQuickAccess: (from: Opener) => void;
+  /** What the screen's shortcut does: puts the primary bot on the screen, or the keys in its bar. */
+  readonly summonToScreen: () => void;
   /** Opens the browser in its own window, or brings it forward, as J3 Browser does. */
   readonly openBrowserWindow: () => void;
   /** The server this computer runs, in local mode, now and as it changes; `null` in any other. */
@@ -88,7 +92,7 @@ interface Options {
 }
 
 /**
- * Puts up the application menu, the tray and the global shortcut for as long
+ * Puts up the application menu, the tray and the global shortcuts for as long
  * as the scope lasts. The menus follow the page's language once it reports
  * it, and the system's until then; the tray lists what the page reports, and
  * nothing once the page that reported it is replaced.
@@ -100,13 +104,14 @@ export const serve = Effect.fn("desktop.menus")(function* ({
   fromApp,
   bringForward,
   toggleQuickAccess,
+  summonToScreen,
   openBrowserWindow,
   localServer,
   phoneAccess,
 }: Options) {
   const settings = yield* DesktopSettings;
   const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
-  const saved = (yield* settings.get).shortcut;
+  const saved = yield* settings.get;
   const wayland = onWayland();
   // One change of shortcut at a time, so two cannot both register and leave one untracked.
   const changing = yield* Semaphore.make(1);
@@ -122,28 +127,77 @@ export const serve = Effect.fn("desktop.menus")(function* ({
         send({ _tag: "focus" });
       };
 
-      /** Whether the system took `accelerator`; a malformed one throws, which is a refusal. */
-      const register = (accelerator: Accelerator) => {
-        try {
-          return globalShortcut.register(accelerator, () => toggleQuickAccess("shortcut"));
-        } catch {
-          return false;
-        }
+      /** One of the app's global shortcuts, held for as long as the menus are up. */
+      const holdShortcut = (kept: "shortcut" | "screenShortcut", press: () => void) => {
+        const usual = kept === "shortcut" ? DEFAULT_SHORTCUT : DEFAULT_SCREEN_SHORTCUT;
+        /** Whether the system took `accelerator`; a malformed one throws, which is a refusal. */
+        const register = (accelerator: Accelerator) => {
+          try {
+            return globalShortcut.register(accelerator, press);
+          } catch {
+            return false;
+          }
+        };
+        const statusOf = (accelerator: Accelerator, registered: boolean): ShortcutStatus => ({
+          accelerator,
+          state: registered
+            ? wayland
+              ? "requested"
+              : "registered"
+            : wayland
+              ? "unavailable"
+              : "taken",
+        });
+        const first = saved[kept] ?? usual;
+        let status = statusOf(first, register(first));
+        const change = (accelerator: Accelerator): Effect.Effect<ShortcutChange> =>
+          Effect.gen(function* () {
+            const before = status;
+            const held = before.state === "registered" || before.state === "requested";
+            // One that was refused is tried again when chosen again.
+            if (held && accelerator === before.accelerator) {
+              return { outcome: "changed", status: before };
+            }
+            // The new one is held before the old one goes, so a refusal keeps the old one
+            // working. The app's own other shortcut is taken too: registering it again would
+            // move it from there without a word.
+            if (globalShortcut.isRegistered(accelerator) || !register(accelerator)) {
+              return { outcome: "taken", status: before };
+            }
+            const written = yield* settings
+              .update((current) => ({
+                ...current,
+                [kept]: accelerator === usual ? null : accelerator,
+              }))
+              .pipe(
+                Effect.as(true),
+                Effect.catch((error) =>
+                  Effect.logWarning("Saving the shortcut failed", error).pipe(Effect.as(false)),
+                ),
+              );
+            if (!written) {
+              globalShortcut.unregister(accelerator);
+              return { outcome: "not-saved", status: before };
+            }
+            if (before.accelerator !== accelerator) globalShortcut.unregister(before.accelerator);
+            status = statusOf(accelerator, true);
+            applicationMenu();
+            return { outcome: "changed", status };
+          });
+        return { status: () => status, change };
       };
-      const statusOf = (accelerator: Accelerator, registered: boolean): ShortcutStatus => ({
-        accelerator,
-        state: registered
-          ? wayland
-            ? "requested"
-            : "registered"
-          : wayland
-            ? "unavailable"
-            : "taken",
+      const quickAccess = holdShortcut("shortcut", () => toggleQuickAccess("shortcut"));
+      const onScreen = holdShortcut("screenShortcut", summonToScreen);
+      /**
+       * A global shortcut in the menu: the system holds it once it took it.
+       * Anywhere else the menu holds it too, for as long as the app is in
+       * front: where it was refused, and on Wayland, where the desktop may
+       * refuse it without telling the app.
+       */
+      const globalKey = (status: ShortcutStatus): Partial<MenuItemConstructorOptions> => ({
+        accelerator: status.accelerator,
+        registerAccelerator: status.state !== "registered",
       });
-      let shortcut = (() => {
-        const accelerator = saved ?? DEFAULT_SHORTCUT;
-        return statusOf(accelerator, register(accelerator));
-      })();
 
       const applicationMenu = () => {
         const { t } = language.i18n();
@@ -157,13 +211,14 @@ export const serve = Effect.fn("desktop.menus")(function* ({
           {
             id: "quickAccess",
             label: t("desktop.menu.quickAccess"),
-            accelerator: shortcut.accelerator,
-            // The system holds it as the global shortcut once it took it.
-            // Anywhere else the menu holds it too, for as long as the app is
-            // in front: where it was refused, and on Wayland, where the
-            // desktop may refuse it without telling the app.
-            registerAccelerator: shortcut.state !== "registered",
+            ...globalKey(quickAccess.status()),
             click: () => toggleQuickAccess("menu"),
+          },
+          {
+            id: "onScreen",
+            label: t("desktop.menu.onScreen"),
+            ...globalKey(onScreen.status()),
+            click: summonToScreen,
           },
           { type: "separator" },
           {
@@ -318,45 +373,20 @@ export const serve = Effect.fn("desktop.menus")(function* ({
         if (!fromApp(event) || Option.isNone(decoded)) return;
         tray.report(decoded.value);
       });
-      ipcMain.handle(IPC_CHANNELS.shortcut, (event) => (fromApp(event) ? shortcut : null));
-      const change = (accelerator: Accelerator): Effect.Effect<ShortcutChange> =>
-        Effect.gen(function* () {
-          const before = shortcut;
-          const held = before.state === "registered" || before.state === "requested";
-          // One that was refused is tried again when chosen again.
-          if (held && accelerator === before.accelerator) {
-            return { outcome: "changed", status: before };
-          }
-          // The new one is held before the old one goes, so a refusal keeps the old one working.
-          if (!register(accelerator)) return { outcome: "taken", status: before };
-          const kept = yield* settings
-            .update((current) => ({
-              ...current,
-              shortcut: accelerator === DEFAULT_SHORTCUT ? null : accelerator,
-            }))
-            .pipe(
-              Effect.as(true),
-              Effect.catch((error) =>
-                Effect.logWarning("Saving the shortcut failed", error).pipe(Effect.as(false)),
-              ),
-            );
-          if (!kept) {
-            globalShortcut.unregister(accelerator);
-            return { outcome: "not-saved", status: before };
-          }
-          if (before.accelerator !== accelerator) globalShortcut.unregister(before.accelerator);
-          shortcut = statusOf(accelerator, true);
-          applicationMenu();
-          return { outcome: "changed", status: shortcut };
-        });
-      ipcMain.handle(
-        IPC_CHANNELS.setShortcut,
-        (event, request: unknown): Promise<ShortcutChange | null> => {
+      const serveShortcut = (
+        { status, change }: ReturnType<typeof holdShortcut>,
+        statusChannel: string,
+        changeChannel: string,
+      ) => {
+        ipcMain.handle(statusChannel, (event) => (fromApp(event) ? status() : null));
+        ipcMain.handle(changeChannel, (event, request: unknown): Promise<ShortcutChange | null> => {
           const decoded = decodeShortcut(request);
           if (!fromApp(event) || Option.isNone(decoded)) return Promise.resolve(null);
           return runPromise(changing.withPermits(1)(change(decoded.value.accelerator)));
-        },
-      );
+        });
+      };
+      serveShortcut(quickAccess, IPC_CHANNELS.shortcut, IPC_CHANNELS.setShortcut);
+      serveShortcut(onScreen, IPC_CHANNELS.screenShortcut, IPC_CHANNELS.setScreenShortcut);
       return {
         icon,
         pageReplaced,
@@ -370,6 +400,8 @@ export const serve = Effect.fn("desktop.menus")(function* ({
         ipcMain.removeAllListeners(IPC_CHANNELS.tray);
         ipcMain.removeHandler(IPC_CHANNELS.shortcut);
         ipcMain.removeHandler(IPC_CHANNELS.setShortcut);
+        ipcMain.removeHandler(IPC_CHANNELS.screenShortcut);
+        ipcMain.removeHandler(IPC_CHANNELS.setScreenShortcut);
         stopFollowingTheme();
         if (!window.isDestroyed()) window.webContents.off("did-navigate", pageReplaced);
         globalShortcut.unregisterAll();

@@ -367,6 +367,13 @@ const catchUpItem = (note: Exclude<CatchUpNote, { readonly _tag: "reactions" }>)
         at: note.at,
         reason: note.reason,
       };
+    case "screen-run":
+      return {
+        type: "screen-run",
+        startedAt: note.startedAt,
+        requests: note.requests,
+        left: note.left,
+      };
     case "session-rotated":
       return {
         type: "session-rotated",

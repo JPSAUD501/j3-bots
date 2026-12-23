@@ -13,7 +13,7 @@ import {
 import { deliveryLine, deliveryTicks, type RefusedMentions } from "@j3-bots/client-runtime/wording";
 import type { Avatar, BotId } from "@j3-bots/contracts";
 import { reanimatedSpring, springs } from "@j3-bots/design-tokens";
-import { MonitorDot } from "lucide-react-native";
+import { type LucideIcon, Monitor, MonitorDot } from "lucide-react-native";
 import {
   type ComponentProps,
   type ComponentRef,
@@ -132,6 +132,20 @@ function useAnnounced(text: string | null) {
   }, [text]);
 }
 
+/** A bot's offer of what only the desktop app does: where it can be done. */
+function OfferElsewhere(props: {
+  readonly icon: LucideIcon;
+  readonly text: string;
+  readonly maxWidth: number;
+}) {
+  return (
+    <View style={{ maxWidth: props.maxWidth }} className="flex-row items-start gap-1.5 ps-1">
+      <Icon icon={props.icon} size="sm" color="accent-muted-foreground" />
+      <Text className="shrink text-xs text-muted-foreground">{props.text}</Text>
+    </View>
+  );
+}
+
 /** A compact action at the delivery line's size, in a full 44 px touch box. */
 function LineAction(props: {
   readonly label: string;
@@ -241,16 +255,9 @@ export function MessageBubble({
   const reply = quotable === null || swipe === null ? null : () => swipe(quotable);
   const actions = quotable === null ? [] : menu(quotable);
   // Only a bot offers, and only what this version knows.
-  const offersRecording =
-    message._tag === "message" &&
-    message.author._tag === "bot" &&
-    message.offer?.kind === "record-screen";
-  const offeredTheme =
-    message._tag === "message" &&
-    message.author._tag === "bot" &&
-    message.offer?.kind === "apply-theme"
-      ? (message.offer.themeId ?? null)
-      : null;
+  const offer =
+    message._tag === "message" && message.author._tag === "bot" ? message.offer : undefined;
+  const offeredTheme = offer?.kind === "apply-theme" ? (offer.themeId ?? null) : null;
   const highlight = useHighlight(message._tag === "message" ? message.id : null);
   const messageView = useRef<ComponentRef<typeof Pressable>>(null);
   const wordsView = useRef<ComponentRef<typeof View>>(null);
@@ -365,14 +372,21 @@ export function MessageBubble({
       {message._tag === "message" && message.widget !== undefined && (
         <WidgetSummaryCard widget={message.widget} maxWidth={bubbleWidth} />
       )}
-      {offersRecording && (
-        // The phone records nothing: the offer says where it can be done (decision 0098).
-        <View style={{ maxWidth: bubbleWidth }} className="flex-row items-start gap-1.5 ps-1">
-          <Icon icon={MonitorDot} size="sm" color="accent-muted-foreground" />
-          <Text className="shrink text-xs text-muted-foreground">
-            {t("message.offer.recordScreen.elsewhere")}
-          </Text>
-        </View>
+      {/* The phone records nothing, and no bot uses it: the offer says where it can be done
+          (decisions 0098 and 0192). */}
+      {offer?.kind === "record-screen" && (
+        <OfferElsewhere
+          icon={MonitorDot}
+          text={t("message.offer.recordScreen.elsewhere")}
+          maxWidth={bubbleWidth}
+        />
+      )}
+      {offer?.kind === "use-screen" && (
+        <OfferElsewhere
+          icon={Monitor}
+          text={t("message.offer.useScreen.elsewhere")}
+          maxWidth={bubbleWidth}
+        />
       )}
       {offeredTheme !== null && <ApplyThemeOffer themeId={offeredTheme} maxWidth={bubbleWidth} />}
     </>

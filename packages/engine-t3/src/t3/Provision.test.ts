@@ -15,6 +15,7 @@ import { parse } from "smol-toml";
 import { engineFolders, makePrivateFiles, type PrivateFiles } from "./PrivateFiles.ts";
 import {
   forgetInstanceSecrets,
+  instanceLaunch,
   type InstanceSpec,
   linkHomeSkills,
   linkProjectSkills,
@@ -889,5 +890,80 @@ describe("the engine's browser", () => {
         "bot-project": { enableAgentBrowserAccess: true },
       });
     }).pipe(Effect.scoped, Effect.provide(machine)),
+  );
+});
+
+describe("a harness run beside the engine", () => {
+  /** The environment a launch names, its values in the open. */
+  const inTheOpen = (environment: ReadonlyMap<string, Redacted.Redacted<string>>) =>
+    Object.fromEntries([...environment].map(([name, value]) => [name, Redacted.value(value)]));
+
+  it.effect(
+    "runs on the operator's executable, arguments and variables, the connection's key and its own home",
+    () =>
+      Effect.gen(function* () {
+        const { home, files, path } = yield* setUp;
+        yield* storeConnection({
+          home,
+          files,
+          connection: { baseUrl: "https://proxy.example.com", key: Redacted.make("the-key") },
+        });
+        yield* storeVariables({ home, files }, "j3-codex", [
+          { name: "API_REGION", value: Redacted.make("south") },
+          { name: "PATH", value: Redacted.make("/opt/bin") },
+        ]);
+        const launch = yield* instanceLaunch(
+          {
+            home,
+            userHome: "/home/sam",
+            platform: "linux",
+            inherited: { PATH: "/usr/bin", HOME: "/home/sam", CODEX_HOME: "/elsewhere" },
+          },
+          {
+            kind: "codex",
+            instanceId: "j3-codex",
+            name: "Codex",
+            home: path.join(home, "codex"),
+            executable: "/opt/codex/codex",
+            ownCopy: false,
+            launchArguments: `-c 'model_verbosity="low"'`,
+            customModels: [],
+            enabled: true,
+            variables: ["NEVER_STORED", "API_REGION", "PATH"],
+          },
+        );
+        assert.strictEqual(launch.command, "/opt/codex/codex");
+        assert.deepStrictEqual(launch.launchArguments, ["-c", 'model_verbosity="low"']);
+        assert.deepStrictEqual(inTheOpen(launch.environment), {
+          PATH: "/opt/bin",
+          HOME: path.join(engineFolders(path, home).codexHomes, "j3-codex"),
+          CODEX_HOME: path.join(home, "codex"),
+          J3_PROVIDER_KEY: "the-key",
+          API_REGION: "south",
+        });
+        assert.notInclude(JSON.stringify([...launch.environment]), "the-key");
+      }).pipe(Effect.scoped, Effect.provide(machine)),
+  );
+
+  it.effect(
+    "has the one on the PATH without a choice, and one variable for one name on Windows",
+    () =>
+      Effect.gen(function* () {
+        const { home, files, input } = yield* setUp;
+        yield* storeVariables({ home, files }, "j3-claude", [
+          { name: "PATH", value: Redacted.make("C:\\tools") },
+        ]);
+        const claude = input.instances.find((spec) => spec.kind === "claude-code");
+        if (claude?.kind !== "claude-code") return assert.fail("no Claude Code instance");
+        const launch = yield* instanceLaunch(
+          { home, userHome: undefined, platform: "win32", inherited: { Path: "C:\\Windows" } },
+          { ...claude, variables: ["PATH"] },
+        );
+        assert.strictEqual(launch.command, "claude");
+        const environment = inTheOpen(launch.environment);
+        assert.strictEqual(environment["PATH"], "C:\\tools");
+        assert.notProperty(environment, "Path");
+        assert.notProperty(environment, "J3_PROVIDER_KEY");
+      }).pipe(Effect.scoped, Effect.provide(machine)),
   );
 });

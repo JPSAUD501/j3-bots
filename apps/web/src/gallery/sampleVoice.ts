@@ -11,12 +11,8 @@ import {
   type Loaded,
 } from "@j3-bots/client-runtime";
 import { type CloudVoiceKeys, type CloudVoiceModel, CloudVoiceModelId } from "@j3-bots/contracts";
-import type {
-  DictationReach,
-  DictationSource,
-  MicrophoneFailure,
-  OpenMicrophone,
-} from "../components/Dictation";
+import type { DictationReach, DictationSource, OpenMicrophone } from "../components/Dictation";
+import type { MicrophoneFailure } from "../components/microphoneFailure";
 import type { VoiceSettingsIntents } from "../shell/data";
 
 const cloudModels: ReadonlyArray<CloudVoiceModel> = [

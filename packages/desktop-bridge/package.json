@@ -53,6 +53,22 @@
       "types": "./src/screenshot.ts",
       "import": "./src/screenshot.ts"
     },
+    "./screen": {
+      "types": "./src/screen.ts",
+      "import": "./src/screen.ts"
+    },
+    "./screenLikeness": {
+      "types": "./src/screenLikeness.ts",
+      "import": "./src/screenLikeness.ts"
+    },
+    "./screenSettling": {
+      "types": "./src/screenSettling.ts",
+      "import": "./src/screenSettling.ts"
+    },
+    "./screenTravel": {
+      "types": "./src/screenTravel.ts",
+      "import": "./src/screenTravel.ts"
+    },
     "./print": {
       "types": "./src/print.ts",
       "import": "./src/print.ts"

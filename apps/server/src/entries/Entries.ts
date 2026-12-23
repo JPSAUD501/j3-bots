@@ -322,9 +322,10 @@ export const layer = Layer.effect(
     /**
      * The entries that make a target unread: what a bot or J3 Bots wrote,
      * except a teammate message, which is the bots' business and never
-     * calls for the operator.
+     * calls for the operator, and what a bot did on their own screen, which
+     * they watched.
      */
-    const counted = sql`author_kind <> 'operator' AND kind <> 'handoff'`;
+    const counted = sql`author_kind <> 'operator' AND kind NOT IN ('handoff', 'screen-run')`;
 
     const exists = Effect.fn("Entries.exists")(function* (target: EntryTarget) {
       const { table, row } = markOf(target);

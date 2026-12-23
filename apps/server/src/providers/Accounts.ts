@@ -389,6 +389,11 @@ export const layer = Layer.effect(
                   return yield* new Conflict({ reason: "provider-not-removable" });
                 }
                 yield* sql`DELETE FROM provider_accounts WHERE id = ${providerId}`;
+                // Bots on the person's screen go back to the account the server chooses.
+                yield* sql`
+                UPDATE settings SET screen_provider_id = NULL
+                WHERE screen_provider_id = ${providerId}
+              `;
               }),
             ),
           });

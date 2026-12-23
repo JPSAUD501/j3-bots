@@ -3,7 +3,8 @@
  * What the app's page may ask of the system: showing notifications, writing
  * to the clipboard, and the microphone alone, which dictation and a screen
  * recording hear. Never a camera, a screen, or audio together with video:
- * the screens go only to the recorder's control (`capturesScreens`).
+ * the screens go only to the recorder's control and to the bar of a bot on the
+ * screen (`capturesScreens`).
  */
 
 type MediaType = "video" | "audio" | "unknown";

@@ -866,6 +866,25 @@ export type ShellCommand = typeof ShellCommand.Type;
 /** The path of the app's page the quick access window shows. */
 export const QUICK_ACCESS_PATH = "/quick";
 
+/** The path of the page a screen run's bar shows. */
+export const SCREEN_BAR_PATH = "/screen-bar";
+
+/** The path of the page that draws a bot's marks over the screen. */
+export const SCREEN_MARKS_PATH = "/screen-marks";
+
+/**
+ * Where the app's pages keep how they look on this device, in the page's own
+ * storage: the appearance, the language, and the theme as it is drawn. The
+ * main process reads them there for a run's windows on Wayland, whose pages
+ * are in another process and share no storage with these. The client's
+ * index.html reads them too, before the first paint: keep it in step.
+ */
+export const PAGES_LOOK_KEYS = {
+  appearance: "j3:appearance",
+  language: "j3:language",
+  theme: "j3:theme-look",
+} as const;
+
 /**
  * An app the desktop app shows in a window of its own, beside the main one,
  * as a page asks for it: a bot's app, by its id. Each app has one window,
@@ -1034,6 +1053,9 @@ export type Accelerator = typeof Accelerator.Type;
 /** The shortcut that opens quick access until the operator chooses another. */
 export const DEFAULT_SHORTCUT: Accelerator = "CommandOrControl+Shift+J";
 
+/** The shortcut that puts the primary bot on the screen until the operator chooses another. */
+export const DEFAULT_SCREEN_SHORTCUT: Accelerator = "CommandOrControl+Shift+Y";
+
 /**
  * Whether the global shortcut works. `registered`: it does. `taken`: another
  * app or the system holds it. `unavailable`: this desktop lets no app hold a
@@ -1172,6 +1194,8 @@ export const HostedBridge = Schema.Struct({
   askScreenAccess: Callable,
   shortcutStatus: Callable,
   setShortcut: Callable,
+  screenShortcutStatus: Callable,
+  setScreenShortcut: Callable,
   useThisComputer: Callable,
   connectToServerInstead: Callable,
   localDevice: Callable,
@@ -1206,6 +1230,15 @@ export const HostedBridge = Schema.Struct({
   recorderControl: Callable,
   recorderFailed: Callable,
   onRecorderCue: Callable,
+  screenHome: Callable,
+  openScreen: Callable,
+  screenBarSaid: Callable,
+  screenLooked: Callable,
+  screenSame: Callable,
+  screenNotes: Callable,
+  onScreenBar: Callable,
+  onScreenBarCue: Callable,
+  onScreenMarks: Callable,
   linkBrowser: Callable,
   browserState: Callable,
   onBrowser: Callable,

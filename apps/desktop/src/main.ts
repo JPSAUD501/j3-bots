@@ -39,23 +39,18 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Mime from "effect/http/Mime";
 import {
   app,
   BrowserWindow,
   clipboard,
   dialog,
   ipcMain,
-  type IpcMainEvent,
   type IpcMainInvokeEvent,
   nativeImage,
   net,
   powerMonitor,
-  protocol,
   screen,
   session,
-  shell,
-  systemPreferences,
   type WebContents,
 } from "electron";
 import { secretClipboard } from "@j3-bots/client-runtime/presentation";
@@ -68,11 +63,10 @@ import * as AppLinks from "./appLinks.ts";
 import * as DefaultBrowser from "./defaultBrowser.ts";
 import * as Autostart from "./autostart.ts";
 import * as BrowserLaunch from "./browserLaunch.ts";
-import { inlineScriptSources, policyFor, resolveAsset } from "./assets.ts";
 import { serveBrowser } from "./browser/app.ts";
 import { serveProtectedMediaPage, startProtectedMedia } from "./browser/protectedMedia.ts";
 import * as Computer from "./computer/serve.ts";
-import { isBrowserSession, setBrowserSwitches } from "./browser/host.ts";
+import { hideLocalAddress, isBrowserSession, setBrowserSwitches } from "./browser/host.ts";
 import { isPrintPreviewSession } from "./browser/printPreview.ts";
 import { trustSystemCertificates } from "./browser/link.ts";
 import { serveChromeLinkPage } from "./chromeLink/page.ts";
@@ -81,7 +75,7 @@ import { commandSender } from "./commands.ts";
 import { transparencyHere } from "./compositing.ts";
 import { onWayland } from "./displayServer.ts";
 import { electronFetch } from "./electronFetch.ts";
-import { APP_ID, appOrigin, schemeOf } from "./identity.ts";
+import { APP_ID, userDataFolder } from "./identity.ts";
 import * as LinkHandler from "./linkHandler.ts";
 import * as LocalHost from "./localServer/localHost.ts";
 import { readerHere } from "./lookingAt/index.ts";
@@ -90,11 +84,21 @@ import { quitGate } from "./localServer/quitGate.ts";
 import { thisComputer } from "./localServer/thisComputer.ts";
 import * as Language from "./language.ts";
 import * as Menus from "./menus.ts";
-import { externalUrl, isAppUrl, isFrameUrl } from "./navigation.ts";
 import * as Notifier from "./notifier.ts";
-import { grants, holds } from "./permissions.ts";
+import {
+  allowPages,
+  APP_ORIGIN,
+  fromApp,
+  lockNavigation,
+  registerScheme,
+  SCHEME,
+  servePages,
+} from "./pages.ts";
 import * as QuickAccess from "./quickAccess.ts";
 import * as Recorder from "./recording/recorder.ts";
+import * as ScreenHere from "./screen/here.ts";
+import * as OnScreen from "./screen/serve.ts";
+import { xServerHere } from "./x11.ts";
 import {
   dropRestartState,
   keepRestartState,
@@ -120,37 +124,13 @@ import * as WindowControls from "./windowControls.ts";
 // privileged custom scheme, which reaches the server the operator named at
 // that server's origin (decision 0012).
 
-const APP_ORIGIN = appOrigin(app.isPackaged);
-const SCHEME = schemeOf(APP_ORIGIN);
 /** Links to the app, taken from as early as the system hands them over. */
 const links = AppLinks.start(SCHEME);
 const webLinks = WebLinks.start();
 
-// Before `ready`, as Electron requires. `standard` and `secure` make the page
-// a secure context with a real origin, so Web Locks, BroadcastChannel and
-// IndexedDB behave as on an HTTPS site (as T3 Code registers its own scheme).
-// `codeCache` keeps V8's compiled code for the client's scripts between
-// launches, as Chromium does for an HTTPS site; Electron keeps it for a
-// custom scheme only when asked, and only for a standard one.
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: SCHEME,
-    privileges: {
-      standard: true,
-      secure: true,
-      supportFetchAPI: true,
-      corsEnabled: true,
-      stream: true,
-      codeCache: true,
-    },
-  },
-]);
+registerScheme();
 
-// A packaged build and a development one keep separate profiles.
-app.setPath(
-  "userData",
-  `${app.getPath("appData")}/${app.isPackaged ? "J3 Bots" : "J3 Bots Development"}`,
-);
+app.setPath("userData", userDataFolder(app.getPath("appData"), app.isPackaged));
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 /** The agent of the app's own windows; the browser's tabs name themselves as Chromium does. */
 const appAgent = setBrowserSwitches();
@@ -174,12 +154,6 @@ const encodePairingLink = Schema.encodeSync(LocalPairingLink);
 
 /** Whether the system has a network, as the page is told. */
 const networkState = () => encodeNetwork({ online: net.isOnline() });
-
-/** Whether an IPC message comes from the top frame of one of the app's own pages. */
-const fromApp = (event: IpcMainEvent | IpcMainInvokeEvent) =>
-  event.senderFrame !== null &&
-  event.senderFrame === event.sender.mainFrame &&
-  isAppUrl(event.senderFrame.url, APP_ORIGIN);
 
 /** Whether a failed load was cut short by another navigation. */
 const isAborted = (error: unknown): boolean =>
@@ -242,27 +216,6 @@ let browserWhileStarting = false;
 let launchBrowserApp: ((app: BrowserAppId) => void) | null = null;
 const appsWhileStarting: Array<BrowserAppId> = [];
 
-/** Keeps every web contents on the app's pages, and sends links out to the system. */
-const lockNavigation = (contents: WebContents) => {
-  const stay = (event: { preventDefault: () => void }, url: string) => {
-    if (!isAppUrl(url, APP_ORIGIN)) event.preventDefault();
-  };
-  contents.on("will-navigate", stay);
-  contents.on("will-redirect", stay);
-  // A frame inside the page: only a bot's visual or a connector's app, each
-  // in its page of the app. Whatever either does then, it does not take its
-  // frame anywhere else.
-  contents.on("will-frame-navigate", (event) => {
-    if (!event.isMainFrame && !isFrameUrl(event.url, APP_ORIGIN)) event.preventDefault();
-  });
-  contents.on("will-attach-webview", (event) => event.preventDefault());
-  contents.setWindowOpenHandler(({ url }) => {
-    const external = externalUrl(url);
-    if (external !== null) void shell.openExternal(external);
-    return { action: "deny" };
-  });
-};
-
 const program = Effect.gen(function* () {
   yield* Effect.promise(() => app.whenReady());
   // Protected video in the browser (decision 0177): set up meanwhile, as the window opens.
@@ -288,55 +241,7 @@ const program = Effect.gen(function* () {
   const runPromise = Effect.runPromiseWith(context);
   const runSync = Effect.runSyncWith(context);
 
-  // The web client's build, from the same checkout in development.
-  const webRoot = yield* fs.realPath(path.join(app.getAppPath(), "..", "web", "dist"));
-  /** The real path of `segments` in the build: a regular file inside it, or `null`. */
-  const fileInBuild = (segments: ReadonlyArray<string>) =>
-    fs.realPath(path.join(webRoot, ...segments)).pipe(
-      Effect.flatMap((real) =>
-        real.startsWith(`${webRoot}${path.sep}`)
-          ? fs.stat(real).pipe(Effect.map((info) => (info.type === "File" ? real : null)))
-          : Effect.succeed(null),
-      ),
-      Effect.orElseSucceed(() => null),
-    );
-  // The app shell, resolved once: what the CSP's hashes are taken from is what is served.
-  const appShell = yield* fileInBuild(["index.html"]);
-  if (appShell === null) return yield* Effect.die("The web client's build has no index.html.");
-  const indexHtml = yield* fs.readFileString(appShell);
-  const scriptSources = yield* Effect.promise(() => inlineScriptSources(indexHtml));
-
-  const serveFile = Effect.fn("desktop.serveFile")(
-    function* (request: Request) {
-      const answer = resolveAsset(
-        { url: request.url, method: request.method, accept: request.headers.get("accept") },
-        APP_ORIGIN,
-      );
-      if (answer._tag === "refused") return new Response(null, { status: answer.status });
-      const { server } = yield* settings.get;
-      const headers = {
-        "content-security-policy": policyFor(answer.segments, server, scriptSources),
-        "x-content-type-options": "nosniff",
-      };
-      // The file's real path, links resolved, must lie inside the build.
-      const found = yield* fileInBuild(answer.segments);
-      const file = found ?? (answer.appShell ? appShell : null);
-      if (file === null) return new Response(null, { status: 404, headers });
-      const body = yield* fs.readFile(file);
-      return new Response(request.method === "HEAD" ? null : new Uint8Array(body), {
-        headers: {
-          ...headers,
-          "content-type": Option.getOrElse(Mime.getType(file), () => "application/octet-stream"),
-        },
-      });
-    },
-    Effect.orElseSucceed(() => new Response(null, { status: 500 })),
-  );
-
-  yield* Effect.acquireRelease(
-    Effect.sync(() => protocol.handle(SCHEME, (request) => runPromise(serveFile(request)))),
-    () => Effect.sync(() => protocol.unhandle(SCHEME)),
-  );
+  const webRoot = yield* servePages(Effect.map(settings.get, ({ server }) => server));
 
   // The server this computer runs for its bots, in local mode.
   const computer = thisComputer();
@@ -632,37 +537,16 @@ const program = Effect.gen(function* () {
       }),
   );
 
-  // The app's page only, never a frame in it: a bot's visual and a
-  // connector's app are on the app's scheme, though sandboxed.
-  // The screens go only to the recorder's control, while it records.
+  // The screens go only to the recorder's control, while it records, and to
+  // the bar of a bot on the screen.
   let capturesScreens: (contents: WebContents) => boolean = () => false;
-  session.defaultSession.setPermissionRequestHandler((contents, permission, grant, details) => {
-    const microphone = grants(permission, "mediaTypes" in details ? details.mediaTypes : undefined);
-    const granted =
-      (microphone || (permission === "media" && capturesScreens(contents))) &&
-      details.isMainFrame &&
-      isAppUrl(details.requestingUrl, APP_ORIGIN);
-    // macOS asks the operator itself, once, before the app hears the
-    // microphone; a refusal there reaches the page as one here.
-    if (granted && microphone && permission === "media" && process.platform === "darwin") {
-      systemPreferences.askForMediaAccess("microphone").then(grant, () => grant(false));
-      return;
-    }
-    grant(granted);
-  });
-  session.defaultSession.setPermissionCheckHandler(
-    (contents, permission, requestingOrigin, details) =>
-      (holds(permission, details.mediaType) ||
-        (permission === "media" && contents !== null && capturesScreens(contents))) &&
-      details.isMainFrame &&
-      isAppUrl(requestingOrigin, APP_ORIGIN),
-  );
+  allowPages(session.defaultSession, (contents) => capturesScreens(contents));
   // The browser's tabs keep their own rules (`browser/tab.ts`): they show the
   // web, not the app. So does the print preview (`browser/printPreview.ts`),
   // whose PDF viewer draws the pages in frames of its own.
   app.on("web-contents-created", (_event, contents) => {
-    const own = isBrowserSession(contents.session) || isPrintPreviewSession(contents.session);
-    if (!own) lockNavigation(contents);
+    if (isBrowserSession(contents.session)) hideLocalAddress(contents);
+    else if (!isPrintPreviewSession(contents.session)) lockNavigation(contents);
   });
 
   const placed = openingBounds(
@@ -713,12 +597,13 @@ const program = Effect.gen(function* () {
   const language = yield* Language.serve(fromApp);
   yield* AppFields.serve({ appOrigin: APP_ORIGIN, language });
   // Filled in once each is there: the other windows a restart into an update
-  // opens again, and whether a recording runs, which no restart by itself cuts.
+  // opens again, and whether a recording runs or a bot is on the screen, which
+  // no restart by itself cuts.
   let otherWindows = (): Pick<RestartState, "browser" | "appWindows"> => ({
     browser: false,
     appWindows: [],
   });
-  let recording = () => false;
+  let inUse = () => false;
   // "Updating J3 Bots…" while it shows, and the windows it took the place of.
   let closeSplash: (() => void) | null = null;
   let hiddenForInstall: ReadonlyArray<BrowserWindow> = [];
@@ -778,7 +663,7 @@ const program = Effect.gen(function* () {
         ),
       );
     }),
-    busy: () => recording(),
+    busy: () => inUse(),
   });
   // The update the app restarted into, for its page to tell the server once.
   let updateToTell = restored;
@@ -870,6 +755,8 @@ const program = Effect.gen(function* () {
     const now = runSync(settings.get);
     return (now.mode === "local" && now.moved === null) || Settings.computerLinkOn(now);
   };
+  /** Whether a bot is on the screen, once that is served. */
+  let botOnScreen = () => false;
   let saved = false;
   window.on("close", (event) => {
     if (saved) return;
@@ -884,10 +771,15 @@ const program = Effect.gen(function* () {
       window.close();
     });
   });
-  browserApp.onWindowClosed(() => {
-    if (quitting || window.isDestroyed() || window.isVisible() || staysInTray()) return;
-    window.close();
-  });
+  /** The browser's window closed while a bot was on the screen, which may have hidden this one. */
+  let closedMeanwhile = false;
+  const browserClosed = () => {
+    closedMeanwhile = botOnScreen();
+    const hidden = !window.isDestroyed() && !window.isVisible();
+    const needed = closedMeanwhile || browserApp.windowOpen() || staysInTray();
+    if (!quitting && hidden && !needed) window.close();
+  };
+  browserApp.onWindowClosed(browserClosed);
 
   const forward = () => {
     if (window.isDestroyed()) return;
@@ -951,7 +843,6 @@ const program = Effect.gen(function* () {
     fill: appearance,
     icon: windowIcon,
   });
-  unloadOtherPages = Effect.andThen(quickAccess.unload, appWindows.closeAll);
   const recorder = yield* Recorder.serve({
     main: window,
     appOrigin: APP_ORIGIN,
@@ -964,8 +855,48 @@ const program = Effect.gen(function* () {
     sendCommand,
     folder: path.join(app.getPath("userData"), "recordings"),
   });
-  capturesScreens = recorder.capturesScreens;
-  recording = recorder.recording;
+  // A bot on this computer's screen (decision 0192).
+  const botScreen = yield* ScreenHere.serve({
+    main: window,
+    preload,
+    transparent,
+    wayland,
+    solidBackground: appearance.cardBackground,
+    server:
+      process.platform === "linux" && !wayland
+        ? yield* xServerHere({
+            env: process.env,
+            homeDirectory: app.getPath("home"),
+            hostname: computer.hostname,
+          })
+        : null,
+  });
+  const onScreen = yield* OnScreen.serve({
+    fromApp,
+    serverLink: browserApp.serverLink,
+    here: botScreen.here,
+    ownsWindow: botScreen.owns,
+    staysInSight: recorder.owns,
+    browserWindows: browserApp.windows,
+    knowsPlaces: !wayland,
+    putAway: quickAccess.hide,
+    showMain: forward,
+    left: () => {
+      if (closedMeanwhile) browserClosed();
+    },
+  });
+  botOnScreen = onScreen.open;
+  unloadOtherPages = Effect.all(
+    [
+      quickAccess.unload,
+      appWindows.closeAll,
+      onScreen.close.pipe(Effect.andThen(botScreen.unprepare)),
+    ],
+    { discard: true },
+  );
+  capturesScreens = (contents) =>
+    recorder.capturesScreens(contents) || botScreen.capturesScreens(contents);
+  inUse = () => recorder.recording() || onScreen.open();
   otherWindows = () => ({
     browser: browserApp.windowOpen(),
     appWindows: appWindows.openTargets(),
@@ -982,6 +913,7 @@ const program = Effect.gen(function* () {
     fromApp,
     bringForward: forward,
     toggleQuickAccess: quickAccess.toggle,
+    summonToScreen: onScreen.summon,
     openBrowserWindow: browserApp.openWindow,
     localServer: localServerChanges,
     phoneAccess: phone.changes,

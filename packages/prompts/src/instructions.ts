@@ -18,7 +18,8 @@ import { defuseTags } from "./text.ts";
  * included, lives in the profile layer.
  */
 
-const readTemplate = (name: string): string =>
+/** A template of this package, as edited. */
+export const readTemplate = (name: string): string =>
   readFileSync(new URL(`./templates/${name}`, import.meta.url), "utf8");
 
 /** The base prompt template, as edited. */
@@ -64,7 +65,7 @@ type BotPlaceholder = (typeof PLACEHOLDERS.bot)[number];
  * placeholder without a value is left in place; the structure tests keep the
  * templates to the known ones.
  */
-const fill = <K extends string>(
+export const fill = <K extends string>(
   template: string,
   values: { readonly [P in K]: string },
 ): string => {
@@ -76,7 +77,7 @@ const fill = <K extends string>(
 };
 
 /** What the instructions call the operator until they say what they want to be called. */
-const UNNAMED_OPERATOR = "your user";
+export const UNNAMED_OPERATOR = "your user";
 
 /** The operator, as every bot's instructions name them. */
 export interface OperatorInfo {
@@ -110,7 +111,8 @@ export interface BotInstructionsInput {
   readonly connectors: boolean;
 }
 
-const orElse = (value: string, fallback: string): string =>
+/** `value`, or `fallback` when it says nothing. */
+export const orElse = (value: string, fallback: string): string =>
   value.trim() === "" ? fallback : value.trim();
 
 /**

@@ -85,6 +85,7 @@ describe("a conversation", () => {
         onOpenBot={() => {}}
         quotes={{ reveal: () => Promise.resolve("shown"), drafting: null }}
         recordScreen={null}
+        openScreen={null}
       />,
     );
     const before = html.indexOf("Before");
@@ -117,6 +118,7 @@ describe("a conversation", () => {
           onOpenBot={() => {}}
           quotes={{ reveal: () => Promise.resolve("shown"), drafting: offered }}
           recordScreen={null}
+          openScreen={null}
         />,
       ).split('aria-label="Reply"').length - 1;
 

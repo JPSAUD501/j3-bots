@@ -178,3 +178,7 @@ These records are being folded into the pages of their topics, and no new one is
 | [0189](0189-a-bots-face-carries-its-temperament-its-mood-and-its-work.md) | A bot's face carries its temperament, its mood and its work | Accepted for 0.28 |
 | [0190](0190-the-app-icon-is-a-pair-of-bots-arriving-and-j3-browsers-a-window-they-peek-into.md) | The app icon is a pair of bots arriving, and J3 Browser's is a window they peek into | Accepted for 0.28 |
 | [0191](0191-the-engine-moves-to-t3-code-0-1-16-and-bots-compact-in-the-background.md) | The engine moves to T3 Code 0.1.16, and bots compact in the background | Accepted for 0.29 |
+| [0192](0192-a-bot-on-the-operators-screen-runs-beside-the-engine.md) | A bot on the operator's screen runs beside the engine, and the desktop app does what it says | Accepted for 0.30 |
+| [0193](0193-the-desktop-app-has-hands-of-its-own.md) | The desktop app has hands of its own on each system, and an overlay process on Wayland | Accepted for 0.30 |
+| [0194](0194-a-bot-on-the-screen-has-its-own-pointer-and-borrows-the-persons.md) | A bot on the screen has its own pointer, and borrows the person's for each act | Accepted for 0.30 |
+| [0195](0195-a-bot-on-the-screen-hears-the-person-as-they-speak.md) | A bot on the screen hears the person as they speak, over a call of the page's own | Accepted for 0.30 |

@@ -23,17 +23,12 @@ import {
   resolveAvatar,
   springs,
 } from "@j3-bots/design-tokens";
-import {
-  type CSSProperties,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { drive, reducedMotion } from "../components/avatar/ticker";
 import { play } from "../lib/motion";
 import { useReducedMotion } from "../onboarding/motion";
+import { CornerMarks } from "./CornerMarks";
+import { POINTER_TAG, PointerArrow, PointerRing, pointerTagLook, spreadRing } from "./pointerParts";
 import type { Size } from "./input";
 
 /** What a pointer shows of its bot: its color, and its name on hover. */
@@ -66,40 +61,6 @@ function nextGesture(now: Gesture | null, to: PointerPoint): Gesture | null {
   if (to.aim !== null) return { aim: to.aim, sequence: to.sequence, leaving: false };
   return now === null || now.leaving ? now : { ...now, leaving: true };
 }
-
-/** Each corner of the marks: where it sits, and the two sides of it that are drawn. */
-const CORNERS: Readonly<
-  Record<"topLeft" | "topRight" | "bottomLeft" | "bottomRight", CSSProperties>
-> = {
-  topLeft: {
-    left: 0,
-    top: 0,
-    borderRightWidth: 0,
-    borderBottomWidth: 0,
-    borderTopLeftRadius: pointer.markRadius,
-  },
-  topRight: {
-    right: 0,
-    top: 0,
-    borderLeftWidth: 0,
-    borderBottomWidth: 0,
-    borderTopRightRadius: pointer.markRadius,
-  },
-  bottomLeft: {
-    left: 0,
-    bottom: 0,
-    borderRightWidth: 0,
-    borderTopWidth: 0,
-    borderBottomLeftRadius: pointer.markRadius,
-  },
-  bottomRight: {
-    right: 0,
-    bottom: 0,
-    borderLeftWidth: 0,
-    borderTopWidth: 0,
-    borderBottomRightRadius: pointer.markRadius,
-  },
-};
 
 /** A share of the page, `pad` px further out. */
 const out = (share: number, pad: number) => `calc(${share * 100}% - ${pad}px)`;
@@ -223,17 +184,7 @@ export function BotCursor({
   // A click, as the pointer lands: a small ring spreads and fades, at full strength until `ringHold`.
   const playClick = useEffectEvent((click: number) => {
     onAnswered?.(click);
-    const hold = pointer.ringHold / pointer.ring;
-    ring.current?.animate(
-      reduced
-        ? [{ opacity: 1 }, { opacity: 1, offset: hold }, { opacity: 0 }]
-        : [
-            { transform: `scale(${pointer.ringFrom})`, opacity: 1, easing: eases.out },
-            { opacity: 1, offset: hold },
-            { transform: `scale(${pointer.ringTo})`, opacity: 0 },
-          ],
-      { duration: pointer.ring },
-    );
+    if (ring.current !== null) spreadRing(ring.current, reduced);
   });
 
   const arrived = useEffectEvent(() => {
@@ -456,20 +407,7 @@ export function BotCursor({
             transition: `opacity ${durations.state}ms ${eases.out}`,
           }}
         >
-          {Object.entries(CORNERS).map(([key, corner]) => (
-            <span
-              key={key}
-              className="absolute block"
-              style={{
-                width: pointer.mark,
-                height: pointer.mark,
-                borderStyle: "solid",
-                borderColor: ink,
-                borderWidth: pointer.markWidth,
-                ...corner,
-              }}
-            />
-          ))}
+          <CornerMarks ink={ink} />
         </span>
       )}
       <span
@@ -482,47 +420,17 @@ export function BotCursor({
           transition: `opacity var(--duration-state) ${eases.out}`,
         }}
       >
-        <span
-          ref={ring}
-          className="absolute block rounded-pill border-2 opacity-0"
-          style={{
-            left: -pointer.ringSize / 2,
-            top: -pointer.ringSize / 2,
-            width: pointer.ringSize,
-            height: pointer.ringSize,
-            borderColor: ink,
-            boxShadow: pointer.ringEdge,
-          }}
-        />
+        <PointerRing ref={ring} ink={ink} />
         {/* The arrow turns on its tip, at the box's corner: the tip stays on the point. */}
         <span ref={leaning} className="absolute top-0 left-0 block origin-top-left">
-          <svg
-            ref={arrow}
-            width={pointer.box}
-            height={pointer.box}
-            viewBox={`0 0 ${pointer.box} ${pointer.box}`}
-            className="absolute block overflow-visible"
-            style={{ left: -pointer.tip.x, top: -pointer.tip.y, filter: pointer.arrowShadow }}
-          >
-            <path
-              d={pointer.arrow}
-              fill={ink}
-              stroke={pointer.light}
-              strokeWidth={pointer.outline}
-              strokeLinejoin="round"
-            />
-          </svg>
+          <PointerArrow ref={arrow} ink={ink} />
         </span>
         <span
           ref={tag}
-          className="absolute top-0 left-0 block w-max rounded-sm px-2 py-0.5 text-xs font-semibold break-words"
+          className={POINTER_TAG}
           style={{
-            maxWidth: pointer.tagWidest,
+            ...pointerTagLook(ink),
             transform: `translate(${offset.x}px, ${offset.y}px)`,
-            background: pointer.light,
-            color: pointer.ink,
-            border: `${pointer.tagEdge}px solid ${ink}`,
-            boxShadow: pointer.tagShadow,
             opacity: tagShown ? 1 : 0,
             transition: reduced ? "none" : `opacity var(--duration-state) ${eases.out}`,
           }}

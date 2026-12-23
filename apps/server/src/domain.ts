@@ -105,6 +105,9 @@ import * as Pipeline from "./turns/Pipeline.ts";
 import * as Readiness from "./turns/Readiness.ts";
 import * as RoomStates from "./turns/RoomStates.ts";
 import * as Rotations from "./turns/Rotations.ts";
+import * as LiveScreens from "./screen/LiveScreens.ts";
+import * as ScreenRecords from "./screen/ScreenRecords.ts";
+import * as ScreenRuns from "./screen/ScreenRuns.ts";
 import * as RunningWork from "./turns/RunningWork.ts";
 import * as Sender from "./turns/Sender.ts";
 import * as SendPause from "./turns/SendPause.ts";
@@ -126,7 +129,7 @@ import * as WorkSteps from "./turns/WorkSteps.ts";
  * configuration, the filesystem, an `Engine`, Telegram's Bot API
  * (`TelegramBotApi`), the server's own browser
  * (`ServerBrowser`), the cloud providers dictation sends recordings to
- * (`CloudSpeech`), the disk's free space (`DiskSpace`), the HTTP client
+ * (`CloudSpeech`), the models a bot on a screen runs on (`ScreenModels`), the disk's free space (`DiskSpace`), the HTTP client
  * connectors' sign-ins use (`OAuthHttp`), an `McpRegistry`, the
  * `HarnessSources` J3 Bots installs harnesses from and finds the operator's
  * own with, the `SkillRepositories` skills are installed from, and what
@@ -145,6 +148,7 @@ export const layer = Layer.mergeAll(
   PhoneWorker.layer,
   PhoneMessages.layer,
   Harnesses.layer,
+  ScreenRuns.layer.pipe(Layer.provide(ScreenRecords.layer)),
   MiniApps.layer.pipe(
     Layer.provideMerge(Telegram.layer.pipe(Layer.provide(TelegramWidgets.layer))),
   ),
@@ -281,6 +285,7 @@ export const layer = Layer.mergeAll(
       Readiness.layer,
       DeviceAuth.layer,
       ConnectorSources.layer,
+      LiveScreens.layer,
     ).pipe(Layer.provideMerge(Layer.mergeAll(PhoneAccess.layer, ComputerAccess.layer))),
   ),
 );

@@ -100,7 +100,7 @@ export const layer = Layer.effectDiscard(
       const view = yield* runs.view;
       const available = on ? Option.getOrNull(yield* offered) : null;
       // Read only while a release waits: the engine is asked for each session.
-      const bots = available === null ? 0 : (yield* runningWork.bots).length;
+      const bots = available === null ? 0 : (yield* runningWork.everywhere).length;
       const taken = look(quiet, { on, runs: view, available, bots, now: yield* DateTime.now });
       quiet = taken.next;
       if (taken.start === null) return;

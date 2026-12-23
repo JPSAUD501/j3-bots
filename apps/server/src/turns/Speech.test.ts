@@ -694,7 +694,7 @@ for (const [why, name, file, reason] of [
 }
 
 it.effect(
-  "keeps a say's offer to record the screen with its message, and none on a say without",
+  "keeps a say's offer to record or use the screen with its message, and none on a say without",
   () =>
     Effect.gen(function* () {
       const control = yield* TestEngineControl;
@@ -702,6 +702,7 @@ it.effect(
       const { bot, session, turnId } = yield* working("I send the invoices every Friday.");
       const says = [
         { text: "Want to show me how you do it?", offer: "record-screen" },
+        { text: "Or I send them there.", offer: { use_screen: "Send this week's invoices" } },
         { text: "Or tell me the steps.", done: true },
       ] as const;
       for (const [n, args] of says.entries()) {
@@ -728,6 +729,10 @@ it.effect(
         said.map(({ text, offer }) => ({ text, offer })),
         [
           { text: "Want to show me how you do it?", offer: { kind: "record-screen" } },
+          {
+            text: "Or I send them there.",
+            offer: { kind: "use-screen", goal: "Send this week's invoices" },
+          },
           { text: "Or tell me the steps.", offer: undefined },
         ],
       );

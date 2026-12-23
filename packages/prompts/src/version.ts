@@ -25,6 +25,11 @@ import {
 } from "./instructions.ts";
 import { type MessageSearchResult, renderMessageSearchWithNonce } from "./messageSearch.ts";
 import {
+  renderScreenHistoryWithNonce,
+  type ScreenHistory,
+  type ScreenRequestRead,
+} from "./screenHistory.ts";
+import {
   renderRoomMovedOnWithNonce,
   renderRoomReadWithNonce,
   type RoomRead,
@@ -58,7 +63,8 @@ import {
 /**
  * The prompt version: one identifier for the base prompt, the envelope format,
  * the tool descriptions, what the tools answer and the skills J3 Bots ships
- * together, derived from their content. A session
+ * together, derived from their content. What a bot on its user's screen reads
+ * (`screen.ts`) is not in it: no session kept holds it. A session
  * records the version it was created with.
  *
  * The envelope format is code, so it enters the hash as rendered output: one
@@ -110,6 +116,15 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
           reason,
         }),
       ),
+      ...([0, 1] as const).map((left): CatchUpItem => ({
+        type: "screen-run",
+        startedAt: at,
+        requests: [
+          { at, asked: "text", text: "text", ended: "done" },
+          { at, asked: "text", text: "", ended: "stopped" },
+        ],
+        left,
+      })),
       { type: "reactions", news: { ...news, room: null } },
       {
         type: "app-context",
@@ -656,6 +671,32 @@ const SAMPLE_ROOM_READS: ReadonlyArray<RoomRead> = [
   },
 ];
 
+const SAMPLE_SCREEN_REQUEST: ScreenRequestRead = {
+  run: { startedAt: at, endedAt: null },
+  at,
+  asked: "text",
+  text: "text",
+  ended: "working",
+};
+
+const SAMPLE_SCREEN_HISTORIES: ReadonlyArray<ScreenHistory> = [
+  { at, timeZone, requests: [], skipped: 0, more: false },
+  { at, timeZone, requests: [], skipped: 10, more: false },
+  {
+    at,
+    timeZone,
+    requests: [
+      { ...SAMPLE_SCREEN_REQUEST, run: { startedAt: at, endedAt: at }, ended: "done" },
+      {
+        ...SAMPLE_SCREEN_REQUEST,
+        run: { startedAt: DateTime.add(at, { hours: 1 }), endedAt: null },
+      },
+    ],
+    skipped: 0,
+    more: true,
+  },
+];
+
 const SAMPLE_SEARCHES: ReadonlyArray<MessageSearchResult> = [
   { at, timeZone, query: "text", messages: [], skipped: 0, more: false },
   { at, timeZone, query: "text", messages: [], skipped: 10, more: false },
@@ -794,6 +835,9 @@ const fingerprint = (): string => {
     ),
     ...SAMPLE_ROOM_READS.map((read) => renderRoomReadWithNonce(read, "000000000000")),
     ...SAMPLE_SEARCHES.map((search) => renderMessageSearchWithNonce(search, "000000000000")),
+    ...SAMPLE_SCREEN_HISTORIES.map((history) =>
+      renderScreenHistoryWithNonce(history, "000000000000"),
+    ),
     renderRoomMovedOnWithNonce(
       { at, timeZone, room: SAMPLE_ROOM, entries: SAMPLE_ROOM_ENTRIES, omitted: 1 },
       "000000000000",

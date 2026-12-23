@@ -129,11 +129,11 @@ export {
   timeZoneHint,
   triggerInWords,
 } from "./schedule.ts";
+export { screenAccountChoices } from "./screenRun.ts";
 export { secretsFailureText, secretsStateText } from "./secrets.ts";
 export { providerCheckChoices, providerCheckText, settingsPageWords } from "./settings.ts";
 export {
   CLOUD_PROVIDER_KEY_PAGES,
-  CLOUD_PROVIDER_NAMES,
   dictationBlockWords,
   dictationFailureNeedsSetup,
   dictationFailureWords,

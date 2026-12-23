@@ -29,6 +29,7 @@ import { testServerBrowserLayer } from "./browser.ts";
 import * as TestCloudSpeech from "./cloudSpeech.ts";
 import * as TestDiskSpace from "./diskSpace.ts";
 import * as TestPwnedPasswords from "./pwnedPasswords.ts";
+import * as TestScreenModels from "./screenModels.ts";
 import * as TestOAuth from "./oauth.ts";
 import * as TestHarnesses from "./harnesses.ts";
 import * as TestTelegram from "./telegram.ts";
@@ -177,7 +178,8 @@ const noRepositories = Layer.succeed(
 /**
  * The database `database` gives, the home, the engine, its providers as
  * `starting` says, a fake authorization server for connectors' sign-ins, cloud
- * providers that answer dictation in memory (`TestCloudSpeech`),
+ * providers that answer dictation in memory (`TestCloudSpeech`), the models
+ * the test gives a bot on a screen (`TestScreenModels`),
  * harness sources with nothing to install, a disk whose free space the
  * test sets (`TestDiskSpace`), and a leaked passwords service that knows the
  * passwords the test breaches (`TestPwnedPasswords`).
@@ -202,6 +204,7 @@ const storesOver = (
     TestHarnesses.layer,
     TestDiskSpace.layer,
     TestPwnedPasswords.layer,
+    TestScreenModels.layer,
     repositories,
   ).pipe(Layer.provideMerge(TestTelemetry.configLayer), Layer.provideMerge(database));
 

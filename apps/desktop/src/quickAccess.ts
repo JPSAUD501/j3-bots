@@ -104,6 +104,8 @@ export type Opener = "shortcut" | "menu";
 interface QuickAccess {
   /** What the global shortcut does: opens quick access, or closes it while the cursor is in it. */
   readonly toggle: (from: Opener) => void;
+  /** Puts it away at once, as while a bot is on the screen. */
+  readonly hide: () => void;
   /**
    * Takes its page off the window, with everything that page held open, as
    * the storage it shares with the main window's: done once that is so. The
@@ -140,7 +142,7 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
   const size = quickAccessSize(solid);
   const url = `${appOrigin}${QUICK_ACCESS_PATH}${solid ? "?solid=true" : ""}`;
 
-  const { toggle, unload } = yield* Effect.acquireRelease(
+  const { toggle, hide, unload } = yield* Effect.acquireRelease(
     Effect.sync(() => {
       const window = new BrowserWindow({
         ...size,
@@ -496,6 +498,7 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
 
       return {
         toggle,
+        hide,
         unload,
         release: () => {
           gone = true;
@@ -522,5 +525,5 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
     ({ release }) => Effect.sync(release),
   );
 
-  return { toggle, unload } satisfies QuickAccess;
+  return { toggle, hide, unload } satisfies QuickAccess;
 });

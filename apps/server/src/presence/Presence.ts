@@ -131,6 +131,8 @@ export const notificationKindOf = (kind: Entry["_tag"]): NotificationKind | null
     case "routine-change":
     case "event-routine-change":
     case "watch-routine-change":
+    // The person is at the computer it happens on.
+    case "screen-run":
       return null;
     // A run's card notifies only when it needs the operator (`routineNoticeOf`),
     // as a question.

@@ -341,6 +341,13 @@ const browserSessions = new WeakSet<Session>();
  * save it as a download, as in Firefox and Safari. A site's own private
  * files (`navigator.storage.getDirectory`) stay.
  *
+ * Nor does Chromium answer for this computer on the local network (mDNS). It
+ * would from the moment any page readied a call, so as to give the page a
+ * made-up name in place of the computer's address there, and Windows asks
+ * the person about it over the whole screen: the first thing to show as a
+ * bot on the screen begins to hear them (decision 0195). `hideLocalAddress`
+ * keeps the address from the web instead.
+ *
  * Every session's agent is the one Chromium sends (decision 0151), so the
  * browser's partitions, their extensions' workers and the Web Store's
  * requests name no `Electron/`. Returns the app's own agent (`userAgent.ts`),
@@ -351,10 +358,18 @@ export const setBrowserSwitches = (): string => {
   // Chromium on Linux speaks only through speech-dispatcher, and only when told to: without
   // it, a page's `speechSynthesis` has no voice, reader mode's reading aloud included.
   if (process.platform === "linux") app.commandLine.appendSwitch("enable-speech-dispatcher");
+  app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
   const own = appUserAgent(app.userAgentFallback, app.getVersion());
   app.userAgentFallback = chromiumUserAgent(process.platform, process.versions.chrome);
   return own;
 };
+
+/**
+ * Keeps this computer's address on its own network from a site that readies
+ * a call: `setBrowserSwitches` turns off the name Chromium gives in its place.
+ */
+export const hideLocalAddress = (contents: WebContents): void =>
+  contents.setWebRTCIPHandlingPolicy("default_public_interface_only");
 
 /** Whether `session` is one of the browser's: its pages are the browser's tabs, not the app's. */
 export const isBrowserSession = (session: Session): boolean => browserSessions.has(session);

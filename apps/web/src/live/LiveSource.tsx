@@ -179,12 +179,15 @@ import {
   useDesktopShortcut,
   useReportAppearance,
   useReportLanguage,
+  useDesktopScreenShortcut,
+  useReportScreenHome,
   useReportTray,
 } from "./desktopMenus";
 import { type Desktop, desktop, systemOf } from "./desktop";
 import { useReportWindowControls } from "./windowControls";
 import { desktopExtensions } from "./desktopExtensions";
 import { desktopComputer } from "./desktopComputer";
+import { desktopScreen, screenOpener } from "./desktopScreen";
 import { desktopBrowserImport, desktopDefaultBrowser } from "./desktopImport";
 import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { writeImportedBookmarks } from "../components/browserImport/bookmarks";
@@ -1166,6 +1169,8 @@ function LiveShell({
   const diagnostics = useDiagnostics();
   const whatsNew = useWhatsNew();
   const shortcut = useDesktopShortcut();
+  const screenShortcut = useDesktopScreenShortcut();
+  const screenRuns = useReadable(j3.screenRuns);
   const defaultBrowser = useDefaultBrowser(desktopDefaultBrowser);
   const bookmarksKept = useReadable(j3.bookmarks.supported);
   const lookingAt = useDesktopLookingAt();
@@ -1430,6 +1435,7 @@ function LiveShell({
   // window still follows the pairing whose roster listed it; its menus and
   // its shortcut ask the shell for the shell's own actions.
   useReportTray(roster, pairing);
+  useReportScreenHome(roster, pairing, screenRuns);
   const recordings = useScreenRecordings({
     j3,
     app: desktop,
@@ -1823,6 +1829,9 @@ function LiveShell({
   const intents: ShellIntents = {
     ...cards,
     ...(recordings.recordScreen === undefined ? {} : { recordScreen: recordings.recordScreen }),
+    ...(desktopScreen === null || pairing === null || !screenRuns
+      ? {}
+      : { openScreen: screenOpener(desktopScreen, bots, pairing) }),
     // The viewer opens over the bot's conversation, on the tab the address names.
     openBrowserHelp: ({ author, tab }) =>
       void navigate({
@@ -2054,6 +2063,7 @@ function LiveShell({
           },
         }),
     ...(shortcut === undefined ? {} : { shortcut }),
+    ...(screenShortcut === undefined || !screenRuns ? {} : { screenShortcut }),
     ...(lookingAt === undefined ? {} : { lookingAt }),
     ...(spelling === undefined ? {} : { spelling }),
     ...(connections === undefined ? {} : { connections }),

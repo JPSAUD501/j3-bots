@@ -17,3 +17,7 @@ export const appOrigin = (packaged: boolean): string =>
 
 /** The custom scheme of `origin`, without its colon. */
 export const schemeOf = (origin: string): string => new URL(origin).protocol.slice(0, -1);
+
+/** Where Chromium's profile and the app's settings are: a packaged build and a development one keep separate ones. */
+export const userDataFolder = (appData: string, packaged: boolean): string =>
+  `${appData}/${packaged ? "J3 Bots" : "J3 Bots Development"}`;

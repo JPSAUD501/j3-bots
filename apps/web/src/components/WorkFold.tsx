@@ -62,6 +62,7 @@ import type { AvatarHandle } from "./avatar/BotAvatar";
 import { LiveBotAvatar, useOffline } from "./avatar/mood";
 import { cardFace, useBotCard } from "./BotCard";
 import { CodeLines } from "./CodeLines";
+import { panelClass, stepListClass } from "./foldPanel";
 import { LiveMark } from "./LiveMark";
 import { LittleOneRow } from "./LittleOneRow";
 import { useLittleOneOpener } from "./littleOneOpener";
@@ -84,10 +85,6 @@ const stepIcon: Record<WorkStep["kind"], typeof TerminalIcon> = {
 };
 
 const NOTHING_SAID: ReadonlyArray<number> = [];
-
-/** A panel that opens to what a line holds, growing on `slide`. */
-const panelClass =
-  "h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0";
 
 const chevronClass =
   "transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90";
@@ -318,7 +315,7 @@ export function WorkStepRows({
 }) {
   const tone: Tone = { working, failTone: turnFailed ? "text-blocked" : "text-muted-foreground" };
   return (
-    <ol className="mt-1.5 flex flex-col border-s border-border ps-3 ms-1.5">
+    <ol className={stepListClass}>
       {workRows(steps, saidAt, working).map((row) => (
         <Row key={rowKey(row)} row={row} tone={tone} onOpenImage={onOpenImage} />
       ))}

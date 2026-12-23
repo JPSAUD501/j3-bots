@@ -4,13 +4,6 @@ import type { I18n, KeyWith } from "@j3-bots/i18n";
 import type { DictationBlock } from "../presentation/dictation.ts";
 import type { DictationFailure } from "../stores/Voice.ts";
 
-/** A cloud provider's name, which is the same in every language. */
-export const CLOUD_PROVIDER_NAMES: Record<CloudVoiceProvider, string> = {
-  openai: "OpenAI",
-  xai: "xAI",
-  openrouter: "OpenRouter",
-};
-
 /** Where an operator makes a key for each provider. */
 export const CLOUD_PROVIDER_KEY_PAGES: Record<CloudVoiceProvider, string> = {
   openai: "https://platform.openai.com/api-keys",

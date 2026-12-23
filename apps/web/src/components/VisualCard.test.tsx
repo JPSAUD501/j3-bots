@@ -80,6 +80,7 @@ const shown = (page: string) =>
       onOpenBot={() => {}}
       quotes={{ reveal: () => Promise.resolve("shown"), drafting: null }}
       recordScreen={null}
+      openScreen={null}
     />,
   );
 

@@ -33,7 +33,7 @@ import { Ids } from "../Ids.ts";
 import { Secrets } from "../secrets/Secrets.ts";
 import { DEFAULT_VOICE_SETTINGS } from "../settings/SettingsStore.ts";
 import { SettingsService } from "../settings/SettingsService.ts";
-import { CloudSpeech, type CloudSpeechFailed } from "./CloudSpeech.ts";
+import { type CloudAudio, CloudSpeech, type CloudSpeechFailed } from "./CloudSpeech.ts";
 
 // Dictation on the server (decision 0107). A client streams a recording on
 // the voice socket; the server keeps it in memory until the operator stops,
@@ -41,7 +41,8 @@ import { CloudSpeech, type CloudSpeechFailed } from "./CloudSpeech.ts";
 // and answers the words. Audio passes through memory only: nothing here
 // writes it anywhere. The server runs no speech model of its own. A voice
 // message the operator sent a bot on Telegram is written down by the same
-// provider, with the same key and settings, for the bot to read.
+// provider, with the same key and settings, for the bot to read, and so is
+// what they say to a bot on their screen where nothing hears them live.
 
 /** The most audio one dictation takes, in bytes. */
 const MAX_AUDIO_BYTES = MAX_VOICE_SECONDS * VOICE_SAMPLE_RATE * 4;
@@ -132,13 +133,21 @@ export class Voice extends Context.Service<
      * client hangs up, which cancels it.
      */
     readonly dictate: (link: VoiceLink) => Effect.Effect<void>;
+    /** The provider `transcribeFile` has now, with its key and model; none when it has none. */
+    readonly transcribesFiles: Effect.Effect<Option.Option<CloudVoiceProvider>>;
+    /** The same as it is now, and each time it is another. */
+    readonly transcribesFilesChanges: Stream.Stream<Option.Option<CloudVoiceProvider>>;
     /**
-     * The words of a voice message, an OGG file, by the provider dictation
-     * uses, with its key and settings: `none` when dictation does not run on
-     * the server or its provider, key or model is not set (`not-set-up`), or
-     * the provider gave no words (`failed`).
+     * The words of a recording that comes whole, as a voice message sent on
+     * Telegram or what was said to a bot on the screen, by the provider
+     * dictation uses, with its key and settings: `none` when dictation does
+     * not run on the server or its provider, key or model is not set
+     * (`not-set-up`), or the provider did not answer (`failed`); `silent`
+     * when it heard no words.
      */
-    readonly transcribeVoice: (ogg: Uint8Array) => Effect.Effect<AttachmentTranscript>;
+    readonly transcribeFile: (
+      audio: Extract<CloudAudio, { readonly bytes: Uint8Array }>,
+    ) => Effect.Effect<AttachmentTranscript | { readonly _tag: "silent" }>;
   }
 >()("@j3-bots/server/voice/Voice") {}
 
@@ -329,23 +338,43 @@ export const layer = Layer.effect(
       Effect.catchTags({ HungUp: () => Effect.void, LinkClosed: () => Effect.void }),
     );
 
-    const transcribeVoice = Effect.fn("Voice.transcribeVoice")(function* (ogg: Uint8Array) {
-      const notSetUp: AttachmentTranscript = { _tag: "none", reason: "not-set-up" };
+    /** What a recording kept as a file is transcribed with; none when dictation has no provider, model or key here. */
+    const provided = Effect.fn("Voice.provided")(function* () {
       const voice = voiceOf(yield* settings.get);
-      if (voice.place === "device") return notSetUp;
-      const provider = voiceProviderOf(voice);
-      if (provider === null) return notSetUp;
+      const provider = voice.place === "device" ? null : voiceProviderOf(voice);
+      if (provider === null) return Option.none();
       const model = provider === "openrouter" ? voice.openRouterModel : null;
-      if (provider === "openrouter" && model === null) return notSetUp;
-      const key = yield* keyOf(provider).pipe(Effect.option);
-      if (Option.isNone(key)) return { _tag: "none", reason: "failed" } as const;
-      if (Option.isNone(key.value)) return notSetUp;
+      if (provider === "openrouter" && model === null) return Option.none();
+      const key = yield* keyOf(provider);
+      return Option.map(key, (value) => ({ voice, provider, model, key: value }));
+    });
+
+    const transcribesFiles = provided().pipe(
+      Effect.map(Option.map(({ provider }) => provider)),
+      Effect.orElseSucceed(() => Option.none<CloudVoiceProvider>()),
+    );
+
+    const transcribesFilesChanges = Stream.merge(settings.changes, secrets.referenceStatus).pipe(
+      Stream.mapEffect(() => transcribesFiles),
+      Stream.changes,
+    );
+
+    const transcribeFile = Effect.fn("Voice.transcribeFile")(function* (
+      audio: Extract<CloudAudio, { readonly bytes: Uint8Array }>,
+    ) {
+      const failed: AttachmentTranscript = { _tag: "none", reason: "failed" };
+      const using = yield* provided().pipe(Effect.option);
+      if (Option.isNone(using)) return failed;
+      if (Option.isNone(using.value)) {
+        return { _tag: "none", reason: "not-set-up" } satisfies AttachmentTranscript;
+      }
+      const { voice, provider, model, key } = using.value.value;
       return yield* cloud
         .transcribe({
           provider,
-          key: key.value.value,
+          key,
           model,
-          audio: { _tag: "ogg", bytes: ogg },
+          audio,
           options: {
             language: voice.language,
             words: voice.words,
@@ -353,15 +382,15 @@ export const layer = Layer.effect(
           },
         })
         .pipe(
-          Effect.map((text): AttachmentTranscript =>
+          Effect.map((text) =>
             text.trim() === ""
-              ? { _tag: "none", reason: "failed" }
-              : { _tag: "text", text: text.trim().slice(0, MAX_TRANSCRIPT_LENGTH) },
+              ? ({ _tag: "silent" } as const)
+              : { _tag: "text" as const, text: text.trim().slice(0, MAX_TRANSCRIPT_LENGTH) },
           ),
-          Effect.catchTag("CloudSpeechFailed", (failed) =>
-            Effect.logWarning("A voice message was not written down").pipe(
-              Effect.annotateLogs({ provider, reason: failed.reason }),
-              Effect.as<AttachmentTranscript>({ _tag: "none", reason: "failed" }),
+          Effect.catchTag("CloudSpeechFailed", ({ reason }) =>
+            Effect.logWarning("What was said was not written down").pipe(
+              Effect.annotateLogs({ provider, reason }),
+              Effect.as(failed),
             ),
           ),
         );
@@ -375,7 +404,9 @@ export const layer = Layer.effect(
       cloudModels,
       setCloudKey,
       dictate,
-      transcribeVoice,
+      transcribesFiles,
+      transcribesFilesChanges,
+      transcribeFile,
     });
   }),
 );

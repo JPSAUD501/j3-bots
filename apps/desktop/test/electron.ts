@@ -8,6 +8,8 @@ import {
   type BrowserBubble,
   bubbleFrameName,
   OpenResult,
+  SCREEN_BAR_PATH,
+  SCREEN_MARKS_PATH,
   TokenProtection,
 } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
@@ -102,7 +104,13 @@ export const launch = (
   );
 
 /** The paths of the app's windows other than the main one. */
-const OTHER_WINDOWS = new Set(["/quick", "/record", "/browser"]);
+const OTHER_WINDOWS = new Set([
+  "/quick",
+  "/record",
+  "/browser",
+  SCREEN_BAR_PATH,
+  SCREEN_MARKS_PATH,
+]);
 
 /**
  * The main window's page, once it has one. Not simply the first page: the

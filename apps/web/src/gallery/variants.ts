@@ -50,6 +50,7 @@ import {
   type Reaction,
   ReactionEmoji,
   type RoutineChangeEntry,
+  type ScreenRunEntry,
   type Secret,
   type SecretAskEntry,
   type SecretRequestEntry,
@@ -431,6 +432,14 @@ export function galleryVariants(now: DateTime.Utc) {
     scout,
     "That sounds like a lot of clicking. Want to show me once? Record your screen while you do it, and talk me through it as you go.",
     { offer: { kind: "record-screen" } },
+  );
+
+  /** A bot's offer to do something on the person's screen (decision 0192). */
+  const screenOffer = message(
+    "offer-screen",
+    scout,
+    "I can’t open that app from here, but I can do it with you: it takes about a minute.",
+    { offer: { kind: "use-screen", goal: "Export this month’s hours as a CSV" } },
   );
 
   /** A bot's offer of a theme it saved (decision 0104), and of one deleted since. */
@@ -1571,6 +1580,17 @@ export function galleryVariants(now: DateTime.Utc) {
       on: false,
     }),
   ];
+  /** A bot on the person's screen, now and once it left. */
+  const screenRuns = [
+    { name: "screen-live", status: { _tag: "live" } as const },
+    { name: "screen-ended", status: { _tag: "ended", at: now } as const },
+  ].map(({ name, status }): ScreenRunEntry => ({
+    _tag: "screen-run",
+    ...base(name),
+    author: { _tag: "bot", botId: ids.juniper },
+    startedAt: ago(4),
+    status,
+  }));
   /** A later version of an app: a line that says what changed, where the first was its card. */
   const appVersion: BotAppEntry = {
     _tag: "bot-app",
@@ -1742,6 +1762,7 @@ export function galleryVariants(now: DateTime.Utc) {
       ...watchRoutineChanges,
       ...noticeEvents,
       appVersion,
+      ...screenRuns,
     ].flatMap((entry) => {
       const place = placeOf(entry);
       return place._tag === "line" ? [place.line] : [];
@@ -1763,6 +1784,7 @@ export function galleryVariants(now: DateTime.Utc) {
     escapingVisual,
     embeddingVisual,
     recordOffer,
+    screenOffer,
     themeOffer,
     goneThemeOffer,
     reactions,

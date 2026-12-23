@@ -11,8 +11,8 @@ export interface HeardRecording {
   readonly provider: CloudVoiceProvider;
   readonly key: string;
   readonly model: string | null;
-  /** A dictation's recording, or a voice message's file. */
-  readonly format: "pcm" | "ogg";
+  /** A dictation's recording, a voice message's file, or what was said to a bot on the screen. */
+  readonly format: "pcm" | "ogg" | "wav";
   readonly bytes: number;
   readonly language: string;
 }

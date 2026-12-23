@@ -62,6 +62,7 @@ import * as MediaSocket from "./browser/MediaSocket.ts";
 import * as VoiceSocket from "./voice/VoiceSocket.ts";
 import * as LinkSocket from "./phone/LinkSocket.ts";
 import * as ComputerLinkSocket from "./computer/LinkSocket.ts";
+import * as ScreenLinkSocket from "./screen/LinkSocket.ts";
 import * as MiniAppSocket from "./channels/telegram/MiniAppSocket.ts";
 import * as OAuthCallback from "./connectors/oauth/callback.ts";
 import * as OAuthClientMetadata from "./connectors/oauth/clientMetadata.ts";
@@ -660,7 +661,7 @@ export const routes = Layer.mergeAll(
 );
 
 /**
- * Every route, the RPC, media, voice, phone, computer and Mini App sockets and the web
+ * Every route, the RPC, media, voice, phone, computer, screen and Mini App sockets and the web
  * client: what clients are served.
  */
 export const app = Layer.mergeAll(
@@ -673,6 +674,7 @@ export const app = Layer.mergeAll(
   VoiceSocket.route,
   LinkSocket.route,
   ComputerLinkSocket.route,
+  ScreenLinkSocket.route,
   WebClient.layer,
 );
 

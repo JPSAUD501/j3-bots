@@ -274,6 +274,17 @@ export type CatchUpItem =
       readonly at: DateTime.Utc;
       readonly reason: WatchStopReason;
     }
+  /**
+   * The user had the bot on their own screen (decision 0192), in a run apart
+   * from this session: what they asked there, oldest first, and how many
+   * requests before those are not told.
+   */
+  | {
+      readonly type: "screen-run";
+      readonly startedAt: DateTime.Utc;
+      readonly requests: ReadonlyArray<ScreenRequestTold>;
+      readonly left: number;
+    }
   /** Reactions on a message changed since the bot's last turn: how they stand now. */
   | { readonly type: "reactions"; readonly news: ReactionNews }
   /**
@@ -1409,6 +1420,29 @@ const writeAppContext = (
   if (item.data !== null) w.data([...attrs, ["format", "json"]], item.data);
 };
 
+/** One request the user made of the bot on their own screen (decision 0192). */
+export interface ScreenRequestTold {
+  readonly at: DateTime.Utc;
+  readonly asked: string;
+  /** What the bot did and said, a thing a line. */
+  readonly text: string;
+  readonly ended: "working" | "done" | "stopped" | "failed";
+}
+
+/** What `ended` says of a request on the user's screen. */
+export const SCREEN_ENDED_LINE =
+  '`ended` is "stopped" where they stopped you before it was finished, and "failed" where it ended unfinished, which they saw.';
+
+/** A request on the user's screen: their words, then what the bot did and said. */
+export const writeScreenRequest = (w: EnvelopeWriter, request: ScreenRequestTold): void => {
+  const source: Attributes = [["source", "screen-run"]];
+  w.data(
+    [...source, ["from", "user"], ["at", w.time(request.at)], ["ended", request.ended]],
+    request.asked,
+  );
+  if (request.text.trim() !== "") w.data([...source, ["from", "you"]], request.text);
+};
+
 const writeSinceLastTurn = (w: EnvelopeWriter, items: ReadonlyArray<CatchUpItem>): void => {
   if (items.length === 0) return;
   w.open("since-last-turn");
@@ -1435,6 +1469,17 @@ const writeSinceLastTurn = (w: EnvelopeWriter, items: ReadonlyArray<CatchUpItem>
         w.line(
           `${WATCH_STOPPED[item.reason](`"${w.escape(item.routine)}"`)} The server paused the routine at ${w.time(item.at)}, its trigger kept. Tell your user in a sentence, in your next message to them, and offer what lets it go on: turning it back on once that is fixed (set_routine resume with id ${item.routineId}), which reads the page anew, pointing the watch again (update), or checking on a schedule instead.`,
         );
+        break;
+      case "screen-run":
+        w.line(
+          `Your user had you on their own computer's screen from ${w.time(item.startedAt)}, in a run apart from this session. It is told so you know, not to do again: what they asked there, oldest first, each with what you did and said. ${SCREEN_ENDED_LINE}`,
+        );
+        if (item.left > 0) {
+          w.line(
+            `Requests before these left out: ${item.left}. read_screen_runs shows them when you need them.`,
+          );
+        }
+        for (const request of item.requests) writeScreenRequest(w, request);
         break;
       case "session-rotated":
         if (item.digest.length === 0) {

@@ -47,6 +47,7 @@ const bot = (name: string): BotItem => ({
     opening: false,
     openingStarted: false,
     browser: false,
+    onScreen: false,
     suggestedReply: null,
     temperament: null,
     moment: null,

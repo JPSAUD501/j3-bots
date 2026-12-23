@@ -82,6 +82,7 @@ const miniAppBotOf = (bot: Bot): MiniAppBot => ({
     bot.state._tag === "thinking" ||
     bot.state._tag === "working" ||
     bot.settingsHeld ||
+    bot.onScreen ||
     bot.forceStop,
   browser: bot.browser,
 });

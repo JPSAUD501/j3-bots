@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { LANGUAGES } from "@j3-bots/contracts";
+import { PAGES_LOOK_KEYS } from "@j3-bots/desktop-bridge";
 import type { Plugin, Rolldown } from "vite-plus";
-import { LANGUAGE_KEY } from "../src/preferences/keys.ts";
 import { WINDOW_ROUTES, WINDOWS, type WebWindow } from "../src/app/windows.ts";
 
 /** What a window loads before it shows anything, past the entry: scripts, and styles. */
@@ -102,6 +102,8 @@ const ROUTE_FILES: Readonly<Record<WebWindow, string>> = {
   app: "_app.tsx",
   quick: "quick.tsx",
   record: "record.tsx",
+  "screen-bar": "screen-bar.tsx",
+  "screen-marks": "screen-marks.tsx",
   browser: "browser.tsx",
   "app-window": "app-window.$appId.tsx",
   "mini-app": "telegram.mini-app.tsx",
@@ -126,7 +128,7 @@ const script = (firstLoads: Readonly<Record<string, FirstLoad>>) => {
   const load = loads[named ? named[0] : "app"];
   let chosen = null;
   try {
-    chosen = localStorage.getItem(${JSON.stringify(LANGUAGE_KEY)});
+    chosen = localStorage.getItem(${JSON.stringify(PAGES_LOOK_KEYS.language)});
   } catch {}
   const preferred = languages.includes(chosen) ? [chosen] : navigator.languages;
   const resolve = () => {

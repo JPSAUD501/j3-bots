@@ -23,6 +23,7 @@ import type {
   EngineDown,
   EngineIncompatible,
   EngineUnavailable,
+  HarnessNotLaunchable,
   ModelUnavailable,
   OpenRejected,
   PermissionModeRefused,
@@ -254,6 +255,27 @@ export interface ProviderConnection {
   /** The endpoint's base URL, without `/v1`. */
   readonly baseUrl: string;
   readonly key: Redacted.Redacted<string>;
+}
+
+/**
+ * What starts a Claude Code or Codex provider's harness by itself, beside the
+ * engine, as the engine starts it for a session (`Engine.harnessLaunch`).
+ */
+export interface HarnessLaunch {
+  readonly harness: CopiedHarness;
+  /**
+   * Its executable: the operator's own (`binaryPath`), else J3 Bots' copy,
+   * each by its absolute path, else its name, for the `PATH` of `environment`.
+   */
+  readonly command: string;
+  /** The operator's launch arguments, one word each: none of J3 Bots' own for a bot. */
+  readonly launchArguments: ReadonlyArray<string>;
+  /**
+   * The whole environment it runs with, nothing to be added from the
+   * server's: what the engine passes on, the provider's home, the provider
+   * connection's key and the operator's variables.
+   */
+  readonly environment: ReadonlyMap<string, Redacted.Redacted<string>>;
 }
 
 /** What became of the connection `connectProviders` was given. */
@@ -552,6 +574,20 @@ export class Engine extends Context.Service<
         readonly value: Redacted.Redacted<string> | null;
       }>,
     ) => Effect.Effect<boolean>;
+
+    /**
+     * How to run a Claude Code or Codex provider's harness once more, on the
+     * same account and settings, for something the engine has no part in: a
+     * bot on a person's screen (decision 0192). It works whether or not the
+     * engine runs, and starts nothing. A launch holds until the provider or
+     * the connection changes, so it is asked for anew each time. What the
+     * provider's home configures for bots, such as the `j3` tool server and
+     * their instructions, applies to whoever runs it: turning that off is
+     * the caller's.
+     */
+    readonly harnessLaunch: (
+      providerId: ProviderId,
+    ) => Effect.Effect<HarnessLaunch, HarnessNotLaunchable>;
 
     /**
      * A link that opens the engine's own web interface, signed in, for setting

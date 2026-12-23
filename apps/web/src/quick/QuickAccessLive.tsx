@@ -20,6 +20,7 @@ import { useCardIntents, useCardSubmitting } from "../live/cardIntents";
 import { server, StartedClientProvider } from "../live/client";
 import { useComposerSource } from "../live/composer";
 import type { Desktop } from "../live/desktop";
+import { desktopScreen, screenOpener } from "../live/desktopScreen";
 import { useInView } from "../live/inView";
 import { useNotice } from "../live/notices";
 import { useSavesUnderWay } from "../live/savesUnderWay";
@@ -103,6 +104,7 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
   const connection = useConnection();
   const pairing = useReadable(j3.pairing);
   const recordsScreens = useReadable(j3.screenRecordings);
+  const screenRuns = useReadable(j3.screenRuns);
   const listed = useReadable(j3.roster);
   const freeAnswers = useReadable(j3.freeAnswers);
   const roster = listed._tag === "ready" ? listed.value : null;
@@ -187,6 +189,10 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
 
   /** The main window, at `target`: where everything quick access does not hold opens. */
   const openInMain = (target: Destination) => app.quickAccess.openInMain(target, pairing);
+  const openOnScreen =
+    desktopScreen === null || !screenRuns
+      ? null
+      : screenOpener(desktopScreen, [primary.bot], pairing);
   const conversationOf = { _tag: "conversation", botId: primary.bot.id } as const;
   // A bot's card here: its conversation, a room with it and its details open in the main window.
   const card: BotCardIntents = {
@@ -258,6 +264,15 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     ...(recordsScreens
       ? { recordScreen: (asked: AppTarget) => app.recording.openInMain(asked, pairing) }
       : {}),
+    // The card goes, so the bot sees what was under it.
+    ...(openOnScreen === null
+      ? {}
+      : {
+          openScreen: (botId: BotId, goal: string | null) => {
+            setShown(false);
+            openOnScreen(botId, goal);
+          },
+        }),
     setShown: setOnScreen,
     loadOlder: (asked) => {
       if (viewKey !== null && targetKey(asked) === viewKey) conversation.loadOlder();

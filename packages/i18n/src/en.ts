@@ -166,6 +166,7 @@ export const en = {
   "summary.connectorAsked": "{name} asked you something",
   "summary.app": "Showed an app from {name}",
   "summary.botApp": "Made an app: {name}",
+  "summary.screenRun": "Helping Hand",
   "summary.asksDeleteApp": "Asks to delete {name}",
   "summary.askedDeleteApp": "Asked to delete {name}",
   "summary.asksExtension": "Asks about the extension {name}",
@@ -244,6 +245,9 @@ export const en = {
   "message.offer.recordScreen": "Record your screen",
   "message.offer.recordScreen.elsewhere":
     "To record your screen, open the J3 Bots app on your computer.",
+  "message.offer.useScreen": "Get a helping hand",
+  "message.offer.useScreen.elsewhere":
+    "To use Helping Hand, open the J3 Bots app on your computer.",
   "message.offer.applyTheme": "Apply theme",
   "message.offer.applyTheme.inUse": "In use",
   "message.offer.applyTheme.gone": "This theme was deleted.",
@@ -295,6 +299,80 @@ export const en = {
   "recorder.stop": "Stop",
   "recorder.discard": "Discard",
   "recorder.keep": "Keep",
+
+  // A bot on the person's own screen (decision 0192): the bar
+  "screenBar.label": "Helping Hand from {name}",
+  "screenBar.ask": "Ask {name}…",
+  "screenBar.askElse": "Ask something else…",
+  "screenBar.send": "Send",
+  "screenBar.tell": "Speak or write to {name}…",
+  "screenBar.microphone.on": "Turn the microphone on",
+  "screenBar.microphone.off": "Turn the microphone off",
+  "screenBar.microphone.starting": "Turning the microphone on…",
+  "screenBar.microphone.heardBy": "{account} hears you. Press to turn the microphone off.",
+  "screenBar.said": "What {name} said",
+  "screenBar.close": "Close",
+  "screenBar.stop": "Stop",
+  "screenBar.stop.escape": "Stop, or press Esc twice",
+  "screenBar.opening": "Getting to your screen",
+  "screenBar.looking": "Looking at your screen",
+  "screenBar.stillLooking": "Still looking at your screen",
+  "screenBar.waiting": "{name} waits for you",
+  "screenBar.yours": "Your turn",
+  "screenBar.did": "Done",
+  "screenBar.stopped": "Stopped",
+  "screenBar.notNow": "Not now",
+  "screenBar.yes": "Yes",
+  "screenBar.again": "Try again",
+  "screenBar.dismiss": "Dismiss",
+  "screenBar.deaf.denied":
+    "J3 Bots can’t use the microphone. Allow it in your system’s privacy settings, then try again.",
+  "screenBar.deaf.silence": "The microphone turned itself off: nothing was said for 5 minutes.",
+  "screenBar.deaf.nobody":
+    "To talk to {name}, connect a ChatGPT account or set up dictation in Settings.",
+  "screenBar.deaf.limit": "The account that hears you reached its limit. You can still write.",
+  "screenBar.deaf.signed-out": "The account that hears you signed out. Sign in again in Settings.",
+  "screenBar.deaf.unavailable":
+    "{name} can’t hear you right now. Write, or turn the microphone on again.",
+  "screenBar.gnomeAsks":
+    "In the window GNOME opened, turn on “Allow Remote Interaction”, then press Share.",
+  "screenBar.pointsOnly": "{name} can see and point here, but not click.",
+  "screenBar.consent.sees":
+    "When you ask for something, {name} gets pictures of your whole screen. They go to {account}, and J3 Bots keeps none.",
+  "screenBar.consent.account": "your AI account",
+  "screenBar.consent.hears":
+    "The microphone starts on. While it is, {name} gets those pictures before you ask too. All it hears goes to {listener}, and the words go with the pictures.",
+  "screenBar.consent.hears.later":
+    "Once a ChatGPT account or a dictation service can hear you, the microphone starts on. While it is, {name} gets those pictures before you ask too. All it hears goes there, and the words go with the pictures.",
+  "screenBar.consent.listener": "your ChatGPT account or your dictation service",
+  "screenBar.consent.listeners": "{live}, or to {phrases} when that can’t hear",
+  "screenBar.consent.uses":
+    "{name} uses your mouse and keyboard, and can do whatever you can. Stay near while it works.",
+  "screenBar.consent.stop": "Use the mouse yourself and it waits. The square button stops it.",
+  "screenBar.consent.stop.escape":
+    "Use the mouse yourself and it waits. The square button, or Esc twice, stops it.",
+  "screenBar.consent.stop.pointsOnly": "The square button stops it.",
+  "screenBar.consent.screen": "Screen Recording, to see your screen",
+  "screenBar.consent.control": "Accessibility, to use the mouse and keyboard",
+  "screenBar.consent.allow": "Allow",
+  "screenBar.consent.agree": "Let {name} start",
+  "screenProblem.limit": "Your AI account reached its limit. Try again later.",
+  "screenProblem.signed-out": "Your AI account signed out. Sign in again in Settings.",
+  "screenProblem.model": "This AI account can’t run {name} here. Choose another in Settings.",
+  "screenProblem.too-long": "That took too many steps. Ask {name} for a smaller part of it.",
+  "screenProblem.unavailable": "The AI didn’t answer.",
+  "screenProblem.offline": "Your server can’t be reached right now.",
+  "screenProblem.insecure":
+    "The connection to your server isn’t encrypted, so your screen isn’t sent over it.",
+  "screenProblem.no-account": "Connect a Claude or ChatGPT account in Settings first.",
+  "screenProblem.chosen-account":
+    "The AI account you chose for Helping Hand can’t run now. Choose another in Settings.",
+  "screenProblem.capture": "J3 Bots can’t see your screen.",
+  "screenProblem.control": "J3 Bots can’t use the mouse and keyboard right now.",
+  "screenProblem.declined": "{name} needs “Allow Remote Interaction” turned on.",
+  "screenProblem.private": "{name} doesn’t look at private windows. Close yours first.",
+  "screenProblem.update": "Update J3 Bots here and on your server to use this.",
+  "screenProblem.bot": "This bot no longer exists.",
 
   "recording.fileName": "Screen recording {date}.zip",
   "recording.failed.screen": "The recording stopped: J3 Bots couldn’t record the screen.",
@@ -2244,6 +2322,8 @@ export const en = {
   "eventLine.roomNamed": "{bot} named the room {name}",
   "eventLine.operatorNamed": "{bot} saved your name: {name}",
   "eventLine.extensionSiteOff": "{bot} turned off {extension} for {site}, for your tabs there too",
+  "eventLine.onScreenNow": "Lending a hand now",
+  "eventLine.onScreen": "Helping Hand · {duration}",
   "eventLine.extensionSiteOn":
     "{bot} turned {extension} back on for {site}, for your tabs there too",
   "eventLine.withStatus": "{line}, {status}",
@@ -2440,6 +2520,7 @@ export const en = {
   "composer.attach.files": "Files",
   "composer.add": "Add to the message",
   "composer.recordScreen": "Record your screen",
+  "composer.useScreen": "Get a helping hand from {name}",
   "composer.dictate": "Dictate a message",
   "composer.send": "Send message",
   "composer.suggestion": "Suggested reply: {text}",
@@ -3581,6 +3662,10 @@ export const en = {
   "accounts.backgroundCompaction": "Compact in the background",
   "accounts.backgroundCompaction.hint":
     "As a bot’s context nears its limit, a summary is made while it works, so it never stops mid-task to compact. Each summary uses some of your AI plan, even when the bot finishes before it needs it.",
+  "accounts.screen": "Helping Hand",
+  "accounts.screen.automatic": "Automatic",
+  "accounts.screen.hint":
+    "The AI a bot uses when it works on your computer’s screen. Whichever it is, a ChatGPT account you connected can hear you as you speak.",
   "newBot.model": "Runs on",
   "editBot.permissionMode": "Permission mode",
   "editBot.nextTurn": "{name} uses the new settings from its next task.",
@@ -3890,6 +3975,11 @@ export const en = {
     "This desktop doesn’t let apps use a shortcut outside their own window, so {shortcut} opens quick access only while J3 Bots is in front.",
   "settings.shortcut.requested":
     "Your desktop decides whether {shortcut} works outside J3 Bots, and may not say. If nothing happens there, it wasn’t allowed; inside J3 Bots it still works.",
+  "settings.screenShortcut": "Shortcut for Helping Hand",
+  "settings.screenShortcut.registered":
+    "Press {shortcut} anywhere to get a helping hand from your primary bot: it sees what you see and does things on your screen for you.",
+  "settings.screenShortcut.unavailable":
+    "This desktop doesn’t let apps use a shortcut outside their own window, so {shortcut} works only while J3 Bots is in front.",
   "settings.lookingAt": "When you open quick access over another app",
   "settings.lookingAt.title": "Include the window’s title",
   "settings.lookingAt.title.hint":
@@ -3904,6 +3994,7 @@ export const en = {
   "desktop.menu.app": "J3 Bots",
   "desktop.menu.show": "Show J3 Bots",
   "desktop.menu.quickAccess": "Quick access",
+  "desktop.menu.onScreen": "Helping Hand",
   "quickAccess.label": "Quick access to {name}",
   "quickAccess.openConversation": "Open conversation",
   "quickAccess.close": "Close quick access",

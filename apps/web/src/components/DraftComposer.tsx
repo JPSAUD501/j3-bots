@@ -40,6 +40,7 @@ interface DraftComposerProps {
     | "renderPrompt"
     | "dictation"
     | "recordScreen"
+    | "openScreen"
   >;
   /** Whom the message is for as the draft stands (`addressingOf`). */
   readonly addressing?: Addressing | undefined;
@@ -71,7 +72,7 @@ export function DraftComposer({
 }: DraftComposerProps) {
   const draft = data.draft(target);
   const offer = data.offer(target);
-  const { recordScreen } = intents;
+  const { recordScreen, openScreen } = intents;
   const promptMenu = (botId: BotId): PromptMenu => ({
     load: () =>
       intents.connectorPrompts(botId).then(
@@ -114,6 +115,9 @@ export function DraftComposer({
       onSend={() => intents.sendDraft(target, addressing)}
       dictation={intents.dictation}
       {...(recordScreen ? { onRecordScreen: () => recordScreen(target) } : {})}
+      {...(openScreen && target._tag === "conversation"
+        ? { onOpenScreen: () => openScreen(target.botId, null) }
+        : {})}
       {...(offer === null
         ? {}
         : {

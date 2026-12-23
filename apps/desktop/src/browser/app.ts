@@ -461,6 +461,11 @@ export interface BrowserApp {
   readonly onAppsChanged: (listener: () => void) => void;
   /** Whether one of the browser's windows is open, or on its way. */
   readonly windowOpen: () => boolean;
+  /** The browser's open windows, and whether each is a private one. */
+  readonly windows: () => ReadonlyArray<{
+    readonly window: BrowserWindow;
+    readonly private: boolean;
+  }>;
   /** Calls `listener` each time the last of the browser's open windows has closed. */
   readonly onWindowClosed: (listener: () => void) => void;
   /**
@@ -5104,6 +5109,11 @@ export const serveBrowser = (options: {
         appsChanged.add(listener);
       },
       windowOpen: () => panes.size > 0,
+      windows: () =>
+        [...panes.values()].map((pane) => ({
+          window: pane.window,
+          private: strip.kindOf(pane.id) === "private",
+        })),
       onWindowClosed: (listener) => {
         windowClosed.add(listener);
       },

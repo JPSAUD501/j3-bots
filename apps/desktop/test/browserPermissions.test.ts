@@ -25,7 +25,8 @@ import {
 // person meets it: a page of a fake site asks for the camera and the
 // microphone, the prompt hangs from a chip at the start of the address, over
 // the page, the person allows, and the page has them, after a reload too, until
-// the site info blocks the camera, which loads the page again without it.
+// the site info blocks the camera, which loads the page again without it. A
+// call the page readies meanwhile names no address of this computer's.
 // Notifications the person allowed come through the app, named with the
 // site. A bot on the tab: the page that watched the location loads again,
 // asks nothing, and has no camera, microphone, location or idle detection
@@ -65,6 +66,16 @@ const ASKING_PAGE = `<!doctype html><html><head><title>Fake Studio</title></head
   window.notifications = () => {
     results.notifications = "waiting";
     Notification.requestPermission().then((state) => { results.notifications = state; });
+  };
+  // Where a call from here says it can be reached.
+  window.routes = async () => {
+    const peer = new RTCPeerConnection();
+    peer.createDataChannel("call");
+    await peer.setLocalDescription(await peer.createOffer());
+    while (peer.iceGatheringState !== "complete") await new Promise((next) => setTimeout(next, 20));
+    const routes = peer.localDescription.sdp.match(/^a=candidate.*$/gm) ?? [];
+    peer.close();
+    return routes.join(" ");
   };
   window.states = () =>
     Promise.all(["camera", "microphone", "geolocation", "notifications"].map((name) =>
@@ -201,6 +212,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         yield* until(result("media"), (media) => media === "granted");
         assert.strictEqual(yield* states(), "granted granted denied denied");
+        // Not even then does a call it readies tell it where this computer is on its network.
+        assert.strictEqual(yield* inPage(app, site, "routes()"), "");
         // The tab shows that the page has them.
         yield* Effect.promise(() =>
           page

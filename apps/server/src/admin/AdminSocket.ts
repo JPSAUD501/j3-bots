@@ -167,7 +167,7 @@ const routes = Layer.mergeAll(
     ADMIN_PATHS.runningWork,
     Effect.gen(function* () {
       const working = yield* (yield* SendPause).held(
-        (yield* RunningWork).bots,
+        (yield* RunningWork).everywhere,
         (bots) => bots.length === 0,
         IDLE_HOLD,
       );

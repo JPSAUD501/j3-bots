@@ -1129,13 +1129,17 @@ export const layer = Layer.effect(
     });
 
     /**
-     * The button a bot's message offers: the screen recorder, or a theme
-     * (decision 0104), which must be a built-in or a saved theme. Anything
+     * The button a bot's message offers: the screen recorder, the bot on the
+     * person's screen (decision 0192), or a theme (decision 0104), which must
+     * be a built-in or a saved theme. Anything
      * else refuses the call, with nothing sent.
      */
     const offerOf = Effect.fn("Speech.offerOf")(function* (offer: ToolInput<"say">["offer"]) {
       if (offer === undefined) return undefined;
       if (offer === "record-screen") return { kind: "record-screen" } satisfies MessageOffer;
+      if ("use_screen" in offer) {
+        return { kind: "use-screen", goal: offer.use_screen } satisfies MessageOffer;
+      }
       if (!(yield* themes.exists(offer.apply_theme))) {
         return yield* new TurnToolRefused({
           reason: `Nothing was sent: there is no theme ${offer.apply_theme}. Save it with \`theme_save\` first, or offer one \`theme_read\` lists.`,

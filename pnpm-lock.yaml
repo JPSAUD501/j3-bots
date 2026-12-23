@@ -533,6 +533,9 @@ importers:
       '@j3-bots/release':
         specifier: workspace:*
         version: link:../../packages/release
+      '@j3-bots/screen-models':
+        specifier: workspace:*
+        version: link:../../packages/screen-models
       '@jsquash/jpeg':
         specifier: 1.6.0
         version: 1.6.0
@@ -953,6 +956,28 @@ importers:
       '@j3-bots/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      vite-plus:
+        specifier: 1.4.0
+        version: 1.4.0(@types/node@24.12.4)(@vitest/ui@5.0.5)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)
+
+  packages/screen-models:
+    dependencies:
+      '@j3-bots/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@j3-bots/processes':
+        specifier: workspace:*
+        version: link:../processes
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+    devDependencies:
+      '@effect/vitest':
+        specifier: 4.2.0
+        version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@types/node@24.12.4)(@vitest/ui@5.0.5)(effect@4.2.0)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4

@@ -3,7 +3,7 @@
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import type * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
-import { HTTP_PATHS, MAX_TEMPLATE_FILE_SIZE } from "@j3-bots/contracts";
+import { HTTP_PATHS, MAX_TEMPLATE_FILE_SIZE, SCREEN_FRAME_LENGTH } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -37,12 +37,13 @@ const WEBSOCKET_CLOSE_MILLIS = 2_000;
 /**
  * The largest message a client may send on any socket. A larger one closes the
  * socket (1009) before `ws` keeps more of it than this, where its default lets
- * a client make the server hold 100 MiB. The RPC and media sockets upgrade
- * through one `ws` server, so one limit serves both: the largest RPC message a
- * client sends is a bot template, whose file is at most
+ * a client make the server hold 100 MiB. Every socket upgrades through one
+ * `ws` server, so one limit serves them all: the largest message is a screen
+ * link's, a spoken request with a picture of the screen, in ASCII. The largest
+ * RPC message is a bot template, whose file is at most
  * `MAX_TEMPLATE_FILE_SIZE`, and the media socket's frames are a few kilobytes.
  */
-export const MAX_SOCKET_MESSAGE_BYTES = 4 * MAX_TEMPLATE_FILE_SIZE;
+export const MAX_SOCKET_MESSAGE_BYTES = Math.max(SCREEN_FRAME_LENGTH, 4 * MAX_TEMPLATE_FILE_SIZE);
 
 /**
  * The RPC sockets' messages are deflated, each on its own, when the client

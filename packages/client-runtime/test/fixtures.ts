@@ -138,6 +138,7 @@ export function bot(
     permissionMode: "supervised",
     primary: false,
     browser: false,
+    onScreen: false,
     pinned: false,
     hidden: false,
     sectionId: null,

@@ -170,6 +170,13 @@ export type VoiceSettingsChange = typeof VoiceSettingsChange.Type;
 export const voiceProviderOf = (voice: VoiceSettings): CloudVoiceProvider | null =>
   voice.place === "device" ? null : (cloudProviderOf(voice.place) ?? voice.provider ?? null);
 
+/** A cloud provider's name, which is the same in every language. */
+export const CLOUD_PROVIDER_NAMES: Record<CloudVoiceProvider, string> = {
+  openai: "OpenAI",
+  xai: "xAI",
+  openrouter: "OpenRouter",
+};
+
 /**
  * A model a server before 0.15.0 can run, as `voice.models` lists it for
  * clients of protocol 11. This server runs none and lists none.

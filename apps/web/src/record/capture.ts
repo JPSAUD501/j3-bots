@@ -32,7 +32,7 @@ const VOICE_BITS = 48_000;
 const STILL_QUALITY = 0.72;
 
 /** Chromium's constraints for a screen's stream: its source, at most the size and pace given. */
-interface DesktopVideo extends MediaTrackConstraints {
+export interface DesktopVideo extends MediaTrackConstraints {
   readonly mandatory: {
     readonly chromeMediaSource: "desktop";
     readonly chromeMediaSourceId: string;

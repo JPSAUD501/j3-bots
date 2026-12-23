@@ -99,6 +99,7 @@ export const SYSTEM_PROMPT_FILE = `${WORKSPACE_ENTRIES.generated}/system.md`;
  * state/shipped-skills.json  which texts in shared/skills the server installed
  * state/runtime.json     the release whose data this home holds, and a transition under way
  * state/release-feed.json  the newer releases the server last found, and whether they verified
+ * state/screen/          what each open conversation of a bot on a screen is started with; emptied at start
  * state/npm-project/package.json  empty: the project a command connector's npm launcher runs in
  * logs/server.log        the server's log, one JSON object per line, and server.log.1 to .4 before it
  * attachments/           file bytes, by digest
@@ -125,6 +126,8 @@ export const homeLayout = (path: Path.Path, home: string) => {
     shippedSkills: path.join(home, HOME_ENTRIES.state, "shipped-skills.json"),
     releaseFeed: path.join(home, HOME_ENTRIES.state, "release-feed.json"),
     launcherFolder: path.join(home, HOME_ENTRIES.state, "npm-project"),
+    /** Where the bots on people's screens keep their open conversations (`screen/ScreenModels.ts`). */
+    screenFolder: path.join(home, HOME_ENTRIES.state, "screen"),
     /** The home of the AI account `provider`, by its provider id (`providers/Accounts.ts`). */
     providerHome: (provider: string) => path.join(home, HOME_ENTRIES.providers, provider),
     harnessCopy: (provider: (typeof PROVIDER_HOMES)[number]) =>

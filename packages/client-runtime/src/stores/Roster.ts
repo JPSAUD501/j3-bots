@@ -225,6 +225,12 @@ export class Roster extends Context.Service<
      */
     readonly computers: Readable<boolean>;
     /**
+     * Whether the server serves the screen link (`screenRuns`, decision 0192),
+     * as its latest roster snapshot says. Only then does the desktop app offer
+     * to have a bot on the screen.
+     */
+    readonly screenRuns: Readable<boolean>;
+    /**
      * Whether the server keeps the person's bot apps (`apps`, decision 0131),
      * as its latest roster snapshot says. Only then does a client show them.
      */
@@ -385,6 +391,7 @@ export const layer = Layer.effect(
     const addresses = new Cell(false);
     const cards = new Cell(false);
     const computers = new Cell(false);
+    const screenRuns = new Cell(false);
     const apps = new Cell(false);
     const messageSearch = new Cell(false);
     const freeAnswers = new Cell(false);
@@ -440,6 +447,7 @@ export const layer = Layer.effect(
       addresses.set(frame.addresses === true);
       cards.set(frame.cards === true);
       computers.set(frame.computers === true);
+      screenRuns.set(frame.screenRuns === true);
       apps.set(frame.apps === true);
       messageSearch.set(frame.messageSearch === true);
       freeAnswers.set(frame.freeAnswers === true);
@@ -781,6 +789,7 @@ export const layer = Layer.effect(
         return last?.cards === true;
       }),
       computers,
+      screenRuns,
       apps,
       appsOn: Effect.fn("Roster.appsOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);

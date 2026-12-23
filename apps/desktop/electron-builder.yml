@@ -18,9 +18,13 @@ appId: dev.j3bots.desktop
 productName: J3 Bots
 copyright: Copyright © J3 Bots contributors
 # The workspace's package name, `@j3-bots/desktop`, would name the deb and
-# the updater's cache.
+# the updater's cache. The author is the company Windows names for the app, in
+# its firewall's question and its list of installed apps: without one it reads
+# "GitHub, Inc.", which Electron's own binary says.
 extraMetadata:
   name: j3-bots
+  author:
+    name: J3 Bots contributors
 
 directories:
   output: release
@@ -122,6 +126,14 @@ appImage:
   artifactName: J3-Bots-${arch}.${ext}
 deb:
   artifactName: j3-bots_${version}_${arch}.${ext}
+  # The first is electron-builder's own. The others are what a bot sees a GNOME
+  # screen through under Wayland (decision 0193), the last where the person's
+  # pointer is (0194); GNOME itself brings the rest.
+  recommends:
+    - libappindicator3-1
+    - gstreamer1.0-plugins-base
+    - gstreamer1.0-plugins-good
+    - gir1.2-gst-plugins-base-1.0
   # J3 Browser, an action of the deb's desktop entry: the dock's and the app
   # grid's menu on the app start the app's browser in its own window, or
   # bring it forward (`--browser`, src/browserLaunch.ts). Exec names the

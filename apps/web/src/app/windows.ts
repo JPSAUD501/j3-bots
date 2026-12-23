@@ -15,6 +15,8 @@ export const WINDOWS = [
   "app-window",
   "mini-app",
   "setup",
+  "screen-bar",
+  "screen-marks",
 ] as const;
 export type WebWindow = (typeof WINDOWS)[number];
 
@@ -31,6 +33,8 @@ export const WINDOW_ROUTES: Readonly<Record<WebWindow, string>> = {
   "app-window": "app-window",
   "mini-app": "telegram",
   setup: "setup",
+  "screen-bar": "screen-bar",
+  "screen-marks": "screen-marks",
 };
 
 /** The window a page at `pathname` is part of. */

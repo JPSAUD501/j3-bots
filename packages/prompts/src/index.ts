@@ -23,6 +23,9 @@
  *   tool, framed as untrusted data; {@link connectorToolDescription}: a
  *   connector tool's description, after a line saying whose it is;
  *   {@link defuseTags}, for other remote text a bot reads.
+ * - {@link renderScreenInstructions} and {@link renderScreenLook}: what a bot
+ *   on its user's screen reads, first and with each picture;
+ *   {@link renderEarsPrompt}: what hears the person there live is told.
  * - {@link PROMPT_VERSION}: one identifier for all of the above.
  *
  * Every function here is pure. `renderWake`, `renderConnectorResult` and the room renders draw their nonce from `SecureRandom`.
@@ -105,6 +108,7 @@ export {
   type McpTool,
   NO_TURN_REFUSAL,
   MESSAGE_SEARCH_COUNT,
+  SCREEN_HISTORY_COUNT,
   ROOM_READ_COUNT,
   SECRET_ASK_EXISTS,
   SECRET_ASK_SHOWN,
@@ -155,6 +159,13 @@ export {
   renderMessageSearchWithNonce,
 } from "./messageSearch.ts";
 export {
+  renderScreenHistory,
+  SCREEN_HISTORY_LIMIT,
+  type ScreenHistory,
+  screenHistoryFits,
+  type ScreenRequestRead,
+} from "./screenHistory.ts";
+export {
   renderRoomMovedOn,
   renderRoomRead,
   ROOM_READ_LIMIT,
@@ -197,6 +208,21 @@ export {
   computerTools,
   renderComputerAnswer,
 } from "./computerTools.ts";
+export {
+  renderEarsPrompt,
+  renderEarsVocabulary,
+  renderScreenGlance,
+  renderScreenInstructions,
+  renderScreenLook,
+  SCREEN_NAMES_ASK,
+  SCREEN_NAMES_INSTRUCTIONS,
+  SCREEN_PHRASE_INSTRUCTIONS,
+  type ScreenInstructionsInput,
+  type ScreenLookInput,
+  type ScreenLookPicture,
+  type ScreenRan,
+  type ScreenRecap,
+} from "./screen.ts";
 export { sharedSkills } from "./skills.ts";
 export { defuseTags } from "./text.ts";
 export { THEME_GUIDE } from "./themeGuide.ts";

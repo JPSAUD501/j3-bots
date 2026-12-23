@@ -101,6 +101,7 @@ packages/
                     /raster draws avatars and the app's icons as PNG
   i18n/             interface sentences in every language, notification wording
   desktop-bridge/   what the desktop app's main process and the web client it hosts exchange
+  screen-models/    the models a bot on the operator's screen runs on, beside the engine
   processes/        starting and stopping the programs the server runs, and file locks
   release/          release versions, channels, keys and the signed SHA256SUMS every installer checks
 evals/              end-to-end evals against real models, run on demand

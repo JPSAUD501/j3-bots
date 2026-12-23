@@ -951,6 +951,7 @@ function sampleIntents(
           permissionMode: "supervised",
           primary,
           browser: true,
+          onScreen: false,
           pinned: false,
           hidden: hidden ?? false,
           sectionId: null,
