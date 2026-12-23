@@ -9,10 +9,12 @@ import {
   BrowserAction,
   BrowserActResult,
   BrowserBatchResult,
+  BrowserDialogResult,
   BrowserDoneResult,
   BrowserEvaluateResult,
   BrowserExtensionId,
   type BrowserHostExtension,
+  type BrowserOpenedTab,
   BrowserSnapshotResult,
   BrowserTabResult,
   BrowserTabsResult,
@@ -395,6 +397,27 @@ export class BotTools extends Context.Service<
   BotTools,
   { readonly call: (request: ToolCallRequest) => Effect.Effect<ToolCallResponse, TurnToolRetry> }
 >()("@j3-bots/server/tools/BotTools") {}
+
+/** A result with the new tab its call made the page open, or the window it asked for, said in its notice. */
+const sayingOpened = <
+  A extends {
+    readonly opened?: BrowserOpenedTab;
+    readonly opening?: true;
+    readonly notice?: string;
+  },
+>({
+  opening,
+  ...done
+}: A) => {
+  const line =
+    done.opened !== undefined
+      ? BROWSER_NOTES.opened
+      : opening === true
+        ? BROWSER_NOTES.opening
+        : undefined;
+  if (line === undefined) return done;
+  return { ...done, notice: done.notice === undefined ? line : `${done.notice} ${line}` };
+};
 
 export const layer = Layer.effect(
   BotTools,
@@ -1649,7 +1672,7 @@ export const layer = Layer.effect(
             .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
           if (did !== undefined)
             yield* Effect.forkIn(keepDid(place, [{ step: 0, did }]), layerScope);
-          const value = yield* encodeJson(BrowserActResult)(done).pipe(Effect.orDie);
+          const value = yield* encodeJson(BrowserActResult)(sayingOpened(done)).pipe(Effect.orDie);
           return { _tag: "result", value } as const;
         }),
       ),
@@ -1697,8 +1720,8 @@ export const layer = Layer.effect(
       ),
       browser_dialog: browserHandler(
         browserTools.browser_dialog.input,
-        BrowserTabResult,
-        (botId, input) => browser.tools.dialog(botId, input),
+        BrowserDialogResult,
+        (botId, input) => Effect.map(browser.tools.dialog(botId, input), sayingOpened),
       ),
       browser_close: browserHandler(
         browserTools.browser_close.input,

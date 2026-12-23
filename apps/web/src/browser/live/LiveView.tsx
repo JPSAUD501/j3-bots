@@ -21,11 +21,18 @@ import {
 import {
   type PageUseHandle,
   type QuickSend,
+  useOpenParked,
   usePageUse,
   useRefusedInput,
   useSelected,
 } from "@j3-bots/client-runtime/react";
-import { botNames, liveLine, tabLineWords, tabOpenFailed } from "@j3-bots/client-runtime/wording";
+import {
+  botNames,
+  liveLine,
+  pausedWords,
+  tabLineWords,
+  tabOpenFailed,
+} from "@j3-bots/client-runtime/wording";
 import type { Bot, BotId, BrowserTabRef } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import {
@@ -294,7 +301,14 @@ function TabLive({
   const state: BrowserViewState | null = tabView?.state ?? null;
   const use = usePageUse({ tab, send: tabView?.view.send ?? null, shared });
   const online = useOnline();
-  const frozen = frozenOf({ tab, online, status: viewLiveness(state) });
+  const runs = tab?.where ?? null;
+  const frozen = frozenOf({ where: runs, online, status: viewLiveness(state) });
+  const openParked = useOpenParked({
+    tab: tab?.ref ?? null,
+    where: runs,
+    view: tabView?.view ?? null,
+    state,
+  });
   const refused = useRefusedInput(tabView?.view.refused ?? null);
   const computer = tabComputerName(tab, usePairedDevices());
   const drawn = useSelected(tabView?.view.picture ?? NO_PICTURE, (picture) => picture !== null);
@@ -398,6 +412,8 @@ function TabLive({
               preparing={preparing}
               state={state}
               frozen={frozen}
+              computer={computer}
+              onOpen={openParked}
               onShowHere={tabView?.reopen ?? onRetry}
               onNewTab={shared ? () => setOpened("new") : null}
             />
@@ -841,8 +857,9 @@ function LiveBar({
 
 /**
  * What stands in the page's place: the last picture, dimmed under a calm
- * card, while the page is frozen; else how the view is coming, or why it
- * ended. With no tab, from a server that shares its tabs, a new one.
+ * card, while the page is frozen, with the way to open it here when it is
+ * the person's to open; else how the view is coming, or why it ended. With
+ * no tab, from a server that shares its tabs, a new one.
  */
 function InPlace({
   tab,
@@ -850,6 +867,8 @@ function InPlace({
   preparing,
   state,
   frozen,
+  computer,
+  onOpen,
   onShowHere,
   onNewTab,
 }: {
@@ -859,6 +878,10 @@ function InPlace({
   readonly preparing: boolean;
   readonly state: BrowserViewState | null;
   readonly frozen: Frozen;
+  /** The computer a paused page was open on, when its name is known. */
+  readonly computer: string | null;
+  /** Opens the paused page again. */
+  readonly onOpen: () => void;
   readonly onShowHere: () => void;
   /** Opens a new tab; null from a server before shared tabs, where the person opens none. */
   readonly onNewTab: (() => void) | null;
@@ -900,7 +923,7 @@ function InPlace({
   );
   const body = (text: string) => <p className="max-w-80 text-sm text-muted-foreground">{text}</p>;
   if (frozen._tag === "parked" || frozen._tag === "you-offline") {
-    const parked = frozen._tag === "parked";
+    const paused = frozen._tag === "parked" ? pausedWords(frozen, computer, ctx.i18n) : null;
     return (
       <div className="relative flex-1 bg-muted">
         {still}
@@ -910,14 +933,20 @@ function InPlace({
             className="flex w-full max-w-sm flex-col gap-1.5 rounded-xl border border-border bg-surface p-5 text-start shadow-overlay"
           >
             <p className="text-base font-medium">
-              {t(parked ? "browser.frozen.parked.title" : "browser.frozen.youOffline.title")}
+              {paused?.title ?? t("browser.frozen.youOffline.title")}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {paused?.body ?? t("browser.frozen.youOffline.body")}
             </p>
             {time !== null && (
-              <p className="text-sm text-muted-foreground">
-                {t(parked ? "browser.frozen.parked.body" : "browser.frozen.youOffline.body", {
-                  time,
-                })}
+              <p className="text-xs text-muted-foreground">
+                {t("browser.frozen.lastPicture", { time })}
               </p>
+            )}
+            {paused !== null && paused.action !== null && (
+              <Button variant="primary" className="mt-2 self-start" onClick={onOpen}>
+                {paused.action}
+              </Button>
             )}
           </div>,
         )}

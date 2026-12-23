@@ -7,6 +7,7 @@ import {
   type BrowserPointerAim,
   BrowserServerFrame,
   type BrowserTabRef,
+  type BrowserTabWhere,
   type BrowserViewArea,
   type BotId,
   MAX_BROWSER_VIEW,
@@ -64,6 +65,8 @@ export interface BrowserViewState {
   /** The page's size in CSS pixels: the space input coordinates are in. */
   readonly viewport: { readonly width: number; readonly height: number } | null;
   readonly control: BrowserControl | null;
+  /** Where the tab runs, as its socket says it: null until it does, and from a server before it did. */
+  readonly where: BrowserTabWhere | null;
 }
 
 /** One picture of the page. `ack` it with its `sequence` once drawn, and the next comes. */
@@ -226,6 +229,7 @@ export const browserViewOf = (ports: BrowserViewPorts) =>
       status: { _tag: "connecting" },
       viewport: null,
       control: null,
+      where: null,
     });
     const picture = new Cell<BrowserPicture | null>(null);
     const probe = new Cell<BrowserProbe | null>(null);
@@ -309,6 +313,9 @@ export const browserViewOf = (ports: BrowserViewPorts) =>
                 dialog: value.dialog,
               },
             }));
+            return Effect.succeed(null);
+          case "where":
+            state.update((now) => ({ ...now, where: value.where }));
             return Effect.succeed(null);
           case "probe":
             probes += 1;

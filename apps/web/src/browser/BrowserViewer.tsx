@@ -3,6 +3,7 @@ import type { BrowserControl, BrowserViewState } from "@j3-bots/client-runtime";
 import {
   botsTab,
   closeFailed,
+  type Frozen,
   frozenOf,
   listedTabs,
   pointersInPicture,
@@ -10,8 +11,8 @@ import {
   type ViewerTab,
   viewLiveness,
 } from "@j3-bots/client-runtime/presentation";
-import { usePageUse, useRefusedInput } from "@j3-bots/client-runtime/react";
-import { liveLine, tabOpenFailed } from "@j3-bots/client-runtime/wording";
+import { useOpenParked, usePageUse, useRefusedInput } from "@j3-bots/client-runtime/react";
+import { liveLine, pausedWords, tabOpenFailed } from "@j3-bots/client-runtime/wording";
 import type { Bot, BrowserInput, BrowserTabRef } from "@j3-bots/contracts";
 import {
   ArrowLeftIcon,
@@ -328,7 +329,17 @@ function TabPane({
   const state: BrowserViewState | null = tabView?.state ?? null;
   const use = usePageUse({ tab: shown, send: tabView?.view.send ?? null, shared });
   const status = state?.status._tag;
-  const frozen = frozenOf({ tab: shown, online: useOnline(), status: viewLiveness(state) });
+  const frozen = frozenOf({
+    where: shown.where,
+    online: useOnline(),
+    status: viewLiveness(state),
+  });
+  const openParked = useOpenParked({
+    tab: shown.ref,
+    where: shown.where,
+    view: tabView?.view ?? null,
+    state,
+  });
   const refused = useRefusedInput(tabView?.view.refused ?? null);
   const computer = tabComputerName(shown, usePairedDevices());
   const live = frozen._tag === "live";
@@ -383,12 +394,12 @@ function TabPane({
               send={use.send}
               holding={use.holding}
               onIt={shown.onIt}
-              pointers={!pointersInPicture(shown.where)}
+              pointers={live && !pointersInPicture(shown.where)}
               label={t("browser.page", { site: site || t("browser.panel.newTab") })}
               description={t("browser.viewer.touchIsUsing")}
               onLeave={onLeavePage}
             />
-            <StageState tabView={tabView} />
+            <StageState tabView={tabView} frozen={frozen} computer={computer} onOpen={openParked} />
             {use.holding && live && state?.control?.dialog != null && (
               <PageDialog
                 key={`${state.control.generation}:${state.control.dialog.kind}:${state.control.dialog.message}`}
@@ -411,15 +422,48 @@ function TabPane({
 }
 
 /** What stands over the picture when there is none to show, or it is out of date. */
-function StageState({ tabView }: { readonly tabView: TabView }) {
-  const { t } = useI18n();
+function StageState({
+  tabView,
+  frozen,
+  computer,
+  onOpen,
+}: {
+  readonly tabView: TabView;
+  readonly frozen: Frozen;
+  /** The computer a paused page was open on, when its name is known. */
+  readonly computer: string | null;
+  /** Opens the paused page again. */
+  readonly onOpen: () => void;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { status } = tabView.state;
   switch (status._tag) {
     case "connecting":
     case "live":
     case "reconnecting":
-    case "paused":
-      return null;
+    case "paused": {
+      // The toolbar says that it is opening.
+      if (frozen._tag === "opening") {
+        return (
+          <Icon
+            icon={LoaderCircleIcon}
+            size="xl"
+            className="absolute text-muted-foreground motion-safe:animate-spin"
+          />
+        );
+      }
+      if (frozen._tag !== "parked") return null;
+      const { title, body, action } = pausedWords(frozen, computer, i18n);
+      return (
+        <StageNote
+          title={title}
+          {...(action === null ? {} : { action: { label: action, onPress: onOpen } })}
+        >
+          {body}
+        </StageNote>
+      );
+    }
     case "gone":
       return <StageNote>{t("browser.gone")}</StageNote>;
     case "setup-needed":
@@ -444,11 +488,14 @@ function StageState({ tabView }: { readonly tabView: TabView }) {
 }
 
 function StageNote({
+  title,
   children,
   busy = false,
   action,
   link,
 }: {
+  /** What happened, over what it means. */
+  readonly title?: string;
   readonly children: ReactNode;
   /** It says what is under way: a spinner shows above it, and it is read out as it shows. */
   readonly busy?: boolean;
@@ -468,6 +515,7 @@ function StageNote({
           className="text-muted-foreground motion-safe:animate-spin"
         />
       )}
+      {title !== undefined && <p className="-mb-2 text-base font-medium">{title}</p>}
       <p className="max-w-80 text-sm text-muted-foreground">{children}</p>
       {action !== undefined && <Button onClick={action.onPress}>{action.label}</Button>}
       {link !== undefined && <DocsLink href={link.href}>{link.label}</DocsLink>}

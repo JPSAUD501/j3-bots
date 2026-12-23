@@ -12,6 +12,8 @@ export {
   type PointerVerbs,
   tabLineWords,
   type TabLineWords,
+  type PausedWords,
+  pausedWords,
   tabOpenFailed,
 } from "./browser.ts";
 export {

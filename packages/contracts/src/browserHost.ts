@@ -24,6 +24,7 @@ import {
   BrowserAction,
   BrowserActOutcome,
   BrowserAddress,
+  BrowserDialogOutcome,
   BrowserEvaluation,
   BrowserImage,
   BrowserNavigation,
@@ -683,6 +684,12 @@ export const BrowserHostEvent = Schema.Union([
     icon: Schema.optionalKey(Schema.NullOr(BrowserTabIcon)),
     /** The group the tab is in now, from a host with `groups`; left out, it is where it was. */
     group: Schema.optionalKey(Schema.NullOr(BrowserTabGroup)),
+    /**
+     * Which document the page shows, by how many it has had (`BrowserActOutcome.document`): what
+     * was typed on one before is gone, whatever the address. Only the server's own host says it,
+     * since only its tabs are let go once unused.
+     */
+    document: Schema.optionalKey(NonNegativeInt),
   }),
   Schema.Struct({
     type: Schema.Literal("tab.closed"),
@@ -831,7 +838,11 @@ export const BrowserHostRpcs = RpcGroup.make(
     payload: { ...tab, condition: BrowserWaitCondition },
     error: BrowserHostError,
   }),
-  /** Answers the dialog the page waits on; `invalid-target` when none waits. */
+  /**
+   * Answers the dialog the page waits on; `invalid-target` when none waits.
+   * With `tellOpened`, the host answers with what came of it. A server before
+   * it never asks and takes no answer, and a host before it gives none.
+   */
   Rpc.make("tab.dialog", {
     payload: {
       ...tab,
@@ -839,7 +850,9 @@ export const BrowserHostRpcs = RpcGroup.make(
       promptText: Schema.optionalKey(
         Schema.String.check(Schema.isMaxLength(MAX_BROWSER_TYPE_LENGTH)),
       ),
+      tellOpened: Schema.optionalKey(Schema.Literal(true)),
     },
+    success: Schema.Union([BrowserDialogOutcome, Schema.Void]),
     error: BrowserHostError,
   }),
   Rpc.make("tab.screenshot", {

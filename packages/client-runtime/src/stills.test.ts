@@ -11,6 +11,7 @@ const stateOf = (status: BrowserViewState["status"]): BrowserViewState => ({
   status,
   viewport: null,
   control: null,
+  where: null,
 });
 
 /** A view the test drives, and whether it was closed. */

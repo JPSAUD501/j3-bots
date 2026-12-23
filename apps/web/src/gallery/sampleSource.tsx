@@ -67,6 +67,7 @@ import {
   type Section,
   type TeammateMessage,
   type ThemeLibrary,
+  type BrowserTabWhere,
 } from "@j3-bots/contracts";
 import { freeAvatar } from "@j3-bots/design-tokens";
 import * as DateTime from "effect/DateTime";
@@ -1465,11 +1466,14 @@ export function useSampleSource({
   firstRun = false,
   engine,
   sharedBrowser = false,
+  pausedTab,
 }: {
   firstRun?: boolean;
   engine?: EngineStatus;
   /** The server shares its tabs, as a server from 0.16 on does. */
   sharedBrowser?: boolean;
+  /** How Scout's tabs stand, open in no browser: as `sampleBrowser` takes it. */
+  pausedTab?: Extract<BrowserTabWhere, { readonly kind: "parked" }> | undefined;
 } = {}): ShellSource & {
   /** The dialogs the source holds over the shell: the connectors screen. */
   readonly overlays: ReactNode;
@@ -1548,7 +1552,9 @@ export function useSampleSource({
     [store],
   );
   // Scout shops in its browser.
-  const [browser] = useState(() => sampleBrowser([ids.scout], { shared: sharedBrowser }));
+  const [browser] = useState(() =>
+    sampleBrowser([ids.scout], { shared: sharedBrowser, paused: pausedTab }),
+  );
   return {
     data: toData(state, secretsView, searchMessages),
     intents,

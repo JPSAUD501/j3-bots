@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
-import { AiSessionProvider } from "@j3-bots/client-runtime/react";
-import { type BotId, type BrowserTabRef, Conflict } from "@j3-bots/contracts";
+import { AiSessionProvider, useOpenParked } from "@j3-bots/client-runtime/react";
+import {
+  type BotId,
+  type BrowserInput,
+  BrowserTabRef,
+  type BrowserTabWhere,
+  Conflict,
+} from "@j3-bots/contracts";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createTestRoot } from "../app/testRoot";
 import { ids } from "../gallery/sample";
-import { sampleBrowser } from "../gallery/sampleBrowser";
+import { SAMPLE_COMPUTER, sampleBrowser } from "../gallery/sampleBrowser";
 import { useSampleSource } from "../gallery/sampleSource";
 import { Shell } from "../shell/Shell";
 import type { BrowserSource } from "./source";
@@ -141,12 +147,18 @@ const viewerOpened = async () => {
   return viewer();
 };
 
-/** The app at `width`, on a server whose browser has no tab, with the browser opened from the globe. */
-const openFromGlobe = async (width: number, browser: BrowserSource) => {
+/** Waits until `check` holds, as the sample's browser takes its time. */
+const until = async (check: () => boolean) => {
+  for (let tries = 0; tries < 200 && !check(); tries++) await settle();
+  expect(check()).toBe(true);
+};
+
+/** The app at `width`, with the browser opened from the globe, which `label` names. */
+const openFromGlobe = async (width: number, browser: BrowserSource, label = "Open browser") => {
   vi.stubGlobal("ResizeObserver", observerAt(width));
   await act(async () => root.render(<Harness browser={browser} />));
   await settle();
-  act(() => button("Open browser").click());
+  act(() => button(label).click());
   return viewerOpened();
 };
 
@@ -226,6 +238,37 @@ describe("the server's browser on the web, with no bot on a tab", () => {
     expect(button("1 tab", viewer())).toBeDefined();
   });
 
+  it.each([
+    ["a phone's window", 400],
+    ["a wide window", 1600],
+  ])("opens a page its computer left once the person asks, in %s", async (_, width) => {
+    const open = await openFromGlobe(
+      width,
+      sampleBrowser([ids.scout], {
+        shared: true,
+        paused: { kind: "parked", opens: "asked", device: SAMPLE_COMPUTER.id },
+      }),
+      "Open Scout’s browser",
+    );
+    // The card comes with the list of tabs, before the page's own view: a press then counts too.
+    await until(() => open.textContent?.includes("It was open on Studio computer") === true);
+    act(() => button("Open the page", open).click());
+    await until(() => open.textContent?.includes("Opening the page…") === true);
+    await until(() => open.textContent?.includes("Opening the page…") === false);
+    expect(open.textContent).not.toContain("This page is paused");
+  });
+
+  it("opens a page that waited unused by itself, with no word of a pause", async () => {
+    const sample = sampleBrowser([ids.scout], {
+      shared: true,
+      paused: { kind: "parked", opens: "now" },
+    });
+    const open = await openFromGlobe(400, sample, "Open Scout’s browser");
+    expect(open.textContent).toContain("Opening the page…");
+    await until(() => open.textContent?.includes("Opening the page…") === false);
+    expect(open.textContent).not.toContain("This page is paused");
+  });
+
   it("says why when no browser can open a tab, and what would let it", async () => {
     const refusing: BrowserSource = {
       ...sampleBrowser([], { shared: true }),
@@ -241,5 +284,48 @@ describe("the server's browser on the web, with no bot on a tab", () => {
     expect(viewer().querySelector("[role='alert']")?.textContent).toBe(
       "No browser can open a tab now. Open J3 Bots on a computer, or set up the server’s browser.",
     );
+  });
+});
+
+describe("a press for a paused page", () => {
+  const view = { send: vi.fn<(input: BrowserInput) => void>() };
+  const tab = BrowserTabRef.make("tab-news");
+
+  function Page(props: { readonly where: BrowserTabWhere; readonly connected: boolean }) {
+    const press = useOpenParked({
+      tab,
+      where: props.where,
+      view,
+      state: {
+        status: { _tag: props.connected ? "live" : "reconnecting" },
+        viewport: null,
+        control: null,
+        where: props.where,
+      },
+    });
+    return (
+      <button type="button" onClick={press}>
+        Open
+      </button>
+    );
+  }
+  const show = (where: BrowserTabWhere, connected: boolean) =>
+    act(() => root.render(<Page where={where} connected={connected} />));
+
+  it("is sent again once the connection it was made on is back, until the page opens or fails", () => {
+    view.send.mockClear();
+    show({ kind: "parked", opens: "asked" }, true);
+    act(() => button("Open").click());
+    expect(view.send).toHaveBeenCalledTimes(1);
+    // The server gives the opening up as the phone goes, and says so once it is back.
+    show({ kind: "parked", opens: "opening" }, true);
+    show({ kind: "parked", opens: "opening" }, false);
+    show({ kind: "parked", opens: "asked" }, true);
+    expect(view.send).toHaveBeenCalledTimes(2);
+
+    show({ kind: "parked", opens: "asked", problem: "browser-full" }, true);
+    show({ kind: "parked", opens: "asked" }, false);
+    show({ kind: "parked", opens: "asked" }, true);
+    expect(view.send).toHaveBeenCalledTimes(2);
   });
 });

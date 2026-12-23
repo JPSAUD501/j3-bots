@@ -250,12 +250,22 @@ export type BrowserActDid = typeof BrowserActDid.Type;
 /**
  * What an action did. `selected`: what a `select` action leaves selected,
  * the values of the options now chosen. `did`: what its step says it did.
+ * `opened`: the page opened a window while the action ran, which the host
+ * tells of apart as a tab (`tab.opened`). `document`: the document the page
+ * showed as the action ended, by how many it has had. A host from before
+ * either never says it.
  */
 export const BrowserActOutcome = Schema.Struct({
   selected: Schema.optionalKey(Schema.Array(Schema.String)),
   did: Schema.optionalKey(BrowserActDid),
+  opened: Schema.optionalKey(Schema.Literal(true)),
+  document: Schema.optionalKey(NonNegativeInt),
 });
 export type BrowserActOutcome = typeof BrowserActOutcome.Type;
+
+/** What came of a dialog's answer. `opened`: the page opened a window as it went on, as for an action. */
+export const BrowserDialogOutcome = Schema.Struct({ opened: BrowserActOutcome.fields.opened });
+export type BrowserDialogOutcome = typeof BrowserDialogOutcome.Type;
 
 /**
  * What `browser_wait_for` waits for: every condition given at once. A
@@ -484,7 +494,7 @@ export type BrowserBotName = typeof BrowserBotName.Type;
  * A tab as `browser_tabs` lists it to a bot. A private tab is never listed.
  *
  * - `where`: `app` on the person's computer (`computer` names it), `server`,
- *   or `parked`, which the next use opens again on the server.
+ *   or `parked`, which the next use opens again.
  * - `looking`: the tab the person has in front of them in the app now.
  * - `current`: this bot's current tab.
  * - `using`: who holds the tab now. A bot that is not this one, or the
@@ -517,7 +527,7 @@ const noticeField = { notice: Schema.optionalKey(Schema.String) };
 export const BrowserTabsResult = Schema.Struct({ tabs: Schema.Array(BrowserToolTab) });
 export type BrowserTabsResult = typeof BrowserTabsResult.Type;
 
-/** What `browser_open`, `browser_navigate` and `browser_dialog` return: the page now. */
+/** What `browser_open` and `browser_navigate` return: the page now. */
 export const BrowserTabResult = Schema.Struct({ ...BrowserPageState.fields, ...noticeField });
 export type BrowserTabResult = typeof BrowserTabResult.Type;
 
@@ -529,9 +539,28 @@ export const BrowserSnapshotResult = Schema.Struct({
 });
 export type BrowserSnapshotResult = typeof BrowserSnapshotResult.Type;
 
-/** What `browser_act` returns. What its step says it did goes to the conversation, not to the bot. */
+/** A tab a page opened, which is now the bot's current tab. */
+export const BrowserOpenedTab = Schema.Struct({
+  tab: BrowserTabRef,
+  url: Schema.String,
+  title: Schema.String,
+});
+export type BrowserOpenedTab = typeof BrowserOpenedTab.Type;
+
+/** What `browser_dialog` returns: the page after the answer, and `opened`, the tab it then opened. */
+export const BrowserDialogResult = Schema.Struct({
+  ...BrowserTabResult.fields,
+  opened: Schema.optionalKey(BrowserOpenedTab),
+});
+export type BrowserDialogResult = typeof BrowserDialogResult.Type;
+
+/**
+ * What `browser_act` returns: `opened`, the tab the action made the page
+ * open. What its step says it did goes to the conversation, not to the bot.
+ */
 export const BrowserActResult = Schema.Struct({
   selected: BrowserActOutcome.fields.selected,
+  opened: Schema.optionalKey(BrowserOpenedTab),
   ...noticeField,
 });
 export type BrowserActResult = typeof BrowserActResult.Type;

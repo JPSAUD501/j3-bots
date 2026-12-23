@@ -44,6 +44,8 @@ export class TestServerBrowser extends Context.Service<
     readonly refuse: (reason: ServerBrowserUnavailable["reason"] | null) => Effect.Effect<void>;
     /** From now on a start takes until `ready` ends, as a first one downloads the browser. */
     readonly startsTake: (ready: Effect.Effect<void>) => Effect.Effect<void>;
+    /** From now on a page takes until `ready` ends to open in it. */
+    readonly opensTake: (ready: Effect.Effect<void>) => Effect.Effect<void>;
     /** How many times the browser began to start. */
     readonly starts: Effect.Effect<number>;
     /**
@@ -78,6 +80,7 @@ export const testServerBrowserLayer = Layer.effectContext(
     const kept = yield* Ref.make(new Map<BrowserExtensionId, BrowserExtensionCard>());
     const decideFails = yield* Ref.make(false);
     const startTakes = yield* Ref.make<Effect.Effect<void>>(Effect.void);
+    const openTakes = yield* Ref.make<Effect.Effect<void>>(Effect.void);
     const starts = yield* Ref.make(0);
     const control = TestServerBrowser.of({
       followed: Effect.map(
@@ -103,6 +106,7 @@ export const testServerBrowserLayer = Layer.effectContext(
       ),
       refuse: (reason) => Ref.set(refused, reason),
       startsTake: (ready) => Ref.set(startTakes, ready),
+      opensTake: (ready) => Ref.set(openTakes, ready),
       starts: Ref.get(starts),
       show: (url, page) =>
         Ref.update(shown, (pages) => {
@@ -164,6 +168,7 @@ export const testServerBrowserLayer = Layer.effectContext(
         yield* Effect.addFinalizer(() => Ref.set(current, Option.none()));
         return {
           ...host,
+          open: (input) => Effect.tap(host.open(input), () => Effect.flatten(Ref.get(openTakes))),
           tabCount: Effect.map(host.tabs, (tabs) => tabs.length),
           turnSite: ({ extension, site, to }) =>
             host.extensionSite({ extension, site, on: to.on }).pipe(Effect.as(null)),

@@ -76,7 +76,8 @@ const tools = (
 const onTab = (personHolds: Effect.Effect<boolean> = Effect.succeed(false)): BatchTab => ({
   ref: tab,
   personHolds,
-  page: Effect.succeed(page("https://shop.example/known")),
+  page: (ref) => Effect.succeed({ ...page("https://shop.example/known"), tab: ref }),
+  opened: Effect.succeed(null),
 });
 
 const end = Duration.toMillis(Duration.minutes(2));
@@ -182,6 +183,125 @@ it.effect("starts no step without time left for it", () =>
     assert.deepStrictEqual(calls, ["read"]);
     assert.deepStrictEqual(done.result.steps, []);
     assert.deepStrictEqual(done.ran, { done: 0, stopped: "time" });
+  }),
+);
+
+it.effect("ends on the tab a step made the page open, whether or not steps were left", () =>
+  Effect.gen(function* () {
+    const checkout = BrowserTabRef.make("tab-checkout");
+    const calls: Array<string> = [];
+    const batchTools = tools(calls);
+    const reads: Array<BrowserTabRef | undefined> = [];
+    const opening: BatchTools = {
+      ...batchTools,
+      act: (botId, ref, action) =>
+        Effect.map(batchTools.act(botId, ref, action), (done) => ({
+          ...done,
+          opened: { tab: checkout, url: "https://pay.example/", title: "Pay" },
+        })),
+      snapshot: (botId, input) => {
+        reads.push(input.tab);
+        return batchTools.snapshot(botId, input);
+      },
+    };
+    const short = yield* runBatch(
+      opening,
+      ana,
+      onTab(),
+      [click("aria-ref=e4"), waitFor("Added"), click("aria-ref=e5")],
+      end,
+    );
+    // Nothing after it ran: the steps left were planned for the page before.
+    assert.deepStrictEqual(calls, ["click aria-ref=e4", "read"]);
+    assert.deepStrictEqual(short.ran, { done: 1, stopped: "new-tab" });
+    assert.include(short.result.stopped ?? "", "2 to 3");
+
+    const whole = yield* runBatch(opening, ana, onTab(), [click("aria-ref=e4")], end);
+    assert.deepStrictEqual(whole.ran, { done: 1 });
+    assert.include(whole.result.notice ?? "", "now your current tab");
+    assert.deepStrictEqual(reads, [checkout, checkout]);
+  }),
+);
+
+it.effect(
+  "stops at a step that asked for a window no tab has come of yet, on the page it was on",
+  () =>
+    Effect.gen(function* () {
+      const calls: Array<string> = [];
+      const batchTools = tools(calls);
+      const done = yield* runBatch(
+        {
+          ...batchTools,
+          act: (...input) => Effect.as(batchTools.act(...input), { opening: true }),
+        },
+        ana,
+        onTab(),
+        [go("https://shop.example/"), click("aria-ref=e4"), waitFor("Thanks")],
+        end,
+      );
+      assert.deepStrictEqual(calls, [
+        "navigate https://shop.example/",
+        "click aria-ref=e4",
+        "read",
+      ]);
+      assert.deepStrictEqual(done.ran, { done: 2, stopped: "new-tab" });
+      assert.include(done.result.stopped ?? "", "no tab has come of it yet");
+      assert.strictEqual(done.result.page.url, "https://shop.example/");
+    }),
+);
+
+it.effect("reads the tab the page opened when the step it came during failed", () =>
+  Effect.gen(function* () {
+    const pay = BrowserTabRef.make("tab-pay");
+    const batchTools = tools([], new Map([["wait Thanks", "It did not come in time."]]));
+    const reads: Array<BrowserTabRef | undefined> = [];
+    const done = yield* runBatch(
+      {
+        ...batchTools,
+        snapshot: (botId, input) => {
+          reads.push(input.tab);
+          return batchTools.snapshot(botId, input);
+        },
+      },
+      ana,
+      { ...onTab(), opened: Effect.succeed(pay) },
+      [waitFor("Thanks"), click("aria-ref=e5")],
+      end,
+    );
+    assert.deepStrictEqual(done.ran, { done: 0, stopped: "failed" });
+    assert.deepStrictEqual(reads, [pay]);
+    assert.include(done.result.notice ?? "", "now your current tab");
+  }),
+);
+
+it.effect("reads the page it was on when the new tab closed before it was read", () =>
+  Effect.gen(function* () {
+    const batchTools = tools([]);
+    const pay = BrowserTabRef.make("tab-pay");
+    const reads: Array<BrowserTabRef | undefined> = [];
+    const done = yield* runBatch(
+      {
+        ...batchTools,
+        snapshot: (botId, input) => {
+          reads.push(input.tab);
+          return input.tab === pay
+            ? Effect.fail(new BrowserToolRefused({ text: "No such tab." }))
+            : batchTools.snapshot(botId, input);
+        },
+      },
+      ana,
+      {
+        ...onTab(),
+        page: () => Effect.succeed(page("https://shop.example/known")),
+        opened: Effect.succeed(pay),
+      },
+      [waitFor("Thanks"), click("aria-ref=e5")],
+      end,
+    );
+    assert.deepStrictEqual(reads, [pay, tab]);
+    assert.deepStrictEqual(done.ran, { done: 1, stopped: "new-tab" });
+    assert.include(done.result.stopped ?? "", "has closed since");
+    assert.isUndefined(done.result.page.unread);
   }),
 );
 

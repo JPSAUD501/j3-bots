@@ -42,6 +42,7 @@ import {
   type MiniAppCard,
   type MiniAppPanel as MiniAppPanelData,
   BrowserTabRef,
+  type BrowserTabWhere,
   type MessageEntry,
   type Room,
   RoomId,
@@ -356,7 +357,7 @@ import { Shell } from "../shell/Shell";
 import { shellShortcuts } from "../shell/shortcuts";
 import { SAMPLE_NOW, ids, sampleEfforts, sampleTeam } from "./sample";
 import { sampleBookmarks } from "./sampleBookmarks";
-import { sampleBrowser } from "./sampleBrowser";
+import { SAMPLE_COMPUTER, sampleBrowser } from "./sampleBrowser";
 import {
   sampleBrowserState,
   sampleDesktopBrowser,
@@ -9054,6 +9055,11 @@ function TelegramSection() {
   );
 }
 
+/** A tab whose computer disconnected, for the person to open here. */
+const leftOnComputer = { kind: "parked", opens: "asked", device: SAMPLE_COMPUTER.id } as const;
+/** A tab the server's browser had no room for when the person asked. */
+const notOpened = { kind: "parked", opens: "asked", problem: "browser-full" } as const;
+
 /** A whole shell in a frame, with its own selection and its own copy of the sample team. */
 function ShellFrame({
   initial,
@@ -9063,6 +9069,7 @@ function ShellFrame({
   telegram = false,
   browser = false,
   sharedBrowser = false,
+  pausedTab,
   firstRun = false,
   engine,
 }: {
@@ -9078,11 +9085,15 @@ function ShellFrame({
   browser?: boolean;
   /** The server shares its tabs, so every tab is listed and the person may open and close them. */
   sharedBrowser?: boolean;
+  /** Scout's tab is open in no browser. */
+  pausedTab?: Extract<BrowserTabWhere, { readonly kind: "parked" }>;
   firstRun?: boolean;
   engine?: EngineStatus;
 }) {
   const source = useSampleSource(
-    engine === undefined ? { firstRun, sharedBrowser } : { firstRun, sharedBrowser, engine },
+    engine === undefined
+      ? { firstRun, sharedBrowser, pausedTab }
+      : { firstRun, sharedBrowser, pausedTab, engine },
   );
   const [selected, setSelected] = useState(initial);
   const [pair, setPair] = useState<{ botIds: PairBotIds; at: EntryId | null } | null>(
@@ -10253,6 +10264,13 @@ function ShellSection() {
           <ShellFrame initial={scout} browser sharedBrowser />
         </Frame>
         <Frame
+          label="Desktop, 1440 px: the page Scout was on, its computer gone: it says so, and Open the page opens it here"
+          width={1440}
+          height={800}
+        >
+          <ShellFrame initial={scout} browser sharedBrowser pausedTab={leftOnComputer} />
+        </Frame>
+        <Frame
           label="Tablet, 900 px: Scout's browser covers the window, with the way back to the conversation at the top; Back in the browser closes it too"
           width={900}
           height={640}
@@ -10301,6 +10319,20 @@ function ShellSection() {
             height={760}
           >
             <ShellFrame initial={scout} browser sharedBrowser />
+          </Frame>
+          <Frame
+            label="Phone: the page Scout was on, its computer gone: a card says so, and Open the page opens it here"
+            width={390}
+            height={760}
+          >
+            <ShellFrame initial={scout} browser sharedBrowser pausedTab={leftOnComputer} />
+          </Frame>
+          <Frame
+            label="Phone: a page that no browser could open again, with the reason and Try again"
+            width={390}
+            height={760}
+          >
+            <ShellFrame initial={scout} browser sharedBrowser pausedTab={notOpened} />
           </Frame>
           <Frame
             label="Phone: a server from before shared tabs: only Scout's tabs, none opened or closed here"

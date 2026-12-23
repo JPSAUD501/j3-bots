@@ -308,6 +308,26 @@ it.effect("asks nothing with no tab open, nor while another request waits", () =
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("keeps the tab open while its card waits, and for the bot that goes on after it", () =>
+  Effect.gen(function* () {
+    const { card, tab } = yield* askedScene;
+    const where = Effect.gen(function* () {
+      const list = yield* (yield* Browser).all.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      return list.tabs.find((each) => each.ref === tab)?.where.kind;
+    });
+    // Far longer than the server's browser keeps a tab no one uses.
+    yield* TestClock.adjust("40 minutes");
+    assert.strictEqual(yield* where, "server");
+    yield* (yield* BrowserHelp).answer({
+      commandId: command(),
+      entryId: card.id,
+      outcome: "done",
+    });
+    yield* TestClock.adjust(SWEEP_EVERY);
+    assert.strictEqual(yield* where, "server");
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect(
   "closes as done, ends the person's hold on the bot's tab, and wakes the bot to look again",
   () =>

@@ -372,9 +372,13 @@ describe("a run of steps alike", () => {
     expect(batchStopText({ at: 3, why: "person" }, ptBR)).toBe("parou quando você usou a aba");
     expect(batchStopText({ at: 3, why: "time" }, ctx.i18n)).toBe("ran out of time");
     expect(batchStopText({ at: 3, why: "unknown" }, ctx.i18n)).toBe("stopped partway");
+    expect(batchStopText({ at: 3, why: "new-tab" }, ctx.i18n)).toBe(
+      "stopped when a new tab opened",
+    );
     const person = { at: 2, why: "person" } as const;
     expect(batchMarkText("stopped", person, ctx.i18n)).toBe("You used the tab");
     expect(batchMarkText("stopped", { at: 2, why: "time" }, ctx.i18n)).toBe("Out of time");
+    expect(batchMarkText("stopped", { at: 2, why: "new-tab" }, ptBR)).toBe("Abriu uma aba nova");
     expect(batchMarkText("stopped", { at: 2, why: "unknown" }, ctx.i18n)).toBe("Stopped");
     expect(batchMarkText("notRun", person, ptBR)).toBe("Não rodou");
     expect(batchMarkText("completed", null, ctx.i18n)).toBeNull();

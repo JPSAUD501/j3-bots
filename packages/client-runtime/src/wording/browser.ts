@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BotId, BrowserAimVerb } from "@j3-bots/contracts";
+import type { BotId, BrowserAimVerb, BrowserTabProblem, Conflict } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
 import type { IntentFailure } from "../intents/Actions.ts";
 import type { Frozen, TabLine } from "../presentation/browserTabs.ts";
@@ -7,15 +7,15 @@ import type { BrowserRefusal } from "../stores/browserView.ts";
 import { listFormat } from "../presentation/intl.ts";
 
 /**
- * Why a new tab did not open, and what the person can do about it, where
- * there is something: no browser can open one now, the server's is full,
- * the page did not load or was refused, or any other failure.
+ * Why no tab opened, and what the person can do about it, where there is
+ * something: no browser can open one now, the server's is full, or the page
+ * did not load or was refused. Null for any other reason.
  */
-export const tabOpenFailed = (failure: IntentFailure, { t }: I18n): string => {
-  if (failure._tag !== "refused" || failure.error._tag !== "Conflict") {
-    return t("browser.grid.openFailed");
-  }
-  switch (failure.error.reason) {
+const openProblemText = (
+  reason: Conflict["reason"] | BrowserTabProblem,
+  { t }: I18n,
+): string | null => {
+  switch (reason) {
     case "browser-unavailable":
       return t("browser.grid.openUnavailable");
     case "browser-app-only":
@@ -29,8 +29,61 @@ export const tabOpenFailed = (failure: IntentFailure, { t }: I18n): string => {
     case "browser-address-refused":
       return t("browser.grid.openRefused");
     default:
-      return t("browser.grid.openFailed");
+      return null;
   }
+};
+
+/** Why a new tab did not open for the person. */
+export const tabOpenFailed = (failure: IntentFailure, i18n: I18n): string =>
+  (failure._tag === "refused" && failure.error._tag === "Conflict"
+    ? openProblemText(failure.error.reason, i18n)
+    : null) ?? i18n.t("browser.grid.openFailed");
+
+/** What stands in a parked page's place: what happened to it, and the way to open it here. */
+export interface PausedWords {
+  readonly title: string;
+  readonly body: string;
+  /** The words of the button that opens it; null from a server where only a bot does. */
+  readonly action: string | null;
+}
+
+/**
+ * A parked page's words. `computer` names the one it was open on, null when
+ * this device does not know its name.
+ */
+export const pausedWords = (
+  parked: Extract<Frozen, { readonly _tag: "parked" }>,
+  computer: string | null,
+  i18n: I18n,
+): PausedWords => {
+  const { t } = i18n;
+  const { problem } = parked;
+  if (problem === "browser-page-crashed") {
+    return {
+      title: t("browser.frozen.crashed.title"),
+      body: t("browser.frozen.crashed.body"),
+      action: t("browser.retry"),
+    };
+  }
+  if (problem !== null) {
+    return {
+      title: t("browser.frozen.notOpened.title"),
+      body: (problem === "unknown" ? null : openProblemText(problem, i18n)) ?? t("browser.failed"),
+      action: t("browser.retry"),
+    };
+  }
+  const title = t("browser.frozen.parked.title");
+  if (!parked.asks) return { title, body: t("browser.frozen.parked.untilBot"), action: null };
+  return {
+    title,
+    body:
+      parked.device === null
+        ? t("browser.frozen.parked.nowhere")
+        : computer === null
+          ? t("browser.frozen.parked.awayUnnamed")
+          : t("browser.frozen.parked.away", { computer }),
+    action: t("browser.frozen.parked.open"),
+  };
 };
 
 /**
@@ -68,6 +121,8 @@ export const liveLine = (
       return t("browser.reconnecting");
     case "parked":
       return t("browser.line.parked");
+    case "opening":
+      return t("browser.connecting");
     case "away":
       return computer === null
         ? t("browser.line.awayUnnamed")

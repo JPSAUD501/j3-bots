@@ -2204,9 +2204,11 @@ const sentences = {
   "browser.pointer.drag": "Arrastar",
   "browser.batch.stoppedFor.person": "parou quando você usou a aba",
   "browser.batch.stoppedFor.time": "o tempo acabou",
+  "browser.batch.stoppedFor.newTab": "parou quando uma aba nova abriu",
   "browser.batch.stoppedFor.other": "parou no meio",
   "browser.batch.person": "Você usou a aba",
   "browser.batch.time": "Acabou o tempo",
+  "browser.batch.newTab": "Abriu uma aba nova",
   "browser.batch.stopped": "Parou",
   "browser.batch.notRun": "Não rodou",
   "tool.phone.did": "Usou o celular",
@@ -4455,11 +4457,20 @@ const sentences = {
   "browser.line.notSent.awayUnnamed": "Não enviado: o computador com esta aba se desconectou",
   "browser.line.notSent.parked": "Não enviado: esta página está em pausa",
   "browser.frozen.parked.title": "Esta página está em pausa",
-  "browser.frozen.parked.body":
-    "Nenhum navegador está com ela aberta agora. Esta é a última imagem, das {time}. Ela abre de novo quando um bot precisar dela.",
+  "browser.frozen.parked.untilBot":
+    "Nenhum navegador está com ela aberta agora. Ela abre de novo quando um bot precisar dela.",
+  "browser.frozen.parked.nowhere": "Nenhum navegador está com ela aberta agora.",
+  "browser.frozen.parked.away":
+    "Ela estava aberta em {computer}, que se desconectou. Se você abrir aqui, ela fecha lá.",
+  "browser.frozen.parked.awayUnnamed":
+    "Ela estava aberta num computador que se desconectou. Se você abrir aqui, ela fecha lá.",
+  "browser.frozen.parked.open": "Abrir a página",
+  "browser.frozen.notOpened.title": "Esta página não abriu",
+  "browser.frozen.crashed.title": "Esta página parou de funcionar",
+  "browser.frozen.crashed.body": "O que foi digitado nela e não foi enviado se perdeu.",
+  "browser.frozen.lastPicture": "A última imagem é das {time}.",
   "browser.frozen.youOffline.title": "Você está sem internet",
-  "browser.frozen.youOffline.body":
-    "Seus bots seguem normalmente. Esta é a última imagem, das {time}.",
+  "browser.frozen.youOffline.body": "Seus bots seguem normalmente.",
   "browser.header.onTab": "{name} está numa aba",
   "card.browsing.more.one": "+{count} aba",
   "card.browsing.more.other": "+{count} abas",

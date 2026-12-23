@@ -499,7 +499,13 @@ export const makeFakePageHost = (
     };
 
     const changed = (tab: FakeTab) =>
-      tab.private ? Effect.void : PubSub.publish(events, { type: "tab.changed", page: tab.state });
+      tab.private
+        ? Effect.void
+        : PubSub.publish(events, {
+            type: "tab.changed",
+            page: tab.state,
+            document: tab.generation,
+          });
 
     const onTab = <A>(
       call: string,
@@ -629,7 +635,7 @@ export const makeFakePageHost = (
       navigate: ({ tab, to }) =>
         onTab("tab.navigate", tab, (found) =>
           go(found, to.kind === "url" ? to.url : found.state.url).pipe(
-            Effect.andThen(changed(found)),
+            Effect.andThen(Effect.suspend(() => changed(found))),
             Effect.as(found.state),
           ),
         ),
@@ -657,7 +663,7 @@ export const makeFakePageHost = (
               : "locator" in action
                 ? [action.locator]
                 : [],
-          ).pipe(Effect.as({})),
+          ).pipe(Effect.map(() => ({ document: found.generation }))),
         ),
       evaluate: ({ tab }) => onTab("tab.evaluate", tab, () => Effect.succeed({ value: null })),
       waitFor: ({ tab, condition }) =>
@@ -670,7 +676,7 @@ export const makeFakePageHost = (
                 new BrowserHostError({ reason: "invalid-target", detail: "No dialog is open." }),
               );
             found.state = { ...found.state, dialog: null };
-            return changed(found);
+            return Effect.as(changed(found), {});
           }),
         ),
       screenshot: ({ tab, format }) =>

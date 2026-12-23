@@ -169,6 +169,7 @@ export {
   type TabHolder,
   type TabLine,
   tabLine,
+  opensByItself,
   usesPage,
   type ViewerTab,
   viewerTabsOf,

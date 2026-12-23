@@ -793,6 +793,10 @@ const fingerprint = (): string => {
     BATCH_NOTES.failed(2, 4),
     BATCH_NOTES.unfinished(2, 4),
     BATCH_NOTES.stopped(2, 4, BATCH_NOTES.outOfTime),
+    BATCH_NOTES.openedTab(2, 4),
+    BATCH_NOTES.newTab,
+    BATCH_NOTES.closedTab(2, 4),
+    BATCH_NOTES.openingTab(2, 4),
     ...Object.values(EXTENSION_NOTES).map((note) =>
       typeof note === "string" ? note : note("text", "add", false),
     ),
