@@ -35,6 +35,7 @@ import type {
   RoomId,
   RosterItem,
   RoutineId,
+  SectionId,
 } from "@j3-bots/contracts";
 import { TEMPLATE_FILE_EXTENSION, TEMPLATE_MEDIA_TYPE, templateFileText } from "@j3-bots/contracts";
 import { Dialog } from "@base-ui/react/dialog";
@@ -1072,6 +1073,10 @@ function LiveShell({
   const formsRooms = useReadable(j3.formsRooms);
   const appLibrary = useReadable(j3.apps.library);
   const bots = (roster ?? []).flatMap((row) => (row._tag === "bot" ? [row.bot] : []));
+  const roomOf = (roomId: RoomId): Room | null =>
+    roster?.flatMap((row) =>
+      row._tag === "room" && row.room.id === roomId ? [row.room] : [],
+    )[0] ?? null;
   const engine = useEngineStatus();
   const settings = useSettings();
   const profileSave = useReadable(j3.settingsSaves.profile);
@@ -1194,6 +1199,19 @@ function LiveShell({
   const rosterChanged = (result: IntentResult<unknown>) => {
     if (result._tag === "failed" && stillPaired()) say(t("roster.changeFailed"));
   };
+  /** `rosterChanged`, naming what the change was to: the answer may come long after it, on another screen. */
+  const changed = (name: string | undefined) => (result: IntentResult<unknown>) => {
+    if (name === undefined) rosterChanged(result);
+    else if (result._tag === "failed" && stillPaired()) {
+      say(t("roster.changeFailed.named", { name }));
+    }
+  };
+  /** The name of what `target` is the conversation of. */
+  const nameOf = (target: AppTarget) =>
+    target._tag === "room"
+      ? roomOf(target.roomId)?.name
+      : bots.find((bot) => bot.id === target.botId)?.profile.name;
+  const sectionName = (sectionId: SectionId) => sections?.find(({ id }) => id === sectionId)?.name;
   const attachments = useAttachments(j3, say);
   const composer = useComposerSource(j3, say, () => {
     setSettingsPage("voice");
@@ -1405,7 +1423,7 @@ function LiveShell({
   const answer = useEffectEvent((done: NotificationActed) => {
     answerNotification(done, stillPaired() ? pairing : null, {
       send: (to, text) => j3.send({ target: to, text }).then((sent) => sent._tag === "done"),
-      markRead: (to, through) => j3.markRosterRead(to, through).then(rosterChanged),
+      markRead: (to, through) => j3.markRosterRead(to, through).then(changed(nameOf(to))),
       unsent: () => say(t("notification.replyNotSent")),
     }).catch(() => {
       if (stillPaired()) say(t("roster.changeFailed"));
@@ -1597,6 +1615,7 @@ function LiveShell({
       status: telegramState._tag === "ready" ? telegramState.value : null,
     },
     roster,
+    noneYet: useReadable(j3.rosterNoneYet),
     sections,
     pins,
     apps: appsKept && appLibrary._tag === "ready" ? appLibrary.value.apps : null,
@@ -1736,10 +1755,6 @@ function LiveShell({
 
   const goToBot = (botId: BotId) => navigate({ to: "/bots/$botId", params: { botId } });
 
-  const roomOf = (roomId: RoomId): Room | null =>
-    roster?.flatMap((row) =>
-      row._tag === "room" && row.room.id === roomId ? [row.room] : [],
-    )[0] ?? null;
   const roomFormRoom =
     roomForm === null || roomForm._tag === "create" ? null : roomOf(roomForm.roomId);
   // The room the form was last open on, which it keeps showing once the room is deleted.
@@ -1871,19 +1886,28 @@ function LiveShell({
     revealInPair: (asked, entryId) =>
       pairKeyText(asked) === pairKey ? pairConversation.reveal(entryId) : Promise.resolve(null),
     markRead: (asked, through) => heldFor(asked)?.markRead(through),
-    markRosterRead: (asked, through) => void j3.markRosterRead(asked, through).then(rosterChanged),
-    markUnread: (asked) => void j3.markUnread(asked).then(rosterChanged),
-    placeBot: (botId, placement) => void j3.placeBot(botId, placement).then(rosterChanged),
-    placeRoom: (roomId, placement) => void j3.updateRoom(roomId, placement).then(rosterChanged),
+    markRosterRead: (asked, through) =>
+      void j3.markRosterRead(asked, through).then(changed(nameOf(asked))),
+    markUnread: (asked) => void j3.markUnread(asked).then(changed(nameOf(asked))),
+    placeBot: (botId, placement) =>
+      void j3.placeBot(botId, placement).then(changed(nameOf({ _tag: "conversation", botId }))),
+    placeRoom: (roomId, placement) =>
+      void j3.updateRoom(roomId, placement).then(changed(roomOf(roomId)?.name)),
     arrangePins: (arrange) => void j3.arrangePins(arrange).then(rosterChanged),
-    createSection: (name, botId) =>
-      j3.createSection(name, botId).then((result) => {
-        rosterChanged(result);
-        return result._tag === "done" ? result.value.id : null;
-      }),
+    createSection: (name, botId) => {
+      const { sectionId, made } = j3.createSection(name, botId);
+      return {
+        id: sectionId,
+        made: made.then((result) => {
+          rosterChanged(result);
+          return result._tag === "done" ? result.value.id : null;
+        }),
+      };
+    },
     updateSection: (sectionId, changes) =>
-      void j3.updateSection(sectionId, changes).then(rosterChanged),
-    deleteSection: (sectionId) => void j3.deleteSection(sectionId).then(rosterChanged),
+      void j3.updateSection(sectionId, changes).then(changed(sectionName(sectionId))),
+    deleteSection: (sectionId) =>
+      void j3.deleteSection(sectionId).then(changed(sectionName(sectionId))),
     setShown,
     stopBot: (botId) => void j3.stopBot(botId),
     stopRoom: (roomId) => {
@@ -1971,9 +1995,10 @@ function LiveShell({
           ),
         ),
     deleteBot: (botId) => {
+      const name = nameOf({ _tag: "conversation", botId }) ?? t("bot.unknown");
       leaveDeleted({ _tag: "conversation", botId });
       void j3.deleteBot(botId, false).then((result) => {
-        if (result._tag === "failed" && stillPaired()) say(t("details.deleteFailed"));
+        if (result._tag === "failed" && stillPaired()) say(t("details.deleteFailed", { name }));
       });
     },
     updateSettings: (change) => void j3.updateSettings(change),

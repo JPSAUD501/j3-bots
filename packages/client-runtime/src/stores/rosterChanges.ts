@@ -212,24 +212,33 @@ export const roomPlaced =
     withRoom(placeRoom(room.id, changes, now)(view), room.id, (item) => {
       if (changes.archived === false && item.room.status === "archived") return { ...item, room };
       if (changes.name === undefined && changes.members === undefined) return item;
-      return { ...item, room: { ...item.room, name: room.name, members: room.members } };
+      const { members } = item.room;
+      const same =
+        members.length === room.members.length &&
+        members.every((member, index) => member === room.members[index]);
+      const next = having(item.room, {
+        name: room.name,
+        ...(same ? {} : { members: room.members }),
+      });
+      return next === item.room ? item : { ...item, room: next };
     });
 
-/** Sets the Pinned strip to what `arrange` makes of it, and each row's pin with it. */
+const samePins = (a: Pins, b: Pins) =>
+  a.length === b.length &&
+  a.every((pin, index) => {
+    const other = b[index];
+    return other !== undefined && pinKeyText(pin) === pinKeyText(other);
+  });
+
+/** Sets the Pinned strip to what `arrange` makes of it, and each row's pin to whether it is there. */
 export const arrangeStrip =
   (arrange: (pins: Pins) => Pins) =>
   (view: RosterView): RosterView => {
     const arranged = withPins(view, (pins) => {
       const next = arrange(pins);
-      return next.length === pins.length &&
-        next.every((pin, index) => {
-          const before = pins[index];
-          return before !== undefined && pinKeyText(pin) === pinKeyText(before);
-        })
-        ? pins
-        : next;
+      return samePins(next, pins) ? pins : next;
     });
-    if (arranged.strip === null || arranged === view) return view;
+    if (arranged.strip === null) return view;
     const held = new Set(arranged.strip.pins.map(pinKeyText));
     return withItems(arranged, (items) =>
       mapped(items, (item) => {
@@ -242,6 +251,15 @@ export const arrangeStrip =
       }),
     );
   };
+
+/** `arrangeStrip` once the server took the strip `sent`: one that changed since says more. */
+export const stripArranged =
+  (sent: Strip) =>
+  (view: RosterView): RosterView =>
+    view.strip !== null &&
+    (view.strip.version === sent.version || samePins(view.strip.pins, sent.pins))
+      ? arrangeStrip(() => sent.pins)(view)
+      : view;
 
 /** `view` with the unread mark of `target`'s conversation as `next` gives it from the last thing said there. */
 const withUnread = (
@@ -325,12 +343,14 @@ export const removeBot =
     return withPin(rest, { _tag: "bot", botId }, false);
   };
 
-/** Adds a section the server made after the others, with `botId` in it when given. */
+/** Adds a section after the others, with `botId` in it when given. */
 export const addSection =
   (section: Section, botId: BotId | null) =>
   (view: RosterView): RosterView => {
-    if (view.sections === null || view.sections.some(({ id }) => id === section.id)) return view;
-    const added = { ...view, sections: [...view.sections, section] };
+    if (view.sections === null) return view;
+    const added = view.sections.some(({ id }) => id === section.id)
+      ? view
+      : { ...view, sections: [...view.sections, section] };
     return botId === null ? added : placeBot(botId, { sectionId: section.id })(added);
   };
 

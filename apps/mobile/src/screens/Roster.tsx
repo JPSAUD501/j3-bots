@@ -109,7 +109,9 @@ type Props = NativeStackScreenProps<Screens, "roster">;
  * notification, a widget and a Direct Share shortcut open what they name from here.
  */
 export function RosterScreen({ navigation, route }: Props) {
-  const roster = useReadable(useJ3Client().roster);
+  const client = useJ3Client();
+  const roster = useReadable(client.roster);
+  const noneYet = useReadable(client.rosterNoneYet);
   const sideBySide = useSideBySide();
   const openConversation = useOpenConversation();
   useAppLinks(openConversation, (botId, routineId) =>
@@ -151,7 +153,7 @@ export function RosterScreen({ navigation, route }: Props) {
     });
   }, [sideBySide, selected, navigation]);
   // Before the first bot there is nothing to list or open: the first run takes the whole screen.
-  if ((roster._tag === "ready" && roster.value.length === 0) || openingFirstBot) {
+  if (noneYet || openingFirstBot) {
     return (
       <Onboarding
         onCreating={setOpeningFirstBot}
@@ -362,7 +364,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
     const key = pinKeyOf(tile);
     const at = tiles.indexOf(tile);
     const to = (place: number) => () =>
-      void client.arrangePins((strip) => movePin(strip, shown, key, place)).then(changeFailed);
+      void client.arrangePins((strip) => movePin(strip, shown, key, place)).then(changeFailed());
     return {
       left: at > 0 ? to(at - 1) : null,
       right: at < tiles.length - 1 ? to(at + 1) : null,

@@ -22,7 +22,7 @@ export function useBotPlacing() {
   const bots = useBots();
   const failing = useChangeFailed();
   const place = (bot: Bot, placement: BotPlacement) =>
-    void client.placeBot(bot.id, placement).then(failing);
+    void client.placeBot(bot.id, placement).then(failing(bot.profile.name));
   return {
     pin: (bot: Bot) => place(bot, { pinned: true }),
     unpin: (bot: Bot) => place(bot, { pinned: false }),
@@ -40,16 +40,20 @@ export function useBotPlacing() {
         maxLength: SECTION_NAME_LENGTH,
         cancel: t("roster.section.name.cancel"),
         confirm: t("roster.section.new.confirm"),
-        onConfirm: (name) => void client.createSection(name, bot.id).then(failing),
+        onConfirm: (name) => void client.createSection(name, bot.id).made.then(failing(name)),
       }),
     /** Through the latest entry the roster previews, as opening the conversation would. */
     markRead: (item: BotItem) => {
       const order = item.lastEntry?.order ?? null;
       if (order === null) return;
-      void client.markRosterRead({ _tag: "conversation", botId: item.bot.id }, order).then(failing);
+      void client
+        .markRosterRead({ _tag: "conversation", botId: item.bot.id }, order)
+        .then(failing(item.bot.profile.name));
     },
     markUnread: (bot: Bot) =>
-      void client.markUnread({ _tag: "conversation", botId: bot.id }).then(failing),
+      void client
+        .markUnread({ _tag: "conversation", botId: bot.id })
+        .then(failing(bot.profile.name)),
     /**
      * Makes `bot` the one primary bot; the server clears the one before in the
      * same step. Replacing another asks first, naming the bot that stops being
@@ -84,7 +88,7 @@ export function useRoomPlacing() {
   const client = useJ3Client();
   const failing = useChangeFailed();
   const place = (room: Room, changes: RoomChanges) =>
-    void client.updateRoom(room.id, changes).then(failing);
+    void client.updateRoom(room.id, changes).then(failing(room.name));
   return {
     pin: (room: Room) => place(room, { pinned: true }),
     unpin: (room: Room) => place(room, { pinned: false }),
@@ -110,7 +114,8 @@ export function useSectionActions() {
         maxLength: SECTION_NAME_LENGTH,
         cancel: t("roster.section.name.cancel"),
         confirm: t("roster.section.rename.confirm"),
-        onConfirm: (name) => void client.updateSection(section.id, { name }).then(failing),
+        onConfirm: (name) =>
+          void client.updateSection(section.id, { name }).then(failing(section.name)),
       }),
     /** Asks first, saying its bots stay; they go back to the main list. */
     remove: (section: Section) =>
@@ -119,16 +124,21 @@ export function useSectionActions() {
         body: t("roster.section.delete.body"),
         cancel: t("roster.section.delete.cancel"),
         confirm: t("roster.section.delete"),
-        onConfirm: () => void client.deleteSection(section.id).then(failing),
+        onConfirm: () => void client.deleteSection(section.id).then(failing(section.name)),
       }),
   };
 }
 
-/** Says in a toast that a roster change did not take; the roster shows it as it was again. */
-export function useChangeFailed(): (result: IntentResult<unknown>) => void {
+/**
+ * Says in a toast that a roster change did not take; the roster shows it as
+ * it was again. The toast names what the change was to, when one thing: the
+ * answer may come long after it, on another screen.
+ */
+export function useChangeFailed(): (name?: string) => (result: IntentResult<unknown>) => void {
   const { t } = useI18n();
   const say = useSay();
-  return (result) => {
-    if (result._tag === "failed") say(t("roster.changeFailed"));
+  return (name) => (result) => {
+    if (result._tag !== "failed") return;
+    say(name === undefined ? t("roster.changeFailed") : t("roster.changeFailed.named", { name }));
   };
 }

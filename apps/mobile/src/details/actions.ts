@@ -4,6 +4,7 @@ import { ROOM_MEMBERS, rosterKeyText, roomStopFailed } from "@j3-bots/client-run
 import { useJ3Client } from "@j3-bots/client-runtime/react";
 import type { Bot, Room, RosterItemKey } from "@j3-bots/contracts";
 import { useNavigation } from "@react-navigation/native";
+import { useCallback } from "react";
 import { useI18n } from "../i18n.ts";
 import type { Navigation } from "../navigation.tsx";
 import { useSay } from "../toast.tsx";
@@ -13,16 +14,19 @@ import { useSay } from "../toast.tsx";
  * goes, so the screen never shows it gone. Another's screen stays, as when a
  * bot is deleted from the roster beside the conversation of another.
  */
-const useLeaveDeleted = () => {
+export const useLeaveDeleted = () => {
   const navigation = useNavigation<Navigation>();
-  return (deleted: RosterItemKey) => {
-    const { routes, index } = navigation.getState();
-    const params = routes[index]?.params;
-    const shown = params !== undefined && "item" in params ? params.item : undefined;
-    if (shown !== undefined && rosterKeyText(shown) === rosterKeyText(deleted)) {
-      navigation.popTo("roster", { item: undefined });
-    }
-  };
+  return useCallback(
+    (deleted: RosterItemKey) => {
+      const { routes, index } = navigation.getState();
+      const params = routes[index]?.params;
+      const shown = params !== undefined && "item" in params ? params.item : undefined;
+      if (shown !== undefined && rosterKeyText(shown) === rosterKeyText(deleted)) {
+        navigation.popTo("roster", { item: undefined });
+      }
+    },
+    [navigation],
+  );
 };
 
 /** What the details do to a bot. Each says in a toast what did not happen. */
@@ -52,7 +56,7 @@ export function useBotActions() {
     remove: (bot: Bot): Promise<void> => {
       leaveDeleted({ _tag: "bot", botId: bot.id });
       return client.deleteBot(bot.id, false).then((result) => {
-        if (result._tag === "failed") say(t("details.deleteFailed"));
+        if (result._tag === "failed") say(t("details.deleteFailed", { name: bot.profile.name }));
       });
     },
   };

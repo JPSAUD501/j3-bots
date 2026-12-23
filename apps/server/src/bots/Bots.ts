@@ -937,6 +937,8 @@ export const layer = Layer.effect(
                 ...(yield* attachments.ofTarget({ _tag: "conversation", botId: input.botId })),
                 ...(yield* attachments.ofTarget({ _tag: "telegram", botId: input.botId })),
               ];
+              // Out of the strip first, which tells every roster the strip's new version.
+              yield* pins.set({ _tag: "bot", botId: input.botId }, false);
               yield* store.remove(input.botId);
               yield* attachments.purge(carried);
               yield* changes.touch({ _tag: "bot", botId: input.botId });

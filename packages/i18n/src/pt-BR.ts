@@ -88,6 +88,7 @@ const sentences = {
   "roster.more": "Mais",
   "roster.openDetails": "Detalhes",
   "roster.changeFailed": "A mudança não foi salva. Tente de novo.",
+  "roster.changeFailed.named": "A mudança em {name} não foi salva. Tente de novo.",
   "roster.section.empty": "Nenhuma conversa",
   "roster.section.menu": "Mais opções de {section}",
   "roster.section.rename": "Renomear",
@@ -3593,7 +3594,7 @@ const sentences = {
     "Nunca no arquivo: memória, conversa, arquivos, contas conectadas, credenciais e tudo o mais desta máquina.",
 
   "details.loading": "Carregando…",
-  "details.deleteFailed": "O bot não foi excluído. Tente de novo.",
+  "details.deleteFailed": "{name} não foi excluído. Tente de novo.",
   "memory.close": "Fechar",
   "form.discard.title": "Descartar as alterações?",
   "form.discard.body": "O que você mudou aqui ainda não foi salvo.",

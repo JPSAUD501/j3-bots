@@ -40,8 +40,10 @@ export class Sections extends Context.Service<
     readonly list: Effect.Effect<ReadonlyArray<Section>>;
     /** Fails with `NotFound("section")` when there is no such section. */
     readonly require: (id: SectionId) => Effect.Effect<Section, NotFound>;
+    /** `sectionId` is the id a client already shows it by; the server gives it one otherwise. */
     readonly create: (input: {
       readonly commandId: CommandId;
+      readonly sectionId?: SectionId;
       readonly name: Name;
       readonly botId?: BotId;
     }) => Effect.Effect<Section, NotFound | Conflict>;
@@ -112,6 +114,7 @@ export const layer = Layer.effect(
 
     const create = Effect.fn("Sections.create")(function* (input: {
       readonly commandId: CommandId;
+      readonly sectionId?: SectionId;
       readonly name: Name;
       readonly botId?: BotId;
     }) {
@@ -124,7 +127,11 @@ export const layer = Layer.effect(
           if (input.botId !== undefined && Option.isNone(yield* bots.find(input.botId))) {
             return yield* new NotFound({ resource: "bot" });
           }
-          const id = SectionId.make(yield* ids.make("section"));
+          const { sectionId: asked } = input;
+          const id =
+            asked !== undefined && Option.isNone(yield* findRow(asked).pipe(Effect.orDie))
+              ? asked
+              : SectionId.make(yield* ids.make("section"));
           const now = yield* DateTime.now;
           const at = timeText(now);
           yield* sql`

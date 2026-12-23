@@ -47,6 +47,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { useLeaveDeleted } from "../../details/actions.ts";
 import { useI18n } from "../../i18n.ts";
 import { useReducedMotion } from "../../motion.ts";
 import { feelLanding, feelLift, feelRefusal } from "../../platform/haptics.ts";
@@ -180,6 +181,7 @@ const announce = (text: string) => AccessibilityInfo.announceForAccessibility(te
 function useTeamIntents(): TeamIntents | null {
   const client = useJ3Client();
   const formsRooms = useReadable(client.formsRooms);
+  const leaveDeleted = useLeaveDeleted();
   return useMemo(
     () =>
       formsRooms
@@ -192,8 +194,10 @@ function useTeamIntents(): TeamIntents | null {
               client
                 .joinRoom(roomId, botId)
                 .then((result) => (result._tag === "done" ? result.value : null)),
-            undoForm: (roomId) =>
-              client.deleteRoom(roomId).then((result) => result._tag === "done"),
+            undoForm: (roomId) => {
+              leaveDeleted({ _tag: "room", roomId });
+              return client.deleteRoom(roomId).then((result) => result._tag === "done");
+            },
             undoJoin: (roomId, botId) =>
               client.undoJoin(roomId, botId).then((result) => {
                 if (result._tag === "done") return "undone";
@@ -201,7 +205,7 @@ function useTeamIntents(): TeamIntents | null {
               }),
           }
         : null,
-    [client, formsRooms],
+    [client, formsRooms, leaveDeleted],
   );
 }
 

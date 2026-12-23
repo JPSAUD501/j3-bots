@@ -740,7 +740,13 @@ it.effect("resumes from every version it sent to what a snapshot shows now", () 
       members: [ben.id, cid.id],
     });
     yield* say({ _tag: "room", roomId: side.id }, cid.id, "Over here.");
-    yield* rooms.update({ commandId: command(), roomId: team.id, changes: { archived: true } });
+    // Both leave the strip as they are deleted, which nothing else tells.
+    yield* rooms.update({
+      commandId: command(),
+      roomId: team.id,
+      changes: { archived: true, pinned: true },
+    });
+    yield* bots.update({ commandId: command(), botId: cid.id, changes: { pinned: true } });
     yield* rooms.remove({ commandId: command(), roomId: team.id });
     yield* bots.remove({ commandId: command(), botId: cid.id, deleteFiles: false });
     // Last, changes each told of one conversation alone: on Telegram, and in the apps.

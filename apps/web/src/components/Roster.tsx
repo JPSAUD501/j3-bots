@@ -49,7 +49,9 @@ import {
 import { type SearchMessages, useMessageSearch } from "@j3-bots/client-runtime/react";
 import { stage } from "@j3-bots/design-tokens";
 import { useBots, useI18n } from "../app/context";
+import { coarsePointer } from "../lib/coarsePointer";
 import type { PairIntents } from "./PairHeader";
+import { onceUncovered, useKeptFocus } from "./keptFocus";
 import { MessageHits } from "./MessageHits";
 import { BetweenBots } from "./PairRow";
 import { ReorderList, ReorderRow } from "./ReorderList";
@@ -104,6 +106,10 @@ function useArrivals(items: ReadonlyArray<RosterItem>): ReadonlySet<string> {
   }, [entering]);
   return entering;
 }
+
+/** Where focus goes in a roster with no row to take it: its search, except where that raises a keyboard. */
+const searchOrRoster = (roster: HTMLElement) =>
+  (coarsePointer() ? null : roster.querySelector<HTMLElement>("[data-roster-search]")) ?? roster;
 
 /**
  * Arrow keys move from the search field into the rows and between them; Home
@@ -225,6 +231,7 @@ export function Roster({
   // The rows' faces: a row that rises makes its bot hop, and a drag turns their eyes.
   const { faces, teams, arriving } = useTeamDrag();
   const entering = useArrivals(items);
+  useKeptFocus(scroller, searchOrRoster);
 
   const searching = query.trim() !== "";
   const messages = useMessageSearch(searchMessages, query);
@@ -237,7 +244,14 @@ export function Roster({
     primary:
       items.find((item): item is BotItem => item._tag === "bot" && item.bot.primary)?.bot ?? null,
     ask: setQuestion,
-    renameSection: setRenaming,
+    // Once the menu it was made from has closed: until then the menu takes focus from the name.
+    nameSection: ({ id, made }) =>
+      onceUncovered(() => {
+        setRenaming(id);
+        void made.then((as) => {
+          if (as !== id) setRenaming((now) => (now === id ? as : now));
+        });
+      }),
   };
 
   const row = (item: RosterItem) => {

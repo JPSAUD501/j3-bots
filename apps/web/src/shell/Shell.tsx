@@ -105,6 +105,7 @@ import { tintOf } from "../lib/botTint";
 import { onboarding } from "../onboarding/deferred";
 import type { ShellData, ShellIntents } from "./data";
 import { cn } from "../lib/cn";
+import { coarsePointer } from "../lib/coarsePointer";
 import { preloadWhenIdle } from "../lib/deferred";
 import { isCovered, useCovered } from "../lib/covered";
 import { botModelName } from "@j3-bots/client-runtime/wording";
@@ -181,9 +182,6 @@ interface ShellNavigation {
   /** The element a way into the Apps screen renders as, as `rowLink`. */
   readonly appsLink: (place: AppsPlace) => ReactElement;
 }
-
-/** A touch screen, where a focused composer would raise the keyboard over the conversation. */
-const coarsePointer = () => window.matchMedia("(pointer: coarse)").matches;
 
 interface ShellProps {
   readonly data: ShellData;
@@ -631,7 +629,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     shownTarget === null ? null : data.conversation(shownTarget),
   );
 
-  if (data.roster === null || data.roster.length === 0 || openingFirstBot) {
+  if (data.roster === null || data.noneYet || openingFirstBot) {
     // Settings live in the roster's footer; before there is a roster, these are the way out: in
     // the desktop app, to another server too, as when the one it names has moved, and while the
     // bots live on this computer, to a server instead, which is its way of signing out.

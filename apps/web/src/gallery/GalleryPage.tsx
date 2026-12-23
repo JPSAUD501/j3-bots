@@ -72,6 +72,7 @@ import {
   type Secret,
   SecretId,
   SecretName,
+  SectionId,
   SiteOrigin,
 } from "@j3-bots/contracts";
 import {
@@ -1518,7 +1519,7 @@ const quietIntents: RosterIntents = {
   placeRoom: nothing,
   markRead: nothing,
   markUnread: nothing,
-  createSection: () => Promise.resolve(null),
+  createSection: () => ({ id: SectionId.make("new"), made: Promise.resolve(null) }),
   updateSection: nothing,
   deleteSection: nothing,
   openDetails: nothing,
@@ -1531,7 +1532,7 @@ const quietMenu: RosterMenuContext = {
   sections: team.sections,
   primary: team.bots.scout,
   ask: nothing,
-  renameSection: nothing,
+  nameSection: nothing,
 };
 
 const homeSection = team.sections[0];

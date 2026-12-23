@@ -2444,15 +2444,44 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
             ),
         );
       yield* unread(true);
-      yield* roster.markRead(target, said.order);
+      yield* roster.markSeen(target, said.order);
       yield* unread(false);
 
       yield* (yield* Server.Entries).markUnread({ commandId: CommandId.make("elsewhere"), target });
       yield* unread(true);
       // The operator comes back to it: the same entry seen again is a read the server needs.
-      yield* roster.markRead(target, said.order);
+      yield* roster.markSeen(target, said.order);
 
       yield* unread(false);
+    }).pipe(Effect.scoped, Effect.provide(client())),
+  );
+
+  it.effect("keeps a conversation marked unread while it is still on screen", () =>
+    Effect.gen(function* () {
+      yield* pairAndConnect;
+      const botId = yield* createBot("Echo");
+      const target: EntryTarget = { _tag: "conversation", botId };
+      const said = yield* botSays(botId, "Here is the report.");
+      const roster = yield* Roster;
+      const unread = () => {
+        const state = roster.state.get();
+        return (
+          state._tag === "ready" &&
+          state.value.some((item) => item._tag === "bot" && item.bot.id === botId && item.unread)
+        );
+      };
+      yield* waitFor(roster.state, unread);
+      yield* roster.markSeen(target, said.order);
+      assert.isFalse(unread());
+
+      yield* roster.markUnread(target);
+      // The screen it is still on tells what it shows again, as it leaves.
+      yield* roster.markSeen(target, said.order);
+      assert.isTrue(unread());
+
+      yield* roster.opened(target);
+      yield* roster.markSeen(target, said.order);
+      assert.isFalse(unread());
     }).pipe(Effect.scoped, Effect.provide(client())),
   );
 

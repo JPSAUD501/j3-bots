@@ -113,13 +113,29 @@ export function useLeavingRows(listed: ReadonlySet<string>): {
   if ([...leaving].some((key) => !listed.has(key))) {
     setLeaving(new Set([...leaving].filter((key) => listed.has(key))));
   }
+  const mounted = useRef(false);
   // After every commit: the one that marked the rows is the first after `leave`.
   useEffect(() => {
     const now = going.current;
     going.current = [];
     for (const go of now) go();
   });
+  // The list may go before that commit, or before `leave`: a fold replaces it under the question
+  // a deletion asks. There is nothing to fade then, and what was asked is still done.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      const now = going.current;
+      going.current = [];
+      for (const go of now) go();
+    };
+  }, []);
   const leave = (keys: ReadonlyArray<string>, go: () => void) => {
+    if (!mounted.current) {
+      go();
+      return;
+    }
     going.current = [...going.current, go];
     setLeaving((now) => new Set([...now, ...keys]));
   };

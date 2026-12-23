@@ -711,6 +711,10 @@ export interface J3Client {
   readonly reconnectNow: () => void;
 
   readonly roster: Readable<Synced<ReadonlyArray<RosterItem>>>;
+  /** See `Roster.noneYet`: what the first run shows for. */
+  readonly rosterNoneYet: Readable<boolean>;
+  /** See `Roster.saving`. */
+  readonly rosterSaving: Readable<boolean>;
   /** See `Roster.sections`: null while the server has not said it has sections. */
   readonly sections: Readable<ReadonlyArray<RosterSection> | null>;
   /** See `Roster.pins`: the Pinned strip in its order, or null from a server that does not order it. */
@@ -992,10 +996,14 @@ export interface J3Client {
     through: EntryOrder,
   ) => Promise<Actions.IntentResult>;
   readonly markUnread: (target: EntryTarget) => Promise<Actions.IntentResult>;
+  /** See `Roster.createSection`: it shows at once as `sectionId`, unless `made` says the server made it by another. */
   readonly createSection: (
     name: string,
     botId: BotId | null,
-  ) => Promise<Actions.IntentResult<RosterSection>>;
+  ) => {
+    readonly sectionId: SectionId;
+    readonly made: Promise<Actions.IntentResult<RosterSection>>;
+  };
   readonly updateSection: (
     sectionId: SectionId,
     changes: SectionChanges,
@@ -1363,6 +1371,8 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     reconnectNow: () => fire(connection.reconnectNow),
 
     roster: services.roster.state,
+    rosterNoneYet: services.roster.noneYet,
+    rosterSaving: services.roster.saving,
     sections: services.roster.sections,
     pins: services.roster.pins,
     arrangePins: (arrange) => run.promise(services.roster.arrangePins(arrange)),
@@ -1394,6 +1404,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     peekConversation: (target) => conversations.peek(target),
     openConversation: (target) => {
       const { value, release } = hold(conversations.open(target));
+      run.sync(services.roster.opened(target));
       const released = run.sync(Deferred.make<void>());
       return {
         target,
@@ -1405,7 +1416,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
               .reveal(entryId)
               .pipe(Effect.raceFirst(Effect.as(Deferred.await(released), unreachable))),
           ),
-        markRead: (through) => fire(services.roster.markRead(target, through)),
+        markRead: (through) => fire(services.roster.markSeen(target, through)),
         release: () => {
           run.sync(Deferred.succeed(released, undefined));
           release();
@@ -1574,7 +1585,13 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     placeBot: (botId, placement) => run.promise(services.roster.placeBot(botId, placement)),
     markRosterRead: (target, through) => run.promise(services.roster.markRead(target, through)),
     markUnread: (target) => run.promise(services.roster.markUnread(target)),
-    createSection: (name, botId) => run.promise(services.roster.createSection(name, botId)),
+    createSection: (name, botId) => {
+      const sectionId = run.sync(services.roster.newSectionId);
+      return {
+        sectionId,
+        made: run.promise(services.roster.createSection(sectionId, name, botId)),
+      };
+    },
     updateSection: (sectionId, changes) =>
       run.promise(services.roster.updateSection(sectionId, changes)),
     deleteSection: (sectionId) => run.promise(services.roster.deleteSection(sectionId)),

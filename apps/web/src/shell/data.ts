@@ -99,7 +99,7 @@ import type { DictationSource, OpenMicrophone } from "../components/Dictation";
 import type { PairView } from "../components/PairConversation";
 import type { ProviderSetupIntents } from "../components/ProviderSetup";
 import type { RenderedPrompt } from "../components/PromptPicker";
-import type { RoomPlacement } from "../components/RosterMenu";
+import type { NewSection, RoomPlacement } from "../components/RosterMenu";
 import type { TimelineIntents } from "../components/Timeline";
 import type { WhatsNewIntents } from "../components/WhatsNew";
 import type { SecretsIntents } from "../components/secrets/parts";
@@ -192,6 +192,8 @@ export interface ShellData {
   readonly signIns: ReadonlyMap<ProviderId, SignInView>;
   /** Null until the roster first loads. */
   readonly roster: ReadonlyArray<RosterItem> | null;
+  /** The server has no bot and no room: the first run shows. */
+  readonly noneYet: boolean;
   /**
    * The operator's sections, in their order. Null until the roster loads: no
    * menu offers them then, nor Mark as unread.
@@ -433,7 +435,7 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   /** Pins or hides a room, as `placeBot` does a bot. */
   readonly placeRoom: (roomId: RoomId, placement: RoomPlacement) => void;
   /** Resolves with the new section's id, or null when it was not made. */
-  readonly createSection: (name: string, botId: BotId | null) => Promise<SectionId | null>;
+  readonly createSection: (name: string, botId: BotId | null) => NewSection;
   readonly updateSection: (sectionId: SectionId, changes: SectionChanges) => void;
   /** Its bots stay, back in the main list. */
   readonly deleteSection: (sectionId: SectionId) => void;
