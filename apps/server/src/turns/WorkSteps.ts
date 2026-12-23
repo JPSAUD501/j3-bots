@@ -11,7 +11,6 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { Entries } from "../entries/Entries.ts";
 import { json } from "../persistence/columns.ts";
-import { shownSteps } from "./shownStep.ts";
 
 /**
  * What `entries.workSteps` streams: every step so far, then each step as it
@@ -39,10 +38,6 @@ export class WorkSteps extends Context.Service<
     /** Tells followers the fold's turn ended: they stop following it. */
     readonly finished: (entryId: EntryId) => Effect.Effect<void>;
     readonly follow: (entryId: EntryId) => Stream.Stream<WorkStepsFrame, NotFound>;
-    /** The step that says what each fold's work is doing or did (`shownStep`), by fold; none for a fold with no step. */
-    readonly shown: (
-      entryIds: ReadonlyArray<EntryId>,
-    ) => Effect.Effect<ReadonlyMap<EntryId, WorkStep>>;
   }
 >()("@j3-bots/server/turns/WorkSteps") {}
 
@@ -60,8 +55,6 @@ export const layer = Layer.effect(
         SELECT step_json FROM work_steps WHERE entry_id = ${entryId} ORDER BY position
       `,
     });
-
-    const shown = shownSteps(sql);
 
     const changed = (entryId: EntryId, step: WorkStep) =>
       PubSub.publish(pubsub, { _tag: "step", entryId, step }).pipe(Effect.asVoid);
@@ -96,6 +89,6 @@ export const layer = Layer.effect(
         }),
       );
 
-    return WorkSteps.of({ changed, finished, follow, shown });
+    return WorkSteps.of({ changed, finished, follow });
   }),
 );

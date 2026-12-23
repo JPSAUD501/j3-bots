@@ -172,7 +172,7 @@ const previewText = (entry: Entry, settings: NotificationSettings): string | nul
     const line = cut((asked?.split("\n")[0] ?? "").trim(), PREVIEW_LENGTH);
     return line === "" ? null : line;
   }
-  const line = (previewOf(entry, null).text.split("\n")[0] ?? "").trim();
+  const line = (previewOf(entry).text.split("\n")[0] ?? "").trim();
   return line === "" ? null : line;
 };
 

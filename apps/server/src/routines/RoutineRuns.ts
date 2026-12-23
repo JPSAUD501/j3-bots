@@ -590,7 +590,7 @@ export const layer = Layer.effect(
           UPDATE routines SET run_count = run_count + 1, missed_json = NULL WHERE id = ${routine.id}
         `;
         // The run it follows can no longer be tried again: its card says so.
-        for (const { id } of earlier) yield* cards.refresh(RoutineRunId.make(id), false);
+        for (const { id } of earlier) yield* cards.refresh(RoutineRunId.make(id), "none");
         yield* steps.begin(runId);
       } else {
         const [wakeId] = yield* wakes.record([

@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
  * What the server does for entries, done by hand for the sample: numbering
- * them in order, cutting them down to a roster preview and setting the
+ * them in order, saying what a roster row shows of them and setting the
  * operator's reaction. Development only.
  */
 import {
   EntryOrder,
+  entryStanding,
   entryText,
-  foldEnding,
   PREVIEW_LENGTH,
   type Entry,
   type EntryPreview,
   type Reaction,
   type ReactionEmoji,
+  type RosterItem,
 } from "@j3-bots/contracts";
 
 type WithoutOrder<T> = T extends unknown ? Omit<T, "order"> : never;
@@ -24,7 +25,7 @@ export type DraftEntry = WithoutOrder<Entry>;
 export const ordered = (drafts: ReadonlyArray<DraftEntry>, first = 0): Entry[] =>
   drafts.map((draft, index) => ({ ...draft, order: EntryOrder.make(first + index) }));
 
-export const previewOf = (entry: Entry): EntryPreview => ({
+const previewOf = (entry: Entry): EntryPreview => ({
   entryId: entry.id,
   order: entry.order,
   kind: entry._tag,
@@ -32,10 +33,24 @@ export const previewOf = (entry: Entry): EntryPreview => ({
   text: entryText(entry).slice(0, PREVIEW_LENGTH),
   recipientId: entry._tag === "handoff" ? entry.recipientId : null,
   step: null,
-  ending: foldEnding(entry),
+  ending: null,
   notice: entry._tag === "notice" ? entry.notice : null,
   createdAt: entry.createdAt,
 });
+
+/** What a conversation's or room's roster row shows of its entries, and what places it. */
+export const rowOf = (
+  entries: ReadonlyArray<Entry>,
+): Pick<RosterItem, "lastEntry" | "lastActivityAt"> => {
+  const last = entries.findLast((entry) => entryStanding(entry._tag) !== "work");
+  const placing = entries.findLast((entry) =>
+    ["message", "call"].includes(entryStanding(entry._tag)),
+  );
+  return {
+    lastEntry: last === undefined ? null : previewOf(last),
+    lastActivityAt: placing?.createdAt ?? null,
+  };
+};
 
 /**
  * A message's reactions once the operator's is set to `emoji`, or taken off

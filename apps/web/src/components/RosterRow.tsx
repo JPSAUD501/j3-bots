@@ -10,6 +10,7 @@ import {
   MAX_SHOWN_LITTLE_ONES,
   rosterKeyOf,
   rosterKeyText,
+  rosterTime,
 } from "@j3-bots/client-runtime/presentation";
 import { useBots, useI18n, usePresentation } from "../app/context";
 import { type BotColor, layout, littleDots, resolveAvatar, stage } from "@j3-bots/design-tokens";
@@ -174,6 +175,7 @@ export function RosterRow({
   const phase =
     item._tag === "room" ? formationPhase(item.room, (id) => bots.get(id)?.state) : null;
   const line = phase === null ? rosterLine(item, ctx) : formationLine(phase, ctx);
+  const time = rosterTime(item);
   const needs = needsOperator(item);
   const name = item._tag === "bot" ? item.bot.profile.name : item.room.name;
   // A bot's title says what it is for: under its name, before what it is doing.
@@ -247,14 +249,14 @@ export function RosterRow({
           >
             {phase === null ? name : <BlurSwap.Component text={name} />}
           </span>
-          {item.lastActivityAt && (
+          {time !== null && (
             <span
               className={cn(
                 "ms-auto shrink-0 text-2xs text-muted-foreground tabular-nums",
                 makesWay,
               )}
             >
-              {activityTime(item.lastActivityAt, ctx)}
+              {activityTime(time, ctx)}
             </span>
           )}
         </span>

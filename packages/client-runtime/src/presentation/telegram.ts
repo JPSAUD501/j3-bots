@@ -113,3 +113,17 @@ export const rosterPreview = (
   }
   return { entry: app, telegram: false };
 };
+
+/**
+ * The time a roster row shows: when what it previews was written, which a
+ * failure or a routine's run may be after the last message that places the
+ * row (`lastActivityAt`). That one shows when it is later, as when a run asks
+ * for a yes on a card written at its start, or when there is nothing to
+ * preview yet; null with neither.
+ */
+export const rosterTime = (item: RosterItem): DateTime.Utc | null => {
+  const previewed = item._tag === "bot" ? rosterPreview(item)?.entry : item.lastEntry;
+  const written = previewed?.createdAt ?? null;
+  if (written === null || item.lastActivityAt === null) return written ?? item.lastActivityAt;
+  return DateTime.max(written, item.lastActivityAt);
+};

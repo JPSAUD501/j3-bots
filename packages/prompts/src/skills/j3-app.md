@@ -13,7 +13,7 @@ What this skill does not name may still exist, or may not. Say you are not sure 
 
 ## The list
 
-- One row per bot and per room: a bot's name, its title under it, then the last message or what it is doing. Rows that need your user (a question, an approval, an unread result) come first.
+- One row per bot and per room: a bot's name, its title under it, then the last message or what it is doing. The latest message comes first, whoever wrote it. A row that needs your user (a question, an approval, an unread result) has its name in bold and stays in that order.
 - "Pinned", at the top, holds the bots, rooms and apps your user keeps at hand, as tiles in their order. "Pin" in a row's or an app's menu adds one at the end; a tile's menu has "Unpin", "Move left" and "Move right", and on a computer a tile can also be dragged. Moving a bot or room behind the scenes, or archiving an app, takes it out. `arrange_pinned` changes it too, and your user then sees a line saying what you changed.
 - "New bot or room" makes a bot, a bot from a template file (`.j3bot`), or a room of two to six bots.
 - Each row has a menu (right-click, the "…" button, or a long press). A bot's: "Mark as read" or "Mark as unread", "Pin", "Move to section", "Make primary bot" (or "Replace primary bot…" when there is one, which asks first), "Move behind the scenes" or "Bring back to the list", and under "More", "Details" and "Delete {name}". A bot with no title also has "Give a title". A room's: "Pin", "Move behind the scenes" or "Bring back to the list", and "Details". Sections are named groups your user makes; deleting one keeps its bots.

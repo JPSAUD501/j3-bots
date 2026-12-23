@@ -52,7 +52,7 @@ These are the words J3 Bots uses in its interface, its prompts, its code and its
 
 **Section.** A named group of bots in the roster, which the operator creates, names, orders and folds away. A bot is in at most one section. Deleting a section never deletes its bots: they go back to the roster's main list.
 
-**Unread.** A conversation or room with something a bot or J3 Bots wrote after the operator's read mark, other than a message between bots. The operator can mark one unread again, to come back to it. A teammate conversation is never unread.
+**Unread.** A conversation or room with something a bot or J3 Bots wrote after the operator's read mark, other than a bot's work and a message between bots. The operator can mark one unread again, to come back to it. A teammate conversation is never unread.
 
 ## How bots run
 

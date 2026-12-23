@@ -8,6 +8,7 @@ import {
   TelegramUsername,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
+import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -30,6 +31,8 @@ export interface TelegramConversationSummary {
   /** The bot's entries there of which Telegram refused a part for good, newest first. */
   readonly undelivered: ReadonlyArray<EntryId>;
   readonly last: Option.Option<Entry>;
+  /** When the last message there was sent; null while there is none. */
+  readonly lastMessageAt: DateTime.Utc | null;
 }
 
 const SummaryRow = Schema.Struct({
@@ -120,6 +123,7 @@ export const layer = Layer.effect(
           unread: summary?.unread ?? false,
           undelivered: refused.get(bot_id) ?? [],
           last: summary?.last ?? Option.none(),
+          lastMessageAt: summary?.lastMessageAt ?? null,
         });
       }
       return found;

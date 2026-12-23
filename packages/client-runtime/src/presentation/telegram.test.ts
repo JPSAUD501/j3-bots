@@ -12,7 +12,8 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
-import { suggestHubUsername, telegramButton, telegramPlace } from "./telegram.ts";
+import { at, bot, preview } from "../../test/fixtures.ts";
+import { rosterTime, suggestHubUsername, telegramButton, telegramPlace } from "./telegram.ts";
 
 const summary = (fields: Partial<TelegramSummary> = {}): TelegramSummary => ({
   username: TelegramUsername.make("lia_j3bot"),
@@ -37,6 +38,33 @@ describe("telegramButton", () => {
     expect(telegramButton(summary({ unread: true, live: true }))).toBe("live");
     expect(telegramButton(summary({ unread: true }))).toBe("unread");
     expect(telegramButton(summary())).toBe("quiet");
+  });
+});
+
+describe("rosterTime", () => {
+  const said = at("2026-12-01T10:00:00Z");
+  const row = { _tag: "bot", bot: bot("Lia"), unread: false, lastActivityAt: said } as const;
+
+  it("is the time of what the row previews, or of what placed it since", () => {
+    const failed = preview("2026-12-11T10:00:00Z", "notice", "");
+    expect(rosterTime({ ...row, lastEntry: failed })).toEqual(failed.createdAt);
+
+    const run = preview("2026-11-30T09:00:00Z", "routine-run", "");
+    expect(rosterTime({ ...row, lastEntry: run })).toEqual(said);
+
+    const onTelegram = preview("2026-12-12T10:00:00Z");
+    expect(
+      rosterTime({ ...row, lastEntry: failed, telegram: summary({ lastEntry: onTelegram }) }),
+    ).toEqual(onTelegram.createdAt);
+  });
+
+  it("shows for a record alone, and for a room just formed", () => {
+    const failed = preview("2026-12-11T10:00:00Z", "notice", "");
+    expect(rosterTime({ ...row, lastActivityAt: null, lastEntry: failed })).toEqual(
+      failed.createdAt,
+    );
+    expect(rosterTime({ ...row, lastEntry: null })).toEqual(said);
+    expect(rosterTime({ ...row, lastActivityAt: null, lastEntry: null })).toBeNull();
   });
 });
 

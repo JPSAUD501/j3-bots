@@ -569,7 +569,7 @@ const engineEnds = (outcome: TurnOutcome) => (botId: BotId) =>
 
 it.effect("says a turn the operator stopped before its first step was stopped, and when", () =>
   Effect.gen(function* () {
-    const { bot, folds, started } = yield* endsBeforeItsFirstStep(Duration.seconds(64), (botId) =>
+    const { folds, started } = yield* endsBeforeItsFirstStep(Duration.seconds(64), (botId) =>
       Effect.gen(function* () {
         yield* (yield* Stops).stopBot({ commandId: command(), botId });
         yield* stopSettled;
@@ -582,14 +582,6 @@ it.effect("says a turn the operator stopped before its first step was stopped, a
     assert.strictEqual(
       fold?.status._tag === "finished" ? fold.status.ending : undefined,
       "interrupted",
-    );
-    // The roster says it stopped, not that it worked.
-    const item = (yield* (yield* Roster).items).find(
-      (found) => found._tag === "bot" && found.bot.id === bot.id,
-    );
-    assert.deepStrictEqual(
-      [item?.lastEntry?.kind, item?.lastEntry?.step, item?.lastEntry?.ending],
-      ["work-fold", null, "interrupted"],
     );
   }).pipe(Effect.provide(TestDomain.layer)),
 );

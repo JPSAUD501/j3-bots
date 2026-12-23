@@ -16,7 +16,7 @@ import {
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import { type IntentResult, refusedWith } from "../intents/Actions.ts";
-import { isHidden, needsOperator } from "../stores/Roster.ts";
+import { isHidden } from "../stores/Roster.ts";
 
 /**
  * What the bot's Stop offers: `force` while its AI ignores a Stop
@@ -91,14 +91,8 @@ const isPinned = (item: RosterItem) => (item._tag === "bot" ? item.bot.pinned : 
 const createdAtOf = (item: RosterItem) =>
   item._tag === "bot" ? item.bot.createdAt : item.room.createdAt;
 
-/** Newest activity first; a row with none yet after every row with some. */
-const byActivity = (a: RosterItem, b: RosterItem): number => {
-  if (a.lastActivityAt === null || b.lastActivityAt === null) {
-    if (a.lastActivityAt === b.lastActivityAt) return 0;
-    return a.lastActivityAt === null ? 1 : -1;
-  }
-  return DateTime.Order(b.lastActivityAt, a.lastActivityAt);
-};
+/** What places a row: its last message, or its creation while it has none. */
+const placedAt = (item: RosterItem) => item.lastActivityAt ?? createdAtOf(item);
 
 /** Bots before rooms, each by id, in code-unit order as the server's database sorts them. */
 const byKey = (a: RosterItem, b: RosterItem): number => {
@@ -108,16 +102,16 @@ const byKey = (a: RosterItem, b: RosterItem): number => {
 
 /**
  * The roster's order, the server's own, which every client lists: pinned rows
- * first, then rows that need the operator, then the most recently active,
- * then the longest there. Hidden rows keep their place in it: arranging the
+ * first, then by the last message in each, the latest first, then the longest
+ * there. A row that needs the operator says so and keeps its place, so none
+ * moves as it is read. Hidden rows keep their place in it: arranging the
  * roster (`arrangeRoster`) and searching it (`filterRoster`) set them apart.
  */
 export function orderRoster(items: ReadonlyArray<RosterItem>): RosterItem[] {
   return items.toSorted(
     (a, b) =>
       Number(isPinned(b)) - Number(isPinned(a)) ||
-      Number(needsOperator(b)) - Number(needsOperator(a)) ||
-      byActivity(a, b) ||
+      DateTime.Order(placedAt(b), placedAt(a)) ||
       DateTime.Order(createdAtOf(a), createdAtOf(b)) ||
       byKey(a, b),
   );

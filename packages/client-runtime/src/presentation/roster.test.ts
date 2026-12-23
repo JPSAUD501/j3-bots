@@ -68,7 +68,7 @@ const tileNames = (tiles: ReadonlyArray<PinnedTile>) =>
   tiles.map((tile) => (tile._tag === "app" ? tile.app.name : names([tile.item])[0]));
 
 describe("orderRoster", () => {
-  it("puts pinned rows first, then rows that need the operator, then the most recent, then the longest there", () => {
+  it("puts pinned rows first, then by the last message, whoever needs the operator, then the longest there", () => {
     const items = [
       row(bot("Quiet")),
       row(bot("Recent"), preview("2026-11-20T14:00:00Z")),
@@ -78,18 +78,24 @@ describe("orderRoster", () => {
       ),
       row(bot("Older"), preview("2026-11-20T09:00:00Z")),
       row(bot("Unread"), preview("2026-11-19T09:00:00Z"), true),
-      row(bot("Asking", { _tag: "waiting", entryId: EntryId.make("ask"), since: null })),
+      row(
+        bot("Asking", { _tag: "waiting", entryId: EntryId.make("ask"), since: null }),
+        preview("2026-11-20T09:30:00Z"),
+        true,
+      ),
+      row(bot("New", { _tag: "idle" }, { createdAt: at("2026-11-20T12:00:00Z") })),
       row(bot("Away", { _tag: "idle" }, { hidden: true }), preview("2026-11-20T10:00:00Z")),
       row(bot("Pinned", { _tag: "idle" }, { pinned: true })),
     ];
     expect(names(orderRoster(items))).toEqual([
       "Pinned",
-      "Unread",
-      "Asking",
       "Recent",
+      "New",
       "Away",
+      "Asking",
       "Older",
       "Newcomer",
+      "Unread",
       "Quiet",
     ]);
   });

@@ -9,7 +9,10 @@ import {
   type Reactor,
   Entry,
   EntryId,
+  EntryKind,
   EntryOrder,
+  type EntryStanding,
+  entryStanding,
   type EntryTarget,
   type Conflict,
   NotFound,
@@ -115,16 +118,53 @@ const ReactionRow = Schema.Struct({
 /** How many entries' reactions one query reads: well under SQLite's limit on parameters. */
 const REACTIONS_CHUNK = 500;
 
-/** Where each kind of target keeps its read mark, and the column of its entries. */
+/**
+ * Where each kind of target keeps its read mark, the column of its entries,
+ * and the index of those that are not a bot's work (migration 0120).
+ */
 const SUMMARY_SOURCES = {
-  conversation: { table: "conversations", key: "bot_id", column: "conversation_bot_id" },
-  telegram: { table: "telegram_conversations", key: "bot_id", column: "telegram_bot_id" },
-  room: { table: "rooms", key: "id", column: "room_id" },
-} as const satisfies Record<EntryTarget["_tag"], { table: string; key: string; column: string }>;
+  conversation: {
+    table: "conversations",
+    key: "bot_id",
+    column: "conversation_bot_id",
+    shown: "entries_conversation_shown",
+  },
+  telegram: {
+    table: "telegram_conversations",
+    key: "bot_id",
+    column: "telegram_bot_id",
+    shown: "entries_telegram_shown",
+  },
+  room: { table: "rooms", key: "id", column: "room_id", shown: "entries_room_shown" },
+} as const satisfies Record<
+  EntryTarget["_tag"],
+  { table: string; key: string; column: string; shown: string }
+>;
+
+/** The kinds of entry with one of these standings (`entryStanding`). */
+const kindsStanding = (...standings: ReadonlyArray<EntryStanding>) =>
+  EntryKind.literals.filter((kind) => standings.includes(entryStanding(kind)));
+
+/** What places a conversation or room in the roster. */
+const PLACING_KINDS = kindsStanding("message", "call");
+
+/** What makes one unread, when a bot or J3 Bots wrote it. */
+const UNREAD_KINDS = kindsStanding("message", "record");
+
+/**
+ * Everything but a bot's work: what its row there previews. Written out rather
+ * than bound, as SQLite matches a query with a partial index only by the text
+ * of its filter (migration 0120).
+ */
+const SHOWN = `kind NOT IN (${kindsStanding("work")
+  .map((kind) => `'${kind}'`)
+  .join(", ")})`;
 
 const SummaryRow = Schema.Struct({
   target_id: Schema.String,
   last_id: Schema.NullOr(EntryId),
+  last_message_at: Schema.NullOr(Time),
+  asked_at: Schema.NullOr(Time),
   unread: Flag,
 });
 
@@ -147,13 +187,33 @@ const toEntry = Effect.fn("Entries.toEntry")(function* (
   });
 }, Effect.orDie);
 
+/** The later of two moments, either of which may not have come. */
+export const laterOf = (a: DateTime.Utc | null, b: DateTime.Utc | null): DateTime.Utc | null =>
+  a === null || b === null ? (a ?? b) : DateTime.max(a, b);
+
+/** What an update of an entry tells the operator, beside what the entry shows. */
+interface UpdateOptions {
+  /**
+   * The operator hears of it as of a new entry, when it is one that notifies
+   * as it stands now.
+   */
+  readonly notify: boolean;
+  /** It asks the operator something from now on, as a new card would, and so places its row. */
+  readonly asks: boolean;
+}
+
 /** What the roster needs to know about a conversation or room. */
 export interface TargetSummary {
-  /** The latest entry other than a teammate message, which never stands for its conversation. */
+  /** The latest entry other than a bot's work, which never stands for its conversation. */
   readonly last: Option.Option<Entry>;
   /**
-   * Whether a bot or J3 Bots wrote something after the operator's read mark,
-   * other than a teammate message.
+   * When the latest message was sent, or a routine's run there last asked for
+   * the operator's yes, which places the target in the roster.
+   */
+  readonly lastMessageAt: DateTime.Utc | null;
+  /**
+   * Whether a bot or J3 Bots wrote something after the operator's read mark
+   * that makes the target unread (`entryStanding`).
    */
   readonly unread: boolean;
 }
@@ -199,11 +259,9 @@ export class Entries extends Context.Service<
     readonly sentFrom: (id: EntryId) => Effect.Effect<SentFrom>;
     /**
      * Replaces an entry's content. Its target, place and kind stay; the
-     * database refuses otherwise. With `notify`, the operator hears of it as
-     * of a new entry, when it is one that notifies as it stands now: a
-     * routine's run that came to wait for them, say.
+     * database refuses otherwise.
      */
-    readonly update: (entry: Entry, options?: { readonly notify: boolean }) => Effect.Effect<void>;
+    readonly update: (entry: Entry, options?: UpdateOptions) => Effect.Effect<void>;
     /**
      * Sets `by`'s reaction on a message of `target`, replacing the one it had
      * there, or takes it off (`null`), in the caller's transaction. Answers
@@ -252,7 +310,7 @@ export class Entries extends Context.Service<
     readonly markRead: (target: EntryTarget, through: EntryOrder) => Effect.Effect<void, NotFound>;
     /**
      * Moves the operator's read mark back to just before the last entry a bot
-     * or J3 Bots wrote, other than a teammate message, which makes the target
+     * or J3 Bots wrote of those that make a target unread, so this one is
      * unread; a target with none stays as it is.
      */
     readonly markUnread: (input: {
@@ -321,11 +379,11 @@ export const layer = Layer.effect(
 
     /**
      * The entries that make a target unread: what a bot or J3 Bots wrote,
-     * except a teammate message, which is the bots' business and never
-     * calls for the operator, and what a bot did on their own screen, which
-     * they watched.
+     * except a bot's work, which never calls for the operator, and its time on
+     * their screen, which they saw. The roster previews every one of them, so a
+     * read through the preview passes them all.
      */
-    const counted = sql`author_kind <> 'operator' AND kind NOT IN ('handoff', 'screen-run')`;
+    const counted = sql`author_kind <> 'operator' AND ${sql.in("kind", UNREAD_KINDS)}`;
 
     const exists = Effect.fn("Entries.exists")(function* (target: EntryTarget) {
       const { table, row } = markOf(target);
@@ -525,12 +583,14 @@ export const layer = Layer.effect(
     );
 
     const update = Effect.fn("Entries.update")(
-      function* (entry: Entry, options: { readonly notify: boolean } = { notify: false }) {
+      function* (entry: Entry, options: UpdateOptions = { notify: false, asks: false }) {
         const located = yield* findRow(entry.id);
         if (Option.isNone(located)) return yield* Effect.die("An updated entry exists");
+        const at = timeText(yield* DateTime.now);
         yield* sql`
           UPDATE entries
-          SET body_json = ${yield* bodyOf(entry)}, updated_at = ${timeText(yield* DateTime.now)}
+          SET body_json = ${yield* bodyOf(entry)}, updated_at = ${at},
+            asked_at = ${options.asks ? at : sql`asked_at`}
           WHERE id = ${entry.id}
         `;
         yield* changes.record(scopeOf(located.value.target), entry.id);
@@ -668,25 +728,36 @@ export const layer = Layer.effect(
     const summaries = Effect.fn("Entries.summaries")(function* (
       targets: ReadonlyArray<EntryTarget>,
     ) {
-      // Each target's last entry and whether it is unread, a query for each
-      // kind of target: each reads its target's newest entries from the end of
-      // its index, as one target's read would.
+      // Each target's last entry and message, and whether it is unread, a query
+      // for each kind of target: each reads its target's newest entries from the
+      // end of an index without its bots' work, however much of it came after.
       const found = new Map<string, typeof SummaryRow.Type>();
       for (const tag of ["conversation", "telegram", "room"] as const) {
         const ids = targets.flatMap((target) =>
           target._tag !== tag ? [] : [target._tag === "room" ? target.roomId : target.botId],
         );
         if (ids.length === 0) continue;
-        const { table, key, column } = SUMMARY_SOURCES[tag];
+        const { table, key, column, shown } = SUMMARY_SOURCES[tag];
         const outer = sql.literal(`${table}.${key}`);
+        const written = sql`
+          FROM entries INDEXED BY ${sql.literal(shown)}
+          WHERE ${sql.literal(column)} = ${outer} AND ${sql.literal(SHOWN)}
+        `;
+        // Only a routine's run asks later than its card was written, and the
+        // card stands in a bot's conversation.
+        const asked =
+          tag === "conversation"
+            ? sql`(SELECT MAX(asked_at) FROM entries
+                   WHERE conversation_bot_id = ${outer} AND asked_at IS NOT NULL)`
+            : sql`NULL`;
         const rows = yield* sql`
           SELECT ${outer} AS target_id,
-            (SELECT id FROM entries
-             WHERE ${sql.literal(column)} = ${outer} AND kind <> 'handoff'
-             ORDER BY position DESC LIMIT 1) AS last_id,
+            (SELECT id ${written} ORDER BY position DESC LIMIT 1) AS last_id,
+            (SELECT created_at ${written} AND ${sql.in("kind", PLACING_KINDS)}
+             ORDER BY position DESC LIMIT 1) AS last_message_at,
+            ${asked} AS asked_at,
             EXISTS (
-              SELECT 1 FROM entries
-              WHERE ${sql.literal(column)} = ${outer} AND ${counted}
+              SELECT 1 ${written} AND ${counted}
                 AND position > COALESCE(${sql.literal(table)}.read_through_order, -1)
             ) AS unread
           FROM ${sql.literal(table)} WHERE ${sql.in(key, ids)}
@@ -707,9 +778,10 @@ export const layer = Layer.effect(
         const row = found.get(
           `${target._tag}:${target._tag === "room" ? target.roomId : target.botId}`,
         );
-        if (row === undefined) return { last: Option.none(), unread: false };
+        if (row === undefined) return { last: Option.none(), lastMessageAt: null, unread: false };
         return {
           last: Option.fromNullishOr(row.last_id === null ? undefined : lasts.get(row.last_id)),
+          lastMessageAt: laterOf(row.last_message_at, row.asked_at),
           unread: row.unread,
         };
       });

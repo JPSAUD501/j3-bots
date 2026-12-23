@@ -1844,3 +1844,65 @@ it.effect("reads as read the messages whose turn did something, and tells client
     }).pipe(Effect.provide(SqliteClient.layer({ filename: config.databasePath })));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.effect("dates the card of a run by the last yes it asked for, and no other entry", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const config = TestDatabase.configFor(path, yield* fs.makeTempDirectoryScoped());
+    yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* migrate(migrationsThrough(107));
+      yield* sql`
+        INSERT INTO bots (
+          id, name, title, avatar_shape, avatar_color, job, provider_id, model_id,
+          permission_mode, workspace_path, created_at, updated_at
+        ) VALUES (
+          'lia', 'Lia', '', 'dome', 'cobalt', '', 'claude', 'haiku', 'auto', '/bots/lia',
+          ${now}, ${now}
+        )
+      `;
+      yield* sql`INSERT INTO conversations (bot_id, created_at) VALUES ('lia', ${now})`;
+      yield* sql`
+        INSERT INTO routines (
+          id, bot_id, name, instruction, trigger_json, enabled, created_at, updated_at
+        ) VALUES ('inbox', 'lia', 'Inbox', 'Sort it.', '{"_tag":"webhook"}', 1, ${now}, ${now})
+      `;
+      const first = "2026-11-20T10:00:00.000Z";
+      const last = "2026-11-20T11:00:00.000Z";
+      // One run came to two yeses; the other only did a step.
+      const run = (name: string, position: number, asked: ReadonlyArray<string | null>) =>
+        Effect.gen(function* () {
+          yield* sql`
+            INSERT INTO entries (
+              id, conversation_bot_id, position, kind, author_kind, author_bot_id, body_json,
+              created_at, updated_at
+            ) VALUES (
+              ${`card-${name}`}, 'lia', ${position}, 'routine-run', 'bot', 'lia', '{}', ${now},
+              ${now}
+            )
+          `;
+          yield* sql`
+            INSERT INTO routine_runs (id, routine_id, status, started_at, steps_json, entry_id)
+            VALUES (${name}, 'inbox', 'delivered', ${now}, '[]', ${`card-${name}`})
+          `;
+          for (const [step, at] of asked.entries()) {
+            yield* sql`
+              INSERT INTO routine_run_steps (run_id, position, state, ask_json, started_at)
+              VALUES (${name}, ${step}, ${at === null ? "done" : "yes"},
+                ${at === null ? null : "{}"}, ${at ?? now})
+            `;
+          }
+        });
+      yield* run("asked", 0, [null, first, null, last]);
+      yield* run("quiet", 1, [null]);
+
+      yield* migrate(migrationsThrough(120));
+
+      assert.deepStrictEqual(yield* sql`SELECT id, asked_at FROM entries ORDER BY position`, [
+        { id: "card-asked", asked_at: last },
+        { id: "card-quiet", asked_at: null },
+      ]);
+    }).pipe(Effect.provide(SqliteClient.layer({ filename: config.databasePath })));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

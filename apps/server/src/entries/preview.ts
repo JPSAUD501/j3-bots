@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  type Entry,
-  type EntryPreview,
-  entryText,
-  foldEnding,
-  PREVIEW_LENGTH,
-  type WorkStep,
-} from "@j3-bots/contracts";
+import { type Entry, type EntryPreview, entryText, PREVIEW_LENGTH } from "@j3-bots/contracts";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -26,27 +19,19 @@ export const cut = (text: string, length: number): string => {
 };
 
 /**
- * What the roster shows of an entry: its text, cut short; a notice's own
- * words; and for a work fold, `step`, the step that says what it did, and
- * how its turn ended.
+ * What the roster shows of an entry: its text, cut short, or a notice's own
+ * words. It never shows a work fold (`entryStanding`), so the fields that say
+ * what a fold did stay empty.
  */
-export const previewOf = (entry: Entry, step: WorkStep | null): EntryPreview => ({
+export const previewOf = (entry: Entry): EntryPreview => ({
   entryId: entry.id,
   order: entry.order,
   kind: entry._tag,
   author: entry.author,
   text: cut(entryText(entry), PREVIEW_LENGTH),
   recipientId: entry._tag === "handoff" ? entry.recipientId : null,
-  step:
-    entry._tag === "work-fold" && step !== null
-      ? {
-          kind: step.kind,
-          tool: step.tool,
-          label: step.label,
-          ...(step.skill === undefined ? {} : { skill: step.skill }),
-        }
-      : null,
-  ending: foldEnding(entry),
+  step: null,
+  ending: null,
   notice: entry._tag === "notice" ? entry.notice : null,
   createdAt: entry.createdAt,
 });
