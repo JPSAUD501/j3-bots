@@ -2324,12 +2324,15 @@ export const en = {
   "eventLine.extensionSiteOff": "{bot} turned off {extension} for {site}, for your tabs there too",
   "eventLine.onScreenNow": "Lending a hand now",
   "eventLine.onScreen": "Helping Hand · {duration}",
+  "eventLine.onScreenTimes.other": "Helping Hand · {count} times · {duration}",
+  "eventLine.screenRunNow": "Now",
   "eventLine.extensionSiteOn":
     "{bot} turned {extension} back on for {site}, for your tabs there too",
   "eventLine.withStatus": "{line}, {status}",
   "eventLine.opensPair": "Opens their conversation",
   "eventLine.opensPairs": "Lists their conversations",
   "eventLine.opensRoutines": "Lists the routines",
+  "eventLine.opensScreenRuns": "Lists each time",
   "eventLine.opensRoutine": "Opens the routine",
   "eventLine.opensRoom": "Opens the room",
 

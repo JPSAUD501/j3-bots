@@ -4,6 +4,7 @@ import {
   type EventLineOpens,
   eventLineOpens,
   type RoutineChanges,
+  type ScreenRuns,
   type TeammateRun,
   type TeammateRunPair,
 } from "@j3-bots/client-runtime/presentation";
@@ -12,6 +13,7 @@ import {
   type EventLineWords,
   eventLineWords,
   routineChangeDetail,
+  screenRunRow,
   teammateChoice,
 } from "@j3-bots/client-runtime/wording";
 import type { BotAppId, BotId, RoomId, RoutineId } from "@j3-bots/contracts";
@@ -19,10 +21,10 @@ import {
   CalendarClock,
   ChevronRight,
   CirclePause,
+  HandHelping,
   LayoutGrid,
   type LucideIcon,
   MessagesSquare,
-  Monitor,
   Pin,
   Trash2,
   Users,
@@ -47,7 +49,7 @@ const icons: Record<EventIcon, LucideIcon> = {
   room: Users,
   app: LayoutGrid,
   pin: Pin,
-  screen: Monitor,
+  screen: HandHelping,
 };
 
 /**
@@ -56,7 +58,8 @@ const icons: Record<EventIcon, LucideIcon> = {
  * with the name in medium weight. A line with more to show opens it: a run of
  * teammate messages, their conversation at the run's first message, or, with
  * several teammates, a sheet to pick which; the routines of a line that tells
- * several, in a sheet; a routine, over its bot's details; the room a bot
+ * several, in a sheet, and so the times the bot was on the person's screen,
+ * when they are several; a routine, over its bot's details; the room a bot
  * started, or made this bot for, unless the line is in that room; an app's
  * new version, the app's versions. The rest only tell, and a new version's
  * note shows under its line. A line that opens is pressed anywhere across its row, edge to
@@ -136,6 +139,11 @@ export function EventLine({
           />
         </Sheet>
       )}
+      {opens?._tag === "screen-runs" && (
+        <Sheet open={open} title={title} onClose={() => setOpen(false)}>
+          <Times runs={opens.runs} />
+        </Sheet>
+      )}
       {opens?._tag === "pairs" && (
         <Sheet open={open} title={t("pairs.chooser")} onClose={() => setOpen(false)}>
           <Teammates
@@ -156,6 +164,7 @@ const hints = {
   pairs: "eventLine.opensPairs",
   routine: "eventLine.opensRoutine",
   routines: "eventLine.opensRoutines",
+  "screen-runs": "eventLine.opensScreenRuns",
   room: "eventLine.opensRoom",
   "app-versions": "eventLine.opensAppVersions",
 } as const satisfies Record<NonNullable<EventLineOpens>["_tag"], string>;
@@ -289,6 +298,30 @@ function Routines({
             {rows}
             <Icon icon={ChevronRight} color="accent-muted-foreground" />
           </PressScale>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The times in a row the bot was on the person's screen: when each began, and how long it took. */
+function Times({ runs }: { readonly runs: ScreenRuns }) {
+  const ctx = usePresentation();
+  return (
+    <View>
+      {runs.map((run) => {
+        const { when, lasted } = screenRunRow(run, ctx);
+        return (
+          <View
+            key={run.id}
+            accessible
+            className="flex-row items-baseline justify-between gap-4 py-2"
+          >
+            <Text className="text-base text-foreground">{when}</Text>
+            <Text className="shrink text-right text-sm text-muted-foreground tabular-nums">
+              {lasted}
+            </Text>
+          </View>
         );
       })}
     </View>

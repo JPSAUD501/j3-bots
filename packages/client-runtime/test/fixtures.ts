@@ -18,6 +18,7 @@ import {
   type HandoffState,
   type Language,
   type MessageEntry,
+  type ScreenRunEntry,
   type TeammateMessage,
   type TeammatePair,
 } from "@j3-bots/contracts";
@@ -152,6 +153,19 @@ export function bot(
     moment: null,
     createdAt: at("2026-01-01T00:00:00Z"),
     ...extra,
+  };
+}
+
+/** A time `scout` was on the person's screen; still there when `endedAt` is null. */
+export function screenRun(startedAt: string, endedAt: string | null): ScreenRunEntry {
+  return {
+    _tag: "screen-run",
+    id: EntryId.make(`s${++next}`),
+    order: EntryOrder.make(next),
+    author: { _tag: "bot", botId: BotId.make("scout") },
+    createdAt: at(startedAt),
+    startedAt: at(startedAt),
+    status: endedAt === null ? { _tag: "live" } : { _tag: "ended", at: at(endedAt) },
   };
 }
 

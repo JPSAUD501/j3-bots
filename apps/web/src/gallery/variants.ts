@@ -1581,16 +1581,14 @@ export function galleryVariants(now: DateTime.Utc) {
     }),
   ];
   /** A bot on the person's screen, now and once it left. */
-  const screenRuns = [
-    { name: "screen-live", status: { _tag: "live" } as const },
-    { name: "screen-ended", status: { _tag: "ended", at: now } as const },
-  ].map(({ name, status }): ScreenRunEntry => ({
+  const screenRun = (name: string, from: number, to: number | null): ScreenRunEntry => ({
     _tag: "screen-run",
     ...base(name),
     author: { _tag: "bot", botId: ids.juniper },
-    startedAt: ago(4),
-    status,
-  }));
+    startedAt: ago(from),
+    status: to === null ? { _tag: "live" } : { _tag: "ended", at: ago(to) },
+  });
+  const screenRuns = [screenRun("screen-live", 4, null), screenRun("screen-ended", 4, 0)];
   /** A later version of an app: a line that says what changed, where the first was its card. */
   const appVersion: BotAppEntry = {
     _tag: "bot-app",
@@ -1753,7 +1751,7 @@ export function galleryVariants(now: DateTime.Utc) {
     watchChange("wrc-no-browser", "stopped", "no-browser"),
   ];
 
-  // Each entry's own line, as the timeline places it, then a line that tells several routines.
+  // Each entry's own line, as the timeline places it, then lines that tell several.
   const eventLines: ReadonlyArray<EventLine> = [
     ...[
       ...handoffs,
@@ -1767,6 +1765,14 @@ export function galleryVariants(now: DateTime.Utc) {
       const place = placeOf(entry);
       return place._tag === "line" ? [place.line] : [];
     }),
+    {
+      _tag: "screen-runs",
+      runs: [
+        screenRun("screen-1", 95, 91),
+        screenRun("screen-2", 40, 39),
+        screenRun("screen-3", 9, 4),
+      ],
+    },
     {
       _tag: "routines",
       changes: [

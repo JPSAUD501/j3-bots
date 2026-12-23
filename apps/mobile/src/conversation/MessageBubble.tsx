@@ -13,7 +13,7 @@ import {
 import { deliveryLine, deliveryTicks, type RefusedMentions } from "@j3-bots/client-runtime/wording";
 import type { Avatar, BotId } from "@j3-bots/contracts";
 import { reanimatedSpring, springs } from "@j3-bots/design-tokens";
-import { type LucideIcon, Monitor, MonitorDot } from "lucide-react-native";
+import { HandHelping, type LucideIcon, MonitorDot } from "lucide-react-native";
 import {
   type ComponentProps,
   type ComponentRef,
@@ -383,7 +383,7 @@ export function MessageBubble({
       )}
       {offer?.kind === "use-screen" && (
         <OfferElsewhere
-          icon={Monitor}
+          icon={HandHelping}
           text={t("message.offer.useScreen.elsewhere")}
           maxWidth={bubbleWidth}
         />

@@ -63,6 +63,7 @@ export {
   type EventRun,
   handoffMarks,
   routineChangeDetail,
+  screenRunRow,
 } from "./eventLine.ts";
 export {
   engineDownload,

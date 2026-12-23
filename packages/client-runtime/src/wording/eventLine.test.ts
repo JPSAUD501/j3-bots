@@ -12,9 +12,10 @@ import {
   type EventRoutineChangeEntry,
   type RoutineChangeEntry,
   RoutineId,
+  type ScreenRunEntry,
 } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { at, context, handoff } from "../../test/fixtures.ts";
+import { at, context, handoff, screenRun } from "../../test/fixtures.ts";
 import type { PinsNotice } from "./pins.ts";
 import { type EventLine, eventLineOpens, type LineSetting } from "../presentation/eventLine.ts";
 import { buildTimeline } from "../presentation/timeline.ts";
@@ -387,6 +388,16 @@ describe("eventLineOpens", () => {
       changes: deleted,
     });
   });
+});
+
+it("adds up a bot's times on the screen, and says it is there now while one goes on", () => {
+  const short = screenRun("2026-11-20T10:00:00Z", "2026-11-20T10:00:40Z");
+  const long = screenRun("2026-11-20T10:30:00Z", "2026-11-20T10:30:35Z");
+  const live = screenRun("2026-11-20T11:00:00Z", null);
+  const words = (...runs: readonly [ScreenRunEntry, ...ScreenRunEntry[]]) =>
+    eventLineWords({ _tag: "screen-runs", runs }, en).label;
+  expect(words(short, long)).toBe("Helping Hand · 2 times · 1m 15s");
+  expect(words(short, live)).toBe("Lending a hand now");
 });
 
 describe("handoffMarks", () => {

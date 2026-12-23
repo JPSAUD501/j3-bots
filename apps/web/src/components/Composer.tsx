@@ -9,8 +9,8 @@ import type {
 import {
   ArrowUpIcon,
   AudioLinesIcon,
+  HandHelpingIcon,
   MonitorDotIcon,
-  MonitorIcon,
   PaperclipIcon,
   PlusIcon,
   UsersIcon,
@@ -85,6 +85,7 @@ import { DraftQuoteChips, InlineDraftQuote } from "./Quotes";
 import { Button } from "./ui/button";
 import { Kbd } from "./ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
+import { Hint } from "./ui/tooltip";
 import { Icon } from "./ui/icon";
 
 /**
@@ -200,8 +201,13 @@ interface ComposerProps {
    * `+` then offers it beside files. Only the desktop app records.
    */
   readonly onRecordScreen?: () => void;
-  /** Puts the bot on the person's screen (decision 0192): `+` offers it too. Only the desktop app does. */
+  /**
+   * Puts the bot on the person's screen (decision 0192), with a button of its
+   * own beside the microphone. Only the desktop app does.
+   */
   readonly onOpenScreen?: () => void;
+  /** The shortcut that does so from anywhere, as shown on screen, when it is for this bot. */
+  readonly screenShortcut?: string | undefined;
   /** `+`'s menu is open as the composer first shows, as the gallery shows it. */
   readonly addMenuOpen?: boolean;
   readonly onSend: () => void;
@@ -398,6 +404,7 @@ export function Composer({
   onOpenFile,
   onRecordScreen,
   onOpenScreen,
+  screenShortcut,
   addMenuOpen = false,
   onSend,
   dictation: dictationSource,
@@ -847,10 +854,10 @@ export function Composer({
             }
           />
         )}
-        <div className="flex items-end gap-1">
+        <div className="@container flex items-end gap-1">
           {onAttachFiles && (
             <>
-              {onRecordScreen === undefined && onOpenScreen === undefined ? (
+              {onRecordScreen === undefined ? (
                 <Button
                   variant="ghost-muted"
                   size="icon-pill"
@@ -883,16 +890,9 @@ export function Composer({
                     >
                       {t("composer.attach.files")}
                     </MenuItem>
-                    {onRecordScreen !== undefined && (
-                      <MenuItem icon={<Icon icon={MonitorDotIcon} />} onClick={onRecordScreen}>
-                        {t("composer.recordScreen")}
-                      </MenuItem>
-                    )}
-                    {onOpenScreen !== undefined && (
-                      <MenuItem icon={<Icon icon={MonitorIcon} />} onClick={onOpenScreen}>
-                        {t("composer.useScreen", { name: recipient })}
-                      </MenuItem>
-                    )}
+                    <MenuItem icon={<Icon icon={MonitorDotIcon} />} onClick={onRecordScreen}>
+                      {t("composer.recordScreen")}
+                    </MenuItem>
                   </MenuPopup>
                 </Menu>
               )}
@@ -1006,10 +1006,33 @@ export function Composer({
               className="appear shrink-0 gap-1.5 rounded-full pointer-coarse:h-(--layout-touch-target)"
             >
               {t("composer.suggestion.use")}
-              <Kbd aria-hidden className="hidden pointer-fine:inline-flex">
+              {/* In a narrow composer, as quick access's, the words it offers need the room more. */}
+              <Kbd aria-hidden className="hidden @min-[28rem]:pointer-fine:inline-flex">
                 Tab
               </Kbd>
             </Button>
+          )}
+          {/* A dictation under way needs the room, and the microphone. */}
+          {onOpenScreen !== undefined && dictation.phase === "idle" && (
+            <Hint
+              label={t("composer.useScreen", { name: recipient })}
+              shortcut={screenShortcut}
+              side="top"
+            >
+              <Button
+                variant="ghost-muted"
+                size="icon-pill"
+                // The field keeps the focus, for when the operator comes back to it.
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  if (paused === null) onOpenScreen();
+                }}
+                aria-disabled={paused !== null}
+                aria-label={t("composer.useScreen", { name: recipient })}
+              >
+                <Icon icon={HandHelpingIcon} />
+              </Button>
+            </Hint>
           )}
           {dictation.offered && <DictationControl dictation={dictation} unavailable={!settled} />}
           <Button

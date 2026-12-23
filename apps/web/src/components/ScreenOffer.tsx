@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BotId } from "@j3-bots/contracts";
 import type { ScreenOffered } from "@j3-bots/desktop-bridge/screen";
-import { MonitorIcon } from "lucide-react";
+import { HandHelpingIcon } from "lucide-react";
 import { useI18n } from "../app/context";
 import { DesktopOffer } from "./DesktopOffer";
 
@@ -34,7 +34,7 @@ export function ScreenOffer({
   const { t } = useI18n();
   return (
     <DesktopOffer
-      icon={MonitorIcon}
+      icon={HandHelpingIcon}
       label={t("message.offer.useScreen")}
       elsewhere={t("message.offer.useScreen.elsewhere")}
       onPress={screen._tag === "here" ? () => screen.open(botId, offer) : null}

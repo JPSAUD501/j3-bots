@@ -2602,21 +2602,38 @@ function OnYourScreenSection() {
 function OpeningOnYourScreenSection() {
   const { scout } = team.bots;
   const draftKey = useId();
+  const narrowKey = useId();
   return (
     <Section title="Opening a bot on your screen">
-      <Labeled label="+ in the desktop app's composer, a bot's offer there and in a browser, and the shortcut">
-        <div className="flex max-w-(--layout-text-column) flex-col gap-4 pt-36">
+      <Labeled label="The hand in the desktop app's composer, also as narrow as quick access's, a bot's offer there and in a browser, and the shortcut">
+        <div className="flex max-w-(--layout-text-column) flex-col gap-4">
           <Composer
             draftKey={draftKey}
             recipient={scout.profile.name}
             value=""
             onValueChange={nothing}
             onAttachFiles={nothing}
-            onRecordScreen={nothing}
             onOpenScreen={nothing}
-            addMenuOpen
+            dictation={sampleDictation()}
+            screenShortcut="Ctrl+Shift+Y"
             onSend={nothing}
           />
+          <div className="w-[358px]">
+            <Composer
+              draftKey={narrowKey}
+              recipient={scout.profile.name}
+              value=""
+              onValueChange={nothing}
+              onAttachFiles={nothing}
+              onOpenScreen={nothing}
+              dictation={sampleDictation()}
+              suggestion={{
+                text: "Move the second meeting to Friday morning",
+                after: EntryId.make("gallery-answer"),
+              }}
+              onSend={nothing}
+            />
+          </div>
           {([{ _tag: "here", open: nothing }, { _tag: "elsewhere" }] as const).map((open) => (
             <MessageBubble
               key={open._tag}
