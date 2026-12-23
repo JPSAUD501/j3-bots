@@ -17,7 +17,9 @@ import {
   HandsRefused,
   type OpenHands,
   type PersonInput,
+  type Reads,
   type SystemPoint,
+  type Thing,
 } from "./hands.ts";
 import { HANDS_LOADER, HANDS_PROGRAM, HANDS_PROGRAM_END } from "./windowsProgram.ts";
 
@@ -42,6 +44,12 @@ const STOPS_WITHIN = Duration.seconds(1);
 
 /** How long the program has to let go of everything and end by itself. */
 const CLOSES_WITHIN = Duration.seconds(3);
+
+/** How long a read has: the program ends it well before. */
+const READS_WITHIN = Duration.seconds(3);
+
+/** How long a press waits to be told what is there: any longer, and it is the bot's to do. */
+const NAMES_WITHIN = Duration.millis(400);
 
 /** The virtual key of each key with a name (`VK_*`). */
 const NAMED_KEYS: Readonly<Record<ScreenNamedKey, number>> = {
@@ -122,12 +130,32 @@ const Said = Schema.Union([
     Schema.NumberFromString,
     Schema.Literals(["password", "protected", "person", "failed"]),
   ]),
+  Schema.Tuple([Schema.Literal("told"), Schema.NumberFromString, Schema.String]),
   Schema.Tuple([
     Schema.Literal("person"),
     Schema.Literals(["moved", "used", "stirred", "escaped"]),
   ]),
 ]);
 const decodeSaid = Schema.decodeUnknownOption(Said);
+
+/** A thing that can be pressed, as a line of what was read. */
+const decodeThing = Schema.decodeUnknownOption(
+  Schema.Tuple([
+    Schema.Literals(["leads", "acts"]),
+    Schema.NumberFromString,
+    Schema.NumberFromString,
+    Schema.NumberFromString,
+    Schema.NumberFromString,
+    Schema.String,
+  ]),
+);
+const thingOf = (line: string): ReadonlyArray<Thing> =>
+  Option.match(decodeThing(line.split("\t")), {
+    onNone: () => [],
+    onSome: ([presses, x, y, width, height, name]) => [
+      { name, leads: presses === "leads", area: { x, y, width, height } },
+    ],
+  });
 
 const failed = new HandsRefused({ reason: "failed" });
 
@@ -159,6 +187,8 @@ const startProgram = (helper: Helper) => {
   const ended = Deferred.makeUnsafe<void>();
   const listening: { by: Listener | null } = { by: null };
   const asked: { running: Running | null } = { running: null };
+  /** Who waits for what is told, by what they asked. */
+  const readers = new Map<number, (lines: ReadonlyArray<string>) => void>();
   const answered = (id: number, answer: Effect.Effect<boolean, HandsRefused>) => {
     const { running } = asked;
     if (running?.id !== id) return;
@@ -199,16 +229,22 @@ const startProgram = (helper: Helper) => {
       case "done":
       case "stopped":
         return answered(said[1], Effect.succeed(false));
+      case "told": {
+        const text = said[2] === "-" ? "" : Buffer.from(said[2], "base64").toString("utf16le");
+        return readers.get(said[1])?.(text.split("\n"));
+      }
     }
   });
   const end = () => child.stdin.end();
   child.stdin.write(`${helper.program}\n${HANDS_PROGRAM_END}\n`);
   return {
     ready: Deferred.await(ready),
+    ended: Deferred.await(ended),
     isGone: () => Deferred.isDoneUnsafe(ended),
     say: (line: string) => child.stdin.write(`${line}\n`),
     listening,
     asked,
+    readers,
     /** Has it end by itself, once it has let go of everything. */
     end,
     /** The same, and waits for it, no longer than it needs. */
@@ -285,6 +321,27 @@ export const handsOf = (helper: Helper): HandsAhead => {
         }).pipe(Effect.timeoutOption(STOPS_WITHIN), Effect.asVoid);
       }).pipe(oneAtATime.withPermits(1));
 
+    /** The lines that answer a question which is no act, beside those; none when they do not come `within` that. */
+    const askAside = (verb: string, rest: string, within: Duration.Duration) =>
+      Effect.callback<ReadonlyArray<string>>((resume) => {
+        last += 1;
+        const id = last;
+        program.readers.set(id, (lines) => resume(Effect.succeed(lines)));
+        program.say(`${verb} ${id}${rest}`);
+        return Effect.sync(() => program.readers.delete(id));
+      }).pipe(
+        Effect.raceFirst(Effect.as(program.ended, [])),
+        Effect.timeoutOrElse({ duration: within, orElse: () => Effect.succeed([]) }),
+      );
+
+    const reads: Reads = {
+      things: Effect.map(askAside("read", "", READS_WITHIN), ([how, ...lines]) => ({
+        things: lines.flatMap(thingOf),
+        whole: how === "whole",
+      })),
+      namesAt: (at) => askAside("at", ` ${pointWords(at)}`, NAMES_WITHIN),
+    };
+
     return {
       act: (wanted, played) => Effect.asVoid(ask(actWords(wanted), played)),
       keeps: Effect.orElseSucceed(ask("keeps"), () => false),
@@ -292,6 +349,7 @@ export const handsOf = (helper: Helper): HandsAhead => {
       leave: Effect.ignore(ask("leave")),
       holds: Effect.orElseSucceed(ask("holds"), () => false),
       hearsEscape: true,
+      reads,
     };
   });
   return {

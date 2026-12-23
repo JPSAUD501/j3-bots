@@ -11,7 +11,7 @@ import { HANDS_PROGRAM_END } from "./windowsProgram.ts";
 /**
  * The program as the app meets it, without a Windows: it reads itself first,
  * waits to be opened, and then does each act at once, but refuses a click, never finishes a drag
- * until it is stopped, and ends on a scroll. `person` is told `moved` for
+ * until it is stopped, and ends on a scroll. It tells a read at once. `person` is told `moved` for
  * each act it was asked and `used` for each one that ended while the drag it
  * was told to stop had not, which none may.
  */
@@ -31,6 +31,11 @@ lines.on("line", (line) => {
     return;
   }
   const [verb, id, act] = line.split(" ");
+  if (verb === "read") {
+    const lines = ["whole", "leads\\t10\\t20\\t30\\t40\\tÇa va"].join("\\n");
+    say("told " + id + " " + Buffer.from(lines, "utf16le").toString("base64"));
+    return;
+  }
   if (verb === "stop") {
     if (id !== dragging) return;
     setImmediate(() => { dragging = null; say("stopped " + id); });
@@ -80,6 +85,19 @@ describe("the hands on Windows", () => {
       yield* Fiber.interrupt(drag);
       yield* Fiber.join(next);
       assert.deepStrictEqual(heard, ["moved", "moved"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("tell what can be pressed while an act runs", () =>
+    Effect.gen(function* () {
+      const dragged = yield* Deferred.make<void>();
+      const { act, reads } = yield* open(() => Deferred.doneUnsafe(dragged, Effect.void));
+      yield* Effect.forkScoped(act({ _tag: "drag", from: at, to: at, ms: 0 }));
+      yield* Deferred.await(dragged);
+      assert.deepStrictEqual(yield* reads?.things ?? Effect.die("no reads"), {
+        things: [{ name: "Ça va", leads: true, area: { x: 10, y: 20, width: 30, height: 40 } }],
+        whole: true,
+      });
     }).pipe(Effect.scoped),
   );
 

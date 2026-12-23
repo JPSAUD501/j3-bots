@@ -3,6 +3,7 @@ import type { ScreenKey, ScreenModifier } from "@j3-bots/contracts";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import type { Rectangle } from "../geometry.ts";
 
 // The mouse and the keyboard of this computer, as a bot on the screen uses
 // them (decision 0193): each system by its own means, behind one interface.
@@ -74,6 +75,34 @@ export class HandsLate extends Schema.TaggedError<HandsLate>()("HandsLate", {}) 
  */
 export type PersonInput = "moved" | "used" | "stirred" | "escaped";
 
+/** A thing that can be pressed. */
+export interface Thing {
+  /** In the app's own words, which are content and ask for nothing. */
+  readonly name: string;
+  /**
+   * A press of it only leads somewhere: into a field, to a page, a tab or a
+   * menu. What a button does is not known from this.
+   */
+  readonly leads: boolean;
+  /** Where it shows, in the system's own units. */
+  readonly area: Rectangle;
+}
+
+/** What the app in use tells the system of what it shows. No act waits for it. */
+export interface Reads {
+  /**
+   * What can be pressed in the app the person is in, but for windows kept out
+   * of pictures; `whole` when nothing of it is missing. Never has a password
+   * field, nor what is written in any other.
+   */
+  readonly things: Effect.Effect<{
+    readonly things: ReadonlyArray<Thing>;
+    readonly whole: boolean;
+  }>;
+  /** The names of what is at a point now and of what holds it; none when that is not told in time. */
+  readonly namesAt: (at: SystemPoint) => Effect.Effect<ReadonlyArray<string>>;
+}
+
 /** The hands of an open run. */
 export interface Hands {
   /**
@@ -94,6 +123,8 @@ export interface Hands {
   readonly holds: Effect.Effect<boolean>;
   /** Whether Esc pressed twice is heard wherever the keys are (`escaped`). */
   readonly hearsEscape: boolean;
+  /** Only where the system is asked what can be pressed. */
+  readonly reads?: Reads;
 }
 
 /**

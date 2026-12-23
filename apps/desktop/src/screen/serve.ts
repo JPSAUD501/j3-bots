@@ -33,12 +33,13 @@ import { BrowserWindow, ipcMain, type IpcMainEvent } from "electron";
 import type { ServerLink } from "../browser/link.ts";
 import { DesktopSettings } from "../settings.ts";
 import { whenAway } from "./away.ts";
-import { areaOn, contains, pointOn } from "./geometry.ts";
+import { areaOn, contains, pointOn, type Size } from "./geometry.ts";
 import type { PersonInput } from "./hands/hands.ts";
 import { carriesPictures, type LinkEnd, openLink } from "./link.ts";
 import { type Pixels, pixelsOf, readingIn, sameScreen } from "./reading.ts";
 import { type Asked, makeRun, type NoPicture, type ScreenRun, type Seen } from "./run.ts";
 import type { Reach, ScreenSystem } from "./system.ts";
+import { placedOf, type ThingsPort } from "./things.ts";
 import { openingPhase, problemPhase, type RunView } from "./view.ts";
 import type { FromWindows, ScreenWindows } from "./windows.ts";
 
@@ -152,6 +153,8 @@ interface Opened {
   /** Asks for another offer of its, or with none puts the keys in the bar, once that is there. */
   again: (offer: ScreenOffered | null) => void;
 }
+
+const nothingRead = { placed: [], whole: false };
 
 const askedBy = ({ goal, entryId }: ScreenOffered): Asked => ({ text: goal, offer: entryId });
 
@@ -406,6 +409,25 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
       }
 
       let bounds = yield* windows.screen;
+      const reads = reach.hands?.reads;
+      const things: ThingsPort | null =
+        reads === undefined
+          ? null
+          : {
+              on: Effect.fn("screen.things")(function* (picture: Size) {
+                // Not read either, as no picture is taken of it.
+                if (secret()) return nothingRead;
+                const { things, whole } = yield* reads.things;
+                if (secret()) return nothingRead;
+                // The screen in the units the things are placed in.
+                const from = reach.systemPoint({ x: 0, y: 0 }, bounds);
+                const to = reach.systemPoint({ x: bounds.width, y: bounds.height }, bounds);
+                const on = { ...from, width: to.x - from.x, height: to.y - from.y };
+                const placed = placedOf(things, (at) => pointOn(at, on, picture));
+                return { placed, whole: whole && placed.length > 0 };
+              }),
+              namesAt: (at) => reads.namesAt(reach.systemPoint(at, bounds)),
+            };
       const current = yield* makeRun({
         say: link.say,
         hands: reach.hands,
@@ -418,6 +440,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
             }),
           ),
         same: reach.same,
+        things,
         systemPoint: (at) => reach.systemPoint(at, bounds),
         ownAt: Effect.fn("screen.ownAt")(function* (spots: ReadonlyArray<ScreenSpot>) {
           const { area } = yield* windows.barNow;

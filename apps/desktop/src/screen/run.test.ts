@@ -81,6 +81,7 @@ const openRun = Effect.fn("test.openRun")(function* (changes: Partial<RunPorts> 
     screen: () => ({ width: 1000, height: 800 }),
     look: () => Effect.succeed({ picture: { ...PICTURE }, pointer: null }),
     same: () => Effect.succeed(true),
+    things: null,
     systemPoint: ({ x, y }) => ({ x: x * 2, y: y * 2 }),
     ownAt: () => Effect.succeed(false),
     ownKeys: Effect.succeed(false),
@@ -1211,4 +1212,26 @@ it.effect(
       assert.deepStrictEqual(view().phase, { _tag: "problem", problem: "private", again: false });
       assert.deepStrictEqual(kept, []);
     }).pipe(Effect.scoped),
+);
+
+it.effect("presses what the app in use names, unless something else is there by then", () =>
+  Effect.gen(function* () {
+    for (const there of ["Orders", "Subscribe"]) {
+      const { run, acts } = yield* openRun({
+        things: {
+          on: () =>
+            Effect.succeed({
+              placed: [{ name: "Orders", at: { x: 100, y: 50 }, leads: true }],
+              whole: true,
+            }),
+          namesAt: () => Effect.succeed([there]),
+        },
+      });
+      run.spoken(listens);
+      yield* TestClock.adjust(0);
+      hears(run, "Open the orders");
+      yield* TestClock.adjust(FIRST_ACT_MS);
+      assert.strictEqual(acts.length, there === "Orders" ? 1 : 0);
+    }
+  }).pipe(Effect.scoped),
 );

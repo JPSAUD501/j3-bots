@@ -8,6 +8,7 @@ import {
   type ScreenCommand,
   type ScreenCommandFailure,
   type ScreenCommandId,
+  type ScreenNames,
   type ScreenOutcome,
   type ScreenPicture,
   type ScreenPoint,
@@ -41,6 +42,7 @@ import type { Place } from "./press.ts";
 import { pixelOf, type Size, spotOf } from "./geometry.ts";
 import type { Hands, HandsAct, PersonInput, SystemPoint } from "./hands/hands.ts";
 import { makeTalk } from "./talk.ts";
+import { aimedAt, carefulOf, isAmong, merged, type Placed, type ThingsPort } from "./things.ts";
 import { openingPhase, problemPhase, type RunView } from "./view.ts";
 
 // A bot on this screen, over one link (decision 0192). The server only writes
@@ -115,6 +117,8 @@ export interface RunPorts {
   readonly look: (settled: boolean) => Effect.Effect<Seen | NoPicture>;
   /** Whether the screen around `at` still looks as in the last picture. */
   readonly same: (at: ScreenSpot) => Effect.Effect<boolean>;
+  /** What the app in use says can be pressed; null where the system is not asked. */
+  readonly things: ThingsPort | null;
   readonly systemPoint: (at: ScreenSpot) => SystemPoint;
   /** Whether one of the app's own windows is at one of `spots`, where the bot must do nothing. */
   readonly ownAt: (spots: ReadonlyArray<ScreenSpot>) => Effect.Effect<boolean>;
@@ -346,9 +350,55 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
   /** How many it was sent, and the one the names it told are on. */
   let pictures = 0;
   let namedOn: ScreenPicture | null = null;
+  /** What the app in use said can be pressed, and what the bot named, each on its picture. */
+  let read: {
+    readonly on: ScreenPicture;
+    readonly placed: ReadonlyArray<Placed>;
+    readonly whole: boolean;
+  } | null = null;
+  let told: {
+    readonly on: ScreenPicture | null;
+    readonly names: ScreenNames;
+    readonly whole: boolean;
+  } | null = null;
+  /** What the bot named and gave no place, which stays so on the pictures after. */
+  let careful: ReadonlySet<string> = new Set();
+  let reading: Fiber.Fiber<void> | null = null;
 
   /** Whether the names told are of the screen as it was last seen, and can be pressed. */
   const isNamed = () => ports.hands !== null && namedOn !== null && namedOn === taken?.picture;
+
+  /** Has all that is known by name of the screen as last seen heard for. */
+  const nameAll = () => {
+    const on = taken?.picture ?? null;
+    const placed = read !== null && read.on === on ? read : null;
+    // Of an older picture, names still tell when to ask the bot, and press nothing.
+    const named = told !== null && (told.on === on || placed === null) ? told : null;
+    if (placed === null && named === null) return;
+    talk.named(
+      merged(placed?.placed ?? [], named?.names ?? [], careful),
+      placed?.whole === true || named?.whole === true,
+    );
+    namedOn = placed === null ? (named?.on ?? null) : on;
+    // They may have said one before it was known.
+    if (hears) spoke();
+  };
+
+  /** Asks the app in use what can be pressed on `picture`, which was just taken. */
+  const readOn = (picture: ScreenPicture) => {
+    reading?.interruptUnsafe();
+    if (ports.things === null) return;
+    reading = runFork(
+      ports.things.on(picture).pipe(
+        Effect.map(({ placed, whole }) => {
+          // An app that says nothing of itself leaves the names to the bot.
+          if (placed.length === 0) return;
+          read = { on: picture, placed, whole };
+          nameAll();
+        }),
+      ),
+    );
+  };
 
   /** How the commands since the last look ended. */
   let outcomes: Array<ScreenOutcomes[number]> = [];
@@ -564,6 +614,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       const rests = ports.ownInPictures ? (view.cursor?.to ?? null) : null;
       const own = rests === null ? null : pixelOf(rests, seen.picture, ports.screen());
       taken = { seen: seen.picture, picture: { ...seen.picture, own } };
+      readOn(taken.picture);
     }
     return { picture: taken.picture, pointer: seen.pointer } satisfies Sight;
   });
@@ -685,11 +736,25 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         return near(rests, at) || (pictured !== null && near(pictured, at));
       };
 
+      /** Whether the app in use told of a thing named `name` on the picture. */
+      const placedHere = (name: string) =>
+        read !== null &&
+        read.on === picture &&
+        read.placed.some((one) => isAmong(name, [one.name]));
+
+      /** `command`, in the middle of the thing it aims at where the app in use tells that. */
+      const centred = (command: ScreenCommand): ScreenCommand => {
+        if (command._tag !== "click" || command.button !== "left") return command;
+        if (command.target === null || read === null || read.on !== picture) return command;
+        return { ...command, at: aimedAt(command.at, command.target, read.placed) };
+      };
+
       /** Has the screen ready for `command` at `spots`, or answers why it is not done. */
       const readyAt = Effect.fnUntraced(function* (
         command: ScreenAct,
         target: ScreenSpot,
         spots: ReadonlyArray<ScreenSpot>,
+        expected: string | null,
       ) {
         while (true) {
           const waited = yield* quiet(freeAt);
@@ -709,6 +774,10 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           if (compares && !marked && command._tag !== "move") {
             yield* marksStill;
             if (!(yield* ports.same(target))) return notDone("changed");
+          }
+          // The page may have moved since it was read, or have something over the thing.
+          if (expected !== null && ports.things !== null) {
+            if (!isAmong(expected, yield* ports.things.namesAt(target))) return notDone("changed");
           }
           // Still at rest, after all of that.
           if (freeAt() === rested) return null;
@@ -739,6 +808,11 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           // What they went on to say may make it another.
           if (talk.fresh()) return notDone("said");
         }
+        /** What the app says is there, of what is pressed by its word. */
+        const expected =
+          isOwn && command._tag === "click" && command.target !== null && placedHere(command.target)
+            ? command.target
+            : null;
         const spots = pointsOf(command).map(spot);
         const [target] = spots;
         /** What stands beside the arrow on its way. A note says it better, when there is one. */
@@ -764,7 +838,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           if (arrives !== null) cursorBack(nameOf());
           else if (mayAim()) arrives = goTo(target);
           while (true) {
-            const refused = yield* readyAt(command, target, spots);
+            const refused = yield* readyAt(command, target, spots, expected);
             if (refused !== null) return refused;
             clears();
             const rested = lastMove;
@@ -1190,7 +1264,17 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
               current.pressed = false;
               cuts = 0;
               if (unwritten === at) unwritten = null;
-              const then = yield* run(frame.id, frame.command);
+              const command = centred(frame.command);
+              // The arrow left for where the bot first said.
+              if (
+                aimed?.id === frame.id &&
+                command._tag === "click" &&
+                frame.command._tag === "click" &&
+                command.at !== frame.command.at
+              ) {
+                aimed = { id: frame.id, arrives: setOff(spot(command.at)) };
+              }
+              const then = yield* run(frame.id, command);
               at = null;
               if (then === "goes-on") break;
               waiting.push(...(yield* Queue.clear(current.frames)));
@@ -1442,7 +1526,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
 
   yield* Effect.addFinalizer(() =>
     Effect.suspend(() => {
-      for (const fiber of [stopping, glancing]) fiber?.interruptUnsafe();
+      for (const fiber of [stopping, glancing, reading]) fiber?.interruptUnsafe();
       if (job === null) return Effect.void;
       job.interruptUnsafe();
       return Fiber.await(job).pipe(Effect.asVoid);
@@ -1470,10 +1554,13 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           spoke();
           return;
         case "names":
-          talk.named(frame.names, frame.whole);
-          namedOn = frame.picture === pictures ? sent : null;
-          // They may have said one before it was known.
-          if (hears) spoke();
+          careful = carefulOf(careful, frame.names);
+          told = {
+            on: frame.picture === pictures ? sent : null,
+            names: frame.names,
+            whole: frame.whole,
+          };
+          nameAll();
           return;
         case "reply":
           if (frame.request === request?.id) Queue.offerUnsafe(request.frames, frame);
