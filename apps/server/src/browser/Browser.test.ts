@@ -1341,6 +1341,67 @@ it.effect("says a tab the bot closed was a new one it did not know it was on", (
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("tells a bot its tab closed before it acts on the page it is back on", () =>
+  Effect.gen(function* () {
+    const { tools } = yield* Browser;
+    const bot = yield* createBot("Ana");
+    const { host } = yield* desktop(laptop);
+    const pay = BrowserTabRef.make("tab-pay");
+    const press = { action: "press", key: "Enter" } as const;
+    const acts = Effect.map(host.calls, (calls) => calls.filter(({ call }) => call === "tab.act"));
+    const closes = Effect.andThen(
+      host.emit({ type: "tab.closed", tab: pay, crashed: false }),
+      tabsWhen((tabs) => tabs.every((tab) => tab.ref !== pay)),
+    );
+    const shop = yield* open(bot.id, "https://shop.example.test/");
+    yield* opensLater(host, shop, pay);
+    assert.strictEqual((yield* tools.snapshot(bot.id, {}).pipe(Effect.orDie)).tab, pay);
+    yield* closes;
+    const refused = yield* tools.act(bot.id, undefined, press).pipe(Effect.flip);
+    assert.include(refused.text, BROWSER_NOTES.currentClosed(shop));
+    assert.deepStrictEqual(yield* acts, []);
+    yield* tools.act(bot.id, undefined, press).pipe(Effect.orDie);
+    assert.deepStrictEqual(yield* acts, [{ call: "tab.act", tab: shop }]);
+
+    // A read touches nothing, so it goes through, and says so.
+    yield* host.close(pay);
+    yield* opensLater(host, shop, pay);
+    yield* tools.snapshot(bot.id, {}).pipe(Effect.orDie);
+    yield* closes;
+    const read = yield* tools.snapshot(bot.id, {}).pipe(Effect.orDie);
+    assert.strictEqual(read.tab, shop);
+    assert.strictEqual(read.notice, BROWSER_NOTES.currentClosed(shop));
+
+    // One the bot was never told of, or closed itself, is no news.
+    yield* host.close(pay);
+    yield* opensLater(host, shop, pay);
+    yield* closes;
+    assert.isUndefined((yield* tools.snapshot(bot.id, {}).pipe(Effect.orDie)).notice);
+    yield* host.close(pay);
+    yield* opensLater(host, shop, pay);
+    yield* tools.snapshot(bot.id, {}).pipe(Effect.orDie);
+    assert.deepStrictEqual(yield* tools.close(bot.id, { tab: pay }).pipe(Effect.orDie), {});
+    assert.isUndefined((yield* tools.snapshot(bot.id, {}).pipe(Effect.orDie)).notice);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("puts no bot on a page it never used when the tab that page opened closes", () =>
+  Effect.gen(function* () {
+    const { tools } = yield* Browser;
+    const ana = yield* createBot("Ana");
+    const rui = yield* createBot("Rui");
+    const { host } = yield* desktop(laptop);
+    const pay = BrowserTabRef.make("tab-pay");
+    const shop = yield* open(ana.id, "https://shop.example.test/");
+    yield* opensLater(host, shop, pay);
+    yield* tools.snapshot(rui.id, { tab: pay }).pipe(Effect.orDie);
+    yield* host.emit({ type: "tab.closed", tab: pay, crashed: false });
+    yield* tabsWhen((tabs) => tabs.every((tab) => tab.ref !== pay));
+    const refused = yield* tools.snapshot(rui.id, {}).pipe(Effect.flip);
+    assert.strictEqual(refused.text, BROWSER_NOTES.noCurrent);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect(
   "keeps a tab with something typed on its page past the time an unused one is let go",
   () =>
@@ -1393,17 +1454,21 @@ it.effect(
         .act(ana.id, shop, { action: "press", key: "Enter" })
         .pipe(Effect.forkChild);
       yield* Deferred.await(pressed);
-      const ruis = yield* tools
-        .act(rui.id, shop, { action: "type", text: "42" })
-        .pipe(Effect.forkChild);
+      const types = {
+        _tag: "act",
+        snapshot: false,
+        action: { action: "type", text: "42" },
+      } as const;
+      const ruis = yield* tools.batch(rui.id, shop, [types, types]).pipe(Effect.forkChild);
       yield* Effect.repeat(Effect.yieldNow, { times: 50 });
       yield* Deferred.succeed(ready, undefined);
       assert.strictEqual((yield* Fiber.join(anas)).opened?.tab, popup.ref);
       // Ana keeps the tab for a moment after her action.
       yield* TestClock.adjust(Duration.seconds(6));
       const typed = yield* Fiber.join(ruis);
-      assert.isUndefined(typed.opened);
-      assert.include(typed.notice ?? "", BROWSER_NOTES.pageOpenedTab(popup.ref));
+      assert.deepStrictEqual(typed.ran, { done: 2 });
+      assert.strictEqual(typed.result.page.tab, shop);
+      assert.include(typed.result.notice ?? "", BROWSER_NOTES.pageOpenedTab(popup.ref));
       const next = yield* tools.snapshot(rui.id, {}).pipe(Effect.orDie);
       assert.strictEqual(next.tab, shop);
       assert.isUndefined(next.notice);
@@ -1440,6 +1505,59 @@ it.effect("keeps what was typed on a page whose script changes its address, unti
     yield* goesTo("https://shop.example.test/thanks", 2);
     yield* TestClock.adjust(Duration.minutes(1));
     assert.strictEqual(yield* kind, "parked");
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("counts nothing as typed on the page a tab gets on another browser", () =>
+  Effect.gen(function* () {
+    const { tools } = yield* Browser;
+    const bot = yield* createBot("Ana");
+    const { attached } = yield* desktop(laptop);
+    const ref = yield* open(bot.id, "https://form.example.test/");
+    // A later document than any the server's page gets to.
+    yield* tools.navigate(bot.id, { url: "https://form.example.test/2" }).pipe(Effect.orDie);
+    yield* tools.act(bot.id, ref, { action: "type", text: "Lisbon" }).pipe(Effect.orDie);
+    yield* Scope.close(attached, Exit.void);
+    // Within the grace: the tab still waits for its desktop.
+    yield* tools.snapshot(bot.id, { tab: ref }).pipe(Effect.orDie);
+    assert.strictEqual((yield* whereNow(ref))?.kind, "server");
+    yield* TestClock.adjust(Duration.minutes(6));
+    assert.strictEqual((yield* whereNow(ref))?.kind, "parked");
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("keeps what the person types on a page that opened again and still loads", () =>
+  Effect.gen(function* () {
+    const browser = yield* Browser;
+    const server = yield* TestServerBrowser;
+    const bot = yield* createBot("Ana");
+    const [ref] = yield* fourParked(bot.id);
+    assert.isDefined(ref);
+    const loaded = yield* Deferred.make<void>();
+    yield* server.opensTake(Deferred.await(loaded));
+    const looking = yield* looksAt(ref);
+    yield* opening(ref);
+    const host = yield* server.running;
+    yield* heard(host);
+    const says = (title: string, document: number) =>
+      Effect.gen(function* () {
+        const page = (yield* host.tabs).find((each) => each.tab === ref);
+        assert.isDefined(page);
+        yield* host.emit({ type: "tab.changed", page: { ...page, title }, document });
+        yield* Effect.repeat(Effect.yieldNow, { times: 50 });
+      });
+    // Its document begins before the tab is there, and is done loading after the person typed.
+    yield* says("Form", 1);
+    yield* Deferred.succeed(loaded, undefined);
+    yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref && tab.where.kind === "server"));
+    yield* browser.typedIn(ref);
+    yield* says("Form, loaded", 1);
+    yield* Scope.close(looking, Exit.void);
+    yield* TestClock.adjust(Duration.minutes(10));
+    assert.strictEqual((yield* whereNow(ref))?.kind, "server");
+    yield* says("Thanks", 2);
+    yield* TestClock.adjust(Duration.minutes(1));
+    assert.strictEqual((yield* whereNow(ref))?.kind, "parked");
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
@@ -1567,6 +1685,45 @@ it.effect("keeps a tab its app brought back while it opened, once the person lef
     yield* Effect.repeat(Effect.yieldNow, { times: 50 });
     assert.deepStrictEqual(yield* whereNow(ref), { kind: "desktop", device: laptop });
     assert.isFalse((yield* back.calls).some((call) => call.call === "tab.close"));
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("gives up the server's opening of a tab its own computer came back with", () =>
+  Effect.gen(function* () {
+    const server = yield* TestServerBrowser;
+    const bot = yield* createBot("Ana");
+    const { host, attached } = yield* desktop(laptop);
+    const ref = yield* open(bot.id, "https://news.example.test/");
+    yield* Scope.close(attached, Exit.void);
+    yield* TestClock.adjust(DESKTOP_GRACE);
+    yield* server.opensTake(Effect.never);
+    // The person still looks at it: the computer has it, so the server's page is for nothing.
+    yield* looksAt(ref);
+    yield* opening(ref);
+    yield* attach(host);
+    const running = yield* server.running;
+    while ((yield* running.tabs).length > 0) yield* Effect.yieldNow;
+    assert.deepStrictEqual(yield* whereNow(ref), { kind: "desktop", device: laptop });
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("opens a page for who looks again while its opening is still being given up", () =>
+  Effect.gen(function* () {
+    const server = yield* TestServerBrowser;
+    const bot = yield* createBot("Ana");
+    const [ref] = yield* fourParked(bot.id);
+    assert.isDefined(ref);
+    // A browser that cannot stop at once, as one that is making the page.
+    const made = yield* Deferred.make<void>();
+    yield* server.opensTake(Effect.uninterruptible(Deferred.await(made)));
+    const looking = yield* looksAt(ref);
+    yield* opening(ref);
+    yield* Scope.close(looking, Exit.void);
+    yield* looksAt(ref);
+    yield* Effect.repeat(Effect.yieldNow, { times: 50 });
+    yield* server.opensTake(Effect.void);
+    yield* Deferred.succeed(made, undefined);
+    yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref && tab.where.kind === "server"));
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 

@@ -630,6 +630,8 @@ export const BROWSER_NOTES = {
     `A page you were on opened a new tab, ${ref}. Name it in \`tab\` to work there.`,
   closedNewTab: (opener: string) =>
     `The tab you closed was a new one, which the page you were on had opened. That page is still open, in ${opener}, which is your current tab again.`,
+  currentClosed: (now: string) =>
+    `The tab you were on closed, and your current tab is now ${now}. Take a fresh snapshot before you act there, or name another tab in \`tab\`.`,
   actedSince: (name: string) =>
     `${name} acted on this tab since you last used it. Take a fresh snapshot before you act.`,
   downloaded: (path: string) => `A file downloaded from this tab is in your workspace at ${path}.`,
