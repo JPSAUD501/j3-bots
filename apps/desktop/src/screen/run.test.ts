@@ -892,6 +892,23 @@ it.effect("presses nothing by itself when they go on to say something else", () 
   }).pipe(Effect.scoped),
 );
 
+it.effect("waits with a press they go on to say the place of, and does it once they did", () =>
+  Effect.gen(function* () {
+    const { run, acts } = yield* openRun();
+    run.spoken(listens);
+    yield* TestClock.adjust(0);
+    run.heard(named(1));
+    hears(run, "Open the orders");
+    yield* TestClock.adjust(100);
+    hears(run, ", there on the");
+    yield* TestClock.adjust(STOPS_MS - 100);
+    assert.deepStrictEqual(acts, []);
+    hears(run, " left");
+    yield* TestClock.adjust(FIRST_ACT_MS);
+    assert.strictEqual(acts.length, 1);
+  }).pipe(Effect.scoped),
+);
+
 it.effect("leaves no trace of talk that asked nothing, and asks with what comes after it", () =>
   Effect.gen(function* () {
     const views: Array<RunView["phase"]> = [];

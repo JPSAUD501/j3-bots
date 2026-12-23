@@ -21,7 +21,10 @@ const names: ScreenNames = [
 const pressed = (
   said: string,
   { over = false, whole = true, language = "pt-BR" as Language } = {},
-) => pressIn(said, { language, names, whole, over })?.name ?? null;
+) => {
+  const place = pressIn(said, { language, names, whole, over });
+  return place === null || place.trails ? null : place.name;
+};
 
 it("knows what is asked to be pressed the moment its name is whole", () => {
   assert.strictEqual(pressed("Clica em Clientes"), "Clientes");

@@ -843,9 +843,12 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
             clears();
             const rested = lastMove;
             arrives ??= goTo(target);
-            // Nobody but these words says what the app presses by itself.
-            const sure = isOwn && current.written === null ? saidAt + SURE_MS : 0;
-            yield* Effect.sleep(Duration.millis(Math.max(0, arrives - now(), sure - now())));
+            while (true) {
+              // Each word that comes meanwhile has it wait again.
+              const left = Math.max(arrives, isOwn ? sureOf(current) : 0) - now();
+              if (left <= 0) break;
+              yield* Effect.sleep(Duration.millis(left));
+            }
             if (lastMove === rested) break;
             // With the arrow on it in the pictures, the place cannot be compared again.
             if (ports.ownInPictures) {
@@ -1198,7 +1201,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
             written === null && said !== null
               ? { _tag: "said", ...said }
               : { _tag: "written", text: "", offer: null, ...written },
-          pressed: current.pressed ? press : null,
+          pressed: current.pressed && press !== null ? { name: press.name, at: press.at } : null,
           outcomes: takeOutcomes(),
           ...look(sight),
         });
@@ -1438,6 +1441,13 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
    * or was only to see what the press before it did.
    */
   const pressSaid = (): Place | null => {
+    const said = pressNew();
+    if (said?.trails !== false) return null;
+    // The next request begins with these words.
+    if (request?.pressed === true) talk.next();
+    return said;
+  };
+  const pressNew = (): Place | null => {
     if (!ready || !isNamed()) return null;
     if (request === null) return talk.press("all", now());
     if (request.written !== null) return null;
@@ -1445,9 +1455,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     if (!request.pressed) return talk.press("all", now());
     // Until the bot is told of the first, what is new is not known apart from it.
     if (!asked) return null;
-    const next = talk.press("since", now());
-    if (next !== null) talk.next();
-    return next;
+    return talk.press("since", now());
   };
 
   /** Has what was said looked at now, and again once the person stops. */
@@ -1476,9 +1484,10 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     if (request === null || its === null) press = pressSaid();
     else {
       const said = talk.press("all", now());
-      if (said?.name !== its.name) {
+      if (request !== null && said?.name === its.name) request.press = said;
+      else {
         // Something else, which is pressed in its place when it is as plain.
-        press = said;
+        press = said?.trails === false ? said : null;
         request.press = null;
         if (doing !== null) Deferred.doneUnsafe(doing.stopped, Effect.succeed("said"));
       }
@@ -1498,6 +1507,15 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
   };
   const spokeIn = (ms: number) => {
     stopping = runFork(Effect.sleep(Duration.millis(ms)).pipe(Effect.andThen(Effect.sync(spoke))));
+  };
+
+  /**
+   * When what the app presses by their words may be pressed: nobody but those
+   * words says it, so any that make it another are to come first.
+   */
+  const sureOf = ({ written, press }: Request): number => {
+    if (written !== null) return 0;
+    return press?.trails === true ? talk.restsAt() : saidAt + SURE_MS;
   };
 
   /** The person is at what the bot was at: it lets go. */

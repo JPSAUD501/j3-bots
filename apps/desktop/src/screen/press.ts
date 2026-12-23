@@ -74,6 +74,8 @@ export const asksPress = (said: string, language: Language): boolean => {
 export interface Place {
   readonly name: string;
   readonly at: ScreenPoint;
+  /** They began to say where it is, or something else: it is not begun, nor given up, until that is known. */
+  readonly trails: boolean;
 }
 
 /**
@@ -120,10 +122,9 @@ export const pressIn = (
     if (other !== undefined || one.at === null || matters(one.words)) return null;
     const after = rest.slice(longest);
     const [next, then] = after;
-    // Until they stop, its last word must be a place's own: "na" may begin anything.
-    const placed =
-      after.every((word) => PLACES[language].has(word)) &&
-      (over || !LINKS[language].has(after.at(-1) ?? ""));
+    const placed = after.every((word) => PLACES[language].has(word));
+    // "Na" may begin anything, while they speak.
+    const trails = placed && !over && LINKS[language].has(after.at(-1) ?? "");
     if (next !== undefined && !placed && !AFTER[language].has(next)) return null;
     if (next === "por" && (then === undefined ? over : then !== "favor")) return null;
     const longer = ({ words: its }: { readonly words: ReadonlyArray<string> }) => {
@@ -132,7 +133,7 @@ export const pressIn = (
     };
     return !over && next === undefined && (!whole || known.some(longer))
       ? null
-      : { name: one.name, at: one.at };
+      : { name: one.name, at: one.at, trails };
   }
   return null;
 };
