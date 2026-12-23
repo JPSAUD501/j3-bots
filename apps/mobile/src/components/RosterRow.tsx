@@ -5,6 +5,7 @@ import {
   littleOneDots,
   littleOnesAtWork,
   MAX_SHOWN_LITTLE_ONES,
+  rosterTime,
 } from "@j3-bots/client-runtime/presentation";
 import {
   activityTime,
@@ -175,7 +176,8 @@ export function RosterRow({
   const name = itemName(item);
   // What a bot is for, under its name, before what it is doing.
   const title = item._tag === "bot" ? item.bot.profile.title : "";
-  const time = item.lastActivityAt === null ? null : activityTime(item.lastActivityAt, ctx);
+  const shownAt = rosterTime(item);
+  const time = shownAt === null ? null : activityTime(shownAt, ctx);
   const unreadDot = item.unread && (item._tag === "room" || item.bot.state._tag !== "idle");
   // The row turns muted while pressed or selected: the avatar's light keeps its ring in that color.
   const [pressed, setPressed] = useState(false);

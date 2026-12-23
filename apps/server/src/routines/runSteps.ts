@@ -115,8 +115,9 @@ const cardOf = (
 
 /**
  * The run's card in its owner's conversation (`routine-run`), brought up to
- * date with the run. `notify` tells the operator, as a new entry would: when
- * the run waits for their yes, or failed.
+ * date with the run. What the operator is to hear of, as of a new entry, is
+ * its `news`: the run `asks` for their yes, which also places its owner's row
+ * in the roster, or it `failed`.
  */
 export const runCards = (
   sql: SqlClient.SqlClient,
@@ -125,7 +126,10 @@ export const runCards = (
 ) => {
   const view = runView(sql);
 
-  const refresh = Effect.fn("runCards.refresh")(function* (runId: RoutineRunId, notify: boolean) {
+  const refresh = Effect.fn("runCards.refresh")(function* (
+    runId: RoutineRunId,
+    news: "none" | "asks" | "failed",
+  ) {
     const row = yield* view.cardRow(runId);
     if (Option.isNone(row) || row.value.entry_id === null) return;
     const found = yield* entries.find(row.value.entry_id);
@@ -154,7 +158,7 @@ export const runCards = (
           : shown._tag === "watch-routine-run" && card._tag === "watch-routine-run"
             ? { ...shown, ...card }
             : { ...shown, name: card.name, run: card.run };
-    yield* entries.update(updated, { notify });
+    yield* entries.update(updated, { notify: news !== "none", asks: news === "asks" });
     // A yes that opens or closes changes whether its owner waits on the operator.
     yield* changes.touch({ _tag: "bot", botId: row.value.owner_id });
   }, Effect.orDie);
@@ -287,7 +291,7 @@ export const runStops = (
       }
     }
     yield* changes.record({ _tag: "routines", botId: run.owner_id }, run.routine_id);
-    yield* cards.refresh(run.id, false);
+    yield* cards.refresh(run.id, "none");
     return turns;
   });
 
@@ -371,9 +375,9 @@ export const runSteps = (deps: {
     `,
   });
 
-  const touch = Effect.fn("runSteps.touch")(function* (run: MovingRun, notify: boolean) {
+  const touch = Effect.fn("runSteps.touch")(function* (run: MovingRun, news: "none" | "asks") {
     yield* changes.record({ _tag: "routines", botId: run.owner_id }, run.routine_id);
-    yield* cards.refresh(run.id, notify);
+    yield* cards.refresh(run.id, news);
   });
 
   const identified = (run: MovingRun) => ({
@@ -390,7 +394,7 @@ export const runSteps = (deps: {
   ) {
     yield* sql`UPDATE routine_run_steps SET state = 'skipped' WHERE run_id = ${run.id} AND state = 'todo'`;
     yield* finish(identified(run), status, at);
-    yield* cards.refresh(run.id, status === "failed");
+    yield* cards.refresh(run.id, status === "failed" ? "failed" : "none");
   });
 
   /** Every step ran, or the run stopped quietly: delivered when one of its steps spoke. */
@@ -464,7 +468,7 @@ export const runSteps = (deps: {
         partial = 0, result = NULL, report_json = NULL, report_wake_id = NULL
       WHERE run_id = ${run.id} AND position = ${position}
     `;
-    yield* touch(run, false);
+    yield* touch(run, "none");
     yield* sql.afterCommit(signals.routines.fire);
   });
 
@@ -530,7 +534,7 @@ export const runSteps = (deps: {
             WHERE run_id = ${run.id} AND position = ${position}
           `;
           yield* sql`UPDATE routine_runs SET step = ${position} WHERE id = ${run.id}`;
-          yield* touch(run, true);
+          yield* touch(run, "asks");
           // The runner applies the deadline when it comes.
           yield* sql.afterCommit(signals.routines.fire);
           return;
@@ -624,7 +628,7 @@ export const runSteps = (deps: {
       case "bot-gone":
         return yield* fail(run, position, "bot-gone", { partial: false, result: null }, at);
       case "never-started":
-        if (yield* ended.outcome.retry) return yield* touch(run, false);
+        if (yield* ended.outcome.retry) return yield* touch(run, "none");
         return yield* fail(run, position, "turn-failed", { partial: false, result: null }, at);
       // A Stop of the step's bot ends the run, also after the step reported:
       // what the operator stopped never goes on to the next step.

@@ -20,7 +20,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { BotStore } from "../bots/BotStore.ts";
 import { TelegramSummaries } from "../channels/telegram/Summaries.ts";
-import { Entries, type TargetSummary } from "../entries/Entries.ts";
+import { Entries, laterOf, type TargetSummary } from "../entries/Entries.ts";
 import { previewOf } from "../entries/preview.ts";
 import {
   ChangeLog,
@@ -224,10 +224,7 @@ export const layer = Layer.effect(
           _tag: "bot",
           bot,
           lastEntry: preview(summary),
-          lastActivityAt:
-            lastMessageAt === null || onIt.lastMessageAt === null
-              ? (lastMessageAt ?? onIt.lastMessageAt)
-              : DateTime.max(lastMessageAt, onIt.lastMessageAt),
+          lastActivityAt: laterOf(lastMessageAt, onIt.lastMessageAt),
           unread,
           telegram: {
             username,

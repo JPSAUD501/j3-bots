@@ -1856,7 +1856,8 @@ export const EntryKind = Schema.Literals(entryKinds);
  *   unread unless the operator wrote it.
  * - `record`: something that happened there, as a turn that failed or a
  *   routine that ran. The row previews it and reads unread, so the operator
- *   learns of it, and stays where it is.
+ *   learns of it, and stays where it is. A routine's run that comes to ask
+ *   for a yes, on the card written at its start, places the row from then on.
  * - `work`: what a bot did on its way, or sent a teammate. The row takes no
  *   notice of it, so a bot at work stays in its place until it says something.
  */
@@ -1887,6 +1888,8 @@ export const entryStanding = (kind: Entry["_tag"]): EntryStanding => {
     case "event-routine-run":
     case "watch-routine-run":
       return "record";
+    // The server's roster indexes leave these kinds out by name (its migration
+    // 0120): one added here needs them made again.
     case "work-fold":
     case "handoff":
       return "work";

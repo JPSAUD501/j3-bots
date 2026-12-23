@@ -231,8 +231,9 @@ export const RosterItem = Schema.Union([
     lastEntry: Schema.NullOr(EntryPreview),
     /**
      * When the last message there was sent (`entryStanding`), in either of the
-     * bot's conversations, which places the row; null while there is none, and
-     * the row then stands by when it was created.
+     * bot's conversations, or a run of its routine last asked for a yes, which
+     * places the row; null while there is none, and the row then stands by
+     * when it was created.
      */
     lastActivityAt: Schema.NullOr(Schema.DateTimeUtc),
     /** A bot or J3 Bots wrote something there, not work, after the operator's read mark. */

@@ -28,6 +28,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { Devices } from "../devices/Devices.ts";
 import * as Domain from "../domain.ts";
 import { Presence } from "../presence/Presence.ts";
+import { Roster } from "../roster/Roster.ts";
 import { SettingsService } from "../settings/SettingsService.ts";
 import * as TestDomain from "../testing/domain.ts";
 import {
@@ -292,6 +293,35 @@ it.effect(
       assert.deepStrictEqual(states(run), ["done", "yes", "done"]);
       assert.strictEqual(yield* conflictOf(answer(run.id, "no")), "card-closed");
     }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("brings the owner up the roster once its run asks for a yes, and keeps it there", () =>
+  Effect.gen(function* () {
+    const roster = yield* Roster;
+    const names = Effect.map(roster.items, (items) =>
+      items.flatMap((item) => (item._tag === "bot" ? [item.bot.profile.name] : [])),
+    );
+    const later = TestClock.adjust("1 second");
+    const ana = yield* createBot("Ana");
+    const bia = yield* createBot("Bia");
+    yield* later;
+    yield* sendToBot(bia.id, "Good morning.");
+    yield* later;
+    const routine = yield* ranRoutine(ana, [gather(ana.id), yes, draft(ana.id)]);
+    const first = yield* stepTurn(routine.id, ana.id);
+    // Its run only started: that is a record, which moves nothing.
+    assert.deepStrictEqual(yield* names, ["Bia", "Ana"]);
+
+    yield* later;
+    yield* doStep(first, { result: "3 need a reply", ask: ASK });
+    const waiting = yield* runWhen(routine, (run) => states(run)[1] === "waiting");
+    assert.deepStrictEqual(yield* names, ["Ana", "Bia"]);
+
+    yield* later;
+    yield* answer(waiting.id, "no");
+    yield* settled(routine);
+    assert.deepStrictEqual(yield* names, ["Ana", "Bia"]);
+  }).pipe(Effect.provide(TestDomain.layer)),
 );
 
 it.effect("notifies the phone again when the same run needs the operator again", () =>
