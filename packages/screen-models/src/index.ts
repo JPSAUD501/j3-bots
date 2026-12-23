@@ -2,6 +2,7 @@
 export {
   type EarsCall,
   type HarnessLaunch,
+  type ReadyEars,
   type ScreenEars,
   type ScreenModel,
   ScreenModelFailed,

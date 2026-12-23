@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Language, ScreenNames, ScreenPoint } from "@j3-bots/contracts";
+
+// What asks for nothing but one press of a thing whose place is known: "clica
+// em Pedidos". The app does that itself, the moment the name is whole
+// (decision 0195), and the model sees what came of it. Everything else, and
+// all that leaves any doubt, is for the model alone.
+
+/** The words of `text` alone, without case or accents. */
+export const wordsOf = (text: string): ReadonlyArray<string> =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== "");
+
+const setOf = (words: string): ReadonlySet<string> => new Set(words.split(" "));
+
+/** What may come before the verb, and between it and the name. */
+const LEADS: Readonly<Record<Language, ReadonlySet<string>>> = {
+  en: setOf("please now then ok okay so and can could you just look i want would like to"),
+  "pt-BR": setOf(
+    "por favor agora entao ok ai e depois so pode voce olha eu quero queria gostaria que vai",
+  ),
+};
+const VERBS: Readonly<Record<Language, ReadonlySet<string>>> = {
+  en: setOf("click press tap open go"),
+  // "Fica em" is how "clica em" is often heard.
+  "pt-BR": setOf(
+    "clica clique clicar clicasse aperta aperte apertar apertasse abre abra abrir abrisse fica entra entre entrar",
+  ),
+};
+const LINKS: Readonly<Record<Language, ReadonlySet<string>>> = {
+  en: setOf("on the there here in to button tab menu link icon"),
+  "pt-BR": setOf("em no na o a ali la aqui ai botao aba menu link icone de do da"),
+};
+/** What may follow the name and leaves it as it is: courtesy, or another step. */
+const AFTER: Readonly<Record<Language, ReadonlySet<string>>> = {
+  en: setOf("please and then"),
+  "pt-BR": setOf("por e depois"),
+};
+
+/**
+ * A name of what sends, spends, deletes, installs, changes who can do what, or
+ * says yes to a question that may be about any of these: the bot asks before
+ * it, whatever was said.
+ */
+const MATTERS =
+  /^(?:delet|remov|eras|clear|discard|send|submit|pay|buy|purchas|checkout|publish|post$|instal|uninstal|confirm|accept|agree|allow|approv|reject|authori|sign|log|shut|restart|reset|format|subscrib|unsubscrib|transfer|finish|continu|next$|ok$|okay$|yes$|share|invit|merge|deploy|exclu|apag|elimin|limpar|descart|envi|mand|pag(?:ar|ue|amento)|compr|finaliz|conclu|public|postar|desinstal|aceit|concord|permit|autoriz|aprov|rejeit|recus|assin|cancel|sair|sai$|encerr|deslig|reinici|redefin|restaur|formatar|transfer|avanc|proxim|sim$|compartilh|convid|implant)/;
+
+/** A thing on the screen, and where to press it. */
+export interface Place {
+  readonly name: string;
+  readonly at: ScreenPoint;
+}
+
+/**
+ * What `said` asks to be pressed, by the one name of `names` it gives whole.
+ * With `over` nothing more is said; until then a longer name may still come.
+ */
+export const pressIn = (
+  said: string,
+  {
+    language,
+    names,
+    over,
+  }: {
+    readonly language: Language;
+    readonly names: ScreenNames;
+    readonly over: boolean;
+  },
+): Place | null => {
+  const words = wordsOf(said);
+  let at = 0;
+  while (LEADS[language].has(words[at] ?? "")) at++;
+  if (!VERBS[language].has(words[at] ?? "")) return null;
+  const known = names.map((name) => ({ ...name, words: wordsOf(name.name) }));
+  for (at++; at < words.length; at++) {
+    const rest = words.slice(at);
+    const goesOn = rest.join(" ");
+    const found = known.filter(
+      ({ words: its }) => its.length > 0 && its.every((word, nth) => word === rest[nth]),
+    );
+    const longest = Math.max(0, ...found.map(({ words: its }) => its.length));
+    const [one, other] = found.filter(({ words: its }) => its.length === longest);
+    if (one === undefined) {
+      if (LINKS[language].has(rest[0] ?? "")) continue;
+      return null;
+    }
+    // Two things of one name, or the start of another's.
+    if (other !== undefined || one.at === null || one.words.some((word) => MATTERS.test(word))) {
+      return null;
+    }
+    const next = rest[longest];
+    if (next !== undefined && !AFTER[language].has(next)) return null;
+    const longer = ({ words: its }: { readonly words: ReadonlyArray<string> }) => {
+      const whole = its.join(" ");
+      return whole.length > goesOn.length && whole.startsWith(goesOn);
+    };
+    return !over && next === undefined && known.some(longer)
+      ? null
+      : { name: one.name, at: one.at };
+  }
+  return null;
+};

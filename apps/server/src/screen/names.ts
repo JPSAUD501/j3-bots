@@ -14,6 +14,9 @@ import type { ScreenAccount } from "./accounts.ts";
 import { makeAside } from "./aside.ts";
 import { lineCutter } from "./commands.ts";
 
+/** A line of it: where, when it may be pressed, and the name. */
+const LINE = /^\s*(?:[-*\u2022]\s+)?(?:(\d{1,5})\s*,\s*(\d{1,5})\s+)?(.*?)\s*$/;
+
 /** How many pictures one conversation names. */
 const PICTURES = 6;
 
@@ -21,9 +24,9 @@ const PICTURES = 6;
 const AT_ONCE = 8;
 
 /**
- * Names what is on the screen, for the app to know one as the person says it
- * (decision 0195): it asks the bot at that very moment, sure enough of words
- * that still come. The names are only ever a reason to ask sooner.
+ * Names what is on the screen, and where, for the app to know one as the
+ * person says it (decision 0195): it asks the bot at that very moment, sure
+ * enough of words that still come, or presses it when that is all they asked.
  */
 export const makeNames = Effect.fn("ScreenNames.make")(function* (
   send: (frame: ScreenServerFrame) => Effect.Effect<void>,
@@ -34,21 +37,24 @@ export const makeNames = Effect.fn("ScreenNames.make")(function* (
   let named: ScreenPicture | null = null;
 
   const read = Effect.fn("ScreenNames.read")(
-    function* (account: ScreenAccount, picture: ScreenPicture) {
-      const names = new Set<string>();
+    function* (account: ScreenAccount, picture: ScreenPicture, nth: number) {
+      const names: Array<ScreenNames[number]> = [];
       const cutter = lineCutter();
       let told = 0;
       const take = (line: string) => {
-        const name = line.replace(/^\s*[-*\u2022]\s+/, "").trim();
-        if (name !== "" && name.length <= MAX_LABEL_LENGTH && names.size < MAX_SCREEN_NAMES) {
-          names.add(name);
+        const [, x, y, name = ""] = LINE.exec(line) ?? [];
+        if (name === "" || name.length > MAX_LABEL_LENGTH || names.length >= MAX_SCREEN_NAMES) {
+          return;
         }
+        const at = x === undefined || y === undefined ? null : { x: Number(x), y: Number(y) };
+        const isOn = at !== null && at.x < picture.width && at.y < picture.height;
+        names.push({ name, at: isOn ? at : null });
       };
       const tell = (least: number) =>
         Effect.suspend(() => {
-          if (names.size - told < least) return Effect.void;
-          told = names.size;
-          return send({ type: "names", names: [...names] satisfies ScreenNames });
+          if (names.length - told < least) return Effect.void;
+          told = names.length;
+          return send({ type: "names", picture: nth, names: [...names] });
         });
       yield* ask(account, { text: SCREEN_NAMES_ASK, picture: picture.jpeg, speech: null }).pipe(
         Stream.runForEach((piece) => {
@@ -67,12 +73,12 @@ export const makeNames = Effect.fn("ScreenNames.make")(function* (
   );
 
   return {
-    /** Has the app told the names on `picture`, in place of any still being read. */
-    of: (account: ScreenAccount, picture: ScreenPicture): Effect.Effect<void> =>
+    /** Has the app told the names on `picture`, its `nth`, in place of any still being read. */
+    of: (account: ScreenAccount, picture: ScreenPicture, nth: number): Effect.Effect<void> =>
       Effect.suspend(() => {
         if (named === picture) return Effect.void;
         named = picture;
-        return Effect.asVoid(FiberHandle.run(running, read(account, picture)));
+        return Effect.asVoid(FiberHandle.run(running, read(account, picture, nth)));
       }),
   };
 });

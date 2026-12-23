@@ -8,8 +8,10 @@
 // `HANDS_LOADER`, which reads the program from its stdin first, up to a line
 // that is `HANDS_PROGRAM_END`, and then runs it. From there each line of stdin
 // is one ask, and each line of stdout one thing said, all in ASCII, so the
-// console's code page has no part in it. `windows.ts` is the other side.
+// console's code page has no part in it. `open` comes first, and may be long in
+// coming: until then the program only waits. `windows.ts` is the other side.
 //
+//   open
 //   do <id> move <x> <y>
 //   do <id> click <x> <y> <left|right|middle> <times> <held>
 //   do <id> drag <x> <y> <x> <y> <milliseconds>
@@ -167,11 +169,13 @@ public static class J3Hands {
   static int level;
 
   public static void Run() {
-    // Waits as short as the steps of the pointer's path, for this process.
-    timeBeginPeriod(1);
     level = LevelOf(GetCurrentProcess());
     // UI Automation takes a moment to load, which the first text typed would wait for.
     LookForPassword().Wait(2000);
+    // Made ready ahead of a run: until it opens, nothing the person does is heard.
+    if (Console.In.ReadLine() != "open") Process.GetCurrentProcess().Kill();
+    // Waits as short as the steps of the pointer's path, for this process.
+    timeBeginPeriod(1);
     var listening = new TaskCompletionSource<bool>();
     Start(() => Listen(listening));
     var hands = Start(Work);

@@ -268,9 +268,9 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     ...(openOnScreen === null
       ? {}
       : {
-          openScreen: (botId: BotId, goal: string | null) => {
+          openScreen: (botId, offer) => {
             setShown(false);
-            openOnScreen(botId, goal);
+            openOnScreen(botId, offer);
           },
         }),
     setShown: setOnScreen,

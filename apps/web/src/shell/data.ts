@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { TeamIntents } from "@j3-bots/client-runtime/teamDrag";
 import type { ProviderActions } from "../components/ProviderFix";
+import type { OpenBot } from "../components/ScreenOffer";
 import type { QuickSend, SearchMessages } from "@j3-bots/client-runtime/react";
 import type {
   Addressing,
@@ -467,10 +468,10 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   readonly recordScreen?: (target: AppTarget) => void;
   /**
    * In the desktop app facing a server that serves it, puts the bot on the
-   * person's screen (decision 0192), with `goal` already written in its bar.
+   * person's screen (decision 0192), at what it offered when that was pressed.
    * Absent elsewhere, where a bot's offer to do so says to open the app.
    */
-  readonly openScreen?: (botId: BotId, goal: string | null) => void;
+  readonly openScreen?: OpenBot;
   /** Resolves with the new bot's id once the server has created it, or with why it did not. */
   readonly createBot: (draft: NewBot) => Promise<IntentResult<BotId>>;
   readonly newBot: () => void;

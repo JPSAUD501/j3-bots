@@ -12,7 +12,7 @@ import {
   startAppServer,
 } from "./appServer.ts";
 import { sessionFolder } from "./child.ts";
-import type { HarnessLaunch, ScreenEars, ScreenModelFailed } from "./model.ts";
+import type { HarnessLaunch, ReadyEars, ScreenEars, ScreenModelFailed } from "./model.ts";
 
 /**
  * Codex's live voice as ears alone (decision 0195): a call between the page
@@ -85,12 +85,7 @@ const open = Effect.fn("CodexEars.open")(function* (
   launch: HarnessLaunch,
   model: string,
   folder: string,
-  call: Parameters<ScreenEars["open"]>[0],
-): Effect.fn.Return<
-  Effect.Success<ReturnType<ScreenEars["open"]>>,
-  ScreenModelFailed,
-  Scope.Scope
-> {
+): Effect.fn.Return<ReadyEars, ScreenModelFailed, Scope.Scope> {
   const own = yield* sessionFolder(folder);
   const answer = yield* Deferred.make<string, ScreenModelFailed>();
   const ended = yield* Deferred.make<never, ScreenModelFailed>();
@@ -154,37 +149,40 @@ const open = Effect.fn("CodexEars.open")(function* (
       }),
     }),
   );
-  yield* Effect.acquireRelease(
-    server.request(
-      "thread/realtime/start",
-      {
-        threadId: thread,
-        version: "v3",
-        // The only one a call takes: what it says is never played.
-        outputModality: "audio",
-        includeStartupContext: false,
-        clientManagedHandoffs: true,
-        delegationAckFiller: false,
-        prompt: call.prompt,
-        initialItems: [{ role: "developer", text: call.vocabulary }],
-        transport: { type: "webrtc", sdp: call.offer },
+  const take = Effect.fn("CodexEars.take")(function* (call: Parameters<ReadyEars["take"]>[0]) {
+    yield* Effect.acquireRelease(
+      server.request(
+        "thread/realtime/start",
+        {
+          threadId: thread,
+          version: "v3",
+          // The only one a call takes: what it says is never played.
+          outputModality: "audio",
+          includeStartupContext: false,
+          clientManagedHandoffs: true,
+          delegationAckFiller: false,
+          prompt: call.prompt,
+          initialItems: [{ role: "developer", text: call.vocabulary }],
+          transport: { type: "webrtc", sdp: call.offer },
+        },
+        Option.some,
+      ),
+      () => {
+        server.ask("thread/realtime/stop", { threadId: thread }, () => undefined);
+        return Deferred.await(closed).pipe(Effect.timeoutOption(STOP_BUDGET));
       },
-      Option.some,
-    ),
-    () => {
-      server.ask("thread/realtime/stop", { threadId: thread }, () => undefined);
-      return Deferred.await(closed).pipe(Effect.timeoutOption(STOP_BUDGET));
-    },
-  );
-  return {
-    answer: yield* Deferred.await(answer).pipe(
-      Effect.timeoutOrElse({
-        duration: ANSWER_BUDGET,
-        orElse: () => Effect.fail(codexFailed("unavailable", "The live voice did not answer")),
-      }),
-    ),
-    ended: Deferred.await(ended),
-  };
+    );
+    return {
+      answer: yield* Deferred.await(answer).pipe(
+        Effect.timeoutOrElse({
+          duration: ANSWER_BUDGET,
+          orElse: () => Effect.fail(codexFailed("unavailable", "The live voice did not answer")),
+        }),
+      ),
+      ended: Deferred.await(ended),
+    };
+  });
+  return { take };
 });
 
 /** Codex's live voice, with `model` for the turns it begins and never gets to finish. */
@@ -193,6 +191,5 @@ export const codexEars = (input: {
   readonly model: string;
   readonly folder: string;
 }): ScreenEars => ({
-  open: (call) =>
-    Effect.flatMap(input.launch, (launch) => open(launch, input.model, input.folder, call)),
+  open: Effect.flatMap(input.launch, (launch) => open(launch, input.model, input.folder)),
 });

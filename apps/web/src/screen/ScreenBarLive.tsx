@@ -10,10 +10,10 @@ import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "rea
 import { flushSync } from "react-dom";
 import { useI18n } from "../app/context";
 import type { DesktopScreen } from "../live/desktopScreen";
-import { openMicrophone } from "../live/microphone";
 import { makeEars } from "./ears";
 import { type Eyes, openEyes } from "./eyes";
-import { microphoneOff, toldPointsOnly } from "./kept";
+import { openHeldMicrophone } from "./heldMicrophone";
+import { heardBefore, microphoneOff, toldPointsOnly } from "./kept";
 import { useSeeThroughPage } from "./page";
 import { standsBeside } from "./question";
 import { offerCall } from "./realtime";
@@ -77,14 +77,22 @@ export function ScreenBarLive({ app }: { readonly app: DesktopScreen }) {
   }, [app, source]);
 
   const [ears] = useState(() =>
-    makeEars({ open: openMicrophone, call: offerCall, say: app.said, off: microphoneOff }),
+    makeEars({
+      open: openHeldMicrophone,
+      call: offerCall,
+      say: app.said,
+      off: microphoneOff,
+      before: heardBefore,
+    }),
   );
   const hearing = useReadable(ears.state);
   const { live = null, phrases = null } = bar?.hears ?? {};
   const running = (bar?.hears ?? null) !== null;
+  const opening = !running && bar?.phase._tag === "opening";
   useEffect(() => {
-    ears.hearing(running ? { live, phrases } : null, locale);
-  }, [ears, running, live, phrases, locale]);
+    if (opening) ears.expect(locale);
+    else ears.hearing(running ? { live, phrases } : null, locale);
+  }, [ears, opening, running, live, phrases, locale]);
   useEffect(() => ears.close, [ears]);
 
   const said = (what: ScreenBarSaid) => {

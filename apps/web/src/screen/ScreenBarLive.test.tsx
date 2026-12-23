@@ -27,7 +27,6 @@ const bar: ScreenBarState = {
   phase: { _tag: "ready" },
   beside: null,
   balloon: null,
-  goal: null,
   hears: null,
   acts: true,
   account: null,
@@ -134,8 +133,16 @@ describe("the bar's page", () => {
   it("says once that the bot can only point here, until the person asks for something", async () => {
     const words = "Scout can see and point here, but not click.";
     const app = await open();
-    await app.show({ ...bar, acts: false, goal: "Show me where" });
+    await app.show({ ...bar, acts: false });
     expect(container.textContent).toContain(words);
+    act(() => {
+      const field = container.querySelector("input");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        field,
+        "Show me where",
+      );
+      field?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     act(() => container.querySelector("form")?.requestSubmit());
     expect(app.said).toContainEqual({ _tag: "write", text: "Show me where" });
     expect(container.textContent).not.toContain(words);

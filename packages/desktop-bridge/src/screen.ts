@@ -3,6 +3,7 @@ import {
   Avatar,
   BotId,
   DeviceId,
+  EntryId,
   Label,
   Language,
   MAX_SCREEN_CALL_LENGTH,
@@ -39,15 +40,20 @@ export const ScreenHome = Schema.NullOr(Schema.Struct({ bot: ScreenBot, pairing:
 export type ScreenHome = typeof ScreenHome.Type;
 
 /**
- * Puts a bot on the screen, from any page of the app: `goal` is what the
- * person asks, already in the bar's field, when a bot's offer names one.
+ * What a bot offered to do on the screen, in the message `entryId`, and the
+ * person pressed: that asks for it.
  */
+export const ScreenOffered = Schema.Struct({
+  entryId: EntryId,
+  goal: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SCREEN_GOAL_LENGTH)),
+});
+export type ScreenOffered = typeof ScreenOffered.Type;
+
+/** Puts a bot on the screen, from any page of the app, at what it offered when it did. */
 export const ScreenOpen = Schema.Struct({
   bot: ScreenBot,
   pairing: DeviceId,
-  goal: Schema.NullOr(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SCREEN_GOAL_LENGTH)),
-  ),
+  offer: Schema.NullOr(ScreenOffered),
 });
 export type ScreenOpen = typeof ScreenOpen.Type;
 
@@ -163,8 +169,6 @@ export const ScreenBar = Schema.Struct({
   beside: Schema.NullOr(ScreenBeside),
   /** What the bot said last about nothing on the screen; `writing` while its words still come. */
   balloon: Schema.NullOr(Schema.Struct({ text: ScreenWords, writing: Schema.Boolean })),
-  /** What is in the field as the bar opens: a bot's offer. */
-  goal: Schema.NullOr(Schema.String),
   /** What hears the person, by its name; null while nothing can, the run not being there. */
   hears: Schema.NullOr(ScreenHearing),
   /** Whether the bot can use the mouse and the keyboard here, or only show things. */

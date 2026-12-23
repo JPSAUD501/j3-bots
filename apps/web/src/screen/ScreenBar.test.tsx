@@ -22,6 +22,7 @@ const on: EarsState = {
   _tag: "on",
   level: { open: () => ({ read: () => 0, close: nothing }) },
   by: "ChatGPT",
+  takes: true,
   worded: 0,
 };
 const spoke: EarsState = { ...on, worded: 1 };
@@ -30,7 +31,6 @@ const barOf = (phase: ScreenPhase, changes: Partial<ScreenBarState> = {}): Scree
   phase,
   beside: null,
   balloon: null,
-  goal: null,
   hears: { live: "ChatGPT", phrases: null },
   acts: true,
   account: "ChatGPT",
@@ -105,12 +105,6 @@ describe("the bar of a bot on the screen", () => {
       { _tag: "write", text: "Why is this late?" },
     ]);
     expect(field()?.value).toBe("");
-  });
-
-  it("opens with what the bot offered in the field, and sends nothing by itself", () => {
-    show(barOf({ _tag: "ready" }, { goal: "Export the hours" }));
-    expect(field()?.value).toBe("Export the hours");
-    expect(said).toEqual([]);
   });
 
   it("becomes the field when its line is clicked while the bot works, with Stop still there", () => {
@@ -249,15 +243,6 @@ describe("the bar of a bot on the screen", () => {
     expect(said).toEqual([{ _tag: "typing", on: true }]);
     write("");
     expect(said.at(-1)).toEqual({ _tag: "typing", on: false });
-  });
-
-  it("lets the bot begin at what was said over an offer nobody touched", () => {
-    const goal = "Export the hours";
-    show(barOf({ _tag: "ready" }, { goal }), 1, on);
-    expect(field()?.value).toBe(goal);
-    show(barOf({ _tag: "working", doing: null }, { goal }), 1, spoke);
-    expect(said).toEqual([]);
-    expect(field()).toBeNull();
   });
 
   it("shows what the bot begins at when they speak over the field they opened once it was stopped", () => {

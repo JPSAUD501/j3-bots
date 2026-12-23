@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { codexEars } from "./ears.ts";
 import { fakeHarness } from "./fakeHarness.ts";
+import type { ScreenEars } from "./model.ts";
 
 /**
  * Codex's app server with a live voice: it answers a call's offer, and then
@@ -52,7 +53,11 @@ const earsOn = Effect.fnUntraced(function* (config: unknown, before = "") {
     }),
   };
 });
-const callOf = (offer: string) => ({ offer, prompt: "Only listen.", vocabulary: "Ada" });
+/** Has `ears` readied, and then take a call. */
+const take = (ears: ScreenEars, offer: string) =>
+  Effect.flatMap(ears.open, (ready) =>
+    ready.take({ offer, prompt: "Only listen.", vocabulary: "Ada" }),
+  );
 
 const Noted = Schema.fromJsonString(
   Schema.Struct({
@@ -70,7 +75,7 @@ describe.skipIf(process.platform === "win32")("live ears on Codex", () => {
       const { ears, notes } = yield* earsOn({});
       const answer = yield* Effect.scoped(
         Effect.gen(function* () {
-          const call = yield* ears.open(callOf("offer"));
+          const call = yield* take(ears, "offer");
           while (!(yield* asked(notes)).some(({ method }) => method === "turn/interrupt")) {
             yield* Effect.sleep("10 millis");
           }
@@ -91,7 +96,7 @@ describe.skipIf(process.platform === "win32")("live ears on Codex", () => {
     Effect.gen(function* () {
       const beside = Effect.fnUntraced(function* (config: unknown) {
         const { ears, notes } = yield* earsOn(config);
-        yield* Effect.scoped(ears.open(callOf("offer")));
+        yield* Effect.scoped(take(ears, "offer"));
         const thread = (yield* asked(notes)).find(({ method }) => method === "thread/start");
         const given = yield* Schema.decodeUnknownEffect(
           Schema.Struct({
@@ -111,7 +116,7 @@ describe.skipIf(process.platform === "win32")("live ears on Codex", () => {
         "https://proxy.example/v1",
       );
       const { ears, notes } = yield* earsOn({ model_provider: "j3", model_providers: { j3: {} } });
-      const failure = yield* Effect.flip(Effect.scoped(ears.open(callOf("offer"))));
+      const failure = yield* Effect.flip(Effect.scoped(take(ears, "offer")));
       assert.strictEqual(failure.reason, "unavailable");
       assert.isFalse(
         (yield* asked(notes)).some(({ method }) => method === "thread/realtime/start"),
@@ -127,7 +132,7 @@ describe.skipIf(process.platform === "win32")("live ears on Codex", () => {
         ["unexpected status 401 Unauthorized secret", "signed-out"],
         ["unexpected status 404 Not Found secret", "unavailable"],
       ] as const) {
-        const failure = yield* Effect.flip(Effect.scoped(ears.open(callOf(`fail ${message}`))));
+        const failure = yield* Effect.flip(Effect.scoped(take(ears, `fail ${message}`)));
         assert.strictEqual(failure.reason, reason);
         assert.notInclude(failure.detail, "secret");
       }
@@ -138,7 +143,7 @@ describe.skipIf(process.platform === "win32")("live ears on Codex", () => {
     Effect.gen(function* () {
       const { ears } = yield* earsOn({}, `process.env.FAKE_ENDS = "yes";`);
       const failure = yield* Effect.flip(
-        Effect.scoped(Effect.flatMap(ears.open(callOf("offer")), ({ ended }) => ended)),
+        Effect.scoped(Effect.flatMap(take(ears, "offer"), ({ ended }) => ended)),
       );
       assert.strictEqual(failure.reason, "unavailable");
     }).pipe(Effect.scoped),

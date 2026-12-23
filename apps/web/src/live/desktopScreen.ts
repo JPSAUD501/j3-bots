@@ -11,6 +11,7 @@ import {
   ScreenLooked,
   ScreenMarks,
   ScreenNotes,
+  type ScreenOffered,
   ScreenOpen,
   ScreenSame,
 } from "@j3-bots/desktop-bridge/screen";
@@ -79,11 +80,11 @@ const screenOf = (bridge: HostedBridge): DesktopScreen => ({
 /** Puts one of `bots`, of the server under `pairing`, on the screen. */
 export const screenOpener =
   (screen: DesktopScreen, bots: ReadonlyArray<Bot>, pairing: DeviceId) =>
-  (botId: BotId, goal: string | null): void => {
+  (botId: BotId, offer: ScreenOffered | null): void => {
     const bot = bots.find((one) => one.id === botId);
     if (bot === undefined) return;
     const { name, avatar } = bot.profile;
-    screen.open({ bot: { id: bot.id, name, avatar }, pairing, goal });
+    screen.open({ bot: { id: bot.id, name, avatar }, pairing, offer });
   };
 
 /** The screen's calls, when this page runs in the desktop app. In a browser, `null`. */

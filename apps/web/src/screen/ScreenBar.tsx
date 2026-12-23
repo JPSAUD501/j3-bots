@@ -142,13 +142,13 @@ const faceOf = ({ phase, balloon }: ScreenBarState, ears: EarsState): AvatarStat
     case "problem":
       return phase.problem === "offline" ? "offline" : "blocked";
     case "opening":
-      return "thinking";
+      return ears._tag === "on" && ears.takes ? "listening" : "thinking";
     case "working":
       if (balloon?.writing === true) return "speaking";
       return phase.doing === null ? "thinking" : "working";
     case "ready":
     case "stopped":
-      return ears._tag === "on" && ears.by !== null ? "listening" : "idle";
+      return ears._tag === "on" && ears.takes ? "listening" : "idle";
     case "consent":
     case "waiting":
       return "idle";
@@ -177,18 +177,8 @@ export function ScreenBar({
   const asks = phase._tag === "asking" || phase._tag === "yours";
   // The person turned the line into the field.
   const [writing, setWriting] = useState(false);
-  const [text, setText] = useState(bar.goal ?? "");
-  // The text is the person's own, and not what a bot offered.
-  const [wrote, setWrote] = useState(false);
-  const [goal, setGoal] = useState(bar.goal);
-  if (bar.goal !== goal) {
-    setGoal(bar.goal);
-    if (bar.goal !== null) {
-      setText(bar.goal);
-      setWrote(false);
-    }
-  }
-  const written = wrote && text.trim() !== "";
+  const [text, setText] = useState("");
+  const written = text.trim() !== "";
   // They took the field while the bot was at something, to write: until they speak instead.
   const [claim, setClaim] = useState<{ readonly worded: number } | null>(null);
   const worded = ears._tag === "on" ? ears.worded : 0;
@@ -243,17 +233,18 @@ export function ScreenBar({
     );
   }
 
-  /** What the empty field says: to speak only once something hears them, which takes a moment as it opens. */
+  /** What the empty field says: to speak only once nothing they say is lost. */
   const invitation = () => {
-    if (phase._tag === "opening") return t("screenBar.opening");
-    if (ears._tag === "on" && ears.by === null) return t("screenBar.microphone.starting");
-    if (!resting) return t("screenBar.askElse");
+    const speak = ears._tag === "on" && ears.takes;
+    if (phase._tag === "opening" && !speak) return t("screenBar.opening");
+    if (ears._tag === "on" && !speak) return t("screenBar.microphone.starting");
+    if (!resting && phase._tag !== "opening") return t("screenBar.askElse");
     return t(ears._tag === "on" ? "screenBar.tell" : "screenBar.ask", { name: bot.name });
   };
   const answer = (yes: boolean) =>
     said(phase._tag === "asking" ? { _tag: "answer", yes } : { _tag: yes ? "did" : "stop" });
-  // Nothing does with no run there.
-  const canHear = bar.hears !== null;
+  // Nothing does with no run there, unless one is on its way.
+  const canHear = bar.hears !== null || ears._tag === "on";
   if (asks && standsBeside(bar)) {
     return (
       <QuestionBeside
@@ -303,7 +294,6 @@ export function ScreenBar({
             placeholder={invitation()}
             onText={(next) => {
               setText(next);
-              setWrote(true);
               // What is being written stays in sight, whatever the bot begins at meanwhile.
               if (next !== "") setWriting(true);
             }}
@@ -512,7 +502,7 @@ function Microphone({
       title={
         on && ears.by !== null ? t("screenBar.microphone.heardBy", { account: ears.by }) : label
       }
-      className={cn("size-7", on && (ears.by === null ? "opacity-60" : "text-accent"))}
+      className={cn("size-7", on && (ears.takes ? "text-accent" : "opacity-60"))}
       {...(onNote && { style: { color: speech.answer } })}
       onClick={onClick}
     >

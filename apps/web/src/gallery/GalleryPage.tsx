@@ -2229,7 +2229,13 @@ function ScreenRecordingSection() {
 }
 
 const earsOff: EarsState = { _tag: "off", why: null };
-const earsOn = { _tag: "on", level: heldLevel, by: "ChatGPT", worded: 0 } satisfies EarsState;
+const earsOn = {
+  _tag: "on",
+  level: heldLevel,
+  by: "ChatGPT",
+  takes: true,
+  worded: 0,
+} satisfies EarsState;
 
 /** A wallpaper under what floats over the screen, a light one or a dark one, as a photo would be. */
 const wallpapers: Readonly<Record<keyof Themed, string>> = {
@@ -2384,7 +2390,7 @@ function OnYourScreenSection() {
                 height={64}
                 wallpaper={theme}
                 bar={sampleBar(scout, { _tag: "ready" })}
-                ears={{ ...earsOn, by: null }}
+                ears={{ ...earsOn, by: null, takes: false }}
               />
               <BarFrame
                 label="Ready, with the microphone off"
@@ -2399,16 +2405,6 @@ function OnYourScreenSection() {
                 wallpaper={theme}
                 bar={sampleBar(scout, { _tag: "ready" })}
                 ears={{ _tag: "off", why: "nobody" }}
-              />
-              <BarFrame
-                label="Ready, with what the bot offered"
-                height={64}
-                wallpaper={theme}
-                bar={sampleBar(
-                  scout,
-                  { _tag: "ready" },
-                  { goal: "Export this month’s hours as a CSV" },
-                )}
               />
               <BarFrame
                 label="Ready, where it can only point"

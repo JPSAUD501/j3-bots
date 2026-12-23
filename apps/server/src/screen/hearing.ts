@@ -13,12 +13,15 @@ import {
   renderEarsVocabulary,
   SCREEN_PHRASE_INSTRUCTIONS,
 } from "@j3-bots/prompts";
-import { ScreenModelFailed } from "@j3-bots/screen-models";
+import { type ReadyEars, type ScreenEars, ScreenModelFailed } from "@j3-bots/screen-models";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FiberHandle from "effect/FiberHandle";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import type { Voice } from "../voice/Voice.ts";
 import type { ScreenAccount } from "./accounts.ts";
@@ -31,6 +34,13 @@ const PHRASES = 12;
 
 type Listen = Extract<ScreenClientFrame, { readonly type: "listen" }>;
 type Phrase = Extract<ScreenClientFrame, { readonly type: "phrase" }>;
+
+/** An account's ears, on their way to be ready or already so. */
+interface Seat {
+  readonly on: ProviderId;
+  readonly scope: Scope.Closeable;
+  readonly opening: Fiber.Fiber<Exit.Exit<ReadyEars, ScreenModelFailed>>;
+}
 
 /**
  * What hears a person who speaks to a bot on their screen (decision 0195). An
@@ -46,6 +56,7 @@ export const makeHearing = Effect.fn("ScreenHearing.make")(function* (input: {
   readonly send: (frame: ScreenServerFrame) => Effect.Effect<void>;
 }) {
   const { voice, send } = input;
+  const seats = yield* Scope.fork(yield* Effect.scope);
   const calls = yield* FiberHandle.make<void, never>();
   const phrases = yield* Queue.unbounded<Phrase>();
   /** The accounts that did not take a call, or lost it, the latest last: the others go first. */
@@ -73,30 +84,58 @@ export const makeHearing = Effect.fn("ScreenHearing.make")(function* (input: {
     return able.find(({ provider }) => provider.id === longest) ?? null;
   });
 
+  /** The ears for the next call, readied before it comes: the person waits for no process to start. */
+  let next: Seat | null = null;
+  const openSeat = Effect.fnUntraced(function* (on: ProviderId, ears: ScreenEars) {
+    const scope = yield* Scope.fork(seats);
+    const opening = yield* ears.open.pipe(Scope.provide(scope), Effect.exit, Effect.forkIn(scope));
+    return { on, scope, opening } satisfies Seat;
+  });
+  const leave = ({ scope }: Seat) => Effect.forkIn(Scope.close(scope, Exit.void), seats);
+  const prepare = Effect.gen(function* () {
+    const by = yield* live;
+    if (next !== null && next.on === by?.provider.id) return;
+    const before = next;
+    next = by === null ? null : yield* openSeat(by.provider.id, by.ears);
+    if (before !== null) yield* leave(before);
+  });
+  /** The ears of an account for one call: those that wait for it, unless they could not be readied. */
+  const earsFor = Effect.fnUntraced(function* (on: ProviderId, ears: ScreenEars) {
+    const take = (seat: Seat) =>
+      Effect.andThen(
+        Effect.addFinalizer(() => leave(seat)),
+        Fiber.join(seat.opening),
+      );
+    if (next?.on === on) {
+      const waiting = next;
+      next = null;
+      const ready = yield* take(waiting);
+      if (Exit.isSuccess(ready)) return ready.value;
+    }
+    return yield* yield* Effect.flatMap(openSeat(on, ears), take);
+  });
+
   const hear = Effect.fn("ScreenHearing.hear")(
     function* ({ id, offer, language }: Listen) {
       const by = yield* live;
       if (by === null) return yield* nobody;
       const { provider, ears } = by;
-      return yield* ears
-        .open({
-          offer,
-          prompt: renderEarsPrompt(language),
-          vocabulary: renderEarsVocabulary(language, []),
-        })
-        .pipe(
-          Effect.timeoutOrElse({ duration: TAKES_WITHIN, orElse: () => Effect.fail(noAnswer) }),
-          Effect.tap(({ answer }) =>
-            send({ type: "listening", id, account: provider.name, answer }),
-          ),
-          Effect.flatMap(({ ended }) => ended),
-          Effect.tapError(() =>
-            Effect.sync(() => {
-              silent.delete(provider.id);
-              silent.add(provider.id);
-            }),
-          ),
-        );
+      const call = {
+        offer,
+        prompt: renderEarsPrompt(language),
+        vocabulary: renderEarsVocabulary(language, []),
+      };
+      return yield* earsFor(provider.id, ears).pipe(
+        Effect.flatMap(({ take }) => take(call)),
+        Effect.timeoutOrElse({ duration: TAKES_WITHIN, orElse: () => Effect.fail(noAnswer) }),
+        Effect.tap(({ answer }) => send({ type: "listening", id, account: provider.name, answer })),
+        Effect.flatMap(({ ended }) => ended),
+        Effect.tapError(() => {
+          silent.delete(provider.id);
+          silent.add(provider.id);
+          return prepare;
+        }),
+      );
     },
     Effect.scoped,
     (heard, { id }) => Effect.catchTag(heard, "ScreenModelFailed", deaf(id)),
@@ -146,10 +185,12 @@ export const makeHearing = Effect.fn("ScreenHearing.make")(function* (input: {
         }),
       } satisfies ScreenHearing;
     }),
+    /** Readies what would hear the person live, for their first call to be answered sooner. */
+    prepare,
     /** Answers the page's call, in place of one there is. */
     listen: (call: Listen) => Effect.asVoid(FiberHandle.run(calls, hear(call))),
     /** Ends the call, which is not waited for. */
-    unlisten: Effect.asVoid(FiberHandle.run(calls, Effect.void)),
+    unlisten: Effect.andThen(FiberHandle.run(calls, Effect.void), prepare),
     /** Has a recording written down, after those before it. */
     phrase: (phrase: Phrase) => Effect.asVoid(Queue.offer(phrases, phrase)),
   };

@@ -9,8 +9,8 @@ import {
 } from "@j3-bots/contracts";
 import type { ScreenBarSaid, ScreenEarsCue } from "@j3-bots/desktop-bridge/screen";
 import type { MicrophoneFailure } from "../components/microphoneFailure";
-import type { OpenTrack } from "../live/microphone";
 import type { Level } from "../record/level";
+import type { HeldMicrophone, OpenHeld } from "./heldMicrophone";
 import type { Call, OfferCall } from "./realtime";
 import { makePhrases, makeVoiceFinder, type Phrases } from "./utterance";
 import { wavOf } from "./wav";
@@ -28,6 +28,10 @@ const GOOD_CALL = 60_000;
 const NO_WORDS_FOR = 5 * 60_000;
 /** The words of a voice heard this shortly before it goes off are still to come, and how long they take. */
 const LAST_WORDS = 1_500;
+/** How often it looks whether what was said before has all been given to the call. */
+const CATCHING_UP = 100;
+/** How many pieces of what they said are kept for a recording, where no call takes it: half a minute. */
+const WAITING = 300;
 /** A piece of sound comes every tenth of a second: one older than this says nothing of now. */
 const LEVEL_KEPT = 250;
 
@@ -35,7 +39,7 @@ const LEVEL_KEPT = 250;
 export type ListeningEnd = MicrophoneFailure | ScreenRequestFailure | "silence" | "lost";
 
 export interface Listening {
-  /** How loud it is now, once something hears it. */
+  /** How loud it is now, once what is said is not lost. */
   readonly level: Level;
   /** What there is to hear the person has changed: what is called or recorded from now on goes there. */
   readonly hearing: (hearing: ScreenHearing) => void;
@@ -49,14 +53,22 @@ export interface Listening {
   readonly stop: (dropped?: boolean) => Promise<void>;
 }
 
+/** Where what the person says goes now. */
+interface HeardNow {
+  /** What hears them, by its name; null while nothing does yet. */
+  readonly by: string | null;
+  /** Nothing they say is lost: it is heard, or kept until it is. */
+  readonly takes: boolean;
+}
+
 export interface ListeningOptions {
-  readonly hearing: ScreenHearing;
+  /** Null while it is not known yet: the microphone opens, and what they say is kept. */
+  readonly hearing: ScreenHearing | null;
   readonly language: Language;
-  readonly open: OpenTrack;
+  readonly open: OpenHeld;
   readonly call: OfferCall;
   readonly say: (said: ScreenBarSaid) => void;
-  /** What hears the person now, by its name; null while nothing does yet. */
-  readonly heardBy: (name: string | null) => void;
+  readonly heard: (now: HeardNow) => void;
   /** They said something in words. */
   readonly worded: () => void;
   /** It ended by itself, or never began. */
@@ -79,19 +91,21 @@ export const listen = ({
   open,
   call: offerCall,
   say,
-  heardBy,
+  heard: tell,
   worded,
   ended,
 }: ListeningOptions): Listening => {
   const isVoice = makeVoiceFinder();
   let hearing = first;
-  let microphone: { readonly stop: () => void } | null = null;
+  let microphone: HeldMicrophone | null = null;
+  /** What was said while nothing heard it, for a recording. */
+  let waiting: Array<{ readonly piece: Float32Array; readonly voiced: boolean }> = [];
   let stopping: Promise<void> | null = null;
   const letGo = Promise.withResolvers<void>();
   /** Its words count, and those still to come once the microphone is off. */
   let hears = false;
-  /** Something hears it right now. */
-  let reached = false;
+  /** Nothing that is said right now is lost. */
+  let takes = false;
   let call: Call | null = null;
   let phrases: Phrases | null = null;
   let calledAgain = false;
@@ -111,9 +125,9 @@ export const listen = ({
     words();
     worded();
   };
-  const isHeardBy = (name: string | null) => {
-    reached = name !== null;
-    heardBy(name);
+  const now = (next: HeardNow) => {
+    ({ takes } = next);
+    tell(next);
   };
   const begin = (offer: string | null) => {
     listens += 1;
@@ -142,11 +156,18 @@ export const listen = ({
       if (at !== null) say({ _tag: "mute" });
       if (!dropped) send(phrases?.rest() ?? null);
       if (call !== null) {
+        // What was said before the call began may still be on its way into it.
+        // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- what ends the call sets it meanwhile
+        while (hears && microphone?.behind() === true) {
+          voiceAt = performance.now();
+          await Promise.race([after(CATCHING_UP), letGo.promise]);
+        }
         if (hears && performance.now() - voiceAt < LAST_WORDS) {
           await Promise.race([after(LAST_WORDS), letGo.promise]);
         }
         await call.hangUp();
       }
+      microphone?.close();
       end();
     })();
     return stopping;
@@ -161,7 +182,9 @@ export const listen = ({
     phrases = makePhrases();
     begin(null);
     hears = true;
-    isHeardBy(by);
+    now({ by, takes: true });
+    for (const { piece, voiced } of waiting) send(phrases.take(piece, voiced));
+    waiting = [];
   };
 
   /** What a call that is on its way or on does with a cue; null while there is none. */
@@ -178,20 +201,22 @@ export const listen = ({
       window.clearTimeout(late);
       cued = null;
       call = null;
-      isHeardBy(null);
+      hears = false;
+      microphone?.hold();
+      now({ by: null, takes: true });
       void mine?.hangUp();
       end();
       if (performance.now() - began > GOOD_CALL) calledAgain = false;
       const mayCall = !calledAgain;
       calledAgain = true;
-      if (!mayCall && hearing.phrases === null) {
+      if (!mayCall && (hearing?.phrases ?? null) === null) {
         finish(reason);
         return;
       }
       void after(HEARS_AGAIN_AFTER).then(() => {
         if (stopping !== null) return;
-        if (mayCall && hearing.live !== null) void dial(track, hearing.live);
-        else if (hearing.phrases !== null) record(hearing.phrases);
+        if (mayCall && hearing !== null && hearing.live !== null) void dial(track, hearing.live);
+        else if (hearing !== null && hearing.phrases !== null) record(hearing.phrases);
         else finish(reason);
       });
     };
@@ -203,11 +228,13 @@ export const listen = ({
           window.clearTimeout(late);
           began = performance.now();
           hears = true;
-          isHeardBy(by);
+          waiting = [];
+          microphone?.play();
+          now({ by, takes: true });
         },
         reached: (is) => {
           if (over || !hears || stopping !== null) return;
-          isHeardBy(is ? by : null);
+          now({ by: is ? by : null, takes: is });
         },
         heard: (text) => {
           if (over || !hears) return;
@@ -248,8 +275,14 @@ export const listen = ({
       // One piece alone is a knock, or a key.
       const speaks = voiced && wasVoice;
       wasVoice = voiced;
-      if (!hears || stopping !== null) return;
-      if (speaks) {
+      if (stopping !== null) return;
+      if (!hears) {
+        waiting.push({ piece, voiced });
+        if (waiting.length > WAITING) waiting.shift();
+        return;
+      }
+      // Of what was said before, the words are still on their way.
+      if (speaks || microphone?.behind() === true) {
         voiceAt = performance.now();
         say({ _tag: "voiced" });
       }
@@ -262,26 +295,38 @@ export const listen = ({
       return;
     }
     if (stopping !== null) {
-      opening.stop();
+      opening.close();
       return;
     }
     microphone = opening;
+    now({ by: null, takes: true });
     words();
-    if (hearing.live !== null) void dial(opening.track, hearing.live);
+    begins();
+  });
+
+  /** Has what is said heard, once the microphone is open and it is known by what. */
+  let begun = false;
+  const begins = () => {
+    if (begun || microphone === null || hearing === null || stopping !== null) return;
+    begun = true;
+    if (hearing.live !== null) void dial(microphone.track, hearing.live);
     else if (hearing.phrases !== null) record(hearing.phrases);
     else finish("unavailable");
-  });
+  };
 
   return {
     level: {
       open: () => ({
-        read: () => (reached && performance.now() - loud.at < LEVEL_KEPT ? loud.level : 0),
+        read: () => (takes && performance.now() - loud.at < LEVEL_KEPT ? loud.level : 0),
         close: () => {},
       }),
     },
     hearing: (next) => {
       hearing = next;
-      if (phrases !== null && next.phrases !== null && stopping === null) isHeardBy(next.phrases);
+      begins();
+      if (phrases !== null && next.phrases !== null && stopping === null) {
+        now({ by: next.phrases, takes: true });
+      }
     },
     cue: (cue) => {
       if (cue.id !== at || stopping !== null) return;

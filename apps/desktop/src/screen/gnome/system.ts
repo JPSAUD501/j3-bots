@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { screen } from "electron";
 import { across, type Rectangle, shareOf } from "../geometry.ts";
-import type { ScreenSystem } from "../system.ts";
+import { NOTHING_AHEAD, type ScreenSystem } from "../system.ts";
 import { type GnomeScreen, openGnomeScreen } from "./gnome.ts";
 
 // GNOME under Wayland as a `ScreenSystem` (decision 0193): the desktop's portal
@@ -36,6 +36,7 @@ export const gnomeSystem = (options: {
     ownInPictures: true,
     needs: () => [],
     allow: () => undefined,
+    ...NOTHING_AHEAD,
     pointer: Effect.suspend(() => {
       const at = reached?.gnome.pointer() ?? null;
       if (reached === null || at === null) return Effect.succeed(null);

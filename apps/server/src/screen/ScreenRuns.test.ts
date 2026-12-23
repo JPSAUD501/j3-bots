@@ -124,14 +124,15 @@ const openLink = Effect.fn("test.openLink")(function* (device = "dev_1") {
       type: "request",
       id: ScreenRequestId.make(`ask-${++requests}`),
       wish,
+      pressed: null,
       outcomes: [],
       picture: seen,
       pointer: null,
     });
   const request = ({ text }: { readonly text: string }, seen: ScreenPicture | null = picture) =>
-    ask({ _tag: "written", text }, seen);
+    ask({ _tag: "written", text, offer: null }, seen);
   const speak = (text: string, over: boolean) => ask({ _tag: "said", text, over }, picture);
-  return { say, next, reply, looked, request, speak, closed, serving };
+  return { say, next, reply, looked, ask, request, speak, closed, serving };
 });
 
 /** A bot on the screen of a linked app, on accounts that answer as scripted. */
@@ -240,6 +241,35 @@ it.effect(
         });
       }),
     ),
+);
+
+it.effect("does what it offered with what it noted for it, and asks before what matters", () =>
+  inDomain(
+    Effect.gen(function* () {
+      const { bot, link, models } = yield* onScreen([
+        { account: CLAUDE, replies: [says("done : It is out.")] },
+      ]);
+      const offer = yield* (yield* Entries).append({
+        target: { _tag: "conversation", botId: bot.id },
+        entry: {
+          _tag: "message",
+          author: { _tag: "bot", botId: bot.id },
+          text: "Shall I export them there?",
+          attachments: [],
+          mentions: { _tag: "bots", ids: [] },
+          delivery: { _tag: "delivered" },
+          commandId: null,
+          offer: { kind: "use-screen", goal: "Export the hours", brief: "Ana's team is Blue." },
+        },
+      });
+      yield* link.ask({ _tag: "written", text: "Export the hours", offer: offer.id }, picture);
+      yield* link.reply;
+      const text = models[0]?.turns[0]?.text;
+      assert.include(text, "Export the hours");
+      assert.include(text, "Ana's team is Blue.");
+      assert.include(text, "The words are yours, not theirs");
+    }),
+  ),
 );
 
 it.effect("is one entry for all of a time on the screen, which its main session is told of", () =>
@@ -653,10 +683,16 @@ it.effect("sees the screen and names what is on it before the person has said a 
   inDomain(
     Effect.gen(function* () {
       const { bot, link, models } = yield* onScreen([
-        { account: CLAUDE, replies: [says("- Orders", "New order"), says("listen"), says("done")] },
+        {
+          account: CLAUDE,
+          replies: [says("- 40,20 Orders", "New order"), says("listen"), says("done")],
+        },
       ]);
       yield* link.say({ type: "glance", picture, pointer: null });
-      assert.deepStrictEqual((yield* link.next("names")).names, ["Orders", "New order"]);
+      assert.deepStrictEqual((yield* link.next("names")).names, [
+        { name: "Orders", at: { x: 40, y: 20 } },
+        { name: "New order", at: null },
+      ]);
       while ((models[0]?.turns.length ?? 0) < 2) yield* Effect.yieldNow;
       yield* link.request({ text: "Open the orders" }, null);
       yield* link.reply;
@@ -680,7 +716,7 @@ it.effect("shows the screen ahead of a request only to an account that is still 
       });
       yield* link.say({ type: "glance", picture, pointer: null });
       assert.strictEqual((yield* link.next("ready")).account, "Codex");
-      assert.deepStrictEqual((yield* link.next("names")).names, ["Orders"]);
+      assert.deepStrictEqual((yield* link.next("names")).names, [{ name: "Orders", at: null }]);
       assert.deepStrictEqual(models[0]?.turns, []);
     }),
   ),
@@ -693,14 +729,16 @@ it.effect("has an account with a live voice hear the person, whichever one the b
       let hungUp = 0;
       const lost = yield* Deferred.make<never, ScreenModelFailed>();
       const ears: ScreenEars = {
-        open: ({ offer }) =>
-          Effect.acquireRelease(
-            Effect.sync(() => {
-              offers.push(offer);
-              return { answer: `answer to ${offer}`, ended: Deferred.await(lost) };
-            }),
-            () => Effect.sync(() => void hungUp++),
-          ),
+        open: Effect.succeed({
+          take: ({ offer }) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                offers.push(offer);
+                return { answer: `answer to ${offer}`, ended: Deferred.await(lost) };
+              }),
+              () => Effect.sync(() => void hungUp++),
+            ),
+        }),
       };
       const { link, ready } = yield* onScreen([
         { account: CLAUDE, replies: [] },
@@ -737,13 +775,15 @@ it.effect("has the next call go to another account once one did not take it", ()
       const asked: Array<string> = [];
       const rang = yield* Deferred.make<void>();
       const earsOf = (name: string, takes: boolean): ScreenEars => ({
-        open: () =>
-          Effect.suspend(() => {
-            asked.push(name);
-            return takes
-              ? Effect.succeed({ answer: "answer", ended: Effect.never })
-              : Effect.andThen(Deferred.succeed(rang, undefined), Effect.never);
-          }),
+        open: Effect.succeed({
+          take: () =>
+            Effect.suspend(() => {
+              asked.push(name);
+              return takes
+                ? Effect.succeed({ answer: "answer", ended: Effect.never })
+                : Effect.andThen(Deferred.succeed(rang, undefined), Effect.never);
+            }),
+        }),
       });
       const { link, ready } = yield* onScreen([
         { account: CLAUDE, ears: earsOf("Claude", false), replies: [] },
@@ -768,7 +808,9 @@ it.effect("says so when something can hear the person that could not before", ()
       const gone = { _tag: "unavailable", checking: false, reason: "disabled" } as const;
       yield* setStatus(CODEX, gone);
       const ears: ScreenEars = {
-        open: () => Effect.succeed({ answer: "answer", ended: Effect.never }),
+        open: Effect.succeed({
+          take: () => Effect.succeed({ answer: "answer", ended: Effect.never }),
+        }),
       };
       const { link, ready } = yield* onScreen([
         { account: CLAUDE, replies: [] },

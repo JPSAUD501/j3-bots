@@ -187,6 +187,7 @@ export const layer = Layer.effect(
         yield* send({ type: "ready", account, hears: told });
       });
       if (!agreed) return yield* ready(first);
+      yield* hearing.prepare;
       const conversation: EntryTarget = { _tag: "conversation", botId };
       const about = {
         operator: operatorName,
@@ -206,6 +207,14 @@ export const layer = Layer.effect(
         accountsNow: usableBy(bot.model.providerId, engineState.current),
         moved: ready,
         instructions: renderScreenInstructions(about),
+        briefOf: Effect.fnUntraced(function* (offer) {
+          const found = Option.getOrNull(yield* entries.find(offer))?.entry;
+          return found?._tag === "message" &&
+            found.author._tag === "bot" &&
+            found.author.botId === botId
+            ? (found.offer?.brief ?? null)
+            : null;
+        }),
         system,
         color: bot.profile.avatar.color,
         records: yield* store.session(botId),

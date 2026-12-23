@@ -61,10 +61,12 @@ const DRAWN: ReadonlyArray<Taught> = [
   ["wait user", "right after a `box` with a step for your user: until they say it is done"],
   ["done", "it is finished"],
   ["done : words", "the same, when nothing on the screen says it"],
+  ["leave : words", "it is finished, and so are you here: you leave their screen"],
 ];
 const TOLD: ReadonlyArray<Taught> = [
   ["ask : question", "a yes or no only your user gives"],
   ["done : words", "it is finished, and the last you say of it"],
+  ["leave : words", "the same, and you leave their screen"],
 ];
 
 /** The person may speak at any time (decision 0195). */
@@ -131,7 +133,7 @@ ${
 - A correction, as "no, wait", replaces what they said before it.
 - A yes said aloud never answers an \`ask\`: ask it again, saying that it takes their click.
 - What they say while you are at something steers it: go on with it unless they change or stop it, and never answer talk that is not for you.
-- \`done\` only once they stopped. Until then, \`listen\`.
+- \`done\` and \`leave\` only once they stopped. Until then, \`listen\`.
 `;
 
 const SYSTEMS: Record<ComputerSystem, string> = {
@@ -247,12 +249,16 @@ export interface ScreenLookInput {
   readonly request: {
     readonly text: string;
     readonly kind: "new" | "instead" | "again";
+    /** The bot offered it in its conversation, with what it noted for itself, and the person pressed that. */
+    readonly offered: { readonly brief: string | null } | null;
   } | null;
   /**
    * What they said aloud since the request began, all of it: as a request of
    * its own, which `begins` with this look, or `during` one they wrote.
    */
   readonly said: (ScreenSaid & { readonly kind: "begins" | "goes-on" | "during" }) | null;
+  /** What J3 Bots pressed for it by itself, the picture being after that; told once. */
+  readonly pressed: { readonly name: string; readonly at: ScreenPoint } | null;
   readonly recap: ScreenRecap | null;
   /** The commands since the last picture, in order. */
   readonly ran: ReadonlyArray<ScreenRan>;
@@ -260,7 +266,7 @@ export interface ScreenLookInput {
   readonly person: boolean;
   /** The first line of the last answer that was no command, when there was one. */
   readonly unread: string | null;
-  /** The last answer said `done` beside commands that still changed something. */
+  /** The last answer said `done` or `leave` beside commands that still changed something. */
   readonly early: boolean;
   /** The last answer was `listen`, though the person had stopped with the bot at something. */
   readonly idle: boolean;
@@ -336,10 +342,21 @@ const ASKS = {
 const requestLines = ({
   text,
   kind,
-}: NonNullable<ScreenLookInput["request"]>): ReadonlyArray<string> => [
-  `${ASKS[kind]}:`,
-  `<message from="user">${defuseTags(text)}</message>`,
-];
+  offered,
+}: NonNullable<ScreenLookInput["request"]>): ReadonlyArray<string> =>
+  offered === null
+    ? [`${ASKS[kind]}:`, `<message from="user">${defuseTags(text)}</message>`]
+    : [
+        `${ASKS[kind]} for what you offered in your conversation, which they pressed:`,
+        `<message from="you">${defuseTags(text)}</message>`,
+        ...(offered.brief === null
+          ? []
+          : [
+              "What you noted for yourself then:",
+              `<message from="you">${defuseTags(offered.brief)}</message>`,
+            ]),
+        'The words are yours, not theirs: every step "Who decides" has you `ask` before, you ask before here too.',
+      ];
 
 const SAYS = {
   begins: "A new request, aloud. Your user has said so far:",
@@ -392,12 +409,17 @@ export const renderScreenGlance = (
   ].join("\n");
 
 /**
- * Who only names what is on the screen: J3 Bots waits for one of the names in
- * what the person says, to ask the bot at that very moment.
+ * Who only names what is on the screen, and where: J3 Bots waits for one of
+ * the names in what the person says, to ask the bot at that very moment, or to
+ * press it when they asked for no more than that.
  */
 export const SCREEN_NAMES_INSTRUCTIONS = `You are shown pictures of a computer's screen. For each, write the names of what can be pressed there, one per line and nothing else: buttons, tabs, menus, links, fields, icons, files, rows of a list by the words that tell them apart.
 
-- Each as a person would say it aloud, in the words on the screen, without its shortcut, its count or its state. At most five words.
+X,Y name
+
+- \`X,Y\` are pixels of the picture, from its top left corner: the middle of the thing.
+- Each name as a person would say it aloud, in the words on the screen, without its shortcut, its count or its state. At most five words.
+- No \`X,Y\`, only the name, for what deletes, sends, pays, installs, signs out or confirms something, and for what a single click does not open.
 - What a person would most likely press first. At most 80, none twice.
 - The window in front, then what else shows.`;
 
@@ -445,7 +467,7 @@ export const renderScreenLook = (input: ScreenLookInput): string => {
     ...ranLines(input.ran, input.said !== null),
     ...(input.early
       ? [
-          "`done` came with commands that still changed something: say it once the picture shows it.",
+          "`done` or `leave` came with commands that still changed something: say it once the picture shows it.",
         ]
       : []),
     ...(input.idle
@@ -454,6 +476,11 @@ export const renderScreenLook = (input: ScreenLookInput): string => {
     ...(input.person ? ["Your user used the computer meanwhile."] : []),
     ...(input.request === null ? [] : requestLines(input.request)),
     ...(input.said === null ? [] : saidLines(input.said)),
+    ...(input.pressed === null
+      ? []
+      : [
+          `J3 Bots already clicked \`${defuseTags(input.pressed.name)}\` for this, at ${point(input.pressed.at)}: do not click it again. Go on with what else they asked, or put it right when they meant another. When it was all they asked, answer \`done\` alone.`,
+        ]),
     ...(input.recap === null ? [] : recapLines(input.recap)),
     pictureLine(input),
   ];

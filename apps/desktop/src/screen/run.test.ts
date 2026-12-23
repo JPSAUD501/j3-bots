@@ -37,6 +37,8 @@ const click = (x: number, y: number): ScreenCommand => ({
   held: [],
   target: null,
 });
+/** What the person asks in writing. */
+const wrote = (text: string) => ({ text, offer: null });
 const type = (text: string) => ({ _tag: "type", text }) as const;
 const erase = (text: string) => ({ _tag: "erase", text }) as const;
 const enter: ScreenCommand = { _tag: "key", held: [], key: "enter" };
@@ -89,6 +91,7 @@ const openRun = Effect.fn("test.openRun")(function* (changes: Partial<RunPorts> 
       view = now;
     },
     unfinished: () => {},
+    leave: () => {},
     ...changes,
   });
   let commands = 0;
@@ -142,7 +145,7 @@ const reasons = (frame: Extract<ScreenClientFrame, { readonly outcomes: unknown 
 it.effect("does a request: looks, acts in order where the picture's points are, looks again", () =>
   Effect.gen(function* () {
     const { run, said, acts, view, reply, lastLook } = yield* openRun();
-    run.ask("open the mail");
+    run.ask(wrote("open the mail"));
     yield* TestClock.adjust(0);
     yield* reply([{ _tag: "doing", text: "Opening the mail" }, click(100, 50), type("hi")]);
     assert.deepStrictEqual(view().phase, { _tag: "working", doing: "Opening the mail" });
@@ -155,7 +158,7 @@ it.effect("does a request: looks, acts in order where the picture's points are, 
     ]);
     assert.deepStrictEqual(reasons(lastLook()), ["done", "done", "done"]);
 
-    yield* reply([{ _tag: "done", text: "It is open." }], "nothing");
+    yield* reply([{ _tag: "done", text: "It is open.", leaves: false }], "nothing");
     assert.deepStrictEqual(view().phase, { _tag: "ready" });
     assert.deepStrictEqual(view().balloon, { text: "It is open.", writing: false });
     assert.deepStrictEqual(
@@ -170,7 +173,7 @@ it.effect("looks again at once after a request the person just wrote", () =>
     const { run, said, reply } = yield* openRun();
     run.typing(true);
     run.typing(false);
-    run.ask("open it");
+    run.ask(wrote("open it"));
     yield* TestClock.adjust(0);
     yield* reply([click(10, 10)]);
     yield* TestClock.adjust(FIRST_ACT_MS);
@@ -184,7 +187,7 @@ it.effect("looks again at once after a request the person just wrote", () =>
 it.effect("gives way to the person mid-act, and looks again once they stop", () =>
   Effect.gen(function* () {
     const { run, said, acts, letGo, view, reply, lastLook } = yield* openRun();
-    run.ask("write to them");
+    run.ask(wrote("write to them"));
     yield* TestClock.adjust(0);
     yield* reply([click(10, 10), type("hello")]);
     yield* TestClock.adjust(ARRIVES_MS);
@@ -212,7 +215,7 @@ it.effect("shows where it goes before it acts there, and the person's own move s
     const { run, acts, reply, lastLook } = yield* openRun({
       show: (view) => void views.push(view),
     });
-    run.ask("press it");
+    run.ask(wrote("press it"));
     yield* TestClock.adjust(0);
     yield* reply([click(100, 50)]);
     assert.deepInclude(cursor(), { from: null, to: { x: 201, y: 101 }, clicked: null });
@@ -231,7 +234,7 @@ it.effect("waits again for a person who moves the mouse while the place is looke
     const { run, acts, reply } = yield* openRun({
       same: () => Effect.as(Effect.sleep(100), true),
     });
-    run.ask("press it");
+    run.ask(wrote("press it"));
     yield* TestClock.adjust(0);
     yield* reply([click(100, 50)]);
     yield* TestClock.adjust(90);
@@ -246,7 +249,7 @@ it.effect("waits again for a person who moves the mouse while the place is looke
 it.effect("says an act is done when the person comes as the pointer goes back", () =>
   Effect.gen(function* () {
     const { run, reply, lastLook } = yield* openRun();
-    run.ask("send it");
+    run.ask(wrote("send it"));
     yield* TestClock.adjust(0);
     yield* reply([click(10, 10), type("hello")]);
     yield* TestClock.adjust(FIRST_ACT_MS - GOES_BACK_MS / 2);
@@ -264,7 +267,7 @@ it.effect("checks the place of a click that comes after a move elsewhere, on eve
       ownInPictures: true,
       same: () => Effect.sync(() => same),
     });
-    run.ask("open the menu and pick it");
+    run.ask(wrote("open the menu and pick it"));
     yield* TestClock.adjust(0);
     yield* reply([{ _tag: "move", at: { x: 10, y: 10 } }, click(300, 300)]);
     same = false;
@@ -276,7 +279,7 @@ it.effect("checks the place of a click that comes after a move elsewhere, on eve
 it.effect("waits while the person holds a button, and needs no new look for it", () =>
   Effect.gen(function* () {
     const { run, said, acts, hold, view, reply } = yield* openRun();
-    run.ask("press it");
+    run.ask(wrote("press it"));
     yield* TestClock.adjust(0);
     hold(true);
     yield* reply([click(10, 10)]);
@@ -296,7 +299,7 @@ it.effect("gives the pointer back to a person who moves it, and leaves it where 
   Effect.gen(function* () {
     const { run, loans, reply, lastLook } = yield* openRun();
     const over: ScreenCommand = { _tag: "move", at: { x: 10, y: 10 } };
-    run.ask("what is that?");
+    run.ask(wrote("what is that?"));
     yield* TestClock.adjust(0);
     yield* reply([over]);
     yield* TestClock.adjust(FIRST_ACT_MS);
@@ -311,7 +314,7 @@ it.effect("gives the pointer back to a person who moves it, and leaves it where 
     assert.deepStrictEqual(loans, ["back", "left"]);
     yield* reply([over]);
     yield* TestClock.adjust(ACT_MS);
-    yield* reply([{ _tag: "done", text: null }], "nothing");
+    yield* reply([{ _tag: "done", text: null, leaves: false }], "nothing");
     assert.deepStrictEqual(loans, ["back", "left", "back"]);
   }).pipe(Effect.scoped),
 );
@@ -319,7 +322,7 @@ it.effect("gives the pointer back to a person who moves it, and leaves it where 
 it.effect("says where its own pointer rests on a picture that shows it", () =>
   Effect.gen(function* () {
     const { run, reply, lastLook } = yield* openRun({ ownInPictures: true });
-    run.ask("press it");
+    run.ask(wrote("press it"));
     yield* TestClock.adjust(0);
     yield* reply([click(100, 50)]);
     yield* TestClock.adjust(2_000);
@@ -333,7 +336,7 @@ it.effect("checks a place again once the person stirred, and types only after a 
     const { run, said, acts, view, reply, lastLook } = yield* openRun({
       same: () => Effect.sync(() => same),
     });
-    run.ask("write to them");
+    run.ask(wrote("write to them"));
     yield* TestClock.adjust(0);
     run.person("stirred");
     yield* reply([click(10, 10), type("hello")]);
@@ -360,9 +363,9 @@ it.effect("checks a place again once the person stirred, and types only after a 
 it.effect("keeps what it pointed at for a while when the person only stirs", () =>
   Effect.gen(function* () {
     const { run, view, reply } = yield* openRun();
-    run.ask("where is it?");
+    run.ask(wrote("where is it?"));
     yield* TestClock.adjust(0);
-    yield* reply([box(1, null), { _tag: "done", text: "Here." }], "nothing");
+    yield* reply([box(1, null), { _tag: "done", text: "Here.", leaves: false }], "nothing");
     run.person("stirred");
     yield* TestClock.adjust(5_000);
     assert.strictEqual(view().marks.length, 1);
@@ -374,7 +377,7 @@ it.effect("keeps what it pointed at for a while when the person only stirs", () 
 it.effect("lets a note be read before the act it tells of, then takes it away", () =>
   Effect.gen(function* () {
     const { run, acts, view, reply } = yield* openRun();
-    run.ask("send it");
+    run.ask(wrote("send it"));
     yield* TestClock.adjust(0);
     yield* reply([box(10, "This sends it"), click(14, 14)]);
     yield* TestClock.adjust(500);
@@ -390,7 +393,7 @@ it.effect("has the frames of a new reply take the place of the last one's", () =
   Effect.gen(function* () {
     const { run, view, reply } = yield* openRun();
     const notes = () => view().marks.map(({ text }) => text);
-    run.ask("show me around");
+    run.ask(wrote("show me around"));
     yield* TestClock.adjust(0);
     yield* reply([box(10, "Your mail"), box(100, "Your files")]);
     assert.deepStrictEqual(notes(), ["Your mail", "Your files"]);
@@ -402,7 +405,7 @@ it.effect("has the frames of a new reply take the place of the last one's", () =
 it.effect("leaves nothing drawn over a page it scrolls", () =>
   Effect.gen(function* () {
     const { run, acts, view, reply } = yield* openRun();
-    run.ask("read it to the end");
+    run.ask(wrote("read it to the end"));
     yield* TestClock.adjust(0);
     const scroll: ScreenCommand = {
       _tag: "scroll",
@@ -424,7 +427,7 @@ it.effect("leaves nothing drawn over a page it scrolls", () =>
 it.effect("waits until the person says the step it shows is done, then looks", () =>
   Effect.gen(function* () {
     const { run, said, view, reply, lastLook } = yield* openRun();
-    run.ask("teach me");
+    run.ask(wrote("teach me"));
     yield* TestClock.adjust(0);
     yield* reply([box(10, "Select it and press here"), { _tag: "wait-user" }]);
     run.person("used");
@@ -446,7 +449,7 @@ it.effect("asks beside the box right before the question, with its words, and no
   Effect.gen(function* () {
     const { run, view, reply } = yield* openRun();
     const question: ScreenCommand = { _tag: "ask", text: "Send it?" };
-    run.ask("send it");
+    run.ask(wrote("send it"));
     yield* TestClock.adjust(0);
     yield* reply([box(10, "It goes to 212 people"), question]);
     const { phase, marks } = view();
@@ -467,7 +470,7 @@ it.effect("asks beside the box right before the question, with its words, and no
 it.effect("lets the person move the pointer while it types", () =>
   Effect.gen(function* () {
     const { run, reply, lastLook } = yield* openRun();
-    run.ask("write");
+    run.ask(wrote("write"));
     yield* TestClock.adjust(0);
     yield* reply([type("hello")]);
     run.person("moved");
@@ -484,7 +487,7 @@ it.effect("does not use a place that changed since the picture, or one of the ap
       same: () => Effect.sync(() => same),
       ownAt: (spots) => Effect.succeed(spots.some(({ x }) => x > 900)),
     });
-    run.ask("press it");
+    run.ask(wrote("press it"));
     yield* TestClock.adjust(0);
     yield* reply([click(10, 10), click(20, 20)]);
     assert.deepStrictEqual(reasons(lastLook()), ["changed", "skipped"]);
@@ -500,7 +503,7 @@ it.effect("does what comes after a question only when the person says yes", () =
   Effect.gen(function* () {
     const { run, acts, view, reply, lastLook } = yield* openRun();
     const question: ScreenCommand = { _tag: "ask", text: "Send it?" };
-    run.ask("send it");
+    run.ask(wrote("send it"));
     yield* TestClock.adjust(0);
     yield* reply([question, click(5, 5)]);
     assert.deepStrictEqual(view().phase, {
@@ -542,7 +545,7 @@ it.effect("does what comes after a question only when the person says yes", () =
 it.effect("asks and shows nothing about a screen the person has used since the picture", () =>
   Effect.gen(function* () {
     const { run, view, reply, lastLook } = yield* openRun();
-    run.ask("send it");
+    run.ask(wrote("send it"));
     yield* TestClock.adjust(0);
     run.person("used");
     yield* reply([box(10, "It goes to 212 people"), { _tag: "ask", text: "Send it?" }]);
@@ -557,7 +560,7 @@ it.effect("asks and shows nothing about a screen the person has used since the p
 it.effect("takes away what showed of a line that never came whole", () =>
   Effect.gen(function* () {
     const { run, said, view, reply } = yield* openRun();
-    run.ask("where is it?");
+    run.ask(wrote("where is it?"));
     yield* TestClock.adjust(0);
     const request = said[0];
     assert(request?.type === "request");
@@ -585,7 +588,7 @@ it.effect("checks the place of a yes where its own frame was in the pictures", (
       { _tag: "ask", text: "Send it?" },
       click(14, 14),
     ];
-    run.ask("send it");
+    run.ask(wrote("send it"));
     yield* TestClock.adjust(0);
     yield* reply(sends);
     run.answer(true);
@@ -631,9 +634,9 @@ it.effect("goes to where a click is, whatever the reply before it was about to c
 it.effect("finishes a request whose frame could not be drawn", () =>
   Effect.gen(function* () {
     const { run, said, view, reply } = yield* openRun({ draws: false });
-    run.ask("where is it?");
+    run.ask(wrote("where is it?"));
     yield* TestClock.adjust(0);
-    yield* reply([box(1, null), { _tag: "done", text: "On the left." }], "nothing");
+    yield* reply([box(1, null), { _tag: "done", text: "On the left.", leaves: false }], "nothing");
     assert.deepStrictEqual(view().phase, { _tag: "ready" });
     assert.deepStrictEqual(view().balloon, { text: "On the left.", writing: false });
     assert.strictEqual(said.length, 1);
@@ -646,7 +649,7 @@ it.effect("leaves the bar its keys when the person takes to it while an act wait
     const { run, acts, reply, lastLook } = yield* openRun({
       makeRoom: () => Effect.sync(() => void (taken += 1)).pipe(Effect.as(false)),
     });
-    run.ask("press it");
+    run.ask(wrote("press it"));
     yield* TestClock.adjust(0);
     run.person("stirred");
     yield* reply([click(10, 10)]);
@@ -664,16 +667,16 @@ it.effect("leaves the bar its keys when the person takes to it while an act wait
 it.effect("leaves what it is at for a new request, and says how far it got", () =>
   Effect.gen(function* () {
     const { run, said, letGo, reply } = yield* openRun();
-    run.ask("the first");
+    run.ask(wrote("the first"));
     yield* TestClock.adjust(0);
     yield* reply([click(1, 1), click(2, 2)]);
     yield* TestClock.adjust(ARRIVES_MS);
-    run.ask("the second");
+    run.ask(wrote("the second"));
     yield* TestClock.adjust(0);
     assert.strictEqual(letGo(), 1);
     const last = said.at(-1);
     assert(last?.type === "request");
-    assert.deepStrictEqual(last.wish, { _tag: "written", text: "the second" });
+    assert.deepStrictEqual(last.wish, { _tag: "written", ...wrote("the second") });
     assert.deepStrictEqual(reasons(last), ["stopped", "skipped"]);
   }).pipe(Effect.scoped),
 );
@@ -681,7 +684,7 @@ it.effect("leaves what it is at for a new request, and says how far it got", () 
 it.effect("stops at once when the person does, and does nothing that still comes", () =>
   Effect.gen(function* () {
     const { run, said, acts, letGo, view, reply } = yield* openRun();
-    run.ask("go");
+    run.ask(wrote("go"));
     yield* TestClock.adjust(0);
     yield* reply([click(1, 1), click(2, 2)]);
     yield* TestClock.adjust(ARRIVES_MS);
@@ -699,7 +702,7 @@ it.effect("stops at once when the person does, and does nothing that still comes
 it.effect("uses nothing while the person writes in the bar, and looks again after", () =>
   Effect.gen(function* () {
     const { run, acts, reply, lastLook } = yield* openRun();
-    run.ask("go");
+    run.ask(wrote("go"));
     yield* TestClock.adjust(0);
     run.typing(true);
     yield* reply([type("hello")]);
@@ -728,7 +731,11 @@ it.effect(
     Effect.gen(function* () {
       const { run, said, acts, view, reply } = yield* openRun();
       run.spoken(listens);
-      run.heard({ type: "names", names: ["Orders", "Customers"] });
+      run.heard({
+        type: "names",
+        picture: 1,
+        names: ["Orders", "Customers"].map((name) => ({ name, at: null })),
+      });
       hears(run, "Open the");
       yield* TestClock.adjust(0);
       assert.isUndefined(said.find(({ type }) => type === "request"));
@@ -743,6 +750,77 @@ it.effect(
       yield* TestClock.adjust(FIRST_ACT_MS);
       assert.strictEqual(acts.length, 1);
     }).pipe(Effect.scoped),
+);
+
+/** What is on the first picture, the model having said where. */
+const named = (picture: number): ScreenServerFrame => ({
+  type: "names",
+  picture,
+  names: [
+    { name: "Orders", at: { x: 100, y: 50 } },
+    { name: "Customers", at: { x: 200, y: 50 } },
+  ],
+});
+
+it.effect("presses by itself what is said whole, once, and has the bot see what came of it", () =>
+  Effect.gen(function* () {
+    const { run, said, acts } = yield* openRun();
+    run.spoken(listens);
+    yield* TestClock.adjust(0);
+    run.heard(named(1));
+    hears(run, "Open the orders");
+    yield* TestClock.adjust(FIRST_ACT_MS);
+    assert.strictEqual(acts.length, 1);
+    hears(run, " and");
+    yield* TestClock.adjust(STOPS_MS + 2 * FIRST_ACT_MS);
+    assert.strictEqual(acts.length, 1);
+    const request = said.findLast(({ type }) => type === "request");
+    assert(request?.type === "request");
+    assert.deepStrictEqual(request.pressed, { name: "Orders", at: { x: 100, y: 50 } });
+  }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "presses nothing by itself on a screen whose names are still those of the one before",
+  () =>
+    Effect.gen(function* () {
+      let shown = { ...PICTURE };
+      const { run, said, acts } = yield* openRun({
+        look: () => Effect.succeed({ picture: shown, pointer: null }),
+      });
+      run.spoken(listens);
+      yield* TestClock.adjust(0);
+      run.heard(named(1));
+      hears(run, "Open the orders");
+      shown = { ...PICTURE };
+      yield* TestClock.adjust(FIRST_ACT_MS);
+      assert.strictEqual(acts.length, 1);
+      hears(run, ". Open the customers");
+      yield* TestClock.adjust(ARRIVES_MS);
+      assert.strictEqual(acts.length, 1);
+      const last = said.findLast(({ type }) => type === "looked" || type === "request");
+      assert(last?.type === "request");
+      run.heard(named(2));
+      yield* TestClock.adjust(FIRST_ACT_MS);
+      assert.strictEqual(acts.length, 2);
+    }).pipe(Effect.scoped),
+);
+
+it.effect("presses nothing by itself when they go on to say something else", () =>
+  Effect.gen(function* () {
+    const { run, said, acts } = yield* openRun();
+    run.spoken(listens);
+    yield* TestClock.adjust(0);
+    run.heard(named(1));
+    hears(run, "Open the orders");
+    yield* TestClock.adjust(ARRIVES_MS - 50);
+    hears(run, " of yesterday");
+    yield* TestClock.adjust(STOPS_MS + FIRST_ACT_MS);
+    assert.deepStrictEqual(acts, []);
+    const request = said.findLast(({ type }) => type === "request");
+    assert(request?.type === "request");
+    assert.isNull(request.pressed);
+  }).pipe(Effect.scoped),
 );
 
 it.effect("leaves no trace of talk that asked nothing, and asks with what comes after it", () =>
@@ -864,7 +942,7 @@ it.effect(
     Effect.gen(function* () {
       const { run, acts, letGo, reply, lastLook } = yield* openRun();
       run.spoken(listens);
-      run.ask("write to them");
+      run.ask(wrote("write to them"));
       yield* TestClock.adjust(0);
       yield* reply([click(10, 10), type("hello")]);
       hears(run, "and sign it with my name");
@@ -933,7 +1011,7 @@ it.effect("tells the bot what was said while a written request began", () =>
       look: () => Effect.as(Effect.sleep(300), { picture: { ...PICTURE }, pointer: null }),
     });
     run.spoken(listens);
-    run.ask("open the orders");
+    run.ask(wrote("open the orders"));
     yield* TestClock.adjust(100);
     hears(run, "No, wait");
     yield* TestClock.adjust(200);
@@ -981,15 +1059,33 @@ it.effect("sees nothing and begins nothing once the screen is out of sight", () 
 it.effect("does the next request though the end of the one before comes after it was asked", () =>
   Effect.gen(function* () {
     const { run, acts, reply } = yield* openRun();
-    run.ask("first");
+    run.ask(wrote("first"));
     yield* TestClock.adjust(0);
     yield* reply([{ _tag: "doing", text: "Looking" }], "words");
-    run.ask("second");
+    run.ask(wrote("second"));
     run.heard({ type: "reply-end", reply: ScreenReplyId.make(1), next: "nothing" });
     yield* TestClock.adjust(0);
     yield* reply([click(10, 10)]);
     yield* TestClock.adjust(FIRST_ACT_MS);
     assert.strictEqual(acts.length, 1);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("goes once its goodbye was read, unless it is asked for more meanwhile", () =>
+  Effect.gen(function* () {
+    let left = 0;
+    const { run, reply } = yield* openRun({ leave: () => void (left += 1) });
+    const goodbye = [{ _tag: "done", text: "Bye, then.", leaves: true }] as const;
+    run.ask(wrote("that was all"));
+    yield* TestClock.adjust(0);
+    yield* reply(goodbye, "nothing");
+    run.ask(wrote("no, wait"));
+    yield* TestClock.adjust(5_000);
+    assert.strictEqual(left, 0);
+    yield* reply(goodbye, "nothing");
+    assert.strictEqual(left, 0);
+    yield* TestClock.adjust(5_000);
+    assert.strictEqual(left, 1);
   }).pipe(Effect.scoped),
 );
 
@@ -1000,7 +1096,7 @@ it.effect(
       const kept: Array<string> = [];
       const { run, view } = yield* openRun({
         look: () => Effect.succeed("private"),
-        unfinished: (words) => void kept.push(words),
+        unfinished: ({ text }) => void kept.push(text),
       });
       run.spoken(listens);
       hears(run, "Honey, I am home");

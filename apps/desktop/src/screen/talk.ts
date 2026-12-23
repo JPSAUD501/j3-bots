@@ -5,6 +5,7 @@ import {
   type ScreenNames,
   type ScreenSaid,
 } from "@j3-bots/contracts";
+import { type Place, pressIn, wordsOf } from "./press.ts";
 
 // What a person says to the bot on their screen, as they say it (decision
 // 0195). The words come about a second after they are said, a few at a time,
@@ -54,15 +55,6 @@ function clauseStart(...words: ReadonlyArray<string>): RegExp {
 }
 
 const CLAUSE_ENDS = /[.,;:?!…—–]\s*$/;
-
-/** The words of `text` alone, without case or accents. */
-const wordsOf = (text: string): ReadonlyArray<string> =>
-  text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => word !== "");
 
 /**
  * The name the end of `said` points at: from its last word back, the one that
@@ -121,6 +113,12 @@ export interface Talk {
   readonly words: () => string;
   /** Whether the bot is to be asked, or asked again, with what was said. */
   readonly asks: (stage: TalkStage, now: number) => boolean;
+  /**
+   * What all they said since the request began, or since the bot was last
+   * told with `since`, or what they wrote, asks to be pressed; null when it asks for
+   * anything else or leaves a doubt.
+   */
+  readonly press: (of: "all" | "since" | { readonly written: string }, now: number) => Place | null;
   /** Whether there are words the bot was not told. */
   readonly fresh: () => boolean;
   /** Whether what the bot was told was taken back since. */
@@ -142,6 +140,7 @@ export interface Talk {
 export const makeTalk = (): Talk => {
   let language: Language = "en";
   let live = true;
+  let places: ScreenNames = [];
   let names: ReadonlyArray<ReadonlyArray<string>> = [];
   /** All that was said since the request began, and how much of it the bot was told. */
   let text = "";
@@ -210,7 +209,8 @@ export const makeTalk = (): Talk => {
       lastVoice = Number.NEGATIVE_INFINITY;
     },
     named: (now) => {
-      names = now.map(wordsOf).filter((name) => name.length > 0);
+      places = now;
+      names = now.map(({ name }) => wordsOf(name)).filter((name) => name.length > 0);
     },
     speaking,
     restsAt,
@@ -228,6 +228,11 @@ export const makeTalk = (): Talk => {
       if (stage === "thinking") return false;
       const worth = names.length > 0 ? WORTH_ASKING : WORTH_ASKING_UNNAMED;
       return stopped || said.length - before.length >= worth;
+    },
+    press: (of, now) => {
+      const isWritten = typeof of === "object";
+      const said = isWritten ? of.written : of === "all" ? text : text.slice(told.length);
+      return pressIn(said, { language, names: places, over: isWritten || !speaking(now) });
     },
     fresh,
     takenBack,

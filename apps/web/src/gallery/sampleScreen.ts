@@ -26,7 +26,6 @@ export const sampleBar = (
   phase,
   beside: null,
   balloon: null,
-  goal: null,
   hears: { live: "ChatGPT", phrases: "OpenAI" },
   acts: true,
   account: "ChatGPT",

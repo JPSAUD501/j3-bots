@@ -69,11 +69,17 @@ export interface EarsCall {
 
 /** Hears a person live, and writes down what they say as they say it (decision 0195). */
 export interface ScreenEars {
+  /** Readies ears for one call, until the scope closes. It spends nothing of the plan until they take it. */
+  readonly open: Effect.Effect<ReadyEars, ScreenModelFailed, Scope.Scope>;
+}
+
+/** Ears that wait for their call. */
+export interface ReadyEars {
   /**
    * Answers the page's call, which lasts until the scope closes. The words go
    * to the page over the call itself.
    */
-  readonly open: (call: EarsCall) => Effect.Effect<
+  readonly take: (call: EarsCall) => Effect.Effect<
     {
       /** The other end of it (SDP). */
       readonly answer: string;
