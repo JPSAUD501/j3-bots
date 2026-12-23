@@ -40,6 +40,10 @@ jobs:
       - name: Format
         run: vp run fmt:check
 
+      # Links between the docs, and the docs/ paths code names, lead somewhere.
+      - name: Docs links
+        run: vp run docs:check
+
       # A second user of the machine, whom the admin socket test runs a
       # connection as (`sudo -u`): it must be refused.
       - name: Another user
