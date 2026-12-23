@@ -104,6 +104,11 @@ export function ScreenBarLive({ app }: { readonly app: DesktopScreen }) {
       setTold(true);
       toldPointsOnly.set(true);
     }
+    // The consent named what hears them: the first run opens the microphone as soon as any other does.
+    if (what._tag === "agree" && bar?.phase._tag === "consent" && bar.phase.hears !== null) {
+      const { hears } = bar.phase;
+      heardBefore.set(hears.live !== null || hears.phrases !== null);
+    }
     app.said(what);
   };
 
