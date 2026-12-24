@@ -23,7 +23,7 @@ import { Cell, type Readable, waitFor } from "../Store.ts";
 // with the app or the pairing.
 
 /** A later change that sets the same took this one's place before it was sent. */
-export class Superseded extends Schema.TaggedError<Superseded>()("Superseded", {}) {
+class Superseded extends Schema.TaggedError<Superseded>()("Superseded", {}) {
   override get message(): string {
     return "A later change took the place of this one.";
   }
