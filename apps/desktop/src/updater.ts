@@ -228,6 +228,8 @@ export interface InstallSteps {
   readonly busy: () => boolean;
   /** Whether the app may restart, as the operator asked: a page with work not saved is theirs to keep. */
   readonly mayRestart: Effect.Effect<boolean>;
+  /** The restart its pages agreed to is off: each is asked again the next time. */
+  readonly stays: Effect.Effect<void>;
 }
 
 /**
@@ -358,13 +360,23 @@ export const serve = Effect.fn("desktop.updates")(function* (
             return check();
           case "relaunch":
             return ifMayRestart(() => restartApp());
+          case "stay":
+            return void runFork(steps.stays);
         }
       };
-      /** Restarts, as the operator asked, unless they stay on a page with work not saved. */
+      let asks = 0;
+      /**
+       * Restarts, as the operator asked, unless they stay on a page with work
+       * not saved. Asked again meanwhile, the last ask alone is answered: the
+       * pages answer no to the one it took the place of.
+       */
       const ifMayRestart = (restart: () => void) => {
-        void runPromise(steps.mayRestart).then((may) =>
-          may ? restart() : dispatch({ _tag: "restart-declined" }),
-        );
+        const ask = ++asks;
+        void runPromise(steps.mayRestart).then((may) => {
+          if (ask !== asks) return;
+          if (may) restart();
+          else dispatch({ _tag: "restart-declined" });
+        });
       };
       /**
        * Checks the downloaded file against the signed checksums of the

@@ -107,7 +107,9 @@ export type Action =
   /** Follows the channel now in `next`, and checks it. */
   | { readonly _tag: "follow-channel" }
   /** Restarts the app on the version it runs. */
-  | { readonly _tag: "relaunch" };
+  | { readonly _tag: "relaunch" }
+  /** The app stays after all: the browser's pages that agreed to go are asked again the next time. */
+  | { readonly _tag: "stay" };
 
 export interface Step {
   readonly next: Updates;
@@ -250,7 +252,13 @@ const decide = (current: Updates, event: UpdateEvent): Step => {
     case "restart-cancelled":
       // The version stays ready, and installs as the app quits where it would have.
       return phase._tag === "downloaded" && phase.restart === "waiting-for-save"
-        ? go(current, { _tag: "downloaded", version: phase.version, restart: "offered" })
+        ? {
+            next: {
+              ...current,
+              phase: { _tag: "downloaded", version: phase.version, restart: "offered" },
+            },
+            action: { _tag: "stay" },
+          }
         : stay(current);
     case "restart-declined": {
       const kept: Updates = { ...current, relaunching: false };

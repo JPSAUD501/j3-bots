@@ -673,6 +673,7 @@ const program = Effect.gen(function* () {
     }),
     busy: () => inUse(),
     mayRestart: Effect.suspend(() => pages.mayQuit),
+    stays: Effect.suspend(() => pages.stays),
   });
   // The update the app restarted into, for its page to tell the server once.
   let updateToTell = restored;

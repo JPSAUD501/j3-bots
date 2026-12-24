@@ -120,6 +120,8 @@ describe("updating the app when the operator asks", () => {
       restart: "waiting-for-save",
     });
     expect(run(state, [{ _tag: "saving", saving: false }]).installs).toBe(1);
+    // Called off, the pages that agreed to go hold their work again.
+    expect(run(state, [{ _tag: "restart-cancelled" }]).actions).toEqual([{ _tag: "stay" }]);
   });
 
   it("does not restart when a save ends unless the operator asked", () => {
