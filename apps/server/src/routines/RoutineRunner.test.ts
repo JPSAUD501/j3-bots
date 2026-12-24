@@ -251,6 +251,13 @@ it.effect(
       assert.strictEqual(yield* timesSent(side.engine_session_id, INSTRUCTION), 1);
       assert.strictEqual(yield* timesSent(main, INSTRUCTION), 0);
 
+      // The bot's state says the turn is a routine's, and what it said last.
+      const routineSaid = Effect.gen(function* () {
+        const state = yield* (yield* BotStates).of(bot.id);
+        return state._tag === "thinking" || state._tag === "working" ? state.routine : undefined;
+      });
+      assert.deepStrictEqual(yield* routineSaid, { said: null });
+
       const text = "Two pull requests wait for a review.";
       yield* control.toolCall({
         sessionId: side.engine_session_id,
@@ -265,6 +272,7 @@ it.effect(
         tool: "say",
         arguments: { text },
       });
+      const said = yield* routineSaid;
       yield* control.finishTurn({
         sessionId: side.engine_session_id,
         turnId: side.admitted_turn_id,
@@ -275,6 +283,7 @@ it.effect(
       assert.strictEqual(run.status, "delivered");
       assert.strictEqual(run.attempts, 1);
       assert.strictEqual(run.delivered.length, 1);
+      assert.deepStrictEqual(said, { said: run.delivered[0] ?? null });
       assert.deepStrictEqual(yield* botSaid(bot.id), [text]);
       yield* until(sidesRetired(bot.id));
 

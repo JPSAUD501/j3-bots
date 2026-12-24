@@ -184,6 +184,8 @@ export interface ConversationView {
   readonly phase: "loading" | "ready" | "not-found";
   /** The server has said how it stands, so this is not only what the device kept of it. */
   readonly answered: boolean;
+  /** The socket is closed, or reopened and not caught up yet. */
+  readonly stale: boolean;
   /** Entries oldest first, then the operator's messages still on their way. */
   readonly items: ReadonlyArray<ConversationItem>;
   /** There are entries before the first one held. */
@@ -267,6 +269,8 @@ export interface ShellData {
    * in memory only, and saved again until it is.
    */
   readonly draftNotSaved: (target: AppTarget) => boolean;
+  /** The message there whose suggested reply the operator set aside, or null. */
+  readonly replyAside: (target: AppTarget) => EntryId | null;
   /** Whether the operator's answer to a card is still on its way to the server. */
   readonly submitting: (entryId: EntryId) => boolean;
   /** A work fold's steps, or null while they load. */
@@ -420,6 +424,8 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   readonly restoreDraft: (target: AppTarget) => void;
   /** Lets go of the text another tab replaced. */
   readonly dismissDraftOffer: (target: AppTarget) => void;
+  /** Sets aside the reply suggested after `after`: only a later message's is offered again. */
+  readonly setReplyAside: (target: AppTarget, after: EntryId) => void;
   /** Reads the drafts again after they could not be read: resolves with whether they are read now. */
   readonly retryDrafts: () => Promise<boolean>;
   readonly loadOlder: (target: EntryTarget) => void;

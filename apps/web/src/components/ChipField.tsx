@@ -263,7 +263,7 @@ const sameElements = (a: ReadonlyArray<HTMLElement>, b: ReadonlyArray<HTMLElemen
 
 type ChipFieldProps = Omit<
   HTMLAttributes<HTMLDivElement>,
-  "children" | "onChange" | "onInput" | "onBeforeInput" | "contentEditable" | "placeholder"
+  "children" | "onChange" | "onInput" | "contentEditable" | "placeholder"
 > & {
   readonly ref: RefObject<HTMLDivElement | null>;
   /** Which draft this is: another one takes its place at once, at its own height. */
@@ -304,6 +304,7 @@ export function ChipField({
   suggestion,
   onChange,
   className,
+  onBeforeInput,
   onPaste,
   onDrop,
   onDragStart,
@@ -453,6 +454,7 @@ export function ChipField({
         spellCheck
         onBeforeInput={(event) => {
           if (readOnly) event.preventDefault();
+          else onBeforeInput?.(event);
         }}
         onInput={follow}
         onCompositionStart={(event: CompositionEvent<HTMLDivElement>) => {

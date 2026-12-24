@@ -76,8 +76,8 @@ const field = () => {
   return found;
 };
 
-/** The composer, empty and in focus, on a device touched (`coarse`) or pointed at. */
-const render = (coarse: boolean) => {
+/** The composer, empty and, unless told, in focus, on a device touched (`coarse`) or pointed at. */
+const render = (coarse: boolean, focused = true) => {
   const real = window.matchMedia.bind(window);
   vi.spyOn(window, "matchMedia").mockImplementation((query) =>
     real(
@@ -89,7 +89,19 @@ const render = (coarse: boolean) => {
     ),
   );
   act(() => root.render(<Harness />));
-  act(() => field().focus());
+  if (focused) act(() => field().focus());
+};
+
+/** Touches the key at the end of the suggestion, as a finger does. */
+const touchKey = () => {
+  const key = container.querySelector<HTMLElement>("[aria-label='Use the suggested reply']");
+  if (key === null) throw new Error("No suggestion key");
+  act(() => {
+    key.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerType: "touch" }),
+    );
+    key.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+  });
 };
 
 /** Types `text` as the browser does: it is in the field when the field hears of it. */
@@ -111,6 +123,15 @@ describe("a suggested reply in the composer", () => {
     // The name in it is a mention, as if picked, so in a room it asks only that member.
     expect(mentioned).toEqual([{ _tag: "bot", botId: ADA, label: "Ada", position: 5 }]);
     expect(sent).toBe(0);
+  });
+
+  it("opens the keyboard with a first touch on its key, and is taken with the next", () => {
+    render(true, false);
+    touchKey();
+    expect(document.activeElement).toBe(field());
+    expect(fieldText(field())).toBe("");
+    touchKey();
+    expect(fieldText(field())).toBe(SUGGESTED);
   });
 
   it("leaves a space typed on a keyboard as a space, and is taken with Tab", () => {

@@ -54,7 +54,11 @@ const guessing = (text: string) =>
     lastEntry: null,
   }) as const;
 /** What the server answered the conversation holds. */
-const holding = (...items: ReadonlyArray<ConversationItem>) => ({ answered: true, items });
+const holding = (...items: ReadonlyArray<ConversationItem>) => ({
+  answered: true,
+  stale: false,
+  items,
+});
 const offered = { text: "Yes, move it", after: answer.id };
 
 describe("the reply the composer offers", () => {
@@ -68,7 +72,7 @@ describe("the reply the composer offers", () => {
   });
 
   it("waits for whoever is at work to finish, in a conversation and in a room", () => {
-    const since = (iso: string) =>
+    const since = (iso: string, routine?: { readonly said: EntryId | null }) =>
       offeredReply(
         {
           ...inConversation,
@@ -78,6 +82,7 @@ describe("the reply the composer offers", () => {
             stalled: false,
             typing: false,
             retrying: false,
+            ...(routine === undefined ? {} : { routine }),
           }),
         },
         holding(question, answer),
@@ -85,6 +90,9 @@ describe("the reply the composer offers", () => {
     expect(since("2026-11-20T10:00:01Z")).toBeNull();
     // A turn it started since, as for a room, does not take the reply away and bring it back.
     expect(since("2026-11-20T10:05:00Z")).toEqual(offered);
+    // Nor does a routine at work beside the conversation since before the answer, unless it gave it.
+    expect(since("2026-11-20T09:50:00Z", { said: null })).toEqual(offered);
+    expect(since("2026-11-20T09:50:00Z", { said: answer.id })).toBeNull();
 
     const team = (work: "none" | "running"): Room => ({
       id: RoomId.make("launch"),
@@ -119,7 +127,8 @@ describe("the reply the composer offers", () => {
   });
 
   it("is none after what the device kept, or held offline, once more was said", () => {
-    expect(offeredReply(inConversation, { answered: false, items: [question, answer] })).toBeNull();
+    const held = holding(question, answer);
+    expect(offeredReply(inConversation, { ...held, answered: false })).toBeNull();
 
     const listed = (kind: "message" | "notice") => ({
       ...inConversation,
@@ -128,8 +137,11 @@ describe("the reply the composer offers", () => {
         order: EntryOrder.make(answer.order + 1),
       },
     });
-    expect(offeredReply(listed("message"), holding(question, answer))).toBeNull();
-    expect(offeredReply(listed("notice"), holding(question, answer))).toEqual(offered);
+    expect(offeredReply(listed("message"), held)).toBeNull();
+    expect(offeredReply(listed("notice"), held)).toEqual(offered);
+    // Offline, more may have been said before the notice the conversation does not hold.
+    expect(offeredReply(listed("notice"), { ...held, stale: true })).toBeNull();
+    expect(offeredReply(inConversation, { ...held, stale: true })).toEqual(offered);
   });
 
   it("goes in a draft that replies to its message, and in none that quotes another", () => {

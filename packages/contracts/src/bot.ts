@@ -167,6 +167,17 @@ const retrying = {
   retrying: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 };
 
+/**
+ * Only while the turn is a routine's, which runs in a session of its own
+ * beside the bot's conversation: the newest message it said there, or null
+ * before its first. A client tells by it whether the bot may yet add to what
+ * it said last. Absent from every other turn, and from a server that
+ * predates it.
+ */
+const routine = {
+  routine: Schema.optionalKey(Schema.Struct({ said: Schema.NullOr(EntryId) })),
+};
+
 /** A count of little ones, never negative. */
 const LittleOneCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -186,13 +197,21 @@ const handedOff = { littleOnes: Schema.optionalKey(LittleOneCount) };
 export const BotState = Schema.Union([
   Schema.TaggedStruct("idle", { ...handedOff }),
   /** A turn started and no visible work has happened yet. */
-  Schema.TaggedStruct("thinking", { ...since, ...stalled, ...typing, ...retrying, ...handedOff }),
+  Schema.TaggedStruct("thinking", {
+    ...since,
+    ...stalled,
+    ...typing,
+    ...retrying,
+    ...routine,
+    ...handedOff,
+  }),
   /** A turn is running tools. */
   Schema.TaggedStruct("working", {
     ...since,
     ...stalled,
     ...typing,
     ...retrying,
+    ...routine,
     /**
      * The label of the step it is on (`WorkStep.label`): a command, a path,
      * a tool's name. A client says what the bot is doing in plain words from

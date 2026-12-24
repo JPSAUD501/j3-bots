@@ -5,6 +5,7 @@ import {
   BotId,
   type ConversationMention,
   DeviceId,
+  type EntryId,
   type AppTarget,
   type LookingAt,
   type Mentions,
@@ -547,6 +548,14 @@ export class Drafts extends Context.Service<
     /** Lets go of the text on offer for `restore`. */
     readonly dismiss: (target: AppTarget) => Effect.Effect<void>;
     /**
+     * The message whose suggested reply the operator set aside, by
+     * `targetKey`: that reply is offered no more in this window, and a later
+     * message's is.
+     */
+    readonly repliesAside: Readable<ReadonlyMap<string, EntryId>>;
+    /** Sets aside the reply suggested after `after`. */
+    readonly setReplyAside: (target: AppTarget, after: EntryId) => Effect.Effect<void>;
+    /**
      * Erases every draft of `pairing` on the device, and, while this window
      * still follows it, stops every upload and drops every draft here. It
      * happens by itself whenever the pairing ends.
@@ -641,6 +650,7 @@ export const layer = Layer.effect(
     const noDrafts: ReadonlyMap<string, Draft> = new Map();
     const noOffers: ReadonlyMap<string, number> = new Map();
     const noKeys: ReadonlySet<string> = new Set();
+    const noneAside: ReadonlyMap<string, EntryId> = new Map();
 
     /**
      * Shows the drafts of `pairing` the device keeps. Runs under the lock, or
@@ -720,6 +730,7 @@ export const layer = Layer.effect(
         displaced.set(key, { text: held.text, mentions: held.mentions, revision: ++offerRevision });
       offers.set(new Map([...displaced].map(([offered, { revision }]) => [offered, revision])));
     };
+    const repliesAside = new Cell(noneAside);
     // Reading the drafts of the pairing this window follows now.
     let loading = false;
     const switching = new Cell(false);
@@ -1104,6 +1115,11 @@ export const layer = Layer.effect(
 
     const dismiss = (target: AppTarget) =>
       locked(Effect.sync(() => offer(targetKey(target), null)));
+
+    const setReplyAside = (target: AppTarget, after: EntryId) =>
+      Effect.sync(() =>
+        repliesAside.update((aside) => new Map(aside).set(targetKey(target), after)),
+      );
 
     /** The draft with `entries` placed together at `at` in its text, or after it. */
     const withFiles =
@@ -1516,6 +1532,7 @@ export const layer = Layer.effect(
       known.clear();
       displaced.clear();
       offers.set(new Map());
+      repliesAside.set(noneAside);
       state.set(new Map());
     });
 
@@ -1595,6 +1612,8 @@ export const layer = Layer.effect(
       saving: visible(saving, false),
       restore,
       dismiss,
+      repliesAside: visible(repliesAside, noneAside),
+      setReplyAside,
       discardAll,
     });
   }),

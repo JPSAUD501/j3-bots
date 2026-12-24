@@ -43,6 +43,9 @@ const RunningTurn = Schema.Struct({
   work_fold_entry_id: Schema.NullOr(EntryId),
   work_json: WorkColumn,
   retrying: Schema.BooleanFromBit,
+  /** It is a routine's, in a side session. */
+  side: Schema.BooleanFromBit,
+  said_entry_id: Schema.NullOr(EntryId),
 });
 
 const Continuation = Schema.Struct({
@@ -191,9 +194,11 @@ export const layer = Layer.effect(
       Request: BotIds,
       Result: RunningTurn,
       execute: (botIds) => sql`
-        SELECT bot_id, started_at, last_activity_at, work_fold_entry_id, work_json, retrying FROM (
+        SELECT bot_id, started_at, last_activity_at, work_fold_entry_id, work_json, retrying,
+          side, said_entry_id
+        FROM (
           SELECT s.bot_id, t.started_at, t.last_activity_at, t.work_fold_entry_id, t.work_json,
-            t.retrying,
+            t.retrying, s.purpose = 'side' AS side, t.said_entry_id,
             ROW_NUMBER() OVER (
               PARTITION BY s.bot_id ORDER BY s.purpose = 'main' DESC, t.started_at DESC
             ) AS place
@@ -519,9 +524,10 @@ export const layer = Layer.effect(
         const work = turn.work_json;
         const typing = typists.has(botId);
         const retrying = turn.retrying;
+        const routine = turn.side ? { routine: { said: turn.said_entry_id } } : {};
         // A plan or a little one is work as visible as a step.
         if (step === undefined && work === null) {
-          return { _tag: "thinking", since, stalled, typing, retrying };
+          return { _tag: "thinking", since, stalled, typing, retrying, ...routine };
         }
         const running = step !== undefined && step.status === "running";
         return {
@@ -530,6 +536,7 @@ export const layer = Layer.effect(
           stalled,
           typing,
           retrying,
+          ...routine,
           activity: running ? step.label : null,
           activityKind: running ? step.kind : null,
           tool: running ? step.tool : null,

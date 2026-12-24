@@ -9,7 +9,7 @@ import type { SessionRowId } from "./model.ts";
  * Records `entryId` as the newest message the turn said in its bot's
  * conversation, in the caller's transaction, the one that publishes it: a
  * reply the harness guesses after the turn follows that message
- * (`SuggestedReplies`).
+ * (`SuggestedReplies`), and a routine's running turn tells it (`BotStates`).
  */
 export const saidInConversation = (
   sql: SqlClient.SqlClient,

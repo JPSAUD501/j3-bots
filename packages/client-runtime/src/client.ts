@@ -919,6 +919,9 @@ export interface J3Client {
   readonly restoreDraft: (target: AppTarget) => void;
   /** Lets go of the text on offer for `restoreDraft`. */
   readonly dismissDraftOffer: (target: AppTarget) => void;
+  /** The message whose suggested reply the operator set aside, by `targetKey` (`Drafts.repliesAside`). */
+  readonly repliesAside: Readable<ReadonlyMap<string, EntryId>>;
+  readonly setReplyAside: (target: AppTarget, after: EntryId) => void;
   /** A file's bytes, with this device's credential. */
   readonly download: (attachment: Attachment) => Promise<DownloadResult>;
   /**
@@ -1558,6 +1561,8 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     draftsSaving: services.drafts.saving,
     restoreDraft: (target) => fire(services.drafts.restore(target)),
     dismissDraftOffer: (target) => fire(services.drafts.dismiss(target)),
+    repliesAside: services.drafts.repliesAside,
+    setReplyAside: (target, after) => run.sync(services.drafts.setReplyAside(target, after)),
     download: (attachment) => run.promise(downloaded(services.files.download(attachment))),
     preview: (attachment) => run.promise(downloaded(services.files.preview(attachment))),
     workImage: (id) => run.promise(downloaded(services.files.workImage(id))),
