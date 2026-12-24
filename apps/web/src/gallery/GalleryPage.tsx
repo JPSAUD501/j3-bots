@@ -2138,8 +2138,8 @@ function SheetFrame({
 function PillFrame({ label, ...props }: { label: string } & Partial<PillProps>) {
   const { scout } = team.bots;
   return (
-    <Frame label={label} width={232} height={52}>
-      <div className="p-1.5">
+    <Frame label={label} width={244} height={68}>
+      <div className="px-3.5 pt-2.5">
         <Pill
           face={{ avatar: scout.profile.avatar, seed: scout.id }}
           phase="recording"

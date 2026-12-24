@@ -6,6 +6,7 @@ import { useI18n } from "../app/context";
 import { BotAvatar } from "../components/avatar/BotAvatar";
 import { Button } from "../components/ui/button";
 import { cn } from "../lib/cn";
+import { floats, noDrag } from "../skin/skin";
 import type { Level } from "./level";
 import { LevelBars } from "./LevelBars";
 import { Icon } from "../components/ui/icon";
@@ -31,11 +32,9 @@ export interface PillProps {
   readonly discarding?: boolean;
 }
 
-const noDrag = "[-webkit-app-region:no-drag]";
-
 /**
- * The floating control while the screens are recorded (decisions 0098 and
- * 0107): small and round, in the app's own surface. The bot listening, a red
+ * The floating control while the screens are recorded: small and round, in
+ * the app's own surface, lifted as quick access and Helping Hand's bar are. The bot listening, a red
  * dot while it records, the voice's level, and Discard, Pause or Resume and
  * Stop as icon buttons, each named in its tooltip. No clock: what matters is
  * that it records, not for how long. It is dragged by any part that is not a
@@ -71,7 +70,7 @@ export function Pill({
     <div
       className={cn(
         "flex h-10 items-center gap-2 bg-surface ps-1.5 pe-1 text-foreground [-webkit-app-region:drag]",
-        solid ? "h-full w-full" : "w-full rounded-pill border border-border shadow-overlay",
+        solid ? "h-full w-full" : ["w-full border border-border", floats],
       )}
     >
       {face !== null && (

@@ -1994,8 +1994,9 @@ html[data-recorder="clear"] body {
   background: transparent;
 }
 
+/* The room `floating` in the tokens needs, which `recorder.ts` adds to the control's size. */
 html[data-recorder="clear"] body {
-  padding: 8px;
+  padding: 10px 14px 18px;
 }
 
 html[data-recorder="solid"],

@@ -91,7 +91,13 @@ const SPACE_TO_START = 1024 ** 3;
 const SPACE_TO_STOP = 300 * 1024 ** 2;
 const SPACE_EVERY = Duration.seconds(15);
 const WINDOW_EVERY = Duration.seconds(1);
-const PILL = { width: 232, height: 52 } as const;
+/** The control's window where it is the control, and where it is see-through, with the room the page leaves around it for its shadow (`index.css`). */
+const PILL = {
+  solid: { width: 232, height: 52 },
+  clear: { width: 244, height: 68 },
+} as const;
+/** How far the control stands over the foot of the screen: its shadow's room, where it has one, is part of it. */
+const PILL_OVER = { solid: 24, clear: 10 } as const;
 
 /** Where System Settings gives macOS's permissions. */
 const MAC_SETTINGS = {
@@ -466,10 +472,12 @@ export const serve = Effect.fn("desktop.recorder")(function* (options: Options) 
     if (!begun) return "failed" satisfies RecordingStartResult;
 
     const near = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    const look = options.transparent ? "clear" : "solid";
+    const size = PILL[look];
     const pill = new BrowserWindow({
-      ...PILL,
-      x: Math.round(near.x + (near.width - PILL.width) / 2),
-      y: Math.round(near.y + near.height - PILL.height - 24),
+      ...size,
+      x: Math.round(near.x + (near.width - size.width) / 2),
+      y: Math.round(near.y + near.height - size.height - PILL_OVER[look]),
       show: false,
       frame: false,
       transparent: options.transparent,
