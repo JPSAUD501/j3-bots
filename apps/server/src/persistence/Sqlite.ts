@@ -9,15 +9,11 @@ import * as ServerConfig from "../config.ts";
 import { runMigrations } from "./Migrations.ts";
 
 // The client opens one connection in WAL mode with a busy timeout. Foreign keys
-// and how a commit reaches the disk are settings of the connection, made here.
+// are a per-connection setting in SQLite, so they are turned on here.
 const setup = Layer.effectDiscard(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`PRAGMA foreign_keys = ON`;
-    // SQLite runs on the event loop, which FULL, the default, holds at every commit until the disk
-    // has written: seconds on a slow card. In WAL mode NORMAL never corrupts the database, though a
-    // power cut may take back the last commits. A crash of the server takes none.
-    yield* sql`PRAGMA synchronous = NORMAL`;
     yield* runMigrations();
   }),
 );
