@@ -116,12 +116,13 @@ export const shapedPresses = Effect.fnUntraced(function* (server: XServer) {
 
 /**
  * On Windows and macOS, where a window takes every press on it or none: none
- * but while the pointer is on the bar. `left` is called as it goes, which the
- * page may not be told once the window takes none.
+ * but while the pointer is on the bar. `pointed` is called as it comes and
+ * goes: the page is not told of a pointer that came to rest there before the
+ * window took any, and may not be of one that left once it takes none.
  */
 export const pointedPresses = Effect.fnUntraced(function* (
   window: BrowserWindow,
-  left: () => void,
+  pointed: (over: boolean) => void,
 ) {
   let takes: ReadonlyArray<Rectangle> | null = [];
   let on = false;
@@ -131,7 +132,7 @@ export const pointedPresses = Effect.fnUntraced(function* (
     if (next === on) return;
     on = next;
     window.setIgnoreMouseEvents(!next);
-    if (!next) left();
+    pointed(next);
   };
   const look = () => {
     if (window.isDestroyed()) return;

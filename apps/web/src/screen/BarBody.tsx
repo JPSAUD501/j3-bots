@@ -20,7 +20,7 @@ import { cn } from "../lib/cn";
 import { type Sprung, sprung } from "../lib/sprung";
 import type { Level } from "../record/level";
 import { EYE, type Gaze, makeEye, type Mood } from "./barEye";
-import { useDrag, useOut } from "./barPointer";
+import { type Pointed, useDrag, useOut } from "./barPointer";
 import { barOutline, louder } from "./barShape";
 import { type EyeHandle, LensEye } from "./LensEye";
 
@@ -100,7 +100,7 @@ export function BarBody({
   level,
   alone,
   reaches,
-  left: leftTimes,
+  pointed,
   leaves,
   label,
   under,
@@ -117,8 +117,8 @@ export function BarBody({
   readonly alone: boolean;
   /** How far those of its buttons that come out push the others: these keep their place, and the bar grows away from them. */
   readonly reaches: number;
-  /** How many times the app saw the pointer leave it. */
-  readonly left: number;
+  /** What the app last saw of the pointer, anew each time: whether it is over the bar. */
+  readonly pointed: Pointed | null;
   /** The bar goes back up into the edge. */
   readonly leaves: boolean;
   readonly label: string;
@@ -150,7 +150,7 @@ export function BarBody({
   /** Until what is in it has a size, there is no bar: the first yes may still be on its way (`consent.ts`). */
   const [sized, setSized] = useState(false);
   const [face] = useState(() => makeEye(mood));
-  const { out, on: hover } = useOut(systemDrags, leftTimes);
+  const { out, on: hover } = useOut(systemDrags, pointed);
   const drag = useDrag(onDrag);
 
   /** Where the voice has the lower edge. */
@@ -252,8 +252,8 @@ export function BarBody({
   }, [face, mood]);
 
   useLayoutEffect(() => {
-    if (leftTimes > 0) gaze.current = null;
-  }, [leftTimes]);
+    if (pointed?.over === false) gaze.current = null;
+  }, [pointed]);
 
   /** The size last told. */
   const told = useRef("");

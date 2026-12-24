@@ -57,7 +57,7 @@ const DRAWN: ReadonlyArray<Taught> = [
   ["box X,Y X,Y : words", "a frame around an area, corner to corner, with your words beside it"],
   [
     "ask : question",
-    "a yes or no only your user gives, about the `box` right before it when there is one",
+    "a yes or no only your user gives. It shows right under the words of the `box` before it, when there is one: those say what it is about, and the question only asks, as in `Send it?`",
   ],
   ["wait user", "right after a `box` with a step for your user: until they say it is done"],
   ["done", "it is finished"],

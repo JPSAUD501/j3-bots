@@ -351,8 +351,9 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
     marksWindow?.setIgnoreMouseEvents(true);
     /** What lets a press beyond the bar through; null where nothing does, and the window fits the bar. */
     let presses: BarPresses | null = null;
-    if (free && !LINUX) presses = yield* pointedPresses(window, () => cue({ _tag: "left" }));
-    else if (shaped !== null) {
+    if (free && !LINUX) {
+      presses = yield* pointedPresses(window, (over) => cue({ _tag: "pointed", over }));
+    } else if (shaped !== null) {
       presses = shaped(window, () => {
         presses = null;
         // Has the window take every press again: Electron asks on a connection of its own.
@@ -572,8 +573,11 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
     const drop = () => letGo()?.goes();
     // Windows gives the keys only to the app the person's last key went to: this
     // one, until they press another. So the bar's window takes them before its
-    // page has anything to show, and is see-through until then.
-    if (WINDOWS && options.transparent) {
+    // page has anything to show. Even a see-through one is white until its page
+    // has drawn once, so until then nothing of it is seen.
+    const early = WINDOWS && options.transparent;
+    if (early) {
+      window.setOpacity(0);
       window.setBounds(placed);
       window.show();
       window.focus();
@@ -736,6 +740,7 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
             place();
             if (shown) return;
             shown = true;
+            if (early) window.setOpacity(1);
             window.show();
             window.focus();
             return;

@@ -136,6 +136,20 @@ it("tells what answers a question from what was said before it", () => {
   assert.strictEqual(talk.tell(20_000)?.text, "Exclui a Olívia e a Tânia");
 });
 
+it("tells that they stopped after an answer to what was asked while they spoke", () => {
+  const talk = talkOf();
+  talk.piece("Exclui a Olívia", 0);
+  assert.deepStrictEqual(talk.tell(0), { text: "Exclui a Olívia", over: false });
+  talk.asked(1_000);
+  talk.piece(" Não", 8_000);
+  talk.settle();
+  assert.deepStrictEqual(talk.tell(8_100), { text: "Exclui a Olívia", over: true });
+  // It never got that.
+  talk.untell();
+  assert.deepStrictEqual(talk.tell(8_200), { text: "Exclui a Olívia", over: true });
+  assert.isNull(talk.tell(8_300));
+});
+
 it("is over once neither words nor a voice come, and not taken in by a room that hums", () => {
   const talk = talkOf();
   talk.piece("Abre", 0);

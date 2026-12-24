@@ -10,6 +10,7 @@ import { flushSync } from "react-dom";
 import { useI18n } from "../app/context";
 import { preloadWhenIdle } from "../lib/deferred";
 import type { DesktopScreen } from "../live/desktopScreen";
+import type { Pointed } from "./barPointer";
 import { type EarsState, makeEars } from "./ears";
 import { type Eyes, openEyes } from "./eyes";
 import { openHeldMicrophone } from "./heldMicrophone";
@@ -34,7 +35,7 @@ export function ScreenBarLive({ app }: { readonly app: DesktopScreen }) {
   const [bar, setBar] = useState<ScreenBarState | null>(null);
   const [focus, setFocus] = useState(0);
   const [told, setTold] = useState(toldPointsOnly.get);
-  const [left, setLeft] = useState(0);
+  const [pointed, setPointed] = useState<Pointed | null>(null);
   /** What heard the person as the bar began to leave: it goes as it was. */
   const [leaving, setLeaving] = useState<EarsState | null>(null);
   useEffect(() => preloadWhenIdle(questionBeside.preload), []);
@@ -97,8 +98,8 @@ export function ScreenBarLive({ app }: { readonly app: DesktopScreen }) {
       case "focus":
         setFocus((times) => times + 1);
         return;
-      case "left":
-        setLeft((times) => times + 1);
+      case "pointed":
+        setPointed({ over: cue.over });
         return;
       case "leave":
         setLeaving(hearing);
@@ -146,7 +147,7 @@ export function ScreenBarLive({ app }: { readonly app: DesktopScreen }) {
           onMicrophone={ears.toggle}
           onWrote={ears.forget}
           focus={focus}
-          left={left}
+          pointed={pointed}
           leaves={leaving !== null}
           tellsPointsOnly={!bar.acts && !told}
           said={said}

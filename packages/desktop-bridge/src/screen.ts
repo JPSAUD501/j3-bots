@@ -261,7 +261,7 @@ export const ScreenBarCue = Schema.Union([
   }),
   Schema.TaggedStruct("same", { id: LookId, at: ScreenSpot }),
   Schema.TaggedStruct("focus", {}),
-  Schema.TaggedStruct("left", {}),
+  Schema.TaggedStruct("pointed", { over: Schema.Boolean }),
   Schema.TaggedStruct("leave", {}),
   ...ScreenEarsCue.members,
 ]);

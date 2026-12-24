@@ -17,13 +17,17 @@ const DRAGS_FROM = 4;
 /** Where a press that moves is the text's own. */
 const SELECTS = "input, .select-text";
 
+/** What the app saw of the pointer, which the page may not be told by the system. */
+export interface Pointed {
+  readonly over: boolean;
+}
+
 /**
  * Whether the bar's buttons are out: while the pointer is on it, a moment
  * more, and while the keys are on one of them. `always` where the system
- * drags the window, and tells the page of no pointer over it. `left` counts
- * the times the app saw the pointer leave.
+ * drags the window, and tells the page of no pointer over it.
  */
-export const useOut = (always: boolean, left: number) => {
+export const useOut = (always: boolean, pointed: Pointed | null) => {
   const [near, setNear] = useState(false);
   const [keys, setKeys] = useState(false);
   const timer = useRef<number>(undefined);
@@ -37,11 +41,11 @@ export const useOut = (always: boolean, left: number) => {
   };
   const seenLeaving = useEffectEvent(goes);
   useEffect(() => {
-    if (left > 0) seenLeaving();
-    return () => window.clearTimeout(timer.current);
-  }, [left]);
+    if (pointed?.over === false) seenLeaving();
+  }, [pointed]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   return {
-    out: always || near || keys,
+    out: always || near || pointed?.over === true || keys,
     on: {
       onPointerEnter: comes,
       // The page may not have been told that it left: then it does not enter again.

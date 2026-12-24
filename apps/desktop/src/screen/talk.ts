@@ -146,13 +146,14 @@ export const makeTalk = (): Talk => {
   /** All that was said since the request began, and how much of it the bot was told. */
   let text = "";
   let told = "";
-  let toldBefore = "";
   /** How much was said before all of that, so that a place in it stays the same one. */
   let base = 0;
   /** Until where what was asked for is taken back, and until where that is no more news to the bot. */
   let backTo = 0;
   let servedTo = 0;
   let toldOver = true;
+  /** Both as they were before it was last told. */
+  let lastTold = { told, over: toldOver };
   let lastPiece = Number.NEGATIVE_INFINITY;
   let lastVoice = Number.NEGATIVE_INFINITY;
   let voiceBegan = Number.NEGATIVE_INFINITY;
@@ -189,8 +190,8 @@ export const makeTalk = (): Talk => {
     base += at;
     text = text.slice(at);
     told = "";
-    toldBefore = "";
     toldOver = true;
+    lastTold = { told, over: toldOver };
   };
 
   return {
@@ -254,12 +255,12 @@ export const makeTalk = (): Talk => {
       if (stage === "listening" && stopped) return true;
       if (!fresh()) return false;
       const said = wordsOf(text);
-      const before = wordsOf(told);
+      const known = wordsOf(told);
       const name = pointedAt(said, names);
-      if (name !== null && name !== pointedAt(before, names)) return true;
+      if (name !== null && name !== pointedAt(known, names)) return true;
       if (stage === "thinking") return false;
       const worth = names.length > 0 ? WORTH_ASKING : WORTH_ASKING_UNNAMED;
-      return stopped || said.length - before.length >= worth;
+      return stopped || said.length - known.length >= worth;
     },
     pointed: (said) => {
       const words = pointedAt(wordsOf(said), names);
@@ -289,13 +290,12 @@ export const makeTalk = (): Talk => {
     },
     settle: () => {
       // What they said before the question, and the bot was not told, is still new to it.
-      if (hasWords(text.slice(told.length, beforeAsked))) {
-        base += text.length - beforeAsked;
-        text = text.slice(0, beforeAsked);
-      } else {
-        told = text;
-        toldOver = true;
-      }
+      // Whether they had stopped is as it was last told: a bot told that they speak on waits for
+      // their words, and asks again and again until it knows there are none.
+      const kept = hasWords(text.slice(told.length, beforeAsked)) ? beforeAsked : told.length;
+      base += text.length - kept;
+      text = text.slice(0, kept);
+      beforeAsked = Math.min(beforeAsked, kept);
       lastPiece = Number.NEGATIVE_INFINITY;
       lastVoice = Number.NEGATIVE_INFINITY;
     },
@@ -308,13 +308,13 @@ export const makeTalk = (): Talk => {
     tell: (now) => {
       const over = !speaking(now);
       if (!hasWords(text) || (!fresh() && over === toldOver && told !== "")) return null;
-      toldBefore = told;
+      lastTold = { told, over: toldOver };
       told = text;
       toldOver = over;
       return { text: clean(text).slice(-MAX_SCREEN_REQUEST_LENGTH).trim(), over };
     },
     untell: () => {
-      told = toldBefore;
+      ({ told, over: toldOver } = lastTold);
     },
     renew: () => {
       forget(0);

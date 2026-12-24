@@ -28,6 +28,7 @@ import { type BarButton, Buttons, Round, STEP, Worded } from "./BarButtons";
 import { EYE, type Mood } from "./barEye";
 import { BarField } from "./BarField";
 import { AFTER_EYE, AFTER_EYE_PX, noDrag } from "./barLook";
+import type { Pointed } from "./barPointer";
 import { screenConsent } from "./consent";
 import type { Deafness, EarsState } from "./ears";
 import { questionBeside, standsBeside } from "./question";
@@ -44,8 +45,8 @@ export interface ScreenBarProps {
   readonly focus: number;
   /** Whether to say that the bot can only point here: once, the first time it is so. */
   readonly tellsPointsOnly: boolean;
-  /** How many times the app saw the pointer leave the bar. */
-  readonly left?: number;
+  /** What the app last saw of the pointer, anew each time: whether it is over the bar. */
+  readonly pointed?: Pointed | null;
   /** The bar goes: its window is about to. */
   readonly leaves?: boolean;
   readonly said: (said: ScreenBarSaid) => void;
@@ -170,7 +171,7 @@ export function ScreenBar({
   onWrote,
   focus,
   tellsPointsOnly,
-  left = 0,
+  pointed = null,
   leaves = false,
   said,
   onSize = () => {},
@@ -182,6 +183,8 @@ export function ScreenBar({
   const worded = hears ? ears.worded : 0;
   const resting = rests(bar);
   const atWork = !resting && phase._tag !== "stopped";
+  /** The words that did not fit as the pointer came to them: a tooltip has all of them. */
+  const [cut, setCut] = useState<string | null>(null);
   const [text, setText] = useState("");
   const written = text.trim() !== "";
   // They asked for the field.
@@ -313,7 +316,7 @@ export function ScreenBar({
     skin: botSkin(color),
     stand: bar.stand,
     level: hears ? ears.level : null,
-    left,
+    pointed,
     leaves,
     label: t("screenBar.label", { name: bot.name }),
     onDrag: (held: ScreenSpot | null) => said({ _tag: "drag", held }),
@@ -520,7 +523,11 @@ export function ScreenBar({
                   role={phase._tag === "problem" ? "alert" : "status"}
                   // Where the system drags the bar, its words show no tooltip unless they are left out of that.
                   className={cn("flex", noDrag, words === null && "sr-only")}
-                  {...(words !== null && !words.whole && { title: words.text })}
+                  title={words !== null && words.text === cut ? cut : undefined}
+                  onPointerOver={({ target }) => {
+                    if (words === null || !(target instanceof Element)) return;
+                    setCut(target.scrollWidth > target.clientWidth ? words.text : null);
+                  }}
                 >
                   {words === null ? (
                     silent
