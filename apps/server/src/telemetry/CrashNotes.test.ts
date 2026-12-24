@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import * as NodeUrl from "node:url";
 import { assert, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -12,11 +13,15 @@ import { OwnCode } from "./OwnCode.ts";
 
 const DAY = 86_400_000;
 
+/** A copy whose bundle is in a folder that every system reads as one of its own. */
 const own = Layer.succeed(
   OwnCode,
   OwnCode.of({
     errorTypes: new Set(["TypeError"]),
-    bundles: { folder: "/srv/j3/server", files: new Set(["bin.mjs"]) },
+    bundles: {
+      folder: NodeUrl.fileURLToPath("file:///C:/srv/j3/server"),
+      files: new Set(["bin.mjs"]),
+    },
     webFiles: new Set(),
     desktopBundles: new Set(),
   }),
@@ -47,7 +52,7 @@ const start = (uptime: number | null = DAY) =>
 /** An uncaught error, as Node tells it before it ends the process. */
 const crash = Effect.sync(() => {
   const error = new TypeError("Marina's diary");
-  error.stack = `TypeError: ${error.message}\n    at read (file:///srv/j3/server/bin.mjs:812:14)`;
+  error.stack = `TypeError: ${error.message}\n    at read (file:///C:/srv/j3/server/bin.mjs:812:14)`;
   const node: NodeJS.EventEmitter = process;
   node.emit("uncaughtExceptionMonitor", error, "uncaughtException");
 });

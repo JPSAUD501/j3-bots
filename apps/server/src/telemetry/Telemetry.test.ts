@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import * as NodeUrl from "node:url";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, it } from "@effect/vitest";
 import {
@@ -63,10 +64,13 @@ const decodeBatch = Schema.decodeUnknownEffect(Batch, { onExcessProperty: "error
 const asLeft = Schema.encodeSync(Schema.fromJsonString(Schema.toCodecJson(SentTelemetryEvent)));
 const parsed = Schema.decodeSync(Schema.fromJsonString(Schema.JsonObject));
 
-/** A copy whose bundle is in `/srv/j3/server`. */
+/** A copy whose bundle is in a folder that every system reads as one of its own. */
 const OWN = OwnCode.of({
   errorTypes: new Set(["TypeError", "SqlError"]),
-  bundles: { folder: "/srv/j3/server", files: new Set(["bin.mjs", "server-Ab3dE.mjs"]) },
+  bundles: {
+    folder: NodeUrl.fileURLToPath("file:///C:/srv/j3/server"),
+    files: new Set(["bin.mjs", "server-Ab3dE.mjs"]),
+  },
   webFiles: new Set(["index-B1x2C3d4.js"]),
   desktopBundles: new Set(["main"]),
 });
@@ -385,7 +389,7 @@ it.layer(layer, { excludeTestServices: true })("usage data", (it) => {
     () =>
       Effect.gen(function* () {
         const secret = "Marina's diary";
-        const forged = "\n    at Marina (file:///srv/j3/server/bin.mjs:1:1)";
+        const forged = "\n    at Marina (file:///C:/srv/j3/server/bin.mjs:1:1)";
         const cause = Object.assign(new Error(`${secret}${forged}`), {
           name: "MarinasError",
           code: "ENOSPC",
@@ -394,9 +398,9 @@ it.layer(layer, { excludeTestServices: true })("usage data", (it) => {
     at readDiary (/home/marina/notes/diary.mjs:3:9)`;
         const error = new TypeError(`could not read ${secret}${forged}`, { cause });
         error.stack = `TypeError: ${error.message}
-    at ${secret} (file:///srv/j3/server/bin.mjs:812:14)
-    at async file:///srv/j3/server/server-Ab3dE.mjs:20:3
-    at file:///srv/j3/server/marina.mjs:1:1
+    at ${secret} (file:///C:/srv/j3/server/bin.mjs:812:14)
+    at async file:///C:/srv/j3/server/server-Ab3dE.mjs:20:3
+    at file:///C:/srv/j3/server/marina.mjs:1:1
     at node:internal/process/task_queues:103:5`;
 
         const { telemetry, stop } = yield* start({ timing: AT_STOP });
