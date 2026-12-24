@@ -5,6 +5,7 @@ import { readSession } from "./sessionStore.ts";
 const TAB = {
   ref: "tab_one",
   url: "https://example.com/",
+  icon: null,
   internal: null,
   automated: false,
   pinned: false,

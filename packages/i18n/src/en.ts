@@ -1122,6 +1122,7 @@ export const en = {
   "desktopBrowser.loading.other.title": "Couldn’t open {site}",
   "desktopBrowser.loading.other.body": "Something went wrong on the way to this page.",
   "desktopBrowser.loading.retry": "Try again",
+  "desktopBrowser.asleep": "Inactive, to save memory",
   "desktopBrowser.crashed.title": "Something went wrong while showing this page",
   "desktopBrowser.crashed.body":
     "The page stopped working. Reload it to try again; what you typed in it may be lost.",

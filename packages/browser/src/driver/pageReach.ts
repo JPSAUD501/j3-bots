@@ -4,19 +4,33 @@ import * as Schema from "effect/Schema";
 import type { CDPSession } from "playwright-core";
 
 // How a watch of the host's reaches a page's documents, in the page's own
-// world, and those of each frame of another site in it, which Chromium runs
-// in a process of its own: a script each document runs first, and a binding
-// it tells the host through. The passkey watch (passkeys.ts) is one; the
-// desktop's watch of protected video is another.
+// world or one apart, and those of each frame of another site in it, which
+// Chromium runs in a process of its own: a script each document runs first,
+// and a binding it tells the host through. The passkey watch (passkeys.ts) is
+// one; the desktop's watches of protected video and of what is written in a
+// page are others.
 
 /** A command a watch sends a page or a frame, by its CDP name. */
 export type PageCommand =
   | { readonly method: "Page.enable"; readonly params: Readonly<Record<string, never>> }
   | { readonly method: "Runtime.enable"; readonly params: Readonly<Record<string, never>> }
-  | { readonly method: "Runtime.addBinding"; readonly params: { readonly name: string } }
+  | { readonly method: "Network.enable"; readonly params: Readonly<Record<string, never>> }
+  | {
+      readonly method: "Runtime.addBinding";
+      readonly params: {
+        readonly name: string;
+        /** The isolated world alone that has it, by its name; every world of the page, left out. */
+        readonly executionContextName?: string;
+      };
+    }
   | {
       readonly method: "Page.addScriptToEvaluateOnNewDocument";
-      readonly params: { readonly source: string; readonly runImmediately: boolean };
+      readonly params: {
+        readonly source: string;
+        readonly runImmediately: boolean;
+        /** The isolated world it runs in, by its name; the page's own, left out. */
+        readonly worldName?: string;
+      };
     }
   | {
       readonly method: "Runtime.evaluate";
@@ -123,6 +137,8 @@ export const sessionReach = (cdp: CDPSession): PageReach => {
         return cdp.send("Page.enable");
       case "Runtime.enable":
         return cdp.send("Runtime.enable");
+      case "Network.enable":
+        return cdp.send("Network.enable");
       case "Runtime.addBinding":
         return cdp.send("Runtime.addBinding", command.params);
       case "Page.addScriptToEvaluateOnNewDocument":

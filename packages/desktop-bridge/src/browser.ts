@@ -531,6 +531,11 @@ export const DesktopBrowserTab = Schema.Struct({
    * reloaded, its page opened again in a process of its own, or closed.
    */
   crashed: Schema.Boolean,
+  /**
+   * It sleeps: it has no page until it is used, to give back the memory of one
+   * unused for hours, or as the last run left it. It shows as it did.
+   */
+  asleep: Schema.Boolean,
   /** The app's own page the tab shows, while it is on its blank page; `null` for a site or a new tab. */
   internal: Schema.NullOr(BrowserInternalPage),
   /** Kept first in the strip, drawn as its icon alone; closing it takes its menu, never a key. */

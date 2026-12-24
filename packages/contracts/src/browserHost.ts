@@ -971,9 +971,16 @@ export const BrowserHostRpcs = RpcGroup.make(
    * Whether a bot is on the tab, for a host with `automation`: its pages,
    * their frames included, say they are under automation
    * (`navigator.webdriver`) while one is, and no longer once none is.
+   * `helpWaits`: a browser help card waits on the tab, so no bot is on it,
+   * but its page must stay as it is for the person; left out by a server
+   * that does not say.
    */
   Rpc.make("tab.automation", {
-    payload: { ...tab, automated: Schema.Boolean },
+    payload: {
+      ...tab,
+      automated: Schema.Boolean,
+      helpWaits: Schema.optionalKey(Schema.Boolean),
+    },
     error: BrowserHostError,
   }),
   /**

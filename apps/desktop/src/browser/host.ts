@@ -32,6 +32,7 @@ import {
   type BrowserTabGroupAsked,
   type BrowserTabIcon,
   BrowserTabRef,
+  type BrowserViewArea,
   type DeviceId,
   MAX_ATTACHMENT_SIZE,
 } from "@j3-bots/contracts";
@@ -71,8 +72,9 @@ import { type FieldAsked, type FormOfferShown, type TabForms, watchForms } from 
 import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
 import { serveLeaving } from "./pageDialogs.ts";
 import { type SignInLogin, type TabSignIn, watchSiteSignIn } from "./siteSignIn.ts";
-import { type DesktopTab, takeTab } from "./tab.ts";
-import { historyOf, type TabHistory } from "./tabHistory.ts";
+import { type DesktopTab, type TabPage, takeTab } from "./tab.ts";
+import type { PageKept, PageSleep } from "./pageSleep.ts";
+import { everyPageOf, historyFrom, historyOf, shownPage, type TabHistory } from "./tabHistory.ts";
 import { makeViewerArea, type ViewerArea } from "./viewerArea.ts";
 import { appUserAgent, chromiumUserAgent } from "./userAgent.ts";
 
@@ -107,6 +109,11 @@ export type LocalBrowserEvent =
       readonly crashed: boolean;
       readonly title: string;
     }
+  /**
+   * The tab sleeps: its page is gone, and opens again once the tab is used (`wake`). `cutShort`:
+   * its page was on its way back, and the person stopped it or nothing came.
+   */
+  | { readonly type: "slept"; readonly tab: BrowserTabRef; readonly cutShort: boolean }
   /** A bot is filling the tab's page with a secret: the person's input there waits until it ends. */
   | { readonly type: "held"; readonly tab: BrowserTabRef; readonly held: boolean }
   /** The tab's offer to save a login or an address the person sent came or went (decisions 0114, 0144). */
@@ -124,11 +131,65 @@ export type LocalBrowserEvent =
   /** A bot came on the tab, or left it. */
   | { readonly type: "automated"; readonly tab: BrowserTabRef; readonly automated: boolean };
 
+/**
+ * A shared tab with no page: one of the last run not used yet, or one put to
+ * sleep to give its memory back. It keeps its place and what it shows of
+ * itself, and opens on its pages again under its ref once it is used.
+ */
+export interface SleepingTab {
+  readonly ref: BrowserTabRef;
+  /** The address of the page it opens on: empty for the blank page. */
+  readonly url: string;
+  readonly title: string;
+  /** Its pages as a tab opened again takes them, which may be kept in a file. */
+  readonly history: TabHistory | null;
+  /** All of its pages, whole, which it wakes on. */
+  readonly pages: TabHistory | null;
+  readonly icon: BrowserTabIcon | null;
+  /** A bot is on it. */
+  readonly automated: boolean;
+  readonly muted: boolean;
+  /** The `WebContents` id its page had, or one no page has: what the extensions know the tab by. */
+  readonly pageId: number;
+  /** Its page is on its way back. */
+  readonly waking: { readonly done: Deferred.Deferred<void, BrowserHostError> } | null;
+}
+
+/**
+ * What a sleeping tab wakes on: its page; the one at a place of its `pages`;
+ * or, for one who takes it elsewhere, its blank page, where the page they
+ * leave is waited for by no one.
+ */
+export type WakesOn = "page" | "elsewhere" | { readonly entry: number };
+
 /** The desktop's browser, for the server's link and for the app's own view of it. */
 export interface DesktopBrowser {
   /** The page host the server drives over one link, as the device `device`: for as long as the scope lives. */
   readonly hostFor: (device: DeviceId) => Effect.Effect<PageHost, never, Scope.Scope>;
   readonly tab: (ref: BrowserTabRef) => DesktopTab | undefined;
+  /** The tab `ref` while it sleeps, its page on its way back included. */
+  readonly asleep: (ref: BrowserTabRef) => SleepingTab | undefined;
+  /**
+   * Puts the shared tab `ref` to sleep, once its page said what it keeps and
+   * if `may` still says so then: answers whether it sleeps.
+   */
+  readonly sleep: (ref: BrowserTabRef, may: () => boolean) => Effect.Effect<boolean>;
+  /**
+   * Opens a page of `ref` again, if it sleeps: ends once the page came, to load in its own time.
+   * Answers whether it woke on what was asked: not when it was awake, or its page had come.
+   */
+  readonly wake: (ref: BrowserTabRef, on?: WakesOn) => Effect.Effect<boolean, BrowserHostError>;
+  /** Stops the load that wakes `ref`: until its page came, the tab sleeps on as it was. */
+  readonly stopWaking: (ref: BrowserTabRef) => void;
+  /**
+   * The tabs that hold `ref`'s page by `window.opener`, or that its page holds so: a sign-in in a
+   * pop-up ends by one telling the other, and neither opens again to the other.
+   */
+  readonly heldByOpener: (ref: BrowserTabRef) => boolean;
+  /** Whether a browser help card waits on the tab, for the person to find its page as the bot left it. */
+  readonly helpWaits: (ref: BrowserTabRef) => boolean;
+  /** Mutes the sleeping tab `ref`, or no longer: it wakes so. */
+  readonly muteAsleep: (ref: BrowserTabRef, muted: boolean) => void;
   /** The icon the tab shows: its site's, once its page named one. */
   readonly icon: (ref: BrowserTabRef) => BrowserTabIcon | null;
   /** The icon kept for a page's site, from the shared tabs: never a private tab's. */
@@ -154,18 +215,20 @@ export interface DesktopBrowser {
     readonly ref?: BrowserTabRef | undefined;
   }) => Effect.Effect<DesktopTab, BrowserHostError>;
   /**
-   * A shared tab the app had as it last ran, opened again under its ref,
-   * on the pages of `history`, else at `url` or blank: once the page shown
-   * comes, without waiting for it to load. `device`: the one whose server
-   * had it, which alone hears that it is opened again, or null.
+   * A shared tab the app had as it last ran, back under its ref, asleep on
+   * the pages of `history`, else at `url` or blank. `device`: the one whose
+   * server had it, which alone hears that it is opened again, or null.
+   * Answers whether it is back: not one that is open already.
    */
   readonly restore: (options: {
     readonly ref: BrowserTabRef;
     readonly url: string;
     readonly history: TabHistory | null;
+    readonly icon: BrowserTabIcon | null;
     readonly automated: boolean;
+    readonly muted: boolean;
     readonly device: DeviceId | null;
-  }) => Effect.Effect<DesktopTab, BrowserHostError>;
+  }) => boolean;
   /**
    * A tab whose page crashed, opened again under its ref, on the pages of
    * `history`, else at `url`, in a page of its own: the server, which kept a
@@ -275,6 +338,29 @@ const CLEARED_DATA: NonNullable<ClearDataOptions["dataTypes"]> = [
 /** How long a page may take to drop its `sessionStorage`: one held by a dialog answers nothing. */
 const SESSION_CLEAR_MS = 2_000;
 
+/** How long a step of the server's waits for the page of the tab it woke to come: a site may not answer. */
+const WOKEN_PAGE_MS = 30_000;
+/** How long it then waits for that page to load. */
+const WOKEN_LOAD_MS = 10_000;
+/** How long a page asked whether it may go may take to load nothing again: it is asked by a navigation. */
+const ASKED_MS = 2_000;
+
+/** Resolves once `contents` loads nothing. */
+export const loaded = (contents: WebContents) =>
+  Effect.callback<void>((resume) => {
+    if (contents.isDestroyed() || !contents.isLoading()) return resume(Effect.void);
+    const done = () => resume(Effect.void);
+    contents.once("did-stop-loading", done);
+    contents.once("destroyed", done);
+    return Effect.sync(() => {
+      contents.off("did-stop-loading", done);
+      contents.off("destroyed", done);
+    });
+  });
+
+/** Where the ids of tabs that had no page yet begin (`pageId`): far past those Electron counts up for pages. */
+const PAGELESS_IDS_FROM = 2 ** 30;
+
 /** 128 random bits, as the protocol asks of a ref a host mints. */
 const randomId = (bytes = 16) =>
   Buffer.from(SecureRandom.randomBytesUnsafe(bytes)).toString("base64url");
@@ -284,6 +370,10 @@ const randomId = (bytes = 16) =>
  * shelf is a single pixel.
  */
 const SHELF_SIZE = { width: 1280, height: 800 };
+
+/** The page that `contents` holds as its `window.opener`, if it is there still. */
+const openedBy = (contents: WebContents) =>
+  contents.opener === null ? undefined : allWebContents.fromFrame(contents.opener);
 
 const mintRef = () => BrowserTabRef.make(randomId());
 const mintDownload = () => BrowserDownloadId.make(randomId());
@@ -423,6 +513,8 @@ interface Entry {
   restoredFor: DeviceId | null;
   /** The device whose server has heard of it, the next launch's to name it restored to. */
   heardBy: DeviceId | null;
+  /** A browser help card waits on it. */
+  helpWaits: boolean;
   /** The person's logins in it: a shared tab's alone. */
   readonly logins: TabLogins | null;
   /** The person's addresses in it: a shared tab's alone. */
@@ -430,6 +522,56 @@ interface Entry {
   /** Sign-ins a site or the proxy asks for over HTTP in it (decision 0162). */
   readonly signIn: TabSignIn;
   ended: boolean;
+}
+
+/** A sleeping tab as the host keeps it. */
+interface Asleep {
+  readonly ref: BrowserTabRef;
+  url: string;
+  title: string;
+  history: TabHistory | null;
+  pages: TabHistory | null;
+  icon: BrowserTabIcon | null;
+  readonly pageId: number;
+  /** The size its page had, which it wakes at where no window says another. */
+  readonly size: PageSize | null;
+  /** Someone takes it elsewhere as it wakes: its page is not waited for. */
+  elsewhere: boolean;
+  /** The area a viewer elsewhere asked for, which it wakes at. */
+  area: BrowserViewArea | null;
+  automated: boolean;
+  muted: boolean;
+  /** As an `Entry`'s. */
+  group: BrowserTabGroup | null;
+  restoredFor: DeviceId | null;
+  heardBy: DeviceId | null;
+  helpWaits: boolean;
+  /** What its page kept in its `sessionStorage`, which Electron drops with the page. */
+  kept: PageKept | null;
+  /** Its page still goes: a wake waits for it. */
+  going: Deferred.Deferred<void> | null;
+  waking: {
+    readonly done: Deferred.Deferred<void, BrowserHostError>;
+    readonly fiber: Fiber.Fiber<void>;
+  } | null;
+  /** The page on its way back, until it is the tab's. */
+  coming: {
+    readonly view: WebContentsView;
+    readonly contents: WebContents;
+    readonly scope: Scope.Closeable;
+    /** The sign-ins its page asks for as it loads. */
+    signIn: TabSignIn | null;
+    /** The tab's area for a viewer elsewhere, once its page can be laid out. */
+    viewer: ViewerArea | null;
+    /** What its address brought, once it did. */
+    page: "comes" | "came" | "none";
+  } | null;
+}
+
+/** A page's viewport, in the window's own pixels. */
+interface PageSize {
+  readonly width: number;
+  readonly height: number;
 }
 
 /** The downloads of the browser the app takes: the person's, and a bot's the server does not keep. */
@@ -515,6 +657,15 @@ export const makeDesktopBrowser = (options: {
    * set up (protectedMedia.ts). Left out, it waits for nothing.
    */
   readonly pagesReady?: Effect.Effect<void>;
+  /**
+   * The room the window of `ref` has for its page, or the window a tab not in one yet would open
+   * in: a page that comes back lays out in it, and so where it was scrolled to is the same place.
+   */
+  readonly pageSize?: (ref: BrowserTabRef) => PageSize | null;
+  /** Told of each tab's page before it loads anything. */
+  readonly pageComing?: (page: TabPage) => void;
+  /** What a tab's page keeps across its sleep. Left out, no open tab is put to sleep. */
+  readonly pageSleep?: Pick<PageSleep, "read" | "give">;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const hostScope = yield* Effect.scope;
@@ -617,6 +768,15 @@ export const makeDesktopBrowser = (options: {
     const toServer = yield* PubSub.unbounded<BrowserHostEvent>();
     const toApp = yield* PubSub.unbounded<LocalBrowserEvent>();
     const entries = new Map<BrowserTabRef, Entry>();
+    /** The shared tabs with no page: a tab is here or in `entries`, never in both. */
+    const sleeping = new Map<BrowserTabRef, Asleep>();
+    /** What is kept of the shared tab `ref`, whether it is awake or sleeps. */
+    const shownOf = (ref: BrowserTabRef) => entries.get(ref) ?? sleeping.get(ref);
+    /** Whether `ref` is some tab's, open or on its way. */
+    const taken = (ref: BrowserTabRef) => entries.has(ref) || opening.has(ref) || sleeping.has(ref);
+    /** The sign-ins the page of `ref` asks for, one on its way back included. */
+    const signInOf = (ref: BrowserTabRef) =>
+      entries.get(ref)?.signIn ?? sleeping.get(ref)?.coming?.signIn ?? null;
     /** The window each tab's view is in. A view never leaves a window: out of one it stops painting. */
     const homes = new Map<WebContentsView, BaseWindow>();
     /**
@@ -652,10 +812,14 @@ export const makeDesktopBrowser = (options: {
     /** Where a tab no window shows waits: a window on screen other than `leaving`, else the shelf. */
     const aside = (leaving?: BaseWindow) =>
       options.onScreen?.().find((window) => window !== leaving && open(window)) ?? shelf;
-    /** Moves `view` aside, hidden, at its own size, so its page keeps its viewport. */
-    const park = (view: WebContentsView, leaving?: BaseWindow) => {
+    /**
+     * Moves `view` aside, hidden, at a size of its own, so its page keeps a viewport: set before
+     * it goes to its window, as a hidden page hears of no size after (verified on Linux,
+     * Electron 44).
+     */
+    const park = (view: WebContentsView, leaving?: BaseWindow, size: PageSize = SHELF_SIZE) => {
       view.setVisible(false);
-      view.setBounds({ x: 0, y: 0, ...SHELF_SIZE });
+      view.setBounds({ x: 0, y: 0, ...size });
       moveTo(view, aside(leaving));
     };
     /** The drivers of the tabs the server knows of. */
@@ -746,6 +910,7 @@ export const makeDesktopBrowser = (options: {
             ),
           );
         }
+        for (const asleep of sleeping.values()) asleep.kept = null;
         yield* Effect.tryPromise({
           try: () => shared.clearData(),
           catch: (cause) => failed("page", `The sign-ins were not cleared: ${String(cause)}`),
@@ -934,8 +1099,17 @@ export const makeDesktopBrowser = (options: {
     // -----------------------------------------------------------------------
     // Tabs
 
-    /** A new tab's view, hidden aside at its own size, so its page has a viewport. */
-    const viewFor = (session: Session, adopted?: WebContents) => {
+    /** A new tab's view, hidden aside at `size` or its own, so its page has a viewport. */
+    const viewFor = (
+      session: Session,
+      {
+        adopted,
+        size = null,
+      }: {
+        readonly adopted?: WebContents | undefined;
+        readonly size?: PageSize | null;
+      } = {},
+    ) => {
       const view = new WebContentsView({
         ...(adopted === undefined ? {} : { webContents: adopted }),
         webPreferences: {
@@ -946,26 +1120,35 @@ export const makeDesktopBrowser = (options: {
           webviewTag: false,
         },
       });
-      park(view);
+      park(view, undefined, size ?? SHELF_SIZE);
       return view;
     };
 
-    const ended = Effect.fn("DesktopBrowser.ended")(function* (entry: Entry, crashed: boolean) {
-      if (entry.ended) return;
+    /** Closes `view` with its page, `contents`. */
+    const closeView = (view: WebContentsView, contents: WebContents) => {
+      const home = homes.get(view);
+      homes.delete(view);
+      if (home !== undefined && open(home)) home.contentView.removeChildView(view);
+      if (!contents.isDestroyed()) contents.close();
+    };
+    /** Lets go of `entry`'s page and all that is kept for it. */
+    const letGo = Effect.fn("DesktopBrowser.letGo")(function* (entry: Entry) {
       entry.ended = true;
       entries.delete(entry.tab.ref);
       drivers.delete(entry.tab.ref);
+      if (!entry.tab.private) yield* tellStorage(framesOrigins(entry));
+      yield* Scope.close(entry.scope, Exit.void);
+      closeView(entry.tab.view, entry.tab.contents);
+      NodeFS.rmSync(entry.files, { recursive: true, force: true });
+    });
+
+    const ended = Effect.fn("DesktopBrowser.ended")(function* (entry: Entry, crashed: boolean) {
+      if (entry.ended) return;
       const { contents } = entry.tab;
       // Its pages, before they go with it: a private tab leaves nothing behind.
       const history = entry.tab.private ? null : historyOf(contents);
       const title = contents.isDestroyed() ? "" : contents.getTitle();
-      if (!entry.tab.private) yield* tellStorage(framesOrigins(entry));
-      yield* Scope.close(entry.scope, Exit.void);
-      const home = homes.get(entry.tab.view);
-      homes.delete(entry.tab.view);
-      if (home !== undefined && open(home)) home.contentView.removeChildView(entry.tab.view);
-      if (!contents.isDestroyed()) contents.close();
-      NodeFS.rmSync(entry.files, { recursive: true, force: true });
+      yield* letGo(entry);
       // The private partition is forgotten with the last tab in it; the next private tab gets a new one.
       if (
         entry.tab.private &&
@@ -979,6 +1162,68 @@ export const makeDesktopBrowser = (options: {
       yield* tellApp({ type: "closed", tab: entry.tab.ref, history, crashed, title });
     });
 
+    /** Lets go of the page of `asleep` on its way back, for good or to come again. */
+    const letGoComing = (asleep: Asleep) =>
+      Effect.suspend(() => {
+        const { coming } = asleep;
+        if (coming === null) return Effect.void;
+        asleep.coming = null;
+        return Effect.andThen(
+          Scope.close(coming.scope, Exit.void),
+          Effect.sync(() => closeView(coming.view, coming.contents)),
+        );
+      });
+
+    /**
+     * The page of `asleep` stopped coming, by the person or as it brought nothing: the tab sleeps
+     * on, as it was. `cut`: the wake still runs, elsewhere than here.
+     */
+    const sleepsOn = Effect.fn("DesktopBrowser.sleepsOn")(function* (
+      asleep: Asleep,
+      error: BrowserHostError,
+      cut: boolean,
+    ) {
+      const { waking } = asleep;
+      if (waking === null) return;
+      const gone = Deferred.makeUnsafe<void>();
+      asleep.going = gone;
+      asleep.waking = null;
+      if (cut) yield* Fiber.interrupt(waking.fiber);
+      yield* letGoComing(asleep);
+      if (sleeping.get(asleep.ref) === asleep)
+        yield* tellApp({ type: "slept", tab: asleep.ref, cutShort: true });
+      asleep.going = null;
+      yield* Deferred.succeed(gone, undefined);
+      yield* Deferred.fail(waking.done, error);
+    }, Effect.uninterruptible);
+
+    /** The sleeping tab `asleep` closed, or could not open again, which leaves it as one that crashed. */
+    const endedAsleep = Effect.fn("DesktopBrowser.endedAsleep")(function* (
+      asleep: Asleep,
+      crashed: boolean,
+    ) {
+      if (sleeping.get(asleep.ref) !== asleep) return;
+      sleeping.delete(asleep.ref);
+      const { waking, ref, history, title } = asleep;
+      if (waking !== null) {
+        yield* Deferred.fail(waking.done, failed("no-tab"));
+        // One that crashed ended by itself: this is its own fiber.
+        if (!crashed) yield* Fiber.interrupt(waking.fiber);
+      }
+      yield* letGoComing(asleep);
+      yield* tell({ type: "tab.closed", tab: ref, crashed });
+      yield* tellApp({ type: "closed", tab: ref, history, crashed, title });
+    });
+
+    /** Closes the tab `ref`, awake or asleep. */
+    const closeTab = (ref: BrowserTabRef) =>
+      Effect.suspend(() => {
+        const entry = entries.get(ref);
+        if (entry !== undefined) return ended(entry, false);
+        const asleep = sleeping.get(ref);
+        return asleep === undefined ? Effect.void : endedAsleep(asleep, false);
+      });
+
     /** Makes `view` the tab `ref` and tells who should hear of it. */
     const adopt: (input: {
       readonly ref: BrowserTabRef;
@@ -986,6 +1231,8 @@ export const makeDesktopBrowser = (options: {
       readonly private: boolean;
       readonly reported: boolean;
       readonly adopted: boolean;
+      /** Its opener sends a form to it. */
+      readonly sent: boolean;
       readonly opener: DesktopTab | null;
       readonly background: boolean;
       /** Told the server as a tab the host opened by itself. */
@@ -994,22 +1241,51 @@ export const makeDesktopBrowser = (options: {
       readonly automated: boolean;
       /** The group of tabs the bot that opens it asked it to go in. */
       readonly group: BrowserTabGroupAsked | null;
-      readonly restoredFor: DeviceId | null;
       /** The pages it opens on, for a view of its own. */
       readonly history: TabHistory | null;
+      /** The tab as it slept, for one that wakes: it goes on as it was. */
+      readonly asleep: Asleep | null;
     }) => Effect.Effect<DesktopTab, BrowserHostError> = Effect.fn("DesktopBrowser.adopt")(
       function* (input) {
         const scope = yield* Scope.fork(hostScope);
         const contents = input.view.webContents;
+        const { asleep } = input;
+        if (asleep !== null) {
+          asleep.coming = {
+            view: input.view,
+            contents,
+            scope,
+            signIn: null,
+            viewer: null,
+            page: "comes",
+          };
+          if (asleep.muted) contents.setAudioMuted(true);
+          if (asleep.kept !== null) options.pageSleep?.give(contents, asleep.kept);
+        }
         let current: Entry | undefined;
+        const watchSignIn = (page: TabPage) =>
+          watchSiteSignIn(page, {
+            changed: () => run(tellApp({ type: "offered", tab: input.ref })),
+            // What the person typed, once the site took it, is offered to save as a sent login is.
+            signedIn: (origin, login) => current?.logins?.signedIn(origin, login),
+            mintId: () => randomId(),
+          });
         const tab = yield* takeTab({
           ref: input.ref,
           private: input.private,
           view: input.view,
           adopted: input.adopted,
+          sent: input.sent,
           automated: input.automated,
           history: input.history,
           pagesReady: options.pagesReady ?? Effect.void,
+          coming: Effect.fn("DesktopBrowser.pageComing")(function* (page) {
+            options.pageComing?.(page);
+            // A window draws the tab as it wakes, so its first page can ask for a sign-in; no
+            // window draws a tab that opens until its first page came.
+            const coming = asleep?.coming ?? null;
+            if (coming !== null) coming.signIn = yield* watchSignIn(page);
+          }),
           events: {
             personInput: () => {
               if (current === undefined) return;
@@ -1021,6 +1297,16 @@ export const makeDesktopBrowser = (options: {
           },
           mintId: () => randomId(),
         }).pipe(
+          // One that wakes shows as it slept until its page comes; any other opens with it.
+          Effect.tap((tab) =>
+            asleep !== null
+              ? Effect.void
+              : Effect.flatMap(tab.toShown, () =>
+                  contents.isDestroyed() || contents.isCrashed()
+                    ? Effect.fail(failed("page", "The tab's page crashed as it opened."))
+                    : Effect.void,
+                ),
+          ),
           Scope.provide(scope),
           Effect.onError(() =>
             Effect.andThen(
@@ -1041,14 +1327,15 @@ export const makeDesktopBrowser = (options: {
           sent: new Set(),
           visited: new Set(),
           drawing: yield* makeTabDrawing(contents, drawingScript, scope, options.pointerVerbs),
-          icon: null,
-          group: null,
+          icon: asleep?.icon ?? null,
+          group: asleep?.group ?? null,
           viewer: makeViewerArea({
             emulate: tab.driver.emulate,
             fork: (quiet) => run(Effect.forkIn(quiet, scope)),
           }),
-          restoredFor: input.restoredFor,
-          heardBy: input.restoredFor,
+          restoredFor: asleep?.restoredFor ?? null,
+          heardBy: asleep?.heardBy ?? null,
+          helpWaits: asleep?.helpWaits ?? false,
           logins:
             input.private || !input.reported
               ? null
@@ -1067,17 +1354,35 @@ export const makeDesktopBrowser = (options: {
                   confirmCard: (label) => options.confirmCard(tab.ref, label),
                   mintId: () => randomId(),
                 }).pipe(Scope.provide(scope)),
-          signIn: yield* watchSiteSignIn(tab, {
-            changed: () => run(tellApp({ type: "offered", tab: tab.ref })),
-            // What the person typed, once the site took it, is offered to save as a sent login is.
-            signedIn: (origin, login) => current?.logins?.signedIn(origin, login),
-            mintId: () => randomId(),
-          }).pipe(Scope.provide(scope)),
+          signIn: asleep?.coming?.signIn ?? (yield* watchSignIn(tab).pipe(Scope.provide(scope))),
           ended: false,
         };
         current = entry;
+        // On its blank page until here, so what follows the tab hears its page from the start.
+        if (asleep !== null && asleep.coming !== null) {
+          const { coming } = asleep;
+          coming.viewer = entry.viewer;
+          yield* Effect.ignore(entry.viewer.asked(asleep.area));
+          coming.page = asleep.elsewhere || (yield* tab.toShown) ? "came" : "none";
+          if (coming.page === "none")
+            return yield* failed("page", "Nothing came from the tab's address.");
+        }
+        let botCame = false;
+        if (asleep !== null) {
+          // What changed while its page was on its way.
+          botCame = asleep.automated && !tab.automated();
+          if (tab.automated() !== asleep.automated) yield* tab.automation(asleep.automated);
+          if (contents.isAudioMuted() !== asleep.muted) contents.setAudioMuted(asleep.muted);
+          entry.group = asleep.group;
+          entry.restoredFor = asleep.restoredFor;
+          entry.heardBy = asleep.heardBy;
+          entry.helpWaits = asleep.helpWaits;
+          sleeping.delete(tab.ref);
+        }
         entries.set(tab.ref, entry);
         if (entry.reported) drivers.set(tab.ref, tab.driver);
+        // A page that loaded with what a bot may not have loads again without it.
+        if (botCame) yield* options.permissions.automation(tab, true);
 
         // What the page does by itself, once its opening is told.
         let last = yield* tab.driver.state;
@@ -1094,6 +1399,11 @@ export const makeDesktopBrowser = (options: {
             opener: input.opener?.ref ?? null,
             private: tab.private,
           });
+        }
+        // The server had it all along: only what its page shows now is news.
+        if (asleep !== null) {
+          yield* tell({ type: "tab.changed", page: last });
+          run(entry.drawing.onTab(present.find((each) => each.tab === tab.ref) ?? null));
         }
         yield* tellApp({
           type: "opened",
@@ -1135,14 +1445,14 @@ export const makeDesktopBrowser = (options: {
         });
         contents.on("render-process-gone", () => run(ended(entry, true)));
         contents.once("destroyed", () => run(ended(entry, false)));
-        contents.setWindowOpenHandler(({ url, disposition }) =>
+        contents.setWindowOpenHandler(({ url, disposition, postBody }) =>
           pageMayGo(url) || url === ""
             ? {
                 action: "allow",
                 outlivesOpener: true,
                 // The pop-up keeps `window.opener`: Electron's own new page is adopted into a view.
                 createWindow: (created) => {
-                  const popup = viewFor(contents.session, adoptable(created));
+                  const popup = viewFor(contents.session, { adopted: adoptable(created) });
                   run(
                     adopt({
                       ref: mintRef(),
@@ -1150,6 +1460,7 @@ export const makeDesktopBrowser = (options: {
                       private: tab.private,
                       reported: entry.reported,
                       adopted: true,
+                      sent: postBody != null,
                       opener: tab,
                       // In front only of the person who opened it here, and not as a tab for
                       // later (Ctrl+click, a middle click): what a bot opened waits behind.
@@ -1159,8 +1470,8 @@ export const makeDesktopBrowser = (options: {
                       automated: tab.automated(),
                       // It takes its opener's group, in the strip.
                       group: null,
-                      restoredFor: null,
                       history: null,
+                      asleep: null,
                     }),
                   );
                   return popup.webContents;
@@ -1197,15 +1508,181 @@ export const makeDesktopBrowser = (options: {
       readonly announce: boolean;
       readonly automated: boolean;
       readonly group: BrowserTabGroupAsked | null;
-      readonly restoredFor: DeviceId | null;
       readonly history: TabHistory | null;
+      readonly asleep?: Asleep;
     }) =>
       adopt({
+        asleep: null,
         ...input,
-        view: viewFor(input.private ? privateTabsSession() : shared),
+        view: viewFor(input.private ? privateTabsSession() : shared, {
+          // A tab that goes nowhere yet takes its size as it shows.
+          size:
+            input.history === null
+              ? null
+              : (options.pageSize?.(input.ref) ?? input.asleep?.size ?? null),
+        }),
         opener: null,
         adopted: false,
+        sent: false,
       });
+
+    // -----------------------------------------------------------------------
+    // Tabs that sleep: with no page, which opens again under the tab's ref once it is used.
+
+    /** Who is on the tabs, as the app last said, for a page that comes back. */
+    let present: BrowserPresence = [];
+    let pageless = PAGELESS_IDS_FROM;
+
+    /** A sleeping tab's page as the server is told it: as it was. */
+    const pageAsleep = ({ ref, url, title }: Asleep): BrowserPageState => ({
+      tab: ref,
+      url,
+      title,
+      loading: false,
+      loadError: null,
+      dialog: null,
+    });
+
+    /** Puts `asleep` on the page at `index` of its pages, as it shows from then on. */
+    const turnTo = (asleep: Asleep, index: number) => {
+      const page = asleep.pages?.pages[index];
+      if (asleep.pages === null || page === undefined) return;
+      asleep.pages = { pages: asleep.pages.pages, index };
+      asleep.history = historyFrom(asleep.pages.pages, index);
+      asleep.url = page.url === "about:blank" ? "" : page.url;
+      asleep.title = page.title;
+      asleep.icon = sharedIcons.known(page.url);
+    };
+
+    const wake = (
+      ref: BrowserTabRef,
+      on: WakesOn = "page",
+    ): Effect.Effect<boolean, BrowserHostError> =>
+      Effect.suspend(() => {
+        const asleep = sleeping.get(ref);
+        if (asleep === undefined) return Effect.succeed(false);
+        const before = asleep.waking;
+        // One wake opens it for everyone who asks meanwhile.
+        if (before !== null && (on === "page" || asleep.coming?.page === "came"))
+          return Effect.as(Deferred.await(before.done), on === "page");
+        asleep.elsewhere = on === "elsewhere";
+        if (typeof on === "object") turnTo(asleep, on.entry);
+        const done = before?.done ?? Deferred.makeUnsafe<void, BrowserHostError>();
+        const coming = Effect.suspend(() =>
+          asleep.going === null ? Effect.void : Deferred.await(asleep.going),
+        ).pipe(
+          // The page someone goes on from, still on its way, is waited for no more.
+          Effect.andThen(before === null ? Effect.void : Fiber.interrupt(before.fiber)),
+          Effect.andThen(letGoComing(asleep)),
+          Effect.andThen(
+            Effect.suspend(() =>
+              openTab({
+                ref,
+                private: false,
+                reported: true,
+                background: true,
+                announce: false,
+                automated: asleep.automated,
+                group: null,
+                history: asleep.pages,
+                asleep,
+              }),
+            ),
+          ),
+          Effect.matchEffect({
+            onSuccess: () => Deferred.succeed(done, undefined),
+            onFailure: (error) =>
+              asleep.coming?.page === "none"
+                ? sleepsOn(asleep, error, false)
+                : Effect.andThen(Deferred.fail(done, error), endedAsleep(asleep, true)),
+          }),
+          Effect.asVoid,
+        );
+        asleep.waking = { done, fiber: runFork(coming) };
+        if (typeof on === "object") run(tellApp({ type: "offered", tab: ref }));
+        return Effect.as(Deferred.await(done), true);
+      });
+
+    const sleep = Effect.fn("DesktopBrowser.sleep")(function* (
+      ref: BrowserTabRef,
+      may: () => boolean,
+    ) {
+      const entry = entries.get(ref);
+      if (options.pageSleep === undefined || entry === undefined || !entry.reported) return false;
+      const { tab } = entry;
+      if (yield* tab.dialogs.holdsWork) return false;
+      // It was asked by a navigation, which ends after its answer: until then the page loads.
+      yield* Effect.timeoutOption(loaded(tab.contents), ASKED_MS);
+      // Read once it was asked: a page may save there as it is.
+      const kept = yield* options.pageSleep.read(tab.contents);
+      if (entry.ended) return false;
+      // `may` is asked last, with nothing between it and the page's end.
+      const pages = Option.isSome(kept) && may() ? everyPageOf(tab.contents) : null;
+      if (Option.isNone(kept) || pages === null) return false;
+      const gone = Deferred.makeUnsafe<void>();
+      const { width, height } = tab.view.getBounds();
+      const asleep: Asleep = {
+        size: { width, height },
+        elsewhere: false,
+        area: null,
+        ref,
+        url: tab.contents.getURL(),
+        title: tab.contents.getTitle(),
+        history: historyOf(tab.contents),
+        pages,
+        icon: entry.icon,
+        pageId: tab.contents.id,
+        automated: tab.automated(),
+        muted: tab.contents.isAudioMuted(),
+        group: entry.group,
+        restoredFor: entry.restoredFor,
+        heardBy: entry.heardBy,
+        helpWaits: entry.helpWaits,
+        kept: kept.value,
+        going: gone,
+        waking: null,
+        coming: null,
+      };
+      sleeping.set(ref, asleep);
+      yield* letGo(entry);
+      // Told before a wake that waits for it opens the tab again.
+      yield* tellApp({ type: "slept", tab: ref, cutShort: false });
+      asleep.going = null;
+      yield* Deferred.succeed(gone, undefined);
+      return true;
+    }, Effect.uninterruptible);
+
+    /**
+     * Wakes `ref` for a step of the server's, which waits a while for the page to load, as it
+     * would find it loaded had the tab not slept.
+     */
+    const wakeForServer = (ref: BrowserTabRef) =>
+      sleeping.has(ref)
+        ? wake(ref).pipe(
+            Effect.timeoutOrElse({
+              duration: WOKEN_PAGE_MS,
+              orElse: () => Effect.fail(failed("timeout", "The tab's page did not come yet.")),
+            }),
+            Effect.andThen(() => {
+              const contents = entries.get(ref)?.tab.contents;
+              return contents === undefined
+                ? Effect.void
+                : Effect.asVoid(Effect.timeoutOption(loaded(contents), WOKEN_LOAD_MS));
+            }),
+          )
+        : Effect.void;
+
+    /** Wakes `ref` for the server to take it elsewhere, which no site's answer holds up. */
+    const wakeToGo = (ref: BrowserTabRef) =>
+      Effect.flatMap(wake(ref, "elsewhere"), () => Effect.void);
+
+    /** `step`, on a tab that is awake: a bot's or a viewer's hand on a sleeping one wakes it. */
+    const awake =
+      <I extends { readonly tab: BrowserTabRef }, A>(
+        step: (input: I) => Effect.Effect<A, BrowserHostError>,
+      ) =>
+      (input: I) =>
+        Effect.andThen(wakeForServer(input.tab), () => step(input));
 
     // -----------------------------------------------------------------------
     // The page host the server drives
@@ -1290,10 +1767,10 @@ export const makeDesktopBrowser = (options: {
       let named: ReadonlyArray<BrowserTabRef> = [];
       /** `device`'s server heard of the tab: told again, it is no longer one opened again. */
       const heard = (ref: BrowserTabRef) => {
-        const entry = entries.get(ref);
-        if (entry === undefined) return;
-        entry.heardBy = device;
-        entry.restoredFor = null;
+        const heardOf = shownOf(ref);
+        if (heardOf === undefined) return;
+        heardOf.heardBy = device;
+        heardOf.restoredFor = null;
       };
       // What is told from the hello on waits for the server to ask for the events, as tabs of the
       // last run go on opening again meanwhile.
@@ -1309,13 +1786,27 @@ export const makeDesktopBrowser = (options: {
               discard: true,
             },
           );
+          for (const asleep of sleeping.values()) {
+            asleep.area = null;
+            run(asleep.coming?.viewer?.asked(null) ?? Effect.void);
+          }
           // The tabs as they are now: whatever is told from here on reaches the server after them.
-          const listed = yield* told.hello(Effect.sync(reported));
-          // Only shared tabs: a private one is never the server's to know.
-          const tabs = yield* Effect.forEach(listed, (entry) => entry.tab.driver.state);
+          const { open, resting } = yield* told.hello(
+            Effect.sync(() => ({ open: reported(), resting: [...sleeping.values()] })),
+          );
+          // Only shared tabs: a private one is never the server's to know. One that sleeps is
+          // open all the same.
+          const tabs = [
+            ...(yield* Effect.forEach(open, (entry) => entry.tab.driver.state)),
+            ...resting.map(pageAsleep),
+          ];
+          const listed = [
+            ...open.map((entry) => ({ ref: entry.tab.ref, kept: entry })),
+            ...resting.map((asleep) => ({ ref: asleep.ref, kept: asleep })),
+          ];
           const restored = listed
-            .filter((entry) => entry.restoredFor === device)
-            .map((entry) => entry.tab.ref);
+            .filter(({ kept }) => kept.restoredFor === device)
+            .map(({ ref }) => ref);
           named = tabs.map((tab) => tab.tab);
           return {
             protocol: BROWSER_HOST_PROTOCOL_VERSION,
@@ -1350,11 +1841,11 @@ export const makeDesktopBrowser = (options: {
             ...(cookieStore === undefined ? {} : { cookieStore }),
             browserRun,
             tabs,
-            icons: listed.flatMap((entry) =>
-              entry.icon === null ? [] : [{ tab: entry.tab.ref, icon: entry.icon }],
+            icons: listed.flatMap(({ ref, kept }) =>
+              kept.icon === null ? [] : [{ tab: ref, icon: kept.icon }],
             ),
-            groups: listed.flatMap((entry) =>
-              entry.group === null ? [] : [{ tab: entry.tab.ref, group: entry.group }],
+            groups: listed.flatMap(({ ref, kept }) =>
+              kept.group === null ? [] : [{ tab: ref, group: kept.group }],
             ),
             paints: paintsNow,
             ...(restored.length === 0 ? {} : { restored }),
@@ -1365,7 +1856,7 @@ export const makeDesktopBrowser = (options: {
         // and what was told since the hello listed them comes first.
         events: told.events.pipe(
           Stream.map((event) =>
-            event.type === "tab.opened" && entries.get(event.page.tab)?.restoredFor === device
+            event.type === "tab.opened" && shownOf(event.page.tab)?.restoredFor === device
               ? { ...event, restored: true as const }
               : event,
           ),
@@ -1386,6 +1877,7 @@ export const makeDesktopBrowser = (options: {
             yield* Deferred.await(pending);
             pending = opening.get(input.tab);
           }
+          yield* wake(input.tab);
           const existing = entries.get(input.tab);
           if (existing !== undefined) return yield* existing.tab.driver.state;
           // Taken with no yield since the checks above, so no other open slips in between.
@@ -1400,7 +1892,6 @@ export const makeDesktopBrowser = (options: {
               announce: false,
               automated: input.automated === true,
               group: input.group ?? null,
-              restoredFor: null,
               history: null,
             });
             // The server opened it: it knows it.
@@ -1423,12 +1914,12 @@ export const makeDesktopBrowser = (options: {
         }),
         close: (ref) =>
           Effect.suspend(() => {
-            const entry = entries.get(ref);
-            return entry === undefined || !entry.reported ? Effect.void : ended(entry, false);
+            return entries.get(ref)?.reported === false ? Effect.void : closeTab(ref);
           }),
         ...tabCalls,
+        dialog: awake(tabCalls.dialog),
         fillLogin: ({ tab, ...login }) =>
-          Effect.suspend(() => {
+          Effect.andThen(wakeForServer(tab), () => {
             const logins = entries.get(tab)?.logins;
             return logins === null || logins === undefined
               ? Effect.fail(new BrowserHostError({ reason: "no-tab" }))
@@ -1456,27 +1947,27 @@ export const makeDesktopBrowser = (options: {
           }),
         signInAsked: ({ tab }) =>
           Effect.suspend(() => {
-            const entry = entries.get(tab);
-            if (entry === undefined) return Effect.fail(new BrowserHostError({ reason: "no-tab" }));
-            const origin = entry.signIn.siteOrigin();
+            if (shownOf(tab) === undefined)
+              return Effect.fail(new BrowserHostError({ reason: "no-tab" }));
+            const origin = signInOf(tab)?.siteOrigin() ?? null;
             return Effect.succeed(
               origin === null ? null : Option.getOrNull(decodeSignInAsked({ origin })),
             );
           }),
         answerSignIn: ({ tab, origin, username, password }) =>
           Effect.suspend(() => {
-            const entry = entries.get(tab);
-            return entry === undefined
+            const signIn = signInOf(tab);
+            return signIn === null
               ? Effect.fail(new BrowserHostError({ reason: "no-tab" }))
               : Effect.succeed(
-                  entry.signIn.answerSaved(origin, {
+                  signIn.answerSaved(origin, {
                     username: username === null ? "" : Redacted.value(username),
                     password: Redacted.value(password),
                   }),
                 );
           }),
         autofill: ({ tab, ...form }) =>
-          Effect.suspend(() => {
+          Effect.andThen(wakeForServer(tab), () => {
             const forms = entries.get(tab)?.forms;
             return forms === null || forms === undefined
               ? Effect.fail(new BrowserHostError({ reason: "no-tab" }))
@@ -1509,8 +2000,16 @@ export const makeDesktopBrowser = (options: {
               ? Effect.fail(new BrowserHostError({ reason: "invalid-target" }))
               : Effect.succeed(read);
           }),
-        automation: ({ tab, automated }) =>
+        automation: ({ tab, automated, helpWaits = false }) =>
           Effect.suspend(() => {
+            const told = shownOf(tab);
+            if (told !== undefined) told.helpWaits = helpWaits;
+            // Said of every shared tab as a link starts: it is no hand on the page, and wakes none.
+            const asleep = sleeping.get(tab);
+            if (asleep !== undefined) {
+              asleep.automated = automated;
+              return tellApp({ type: "automated", tab, automated });
+            }
             const entry = entries.get(tab);
             if (entry === undefined || !entry.reported) return Effect.fail(failed("no-tab"));
             return Effect.andThen(
@@ -1522,19 +2021,31 @@ export const makeDesktopBrowser = (options: {
               ),
             );
           }),
+        // Asked by a viewer who opens the tab, who waits on no site for it: a sleeping one keeps
+        // the area, and wakes at it. One who leaves wakes none.
         emulate: ({ tab, view }) =>
           Effect.suspend(() => {
+            const asleep = sleeping.get(tab);
+            if (asleep !== undefined) {
+              asleep.area = view;
+              if (view !== null) run(wake(tab));
+              return asleep.coming?.viewer?.asked(view) ?? Effect.void;
+            }
             const entry = entries.get(tab);
             return entry === undefined || !entry.reported
               ? Effect.fail(failed("no-tab"))
               : entry.viewer.asked(view);
           }),
-        navigate: (input) => paintingWhile(input.tab, tabCalls.navigate(input)),
-        fill: (input) => holdingWhile(input.tab, tabCalls.fill(input)),
+        navigate: (input) =>
+          Effect.andThen(
+            input.to.kind === "url" ? wakeToGo(input.tab) : wakeForServer(input.tab),
+            () => paintingWhile(input.tab, tabCalls.navigate(input)),
+          ),
+        fill: awake((input) => holdingWhile(input.tab, tabCalls.fill(input))),
         // As for a login: none of the person's keys lands among the address's values.
-        fillForm: (input) => holdingWhile(input.tab, tabCalls.fillForm(input)),
+        fillForm: awake((input) => holdingWhile(input.tab, tabCalls.fillForm(input))),
         act: (input) =>
-          Effect.suspend(() => {
+          Effect.andThen(wakeForServer(input.tab), () => {
             // The server is another computer: an upload gives the page only files it sent for this tab.
             const { action } = input;
             const sent = entries.get(input.tab)?.sent;
@@ -1548,23 +2059,26 @@ export const makeDesktopBrowser = (options: {
             }
             return paintingWhile(input.tab, tabCalls.act(input));
           }),
-        evaluate: (input) => paintingWhile(input.tab, tabCalls.evaluate(input)),
-        input: (input) => driving(input.tab, tabCalls.input(input)),
-        probe: (input) => driving(input.tab, tabCalls.probe(input)),
-        waitFor: (input) => paintingWhile(input.tab, tabCalls.waitFor(input)),
-        snapshot: (input) =>
+        evaluate: awake((input) => paintingWhile(input.tab, tabCalls.evaluate(input))),
+        input: awake((input) => driving(input.tab, tabCalls.input(input))),
+        probe: awake((input) => driving(input.tab, tabCalls.probe(input))),
+        waitFor: awake((input) => paintingWhile(input.tab, tabCalls.waitFor(input))),
+        snapshot: awake((input) =>
           paintingWhile(
             input.tab,
             input.includeImage === true
               ? unmarked(input.tab, tabCalls.snapshot(input))
               : tabCalls.snapshot(input),
           ),
-        changes: (input) => paintingWhile(input.tab, tabCalls.changes(input)),
-        screenshot: (input) =>
+        ),
+        changes: awake((input) => paintingWhile(input.tab, tabCalls.changes(input))),
+        screenshot: awake((input) =>
           paintingWhile(input.tab, unmarked(input.tab, tabCalls.screenshot(input))),
+        ),
         screencast: (input) =>
           Stream.unwrap(
             Effect.gen(function* () {
+              yield* wake(input.tab);
               // Painting for as long as someone watches, though the tab is hidden.
               const entry = entries.get(input.tab);
               if (entry?.reported === true) yield* entry.tab.paint;
@@ -1574,7 +2088,7 @@ export const makeDesktopBrowser = (options: {
             }),
           ),
         putFile: ({ tab, name, bytes }) =>
-          Effect.suspend(() => {
+          Effect.andThen(wakeForServer(tab), () => {
             const entry = entries.get(tab);
             if (entry === undefined || !entry.reported) return Effect.fail(failed("no-tab"));
             return Effect.try({
@@ -1645,6 +2159,8 @@ export const makeDesktopBrowser = (options: {
             // What it held is cleared by now: the page's `beforeunload` does not keep it.
             entry.tab.dialogs.reload();
           }
+          for (const asleep of sleeping.values())
+            if (asleep.kept !== null && ofThem(asleep.kept.origin)) asleep.kept = null;
         }),
         storeExtensions:
           options.storeExtensions?.held ??
@@ -1673,7 +2189,7 @@ export const makeDesktopBrowser = (options: {
 
     yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
-        yield* Effect.forEach([...entries.values()], (entry) => ended(entry, false), {
+        yield* Effect.forEach([...entries.keys(), ...sleeping.keys()], closeTab, {
           discard: true,
         });
         for (const [, folder] of downloads) NodeFS.rmSync(folder, { recursive: true, force: true });
@@ -1684,13 +2200,37 @@ export const makeDesktopBrowser = (options: {
     return {
       hostFor,
       tab: (ref) => entries.get(ref)?.tab,
-      icon: (ref) => entries.get(ref)?.icon ?? null,
+      asleep: (ref) => sleeping.get(ref),
+      sleep,
+      wake,
+      stopWaking: (ref) => {
+        const asleep = sleeping.get(ref);
+        if (asleep === undefined || asleep.waking === null) return;
+        const { coming } = asleep;
+        if (coming?.page === "came") coming.contents.stop();
+        else
+          run(sleepsOn(asleep, failed("page", "The tab's page was stopped before it came."), true));
+      },
+      heldByOpener: (ref) => {
+        const mine = entries.get(ref)?.tab.contents;
+        if (mine === undefined || mine.isDestroyed()) return false;
+        return [...entries.values()].some(({ tab: { contents } }) => {
+          if (contents.isDestroyed() || contents === mine) return false;
+          return openedBy(contents) === mine || openedBy(mine) === contents;
+        });
+      },
+      helpWaits: (ref) => shownOf(ref)?.helpWaits ?? false,
+      muteAsleep: (ref, muted) => {
+        const asleep = sleeping.get(ref);
+        if (asleep !== undefined) asleep.muted = muted;
+      },
+      icon: (ref) => shownOf(ref)?.icon ?? null,
       siteIcon: sharedIcons.known,
-      heardBy: (ref) => entries.get(ref)?.heardBy ?? null,
+      heardBy: (ref) => shownOf(ref)?.heardBy ?? null,
       forgetHeard: () => {
-        for (const entry of entries.values()) {
-          entry.heardBy = null;
-          entry.restoredFor = null;
+        for (const each of [...entries.values(), ...sleeping.values()]) {
+          each.heardBy = null;
+          each.restoredFor = null;
         }
       },
       tabs: () => [...entries.values()].map((entry) => entry.tab),
@@ -1704,8 +2244,7 @@ export const makeDesktopBrowser = (options: {
       }) {
         if (url !== undefined && !pageMayGo(url))
           return yield* failed("refused", "A tab cannot show that address.");
-        if (entries.has(ref) || opening.has(ref))
-          return yield* failed("refused", "That tab is open already.");
+        if (taken(ref)) return yield* failed("refused", "That tab is open already.");
         const tab = yield* openTab({
           ref,
           private: isPrivate,
@@ -1715,7 +2254,6 @@ export const makeDesktopBrowser = (options: {
           announce: true,
           automated: false,
           group: null,
-          restoredFor: null,
           history: history ?? null,
         });
         // A page that fails to load shows its error in the tab.
@@ -1734,40 +2272,46 @@ export const makeDesktopBrowser = (options: {
         }
         return tab;
       }),
-      restore: Effect.fn("DesktopBrowser.restore")(function* ({
-        ref,
-        url,
-        history,
-        automated,
-        device,
-      }) {
-        if (entries.has(ref) || opening.has(ref))
-          return yield* failed("refused", "That tab is open already.");
-        const tab = yield* openTab({
+      restore: ({ ref, url, history, icon, automated, muted, device }) => {
+        if (taken(ref)) return false;
+        const pages =
+          history ??
+          (url !== "" && pageMayGo(url) ? { pages: [{ url, title: "" }], index: 0 } : null);
+        const shown = pages === null ? undefined : shownPage(pages);
+        const asleep: Asleep = {
           ref,
-          private: false,
-          reported: true,
-          background: true,
-          announce: true,
+          url: shown === undefined || shown.url === "about:blank" ? "" : shown.url,
+          title: shown?.title ?? "",
+          history: pages,
+          pages,
+          icon,
+          pageId: pageless++,
           automated,
+          muted,
+          size: null,
+          elsewhere: false,
+          area: null,
           // The strip keeps the groups of the last run.
           group: null,
           restoredFor: device,
-          history,
-        });
-        // The tabs open together: each page loads in its own time, and one that fails shows its error.
-        if (history === null && url !== "" && pageMayGo(url))
-          void tab.contents.loadURL(url).catch(() => undefined);
-        return tab;
-      }),
+          heardBy: device,
+          helpWaits: false,
+          kept: null,
+          going: null,
+          waking: null,
+          coming: null,
+        };
+        sleeping.set(ref, asleep);
+        run(tell({ type: "tab.opened", page: pageAsleep(asleep), opener: null, private: false }));
+        return true;
+      },
       revive: Effect.fn("DesktopBrowser.revive")(function* ({
         ref,
         private: isPrivate,
         url,
         history,
       }) {
-        if (entries.has(ref) || opening.has(ref))
-          return yield* failed("refused", "That tab is open already.");
+        if (taken(ref)) return yield* failed("refused", "That tab is open already.");
         const tab = yield* openTab({
           ref,
           private: isPrivate,
@@ -1777,7 +2321,6 @@ export const makeDesktopBrowser = (options: {
           // The server tells it again whether a bot is on it, as it takes it back.
           automated: false,
           group: null,
-          restoredFor: null,
           history,
         });
         if (history === null && url !== "" && pageMayGo(url)) {
@@ -1785,16 +2328,17 @@ export const makeDesktopBrowser = (options: {
         }
         return tab;
       }),
-      close: (ref) =>
-        Effect.suspend(() => {
-          const entry = entries.get(ref);
-          return entry === undefined ? Effect.void : ended(entry, false);
-        }),
+      close: closeTab,
       grouped: (grouping) =>
         Effect.forEach(
           grouping,
           ({ ref, group }) =>
             Effect.suspend(() => {
+              const asleep = sleeping.get(ref);
+              if (asleep !== undefined && !sameGroup(asleep.group, group)) {
+                asleep.group = group;
+                return tell({ type: "tab.changed", page: pageAsleep(asleep), group });
+              }
               const entry = entries.get(ref);
               if (entry === undefined || entry.ended || sameGroup(entry.group, group)) {
                 return Effect.void;
@@ -1809,9 +2353,9 @@ export const makeDesktopBrowser = (options: {
         ),
       focus: (ref) =>
         Effect.suspend(() => {
-          const entry = ref === null ? undefined : entries.get(ref);
           // A private tab in front is none the server may know of.
-          focused = entry?.reported === true ? entry.tab.ref : null;
+          const shared = ref !== null && (sleeping.has(ref) || entries.get(ref)?.reported === true);
+          focused = shared ? ref : null;
           return tell({ type: "tab.focused", tab: paintsNow ? focused : null, paints: paintsNow });
         }),
       show: (ref, window, bounds) => {
@@ -1884,11 +2428,11 @@ export const makeDesktopBrowser = (options: {
       }),
       loginOffer: (ref) => entries.get(ref)?.logins?.offer() ?? null,
       dismissLoginOffer: (ref, offer) => entries.get(ref)?.logins?.dismiss(offer),
-      signIn: (ref) => entries.get(ref)?.signIn.shown() ?? null,
+      signIn: (ref) => signInOf(ref)?.shown() ?? null,
       answerSignIn: (ref, id, login) => {
-        entries.get(ref)?.signIn.answer(id, login);
+        signInOf(ref)?.answer(id, login);
       },
-      cancelSignIn: (ref, id) => entries.get(ref)?.signIn.cancel(id),
+      cancelSignIn: (ref, id) => signInOf(ref)?.cancel(id),
       suggestPassword: (ref) =>
         Effect.suspend(() => {
           const entry = entries.get(ref);
@@ -1903,15 +2447,18 @@ export const makeDesktopBrowser = (options: {
       formOffer: (ref) => entries.get(ref)?.forms?.offer() ?? null,
       dismissFormOffer: (ref, offer) => entries.get(ref)?.forms?.dismiss(offer),
       presence: (tabs) =>
-        Effect.forEach(
-          [...entries.values()],
-          (entry) => {
-            const found = entry.tab.private
-              ? undefined
-              : tabs.find((presence) => presence.tab === entry.tab.ref);
-            return entry.drawing.onTab(found === undefined ? null : found);
-          },
-          { concurrency: "unbounded", discard: true },
-        ),
+        Effect.suspend(() => {
+          present = tabs;
+          return Effect.forEach(
+            [...entries.values()],
+            (entry) => {
+              const found = entry.tab.private
+                ? undefined
+                : tabs.find((presence) => presence.tab === entry.tab.ref);
+              return entry.drawing.onTab(found === undefined ? null : found);
+            },
+            { concurrency: "unbounded", discard: true },
+          );
+        }),
     };
   });

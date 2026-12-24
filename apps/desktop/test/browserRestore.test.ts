@@ -27,18 +27,17 @@ import {
   STEP,
 } from "./electron.ts";
 
-// The desktop's browser across a restart of the app: the shared tabs open
-// again, under the refs the server knows them by, in their order, a pinned
-// one pinned, a muted one muted, grouped ones in their group, named, colored
-// and collapsed as it was, each with its pages to go back to, the history
-// page as itself, and the server takes them back where they were, none
-// parked; a private window's tab does
-// not come back, nor a new tab that never went
-// anywhere. Started on a new tab instead, the app keeps the last run's window
-// among what was closed, and opening it again brings its tabs back whole,
-// under their refs, which the server takes back from where they were parked.
-// Needs the web client built and a display (`xvfb-run`), as the smoke does.
-// No real site is touched.
+// The desktop's browser across a restart of the app: the shared tabs are
+// there again, each but a pinned one with no page until it is used, under the
+// refs the server knows them by, in their order, a pinned one pinned, a muted
+// one muted, grouped ones in their group, named, colored and collapsed as it
+// was, each with its pages to go back to, the history page as itself, and the
+// server takes them back where they were, none parked; a private window's tab
+// does not come back, nor a new tab that never went anywhere. Started on a new tab
+// instead, the app keeps the last run's window among what was closed, and
+// opening it again brings its tabs back whole, under their refs, which the
+// server takes back from where they were parked. Needs the web client built
+// and a display (`xvfb-run`), as the smoke does. No real site is touched.
 
 const page = (path: string) =>
   `<!doctype html><html><head><title>Fake ${path.slice(1) || "home"}</title></head><body><h1>${path}</h1></body></html>`;
@@ -233,10 +232,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* until(serverTabs, (tabs) => onSite(tabs).length === 3);
         yield* Effect.promise(() => first.close());
 
-        // Started again, it opens them as they were, and the server holds them there.
+        // Started again, they are there as they were, and the server holds them there.
         const second = yield* launch(profile);
         const again = yield* mainWindow(second);
-        // Each page loads in its own time: they are all back once each is at its address.
         const after = yield* until(
           stateOf(again),
           (state) =>
@@ -278,12 +276,25 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             .map((tab) => tab.ref)
             .toSorted(),
         );
-        // The first tab came back with its pages: Back goes to the start page.
+        // The history is the person's: no bot sees a tab on a page of the app's.
+        const theirs = shared.find((tab) => tab.internal === "history");
+        assert.strictEqual(held.find((tab) => tab.ref === theirs?.ref)?.url, "");
+        /** The tabs that have a page, in their order. */
+        const awake = (state: DesktopBrowserState | null) =>
+          (state?.tabs ?? []).filter((tab) => !tab.asleep).map((tab) => tab.ref);
+        // The pinned one opens by itself, as its site may have something to do unseen, and it alone.
+        const working = yield* until(stateOf(again), (state) => awake(state).length > 0);
+        assert.deepStrictEqual(awake(working), [two.ref]);
+        // The first tab has its pages: Back wakes it, and goes to the start page.
         yield* ask(again, { _tag: "back", tab: started.ref });
-        yield* until(
+        const last = yield* until(
           stateOf(again),
-          (state) => state?.tabs.find((tab) => tab.ref === started.ref)?.url === `${site}/start`,
+          (state) =>
+            state?.tabs.some(
+              (tab) => tab.ref === started.ref && tab.url === `${site}/start` && !tab.asleep,
+            ) === true,
         );
+        assert.deepStrictEqual(awake(last), [two.ref, started.ref]);
       }),
     240_000,
   );
@@ -370,7 +381,10 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* ask(again, { _tag: "back", tab: started.ref });
         yield* until(
           stateOf(again),
-          (state) => state?.tabs.find((tab) => tab.ref === started.ref)?.url === `${site}/start`,
+          (state) =>
+            state?.tabs.some(
+              (tab) => tab.ref === started.ref && tab.url === `${site}/start` && !tab.asleep,
+            ) === true,
         );
       }),
     240_000,

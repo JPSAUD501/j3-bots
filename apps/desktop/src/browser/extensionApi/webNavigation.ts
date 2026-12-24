@@ -47,9 +47,9 @@ export const makeWebNavigationApi = (options: {
 
   const framesOf = (id: number) => {
     const tab = tabs.byId(id);
-    return tab === undefined || tab.contents.isDestroyed()
+    return tab === undefined || tab.page._tag === "asleep" || tab.page.contents.isDestroyed()
       ? null
-      : tab.contents.mainFrame.framesInSubtree;
+      : tab.page.contents.mainFrame.framesInSubtree;
   };
   router.handle("webNavigation.getFrame", {
     args: Schema.Tuple([

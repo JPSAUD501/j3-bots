@@ -116,7 +116,7 @@ export const makeSidePanelApi = (options: {
   const windowOfTab = (tab: number) => tabs.byId(tab)?.window ?? null;
   const frontOf = (window: BrowserWindowId) => {
     const front = host.front(window);
-    return host.tabs().find((tab) => tab.ref === front)?.contents.id ?? null;
+    return host.tabs().find((tab) => tab.ref === front)?.id ?? null;
   };
   const urlOf = (extension: Loaded, path: string) =>
     URL.parse(path.replace(/^\/+/, ""), extension.url)?.href ?? null;
@@ -165,7 +165,7 @@ export const makeSidePanelApi = (options: {
     options.changed();
   };
   const tabsOwnAnywhere = (extension: Loaded, window: BrowserWindowId) =>
-    host.tabs().some((tab) => tab.window === window && tabsOwn(extension, tab.contents.id));
+    host.tabs().some((tab) => tab.window === window && tabsOwn(extension, tab.id));
   const infoOf = (panel: OpenPanel) => ({
     path: panel.path,
     windowId: panel.window,

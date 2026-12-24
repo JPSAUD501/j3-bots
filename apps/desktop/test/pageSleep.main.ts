@@ -1,0 +1,412 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// @effect-diagnostics nodeBuiltinImport:off -- Electron's own main process, with no Effect platform around it.
+import * as NodeHttp from "node:http";
+import * as NodePath from "node:path";
+import { pointerVerbs } from "@j3-bots/client-runtime/wording";
+import { BrowserTabRef, DeviceId } from "@j3-bots/contracts";
+import { createI18n } from "@j3-bots/i18n";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
+import { app, BaseWindow, session, type WebContents } from "electron";
+import { type DesktopBrowser, makeDesktopBrowser } from "../src/browser/host.ts";
+import { makePagePermissions } from "../src/browser/pagePermissions.ts";
+import { servePageSleep } from "../src/browser/pageSleep.ts";
+import { BROWSER_PARTITION } from "../src/browser/policy.ts";
+import { makeMemoryBook } from "../src/browser/siteStore.ts";
+import type { TabHistory } from "../src/browser/tabHistory.ts";
+
+// A tab put to sleep and woken again (`sleep` and `wake` in src/browser/host.ts), in the desktop's
+// browser alone: Electron on this file. The sites are answered here, so nothing goes to the
+// network. What each case ends as goes to stdout, one JSON object a line (pageSleep.test.ts).
+
+const profile = process.env["J3_CHECK_PROFILE"];
+if (profile === undefined) throw new Error("The check gave no profile.");
+app.setPath("userData", profile);
+app.on("window-all-closed", () => undefined);
+
+const SITE = "https://shop.test";
+const PAGES: Readonly<Record<string, string>> = {
+  // What the page's own first script finds kept, in its title; it keeps more as it is left.
+  "/cart": `<script>
+    document.title = "Cart " + (sessionStorage.getItem("cart") ?? "empty");
+    addEventListener("beforeunload", () => {
+      const cart = sessionStorage.getItem("cart");
+      if (cart !== null) sessionStorage.setItem("cart", cart + ", saved");
+    });
+  </script>`,
+  // A frame of another site, and one its page's script writes, as an editor does.
+  "/forms": `<iframe src="https://forms.test/field"></iframe><iframe></iframe><script>
+    const editor = document.querySelectorAll("iframe")[1].contentDocument;
+    editor.open();
+    editor.write("<!doctype html><textarea></textarea>");
+    editor.close();
+  </script>`,
+  "/field": `<textarea></textarea>`,
+  // An editor that draws what is pasted by itself, so its field hears of no input.
+  "/editor": `<textarea></textarea><script>
+    addEventListener("paste", (event) => event.preventDefault());
+  </script>`,
+  "/files": `<script>
+    addEventListener("dragover", (event) => event.preventDefault());
+    addEventListener("drop", (event) => event.preventDefault());
+  </script>`,
+  "/sign-in": `<form method="post" action="/code"></form>`,
+  "/wide": `<script>document.title = "Loaded at " + innerWidth</script>`,
+  "/order": `<script>document.title = "Ordered " + confirm("Order it again?")</script>`,
+};
+
+const encodeLine = Schema.encodeSync(
+  Schema.fromJsonString(Schema.Struct({ check: Schema.String, end: Schema.Unknown })),
+);
+const check = <E, R>(name: string, end: Effect.Effect<unknown, E, R>) =>
+  Effect.map(Effect.timeout(end, "20 seconds"), (end) => {
+    process.stdout.write(`${encodeLine({ check: name, end })}\n`);
+  });
+
+/** Waits until `read` is true. */
+const until = (read: () => boolean) =>
+  Effect.gen(function* () {
+    while (!read()) yield* Effect.sleep("20 millis");
+  });
+
+/** A site of this computer that asks for a sign-in over HTTP before its page. */
+const guarded = Effect.acquireRelease(
+  Effect.callback<NodeHttp.Server>((resume) => {
+    const server = NodeHttp.createServer((request, response) => {
+      if (request.headers.authorization === undefined)
+        response.writeHead(401, { "www-authenticate": 'Basic realm="Router"' }).end("refused");
+      else
+        response.writeHead(200, { "content-type": "text/html" }).end("<title>The router</title>");
+    });
+    server.listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
+  }),
+  (server) =>
+    Effect.sync(() => {
+      server.close();
+      server.closeAllConnections();
+    }),
+).pipe(
+  Effect.map((server) => {
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("The site has no port.");
+    return `http://127.0.0.1:${address.port}/`;
+  }),
+);
+
+const program = Effect.gen(function* () {
+  yield* Effect.promise(() => app.whenReady());
+  session.fromPartition(BROWSER_PARTITION).protocol.handle("https", (request) => {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/down") return Response.error();
+    // A site that never answers.
+    if (pathname === "/hangs") return new Promise<Response>(() => undefined);
+    if (pathname === "/nothing") return new Response(null, { status: 204 });
+    return new Response(`<!doctype html><title>${pathname}</title>${PAGES[pathname] ?? ""}`, {
+      headers: { "content-type": "text/html" },
+    });
+  });
+  const pageSleep = yield* servePageSleep({
+    // Resolved: Chromium does not read a preload whose path has a `..` in it.
+    preload: NodePath.join(import.meta.dirname, "../dist/pageSleep.cjs"),
+  });
+  /** Where each tab's page first went, as whoever hears it before its first load heard. */
+  const firstLoads = new Map<BrowserTabRef, string>();
+  const browser: DesktopBrowser = yield* makeDesktopBrowser({
+    pointerVerbs: () => pointerVerbs(createI18n("en")),
+    iconNetwork: "loopback-too",
+    permissions: makePagePermissions({
+      shared: makeMemoryBook(),
+      tabOf: (contents) => browser.tabOf(contents),
+      inSight: () => false,
+      changed: () => undefined,
+      toTab: () => undefined,
+      appIcon: "",
+    }),
+    confirmCard: () => Effect.succeed(false),
+    scratch: `${profile}/scratch`,
+    downloads: {
+      person: () => undefined,
+      bot: () => undefined,
+      folder: () => profile,
+      handedOver: () => undefined,
+      privateEnded: () => undefined,
+    },
+    drawing: `${import.meta.dirname}/../../web/dist-presence/presence.js`,
+    sessionReady: pageSleep.prepare,
+    pageComing: ({ ref, contents }) =>
+      contents.on("did-start-navigation", ({ url }) => {
+        if (url !== "about:blank" && !firstLoads.has(ref)) firstLoads.set(ref, url);
+      }),
+    pageSleep,
+  });
+  const open = Effect.fn("open")(function* (path: string) {
+    const tab = yield* browser.openForPerson({ url: `${SITE}${path}`, private: false });
+    yield* until(() => tab.contents.getURL() === `${SITE}${path}` && !tab.contents.isLoading());
+    return tab;
+  });
+
+  yield* check(
+    "comes back as it was",
+    Effect.gen(function* () {
+      const tab = yield* open("/shelf");
+      tab.go(`${SITE}/cart`, () => void tab.contents.loadURL(`${SITE}/cart`));
+      yield* until(() => tab.contents.getTitle() === "Cart empty");
+      yield* Effect.promise(() =>
+        tab.contents.executeJavaScript(`
+          sessionStorage.setItem("cart", "of two");
+          for (let at = 0; at < 10; at += 1) history.pushState(null, "", "/cart?" + at);
+        `),
+      );
+      const { contents } = tab;
+      const pages = contents.navigationHistory.length();
+      // Someone used it, so it is asked whether it may go, by a navigation; the app puts no tab
+      // that loads to sleep.
+      tab.dialogs.used();
+      const slept = yield* browser.sleep(tab.ref, () => !contents.isLoading());
+      const asleep = browser.asleep(tab.ref);
+      yield* browser.wake(tab.ref);
+      const back = browser.tab(tab.ref)?.contents;
+      if (back === undefined) return "no page";
+      yield* until(() => !back.isLoading());
+      return {
+        slept,
+        pageGone: contents.isDestroyed(),
+        shows: asleep?.url,
+        title: back.getTitle(),
+        everyPage: back.navigationHistory.length() === pages && pages > 10,
+      };
+    }),
+  );
+  yield* check(
+    "a bot's step wakes it, a link's start does not",
+    Effect.gen(function* () {
+      const { ref } = yield* open("/cart");
+      const host = yield* browser.hostFor(DeviceId.make("device-check"));
+      const hello = yield* host.hello;
+      yield* browser.sleep(ref, () => true);
+      yield* host.automation({ tab: ref, automated: true });
+      const resting = browser.asleep(ref) !== undefined;
+      const { title } = yield* host.snapshot({ tab: ref, includeImage: false });
+      return { named: hello.tabs.some((each) => each.tab === ref), resting, title };
+    }),
+  );
+  yield* check(
+    "knows what is written in it, in every frame",
+    Effect.gen(function* () {
+      const untouched: Array<boolean> = [];
+      // As a form a script draws has it: what was typed is its starting value too.
+      const typed = `(() => {
+        const field = document.querySelector("textarea");
+        field.value = field.defaultValue = "a draft";
+        field.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+      })()`;
+      const pasted = `document.querySelector("textarea").dispatchEvent(
+        new ClipboardEvent("paste", { bubbles: true, composed: true, cancelable: true }),
+      )`;
+      for (const [path, frame, writes] of [
+        ["/field", null, typed],
+        ["/forms", 0, typed],
+        ["/forms", 1, typed],
+        ["/editor", null, pasted],
+      ] as const) {
+        const { contents, edited } = yield* open(path);
+        untouched.push(!edited());
+        const written = frame === null ? contents.mainFrame : contents.mainFrame.frames[frame];
+        yield* Effect.promise(async () => {
+          await written?.executeJavaScript(writes);
+        });
+        yield* until(edited);
+      }
+      return untouched;
+    }),
+  );
+  /** Has the page of `contents` run `code`, as if the person had just used it. */
+  const runs = (contents: WebContents, code: string) =>
+    Effect.promise(() => contents.executeJavaScript(code, true));
+  yield* check(
+    "knows what no one would send it again",
+    Effect.gen(function* () {
+      const { contents, sent } = yield* open("/sign-in");
+      const before = sent();
+      yield* runs(contents, "document.forms[0].submit()");
+      yield* until(() => contents.getTitle() === "/code" && !contents.isLoading());
+      const code = sent();
+      void contents.loadURL(`${SITE}/cart`);
+      yield* until(() => contents.getURL() === `${SITE}/cart` && !contents.isLoading());
+      return { before, code, after: sent() };
+    }),
+  );
+  yield* check(
+    "knows a page that may still speak to another",
+    Effect.gen(function* () {
+      const { ref, contents } = yield* open("/shelf");
+      const alone = browser.heldByOpener(ref);
+      yield* runs(contents, `void window.open("/cart?pop-up")`);
+      const popup = () => browser.tabs().find((tab) => tab.contents.getURL().endsWith("?pop-up"));
+      yield* until(() => popup() !== undefined);
+      const opened = popup();
+      if (opened === undefined) return "no pop-up";
+      const both = [browser.heldByOpener(ref), browser.heldByOpener(opened.ref)];
+      yield* browser.close(opened.ref);
+      return { alone, both, after: browser.heldByOpener(ref) };
+    }),
+  );
+  const window = new BaseWindow({ width: 800, height: 700 });
+  const area = { x: 0, y: 0, width: 700, height: 600 };
+  yield* check(
+    "takes a file dropped on a page no one clicked for work of someone's",
+    Effect.gen(function* () {
+      const { ref, contents, edited, dialogs } = yield* open("/files");
+      browser.show(ref, window, area);
+      const before = edited() || dialogs.asksFirst();
+      const data = { items: [{ mimeType: "text/plain", data: "a file" }], dragOperationsMask: 1 };
+      for (const type of ["dragEnter", "dragOver", "drop"])
+        yield* Effect.promise(() =>
+          contents.debugger.sendCommand("Input.dispatchDragEvent", { type, x: 9, y: 9, data }),
+        );
+      yield* until(edited);
+      return { before, asksFirst: dialogs.asksFirst() };
+    }),
+  );
+  yield* check(
+    "wakes at the size it had",
+    Effect.gen(function* () {
+      const { ref, contents } = yield* open("/wide");
+      browser.show(ref, window, area);
+      yield* until(() => contents.getURL() !== "");
+      browser.hide(ref);
+      yield* browser.sleep(ref, () => true);
+      yield* browser.wake(ref);
+      yield* until(() => browser.tab(ref)?.contents.getTitle().startsWith("Loaded") === true);
+      return browser.tab(ref)?.contents.getTitle();
+    }),
+  );
+  /** A tab of the last run, on `url`. */
+  const ofLastRun = (name: string, url: string, history: TabHistory | null = null) => {
+    const ref = BrowserTabRef.make(name);
+    browser.restore({
+      ref,
+      url,
+      history,
+      icon: null,
+      automated: false,
+      muted: true,
+      device: null,
+    });
+    return ref;
+  };
+  yield* check(
+    "of the last run, sleeps until it is used",
+    Effect.gen(function* () {
+      const ref = ofLastRun("tab-of-the-last-run", `${SITE}/cart`);
+      const resting = browser.tab(ref) === undefined;
+      yield* browser.wake(ref);
+      const contents = browser.tab(ref)?.contents;
+      return {
+        resting,
+        url: contents?.getURL(),
+        heardFrom: firstLoads.get(ref),
+        muted: contents?.isAudioMuted(),
+        asleep: browser.asleep(ref) !== undefined,
+      };
+    }),
+  );
+  yield* check(
+    "says why its page failed as it woke",
+    Effect.gen(function* () {
+      const ref = ofLastRun("tab-of-a-site-down", `${SITE}/down`);
+      yield* browser.wake(ref);
+      const tab = browser.tab(ref);
+      if (tab === undefined) return "no page";
+      const { loadError } = yield* tab.driver.state;
+      return { person: tab.failed()?.url, bot: loadError?.url };
+    }),
+  );
+  yield* check(
+    "shows what its page asks as it wakes",
+    Effect.gen(function* () {
+      const ref = ofLastRun("tab-of-an-order", `${SITE}/order`);
+      yield* browser.wake(ref);
+      const dialogs = browser.tab(ref)?.dialogs;
+      yield* until(() => dialogs?.shown() != null);
+      const asked = dialogs?.shown();
+      dialogs?.answer(asked?.id ?? "", true);
+      yield* until(() => browser.tab(ref)?.contents.getTitle() === "Ordered true");
+      return asked?.message;
+    }),
+  );
+  /** The addresses `ref` goes back and forward to, and the one it is on. */
+  const pagesOf = (ref: BrowserTabRef) => {
+    const at = browser.tab(ref)?.contents.navigationHistory;
+    return at === undefined
+      ? "asleep"
+      : [at.getActiveIndex(), ...at.getAllEntries().map(({ url }) => url.replace(SITE, ""))];
+  };
+  /** A tab of the last run on `path`, with a page behind it and one ahead. */
+  const between = (name: string, path: string) =>
+    ofLastRun(name, `${SITE}${path}`, {
+      pages: ["/shelf", path, "/cart"].map((each) => ({ url: `${SITE}${each}`, title: each })),
+      index: 1,
+    });
+  yield* check(
+    "sleeps on when it is stopped, or nothing comes",
+    Effect.gen(function* () {
+      const stopped = between("tab-stopped", "/hangs");
+      const waking = yield* Effect.forkScoped(Effect.exit(browser.wake(stopped)));
+      yield* until(() => firstLoads.has(stopped));
+      browser.stopWaking(stopped);
+      yield* Fiber.join(waking);
+      const empty = between("tab-of-nothing", "/nothing");
+      yield* Effect.exit(browser.wake(empty));
+      const shows = [stopped, empty].map((ref) => browser.asleep(ref)?.url);
+      // It goes on from there all the same.
+      yield* browser.wake(stopped, { entry: 0 });
+      return { shows, back: pagesOf(stopped) };
+    }),
+  );
+  yield* check(
+    "goes elsewhere before its site answers",
+    Effect.gen(function* () {
+      const forward = between("tab-forward", "/hangs");
+      yield* Effect.forkScoped(browser.wake(forward));
+      yield* until(() => firstLoads.has(forward));
+      yield* browser.wake(forward, { entry: 2 });
+      const host = yield* browser.hostFor(DeviceId.make("device-check"));
+      const sent = between("tab-sent", "/hangs");
+      yield* host.emulate({
+        tab: sent,
+        view: { width: 400, height: 700, scale: 1, touch: false },
+      });
+      yield* until(() => firstLoads.has(sent));
+      yield* host.navigate({ tab: sent, to: { kind: "url", url: `${SITE}/wide` } });
+      yield* until(() => browser.tab(sent)?.contents.getTitle() === "Loaded at 400");
+      return { forward: pagesOf(forward), sent: pagesOf(sent) };
+    }),
+  );
+  yield* check(
+    "asks for a sign-in as it wakes",
+    Effect.gen(function* () {
+      const ref = ofLastRun("tab-of-a-router", yield* guarded);
+      const waking = yield* Effect.forkScoped(browser.wake(ref));
+      yield* until(() => browser.signIn(ref) !== null);
+      const asked = browser.signIn(ref);
+      browser.answerSignIn(ref, asked?.id ?? "", { username: "ana", password: "of the router" });
+      yield* Fiber.join(waking);
+      yield* until(() => browser.tab(ref)?.contents.getTitle() === "The router");
+      return asked?._tag;
+    }),
+  );
+}).pipe(Effect.scoped);
+
+Effect.runFork(
+  program.pipe(
+    Effect.matchCause({
+      onSuccess: () => app.exit(0),
+      onFailure: (cause) => {
+        process.stderr.write(`${String(cause)}\n`);
+        app.exit(1);
+      },
+    }),
+  ),
+);

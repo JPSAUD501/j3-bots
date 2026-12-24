@@ -13,6 +13,7 @@ import type {
   TabSelection,
 } from "@j3-bots/desktop-bridge";
 import type { SessionWindow } from "./sessionStore.ts";
+import type { FailedLoad } from "./tab.ts";
 import type { TabHistory } from "./tabHistory.ts";
 
 // The desktop's tabs as the browser's windows hold them (decision 0142):
@@ -41,13 +42,6 @@ import type { TabHistory } from "./tabHistory.ts";
 /** How many closed things can be opened again, as Chromium's `TabRestoreService` keeps. */
 export const CLOSED_KEPT = 25;
 
-/** A page that did not load: the address it was going to, and Chromium's network error. */
-interface Failed {
-  readonly url: string;
-  readonly code: number;
-  readonly error: string;
-}
-
 /** A tab whose page crashed: what it showed as it went, to draw it and open it again. */
 export interface Crashed {
   readonly title: string;
@@ -62,7 +56,7 @@ export interface StripTab {
   /** The group it is in, if any. */
   readonly group: TabGroupId | null;
   /** The page that failed to load, for the tab to say why and to try again. */
-  readonly failed: Failed | null;
+  readonly failed: FailedLoad | null;
   /** Its page crashed: the tab stays, with no page, until the person reloads it or closes it. */
   readonly crashed: Crashed | null;
   /** The address the person or a bot is opening, until its page arrives or the opening fails. */
@@ -309,7 +303,7 @@ export interface Strip {
    */
   readonly linkGroup: (id: TabGroupId, saved: SavedTabGroupId | null) => void;
   /** The page failed to load, or a new one is on its way (`null`). */
-  readonly failed: (ref: BrowserTabRef, failed: Failed | null) => void;
+  readonly failed: (ref: BrowserTabRef, failed: FailedLoad | null) => void;
   /** The tab's page crashed, or it has one again (`null`). */
   readonly crashed: (ref: BrowserTabRef, crashed: Crashed | null) => void;
   /** The tab is opening `url`, which the person or a bot asked for, or no longer is (`null`). */

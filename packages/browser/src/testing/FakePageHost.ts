@@ -129,6 +129,8 @@ export interface FakeHostCall {
   readonly tab?: BrowserTabRef;
   /** For `tab.open` and `tab.automation`: whether a bot is on the tab, as the server said. */
   readonly automated?: boolean;
+  /** For `tab.automation`: whether a browser help card waits on the tab, as the server said. */
+  readonly helpWaits?: boolean;
   /** For `tab.open`: the group of tabs the bot asked the tab to go in. */
   readonly group?: BrowserTabGroupAsked;
   /** For `tab.screencast`: the size and quality asked for. */
@@ -776,10 +778,10 @@ export const makeFakePageHost = (
           }),
         ),
       input: ({ tab }) => onTab("tab.input", tab, () => Effect.void),
-      automation: ({ tab, automated }) =>
+      automation: ({ tab, automated, helpWaits = false }) =>
         Effect.andThen(
           Effect.sync(() => {
-            calls.push({ call: "tab.automation", tab, automated });
+            calls.push({ call: "tab.automation", tab, automated, helpWaits });
           }),
           Effect.suspend(() =>
             failing.delete("tab.automation")

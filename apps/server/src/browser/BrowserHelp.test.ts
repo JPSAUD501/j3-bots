@@ -252,10 +252,12 @@ it.effect(
       const other = yield* createBot("Rui");
       const told = Effect.map(host.calls, (calls) =>
         calls.flatMap((call) =>
-          call.tab === tab && call.call === "tab.automation" ? [call.automated] : [],
+          call.tab === tab && call.call === "tab.automation"
+            ? [call.automated === true ? "a bot" : call.helpWaits === true ? "a card" : "no one"]
+            : [],
         ),
       );
-      yield* until(Effect.map(told, (all) => all.at(-1) === false));
+      yield* until(Effect.map(told, (all) => all.at(-1) === "a card"));
 
       // No bot works in it meanwhile: not the one that asked, in a turn of another wake, nor any other.
       for (const botId of [bot.id, other.id]) {
@@ -268,14 +270,14 @@ it.effect(
       }
       const fill = yield* (yield* TabAccess).holdForFill(tab).pipe(Effect.scoped, Effect.flip);
       assert.strictEqual(fill.reason, "held");
-      assert.isFalse((yield* told).includes(true));
+      assert.isFalse((yield* told).includes("a bot"));
 
       yield* (yield* BrowserHelp).answer({
         commandId: command(),
         entryId: card.id,
         outcome: "done",
       });
-      yield* until(Effect.map(told, (all) => all.at(-1) === true));
+      yield* until(Effect.map(told, (all) => all.at(-1) === "a bot"));
       yield* nextWake(bot.id, session, turnId);
       const read = yield* browser.tools.snapshot(by(bot.id), { tab }).pipe(Effect.orDie);
       assert.strictEqual(read.url, SIGN_IN);

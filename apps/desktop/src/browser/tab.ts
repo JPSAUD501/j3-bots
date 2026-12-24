@@ -12,7 +12,8 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { WebContents, WebContentsView } from "electron";
 import { makeInputHold } from "./hold.ts";
-import { type PageDialogs, watchPageDialogs } from "./pageDialogs.ts";
+import { asksToLeave, type PageDialogs, watchPageDialogs } from "./pageDialogs.ts";
+import { watchPageEdits } from "./pageEdits.ts";
 import { appScheme, frameMayStart } from "./policy.ts";
 import { type ProtectedVideoWatch, watchProtectedVideo } from "./protectedVideo.ts";
 import { relayPage } from "./relay.ts";
@@ -65,19 +66,51 @@ const decodeAttached = Schema.decodeUnknownOption(
 );
 const decodeDetached = Schema.decodeUnknownOption(Schema.Struct({ sessionId: Schema.String }));
 
-/** One tab of the desktop's browser: its view, its page, and its driver. */
-export interface DesktopTab {
+/** A page that did not load: the address it was going to, and Chromium's network error. */
+export interface FailedLoad {
+  readonly url: string;
+  readonly code: number;
+  readonly error: string;
+}
+
+/** A tab's page from before it loads anything, for what must hear its first load. */
+export interface TabPage {
   readonly ref: BrowserTabRef;
   readonly private: boolean;
-  readonly view: WebContentsView;
   readonly contents: WebContents;
-  readonly driver: DriverPage;
-  /** Whether its page's protected video failed for this build's sake (protectedVideo.ts). */
-  readonly protectedVideo: ProtectedVideoWatch;
   /** What its page waits for the person to answer, and whether it may be left (pageDialogs.ts). */
   readonly dialogs: PageDialogs;
+  /** Whether the tab says it is under automation now. */
+  readonly automated: () => boolean;
+  /**
+   * Whether what the page does now is the person's doing here: they used the
+   * page or the tab just before, nothing of the server's acted since, and no
+   * press of a bot's is on its way. A pop-up it opens comes in front of
+   * them; a menu it asks for shows.
+   */
+  readonly personLed: () => boolean;
+  /** Whether the person used the page after a bot last drove it. */
+  readonly personLatest: () => boolean;
+  /** When the person last used the page or the tab (`performance.now()`), or never (`-Infinity`). */
+  readonly personUsedAt: () => number;
+  /** Why its page is the browser's error page, if it is. */
+  readonly failed: () => FailedLoad | null;
+}
+
+/** One tab of the desktop's browser: its view, its page, and its driver. */
+export interface DesktopTab extends TabPage {
+  readonly view: WebContentsView;
+  readonly driver: DriverPage;
+  /** Whether someone wrote in its page, or in a frame of it, since it loaded (pageEdits.ts). */
+  readonly edited: () => boolean;
+  /** Whether its page is the answer to a form someone sent, which no one would send again (pageEdits.ts). */
+  readonly sent: () => boolean;
+  /** Whether its page's protected video failed for this build's sake (protectedVideo.ts). */
+  readonly protectedVideo: ProtectedVideoWatch;
   /** Keeps the page painting, shown or hidden, for as long as the scope lives. */
   readonly paint: Effect.Effect<void, never, Scope.Scope>;
+  /** Whether something keeps the page painting now: a step of the server's, or someone watching it. */
+  readonly painted: () => boolean;
   /** Keeps the page painting while `effect` runs. */
   readonly painting: <A, E, R>(
     effect: Effect.Effect<A, E, R>,
@@ -97,13 +130,6 @@ export interface DesktopTab {
    * the page begins now is the server's; a visit, the bots'.
    */
   readonly botLed: () => boolean;
-  /**
-   * Whether what the page does now is the person's doing here: they used the
-   * page or the tab just before, nothing of the server's acted since, and no
-   * press of a bot's is on its way. A pop-up it opens comes in front of
-   * them; a menu it asks for shows.
-   */
-  readonly personLed: () => boolean;
   /** The person used the tab from the app: its address bar, back, reload. */
   readonly personUsed: () => void;
   /**
@@ -111,18 +137,12 @@ export interface DesktopTab {
    * own Ctrl+S: the person used the page.
    */
   readonly personKeyTaken: () => void;
-  /** Whether the person used the page after a bot last drove it. */
-  readonly personLatest: () => boolean;
-  /** When the person last used the page or the tab (`performance.now()`), or never (`-Infinity`). */
-  readonly personUsedAt: () => number;
   /**
    * Whether a bot is on the tab (decision 0112): while one is, its page and
    * every frame in it say they are under automation (`navigator.webdriver`),
    * as Chromium says it of a browser under remote control.
    */
   readonly automation: (automated: boolean) => Effect.Effect<void>;
-  /** Whether the tab says it is under automation now. */
-  readonly automated: () => boolean;
   /**
    * Has the page go somewhere by `start`, as the person asked, once nothing of its own holds it
    * (pageDialogs.ts). Every navigation the app starts for them goes through here. `to`: the
@@ -130,6 +150,13 @@ export interface DesktopTab {
    * page goes elsewhere, or closes, before that.
    */
   readonly go: (to: string | null, start: () => void, dropped?: () => void) => void;
+  /**
+   * Goes to the page the tab was given to show: ends once it came, to load
+   * in its own time, or failed. Answers `false` when nothing came, as of a
+   * load stopped, a download or an address with nothing to show, which
+   * leaves the tab on its blank page.
+   */
+  readonly toShown: Effect.Effect<boolean>;
   /**
    * Whether the person or a bot asked for the navigation the page starts now,
    * through the app or the bot's tools; forgets it, as one ask starts one.
@@ -164,41 +191,30 @@ const settled = (contents: WebContents) =>
   });
 
 /**
- * Resolves once `contents`' first page has come, its document there to load
- * in its own time, or its load has ended, as one that failed.
- */
-const committed = (contents: WebContents) =>
-  Effect.callback<void>((resume) => {
-    const done = () => resume(Effect.void);
-    contents.once("did-navigate", done);
-    contents.once("did-stop-loading", done);
-    return Effect.sync(() => {
-      contents.off("did-navigate", done);
-      contents.off("did-stop-loading", done);
-    });
-  });
-
-/**
  * Takes `view`'s page as the tab `ref` for as long as the scope lives:
  * keeps it on the schemes a tab may show, and once its first load ends
  * attaches its debugger and connects the driver. A view of its own loads a
- * blank page here, or the pages of `history`, once the one shown comes; a
- * pop-up's first page, which its opener is loading, is waited for, and a view
- * of its own first waits for `pagesReady`.
+ * blank page here, among the pages of `history` if it has some, and goes to
+ * the one shown by `toShown`; a pop-up's first page, which its opener is
+ * loading, is waited for, and a view of its own first waits for `pagesReady`.
  * `automated`: a bot is on it from the start, so the first page of a view of
- * its own already says it is under automation.
+ * its own already says it is under automation. `coming` is told of its page
+ * before it loads anything.
  */
 export const takeTab = (options: {
   readonly ref: BrowserTabRef;
   readonly private: boolean;
   readonly view: WebContentsView;
   readonly adopted: boolean;
+  /** Its first page is the answer to a form its opener sent. */
+  readonly sent: boolean;
   readonly automated: boolean;
   /** The pages it had, as a tab opened again or duplicated takes them; `null` for none. */
   readonly history: TabHistory | null;
   readonly events: DesktopTabEvents;
   /** What a view of its own waits for before its first page: protected video set up (protectedMedia.ts). */
   readonly pagesReady: Effect.Effect<void>;
+  readonly coming: (page: TabPage) => Effect.Effect<void, never, Scope.Scope>;
   readonly mintId: () => string;
 }): Effect.Effect<DesktopTab, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
@@ -297,18 +313,62 @@ export const takeTab = (options: {
       if (pressesInFlight === 0 && POINTING.has(input.type)) personUsing();
     });
 
+    let failedLoad: FailedLoad | null = null;
+    contents.on("did-start-navigation", (details) => {
+      if (details.isMainFrame && !details.isSameDocument && !asksToLeave(details.url))
+        failedLoad = null;
+    });
+    contents.on("did-fail-load", (_event, code, error, url, isMainFrame) => {
+      // -3: cut short by another navigation, or stopped; not a failure to show.
+      if (isMainFrame && code !== -3 && !asksToLeave(url)) failedLoad = { url, code, error };
+    });
+    let automated = options.automated;
+    const tabPage: TabPage = {
+      ref: options.ref,
+      private: options.private,
+      contents,
+      dialogs,
+      automated: () => automated,
+      // Not while a press of the bot's is on its way: the press, and what it opens, is the bot's.
+      personLed: () =>
+        pressesInFlight === 0 && personAt > botAt && performance.now() - personAt <= LED_WINDOW_MS,
+      personLatest: () => personAt > botAt,
+      personUsedAt: () => personAt,
+      failed: () => failedLoad,
+    };
+    yield* options.coming(tabPage);
+
     // A tab of its own loads its blank page first, or the pages it had; a pop-up, the address
     // its opener gave. Chromium takes a tab's pages only before it has loaded any.
     const { history } = options;
     if (!options.adopted) yield* options.pagesReady;
-    const restored = !options.adopted && history !== null && restoreHistory(contents, history);
-    if (!options.adopted && !restored) {
+    const restored = options.adopted || history === null ? null : restoreHistory(contents, history);
+    if (!options.adopted && restored === null) {
       yield* Effect.tryPromise({
         try: () => contents.loadURL("about:blank"),
         catch: (cause) => failed(`The tab did not open: ${String(cause)}`),
       });
     }
-    yield* restored ? committed(contents) : settled(contents);
+    if (restored === null) yield* settled(contents);
+    else {
+      yield* Effect.promise(() => restored.ready);
+      const arrived = () => {
+        contents.off("did-navigate", arrived);
+        contents.off("did-fail-load", failing);
+        restored.dropBlank();
+      };
+      const failing = (
+        _event: Electron.Event,
+        code: number,
+        _error: string,
+        url: string,
+        isMainFrame: boolean,
+      ) => {
+        if (isMainFrame && code !== -3 && !asksToLeave(url)) arrived();
+      };
+      contents.on("did-navigate", arrived);
+      contents.on("did-fail-load", failing);
+    }
     // Attached only now: a debugger attached before a view's first load
     // leaves it drawing no frames at all (verified on Electron 44).
     yield* Effect.acquireRelease(
@@ -324,23 +384,12 @@ export const takeTab = (options: {
           if (!contents.isDestroyed() && contents.debugger.isAttached()) contents.debugger.detach();
         }),
     );
-    // Pages Chromium would not take back open as the one shown alone.
-    const shown = history === null || restored ? undefined : shownPage(history);
-    if (shown !== undefined && shown.url !== "about:blank") {
-      dialogs.go(
-        "person",
-        shown.url,
-        () => void contents.loadURL(shown.url).catch(() => undefined),
-      );
-    }
-
     // Under automation while a bot is on the tab. The page's setting holds
     // across its navigations, but a frame of another site runs in a process
     // of its own, which only its own session reaches (verified on Linux,
     // Electron 44): each is told as it joins, before the driver lets it run,
     // as this hears the debugger before the relay does. Not awaited, as the
     // painting is not: the commands after it still reach the page after it.
-    let automated = options.automated;
     const frames = new Set<string>();
     const tell = (sessionId?: string) =>
       void contents.debugger
@@ -433,6 +482,8 @@ export const takeTab = (options: {
         ownBindings.add(binding);
       },
     };
+    // A pop-up's page may have failed before the driver could hear of it.
+    const failedFirst = tabPage.failed();
     const driving = yield* makeDriverPage({
       tab: options.ref,
       page: relayed.page,
@@ -440,6 +491,16 @@ export const takeTab = (options: {
       // The person at this computer answers with their key, or cancels.
       passkeys: { mode: "wait", reach },
       leaving: dialogs.leaving,
+      loadError:
+        failedFirst === null
+          ? null
+          : { url: failedFirst.url, code: failedFirst.code, description: failedFirst.error },
+    });
+    const edits = yield* watchPageEdits({
+      contents,
+      reach,
+      sent: options.sent,
+      dropped: () => dialogs.used(),
     });
     // Not while a bot is on the tab: a bot's tab gets no offer of another browser.
     const protectedVideo = yield* watchProtectedVideo({
@@ -512,29 +573,50 @@ export const takeTab = (options: {
     const painting = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       Effect.scoped(Effect.andThen(paint, effect));
 
+    const shown = history === null ? undefined : shownPage(history);
+    const toShown = Effect.callback<boolean>((resume) => {
+      if (shown === undefined || shown.url === "about:blank") return resume(Effect.succeed(true));
+      const came = () => resume(Effect.succeed(true));
+      const nothing = () => resume(Effect.succeed(false));
+      const stopped = () => {
+        if (!contents.isLoading()) resume(Effect.succeed(failedLoad !== null));
+      };
+      contents.once("did-navigate", came);
+      contents.on("did-stop-loading", stopped);
+      contents.once("render-process-gone", nothing);
+      contents.once("destroyed", nothing);
+      dialogs.go(
+        "person",
+        shown.url,
+        // Pages Chromium would not take back open as the one shown alone.
+        restored?.toShown ?? (() => void contents.loadURL(shown.url).catch(() => undefined)),
+        nothing,
+      );
+      return Effect.sync(() => {
+        contents.off("did-navigate", came);
+        contents.off("did-stop-loading", stopped);
+        contents.off("render-process-gone", nothing);
+        contents.off("destroyed", nothing);
+      });
+    });
+
     return {
-      ref: options.ref,
-      private: options.private,
+      ...tabPage,
+      toShown,
       view,
-      contents,
       driver,
+      ...edits,
       protectedVideo,
-      dialogs,
       paint,
+      painted: () => painters > 0,
       painting,
       holding,
       botLed: () => botAt > personAt && (acting > 0 || performance.now() - botAt <= LED_WINDOW_MS),
-      // Not while a press of the bot's is on its way: the press, and what it opens, is the bot's.
-      personLed: () =>
-        pressesInFlight === 0 && personAt > botAt && performance.now() - personAt <= LED_WINDOW_MS,
       personUsed: () => {
         personAt = performance.now();
       },
       personKeyTaken: personUsing,
-      personLatest: () => personAt > botAt,
-      personUsedAt: () => personAt,
       automation,
-      automated: () => automated,
       go: (to, start, dropped) => dialogs.go("person", to, start, dropped),
       takeNavigationAsked,
     };

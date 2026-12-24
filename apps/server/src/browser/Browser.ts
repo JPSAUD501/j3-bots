@@ -657,11 +657,12 @@ interface Tab {
   /** Every tab its page opened, in order, closed ones included. */
   readonly opened: Array<BrowserTabRef>;
   /**
-   * Whether its host was last told a bot is on it (`tab.automation`), on a
-   * host with `automation`: null until it is told, and again once the tab
-   * runs on another host or its host connects again.
+   * Whether its host was last told a bot is on it, or a browser help card
+   * waits on it (`tab.automation`), on a host with `automation`: null until it
+   * is told, and again once the tab runs on another host or its host connects
+   * again.
    */
-  automationTold: boolean | null;
+  automationTold: { readonly automated: boolean; readonly helpWaits: boolean } | null;
   /** One telling at a time, so the host hears them in the order they were decided. */
   readonly automationLock: Semaphore.Semaphore;
 }
@@ -965,7 +966,8 @@ export const layer = Layer.effect(
      * Tells the tab's host whether a bot is on it now, when that changed
      * since it was last told: its pages say they are under automation while
      * one is (decision 0112), and not while a browser help card waits on it,
-     * when no bot may work there (decision 0185). A host without `automation`
+     * when no bot may work there (decision 0185): it is told of the card too,
+     * as the page must stay as it is until the person comes. A host without `automation`
      * is never told. A host that did not answer within `AUTOMATION_ANSWER` may
      * still take it late, so what it was told is unknown, and it is told again
      * next time, whatever is wanted then.
@@ -975,14 +977,16 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const host = hostOf(tab);
           if (host === undefined || host.hello.capabilities.automation !== true) return;
-          const automated = !helpWaiting.has(tab.ref) && onItOf(tab, yield* now).length > 0;
-          if (tab.automationTold === automated) return;
-          const answered = yield* host.host.automation({ tab: tab.ref, automated }).pipe(
+          const helpWaits = helpWaiting.has(tab.ref);
+          const automated = !helpWaits && onItOf(tab, yield* now).length > 0;
+          const told = tab.automationTold;
+          if (told?.automated === automated && told.helpWaits === helpWaits) return;
+          const answered = yield* host.host.automation({ tab: tab.ref, automated, helpWaits }).pipe(
             Effect.timeout(AUTOMATION_ANSWER),
             Effect.as(true),
             Effect.orElseSucceed(() => false),
           );
-          if (hostOf(tab) === host) tab.automationTold = answered ? automated : null;
+          if (hostOf(tab) === host) tab.automationTold = answered ? { automated, helpWaits } : null;
         }),
       );
 
@@ -1007,7 +1011,7 @@ export const layer = Layer.effect(
             host.hello.capabilities.automation === true &&
             hostOf(tab) === host
           )
-            tab.automationTold = automated;
+            tab.automationTold = { automated, helpWaits: false };
         }),
       );
 

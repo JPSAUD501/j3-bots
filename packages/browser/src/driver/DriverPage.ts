@@ -488,6 +488,8 @@ export interface LeavingCheck {
  * page's dialog for it waits for an answer as its others do. `fileRequests`:
  * no person has the browser's own file picker, which never opens; what a bot's
  * action makes the page ask files for waits for the bot's (`filesAsked`).
+ * `loadError` is why the page failed to load, for one that had before the
+ * driver came.
  */
 export const makeDriverPage = (options: {
   readonly tab: BrowserTabRef;
@@ -497,6 +499,7 @@ export const makeDriverPage = (options: {
   readonly passkeys: { readonly mode: PasskeyMode; readonly reach: PageReach };
   readonly leaving?: LeavingCheck;
   readonly fileRequests?: boolean;
+  readonly loadError?: BrowserLoadError | null;
 }): Effect.Effect<DriverPage, never, Scope.Scope> =>
   Effect.gen(function* () {
     const { tab, page, cdp, leaving } = options;
@@ -529,7 +532,7 @@ export const makeDriverPage = (options: {
 
     const passkeys = yield* watchPasskeys(options.passkeys);
     let dialog: Dialog | undefined;
-    let loadError: BrowserLoadError | null = null;
+    let loadError = options.loadError ?? null;
     const frameSessions = new Map<Frame, Promise<CDPSession>>();
 
     /** The documents so far: a page's own drawing of the pointer starts over with each. */

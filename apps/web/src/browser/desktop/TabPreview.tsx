@@ -4,6 +4,7 @@ import type { DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import { useEffect, useState } from "react";
 import { cn } from "../../lib/cn";
 import { createPortal } from "react-dom";
+import { useI18n } from "../../app/context";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { SiteTile } from "./SiteTile";
 import { PAGE_MARKS } from "./TabTile";
@@ -105,6 +106,7 @@ interface Said {
 }
 
 function CardSays({ said, picture }: { readonly said: Said; readonly picture: string | null }) {
+  const { t } = useI18n();
   const named = usePageNamer();
   const { tab, inFront } = said;
   // The app draws the page: no picture of a site's is ever of it.
@@ -128,6 +130,9 @@ function CardSays({ said, picture }: { readonly said: Said; readonly picture: st
             <SiteTile url={tab.url} title={tab.title} icon={tab.icon} className="size-4 rounded" />
             <span className="truncate">{site}</span>
           </p>
+        )}
+        {tab.asleep && !inFront && (
+          <p className="text-xs text-muted-foreground">{t("desktopBrowser.asleep")}</p>
         )}
       </div>
       {image !== null && (
