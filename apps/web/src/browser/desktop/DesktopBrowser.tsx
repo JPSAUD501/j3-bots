@@ -1204,8 +1204,8 @@ export function DesktopBrowser({
           )}
           {tab !== null && pageArea !== null && (
             <PageDialog
-              // Another tab in front takes its own with it at once.
-              key={tab.ref}
+              // Another tab in front takes its own with it at once. The find bar beside it has the tab's key.
+              key={`dialog:${tab.ref}`}
               dialog={tab.dialog}
               container={pageArea}
               onAnswer={(accept) => {
