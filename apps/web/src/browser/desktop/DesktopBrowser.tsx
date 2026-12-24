@@ -35,6 +35,7 @@ import {
 } from "./bookmarks/library";
 import { onMac, onWindows } from "./controls";
 import { CaretDialog } from "./CaretDialog";
+import { PageDialog } from "./PageDialog";
 import { DrawnMenu } from "./DrawnMenu";
 import {
   type BrowserForms,
@@ -440,6 +441,11 @@ export function DesktopBrowser({
   const asking = tab?.asking ?? null;
   const bubbled = asking !== null && inBubble(asking) ? asking : null;
   const appAsked = asking !== null && bubbled === null;
+  // The tab whose page asks something in a dialog, which covers it until it has left.
+  const [dialogOn, setDialogOn] = useState<BrowserTabRef | null>(null);
+  const asksOn = tab !== null && (tab.dialog !== null || dialogOn === tab.ref) ? tab.ref : null;
+  if (dialogOn !== asksOn) setDialogOn(asksOn);
+  const pageAsks = asksOn !== null;
   const promptOpen = bubbled !== null && folded !== bubbled.id && !covering.has("siteInfo");
   const pressChip = (keys: boolean) => {
     if (bubbled === null) return;
@@ -530,6 +536,7 @@ export function DesktopBrowser({
     review !== null ||
     printed !== null ||
     appAsked ||
+    pageAsks ||
     leak !== null;
   const bubblesInPage = overPage || underDialog;
   /** Adds `on`'s page to the reading list, and shows the list. */
@@ -740,12 +747,10 @@ export function DesktopBrowser({
       case "closeTab": {
         // The tabs selected with it close with it, as in Chrome. A pinned tab is kept from a
         // stray key: its menu closes it.
-        const closing = selected.length > 1 && selected.includes(at) ? selected : [at];
-        for (const each of closing) {
-          if (tabs.find((open) => open.ref === each)?.pinned === false) {
-            command({ _tag: "close", tab: each });
-          }
-        }
+        const closing = (selected.length > 1 && selected.includes(at) ? selected : [at]).filter(
+          (each) => tabs.find((open) => open.ref === each)?.pinned === false,
+        );
+        if (closing.length > 0) command({ _tag: "closeTabs", tabs: closing });
         return;
       }
       case "moveTabEarlier":
@@ -1195,6 +1200,20 @@ export function DesktopBrowser({
               area={pageArea}
               inPage={bubblesInPage}
               focus={promptFocus}
+            />
+          )}
+          {tab !== null && pageArea !== null && (
+            <PageDialog
+              // Another tab in front takes its own with it at once.
+              key={tab.ref}
+              dialog={tab.dialog}
+              container={pageArea}
+              onAnswer={(accept) => {
+                if (tab.dialog === null) return;
+                command({ _tag: "answerDialog", tab: tab.ref, dialog: tab.dialog.id, accept });
+              }}
+              onKeysLeft={() => leaveForPage(tab.ref)}
+              onGone={() => setDialogOn(null)}
             />
           )}
           <FullScreenNotice

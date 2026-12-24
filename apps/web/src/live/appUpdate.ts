@@ -50,8 +50,9 @@ export const desktopUpdateStatus = {
  * see), lets the app download and verify what it finds, then restarts into
  * it once no save is under way. Settles `current` when the check finds
  * nothing newer, `failed` when the check, the download, its verification or
- * the install fails, or the operator called off the restart while it waited
- * for a save; a restart does not settle, as the page goes with it.
+ * the install fails, or the restart was called off: while it waited for a
+ * save, or by staying on a page of the browser with work not saved. A restart
+ * does not settle, as the page goes with it.
  */
 export const installDesktopUpdate = (): Promise<"current" | "failed"> => {
   const app = desktop;
@@ -61,7 +62,7 @@ export const installDesktopUpdate = (): Promise<"current" | "failed"> => {
     // it: a check this one started, or the restart it asked for.
     let checked = false;
     let restarted = false;
-    let waited = false;
+    let restarting = false;
     let asked = false;
     const look = () => {
       const status = latest;
@@ -74,16 +75,18 @@ export const installDesktopUpdate = (): Promise<"current" | "failed"> => {
         case "available":
         case "downloading":
         case "verifying":
+          return;
         case "installing":
+          restarting = true;
           return;
         case "downloaded":
           if (phase.restart === "waiting-for-save") {
-            waited = true;
+            restarting = true;
             return;
           }
           // Offered again once a restart, this update's or one asked for
-          // before it, waited for a save: the operator called it off.
-          if (waited) return settle("failed");
+          // before it, was on its way: the operator called it off.
+          if (restarting) return settle("failed");
           if (!restarted) {
             restarted = true;
             app.restartToUpdate();

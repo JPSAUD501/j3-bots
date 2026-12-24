@@ -20,8 +20,9 @@
       // the path the window or the session names: built into dist, which knip
       // does not map back. Reader mode's page script, which the main process
       // runs in a page by the path of its build. The hooks
-      // electron-builder.yml names, which electron-builder loads. The main processes of the browser's, the popup's and a bot
-      // app's controls' Electron tests, which the tests start by path.
+      // electron-builder.yml names, which electron-builder loads. The main
+      // processes of the Electron tests of the browser, the popup, a bot
+      // app's controls and what a page asks, which the tests start by path.
       "entry": [
         "src/start.ts",
         "src/preload.ts",
@@ -36,6 +37,7 @@
         "test/browserHost.main.ts",
         "test/extensionPopup.main.ts",
         "test/botAppControls.main.ts",
+        "test/pageDialogs.main.ts",
       ],
       // The input hook's prebuilt binary, which the build copies out of the
       // package by path (vite.config.ts) and the app loads itself: nothing

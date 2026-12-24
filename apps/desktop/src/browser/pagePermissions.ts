@@ -26,6 +26,7 @@ import {
   webContents as allWebContents,
   type WebFrameMain,
 } from "electron";
+import type { PageDialogs } from "./pageDialogs.ts";
 import { appScheme } from "./policy.ts";
 import {
   type AppAsk,
@@ -62,6 +63,8 @@ export interface PermissionTab {
   readonly personLed: () => boolean;
   /** When the person last used the page or the tab (`performance.now()`). */
   readonly personUsedAt: () => number;
+  /** What the page asks before it is left, which the app's own reload passes over. */
+  readonly dialogs: Pick<PageDialogs, "reload">;
 }
 
 export interface PagePermissions {
@@ -420,18 +423,15 @@ export const makePagePermissions = (options: {
     if (entry.ending) return;
     entry.ending = true;
     const { contents } = entry.tab;
-    // A browser's own reload: the page's `beforeunload` does not keep it.
-    const unload = (event: Electron.Event) => event.preventDefault();
     const over = () => {
       entry.ending = false;
-      contents.off("will-prevent-unload", unload);
       contents.off("did-navigate", over);
       contents.off("did-fail-load", over);
     };
-    contents.on("will-prevent-unload", unload);
     contents.on("did-navigate", over);
     contents.on("did-fail-load", over);
-    contents.reload();
+    // A browser's own reload: the page's `beforeunload` does not keep it.
+    entry.tab.dialogs.reload();
   };
   /** Loads again the site's pages in `book`'s tabs that hold what it may no longer have. */
   const enforceSite = (book: SiteBook, origin: string) => {

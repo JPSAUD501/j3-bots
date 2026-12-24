@@ -85,6 +85,8 @@ interface Options {
   readonly summonToScreen: () => void;
   /** Opens the browser in its own window, or brings it forward, as J3 Browser does. */
   readonly openBrowserWindow: () => void;
+  /** Quits the app, as the person asks. */
+  readonly quit: () => void;
   /** The server this computer runs, in local mode, now and as it changes; `null` in any other. */
   readonly localServer: Stream.Stream<LocalServerState | null>;
   /** Phone access to that server, now and as it changes. */
@@ -106,6 +108,7 @@ export const serve = Effect.fn("desktop.menus")(function* ({
   toggleQuickAccess,
   summonToScreen,
   openBrowserWindow,
+  quit,
   localServer,
   phoneAccess,
 }: Options) {
@@ -207,6 +210,12 @@ export const serve = Effect.fn("desktop.menus")(function* ({
           // what is typed, and ⌘B from every page of the browser's window,
           // where it makes text bold: those are named, not bound.
           MAC && UNBOUND_ON_MAC.has(accelerator) ? {} : { accelerator, registerAccelerator: false };
+        const quitItem = (accelerator: string): MenuItemConstructorOptions => ({
+          id: "quit",
+          label: t("desktop.menu.quit"),
+          accelerator,
+          click: quit,
+        });
         const go: MenuItemConstructorOptions[] = [
           {
             id: "quickAccess",
@@ -274,9 +283,9 @@ export const serve = Effect.fn("desktop.menus")(function* ({
                   { role: "hideOthers", label: t("desktop.menu.hideOthers") },
                   { role: "unhide", label: t("desktop.menu.showAll") },
                   { type: "separator" },
-                  { role: "quit", label: t("desktop.menu.quit") },
+                  quitItem("Command+Q"),
                 ]
-              : [{ role: "quit", label: t("desktop.menu.quit"), accelerator: "Control+Q" }],
+              : [quitItem("Control+Q")],
           },
           {
             label: t("desktop.menu.edit"),
@@ -345,7 +354,7 @@ export const serve = Effect.fn("desktop.menus")(function* ({
               : [{ type: "separator" } as const, { label: model.phone, enabled: false }]),
             { type: "separator" },
             { label: language.i18n().t("desktop.menu.show"), click: show },
-            { role: "quit", label: language.i18n().t("desktop.menu.quit") },
+            { label: language.i18n().t("desktop.menu.quit"), click: quit },
           ]),
         );
         icon.setToolTip(model.summary);

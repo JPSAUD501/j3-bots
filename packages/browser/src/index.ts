@@ -8,6 +8,7 @@ export {
 export { addressOf } from "./driver/address.ts";
 export {
   type DriverPage,
+  type LeavingCheck,
   makeDriverPage,
   type PointerDrawing,
   type PointerReporter,

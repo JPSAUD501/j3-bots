@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Schema from "effect/Schema";
 import { type WebContents, type WebFrameMain, webFrameMain } from "electron";
+import { asksToLeave } from "../pageDialogs.ts";
 import type { Router } from "./router.ts";
 import type { TabsApi } from "./tabs.ts";
 
@@ -83,7 +84,7 @@ export const makeWebNavigationApi = (options: {
       if (observed.has(contents)) return;
       observed.add(contents);
       contents.on("did-start-navigation", (details) => {
-        if (details.isSameDocument || details.frame === null) return;
+        if (details.isSameDocument || details.frame === null || asksToLeave(details.url)) return;
         emit("onBeforeNavigate", contents, details.frame, { url: details.url });
       });
       contents.on(
@@ -124,7 +125,19 @@ export const makeWebNavigationApi = (options: {
       });
       contents.on(
         "did-fail-load",
-        (_event, code, description, url, _main, processId, routingId) => {
+        (
+          _event,
+          code,
+          description,
+          url,
+          _main,
+          processId: number | undefined,
+          routingId: number | undefined,
+        ) => {
+          // Electron 44 leaves the frame out, against its typings, of a navigation that never
+          // started: the page objected to being left, or the address could not be loaded.
+          // Extensions heard nothing of it, so its failure is not theirs to hear.
+          if (processId === undefined || routingId === undefined || asksToLeave(url)) return;
           // Chromium's "aborted" is a navigation another took the place of: Chrome tells it too.
           const frame = webFrameMain.fromId(processId, routingId);
           if (frame !== undefined && code !== 0)

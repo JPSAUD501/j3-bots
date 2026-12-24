@@ -257,17 +257,14 @@ export const tabMenuOf = (
           ),
         ]),
     separator,
-    each(t(many ? "desktopBrowser.closeTabs" : "desktopBrowser.closeTab"), (on) => ({
-      _tag: "close",
-      tab: on.ref,
-    })),
+    item(t(many ? "desktopBrowser.closeTabs" : "desktopBrowser.closeTab"), {
+      _tag: "closeTabs",
+      tabs: refs,
+    }),
     many
-      ? doing(
+      ? item(
           t("desktopBrowser.tabStrip.closeOthers"),
-          {
-            _tag: "commands",
-            commands: here.filter(closable).map((on) => ({ _tag: "close", tab: on.ref })),
-          },
+          { _tag: "closeTabs", tabs: here.filter(closable).map((on) => on.ref) },
           here.some(closable),
         )
       : item(

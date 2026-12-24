@@ -280,6 +280,23 @@ export const DesktopSiteSignIn = Schema.Union([
 export type DesktopSiteSignIn = typeof DesktopSiteSignIn.Type;
 
 /**
+ * What a tab's page has the person answer before it goes on: its `alert` or
+ * its `confirm`, in the page's own words (`message`), or, for a page that
+ * holds work not saved, whether to `leave` it or `reload` it, which no page
+ * words itself. `site` is the host of the one that speaks, empty for one of
+ * none, and `embedded` when it is not the page itself but a frame within it
+ * of another site, or of none.
+ */
+export const DesktopPageDialog = Schema.Struct({
+  id: Text(64),
+  kind: Schema.Literals(["alert", "confirm", "leave", "reload"]),
+  site: Text(300),
+  embedded: Schema.Boolean,
+  message: Text(5_000),
+});
+export type DesktopPageDialog = typeof DesktopPageDialog.Type;
+
+/**
  * The app's offer to save an address the person sent in a tab (decision
  * 0144): the page's origin and the line that names the address, as the list
  * under a field would; its values stay in the main process until the server
@@ -569,6 +586,10 @@ export const DesktopBrowserTab = Schema.Struct({
   ),
   /** The sign-in a site or the proxy asks for over HTTP, while it waits for the person. */
   signIn: Schema.NullOr(DesktopSiteSignIn),
+  /** What its page waits for the person to answer. An app before it drew these itself sends none. */
+  dialog: Schema.NullOr(DesktopPageDialog).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
   /**
    * The tab's id as the extensions know it (`chrome.tabs`), which their
    * toolbar buttons' state is kept by; `null` for a private tab, which no
@@ -938,6 +959,10 @@ export const DesktopBrowserCommand = Schema.Union([
     grab: Pixels,
   }),
   Schema.TaggedStruct("close", OnTab),
+  /** Several at once: the person is asked about each that holds work not saved in its turn. */
+  Schema.TaggedStruct("closeTabs", {
+    tabs: Schema.Array(BrowserTabRef).check(Schema.isMinLength(1)),
+  }),
   /**
    * Opens again what was closed: `entry`, or the last thing closed. A tab
    * comes back with its pages to go back and forward to, where it was, pinned
@@ -1068,6 +1093,8 @@ export const DesktopBrowserCommand = Schema.Union([
   }),
   /** The person cancelled the sign-in: the site gets no login, and shows its refusal. */
   Schema.TaggedStruct("cancelSignIn", { ...OnTab, signIn: Text(64) }),
+  /** The person answered what the tab's page asked (`dialog`): OK, or leaving the page, when `accept`. */
+  Schema.TaggedStruct("answerDialog", { ...OnTab, dialog: Text(64), accept: Schema.Boolean }),
   /** The person turned down the tab's offer to save a login. */
   Schema.TaggedStruct("dismissLoginOffer", { ...OnTab, offer: BrowserLoginOffer }),
   /**

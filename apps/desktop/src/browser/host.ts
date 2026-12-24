@@ -69,6 +69,7 @@ import { makeTabDrawing, type TabDrawing } from "./presence.ts";
 import { makeSignIns, type SignIns } from "./probe.ts";
 import { type FieldAsked, type FormOfferShown, type TabForms, watchForms } from "./forms.ts";
 import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
+import { serveLeaving } from "./pageDialogs.ts";
 import { type SignInLogin, type TabSignIn, watchSiteSignIn } from "./siteSignIn.ts";
 import { type DesktopTab, takeTab } from "./tab.ts";
 import { historyOf, type TabHistory } from "./tabHistory.ts";
@@ -110,6 +111,8 @@ export type LocalBrowserEvent =
   | { readonly type: "held"; readonly tab: BrowserTabRef; readonly held: boolean }
   /** The tab's offer to save a login or an address the person sent came or went (decisions 0114, 0144). */
   | { readonly type: "offered"; readonly tab: BrowserTabRef }
+  /** What the tab's page asks the person came or went (pageDialogs.ts). */
+  | { readonly type: "asked"; readonly tab: BrowserTabRef }
   /** A login or an address the person picked was put into the tab's page: the keys go there, to its field. */
   | { readonly type: "filled"; readonly tab: BrowserTabRef }
   /**
@@ -174,6 +177,7 @@ export interface DesktopBrowser {
     readonly url: string;
     readonly history: TabHistory | null;
   }) => Effect.Effect<DesktopTab, BrowserHostError>;
+  /** Closes the tab, whatever its page says: whether it may is asked of the page first (`dialogs`). */
   readonly close: (ref: BrowserTabRef) => Effect.Effect<void>;
   /** The tab the person has in front of them, or none. */
   readonly focus: (ref: BrowserTabRef | null) => Effect.Effect<void>;
@@ -517,6 +521,7 @@ export const makeDesktopBrowser = (options: {
     /** The partition's session, made ready for pages. */
     const prepareSession = (session: Session, isPrivate: boolean) => {
       browserSessions.add(session);
+      serveLeaving(session);
       options.permissions.prepare(session, isPrivate);
       options.sessionReady?.(session);
     };
@@ -1012,7 +1017,9 @@ export const makeDesktopBrowser = (options: {
               if (current.reported) run(tell({ type: "person.input", tab: input.ref }));
             },
             protectedVideo: () => run(tellApp({ type: "offered", tab: input.ref })),
+            dialogs: () => run(tellApp({ type: "asked", tab: input.ref })),
           },
+          mintId: () => randomId(),
         }).pipe(
           Scope.provide(scope),
           Effect.onError(() =>
@@ -1632,7 +1639,9 @@ export const makeDesktopBrowser = (options: {
                 frame.executeJavaScript("sessionStorage.clear()").catch(() => undefined),
               ).pipe(Effect.timeoutOption(SESSION_CLEAR_MS));
             }
-            if (ofThem(contents.getURL())) contents.reload();
+            if (!ofThem(contents.getURL())) continue;
+            // What it held is cleared by now: the page's `beforeunload` does not keep it.
+            entry.tab.dialogs.reload();
           }
         }),
         storeExtensions:
@@ -1709,8 +1718,17 @@ export const makeDesktopBrowser = (options: {
         });
         // A page that fails to load shows its error in the tab.
         if (url !== undefined && history === undefined) {
-          tab.navigationAsked();
-          yield* Effect.promise(() => tab.contents.loadURL(url).catch(() => undefined));
+          yield* Effect.callback<void>((resume) =>
+            tab.go(
+              url,
+              () =>
+                void tab.contents
+                  .loadURL(url)
+                  .catch(() => undefined)
+                  .then(() => resume(Effect.void)),
+              () => resume(Effect.void),
+            ),
+          );
         }
         return tab;
       }),
@@ -1761,8 +1779,7 @@ export const makeDesktopBrowser = (options: {
           history,
         });
         if (history === null && url !== "" && pageMayGo(url)) {
-          tab.navigationAsked();
-          void tab.contents.loadURL(url).catch(() => undefined);
+          tab.go(url, () => void tab.contents.loadURL(url).catch(() => undefined));
         }
         return tab;
       }),
