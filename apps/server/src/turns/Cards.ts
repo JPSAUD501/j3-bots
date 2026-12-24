@@ -37,6 +37,7 @@ import { CommandReceipts } from "../commands/CommandReceipts.ts";
 import { Entries } from "../entries/Entries.ts";
 import { SettingsStore } from "../settings/SettingsStore.ts";
 import { json, Time, timeText } from "../persistence/columns.ts";
+import { Durability } from "../persistence/Durability.ts";
 import { Ids } from "../Ids.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { BotApps } from "../apps/BotApps.ts";
@@ -200,6 +201,7 @@ export const layer = Layer.effect(
   Cards,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const durability = yield* Durability;
     const engine = yield* Engine;
     const ids = yield* Ids;
     const entries = yield* Entries;
@@ -510,26 +512,30 @@ export const layer = Layer.effect(
       );
     });
 
+    // The bot acts on the answer, so it is on the disk first: a card that a
+    // power cut took it back from would say that nobody answered.
     const respondOne = (pending: typeof PendingResponse.Type) =>
-      engine
-        .respond({
-          key: answerKey(pending.entry_id),
-          sessionId: pending.engine_session_id,
-          requestId: pending.engine_request_id,
-          response: pending.response_json,
-        })
-        .pipe(
-          Effect.andThen(taken(pending.entry_id)),
-          Effect.catchTags({
-            RequestClosed: () => taken(pending.entry_id),
-            AnswerRejected: () => rejected(pending),
-            SessionNotFound: () =>
-              transaction(sessionLost(pending.session_id)).pipe(Effect.as<Sent>("done")),
-            EngineIndeterminate: () => unanswered(pending),
-            EngineUnavailable: () => Effect.succeed<Sent>("unavailable"),
-            EngineIncompatible: () => Effect.succeed<Sent>("unavailable"),
+      durability.settled.pipe(
+        Effect.andThen(
+          engine.respond({
+            key: answerKey(pending.entry_id),
+            sessionId: pending.engine_session_id,
+            requestId: pending.engine_request_id,
+            response: pending.response_json,
           }),
-        );
+        ),
+        Effect.andThen(taken(pending.entry_id)),
+        Effect.catchTags({
+          NotOnDisk: () => unanswered(pending),
+          RequestClosed: () => taken(pending.entry_id),
+          AnswerRejected: () => rejected(pending),
+          SessionNotFound: () =>
+            transaction(sessionLost(pending.session_id)).pipe(Effect.as<Sent>("done")),
+          EngineIndeterminate: () => unanswered(pending),
+          EngineUnavailable: () => Effect.succeed<Sent>("unavailable"),
+          EngineIncompatible: () => Effect.succeed<Sent>("unavailable"),
+        }),
+      );
 
     /**
      * One answer at a time: a defect is logged and that answer is sent again
@@ -627,6 +633,11 @@ export const layer = Layer.effect(
         SET submission_id = excluded.submission_id, submitted_at = excluded.submitted_at
       `.pipe(Effect.orDie);
       const cleared = clearMarker(input.entryId, submissionId);
+      // Nothing was sent: the request fails, and the card stays open.
+      yield* durability.patiently.pipe(
+        Effect.tapError(() => cleared),
+        Effect.orDie,
+      );
       yield* engine
         .respondSecret({ sessionId, requestId: row.engine_request_id, answer: input.answer })
         .pipe(

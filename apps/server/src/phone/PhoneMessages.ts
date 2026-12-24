@@ -10,6 +10,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { Entries } from "../entries/Entries.ts";
 import { failureTag } from "../logs/failureTag.ts";
+import { Durability } from "../persistence/Durability.ts";
 import * as CaughtErrors from "../telemetry/CaughtErrors.ts";
 import { Pipeline } from "../turns/Pipeline.ts";
 import { type PhoneInbound, PhoneLinks } from "./PhoneLinks.ts";
@@ -21,7 +22,7 @@ import { type PhoneInbound, PhoneLinks } from "./PhoneLinks.ts";
  * says again, as it does on its next link until it hears an answer, is sent
  * once; it marks the conversation read up to the last message the
  * notification showed (`readThrough`), never past it, and the phone hears
- * `replied`, or `unsent` with why. Mark as read moves the read mark, which
+ * `replied` once that is on the disk, or `unsent` with why. Mark as read moves the read mark, which
  * takes what every phone shows of it back. A phone revoked since it said
  * either has nothing of it done.
  */
@@ -40,6 +41,7 @@ export const layer = Layer.effect(
     const pipeline = yield* Pipeline;
     const entries = yield* Entries;
     const sql = yield* SqlClient.SqlClient;
+    const durability = yield* Durability;
 
     const paired = SqlSchema.findOneOption({
       Request: DeviceId,
@@ -79,7 +81,12 @@ export const layer = Layer.effect(
           .markRead(frame.target, frame.readThrough)
           .pipe(Effect.catchTag("NotFound", () => Effect.void));
       }
-      yield* links.tell(deviceId, { type: "replied", id: frame.id });
+      // The phone forgets its own copy as it hears this. While the disk
+      // refuses it hears nothing, and says the reply again on its next link.
+      yield* durability.patiently.pipe(
+        Effect.andThen(links.tell(deviceId, { type: "replied", id: frame.id })),
+        Effect.catchTag("NotOnDisk", () => Effect.void),
+      );
     });
 
     // One at a time, in the order they came. One that fails is logged and

@@ -24,6 +24,7 @@ import { Entries } from "../entries/Entries.ts";
 import { Ids } from "../Ids.ts";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
 import { Time, timeText } from "../persistence/columns.ts";
+import { Durability } from "../persistence/Durability.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { RoomWork } from "../rooms/RoomWork.ts";
 import { runCards, runStops } from "../routines/runSteps.ts";
@@ -219,6 +220,7 @@ export const layer = Layer.effect(
     const sql = yield* SqlClient.SqlClient;
     const transaction = transactional(sql);
     const ids = yield* Ids;
+    const durability = yield* Durability;
     const engine = yield* Engine;
     const gate = yield* SessionGate;
     const ledger = yield* Ledger;
@@ -954,6 +956,12 @@ export const layer = Layer.effect(
       EngineIndeterminate: () => Effect.succeed<Progress>("deferred"),
     };
 
+    /** The same for a command, which waits for the disk to have what it rests on. */
+    const commandDownProgress = {
+      ...downProgress,
+      NotOnDisk: () => Effect.succeed<Progress>("deferred"),
+    };
+
     /**
      * What a `synchronize`'s failure means for one session's Stop work: a
      * catch-up that could not reach the engine is this session's alone, and
@@ -982,6 +990,9 @@ export const layer = Layer.effect(
     /** Issues the round and sends its commands, inside the gate. */
     const sendJudged = (round: Round, engineSessionId: SessionId) =>
       issue(round).pipe(
+        // The Stop, what it cancelled and this round: a power cut that took
+        // them back would have the bot go on with what the person stopped.
+        Effect.andThen(durability.settled),
         Effect.andThen(engine.stop({ key: round.engine_key, sessionId: engineSessionId })),
         // Acknowledged, or found moot: either way it gets its grace.
         Effect.andThen(transaction(targets.acknowledge(round)).pipe(Effect.orDie)),
@@ -994,7 +1005,7 @@ export const layer = Layer.effect(
           // fresh round goes out once its backoff passes.
           StopRejected: () =>
             transaction(targets.rejectRound(round)).pipe(Effect.as<Progress>("deferred")),
-          ...downProgress,
+          ...commandDownProgress,
         }),
       );
 
@@ -1406,11 +1417,15 @@ export const layer = Layer.effect(
       readonly force_stop_turn_id: TurnId;
     }) {
       return yield* gate.run(session.id)(
-        engine
-          .forceStop({ sessionId: session.engine_session_id, turnId: session.force_stop_turn_id })
-          .pipe(
-            Effect.andThen(
-              sql`
+        durability.settled.pipe(
+          Effect.andThen(
+            engine.forceStop({
+              sessionId: session.engine_session_id,
+              turnId: session.force_stop_turn_id,
+            }),
+          ),
+          Effect.andThen(
+            sql`
                 UPDATE sessions SET force_stop_turn_id = NULL,
                   stop_ignored_turn_id = CASE
                     WHEN stop_ignored_turn_id = force_stop_turn_id THEN NULL
@@ -1418,15 +1433,15 @@ export const layer = Layer.effect(
                   END
                 WHERE id = ${session.id} AND force_stop_turn_id = ${session.force_stop_turn_id}
               `.pipe(Effect.orDie),
-            ),
-            Effect.as<Progress>("done"),
-            Effect.catchTags({
-              // The engine has no such session: nothing runs there.
-              SessionNotFound: () =>
-                transaction(sessionLost(session.id)).pipe(Effect.as<Progress>("done")),
-              ...downProgress,
-            }),
           ),
+          Effect.as<Progress>("done"),
+          Effect.catchTags({
+            // The engine has no such session: nothing runs there.
+            SessionNotFound: () =>
+              transaction(sessionLost(session.id)).pipe(Effect.as<Progress>("done")),
+            ...commandDownProgress,
+          }),
+        ),
       );
     });
 

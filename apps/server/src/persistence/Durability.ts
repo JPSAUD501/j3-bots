@@ -11,10 +11,11 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import { Checkpoints } from "./checkpoints/Checkpoints.ts";
 
 /** The disk did not take the database's latest commits: a power cut may still take them back. */
 export class NotOnDisk extends Schema.TaggedError<NotOnDisk>()("NotOnDisk", {
-  /** The system's error code, such as `EIO`. */
+  /** The system's error code, such as `EIO`, or SQLite's. */
   code: Schema.String,
 }) {
   override get message(): string {
@@ -70,6 +71,7 @@ export const layer = (databasePath: string) =>
     Durability,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      const checkpoints = yield* Checkpoints;
       const dataSync = yield* DataSync;
       // One file for as long as SQLite has the database open: a checkpoint
       // rewinds or empties it, and only the last connection to close deletes
@@ -96,28 +98,19 @@ export const layer = (databasePath: string) =>
         Effect.orDie,
         Effect.map((row) => row.changed),
       );
-      const checkpoint = SqlSchema.findOne({
-        Request: Schema.Void,
-        Result: Schema.Struct({ busy: Schema.Int }),
-        execute: () => sql`PRAGMA wal_checkpoint(TRUNCATE)`,
-      })(undefined).pipe(
-        Effect.mapError(() => new NotOnDisk({ code: "SQLITE_IOERR" })),
-        Effect.filterOrFail(
-          ({ busy }) => busy === 0,
-          () => new NotOnDisk({ code: "SQLITE_BUSY" }),
-        ),
-      );
 
       let onDisk = -1;
       // Once a write failed, the system may count those bytes as written, so
       // writing the log again proves nothing, and nothing after them in it
-      // can be read back. SQLite moves them to the database itself instead,
-      // and begins the log again.
+      // can be read back. They are moved into the database itself instead, and
+      // the log begins again.
       let broken = false;
 
       const write = Effect.gen(function* () {
         const covers = yield* changed;
-        yield* broken ? checkpoint : dataSync(log);
+        yield* broken
+          ? checkpoints.empty.pipe(Effect.mapError(({ code }) => new NotOnDisk({ code })))
+          : dataSync(log);
         broken = false;
         onDisk = covers;
       }).pipe(

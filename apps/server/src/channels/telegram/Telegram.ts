@@ -1185,6 +1185,10 @@ export const layer = Layer.effect(
     ): Effect.fn.Return<Halt | null> {
       const found = yield* entries.find(entryId);
       if (Option.isNone(found) || found.value.target._tag !== "telegram") return null;
+      // What the person reads there cannot be taken back, a card's answer and
+      // a reaction included: what it says is on the disk first.
+      const onDisk = yield* Effect.result(durability.patiently);
+      if (Result.isFailure(onDisk)) return DISK_REFUSED;
       const { entry } = found.value;
       const sent = yield* store.messagesOfEntry(entry.id);
       const chatId = account.telegram_id;
@@ -1241,9 +1245,7 @@ export const layer = Layer.effect(
           }
           continue;
         }
-        // What the person reads there cannot be taken back: the entry is on
-        // the disk first, and so is the part before this one, which a power
-        // cut would have sent twice.
+        // The part before this one, which a power cut would have sent twice.
         const kept = yield* Effect.result(durability.patiently);
         if (Result.isFailure(kept)) return DISK_REFUSED;
         const got =

@@ -34,7 +34,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { sha256 } from "../hash.ts";
 import { Ids } from "../Ids.ts";
-import { Layout, type PrivateLocationExposed } from "../Layout.ts";
+import { Layout } from "../Layout.ts";
+import { flushFile, flushFolder, replaceFileDurably } from "../files.ts";
 import { json, Time, timeText } from "../persistence/columns.ts";
 import { Durability } from "../persistence/Durability.ts";
 import { transactional } from "../persistence/transaction.ts";
@@ -132,15 +133,6 @@ export const isStorable = (file: {
   file.size > 0 && file.size <= MAX_ATTACHMENT_SIZE && storedMetadata(file) !== undefined;
 
 /**
- * Stores one file, in the transaction of the caller of `withStore`. Fails with
- * `Invalid("attachment")` for an empty file, one above `MAX_ATTACHMENT_SIZE`
- * or unusable metadata, before
- * anything is written, and with `Conflict("private-location")`, writing no
- * bytes, when the attachments folder has left private state.
- */
-export type PutFile = (file: NewFile) => Effect.Effect<Attachment, Invalid | Conflict>;
-
-/**
  * Files the operator sent and files bots delivered
  * (`docs/architecture/server.md`, Attachments). The bytes are a blob, stored
  * once per SHA-256 under `<J3_HOME>/attachments/<first two hex>/<digest>`; an
@@ -171,18 +163,22 @@ export class Attachments extends Context.Service<
      */
     readonly storeFile: (file: PlacedFile) => Effect.Effect<Attachment, Invalid | Conflict>;
     /**
-     * Holds the store's file lock while `use` runs, for a caller that stores
-     * files together with records of its own: `use` opens one transaction,
-     * and stores each file in it with `put`. The lock is always taken before
+     * Stores files together with records of the caller's: their bytes first,
+     * then `use` opens one transaction and records them in it with `record`,
+     * in the order given. The bytes are on the disk by then, since a power
+     * cut may keep the records. Fails, as `store` does, before `use` runs.
+     *
+     * The store's file lock is held meanwhile. It is always taken before
      * a transaction and never inside one, by an upload, a bot's `say` and a
      * blob's removal alike, so the two never wait on each other in turn.
-     * Never called inside a transaction. Bytes `put` wrote that no blob
+     * Never called inside a transaction. Bytes written that no blob
      * refers to once `use` ends, because its transaction rolled back, are
      * removed before the lock is released.
      */
     readonly withStore: <A, E, R>(
-      use: (put: PutFile) => Effect.Effect<A, E, R>,
-    ) => Effect.Effect<A, E, R>;
+      files: ReadonlyArray<NewFile>,
+      use: (record: Effect.Effect<ReadonlyArray<Attachment>>) => Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E | Invalid | Conflict, R>;
     readonly open: (id: AttachmentId) => Effect.Effect<Option.Option<StoredFile>>;
     /**
      * The preview of a photo (decision 0156), made the first time it is
@@ -207,9 +203,10 @@ export class Attachments extends Context.Service<
     /**
      * Removes those of `ids` that no entry and no dispatch refers to any more,
      * and the blobs left without an attachment, in the caller's transaction.
-     * The bytes are removed once it commits.
+     * Gives what removes the bytes, for the caller to run once it committed:
+     * that waits for the disk, so never with a lock others need.
      */
-    readonly purge: (ids: ReadonlyArray<AttachmentId>) => Effect.Effect<void>;
+    readonly purge: (ids: ReadonlyArray<AttachmentId>) => Effect.Effect<Effect.Effect<void>>;
   }
 >()("@j3-bots/server/attachments/Attachments") {}
 
@@ -257,16 +254,29 @@ export const layer = Layer.effect(
       });
     }, Effect.orDie);
 
+    const files = Context.make(FileSystem.FileSystem, fs).pipe(Context.add(Path.Path, path));
+
+    /** Makes a blob's folder unless it is there, inside private state and on the disk. */
+    const inFolder = Effect.fn("Attachments.inFolder")(function* (folder: string) {
+      yield* layout.writable(folder);
+      if (yield* fs.exists(folder)) return;
+      yield* fs.makeDirectory(folder, { recursive: true });
+      yield* flushFolder(path.dirname(folder));
+    });
+
     /**
      * Puts a blob's bytes in place unless they are there, with `place`
-     * writing them at the target; runs under the file lock. Each blob whose
+     * writing them at the target, durably; runs under the file lock, before
+     * the transaction that records them. Each blob whose
      * bytes it places is added to `written`. Succeeds with where they are
      * and whether this placed them.
      */
     const placeBlob = Effect.fn("Attachments.placeBlob")(function* (
       written: Array<BlobFile>,
       sha: string,
-      place: (target: string) => Effect.Effect<void, PrivateLocationExposed | PlatformError>,
+      place: (
+        target: string,
+      ) => Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path>,
     ) {
       const storagePath = `${sha.slice(0, 2)}/${sha}`;
       const target = path.join(layout.attachments, storagePath);
@@ -274,7 +284,9 @@ export const layer = Layer.effect(
       // One step an interruption waits out: a rename the file system
       // finishes after the caller gave up is still counted for removal.
       yield* Effect.uninterruptible(
-        place(target).pipe(
+        inFolder(path.dirname(target)).pipe(
+          Effect.andThen(place(target)),
+          Effect.provide(files),
           Effect.andThen(
             Effect.sync(() => written.push({ sha256: sha, storage_path: storagePath })),
           ),
@@ -366,37 +378,34 @@ export const layer = Layer.effect(
     });
 
     /**
-     * Writes the blob's bytes unless they are there, and the rows; runs under
-     * the file lock. Each blob whose bytes it writes is added to `written`.
+     * Writes the blob's bytes unless they are there, under the file lock, and
+     * gives what records the file in a transaction. Each blob whose bytes it
+     * writes is added to `written`.
      */
-    const put = (written: Array<BlobFile>): PutFile =>
+    const put = (written: Array<BlobFile>) =>
       Effect.fn("Attachments.put")(function* (file: NewFile) {
         const metadata = storedMetadata(file);
-        if (metadata === undefined || !isStorable({ ...file, size: file.bytes.length })) {
+        const size = file.bytes.length;
+        if (metadata === undefined || !isStorable({ ...file, size })) {
           return yield* new Invalid({ reason: "attachment" });
         }
         const sha = yield* digest.digestHex(Digest.sha256, file.bytes);
-        const id = AttachmentId.make(yield* ids.make("att"));
         const { storagePath } = yield* placeBlob(written, sha, (target) =>
-          layout.writeFile(target, file.bytes),
+          replaceFileDurably(target, file.bytes, 0o600),
         );
-        // A photo's preview is made as it is stored, so the bubble that
-        // shows it next finds it made; on its own, not to hold up the store.
-        if (isPhoto({ mediaType: metadata.mediaType, size: file.bytes.length })) {
-          yield* sql.afterCommit(
-            makePreview({ sha256: sha, storagePath, mediaType: metadata.mediaType }).pipe(
-              Effect.forkIn(scope),
-              Effect.asVoid,
-            ),
-          );
-        }
-        return yield* insertRows({
-          id,
-          sha,
-          size: file.bytes.length,
-          storagePath,
-          metadata,
-          bot: file.bot,
+        return Effect.gen(function* () {
+          // A photo's preview is made as it is stored, so the bubble that
+          // shows it next finds it made; on its own, not to hold up the store.
+          if (isPhoto({ mediaType: metadata.mediaType, size })) {
+            yield* sql.afterCommit(
+              makePreview({ sha256: sha, storagePath, mediaType: metadata.mediaType }).pipe(
+                Effect.forkIn(scope),
+                Effect.asVoid,
+              ),
+            );
+          }
+          const id = AttachmentId.make(yield* ids.make("att"));
+          return yield* insertRows({ id, sha, size, storagePath, metadata, bot: file.bot });
         });
       });
 
@@ -429,10 +438,20 @@ export const layer = Layer.effect(
         }),
       );
 
-    const withStore = <A, E, R>(use: (put: PutFile) => Effect.Effect<A, E, R>) =>
-      withBlobs((written) => use(put(written)));
+    const withStore = <A, E, R>(
+      files: ReadonlyArray<NewFile>,
+      use: (record: Effect.Effect<ReadonlyArray<Attachment>>) => Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | Invalid | Conflict, R> =>
+      files.length === 0
+        ? use(Effect.succeed([]))
+        : withBlobs((written) =>
+            Effect.forEach(files, put(written)).pipe(
+              Effect.flatMap((records) => use(Effect.all(records))),
+            ),
+          );
 
-    const store = (file: NewFile) => withStore((putFile) => transaction(putFile(file)));
+    const store = (file: NewFile) =>
+      withBlobs((written) => Effect.flatMap(put(written)(file), transaction));
 
     const storeFile = Effect.fn("Attachments.storeFile")(function* (file: PlacedFile) {
       const metadata = storedMetadata(file);
@@ -451,26 +470,18 @@ export const layer = Layer.effect(
       );
       if (size === 0) return yield* new Invalid({ reason: "attachment" });
       const sha = hash.hex();
+      // Before the lock too: the disk takes a while to have it all.
+      yield* flushFile(file.from).pipe(Effect.provide(files), Effect.orDie);
       const stored = yield* withBlobs((written) =>
-        transaction(
-          Effect.gen(function* () {
-            const { storagePath, placed } = yield* placeBlob(written, sha, (target) =>
-              layout.writable(path.dirname(target)).pipe(
-                Effect.tap((folder) => fs.makeDirectory(folder, { recursive: true })),
-                Effect.andThen(fs.rename(file.from, target)),
-              ),
-            );
-            const attachment = yield* insertRows({
-              id: file.id,
-              sha,
-              size,
-              storagePath,
-              metadata,
-              bot: undefined,
-            });
-            return { attachment, placed };
-          }),
-        ),
+        Effect.gen(function* () {
+          const { storagePath, placed } = yield* placeBlob(written, sha, (target) =>
+            Effect.andThen(fs.rename(file.from, target), flushFolder(path.dirname(target))),
+          );
+          const attachment = yield* transaction(
+            insertRows({ id: file.id, sha, size, storagePath, metadata, bot: undefined }),
+          );
+          return { attachment, placed };
+        }),
       );
       // The store held these bytes already.
       if (!stored.placed) {
@@ -563,19 +574,23 @@ export const layer = Layer.effect(
       return rows.map((row) => AttachmentId.make(row.id));
     }, Effect.orDie);
 
-    /** Removes a blob's bytes once no row refers to them, nor could again after a power cut. */
-    const removeBytes = (blob: BlobFile) =>
+    /** Removes blobs' bytes that no row refers to, nor could again after a power cut. */
+    const removeBytes = (blobs: ReadonlyArray<BlobFile>) =>
       durability.patiently.pipe(
-        Effect.andThen(blobFiles.withPermits(1)(removeUnreferenced(blob))),
+        Effect.andThen(
+          Effect.forEach(blobs, (blob) => blobFiles.withPermits(1)(removeUnreferenced(blob)), {
+            discard: true,
+          }),
+        ),
         Effect.catchTag("NotOnDisk", () =>
-          Effect.logWarning("A deleted file's bytes stay: the disk refused"),
+          Effect.logWarning("Deleted files' bytes stay: the disk refused"),
         ),
       );
 
     const purge = Effect.fn("Attachments.purge")(function* (
       attachmentIds: ReadonlyArray<AttachmentId>,
     ) {
-      if (attachmentIds.length === 0) return;
+      if (attachmentIds.length === 0) return Effect.void;
       yield* sql`
         DELETE FROM attachments
         WHERE ${sql.in("id", attachmentIds)} AND entry_id IS NULL
@@ -588,7 +603,7 @@ export const layer = Layer.effect(
         WHERE NOT EXISTS (SELECT 1 FROM attachments a WHERE a.sha256 = blobs.sha256)
         RETURNING sha256, storage_path
       `;
-      for (const blob of orphans) yield* sql.afterCommit(removeBytes(blob));
+      return orphans.length === 0 ? Effect.void : removeBytes(orphans);
     }, Effect.orDie);
 
     return Attachments.of({

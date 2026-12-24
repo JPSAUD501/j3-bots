@@ -914,7 +914,8 @@ export const layer = Layer.effect(
       // the deletion finds no bot here and gets the receipt. No provisioning
       // runs from the removal to the commit, or the rotator could open the
       // bot's session again in a project made anew.
-      yield* sessions.withoutProvisioning(
+      let removeFiles = Effect.void;
+      const deletion = sessions.withoutProvisioning(
         Effect.gen(function* () {
           if (Option.isSome(yield* store.find(input.botId))) {
             yield* sessions
@@ -942,18 +943,15 @@ export const layer = Layer.effect(
               // Out of the strip first, which tells every roster the strip's new version.
               yield* pins.set({ _tag: "bot", botId: input.botId }, false);
               yield* store.remove(input.botId);
-              yield* attachments.purge(carried);
+              const removeBytes = yield* attachments.purge(carried);
               yield* changes.touch({ _tag: "bot", botId: input.botId });
-              // Its files go only once a power cut can no longer bring the bot back without them.
               yield* sql.afterCommit(
-                durability.patiently.pipe(
-                  Effect.andThen(workspaces.remove(input.botId, input.deleteFiles)),
-                  Effect.catchTag("NotOnDisk", () =>
-                    Effect.logWarning("A deleted bot's files stay: the disk refused").pipe(
-                      Effect.annotateLogs({ botId: input.botId }),
-                    ),
-                  ),
-                ),
+                Effect.sync(() => {
+                  removeFiles = Effect.andThen(
+                    workspaces.remove(input.botId, input.deleteFiles),
+                    removeBytes,
+                  );
+                }),
               );
               yield* sql.afterCommit(browser.withdraw(input.botId));
               yield* sql.afterCommit(screens.remove(input.botId));
@@ -974,6 +972,18 @@ export const layer = Layer.effect(
             }),
           });
         }),
+      );
+      // Its files go only once a power cut can no longer bring the bot back
+      // without them, and with provisioning free: the disk may take a while.
+      yield* Effect.ensuring(
+        deletion,
+        Effect.suspend(() => Effect.andThen(durability.patiently, removeFiles)).pipe(
+          Effect.catchTag("NotOnDisk", () =>
+            Effect.logWarning("A deleted bot's files stay: the disk refused").pipe(
+              Effect.annotateLogs({ botId: input.botId }),
+            ),
+          ),
+        ),
       );
     });
 

@@ -196,7 +196,7 @@ it.layer(server)("attachments", (it) => {
           `${stored?.storage_path ?? ""}.preview-${ATTACHMENT_PREVIEW_VERSION}.webp`,
         );
         assert.isTrue(yield* fs.exists(kept));
-        yield* transactional(sql)(attachments.purge([photo.id, text.id]));
+        yield* Effect.flatten(transactional(sql)(attachments.purge([photo.id, text.id])));
         assert.isFalse(yield* fs.exists(kept));
       }),
   );
@@ -271,7 +271,7 @@ it.layer(server)("attachments", (it) => {
       yield* fs.rename(path.dirname(keptFile), published);
       yield* fs.symlink(published, path.dirname(keptFile));
 
-      yield* transactional(sql)(attachments.purge([kept.id, removed.id]));
+      yield* Effect.flatten(transactional(sql)(attachments.purge([kept.id, removed.id])));
 
       assert.isFalse(yield* fs.exists(removedFile));
       assert.isTrue(yield* fs.exists(path.join(published, path.basename(keptFile))));
@@ -289,12 +289,10 @@ it.layer(server)("attachments", (it) => {
       const before = yield* fs.readDirectory(layout.attachments, { recursive: true });
 
       const failed = yield* attachments
-        .withStore((put) =>
-          transactional(sql)(
-            put({ name: "draft.txt", mediaType: "text/plain", bytes: bytesOf("rolled back") }).pipe(
-              Effect.andThen(Effect.fail("after the file" as const)),
-            ),
-          ),
+        .withStore(
+          [{ name: "draft.txt", mediaType: "text/plain", bytes: bytesOf("rolled back") }],
+          (record) =>
+            transactional(sql)(record.pipe(Effect.andThen(Effect.fail("after the file" as const)))),
         )
         .pipe(Effect.flip);
 

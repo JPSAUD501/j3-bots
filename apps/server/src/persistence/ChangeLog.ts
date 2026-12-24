@@ -100,10 +100,17 @@ const ChangeRow = Schema.Struct({
 });
 
 /**
- * How far the numbers move on at each start: more than one run could have
- * lost, and small enough that a start each second lasts for centuries.
+ * How far the numbers move on at least at each start, which is more than one
+ * run could have lost, and at random beyond that: two histories with the same
+ * past, as a rollback of an update leaves them, then do not give out the same
+ * numbers. Millions of starts fit in a safe integer.
  */
-const STRETCH = 2 ** 20;
+const LEAST_STRETCH = 2 ** 20;
+const stretch = Effect.gen(function* () {
+  const bytes = yield* (yield* SecureRandom.SecureRandom).randomBytes(4);
+  const random = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+  return LEAST_STRETCH + (random >>> 2);
+}).pipe(Effect.provide(SecureRandom.layerWebCrypto));
 
 /**
  * Begins this run's stretch of the change numbers, before anything records a
@@ -116,9 +123,10 @@ export const beginStretch = Effect.fn("ChangeLog.beginStretch")(function* (
   sql: SqlClient.SqlClient,
 ) {
   const at = timeText(yield* DateTime.now);
+  const further = yield* stretch;
   yield* sql`
     INSERT INTO changes (seq, scope, entity_id, removed, created_at)
-    SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'changes'), 0) + ${STRETCH},
+    SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'changes'), 0) + ${further},
       'start', '', 0, ${at}
   `;
 });
@@ -234,7 +242,7 @@ export const layer = Layer.effect(
     );
 
     // Every number given out is a row's, and rows are kept: one without a row
-    // was never given out here, or a power cut took its change back.
+    // belongs to a change that a power cut or a restored database took back.
     const isKnown = SqlSchema.findOne({
       Request: Sequence,
       Result: Schema.Struct({ known: Flag }),
