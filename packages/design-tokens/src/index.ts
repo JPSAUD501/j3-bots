@@ -5,6 +5,7 @@ export * from "./avatarMotion.ts";
 export * from "./avatarPersonality.ts";
 export * from "./avatarShapes.ts";
 export * from "./botPalette.ts";
+export * from "./botSkin.ts";
 export * from "./browserIconArt.ts";
 export * from "./browserMotion.ts";
 export * from "./builtInThemes.ts";

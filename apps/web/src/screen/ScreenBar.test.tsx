@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { createTestRoot } from "../app/testRoot";
 import { screenConsent } from "./consent";
 import type { EarsState } from "./ears";
+import { questionBeside } from "./question";
 import { ScreenBar } from "./ScreenBar";
 
 vi.mock("../preferences/preferences", () => ({
@@ -30,6 +31,7 @@ const spoke: EarsState = { ...on, worded: 1 };
 const barOf = (phase: ScreenPhase, changes: Partial<ScreenBarState> = {}): ScreenBarState => ({
   bot: { id: BotId.make("scout"), name: "Scout", avatar: { shape: "dome", color: "tangerine" } },
   phase,
+  stand: { hangs: true, at: { x: 0, y: 0 }, systemDrags: false },
   beside: null,
   balloon: null,
   hears: { live: "ChatGPT", phrases: null },
@@ -167,16 +169,27 @@ describe("the bar of a bot on the screen", () => {
     expect(said).toEqual([{ _tag: "answer", yes: true }]);
   });
 
-  it("does not take a second press on Send for one on Write, which comes in its place", () => {
+  it("does not take a second press on Send for one on what comes in its place", () => {
     show(working, 1);
     write("And the other");
     act(() => vi.advanceTimersByTime(400));
     press("Send");
+    press("Stop");
     press("Write");
     expect(field()).toBeNull();
+    show(barOf({ _tag: "ready" }), 2);
+    write("And this one");
+    act(() => vi.advanceTimersByTime(400));
+    press("Send");
+    press("Close");
+    expect(said.map(({ _tag }) => _tag).filter((tag) => tag !== "typing")).toEqual([
+      "write",
+      "write",
+    ]);
   });
 
-  it("asks beside a part of the screen only once its window is there", () => {
+  it("asks beside a part of the screen only once its window is there", async () => {
+    await questionBeside.preload();
     const about = { from: { x: 10, y: 10 }, to: { x: 90, y: 40 } };
     const told = "It goes to 212 people.";
     const asking = barOf({ _tag: "asking", text: "Send it?", told, about });
@@ -230,6 +243,7 @@ describe("the bar of a bot on the screen", () => {
     show(barOf({ _tag: "problem", problem: "offline", again: true }), 1);
     expect(container.textContent).toContain("Your server can’t be reached right now.");
     expect(field()?.value).toBe("Why is this late?");
+    act(() => vi.advanceTimersByTime(400));
     press("Try again");
     expect(said).toContainEqual({ _tag: "again" });
     expect(field()?.value).toBe("Why is this late?");
@@ -295,6 +309,7 @@ describe("the bar of a bot on the screen", () => {
     show(barOf({ _tag: "ready" }, { balloon }), 0, { _tag: "off", why: "denied" });
     expect(container.textContent).toContain("The total is wrong.");
     expect(container.querySelector("[role=alert]")?.textContent).toContain("microphone");
+    key(document.body, "W");
     write("Why?");
     send();
     expect(wrote).toHaveBeenCalledTimes(1);
@@ -302,6 +317,7 @@ describe("the bar of a bot on the screen", () => {
 
   it("says a problem and offers to try again only where that may work", () => {
     show(barOf({ _tag: "problem", problem: "offline", again: true }));
+    act(() => vi.advanceTimersByTime(400));
     press("Try again");
     expect(said).toContainEqual({ _tag: "again" });
     show(barOf({ _tag: "problem", problem: "update", again: false }));

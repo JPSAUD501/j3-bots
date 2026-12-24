@@ -684,6 +684,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
         // The windows' own.
         case "wanted":
         case "size":
+        case "drag":
         case "close":
           return Effect.void;
       }

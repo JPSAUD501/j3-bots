@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import { patchAround, sameLook } from "@j3-bots/desktop-bridge/screenLikeness";
-import { type Glance, settling } from "@j3-bots/desktop-bridge/screenSettling";
+import { type Glance, type OwnPart, settling } from "@j3-bots/desktop-bridge/screenSettling";
 import type { Rectangle } from "../geometry.ts";
 import { actWith, besideOf, type Fingers } from "../hands/fingers.ts";
 import { type Hands, HandsRefused, type PersonInput, type SystemPoint } from "../hands/hands.ts";
@@ -82,6 +82,8 @@ export interface GnomeOptions {
   /** Called with the token to keep for next time. */
   readonly keepToken: (token: string) => void;
   readonly person: (input: PersonInput) => void;
+  /** What the app's own bar covers of the monitor now. */
+  readonly own: Effect.Effect<Omit<OwnPart, "columns"> | null>;
   /**
    * The session ended by itself: the person stopped sharing from GNOME's own
    * indicator, locked the screen or changed the monitor, or the helper died.
@@ -330,8 +332,19 @@ const answered = <A>(
 };
 
 /** The pictures, by the rules of the web's own eyes. */
-const eyesOf = Effect.fnUntraced(function* (helper: Helper, monitor: Rectangle) {
+const eyesOf = Effect.fnUntraced(function* (
+  helper: Helper,
+  monitor: Rectangle,
+  own: GnomeOptions["own"],
+) {
   const { ask, frames } = helper;
+  /** What the bar covers of a glance now. */
+  const ownIn = (glance: Glance) =>
+    Effect.map(own, (part): OwnPart | null => {
+      const wide = monitor.width >= monitor.height;
+      const columns = wide ? GLANCE_SIDE : glance.length / GLANCE_SIDE;
+      return part === null || glance.length === 0 ? null : { ...part, columns };
+    });
   const oneAtATime = yield* Semaphore.make(1);
   let picture: GnomePicture | null = null;
 
@@ -339,7 +352,8 @@ const eyesOf = Effect.fnUntraced(function* (helper: Helper, monitor: Rectangle) 
     yield* Queue.clear(frames);
     const asked = yield* Clock.currentTimeMillis;
     const before = yield* answered(ask({ do: "watch", pixels: settled }), Schema.NullOr(Base64));
-    const wait = settling(asked, settled, before);
+    const covered = before === null ? null : yield* ownIn(before);
+    const wait = settling(asked, settled, before, covered);
     const until = () => (settled ? wait.next() : Math.min(wait.next(), asked + NEW_FRAME_WITHIN));
     while (true) {
       const left = until() - (yield* Clock.currentTimeMillis);
@@ -347,7 +361,8 @@ const eyesOf = Effect.fnUntraced(function* (helper: Helper, monitor: Rectangle) 
       const frame = yield* Queue.take(frames).pipe(Effect.timeoutOption(Duration.millis(left)));
       if (Option.isNone(frame)) continue;
       const { glance, age } = frame.value;
-      wait.saw(glance, (yield* Clock.currentTimeMillis) - age);
+      const at = (yield* Clock.currentTimeMillis) - age;
+      wait.saw(glance, at, yield* ownIn(glance));
     }
   });
 
@@ -492,7 +507,7 @@ export const openGnomeScreen = Effect.fn("desktop.openGnomeScreen")(function* (
     letGo: Effect.ignore(told({ do: "letGo" })),
   };
 
-  const { look, same } = yield* eyesOf(helper, monitor);
+  const { look, same } = yield* eyesOf(helper, monitor, options.own);
   const hands = yield* actWith(fingers);
   return {
     hands: { ...hands, hearsEscape: false },

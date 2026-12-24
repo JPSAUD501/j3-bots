@@ -25,6 +25,7 @@ const picture = { width: 2, height: 1, jpeg: Uint8Array.of(1) };
 const bar: ScreenBarState = {
   bot: { id: BotId.make("scout"), name: "Scout", avatar: { shape: "dome", color: "tangerine" } },
   phase: { _tag: "ready" },
+  stand: { hangs: true, at: { x: 0, y: 0 }, systemDrags: false },
   beside: null,
   balloon: null,
   hears: null,
@@ -96,7 +97,7 @@ describe("the bar's page", () => {
     const app = await open();
     expect(app.said).toEqual([{ _tag: "wanted" }]);
     await app.show(bar);
-    await app.cue({ _tag: "look", id: 1, settled: false });
+    await app.cue({ _tag: "look", id: 1, settled: false, window: null });
     await app.cue({ _tag: "same", id: 2, at: { x: 5, y: 5 } });
     expect(app.looked).toEqual([{ id: 1, picture: null }]);
     expect(app.same).toEqual([{ id: 2, same: false }]);
@@ -107,7 +108,7 @@ describe("the bar's page", () => {
     const opening = Promise.withResolvers<Eyes>();
     openEyes.mockReturnValue(opening.promise);
     await app.show({ ...bar, source: "screen:1:0" });
-    await app.cue({ _tag: "look", id: 1, settled: true });
+    await app.cue({ _tag: "look", id: 1, settled: true, window: null });
     expect(app.looked).toEqual([]);
     const close = vi.fn();
     await act(async () =>
@@ -119,7 +120,7 @@ describe("the bar's page", () => {
     expect(openEyes).toHaveBeenCalledTimes(1);
     await app.show(bar);
     expect(close).toHaveBeenCalledTimes(1);
-    await app.cue({ _tag: "look", id: 2, settled: true });
+    await app.cue({ _tag: "look", id: 2, settled: true, window: null });
     expect(app.looked.at(-1)).toEqual({ id: 2, picture: null });
   });
 

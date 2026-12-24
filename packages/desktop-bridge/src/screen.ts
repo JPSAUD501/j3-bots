@@ -158,6 +158,35 @@ export const ScreenBeside = Schema.Struct({
 });
 export type ScreenBeside = typeof ScreenBeside.Type;
 
+/**
+ * The widest the bar is, with what hangs under it, and the room its page
+ * leaves around it in its window for its corners and its shadow, in px: at
+ * each side, and under it.
+ */
+export const SCREEN_BAR = { widest: 420, side: 16, foot: 20 } as const;
+
+/**
+ * How the bar stands in its window, which is larger than it and stays so
+ * while the bar grows and shrinks.
+ */
+export const ScreenBarStand = Schema.Struct({
+  /** Whether it hangs from the edge of the screen, or lies free of it. */
+  hangs: Schema.Boolean,
+  /**
+   * Where the middle of its top edge is: across from the window's middle, and
+   * down from its top. The page keeps the bar whole in the window, so one
+   * that stands at an end of it grows away from there.
+   */
+  at: ScreenSpot,
+  /**
+   * The system itself drags the window, by the parts the page marks for it,
+   * and the page is told of no pointer over those: Wayland, where no app
+   * places its own window.
+   */
+  systemDrags: Schema.Boolean,
+});
+export type ScreenBarStand = typeof ScreenBarStand.Type;
+
 /** What the bar shows now, whole each time it changes. */
 export const ScreenBar = Schema.Struct({
   bot: ScreenBot,
@@ -167,6 +196,7 @@ export const ScreenBar = Schema.Struct({
    * otherwise, and until the page said the size of it, which it shows only then.
    */
   beside: Schema.NullOr(ScreenBeside),
+  stand: ScreenBarStand,
   /** What the bot said last about nothing on the screen; `writing` while its words still come. */
   balloon: Schema.NullOr(Schema.Struct({ text: ScreenWords, writing: Schema.Boolean })),
   /** What hears the person, by its name; null while nothing can, the run not being there. */
@@ -213,15 +243,26 @@ export type ScreenEarsCue = typeof ScreenEarsCue.Type;
  *
  * - `look`: a picture of the screen. `settled` waits for the screen to
  *   change and then hold still, for a moment at most; without it, the screen
- *   as it is now. The page answers with a `ScreenLooked` of the same id.
+ *   as it is now. What the bar itself does is no change of the screen's:
+ *   `window` is where its window is on it, null where that is not known. The
+ *   page answers with a `ScreenLooked` of the same id.
  * - `same`: whether the screen around a point of the last picture the page
  *   gave still looks as it did there. Answered with a `ScreenSame`.
  * - `focus`: the person pressed the shortcut: the field takes the keys.
+ * - `left`: the pointer is off the bar, which a window that lets presses
+ *   through may not be told by the system.
+ * - `leave`: the bar goes, and its window right after.
  */
 export const ScreenBarCue = Schema.Union([
-  Schema.TaggedStruct("look", { id: LookId, settled: Schema.Boolean }),
+  Schema.TaggedStruct("look", {
+    id: LookId,
+    settled: Schema.Boolean,
+    window: Schema.NullOr(ScreenSpot),
+  }),
   Schema.TaggedStruct("same", { id: LookId, at: ScreenSpot }),
   Schema.TaggedStruct("focus", {}),
+  Schema.TaggedStruct("left", {}),
+  Schema.TaggedStruct("leave", {}),
   ...ScreenEarsCue.members,
 ]);
 export type ScreenBarCue = typeof ScreenBarCue.Type;
@@ -247,6 +288,15 @@ export type ScreenLooked = typeof ScreenLooked.Type;
 export const ScreenSame = Schema.Struct({ id: LookId, same: Schema.Boolean });
 export type ScreenSame = typeof ScreenSame.Type;
 
+const Pixels = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_000 }));
+
+/**
+ * A part of what the bar shows, by the size it has and how far its middle is
+ * from where the bar hangs: its buttons may come out to one side of that.
+ */
+export const ScreenBarPart = Schema.Struct({ aside: Schema.Int, width: Pixels, height: Pixels });
+export type ScreenBarPart = typeof ScreenBarPart.Type;
+
 /**
  * What the person did on the bar, or the page has to say:
  *
@@ -268,8 +318,12 @@ export type ScreenSame = typeof ScreenSame.Type;
  * - `typing`: whether the person writes on the bar, while which the bot uses
  *   nothing.
  * - `dismiss`: the balloon.
- * - `size`: what the page needs, in logical pixels: the window follows it.
- *   `beside` says it is for a question or a step that stands beside what it is about.
+ * - `drag`: the person has hold of the bar at this place of its window, or let
+ *   go of it with null: the app moves it with their pointer.
+ * - `size`: what the page needs, in logical pixels, before it draws there: the
+ *   window lets every press beyond it through. `under` is what hangs under
+ *   the bar, null with nothing there. `beside` says it is for a question or a step that
+ *   stands beside what it is about.
  * - `blind`: the page lost the screen's stream.
  */
 export const ScreenBarSaid = Schema.Union([
@@ -306,9 +360,10 @@ export const ScreenBarSaid = Schema.Union([
   Schema.TaggedStruct("close", {}),
   Schema.TaggedStruct("typing", { on: Schema.Boolean }),
   Schema.TaggedStruct("dismiss", {}),
+  Schema.TaggedStruct("drag", { held: Schema.NullOr(ScreenSpot) }),
   Schema.TaggedStruct("size", {
-    width: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_000 })),
-    height: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_000 })),
+    bar: ScreenBarPart,
+    under: Schema.NullOr(ScreenBarPart),
     beside: Schema.Boolean,
   }),
   Schema.TaggedStruct("blind", {}),

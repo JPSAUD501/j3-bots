@@ -6,11 +6,16 @@ import {
   speechGrown,
   speechHolds,
 } from "@j3-bots/design-tokens";
-import { SCREEN_QUESTION_MARGIN, type ScreenBeside } from "@j3-bots/desktop-bridge/screen";
+import {
+  SCREEN_BAR,
+  SCREEN_QUESTION_MARGIN,
+  type ScreenBeside,
+  type ScreenSpot,
+} from "@j3-bots/desktop-bridge/screen";
 import { grown, type Rectangle, type Size } from "./geometry.ts";
 
-// Where the bar stands on the screen a bot is on (decision 0192): at the top,
-// in the middle, or where the person dragged it. It moves off what the bot is
+// Where the bar stands on the screen a bot is on: hanging from the middle of
+// its top edge, or where the person dragged it. It moves off what the bot is
 // about to use, and off what it shows, and comes back once the bot is done.
 // To ask about something on the screen, it leaves its place and stands beside
 // that, as the bot's notes do.
@@ -23,6 +28,17 @@ export interface BarAnchor {
 
 /** How near the bar anything may be before the bar moves off it. */
 const NEAR = 16;
+
+/** One dragged this near the top edge hangs from it. */
+const STICKS = 20;
+/**
+ * The bar's window: wide enough for the widest bar to grow from the button
+ * under the pointer on the smallest one, all of it to that side, and taller
+ * than nearly all it may show. It keeps its size while the bar grows and
+ * shrinks in it, as one that takes another size and place at once shows a
+ * frame of the old one there.
+ */
+const WINDOW: Size = { width: 730, height: 560 };
 
 export const homeAnchor = (area: Rectangle): BarAnchor => ({
   x: area.x + area.width / 2,
@@ -39,12 +55,44 @@ const meet = (one: Rectangle, other: Rectangle): boolean =>
 const between = (least: number, value: number, most: number) =>
   Math.max(least, Math.min(value, most));
 
-/** The bar's bounds, hanging from `anchor` and whole on `area`. */
-export const barBounds = (anchor: BarAnchor, size: Size, area: Rectangle): Rectangle => ({
-  x: Math.round(between(area.x, anchor.x - size.width / 2, area.x + area.width - size.width)),
-  y: Math.round(between(area.y, anchor.y, area.y + area.height - size.height)),
-  ...size,
-});
+/** The bar's bounds, hanging from `anchor` and whole on `area` with its corners and its shadow. */
+export const barBounds = (anchor: BarAnchor, size: Size, area: Rectangle): Rectangle => {
+  const { side, foot } = SCREEN_BAR;
+  const right = area.x + area.width - side - size.width;
+  const bottom = area.y + area.height - foot - size.height;
+  return {
+    x: Math.round(between(area.x + side, anchor.x - size.width / 2, right)),
+    y: Math.round(between(area.y, anchor.y, bottom)),
+    ...size,
+  };
+};
+
+/** Where the bar goes when the person drags it to `to`: to the edge it hangs from, once near it. */
+export const barDragged = (to: BarAnchor, size: Size, area: Rectangle): BarAnchor => {
+  const { x, y } = barBounds(to, size, area);
+  return { x: x + size.width / 2, y: y - area.y < STICKS ? area.y : y };
+};
+
+/**
+ * The window of a bar that hangs from `anchor`, whole on `area`, and where in
+ * it that is: across from the window's middle, and down from its top.
+ */
+export const barWindow = (
+  anchor: BarAnchor,
+  size: Size,
+  area: Rectangle,
+): { readonly bounds: Rectangle; readonly at: ScreenSpot } => {
+  const width = Math.min(WINDOW.width, area.width);
+  const tall = Math.max(WINDOW.height, size.height + SCREEN_BAR.foot);
+  const height = Math.min(tall, area.height);
+  const bounds = {
+    x: Math.round(between(area.x, anchor.x - width / 2, area.x + area.width - width)),
+    y: Math.round(between(area.y, anchor.y, area.y + area.height - height)),
+    width,
+    height,
+  };
+  return { bounds, at: { x: anchor.x - bounds.x - width / 2, y: anchor.y - bounds.y } };
+};
 
 /**
  * Where the bar goes to leave `parts` of the desktop free, the first that
@@ -58,9 +106,9 @@ export const barAside = (
   parts: ReadonlyArray<Rectangle>,
 ): BarAnchor | null => {
   const middle = area.x + area.width / 2;
-  const left = area.x + size.width / 2;
-  const right = area.x + area.width - size.width / 2;
-  const bottom = area.y + area.height - size.height;
+  const left = area.x + SCREEN_BAR.side + size.width / 2;
+  const right = area.x + area.width - SCREEN_BAR.side - size.width / 2;
+  const bottom = area.y + area.height - SCREEN_BAR.foot - size.height;
   const places: ReadonlyArray<BarAnchor> = [
     now,
     homeAnchor(area),

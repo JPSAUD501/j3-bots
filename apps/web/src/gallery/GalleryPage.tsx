@@ -119,6 +119,7 @@ import { WhatsNewSection } from "../components/WhatsNew";
 import {
   type CSSProperties,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -2248,35 +2249,52 @@ const wallpapers: Readonly<Record<keyof Themed, string>> = {
 
 function BarFrame({
   label,
-  width = 420,
+  width = 452,
   height,
   wallpaper,
-  bar,
-  ears = bar.hears === null ? earsOff : earsOn,
+  replay = false,
   ...props
-}: { label: string; width?: number; height: number; wallpaper: keyof Themed } & Pick<
-  ScreenBarProps,
-  "bar"
-> &
-  Partial<Omit<ScreenBarProps, "bar">>) {
+}: {
+  label: string;
+  width?: number;
+  height: number;
+  wallpaper: keyof Themed;
+  replay?: boolean;
+} & BarSampleProps) {
   return (
-    <Frame label={label} width={width} height={height}>
-      <div
-        className="flex h-full items-start justify-center pt-2"
-        style={{ background: wallpapers[wallpaper] }}
-      >
-        <ScreenBar
-          bar={bar}
-          ears={ears}
-          onMicrophone={nothing}
-          onWrote={nothing}
-          focus={0}
-          tellsPointsOnly={false}
-          said={nothing}
-          {...props}
-        />
+    <Frame label={label} width={width} height={height} replay={replay}>
+      <div className="relative h-full" style={{ background: wallpapers[wallpaper] }}>
+        <BarSample {...props} />
       </div>
     </Frame>
+  );
+}
+
+type BarSampleProps = Pick<ScreenBarProps, "bar"> &
+  Partial<Omit<ScreenBarProps, "bar">> & {
+    /** What the bar goes on to, a moment later. */
+    readonly then?: Partial<Pick<ScreenBarProps, "bar" | "ears">>;
+  };
+
+function BarSample({ then, ...props }: BarSampleProps) {
+  const [now, setNow] = useState(props);
+  const goOn = useEffectEvent(() => setNow((before) => ({ ...before, ...then })));
+  useEffect(() => {
+    const timer = window.setTimeout(() => goOn(), 700);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const { bar, ears = bar.hears === null ? earsOff : earsOn, ...rest } = now;
+  return (
+    <ScreenBar
+      bar={bar}
+      ears={ears}
+      onMicrophone={nothing}
+      onWrote={nothing}
+      focus={0}
+      tellsPointsOnly={false}
+      said={nothing}
+      {...rest}
+    />
   );
 }
 
@@ -2327,7 +2345,7 @@ function OnYourScreenSection() {
             <div className="flex flex-wrap gap-4">
               <BarFrame
                 label="First time"
-                height={380}
+                height={430}
                 wallpaper={theme}
                 bar={sampleBar(scout, {
                   _tag: "consent",
@@ -2337,7 +2355,7 @@ function OnYourScreenSection() {
               />
               <BarFrame
                 label="First time on macOS, permissions to give"
-                height={450}
+                height={500}
                 wallpaper={theme}
                 bar={sampleBar(scout, {
                   _tag: "consent",
@@ -2357,7 +2375,7 @@ function OnYourScreenSection() {
               />
             </div>
           </Labeled>
-          <Labeled label="What it is at, the string it hears the person through, and round buttons that keep their places; the face says the state">
+          <Labeled label="What it is at: the bot itself, whose eye says the state, whose lower edge is moved by the voice, and whose buttons come out as the pointer comes to it">
             <div className="flex flex-wrap gap-4">
               <BarFrame
                 label="Opening"
@@ -2429,6 +2447,33 @@ function OnYourScreenSection() {
                 wallpaper={theme}
                 bar={sampleBar(scout, { _tag: "ready" })}
                 ears={earsOff}
+              />
+              <BarFrame
+                label="Ready, once they turned the microphone off"
+                height={64}
+                wallpaper={theme}
+                bar={sampleBar(scout, { _tag: "ready" })}
+                then={{ ears: earsOff }}
+              />
+              <BarFrame
+                label="Ready, where the system drags the window: free of the edge, its buttons always out"
+                height={72}
+                wallpaper={theme}
+                bar={sampleBar(
+                  scout,
+                  { _tag: "ready" },
+                  { stand: { hangs: false, at: { x: 0, y: 12 }, systemDrags: true } },
+                )}
+              />
+              <BarFrame
+                label="Dragged down from the edge"
+                height={110}
+                wallpaper={theme}
+                bar={sampleBar(
+                  wren,
+                  { _tag: "working", doing: "Reading the invoice" },
+                  { stand: { hangs: false, at: { x: -60, y: 32 }, systemDrags: false } },
+                )}
               />
               <BarFrame
                 label="The microphone pressed where nothing can hear"
@@ -2564,11 +2609,36 @@ function OnYourScreenSection() {
                 })}
               />
               <BarFrame
+                label="Done, for a moment"
+                height={64}
+                wallpaper={theme}
+                replay
+                bar={sampleBar(scout, { _tag: "working", doing: "Reading the invoice" })}
+                then={{ bar: sampleBar(scout, { _tag: "ready" }) }}
+              />
+              <BarFrame
                 label="Stopped"
                 height={64}
                 wallpaper={theme}
                 bar={sampleBar(scout, { _tag: "stopped" })}
               />
+            </div>
+          </Labeled>
+          <Labeled label="In every color a bot has">
+            <div className="flex flex-wrap gap-4">
+              {botColors.map((color) => (
+                <BarFrame
+                  key={color}
+                  label={color}
+                  width={440}
+                  height={96}
+                  wallpaper={theme}
+                  bar={sampleBar(
+                    { ...scout, profile: { ...scout.profile, avatar: { shape: "dome", color } } },
+                    { _tag: "asking", text: "Remove this line?", told: null, about: null },
+                  )}
+                />
+              ))}
             </div>
           </Labeled>
           <Labeled label="What it says hangs under the bar and grows downward; a long answer scrolls">

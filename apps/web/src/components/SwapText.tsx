@@ -17,13 +17,16 @@ interface Line {
  * new one rises in, on `--duration-swap` and the `out` ease. The first line,
  * and every line under reduced motion, shows as it is. Only the current line
  * reaches assistive technology. The line keeps one line's height and cuts
- * what does not fit with an ellipsis.
+ * what does not fit with an ellipsis. Where it `hugs`, it takes the new line's
+ * width at once, and the old one leaves over what is beside it.
  */
 export function SwapText({
   text,
+  hugs = false,
   className,
 }: {
   readonly text: string;
+  readonly hugs?: boolean;
   readonly className?: string;
 }) {
   const [state, setState] = useState<{
@@ -51,7 +54,13 @@ export function SwapText({
       lines: current.lines.filter((line) => line.key !== key),
     }));
   return (
-    <span className={cn("inline-grid max-w-full overflow-hidden align-bottom", className)}>
+    <span
+      className={cn(
+        "inline-grid max-w-full align-bottom",
+        hugs ? "relative" : "overflow-hidden",
+        className,
+      )}
+    >
       {state.lines.map((line) => (
         <span
           key={line.key}
@@ -60,6 +69,7 @@ export function SwapText({
           className={cn(
             "col-start-1 row-start-1 truncate",
             line.leaving ? "swap-out" : line.rising && "swap-in",
+            line.leaving && hugs && "absolute start-0 top-0 max-w-[inherit]",
           )}
         >
           {line.text}

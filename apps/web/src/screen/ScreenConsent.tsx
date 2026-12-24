@@ -4,11 +4,12 @@ import type { ScreenBar as ScreenBarState, ScreenBarSaid } from "@j3-bots/deskto
 import { EyeIcon, MicIcon, MousePointerIcon, OctagonPauseIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { useI18n } from "../app/context";
-import { BotAvatar } from "../components/avatar/BotAvatar";
-import { Button } from "../components/ui/button";
 import { Icon, type IconGlyph } from "../components/ui/icon";
 import { cn } from "../lib/cn";
-import { hanging, noDrag, WIDTH } from "./barLook";
+import { Worded } from "./BarButtons";
+import { AFTER_EYE } from "./barLook";
+
+const WIDTH = 380;
 
 /** That the microphone starts on, or will once something can hear, and where its sound goes. */
 function WhatHears({
@@ -55,13 +56,12 @@ export function ScreenConsent({
   const { needs, hears } = phase;
   const ready = needs.length === 0;
   return (
-    <section aria-labelledby={id} className={cn("text-foreground shadow-lift", hanging, WIDTH)}>
-      <header className="flex h-10 items-center gap-2 ps-1.5 pe-1 [-webkit-app-region:drag]">
-        <BotAvatar avatar={bot.avatar} seed={bot.id} state="idle" size={24} />
+    <div role="group" aria-labelledby={id} className="font-normal" style={{ width: WIDTH }}>
+      <header className={cn("flex h-10 items-center gap-2 pe-2", AFTER_EYE)}>
         <h1 id={id} className="min-w-0 flex-1 truncate font-semibold">
           {t("screenBar.label", { name: bot.name })}
         </h1>
-        <span className={cn("flex", noDrag)}>{end}</span>
+        {end}
       </header>
       <ul className="flex flex-col gap-2.5 px-4 pt-1.5 pb-3">
         <Fact icon={EyeIcon}>
@@ -89,44 +89,33 @@ export function ScreenConsent({
       {!ready && (
         <ul
           aria-label={t("recordSheet.access")}
-          className="mx-4 flex flex-col border-t border-border py-1.5"
+          className="mx-4 flex flex-col gap-2 border-t border-(--bar-soft) py-3"
         >
           {needs.map((permission) => (
-            <li key={permission} className="flex min-h-9 items-center gap-2">
+            <li key={permission} className="flex items-center gap-3">
               <span className="min-w-0 flex-1 text-xs text-pretty">
                 {t(`screenBar.consent.${permission}`)}
               </span>
-              <Button
-                size="sm"
-                className="h-7 px-2.5"
-                onClick={() => said({ _tag: "allow", permission })}
-              >
+              <Worded onClick={() => said({ _tag: "allow", permission })}>
                 {t("screenBar.consent.allow")}
-              </Button>
+              </Worded>
             </li>
           ))}
         </ul>
       )}
-      <div className="flex justify-end px-3 pb-3">
-        <Button
-          size="sm"
-          variant="primary"
-          aria-disabled={!ready || undefined}
-          onClick={() => {
-            if (ready) said({ _tag: "agree" });
-          }}
-        >
+      <div className="flex justify-end px-4 pb-3.5">
+        <Worded solid disabled={!ready} onClick={() => said({ _tag: "agree" })}>
           {t("screenBar.consent.agree", { name: bot.name })}
-        </Button>
+        </Worded>
       </div>
-    </section>
+    </div>
   );
 }
 
 function Fact({ icon, children }: { readonly icon: IconGlyph; readonly children: ReactNode }) {
   return (
     <li className="flex gap-2.5 text-pretty">
-      <span className="flex h-5 items-center text-muted-foreground">
+      <span className="flex h-5 items-center">
         <Icon icon={icon} size="sm" />
       </span>
       <span className="min-w-0 flex-1">{children}</span>

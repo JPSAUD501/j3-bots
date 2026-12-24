@@ -59,6 +59,17 @@ export const gnomeSystem = (options: {
           token,
           keepToken: options.keepGrant,
           person,
+          own: Effect.gen(function* () {
+            const { draws } = yield* windows.barNow;
+            if (draws === null) return null;
+            const { x, y, width, height } = yield* windows.screen;
+            return {
+              x: (draws.x - x) / width,
+              y: (draws.y - y) / height,
+              width: draws.width / width,
+              height: draws.height / height,
+            };
+          }),
           lost: () => lost("capture"),
         }).pipe(Effect.ensuring(Fiber.interrupt(asking)));
         const { monitor } = gnome;

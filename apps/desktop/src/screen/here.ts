@@ -49,8 +49,10 @@ export const serve = Effect.fn("desktop.screenHere")(function* (
     preload,
     fromApp,
     transparent,
+    places: !wayland,
     // Wayland puts a window where it likes, under the others too.
     draws: transparent && !wayland,
+    server,
     solidBackground,
   });
   const system = screenSystemHere({ platform: process.platform, wayland, server });

@@ -24,6 +24,35 @@ const CHANGED_PIXELS = 3;
 /** A small gray copy of the screen, one byte a pixel, always of one size for a given screen. */
 export type Glance = Uint8Array;
 
+/**
+ * What the app's own bar covers in a glance `columns` wide, each number of it
+ * a share of the screen's side, from 0 to 1. The bar's eye and its edge move
+ * all the time: that is no answer of the screen's, and would keep it from
+ * ever holding still.
+ */
+export interface OwnPart {
+  readonly columns: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+const blank = (glance: Glance, own: OwnPart | null) => {
+  if (own === null) return;
+  const { columns } = own;
+  const span = (from: number, length: number, pixels: number) => ({
+    start: Math.max(0, Math.floor(from * pixels)),
+    end: Math.min(pixels, Math.ceil((from + length) * pixels)),
+  });
+  const across = span(own.x, own.width, columns);
+  const down = span(own.y, own.height, Math.floor(glance.length / columns));
+  if (across.start >= across.end) return;
+  for (let row = down.start; row < down.end; row++) {
+    glance.fill(0, row * columns + across.start, row * columns + across.end);
+  }
+};
+
 /** Whether two glances of the screen show something different. */
 const differs = (before: Glance, after: Glance): boolean => {
   if (before.length !== after.length) return true;
@@ -39,8 +68,8 @@ const differs = (before: Glance, after: Glance): boolean => {
 
 /** One wait for a picture, from when it was asked for. Times are all on one clock, in ms. */
 export interface Settling {
-  /** A picture came, captured `at`. */
-  readonly saw: (glance: Glance, at: number) => void;
+  /** A picture came, captured `at`, with the bar on `own` of it. */
+  readonly saw: (glance: Glance, at: number, own?: OwnPart | null) => void;
   /** Whether the newest picture is the one to give now. */
   readonly ready: (now: number) => boolean;
   /** When to look again if no other picture comes. */
@@ -49,10 +78,18 @@ export interface Settling {
 
 /**
  * Follows the screen from `asked` until a picture of it is worth giving.
- * `before` is how it looked then, or null when it had not been seen.
+ * `before` is how it looked then, or null when it had not been seen, and
+ * `own` what the bar covered of that.
  */
-export const settling = (asked: number, settled: boolean, before: Glance | null): Settling => {
+export const settling = (
+  asked: number,
+  settled: boolean,
+  before: Glance | null,
+  own: OwnPart | null = null,
+): Settling => {
   let last = before;
+  let covered = own;
+  if (last !== null) blank(last, own);
   /** The latest picture from after the ask. */
   let fresh = false;
   let changedAt: number | null = null;
@@ -63,7 +100,12 @@ export const settling = (asked: number, settled: boolean, before: Glance | null)
       : Math.min(changedAt + STILL, asked + NEVER_STILL);
   };
   return {
-    saw: (glance, at) => {
+    saw: (glance, at, covers = null) => {
+      // Where the bar was in either of the two, as it grows and shrinks.
+      blank(glance, covered);
+      blank(glance, covers);
+      if (last !== null) blank(last, covers);
+      covered = covers;
       if (at >= asked) {
         fresh = true;
         if (last !== null && differs(last, glance)) changedAt = at;

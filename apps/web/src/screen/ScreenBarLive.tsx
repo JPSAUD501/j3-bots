@@ -1,50 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  SCREEN_QUESTION_MARGIN,
-  type ScreenBar as ScreenBarState,
-  type ScreenBarCue,
-  type ScreenBarSaid,
+import type {
+  ScreenBar as ScreenBarState,
+  ScreenBarCue,
+  ScreenBarSaid,
 } from "@j3-bots/desktop-bridge/screen";
 import { useReadable } from "@j3-bots/client-runtime/react";
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useI18n } from "../app/context";
+import { preloadWhenIdle } from "../lib/deferred";
 import type { DesktopScreen } from "../live/desktopScreen";
-import { makeEars } from "./ears";
+import { type EarsState, makeEars } from "./ears";
 import { type Eyes, openEyes } from "./eyes";
 import { openHeldMicrophone } from "./heldMicrophone";
 import { heardBefore, microphoneOff, toldPointsOnly } from "./kept";
-import { useSeeThroughPage } from "./page";
-import { standsBeside } from "./question";
+import { ownOnScreen, useSeeThroughPage } from "./page";
+import { questionBeside, standsBeside } from "./question";
 import { offerCall } from "./realtime";
 import { ScreenBar } from "./ScreenBar";
 
 const noEyes: Promise<Eyes | null> = Promise.resolve(null);
-
-/**
- * Tells the app the room the bar needs, as it changes: the window is no
- * larger than what it shows. `beside` is whether that is a question which
- * stands beside what it is about.
- */
-function useSize(
-  root: RefObject<HTMLDivElement | null>,
-  app: DesktopScreen,
-  shown: boolean,
-  beside: boolean,
-) {
-  useEffect(() => {
-    const element = root.current;
-    if (element === null || !shown) return;
-    const observer = new ResizeObserver(() => {
-      // The first yes is still on its way (`consent.ts`): the window would show with nothing in it.
-      if (element.childElementCount === 0) return;
-      const { offsetWidth: width, offsetHeight: height } = element;
-      if (width > 0 && height > 0) app.said({ _tag: "size", width, height, beside });
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [root, app, shown, beside]);
-}
 
 /**
  * The page of the bar at the top of the person's screen while a bot is on it
@@ -59,7 +34,10 @@ export function ScreenBarLive({ app }: { readonly app: DesktopScreen }) {
   const [bar, setBar] = useState<ScreenBarState | null>(null);
   const [focus, setFocus] = useState(0);
   const [told, setTold] = useState(toldPointsOnly.get);
-  const root = useRef<HTMLDivElement>(null);
+  const [left, setLeft] = useState(0);
+  /** What heard the person as the bar began to leave: it goes as it was. */
+  const [leaving, setLeaving] = useState<EarsState | null>(null);
+  useEffect(() => preloadWhenIdle(questionBeside.preload), []);
   const eyes = useRef(noEyes);
   const source = bar?.source ?? null;
   useEffect(() => {
@@ -91,7 +69,8 @@ export function ScreenBarLive({ app }: { readonly app: DesktopScreen }) {
   const { live = null, phrases = null } = bar?.hears ?? {};
   const running = (bar?.hears ?? null) !== null;
   const opening = !running && bar?.phase._tag === "opening";
-  useEffect(() => {
+  // Before it is drawn: with nothing that hears them yet, the bar would set out to be the field.
+  useLayoutEffect(() => {
     if (opening) ears.expect(locale);
     else ears.hearing(running ? { live, phrases } : null, locale);
   }, [ears, opening, running, live, phrases, locale]);
@@ -113,12 +92,16 @@ export function ScreenBarLive({ app }: { readonly app: DesktopScreen }) {
   };
 
   const beside = bar !== null && standsBeside(bar);
-  useSize(root, app, bar !== null, beside);
-
   const cued = useEffectEvent((cue: ScreenBarCue) => {
     switch (cue._tag) {
       case "focus":
         setFocus((times) => times + 1);
+        return;
+      case "left":
+        setLeft((times) => times + 1);
+        return;
+      case "leave":
+        setLeaving(hearing);
         return;
       case "hush":
       case "listening":
@@ -128,7 +111,7 @@ export function ScreenBarLive({ app }: { readonly app: DesktopScreen }) {
         return;
       case "look":
         void eyes.current
-          .then((open) => open?.look(cue.settled) ?? null)
+          .then((open) => open?.look(cue.settled, () => ownOnScreen(cue.window)) ?? null)
           .catch(() => null)
           .then((picture) => app.looked({ id: cue.id, picture }));
         return;
@@ -153,23 +136,21 @@ export function ScreenBarLive({ app }: { readonly app: DesktopScreen }) {
     };
   }, [app]);
 
-  // Laid out at its own width whatever the window's is meanwhile, from the middle of its top. The
-  // room around it is the bar's shadow's, and a question's beak's: the window ends there.
+  // The whole window: the bar places itself in it.
   return (
-    <div
-      ref={root}
-      className="fixed top-0 left-1/2 w-max -translate-x-1/2"
-      style={{ padding: beside ? SCREEN_QUESTION_MARGIN : "8px 12px 16px" }}
-    >
+    <div className="fixed inset-0">
       {bar !== null && (
         <ScreenBar
           bar={bar}
-          ears={hearing}
+          ears={leaving ?? hearing}
           onMicrophone={ears.toggle}
           onWrote={ears.forget}
           focus={focus}
+          left={left}
+          leaves={leaving !== null}
           tellsPointsOnly={!bar.acts && !told}
           said={said}
+          onSize={(size) => app.said({ _tag: "size", ...size, beside })}
         />
       )}
     </div>

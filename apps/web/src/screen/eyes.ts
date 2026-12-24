@@ -3,7 +3,7 @@ import { SCREEN_PICTURE_SIDE } from "@j3-bots/contracts";
 import type { ScreenLooked, ScreenSpot } from "@j3-bots/desktop-bridge/screen";
 import type { DesktopVideo } from "../record/capture";
 import { patchAround, sameLook } from "@j3-bots/desktop-bridge/screenLikeness";
-import { type Glance, settling } from "@j3-bots/desktop-bridge/screenSettling";
+import { type Glance, type OwnPart, settling } from "@j3-bots/desktop-bridge/screenSettling";
 
 // The pictures of the screen a bot sees (decision 0192), out of the screen's
 // own stream, which the bar's page holds while a run is open. Nothing is
@@ -11,13 +11,17 @@ import { type Glance, settling } from "@j3-bots/desktop-bridge/screenSettling";
 
 type Picture = NonNullable<ScreenLooked["picture"]>;
 
+/** What the app's own bar covers of the screen now; null where it is not known, or nothing. */
+export type Own = () => Omit<OwnPart, "columns"> | null;
+
 /** The screen's stream, open. */
 export interface Eyes {
   /**
    * A picture of the screen as it is now or, with `settled`, once it has
    * answered what was just done and holds still. Null when there is none.
+   * What changes in `own` is no answer, nor keeps it from holding still.
    */
-  readonly look: (settled: boolean) => Promise<Picture | null>;
+  readonly look: (settled: boolean, own: Own) => Promise<Picture | null>;
   /** Whether the screen around `at` still looks as it did in the last picture. */
   readonly same: (at: ScreenSpot) => boolean;
   readonly close: () => void;
@@ -121,9 +125,13 @@ export async function openEyes(source: string, lost: () => void): Promise<Eyes> 
   };
 
   /** Waits for the picture to give: true once the video shows it, false when the stream closed. */
-  const settle = (settled: boolean) =>
+  const settle = (settled: boolean, own: Own) =>
     new Promise<boolean>((resolve) => {
-      const wait = settling(performance.now(), settled, settled ? glance() : null);
+      const covers = (): OwnPart | null => {
+        const part = own();
+        return part === null ? null : { ...part, columns: within(now(), GLANCE_SIDE).width };
+      };
+      const wait = settling(performance.now(), settled, settled ? glance() : null, covers());
       let frame = 0;
       let timer = 0;
       const end = (seen: boolean) => {
@@ -144,7 +152,7 @@ export async function openEyes(source: string, lost: () => void): Promise<Eyes> 
       };
       const follow = () => {
         frame = video.requestVideoFrameCallback((shown, { captureTime }) => {
-          wait.saw(glance(), captureTime ?? shown);
+          wait.saw(glance(), captureTime ?? shown, covers());
           follow();
           check();
         });
@@ -158,8 +166,8 @@ export async function openEyes(source: string, lost: () => void): Promise<Eyes> 
   let last: ReturnType<typeof canvasOf> | null = null;
 
   return {
-    look: async (settled) => {
-      if (closed || !(await settle(settled)) || video.videoWidth === 0) return null;
+    look: async (settled, own) => {
+      if (closed || !(await settle(settled, own)) || video.videoWidth === 0) return null;
       const size = within(now(), SCREEN_PICTURE_SIDE);
       const picture = canvasOf(size);
       picture.context.drawImage(video, 0, 0, size.width, size.height);

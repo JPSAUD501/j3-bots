@@ -302,7 +302,6 @@ const sentences = {
   "screenBar.askElse": "Peça outra coisa…",
   "screenBar.send": "Enviar",
   "screenBar.write": "Escrever",
-  "screenBar.speak": "É só falar",
   "screenBar.hears": "{name} está ouvindo você",
   "screenBar.sayYesNo": "ou diga sim ou não",
   "screenBar.sayDone": "ou diga pronto",
@@ -325,6 +324,9 @@ const sentences = {
   "screenBar.yes": "Sim",
   "screenBar.again": "Tentar de novo",
   "screenBar.dismiss": "Dispensar",
+  "screenBar.finished": "Pronto",
+  "screenBar.deaf": "Não estou ouvindo",
+  "screenBar.listen": "Ligar",
   "screenBar.deaf.denied":
     "O J3 Bots não pode usar o microfone. Permita nas configurações de privacidade do sistema e tente de novo.",
   "screenBar.deaf.silence": "O microfone se desligou: ninguém falou nada por 5 minutos.",
