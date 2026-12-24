@@ -284,9 +284,14 @@ export type BrowserActDid = typeof BrowserActDid.Type;
 /**
  * What a scroll did. `moved`: whether anything moved: nothing does where the page takes the scroll
  * for itself, as a map does. `end`: whether what it scrolled has nothing more that way, for now: a
- * list may load more there.
+ * list may load more there. `outer`: what moved is around the list under the pointer, which could
+ * not go on that way itself.
  */
-export const BrowserScrolled = Schema.Struct({ moved: Schema.Boolean, end: Schema.Boolean });
+export const BrowserScrolled = Schema.Struct({
+  moved: Schema.Boolean,
+  end: Schema.Boolean,
+  outer: Schema.optionalKey(Schema.Literal(true)),
+});
 export type BrowserScrolled = typeof BrowserScrolled.Type;
 
 /**

@@ -98,7 +98,8 @@ const didLine = ({ selected, scrolled }: Omit<BrowserActOutcome, "opened">): str
   if (selected !== undefined) return `selected ${selected.join(", ") || "nothing"}`;
   if (scrolled === undefined) return "done";
   if (!scrolled.moved) return scrolled.end ? "nothing moved: at the end" : "nothing moved";
-  return scrolled.end ? "scrolled to the end" : "scrolled";
+  const what = scrolled.outer === true ? "scrolled what is around it" : "scrolled";
+  return scrolled.end ? `${what} to the end` : what;
 };
 
 /** An action with its own wait held to `left`; a key or a scroll has none. */

@@ -122,7 +122,8 @@ const PAGES: Readonly<Record<string, string>> = {
       srcdoc="<button onclick='top.document.title = &quot;sent&quot;'>Send</button>"></iframe>`,
   // A list in a box of the page, which takes more as it comes to its end, and a page that never moves.
   "/feed": `<title>Feed</title><style>body { margin: 0; overflow: hidden }</style>
-    <div id="feed" aria-label="Feed" role="region" style="height: 400px; overflow-y: auto"></div><script>
+    <div id="feed" aria-label="Feed" role="region" style="height: 400px; overflow-y: auto"></div>
+    <div style="height: 3000px"></div><script>
     const more = () => { for (let i = 0; i < 20; i++) {
       const row = document.createElement('p'); row.textContent = 'Row ' + feed.children.length; feed.append(row); } };
     more();
@@ -1078,7 +1079,7 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
   );
 
   it.live(
-    "scrolls the list under the point, and says when it is at its end for now",
+    "scrolls the list under the point, and says when it is at its end for now, whatever the locked page behind it has left",
     () =>
       Effect.gen(function* () {
         const driver = yield* driven;
@@ -1092,6 +1093,13 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
         assert.deepStrictEqual((yield* scroll(5_000)).scrolled, { moved: false, end: true });
         const over = yield* driver.act({ action: "scroll", x: 100, y: 100, deltaY: -5_000 });
         assert.deepStrictEqual(over.scrolled, { moved: true, end: true });
+        // The list is at its start: with the page free to move, the wheel goes on to it.
+        yield* driver.evaluate({
+          expression: "document.body.style.overflow = 'auto'; scrollTo(0, 100)",
+          awaitPromise: false,
+        });
+        const beyond = yield* driver.act({ action: "scroll", x: 100, y: 100, deltaY: -40 });
+        assert.deepStrictEqual(beyond.scrolled, { moved: true, end: false, outer: true });
       }).pipe(Effect.scoped),
     60_000,
   );

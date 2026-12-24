@@ -416,6 +416,10 @@ type ScrollPlaces = ReturnType<typeof scrollPlaces>;
 /** Less than this is no scroll: a zoomed page's places are not whole pixels. */
 const SCROLLED_BY = 1;
 
+/** Whether a navigation a page asked for (`Page.frameRequestedNavigation`) opens a page of its own. */
+export const opensNewTab = ({ disposition }: { readonly disposition: string }) =>
+  disposition === "newTab" || disposition === "newWindow";
+
 /** What a wheel by `x` and `y` did to the scrollers under it, the innermost first. */
 const scrolledFrom = (
   before: ScrollPlaces,
@@ -425,16 +429,27 @@ const scrolledFrom = (
   const atEnd = (place: ScrollPlaces[number]) =>
     (x === 0 || (x < 0 ? place.left : place.right) <= SCROLLED_BY) &&
     (y === 0 || (y < 0 ? place.up : place.down) <= SCROLLED_BY);
-  const moved = after.find((place, i) => {
+  const scrolls = (place: ScrollPlaces[number]) =>
+    (x !== 0 && place.left + place.right > SCROLLED_BY) ||
+    (y !== 0 && place.up + place.down > SCROLLED_BY);
+  const movedAt = after.findIndex((place, i) => {
     const from = before[i];
     return (
       from !== undefined &&
       Math.max(Math.abs(place.x - from.x), Math.abs(place.y - from.y)) >= SCROLLED_BY
     );
   });
-  return moved === undefined
-    ? { moved: false, end: after.every(atEnd) }
-    : { moved: true, end: atEnd(moved) };
+  const moved = after[movedAt];
+  if (moved !== undefined)
+    return {
+      moved: true,
+      end: atEnd(moved),
+      ...(after.slice(0, movedAt).some(scrolls) ? { outer: true as const } : {}),
+    };
+  // The wheel was for the innermost that can scroll that way, whether or not what is around it,
+  // such as a page locked behind a dialog, still could.
+  const meant = after.find(scrolls);
+  return { moved: false, end: meant === undefined || atEnd(meant) };
 };
 const isPoint = Schema.is(Schema.Struct({ x: Schema.Finite, y: Schema.Finite }));
 const isOptions = Schema.is(
@@ -521,7 +536,7 @@ export const makeDriverPage = (options: {
     let documents = 0;
     /** What the page asked files for because of the bot's last action, until they come. */
     let filesAsked: FileChooser | undefined;
-    /** Until when a request for files is that action's. */
+    /** Until when a request for files is that action's: never again once a person uses the page. */
     let filesUntil = 0;
     const onFilesAsked = (asked: FileChooser) => {
       if (clock.currentTimeMillisUnsafe() <= filesUntil) filesAsked = asked;
@@ -575,6 +590,10 @@ export const makeDriverPage = (options: {
     const onWindowOpen = () => {
       windowsOpened++;
     };
+    // A link or a form used with Control, Shift or the middle button is no `Page.windowOpen`.
+    const onNavigationAsked = (event: { readonly disposition: string }) => {
+      if (opensNewTab(event)) windowsOpened++;
+    };
     const onRequest = (request: Request) => {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loadError = null;
     };
@@ -594,6 +613,7 @@ export const makeDriverPage = (options: {
     cdp.on("Page.javascriptDialogClosed", onDialogClosed);
     cdp.on("Page.frameNavigated", onDocument);
     cdp.on("Page.windowOpen", onWindowOpen);
+    cdp.on("Page.frameRequestedNavigation", onNavigationAsked);
     // The page's events reach this session only once it asks for them.
     yield* attempt(() => cdp.send("Page.enable")).pipe(Effect.ignore);
     const settling = yield* makeSettling({
@@ -607,6 +627,7 @@ export const makeDriverPage = (options: {
         cdp.off("Page.javascriptDialogClosed", onDialogClosed);
         cdp.off("Page.frameNavigated", onDocument);
         cdp.off("Page.windowOpen", onWindowOpen);
+        cdp.off("Page.frameRequestedNavigation", onNavigationAsked);
         for (const session of frameSessions.values())
           void session.then((opened) => opened.detach()).catch(() => undefined);
         frameSessions.clear();
@@ -1357,7 +1378,7 @@ export const makeDriverPage = (options: {
           ),
           Effect.ensuring(
             Effect.sync(() => {
-              filesUntil = clock.currentTimeMillisUnsafe() + FILES_WITHIN_MS;
+              if (filesUntil > 0) filesUntil = clock.currentTimeMillisUnsafe() + FILES_WITHIN_MS;
             }),
           ),
         );

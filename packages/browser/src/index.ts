@@ -10,6 +10,7 @@ export {
   type DriverPage,
   type LeavingCheck,
   makeDriverPage,
+  opensNewTab,
   type PointerDrawing,
   type PointerReporter,
 } from "./driver/DriverPage.ts";
