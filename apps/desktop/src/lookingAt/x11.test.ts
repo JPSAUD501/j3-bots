@@ -17,9 +17,11 @@ const ATOMS: Readonly<Record<string, number>> = {
   _NET_WM_NAME: 301,
   UTF8_STRING: 302,
   _NET_WM_CM_S0: 303,
+  _NET_WM_PID: 304,
 };
 const WINDOW_TYPE = 33;
 const CARDINAL = 6;
+const OWN_PROCESS = 4242;
 const STRING = 31;
 const WM_CLASS = 67;
 
@@ -166,7 +168,12 @@ const latin1 = (text: string) => Buffer.from(text, "latin1");
  * A desktop whose active window is a browser's, titled `title`, which its
  * window manager names as a `WINDOW`, or, as some do, a `CARDINAL`.
  */
-const browser = (title: string, composited = true, activeType = WINDOW_TYPE): Desktop => ({
+const browser = (
+  title: string,
+  composited = true,
+  activeType = WINDOW_TYPE,
+  process = 1,
+): Desktop => ({
   properties: new Map<number, ReadonlyMap<number, Held>>([
     [
       ROOT,
@@ -177,6 +184,7 @@ const browser = (title: string, composited = true, activeType = WINDOW_TYPE): De
     [
       WINDOW,
       new Map([
+        [ATOMS["_NET_WM_PID"] ?? 0, { type: CARDINAL, value: uint32(process), format: 32 }],
         [WM_CLASS, { type: STRING, value: latin1("navigator\0Example-browser\0"), format: 8 }],
         [
           ATOMS["_NET_WM_NAME"] ?? 0,
@@ -194,6 +202,7 @@ const pictures: Array<{ bgra: Uint8Array; width: number; height: number }> = [];
 const reader = (path: string, named: string | null) =>
   x11Reader({
     server: { path, screen: 0, cookie: null },
+    ownProcess: OWN_PROCESS,
     appName: () => Effect.succeed(named),
     pictureFrom: (bgra, width, height): QuickAccessPicture => {
       pictures.push({ bgra, width, height });
@@ -220,12 +229,16 @@ describe("reading the window in front on X11", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("reads nothing when no window is active, or the server is not there", () =>
-    Effect.gen(function* () {
-      const path = yield* xServer({ ...browser("Anything"), properties: new Map() });
-      assert.isNull(yield* reader(path, "Example Browser").front({ withTitle: true }));
-      assert.isNull(yield* reader(`${path}-gone`, "Example Browser").front({ withTitle: true }));
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  it.effect(
+    "reads nothing when no window is active, or it is the app's own, or the server is not there",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* xServer({ ...browser("Anything"), properties: new Map() });
+        assert.isNull(yield* reader(path, "Example Browser").front({ withTitle: true }));
+        const own = yield* xServer(browser("J3 Bots", true, WINDOW_TYPE, OWN_PROCESS));
+        assert.isNull(yield* reader(own, null).front({ withTitle: true }));
+        assert.isNull(yield* reader(`${path}-gone`, "Example Browser").front({ withTitle: true }));
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.effect("takes the window's own pixels only where a compositing manager keeps them", () =>

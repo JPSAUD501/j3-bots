@@ -176,7 +176,7 @@ const bridge: DesktopBridge = {
     };
   },
   screenHome: (home) => ipcRenderer.send(IPC_CHANNELS.screenHome, home),
-  openScreen: (request) => ipcRenderer.send(IPC_CHANNELS.openScreen, request),
+  openScreen: (request) => ipcRenderer.invoke(IPC_CHANNELS.openScreen, request),
   screenBarSaid: (said) => ipcRenderer.send(IPC_CHANNELS.screenBarSaid, said),
   screenLooked: (looked) => ipcRenderer.send(IPC_CHANNELS.screenLooked, looked),
   screenSame: (same) => ipcRenderer.send(IPC_CHANNELS.screenSame, same),

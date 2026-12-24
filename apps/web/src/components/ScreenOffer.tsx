@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BotId } from "@j3-bots/contracts";
-import type { ScreenOffered } from "@j3-bots/desktop-bridge/screen";
+import type { ScreenAsks } from "@j3-bots/desktop-bridge/screen";
 import { PointerIcon } from "lucide-react";
 import { useI18n } from "../app/context";
 import { DesktopOffer } from "./DesktopOffer";
@@ -14,8 +14,12 @@ export type OpenScreen =
   | { readonly _tag: "here"; readonly open: OpenBot }
   | { readonly _tag: "elsewhere" };
 
-/** Puts a bot on the screen, at what it offered when that was pressed. */
-export type OpenBot = (botId: BotId, offer: ScreenOffered | null) => void;
+/**
+ * Puts a bot on the screen, at what it is asked to do there when there is
+ * anything. Answers whether it began on that, which may take as long as the
+ * person takes to let it in.
+ */
+export type OpenBot = (botId: BotId, asks: ScreenAsks | null) => Promise<boolean>;
 
 /** Where an offer leads, with the shell's own way in when it has one. */
 export const openScreenWith = (open: OpenBot | undefined): OpenScreen =>
@@ -24,11 +28,11 @@ export const openScreenWith = (open: OpenBot | undefined): OpenScreen =>
 /** The offer of `botId` to do something on the screen: pressing it asks for that. */
 export function ScreenOffer({
   botId,
-  offer,
+  asks,
   screen,
 }: {
   readonly botId: BotId;
-  readonly offer: ScreenOffered | null;
+  readonly asks: ScreenAsks | null;
   readonly screen: OpenScreen;
 }) {
   const { t } = useI18n();
@@ -37,7 +41,7 @@ export function ScreenOffer({
       icon={PointerIcon}
       label={t("message.offer.useScreen")}
       elsewhere={t("message.offer.useScreen.elsewhere")}
-      onPress={screen._tag === "here" ? () => screen.open(botId, offer) : null}
+      onPress={screen._tag === "here" ? () => void screen.open(botId, asks) : null}
     />
   );
 }

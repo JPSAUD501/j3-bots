@@ -24,7 +24,7 @@ describe("what the global shortcut does", () => {
     assert.strictEqual(shortcutStep(open), "leave");
   });
 
-  it("shows the main window while there is no primary bot to show, or no server reached", () => {
+  it("shows the main window while there is no bot to show", () => {
     assert.strictEqual(shortcutStep({ ...hidden, available: false }), "show-main");
   });
 
@@ -33,7 +33,7 @@ describe("what the global shortcut does", () => {
     assert.strictEqual(shortcutStep({ ...open, leaving: true }), "return");
   });
 
-  it("still closes one whose server went away while it was open", () => {
+  it("still closes one whose bot went away while it was open", () => {
     assert.strictEqual(shortcutStep({ ...open, available: false }), "leave");
   });
 });

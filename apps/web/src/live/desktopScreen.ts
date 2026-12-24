@@ -11,9 +11,10 @@ import {
   ScreenLooked,
   ScreenMarks,
   ScreenNotes,
-  type ScreenOffered,
+  type ScreenAsks,
   ScreenOpen,
   ScreenSame,
+  ScreenTaken,
 } from "@j3-bots/desktop-bridge/screen";
 import type { Bot, BotId, DeviceId } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
@@ -22,8 +23,8 @@ import { ask, following, hostedBridge } from "./desktop";
 export interface DesktopScreen {
   /** Which bot the app's shortcut puts on the screen; null when there is none. */
   readonly home: (home: ScreenHome) => void;
-  /** Puts a bot on the screen. */
-  readonly open: (request: ScreenOpen) => void;
+  /** Puts a bot on the screen, and answers whether it began on what it was asked. */
+  readonly open: (request: ScreenOpen) => Promise<boolean>;
   /** The global shortcut that does it; `null` with no answer the page understands. */
   readonly shortcutStatus: () => Promise<ShortcutStatus | null>;
   readonly setShortcut: (accelerator: string) => Promise<ShortcutChange | null>;
@@ -44,6 +45,7 @@ const encodeSaid = Schema.encodeSync(ScreenBarSaid);
 const encodeLooked = Schema.encodeSync(ScreenLooked);
 const encodeSame = Schema.encodeSync(ScreenSame);
 const encodeNotes = Schema.encodeSync(ScreenNotes);
+const decodeTaken = Schema.decodeUnknownOption(ScreenTaken);
 const decodeShortcut = Schema.decodeUnknownOption(ShortcutStatus);
 const decodeShortcutChange = Schema.decodeUnknownOption(ShortcutChange);
 const decodeBar = Schema.decodeUnknownOption(ScreenBar);
@@ -54,9 +56,8 @@ const screenOf = (bridge: HostedBridge): DesktopScreen => ({
   home: (home) => {
     bridge.screenHome(encodeHome(home));
   },
-  open: (request) => {
-    bridge.openScreen(encodeOpen(request));
-  },
+  open: (request) =>
+    ask(() => bridge.openScreen(encodeOpen(request)), decodeTaken).then((taken) => taken === true),
   shortcutStatus: () => ask(() => bridge.screenShortcutStatus(), decodeShortcut),
   setShortcut: (accelerator) =>
     ask(() => bridge.setScreenShortcut(accelerator), decodeShortcutChange),
@@ -77,14 +78,14 @@ const screenOf = (bridge: HostedBridge): DesktopScreen => ({
   },
 });
 
-/** Puts one of `bots`, of the server under `pairing`, on the screen. */
+/** Puts one of `bots`, of the server under `pairing`, on the screen, at what it is asked. */
 export const screenOpener =
   (screen: DesktopScreen, bots: ReadonlyArray<Bot>, pairing: DeviceId) =>
-  (botId: BotId, offer: ScreenOffered | null): void => {
+  (botId: BotId, asks: ScreenAsks | null): Promise<boolean> => {
     const bot = bots.find((one) => one.id === botId);
-    if (bot === undefined) return;
+    if (bot === undefined) return Promise.resolve(false);
     const { name, avatar } = bot.profile;
-    screen.open({ bot: { id: bot.id, name, avatar }, pairing, offer });
+    return screen.open({ bot: { id: bot.id, name, avatar }, pairing, asks });
   };
 
 /** The screen's calls, when this page runs in the desktop app. In a browser, `null`. */

@@ -49,12 +49,12 @@ describe("a bot's offer to do something on the screen", () => {
     );
 
   it("opens that bot with what it offered, where there is a screen to open it on", () => {
-    const open = vi.fn();
+    const open = vi.fn(() => Promise.resolve(true));
     show({ _tag: "here", open });
     act(() => button("Get a helping hand")?.click());
     expect(open).toHaveBeenCalledExactlyOnceWith("scout", {
-      entryId: offer.id,
-      goal: "Export the hours",
+      text: "Export the hours",
+      offer: offer.id,
     });
   });
 

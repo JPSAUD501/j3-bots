@@ -197,6 +197,7 @@ import { useReportWindowControls } from "./windowControls";
 import { desktopExtensions } from "./desktopExtensions";
 import { desktopComputer } from "./desktopComputer";
 import { desktopScreen, screenOpener } from "./desktopScreen";
+import { takeToScreen } from "./takeToScreen";
 import { desktopBrowserImport, desktopDefaultBrowser } from "./desktopImport";
 import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { writeImportedBookmarks } from "../components/browserImport/bookmarks";
@@ -1869,12 +1870,14 @@ function LiveShell({
     });
   };
 
+  const openScreen =
+    desktopScreen === null || pairing === null || !screenRuns
+      ? null
+      : screenOpener(desktopScreen, bots, pairing);
   const intents: ShellIntents = {
     ...cards,
     ...(recordings.recordScreen === undefined ? {} : { recordScreen: recordings.recordScreen }),
-    ...(desktopScreen === null || pairing === null || !screenRuns
-      ? {}
-      : { openScreen: screenOpener(desktopScreen, bots, pairing) }),
+    ...(openScreen === null ? {} : { openScreen, takeToScreen: takeToScreen(j3, openScreen) }),
     // The viewer opens over the bot's conversation, on the tab the address names.
     openBrowserHelp: ({ author, tab }) =>
       void navigate({

@@ -12,7 +12,9 @@ import {
   QuickAccessPicture,
   QuickAccessPictureRequest,
   QuickAccessReport,
+  type ShellCommand,
 } from "@j3-bots/desktop-bridge";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -36,11 +38,13 @@ import {
   withPlace,
 } from "./quickAccessPlace.ts";
 import type { Appearance } from "./appearance.ts";
+import { commandSender } from "./commands.ts";
 import type { FrontWindow, WindowReader } from "./lookingAt/index.ts";
+import { contains } from "./screen/geometry.ts";
 import { DesktopSettings } from "./settings.ts";
 
-// Quick access: a small window on the primary bot's conversation, which the
-// global shortcut opens and closes. It has no frame and, where the desktop
+// Quick access: a small window on the conversation of one of the person's bots,
+// which the global shortcut opens and closes. It has no frame and, where the desktop
 // composites its windows, is see-through around a rounded card; it stands
 // above the other windows while it shows, is not listed in the taskbar, and
 // is dragged by the card's header, which the page marks as the window's
@@ -50,8 +54,8 @@ import { DesktopSettings } from "./settings.ts";
 // Its page is the web client's own, at `/quick`, under the preload script and
 // the navigation rules of the main window. Four things only that page may
 // ask: say whether it has a bot to show, hide the window, open the main
-// window at the bot's conversation, and take a picture of the window that
-// was in front.
+// window at a conversation, and take a picture of the window that was in
+// front.
 //
 // The global shortcut, pressed over another app, reads that app's window
 // (`WindowReader`) as quick access opens: its app's name and, unless the
@@ -104,14 +108,32 @@ export type Opener = "shortcut" | "menu";
 interface QuickAccess {
   /** What the global shortcut does: opens quick access, or closes it while the cursor is in it. */
   readonly toggle: (from: Opener) => void;
-  /** Puts it away at once, as while a bot is on the screen. */
-  readonly hide: () => void;
+  /** Whether `window` is its own. */
+  readonly owns: (window: BrowserWindow) => boolean;
+  /**
+   * Has it go out as it does when the operator closes it: done once it is off
+   * the screen, or at once when it is not on it. Unlike then, the keys go to
+   * no other app: what puts it away has a use for them.
+   */
+  readonly putAway: Effect.Effect<void>;
+  /** Hands its page `command` while the cursor is in it, and answers whether it did. */
+  readonly take: (command: ShellCommand) => boolean;
   /**
    * Takes its page off the window, with everything that page held open, as
    * the storage it shares with the main window's: done once that is so. The
    * page comes back the next time the main window's loads.
    */
   readonly unload: Effect.Effect<void>;
+}
+
+/** The way out of the window's page, once it was told to leave. */
+interface Leaving {
+  /** Hides the window once the page has had its time. */
+  readonly timer: Fiber.Fiber<void>;
+  /** Done when the window is hidden, or came back to hand. */
+  readonly over: Deferred.Deferred<void>;
+  /** Whether the app the operator was in gets the keys back. */
+  readonly givesKeysBack: boolean;
 }
 
 /** Keeps the quick access window, hidden until asked for, while the scope lasts. */
@@ -142,7 +164,7 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
   const size = quickAccessSize(solid);
   const url = `${appOrigin}${QUICK_ACCESS_PATH}${solid ? "?solid=true" : ""}`;
 
-  const { toggle, hide, unload } = yield* Effect.acquireRelease(
+  const { toggle, owns, putAway, take, unload } = yield* Effect.acquireRelease(
     Effect.sync(() => {
       const window = new BrowserWindow({
         ...size,
@@ -168,10 +190,10 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
         },
       });
 
-      /** Whether the page has a primary bot to show. */
+      /** Whether the page has a bot to show. */
       let available = false;
       /** The page was told to leave, and the window hides once it has, or once this runs out. */
-      let leaving: Fiber.Fiber<void> | null = null;
+      let leaving: Leaving | null = null;
       /** The app moves the window itself: what moves it then is not the operator. */
       let placing = false;
       let settling: Fiber.Fiber<void> | null = null;
@@ -203,21 +225,42 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
       let seen: { readonly opening: number; readonly front: FrontWindow } | null = null;
       /** A showing waits for the window in front to be read before it takes the keys. */
       let reading = false;
-      const stay = () => {
-        cancel(leaving);
+      /** Its page is on its way out no more: it has gone, or it comes back. */
+      const leavingOver = () => {
+        if (leaving === null) return;
+        cancel(leaving.timer);
+        Deferred.doneUnsafe(leaving.over, Effect.void);
         leaving = null;
       };
+      /** Has the page go out, unless it is on its way: the window hides after it. */
+      const leave = (givesKeysBack: boolean): Leaving => {
+        if (leaving !== null) return leaving;
+        // No picture is taken for a showing that is over.
+        seen = null;
+        cue({ _tag: "leave" });
+        leaving = {
+          timer: after(LEAVE_WITHIN, hide),
+          over: Deferred.makeUnsafe<void>(),
+          givesKeysBack,
+        };
+        return leaving;
+      };
       const hide = () => {
-        stay();
-        if (window.isDestroyed() || !window.isVisible()) return;
-        const focused = window.isFocused();
+        if (window.isDestroyed() || !window.isVisible()) return leavingOver();
+        const givesKeysBack = window.isFocused() && leaving?.givesKeysBack !== false;
         seen = null;
         window.hide();
+        leavingOver();
         // However it was put away, its page goes out with it, and comes in afresh next time.
         cue({ _tag: "leave" });
         // macOS leaves the app in front with no window: hiding the app gives
         // the keys back to the one the operator was in (**Assumed**).
-        if (process.platform === "darwin" && focused && !main.isDestroyed() && !main.isVisible()) {
+        if (
+          process.platform === "darwin" &&
+          givesKeysBack &&
+          !main.isDestroyed() &&
+          !main.isVisible()
+        ) {
           app.hide();
         }
       };
@@ -238,9 +281,8 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
 
       /** Tells the page showing `shown` what was read of the window in front, if it still shows. */
       const tell = (shown: number, front: FrontWindow | null, pictureByDefault: boolean) => {
-        if (front === null || shown !== opening || window.isDestroyed() || !window.isVisible()) {
-          return;
-        }
+        if (front === null || shown !== opening || leaving !== null) return;
+        if (window.isDestroyed() || !window.isVisible()) return;
         seen = { opening: shown, front };
         cue({
           _tag: "seen",
@@ -333,6 +375,9 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
       };
       const moved = () => {
         if (placing || wayland || !window.isVisible()) return;
+        // Moved with the pointer elsewhere, it is the window manager placing it, as
+        // some do right after it shows, not the operator dragging it.
+        if (!contains(window.getBounds(), screen.getCursorScreenPoint())) return;
         cancel(settling);
         settling = after(SETTLED_AFTER, settled);
       };
@@ -478,14 +523,26 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
             return showOver(from, open);
           case "return":
             return showOver(from, () => {
-              stay();
+              leavingOver();
               window.focus();
               return opened();
             });
           case "leave":
-            cue({ _tag: "leave" });
-            leaving = after(LEAVE_WITHIN, hide);
+            leave(true);
         }
+      };
+
+      const putAway = Effect.suspend(() =>
+        window.isDestroyed() || !window.isVisible()
+          ? Effect.void
+          : Deferred.await(leave(false).over),
+      );
+
+      const send = commandSender(window);
+      const take = (command: ShellCommand) => {
+        if (window.isDestroyed() || !window.isFocused()) return false;
+        send(command);
+        return true;
       };
 
       const unload = Effect.promise(() => {
@@ -498,11 +555,13 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
 
       return {
         toggle,
-        hide,
+        owns: (one: BrowserWindow) => one === window,
+        putAway,
+        take,
         unload,
         release: () => {
           gone = true;
-          stay();
+          leavingOver();
           cancel(settling);
           ipcMain.removeAllListeners(IPC_CHANNELS.quickAccess);
           ipcMain.removeAllListeners(IPC_CHANNELS.quickAccessHide);
@@ -525,5 +584,5 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
     ({ release }) => Effect.sync(release),
   );
 
-  return { toggle, hide, unload } satisfies QuickAccess;
+  return { toggle, owns, putAway, take, unload } satisfies QuickAccess;
 });

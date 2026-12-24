@@ -7,7 +7,6 @@ import {
   Label,
   Language,
   MAX_SCREEN_CALL_LENGTH,
-  MAX_SCREEN_GOAL_LENGTH,
   MAX_SCREEN_PICTURE_BYTES,
   MAX_SCREEN_REQUEST_LENGTH,
   MAX_SCREEN_SPEECH_BYTES,
@@ -42,22 +41,25 @@ export const ScreenHome = Schema.NullOr(Schema.Struct({ bot: ScreenBot, pairing:
 export type ScreenHome = typeof ScreenHome.Type;
 
 /**
- * What a bot offered to do on the screen, in the message `entryId`, and the
- * person pressed: that asks for it.
+ * What the bot is to do on the screen: what it offered in the message `offer`
+ * and the person pressed, or, with none, what they wrote themselves.
  */
-export const ScreenOffered = Schema.Struct({
-  entryId: EntryId,
-  goal: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SCREEN_GOAL_LENGTH)),
+export const ScreenAsks = Schema.Struct({
+  text: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SCREEN_REQUEST_LENGTH)),
+  offer: Schema.NullOr(EntryId),
 });
-export type ScreenOffered = typeof ScreenOffered.Type;
+export type ScreenAsks = typeof ScreenAsks.Type;
 
-/** Puts a bot on the screen, from any page of the app, at what it offered when it did. */
+/** Puts a bot on the screen, from any page of the app, at what it is asked to do there, if anything. */
 export const ScreenOpen = Schema.Struct({
   bot: ScreenBot,
   pairing: DeviceId,
-  offer: Schema.NullOr(ScreenOffered),
+  asks: Schema.NullOr(ScreenAsks),
 });
 export type ScreenOpen = typeof ScreenOpen.Type;
+
+/** Whether the bot began on what a `ScreenOpen` asked for. False too with nothing asked. */
+export const ScreenTaken = Schema.Boolean;
 
 /** A macOS permission a run needs that the person has not given: seeing the screen, using it. */
 export const ScreenPermission = Schema.Literals(["screen", "control"]);

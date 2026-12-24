@@ -18,6 +18,7 @@ export function Hint({
   shortcut,
   side = "inline-end",
   instant = false,
+  disabled = false,
   children,
 }: {
   readonly label: string;
@@ -29,6 +30,8 @@ export function Hint({
    * rail, where the pointer moves from one to the next to find someone.
    */
   readonly instant?: boolean;
+  /** It says nothing now, as where what it would say already shows. */
+  readonly disabled?: boolean;
   /** The element the hint is about, which takes the trigger's props. */
   readonly children: ReactElement;
 }) {
@@ -36,6 +39,7 @@ export function Hint({
   return (
     <Tooltip.Root
       open={open}
+      disabled={disabled}
       onOpenChange={(next, change) => {
         if (!next && change.reason === "escape-key") {
           // Closed here, so the key is neither prevented nor stopped.

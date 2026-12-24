@@ -35,7 +35,7 @@ import { lookingAtOf } from "./text.ts";
 // without one, what is covered is not kept, so there is no picture then.
 
 /** Atoms the X protocol defines with fixed numbers. */
-const ATOM = { STRING: 31, WM_NAME: 39, WM_CLASS: 67 } as const;
+const ATOM = { CARDINAL: 6, STRING: 31, WM_NAME: 39, WM_CLASS: 67 } as const;
 /** GetProperty's AnyPropertyType: a property of whatever type it holds. */
 const ANY_TYPE = 0;
 
@@ -118,6 +118,7 @@ const atomsOf = Effect.fn("desktop.x11.atomsOf")(function* (x: XConnection) {
       .pipe(Effect.map((reply) => (reply === null ? 0 : readUint32(reply, VALUE_AT))));
   return {
     active: yield* atom("_NET_ACTIVE_WINDOW"),
+    process: yield* atom("_NET_WM_PID"),
     name: yield* atom("_NET_WM_NAME"),
     utf8: yield* atom("UTF8_STRING"),
   };
@@ -159,10 +160,12 @@ const windowIn = (x: XConnection, window: number, property: number) =>
  */
 export const x11Reader = (options: {
   readonly server: XServer;
+  /** The app's own process: a read that ran late finds quick access in front, and that is none. */
+  readonly ownProcess: number;
   readonly appName: (window: WindowClass) => Effect.Effect<string | null>;
   readonly pictureFrom: PictureFrom;
 }): WindowReader => {
-  const { server, appName, pictureFrom } = options;
+  const { server, ownProcess, appName, pictureFrom } = options;
   const front = Effect.fn("desktop.x11.front")(function* ({
     withTitle,
   }: {
@@ -175,6 +178,8 @@ export const x11Reader = (options: {
     const atoms = yield* atomsOf(x);
     const window = yield* windowIn(x, root, atoms.active);
     if (window === null) return null;
+    const owner = yield* valueOf(x, window, atoms.process, ATOM.CARDINAL, 1);
+    if (owner?.length === 4 && readUint32(owner, 0) === ownProcess) return null;
     const windowClass = windowClassOf(
       (yield* valueOf(x, window, ATOM.WM_CLASS, ATOM.STRING, 64)) ?? new Uint8Array(),
     );

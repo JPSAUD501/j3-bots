@@ -78,7 +78,7 @@ export const IPC_CHANNELS = {
   command: "j3bots:command",
   /**
    * `QuickAccessReport`, from the quick access window's page only: whether it
-   * has a primary bot to show. Not answered.
+   * has a bot to show. Not answered.
    */
   quickAccess: "j3bots:quick-access",
   /** From the main process, to the quick access window's page: `QuickAccessCue`. */
@@ -208,7 +208,10 @@ export const IPC_CHANNELS = {
   recorderCue: "j3bots:recorder-cue",
   /** `ScreenHome`, from the main window's page, each time it changes. Not answered. */
   screenHome: "j3bots:screen-home",
-  /** `ScreenOpen`: puts a bot on the screen. Not answered. */
+  /**
+   * `ScreenOpen`: puts a bot on the screen. Answers `ScreenTaken`, once the bot
+   * began on what was asked or it is certain that it will not.
+   */
   openScreen: "j3bots:open-screen",
   /** `ScreenBarSaid`, from the bar's page only. Not answered. */
   screenBarSaid: "j3bots:screen-bar-said",
@@ -438,7 +441,7 @@ export interface DesktopBridge {
   readonly reportTray: (report: unknown) => void;
   /** Calls `listener` with each command from the app's menus or its tray; answers a function that stops it. */
   readonly onCommand: (listener: (command: unknown) => void) => () => void;
-  /** Tells the app whether quick access has a primary bot to show (a `QuickAccessReport`). */
+  /** Tells the app whether quick access has a bot to show (a `QuickAccessReport`). */
   readonly reportQuickAccess: (report: unknown) => void;
   /** Calls `listener` with each cue for quick access (a `QuickAccessCue`); answers a function that stops it. */
   readonly onQuickAccessCue: (listener: (cue: unknown) => void) => () => void;
@@ -529,8 +532,8 @@ export interface DesktopBridge {
   readonly onRecorderCue: (listener: (cue: unknown) => void) => () => void;
   /** Tells the app which bot its shortcut puts on the screen (a `ScreenHome`). */
   readonly screenHome: (home: unknown) => void;
-  /** Puts a bot on the screen (a `ScreenOpen`). */
-  readonly openScreen: (request: unknown) => void;
+  /** Puts a bot on the screen (a `ScreenOpen`); answers a `ScreenTaken`. */
+  readonly openScreen: (request: unknown) => Promise<unknown>;
   /** What the person did on the bar (a `ScreenBarSaid`). */
   readonly screenBarSaid: (said: unknown) => void;
   /** A picture of the screen the app asked for (a `ScreenLooked`). */

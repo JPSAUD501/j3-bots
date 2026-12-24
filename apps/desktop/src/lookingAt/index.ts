@@ -45,6 +45,7 @@ export const readerHere = Effect.fn("desktop.readerHere")(function* (here: {
       if (server === null) return nowhere;
       return x11Reader({
         server,
+        ownProcess: here.ownProcess,
         appName: yield* desktopAppNames(here),
         pictureFrom: (bgra, width, height) =>
           pictureOf(nativeImage.createFromBitmap(Buffer.from(bgra), { width, height })),

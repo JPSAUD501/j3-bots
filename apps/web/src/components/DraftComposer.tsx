@@ -46,7 +46,7 @@ interface DraftComposerProps {
     | "renderPrompt"
     | "dictation"
     | "recordScreen"
-    | "openScreen"
+    | "takeToScreen"
     | "screenShortcut"
   >;
   /** Whom the message is for as the draft stands (`addressingOf`). */
@@ -82,7 +82,7 @@ export function DraftComposer({
 }: DraftComposerProps) {
   const draft = data.draft(target);
   const offer = data.offer(target);
-  const { recordScreen, openScreen, screenShortcut } = intents;
+  const { recordScreen, takeToScreen, screenShortcut } = intents;
   const bots = useBots();
   // It opens the primary bot, whichever conversation is in front.
   const shortcutOf = (botId: BotId) =>
@@ -133,9 +133,9 @@ export function DraftComposer({
       onSend={() => intents.sendDraft(target, addressing)}
       dictation={intents.dictation}
       {...(recordScreen ? { onRecordScreen: () => recordScreen(target) } : {})}
-      {...(openScreen && target._tag === "conversation"
+      {...(takeToScreen && target._tag === "conversation"
         ? {
-            onOpenScreen: () => openScreen(target.botId, null),
+            onOpenScreen: () => takeToScreen(target.botId),
             screenShortcut: shortcutOf(target.botId),
           }
         : {})}

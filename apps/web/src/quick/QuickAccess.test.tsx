@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
 import { Dialog } from "@base-ui/react/dialog";
-import { EntryId, EntryOrder, type EntryTarget } from "@j3-bots/contracts";
-import { act, type ReactNode } from "react";
+import { BotId, EntryId, EntryOrder, type EntryTarget } from "@j3-bots/contracts";
+import { act, type ReactNode, useState } from "react";
 import type { Root } from "react-dom/client";
 import { createTestRoot } from "../app/testRoot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ids } from "../gallery/sample";
 import { Toast } from "../components/Toast";
 import { sampleCardIntents, useSampleSource } from "../gallery/sampleSource";
+import { listedBots } from "./bots";
 import { QuickAccess } from "./QuickAccess";
 
 declare global {
@@ -31,7 +32,7 @@ interface Told {
 }
 
 /**
- * Quick access on a bot of the sample team, telling `told` what it asks for.
+ * Quick access on the sample team, first on one bot of it, telling `told` what it asks for.
  * `suggesting`: at rest, its last message suggests a reply. `over`:
  * what the page shows over the card, with its toast in the card as the live page has it.
  */
@@ -41,17 +42,29 @@ function Harness({
   told,
   suggesting = false,
   over = null,
+  many = false,
 }: {
   shown: boolean;
   asked: number;
   told: Told;
   suggesting?: boolean;
   over?: ReactNode;
+  /** More bots than the strip has room for. */
+  many?: boolean;
 }) {
   const source = useSampleSource();
-  const row = source.data.roster?.flatMap((item) =>
-    item._tag === "bot" && item.bot.id === ids.wren ? [item] : [],
-  )[0];
+  const [chosenId, setChosen] = useState<BotId>(ids.wren);
+  const team = listedBots(source.data.roster ?? [], null, null);
+  const listed = many
+    ? [
+        ...team,
+        ...team.map((item) => ({
+          ...item,
+          bot: { ...item.bot, id: BotId.make(`${item.bot.id}-more`) },
+        })),
+      ]
+    : team;
+  const row = listed.find((item) => item.bot.id === chosenId);
   if (row === undefined) return null;
   const view = source.data.conversation({ _tag: "conversation", botId: row.bot.id });
   const said = view.items.findLast((item) => item._tag === "message" && item.author._tag === "bot");
@@ -69,14 +82,16 @@ function Harness({
   const bot = suggesting ? { ...row.bot, state: { _tag: "idle" } as const } : row.bot;
   const data = {
     ...source.data,
+    connectionLine: null,
     conversation: () => ({ ...view, items: [...view.items, ...suggests] }),
   };
   return (
     <>
       <QuickAccess
         overlay={<Toast notice={null} onDone={() => {}} />}
-        bot={bot}
-        lastEntry={row.lastEntry}
+        bots={listed}
+        chosen={{ ...row, bot }}
+        onChoose={setChosen}
         data={data}
         intents={{
           ...source.intents,
@@ -93,7 +108,6 @@ function Harness({
         onOpenConversation={() => {}}
         onOpenPair={() => {}}
         onOpenRoom={() => {}}
-        onOpenBot={() => {}}
         onClose={() => told.closed.push(true)}
         onLeft={() => told.left.push(true)}
       />
@@ -148,6 +162,55 @@ describe("quick access", () => {
     container.querySelector<HTMLElement>("button[aria-keyshortcuts=Escape]")?.focus();
     expect(document.activeElement).not.toBe(composer());
     show(true, 2);
+    expect(document.activeElement).toBe(composer());
+  });
+
+  it("talks to the bot chosen by its face or the keys, in place, with the cursor in the composer", () => {
+    show(true, 1);
+    const tab = () => container.querySelector<HTMLElement>("[role=tab][aria-selected=true]");
+    const others = [...container.querySelectorAll<HTMLElement>("[role=tab][aria-selected=false]")];
+    const card = region();
+    const other = others[0];
+    act(() => {
+      other?.focus();
+      other?.click();
+    });
+    expect(tab()).toBe(other);
+    expect(told.onScreen.at(-1)).not.toEqual({ _tag: "conversation", botId: ids.wren });
+    expect(document.activeElement).toBe(composer());
+    // The card itself is the one that came in: only what it holds is another bot's.
+    expect(region()).toBe(card);
+
+    const press = (key: string) =>
+      act(() => {
+        composer()?.dispatchEvent(
+          new KeyboardEvent("keydown", { key, altKey: true, bubbles: true, cancelable: true }),
+        );
+      });
+    press("ArrowUp");
+    expect(tab()).not.toBe(other);
+    press("ArrowDown");
+    expect(tab()).toBe(other);
+    expect(document.activeElement).toBe(composer());
+  });
+
+  it("leaves the cursor where the person put it while the list of every bot was closing", async () => {
+    act(() => root.render(<Harness shown asked={1} told={told} many />));
+    const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    const list = () => document.querySelector<HTMLElement>("input[type=search]");
+    const button = container.querySelector<HTMLElement>('button[aria-label="All bots"]');
+    act(() => button?.click());
+    await settled();
+    expect(document.activeElement).toBe(list());
+
+    act(() => {
+      list()?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+      composer()?.focus();
+    });
+    await settled();
+    expect(list()).toBeNull();
     expect(document.activeElement).toBe(composer());
   });
 

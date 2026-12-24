@@ -211,6 +211,7 @@ export function MessageBubble({
     message.offer?.kind === "record-screen"
       ? (recordScreen ?? null)
       : null;
+  const goal = message._tag === "message" ? (message.offer?.goal?.trim() ?? "") : "";
   const onScreen =
     message._tag === "message" &&
     message.author._tag === "bot" &&
@@ -218,10 +219,7 @@ export function MessageBubble({
     openScreen !== undefined
       ? {
           botId: message.author.botId,
-          offer:
-            message.offer.goal === undefined
-              ? null
-              : { entryId: message.id, goal: message.offer.goal },
+          asks: goal === "" ? null : { text: goal, offer: message.id },
           screen: openScreen,
         }
       : null;

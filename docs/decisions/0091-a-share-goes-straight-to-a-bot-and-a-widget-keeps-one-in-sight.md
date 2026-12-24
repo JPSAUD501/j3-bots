@@ -4,7 +4,7 @@
 
 ## Context
 
-The desktop has quick access ([0069](0069-quick-access-is-a-second-window-on-the-primary-bots-conversation.md)): a word to the primary bot without leaving what the operator is doing. The phone had nothing like it. Sharing from another app already reached J3 Bots, but it opened the whole app, asked for a bot or a room in the roster's list, and left the share in that conversation's draft, where it still waited for Send. Nothing on the home screen showed a bot at all.
+The desktop has quick access ([Clients: Desktop](../architecture/clients.md#desktop)): a word to a bot without leaving what the operator is doing. The phone had nothing like it. Sharing from another app already reached J3 Bots, but it opened the whole app, asked for a bot or a room in the roster's list, and left the share in that conversation's draft, where it still waited for Send. Nothing on the home screen showed a bot at all.
 
 The owner asked for the phone's pair of quick access: "from any app you send a photo, a link or a PDF to a bot from the share menu. The widget shows the bot's face and the last result of a routine." The lead settled the shape: a small sheet over the other app; Android's Direct Share offering the bots the operator talks to most; one widget with two kinds, a bot or a routine; native code only where Android requires it, no new background service, no Firebase or Expo services.
 

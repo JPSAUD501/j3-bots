@@ -1,41 +1,40 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Bot, BotId, EntryId, EntryPreview, PairBotIds, RoomId } from "@j3-bots/contracts";
+import type { BotItem } from "@j3-bots/client-runtime/presentation";
+import type { BotId, EntryId, PairBotIds, RoomId } from "@j3-bots/contracts";
+import type { ShellCommand } from "@j3-bots/desktop-bridge";
 import { ArrowUpRightIcon, XIcon } from "lucide-react";
 import {
   type ReactNode,
   type Ref,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { targetKey } from "@j3-bots/client-runtime";
-import { botStop, offeredReply, openingHeld } from "@j3-bots/client-runtime/presentation";
-import { heldHelloText, presenceLine } from "@j3-bots/client-runtime/wording";
+import { botStop, offeredReply } from "@j3-bots/client-runtime/presentation";
+import { presenceLine } from "@j3-bots/client-runtime/wording";
 import { RosterProvider, useI18n, usePresentation } from "../app/context";
 import { AvatarConnection, LiveBotAvatar } from "../components/avatar/mood";
 import { type BotCardIntents, BotCardProvider, cardFace, useBotCard } from "../components/BotCard";
-import { quoteInComposer } from "../components/Composer";
 import { DraftComposer } from "../components/DraftComposer";
 import { addressingOf, mentionChoicesOf } from "../components/mentionChoices";
 import { toneClass } from "../components/RosterRow";
 import { SwapText } from "../components/SwapText";
-import { recordScreenIn } from "../components/RecordOffer";
-import { openScreenWith } from "../components/ScreenOffer";
-import { Timeline, type TimelineIntents } from "../components/Timeline";
-import { EarlierEntries } from "../components/EarlierEntries";
-import { scrollToEnd, ToLatest } from "../components/ToLatest";
+import type { TimelineIntents } from "../components/Timeline";
 import { Button } from "../components/ui/button";
 import { tintOf } from "../lib/botTint";
 import { cn } from "../lib/cn";
 import { useCovered } from "../lib/covered";
 import { reducedMotion } from "../lib/motion";
 import { sprung, type Sprung } from "../lib/sprung";
-import { useConversationView } from "../shell/conversationView";
 import { useFirstMessage } from "../shell/firstMessage";
 import type { ShellData, ShellIntents } from "../shell/data";
 import { shellShortcuts } from "../shell/shortcuts";
+import { botBeside } from "./bots";
+import { BotStrip } from "./BotStrip";
+import { QuickConversation } from "./QuickConversation";
 import { WindowChips, type WindowChipsIntents, type WindowChipsView } from "./WindowChips";
 import { Icon } from "../components/ui/icon";
 
@@ -61,7 +60,14 @@ export type QuickAccessData = Pick<
   | "secrets"
   | "engine"
   | "connected"
->;
+> & {
+  /**
+   * What it says while the server is out of reach, in the main window's words;
+   * null while it is not. `inMain`: only the main window says what to do about
+   * it, and the line leads there.
+   */
+  readonly connectionLine: { readonly text: string; readonly inMain: boolean } | null;
+};
 
 /** What the operator can ask for from quick access: the conversation's own intents. */
 export type QuickAccessIntents = TimelineIntents &
@@ -90,12 +96,18 @@ export type QuickAccessIntents = TimelineIntents &
     | "secrets"
     | "recordScreen"
     | "openScreen"
+    | "takeToScreen"
   >;
 
 interface QuickAccessProps {
-  /** The primary bot, and its latest entry, as the roster lists them. */
-  readonly bot: Bot;
-  readonly lastEntry: EntryPreview | null;
+  /** Every bot it can talk to, in the order it keeps while it shows. */
+  readonly bots: ReadonlyArray<BotItem>;
+  /** The one of them it talks to. */
+  readonly chosen: BotItem;
+  /** The person chose another of their bots, in the strip, by the keys or through a mention of it. */
+  readonly onChoose: (botId: BotId) => void;
+  /** Follows the commands of the app's menu, which it takes while it has the cursor. */
+  readonly onCommand?: (listener: (command: ShellCommand) => void) => () => void;
   readonly data: QuickAccessData;
   readonly intents: QuickAccessIntents;
   /** What the bot's card does from here: what needs the whole window opens the main one. */
@@ -115,8 +127,6 @@ interface QuickAccessProps {
   readonly onOpenPair: (botIds: PairBotIds, at: EntryId | null) => void;
   /** The main window, at the room a line of the timeline, or a mention, names. */
   readonly onOpenRoom: (roomId: RoomId) => void;
-  /** The main window, at the conversation of the bot a mention names. */
-  readonly onOpenBot: (botId: BotId) => void;
   /** The operator closed it, with its button or Escape. */
   readonly onClose: () => void;
   /** It has gone out: nothing of it is on screen. */
@@ -141,11 +151,16 @@ const FACE_FROM = 0.6;
 const FACE_AFTER = 120;
 
 /**
- * Quick access to the primary bot: the conversation in miniature. A low
- * header with the bot's face beside its name and what it is doing, then its
- * conversation and the composer, in a small card. The conversation is the one
- * the main window shows, drawn by the same components: what is read here is
- * read there, and the draft is the same draft.
+ * Quick access to the person's bots: a conversation in miniature. The bots by
+ * their faces, with the name of the one it talks to and what that one is
+ * doing, then its conversation and the composer, in a small card. The
+ * conversation is the one the main window shows, drawn by the same components:
+ * what is read here is read there, and the draft is the same draft.
+ *
+ * Another bot is a press on its face or Alt+↓ and Alt+↑ away, in place: only
+ * the conversation is another, and the cursor is in the composer. What goes
+ * with the next message stays, as the window the person was in, and so do the
+ * card and its way in, which never replays.
  *
  * The card rises into place and the face pops in after it; it goes out the
  * way it came. Each travels on its spring from wherever it is, so asking for
@@ -153,8 +168,10 @@ const FACE_AFTER = 120;
  * composer has the cursor from the first frame.
  */
 export function QuickAccess({
-  bot,
-  lastEntry,
+  bots,
+  chosen,
+  onChoose,
+  onCommand,
   data,
   intents,
   card,
@@ -164,7 +181,6 @@ export function QuickAccess({
   onOpenConversation,
   onOpenPair,
   onOpenRoom,
-  onOpenBot,
   onClose,
   onLeft,
   overlay,
@@ -172,6 +188,7 @@ export function QuickAccess({
 }: QuickAccessProps) {
   const ctx = usePresentation();
   const { t } = useI18n();
+  const { bot, lastEntry } = chosen;
   const name = bot.profile.name;
   const target = { _tag: "conversation", botId: bot.id } as const;
   const view = data.conversation(target);
@@ -186,23 +203,7 @@ export function QuickAccess({
   // the toast, whose live region no dialog hides: what tells whether
   // something covers the conversation follows this element.
   const [conversation, setConversation] = useState<HTMLElement | null>(null);
-  // State, not a ref: what watches the timeline follows the element.
-  const [timeline, setTimeline] = useState<HTMLDivElement | null>(null);
-  const { drawnRows, earlier, reveal, arrived, end, waitingOn, waitingPlace, goToEntry } =
-    useConversationView({
-      selectionKey: targetKey(target),
-      target,
-      view,
-      bot,
-      timeline,
-      // Read is what the operator saw: nothing is, on a card that is going out or out of sight.
-      markRead: (asked, through) => {
-        if (shown) intents.markRead(asked, through);
-      },
-      loadOlder: intents.loadOlder,
-      revealEntry: intents.revealEntry,
-    });
-  const toCard = waitingPlace === "above" || waitingPlace === "below";
+  const conversationId = useId();
   // A new bot's first message: the card shows the bot writing it, and the composer waits.
   const firstMessage = useFirstMessage(bot, view);
 
@@ -265,15 +266,12 @@ export function QuickAccess({
     }
   }, [shown]);
 
-  // Each time it is asked for, it shows the conversation's end, with the cursor in the composer.
-  const toHand = useEffectEvent(() => {
-    timeline?.scrollTo({ top: 0, behavior: "auto" });
-    composerRef.current?.focus();
-  });
+  // Each time it is asked for, and at each bot, the cursor is in the composer.
   const askedFor = shown ? asked : null;
+  const cursorFor = shown ? `${asked} ${bot.id}` : null;
   useEffect(() => {
-    if (askedFor !== null) toHand();
-  }, [askedFor]);
+    if (cursorFor !== null) composerRef.current?.focus();
+  }, [cursorFor]);
 
   const shortcuts = shellShortcuts();
   // Escape in the composer closes quick access before the composer takes it
@@ -291,6 +289,24 @@ export function QuickAccess({
     event.stopPropagation();
     onClose();
   });
+  const stopBot = () => {
+    // As from the conversation: Stop, or Force stop while the bot's AI ignores one.
+    const stop = botStop(bot);
+    if (stop === "force") intents.forceStopBot(bot);
+    else if (stop === "offered") intents.stopBot(bot);
+    return stop !== "hidden";
+  };
+  const choose = (next: BotId) => {
+    if (next === bot.id) composerRef.current?.focus();
+    else onChoose(next);
+  };
+  // The bot a card or a message leads to may be the one it already talks to.
+  const cardIntents = { ...card, talk: choose };
+  const conversationIntents = { ...intents, openConversation: choose };
+  const chooseBeside = (by: 1 | -1) => {
+    const beside = botBeside(bots, bot.id, by);
+    if (beside !== undefined) choose(beside.bot.id);
+  };
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     // A key an input method composes with is the input method's; one a menu or a picker took is its own.
     if (!shown || event.defaultPrevented || event.isComposing) return;
@@ -300,14 +316,23 @@ export function QuickAccess({
       event.preventDefault();
       onClose();
     } else if (shortcuts.stop.matches(event)) {
-      // As from the conversation: Stop, or Force stop while the bot's AI ignores one.
-      const stop = botStop(bot);
-      if (stop === "hidden") return;
+      if (stopBot()) event.preventDefault();
+    } else if (!covered && shortcuts.nextBot.matches(event)) {
       event.preventDefault();
-      if (stop === "force") intents.forceStopBot(bot);
-      else if (stop === "offered") intents.stopBot(bot);
+      chooseBeside(1);
+    } else if (!covered && shortcuts.previousBot.matches(event)) {
+      event.preventDefault();
+      chooseBeside(-1);
     }
   });
+  // On a Mac those keys are the menu's, which hands them over as commands.
+  const take = useEffectEvent((command: ShellCommand) => {
+    if (!shown || covered) return;
+    if (command._tag === "stop") stopBot();
+    else if (command._tag === "next") chooseBeside(1);
+    else if (command._tag === "previous") chooseBeside(-1);
+  });
+  useEffect(() => onCommand?.((command) => take(command)), [onCommand]);
   // A file pasted anywhere on it is attached, as one pasted in the composer is.
   const onPaste = useEffectEvent((event: ClipboardEvent) => {
     const files = event.clipboardData?.files;
@@ -329,13 +354,20 @@ export function QuickAccess({
     };
   }, []);
 
-  const held = openingHeld(bot, data.engine);
-  const presence = data.connected
-    ? presenceLine(bot, ctx)
-    : ({ text: t("connection.reconnecting"), tone: "secondary" } as const);
+  const presence = data.connected ? presenceLine(bot, ctx) : null;
+  // What the bot is doing while it does something, as in the conversation's header, its title otherwise.
+  const doing =
+    presence !== null ? (
+      <SwapText text={presence.text} className={cn("text-xs", toneClass[presence.tone])} />
+    ) : (
+      bot.profile.title !== "" && (
+        <span className="truncate text-xs text-muted-foreground">{bot.profile.title}</span>
+      )
+    );
+  const several = bots.length > 1;
   return (
     <RosterProvider roster={data.roster ?? []} engine={data.engine}>
-      <BotCardProvider intents={card}>
+      <BotCardProvider intents={cardIntents} within={cardRef}>
         <AvatarConnection connected={data.connected}>
           <div
             role="region"
@@ -377,25 +409,29 @@ export function QuickAccess({
               )}
             >
               {/* The header is the window's handle: the system drags the window by it. */}
-              <header className="flex min-h-14 shrink-0 items-center gap-2.5 border-b border-border ps-3 pe-1.5 [-webkit-app-region:drag]">
-                <QuickFace faceRef={faceRef} bot={bot} lastEntry={lastEntry} />
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <h1 className="truncate text-base font-medium">{name}</h1>
-                  {/* One line under the name, as in the conversation's header: what the bot is
-                      doing while it does something, its title otherwise. */}
-                  {presence !== null ? (
-                    <SwapText
-                      text={presence.text}
-                      className={cn("text-xs", toneClass[presence.tone])}
+              <header className="flex min-h-14 shrink-0 items-center gap-2.5 ps-3 pe-1.5 [-webkit-app-region:drag]">
+                {several ? (
+                  <span ref={faceRef} className="flex min-w-0 flex-1 origin-left">
+                    <BotStrip
+                      bots={bots}
+                      roster={roster}
+                      chosen={bot.id}
+                      onChoose={choose}
+                      shown={shown}
+                      within={cardRef}
+                      controls={conversationId}
+                      composer={composerRef}
                     />
-                  ) : (
-                    bot.profile.title !== "" && (
-                      <span className="truncate text-xs text-muted-foreground">
-                        {bot.profile.title}
-                      </span>
-                    )
-                  )}
-                </div>
+                  </span>
+                ) : (
+                  <>
+                    <QuickFace faceRef={faceRef} item={chosen} />
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <h1 className="truncate text-base font-medium">{name}</h1>
+                      {doing}
+                    </div>
+                  </>
+                )}
                 <span className="flex shrink-0 items-center [-webkit-app-region:no-drag]">
                   <Button
                     variant="ghost-muted"
@@ -418,74 +454,33 @@ export function QuickAccess({
                   </Button>
                 </span>
               </header>
-              <div ref={setConversation} className="flex min-h-0 flex-1 flex-col">
-                {view.phase === "ready" && view.items.length === 0 && !firstMessage.writing ? (
-                  <p className="flex flex-1 items-center justify-center px-6 text-center text-sm text-pretty text-muted-foreground">
-                    {held === null
-                      ? t("empty.quiet.body", { name })
-                      : heldHelloText(name, held, ctx)}
-                  </p>
-                ) : (
-                  // Reversed, so the view stays pinned to the newest entry as entries arrive.
-                  <div className="relative flex min-h-0 flex-1 flex-col">
-                    <div
-                      ref={setTimeline}
-                      className="flex min-h-0 flex-1 flex-col-reverse overflow-x-hidden overflow-y-auto [overflow-anchor:auto]"
-                    >
-                      <div className={cn("w-full px-3 py-3", toCard && "pb-14")}>
-                        {earlier !== null && (
-                          <EarlierEntries scroller={timeline} earlier={earlier} />
-                        )}
-                        <Timeline
-                          rows={drawnRows}
-                          room={null}
-                          workSteps={data.workSteps}
-                          submitting={data.submitting}
-                          freeAnswers={data.freeAnswers}
-                          openingHold={held}
-                          intents={intents}
-                          secrets={{ view: data.secrets, intents: intents.secrets }}
-                          arrived={arrived}
-                          flyFrom={composerRef}
-                          turnBot={{ bot, lastEntry }}
-                          onOpenPair={onOpenPair}
-                          onOpenRoom={onOpenRoom}
-                          onOpenBot={onOpenBot}
-                          quotes={{
-                            reveal,
-                            drafting: data.quotes
-                              ? {
-                                  drafted: data.draft(target).quotes,
-                                  quote: (quote) =>
-                                    quoteInComposer(
-                                      composerRef.current,
-                                      quote,
-                                      data.draft(target).quotes,
-                                      (at) => intents.quoteInDraft(target, quote, at),
-                                    ),
-                                  comments: data.quoteComments,
-                                }
-                              : null,
-                          }}
-                          recordScreen={recordScreenIn(intents.recordScreen, target)}
-                          openScreen={openScreenWith(intents.openScreen)}
-                        />
-                      </div>
-                    </div>
-                    <ToLatest
-                      end={end}
-                      onPress={() => scrollToEnd(timeline)}
-                      waiting={
-                        waitingOn === null
-                          ? null
-                          : {
-                              place: waitingPlace,
-                              onPress: () => goToEntry(waitingOn),
-                            }
-                      }
-                    />
-                  </div>
-                )}
+              {several && (
+                <div className="flex shrink-0 flex-col px-3 pb-2 [-webkit-app-region:drag]">
+                  <h1 className="truncate text-sm font-medium">{name}</h1>
+                  {doing}
+                </div>
+              )}
+              <ConnectionLine line={data.connectionLine} onOpenMain={onOpenConversation} />
+              <div
+                ref={setConversation}
+                id={conversationId}
+                {...(several ? { role: "tabpanel", "aria-label": name } : {})}
+                // The header ends at its edge: the faces, the name and what is said of the connection.
+                className="flex min-h-0 flex-1 flex-col border-t border-border"
+              >
+                <QuickConversation
+                  key={bot.id}
+                  item={chosen}
+                  data={data}
+                  intents={conversationIntents}
+                  shown={shown}
+                  askedFor={askedFor}
+                  writingFirst={firstMessage.writing}
+                  composer={composerRef}
+                  onOpenPair={onOpenPair}
+                  onOpenRoom={onOpenRoom}
+                  onOpenBot={choose}
+                />
                 <div className="px-2.5 pt-1 pb-2.5">
                   {seenWindow !== null && (
                     <WindowChips
@@ -520,20 +515,57 @@ export function QuickAccess({
   );
 }
 
+/** What there is to say of the connection, in a line of its own, and the way to the main window when that says more. */
+function ConnectionLine({
+  line,
+  onOpenMain,
+}: {
+  readonly line: QuickAccessData["connectionLine"];
+  readonly onOpenMain: () => void;
+}) {
+  const { t } = useI18n();
+  const text = line?.text ?? null;
+  // It keeps its last words while it folds away.
+  const [last, setLast] = useState(text);
+  if (text !== null && text !== last) setLast(text);
+  return (
+    <div
+      className={cn(
+        "grid shrink-0 transition-[grid-template-rows] duration-(--duration-slide) ease-slide",
+        line === null ? "grid-rows-[0fr]" : "grid-rows-[1fr]",
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <span role="status" className="sr-only">
+          {text}
+        </span>
+        <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
+          <p aria-hidden className="min-w-0 flex-1 text-pretty">
+            {text ?? last}
+          </p>
+          {line?.inMain === true && (
+            <Button variant="secondary" size="sm" className="shrink-0" onClick={onOpenMain}>
+              {t("quickAccess.openMain")}
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
- * The header's face, which opens the bot's card: the name beside it is the
- * window's handle, so the face alone does.
+ * The header's face with one bot alone, which opens its card: the name beside
+ * it is the window's handle, so the face alone does.
  */
 function QuickFace({
   faceRef,
-  bot,
-  lastEntry,
+  item,
 }: {
   readonly faceRef: Ref<HTMLSpanElement>;
-  readonly bot: Bot;
-  readonly lastEntry: EntryPreview | null;
+  readonly item: BotItem;
 }) {
-  const card = useBotCard(bot.id);
+  const card = useBotCard(item.bot.id);
   return (
     <span
       ref={faceRef}
@@ -541,7 +573,7 @@ function QuickFace({
       {...card.hover}
       className="inline-flex [-webkit-app-region:no-drag]"
     >
-      <LiveBotAvatar bot={bot} lastEntry={lastEntry} size={FACE} />
+      <LiveBotAvatar bot={item.bot} lastEntry={item.lastEntry} size={FACE} />
     </span>
   );
 }

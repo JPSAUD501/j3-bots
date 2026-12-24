@@ -22,6 +22,7 @@ import {
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
   use,
   useEffect,
   useEffectEvent,
@@ -109,7 +110,9 @@ const faceOf = (element: HTMLElement): HTMLElement => {
   return region.querySelector<HTMLElement>("[data-card-face]") ?? element;
 };
 
-const pageSize = () => ({
+const pageBox = (): Box => ({
+  x: 0,
+  y: 0,
   width: document.documentElement.clientWidth,
   height: document.documentElement.clientHeight,
 });
@@ -157,9 +160,12 @@ const REST_SLOP = 4;
  */
 export function BotCardProvider({
   intents,
+  within,
   children,
 }: {
   readonly intents: BotCardIntents;
+  /** What the card stays whole in, where that is less than the window. */
+  readonly within?: RefObject<HTMLElement | null>;
   readonly children: ReactNode;
 }) {
   const [shown, setShownState] = useState<Shown | null>(null);
@@ -361,15 +367,15 @@ export function BotCardProvider({
   const place = (data: { readonly positioner: Size }) => {
     const card = popup.current;
     if (last === null || card === null) return { side: 0, align: 0 };
-    const face = boxOf(last.anchor);
+    const room = within?.current ? boxOf(within.current) : pageBox();
+    const inRoom = (element: HTMLElement): Box => {
+      const box = boxOf(element);
+      return { ...box, x: box.x - room.x, y: box.y - room.y };
+    };
+    const face = inRoom(last.anchor);
     // A card opened from the keyboard keeps clear of the control that has focus.
-    const focused = last.via === "focus" ? boxOf(last.trigger) : null;
-    const placed = placeCard(
-      face,
-      { ...data.positioner, face: ownFaceIn(card) },
-      pageSize(),
-      focused,
-    );
+    const focused = last.via === "focus" ? inRoom(last.trigger) : null;
+    const placed = placeCard(face, { ...data.positioner, face: ownFaceIn(card) }, room, focused);
     card.style.setProperty("--card-origin", `${placed.origin.x}px ${placed.origin.y}px`);
     return { side: placed.y - (face.y + face.height), align: placed.x - face.x };
   };
@@ -612,7 +618,7 @@ export function BotCard({
     <div
       role="group"
       aria-label={t("card.label", { name })}
-      className="flex w-[min(20.5rem,calc(100vw-2rem))] flex-col gap-3 rounded-xl border border-border bg-surface p-4 text-sm text-foreground shadow-overlay"
+      className="flex w-[min(20.5rem,calc(var(--page-width,100vw)-2rem))] flex-col gap-3 rounded-xl border border-border bg-surface p-4 text-sm text-foreground shadow-overlay"
     >
       <header className="flex items-center gap-3.5">
         <span

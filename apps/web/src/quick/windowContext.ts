@@ -30,6 +30,8 @@ interface Held {
   readonly opening: number;
   readonly window: SeenWindow;
   readonly picture: Picture;
+  /** The conversation whose message it is going with, by its key: until that one goes or stays, no other gets it. */
+  readonly goingTo: string | null;
 }
 
 const chipOf = (picture: Picture): PictureChip =>
@@ -114,6 +116,7 @@ export function useWindowContext(app: WindowSource) {
           opening: cue.opening,
           window,
           picture: { _tag: window.picture === "none" ? "none" : "off" },
+          goingTo: null,
         }));
         if (now) take(cue.opening);
       }
@@ -182,21 +185,34 @@ export function useWindowContext(app: WindowSource) {
       : { lookingAt };
   };
 
-  const view: WindowChipsView | null =
-    held === null ? null : { lookingAt: held.window.lookingAt, picture: chipOf(held.picture) };
   return {
-    view,
+    /** The chips of what goes with the next message of the conversation `key`. */
+    viewFor: (key: string): WindowChipsView | null =>
+      held === null || (held.goingTo !== null && held.goingTo !== key)
+        ? null
+        : { lookingAt: held.window.lookingAt, picture: chipOf(held.picture) },
     intents,
     /**
-     * Send was pressed: what goes beside the message, and what to call once
-     * it went, after which the next message goes without it.
+     * Send was pressed in the conversation `key`: what goes beside the
+     * message, and what to call once it is known whether that went. Gone, the
+     * next message goes without it; if it stayed, so does the window.
      */
-    send: () => {
+    send: (key: string) => {
       const pressed = current.current;
-      if (pressed === null) return { context: undefined, sent: () => {} };
+      if (pressed === null || pressed.goingTo !== null) {
+        return { context: undefined, done: (_went: boolean) => {} };
+      }
+      update((before) => (before === null ? null : { ...before, goingTo: key }));
       return {
         context: context(pressed),
-        sent: () => update((before) => (before?.opening === pressed.opening ? null : before)),
+        done: (went: boolean) =>
+          update((before) =>
+            before?.opening !== pressed.opening
+              ? before
+              : went
+                ? null
+                : { ...before, goingTo: null },
+          ),
       };
     },
   };
