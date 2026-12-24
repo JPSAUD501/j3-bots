@@ -47,6 +47,7 @@ import { Ids } from "../Ids.ts";
 import { WORKSPACE_ENTRIES } from "../home/entries.ts";
 import { Layout } from "../Layout.ts";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
+import { Durability } from "../persistence/Durability.ts";
 import { Rooms } from "../rooms/Rooms.ts";
 import { Sections } from "../sections/Sections.ts";
 import { Routines } from "../routines/Routines.ts";
@@ -270,6 +271,7 @@ export const layer = Layer.effect(
   Bots,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const durability = yield* Durability;
     const store = yield* BotStore;
     const pins = yield* PinStore;
     const rooms = yield* Rooms;
@@ -912,7 +914,8 @@ export const layer = Layer.effect(
       // the deletion finds no bot here and gets the receipt. No provisioning
       // runs from the removal to the commit, or the rotator could open the
       // bot's session again in a project made anew.
-      yield* sessions.withoutProvisioning(
+      let removeFiles = Effect.void;
+      const deletion = sessions.withoutProvisioning(
         Effect.gen(function* () {
           if (Option.isSome(yield* store.find(input.botId))) {
             yield* sessions
@@ -940,9 +943,16 @@ export const layer = Layer.effect(
               // Out of the strip first, which tells every roster the strip's new version.
               yield* pins.set({ _tag: "bot", botId: input.botId }, false);
               yield* store.remove(input.botId);
-              yield* attachments.purge(carried);
+              const removeBytes = yield* attachments.purge(carried);
               yield* changes.touch({ _tag: "bot", botId: input.botId });
-              yield* sql.afterCommit(workspaces.remove(input.botId, input.deleteFiles));
+              yield* sql.afterCommit(
+                Effect.sync(() => {
+                  removeFiles = Effect.andThen(
+                    workspaces.remove(input.botId, input.deleteFiles),
+                    removeBytes,
+                  );
+                }),
+              );
               yield* sql.afterCommit(browser.withdraw(input.botId));
               yield* sql.afterCommit(screens.remove(input.botId));
               yield* sql.afterCommit(bookmarks.botRemoved);
@@ -962,6 +972,18 @@ export const layer = Layer.effect(
             }),
           });
         }),
+      );
+      // Its files go only once a power cut can no longer bring the bot back
+      // without them, and with provisioning free: the disk may take a while.
+      yield* Effect.ensuring(
+        deletion,
+        Effect.suspend(() => Effect.andThen(durability.patiently, removeFiles)).pipe(
+          Effect.catchTag("NotOnDisk", () =>
+            Effect.logWarning("A deleted bot's files stay: the disk refused").pipe(
+              Effect.annotateLogs({ botId: input.botId }),
+            ),
+          ),
+        ),
       );
     });
 

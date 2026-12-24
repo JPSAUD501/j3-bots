@@ -63,9 +63,14 @@
     "apps/server": {
       // The `j3` bridge: the engine starts it as a process, by a path
       // `src/installation.ts` names, and the production build bundles it.
-      // The photos' preview worker: a thread the server starts by its path
-      // (`src/attachments/previews/Previews.ts`), bundled as its own file.
-      "entry": ["src/bridge/main.ts", "src/attachments/previews/worker.ts"],
+      // The photos' preview worker and the one that moves the database's log:
+      // threads the server starts by their paths (`src/installation.ts`),
+      // each bundled as its own file.
+      "entry": [
+        "src/bridge/main.ts",
+        "src/attachments/previews/worker.ts",
+        "src/persistence/checkpoints/worker.ts",
+      ],
     },
     "packages/prompts": {
       // The behavior evals (`eval`), run on demand: entry points no import reaches.

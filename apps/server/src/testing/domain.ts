@@ -362,3 +362,18 @@ export const servedLayer = Domain.layer.pipe(
     ),
   ),
 );
+
+/**
+ * `machine` over `database`, such as one in a home that outlives it
+ * (`TestDatabase.layerAt`), with Telegram's Bot API as `telegram` gives it.
+ */
+export const machineOver = (
+  database: typeof TestDatabase.layer,
+  telegram: Layer.Layer<TelegramBotApi> = TestTelegram.unreachable,
+) =>
+  Layer.mergeAll(
+    storesOver(database, new Map(), noRepositories, telegram),
+    listener,
+    registry,
+    noTailscale,
+  );

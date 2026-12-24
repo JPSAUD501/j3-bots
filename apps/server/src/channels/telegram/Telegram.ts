@@ -65,6 +65,7 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -81,6 +82,7 @@ import { Entries } from "../../entries/Entries.ts";
 import { sha256Hex } from "../../hash.ts";
 import { ChangeLog, scopeKey } from "../../persistence/ChangeLog.ts";
 import { timeText } from "../../persistence/columns.ts";
+import { Durability } from "../../persistence/Durability.ts";
 import { transactional } from "../../persistence/transaction.ts";
 import { Presence } from "../../presence/Presence.ts";
 import { Reactions } from "../../reactions/Reactions.ts";
@@ -287,6 +289,12 @@ type Halt =
   | { readonly _tag: "blocked" }
   | { readonly _tag: "revoked" };
 
+/** The parts already sent are on record, and are not sent again with the rest. */
+const DISK_REFUSED: Halt = { _tag: "later", after: Duration.seconds(10) };
+
+/** A disk that refuses is asked again for as long as it does. */
+const OFFSET_RETRY = Schedule.min([Schedule.exponential("1 second"), Schedule.spaced("1 minute")]);
+
 export const layer = Layer.effect(
   Telegram,
   Effect.gen(function* () {
@@ -294,6 +302,7 @@ export const layer = Layer.effect(
     const transaction = transactional(sql);
     const store = makeStore(sql);
     const api = yield* TelegramBotApi;
+    const durability = yield* Durability;
     const tokens = yield* ChannelTokens;
     const devices = yield* Devices;
     const auth = yield* DeviceAuth;
@@ -988,6 +997,8 @@ export const layer = Layer.effect(
             ? Option.map(yield* store.hub, (row) => row.next_update_id)
             : Option.map(yield* store.bot(account.botId), (row) => row.next_update_id);
         if (Option.isNone(cursor)) return "gone" as const;
+        // Asking from an offset tells Telegram to forget the updates before it.
+        yield* Effect.retry(durability.settled, OFFSET_RETRY).pipe(Effect.orDie);
         const asked = DateTime.toEpochMillis(yield* DateTime.now);
         const got = yield* outcome(
           api.call(token, "getUpdates", {
@@ -1174,6 +1185,10 @@ export const layer = Layer.effect(
     ): Effect.fn.Return<Halt | null> {
       const found = yield* entries.find(entryId);
       if (Option.isNone(found) || found.value.target._tag !== "telegram") return null;
+      // What the person reads there cannot be taken back, a card's answer and
+      // a reaction included: what it says is on the disk first.
+      const onDisk = yield* Effect.result(durability.patiently);
+      if (Result.isFailure(onDisk)) return DISK_REFUSED;
       const { entry } = found.value;
       const sent = yield* store.messagesOfEntry(entry.id);
       const chatId = account.telegram_id;
@@ -1230,6 +1245,9 @@ export const layer = Layer.effect(
           }
           continue;
         }
+        // The part before this one, which a power cut would have sent twice.
+        const kept = yield* Effect.result(durability.patiently);
+        if (Result.isFailure(kept)) return DISK_REFUSED;
         const got =
           part._tag === "widget"
             ? yield* outcome(
@@ -1266,7 +1284,8 @@ export const layer = Layer.effect(
         }
       }
       if (yield* store.setUndelivered(row.bot_id, entry.id, refused)) yield* botChanged(row.bot_id);
-      return null;
+      const kept = yield* Effect.result(durability.patiently);
+      return Result.isFailure(kept) ? DISK_REFUSED : null;
     });
 
     /**

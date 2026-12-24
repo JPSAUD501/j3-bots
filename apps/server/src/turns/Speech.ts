@@ -1189,7 +1189,7 @@ export const layer = Layer.effect(
           // The file lock, then the transaction: the order every writer of the
           // attachment store takes them in. Admission and publication stay one
           // transaction.
-          const result = yield* attachments.withStore((put) =>
+          const publish = (record: Effect.Effect<ReadonlyArray<Attachment>>) =>
             once(
               "say",
               found,
@@ -1208,16 +1208,7 @@ export const layer = Layer.effect(
                 const mention = Option.isSome(room)
                   ? yield* mentionedIn(found, room.value, given)
                   : [];
-                const files: Array<Attachment> = [];
-                for (const file of read) {
-                  files.push(
-                    yield* put({ ...file, bot: found.botId }).pipe(
-                      Effect.mapError(
-                        () => new TurnToolRefused({ reason: `${file.name} cannot be attached.` }),
-                      ),
-                    ),
-                  );
-                }
+                const files = yield* record;
                 const entry = yield* entries.append({
                   target,
                   entry: {
@@ -1265,8 +1256,21 @@ export const layer = Layer.effect(
                 }
                 return roomPosted(routed) ?? ({ status: "recorded" } satisfies Schema.Json);
               }),
-            ),
-          );
+            );
+          const result = yield* attachments
+            .withStore(
+              read.map((file) => ({ ...file, bot: found.botId })),
+              publish,
+            )
+            .pipe(
+              Effect.catchTag(
+                ["Invalid", "Conflict"],
+                () =>
+                  new TurnToolRefused({
+                    reason: "Nothing was sent: the files cannot be attached.",
+                  }),
+              ),
+            );
           lastSaid.set(found.botId, {
             turn: turnOf(found),
             at: DateTime.toEpochMillis(yield* DateTime.now),

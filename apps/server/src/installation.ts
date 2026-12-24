@@ -6,7 +6,8 @@ import * as Schema from "effect/Schema";
 
 // Where this copy of J3 Bots is, so it can point at its own files: the
 // executable a service unit starts, the bridge each harness starts, the
-// worker that makes photos' previews, and the web client it serves. It runs in one of two layouts
+// workers that make photos' previews and write the database's log back, and the
+// web client it serves. It runs in one of two layouts
 // (docs/decisions/0015-a-release-is-a-self-contained-archive.md):
 //
 // - a checkout: from source (`apps/server/src/bin.ts`, Node strips the types)
@@ -66,6 +67,8 @@ export interface Installation {
   readonly bridgeEntryPoint: string;
   /** The thread that makes photos' previews (`attachments/previews/worker.ts`). */
   readonly previewWorkerEntryPoint: string;
+  /** The thread that moves the database's log into it (`persistence/checkpoints/worker.ts`). */
+  readonly checkpointWorkerEntryPoint: string;
   /** The web client that comes with this copy: built in the checkout, or in the archive. */
   readonly webClient: string;
 }
@@ -85,6 +88,7 @@ export const locate = Effect.fn("installation.locate")(function* (moduleUrl: URL
       entryPoint: path.join(here, "bin.ts"),
       bridgeEntryPoint: path.join(here, "bridge", "main.ts"),
       previewWorkerEntryPoint: path.join(here, "attachments", "previews", "worker.ts"),
+      checkpointWorkerEntryPoint: path.join(here, "persistence", "checkpoints", "worker.ts"),
       webClient: path.resolve(here, "../../web/dist"),
     } satisfies Installation;
   }
@@ -94,6 +98,7 @@ export const locate = Effect.fn("installation.locate")(function* (moduleUrl: URL
     entryPoint: path.join(here, "bin.mjs"),
     bridgeEntryPoint: path.join(here, "bridge.mjs"),
     previewWorkerEntryPoint: path.join(here, "previewWorker.mjs"),
+    checkpointWorkerEntryPoint: path.join(here, "checkpointWorker.mjs"),
   };
   if (!(yield* fs.exists(manifestFile).pipe(Effect.orDie))) {
     return {

@@ -16,6 +16,7 @@ import { Entries } from "../entries/Entries.ts";
 import { Ids } from "../Ids.ts";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
 import { Flag, json, timeText } from "../persistence/columns.ts";
+import { Durability } from "../persistence/Durability.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { conversationDigest } from "./digest.ts";
 import { Ledger } from "./Ledger.ts";
@@ -148,6 +149,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const transaction = transactional(sql);
+    const durability = yield* Durability;
     const engine = yield* Engine;
     const sessions = yield* EngineSessions;
     const entries = yield* Entries;
@@ -273,6 +275,8 @@ export const layer = Layer.effect(
         if (settled._tag === "refused") return true;
         engineSessionId = settled.sessionId;
       }
+      // The engine deletes it for good, so the retirement comes first.
+      yield* durability.settled;
       yield* engine.retireSession(engineSessionId);
       return true;
     });

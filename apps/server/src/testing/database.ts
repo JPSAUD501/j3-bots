@@ -9,6 +9,7 @@ import * as Path from "effect/Path";
 import type * as Scope from "effect/Scope";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { ServerConfig, type ServerConfigShape } from "../config.ts";
+import { DataSync } from "../persistence/Durability.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as Network from "../system/Network.ts";
 
@@ -35,6 +36,9 @@ export const configFor = (path: Path.Path, home: string): ServerConfigShape => (
   publicOrigin: Option.none(),
 });
 
+/** A disk that has each write at once: the test's clock does not wait for a real one. */
+const instantDisk: typeof DataSync.Service = () => Effect.void;
+
 /**
  * The production database layer on a file `write` wrote first, if anything,
  * in the home `home` gives (foreign keys on, migrated), with the server
@@ -44,13 +48,17 @@ export const configFor = (path: Path.Path, home: string): ServerConfigShape => (
 const inHome = <E>(
   home: Effect.Effect<string, E, FileSystem.FileSystem | Scope.Scope>,
   write: (config: ServerConfigShape) => Effect.Effect<void, never, Path.Path>,
+  disk = instantDisk,
 ) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const path = yield* Path.Path;
       const config = configFor(path, yield* home);
       yield* write(config);
-      return Sqlite.layer.pipe(Layer.provideMerge(Layer.succeed(ServerConfig, config)));
+      return Sqlite.layer.pipe(
+        Layer.provide(Layer.succeed(DataSync, disk)),
+        Layer.provideMerge(Layer.succeed(ServerConfig, config)),
+      );
     }),
   ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, Network.layer)));
 
@@ -68,9 +76,11 @@ export const layer = inTemporaryHome(() => Effect.void);
 
 /**
  * The production database layer in `home`, which outlives it: a test that
- * starts a server there, stops it and works on what it left.
+ * starts a server there, stops it and works on what it left. `disk` takes the
+ * writes that wait for it, for a test of what a power cut leaves.
  */
-export const layerAt = (home: string) => inHome(Effect.succeed(home), () => Effect.void);
+export const layerAt = (home: string, disk?: typeof DataSync.Service) =>
+  inHome(Effect.succeed(home), () => Effect.void, disk);
 
 /**
  * The production database layer on a file `write` wrote first, as an earlier

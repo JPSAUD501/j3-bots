@@ -61,8 +61,8 @@ interface Change {
 
 /**
  * Where a resumed subscription starts: the changes after its sequence, or
- * `gap` when they can no longer all be told (too many, or older than what the
- * table keeps), and the subscriber must start over from a snapshot.
+ * `gap` when they cannot all be told (too many, or the sequence is not one of
+ * this history's), and the subscriber must start over from a snapshot.
  */
 export type Resume =
   | { readonly _tag: "changes"; readonly changes: ReadonlyArray<Change> }
@@ -97,6 +97,38 @@ const ChangeRow = Schema.Struct({
   seq: Sequence,
   entity_id: Schema.String,
   removed: Flag,
+});
+
+/**
+ * How far the numbers move on at least at each start, which is more than one
+ * run could have lost, and at random beyond that: two histories with the same
+ * past, as a rollback of an update leaves them, then do not give out the same
+ * numbers. Millions of starts fit in a safe integer.
+ */
+const LEAST_STRETCH = 2 ** 20;
+const stretch = Effect.gen(function* () {
+  const bytes = yield* (yield* SecureRandom.SecureRandom).randomBytes(4);
+  const random = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+  return LEAST_STRETCH + (random >>> 2);
+}).pipe(Effect.provide(SecureRandom.layerWebCrypto));
+
+/**
+ * Begins this run's stretch of the change numbers, before anything records a
+ * change. A power cut can take back the newest changes, with the counter that
+ * numbered them, while a client still holds their numbers (`Durability.ts`).
+ * A row far past the counter keeps those numbers from being given to other
+ * changes, so `since` knows them for lost.
+ */
+export const beginStretch = Effect.fn("ChangeLog.beginStretch")(function* (
+  sql: SqlClient.SqlClient,
+) {
+  const at = timeText(yield* DateTime.now);
+  const further = yield* stretch;
+  yield* sql`
+    INSERT INTO changes (seq, scope, entity_id, removed, created_at)
+    SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'changes'), 0) + ${further},
+      'start', '', 0, ${at}
+  `;
 });
 
 /**
@@ -200,22 +232,24 @@ export const layer = Layer.effect(
       yield* publishAfterCommit(scope);
     });
 
-    const newest = SqlSchema.findOneOption({
+    const watermark = SqlSchema.findOne({
       Request: Schema.Void,
-      Result: Schema.Struct({ seq: Schema.NullOr(Sequence), oldest: Schema.NullOr(Sequence) }),
-      // Each bound on its own: SQLite reads a lone MAX or MIN from one end of
-      // the key, and scans the table for both together.
-      execute: () => sql`
-        SELECT (SELECT MAX(seq) FROM changes) AS seq, (SELECT MIN(seq) FROM changes) AS oldest
+      Result: Schema.Struct({ seq: Sequence }),
+      execute: () => sql`SELECT COALESCE(MAX(seq), 0) AS seq FROM changes`,
+    })(undefined).pipe(
+      Effect.orDie,
+      Effect.map(({ seq }) => seq),
+    );
+
+    // Every number given out is a row's, and rows are kept: one without a row
+    // belongs to a change that a power cut or a restored database took back.
+    const isKnown = SqlSchema.findOne({
+      Request: Sequence,
+      Result: Schema.Struct({ known: Flag }),
+      execute: (seq) => sql`
+        SELECT ${seq} = 0 OR EXISTS (SELECT 1 FROM changes WHERE seq = ${seq}) AS known
       `,
     });
-    const bounds = newest(undefined).pipe(
-      Effect.orDie,
-      Effect.map((row) => ({
-        newest: Option.isSome(row) ? row.value.seq : null,
-        oldest: Option.isSome(row) ? row.value.oldest : null,
-      })),
-    );
 
     const changesAfter = SqlSchema.findAll({
       Request: Schema.Struct({ scope: Schema.String, after: Sequence }),
@@ -229,12 +263,9 @@ export const layer = Layer.effect(
     });
 
     const since = Effect.fn("ChangeLog.since")(function* (scope: RecordedScope, after: Sequence) {
-      const { newest, oldest } = yield* bounds;
-      // A sequence this server never handed out, or one older than the oldest
-      // change it keeps, cannot be resumed from.
-      if (after > (newest ?? 0)) return { _tag: "gap" } satisfies Resume;
-      if (oldest !== null && after + 1 < oldest) return { _tag: "gap" } satisfies Resume;
-      const rows = yield* changesAfter({ scope: scopeKey(scope), after }).pipe(Effect.orDie);
+      const { known } = yield* isKnown(after);
+      if (!known) return { _tag: "gap" } satisfies Resume;
+      const rows = yield* changesAfter({ scope: scopeKey(scope), after });
       if (rows.length > REPLAY_LIMIT) return { _tag: "gap" } satisfies Resume;
       return {
         _tag: "changes",
@@ -244,7 +275,7 @@ export const layer = Layer.effect(
           removed: row.removed,
         })),
       } satisfies Resume;
-    });
+    }, Effect.orDie);
 
     return ChangeLog.of({
       record,
@@ -254,7 +285,7 @@ export const layer = Layer.effect(
       run,
       told: Effect.sync(() => told),
       toldAfter,
-      watermark: bounds.pipe(Effect.map(({ newest }) => newest ?? Sequence.make(0))),
+      watermark,
       since,
     });
   }),

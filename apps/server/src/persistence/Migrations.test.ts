@@ -381,7 +381,7 @@ it.effect("closes a card whose dismissal was sent, and reopens one never sent", 
       ]);
       // Clients read the closed cards again.
       const changed = yield* sql<{ readonly scope: string; readonly entity_id: string }>`
-        SELECT scope, entity_id FROM changes ORDER BY entity_id
+        SELECT scope, entity_id FROM changes WHERE scope <> 'start' ORDER BY entity_id
       `;
       assert.deepStrictEqual(changed, [
         { scope: "conversation:scout", entity_id: "entry-1" },

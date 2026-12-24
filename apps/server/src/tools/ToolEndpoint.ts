@@ -11,6 +11,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Schema from "effect/Schema";
 import { readText } from "../body.ts";
 import { ServerConfig } from "../config.ts";
+import { durableAnswers } from "../durableAnswers.ts";
 import * as Ports from "../system/Ports.ts";
 import { BotTools } from "./BotTools.ts";
 import { BridgeKey } from "./BridgeKey.ts";
@@ -111,6 +112,7 @@ const bridgeRoute = <I, IE, O, OE, E, R>(
  * read, and one not signed with the bridges' key before its body is decoded.
  */
 export const routes = Layer.mergeAll(
+  durableAnswers([TOOL_LIST_PATH, TOOL_CHANGES_PATH]),
   bridgeRoute(TOOL_CALL_PATH, TOOL_CALL_BODY_LIMIT, ToolCallRequest, ToolCallResponse, (call) =>
     Effect.gen(function* () {
       const tools = yield* BotTools;

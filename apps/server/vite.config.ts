@@ -83,6 +83,7 @@ export default defineConfig({
       bin: "src/bin.ts",
       bridge: "src/bridge/main.ts",
       previewWorker: "src/attachments/previews/worker.ts",
+      checkpointWorker: "src/persistence/checkpoints/worker.ts",
     },
     outDir: "dist",
     format: "esm",
