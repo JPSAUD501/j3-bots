@@ -147,7 +147,9 @@ export default defineConfig(({ mode }) => {
             },
           }),
     },
-    build: { outDir: "dist", emptyOutDir: true, sourcemap: true },
+    // The maps are for the release's symbols (scripts/symbols.ts): no copy that
+    // ships carries them, so no bundle names one.
+    build: { outDir: "dist", emptyOutDir: true, sourcemap: "hidden" },
     // A document is read in a module worker (src/components/documents), which
     // imports the shared readers; the worker's own build keeps it a module.
     worker: { format: "es", plugins: () => [bundleInputs("web")] },

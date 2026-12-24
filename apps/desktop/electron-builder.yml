@@ -32,10 +32,13 @@ directories:
 # Everything the app runs is in dist (`vp pack`): the bundle, and beside it
 # the one package that stays out of it, Playwright (vite.config.ts). The app
 # carries no node_modules of its own. The builder leaves out every
-# node_modules folder that no pattern names, so its folder is named.
+# node_modules folder that no pattern names, so its folder is named. No
+# package carries a source map: the release publishes them in a file of their
+# own (docs/operations/releasing.md), and scripts/afterPack.ts checks it.
 files:
   - dist/**
   - dist/node_modules/**
+  - "!dist/**/*.map"
   - package.json
 # The input hook's binaries (vite.config.ts): a native module loads only
 # from a real file.
@@ -48,6 +51,7 @@ asarUnpack:
 extraResources:
   - from: ../web/dist
     to: web/dist
+    filter: ["**/*", "!**/*.map"]
   # The extensions that come with the app's browser (decision 0129), as
   # scripts/bundleExtensions.ts readies them: loaded from where they lie.
   - from: bundled-extensions
@@ -68,9 +72,9 @@ electronDownload:
 # Writes Electron's switches built into the binary, the set castlabs' VMP
 # signing accepts (scripts/vmp.ts), and on macOS signs for VMP before the app
 # is code-signed; fails a package that lacks the server runtime its platform
-# needs, or carries one where local mode does not run. No `electronFuses`
-# here: electron-builder would write them after this hook, over a macOS VMP
-# signature.
+# needs, carries one where local mode does not run, or carries a source map.
+# No `electronFuses` here: electron-builder would write them after this hook,
+# over a macOS VMP signature.
 afterPack: ./scripts/afterPack.ts
 # On Windows, signs for VMP after the executable is edited and code-signed,
 # before the installer is built.

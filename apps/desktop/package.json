@@ -20,6 +20,7 @@
     "@effect/platform-node": "catalog:",
     "@effect/sql-sqlite-node": "catalog:",
     "@effect/vitest": "catalog:",
+    "@electron/asar": "3.4.1",
     "@electron/fuses": "1.8.0",
     "@j3-bots/browser": "workspace:*",
     "@j3-bots/chrome-link": "workspace:*",

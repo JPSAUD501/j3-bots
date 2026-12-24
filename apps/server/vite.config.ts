@@ -85,7 +85,9 @@ export default defineConfig({
     outDir: "dist",
     format: "esm",
     platform: "node",
-    sourcemap: true,
+    // For the release's symbols (scripts/symbols.ts): no copy that ships carries
+    // the maps, so no bundle names one.
+    sourcemap: "hidden",
     // An application, not a library: nothing imports its types.
     dts: false,
     clean: true,

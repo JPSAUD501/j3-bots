@@ -2,6 +2,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- a build hook electron-builder runs, outside any Effect program.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { listPackage } from "@electron/asar";
 import { BUNDLED_EXTENSIONS } from "@j3-bots/browser/extensions";
 import { type AfterPackContext, Arch } from "electron-builder";
 import { checkServerRuntime, isPlatform, platformBuild } from "../../../scripts/release-layout.ts";
@@ -17,7 +18,16 @@ import { fuses, signForVmp } from "./vmp.ts";
 // a package for a platform the server runtime is built for carries that
 // runtime, of the app's own version; any other carries none. Every package
 // carries the extensions that come with the browser (decision 0129), at
-// their pinned versions, and J3 Link for Chrome (decision 0141).
+// their pinned versions, and J3 Link for Chrome (decision 0141). None
+// carries a source map, which are megabytes nobody uses there: the release
+// publishes them as a file of their own (scripts/symbols.ts).
+
+/** The source maps a package laid out in `folder` holds, in its asar too. */
+const sourceMapsIn = (folder: string, asar: string): ReadonlyArray<string> =>
+  [
+    ...NodeFS.readdirSync(folder, { encoding: "utf8", recursive: true }),
+    ...listPackage(asar, { isPack: false }).map((file) => `app.asar${file}`),
+  ].filter((file) => file.endsWith(".map"));
 
 export default async function afterPack(context: AfterPackContext): Promise<void> {
   const platform = `${context.electronPlatformName}-${Arch[context.arch]}`;
@@ -28,6 +38,13 @@ export default async function afterPack(context: AfterPackContext): Promise<void
   );
   console.log(`  • fuses           ${platform}`);
   if (context.electronPlatformName === "darwin") signForVmp(context);
+  const maps = sourceMapsIn(
+    context.appOutDir,
+    NodePath.join(context.packager.getResourcesDir(context.appOutDir), "app.asar"),
+  );
+  if (maps.length > 0) {
+    throw new Error(`The ${platform} package carries source maps: ${maps.join(", ")}.`);
+  }
   // The input hook screen recordings read keys and clicks through
   // (decision 0098), unpacked beside the asar, since a native module loads
   // only from a real file; and the licenses it ships under, beside it.

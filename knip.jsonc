@@ -12,8 +12,9 @@
   "workspaces": {
     ".": {
       // The release media recipe (docs/operations/release-media.md), which a
-      // lead runs by hand: no workflow or import reaches it.
-      "entry": ["scripts/release-media.ts"],
+      // lead runs by hand, and the script that reads a stack with a release's
+      // symbols: no workflow or import reaches them.
+      "entry": ["scripts/release-media.ts", "scripts/symbolicate.ts"],
     },
     "apps/desktop": {
       // The main process's entry, and the preload scripts Electron loads by

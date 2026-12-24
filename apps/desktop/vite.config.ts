@@ -34,7 +34,9 @@ const OUTSIDE = new Set(["electron", "playwright-core"]);
 
 const shared = () => ({
   platform: "node" as const,
-  sourcemap: true,
+  // For the release's symbols (scripts/symbols.ts): the package leaves the maps
+  // out (electron-builder.yml), so no bundle names one.
+  sourcemap: "hidden" as const,
   // An application, not a library: nothing imports its types.
   dts: false,
   deps: {
