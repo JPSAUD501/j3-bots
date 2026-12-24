@@ -21,6 +21,7 @@ import {
   type BrowserHostHello,
   type BrowserLoadError,
   type BrowserOpenedTab,
+  type BrowserPageAfter,
   type BrowserPageState,
   type BrowserPointerAim,
   type BrowserPageSnapshot,
@@ -36,6 +37,7 @@ import {
   type BrowserTabs,
   type BrowserTabWhere,
   type BrowserToolTab,
+  type BrowserTreeChange,
   Conflict,
   type DeviceId,
   type FormKind,
@@ -73,6 +75,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { workspaceReader } from "../attachments/workspaceFile.ts";
 import { DeviceAuth } from "../auth/DeviceAuth.ts";
 import { BotStore } from "../bots/BotStore.ts";
+import type { BotSession } from "../bots/EngineSessions.ts";
 import { Devices } from "../devices/Devices.ts";
 import { Ids } from "../Ids.ts";
 import { makeNewTabs, type NewTab } from "./newTabs.ts";
@@ -83,7 +86,7 @@ import type { RenderedPage, ServerHost } from "./server/ServerHost.ts";
 import { SignIns, type SignInsAttachment } from "./signins/SignIns.ts";
 import { FillHoldRefused, type PersonTab, TabAccess } from "./TabAccess.ts";
 import { type ActRefused, makeTabControl, QUEUE_WAIT, type TabControl } from "./TabControl.ts";
-import { type BatchDone, type BatchPlanStep, runBatch } from "./batch.ts";
+import { type BatchDone, type BatchPlanStep, type BatchTools, runBatch } from "./batch.ts";
 import { BROWSER_CALL_DEADLINE } from "../tools/protocol.ts";
 import { BROWSER_HELP_WAIT } from "./browserHelpRules.ts";
 
@@ -139,6 +142,18 @@ export class BrowserToolRefused extends Schema.TaggedError<BrowserToolRefused>()
 }
 
 const refusal = (text: string) => new BrowserToolRefused({ text });
+
+/** What changed on a page, as a bot reads it. */
+const changeText = ({ kind, lines }: BrowserTreeChange): string => {
+  switch (kind) {
+    case "none":
+      return BROWSER_NOTES.unchanged;
+    case "focus":
+      return `${BROWSER_NOTES.focusMoved}\n${lines}`;
+    case "changed":
+      return lines;
+  }
+};
 
 /**
  * How long a batch's steps may take: the bridge's wait for a browser call,
@@ -266,7 +281,7 @@ export interface TabHands {
   readonly helpWaits: boolean;
 }
 
-type Noticed<A> = A & { readonly notice?: string };
+export type Noticed<A> = A & { readonly notice?: string };
 
 /** A batch that runs. */
 interface RunningBatch {
@@ -279,14 +294,26 @@ const StepOfBatch = Context.Reference<RunningBatch | null>("@j3-bots/server/brow
   defaultValue: () => null,
 });
 
+/** The tabs whose page the call that runs has read, or asked its host to, as its session. */
+const TabsRead = Context.Reference<Set<Tab> | null>("@j3-bots/server/browser/TabsRead", {
+  defaultValue: () => null,
+});
+
 /**
  * The tab an action or a dialog's answer made its page open (`opened`), the bot's current tab as
  * the answer is made; or, `opening`, that the page asked for a window and no tab has come of it yet.
  */
-interface Opened {
+export interface Opened {
   readonly opened?: BrowserOpenedTab;
   readonly opening?: true;
 }
+
+/**
+ * Who a tool that gives a page answers: a bot, in one of its sessions. What changed on a page is
+ * told since that session read it, as each has a context of its own: a routine's run, or the
+ * session that replaces the main one, never saw what another read.
+ */
+export type PageReader = Pick<BotSession, "id" | "botId">;
 
 /** The `browser_*` tools, as the bridge's handlers call them. */
 export interface BrowserTools {
@@ -300,12 +327,12 @@ export interface BrowserTools {
     input: BrowserToolInput<"browser_navigate">,
   ) => Effect.Effect<BrowserTabResult, BrowserToolRefused>;
   readonly snapshot: (
-    botId: BotId,
+    reader: PageReader,
     input: BrowserToolInput<"browser_snapshot">,
   ) => Effect.Effect<Noticed<BrowserPageSnapshot>, BrowserToolRefused>;
   /** Runs one action; what it did (`did`) is for its step, never for the bot. */
   readonly act: (
-    botId: BotId,
+    reader: PageReader,
     tab: BrowserTabRef | undefined,
     action: BrowserAction,
   ) => Effect.Effect<
@@ -318,7 +345,7 @@ export interface BrowserTools {
    * time (`runBatch`).
    */
   readonly batch: (
-    botId: BotId,
+    reader: PageReader,
     tab: BrowserTabRef | undefined,
     steps: ReadonlyArray<BatchPlanStep>,
   ) => Effect.Effect<BatchDone, BrowserToolRefused>;
@@ -331,7 +358,7 @@ export interface BrowserTools {
     input: BrowserToolInput<"browser_wait_for">,
   ) => Effect.Effect<BrowserDoneResult, BrowserToolRefused>;
   readonly dialog: (
-    botId: BotId,
+    reader: PageReader,
     input: BrowserToolInput<"browser_dialog">,
   ) => Effect.Effect<BrowserDialogResult & Opened, BrowserToolRefused>;
   readonly close: (
@@ -560,6 +587,8 @@ interface Tab {
   readonly pending: Map<BotId, Array<string>>;
   /** The bots' calls that run on it now. */
   readonly calls: Set<{ readonly botId: BotId }>;
+  /** How many times each session missed a reading its host may count as read (`readerOf`). */
+  readonly missed: Map<PageReader["id"], number>;
   /** Every tab its page opened, in order, closed ones included. */
   readonly opened: Array<BrowserTabRef>;
   /**
@@ -915,6 +944,7 @@ export const layer = Layer.effect(
         seen: new Map(),
         pending: new Map(),
         calls: new Set(),
+        missed: new Map(),
         opened: [],
         automationTold: null,
         automationLock: yield* Semaphore.make(1),
@@ -2066,7 +2096,7 @@ export const layer = Layer.effect(
     const reading = Effect.fnUntraced(function* <A extends object>(
       botId: BotId,
       ref: BrowserTabRef | undefined,
-      run: (host: Host, tab: Tab) => Effect.Effect<A, BrowserHostError>,
+      run: (host: Host, tab: Tab) => Effect.Effect<A, BrowserHostError | BrowserToolRefused>,
     ) {
       const tab = yield* resolve(botId, ref);
       const closed = closedUnder.get(botId);
@@ -2080,12 +2110,117 @@ export const layer = Layer.effect(
           yield* using(botId, tab);
           if (ref !== undefined) closedUnder.delete(botId);
           yield* stepBegins(tab);
-          return yield* run(host, tab).pipe(Effect.mapError(hostFailed));
+          return yield* run(host, tab).pipe(
+            Effect.catchTag("BrowserHostError", (error) => Effect.fail(hostFailed(error))),
+          );
         }),
       );
       // The answer told it, with the page it is on now. One that closed meanwhile still stands.
       if (closedUnder.get(botId) === closed) closedUnder.delete(botId);
       return read;
+    });
+
+    /**
+     * Who the host of `tab` knows `reader` as. The host counts a page as read once it answers, so
+     * a session that missed an answer is another reader from then on, who has read nothing there:
+     * else what changed in that answer would never be told.
+     */
+    const readerOf = ({ id }: PageReader, tab: Tab) => {
+      const missed = tab.missed.get(id);
+      return missed === undefined ? id : `${id}#${missed}`;
+    };
+
+    const missedReading = ({ id }: PageReader, tab: Tab) =>
+      Effect.sync(() => {
+        tab.missed.set(id, (tab.missed.get(id) ?? 0) + 1);
+      });
+
+    /** `read`, a reading of `tab`'s page on its host as the reader `readerOf` gives. */
+    const readingAs = <A>(
+      reader: PageReader,
+      tab: Tab,
+      read: (reader: string) => Effect.Effect<A, BrowserHostError>,
+    ) =>
+      Effect.gen(function* () {
+        (yield* TabsRead)?.add(tab);
+        return yield* read(readerOf(reader, tab));
+      }).pipe(
+        // The link to its host may have dropped with the answer on its way.
+        Effect.tapError((error) =>
+          error.reason === "closed" ? missedReading(reader, tab) : Effect.void,
+        ),
+      );
+
+    /** `run`, a call that reads pages as `reader`: one cut off gives them none of what it read. */
+    const answeringReader = <A, E>(reader: PageReader, run: Effect.Effect<A, E>) =>
+      Effect.suspend(() => {
+        const read = new Set<Tab>();
+        return run.pipe(
+          Effect.provideService(TabsRead, read),
+          Effect.onInterrupt(() =>
+            Effect.forEach(read, (tab) => missedReading(reader, tab), { discard: true }),
+          ),
+        );
+      });
+
+    /**
+     * `tab`'s page once it is done with what was last done to it, as `reader` reads it: what
+     * changed since they last read it, or its tree. Asked only of a host with `readers`.
+     */
+    const readAfter = (reader: PageReader, host: Host, tab: Tab) =>
+      Effect.map(
+        readingAs(reader, tab, (as) => host.host.changes({ tab: tab.ref, reader: as })),
+        ({ change, waiting, ...page }): BrowserPageAfter => {
+          learnPage(tab, page);
+          const after = {
+            ...page,
+            ...(waiting === true ? { waiting: BROWSER_NOTES.stillWaiting } : {}),
+          };
+          if (change === undefined)
+            return page.tree === undefined
+              ? { ...after, unread: BROWSER_NOTES.dialogWaits }
+              : after;
+          return {
+            ...after,
+            change: changeText(change),
+            ...(change.truncated ? { truncated: true } : {}),
+          };
+        },
+      );
+
+    /** The page `tab` was left on, or as the server knows it, with why it could not be read. */
+    const pageLeft = (reader: PageReader, tab: Tab): Effect.Effect<BrowserPageAfter> => {
+      const host = hostOf(tab);
+      const unread = (text: string): BrowserPageAfter => ({ ...pageOf(tab), unread: text });
+      if (host !== undefined && host.hello.capabilities.readers !== true)
+        return Effect.succeed(unread(BROWSER_NOTES.cannotCompare));
+      const read =
+        host === undefined
+          ? Effect.fail(new BrowserHostError({ reason: "closed" }))
+          : readAfter(reader, host, tab);
+      return Effect.catch(read, (error) => Effect.succeed(unread(error.message)));
+    };
+
+    /**
+     * `done` with the page it left, the new tab's when it opened one. What was done stands
+     * whether or not the page can be read.
+     */
+    const withPageAfter = Effect.fnUntraced(function* <A extends Opened>(
+      reader: PageReader,
+      acted: Tab,
+      { opened, opening, ...done }: A,
+    ): Effect.fn.Return<BrowserPageAfter & Omit<A, keyof Opened> & Opened> {
+      const newTab = opened && tabs.get(opened.tab);
+      if (opened !== undefined && newTab !== undefined) {
+        const page = yield* pageLeft(reader, newTab);
+        if (tabs.has(newTab.ref)) return { ...page, ...done, opened };
+      }
+      // None opened, or it closed, maybe as it was read: the bot is still on the page it acted on.
+      const before = acted.opened.length;
+      const page = yield* pageLeft(reader, acted);
+      // The window it asked for may have come while the page was read: the notice tells of its tab.
+      const awaited = opening === true && acted.opened.length === before;
+      return { ...page, ...done, ...(awaited ? { opening } : {}) };
     });
 
     /** Runs `run` as the bot's action on the tab, under its lease. `told` as `answering` takes it. */
@@ -2304,6 +2439,107 @@ export const layer = Layer.effect(
         return { tab, page };
       });
 
+    /** `tab`'s tree, or the part of it `input` asks for, as `reader` reads it. */
+    const readTree = Effect.fnUntraced(function* (
+      reader: PageReader,
+      host: Host,
+      tab: Tab,
+      input: Omit<BrowserToolInput<"browser_snapshot">, "tab">,
+    ) {
+      const { includeImage = false, boxes = false, within, find, from } = input;
+      const { capabilities } = host.hello;
+      const part = within ?? find ?? from;
+      // A host that knows no parts would answer with the whole tree as if it were the part.
+      if (part !== undefined && capabilities.readers !== true)
+        return yield* refusal(BROWSER_NOTES.wholeOnly);
+      const ask = (as?: string) =>
+        host.host.snapshot({
+          tab: tab.ref,
+          includeImage,
+          boxes,
+          ...(as === undefined ? {} : { reader: as }),
+          ...(within === undefined ? {} : { within }),
+          ...(find === undefined ? {} : { find }),
+          ...(from === undefined ? {} : { from }),
+        });
+      // The host counts a new reader's first part as a reading of the whole page. A session that is
+      // one for what it missed asks for parts as nobody, so what it missed is still told.
+      const page = yield* part !== undefined && tab.missed.has(reader.id)
+        ? ask()
+        : readingAs(reader, tab, ask);
+      // A host without `snapshotBoxes` gives boxes always, and a frame's in its own viewport.
+      return capabilities.snapshotBoxes === true
+        ? page
+        : { ...page, tree: boxes ? withoutFrameBoxes(page.tree) : withoutBoxes(page.tree) };
+    });
+
+    /** Does `action` on `tab`, and waits for the tab it made its page open. */
+    const actOn = Effect.fnUntraced(function* (
+      botId: BotId,
+      host: Host,
+      tab: Tab,
+      action: BrowserAction,
+    ) {
+      const fills = FILLS.has(action.action);
+      // Noted first: an action that fails partway may have typed some of it.
+      if (fills) tab.typedOn = { document: tab.document };
+      const before = tab.opened.length;
+      const {
+        opened: said,
+        document,
+        ...outcome
+      } = yield* host.host.act({
+        tab: tab.ref,
+        action:
+          action.action === "upload"
+            ? { ...action, paths: yield* uploadPaths(botId, host, tab, action.paths) }
+            : action,
+      });
+      // It may have waited for another document, and typed there.
+      if (fills && document !== undefined) tab.typedOn = { document };
+      return { ...outcome, ...(yield* openedBy(tab, before, said === true)) };
+    });
+
+    /** Answers the dialog of `tab`, and waits for the tab its page then opened. */
+    const answerDialog = Effect.fnUntraced(function* (
+      host: Host,
+      tab: Tab,
+      input: Omit<BrowserToolInput<"browser_dialog">, "tab">,
+    ) {
+      const before = tab.opened.length;
+      const { opened: said } = yield* host.host.dialog({
+        tab: tab.ref,
+        accept: input.accept,
+        ...(input.promptText === undefined ? {} : { promptText: input.promptText }),
+      });
+      tab.dialog = null;
+      return yield* openedBy(tab, before, said === true);
+    });
+
+    /** What a batch runs its steps with: an action and a dialog's answer read no page, since the batch does. */
+    const batchTools: BatchTools = {
+      navigate: ({ botId }, input) => tools.navigate(botId, input),
+      waitFor: ({ botId }, input) => tools.waitFor(botId, input),
+      act: ({ botId }, ref, action) =>
+        acting(botId, ref, (host, tab) => actOn(botId, host, tab, action)),
+      dialog: ({ botId }, { tab: ref, ...input }) =>
+        acting(botId, ref, (host, tab) =>
+          Effect.map(answerDialog(host, tab, input), (opened) => ({
+            ...pageOf(tab),
+            ...opened,
+          })),
+        ),
+      read: (reader, ref) =>
+        reading(reader.botId, ref, (host, tab) => {
+          const read: Effect.Effect<BrowserPageAfter, BrowserHostError | BrowserToolRefused> =
+            host.hello.capabilities.readers === true
+              ? readAfter(reader, host, tab)
+              : readTree(reader, host, tab, {});
+          // A slow page takes longer to read than the lease lasts, and the next step goes on it.
+          return tab.control.readBetween(reader.botId, read);
+        }),
+    };
+
     const tools: BrowserTools = {
       tabs: Effect.fn("Browser.tools.tabs")(function* (botId: BotId) {
         const at = yield* now;
@@ -2349,60 +2585,36 @@ export const layer = Layer.effect(
             Effect.tap((page) => Effect.sync(() => learnPage(tab, page))),
           ),
         ),
-      snapshot: (botId, input) =>
-        reading(botId, input.tab, (host, tab) => {
-          const boxes = input.boxes ?? false;
-          return host.host
-            .snapshot({ tab: tab.ref, includeImage: input.includeImage ?? false, boxes })
-            .pipe(
-              // A host without `snapshotBoxes` gives boxes always, and a frame's in its own viewport.
-              Effect.map((page) =>
-                host.hello.capabilities.snapshotBoxes === true
-                  ? page
-                  : {
-                      ...page,
-                      tree: boxes ? withoutFrameBoxes(page.tree) : withoutBoxes(page.tree),
-                    },
+      snapshot: (reader, { tab: ref, ...input }) =>
+        answeringReader(
+          reader,
+          reading(reader.botId, ref, (host, tab) => readTree(reader, host, tab, input)),
+        ),
+      act: (reader, ref, action) =>
+        answeringReader(
+          reader,
+          acting(
+            reader.botId,
+            ref,
+            (host, tab) =>
+              Effect.flatMap(actOn(reader.botId, host, tab, action), (done) =>
+                withPageAfter(reader, tab, done),
               ),
-            );
-        }),
-      act: (botId, ref, action) =>
-        acting(
-          botId,
-          ref,
-          Effect.fnUntraced(function* (host, tab) {
-            const fills = FILLS.has(action.action);
-            // Noted first: an action that fails partway may have typed some of it.
-            if (fills) tab.typedOn = { document: tab.document };
-            const before = tab.opened.length;
-            const {
-              opened: said,
-              document,
-              ...outcome
-            } = yield* host.host.act({
-              tab: tab.ref,
-              action:
-                action.action === "upload"
-                  ? { ...action, paths: yield* uploadPaths(botId, host, tab, action.paths) }
-                  : action,
-            });
-            // It may have waited for another document, and typed there.
-            if (fills && document !== undefined) tab.typedOn = { document };
-            return { ...outcome, ...(yield* openedBy(tab, before, said === true)) };
-          }),
-          ({ opened }) => opened?.tab,
+            ({ opened }) => opened?.tab,
+          ),
         ),
       batch: Effect.fn("Browser.tools.batch")(function* (
-        botId: BotId,
+        reader: PageReader,
         ref: BrowserTabRef | undefined,
         steps: ReadonlyArray<BatchPlanStep>,
       ) {
+        const { botId } = reader;
         const end = (yield* now) + Duration.toMillis(BATCH_STEPS_WITHIN);
         const tab = yield* resolve(botId, ref);
         const batch: RunningBatch = { openedBefore: null };
         const run = runBatch(
-          tools,
-          botId,
+          batchTools,
+          reader,
           {
             ref: tab.ref,
             personHolds: Effect.map(tab.control.state, (state) => state.holder?.kind === "person"),
@@ -2422,7 +2634,7 @@ export const layer = Layer.effect(
           tab,
           Effect.andThen(notElsewhere(botId, ref), Effect.provideService(run, StepOfBatch, batch)),
           ({ result }) => (result.page.tab === tab.ref ? undefined : result.page.tab),
-        );
+        ).pipe((answer) => answeringReader(reader, answer));
         if (notice === undefined) return done;
         const own = done.result.notice;
         return {
@@ -2452,22 +2664,18 @@ export const layer = Layer.effect(
             })
             .pipe(Effect.as({})),
         ),
-      dialog: (botId, input) =>
-        acting(
-          botId,
-          input.tab,
-          Effect.fnUntraced(function* (host, tab) {
-            const before = tab.opened.length;
-            const { opened: said } = yield* host.host.dialog({
-              tab: tab.ref,
-              accept: input.accept,
-              ...(input.promptText === undefined ? {} : { promptText: input.promptText }),
-            });
-            tab.dialog = null;
-            const opened = yield* openedBy(tab, before, said === true);
-            return { ...pageOf(tab), ...opened };
-          }),
-          ({ opened }) => opened?.tab,
+      dialog: (reader, input) =>
+        answeringReader(
+          reader,
+          acting(
+            reader.botId,
+            input.tab,
+            (host, tab) =>
+              Effect.flatMap(answerDialog(host, tab, input), (done) =>
+                withPageAfter(reader, tab, done),
+              ),
+            ({ opened }) => opened?.tab,
+          ),
         ),
       close: Effect.fn("Browser.tools.close")(function* (
         botId: BotId,

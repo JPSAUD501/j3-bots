@@ -1012,6 +1012,7 @@ export const launchServerHost = (input: {
             emulation: true,
             extensionSites: true,
             snapshotBoxes: true,
+            readers: true,
             forms: true,
           },
           tabs: states,

@@ -21,7 +21,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { timeText } from "../persistence/columns.ts";
-import { botOpens, operatorDevice } from "../testing/browser.ts";
+import { botOpens, by, operatorDevice } from "../testing/browser.ts";
 import * as TestDomain from "../testing/domain.ts";
 import {
   awaitEntry,
@@ -244,10 +244,10 @@ it.effect(
 
       // No bot works in it meanwhile: not the one that asked, in a turn of another wake, nor any other.
       for (const botId of [bot.id, other.id]) {
-        const read = yield* browser.tools.snapshot(botId, { tab }).pipe(Effect.flip);
+        const read = yield* browser.tools.snapshot(by(botId), { tab }).pipe(Effect.flip);
         assert.strictEqual(read.text, BROWSER_NOTES.helpWaits);
         const clicked = yield* browser.tools
-          .act(botId, tab, { action: "press", key: "Enter" })
+          .act(by(botId), tab, { action: "press", key: "Enter" })
           .pipe(Effect.flip);
         assert.strictEqual(clicked.text, BROWSER_NOTES.helpWaits);
       }
@@ -262,7 +262,7 @@ it.effect(
       });
       yield* until(Effect.map(told, (all) => all.at(-1) === true));
       yield* nextWake(bot.id, session, turnId);
-      const read = yield* browser.tools.snapshot(bot.id, { tab }).pipe(Effect.orDie);
+      const read = yield* browser.tools.snapshot(by(bot.id), { tab }).pipe(Effect.orDie);
       assert.strictEqual(read.url, SIGN_IN);
     }).pipe(Effect.provide(TestDomain.layer)),
 );

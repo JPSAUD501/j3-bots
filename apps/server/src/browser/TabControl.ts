@@ -77,6 +77,15 @@ export interface TabControl {
     run: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | ActRefused, R>;
   /**
+   * Runs `run`, a reading of the page between two of `botId`'s actions. Like
+   * any reading it takes nothing and waits for nobody, but a lease the bot
+   * holds as it begins lasts through it, and `BOT_LEASE` from its end.
+   */
+  readonly readBetween: <A, E, R>(
+    botId: BotId,
+    run: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E, R>;
+  /**
    * The person used the page from `device`: they hold it until
    * `PERSON_HOLD` from now, or keep the open hold they asked for. Queued
    * actions fail. False, changing nothing, while a person on another device
@@ -177,6 +186,8 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
     let epoch = 0;
     let closed = false;
     const queue: Array<Waiter> = [];
+    /** The readings that keep the lease of their bot, which held it as they began. */
+    const readings = new Set<{ readonly botId: BotId }>();
     /** Woken at every change: the fiber that publishes a hold's end. */
     let watcher = Deferred.makeUnsafe<void, ActRefused>();
     const published = yield* SubscriptionRef.make<ControlState>({
@@ -196,10 +207,14 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
       holder = next;
     };
 
-    /** A hold whose time passed is no hold. A bot's lease lasts while its action runs. */
+    /** Whether the lease of `botId` lasts for now, whatever its time: its action runs, or a reading. */
+    const lasts = (botId: BotId) =>
+      botId === acting || [...readings].some((reading) => reading.botId === botId);
+
+    /** A hold whose time passed is no hold. */
     const lapse = (now: number) => {
       if (holder === null || holder.kind === "fill" || holder.until === null) return;
-      if (holder.kind === "bot" && holder.botId === acting) return;
+      if (holder.kind === "bot" && lasts(holder.botId)) return;
       if (holder.until <= now) setHolder(null);
     };
 
@@ -282,7 +297,7 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
                 waiter.wake = Deferred.makeUnsafe();
               }
               const lapsesAt =
-                holder?.kind === "bot" && holder.botId !== acting ? holder.until : deadline;
+                holder?.kind === "bot" && !lasts(holder.botId) ? holder.until : deadline;
               return Math.min(deadline, lapsesAt) - at;
             })();
             if (decision === "go") {
@@ -326,6 +341,24 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
         Effect.andThen(entered(restore), restore(run).pipe(Effect.ensuring(ended))),
       );
     });
+
+    const readBetween = <A, E, R>(botId: BotId, run: Effect.Effect<A, E, R>) =>
+      Effect.acquireUseRelease(
+        Effect.map(now, (at) => {
+          lapse(at);
+          const reading = { botId };
+          if (holder?.kind === "bot" && holder.botId === botId) readings.add(reading);
+          return reading;
+        }),
+        () => run,
+        Effect.fnUntraced(function* (reading) {
+          const at = yield* now;
+          // Someone may have taken the tab meanwhile, as the person does with any input.
+          if (!readings.delete(reading) || holder?.kind !== "bot" || holder.botId !== botId) return;
+          setHolder({ kind: "bot", botId, until: at + Duration.toMillis(BOT_LEASE) });
+          yield* changed;
+        }),
+      );
 
     /** Whether a person on a device other than `device` holds the tab now. */
     const heldElsewhere = (device: DeviceId) =>
@@ -460,7 +493,7 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
           holder === null ||
           holder.kind === "fill" ||
           holder.until === null ||
-          (holder.kind === "bot" && holder.botId === acting)
+          (holder.kind === "bot" && lasts(holder.botId))
             ? null
             : holder.until;
         const woken = Deferred.await(watcher).pipe(Effect.ignore);
@@ -477,6 +510,7 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
       }),
       changes: SubscriptionRef.changes(published),
       act,
+      readBetween,
       personInput,
       waitForMe,
       release,

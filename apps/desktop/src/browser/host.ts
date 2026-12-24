@@ -1338,6 +1338,7 @@ export const makeDesktopBrowser = (options: {
               emulation: true,
               logins: true,
               snapshotBoxes: true,
+              readers: true,
               forms: true,
               cards: true,
               siteSignIns: true,
@@ -1558,6 +1559,7 @@ export const makeDesktopBrowser = (options: {
               ? unmarked(input.tab, tabCalls.snapshot(input))
               : tabCalls.snapshot(input),
           ),
+        changes: (input) => paintingWhile(input.tab, tabCalls.changes(input)),
         screenshot: (input) =>
           paintingWhile(input.tab, unmarked(input.tab, tabCalls.screenshot(input))),
         screencast: (input) =>

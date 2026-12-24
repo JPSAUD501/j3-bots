@@ -23,7 +23,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { DeviceAuth } from "../auth/DeviceAuth.ts";
 import { Devices } from "../devices/Devices.ts";
-import { botOpens, TestServerBrowser } from "../testing/browser.ts";
+import { botOpens, by, TestServerBrowser } from "../testing/browser.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { createNewBot } from "../testing/turns.ts";
 import { Browser, DESKTOP_GRACE } from "./Browser.ts";
@@ -638,7 +638,7 @@ it.effect(
         Option.isNone(running) ? Effect.succeed(0) : callsOf(running.value, "tab.open"),
       );
       yield* client.say({ type: "open" });
-      const read = yield* tools.snapshot(bot.id, { tab: ref }).pipe(Effect.forkChild);
+      const read = yield* tools.snapshot(by(bot.id), { tab: ref }).pipe(Effect.forkChild);
       yield* settle;
       yield* Deferred.succeed(ready, undefined);
       yield* Fiber.join(read);

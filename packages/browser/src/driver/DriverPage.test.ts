@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import {
   type BrowserHostError,
@@ -15,6 +16,10 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as HttpServer from "effect/http/HttpServer";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as NetAddress from "effect/net/NetAddress";
 import { chromium, type Route } from "playwright-core";
 import type { OwnViewport } from "./emulation.ts";
 import { sessionReach } from "./pageReach.ts";
@@ -37,6 +42,9 @@ const SITE = "http://site.test";
  * there at once; a loopback name is secure over `http`.
  */
 const KEYS = "http://localhost:9";
+
+/** Enough of a page that one change is not most of it. */
+const REST = "<p>What a page says besides.</p>".repeat(12);
 
 /** Fake pages, served by the test itself: nothing leaves the machine. */
 const PAGES: Readonly<Record<string, string>> = {
@@ -79,6 +87,34 @@ const PAGES: Readonly<Record<string, string>> = {
   "/keeps": `<title>Keeps</title><input id="note">
     <script>addEventListener("beforeunload", (event) => event.preventDefault());</script>`,
   "/greets": `<title>Greets</title><script>alert("Hello");</script>`,
+  // Pages that go on after an action: with their server's answer, or without end.
+  "/saves": `<title>Saves</title>${REST}<ul id="list"><li>Tea</li></ul>
+    <button onclick="fetch('/slow').then((r) => r.text()).then((said) => {
+      const item = document.createElement('li'); item.textContent = said; list.append(item); })">Add</button>
+    <button>Idle</button>
+    <button onclick="fetch('/never')">Pay</button>
+    <button onclick="setTimeout(() => fetch('/never'), 200)">Pay once</button>
+    <button onclick="fetch('/never'); alert('Sending')">Pay and tell</button>
+    <button onclick="history.pushState(null, '', '/saves/new')">Rename</button>`,
+  // Goes on to a second request as the first is answered, whose body it never reads.
+  "/pays": `<title>Pays</title>${REST}
+    <button onclick="fetch('/accepted').then(() => fetch('/never'))">Pay</button>`,
+  // Pages that hold a request open from the start, their own or a frame's.
+  "/chat": `<title>Chat</title>${REST}<button>Idle</button><script>fetch('/never');</script>`,
+  "/embeds": `<title>Embeds</title>${REST}<button>Idle</button>
+    <button onclick="setTimeout(() => { at.textContent = 'closed'; }, 400)">Close</button><p id="at"></p>
+    <iframe src="/never"></iframe>`,
+  "/polls": `<title>Polls</title>${REST}<p id="at"></p><button onclick="at.textContent = 'pressed'">Press</button>
+    <script>const poll = () => fetch('/slow').then(poll); poll();</script>`,
+  // A page with two frames of its own, one of which shows one thing after another.
+  "/ads": `<title>Ads</title>${REST}<button onclick="document.title = 'added'">Add</button>
+    <iframe src="/ad"></iframe><iframe src="/card"></iframe>`,
+  "/ad": `<title>Ad</title><button onclick="top.document.title = 'offered'">Offer</button>`,
+  "/card": `<title>Card</title><button onclick="top.document.title = 'paid'">Pay</button>`,
+  "/orders": `<title>Orders</title><ul id="rows"></ul><button>Next page</button><script>
+    rows.innerHTML = Array.from({ length: 2000 }, (_, i) =>
+      '<li>Order ' + i + ' <button onclick="document.title = \\'refunded ' + i + '\\'">Refund ' + i + '</button></li>').join('');
+    </script>`,
   // A frame away from the corner, past a margin, a border and padding.
   "/settings": `<title>Settings</title>
     <label>Display name <input></label>
@@ -113,6 +149,37 @@ const PAGES: Readonly<Record<string, string>> = {
   </script>`,
 };
 
+/** Answers as a server that takes a moment does; a page that left meanwhile hears nothing. */
+const answerLate = async (route: Route) => {
+  await Effect.runPromise(Effect.sleep("300 millis"));
+  await route.fulfill({ body: "Bread" }).catch(() => undefined);
+};
+
+/**
+ * A server on this machine for the same pages, which answers `/accepted` after a while and ends
+ * the answer's body a while later: what the test answers through Playwright comes whole.
+ */
+const answersInParts = Effect.gen(function* () {
+  yield* HttpServer.serveEffect(
+    Effect.gen(function* () {
+      const { url } = yield* HttpServerRequest.HttpServerRequest;
+      // Until the browser that asked is closed.
+      if (url === "/never") return yield* Effect.interruptible(Effect.never);
+      if (url !== "/accepted") return HttpServerResponse.html(PAGES[url] ?? "");
+      yield* Effect.sleep("700 millis");
+      return HttpServerResponse.stream(
+        Stream.concat(
+          Stream.succeed(new TextEncoder().encode("Accepted")),
+          Stream.fromEffectDrain(Effect.sleep("300 millis")),
+        ),
+      );
+    }),
+  );
+  const { address } = yield* HttpServer.HttpServer;
+  if (!NetAddress.isInetAddress(address)) return yield* Effect.die("The site listens on TCP");
+  return `http://127.0.0.1:${address.port}`;
+});
+
 /**
  * A driver over a fresh page of a Chromium launched for the test, at
  * Playwright's own size; at `before` already, when given, as the driver starts.
@@ -136,6 +203,8 @@ const drivenAt = (viewport?: OwnViewport, passkeys: PasskeyMode = "wait", before
       const path = new URL(route.request().url()).pathname;
       const body = PAGES[path];
       if (path === "/refused") return route.abort("connectionrefused");
+      if (path === "/slow") return answerLate(route);
+      if (path === "/never") return;
       return body === undefined
         ? route.fulfill({ status: 404, body: "" })
         : route.fulfill({ contentType: "text/html", body });
@@ -176,7 +245,7 @@ const centreOf = (tree: string, name: string) => {
 
 describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
   it.live(
-    "acts by the refs of the latest snapshot, and refuses them once the page changed",
+    "acts by the refs of a page, and refuses them once the tab went to another",
     () =>
       Effect.gen(function* () {
         const driver = yield* driven;
@@ -216,6 +285,220 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
           reason(yield* Effect.flip(driver.act({ action: "click", locator: send }))),
           "stale-ref",
         );
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "says what an action changed once the page is done with it, to each reader since they read it",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/saves` }, {});
+        // A page they have not read comes whole.
+        const first = yield* driver.readChanges("ana");
+        assert.isUndefined(first.change);
+        const add = refOf(first.tree ?? "", "Add");
+        yield* driver.act({ action: "click", locator: add });
+        const added = yield* driver.readChanges("ana");
+        assert.strictEqual(added.change?.kind, "changed");
+        assert.match(added.change?.lines ?? "", /^\+ .*listitem \[ref=\S+\]: Bread$/m);
+        assert.isUndefined(added.waiting);
+        assert.notMatch(added.change?.lines ?? "", /^[+~-] .*Tea/m);
+        assert.include((yield* driver.readChanges("rui")).tree ?? "", "Bread");
+
+        const idle = refOf(first.tree ?? "", "Idle");
+        yield* driver.act({ action: "click", locator: idle });
+        yield* driver.readChanges("ana");
+        yield* driver.act({ action: "click", locator: idle });
+        assert.strictEqual((yield* driver.readChanges("ana")).change?.kind, "none");
+
+        // A server slower than the wait is told apart from a step that did nothing.
+        yield* driver.act({ action: "click", locator: refOf(first.tree ?? "", "Pay") });
+        const paying = yield* driver.readChanges("ana");
+        assert.strictEqual(paying.change?.kind, "focus");
+        assert.isTrue(paying.waiting);
+
+        // A new address of the same document is the same page: its refs go on, and so does the reader.
+        yield* driver.act({ action: "click", locator: refOf(first.tree ?? "", "Rename") });
+        const renamed = yield* driver.readChanges("ana");
+        assert.strictEqual(renamed.url, `${SITE}/saves/new`);
+        assert.isDefined(renamed.change);
+        yield* driver.act({ action: "click", locator: add });
+
+        yield* driver.navigate({ kind: "url", url: `${SITE}/form` }, {});
+        assert.include((yield* driver.readChanges("ana")).tree ?? "", '"Send"');
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "says a request is still open until a reading told of it, once, past a dialog, a timer and the navigation that opened it",
+    () =>
+      Effect.gen(function* () {
+        // Before the browser, so it closes after it, with no request still open.
+        const site = yield* answersInParts;
+        const driver = yield* driven;
+        const click = (name: string) => driver.act({ action: "click", locator: `text="${name}"` });
+        yield* driver.navigate({ kind: "url", url: `${SITE}/saves` }, {});
+        yield* driver.readChanges("ana");
+        yield* click("Pay and tell");
+        assert.strictEqual((yield* driver.readChanges("ana")).dialog?.message, "Sending");
+        yield* driver.answerDialog(true);
+        assert.isTrue((yield* driver.readChanges("ana")).waiting);
+        // Told once: a later step that starts nothing is not said to wait for it.
+        yield* click("Idle");
+        assert.isUndefined((yield* driver.readChanges("ana")).waiting);
+        yield* click("Pay once");
+        const later = yield* driver.readChanges("ana");
+        assert.strictEqual(later.change?.kind, "focus");
+        assert.isTrue(later.waiting);
+
+        yield* driver.navigate({ kind: "url", url: `${SITE}/chat` }, {});
+        yield* driver.snapshot({ includeImage: false, reader: "ana" });
+        yield* click("Idle");
+        assert.isTrue((yield* driver.readChanges("ana")).waiting);
+        yield* click("Idle");
+        assert.isUndefined((yield* driver.readChanges("ana")).waiting);
+
+        // The next request began before the body of the one it follows had ended.
+        yield* driver.navigate({ kind: "url", url: `${site}/pays` }, {});
+        yield* driver.readChanges("ana");
+        yield* click("Pay");
+        assert.isTrue((yield* driver.readChanges("ana")).waiting);
+      }).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest)),
+    60_000,
+  );
+
+  it.live(
+    "answers with a dialog that opens while the page is read, and soon on a page with a frame that never loads",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate(
+          { kind: "url", url: `${SITE}/embeds` },
+          { readiness: "domContentLoaded" },
+        );
+        // Its frame holds each reading for a second or more, so a dialog opens in the middle of one.
+        yield* driver.readChanges("ana");
+        yield* driver.act({ action: "click", locator: "text=Idle" });
+        const began = yield* Clock.currentTimeMillis;
+        assert.strictEqual((yield* driver.readChanges("ana")).change?.kind, "focus");
+        assert.isBelow((yield* Clock.currentTimeMillis) - began, 7_000);
+        // A reading that ends late saw the page early: what came meanwhile is looked for again.
+        yield* driver.act({ action: "click", locator: "text=Close" });
+        assert.include((yield* driver.readChanges("ana")).change?.lines ?? "", "closed");
+
+        const warnSoon = driver.evaluate({
+          expression: "void setTimeout(() => alert('Late'), 500)",
+          awaitPromise: false,
+        });
+        yield* warnSoon;
+        assert.strictEqual((yield* driver.readChanges("ana")).dialog?.message, "Late");
+        yield* driver.answerDialog(true);
+        yield* warnSoon;
+        const refused = yield* Effect.flip(driver.snapshot({ includeImage: false }));
+        assert.strictEqual(refused.reason, "refused");
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "gives the page to a reader whose first reading was refused or found nothing",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/saves` }, {});
+        const part = { includeImage: false, reader: "ana" };
+        const refused = yield* Effect.flip(driver.snapshot({ ...part, within: "j3-gone-e1" }));
+        assert.strictEqual(refused.reason, "stale-ref");
+        assert.strictEqual((yield* driver.snapshot({ ...part, find: "invoice" })).found, 0);
+        yield* driver.act({ action: "click", locator: "text=Idle" });
+        assert.include((yield* driver.readChanges("ana")).tree ?? "", "What a page says besides.");
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "reads a page that never goes quiet all the same, a moment after the action",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/polls` }, {});
+        const { tree } = yield* driver.snapshot({ includeImage: false, reader: "ana" });
+        yield* driver.act({ action: "click", locator: refOf(tree, "Press") });
+        const began = yield* Clock.currentTimeMillis;
+        const { change } = yield* driver.readChanges("ana");
+        assert.include(change?.lines ?? "", "pressed");
+        assert.isBelow((yield* Clock.currentTimeMillis) - began, 5_000);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "keeps the refs of a page and its other frames when one frame goes on, and ends only that one's",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        // From its second document on, Playwright writes the refs of the page as it does a frame's.
+        yield* driver.navigate({ kind: "url", url: `${SITE}/other` }, {});
+        yield* driver.navigate({ kind: "url", url: `${SITE}/ads` }, {});
+        const { tree = "" } = yield* driver.readChanges("ana");
+        const ad = driver.page.frames().find((frame) => frame.url().endsWith("/ad"));
+        const click = (name: string) =>
+          driver.act({ action: "click", locator: refOf(tree, name) }).pipe(
+            Effect.andThen(driver.state),
+            Effect.map(({ title }) => title),
+          );
+        // A new address of the same document is no other one.
+        yield* Effect.promise(async () => ad?.evaluate("location.hash = 'more'"));
+        assert.strictEqual(yield* click("Offer"), "offered");
+
+        yield* Effect.promise(async () => ad?.goto(`${SITE}/ad?next`));
+        assert.strictEqual(reason(yield* Effect.flip(click("Offer"))), "stale-ref");
+        assert.strictEqual(yield* click("Add"), "added");
+        const { change } = yield* driver.readChanges("ana");
+        assert.match(change?.lines ?? "", /^\+ .*button "Offer"/m);
+        assert.notMatch(change?.lines ?? "", /^[-+] .*"(?:Add|Pay)"/m);
+        // Its number is taken by the new one now.
+        assert.strictEqual(reason(yield* Effect.flip(click("Offer"))), "stale-ref");
+        assert.strictEqual(yield* click("Pay"), "paid");
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "finds and reads on to what is past an answer's end, with refs that act, and never a hidden value",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/orders` }, {});
+        const whole = yield* driver.snapshot({ includeImage: false });
+        assert.isTrue(whole.truncated);
+        assert.notInclude(whole.tree, "Refund 1500");
+        assert.include(whole.tree, "Next page");
+        const { tree, found } = yield* driver.snapshot({
+          includeImage: false,
+          find: "refund 1500",
+        });
+        assert.strictEqual(found, 1);
+        yield* driver.act({ action: "click", locator: refOf(tree, "Refund 1500") });
+        assert.strictEqual((yield* driver.state).title, "refunded 1500");
+
+        const [, from = ""] = /… \d+ more(?: lines)? from (\S+)/.exec(whole.tree) ?? [];
+        const next = yield* driver.snapshot({ includeImage: false, from });
+        const [, first = ""] = /"Refund (\d+)"/.exec(next.tree) ?? [];
+        assert.include(whole.tree, `"Refund ${Number(first) - 1}"`);
+        const alone = yield* driver.snapshot({
+          includeImage: false,
+          within: refOf(tree, "Refund 1500"),
+        });
+        assert.strictEqual(alone.tree.split("\n").length, 1);
+
+        yield* driver.navigate({ kind: "url", url: `${SITE}/secret` }, {});
+        const secret = yield* driver.snapshot({ includeImage: false, find: "hunter-two-secret" });
+        assert.strictEqual(secret.found, 0);
+        assert.notInclude(secret.tree, "hunter");
       }).pipe(Effect.scoped),
     60_000,
   );

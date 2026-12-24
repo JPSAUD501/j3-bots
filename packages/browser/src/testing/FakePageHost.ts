@@ -32,6 +32,7 @@ import {
   type CardFields,
   type BrowserViewArea,
   type LoginFillFields,
+  MAX_BROWSER_SNAPSHOT_LENGTH,
 } from "@j3-bots/contracts";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -46,6 +47,8 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { addressOf } from "../driver/address.ts";
 import { withoutBoxes } from "../driver/frameBoxes.ts";
+import { treeChange } from "../driver/treeChange.ts";
+import { treeFind, treeWithin } from "../driver/treePart.ts";
 import type { PageHost, PageHostPayload } from "../PageHost.ts";
 
 /**
@@ -266,6 +269,8 @@ interface FakeTab {
   /** How many documents the tab has shown: a ref holds within one. */
   generation: number;
   readonly refs: Set<string>;
+  /** The tree each reader last read of this document. */
+  readonly read: Map<string, string>;
 }
 
 interface Watcher {
@@ -490,6 +495,7 @@ export const makeFakePageHost = (
         };
         tab.generation += 1;
         tab.refs.clear();
+        tab.read.clear();
         return Effect.void;
       });
 
@@ -556,6 +562,17 @@ export const makeFakePageHost = (
           }).pipe(Effect.asVoid);
         return { download: id, finish, end };
       });
+    /** The tab's page as its tree stands now, each ref the fake's own. */
+    const treeOf = (tab: FakeTab, boxes: boolean) => {
+      const served = (pages.get(tab.state.url) ?? BLANK).tree;
+      // A page's tree is served with its boxes, as a host without `snapshotBoxes` always gives them.
+      const shown = capabilities.snapshotBoxes === true && !boxes ? withoutBoxes(served) : served;
+      return shown.replace(NATIVE_REF, (_match, native: string) => {
+        const ref = `fake-${tab.generation}-${native}`;
+        tab.refs.add(ref);
+        return `[ref=${ref}]`;
+      });
+    };
     const host: FakePageHost = {
       // Built at each call: the tabs and the store are the host's as they are now.
       hello: record("host.hello").pipe(
@@ -604,6 +621,7 @@ export const makeFakePageHost = (
                 private: input.private,
                 generation: 0,
                 refs: new Set(),
+                read: new Map(),
               };
               return (input.url === undefined ? Effect.void : go(tab, input.url)).pipe(
                 Effect.andThen(
@@ -639,19 +657,35 @@ export const makeFakePageHost = (
             Effect.as(found.state),
           ),
         ),
-      snapshot: ({ tab, boxes }) =>
+      snapshot: ({ tab, boxes, reader, within, find: wanted }) =>
         onTab("tab.snapshot", tab, (found) =>
+          Effect.suspend(() => {
+            const tree = treeOf(found, boxes === true);
+            const part =
+              wanted !== undefined
+                ? treeFind(tree, wanted, MAX_BROWSER_SNAPSHOT_LENGTH)
+                : within !== undefined
+                  ? treeWithin(tree, within, tree.length)
+                  : { tree, truncated: false };
+            if (part === undefined)
+              return Effect.fail(new BrowserHostError({ reason: "stale-ref" }));
+            // As the driver does: a part is a reading only as the first, and once it shows something.
+            const whole = wanted === undefined && within === undefined;
+            if (reader !== undefined && (whole || (part.tree !== "" && !found.read.has(reader))))
+              found.read.set(reader, treeOf(found, false));
+            return Effect.succeed({ ...found.state, ...part });
+          }),
+        ),
+      changes: ({ tab, reader }) =>
+        onTab("tab.changes", tab, (found) =>
           Effect.sync(() => {
-            const served = (pages.get(found.state.url) ?? BLANK).tree;
-            // A page's tree is served with its boxes, as a host without `snapshotBoxes` always gives them.
-            const shown =
-              capabilities.snapshotBoxes === true && boxes !== true ? withoutBoxes(served) : served;
-            const tree = shown.replace(NATIVE_REF, (_match, native: string) => {
-              const ref = `fake-${found.generation}-${native}`;
-              found.refs.add(ref);
-              return `[ref=${ref}]`;
-            });
-            return { ...found.state, tree, truncated: false };
+            if (found.state.dialog !== null) return found.state;
+            const before = found.read.get(reader);
+            const tree = treeOf(found, false);
+            found.read.set(reader, tree);
+            return before === undefined
+              ? { ...found.state, tree, truncated: false }
+              : { ...found.state, change: { ...treeChange(before, tree), truncated: false } };
           }),
         ),
       act: ({ tab, action }) =>

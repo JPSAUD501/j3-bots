@@ -31,7 +31,7 @@ export { Secrets } from "../secrets/Secrets.ts";
 export { Usage } from "../turns/Usage.ts";
 export { Browser } from "../browser/Browser.ts";
 export type { FakePageHost } from "@j3-bots/browser/testing";
-export { botOpens, TestServerBrowser } from "./browser.ts";
+export { botOpens, by, TestServerBrowser } from "./browser.ts";
 export { TestCloudSpeech } from "./cloudSpeech.ts";
 export { TestDiskSpace } from "./diskSpace.ts";
 export { TestPwnedPasswords } from "./pwnedPasswords.ts";

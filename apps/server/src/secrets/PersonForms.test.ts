@@ -16,6 +16,7 @@ import * as Fiber from "effect/Fiber";
 import * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
 import { Browser } from "../browser/Browser.ts";
+import { by } from "../testing/browser.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { createBot } from "../testing/turns.ts";
 import { PersonForms } from "./PersonForms.ts";
@@ -242,11 +243,11 @@ it.effect("fills no address into a tab while a bot the address does not allow is
     const fill = forms.fillTab({ id, tab, device: laptop }).pipe(Effect.orDie);
 
     // A bot the address allows may read the page it is filled into.
-    yield* browser.tools.snapshot(ana.id, { tab }).pipe(Effect.orDie);
+    yield* browser.tools.snapshot(by(ana.id), { tab }).pipe(Effect.orDie);
     assert.deepStrictEqual(yield* fill, { _tag: "filled", fields: 5 });
 
     // Another could read the address in its fields.
-    yield* browser.tools.snapshot(bea.id, { tab }).pipe(Effect.orDie);
+    yield* browser.tools.snapshot(by(bea.id), { tab }).pipe(Effect.orDie);
     assert.deepStrictEqual(yield* fill, { _tag: "refused", reason: "bots" });
     assert.lengthOf(yield* host.formFills, 1);
   }).pipe(Effect.provide(TestDomain.layer)),
@@ -330,7 +331,7 @@ it.effect(
         yield* Effect.yieldNow;
       }
       // Meanwhile a bot the card does not allow comes onto the tab, where it could read it.
-      yield* browser.tools.snapshot(bea.id, { tab }).pipe(Effect.orDie);
+      yield* browser.tools.snapshot(by(bea.id), { tab }).pipe(Effect.orDie);
       yield* answer;
 
       assert.deepStrictEqual(yield* Fiber.join(filling), { _tag: "refused", reason: "bots" });

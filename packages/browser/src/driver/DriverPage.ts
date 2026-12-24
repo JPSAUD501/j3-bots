@@ -17,6 +17,7 @@ import {
   type BrowserImage,
   type BrowserLoadError,
   type BrowserNavigation,
+  type BrowserPageChanges,
   type BrowserPageInput,
   type BrowserPageSnapshot,
   type BrowserPageState,
@@ -58,7 +59,8 @@ import { hostErrorOf } from "./errors.ts";
 import { pointerArrival } from "./pointerPace.ts";
 import { handleTarget, locatorTarget, type Target } from "./target.ts";
 import { actTarget, stepName, type TreeTarget, treeTargets } from "./targetName.ts";
-import { frameRefs, placeFrames } from "./frameBoxes.ts";
+import { frameRefs, placeFrames, withoutBoxes } from "./frameBoxes.ts";
+import { makeFrameDocuments, prefixOf } from "./frameDocuments.ts";
 import { FramesChanged, openReaders, type FrameReader } from "./frames.ts";
 import { type FillRequest, makeFill } from "./fill.ts";
 import { type FormFillRequest, makeFormFill } from "./formFill.ts";
@@ -71,6 +73,9 @@ import {
   withoutTreeDataPayloads,
 } from "./redact.ts";
 import { imageSize, jsonBytes } from "./bytes.ts";
+import { makeSettling } from "./settle.ts";
+import { treeChange } from "./treeChange.ts";
+import { cutLines, cutTree, treeFind, treeFrom, treeWithin } from "./treePart.ts";
 import type { PageReach } from "./pageReach.ts";
 import { type PasskeyMode, watchPasskeys } from "./passkeys.ts";
 
@@ -126,11 +131,25 @@ export interface DriverPage {
    * The page as a bot reads it, with refs that hold until the document
    * changes. Hidden values are masked. With `boxes`, each element carries
    * its box in the viewport's CSS pixels, what a frame holds included.
+   * `within`, `find` or `from` gives a part of the tree instead (`treePart.ts`).
+   * `reader` names who reads it, for `readChanges` to say what changed since.
    */
   readonly snapshot: (options: {
     readonly includeImage: boolean;
     readonly boxes?: boolean | undefined;
+    readonly reader?: string | undefined;
+    readonly within?: string | undefined;
+    readonly find?: string | undefined;
+    readonly from?: string | undefined;
   }) => Effect.Effect<BrowserPageSnapshot, BrowserHostError>;
+  /**
+   * The page once it is done with the last action's work (`settle.ts`), and
+   * what of its tree changed since `reader` last read it. The tree itself
+   * when that is a document they have not read, or most of it changed; the
+   * page alone while it waits on a dialog. `waiting` when that work was not
+   * all done by the time it was read.
+   */
+  readonly readChanges: (reader: string) => Effect.Effect<BrowserPageChanges, BrowserHostError>;
   readonly act: (
     action: BrowserAction,
     pointer?: PointerReporter,
@@ -197,6 +216,11 @@ export interface DriverPage {
 
 const SNAPSHOT_TIMEOUT_MS = 10_000;
 const FRAME_ANSWER_MS = 1_000;
+/**
+ * How long the tree may take on a page with a frame that has no document yet: Playwright waits
+ * for one all the time it has.
+ */
+const SILENT_FRAME_TREE_MS = 1_500;
 
 /** A picture of the page, as the DevTools protocol sends it (`Page.screencastFrame`). */
 interface ScreencastFrameEvent {
@@ -211,6 +235,8 @@ const REF_LOOKUP_MS = 1_000;
 /** Beyond an action's own time, for the steps Playwright gives no timeout of their own. */
 const ACTION_GRACE_MS = 1_000;
 const UNRESPONSIVE_SCRIPT_MS = 1_000;
+/** The most readers a page remembers the tree of. */
+const MAX_READERS = 16;
 const MAX_SCREENSHOT_WIDTH = 1280;
 const MAX_TARGET_CHARS = 200;
 /** How long reading whether a box is checked may take, before a click and once it is done. */
@@ -243,6 +269,8 @@ interface Spot {
 }
 /** A ref named alone, as `aria-ref=<ref>`. */
 const REF_ALONE = /^\s*aria-ref\s*=\s*(\S+)\s*$/;
+/** A ref where only one can stand, given as an action's is or by itself. */
+const bareRef = (given: string) => REF_ALONE.exec(given)?.[1] ?? given;
 
 /** What an action did, each part where it is known. */
 interface DidParts {
@@ -316,6 +344,18 @@ const parseNetError = (errorText: string) => {
   return { description, code: NET_ERROR_CODES[description] ?? -2 };
 };
 
+/** A ref as Playwright gave it, and, for one in a frame, the frame and which of its documents. */
+interface GivenRef {
+  readonly native: string;
+  readonly within?: { readonly frame: Frame; readonly document: number };
+}
+
+/** Which document of a frame a tree was read in: no frame when that is not sure, and its refs are given out dead. */
+interface FrameHeld {
+  readonly document: number;
+  readonly frame: Frame | undefined;
+}
+
 const NATIVE_REF = /\[ref=((?:f\d+)?e\d+)\]/g;
 
 const isDocumentState = Schema.is(Schema.Struct({ title: Schema.String, loading: Schema.Boolean }));
@@ -374,20 +414,26 @@ export const makeDriverPage = (options: {
 
     // Refs carry a namespace of this driver and a count of the documents it has shown, so a
     // ref from another tab, an earlier document or before a restart never names an element
-    // here. Within one document the browser keeps an element's number, so a ref holds
-    // across snapshots until the main frame navigates or a frame detaches.
+    // here. Within one document the browser keeps an element's number while its role and its
+    // name stay, so a ref holds across snapshots. A frame's numbers start again with each
+    // document of its own, so a ref in a frame carries a count of that frame's too.
     const namespace = (yield* Random.nextIntBetween(0, 0x7fffffff)).toString(36);
     let sequence = 0;
     let generation = "";
-    const refs = new Map<string, string>();
+    const refs = new Map<string, GivenRef>();
     /** The element each ref names, as the snapshot that gave it out named it, for an action's step. */
     const named = new Map<string, TreeTarget>();
+    /** The tree each reader last read of this document, whole, the latest reader last. */
+    const lastRead = new Map<string, string>();
+    /** How many trees were read, for the last to say which refs go on. */
+    let treesRead = 0;
     /** Held while the browser numbers elements, and while a ref's element is looked up. */
     const refLock = yield* Semaphore.make(1);
     const forget = () => {
       generation = `${namespace}-${(++sequence).toString(36)}`;
       refs.clear();
       named.clear();
+      lastRead.clear();
     };
     forget();
 
@@ -401,6 +447,7 @@ export const makeDriverPage = (options: {
     const onDocument = (event: { readonly frame: { readonly parentId?: string } }) => {
       // The main frame's, and only on a new document: one within it is `navigatedWithinDocument`.
       if (event.frame.parentId !== undefined) return;
+      forget();
       documents += 1;
       passkeys.navigated();
     };
@@ -413,13 +460,20 @@ export const makeDriverPage = (options: {
       readonly seen: boolean;
     } | null = null;
     const onFrameNavigated = (frame: Frame) => {
-      if (frame !== page.mainFrame()) return;
-      forget();
       // A new document has no dialog: one left open went with the page.
-      dialog = undefined;
+      if (frame === page.mainFrame()) dialog = undefined;
     };
+    const frameDocuments = yield* makeFrameDocuments({
+      page,
+      gone: (frame) => {
+        for (const [ref, given] of refs) {
+          if (given.within?.frame !== frame) continue;
+          refs.delete(ref);
+          named.delete(ref);
+        }
+      },
+    });
     const onFrameDetached = (frame: Frame) => {
-      forget();
       const session = frameSessions.get(frame);
       frameSessions.delete(frame);
       void session?.then((opened) => opened.detach()).catch(() => undefined);
@@ -458,6 +512,12 @@ export const makeDriverPage = (options: {
     cdp.on("Page.windowOpen", onWindowOpen);
     // The page's events reach this session only once it asks for them.
     yield* attempt(() => cdp.send("Page.enable")).pipe(Effect.ignore);
+    const settling = yield* makeSettling({
+      page,
+      cdp,
+      leaving,
+      stuck: () => openDialog() !== null,
+    });
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         cdp.off("Page.javascriptDialogClosed", onDialogClosed);
@@ -567,9 +627,10 @@ export const makeDriverPage = (options: {
       Effect.acquireRelease(
         refLock.withPermits(1)(
           Effect.gen(function* () {
-            const native = refs.get(ref);
+            const given = refs.get(ref);
             const taken = generation;
-            if (native === undefined) return yield* new BrowserHostError({ reason: "stale-ref" });
+            if (given === undefined) return yield* new BrowserHostError({ reason: "stale-ref" });
+            const { native, within } = given;
             const handle = yield* attempt(() =>
               page.locator(`aria-ref=${native}`).elementHandle({ timeout: REF_LOOKUP_MS }),
             ).pipe(
@@ -578,7 +639,10 @@ export const makeDriverPage = (options: {
                 () => Effect.fail(new BrowserHostError({ reason: "stale-ref" })),
               ),
             );
-            if (generation !== taken) {
+            // Asked once it is found: the frame may have gone to another document until then.
+            const held =
+              within === undefined || (yield* frameDocuments.of(within.frame)) === within.document;
+            if (generation !== taken || !held) {
               void handle.dispose().catch(() => undefined);
               return yield* new BrowserHostError({ reason: "stale-ref" });
             }
@@ -600,7 +664,7 @@ export const makeDriverPage = (options: {
         return Effect.fail(
           new BrowserHostError({
             reason: "invalid-target",
-            detail: "A ref goes alone, as aria-ref=<ref> from the latest snapshot.",
+            detail: "A ref goes alone, as aria-ref=<ref>, with a ref the page was read with.",
           }),
         );
       return Effect.map(elementOf(ref), (handle) => handleTarget(name, handle));
@@ -734,16 +798,14 @@ export const makeDriverPage = (options: {
       });
     });
 
+    const dialogWaits = () =>
+      new BrowserHostError({
+        reason: "refused",
+        detail: "A dialog on the page waits for an answer. Answer it first.",
+      });
     /** A page that waits on a dialog runs no script: page work waits until it is answered. */
     const noDialog = Effect.suspend(() =>
-      openDialog() === null
-        ? Effect.void
-        : Effect.fail(
-            new BrowserHostError({
-              reason: "refused",
-              detail: "A dialog on the page waits for an answer. Answer it first.",
-            }),
-          ),
+      openDialog() === null ? Effect.void : Effect.fail(dialogWaits()),
     );
 
     /**
@@ -1018,7 +1080,9 @@ export const makeDriverPage = (options: {
         const deadline = yield* deadlineIn(timeoutMs);
         const openedBefore = windowsOpened;
         return yield* Effect.raceFirst(
-          runAction(action, deadline, pointer).pipe(Effect.scoped),
+          settling.during(runAction(action, deadline, pointer).pipe(Effect.scoped), {
+            typing: action.action === "type",
+          }),
           dialogOpens.pipe(
             Effect.andThen(
               Effect.suspend(() =>
@@ -1112,6 +1176,7 @@ export const makeDriverPage = (options: {
       Effect.option,
     );
 
+    /** The page and its whole tree, masked, each ref the bots' own. */
     const capture = Effect.fn("capture")(function* (
       includeImage: boolean,
       boxes: boolean,
@@ -1123,11 +1188,34 @@ export const makeDriverPage = (options: {
         catch: (cause) => (isFramesChanged(cause) ? new SnapshotPageChanged() : hostErrorOf(cause)),
       });
       const before = yield* readFrames(readers, frames);
-      // Leaves time for the second read.
-      const treeTimeout = Math.max(1, (yield* remaining(deadline)) - 2_000);
-      const read = attempt(() => page.ariaSnapshot({ mode: "ai", boxes, timeout: treeTimeout }));
-      const tree = yield* refLock.withPermits(1)(
-        boxes ? Effect.flatMap(read, boxesInViewport) : read,
+      const readWithin = (timeout: number) =>
+        attempt(() => page.ariaSnapshot({ mode: "ai", boxes, timeout }));
+      // Leaves time for the second read of the frames.
+      const wholeRead = Effect.flatMap(remaining(deadline), (left) =>
+        readWithin(Math.max(1, left - 2_000)),
+      );
+      const { tree, holding, turn } = yield* refLock.withPermits(1)(
+        Effect.gen(function* () {
+          const turn = ++treesRead;
+          const before = yield* frameDocuments.now;
+          // The page's own tree may need longer than that too, and then has its whole time.
+          const read = frameDocuments.silent()
+            ? readWithin(SILENT_FRAME_TREE_MS).pipe(Effect.catchIf(isTimeoutError, () => wholeRead))
+            : wholeRead;
+          const tree = yield* boxes ? Effect.flatMap(read, boxesInViewport) : read;
+          const behind = yield* frameDocuments.behind(tree);
+          const after = yield* frameDocuments.now;
+          const holding = new Map(
+            [...behind].map(([prefix, frame]): readonly [string, FrameHeld] => {
+              const document = frame === undefined ? undefined : after.get(frame);
+              // One that took another document meanwhile: a ref may name an element of either.
+              if (frame === undefined || document === undefined || before.get(frame) !== document)
+                return [prefix, { document: document ?? 0, frame: undefined }];
+              return [prefix, { document, frame }];
+            }),
+          );
+          return { tree, holding, turn };
+        }),
       );
       const after = yield* readFrames(readers, frames, before);
       // A value that changed between the reads may be in the tree under neither.
@@ -1165,31 +1253,54 @@ export const makeDriverPage = (options: {
       // `data:` payloads go before masking, which could hide the scheme behind a value's dots.
       const redacted = withoutTreeDataPayloads(tree);
       const masked = dotted._tag === "pattern" ? maskTree(redacted, dotted.pattern) : redacted;
+      const given = new Set<string>();
       const rewritten = masked.replace(NATIVE_REF, (_match, native: string) => {
-        const ref = `j3-${taken}-${native}`;
-        refs.set(ref, native);
+        const held = holding.get(prefixOf(native));
+        const later = held !== undefined && held.document > 0 ? `.${held.document}` : "";
+        const ref = `j3-${taken}-${native}${later}`;
+        if (held === undefined) refs.set(ref, { native });
+        else if (held.frame !== undefined)
+          refs.set(ref, { native, within: { frame: held.frame, document: held.document } });
+        given.add(ref);
         return `[ref=${ref}]`;
       });
       for (const [ref, target] of treeTargets(rewritten)) named.set(ref, target);
-      const truncated = rewritten.length > MAX_BROWSER_SNAPSHOT_LENGTH;
-      const cut = truncated ? cutTree(rewritten) : rewritten;
+      // The browser finds a ref in the last tree read alone, so one that is not there names nothing
+      // any more. A frame that did not answer in time keeps the tree it was read in before.
+      if (turn === treesRead) {
+        const read = new Set([...holding.values()].map(({ frame }) => frame));
+        for (const [ref, { within }] of refs) {
+          if (given.has(ref) || (within !== undefined && !read.has(within.frame))) continue;
+          refs.delete(ref);
+          named.delete(ref);
+        }
+      }
       return {
-        ...page_,
-        title: dotted._tag === "pattern" ? maskText(page_.title, dotted.pattern) : page_.title,
-        tree: cut,
-        truncated,
+        page: {
+          ...page_,
+          title: dotted._tag === "pattern" ? maskText(page_.title, dotted.pattern) : page_.title,
+        },
+        tree: rewritten,
         ...(Option.isSome(viewportNow) ? { viewport: viewportNow.value } : {}),
         ...(image === undefined ? {} : { image }),
       };
     });
 
-    const snapshot = Effect.fn("snapshot")(function* (options: {
-      readonly includeImage: boolean;
-      readonly boxes?: boolean | undefined;
-    }) {
-      yield* noDialog;
+    /**
+     * The page read whole, once it holds still for it. None when a dialog holds it, or opens
+     * meanwhile, as the page answers nothing then.
+     */
+    const readPage = Effect.fn("readPage")(function* (includeImage: boolean, boxes: boolean) {
+      if (openDialog() !== null) return undefined;
+      const read = yield* Effect.raceFirst(
+        readStill(includeImage, boxes),
+        Effect.as(dialogOpens, undefined),
+      );
+      return openDialog() === null ? read : undefined;
+    });
+    const readStill = Effect.fn("readStill")(function* (includeImage: boolean, boxes: boolean) {
       const deadline = yield* deadlineIn(SNAPSHOT_TIMEOUT_MS);
-      const once = capture(options.includeImage, options.boxes ?? false, deadline);
+      const once = capture(includeImage, boxes, deadline);
       // A page that changed while it was read is read once more, within the same time.
       return yield* once.pipe(
         Effect.catchTag("SnapshotPageChanged", () =>
@@ -1206,6 +1317,68 @@ export const makeDriverPage = (options: {
             ),
         }),
       );
+    });
+
+    /** Keeps `tree` as what `reader` last read, in place of what they read before. */
+    const keepRead = (reader: string, tree: string) => {
+      lastRead.delete(reader);
+      lastRead.set(reader, tree);
+      const [oldest] = lastRead.keys();
+      if (lastRead.size > MAX_READERS && oldest !== undefined) lastRead.delete(oldest);
+    };
+
+    const snapshot: DriverPage["snapshot"] = Effect.fn("snapshot")(function* (options) {
+      const { reader, within, find, from, boxes = false } = options;
+      const read = yield* readPage(options.includeImage, boxes);
+      if (read === undefined) return yield* dialogWaits();
+      const { page: now, tree, ...rest } = read;
+      const limit = MAX_BROWSER_SNAPSHOT_LENGTH;
+      const part =
+        within !== undefined
+          ? treeWithin(tree, bareRef(within), limit)
+          : find !== undefined
+            ? treeFind(tree, find, limit)
+            : from !== undefined
+              ? treeFrom(tree, bareRef(from), limit)
+              : cutTree(tree, limit);
+      if (part === undefined) return yield* new BrowserHostError({ reason: "stale-ref" });
+      const whole = within === undefined && find === undefined && from === undefined;
+      // Who asked for a part has not read the rest: what changed there since they did is news
+      // still. A first part counts as their reading once it shows something of the page.
+      if (reader !== undefined && (whole || (part.tree !== "" && !lastRead.has(reader))))
+        keepRead(reader, boxes ? withoutBoxes(tree) : tree);
+      return { ...now, ...part, ...rest };
+    });
+
+    const readChanges: DriverPage["readChanges"] = Effect.fn("readChanges")(function* (reader) {
+      let ended = yield* settling.settled;
+      const before = lastRead.get(reader);
+      const readAt = yield* Clock.currentTimeMillis;
+      let read = yield* readPage(false, false);
+      if (read === undefined) return yield* state;
+      const compare = (tree: string) =>
+        before === undefined ? undefined : treeChange(before, tree);
+      let change = compare(read.tree);
+      if (ended === "quiet" && change !== undefined && change.kind !== "changed") {
+        const again = yield* settling.settledAgain(readAt);
+        if (again !== undefined) {
+          ended = again;
+          read = yield* readPage(false, false);
+          if (read === undefined) return yield* state;
+          change = compare(read.tree);
+        }
+      }
+      const { page: shown, tree, ...rest } = read;
+      const now = ended === "waiting" ? { ...shown, waiting: true as const } : shown;
+      // A document that came while it was read is one they have not read.
+      const known = lastRead.get(reader) === before;
+      keepRead(reader, tree);
+      if (ended === "waiting") settling.saidWaiting();
+      const limit = MAX_BROWSER_SNAPSHOT_LENGTH;
+      // Most of a page changed is easier read as the page it is now.
+      return change !== undefined && known && change.lines.length <= tree.length / 2
+        ? { ...now, change: { ...change, ...cutLines(change.lines, limit) } }
+        : { ...now, ...cutTree(tree, limit), ...rest };
     });
 
     // ---------------------------------------------------------------------
@@ -1514,14 +1687,15 @@ export const makeDriverPage = (options: {
      * speaks, and neither goes on until then.
      */
     const navigate = (to: BrowserNavigation, options: Parameters<typeof goTo>[1]) =>
-      Effect.andThen(Effect.raceFirst(goTo(to, options), dialogOpens), state);
+      Effect.andThen(settling.during(Effect.raceFirst(goTo(to, options), dialogOpens)), state);
 
     const answerDialog = Effect.fn("answerDialog")(function* (
       accept: boolean,
       promptText?: string,
     ) {
       if (leaving?.waits() === true) {
-        leaving.answer(accept);
+        // The page goes on to where it was going only now.
+        yield* settling.during(Effect.sync(() => leaving.answer(accept)));
         return {};
       }
       const open = dialog;
@@ -1532,7 +1706,7 @@ export const makeDriverPage = (options: {
         });
       dialog = undefined;
       const openedBefore = windowsOpened;
-      yield* attempt(() => (accept ? open.accept(promptText) : open.dismiss()));
+      yield* settling.during(attempt(() => (accept ? open.accept(promptText) : open.dismiss())));
       // The page's script goes on only now, and may open a window or another dialog. One run after
       // it, on the session that hears of windows, ends once it is done. Leaving the page runs none.
       const wentOn = Effect.suspend(() =>
@@ -1606,6 +1780,7 @@ export const makeDriverPage = (options: {
       state,
       changes,
       snapshot,
+      readChanges,
       act,
       evaluate,
       waitFor,
@@ -1627,14 +1802,6 @@ export const makeDriverPage = (options: {
       screencastAck,
     } satisfies DriverPage;
   });
-
-/** The tree cut to its limit, at a line's end where one is in reach, never inside a character. */
-const cutTree = (tree: string) => {
-  const lineEnd = tree.lastIndexOf("\n", MAX_BROWSER_SNAPSHOT_LENGTH);
-  const end = lineEnd > 0 ? lineEnd : MAX_BROWSER_SNAPSHOT_LENGTH;
-  const last = tree.charCodeAt(end - 1);
-  return tree.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end);
-};
 
 const sameValues = (a: ReadonlyArray<string>, b: ReadonlyArray<string> | undefined) =>
   b !== undefined && a.length === b.length && a.every((value, i) => value === b[i]);

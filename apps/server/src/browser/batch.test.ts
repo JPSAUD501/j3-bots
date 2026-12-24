@@ -6,10 +6,11 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
+import { by } from "../testing/browser.ts";
 import { type BatchPlanStep, type BatchTab, type BatchTools, runBatch } from "./batch.ts";
 import { BrowserToolRefused } from "./Browser.ts";
 
-const ana = BotId.make("bot-ana");
+const ana = by(BotId.make("bot-ana"));
 const tab = BrowserTabRef.make("tab-1");
 const page = (url: string): BrowserPageState => ({
   tab,
@@ -55,16 +56,16 @@ const tools = (
       return hanging.has(name) ? Effect.never : Effect.sync(value);
     });
   return {
-    navigate: (_botId, input) =>
+    navigate: (_reader, input) =>
       call(`navigate ${input.url ?? ""}`, () => {
         at = input.url ?? at;
         return page(at);
       }),
-    act: (_botId, _tab, action) =>
+    act: (_reader, _tab, action) =>
       call(`${action.action} ${"locator" in action ? (action.locator ?? "") : ""}`, () => ({})),
-    waitFor: (_botId, input) => call(`wait ${input.text ?? ""}`, () => ({})),
-    dialog: (_botId, input) => call(`dialog ${String(input.accept)}`, () => page(at)),
-    snapshot: () =>
+    waitFor: (_reader, input) => call(`wait ${input.text ?? ""}`, () => ({})),
+    dialog: (_reader, input) => call(`dialog ${String(input.accept)}`, () => page(at)),
+    read: () =>
       call("read", () => ({
         ...page(at),
         tree: `- link "Home" [ref=e1] (${at})`,
@@ -141,8 +142,8 @@ it.effect("stops before a step once the person holds the tab", () =>
       {
         ...batchTools,
         // The person takes the tab while the first step runs.
-        navigate: (botId, input) =>
-          Effect.tap(batchTools.navigate(botId, input), () => Ref.set(holds, true)),
+        navigate: (reader, input) =>
+          Effect.tap(batchTools.navigate(reader, input), () => Ref.set(holds, true)),
       },
       ana,
       onTab(Ref.get(holds)),
@@ -194,14 +195,14 @@ it.effect("ends on the tab a step made the page open, whether or not steps were 
     const reads: Array<BrowserTabRef | undefined> = [];
     const opening: BatchTools = {
       ...batchTools,
-      act: (botId, ref, action) =>
-        Effect.map(batchTools.act(botId, ref, action), (done) => ({
+      act: (reader, ref, action) =>
+        Effect.map(batchTools.act(reader, ref, action), (done) => ({
           ...done,
           opened: { tab: checkout, url: "https://pay.example/", title: "Pay" },
         })),
-      snapshot: (botId, input) => {
-        reads.push(input.tab);
-        return batchTools.snapshot(botId, input);
+      read: (reader, ref) => {
+        reads.push(ref);
+        return batchTools.read(reader, ref);
       },
     };
     const short = yield* runBatch(
@@ -236,9 +237,10 @@ it.effect(
         },
         ana,
         onTab(),
-        [go("https://shop.example/"), click("aria-ref=e4"), waitFor("Thanks")],
+        [go("https://shop.example/"), click("aria-ref=e4", true), waitFor("Thanks")],
         end,
       );
+      // The page the step asked for is the one read at the end, once.
       assert.deepStrictEqual(calls, [
         "navigate https://shop.example/",
         "click aria-ref=e4",
@@ -258,9 +260,9 @@ it.effect("reads the tab the page opened when the step it came during failed", (
     const done = yield* runBatch(
       {
         ...batchTools,
-        snapshot: (botId, input) => {
-          reads.push(input.tab);
-          return batchTools.snapshot(botId, input);
+        read: (reader, ref) => {
+          reads.push(ref);
+          return batchTools.read(reader, ref);
         },
       },
       ana,
@@ -278,15 +280,15 @@ it.effect("reads the page it was on when the new tab closed before it was read",
   Effect.gen(function* () {
     const batchTools = tools([]);
     const pay = BrowserTabRef.make("tab-pay");
-    const reads: Array<BrowserTabRef | undefined> = [];
+    const reads: Array<BrowserTabRef> = [];
     const done = yield* runBatch(
       {
         ...batchTools,
-        snapshot: (botId, input) => {
-          reads.push(input.tab);
-          return input.tab === pay
+        read: (reader, ref) => {
+          reads.push(ref);
+          return ref === pay
             ? Effect.fail(new BrowserToolRefused({ text: "No such tab." }))
-            : batchTools.snapshot(botId, input);
+            : batchTools.read(reader, ref);
         },
       },
       ana,

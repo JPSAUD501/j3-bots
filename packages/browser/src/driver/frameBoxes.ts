@@ -15,7 +15,7 @@ const indentOf = (line: string) => (line.length - line.trimStart().length) / 2;
  * it, outside a quoted name. A box past it is the page's text, not one of
  * Playwright's attributes.
  */
-const keyEnd = (line: string): number => {
+export const keyEnd = (line: string): number => {
   let quote: '"' | "'" | undefined;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
