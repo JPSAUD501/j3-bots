@@ -12,6 +12,7 @@ import type {
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
+import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
@@ -434,6 +435,17 @@ export type ModelSetting =
   | { readonly model?: undefined; readonly effort?: undefined; readonly fast?: undefined }
   | { readonly model: ModelChoice; readonly effort: EffortLevel | null; readonly fast: boolean };
 
+/** How the engine ended when J3 Bots did not ask it to, and how long it had run. */
+export interface EngineEnd {
+  /**
+   * `exited`: its process ended. `hung`: it stopped answering. `start-timeout`:
+   * it did not answer in time after it started. `port-in-use`: another program
+   * holds its port. `incompatible`: another version answered.
+   */
+  readonly reason: "exited" | "hung" | "start-timeout" | "port-in-use" | "incompatible";
+  readonly ranFor: Duration.Duration;
+}
+
 /**
  * The engine, in J3 Bots terms: projects for bot workspaces, sessions for
  * working context, turns that run in them, and the requests a turn holds on.
@@ -480,6 +492,13 @@ export class Engine extends Context.Service<
      * started names the start that gave it (`PermissionModeRefused`).
      */
     readonly starts: Stream.Stream<number | null>;
+
+    /**
+     * Each time the engine ended, or could not run, without J3 Bots asking
+     * it to, starting with the last few before the subscription. A program
+     * that holds its port counts once, however long the engine waits for it.
+     */
+    readonly ends: Stream.Stream<EngineEnd>;
 
     /**
      * Which engine is ready now. Projects, sessions and the keys they were

@@ -23,7 +23,7 @@ import * as Socket from "../admin/socket.ts";
 import * as Home from "../home/Home.ts";
 import { HOME_ENTRIES } from "../home/entries.ts";
 import * as Ports from "../system/Ports.ts";
-import { startFailure } from "./serve.ts";
+import { startFailure } from "../startFailure.ts";
 
 const SERVER = `${import.meta.dirname}/../bin.ts`;
 

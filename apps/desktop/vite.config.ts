@@ -53,6 +53,9 @@ export default defineConfig({
       entry: { main: "src/start.ts" },
       format: "esm",
       outDir: "dist",
+      // Without a hash, so the server knows every name an error report of the app's can
+      // hold (scripts/own-code.ts). Nothing caches them: the app is replaced whole.
+      outputOptions: { chunkFileNames: "[name].mjs" },
       clean: true,
       copy: [
         {

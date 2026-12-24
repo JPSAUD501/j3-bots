@@ -39,7 +39,6 @@ import type {
   BotAppSummary,
   BrowserSite,
   ClientTelemetryEvent,
-  SentTelemetryEvent,
   AvatarChoice,
   Bot,
   BotFile,
@@ -641,10 +640,10 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   readonly providerSetup?: ProviderSetupIntents;
 }
 
-/** The server's anonymous usage data (decision 0099), as a window takes part in it. */
+/** The server's anonymous usage data, as a window takes part in it. */
 interface UsageDataIntents {
-  /** The newest events the server sent, as they left, newest first; null when they could not be read. */
-  readonly sent: () => Promise<ReadonlyArray<SentTelemetryEvent> | null>;
+  /** The newest events the server sent, each as the JSON text that left, newest first; null when they could not be read. */
+  readonly sent: () => Promise<ReadonlyArray<string> | null>;
   /** Something only this window sees, told while usage data is on. */
   readonly record: (event: ClientTelemetryEvent) => void;
 }

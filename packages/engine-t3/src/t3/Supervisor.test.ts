@@ -19,6 +19,7 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Sink from "effect/Sink";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import type { EngineEnd } from "../Engine.ts";
 import { makePrivateFiles } from "./PrivateFiles.ts";
 import { type ProcessState, stateChanges, supervise } from "./Supervisor.ts";
 
@@ -143,6 +144,7 @@ describe("supervise", () => {
         beforeStart: Deferred.succeed(preparing, undefined).pipe(Effect.andThen(Effect.never)),
         checkAccess: Effect.succeed("granted"),
         reissueCredential: Effect.void,
+        ended: () => Effect.void,
         files: yield* files,
       }).pipe(Scope.provide(scope));
       yield* Deferred.await(preparing);
@@ -157,6 +159,7 @@ describe("supervise", () => {
       const port = yield* heldPort;
       const state = yield* SubscriptionRef.make<ProcessState>({ _tag: "starting" });
       let starts = 0;
+      const ends: Array<EngineEnd["reason"]> = [];
       yield* supervise({
         executable: "/nonexistent/t3",
         home: "/nonexistent/home",
@@ -169,6 +172,7 @@ describe("supervise", () => {
         }),
         checkAccess: Effect.succeed("granted"),
         reissueCredential: Effect.void,
+        ended: ({ reason }) => Effect.sync(() => void ends.push(reason)),
         files: yield* files,
       });
 
@@ -181,11 +185,13 @@ describe("supervise", () => {
         reason: "port-in-use",
       });
       assert.strictEqual(starts, 0);
+      assert.deepStrictEqual(ends, ["port-in-use"]);
     }).pipe(Effect.scoped, Effect.provide(machine)),
   );
 
   it.effect("answers a restart at once when the engine it started was incompatible", () =>
     Effect.gen(function* () {
+      const ends: Array<EngineEnd["reason"]> = [];
       const state = yield* SubscriptionRef.make<ProcessState>({ _tag: "starting" });
       const supervision = yield* supervise({
         executable: "/nonexistent/t3",
@@ -196,6 +202,7 @@ describe("supervise", () => {
         beforeStart: Effect.void,
         checkAccess: Effect.succeed("granted"),
         reissueCredential: Effect.void,
+        ended: ({ reason }) => Effect.sync(() => void ends.push(reason)),
         files: yield* files,
       });
       yield* stateChanges(state).pipe(
@@ -205,6 +212,7 @@ describe("supervise", () => {
 
       // Nothing starts the engine again, so nothing would ever answer it.
       assert.strictEqual(yield* supervision.restart, false);
+      assert.deepStrictEqual(ends, ["incompatible"]);
     }).pipe(Effect.scoped, Effect.provide(incompatibleMachine())),
   );
 });

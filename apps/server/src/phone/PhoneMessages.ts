@@ -10,6 +10,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { Entries } from "../entries/Entries.ts";
 import { failureTag } from "../logs/failureTag.ts";
+import * as CaughtErrors from "../telemetry/CaughtErrors.ts";
 import { Pipeline } from "../turns/Pipeline.ts";
 import { type PhoneInbound, PhoneLinks } from "./PhoneLinks.ts";
 
@@ -93,6 +94,7 @@ export const layer = Layer.effect(
                 (cause) =>
                   Effect.logError("A phone's reply or read could not be handled").pipe(
                     Effect.annotateLogs({ deviceId: inbound.deviceId, failure: failureTag(cause) }),
+                    Effect.andThen(CaughtErrors.report(cause)),
                   ),
               ),
             ),

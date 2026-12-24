@@ -99,6 +99,8 @@ export const SYSTEM_PROMPT_FILE = `${WORKSPACE_ENTRIES.generated}/system.md`;
  * state/shipped-skills.json  which texts in shared/skills the server installed
  * state/runtime.json     the release whose data this home holds, and a transition under way
  * state/release-feed.json  the newer releases the server last found, and whether they verified
+ * state/running.json     there while the server runs: one left behind says the last run ended badly
+ * state/crash.json       what the last run died of, for usage data, until the next start (`telemetry/CrashNotes.ts`)
  * state/screen/          what each open conversation of a bot on a screen is started with; emptied at start
  * state/npm-project/package.json  empty: the project a command connector's npm launcher runs in
  * logs/server.log        the server's log, one JSON object per line, and server.log.1 to .4 before it
@@ -125,6 +127,8 @@ export const homeLayout = (path: Path.Path, home: string) => {
     attachments: path.join(home, HOME_ENTRIES.attachments),
     shippedSkills: path.join(home, HOME_ENTRIES.state, "shipped-skills.json"),
     releaseFeed: path.join(home, HOME_ENTRIES.state, "release-feed.json"),
+    crashNote: path.join(home, HOME_ENTRIES.state, "crash.json"),
+    runningMark: path.join(home, HOME_ENTRIES.state, "running.json"),
     launcherFolder: path.join(home, HOME_ENTRIES.state, "npm-project"),
     /** Where the bots on people's screens keep their open conversations (`screen/ScreenModels.ts`). */
     screenFolder: path.join(home, HOME_ENTRIES.state, "screen"),

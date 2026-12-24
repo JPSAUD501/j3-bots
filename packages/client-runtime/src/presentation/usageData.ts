@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { SentTelemetryEvent, type Settings } from "@j3-bots/contracts";
-import * as Schema from "effect/Schema";
+import type { Settings } from "@j3-bots/contracts";
 import type { SettingsSave, UsageDataChanges } from "../stores/Settings.ts";
 
 /** The page that says what usage data holds, what it never holds, and how to turn it off. */
@@ -33,9 +32,3 @@ export const usageDataSwitch = (
     failed: save._tag === "failed",
   };
 };
-
-const encodeSent = Schema.encodeSync(Schema.toCodecJson(SentTelemetryEvent));
-
-/** Each event as the JSON it left the server as, indented to be read. */
-export const sentAsJson = (events: ReadonlyArray<SentTelemetryEvent>): ReadonlyArray<string> =>
-  events.map((event) => JSON.stringify(encodeSent(event), null, 2));

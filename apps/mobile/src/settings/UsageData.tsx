@@ -1,26 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  sentAsJson,
-  USAGE_DATA_DOCS,
-  type UsageDataSwitch,
-} from "@j3-bots/client-runtime/presentation";
+import { USAGE_DATA_DOCS, type UsageDataSwitch } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client } from "@j3-bots/client-runtime/react";
-import type { SentTelemetryEvent } from "@j3-bots/contracts";
-import { layout } from "@j3-bots/design-tokens";
+import { type SentEventLine, sentEventLines } from "@j3-bots/client-runtime/wording";
+import { layout, reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import { useNavigation } from "@react-navigation/native";
-import { ExternalLink } from "lucide-react-native";
+import { ChevronRight, ExternalLink } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
+import {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon.tsx";
+import { AnimatedView } from "../conversation/animated.ts";
 import { Problem, Quiet, SkeletonRows, SwitchRow } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Navigation } from "../navigation.tsx";
+import { usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
 
-// The server's switch for anonymous usage data (decision 0099), in the About
+// The server's switch for anonymous usage data, in the About
 // page's privacy area: one sentence of what it is, where to read more, and
 // the events the server sent, exactly as they left, on a screen of their own.
 
@@ -75,10 +81,10 @@ export function UsageDataRow({
 
 type SentRead =
   | { readonly _tag: "reading" }
-  | { readonly _tag: "read"; readonly events: ReadonlyArray<SentTelemetryEvent> }
+  | { readonly _tag: "read"; readonly events: ReadonlyArray<string> }
   | { readonly _tag: "failed" };
 
-/** What "See what is sent" opens: the events the server sent, newest first, each as the JSON that left it. */
+/** What "See what is sent" opens: the events the server sent, newest first. */
 export function UsageDataSentScreen() {
   const { t } = useI18n();
   const client = useJ3Client();
@@ -136,17 +142,65 @@ function SentList({ sent, onRetry }: { readonly sent: SentRead; readonly onRetry
       return sent.events.length === 0 ? (
         <Quiet>{t("usageData.sent.empty")}</Quiet>
       ) : (
-        <View className="gap-2">
-          {sentAsJson(sent.events).map((json, index) => (
-            <Text
-              key={sent.events[index]?.uuid ?? index}
-              selectable
-              className="rounded-md bg-muted p-3 font-mono text-xs text-foreground"
-            >
-              {json}
-            </Text>
-          ))}
-        </View>
+        <SentEvents events={sent.events} />
       );
   }
+}
+
+/** One line for each event, which opens to all of what was sent. */
+function SentEvents({ events }: { readonly events: ReadonlyArray<string> }) {
+  const time = usePresentation();
+  return (
+    <View>
+      {sentEventLines(events, time).map((line) => (
+        <SentEvent key={line.id} line={line} />
+      ))}
+    </View>
+  );
+}
+
+/** What was sent fades in as its line opens and out as it closes; at once under reduced motion. */
+const opening = FadeIn.duration(180);
+const closing = FadeOut.duration(140);
+const slide = reanimatedSpring(springs.slide);
+/** The lines under it make room, and close up, on a spring. */
+const making = LinearTransition.springify()
+  .mass(slide.mass)
+  .stiffness(slide.stiffness)
+  .damping(slide.damping);
+const pop = reanimatedSpring(springs.pop);
+
+function SentEvent({ line }: { readonly line: SentEventLine }) {
+  const [open, setOpen] = useState(false);
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    turn.set(withSpring(open ? 1 : 0, pop));
+  }, [open, turn]);
+  const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 90}deg` }] }));
+  return (
+    <AnimatedView layout={making}>
+      <PressScale
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((was) => !was)}
+        className="min-h-12 flex-row items-center gap-2"
+      >
+        <AnimatedView style={chevron}>
+          <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
+        </AnimatedView>
+        <Text className="min-w-0 flex-1 text-sm text-foreground">{line.title}</Text>
+        {line.time !== null && <Text className="text-xs text-muted-foreground">{line.time}</Text>}
+      </PressScale>
+      {open && (
+        <AnimatedView entering={opening} exiting={closing}>
+          <Text
+            selectable
+            className="mb-2 rounded-md bg-muted p-3 font-mono text-xs text-foreground"
+          >
+            {line.json}
+          </Text>
+        </AnimatedView>
+      )}
+    </AnimatedView>
+  );
 }

@@ -102,6 +102,12 @@ export const layer = (started: "desktop" | "cli") =>
           ),
         } satisfies ServerDimensions;
       }).pipe(Effect.provideContext(context), Effect.cached);
-      return TelemetryConfig.of({ environment, server: yield* server });
+      return TelemetryConfig.of({
+        environment,
+        version: packageJson.version,
+        server: yield* server,
+        // From the process's first moment, before any of J3 Bots' own code ran.
+        uptime: Effect.sync(() => performance.now()),
+      });
     }),
   ).pipe(Layer.provide(Layer.merge(Systemd.layer, Host.layer)));

@@ -23,6 +23,7 @@ import {
   verifySums,
 } from "@j3-bots/release";
 import { signatureCheck } from "@j3-bots/release/node";
+import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -590,7 +591,7 @@ export const make = Effect.fn("ReleaseFeed.make")(function* (options: {
         }
       }).pipe(
         Effect.catchDefect((defect) =>
-          Effect.logError("The release feed could not run its check", { defect }).pipe(
+          Effect.logError("The release feed could not run its check", Cause.die(defect)).pipe(
             Effect.andThen(Effect.sleep(Duration.minutes(1))),
           ),
         ),

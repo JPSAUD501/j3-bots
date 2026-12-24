@@ -36,6 +36,9 @@ import * as SettingsStore from "./settings/SettingsStore.ts";
 import * as AccountPreferences from "./settings/AccountPreferences.ts";
 import * as SuggestReplies from "./settings/SuggestReplies.ts";
 import * as SharedSkills from "./skills/SharedSkills.ts";
+import * as CaughtErrors from "./telemetry/CaughtErrors.ts";
+import * as CrashNotes from "./telemetry/CrashNotes.ts";
+import * as OwnCode from "./telemetry/OwnCode.ts";
 import * as Telemetry from "./telemetry/Telemetry.ts";
 import * as TelemetryConfig from "./telemetry/config.ts";
 import * as TelemetryReports from "./telemetry/Reports.ts";
@@ -215,6 +218,9 @@ export const layer = (options: { readonly adminPipe: Option.Option<Pipe.Inherite
     Layer.provide(Sqlite.layer),
     // The log's copy in the home, once this process holds the home.
     Layer.provide(ServerLogFile.layer),
+    // The errors usage data tells of: those logged above here, and what a run dies of.
+    Layer.provide(Layer.merge(CaughtErrors.layer, CrashNotes.layer())),
+    Layer.provide(OwnCode.layer),
     Layer.provide(Home.layer),
     Layer.provide(Home.configLayer),
     Layer.provide(

@@ -41,6 +41,7 @@ import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
 import * as Redacted from "effect/Redacted";
@@ -60,6 +61,7 @@ import {
   Engine,
   type DispatchInput,
   type ModelSetting,
+  type EngineEnd,
   type EngineOptions,
   type ConnectionOutcome,
   type CopiedHarness,
@@ -419,6 +421,8 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   const state = yield* SubscriptionRef.make<ProcessState>({ _tag: "starting" });
   /** The engine's starts (`SupervisorInput.starts`): the one answering now, or that last did. */
   const starts = yield* Ref.make(0);
+  /** Those before whoever counts them subscribed too: the engine starts first. */
+  const ends = yield* PubSub.sliding<EngineEnd>({ capacity: 16, replay: 16 });
   /** The engine executable, once installed. */
   const installed = yield* Deferred.make<string>();
   /** The credential, once minted; read on every dial and request. */
@@ -787,6 +791,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
           platformServices,
         ),
         reissueCredential: reissue,
+        ended: (end) => PubSub.publish(ends, end),
         files,
       }).pipe(platformServices);
       yield* Ref.set(supervision, Option.some(supervised));
@@ -3134,6 +3139,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
       Stream.map((current) => (current._tag === "ready" ? current.start : null)),
       Stream.changes,
     ),
+    ends: Stream.fromPubSub(ends),
     instance,
     connectProviders,
     connectedEndpoint: connectedNow,

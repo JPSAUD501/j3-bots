@@ -23,6 +23,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { boundedCommand, engineEnvironment } from "./Command.ts";
+import type { EngineEnd } from "../Engine.ts";
 import type { Access } from "./Credential.ts";
 import { ORCHESTRATION_PROTOCOL, pin } from "./Pin.ts";
 import { engineFolders, harnessDefaultHomes, type PrivateFiles } from "./PrivateFiles.ts";
@@ -92,6 +93,8 @@ export interface SupervisorInput<E> {
   readonly checkAccess: Effect.Effect<Access>;
   /** Mints a fresh credential, once the engine refused the current one. */
   readonly reissueCredential: Effect.Effect<void>;
+  /** Told each time the engine ended, or could not run, without being asked to (`Engine.ends`). */
+  readonly ended: (end: EngineEnd) => Effect.Effect<void>;
   /** Where the record of the started process is written. */
   readonly files: PrivateFiles;
 }
@@ -329,6 +332,9 @@ export const supervise = Effect.fn("engine.supervise")(function* <E>(input: Supe
     return true;
   });
 
+  /** Whether the engine waits for its port already, which is told once. */
+  let waitingForPort = false;
+
   /** One engine process, from spawn to exit. Returns whether to keep restarting. */
   const runOnce = Effect.scoped(
     Effect.gen(function* () {
@@ -340,10 +346,13 @@ export const supervise = Effect.fn("engine.supervise")(function* <E>(input: Supe
           ? !(yield* stopLostEngine(found.environmentId))
           : yield* portTaken(input.port);
       if (taken) {
+        if (!waitingForPort) yield* input.ended({ reason: "port-in-use", ranFor: Duration.zero });
+        waitingForPort = true;
         yield* SubscriptionRef.set(state, { _tag: "unavailable", reason: "port-in-use" });
         yield* Effect.logWarning(`Port ${input.port} is taken; the engine waits for it.`);
         return true;
       }
+      waitingForPort = false;
       yield* input.beforeStart;
       yield* SubscriptionRef.set(state, { _tag: "starting" });
       // On Windows the handle is the launcher's, which can end before the
@@ -365,7 +374,18 @@ export const supervise = Effect.fn("engine.supervise")(function* <E>(input: Supe
         );
       }
       const handle = yield* spawner.spawn(yield* engine);
+      const spawnedAt = yield* Clock.currentTimeMillis;
       const exited = yield* handle.exitCode.pipe(Effect.forkScoped);
+      const ended = (reason: EngineEnd["reason"]) =>
+        Clock.currentTimeMillis.pipe(
+          Effect.flatMap((now) =>
+            input.ended({ reason, ranFor: Duration.millis(now - spawnedAt) }),
+          ),
+        );
+      /** The engine never answered: it ended first, or its time to start did. */
+      const neverAnswered = Effect.suspend(() =>
+        ended(exited.pollUnsafe() === undefined ? "start-timeout" : "exited"),
+      );
       // The engine's own id: on Windows, the one its launcher prints.
       const enginePid = onWindows
         ? yield* Effect.raceFirst(
@@ -383,6 +403,7 @@ export const supervise = Effect.fn("engine.supervise")(function* <E>(input: Supe
         yield* Effect.logWarning(
           "The engine's launcher ended or stalled before it started the engine.",
         );
+        yield* neverAnswered;
         return true;
       }
       yield* Ref.set(launchedEngine, enginePid);
@@ -398,9 +419,13 @@ export const supervise = Effect.fn("engine.supervise")(function* <E>(input: Supe
         healthy,
         Fiber.await(exited).pipe(Effect.as(Option.none<Probe>())),
       );
-      if (Option.isNone(started) || started.value._tag === "down") return true;
+      if (Option.isNone(started) || started.value._tag === "down") {
+        yield* neverAnswered;
+        return true;
+      }
       const up = started.value;
       if (!up.compatible) {
+        yield* ended("incompatible");
         yield* SubscriptionRef.set(state, {
           _tag: "incompatible",
           runningVersion: up.runningVersion,
@@ -408,7 +433,10 @@ export const supervise = Effect.fn("engine.supervise")(function* <E>(input: Supe
         return false;
       }
       yield* record(enginePid.value, up.environmentId);
-      if (!(yield* settle(up.environmentId))) return true;
+      if (!(yield* settle(up.environmentId))) {
+        yield* ended("hung");
+        return true;
+      }
 
       // Healthy until it exits or stops answering.
       const hung = Effect.gen(function* () {
@@ -420,7 +448,12 @@ export const supervise = Effect.fn("engine.supervise")(function* <E>(input: Supe
           failures = answered ? 0 : failures + 1;
         }
       });
-      yield* Effect.raceFirst(Fiber.await(exited).pipe(Effect.asVoid), hung);
+      yield* ended(
+        yield* Effect.raceFirst(
+          Fiber.await(exited).pipe(Effect.as("exited" as const)),
+          hung.pipe(Effect.as("hung" as const)),
+        ),
+      );
       return true;
     }),
   ).pipe(

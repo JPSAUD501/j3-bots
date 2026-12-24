@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  isFirstEvent,
   MAX_SENT_TELEMETRY_EVENTS,
   SentTelemetryEvent,
   type TelemetryArch,
@@ -7,6 +8,7 @@ import {
   type TelemetryEvent,
   type TelemetryInstallKind,
   type TelemetryOs,
+  TelemetryRequest,
 } from "@j3-bots/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -24,6 +26,11 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import type { TelemetryEnvironment } from "./environment.ts";
+import { checkedReport } from "./errors.ts";
+import { asException } from "./exception.ts";
+import { OwnCode } from "./OwnCode.ts";
+import * as Problems from "./Problems.ts";
+import * as RequestTimes from "./requestTimes.ts";
 import { TelemetryStore } from "./TelemetryStore.ts";
 import { TelemetrySwitch } from "./TelemetrySwitch.ts";
 
@@ -49,7 +56,11 @@ export class TelemetryConfig extends Context.Service<
   TelemetryConfig,
   {
     readonly environment: TelemetryEnvironment;
+    /** The release this server runs. */
+    readonly version: string;
     readonly server: Effect.Effect<ServerDimensions>;
+    /** How long this process has run, in milliseconds. */
+    readonly uptime: Effect.Effect<number>;
   }
 >()("@j3-bots/server/telemetry/Telemetry/TelemetryConfig") {}
 
@@ -76,8 +87,11 @@ const DEFAULT_TIMING: DeliveryTiming = {
 
 /** The most events one request carries. */
 const BATCH_SIZE = 50;
-/** The most events waiting to be sent; past it the oldest go. */
-const MAX_BUFFERED_EVENTS = 1_000;
+/**
+ * The most events waiting to be sent, past which the oldest go: those that
+ * say something went wrong wait apart, so neither kind pushes the other out.
+ */
+const MAX_WAITING = { problems: 100, usage: 1_000 } as const;
 /** How many times a batch is tried before it is dropped. */
 export const MAX_BATCH_ATTEMPTS = 6;
 /** Answers that refuse the batch itself, where trying it again cannot help. */
@@ -89,6 +103,23 @@ interface Waiting {
   readonly event: TelemetryEvent;
   readonly client: TelemetryClient | undefined;
 }
+
+interface Buffer {
+  readonly problems: ReadonlyArray<Waiting>;
+  readonly usage: ReadonlyArray<Waiting>;
+}
+
+const EMPTY: Buffer = { problems: [], usage: [] };
+
+/** The oldest waiting events, a batch of them, what went wrong first, and the rest. */
+const takeBatch = ({ problems, usage }: Buffer): readonly [ReadonlyArray<Waiting>, Buffer] => {
+  const first = problems.slice(0, BATCH_SIZE);
+  const room = BATCH_SIZE - first.length;
+  return [
+    [...first, ...usage.slice(0, room)],
+    { problems: problems.slice(BATCH_SIZE), usage: usage.slice(room) },
+  ];
+};
 
 interface Delivery {
   /**
@@ -123,9 +154,8 @@ const retryDelay = (timing: DeliveryTiming, failures: number, random: number): n
 const encodeSent = Schema.encodeUnknownEffect(Schema.toCodecJson(SentTelemetryEvent), {
   onExcessProperty: "error",
 });
-const decodeSent = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.toCodecJson(SentTelemetryEvent)),
-);
+const decodeBody = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.JsonObject));
+const decodeRequest = Schema.decodeUnknownOption(TelemetryRequest);
 
 /**
  * The server's usage data. Events are kept in memory and sent in batches
@@ -138,13 +168,20 @@ export class Telemetry extends Context.Service<
   {
     /**
      * Queues `event` to be sent, with what `client` said of itself when the
-     * request that caused it came from one. Nothing while it is off.
+     * request that caused it came from one. Nothing while it is off. One
+     * that says something went wrong is told as seldom as `Problems` says.
      */
     readonly record: (event: TelemetryEvent, client?: TelemetryClient) => Effect.Effect<void>;
+    /** Counts a client's request that took `millis`, told with others hours later (`rpc.timed`). */
+    readonly timed: (request: string, millis: number) => Effect.Effect<void>;
+    /** Sends what waits now, rather than with the next batch. */
+    readonly flush: Effect.Effect<void>;
     /** Whether events are being sent now. */
     readonly sending: Effect.Effect<boolean>;
-    /** The newest events sent, exactly as they left, newest first. */
-    readonly sent: Effect.Effect<ReadonlyArray<SentTelemetryEvent>>;
+    /** The JSON text of the newest events sent, exactly as they left, newest first. */
+    readonly sentText: Effect.Effect<ReadonlyArray<string>>;
+    /** The same as JSON, for a client that knows only the first events (`telemetry.sent`). */
+    readonly sent: Effect.Effect<ReadonlyArray<Schema.JsonObject>>;
   }
 >()("@j3-bots/server/telemetry/Telemetry") {}
 
@@ -154,9 +191,15 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
   const onOff = yield* TelemetrySwitch;
   const http = yield* HttpClient.HttpClient;
   const random = yield* SecureRandom.SecureRandom;
+  const own = yield* OwnCode;
   const { environment } = config;
   const install = yield* store.install;
-  const buffer = yield* Ref.make<ReadonlyArray<Waiting>>([]);
+  const buffer = yield* Ref.make(EMPTY);
+  const problems = yield* Ref.make(Problems.restored(yield* store.problems, config.version));
+  const requests = yield* Ref.make({
+    since: yield* Clock.currentTimeMillis,
+    times: RequestTimes.none,
+  });
   const delivery = yield* Ref.make<Delivery>(idle(0));
   // The background flush and the stop's must not send one batch twice.
   const lock = yield* Semaphore.make(1);
@@ -164,17 +207,20 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
   const sending = Effect.map(onOff.enabled, (enabled) => enabled && environment.hold === null);
 
   // What the server says of itself is read only once there is something to send.
-  const asSent = (waiting: Waiting, server: ServerDimensions) =>
-    encodeSent({
+  const asSent = (waiting: Waiting, server: ServerDimensions) => {
+    const { event, properties } =
+      waiting.event.event === "error.caught" ? asException(waiting.event) : waiting.event;
+    return encodeSent({
       uuid: waiting.uuid,
-      event: waiting.event.event,
+      event,
       distinct_id: install,
       timestamp: waiting.at,
       properties: {
-        ...waiting.event.properties,
+        ...properties,
         installId: install,
         $process_person_profile: false,
         $geoip_disable: true,
+        $ip: "0.0.0.0",
         j3Version: server.j3Version,
         engineVersion: server.engineVersion,
         os: server.os,
@@ -190,6 +236,7 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
             }),
       },
     });
+  };
 
   const send = Effect.fn("Telemetry.send")(function* (
     batch: ReadonlyArray<Waiting>,
@@ -205,29 +252,36 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
         Effect.option,
       ),
     ).pipe(Effect.map((each) => each.flatMap(Option.toArray)));
-    if (encoded.length === 0) return;
+    if (encoded.length === 0) return encoded;
     yield* HttpClientRequest.post(`${environment.host}/batch/`).pipe(
       HttpClientRequest.bodyJson({
         api_key: environment.key,
         batch: encoded.map((each) => each.json),
       }),
       Effect.flatMap(http.execute),
+      // Nothing but the batch leaves: the trace headers would, and no list of what was sent has them.
+      Effect.provideService(HttpClient.TracerPropagationEnabled, false),
       // Read to its end whatever the status, so a body that stalls, a refusal's included, is
       // the timeout's too and no socket outlives it.
       Effect.tap((response) => response.arrayBuffer),
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.timeout(timing.sendTimeout),
     );
-    yield* store.keepSent(
-      encoded.map(({ uuid, json }) => ({ uuid, body: JSON.stringify(json) })),
-      yield* DateTime.now,
-    );
+    return encoded;
   });
 
-  const take = Ref.modify(
-    buffer,
-    (waiting) => [waiting.slice(0, BATCH_SIZE), waiting.slice(BATCH_SIZE)] as const,
+  /** Keeps what left for "See what is sent": a list that cannot be kept sends nothing again. */
+  const keep = Effect.fn("Telemetry.keep")(
+    function* (left: Effect.Success<ReturnType<typeof send>>) {
+      yield* store.keepSent(
+        left.map(({ uuid, json }) => ({ uuid, body: JSON.stringify(json) })),
+        yield* DateTime.now,
+      );
+    },
+    Effect.catchCause((cause) => Effect.logDebug("What was sent was not kept", { cause })),
   );
+
+  const take = Ref.modify(buffer, takeBatch);
 
   /** Sends what waits, a batch at a time, until a batch fails or nothing waits. */
   const flush = Effect.gen(function* () {
@@ -248,7 +302,9 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
             : ([false, current] as const),
         );
       if (result._tag === "Success") {
-        if (yield* settle(idle(state.epoch))) continue;
+        const settled = yield* settle(idle(state.epoch));
+        yield* keep(result.success);
+        if (settled) continue;
         return;
       }
       const now = yield* Clock.currentTimeMillis;
@@ -284,48 +340,127 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
     if ((yield* Clock.currentTimeMillis) >= retryAt) yield* flush;
   });
 
-  /** What waits, and a failed batch, are dropped: off means nothing more leaves. */
-  const drop = Effect.andThen(
-    Ref.set(buffer, []),
-    Ref.update(delivery, (current) => idle(current.epoch + 1)),
+  const wait = Effect.fn("Telemetry.wait")(function* (
+    lane: keyof Buffer,
+    event: TelemetryEvent,
+    client: TelemetryClient | undefined,
+  ) {
+    const uuid = yield* random.uuidV7();
+    const at = yield* DateTime.now;
+    yield* Ref.update(buffer, (current) => ({
+      ...current,
+      [lane]: [...current[lane], { uuid, at, event, client }].slice(-MAX_WAITING[lane]),
+    }));
+  });
+
+  const keepProblems = Ref.get(problems).pipe(
+    Effect.flatMap((current) => store.keepProblems(Problems.saved(current, config.version))),
   );
+
+  /** Queues what was held back to be told together, once its time came. */
+  const tellProblems = Effect.gen(function* () {
+    if (!(yield* sending)) return;
+    const now = yield* Clock.currentTimeMillis;
+    const again = yield* Ref.modify(problems, (current) => Problems.due(current, now));
+    if (again.length === 0) return;
+    yield* keepProblems;
+    yield* Effect.forEach(again, ({ problem, client }) => wait("problems", problem, client), {
+      discard: true,
+    });
+  });
+
+  /** Queues how long requests took, every `TELL_EVERY` and as the server stops. */
+  const tellTimes = Effect.fn("Telemetry.tellTimes")(function* (stopping: boolean) {
+    if (!(yield* sending)) return;
+    const now = yield* Clock.currentTimeMillis;
+    const times = yield* Ref.modify(requests, (current) =>
+      stopping || now - current.since >= RequestTimes.TELL_EVERY
+        ? ([current.times, { since: now, times: RequestTimes.none }] as const)
+        : ([RequestTimes.none, current] as const),
+    );
+    yield* Effect.forEach(RequestTimes.told(times), (event) => wait("usage", event, undefined), {
+      discard: true,
+    });
+  });
+
+  /** What waits, what is held back and a failed batch are dropped: off means nothing more leaves. */
+  const drop = Effect.gen(function* () {
+    yield* Ref.set(buffer, EMPTY);
+    yield* Ref.update(problems, Problems.forgotten);
+    yield* Ref.set(requests, {
+      since: yield* Clock.currentTimeMillis,
+      times: RequestTimes.none,
+    });
+    yield* Ref.update(delivery, (current) => idle(current.epoch + 1));
+    yield* keepProblems;
+  });
 
   yield* onOff.changes.pipe(
     Stream.runForEach((enabled) => (enabled ? Effect.void : drop)),
     Effect.forkScoped,
   );
+  // A round that fails is logged below an error, which would be reported here again, and the next
+  // one tries again.
   yield* Effect.sleep(timing.interval).pipe(
+    Effect.andThen(tellProblems),
+    Effect.andThen(tellTimes(false)),
     Effect.andThen(flushWhenDue),
+    Effect.catchCause((cause) => Effect.logDebug("A round of usage data failed", { cause })),
     Effect.forever,
     Effect.forkScoped,
   );
   // The stop waits for this at most `shutdownFlush`: usage data never holds a stop or an update.
-  yield* Effect.addFinalizer(() => flush.pipe(Effect.timeout(timing.shutdownFlush), Effect.ignore));
+  yield* Effect.addFinalizer(() =>
+    // How often a problem came back since it was told is for the next start to tell, in its hour.
+    keepProblems.pipe(
+      Effect.andThen(tellTimes(true)),
+      Effect.andThen(flush),
+      Effect.timeout(timing.shutdownFlush),
+      Effect.ignoreCause,
+    ),
+  );
 
   const record = Effect.fn("Telemetry.record")(function* (
     event: TelemetryEvent,
     client?: TelemetryClient,
   ) {
     if (!(yield* sending)) return;
-    const uuid = yield* random.uuidV7();
-    const at = yield* DateTime.now;
-    yield* Ref.update(buffer, (waiting) => {
-      const next = [...waiting, { uuid, at, event, client }];
-      return next.length > MAX_BUFFERED_EVENTS
-        ? next.slice(next.length - MAX_BUFFERED_EVENTS)
-        : next;
-    });
+    if (!Problems.isProblem(event)) return yield* wait("usage", event, client);
+    const problem: Problems.Problem =
+      event.event === "error.caught"
+        ? {
+            ...event,
+            properties: checkedReport(own, event.properties),
+          }
+        : event;
+    const now = yield* Clock.currentTimeMillis;
+    const told = yield* Ref.modify(problems, (current) =>
+      Problems.happened(current, { problem, client }, now),
+    );
+    // One that floods is kept as it is told and at the stop, and not each time it comes.
+    if (told !== undefined || !Problems.mayFlood(problem)) yield* keepProblems;
+    if (told !== undefined) yield* wait("problems", told.problem, told.client);
   });
 
-  const sent = store.sent.pipe(
-    Effect.map((bodies) =>
-      bodies
-        .flatMap((body) => Option.toArray(decodeSent(body)))
-        .slice(0, MAX_SENT_TELEMETRY_EVENTS),
-    ),
+  const timed = Effect.fnUntraced(function* (request: string, millis: number) {
+    const name = decodeRequest(request);
+    if (Option.isNone(name) || !(yield* sending)) return;
+    yield* Ref.update(requests, (current) => ({
+      ...current,
+      times: RequestTimes.took(current.times, name.value, millis),
+    }));
+  });
+
+  const sentText = store.sent.pipe(
+    Effect.map((bodies) => bodies.slice(0, MAX_SENT_TELEMETRY_EVENTS)),
+  );
+  const sent = Effect.map(sentText, (bodies) =>
+    bodies
+      .flatMap((body) => Option.toArray(decodeBody(body)))
+      .filter((each) => isFirstEvent(each["event"])),
   );
 
-  return Telemetry.of({ record, sending, sent });
+  return Telemetry.of({ record, timed, flush, sending, sentText, sent });
 });
 
 export const layer = (timing: DeliveryTiming = DEFAULT_TIMING) =>

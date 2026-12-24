@@ -1021,6 +1021,9 @@ export const layer = Layer.effect(
         const owner = yield* ownerOf(session.id, end.turnId, end.cause);
         const event = yield* turnFinished({
           botId: session.bot_id,
+          sessionId: session.id,
+          turnId: end.turnId,
+          dispatch: Option.getOrNull(owner),
           startedAt: turn.value.started_at,
           finishedAt: end.at,
           outcome: end.outcome,

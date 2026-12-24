@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   type ClientTelemetryEvent,
-  ReleaseVersion,
-  type SentTelemetryEvent,
+  isClientDiagnostics,
   type Settings as SettingsValue,
   type TelemetryClient,
   telemetryIdHash,
+  TelemetryVersion,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -18,7 +18,7 @@ import { ClientIdentity } from "../ports.ts";
 import { waitFor } from "../Store.ts";
 import { Settings } from "./Settings.ts";
 
-// Usage data (decision 0099) is the server's: a client loads no analytics
+// Usage data is the server's: a client loads no analytics
 // library and sends nothing anywhere else. It tells its own server what it
 // is on each socket, and the few things only it sees, while the operator's
 // switch is on.
@@ -27,6 +27,10 @@ import { Settings } from "./Settings.ts";
 export const usageDataOn = (settings: SettingsValue): boolean =>
   settings.telemetry !== undefined && settings.telemetry.enabled && !settings.telemetry.heldOff;
 
+/** Whether the server knows the events of errors and times, which one before them refuses. */
+const takesDiagnostics = (settings: SettingsValue): boolean =>
+  settings.telemetry?.diagnostics === true;
+
 export class UsageData extends Context.Service<
   UsageData,
   {
@@ -34,19 +38,19 @@ export class UsageData extends Context.Service<
     readonly client: Effect.Effect<TelemetryClient>;
     /**
      * Tells the server something the operator did that only this client
-     * sees, while usage data is on; nothing otherwise, or on a server
-     * without it. Never fails; waits for a socket `RECORD_WAIT` at most.
+     * sees, or how the client itself runs, while usage data is on; nothing
+     * otherwise, or on a server that does not take it. Never fails; waits for a socket `RECORD_WAIT` at most.
      */
     readonly record: (event: ClientTelemetryEvent) => Effect.Effect<void>;
-    /** The newest events the server sent, exactly as they left, newest first. */
-    readonly sent: Effect.Effect<IntentResult<ReadonlyArray<SentTelemetryEvent>>>;
+    /** The newest events the server sent, each as the JSON text that left it, newest first. */
+    readonly sent: Effect.Effect<IntentResult<ReadonlyArray<string>>>;
   }
 >()("@j3-bots/client-runtime/stores/UsageData") {}
 
 /** How long an event waits for a socket before it is dropped. */
 export const RECORD_WAIT = "10 seconds";
 
-const decodeVersion = Schema.decodeUnknownOption(ReleaseVersion);
+const decodeVersion = Schema.decodeUnknownOption(TelemetryVersion);
 
 export const layer = Layer.effect(
   UsageData,
@@ -71,15 +75,21 @@ export const layer = Layer.effect(
     const record = Effect.fn("UsageData.record")(function* (event: ClientTelemetryEvent) {
       const now = settings.state.get();
       if (now._tag !== "ready" || !usageDataOn(now.value)) return;
+      if (isClientDiagnostics(event) && !takesDiagnostics(now.value)) return;
       // Not worth holding long for a socket: a moment's usage is dropped after a while.
       yield* connection
         .call((rpc) => rpc["telemetry.record"]({ event }))
         .pipe(Effect.timeout(RECORD_WAIT), Effect.ignoreCause);
     });
 
-    const sent = connection
-      .call((rpc) => rpc["telemetry.sent"]())
-      .pipe(Effect.exit, Effect.map(intentResult));
+    const sent = Effect.suspend(() => {
+      const now = settings.state.get();
+      return now._tag === "ready" && takesDiagnostics(now.value)
+        ? connection.call((rpc) => rpc["telemetry.sentText"]())
+        : connection
+            .call((rpc) => rpc["telemetry.sent"]())
+            .pipe(Effect.map((events) => events.map((event) => JSON.stringify(event))));
+    }).pipe(Effect.exit, Effect.map(intentResult));
 
     /**
      * Says what this client is on each socket, once the settings it read say

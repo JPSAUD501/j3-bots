@@ -4,9 +4,9 @@ import * as Schema from "effect/Schema";
 
 class HungUp extends Schema.TaggedError<HungUp>()("HungUp", {}) {}
 
-/** Fails once this process's terminal hangs up (`SIGHUP`). */
-const hangup = Effect.callback<never, HungUp>((resume) => {
-  const hangUp = () => resume(Effect.fail(new HungUp()));
+/** Ends once this process's terminal hangs up (`SIGHUP`), whose own answer in Node is to exit. */
+export const hungUp = Effect.callback<void>((resume) => {
+  const hangUp = () => resume(Effect.void);
   process.once("SIGHUP", hangUp);
   return Effect.sync(() => process.off("SIGHUP", hangUp));
 });
@@ -20,4 +20,6 @@ const hangup = Effect.callback<never, HungUp>((resume) => {
  * console drops.
  */
 export const endedOnHangup = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.raceFirst(effect, hangup).pipe(Effect.catchIf(Schema.is(HungUp), () => Effect.interrupt));
+  Effect.raceFirst(effect, Effect.andThen(hungUp, Effect.fail(new HungUp()))).pipe(
+    Effect.catchIf(Schema.is(HungUp), () => Effect.interrupt),
+  );

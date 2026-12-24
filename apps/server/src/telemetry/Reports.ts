@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { countBucket, ReleaseVersion, type TelemetryEvent } from "@j3-bots/contracts";
+import {
+  countBucket,
+  runTime,
+  type TelemetryEvent,
+  telemetryMillis,
+  TelemetryVersion,
+} from "@j3-bots/contracts";
+import { type EngineEnd, Engine } from "@j3-bots/engine-t3";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -8,24 +15,29 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { ServerConfig } from "../config.ts";
 import { readRun, type UpdateRun } from "../update/run.ts";
+import { CaughtErrors } from "./CaughtErrors.ts";
+import { CrashNotes } from "./CrashNotes.ts";
 import { Telemetry, TelemetryConfig } from "./Telemetry.ts";
 import { type TelemetryMarks, TelemetryStore } from "./TelemetryStore.ts";
 
 // What the server tells of itself rather than of something someone did: that
-// it started, that the install is in use today, and how an update ended.
-// Each is told once: the marks in `TelemetryStore` say what already was.
+// it started, that the install is in use today, how an update ended, and what
+// went wrong: errors, a run before this one that crashed, an engine that ended.
+// Each is told once: the marks in `TelemetryStore`, and `CrashNotes`, say what
+// already was.
 
 /** How often the server looks for a new day, and for an update that ended since it started. */
 const REPORT_INTERVAL = "10 minutes";
 
 const Count = Schema.Struct({ n: Schema.Number });
 
-const decodeVersion = Schema.decodeUnknownOption(ReleaseVersion);
+const decodeVersion = Schema.decodeUnknownOption(TelemetryVersion);
 
 /**
  * The release the server runs now, against the one it ran when it last
@@ -102,9 +114,10 @@ export const endedRun = (run: UpdateRun, told: string | null): Option.Option<Tel
 };
 
 /**
- * Tells `server.started` once the server runs, then, for as long as it does,
- * `install.active` once each UTC day usage data is sent, and how an update
- * the server ran ended.
+ * Tells how the run before this one ended, when it crashed, and
+ * `server.started` once the server runs, then, for as long as it does,
+ * `install.active` once each UTC day usage data is sent, how an update the
+ * server ran ended, and each error caught and each end of the engine.
  */
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -113,6 +126,11 @@ export const layer = Layer.effectDiscard(
     const sql = yield* SqlClient.SqlClient;
     const { home } = yield* ServerConfig;
     const config = yield* TelemetryConfig;
+    const crashNotes = yield* CrashNotes;
+    const caught = yield* CaughtErrors;
+    const engine = yield* Engine;
+    // Read here, not in the fiber below, whose first steps the start does not wait for.
+    const readyMs = telemetryMillis(yield* config.uptime);
     const files = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
     const count = (query: Effect.Effect<ReadonlyArray<unknown>, SqlError.SqlError>) =>
@@ -147,11 +165,31 @@ export const layer = Layer.effectDiscard(
       yield* store.mark({ toldUpdateRun: recorded.run.id });
     });
 
+    const engineEnded = Effect.fn("TelemetryReports.engineEnded")(function* (end: EngineEnd) {
+      const turnsRunning = yield* count(
+        sql`SELECT COUNT(*) AS n FROM turns WHERE finished_at IS NULL`,
+      );
+      yield* telemetry.record({
+        event: "engine.ended",
+        properties: {
+          reason: end.reason,
+          turnsRunning,
+          ranFor: runTime(Duration.toMillis(end.ranFor)),
+          repeats: "0",
+        },
+      });
+    });
+
     // What the server says of itself can take a while to read, so none of it is on the start's way.
     const begin = Effect.gen(function* () {
+      // First, and sent at once: a server that keeps crashing may not live to the next batch.
+      if (crashNotes.previous.length > 0) {
+        yield* Effect.forEach(crashNotes.previous, (event) => telemetry.record(event));
+        yield* telemetry.flush.pipe(Effect.ensuring(crashNotes.clear));
+      }
       const { j3Version } = yield* config.server;
       const marks = yield* store.marks;
-      yield* telemetry.record({ event: "server.started", properties: {} });
+      yield* telemetry.record({ event: "server.started", properties: { readyMs } });
       const recorded = yield* readRun(home).pipe(Effect.provideContext(files));
       const byRun =
         recorded._tag === "recorded" && runMoved(recorded.run, j3Version, marks.toldUpdateRun);
@@ -161,12 +199,25 @@ export const layer = Layer.effectDiscard(
     });
 
     // A failed tick is logged and the next one tries again: usage data never stops the server.
-    const tick = Effect.gen(function* () {
-      yield* update(yield* store.marks);
-      yield* active;
-    }).pipe(Effect.catchCause((cause) => Effect.logDebug("A usage report failed", { cause })));
-    yield* begin.pipe(
-      Effect.catchCause((cause) => Effect.logDebug("A usage report failed", { cause })),
+    const orNext = <A, E, R>(report: Effect.Effect<A, E, R>) =>
+      report.pipe(
+        Effect.catchCause((cause) => Effect.logDebug("A usage report failed", { cause })),
+      );
+    yield* caught.reports.pipe(
+      Stream.runForEach((report) => orNext(telemetry.record(report))),
+      Effect.forkScoped,
+    );
+    yield* engine.ends.pipe(
+      Stream.runForEach((end) => orNext(engineEnded(end))),
+      Effect.forkScoped,
+    );
+    const tick = orNext(
+      Effect.gen(function* () {
+        yield* update(yield* store.marks);
+        yield* active;
+      }),
+    );
+    yield* orNext(begin).pipe(
       Effect.andThen(tick.pipe(Effect.andThen(Effect.sleep(REPORT_INTERVAL)), Effect.forever)),
       Effect.forkScoped,
     );
