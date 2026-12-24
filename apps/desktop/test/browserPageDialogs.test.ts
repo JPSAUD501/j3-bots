@@ -88,6 +88,19 @@ const inPage = (app: ElectronApplication, url: string, code: string) =>
     ),
   );
 
+/** The title of the page at `url`, as the browser last heard it: one that hangs answers no script. */
+const titleOf = (app: ElectronApplication, url: string) =>
+  Effect.promise(() =>
+    app.evaluate(
+      ({ webContents }, url) =>
+        webContents
+          .getAllWebContents()
+          .find((each) => each.getURL() === url)
+          ?.getTitle() ?? "",
+      url,
+    ),
+  );
+
 const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) => {
   let last: A | undefined;
   return read.pipe(
@@ -268,13 +281,18 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* answer(page, "Leave site?", "Cancel");
         yield* until(titles, (now) => now.join() === "first,second");
 
-        // A page that hangs says nothing: its tab closes all the same.
-        yield* open("stuck");
-        yield* write(app, `${site}/stuck`, "x");
-        yield* startInPage(app, `${site}/stuck`, "setTimeout(() => { for (;;); }, 0)");
-        const stuck = (yield* state).tabs.find((each) => each.title === "stuck");
-        if (stuck === undefined) return assert.fail("the tab is gone already");
-        yield* ask(page, { _tag: "close", tab: stuck.ref });
+        // A page that hangs says nothing: its tab closes all the same. It names itself in the task
+        // that never ends, so its check cannot run before that.
+        const stuck = yield* open("stuck");
+        const stuckAt = `${site}/stuck`;
+        yield* write(app, stuckAt, "x");
+        yield* startInPage(
+          app,
+          stuckAt,
+          `setTimeout(() => { document.title = "hangs"; for (;;); }, 0)`,
+        );
+        yield* until(titleOf(app, stuckAt), (now) => now === "hangs");
+        yield* ask(page, { _tag: "close", tab: stuck });
         yield* until(titles, (now) => now.join() === "first,second");
 
         // Quit, as the menu's row: the app stays while the person stays, and goes once they leave.
