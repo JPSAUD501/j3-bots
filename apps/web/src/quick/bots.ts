@@ -21,11 +21,19 @@ export const listedBots = (
     () => false,
   ).filter(isBot);
 
-/** Those of `roster` that `query` finds, hidden ones among them. */
-export const foundBots = (
+/**
+ * Those of `roster` that `query` finds: in the order of `bots`, then the
+ * hidden ones, in the order the roster had them as the search `opened`.
+ */
+export function foundBots(
   roster: ReadonlyArray<RosterItem>,
   query: string,
-): ReadonlyArray<BotItem> => orderRoster(filterRoster(roster, query)).filter(isBot);
+  bots: ReadonlyArray<BotItem>,
+  opened: ReadonlyArray<RosterItem>,
+): ReadonlyArray<BotItem> {
+  const held = new Set([...bots, ...orderRoster(opened).filter(isBot)].map(({ bot }) => bot.id));
+  return inHeldOrder([...held], orderRoster(filterRoster(roster, query)).filter(isBot));
+}
 
 /** `bots` in the order `held` has them, and after them those that came since. */
 export function inHeldOrder(

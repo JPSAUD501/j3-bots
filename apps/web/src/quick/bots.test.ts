@@ -2,7 +2,7 @@
 import { BotId } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { SAMPLE_NOW, sampleTeam } from "../gallery/sample";
-import { inHeldOrder, listedBots, stripFaces } from "./bots";
+import { foundBots, inHeldOrder, listedBots, stripFaces } from "./bots";
 
 const [sample] = listedBots(sampleTeam(SAMPLE_NOW).roster, null, null);
 const botsNamed = (...names: ReadonlyArray<string>) =>
@@ -15,6 +15,15 @@ describe("the strip of bots", () => {
   it("keeps its order while the list's changes, without those gone and with the new ones last", () => {
     const held = botsNamed("a", "b", "c").map(({ bot }) => bot.id);
     expect(idsOf(inHeldOrder(held, botsNamed("d", "c", "a")))).toEqual(["a", "c", "d"]);
+  });
+
+  it("keeps what a search finds in that order too, hidden ones last, whoever wrote last", () => {
+    const opened = botsNamed("a", "b", "hidden", "hidden-too");
+    const now = opened.map((item) =>
+      ["b", "hidden-too"].includes(item.bot.id) ? { ...item, lastActivityAt: SAMPLE_NOW } : item,
+    );
+    const found = foundBots(now, sample?.bot.profile.name ?? "", opened.slice(0, 2), opened);
+    expect(idsOf(found)).toEqual(["a", "b", "hidden", "hidden-too"]);
   });
 
   it("always shows the bot talked to, also where not every face fits", () => {

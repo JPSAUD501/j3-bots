@@ -1919,6 +1919,11 @@ html[data-quick="clear"] [data-base-ui-portal] > * {
   pointer-events: auto;
 }
 
+/* What opens over the card takes the mouse where the card's top moves the window. */
+html[data-quick] [data-base-ui-portal] > * {
+  -webkit-app-region: no-drag;
+}
+
 /* While the card is out, so is whatever was open over it. */
 html[data-quick][data-quick-out] [data-base-ui-portal] {
   visibility: hidden;

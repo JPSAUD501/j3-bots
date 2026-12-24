@@ -54,10 +54,18 @@ export function AllBots({
   if (open && !shown) setOpen(false);
   const [room, setRoom] = useState<HTMLElement | null>(null);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
+  // The roster as the list opened: what arrives moves no row of a search either.
+  const [opened, setOpened] = useState(roster);
+  // The bot, not its place: a row that goes or comes leaves Enter on the one highlighted.
+  const [active, setActive] = useState<BotId | null>(null);
   const picked = useRef(false);
-  const listed = query.trim() === "" ? bots : foundBots(roster, query);
-  const at = Math.min(active, Math.max(0, listed.length - 1));
+  const matching = (typed: string) =>
+    typed.trim() === "" ? bots : foundBots(roster, typed, bots, opened);
+  const listed = matching(query);
+  const at = Math.max(
+    0,
+    listed.findIndex(({ bot }) => bot.id === active),
+  );
 
   const pick = (item: BotItem) => {
     picked.current = true;
@@ -67,7 +75,7 @@ export function AllBots({
   const move = (by: 1 | -1) => {
     if (listed.length === 0) return;
     const next = (at + by + listed.length) % listed.length;
-    setActive(next);
+    setActive(listed[next]?.bot.id ?? null);
     document.getElementById(`${list}-${next}`)?.scrollIntoView({ block: "nearest" });
   };
   /**
@@ -89,12 +97,8 @@ export function AllBots({
         picked.current = false;
         setRoom(within.current);
         setQuery("");
-        setActive(
-          Math.max(
-            0,
-            bots.findIndex(({ bot }) => bot.id === chosen),
-          ),
-        );
+        setOpened(roster);
+        setActive(chosen);
       }}
     >
       <Popover.Trigger
@@ -131,7 +135,7 @@ export function AllBots({
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
-                setActive(0);
+                setActive(matching(event.target.value)[0]?.bot.id ?? null);
                 document.getElementById(list)?.scrollTo({ top: 0 });
               }}
               onKeyDown={(event) => {
@@ -169,7 +173,7 @@ export function AllBots({
                     id={`${list}-${index}`}
                     role="option"
                     aria-selected={index === at}
-                    onPointerMove={() => setActive(index)}
+                    onPointerMove={() => setActive(item.bot.id)}
                     onClick={() => pick(item)}
                     className={cn(
                       "flex min-h-11 shrink-0 cursor-default items-center gap-2.5 rounded-md px-2 py-1 [--avatar-cutout:var(--surface)]",

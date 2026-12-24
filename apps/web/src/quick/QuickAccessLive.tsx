@@ -153,6 +153,9 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     listedNow.find(({ bot }) => bot.primary) ??
     listedNow[0] ??
     null;
+  // The bot it talks to is gone: the one in its place is held as that one was.
+  const gone = showing.botId !== null && roster !== null && !roster.some(isBot(showing.botId));
+  if (gone && opensOn !== null) setShowing({ ...showing, botId: opensOn.bot.id });
   const chosen = roster?.find(isBot(showing.botId)) ?? opensOn;
   const inOrder = inHeldOrder(showing.order, listedNow);
   // A hidden bot is in no list, and in sight while it is the one talked to.
