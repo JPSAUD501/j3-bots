@@ -8,8 +8,10 @@
 // `HANDS_LOADER`, which reads the program from its stdin first, up to a line
 // that is `HANDS_PROGRAM_END`, and then runs it. From there each line of stdin
 // is one ask, and each line of stdout one thing said, all in ASCII, so the
-// console's code page has no part in it. `windows.ts` is the other side.
+// console's code page has no part in it. `open` comes first, and may be long in
+// coming: until then the program only waits. `windows.ts` is the other side.
 //
+//   open
 //   do <id> move <x> <y>
 //   do <id> click <x> <y> <left|right|middle> <times> <held>
 //   do <id> drag <x> <y> <x> <y> <milliseconds>
@@ -23,6 +25,8 @@
 //   do <id> keeps
 //   do <id> holds
 //   stop <id>
+//   read <id>
+//   at <id> <x> <y>
 //
 //   ready
 //   played <id>
@@ -32,13 +36,20 @@
 //   stopped <id>
 //   refused <id> <password|protected|person|failed>
 //   person <moved|used|stirred|escaped>
+//   told <id> <base64 of the UTF-16 of lines, or ->
 //
 // `<held>` is the virtual keys held meanwhile, with commas between, or `-`.
 // `played` comes once the system took all of an act, before the pointer goes
 // back and the act is `done`. `back` and `leave` end the loan of the pointer
 // that an act kept. `keeps` is whether one did, and `holds` whether the person
-// holds a button or a key like Shift. One ask runs at a time. The end of stdin, which the app's end is too, stops it, lets
+// holds a button or a key like Shift. One `do` runs at a time. The end of stdin, which the app's end is too, stops it, lets
 // go of everything, gives the pointer back and ends the program.
+//
+// `read` has what can be pressed told, in the app the person is in: `whole`, or
+// `cut` where something was not read, and then a line for each thing, of
+// `leads` or `acts`, its left, top, width, height and name, with tabs between.
+// A newer one ends it. `at` has the names of what is at a point told, and of
+// what holds it. Neither waits for an act, nor holds one up.
 //
 // The pointer is the person's, borrowed for each act (decision 0194), by the
 // rules `actWith` in fingers.ts has for the other systems. Meanwhile the
@@ -91,6 +102,7 @@ public static class J3Hands {
   }
   [StructLayout(LayoutKind.Sequential)] struct Bitmap { public int Type, Width, Height, Stride; public ushort Planes, Bits; public IntPtr Data; }
   [StructLayout(LayoutKind.Sequential)] struct BitmapHeader { public int Size, Width, Height; public ushort Planes, Bits; public int Compression, Bytes, AcrossPerMeter, DownPerMeter, Used, Important; }
+  [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
   [StructLayout(LayoutKind.Sequential)] struct KeysOwner { public int Size, Flags; public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret; public int Left, Top, Right, Bottom; }
 
   [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, Input[] inputs, int size);
@@ -138,6 +150,15 @@ public static class J3Hands {
   [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr canvas, IntPtr drawn);
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr drawn);
   [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern int GetObjectW(IntPtr drawn, int size, out Bitmap bitmap);
+  [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr window);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint which);
+  [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+  [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr window);
+  [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr window, int index);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out Rect value, int size);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
   [DllImport("dwmapi.dll")] static extern int DwmFlush();
   [DllImport("Magnification.dll")] static extern bool MagInitialize();
   [DllImport("Magnification.dll")] static extern bool MagShowSystemCursor(bool show);
@@ -167,11 +188,14 @@ public static class J3Hands {
   static int level;
 
   public static void Run() {
-    // Waits as short as the steps of the pointer's path, for this process.
-    timeBeginPeriod(1);
     level = LevelOf(GetCurrentProcess());
     // UI Automation takes a moment to load, which the first text typed would wait for.
     LookForPassword().Wait(2000);
+    Start(Read);
+    // Made ready ahead of a run: until it opens, nothing the person does is heard, and nothing is read.
+    if (Console.In.ReadLine() != "open") Process.GetCurrentProcess().Kill();
+    // Waits as short as the steps of the pointer's path, for this process.
+    timeBeginPeriod(1);
     var listening = new TaskCompletionSource<bool>();
     Start(() => Listen(listening));
     var hands = Start(Work);
@@ -187,6 +211,11 @@ public static class J3Hands {
         asks.Add(words);
       } else if (words[0] == "stop" && words[1] == doing) {
         stop.Set();
+      } else if (words[0] == "read") {
+        newest = words[1];
+        reads.Add(words[1]);
+      } else if (words[0] == "at") {
+        Aside(() => TellNamesAt(words[1], PointOf(words, 2)));
       }
     }
     stop.Set();
@@ -201,6 +230,14 @@ public static class J3Hands {
     thread.IsBackground = true;
     thread.Start();
     return thread;
+  }
+
+  // Has an app asked something on a thread of its own, which one that hangs may keep.
+  static Task<T> Aside<T>(Func<T> ask) {
+    return Task.Factory.StartNew(() => {
+      SetThreadDpiAwarenessContext(new IntPtr(-4));
+      return ask();
+    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
   }
 
   static void Say(string line) {
@@ -240,7 +277,11 @@ public static class J3Hands {
       case "scroll": Scroll(PointOf(ask, 3), ask[5], Number(ask[6])); break;
       case "press": Press(KeysOf(ask[3]), (ushort)Number(ask[4])); break;
       case "sign": Sign(KeysOf(ask[3]), ask[4][0]); break;
-      case "type": Type(Encoding.Unicode.GetString(Convert.FromBase64String(ask[3]))); break;
+      case "type":
+        // The app is asked nothing else until it said whether a password field has the keys.
+        mayRead.Reset();
+        try { Type(Encoding.Unicode.GetString(Convert.FromBase64String(ask[3]))); } finally { mayRead.Set(); }
+        break;
       case "erase": Erase(Number(ask[3]), Number(ask[4])); break;
       case "back": GiveBack(); break;
       case "leave": lent = false; Uncover(); break;
@@ -971,6 +1012,309 @@ public static class J3Hands {
         }
       } catch (Exception) { return false; }
     });
+  }
+
+  // ---- What can be pressed ----
+
+  // UI Automation as the system has it: what .NET makes of it waits for an app
+  // up to twenty seconds, with no way to say less. Methods are called by their
+  // place in the interface, so those before one that is used are named by it.
+
+  [ComImport, Guid("352ffba8-0973-437c-a61f-f64cafd81df9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface ICondition { }
+
+  [ComImport, Guid("b32a92b5-bc25-4078-9c08-d7ee95c48e03"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IFacts {
+    void AddProperty(int property);
+  }
+
+  [ComImport, Guid("14314595-b4bc-4055-95f2-58f2e42c9855"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IElements { int GetLength(); IElement GetElement(int nth); }
+
+  [ComImport, Guid("d22108aa-8ac5-49a5-837b-37bbb3d7591e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IElement {
+    void M1(); void M2(); void M3(); void M4(); void M5();
+    IElements FindAllBuildCache(int scope, ICondition condition, IFacts facts);
+    void M7(); void M8(); void M9();
+    [return: MarshalAs(UnmanagedType.Struct)] object GetCachedPropertyValue(int property);
+  }
+
+  [ComImport, Guid("4042c624-389c-4afc-a630-9df854a541fc"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IWalker {
+    void M1(); void M2(); void M3(); void M4(); void M5(); void M6();
+    IElement GetParentElementBuildCache(IElement element, IFacts facts);
+  }
+
+  // IUIAutomation2, with the methods of IUIAutomation before its own.
+  [ComImport, Guid("34723aff-0c9d-49d0-9896-7ab52df8cd8a"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAutomation {
+    void M1(); void M2(); void M3();
+    IElement ElementFromHandle(IntPtr window);
+    void M5(); void M6(); void M7(); void M8();
+    IElement ElementFromPointBuildCache(Point at, IFacts facts);
+    void M10(); void M11(); void M12(); void M13();
+    IWalker GetRawViewWalker();
+    void M15(); void M16(); void M17();
+    IFacts CreateCacheRequest();
+    void M19(); void M20();
+    ICondition CreatePropertyCondition(int property, [MarshalAs(UnmanagedType.Struct)] object value);
+    void M22();
+    ICondition CreateAndCondition(ICondition one, ICondition other);
+    void M24(); void M25();
+    ICondition CreateOrCondition(ICondition one, ICondition other);
+    void M27(); void M28(); void M29(); void M30(); void M31(); void M32(); void M33(); void M34(); void M35(); void M36();
+    void M37(); void M38(); void M39(); void M40(); void M41(); void M42(); void M43(); void M44(); void M45(); void M46();
+    void M47(); void M48(); void M49(); void M50(); void M51(); void M52(); void M53(); void M54(); void M55(); void M56();
+    void SetAutoSetFocus(int on);
+    void M58();
+    void SetConnectionTimeout(uint milliseconds);
+    void M60();
+    void SetTransactionTimeout(uint milliseconds);
+  }
+
+  const int Bounds = 30001, Kind = 30003, NameOf = 30005, Enabled = 30010, Password = 30019,
+    Offscreen = 30022, Framework = 30024, Expands = 30028, Invokes = 30031, Selects = 30036;
+  const int Button = 50000, MenuBar = 50010, SplitButton = 50031, TitleBar = 50037;
+  // Button, CheckBox, ComboBox, Edit, Hyperlink, ListItem, MenuItem, RadioButton, TabItem, TreeItem, DataItem, SplitButton, HeaderItem
+  static readonly int[] Pressed = { 50000, 50002, 50003, 50004, 50005, 50007, 50011, 50013, 50019, 50024, 50029, SplitButton, 50035 };
+  // ComboBox, Edit, Hyperlink, TabItem
+  static readonly int[] Leading = { 50003, 50004, 50005, 50019 };
+  // ListItem, TreeItem, DataItem
+  static readonly int[] Rows = { 50007, 50024, 50029 };
+  // What may say it is out of sight while what it holds is not, as in Explorer and in menus: TreeItem, Window, Pane
+  static readonly int[] Holders = { 50024, 50032, 50033 };
+  // What holds nothing else to press: Button, CheckBox, Edit, Hyperlink, Image, RadioButton, ScrollBar, Text, Thumb, Separator
+  static readonly int[] Ends = { 50000, 50002, 50004, 50005, 50006, 50013, 50014, 50020, 50027, 50038 };
+
+  // How long a read goes on, in ms.
+  const int ReadsFor = 1500;
+  const int MostThings = 200, LongestName = 200;
+
+  static readonly BlockingCollection<string> reads = new BlockingCollection<string>();
+  static volatile string newest = "";
+  // Not set while text is being typed.
+  static readonly ManualResetEvent mayRead = new ManualResetEvent(true);
+  static volatile IAutomation automation;
+  // What is gone through: neither what is out of sight, nor what cannot be used, nor a password field.
+  static ICondition shown;
+  // What is asked of each thing. Never its value: what is written in a field is not told.
+  static IFacts facts;
+  // The last walk through each window. Where one has yet to be answered, no other sets off.
+  static readonly Dictionary<IntPtr, Task<bool>> walks = new Dictionary<IntPtr, Task<bool>>();
+
+  static void OpenAutomation() {
+    // CUIAutomation8
+    var opened = (IAutomation)Activator.CreateInstance(System.Type.GetTypeFromCLSID(new Guid("e22ad333-b25f-460c-83d0-0581107395c9")));
+    opened.SetAutoSetFocus(0);
+    // The system keeps to these only in part, so no one waits for an answer alone.
+    opened.SetConnectionTimeout((uint)ReadsFor);
+    opened.SetTransactionTimeout((uint)ReadsFor);
+    ICondition within = opened.CreatePropertyCondition(Offscreen, false);
+    foreach (int kind in Holders) within = opened.CreateOrCondition(within, opened.CreatePropertyCondition(Kind, kind));
+    shown = opened.CreateAndCondition(within,
+      opened.CreateAndCondition(opened.CreatePropertyCondition(Enabled, true), opened.CreatePropertyCondition(Password, false)));
+    facts = opened.CreateCacheRequest();
+    foreach (int fact in new int[] { Bounds, Kind, NameOf, Password, Offscreen, Framework, Expands, Invokes, Selects }) facts.AddProperty(fact);
+    automation = opened;
+  }
+
+  // Whether the person sees it as they see an app's window, or a part of one.
+  static bool InSight(IntPtr window) {
+    int cloaked;
+    uint kept;
+    if (window == IntPtr.Zero || !IsWindowVisible(window) || IsIconic(window)) return false;
+    // DWMWA_CLOAKED: on another desktop, or a store app put away.
+    if (DwmGetWindowAttribute(window, 14, out cloaked, 4) == 0 && cloaked != 0) return false;
+    // What is kept out of pictures, as the app's own bar is, is not read either.
+    if (GetWindowDisplayAffinity(window, out kept) && kept != 0) return false;
+    // TRANSPARENT: clicks go through it. LAYERED, NOACTIVATE and TOOLWINDOW:
+    // it only draws over the others, and asking such a one can end this program.
+    int style = GetWindowLongW(window, -20);
+    return (style & 0x20) == 0 && (style & 0x08080080) != 0x08080080;
+  }
+
+  // The window the person is in, after what its app shows over it, such as a menu.
+  static List<IntPtr> InUse() {
+    var over = new List<IntPtr>();
+    IntPtr keys = GetForegroundWindow(), front = IntPtr.Zero;
+    bool known = InSight(keys);
+    // GW_HWNDNEXT: the next one down.
+    for (IntPtr at = GetTopWindow(IntPtr.Zero); at != IntPtr.Zero && front == IntPtr.Zero; at = GetWindow(at, 2)) {
+      if (!InSight(at)) continue;
+      over.Add(at);
+      // While the bar has the keys, it is the first under those kept above all others (TOPMOST).
+      if (known ? at == keys : (GetWindowLongW(at, -20) & 0x8) == 0) front = at;
+    }
+    // Some of the system's own, as Start, are over all others and not told among them.
+    if (known && front == IntPtr.Zero) return new List<IntPtr> { keys };
+    uint process, other;
+    GetWindowThreadProcessId(front, out process);
+    over.RemoveAll(window => GetWindowThreadProcessId(window, out other) == 0 || other != process);
+    return over;
+  }
+
+  static void Read() {
+    try { OpenAutomation(); } catch (Exception) { }
+    foreach (string id in reads.GetConsumingEnumerable()) {
+      var told = new StringBuilder();
+      bool whole = false;
+      try { whole = automation != null && ReadInUse(id, told); } catch (Exception) { }
+      Say("told " + id + " " + Coded((whole ? "whole" : "cut") + told));
+    }
+  }
+
+  // Reads the app the person is in, and answers whether that was all of it.
+  static bool ReadInUse(string id, StringBuilder told) {
+    var clock = Stopwatch.StartNew();
+    List<IntPtr> windows = InUse();
+    bool whole = windows.Count > 0;
+    foreach (IntPtr window in windows) {
+      long left = ReadsFor - clock.ElapsedMilliseconds;
+      Task<bool> before;
+      bool busy = walks.TryGetValue(window, out before) && !before.IsCompleted;
+      if (left <= 0 || busy || IsHungAppWindow(window) || Protected(window)) { whole = false; continue; }
+      Rect frame;
+      // DWMWA_EXTENDED_FRAME_BOUNDS: without the edges that do not show.
+      if (DwmGetWindowAttribute(window, 9, out frame, 16) != 0) continue;
+      var found = new List<string>();
+      bool over = false;
+      IntPtr read = window;
+      Task<bool> walk = Aside(() => Walk(read, frame, (thing, area) => {
+        lock (found) {
+          if (over || newest != id || found.Count == MostThings) return false;
+          string name = NameIn(thing);
+          if (name != "") found.Add(String.Format(CultureInfo.InvariantCulture, "\n{0}\t{1}\t{2}\t{3}\t{4}\t{5}",
+            Leads(thing) ? "leads" : "acts", area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top, name));
+          return true;
+        }
+      }));
+      walks[window] = walk;
+      try { whole &= walk.Wait((int)left) && walk.Result; } catch (AggregateException) { whole = false; }
+      lock (found) {
+        over = true;
+        foreach (string line in found) told.Append(line);
+      }
+    }
+    return whole;
+  }
+
+  // Goes through what a window shows of an area, from the outside in, and has
+  // each thing there that can be pressed taken; until one is not. A level of a
+  // part is one question, as a page may be far longer than what shows of it,
+  // and an app draws nothing while it answers. Answers whether it saw all.
+  static bool Walk(IntPtr window, Rect within, Func<IElement, Rect, bool> take) {
+    // Each with its kind.
+    var parts = new Queue<KeyValuePair<IElement, int>>();
+    parts.Enqueue(new KeyValuePair<IElement, int>(automation.ElementFromHandle(window), 0));
+    bool whole = true;
+    while (parts.Count > 0) {
+      mayRead.WaitOne();
+      KeyValuePair<IElement, int> of = parts.Dequeue();
+      IElements inside;
+      // TreeScope_Children. A part may be gone by the time it is asked.
+      try { inside = of.Key.FindAllBuildCache(2, shown, facts); }
+      catch (COMException) { whole = false; continue; }
+      int length = inside == null ? 0 : inside.GetLength();
+      for (int nth = 0; nth < length; nth++) {
+        IElement part = inside.GetElement(nth);
+        int kind = (int)part.GetCachedPropertyValue(Kind);
+        // A title bar's own buttons and menu are the window's: they tell nothing of the app,
+        // and the menu's "System" would share its name with what the app shows.
+        if (of.Value == TitleBar && (kind == MenuBar || kind == Button)) continue;
+        Rect area = AreaOf(part);
+        // One with no size of its own may hold others that have.
+        bool sized = area.Right > area.Left && area.Bottom > area.Top;
+        area.Left = Math.Max(area.Left, within.Left);
+        area.Top = Math.Max(area.Top, within.Top);
+        area.Right = Math.Min(area.Right, within.Right);
+        area.Bottom = Math.Min(area.Bottom, within.Bottom);
+        bool shows = area.Right > area.Left && area.Bottom > area.Top;
+        if (sized && !shows) continue;
+        if (shows && IsPressed(part, kind) && !take(part, area)) return false;
+        if (Array.IndexOf(Ends, kind) < 0) parts.Enqueue(new KeyValuePair<IElement, int>(part, kind));
+      }
+    }
+    return whole;
+  }
+
+  static bool Has(IElement thing, int fact) { return Object.Equals(thing.GetCachedPropertyValue(fact), true); }
+
+  static bool IsWeb(IElement thing) {
+    string drawnBy = thing.GetCachedPropertyValue(Framework) as string;
+    return drawnBy == "Chrome" || drawnBy == "Gecko";
+  }
+
+  static bool IsPressed(IElement thing, int kind) {
+    if (Has(thing, Offscreen)) return false;
+    if (Has(thing, Invokes)) return true;
+    // A row of a page's list may be only text.
+    return Array.IndexOf(Pressed, kind) >= 0 && (Array.IndexOf(Rows, kind) < 0 || Has(thing, Selects));
+  }
+
+  // Whether a press of it only leads somewhere: into a field, to a page, a tab
+  // or a menu. What a button does is not known from its kind. A row one click
+  // may only select, but in a page and in the system's newer apps.
+  static bool Leads(IElement thing) {
+    int kind = (int)thing.GetCachedPropertyValue(Kind);
+    if (Array.IndexOf(Rows, kind) >= 0) return IsWeb(thing) || thing.GetCachedPropertyValue(Framework) as string == "XAML";
+    return Array.IndexOf(Leading, kind) >= 0 || (kind != SplitButton && Has(thing, Expands));
+  }
+
+  // In one line, without the keys that do the same, which follow a tab.
+  static string NameIn(IElement thing) {
+    string name = (thing.GetCachedPropertyValue(NameOf) as string ?? "").Split('\t')[0].Replace('\r', ' ').Replace('\n', ' ').Trim();
+    return name.Length > LongestName ? "" : name;
+  }
+
+  // Where a thing is; nowhere when its app does not say.
+  static Rect AreaOf(IElement thing) {
+    var area = new Rect();
+    var box = thing.GetCachedPropertyValue(Bounds) as double[];
+    if (box == null || box.Length < 4) return area;
+    area.Left = (int)Math.Round(box[0]);
+    area.Top = (int)Math.Round(box[1]);
+    area.Right = (int)Math.Round(box[0] + box[2]);
+    area.Bottom = (int)Math.Round(box[1] + box[3]);
+    return area;
+  }
+
+  static string Coded(string text) { return text == "" ? "-" : Convert.ToBase64String(Encoding.Unicode.GetBytes(text)); }
+
+  static bool TellNamesAt(string id, Point at) {
+    string found = "";
+    try { found = String.Join("\n", NamesAt(at)); } catch (Exception) { }
+    Say("told " + id + " " + Coded(found));
+    return true;
+  }
+
+  // The names of what is at a point and of what holds it: the words on a button
+  // may be all that is hit. A password field has none: its words are what is typed.
+  static List<string> NamesAt(Point at) {
+    var found = new List<string>();
+    IWalker walker = automation.GetRawViewWalker();
+    IElement thing = automation.ElementFromPointBuildCache(at, facts);
+    if (thing == null) return found;
+    bool tellsAll = IsWeb(thing);
+    if (tellsAll) {
+      // A page answers the first time from what it knew, and looks at the point only then.
+      Thread.Sleep(60);
+      thing = automation.ElementFromPointBuildCache(at, facts);
+    }
+    for (int up = 0; up < 6 && thing != null; up++) {
+      if (Has(thing, Password)) return new List<string>();
+      found.Add(NameIn(thing));
+      tellsAll |= IsPressed(thing, (int)thing.GetCachedPropertyValue(Kind));
+      thing = walker.GetParentElementBuildCache(thing, facts);
+    }
+    if (tellsAll) return found;
+    // The system's newer apps, asked of a point, tell only the window it is in. Gone through, they tell the rest.
+    var spot = new Rect();
+    spot.Left = at.X;
+    spot.Top = at.Y;
+    spot.Right = at.X + 1;
+    spot.Bottom = at.Y + 1;
+    Walk(GetAncestor(WindowFromPoint(at), 2), spot, (part, area) => { found.Add(NameIn(part)); return true; });
+    return found;
   }
 
   // ---- What the person does ----

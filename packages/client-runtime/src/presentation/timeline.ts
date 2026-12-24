@@ -184,18 +184,23 @@ export function buildTimeline(entries: ReadonlyArray<ConversationItem>): Timelin
   const items: TimelineItem[] = [];
   // The latest time so far: a fold moved under its reply is older than the reply.
   let latest: number | null = null;
+  // A line that went on past a quiet stretch shows only when it began: what comes after tells the time again.
+  let owed = false;
   for (const entry of foldsUnderReplies(entries)) {
     const at = DateTime.toEpochMillis(entry.createdAt);
     const gap = latest === null ? Infinity : at - latest;
     latest = latest === null ? at : Math.max(latest, at);
     const key = keyOf(entry);
     const divider: TimelineItem | null =
-      gap > DIVIDER_GAP ? { kind: "divider", key: `divider-${key}`, at: entry.createdAt } : null;
+      gap > DIVIDER_GAP || owed
+        ? { kind: "divider", key: `divider-${key}`, at: entry.createdAt }
+        : null;
     const card = entry._tag === "message" || entry._tag === "outgoing" ? null : known(entry);
     if (card !== null && card._tag !== "work-fold" && card._tag !== "connector-app") {
-      placeOther(items, key, card, divider);
+      owed = placeOther(items, key, card, divider);
       continue;
     }
+    owed = false;
     if (divider !== null) items.push(divider);
     if (entry._tag === "message" || entry._tag === "outgoing") {
       const last = items.at(-1);
@@ -231,34 +236,36 @@ export function buildTimeline(entries: ReadonlyArray<ConversationItem>): Timelin
  * An entry that is neither a message nor a turn's work, after the time
  * `divider` when one is due: a line when it tells something that happened,
  * joined to the line just before it when the two make one (`joinEventLines`),
- * the time then left out; a bot's new app; otherwise a card.
+ * the time then left out; a bot's new app; otherwise a card. Answers whether
+ * a time was left out.
  */
 function placeOther(
   items: TimelineItem[],
   key: string,
   entry: NonMessageEntry,
   divider: TimelineItem | null,
-) {
+): boolean {
   const place = placeOf(entry);
   const last = items.at(-1);
   if (place._tag === "line" && last?.kind === "event") {
     const joined = joinEventLines(last.line, place.line, divider !== null);
     if (joined !== null) {
       items[items.length - 1] = { ...last, line: joined };
-      return;
+      return divider !== null;
     }
   }
   if (divider !== null) items.push(divider);
   switch (place._tag) {
     case "card":
       items.push({ kind: "card", key, entry: place.entry });
-      return;
+      break;
     case "app":
       items.push({ kind: "bot-app", key, entry: place.entry });
-      return;
+      break;
     case "line":
       items.push({ kind: "event", key, line: place.line });
   }
+  return false;
 }
 
 /** The order of the entry a row shows; none for a divider or a message still on its way. */

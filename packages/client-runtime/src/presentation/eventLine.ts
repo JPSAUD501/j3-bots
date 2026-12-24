@@ -19,6 +19,7 @@ import {
   type WatchRoutineChangeEntry,
   type WorkFoldEntry,
 } from "@j3-bots/contracts";
+import { millisBetween } from "./time.ts";
 
 /** A notice of one kind, with its notice narrowed to that kind. */
 type NoticeOf<Tag extends NoticeEntry["notice"]["_tag"]> = NoticeEntry & {
@@ -73,8 +74,8 @@ export type RoutineChanges = readonly [RoutineChange, ...RoutineChange[]];
  * - `room-named`: a member gave the room the operator formed its name.
  * - `extension-site`: a bot turned an extension off or on again for a site,
  *   which holds for the operator's tabs of that site too (decision 0129).
- * - `screen-run`: the bot is on the person's own screen, or was, and for how
- *   long (decision 0192).
+ * - `screen-runs`: the bot is on the person's own screen, or was, once or
+ *   several times in a row, and for how long (decision 0192).
  */
 export type EventLine =
   | { readonly _tag: "teammates"; readonly run: TeammateRun }
@@ -92,7 +93,16 @@ export type EventLine =
   | { readonly _tag: "member-joined"; readonly entry: NoticeOf<"member-joined"> }
   | { readonly _tag: "room-named"; readonly entry: NoticeOf<"room-named"> }
   | { readonly _tag: "extension-site"; readonly entry: NoticeOf<"extension-site"> }
-  | { readonly _tag: "screen-run"; readonly entry: ScreenRunEntry };
+  | { readonly _tag: "screen-runs"; readonly runs: ScreenRuns };
+
+/** Times in a row the bot was on the person's screen, oldest first. */
+export type ScreenRuns = readonly [ScreenRunEntry, ...ScreenRunEntry[]];
+
+/**
+ * How long the bot may have been off the screen, in ms, for its next time there
+ * to join the line: a day with its breaks is one line.
+ */
+const SCREEN_RUNS_APART = 6 * 60 * 60_000;
 
 /** Every entry that is neither a message nor a turn's work. */
 export type NonMessageEntry = Exclude<Entry, MessageEntry | WorkFoldEntry | ConnectorAppEntry>;
@@ -242,7 +252,7 @@ export function placeOf(entry: NonMessageEntry): EntryPlace {
         ? { _tag: "app", entry }
         : { _tag: "line", line: { _tag: "app-version", entry } };
     case "screen-run":
-      return { _tag: "line", line: { _tag: "screen-run", entry } };
+      return { _tag: "line", line: { _tag: "screen-runs", runs: [entry] } };
     default:
       return { _tag: "card", entry };
   }
@@ -280,17 +290,28 @@ function joinRoutines(changes: RoutineChanges, next: RoutineChange): RoutineChan
   return joins ? [...changes, next] : null;
 }
 
+function joinScreenRuns(runs: ScreenRuns, next: ScreenRuns): ScreenRuns | null {
+  const { status } = runs[runs.length - 1] ?? runs[0];
+  const apart = status._tag === "live" ? 0 : millisBetween(status.at, next[0].startedAt);
+  return apart > SCREEN_RUNS_APART ? null : [...runs, ...next];
+}
+
 /**
  * The line `next` makes together with the line just before it, or null when
  * they stay two lines. `quiet` says a time stands between them, a quiet
  * stretch long enough to be shown. Two runs of teammate messages join, across
- * a time too: an exchange told in one line says nothing of its pauses. Routine
+ * a time too: an exchange told in one line says nothing of its pauses. So do
+ * the times the bot was on the person's screen, up to `SCREEN_RUNS_APART`. Routine
  * changes join (`joinRoutines`) when no time stands between them. Anything
  * else between two lines keeps them apart.
  */
 export function joinEventLines(last: EventLine, next: EventLine, quiet: boolean): EventLine | null {
   if (last._tag === "teammates" && next._tag === "teammates")
     return { _tag: "teammates", run: teammateRun([...last.run.entries, ...next.run.entries]) };
+  if (last._tag === "screen-runs" && next._tag === "screen-runs") {
+    const runs = joinScreenRuns(last.runs, next.runs);
+    return runs === null ? null : { _tag: "screen-runs", runs };
+  }
   if (last._tag !== "routines" || next._tag !== "routines" || quiet) return null;
   const joined = next.changes.reduce<RoutineChanges | null>(
     (changes, change) => (changes === null ? null : joinRoutines(changes, change)),
@@ -320,8 +341,9 @@ export function latestOfLine(line: EventLine): NonMessageEntry {
     case "extension-site":
     case "member-joined":
     case "room-named":
-    case "screen-run":
       return line.entry;
+    case "screen-runs":
+      return line.runs.reduce((latest, run) => (run.order > latest.order ? run : latest));
   }
 }
 
@@ -329,7 +351,8 @@ export function latestOfLine(line: EventLine): NonMessageEntry {
  * What tapping a line opens: the teammate conversation, at the run's first
  * message with that teammate (`TeammatePairs` reveals it); the teammates of a
  * run with several, to pick one; the routine; the routines of a line that
- * tells several, to pick one; the room a team line names; an app's versions,
+ * tells several, to pick one; the times on the person's screen, when it tells
+ * several; the room a team line names; an app's versions,
  * for a line that says one was published; or nothing, for a
  * line with nothing more to show, such as a deleted routine's.
  */
@@ -338,6 +361,7 @@ export type EventLineOpens =
   | { readonly _tag: "pairs"; readonly pairs: TeammateRun["pairs"] }
   | { readonly _tag: "routine"; readonly routineId: RoutineId }
   | { readonly _tag: "routines"; readonly changes: RoutineChanges }
+  | { readonly _tag: "screen-runs"; readonly runs: ScreenRuns }
   | { readonly _tag: "room"; readonly roomId: RoomId }
   | { readonly _tag: "app-versions"; readonly appId: BotAppId }
   | null;
@@ -373,8 +397,9 @@ export function eventLineOpens(line: EventLine, setting: LineSetting): EventLine
     case "extension-site":
     case "member-joined":
     case "room-named":
-    case "screen-run":
       return null;
+    case "screen-runs":
+      return line.runs.length > 1 ? { _tag: "screen-runs", runs: line.runs } : null;
     case "app-version":
       return { _tag: "app-versions", appId: line.entry.app.appId };
     case "team": {

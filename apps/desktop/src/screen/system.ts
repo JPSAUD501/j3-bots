@@ -7,7 +7,7 @@ import type { XServer } from "../x11.ts";
 import type { Rectangle } from "./geometry.ts";
 import type { Hands, OpenHands, PersonInput, SystemPoint } from "./hands/hands.ts";
 import { openMacHands } from "./hands/mac.ts";
-import { openWindowsHands } from "./hands/windows.ts";
+import { makeWindowsHands } from "./hands/windows.ts";
 import { openX11Hands, x11Pointer } from "./hands/x11.ts";
 import type { Looked, ScreenWindows } from "./windows.ts";
 
@@ -48,6 +48,9 @@ export interface ScreenSystem {
     /** The screen, or the mouse and the keyboard, are out of reach from now on. */
     readonly lost: (what: Extract<ScreenProblem, "capture" | "control">) => void;
   }) => Effect.Effect<Reach | NoReach, never, Scope.Scope>;
+  /** Readies what takes long to open, ahead of every run from now on, and lets go of it. */
+  readonly prepare: Effect.Effect<void>;
+  readonly unprepare: Effect.Effect<void>;
 }
 
 /** The hands as they open; null where the bot can only point, or `late`. */
@@ -103,16 +106,23 @@ const physicalPoint: Reach["systemPoint"] = ({ x, y }, bounds) => {
 };
 
 const NOTHING_NEEDED = { needs: () => [], allow: () => undefined };
+/** For a system where all there is to open opens at once. */
+export const NOTHING_AHEAD = { prepare: Effect.void, unprepare: Effect.void };
 
 const electronPointer = Effect.sync(() => screen.getCursorScreenPoint());
 
-const windowsSystem: ScreenSystem = {
-  acts: true,
-  escapeStops: true,
-  ownInPictures: false,
-  ...NOTHING_NEEDED,
-  pointer: electronPointer,
-  reach: pageReach(openWindowsHands, physicalPoint),
+const windowsSystem = (): ScreenSystem => {
+  const { open, prepare, unprepare } = makeWindowsHands();
+  return {
+    acts: true,
+    escapeStops: true,
+    ownInPictures: false,
+    ...NOTHING_NEEDED,
+    pointer: electronPointer,
+    reach: pageReach(open, physicalPoint),
+    prepare,
+    unprepare,
+  };
 };
 
 const x11System = (server: XServer | null): ScreenSystem => ({
@@ -125,6 +135,7 @@ const x11System = (server: XServer | null): ScreenSystem => ({
       ? Effect.succeed(null)
       : Effect.map(x11Pointer(server), (at) => (at === null ? null : screen.screenToDipPoint(at))),
   reach: pageReach(server === null ? null : openX11Hands(server), physicalPoint),
+  ...NOTHING_AHEAD,
 });
 
 /** Where System Settings gives macOS's permissions. */
@@ -154,6 +165,7 @@ const macSystem: ScreenSystem = {
   },
   pointer: electronPointer,
   reach: pageReach(openMacHands, ({ x, y }, bounds) => ({ x: x + bounds.x, y: y + bounds.y })),
+  ...NOTHING_AHEAD,
 };
 
 /** A Wayland desktop that lets no app use the mouse: the bot sees and points. */
@@ -164,6 +176,7 @@ const waylandSystem: ScreenSystem = {
   ...NOTHING_NEEDED,
   pointer: Effect.succeed(null),
   reach: pageReach(null, physicalPoint),
+  ...NOTHING_AHEAD,
 };
 
 /** What this system lets a bot do with the screen. `server` is X11's, when the app knows it. */
@@ -172,7 +185,7 @@ export const screenSystemHere = (here: {
   readonly wayland: boolean;
   readonly server: XServer | null;
 }): ScreenSystem => {
-  if (here.platform === "win32") return windowsSystem;
+  if (here.platform === "win32") return windowsSystem();
   if (here.platform === "darwin") return macSystem;
   return here.wayland ? waylandSystem : x11System(here.server);
 };

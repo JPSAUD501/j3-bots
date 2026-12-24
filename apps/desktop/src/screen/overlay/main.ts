@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream";
 import * as RpcServer from "effect/rpc/RpcServer";
 import { app, ipcMain, session } from "electron";
 import { userDataFolder } from "../../identity.ts";
+import { thisComputer } from "../../localServer/thisComputer.ts";
 import {
   allowPages,
   APP_ORIGIN,
@@ -20,6 +21,7 @@ import {
   registerScheme,
   servePages,
 } from "../../pages.ts";
+import { xServerHere } from "../../x11.ts";
 import { type ScreenWindows, serveWindows } from "../windows.ts";
 import { OverlayRpcs, type PagesLook } from "./protocol.ts";
 import { PAGES_LOOK_CHANNEL } from "./start.ts";
@@ -80,7 +82,13 @@ const handlers = OverlayRpcs.toLayer(
       fromApp,
       // A Wayland desktop composites the windows of its X server too.
       transparent: true,
+      places: true,
       draws: true,
+      server: yield* xServerHere({
+        env: process.env,
+        homeDirectory: app.getPath("home"),
+        hostname: thisComputer().hostname,
+      }),
       solidBackground: () => "#00000000",
     });
     /** Keeps how the pages look, and drops a bar made ahead with another look. */

@@ -22,9 +22,11 @@ afterEach(() => {
 /** The bar's microphone, with a microphone, calls and an app the test plays. */
 const bench = (refused: MicrophoneFailure | null = null) => {
   const said: Array<ScreenBarSaid> = [];
-  const microphones: Array<MicrophoneListener & { open: boolean }> = [];
+  const microphones: Array<MicrophoneListener & { open: boolean; held: boolean; behind: number }> =
+    [];
   const calls: Array<CallListener & { answers: Array<string>; letGo: () => void }> = [];
   let isOff = false;
+  let couldHear = false;
   /** How many times something was listened with before this test. */
   let before: number | null = null;
   const ears = makeEars({
@@ -32,6 +34,12 @@ const bench = (refused: MicrophoneFailure | null = null) => {
       get: () => isOff,
       set: (is) => {
         isOff = is;
+      },
+    },
+    before: {
+      get: () => couldHear,
+      set: (is) => {
+        couldHear = is;
       },
     },
     say: (what) => {
@@ -43,14 +51,25 @@ const bench = (refused: MicrophoneFailure | null = null) => {
       said.push({ ...what, id: nth(what.id - before) });
     },
     open: (listener) => {
-      const microphone = { ...listener, open: refused === null };
+      const microphone = { ...listener, open: refused === null, held: true, behind: 0 };
       microphones.push(microphone);
       if (refused !== null) return Promise.resolve({ _tag: "failed", reason: refused });
       return Promise.resolve({
         _tag: "open",
         // Only handed on to the call.
         track: Object.create(null),
+        play: () => {
+          microphone.held = false;
+        },
+        hold: () => {
+          microphone.held = true;
+        },
+        drop: () => {},
+        behind: () => microphone.behind,
         stop: () => {
+          microphone.open = false;
+        },
+        close: () => {
           microphone.open = false;
         },
       });
@@ -117,9 +136,44 @@ describe("the bar's microphone", () => {
     calls[0]?.heard("Cli");
     calls[0]?.heard("ck send");
     expect(said.slice(1)).toEqual([
-      { _tag: "piece", text: "Cli" },
-      { _tag: "piece", text: "ck send" },
+      { _tag: "piece", text: "Cli", behind: 0 },
+      { _tag: "piece", text: "ck send", behind: 0 },
     ]);
+  });
+
+  it("takes what the person says before it is known what hears them, once something could", async () => {
+    const { ears, said, calls, microphones, wait } = bench();
+    ears.hearing(both, "en");
+    await wait();
+    ears.hearing(null, "en");
+    calls[0]?.letGo();
+    await wait();
+    // The next bot is on its way to the screen.
+    ears.expect("en");
+    await wait();
+    expect(ears.state.get()).toMatchObject({ _tag: "on", by: null, takes: true });
+    expect(calls).toHaveLength(1);
+    ears.hearing(both, "en");
+    await wait();
+    expect(said.at(-1)).toMatchObject({ _tag: "listen", offer: "offer 2" });
+    expect(microphones[1]).toMatchObject({ open: true, held: true });
+    calls[1]?.began();
+    expect(microphones[1]?.held).toBe(false);
+    expect(microphones).toHaveLength(2);
+  });
+
+  it("forgets what nothing heard yet once the bot is stopped, and listens on", async () => {
+    const { ears, cue, said, sound, wait } = bench();
+    ears.expect("en");
+    await wait();
+    await sound(0.3, 1);
+    cue({ _tag: "unsaid" });
+    ears.hearing({ live: null, phrases: "OpenAI" }, "en");
+    await sound(0.002, 2);
+    expect(said).toEqual([{ ...LISTENS, offer: null }]);
+    await sound(0.3, 1);
+    await sound(0.002, 2);
+    expect(said.filter(({ _tag }) => _tag === "phrase")).toHaveLength(1);
   });
 
   it("goes off at once when the person says so, with their last words still heard, and stays off", async () => {
@@ -136,7 +190,7 @@ describe("the bar's microphone", () => {
     await wait();
     expect(said.slice(-3)).toEqual([
       { _tag: "mute" },
-      { _tag: "piece", text: "send it" },
+      { _tag: "piece", text: "send it", behind: 0 },
       { _tag: "unlisten" },
     ]);
     // The next bot on the screen.
@@ -144,6 +198,46 @@ describe("the bar's microphone", () => {
     ears.hearing(both, "en");
     await wait();
     expect(microphones).toHaveLength(1);
+  });
+
+  it("has what was said before anything heard it still heard once it is off", async () => {
+    const { ears, said, calls, microphones, sound, wait } = bench();
+    ears.hearing(both, "en");
+    await wait();
+    await sound(0.002, 1);
+    await sound(0.3, 1);
+    ears.toggle();
+    expect(microphones[0]?.open).toBe(false);
+    await wait(1_000);
+    calls[0]?.began();
+    expect(microphones[0]?.held).toBe(false);
+    calls[0]?.heard("open the orders");
+    await wait(2_000);
+    calls[0]?.letGo();
+    await wait();
+    expect(said.filter(({ _tag }) => _tag !== "voiced").slice(-3)).toEqual([
+      { _tag: "mute" },
+      { _tag: "piece", text: "open the orders", behind: 0 },
+      { _tag: "unlisten" },
+    ]);
+  });
+
+  it("records what a call that dropped was not given yet", async () => {
+    const { calls, microphones, said, sound, wait, begun } = bench();
+    await begun();
+    calls[0]?.ended();
+    await wait(600);
+    const [microphone] = microphones;
+    if (microphone === undefined) throw new Error("No microphone");
+    microphone.behind = 2;
+    calls[1]?.began();
+    await sound(0.002, 0.5);
+    await sound(0.3, 1);
+    calls[1]?.ended();
+    microphone.behind = 0;
+    await wait(600);
+    await sound(0.002, 1);
+    expect(said.filter(({ _tag }) => _tag === "phrase")).toHaveLength(1);
   });
 
   it("listens again only once what heard before has let go", async () => {
@@ -251,9 +345,9 @@ describe("the bar's microphone", () => {
     const { ears, said, calls, begun } = bench();
     await begun();
     calls[0]?.reached(false);
-    expect(ears.state.get()).toMatchObject({ _tag: "on", by: null });
+    expect(ears.state.get()).toMatchObject({ _tag: "on", by: null, takes: false });
     calls[0]?.heard("Click");
-    expect(said.at(-1)).toEqual({ _tag: "piece", text: "Click" });
+    expect(said.at(-1)).toEqual({ _tag: "piece", text: "Click", behind: 0 });
     calls[0]?.reached(true);
     expect(ears.state.get()).toMatchObject({ _tag: "on", by: "ChatGPT" });
   });

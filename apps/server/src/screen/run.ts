@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   type ComputerSystem,
+  type EntryId,
   type ProviderId,
   type ScreenClientFrame,
   type ScreenCommand,
@@ -22,8 +23,10 @@ import {
 } from "@j3-bots/prompts";
 import type { ScreenModel, ScreenSession } from "@j3-bots/screen-models";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FiberHandle from "effect/FiberHandle";
@@ -35,6 +38,7 @@ import { failureTag } from "../logs/failureTag.ts";
 import type { ScreenAccount } from "./accounts.ts";
 import { orLost } from "./aside.ts";
 import { EMPTIES, lineCutter, readLine, soFar, textOf, typedBy, typing } from "./commands.ts";
+import { makeJudge } from "./judge.ts";
 import { makeNames } from "./names.ts";
 import { holdsUp, type ScreenEnd, type ScreenRecord, type ScreenRecords } from "./ScreenRecords.ts";
 
@@ -42,12 +46,13 @@ import { holdsUp, type ScreenEnd, type ScreenRecord, type ScreenRecords } from "
 const MAX_LOOKS = 80;
 
 /**
- * How many pictures one conversation with the model holds: each stays in it,
- * and a model slows as they pile up. Another opens a few before and takes
- * over with what was asked and done, in words.
+ * How many pictures one conversation with the model holds. Each stays in it,
+ * and is read and sent again with every look: at 19,000 tokens the first word
+ * took 2.2 s, at 6,000 it took 1.3 s and in a new conversation 0.9 s. Another
+ * opens a few before and takes over with what was asked and done, in words.
  */
-const PICTURES_PER_SESSION = 14;
-const NEXT_SESSION_AT = 10;
+const PICTURES_PER_SESSION = 6;
+const NEXT_SESSION_AT = 4;
 
 /** A text is typed while the model still writes it, whole words at a time and this many characters at least. */
 const TYPED_AT_ONCE = 12;
@@ -58,6 +63,7 @@ const MAX_EMPTY_REPLIES = 2;
 type Request = Extract<ScreenClientFrame, { readonly type: "request" }>;
 type Looked = Extract<ScreenClientFrame, { readonly type: "looked" }>;
 type Glance = Extract<ScreenClientFrame, { readonly type: "glance" }>;
+type Heard = Extract<ScreenClientFrame, { readonly type: "heard" }>;
 type ReplyEnd = Extract<ScreenServerFrame, { readonly type: "reply-end" }>;
 
 /** A look, with the picture it is of: the one sent before it, when it brought none. */
@@ -105,6 +111,8 @@ export interface RunInput {
   /** It moved to this one of them. */
   readonly moved: (account: ScreenAccount) => Effect.Effect<void>;
   readonly instructions: string;
+  /** What the bot noted for itself with its offer in this message; null when it noted nothing. */
+  readonly briefOf: (offer: EntryId) => Effect.Effect<string | null>;
   readonly system: ComputerSystem;
   /** The name of the bot's color. */
   readonly color: string;
@@ -121,6 +129,10 @@ export interface ScreenRun {
   readonly looked: (looked: Looked) => Effect.Effect<void>;
   /** Shows the model the screen while no request runs, and has what is on it named. */
   readonly glance: (glance: Glance) => Effect.Effect<void>;
+  /** The person's microphone is on. */
+  readonly hears: Effect.Effect<void>;
+  /** Says what the person's words mean for what is on the screen as they say them. */
+  readonly heard: (heard: Heard) => Effect.Effect<void>;
   /** Takes the person's answer to a question of the request that runs. */
   readonly answered: (id: ScreenCommandId, yes: boolean) => Effect.Effect<void>;
   /** Ends the request that runs, if any. */
@@ -140,7 +152,12 @@ interface Opened {
 interface Answer {
   /** A line that is no command, where the reply was cut or that was all it said. */
   readonly unread: string | null;
+  /** It said it was done beside commands that still changed something. */
   readonly early: boolean;
+  /** So early, but with no word on what the bot had not seen yet: the screen may bear it out by itself. */
+  readonly closes: boolean;
+  /** It asked the person something. */
+  readonly asks: boolean;
   readonly finished: boolean;
   /** The look that cut it short. */
   readonly look: Look | null;
@@ -152,6 +169,8 @@ interface Answer {
 const BROKEN_OFF: Answer = {
   unread: null,
   early: false,
+  closes: false,
+  asks: false,
   finished: false,
   look: null,
   commanded: true,
@@ -159,6 +178,24 @@ const BROKEN_OFF: Answer = {
 };
 
 const DONE: ScreenOutcome = { _tag: "done" };
+
+/**
+ * Whether the screen bears out a reply that ended with `done`: all it did ran,
+ * and the screen is another one since. The person's pointer is in the pictures,
+ * and where the app's own bar, frames and arrow are too, a picture has a
+ * `bar`: any of these alone makes it another, and says nothing.
+ */
+const bearsOut = (
+  { picture, pointer, person, said, outcomes }: Look,
+  before: { readonly picture: ScreenPicture; readonly pointer: ScreenPoint | null },
+): boolean =>
+  picture !== before.picture &&
+  picture.bar === null &&
+  Equal.equals(pointer, before.pointer) &&
+  !person &&
+  said === null &&
+  outcomes.every(({ outcome }) => outcome._tag === "done");
+
 const NOT_SEEN: ScreenOutcome = { _tag: "not-done", reason: "skipped" };
 
 /**
@@ -189,6 +226,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
   const requests = yield* FiberHandle.make<void, never>();
   const glances = yield* FiberHandle.make<void, never>();
   const names = yield* makeNames(send);
+  const judge = yield* makeJudge(send);
 
   let replies = 0;
   let commands = 0;
@@ -196,16 +234,25 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
   let open: Opened | null = null;
   /** The last picture that came. */
   let latest: ScreenPicture | null = null;
+  /** How many came. */
+  let pictures = 0;
+  const seen = (picture: ScreenPicture | null) => {
+    if (picture === null) return;
+    latest = picture;
+    pictures += 1;
+  };
   /** The commands the app was sent since its last look, by the line that said them. */
   let sent: Array<SentLine> = [];
   /** The words of the request that runs: more of them come while the person says it. */
   let asked = "";
+  /** Whether those are the words of an offer of the bot's, which the person pressed. */
+  let offered = false;
   /** What is kept of it; nothing yet of one said aloud that the bot did nothing about. */
   let kept: ScreenRecord | null = null;
   /** The last request was cut short, by a stop or by another: the model was in the middle of it. */
   let cutShort = false;
   /** The requests of this run that ended, in words, for a conversation that takes over. */
-  const earlier: Array<{ readonly asked: string; readonly ended: string }> = [];
+  const earlier: Array<ScreenRecap["earlier"][number]> = [];
 
   const openSeat = Effect.fnUntraced(function* (model: ScreenModel) {
     const scope = yield* Scope.fork(seats);
@@ -222,13 +269,30 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
 
   let seat: Seat | null = null;
   // The first conversation opens with the link, so the first request finds it ready.
-  let next: Fiber.Fiber<Exit.Exit<Seat, RequestFailed>> | null = yield* prepare;
+  const opening = yield* prepare;
+  let next: typeof opening | null = opening;
+  /** Whether the person's microphone was on: only what they say aloud is judged. */
+  let hears = false;
 
   const leaveSeat = Effect.gen(function* () {
     if (seat === null) return;
     const { scope } = seat;
     seat = null;
     yield* Effect.forkIn(Scope.close(scope, Exit.void), seats);
+  });
+
+  /** Leaves the one readied to take over too: what broke this one off may have ended both. */
+  const leaveSeats = Effect.gen(function* () {
+    yield* leaveSeat;
+    if (next === null) return;
+    const prepared = next;
+    next = null;
+    yield* Fiber.join(prepared).pipe(
+      Effect.flatMap((exit) =>
+        Exit.isSuccess(exit) ? Scope.close(exit.value.scope, Exit.void) : Effect.void,
+      ),
+      Effect.forkIn(seats),
+    );
   });
 
   /** The conversation for the next look. */
@@ -255,17 +319,8 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
   ) {
     account = to;
     left = rest;
-    yield* leaveSeat;
-    if (next !== null) {
-      const prepared = next;
-      next = null;
-      yield* Fiber.join(prepared).pipe(
-        Effect.flatMap((exit) =>
-          Exit.isSuccess(exit) ? Scope.close(exit.value.scope, Exit.void) : Effect.void,
-        ),
-        Effect.forkIn(seats),
-      );
-    }
+    yield* leaveSeats;
+    if (hears) yield* judge.ready(to);
     yield* input.moved(to);
   });
 
@@ -322,7 +377,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
   /** What is kept of the request that runs, from here on. */
   const keep = Effect.suspend(() =>
     kept === null
-      ? Effect.tap(records.open(asked), (record) => Effect.sync(() => (kept = record)))
+      ? Effect.tap(records.open(asked, offered), (record) => Effect.sync(() => (kept = record)))
       : Effect.succeed(kept),
   ).pipe(Effect.uninterruptible);
 
@@ -362,6 +417,8 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
     const cutter = lineCutter();
     let acted = false;
     let early = false;
+    let closes = false;
+    let asks = false;
     let finished = false;
     let commanded = false;
     let listens = false;
@@ -385,8 +442,13 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       for (const command of read) {
         const commandId = ScreenCommandId.make(++commands);
         at.commands.push({ id: commandId, command });
-        yield* send({ type: "command", reply: id, id: commandId, command });
-        yield* record.sent(commandId, command);
+        // The person waits for the one, and nobody for the other.
+        yield* Effect.uninterruptible(
+          Effect.andThen(
+            send({ type: "command", reply: id, id: commandId, command }),
+            record.sent(commandId, command),
+          ),
+        );
       }
       return at;
     });
@@ -443,14 +505,17 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
           const [command] = read.commands;
           if (command?._tag === "done") {
             // It has not seen what its own clicks did: it says so after the next look.
-            if (acted) early = true;
-            else {
+            if (acted) {
+              early = true;
+              closes = command.text === null && !command.leaves;
+            } else {
               finished = true;
               yield* issue(line, read.commands);
             }
             return true;
           }
           acted ||= read.commands.some(holdsUp);
+          asks ||= command?._tag === "ask";
           yield* issue(line, read.commands);
           return true;
         }
@@ -462,7 +527,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       const unfinished = cutter.unfinished();
       if (yield* typeAhead(unfinished)) return;
       const now = soFar(unfinished, screen);
-      if (now === null || (acted && unfinished.trimStart().startsWith("done"))) return;
+      if (now === null || (acted && /^\s*(?:done|leave)\b/.test(unfinished))) return;
       const told = now._tag === "words" ? now.text : now._tag;
       if (told === shown) return;
       shown = told;
@@ -496,6 +561,8 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
     return {
       unread: unread ?? (commanded || listens ? null : prose),
       early,
+      closes: closes && cutBy === null,
+      asks,
       finished: finished && cutBy === null,
       look: cutBy,
       commanded,
@@ -517,14 +584,23 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
     if (latest === null) return yield* failed("unavailable", "No picture came");
     let picture = latest;
     let { pointer } = request;
+    const offered =
+      wish._tag === "said" || wish.offer === null
+        ? null
+        : { brief: yield* input.briefOf(wish.offer) };
     let ran = ranSince(request.outcomes);
     let person = false;
     /** The model has read all of that. What it has not goes with the next look too. */
     let read = false;
     let last = { unread: null as string | null, early: false, idle: false };
     let asking = true;
+    /** The model has written a command for it, and has asked the person something. */
+    let commanded = false;
+    let questioned = false;
     let empty = 0;
     let retried = false;
+    /** When the model first wrote something for the last look, in ms. */
+    let wroteAt: number | null = null;
 
     /** Shows the model the screen as it is, which it answers. */
     const writes = Effect.gen(function* () {
@@ -535,16 +611,18 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
         pointer,
         request:
           wish._tag === "written" && (asking || fresh)
-            ? { text: wish.text, kind: !asking ? "again" : instead ? "instead" : "new" }
+            ? { text: wish.text, kind: !asking ? "again" : instead ? "instead" : "new", offered }
             : null,
         said:
           said !== null && (saidMore || fresh)
             ? {
                 text: said.text,
                 over: said.over,
+                since: saidMore ? said.since : null,
                 kind: wish._tag === "written" ? "during" : asking ? "begins" : "goes-on",
               }
             : null,
+        pressed: asking || fresh ? request.pressed : null,
         recap: fresh ? recap() : null,
         ran,
         person,
@@ -554,7 +632,13 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       return turnOn(at, renderScreenLook(text), picture, () => {
         at.told = true;
         read = true;
-      });
+      }).pipe(
+        Stream.tap(() =>
+          wroteAt === null
+            ? Effect.map(Clock.currentTimeMillis, (now) => void (wroteAt = now))
+            : Effect.void,
+        ),
+      );
     }).pipe(Stream.unwrap);
 
     /**
@@ -582,7 +666,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
             yield* Effect.logWarning("A screen run's model broke off, and another goes on").pipe(
               Effect.annotateLogs({ reason, detail }),
             );
-            yield* leaveSeat;
+            yield* leaveSeats;
             return commands === before ? null : BROKEN_OFF;
           }),
         ),
@@ -596,7 +680,10 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
         look: yield* Deferred.make<Look>(),
       };
       open = opened;
+      const showed = yield* Clock.currentTimeMillis;
+      wroteAt = null;
       const answer = yield* answered(opened);
+      const wrote = yield* Clock.currentTimeMillis;
       // All of it was, when the reply is whole.
       const owed = answer.look !== null && !read;
       asking &&= owed;
@@ -605,13 +692,29 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       // Nothing to do, though nothing more comes: twice in a row when it was
       // at something, which it may have taken for the end of what they said.
       const idle = !cut && over && answer.listens && !answer.commanded;
-      if (answer.finished || (idle && (kept === null || last.idle))) {
+      commanded ||= answer.commanded;
+      questioned ||= answer.asks;
+      // What was pressed for it may have been all of it.
+      const pressedOnly = request.pressed !== null && !commanded;
+      if (answer.finished || (idle && (kept === null || last.idle || pressedOnly))) {
         return yield* closeReply("nothing");
       }
       empty = cut || answer.commanded || answer.listens ? 0 : empty + 1;
       if (empty > MAX_EMPTY_REPLIES) return yield* failed("unavailable", "No commands came");
       const look = answer.look ?? (yield* nextLook(answer.listens && !over ? "words" : "look"));
+      yield* tookTime({
+        look: looks,
+        firstMs: wroteAt === null ? null : wroteAt - showed,
+        wroteMs: wrote - showed,
+        appMs: (yield* Clock.currentTimeMillis) - wrote,
+        cut,
+        outcomes: look.outcomes,
+      });
       yield* kept?.ended(look.outcomes) ?? Effect.void;
+      // What the person had to be asked about is always looked at.
+      if (answer.closes && over && !questioned && bearsOut(look, { picture, pointer })) {
+        return yield* closeReply("nothing");
+      }
       ({ picture, pointer } = look);
       ran = [...(owed ? ran : []), ...ranSince(look.outcomes)];
       person = look.person || (owed && person);
@@ -627,6 +730,29 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
     if (kept === null) return yield* closeReply("nothing");
     return yield* failed("too-long", "The request took too many looks");
   });
+
+  /** Where the time of a look went, for a request that was slow: numbers alone, and nothing of what it was about. */
+  const tookTime = ({
+    outcomes,
+    ...times
+  }: {
+    readonly look: number;
+    /** From the look to the model's first word, to its last, and from there to the app's next look. */
+    readonly firstMs: number | null;
+    readonly wroteMs: number;
+    readonly appMs: number;
+    readonly cut: boolean;
+    readonly outcomes: Look["outcomes"];
+  }) =>
+    Effect.logInfo("A look of a screen run").pipe(
+      Effect.annotateLogs({
+        ...times,
+        commands: outcomes.length,
+        notDone: outcomes.flatMap(({ outcome }) =>
+          outcome._tag === "not-done" ? [outcome.reason] : [],
+        ),
+      }),
+    );
 
   const closeReply = (next: ReplyEnd["next"]) =>
     Effect.suspend(() =>
@@ -652,7 +778,12 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       Effect.gen(function* () {
         yield* readAccounts(yield* restore(input.accountsNow));
         asked = request.wish.text;
-        if (request.wish._tag === "written") yield* keep;
+        offered = request.wish._tag === "written" && request.wish.offer !== null;
+        if (request.wish._tag === "written" || request.pressed !== null) yield* keep;
+        // Likely all of it: the next is asked for on the screen as it is now.
+        if (request.pressed !== null && latest !== null) {
+          yield* names.of(account, latest, pictures);
+        }
         const exit = yield* Effect.exit(restore(pursue(request, cutShort)));
         const record = kept;
         open = null;
@@ -661,11 +792,15 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
         const close = (ended: ScreenEnd, words: string) =>
           Effect.suspend(() => {
             if (record === null) return Effect.void;
-            earlier.push({ asked: record.asked, ended: words });
+            earlier.push({ asked: record.asked, offered, ended: words });
             return record.close(ended);
           });
         if (Exit.isSuccess(exit)) return yield* close("done", "done");
         if (cutShort) {
+          // Done by the app, and the model had nothing to add yet.
+          if (request.pressed !== null && record !== null && record.told().length === 0) {
+            return yield* close("done", "done");
+          }
           return yield* close("stopped", "stopped before it was finished");
         }
         const failure = Option.getOrElse(
@@ -677,7 +812,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
         yield* unfinished(request, failure);
         failing = isOfTheAccount(reason);
         // Signed in again, or with another try, a new conversation goes on.
-        if (reason !== "too-long") yield* leaveSeat;
+        if (reason !== "too-long") yield* leaveSeats;
         yield* close("failed", "not finished");
       }),
     ).pipe(
@@ -704,7 +839,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       // The next request meets it too, and says so.
       Effect.logWarning("A screen run's model did not look ahead").pipe(
         Effect.annotateLogs({ reason, detail }),
-        Effect.andThen(leaveSeat),
+        Effect.andThen(leaveSeats),
       ),
     ),
   );
@@ -716,7 +851,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
         const now = yield* restore(input.accountsNow);
         if (now.length === 0) return;
         yield* readAccounts(now);
-        yield* names.of(account, picture);
+        yield* names.of(account, picture, pictures);
         yield* restore(see(picture, pointer));
       }),
     );
@@ -725,7 +860,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
 
   return {
     request: Effect.fn("ScreenRun.request")(function* (request) {
-      latest = request.picture ?? latest;
+      seen(request.picture);
       // Whole before the next starts: a conversation takes one turn at a time.
       yield* FiberHandle.clear(requests);
       yield* FiberHandle.clear(glances);
@@ -733,16 +868,27 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
     }),
     looked: (looked) =>
       Effect.suspend(() => {
-        latest = looked.picture ?? latest;
+        seen(looked.picture);
         if (open === null || open.id !== looked.reply || latest === null) return Effect.void;
         return Effect.asVoid(Deferred.succeed(open.look, { ...looked, picture: latest }));
       }),
     glance: Effect.fn("ScreenRun.glance")(function* (glance) {
-      latest = glance.picture ?? latest;
+      seen(glance.picture);
       if (latest === null) return;
-      if (isWorking()) yield* names.of(account, latest);
+      if (isWorking()) yield* names.of(account, latest, pictures);
       else yield* FiberHandle.run(glances, lookAhead(latest, glance.pointer));
     }),
+    hears: Effect.suspend(() => {
+      if (hears) return Effect.void;
+      hears = true;
+      // Those that judge their words come after the first conversation, which is waited for.
+      return Fiber.join(opening).pipe(
+        Effect.andThen(Effect.suspend(() => judge.ready(account))),
+        Effect.forkIn(seats),
+        Effect.asVoid,
+      );
+    }),
+    heard: (heard) => Effect.suspend(() => judge.of(account, heard)),
     answered: (id, yes) => Effect.suspend(() => kept?.answered(id, yes) ?? Effect.void),
     stop: FiberHandle.clear(requests),
     working: Effect.sync(isWorking),

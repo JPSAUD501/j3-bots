@@ -5,13 +5,13 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import type { HandsAct, PersonInput } from "./hands.ts";
-import { handsOf, openWindowsHands } from "./windows.ts";
+import { handsOf, makeWindowsHands } from "./windows.ts";
 import { HANDS_PROGRAM_END } from "./windowsProgram.ts";
 
 /**
  * The program as the app meets it, without a Windows: it reads itself first,
- * then does each act at once, but refuses a click, never finishes a drag
- * until it is stopped, and ends on a scroll. `person` is told `moved` for
+ * waits to be opened, and then does each act at once, but refuses a click, never finishes a drag
+ * until it is stopped, and ends on a scroll. It tells a read at once. `person` is told `moved` for
  * each act it was asked and `used` for each one that ended while the drag it
  * was told to stop had not, which none may.
  */
@@ -19,13 +19,23 @@ const PROGRAM = `
 const lines = require("node:readline").createInterface({ input: process.stdin });
 const say = (line) => process.stdout.write(line + "\\n");
 let loaded = false;
+let opened = false;
 let dragging = null;
 lines.on("line", (line) => {
   if (!loaded) {
-    if (line === ${JSON.stringify(HANDS_PROGRAM_END)}) { loaded = true; say("ready"); }
+    if (line === ${JSON.stringify(HANDS_PROGRAM_END)}) loaded = true;
+    return;
+  }
+  if (!opened) {
+    if (line === "open") { opened = true; say("ready"); }
     return;
   }
   const [verb, id, act] = line.split(" ");
+  if (verb === "read") {
+    const lines = ["whole", "leads\\t10\\t20\\t30\\t40\\tÇa va"].join("\\n");
+    say("told " + id + " " + Buffer.from(lines, "utf16le").toString("base64"));
+    return;
+  }
   if (verb === "stop") {
     if (id !== dragging) return;
     setImmediate(() => { dragging = null; say("stopped " + id); });
@@ -41,7 +51,7 @@ lines.on("line", (line) => {
 `;
 
 const open = (person: (input: PersonInput) => void, lost: () => void = () => {}) =>
-  handsOf({ command: process.execPath, args: ["-e", PROGRAM], program: "the program" })(
+  handsOf({ command: process.execPath, args: ["-e", PROGRAM], program: "the program" }).open(
     person,
     lost,
   );
@@ -78,6 +88,19 @@ describe("the hands on Windows", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.live("tell what can be pressed while an act runs", () =>
+    Effect.gen(function* () {
+      const dragged = yield* Deferred.make<void>();
+      const { act, reads } = yield* open(() => Deferred.doneUnsafe(dragged, Effect.void));
+      yield* Effect.forkScoped(act({ _tag: "drag", from: at, to: at, ms: 0 }));
+      yield* Deferred.await(dragged);
+      assert.deepStrictEqual(yield* reads?.things ?? Effect.die("no reads"), {
+        things: [{ name: "Ça va", leads: true, area: { x: 10, y: 20, width: 30, height: 40 } }],
+        whole: true,
+      });
+    }).pipe(Effect.scoped),
+  );
+
   it.live("say when they are lost, and not when they are closed", () =>
     Effect.gen(function* () {
       const closed: Array<string> = [];
@@ -108,10 +131,33 @@ describe("the hands on Windows", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.live("open one made ready ahead, and ready another once it is closed", () =>
+    Effect.gen(function* () {
+      const hands = handsOf({
+        command: process.execPath,
+        args: ["-e", PROGRAM],
+        program: "the program",
+      });
+      yield* hands.prepare;
+      for (let run = 0; run < 2; run++) {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const { act } = yield* hands.open(
+              () => {},
+              () => {},
+            );
+            yield* act(move);
+          }),
+        );
+      }
+      yield* hands.unprepare;
+    }),
+  );
+
   it.live("do not open when the program ends before it is ready", () =>
     Effect.gen(function* () {
       const refused = yield* Effect.flip(
-        handsOf({ command: process.execPath, args: ["-e", ""], program: "" })(
+        handsOf({ command: process.execPath, args: ["-e", ""], program: "" }).open(
           () => {},
           () => {},
         ),
@@ -126,10 +172,12 @@ describe("the hands on Windows", () => {
         command: process.execPath,
         args: ["-e", "process.stdin.resume()"],
         program: "",
-      })(
-        () => {},
-        () => {},
-      ).pipe(Effect.flip, Effect.forkChild);
+      })
+        .open(
+          () => {},
+          () => {},
+        )
+        .pipe(Effect.flip, Effect.forkChild);
       yield* TestClock.adjust("1 minute");
       assert.strictEqual((yield* Fiber.join(opening))._tag, "HandsLate");
     }).pipe(Effect.scoped),
@@ -138,9 +186,11 @@ describe("the hands on Windows", () => {
 
 describe.runIf(process.platform === "win32")("the program of the hands on Windows", () => {
   it.live("is compiled by the system's PowerShell, and listens to the person", () =>
-    openWindowsHands(
-      () => {},
-      () => {},
-    ).pipe(Effect.asVoid, Effect.scoped),
+    makeWindowsHands()
+      .open(
+        () => {},
+        () => {},
+      )
+      .pipe(Effect.asVoid, Effect.scoped),
   );
 });

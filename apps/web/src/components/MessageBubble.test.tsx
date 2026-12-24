@@ -52,7 +52,10 @@ describe("a bot's offer to do something on the screen", () => {
     const open = vi.fn();
     show({ _tag: "here", open });
     act(() => button("Get a helping hand")?.click());
-    expect(open).toHaveBeenCalledExactlyOnceWith("scout", "Export the hours");
+    expect(open).toHaveBeenCalledExactlyOnceWith("scout", {
+      entryId: offer.id,
+      goal: "Export the hours",
+    });
   });
 
   it("says where to do it elsewhere, with nothing to press", () => {

@@ -3,6 +3,7 @@ import {
   Avatar,
   BotId,
   DeviceId,
+  EntryId,
   Label,
   Language,
   MAX_SCREEN_CALL_LENGTH,
@@ -39,15 +40,20 @@ export const ScreenHome = Schema.NullOr(Schema.Struct({ bot: ScreenBot, pairing:
 export type ScreenHome = typeof ScreenHome.Type;
 
 /**
- * Puts a bot on the screen, from any page of the app: `goal` is what the
- * person asks, already in the bar's field, when a bot's offer names one.
+ * What a bot offered to do on the screen, in the message `entryId`, and the
+ * person pressed: that asks for it.
  */
+export const ScreenOffered = Schema.Struct({
+  entryId: EntryId,
+  goal: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SCREEN_GOAL_LENGTH)),
+});
+export type ScreenOffered = typeof ScreenOffered.Type;
+
+/** Puts a bot on the screen, from any page of the app, at what it offered when it did. */
 export const ScreenOpen = Schema.Struct({
   bot: ScreenBot,
   pairing: DeviceId,
-  goal: Schema.NullOr(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SCREEN_GOAL_LENGTH)),
-  ),
+  offer: Schema.NullOr(ScreenOffered),
 });
 export type ScreenOpen = typeof ScreenOpen.Type;
 
@@ -152,6 +158,35 @@ export const ScreenBeside = Schema.Struct({
 });
 export type ScreenBeside = typeof ScreenBeside.Type;
 
+/**
+ * The widest the bar is, with what hangs under it, and the room its page
+ * leaves around it in its window for its corners and its shadow, in px: at
+ * each side, and under it.
+ */
+export const SCREEN_BAR = { widest: 420, side: 16, foot: 20 } as const;
+
+/**
+ * How the bar stands in its window, which is larger than it and stays so
+ * while the bar grows and shrinks.
+ */
+export const ScreenBarStand = Schema.Struct({
+  /** Whether it hangs from the edge of the screen, or lies free of it. */
+  hangs: Schema.Boolean,
+  /**
+   * Where the middle of its top edge is: across from the window's middle, and
+   * down from its top. The page keeps the bar whole in the window, so one
+   * that stands at an end of it grows away from there.
+   */
+  at: ScreenSpot,
+  /**
+   * The system itself drags the window, by the parts the page marks for it,
+   * and the page is told of no pointer over those: Wayland, where no app
+   * places its own window.
+   */
+  systemDrags: Schema.Boolean,
+});
+export type ScreenBarStand = typeof ScreenBarStand.Type;
+
 /** What the bar shows now, whole each time it changes. */
 export const ScreenBar = Schema.Struct({
   bot: ScreenBot,
@@ -161,10 +196,9 @@ export const ScreenBar = Schema.Struct({
    * otherwise, and until the page said the size of it, which it shows only then.
    */
   beside: Schema.NullOr(ScreenBeside),
+  stand: ScreenBarStand,
   /** What the bot said last about nothing on the screen; `writing` while its words still come. */
   balloon: Schema.NullOr(Schema.Struct({ text: ScreenWords, writing: Schema.Boolean })),
-  /** What is in the field as the bar opens: a bot's offer. */
-  goal: Schema.NullOr(Schema.String),
   /** What hears the person, by its name; null while nothing can, the run not being there. */
   hears: Schema.NullOr(ScreenHearing),
   /** Whether the bot can use the mouse and the keyboard here, or only show things. */
@@ -188,16 +222,19 @@ const Call = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_S
  *
  * - `hush`: the screen went out of the person's sight, or the bot is leaving
  *   it: it goes off.
+ * - `unsaid`: the bot was stopped. What they said until now, and nothing heard
+ *   yet, is heard no more; the microphone stays as it is.
  * - `listening`: the live voice's end of the call the page offered, and the
  *   account it is on, by its name.
  * - `worded`: there were words in a recording.
  * - `deaf`: there is no call, or it ended, or a recording was not written
  *   down.
  *
- * But for `hush`, each names the `listen` it is about by its `id`.
+ * But for the first two, each names the `listen` it is about by its `id`.
  */
 export const ScreenEarsCue = Schema.Union([
   Schema.TaggedStruct("hush", {}),
+  Schema.TaggedStruct("unsaid", {}),
   Schema.TaggedStruct("listening", { id: ScreenListenId, account: Label, answer: Call }),
   Schema.TaggedStruct("worded", { id: ScreenListenId }),
   Schema.TaggedStruct("deaf", { id: ScreenListenId, reason: ScreenRequestFailure }),
@@ -209,15 +246,26 @@ export type ScreenEarsCue = typeof ScreenEarsCue.Type;
  *
  * - `look`: a picture of the screen. `settled` waits for the screen to
  *   change and then hold still, for a moment at most; without it, the screen
- *   as it is now. The page answers with a `ScreenLooked` of the same id.
+ *   as it is now. What the bar itself does is no change of the screen's:
+ *   `window` is where its window is on it, null where that is not known. The
+ *   page answers with a `ScreenLooked` of the same id.
  * - `same`: whether the screen around a point of the last picture the page
  *   gave still looks as it did there. Answered with a `ScreenSame`.
  * - `focus`: the person pressed the shortcut: the field takes the keys.
+ * - `left`: the pointer is off the bar, which a window that lets presses
+ *   through may not be told by the system.
+ * - `leave`: the bar goes, and its window right after.
  */
 export const ScreenBarCue = Schema.Union([
-  Schema.TaggedStruct("look", { id: LookId, settled: Schema.Boolean }),
+  Schema.TaggedStruct("look", {
+    id: LookId,
+    settled: Schema.Boolean,
+    window: Schema.NullOr(ScreenSpot),
+  }),
   Schema.TaggedStruct("same", { id: LookId, at: ScreenSpot }),
   Schema.TaggedStruct("focus", {}),
+  Schema.TaggedStruct("pointed", { over: Schema.Boolean }),
+  Schema.TaggedStruct("leave", {}),
   ...ScreenEarsCue.members,
 ]);
 export type ScreenBarCue = typeof ScreenBarCue.Type;
@@ -243,6 +291,15 @@ export type ScreenLooked = typeof ScreenLooked.Type;
 export const ScreenSame = Schema.Struct({ id: LookId, same: Schema.Boolean });
 export type ScreenSame = typeof ScreenSame.Type;
 
+const Pixels = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_000 }));
+
+/**
+ * A part of what the bar shows, by the size it has and how far its middle is
+ * from where the bar hangs: its buttons may come out to one side of that.
+ */
+export const ScreenBarPart = Schema.Struct({ aside: Schema.Int, width: Pixels, height: Pixels });
+export type ScreenBarPart = typeof ScreenBarPart.Type;
+
 /**
  * What the person did on the bar, or the page has to say:
  *
@@ -257,15 +314,20 @@ export type ScreenSame = typeof ScreenSame.Type;
  * - `piece`: the next of what the live voice heard, as it comes, often a part
  *   of a word. `phrase`: a recording of what the person just said, as a WAV
  *   file (`SCREEN_SPEECH_RATE`), with the `id` of its `listen`. `voiced`: they speak right now, which is
- *   known sooner than any word.
+ *   known sooner than any word, or have words still to come. What they said
+ *   before something heard them is heard late: each says how far `behind` that is, in ms.
  * - `answer`: to the bot's question; `did`: the step it showed is done.
  * - `stop`: the bot, not the run; `again`: the last request once more;
  *   `close`: the run.
  * - `typing`: whether the person writes on the bar, while which the bot uses
  *   nothing.
  * - `dismiss`: the balloon.
- * - `size`: what the page needs, in logical pixels: the window follows it.
- *   `beside` says it is for a question or a step that stands beside what it is about.
+ * - `drag`: the person has hold of the bar at this place of its window, or let
+ *   go of it with null: the app moves it with their pointer.
+ * - `size`: what the page needs, in logical pixels, before it draws there: the
+ *   window lets every press beyond it through. `under` is what hangs under
+ *   the bar, null with nothing there. `beside` says it is for a question or a step that
+ *   stands beside what it is about.
  * - `blind`: the page lost the screen's stream.
  */
 export const ScreenBarSaid = Schema.Union([
@@ -284,12 +346,14 @@ export const ScreenBarSaid = Schema.Union([
   Schema.TaggedStruct("unlisten", {}),
   Schema.TaggedStruct("piece", {
     text: Schema.String.check(Schema.isMaxLength(MAX_SCREEN_REQUEST_LENGTH)),
+    behind: Schema.Finite,
   }),
-  Schema.TaggedStruct("voiced", {}),
+  Schema.TaggedStruct("voiced", { behind: Schema.Finite }),
   Schema.TaggedStruct("phrase", {
     id: ScreenListenId,
-    /** How long it is, up to now. */
+    /** How long it is. */
     seconds: Schema.Finite,
+    behind: Schema.Finite,
     wav: Schema.Uint8Array.check(
       Schema.isMinLength(1),
       Schema.isMaxLength(MAX_SCREEN_SPEECH_BYTES),
@@ -302,9 +366,10 @@ export const ScreenBarSaid = Schema.Union([
   Schema.TaggedStruct("close", {}),
   Schema.TaggedStruct("typing", { on: Schema.Boolean }),
   Schema.TaggedStruct("dismiss", {}),
+  Schema.TaggedStruct("drag", { held: Schema.NullOr(ScreenSpot) }),
   Schema.TaggedStruct("size", {
-    width: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_000 })),
-    height: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_000 })),
+    bar: ScreenBarPart,
+    under: Schema.NullOr(ScreenBarPart),
     beside: Schema.Boolean,
   }),
   Schema.TaggedStruct("blind", {}),

@@ -8,7 +8,9 @@ import {
   SCREEN_LINK_PROTOCOL_VERSION,
   ScreenClientFrame,
   type ScreenCommandId,
+  ScreenHeardId,
   ScreenListenId,
+  type ScreenMoment,
   type ScreenOutcome,
   type ScreenPicture,
   ScreenReplyId,
@@ -19,6 +21,11 @@ import {
   type SettingsChange,
 } from "@j3-bots/contracts";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
+import {
+  SCREEN_JUDGE_INSTRUCTIONS,
+  SCREEN_JUDGE_READY,
+  SCREEN_NAMES_INSTRUCTIONS,
+} from "@j3-bots/prompts";
 import { type ScreenEars, ScreenModelFailed } from "@j3-bots/screen-models";
 import { type ScriptedReply, scriptedScreenModel } from "@j3-bots/screen-models/testing";
 import * as Deferred from "effect/Deferred";
@@ -124,14 +131,16 @@ const openLink = Effect.fn("test.openLink")(function* (device = "dev_1") {
       type: "request",
       id: ScreenRequestId.make(`ask-${++requests}`),
       wish,
+      pressed: null,
       outcomes: [],
       picture: seen,
       pointer: null,
     });
   const request = ({ text }: { readonly text: string }, seen: ScreenPicture | null = picture) =>
-    ask({ _tag: "written", text }, seen);
-  const speak = (text: string, over: boolean) => ask({ _tag: "said", text, over }, picture);
-  return { say, next, reply, looked, request, speak, closed, serving };
+    ask({ _tag: "written", text, offer: null }, seen);
+  const speak = (text: string, over: boolean) =>
+    ask({ _tag: "said", text, over, since: null }, picture);
+  return { say, next, reply, looked, ask, request, speak, closed, serving };
 });
 
 /** A bot on the screen of a linked app, on accounts that answer as scripted. */
@@ -141,13 +150,26 @@ const onScreen = Effect.fn("test.onScreen")(function* (
     readonly hears?: boolean;
     readonly ears?: ScreenEars;
     readonly replies: ReadonlyArray<ScriptedReply>;
+    /** What it names on a picture, beside its replies, and what it says that what the person said means. */
+    readonly names?: string;
+    readonly judges?: (asked: string) => string;
   }>,
 ) {
   const models = yield* TestScreenModels;
-  const scripted = scripts.map(({ account, hears = false, ears, replies }) => ({
-    account,
-    model: scriptedScreenModel({ hears, replies, ...(ears !== undefined && { ears }) }),
-  }));
+  const scripted = scripts.map(
+    ({ account, hears = false, ears, replies, names = "", judges = () => "wait" }) => ({
+      account,
+      model: scriptedScreenModel({
+        hears,
+        replies,
+        beside: (instructions) => {
+          if (instructions === SCREEN_JUDGE_INSTRUCTIONS) return ({ text }) => judges(text);
+          return instructions === SCREEN_NAMES_INSTRUCTIONS ? () => names : null;
+        },
+        ...(ears !== undefined && { ears }),
+      }),
+    }),
+  );
   for (const { account, model } of scripted) yield* models.set(account, model.model);
   const bot = yield* createBot("Ana");
   const link = yield* openLink();
@@ -242,6 +264,45 @@ it.effect(
     ),
 );
 
+it.effect("does what it offered with what it noted for it, and asks before what matters", () =>
+  inDomain(
+    Effect.gen(function* () {
+      const { bot, link, models } = yield* onScreen([
+        { account: CLAUDE, replies: [says("done : It is out.")] },
+      ]);
+      const offer = yield* (yield* Entries).append({
+        target: { _tag: "conversation", botId: bot.id },
+        entry: {
+          _tag: "message",
+          author: { _tag: "bot", botId: bot.id },
+          text: "Shall I export them there?",
+          attachments: [],
+          mentions: { _tag: "bots", ids: [] },
+          delivery: { _tag: "delivered" },
+          commandId: null,
+          offer: { kind: "use-screen", goal: "Export the hours", brief: "Ana's team is Blue." },
+        },
+      });
+      yield* link.ask({ _tag: "written", text: "Export the hours", offer: offer.id }, picture);
+      yield* link.reply;
+      const text = models[0]?.turns[0]?.text;
+      assert.include(text, "Export the hours");
+      assert.include(text, "Ana's team is Blue.");
+      assert.include(text, "The words are yours, not theirs");
+
+      // Nor are they theirs to the main session, afterwards.
+      yield* ended(bot.id);
+      yield* link.say({ type: "bye" });
+      yield* Fiber.await(link.serving);
+      yield* sendToBot(bot.id, "Thanks!");
+      yield* nextTurn(bot.id);
+      const control = yield* TestEngineControl;
+      const told = (yield* control.dispatches(yield* engineSession(bot.id))).at(-1)?.text ?? "";
+      assert.match(told, /from="you" offered="pressed"[^>]*>\s*Export the hours/);
+    }),
+  ),
+);
+
 it.effect("is one entry for all of a time on the screen, which its main session is told of", () =>
   inDomain(
     Effect.gen(function* () {
@@ -282,6 +343,37 @@ it.effect("is one entry for all of a time on the screen, which its main session 
         assert.include(text, "You said: Dark mode is on.");
         assert.include(text, "Turn it off again");
       }
+    }),
+  ),
+);
+
+it.effect("ends at a done with no words beside a click only once the screen has changed", () =>
+  inDomain(
+    Effect.gen(function* () {
+      const { bot, link, models } = yield* onScreen([
+        {
+          account: CLAUDE,
+          replies: [
+            says("click 10,20 : Orders", "done"),
+            says("click 10,20 : Orders", "done"),
+            says("ask : Delete it?", "click 10,20 : Delete", "done"),
+            says("done"),
+          ],
+        },
+      ]);
+      yield* link.request({ text: "Open the orders" });
+      // The first click changed nothing to see.
+      yield* link.looked(yield* link.reply, { picture: null });
+      yield* link.looked(yield* link.reply);
+      assert.strictEqual((yield* link.next("reply-end")).next, "nothing");
+      assert.strictEqual(models[0]?.turns.length, 2);
+      assert.strictEqual((yield* ended(bot.id)).ended, "done");
+
+      // What it had to ask about is looked at, whatever the screen shows.
+      yield* link.request({ text: "Delete the first" });
+      yield* link.looked(yield* link.reply);
+      assert.strictEqual((yield* link.reply).next, "nothing");
+      assert.strictEqual(models[0]?.turns.length, 4);
     }),
   ),
 );
@@ -373,7 +465,13 @@ it.effect("says how much of a text was typed, when it was stopped in the middle 
       assert.deepStrictEqual(typed.command, { _tag: "type", text: "The meeting is on" });
       yield* link.looked(
         { id: reply, commands: [typed] },
-        { said: { text: "Write that the meeting is on Tuesday, no, Wednesday", over: true } },
+        {
+          said: {
+            text: "Write that the meeting is on Tuesday, no, Wednesday",
+            over: true,
+            since: null,
+          },
+        },
       );
       yield* link.reply;
       assert.include(models[0]?.turns[1]?.text, "`type : The meeting is on` ran.");
@@ -407,18 +505,26 @@ it.effect("leaves what it was at for what the person asks next", () =>
   ),
 );
 
-it.effect("takes the same look again when the model broke off before it said anything", () =>
+it.effect("takes the same look again, in a new conversation, when the model said nothing", () =>
   inDomain(
     Effect.gen(function* () {
       const broke = new ScreenModelFailed({ reason: "unavailable", detail: "gone" });
       const { link, models } = yield* onScreen([
-        { account: CLAUDE, replies: [{ pieces: [], end: broke }, says("done : Here.")] },
+        {
+          account: CLAUDE,
+          replies: [
+            ...Array.from({ length: 4 }, () => says("click 10,20 : Next")),
+            { pieces: [], end: broke },
+            says("done : Here."),
+          ],
+        },
       ]);
       yield* link.request({ text: "Where is it?" });
-      yield* link.next("reply");
+      for (let looks = 1; looks <= 4; looks++) yield* link.looked(yield* link.reply);
       assert.strictEqual((yield* link.reply).next, "nothing");
-      assert.strictEqual(models[0]?.opened.length, 2);
-      assert.include(models[0]?.turns[1]?.text, "Where is it?");
+      // The one readied to take over was open by then: what ended the first may have ended it.
+      assert.strictEqual(models[0]?.opened.length, 3);
+      assert.include(models[0]?.turns[5]?.text, "Where is it?");
     }),
   ),
 );
@@ -496,7 +602,10 @@ it.effect("does what the person says while they say it, and keeps all they said"
       yield* link.speak("Open the", false);
       const first = yield* link.reply;
       assert.deepStrictEqual([first.commands, first.next], [[], "words"]);
-      yield* link.looked(first, { said: { text: "Open the orders", over: false }, picture: null });
+      yield* link.looked(first, {
+        said: { text: "Open the orders", over: false, since: null },
+        picture: null,
+      });
       const second = yield* link.reply;
       assert.deepStrictEqual(
         [second.commands.map(({ tag }) => tag), second.next],
@@ -506,7 +615,7 @@ it.effect("does what the person says while they say it, and keeps all they said"
       const third = yield* link.reply;
       assert.strictEqual(third.next, "words");
       yield* link.looked(third, {
-        said: { text: "Open the orders, please", over: true },
+        said: { text: "Open the orders, please", over: true, since: null },
         picture: null,
       });
       assert.strictEqual((yield* link.reply).next, "nothing");
@@ -544,7 +653,7 @@ it.effect("cuts a reply short for what the person says next, and tells the bot w
         { id: reply, commands: [{ id }] },
         {
           outcome: { _tag: "not-done", reason: "said" },
-          said: { text: "Open the orders, no, wait", over: false },
+          said: { text: "Open the orders, no, wait", over: false, since: null },
         },
       );
       assert.strictEqual((yield* link.reply).next, "words");
@@ -574,7 +683,7 @@ it.effect("answers what was said while a reply that broke off was asked for agai
       while (models[0]?.turns.length !== 2) yield* Effect.yieldNow;
       yield* link.looked(
         { id: reply, commands: [] },
-        { said: { text: "Open the orders, no, the customers", over: true } },
+        { said: { text: "Open the orders, no, the customers", over: true, since: null } },
       );
       assert.strictEqual((yield* link.reply).commands.length, 1);
       const text = models[0]?.turns[2]?.text;
@@ -599,7 +708,10 @@ it.effect("tells the model again what one it never began to answer was to tell i
       });
       const { reply } = yield* link.next("reply");
       while (models[0]?.turns.length !== 2) yield* Effect.yieldNow;
-      yield* link.looked({ id: reply, commands: [] }, { said: { text: "Hurry", over: true } });
+      yield* link.looked(
+        { id: reply, commands: [] },
+        { said: { text: "Hurry", over: true, since: null } },
+      );
       yield* link.reply;
       const text = models[0]?.turns[2]?.text;
       assert.include(text, "the screen had changed there");
@@ -617,11 +729,11 @@ it.effect("ends minutes of talk it did nothing about as if nothing had been aske
       yield* link.speak("So, as I", false);
       let last = yield* link.reply;
       for (let looks = 1; looks < 80; looks++) {
-        yield* link.looked(last, { said: { text: `So, as I ${looks}`, over: false } });
+        yield* link.looked(last, { said: { text: `So, as I ${looks}`, over: false, since: null } });
         last = yield* link.reply;
       }
       assert.strictEqual(last.next, "words");
-      yield* link.looked(last, { said: { text: "So, as I said", over: false } });
+      yield* link.looked(last, { said: { text: "So, as I said", over: false, since: null } });
       assert.strictEqual((yield* link.next("reply-end")).next, "nothing");
       assert.deepStrictEqual(yield* runsOf(bot.id), []);
     }),
@@ -638,7 +750,9 @@ it.effect("goes on with what it was at after words that ask nothing, and ends on
         },
       ]);
       yield* link.request({ text: "Save it" });
-      yield* link.looked(yield* link.reply, { said: { text: "Hm, nice.", over: true } });
+      yield* link.looked(yield* link.reply, {
+        said: { text: "Hm, nice.", over: true, since: null },
+      });
       const idle = yield* link.reply;
       assert.strictEqual(idle.next, "look");
       yield* link.looked(idle);
@@ -653,17 +767,65 @@ it.effect("sees the screen and names what is on it before the person has said a 
   inDomain(
     Effect.gen(function* () {
       const { bot, link, models } = yield* onScreen([
-        { account: CLAUDE, replies: [says("- Orders", "New order"), says("listen"), says("done")] },
+        {
+          account: CLAUDE,
+          names: "- 40,20 Orders\nNew order",
+          replies: [says("listen"), says("done")],
+        },
       ]);
       yield* link.say({ type: "glance", picture, pointer: null });
-      assert.deepStrictEqual((yield* link.next("names")).names, ["Orders", "New order"]);
-      while ((models[0]?.turns.length ?? 0) < 2) yield* Effect.yieldNow;
+      assert.deepStrictEqual((yield* link.next("names")).names, [
+        { name: "Orders", at: { x: 40, y: 20 } },
+        { name: "New order", at: null },
+      ]);
+      while ((models[0]?.turns.length ?? 0) < 1) yield* Effect.yieldNow;
       yield* link.request({ text: "Open the orders" }, null);
       yield* link.reply;
-      assert.strictEqual(models[0]?.turns[2]?.picture, null);
+      assert.strictEqual(models[0]?.turns[1]?.picture, null);
       assert.strictEqual((yield* ended(bot.id)).asked, "Open the orders");
     }),
   ),
+);
+
+it.effect(
+  "has the bot's own model say what the person's words mean for what is on the screen",
+  () =>
+    inDomain(
+      Effect.gen(function* () {
+        const asked: Array<string> = [];
+        const answers = ["`press 2`", "Yes.", "press 9"];
+        const { link } = yield* onScreen([
+          {
+            account: CLAUDE,
+            replies: [],
+            judges: (text) => {
+              // It is asked this ahead of any words, as it opens.
+              if (text === SCREEN_JUDGE_READY) return "press 2";
+              asked.push(text);
+              return answers.shift() ?? "";
+            },
+          },
+        ]);
+        const free = { _tag: "free", pressed: null, leaving: false } as const;
+        const heard = Effect.fn("test.heard")(function* (
+          said: string,
+          moment: ScreenMoment,
+          names: ReadonlyArray<string> | null = null,
+        ) {
+          yield* link.say({ type: "heard", id: ScreenHeardId.make(1), said, moment, names });
+          return (yield* link.next("judged")).meaning;
+        });
+        assert.deepStrictEqual(yield* heard("Open the customers", free, ["Orders", "Customers"]), {
+          _tag: "press",
+          nth: 1,
+        });
+        assert.include(asked.at(-1), '2 "Customers"');
+        const question = { _tag: "question", text: "Delete it?", told: null, before: "" } as const;
+        assert.deepStrictEqual(yield* heard("Go on then", question), { _tag: "yes" });
+        // Nothing on the screen has that number.
+        assert.deepStrictEqual(yield* heard("Open it", free), { _tag: "unknown" });
+      }),
+    ),
 );
 
 it.effect("shows the screen ahead of a request only to an account that is still there", () =>
@@ -671,7 +833,7 @@ it.effect("shows the screen ahead of a request only to an account that is still 
     Effect.gen(function* () {
       const { link, models } = yield* onScreen([
         { account: CLAUDE, replies: [] },
-        { account: CODEX, replies: [says("Orders"), says("listen")] },
+        { account: CODEX, names: "Orders", replies: [says("listen")] },
       ]);
       yield* (yield* TestDomain.TestProviders).setStatus(CLAUDE, {
         _tag: "unavailable",
@@ -680,7 +842,7 @@ it.effect("shows the screen ahead of a request only to an account that is still 
       });
       yield* link.say({ type: "glance", picture, pointer: null });
       assert.strictEqual((yield* link.next("ready")).account, "Codex");
-      assert.deepStrictEqual((yield* link.next("names")).names, ["Orders"]);
+      assert.deepStrictEqual((yield* link.next("names")).names, [{ name: "Orders", at: null }]);
       assert.deepStrictEqual(models[0]?.turns, []);
     }),
   ),
@@ -693,14 +855,17 @@ it.effect("has an account with a live voice hear the person, whichever one the b
       let hungUp = 0;
       const lost = yield* Deferred.make<never, ScreenModelFailed>();
       const ears: ScreenEars = {
-        open: ({ offer }) =>
-          Effect.acquireRelease(
-            Effect.sync(() => {
-              offers.push(offer);
-              return { answer: `answer to ${offer}`, ended: Deferred.await(lost) };
-            }),
-            () => Effect.sync(() => void hungUp++),
-          ),
+        open: Effect.succeed({
+          gone: Effect.succeed(false),
+          take: ({ offer }) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                offers.push(offer);
+                return { answer: `answer to ${offer}`, ended: Deferred.await(lost) };
+              }),
+              () => Effect.sync(() => void hungUp++),
+            ),
+        }),
       };
       const { link, ready } = yield* onScreen([
         { account: CLAUDE, replies: [] },
@@ -731,19 +896,42 @@ it.effect("has an account with a live voice hear the person, whichever one the b
   ),
 );
 
+it.effect("readies other ears for a call when those that waited for it are gone", () =>
+  inDomain(
+    Effect.gen(function* () {
+      let opened = 0;
+      const ears: ScreenEars = {
+        open: Effect.sync(() => {
+          const answer = `ears ${(opened += 1)}`;
+          return {
+            gone: Effect.succeed(answer === "ears 1"),
+            take: () => Effect.succeed({ answer, ended: Effect.never }),
+          };
+        }),
+      };
+      const { link } = yield* onScreen([{ account: CODEX, ears, replies: [] }]);
+      yield* link.say({ type: "listen", id: nth(1), offer: "one", language: "en" });
+      assert.strictEqual((yield* link.next("listening")).answer, "ears 2");
+    }),
+  ),
+);
+
 it.effect("has the next call go to another account once one did not take it", () =>
   inDomain(
     Effect.gen(function* () {
       const asked: Array<string> = [];
       const rang = yield* Deferred.make<void>();
       const earsOf = (name: string, takes: boolean): ScreenEars => ({
-        open: () =>
-          Effect.suspend(() => {
-            asked.push(name);
-            return takes
-              ? Effect.succeed({ answer: "answer", ended: Effect.never })
-              : Effect.andThen(Deferred.succeed(rang, undefined), Effect.never);
-          }),
+        open: Effect.succeed({
+          gone: Effect.succeed(false),
+          take: () =>
+            Effect.suspend(() => {
+              asked.push(name);
+              return takes
+                ? Effect.succeed({ answer: "answer", ended: Effect.never })
+                : Effect.andThen(Deferred.succeed(rang, undefined), Effect.never);
+            }),
+        }),
       });
       const { link, ready } = yield* onScreen([
         { account: CLAUDE, ears: earsOf("Claude", false), replies: [] },
@@ -768,7 +956,10 @@ it.effect("says so when something can hear the person that could not before", ()
       const gone = { _tag: "unavailable", checking: false, reason: "disabled" } as const;
       yield* setStatus(CODEX, gone);
       const ears: ScreenEars = {
-        open: () => Effect.succeed({ answer: "answer", ended: Effect.never }),
+        open: Effect.succeed({
+          gone: Effect.succeed(false),
+          take: () => Effect.succeed({ answer: "answer", ended: Effect.never }),
+        }),
       };
       const { link, ready } = yield* onScreen([
         { account: CLAUDE, replies: [] },
@@ -914,28 +1105,31 @@ it.effect(
     ),
 );
 
-it.effect("begins nothing with the AI before the person has agreed, and names the account", () =>
-  inDomain(
-    Effect.gen(function* () {
-      const scripted = scriptedScreenModel({ hears: false, replies: [] });
-      yield* (yield* TestScreenModels).set(CLAUDE, scripted.model);
-      const bot = yield* createBot("Ana");
-      const link = yield* openLink();
-      yield* link.say({
-        type: "hello",
-        protocol: SCREEN_LINK_PROTOCOL_VERSION,
-        botId: bot.id,
-        system: "linux",
-        agreed: false,
-        acts: true,
-        draws: true,
-      });
-      assert.strictEqual((yield* link.next("ready")).account, "Claude");
-      yield* link.say({ type: "bye" });
-      yield* Fiber.await(link.serving);
-      assert.deepStrictEqual(scripted.opened, []);
-    }),
-  ),
+it.effect(
+  "readies the AI before the person has agreed, tells it nothing, and names the account",
+  () =>
+    inDomain(
+      Effect.gen(function* () {
+        const scripted = scriptedScreenModel({ hears: false, replies: [] });
+        yield* (yield* TestScreenModels).set(CLAUDE, scripted.model);
+        const bot = yield* createBot("Ana");
+        const link = yield* openLink();
+        yield* link.say({
+          type: "hello",
+          protocol: SCREEN_LINK_PROTOCOL_VERSION,
+          botId: bot.id,
+          system: "linux",
+          agreed: false,
+          acts: true,
+          draws: true,
+        });
+        assert.strictEqual((yield* link.next("ready")).account, "Claude");
+        yield* link.say({ type: "bye" });
+        yield* Fiber.await(link.serving);
+        assert.strictEqual(scripted.readied(), 1);
+        assert.deepStrictEqual(scripted.opened, []);
+      }),
+    ),
 );
 
 it.effect(
@@ -987,6 +1181,12 @@ it.effect("refuses a run no account can do, and a link that speaks another versi
       const newer = yield* openLink();
       yield* newer.say({ ...hello, protocol: SCREEN_LINK_PROTOCOL_VERSION + 1 });
       assert.strictEqual(yield* Queue.take(newer.closed), SCREEN_CLOSE_CODES.version);
+
+      // One the person has not agreed to takes nobody's place.
+      const asking = yield* openLink();
+      yield* asking.say({ ...hello, agreed: false });
+      yield* asking.next("refused");
+      assert.strictEqual(yield* Queue.size(link.closed), 0);
 
       const other = yield* openLink();
       yield* other.say(hello);

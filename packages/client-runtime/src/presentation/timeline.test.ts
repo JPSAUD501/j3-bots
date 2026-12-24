@@ -15,7 +15,7 @@ import {
 } from "@j3-bots/contracts";
 import type { OutgoingMessage } from "../stores/Conversations.ts";
 import { describe, expect, it } from "vite-plus/test";
-import { at, handoff, message } from "../../test/fixtures.ts";
+import { at, handoff, message, screenRun } from "../../test/fixtures.ts";
 import {
   arrivalCounts,
   arrivedRows,
@@ -261,6 +261,24 @@ describe("buildTimeline", () => {
       { kind: "unknown", key: "later-1", id: "later-1", order: 101 },
       { kind: "unknown", key: "later-2", id: "later-2", order: 102 },
     ]);
+  });
+
+  it("gathers a bot's times on the screen across a time, and tells the time again after them", () => {
+    const items = buildTimeline([
+      screenRun("2026-11-20T10:00:00Z", "2026-11-20T10:00:03Z"),
+      screenRun("2026-11-20T10:30:00Z", "2026-11-20T10:30:12Z"),
+      screenRun("2026-11-20T14:00:00Z", "2026-11-20T14:01:00Z"),
+      message("2026-11-20T14:02:00Z"),
+      screenRun("2026-11-20T14:03:00Z", "2026-11-20T14:04:00Z"),
+      screenRun("2026-11-21T10:00:00Z", null),
+    ]);
+    expect(
+      items.map((item) =>
+        item.kind === "event" && item.line._tag === "screen-runs"
+          ? item.line.runs.length
+          : item.kind,
+      ),
+    ).toEqual(["divider", 3, "divider", "message", 1, "divider", 1]);
   });
 
   it("joins a message on its way to the operator's group, and keeps its key once it arrives", () => {

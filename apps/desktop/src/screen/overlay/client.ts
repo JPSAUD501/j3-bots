@@ -111,7 +111,7 @@ export const serveOverlay = Effect.fn("screen.overlay")(function* (options: {
       // The process that would come in place of one that ended has no windows to hide.
       leave: Effect.suspend(() => (gone ? Effect.void : orElse(client.leave(), undefined))),
       giveKeysBack: orElse(client.giveKeysBack(), undefined),
-      barNow: orElse(client.barNow(), { area: null, keys: false }),
+      barNow: orElse(client.barNow(), { area: null, draws: null, keys: false }),
     } satisfies ScreenWindows;
   });
 

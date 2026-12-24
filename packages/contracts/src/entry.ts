@@ -441,24 +441,31 @@ export const MessagePages = Schema.Array(MessagePage).check(Schema.isMaxLength(M
  * `record-screen` opens the desktop app's screen recorder (decision 0098);
  * `apply-theme` shows the theme `themeId` on the device it is pressed on
  * (decision 0104); `use-screen` puts the bot on the screen of the desktop app
- * it is pressed in, with `goal` as what the person asks (decision 0192).
+ * it is pressed in, at `goal` (decision 0192), with `brief`, what it noted for
+ * itself there.
  */
 export const MESSAGE_OFFER_KINDS = ["record-screen", "apply-theme", "use-screen"] as const;
 
 /** The longest thing a bot may offer to do on the screen, in characters. */
 export const MAX_SCREEN_GOAL_LENGTH = 500;
 
+/** The most a bot may note for itself for what it offers to do there, in characters. */
+export const MAX_SCREEN_BRIEF_LENGTH = 4_000;
+
 /**
  * An offer a bot's message carries. Its kind stays open, and a client shows
  * none for one added after it (`unknown`); fields added later to an offer are
  * passed over by a client that predates them. `themeId` comes with
- * `apply-theme` only, and `goal` with `use-screen` only.
+ * `apply-theme` only, and `goal` and `brief` with `use-screen` only.
  */
 export const MessageOffer = Schema.Struct({
   kind: OpenLiterals(MESSAGE_OFFER_KINDS),
   themeId: Schema.optionalKey(ThemeId),
   goal: Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SCREEN_GOAL_LENGTH)),
+  ),
+  brief: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SCREEN_BRIEF_LENGTH)),
   ),
 });
 export type MessageOffer = typeof MessageOffer.Type;

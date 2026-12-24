@@ -16,7 +16,10 @@ import {
   HandsLate,
   HandsRefused,
   type OpenHands,
+  type PersonInput,
+  type Reads,
   type SystemPoint,
+  type Thing,
 } from "./hands.ts";
 import { HANDS_LOADER, HANDS_PROGRAM, HANDS_PROGRAM_END } from "./windowsProgram.ts";
 
@@ -24,9 +27,10 @@ import { HANDS_LOADER, HANDS_PROGRAM, HANDS_PROGRAM_END } from "./windowsProgram
 // Input, for what the person does meanwhile. Node calls neither without a
 // native module, and the app ships none for this: a program in Windows
 // PowerShell does, as the one that reads windows does (lookingAt/windows.ts).
-// It is compiled when a run opens, stays while it lasts, and does an act by
-// itself from start to end, so an app that is busy never leaves a button
-// pressed halfway. `windowsProgram.ts` holds it, and the lines the two speak.
+// It takes seconds to compile, so one is made ready ahead of each run, waiting
+// with nothing of the person's in reach. It then stays while the run lasts, and
+// does an act by itself from start to end, so an app that is busy never leaves a
+// button pressed halfway. `windowsProgram.ts` holds it, and the lines the two speak.
 
 /**
  * How long the program has to compile itself and say it is ready: a moment on
@@ -40,6 +44,12 @@ const STOPS_WITHIN = Duration.seconds(1);
 
 /** How long the program has to let go of everything and end by itself. */
 const CLOSES_WITHIN = Duration.seconds(3);
+
+/** How long a read has: the program ends it well before. */
+const READS_WITHIN = Duration.seconds(3);
+
+/** How long a press waits to be told what is there: any longer, and it is the bot's to do. */
+const NAMES_WITHIN = Duration.millis(400);
 
 /** The virtual key of each key with a name (`VK_*`). */
 const NAMED_KEYS: Readonly<Record<ScreenNamedKey, number>> = {
@@ -120,6 +130,7 @@ const Said = Schema.Union([
     Schema.NumberFromString,
     Schema.Literals(["password", "protected", "person", "failed"]),
   ]),
+  Schema.Tuple([Schema.Literal("told"), Schema.NumberFromString, Schema.String]),
   Schema.Tuple([
     Schema.Literal("person"),
     Schema.Literals(["moved", "used", "stirred", "escaped"]),
@@ -127,110 +138,209 @@ const Said = Schema.Union([
 ]);
 const decodeSaid = Schema.decodeUnknownOption(Said);
 
+/** A thing that can be pressed, as a line of what was read. */
+const decodeThing = Schema.decodeUnknownOption(
+  Schema.Tuple([
+    Schema.Literals(["leads", "acts"]),
+    Schema.NumberFromString,
+    Schema.NumberFromString,
+    Schema.NumberFromString,
+    Schema.NumberFromString,
+    Schema.String,
+  ]),
+);
+const thingOf = (line: string): ReadonlyArray<Thing> =>
+  Option.match(decodeThing(line.split("\t")), {
+    onNone: () => [],
+    onSome: ([presses, x, y, width, height, name]) => [
+      { name, leads: presses === "leads", area: { x, y, width, height } },
+    ],
+  });
+
 const failed = new HandsRefused({ reason: "failed" });
 
-/** The hands a program is, which `command` starts and which reads itself from its stdin first. */
-export const handsOf = (helper: {
+/** How the program is started, which reads itself from its stdin first. */
+interface Helper {
   readonly command: string;
   readonly args: ReadonlyArray<string>;
   readonly env?: Readonly<Record<string, string>>;
   readonly program: string;
-}): OpenHands =>
-  Effect.fn("desktop.windowsHands")(function* (person, lost) {
-    const ready = yield* Deferred.make<void, HandsRefused>();
-    const ended = yield* Deferred.make<void>();
+}
+
+/** What the program says besides how its asks ended. */
+interface Listener {
+  readonly person: (input: PersonInput) => void;
+  /** It ended by itself. */
+  readonly gone: () => void;
+}
+
+/** What the program is at, until it says how that ended. */
+interface Running {
+  readonly id: number;
+  readonly played: () => void;
+  readonly end: (answer: Effect.Effect<boolean, HandsRefused>) => void;
+}
+
+/** Starts the program, which compiles itself and then waits to be opened. */
+const startProgram = (helper: Helper) => {
+  const ready = Deferred.makeUnsafe<void, HandsRefused>();
+  const ended = Deferred.makeUnsafe<void>();
+  const listening: { by: Listener | null } = { by: null };
+  const asked: { running: Running | null } = { running: null };
+  /** Who waits for what is told, by what they asked. */
+  const readers = new Map<number, (lines: ReadonlyArray<string>) => void>();
+  const answered = (id: number, answer: Effect.Effect<boolean, HandsRefused>) => {
+    const { running } = asked;
+    if (running?.id !== id) return;
+    asked.running = null;
+    running.end(answer);
+  };
+  const child = NodeChildProcess.spawn(helper.command, [...helper.args], {
+    ...(helper.env === undefined ? {} : { env: helper.env }),
+    stdio: ["pipe", "pipe", "ignore"],
+    windowsHide: true,
+  });
+  const gone = () => {
+    Deferred.doneUnsafe(ended, Effect.void);
+    Deferred.doneUnsafe(ready, Effect.fail(failed));
+    if (asked.running !== null) answered(asked.running.id, Effect.fail(failed));
+    listening.by?.gone();
+  };
+  child.on("error", gone);
+  child.on("exit", gone);
+  // A write to a program that just ended: its exit says the rest.
+  child.stdin.on("error", () => {});
+  NodeReadline.createInterface({ input: child.stdout }).on("line", (line) => {
+    const said = Option.getOrNull(decodeSaid(line.split(" ")));
+    if (said === null) return;
+    switch (said[0]) {
+      case "ready":
+        return Deferred.doneUnsafe(ready, Effect.void);
+      case "person":
+        return listening.by?.person(said[1]);
+      case "refused":
+        return answered(said[1], Effect.fail(new HandsRefused({ reason: said[2] })));
+      case "played":
+        if (asked.running?.id === said[1]) asked.running.played();
+        return;
+      case "yes":
+        return answered(said[1], Effect.succeed(true));
+      case "no":
+      case "done":
+      case "stopped":
+        return answered(said[1], Effect.succeed(false));
+      case "told": {
+        const text = said[2] === "-" ? "" : Buffer.from(said[2], "base64").toString("utf16le");
+        return readers.get(said[1])?.(text.split("\n"));
+      }
+    }
+  });
+  const end = () => child.stdin.end();
+  child.stdin.write(`${helper.program}\n${HANDS_PROGRAM_END}\n`);
+  return {
+    ready: Deferred.await(ready),
+    ended: Deferred.await(ended),
+    isGone: () => Deferred.isDoneUnsafe(ended),
+    say: (line: string) => child.stdin.write(`${line}\n`),
+    listening,
+    asked,
+    readers,
+    /** Has it end by itself, once it has let go of everything. */
+    end,
+    /** The same, and waits for it, no longer than it needs. */
+    close: Effect.sync(end).pipe(
+      Effect.andThen(Deferred.await(ended)),
+      Effect.timeoutOption(CLOSES_WITHIN),
+      Effect.andThen(Effect.sync(() => child.kill())),
+    ),
+  };
+};
+
+/** Hands that can be made ready before they are opened. */
+export interface HandsAhead {
+  readonly open: OpenHands;
+  /** Has the program compile itself now, and again after each time it was open. */
+  readonly prepare: Effect.Effect<void>;
+  readonly unprepare: Effect.Effect<void>;
+}
+
+/** The hands that the program `helper` starts is. */
+export const handsOf = (helper: Helper): HandsAhead => {
+  /** One that waits to be opened: until then it neither hears the person nor does anything. */
+  let ahead: ReturnType<typeof startProgram> | null = null;
+  let readies = false;
+  const ready = () => {
+    if (readies && (ahead === null || ahead.isGone())) ahead = startProgram(helper);
+  };
+  const open: OpenHands = Effect.fn("desktop.windowsHands")(function* (person, lost) {
     /** From when the hands are given until they are closed: only then can they be lost. */
-    let open = false;
-    /** What the program is at, until it says how that ended. */
-    let running: {
-      readonly id: number;
-      readonly played: () => void;
-      readonly end: (answer: Effect.Effect<boolean, HandsRefused>) => void;
-    } | null = null;
-    const end = (id: number, answer: Effect.Effect<boolean, HandsRefused>) => {
-      if (running?.id !== id) return;
-      const { end: endAsk } = running;
-      running = null;
-      endAsk(answer);
-    };
-
-    const child = yield* Effect.acquireRelease(
+    let given = false;
+    const program = yield* Effect.acquireRelease(
       Effect.sync(() => {
-        const started = NodeChildProcess.spawn(helper.command, [...helper.args], {
-          ...(helper.env === undefined ? {} : { env: helper.env }),
-          stdio: ["pipe", "pipe", "ignore"],
-          windowsHide: true,
-        });
-        const gone = () => {
-          Deferred.doneUnsafe(ended, Effect.void);
-          Deferred.doneUnsafe(ready, Effect.fail(failed));
-          if (running !== null) end(running.id, Effect.fail(failed));
-          if (open) lost();
+        const taken = ahead === null || ahead.isGone() ? startProgram(helper) : ahead;
+        ahead = null;
+        taken.listening.by = {
+          person,
+          gone: () => {
+            if (given) lost();
+          },
         };
-        started.on("error", gone);
-        started.on("exit", gone);
-        // A write to a program that just ended: its exit says the rest.
-        started.stdin.on("error", () => {});
-        NodeReadline.createInterface({ input: started.stdout }).on("line", (line) => {
-          const said = Option.getOrNull(decodeSaid(line.split(" ")));
-          if (said === null) return;
-          switch (said[0]) {
-            case "ready":
-              return Deferred.doneUnsafe(ready, Effect.void);
-            case "person":
-              return person(said[1]);
-            case "refused":
-              return end(said[1], Effect.fail(new HandsRefused({ reason: said[2] })));
-            case "played":
-              if (running?.id === said[1]) running.played();
-              return;
-            case "yes":
-              return end(said[1], Effect.succeed(true));
-            case "no":
-            case "done":
-            case "stopped":
-              return end(said[1], Effect.succeed(false));
-          }
-        });
-        started.stdin.write(`${helper.program}\n${HANDS_PROGRAM_END}\n`);
-        return started;
+        taken.say("open");
+        return taken;
       }),
-      (started) =>
+      (taken) =>
         Effect.sync(() => {
-          open = false;
-          started.stdin.end();
-        }).pipe(
-          Effect.andThen(Deferred.await(ended)),
-          Effect.timeoutOption(CLOSES_WITHIN),
-          Effect.andThen(Effect.sync(() => started.kill())),
-        ),
+          given = false;
+        }).pipe(Effect.andThen(taken.close), Effect.andThen(Effect.sync(ready))),
     );
+    const { asked } = program;
 
-    yield* Deferred.await(ready).pipe(
+    yield* program.ready.pipe(
       Effect.timeoutOrElse({ duration: OPENS_WITHIN, orElse: () => Effect.fail(new HandsLate()) }),
     );
 
     // It may have ended since it said so.
-    if (Deferred.isDoneUnsafe(ended)) return yield* failed;
-    open = true;
+    if (program.isGone()) return yield* failed;
+    given = true;
 
     const oneAtATime = yield* Semaphore.make(1);
     let last = 0;
     /** Has the program do `words`, one ask at a time; its answer, where they are a question. */
     const ask = (words: string, played = () => {}) =>
       Effect.callback<boolean, HandsRefused>((resume) => {
-        if (Deferred.isDoneUnsafe(ended)) return resume(Effect.fail(failed));
+        if (program.isGone()) return resume(Effect.fail(failed));
         last += 1;
         const id = last;
-        running = { id, played, end: resume };
-        child.stdin.write(`do ${id} ${words}\n`);
+        asked.running = { id, played, end: resume };
+        program.say(`do ${id} ${words}`);
         // Interrupted: over only once the program let go of everything.
         return Effect.callback<void>((stopped) => {
-          if (running?.id !== id) return stopped(Effect.void);
-          running = { id, played: () => {}, end: () => stopped(Effect.void) };
-          child.stdin.write(`stop ${id}\n`);
+          if (asked.running?.id !== id) return stopped(Effect.void);
+          asked.running = { id, played: () => {}, end: () => stopped(Effect.void) };
+          program.say(`stop ${id}`);
         }).pipe(Effect.timeoutOption(STOPS_WITHIN), Effect.asVoid);
       }).pipe(oneAtATime.withPermits(1));
+
+    /** The lines that answer a question which is no act, beside those; none when they do not come `within` that. */
+    const askAside = (verb: string, rest: string, within: Duration.Duration) =>
+      Effect.callback<ReadonlyArray<string>>((resume) => {
+        last += 1;
+        const id = last;
+        program.readers.set(id, (lines) => resume(Effect.succeed(lines)));
+        program.say(`${verb} ${id}${rest}`);
+        return Effect.sync(() => program.readers.delete(id));
+      }).pipe(
+        Effect.raceFirst(Effect.as(program.ended, [])),
+        Effect.timeoutOrElse({ duration: within, orElse: () => Effect.succeed([]) }),
+      );
+
+    const reads: Reads = {
+      things: Effect.map(askAside("read", "", READS_WITHIN), ([how, ...lines]) => ({
+        things: lines.flatMap(thingOf),
+        whole: how === "whole",
+      })),
+      namesAt: (at) => askAside("at", ` ${pointWords(at)}`, NAMES_WITHIN),
+    };
 
     return {
       act: (wanted, played) => Effect.asVoid(ask(actWords(wanted), played)),
@@ -239,11 +349,25 @@ export const handsOf = (helper: {
       leave: Effect.ignore(ask("leave")),
       holds: Effect.orElseSucceed(ask("holds"), () => false),
       hearsEscape: true,
+      reads,
     };
   });
+  return {
+    open,
+    prepare: Effect.sync(() => {
+      readies = true;
+      ready();
+    }),
+    unprepare: Effect.sync(() => {
+      readies = false;
+      ahead?.end();
+      ahead = null;
+    }),
+  };
+};
 
 /**
- * Opens the hands on Windows. Node puts what it starts in a job that ends with
+ * The hands on Windows. Node puts what it starts in a job that ends with
  * it, which would end the program before it lets go of what it holds; what that
  * starts in turn is left out of the job. So `cmd` starts it: whatever becomes
  * of the app, the program finds its stdin closed, lets go and ends by itself.
@@ -252,7 +376,7 @@ export const handsOf = (helper: {
  * scripts do: Windows' antivirus holds the first encoded one a process starts,
  * for seconds, inside the call that starts it, and the whole app with it.
  */
-export const openWindowsHands: OpenHands = (person, lost) =>
+export const makeWindowsHands = (): HandsAhead =>
   handsOf({
     command: system32(process.env, "cmd.exe"),
     args: [
@@ -267,4 +391,4 @@ export const openWindowsHands: OpenHands = (person, lost) =>
     ],
     env: withoutModulePath(process.env),
     program: HANDS_PROGRAM,
-  })(person, lost);
+  });

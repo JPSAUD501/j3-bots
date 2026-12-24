@@ -9,7 +9,9 @@ import type {
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createTestRoot } from "../app/testRoot";
+import { screenConsent } from "./consent";
 import type { EarsState } from "./ears";
+import { questionBeside } from "./question";
 import { ScreenBar } from "./ScreenBar";
 
 vi.mock("../preferences/preferences", () => ({
@@ -22,15 +24,16 @@ const on: EarsState = {
   _tag: "on",
   level: { open: () => ({ read: () => 0, close: nothing }) },
   by: "ChatGPT",
+  takes: true,
   worded: 0,
 };
 const spoke: EarsState = { ...on, worded: 1 };
 const barOf = (phase: ScreenPhase, changes: Partial<ScreenBarState> = {}): ScreenBarState => ({
   bot: { id: BotId.make("scout"), name: "Scout", avatar: { shape: "dome", color: "tangerine" } },
   phase,
+  stand: { hangs: true, at: { x: 0, y: 0 }, systemDrags: false },
   beside: null,
   balloon: null,
-  goal: null,
   hears: { live: "ChatGPT", phrases: null },
   acts: true,
   account: "ChatGPT",
@@ -107,17 +110,27 @@ describe("the bar of a bot on the screen", () => {
     expect(field()?.value).toBe("");
   });
 
-  it("opens with what the bot offered in the field, and sends nothing by itself", () => {
-    show(barOf({ _tag: "ready" }, { goal: "Export the hours" }));
-    expect(field()?.value).toBe("Export the hours");
-    expect(said).toEqual([]);
+  it("has no field while it hears, until they begin to type", () => {
+    show(barOf({ _tag: "ready" }), 0, on);
+    expect(field()).toBeNull();
+    key(document.body, "q");
+    expect(document.activeElement).toBe(field());
   });
 
-  it("becomes the field when its line is clicked while the bot works, with Stop still there", () => {
+  it("goes back from an empty field to hearing at Escape, and closes at the next", () => {
+    show(barOf({ _tag: "ready" }), 1, on);
+    key(field(), "Escape");
+    expect(field()).toBeNull();
+    expect(said).not.toContainEqual({ _tag: "close" });
+    key(document.body, "Escape");
+    expect(said).toContainEqual({ _tag: "close" });
+  });
+
+  it("becomes the field at Write while the bot works, with Stop still there", () => {
     show(working);
     expect(field()).toBeNull();
     act(() => vi.advanceTimersByTime(400));
-    press("Reading the invoice");
+    press("Write");
     expect(document.activeElement).toBe(field());
     press("Stop");
     expect(said).toContainEqual({ _tag: "stop" });
@@ -156,16 +169,27 @@ describe("the bar of a bot on the screen", () => {
     expect(said).toEqual([{ _tag: "answer", yes: true }]);
   });
 
-  it("does not take a second press on Yes for one on the line that comes in its place", () => {
-    show(barOf({ _tag: "asking", text: "Send it?", told: null, about: null }));
+  it("does not take a second press on Send for one on what comes in its place", () => {
+    show(working, 1);
+    write("And the other");
     act(() => vi.advanceTimersByTime(400));
-    press("Yes");
-    show(working);
-    press("Reading the invoice");
+    press("Send");
+    press("Stop");
+    press("Write");
     expect(field()).toBeNull();
+    show(barOf({ _tag: "ready" }), 2);
+    write("And this one");
+    act(() => vi.advanceTimersByTime(400));
+    press("Send");
+    press("Close");
+    expect(said.map(({ _tag }) => _tag).filter((tag) => tag !== "typing")).toEqual([
+      "write",
+      "write",
+    ]);
   });
 
-  it("asks beside a part of the screen only once its window is there", () => {
+  it("asks beside a part of the screen only once its window is there", async () => {
+    await questionBeside.preload();
     const about = { from: { x: 10, y: 10 }, to: { x: 90, y: 40 } };
     const told = "It goes to 212 people.";
     const asking = barOf({ _tag: "asking", text: "Send it?", told, about });
@@ -200,7 +224,8 @@ describe("the bar of a bot on the screen", () => {
     expect(said).toEqual([{ _tag: "answer", yes: false }]);
   });
 
-  it("starts only once macOS allowed what it needs", () => {
+  it("starts only once macOS allowed what it needs", async () => {
+    await screenConsent.preload();
     show(barOf({ _tag: "consent", needs: ["control"], hears: null }));
     press("Let Scout start");
     expect(said).toEqual([]);
@@ -218,6 +243,7 @@ describe("the bar of a bot on the screen", () => {
     show(barOf({ _tag: "problem", problem: "offline", again: true }), 1);
     expect(container.textContent).toContain("Your server can’t be reached right now.");
     expect(field()?.value).toBe("Why is this late?");
+    act(() => vi.advanceTimersByTime(400));
     press("Try again");
     expect(said).toContainEqual({ _tag: "again" });
     expect(field()?.value).toBe("Why is this late?");
@@ -241,28 +267,21 @@ describe("the bar of a bot on the screen", () => {
     expect(said).toContainEqual({ _tag: "close" });
   });
 
-  it("holds the bot with the microphone on only once something is written", () => {
+  it("holds the bot from when they take the field, and keeps it as the bot begins at what they said before", () => {
     show(barOf({ _tag: "ready" }), 1, on);
     expect(document.activeElement).toBe(field());
-    expect(said).toEqual([]);
-    write("Not that");
     expect(said).toEqual([{ _tag: "typing", on: true }]);
-    write("");
-    expect(said.at(-1)).toEqual({ _tag: "typing", on: false });
-  });
-
-  it("lets the bot begin at what was said over an offer nobody touched", () => {
-    const goal = "Export the hours";
-    show(barOf({ _tag: "ready" }, { goal }), 1, on);
-    expect(field()?.value).toBe(goal);
-    show(barOf({ _tag: "working", doing: null }, { goal }), 1, spoke);
-    expect(said).toEqual([]);
-    expect(field()).toBeNull();
+    show(barOf({ _tag: "working", doing: null }), 1, on);
+    expect(document.activeElement).toBe(field());
+    expect(said).toHaveLength(1);
   });
 
   it("shows what the bot begins at when they speak over the field they opened once it was stopped", () => {
     show(barOf({ _tag: "stopped" }), 0, on);
     show(barOf({ _tag: "stopped" }), 1, on);
+    expect(document.activeElement).toBe(field());
+    // Words said before they opened it may come only now.
+    show(barOf({ _tag: "stopped" }), 1, spoke);
     expect(document.activeElement).toBe(field());
     show(barOf({ _tag: "working", doing: null }), 1, spoke);
     expect(field()).toBeNull();
@@ -290,6 +309,7 @@ describe("the bar of a bot on the screen", () => {
     show(barOf({ _tag: "ready" }, { balloon }), 0, { _tag: "off", why: "denied" });
     expect(container.textContent).toContain("The total is wrong.");
     expect(container.querySelector("[role=alert]")?.textContent).toContain("microphone");
+    key(document.body, "W");
     write("Why?");
     send();
     expect(wrote).toHaveBeenCalledTimes(1);
@@ -297,8 +317,9 @@ describe("the bar of a bot on the screen", () => {
 
   it("says a problem and offers to try again only where that may work", () => {
     show(barOf({ _tag: "problem", problem: "offline", again: true }));
+    act(() => vi.advanceTimersByTime(400));
     press("Try again");
-    expect(said).toEqual([{ _tag: "again" }]);
+    expect(said).toContainEqual({ _tag: "again" });
     show(barOf({ _tag: "problem", problem: "update", again: false }));
     expect(button("Try again")).toBeUndefined();
   });

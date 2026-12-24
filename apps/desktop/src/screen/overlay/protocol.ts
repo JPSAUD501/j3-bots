@@ -45,7 +45,9 @@ export class OverlayRpcs extends RpcGroup.make(
   }),
   Rpc.make("screen", { success: Area }),
   Rpc.make("standOn", { payload: { share: ScreenSpot } }),
-  Rpc.make("bar", { payload: { bar: ScreenBar.mapFields(Struct.omit(["source", "beside"])) } }),
+  Rpc.make("bar", {
+    payload: { bar: ScreenBar.mapFields(Struct.omit(["source", "beside", "stand"])) },
+  }),
   Rpc.make("marks", { payload: { drawn: ScreenMarks.mapFields(Struct.omit(["bar"])) } }),
   Rpc.make("makeRoom", {
     payload: { spots: Schema.Array(ScreenSpot) },
@@ -56,6 +58,10 @@ export class OverlayRpcs extends RpcGroup.make(
   Rpc.make("leave"),
   Rpc.make("giveKeysBack"),
   Rpc.make("barNow", {
-    success: Schema.Struct({ area: Schema.NullOr(Area), keys: Schema.Boolean }),
+    success: Schema.Struct({
+      area: Schema.NullOr(Area),
+      draws: Schema.NullOr(Area),
+      keys: Schema.Boolean,
+    }),
   }),
 ) {}

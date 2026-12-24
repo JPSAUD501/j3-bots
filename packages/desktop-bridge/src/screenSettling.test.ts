@@ -41,6 +41,17 @@ describe("a picture of the screen after an action", () => {
     expect(wait.ready(2500)).toBe(true);
   });
 
+  it("takes no change of the app's own bar for the screen's, as it grows and moves", () => {
+    const own = { columns: 10, x: 0, y: 0, width: 0.2, height: 0.1 };
+    const wait = settling(1000, true, blank.slice(), own);
+    wait.saw(typed.slice(), 1100, { ...own, width: 0.4 });
+    expect(wait.next()).toBe(1400);
+    wait.saw(blank.slice(), 1200, own);
+    expect(wait.next()).toBe(1400);
+    wait.saw(new Uint8Array(100).fill(90), 1250, own);
+    expect(wait.next()).toBe(1350);
+  });
+
   it("takes a change captured before the action as how the screen was, not as its answer", () => {
     const wait = settling(1000, true, blank);
     wait.saw(typed, 990);
@@ -60,7 +71,7 @@ describe("a picture of the screen as it is now", () => {
 
   it("is the newest one when the screen is still and the system sends no other", () => {
     const wait = settling(1000, false, null);
-    expect(wait.ready(1149)).toBe(false);
-    expect(wait.ready(1150)).toBe(true);
+    expect(wait.ready(1079)).toBe(false);
+    expect(wait.ready(1080)).toBe(true);
   });
 });

@@ -49,14 +49,17 @@ export const serve = Effect.fn("desktop.screenHere")(function* (
     preload,
     fromApp,
     transparent,
+    places: !wayland,
     // Wayland puts a window where it likes, under the others too.
     draws: transparent && !wayland,
+    server,
     solidBackground,
   });
+  const system = screenSystemHere({ platform: process.platform, wayland, server });
   const own: ScreenHere = {
-    system: screenSystemHere({ platform: process.platform, wayland, server }),
+    system,
     openWindows: windows.open,
-    prepare: windows.prepare,
+    prepare: Effect.andThen(windows.prepare, system.prepare),
   };
 
   const overlay = yield* serveOverlay({
@@ -104,7 +107,7 @@ export const serve = Effect.fn("desktop.screenHere")(function* (
 
   return {
     here,
-    unprepare: Effect.andThen(windows.unprepare, overlay.end),
+    unprepare: Effect.all([windows.unprepare, system.unprepare, overlay.end], { discard: true }),
     capturesScreens: windows.capturesScreens,
     owns: windows.owns,
   };

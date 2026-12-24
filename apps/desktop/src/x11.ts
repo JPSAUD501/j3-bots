@@ -10,9 +10,10 @@ import type * as Scope from "effect/Scope";
 // speaks itself, on the display's socket: Electron exposes neither whether a
 // compositing manager runs (compositing.ts), nor which window is in front and
 // what it is called (lookingAt/x11.ts), nor a way to use the mouse and the
-// keyboard (screen/hands/x11.ts). A connection sends requests one after
-// another and takes their replies in order. A request without a reply goes
-// with one that has: whatever error it met comes before that reply.
+// keyboard (screen/hands/x11.ts), nor to say where a window takes a press
+// (screen/barPresses.ts). A connection sends requests one after another and
+// takes their replies in order. A request without a reply goes with one that
+// has: whatever error it met comes before that reply.
 
 /** An X display on this computer: its number, and the screen windows open on. */
 export interface XDisplay {

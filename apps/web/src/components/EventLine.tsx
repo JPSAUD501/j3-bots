@@ -5,6 +5,7 @@ import {
   type EventLine as Line,
   eventLineOpens,
   type RoutineChanges,
+  type ScreenRuns,
   type TeammateRun,
 } from "@j3-bots/client-runtime/presentation";
 import {
@@ -13,16 +14,17 @@ import {
   type EventMark,
   eventLineWords,
   routineChangeDetail,
+  screenRunRow,
   teammateChoice,
 } from "@j3-bots/client-runtime/wording";
 import {
   CalendarClockIcon,
   ChevronRightIcon,
   CirclePauseIcon,
+  HandHelpingIcon,
   LayoutGridIcon,
   type LucideIcon,
   MessagesSquareIcon,
-  MonitorIcon,
   PinIcon,
   Trash2Icon,
   UsersIcon,
@@ -48,7 +50,7 @@ const icons: Record<EventIcon, LucideIcon> = {
   room: UsersIcon,
   app: LayoutGridIcon,
   pin: PinIcon,
-  screen: MonitorIcon,
+  screen: HandHelpingIcon,
 };
 
 const markTone: Record<EventMark["tone"], string> = {
@@ -77,7 +79,8 @@ const control = cn(
  * with the name in medium weight. A line with more to show opens it: a run
  * of teammate messages, their teammate conversation at the run, or first a
  * popover of the conversations when the run has several teammates; the
- * routines of a line that tells several, in a popover; a routine, in the
+ * routines of a line that tells several, in a popover, and so the times the
+ * bot was on the person's screen, when they are several; a routine, in the
  * details panel; the room a bot started, or made this bot for, unless the
  * line is in that room; an app's new version, the app's versions. The rest
  * only tell. A new version's note shows under its line.
@@ -104,14 +107,19 @@ export function EventLine({
   const opens = eventLineOpens(line, { room, roomName: ctx.roomName });
   const sentence = <Sentence words={words} />;
   const title = words.runs.map((run) => run.text).join("");
-  const popover = (hint: string, content: ReactNode) => (
+  const popover = (hint: string, content: ReactNode, width = "w-[min(26rem,calc(100vw-2rem))]") => (
     <Popover.Root>
       <Popover.Trigger aria-label={words.label} aria-description={hint} className={control}>
         {sentence}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="center" sideOffset={6} className="z-50">
-          <Popover.Popup className="flex max-h-[min(28rem,var(--available-height))] w-[min(26rem,calc(100vw-2rem))] origin-(--transform-origin) flex-col rounded-lg border border-border bg-surface text-sm text-foreground shadow-overlay outline-none transition-[opacity,scale] duration-(--duration-pop) ease-pop data-starting-style:scale-90 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-(--duration-fast) data-ending-style:ease-out">
+          <Popover.Popup
+            className={cn(
+              "flex max-h-[min(28rem,var(--available-height))] origin-(--transform-origin) flex-col rounded-lg border border-border bg-surface text-sm text-foreground shadow-overlay outline-none transition-[opacity,scale] duration-(--duration-pop) ease-pop data-starting-style:scale-90 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-(--duration-fast) data-ending-style:ease-out",
+              width,
+            )}
+          >
             {content}
           </Popover.Popup>
         </Popover.Positioner>
@@ -146,6 +154,12 @@ export function EventLine({
         </button>
       ) : opens._tag === "pairs" ? (
         popover(t("eventLine.opensPairs"), <Pairs pairs={opens.pairs} onOpenPair={onOpenPair} />)
+      ) : opens._tag === "screen-runs" ? (
+        popover(
+          t("eventLine.opensScreenRuns"),
+          <Times title={title} runs={opens.runs} />,
+          "max-w-[calc(100vw-2rem)] min-w-64",
+        )
       ) : opens._tag === "app-versions" ? (
         <button
           type="button"
@@ -297,6 +311,27 @@ function Routines({
                   <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
                 </Popover.Close>
               )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+/** The times in a row the bot was on the person's screen: when each began, and how long it took. */
+function Times({ title, runs }: { title: string; runs: ScreenRuns }) {
+  const ctx = usePresentation();
+  return (
+    <>
+      <Popover.Title className="px-4 pt-3.5 pb-1.5 font-medium">{title}</Popover.Title>
+      <ul className="flex min-h-0 flex-col overflow-y-auto px-4 pb-3">
+        {runs.map((run) => {
+          const { when, lasted } = screenRunRow(run, ctx);
+          return (
+            <li key={run.id} className="flex items-baseline justify-between gap-8 py-1">
+              <span>{when}</span>
+              <span className="text-muted-foreground tabular-nums">{lasted}</span>
             </li>
           );
         })}

@@ -17,7 +17,7 @@ import * as Schema from "effect/Schema";
  * The commands a model writes on a screen run, one per line, as
  * `packages/prompts/src/screen.ts` teaches them. A line is read once it ends,
  * so each command leaves for the app while the model still writes the next;
- * the words of a `say` or a `done`, the frame of a `box` and the way to a
+ * the words of a `say`, a `done` or a `leave`, the frame of a `box` and the way to a
  * `click` can be shown before that (`soFar`), and a text typed (`textOf`).
  */
 
@@ -50,6 +50,7 @@ const VERBS = new Set([
   "say",
   "ask",
   "done",
+  "leave",
   "listen",
 ]);
 
@@ -298,7 +299,10 @@ export const readLine = (line: string, on: ReadOn): ReadLine => {
         ? commandsOf([{ _tag: "ask", text: labelOf(text) }])
         : UNREAD;
     case "done":
-      return plain ? commandsOf([{ _tag: "done", text: wordsOf(text) }]) : NOTHING;
+    case "leave":
+      return plain
+        ? commandsOf([{ _tag: "done", text: wordsOf(text), leaves: verb === "leave" }])
+        : NOTHING;
     case "listen":
       return plain ? { _tag: "listen" } : NOTHING;
     default:
@@ -312,11 +316,11 @@ export type SoFar =
   | { readonly _tag: "aim"; readonly at: ScreenPoint }
   | { readonly _tag: "frame"; readonly area: ScreenArea };
 
-const SPOKEN = /^\s*(?:say|done)\s*:\s*(\S.*)$/s;
+const SPOKEN = /^\s*(?:say|done|leave)\s*:\s*(\S.*)$/s;
 const CLICKS = /^\s*click\s(?:[^:]*\s)?(\d+\s*,\s*\d+)\s*:/;
 const FRAMED = /^\s*box\s+(\d+\s*,\s*\d+)\s+(\d+\s*,\s*\d+)\s*:/;
 
-/** What an unfinished `say`, `done`, `box` or `click` can already show; null for any other line. */
+/** What an unfinished `say`, `done`, `leave`, `box` or `click` can already show; null for any other line. */
 export const soFar = (unfinished: string, { picture }: Pick<ReadOn, "picture">): SoFar | null => {
   const spoken = SPOKEN.exec(unfinished)?.[1];
   if (spoken !== undefined) {

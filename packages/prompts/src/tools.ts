@@ -18,6 +18,7 @@ import {
   MAX_PAGE_URL_LENGTH,
   MAX_PINS,
   MAX_REACTION_LENGTH,
+  MAX_SCREEN_BRIEF_LENGTH,
   MAX_SCREEN_GOAL_LENGTH,
   MAX_SECRET_ASK_NOTE_LENGTH,
   MAX_SEARCH_QUERY_LENGTH,
@@ -296,9 +297,15 @@ const SayInput = toolInput({
             text(1, MAX_SCREEN_GOAL_LENGTH),
             "What to do on the screen, in your user's words, as one request that stands by itself.",
           ),
+          brief: Schema.optionalKey(
+            described(
+              text(1, MAX_SCREEN_BRIEF_LENGTH),
+              "What you will need there and could not know from the screen: names, addresses, values, the steps you agreed on, what to leave alone. There you have no tool, no file and only the last of this conversation, cut short. Never a password or a code.",
+            ),
+          ),
         }),
       ]),
-      '`"record-screen"`, rarely, not by default: a Record your screen button under this message, for when your user describes a task they do on their computer that you would understand better by watching it. Their recording comes as a .zip file; its README.md says how to read it. `{ "apply_theme": id }`: an Apply theme button, which shows that theme on every device your user has. `{ "use_screen": goal }`: a Get a helping hand button, for what can only be done on your user\'s own computer, such as in an app they are signed in to or a setting there: pressed in the desktop app, it puts you on their screen, with mouse and keyboard, while they watch. You learn how it went in your next turn.',
+      '`"record-screen"`, rarely, not by default: a Record your screen button under this message, for when your user describes a task they do on their computer that you would understand better by watching it. Their recording comes as a .zip file; its README.md says how to read it. `{ "apply_theme": id }`: an Apply theme button, which shows that theme on every device your user has. `{ "use_screen": goal, "brief": notes }`: a Get a helping hand button, which puts you on your user\'s own computer, with mouse and keyboard, while they watch. Offer it unasked whenever what they want next is done there and you cannot do it from here: in an app or a site they are signed in to, in a setting of their computer, or when they are lost in one and would rather be shown. Pressed in the desktop app, it starts at the goal at once, so your message says what you would do. You learn how it went in your next turn.',
     ),
   ),
   done: Schema.optionalKey(

@@ -15,7 +15,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { Time } from "../persistence/columns.ts";
 import type { SettingsStore } from "../settings/SettingsStore.ts";
 import { longestFitting, operatorZone } from "../turns/envelopes.ts";
-import { accountOf, ScreenEnd, ScreenSteps } from "./ScreenRecords.ts";
+import { accountOf, ScreenEnd, ScreenSteps, wasOffered } from "./ScreenRecords.ts";
 
 /** The longest account of one request a bot reads, in characters. */
 const ACCOUNT_LENGTH = 10_000;
@@ -62,6 +62,7 @@ export const screenHistory = (services: {
       run: { startedAt: row.run_started_at, endedAt: row.run_ended_at },
       at: row.started_at,
       asked: row.asked,
+      offered: wasOffered(row.steps_json),
       text: accountOf(row.steps_json, ACCOUNT_LENGTH),
       ended: row.ended ?? "working",
     }));

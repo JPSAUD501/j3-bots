@@ -24,9 +24,9 @@ export const sampleBar = (
 ): ScreenBar => ({
   bot: screenBotOf(bot),
   phase,
+  stand: { hangs: true, at: { x: 0, y: 0 }, systemDrags: false },
   beside: null,
   balloon: null,
-  goal: null,
   hears: { live: "ChatGPT", phrases: "OpenAI" },
   acts: true,
   account: "ChatGPT",

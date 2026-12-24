@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BotId, HandoffState } from "@j3-bots/contracts";
+import type { BotId, HandoffState, ScreenRunEntry } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
 import type {
   EventLine,
@@ -17,6 +17,7 @@ import {
   scheduleInWords,
 } from "./schedule.ts";
 import type { PresentationContext } from "./status.ts";
+import { dividerTime } from "./time.ts";
 import { listFormat, numberFormat } from "../presentation/intl.ts";
 import { millisBetween, shortDuration } from "../presentation/time.ts";
 
@@ -405,15 +406,18 @@ function linePieces(line: EventLine, ctx: PresentationContext): Pieces {
         status: null,
       };
     }
-    case "screen-run": {
-      // "Helping Hand · 4 min", as a call is told of.
-      const { startedAt, status } = line.entry;
-      const text =
-        status._tag === "live"
-          ? i18n.t("eventLine.onScreenNow")
-          : i18n.t("eventLine.onScreen", {
-              duration: shortDuration(millisBetween(startedAt, status.at), i18n),
-            });
+    case "screen-runs": {
+      // "Helping Hand · 4 min", as a call is told of, or "Helping Hand · 3 times · 12 min".
+      const { runs } = line;
+      const duration = shortDuration(
+        runs.reduce((total, run) => total + (screenRunLasted(run) ?? 0), 0),
+        i18n,
+      );
+      const text = runs.some(({ status }) => status._tag === "live")
+        ? i18n.t("eventLine.onScreenNow")
+        : runs.length === 1
+          ? i18n.t("eventLine.onScreen", { duration })
+          : i18n.plural("eventLine.onScreenTimes", runs.length, { duration });
       return {
         lead: { _tag: "icon", icon: "screen" },
         runs: [{ text, strong: false, at: 0 }],
@@ -448,4 +452,21 @@ function linePieces(line: EventLine, ctx: PresentationContext): Pieces {
       };
     }
   }
+}
+
+/** How long a time on the person's screen took, in ms; null while it goes on. */
+const screenRunLasted = ({ startedAt, status }: ScreenRunEntry): number | null =>
+  status._tag === "live" ? null : millisBetween(startedAt, status.at);
+
+/** One of the times a line lists the bot was on the person's screen: when, and for how long. */
+export function screenRunRow(
+  run: ScreenRunEntry,
+  ctx: PresentationContext,
+): { readonly when: string; readonly lasted: string } {
+  const lasted = screenRunLasted(run);
+  return {
+    when: dividerTime(run.startedAt, ctx),
+    lasted:
+      lasted === null ? ctx.i18n.t("eventLine.screenRunNow") : shortDuration(lasted, ctx.i18n),
+  };
 }

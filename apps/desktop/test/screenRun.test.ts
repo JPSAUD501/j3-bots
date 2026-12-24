@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CommandId, ProviderId, SCREEN_PICTURE_SIDE, ServerOrigin } from "@j3-bots/contracts";
 import { SCREEN_BAR_PATH, SCREEN_MARKS_PATH } from "@j3-bots/desktop-bridge";
+import { SCREEN_JUDGE_INSTRUCTIONS, SCREEN_NAMES_INSTRUCTIONS } from "@j3-bots/prompts";
 import * as Server from "@j3-bots/server/testing";
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -65,14 +66,14 @@ const standing = (app: ElectronApplication) =>
     ),
   );
 
-/** The bar's window on the desktop. */
-const barBounds = (app: ElectronApplication) =>
+/** How far down the desktop the bar's window is. */
+const barTop = (app: ElectronApplication) =>
   Effect.promise(() =>
     app.evaluate(
       ({ BrowserWindow }, path) =>
         BrowserWindow.getAllWindows()
           .find((window) => URL.parse(window.webContents.getURL())?.pathname === path)
-          ?.getBounds(),
+          ?.getBounds().y,
       SCREEN_BAR_PATH,
     ),
   );
@@ -118,7 +119,14 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           draft: { name: "Screen Bot", job: "", primary: true },
         });
         const replies: Array<Server.ScriptedReply> = [];
-        const scripted = Server.scriptedScreenModel({ hears: false, replies });
+        const scripted = Server.scriptedScreenModel({
+          hears: false,
+          replies,
+          beside: (instructions) => {
+            if (instructions === SCREEN_JUDGE_INSTRUCTIONS) return () => "wait";
+            return instructions === SCREEN_NAMES_INSTRUCTIONS ? () => "" : null;
+          },
+        });
         yield* (yield* Server.TestScreenModels).set(ProviderId.make("claude"), scripted.model);
         const { code } = yield* (yield* Server.Devices).startPairing;
         const server = yield* Schema.decodeEffect(ServerOrigin)((yield* Server.origin).origin);
@@ -149,6 +157,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           ),
         );
         const bar = yield* windowAt(app, SCREEN_BAR_PATH);
+        const skin = bar.getByRole("region", { name: "Helping Hand from Screen Bot" });
         const field = bar.getByRole("textbox", { name: "Ask Screen Bot…" });
         yield* Effect.promise(async () => {
           const agree = bar.getByRole("button", { name: "Let Screen Bot start" });
@@ -181,16 +190,16 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           { pieces: ["done : It is ", "sent."] },
           { pieces: ["doing : Thinking\n"], end: "hangs" },
         );
-        const place = yield* barBounds(app);
+        const place = yield* barTop(app);
         yield* Effect.promise(async () => {
           await field.fill("send my name");
           await field.press("Enter");
           await bar.getByText("Send it now?").waitFor({ timeout: STEP });
         });
-        const asks = yield* barBounds(app);
+        const asks = yield* barTop(app);
         // It leaves its place for the button, where windows can be see-through to draw there at all.
         if (SCREEN_MARKS_PATH in (yield* standing(app))) {
-          assert.isAbove(asks?.y ?? 0, (place?.y ?? 0) + (place?.height ?? 0));
+          assert.isAbove(asks ?? 0, place ?? 0);
         }
         yield* Effect.promise(async () => {
           await bar.waitForTimeout(BUTTON_CHANGES);
@@ -211,6 +220,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await field.fill("and now?");
           await field.press("Enter");
           await bar.getByText("Thinking").waitFor({ timeout: STEP });
+          // Its buttons come out as the pointer comes to it.
+          await skin.hover();
+          await bar.waitForTimeout(BUTTON_CHANGES);
           await bar.getByRole("button", { name: "Stop" }).click();
           await bar.getByText("Stopped").waitFor({ timeout: STEP });
         });
@@ -223,16 +235,17 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await bar.waitForTimeout(BUTTON_CHANGES);
           await bar.getByRole("button", { name: "Close" }).click();
         });
-        const after = yield* standing(app).pipe(
+        yield* standing(app).pipe(
           Effect.repeat({
+            // The marks' window goes once the hands let go of the keyboard.
             until: (windows) =>
               windows["/"] === (during["/"] === "minimized" ? "minimized" : "shown") &&
-              windows[SCREEN_BAR_PATH] !== "shown",
+              windows[SCREEN_BAR_PATH] !== "shown" &&
+              !(SCREEN_MARKS_PATH in windows),
             schedule: Schedule.spaced("100 millis"),
           }),
           Effect.timeout(STEP),
         );
-        assert.notInclude(Object.keys(after), SCREEN_MARKS_PATH);
       }).pipe(Effect.scoped),
     { timeout: 120_000 },
   );

@@ -17,6 +17,12 @@ export interface Rectangle extends Size {
   readonly y: number;
 }
 
+/** The least size that both fit in. */
+export const larger = (a: Size, b: Size): Size => ({
+  width: Math.max(a.width, b.width),
+  height: Math.max(a.height, b.height),
+});
+
 /** The middle of a picture's pixel, on the screen it shows. */
 export const spotOf = ({ x, y }: ScreenPoint, picture: Size, screen: Size): ScreenSpot => ({
   x: ((x + 0.5) * screen.width) / picture.width,

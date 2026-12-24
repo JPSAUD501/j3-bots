@@ -11,6 +11,9 @@ import {
   ScreenBar,
   ScreenBarCue,
   ScreenBarSaid,
+  SCREEN_BAR,
+  type ScreenBarPart,
+  type ScreenBarStand,
   type ScreenEarsCue,
   type ScreenBeside,
   ScreenLooked,
@@ -25,6 +28,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import {
   BrowserWindow,
@@ -36,8 +40,18 @@ import {
   screen,
   type WebContents,
 } from "electron";
-import { barAside, barBeside, barBounds, homeAnchor } from "./barPlace.ts";
-import { contains, type Rectangle, type Size, union } from "./geometry.ts";
+import type { XServer } from "../x11.ts";
+import {
+  type BarAnchor,
+  barAside,
+  barBeside,
+  barBounds,
+  barDragged,
+  barWindow,
+  homeAnchor,
+} from "./barPlace.ts";
+import { type BarPresses, pointedPresses, shapedPresses } from "./barPresses.ts";
+import { contains, larger, type Rectangle, type Size, union } from "./geometry.ts";
 
 // The two windows of a bot on the screen (decision 0192): the bar, which the
 // person reads and writes in, and the marks, which cover the whole screen and
@@ -45,7 +59,7 @@ import { contains, type Rectangle, type Size, union } from "./geometry.ts";
 // page also holds the screen's stream, so pictures of it are asked for here.
 
 /** What the bar shows, but for the screen's source and where its window stands, which are found here. */
-type BarView = Omit<ScreenBar, "source" | "beside">;
+type BarView = Omit<ScreenBar, "source" | "beside" | "stand">;
 
 export type Looked = NonNullable<ScreenLooked["picture"]>;
 
@@ -88,12 +102,22 @@ export interface ScreenWindows {
   readonly focus: Effect.Effect<void>;
   /** Tells the bar's page of its microphone: to turn it off, or how its call goes. */
   readonly cue: (cue: ScreenEarsCue) => Effect.Effect<void>;
-  /** Takes the windows out of sight at once, and ends once nothing hears the person any more: before their scope does. */
+  /**
+   * Hides the marks at once and has the bar go back up, and ends once it is
+   * out of sight and nothing hears the person any more: before their scope does.
+   */
   readonly leave: Effect.Effect<void>;
   /** Gives the keys back to the window that had them before the bar. */
   readonly giveKeysBack: Effect.Effect<void>;
-  /** What the bar covers of the desktop, and whether it has the keys. */
-  readonly barNow: Effect.Effect<{ readonly area: Rectangle | null; readonly keys: boolean }>;
+  /**
+   * What the bar covers of the desktop, where it may be drawing meanwhile, with
+   * its shadow and as it shrinks, and whether it has the keys.
+   */
+  readonly barNow: Effect.Effect<{
+    readonly area: Rectangle | null;
+    readonly draws: Rectangle | null;
+    readonly keys: boolean;
+  }>;
 }
 
 export interface WindowsOptions {
@@ -103,8 +127,12 @@ export interface WindowsOptions {
   readonly fromApp: (event: IpcMainEvent) => boolean;
   /** Whether a window can be see-through here. */
   readonly transparent: boolean;
+  /** Whether the app says where its windows go here, and is told. */
+  readonly places: boolean;
   /** Whether one can cover the screen here and stay over the other windows, to draw on it. */
   readonly draws: boolean;
+  /** X11's server, which says where a window takes a press; null on other systems, and where it is not known. */
+  readonly server: XServer | null;
   /** What fills the bar's window where it cannot be see-through. */
   readonly solidBackground: () => string;
 }
@@ -125,8 +153,17 @@ const MARKS_LEAVE = Duration.millis(400);
 const HUSHES_WITHIN = Duration.seconds(1);
 /** How long the system has to move the keys to another window. */
 const KEYS_WITHIN = Duration.millis(400);
-/** The bar's window until its page says the room it needs. */
-const FIRST_SIZE: Size = { width: 404, height: 64 };
+/** How long the bar takes to go back up, before its window goes. */
+const LEAVES = Duration.millis(190);
+/** How long the bar takes to be as small as it said: until then it is still drawn in the room it leaves. */
+const SHRINKS = Duration.millis(700);
+/** How often the bar follows the pointer that drags it. */
+const FOLLOWS = Duration.millis(8);
+/** How long until a window that is not where it was put was moved there by the person. */
+const MOVED_FOR = Duration.millis(250);
+/** The bar until its page says its size, and the room over one that lies free in a window of its size. */
+const FIRST_BAR: ScreenBarPart = { aside: 0, width: 74, height: 40 };
+const OVER_IT = 8;
 
 const MAC = process.platform === "darwin";
 const LINUX = process.platform === "linux";
@@ -226,7 +263,8 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
     const window = make(
       SCREEN_BAR_PATH,
       {
-        ...FIRST_SIZE,
+        width: FIRST_BAR.width,
+        height: FIRST_BAR.height,
         // A panel takes the keys without bringing the app in front of the
         // person's. A toolbar comes and goes at once: GNOME animates any other,
         // each time the keys go back.
@@ -282,6 +320,11 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
       listens = null;
     };
     let display = near === null ? screen.getPrimaryDisplay() : screen.getDisplayNearestPoint(near);
+    /** Whether the bar may move in a window larger than it: see-through, and put where the app says. */
+    const free = options.transparent && options.places;
+    // Asked before the window is taken: from there until it is `live`, what its page says would be lost.
+    const shaped =
+      free && LINUX && options.server !== null ? yield* shapedPresses(options.server) : null;
     const { bar, marksWindow } = yield* Effect.acquireRelease(
       Effect.sync(() => {
         const ready = ahead !== null && !ahead.window.isDestroyed() ? ahead : makeBar();
@@ -306,6 +349,18 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
     );
     const { window } = bar;
     marksWindow?.setIgnoreMouseEvents(true);
+    /** What lets a press beyond the bar through; null where nothing does, and the window fits the bar. */
+    let presses: BarPresses | null = null;
+    if (free && !LINUX) {
+      presses = yield* pointedPresses(window, (over) => cue({ _tag: "pointed", over }));
+    } else if (shaped !== null) {
+      presses = shaped(window, () => {
+        presses = null;
+        // Has the window take every press again: Electron asks on a connection of its own.
+        window.setIgnoreMouseEvents(false);
+        place();
+      });
+    }
 
     /** What the bar shows, and what is drawn over the screen. */
     let shows: BarView | null = null;
@@ -314,12 +369,45 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
     let notes: ScreenNotes = [];
 
     // --- The bar's place.
-    let size = FIRST_SIZE;
+    /** The bar, what hangs under it, and the size of both, as far to one side of where it hangs as to the other. */
+    let main = FIRST_BAR;
+    let under: ScreenBarPart | null = null;
+    const sizeOf = (): Size => ({
+      width: Math.max(
+        ...[main, under ?? main].map((part) => part.width + 2 * Math.abs(part.aside)),
+      ),
+      height: main.height + (under?.height ?? 0),
+    });
+    let size = sizeOf();
+    /** The room it is drawn in: what it is on its way from, too. */
+    let fits = size;
+    let shrinks: Fiber.Fiber<void> | null = null;
     let shown = false;
     /** Where the person has it, and where it hangs now. */
     let home = homeAnchor(display.workArea);
     let anchor = home;
-    let placed = barBounds(anchor, size, display.workArea);
+    /** Its window there, whole on the screen, and where the bar is in that. */
+    const standing = (hangs: BarAnchor): { bounds: Rectangle; stand: ScreenBarStand } => {
+      const { workArea } = display;
+      if (presses !== null) {
+        const { bounds, at } = barWindow(hangs, size, workArea);
+        return { bounds, stand: { hangs: hangs.y <= workArea.y, at, systemDrags: false } };
+      }
+      const { side, foot } = SCREEN_BAR;
+      const over = options.places ? 0 : OVER_IT;
+      const { x, y, width, height } = barBounds(hangs, fits, workArea);
+      return {
+        bounds: { x: x - side, y, width: width + 2 * side, height: height + over + foot },
+        stand: {
+          hangs: options.places && y <= workArea.y,
+          at: { x: 0, y: over },
+          systemDrags: !options.places,
+        },
+      };
+    };
+    let { bounds: placed, stand } = standing(anchor);
+    /** Has it go with the pointer, while the person drags it, and no more. */
+    let drag: { readonly goes: () => void; readonly ends: () => void } | null = null;
     /** Where it stands instead, to ask about something on the screen. */
     let beside: ScreenBeside | null = null;
     /** Whether `size` is that of a question which stands beside what it is about. */
@@ -385,8 +473,8 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
       cramped = place === null;
       return place === null ? null : { ...place, bounds: onDesktop(place.bounds) };
     };
-    /** The bounds it is to have now. */
-    const due = () => {
+    /** Where it is to hang from now. */
+    const due = (): BarAnchor => {
       const spots = clear.map((spot) => onDesktop({ ...spot, width: 0, height: 0 }));
       const shown = [...frames(), ...words()].map(onDesktop);
       if (spots.length + shown.length === 0) anchor = home;
@@ -397,43 +485,123 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
           barAside(anchor, size, display.workArea, spots) ??
           anchor;
       }
-      return barBounds(anchor, size, display.workArea);
+      return anchor;
     };
     /** Puts the bar where it is to be, and has the marks know. */
     const place = () => {
-      const roomy = !cramped;
+      const had = !cramped;
       const asks = dueBeside();
-      const next = asks?.bounds ?? due();
+      const { bounds: hung, stand: stood } = standing(due());
+      const next = asks?.bounds ?? hung;
       const stands = asks?.beside ?? null;
-      const turned = stands?.side !== beside?.side || stands?.beak !== beside?.beak;
+      // It is no longer under the pointer that had it.
+      if (stands !== null) letGo();
+      const turned =
+        stands?.side !== beside?.side ||
+        stands?.beak !== beside?.beak ||
+        stood.hangs !== stand.hangs ||
+        stood.at.x !== stand.at.x ||
+        stood.at.y !== stand.at.y;
       beside = stands;
+      stand = stood;
       const { x, y, width, height } = placed;
       const moved = next.x !== x || next.y !== y || next.width !== width || next.height !== height;
       placed = next;
-      if (moved && !window.isDestroyed()) window.setBounds(placed);
-      if (turned || (roomy && cramped)) sendBar();
+      if ((moved || !shown) && !window.isDestroyed()) window.setBounds(placed);
+      if (turned || (had && cramped)) sendBar();
+      // Dragged, it may not be under the pointer: it sticks to the edge, and stops at the sides.
+      presses?.take(beside === null && drag === null ? parts() : null);
       sendMarks();
     };
+    /** The bar and what hangs under it, in the window: as the page has them there. */
+    const parts = (): ReadonlyArray<Rectangle> => {
+      const { side, foot } = SCREEN_BAR;
+      const from = Math.min(stand.at.y, placed.height - foot - size.height);
+      const area = ({ aside, width, height }: ScreenBarPart, down: number): Rectangle => {
+        const most = Math.max(0, (placed.width - width) / 2 - side);
+        const middle = Math.max(-most, Math.min(stand.at.x + aside, most));
+        const x = (placed.width - width) / 2 + middle;
+        return { x, y: Math.max(0, from) + down, width, height };
+      };
+      return under === null ? [area(main, 0)] : [area(main, 0), area(under, main.height)];
+    };
     const about = (a: number, b: number) => Math.abs(a - b) <= 1;
+    const isPlaced = () => {
+      const { x, y } = window.getBounds();
+      return about(x, placed.x) && about(y, placed.y);
+    };
+    let moved: Fiber.Fiber<void> | null = null;
+    // Moved by the person with the system's own keys, it is where it hangs from now on. A system
+    // that moves windows in its own time tells of old places on the way, so what counts is the last.
     window.on("move", () => {
-      const at = window.getBounds();
-      if (!shown || (about(at.x, placed.x) && about(at.y, placed.y))) return;
-      // Dragged by the person: it is where it hangs from now on.
-      placed = at;
-      if (beside !== null) return;
-      home = { x: at.x + at.width / 2, y: at.y };
-      anchor = home;
-      sendMarks();
+      if (!shown || moved !== null) return;
+      moved = runFork(
+        Effect.sleep(MOVED_FOR).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              moved = null;
+              if (window.isDestroyed() || drag !== null || beside !== null || isPlaced()) return;
+              const { x, y, width } = window.getBounds();
+              home = { x: x + width / 2 + stand.at.x, y: y + stand.at.y };
+              place();
+            }),
+          ),
+        ),
+      );
     });
+    /** Has the bar go with the pointer, which has it at `at` of its window. */
+    const follow = (at: ScreenSpot): NonNullable<typeof drag> => {
+      const held = { x: placed.x + at.x, y: placed.y + at.y };
+      const from = barBounds(anchor, size, display.workArea);
+      const goes = () => {
+        const { x, y } = screen.getCursorScreenPoint();
+        const to = { x: from.x + from.width / 2 + x - held.x, y: from.y + y - held.y };
+        home = barDragged(to, size, display.workArea);
+        anchor = home;
+        place();
+      };
+      const following = runFork(Effect.sync(goes).pipe(Effect.repeat(Schedule.spaced(FOLLOWS))));
+      return { goes, ends: () => runFork(Fiber.interrupt(following)) };
+    };
+    const letGo = () => {
+      const held = drag;
+      drag = null;
+      held?.ends();
+      return held;
+    };
+    /** Leaves it where the pointer let go of it, however long ago the last look was. */
+    const drop = () => letGo()?.goes();
     // Windows gives the keys only to the app the person's last key went to: this
     // one, until they press another. So the bar's window takes them before its
-    // page has anything to show, and is see-through until then.
-    if (WINDOWS && options.transparent) {
+    // page has anything to show. Even a see-through one is white until its page
+    // has drawn once, so until then nothing of it is seen.
+    const early = WINDOWS && options.transparent;
+    if (early) {
+      window.setOpacity(0);
       window.setBounds(placed);
       window.show();
       window.focus();
     }
-    const barArea = () => (window.isDestroyed() || !window.isVisible() ? null : window.getBounds());
+    const barArea = (): Rectangle | null => {
+      if (window.isDestroyed() || !window.isVisible()) return null;
+      const bounds = window.getBounds();
+      if (beside !== null) return bounds;
+      const covered = parts().reduce(union);
+      return { ...covered, x: bounds.x + covered.x, y: bounds.y + covered.y };
+    };
+    /** That, with its shadow, its lower edge that the voice swings, and the room it is still leaving. */
+    const drawnArea = (): Rectangle | null => {
+      const area = barArea();
+      if (area === null || beside !== null) return area;
+      const { side, foot } = SCREEN_BAR;
+      const extra = { x: side + fits.width - size.width, y: foot + fits.height - size.height };
+      return {
+        x: area.x - extra.x,
+        y: area.y,
+        width: area.width + 2 * extra.x,
+        height: area.height + extra.y,
+      };
+    };
 
     // --- The marks.
     /**
@@ -474,6 +642,7 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
           phase: cramped && "about" in phase ? { ...phase, about: null } : phase,
           source,
           beside,
+          stand,
         }),
       );
     };
@@ -481,6 +650,25 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
       if (!window.isDestroyed())
         window.webContents.send(IPC_CHANNELS.screenBarCue, encodeCue(what));
     };
+    /** The bar goes back up, and takes no press on its way. */
+    const goesUp = () => {
+      drop();
+      presses?.take([]);
+      window.setIgnoreMouseEvents(true);
+      cue({ _tag: "leave" });
+      return Effect.sleep(LEAVES).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            if (!window.isDestroyed()) window.hide();
+          }),
+        ),
+      );
+    };
+    /** Where the bar hangs, as told from one place to the next. */
+    const standsAt = () => (beside === null ? anchor : placed);
+    /** Where its window is on the screen. */
+    const onScreen = (): ScreenSpot | null =>
+      options.places ? { x: placed.x - display.bounds.x, y: placed.y - display.bounds.y } : null;
     let asked = 0;
     const looks = new Map<number, Deferred.Deferred<Looked | null>>();
     const sames = new Map<number, Deferred.Deferred<boolean>>();
@@ -532,14 +720,33 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
             sendBar();
             return;
           case "size":
-            size = { width: said.width, height: said.height };
+            main = said.bar;
+            under = said.under;
+            size = sizeOf();
             sizedBeside = said.beside;
+            fits = shown ? larger(fits, size) : size;
+            if (shrinks !== null) runFork(Fiber.interrupt(shrinks));
+            shrinks = runFork(
+              Effect.sleep(SHRINKS).pipe(
+                Effect.andThen(
+                  Effect.sync(() => {
+                    shrinks = null;
+                    fits = size;
+                    place();
+                  }),
+                ),
+              ),
+            );
             place();
             if (shown) return;
             shown = true;
+            if (early) window.setOpacity(1);
             window.show();
             window.focus();
-            cue({ _tag: "focus" });
+            return;
+          case "drag":
+            drop();
+            if (said.held !== null && options.places) drag = follow(said.held);
             return;
           case "blind":
             source = null;
@@ -579,7 +786,9 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
           screen.off("display-metrics-changed", displayChanged);
           screen.off("display-removed", displayChanged);
           window.off("closed", pageGone);
+          drop();
           if (leaving !== null) runFork(Fiber.interrupt(leaving));
+          if (shrinks !== null) runFork(Fiber.interrupt(shrinks));
         }),
     );
 
@@ -646,7 +855,7 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
         look: (settled) =>
           source === null
             ? Effect.succeed(null)
-            : ask(looks, (id) => ({ _tag: "look", id, settled }), null),
+            : ask(looks, (id) => ({ _tag: "look", id, settled, window: onScreen() }), null),
         same: (at) =>
           source === null
             ? Effect.succeed(false)
@@ -655,9 +864,11 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
       makeRoom: (spots) =>
         Effect.sync(() => {
           clear = spots;
-          const { x, y } = placed;
+          const { x, y } = standsAt();
           place();
-          return x !== placed.x || y !== placed.y;
+          const now = standsAt();
+          if (clear.map(onDesktop).some((spot) => contains(placed, spot))) presses?.giveWay();
+          return x !== now.x || y !== now.y;
         }),
       focus: Effect.sync(() => {
         if (window.isDestroyed()) return;
@@ -667,16 +878,18 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
       }),
       cue: (what) => Effect.sync(() => cue(what)),
       leave: Effect.suspend(() => {
-        for (const each of [window, marksWindow]) {
-          if (each !== null && !each.isDestroyed()) each.hide();
-        }
-        if (listens === null) return Effect.void;
-        // Only the page can end what hears the person at the service, which goes on otherwise.
+        if (marksWindow !== null && !marksWindow.isDestroyed()) marksWindow.hide();
+        // Told before the microphone goes off: as it leaves, the bar has no word on that.
+        const goes = window.isDestroyed() || !window.isVisible() ? Effect.void : goesUp();
+        // The page has the microphone, maybe with nothing to hear it yet. Only it can end what
+        // hears the person at the service, which goes on otherwise.
         cue({ _tag: "hush" });
-        return Deferred.await(listens).pipe(
+        if (listens === null) return goes;
+        const hushes = Deferred.await(listens).pipe(
           Effect.timeoutOption(HUSHES_WITHIN),
           Effect.andThen(Effect.sync(hushed)),
         );
+        return Effect.all([goes, hushes], { concurrency: 2, discard: true });
       }),
       giveKeysBack: Effect.gen(function* () {
         if (window.isDestroyed() || !window.isFocused()) return;
@@ -700,6 +913,7 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
       }),
       barNow: Effect.sync(() => ({
         area: barArea(),
+        draws: drawnArea(),
         keys: !window.isDestroyed() && window.isFocused(),
       })),
     } satisfies ScreenWindows;

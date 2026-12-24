@@ -865,6 +865,7 @@ function sameLine(a: LineOfEvents, b: LineOfEvents): boolean {
   if (a._tag === "teammates")
     return b._tag === "teammates" && sameEntries(a.run.entries, b.run.entries);
   if (a._tag === "routines") return b._tag === "routines" && sameEntries(a.changes, b.changes);
+  if (a._tag === "screen-runs") return b._tag === "screen-runs" && sameEntries(a.runs, b.runs);
   return b._tag === a._tag && "entry" in b && a.entry === b.entry;
 }
 

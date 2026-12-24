@@ -2,7 +2,7 @@
 import type { ProviderStatus } from "@j3-bots/contracts";
 import { Engine } from "@j3-bots/engine-t3";
 import { type ScreenModel, ScreenModelFailed } from "@j3-bots/screen-models";
-import { liveScreenModel } from "@j3-bots/screen-models/live";
+import { makeLiveScreenModels } from "@j3-bots/screen-models/live";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -24,10 +24,10 @@ export class ScreenModels extends Context.Service<
 >()("@j3-bots/server/screen/ScreenModels") {}
 
 /**
- * The harness of each account, run once more beside the engine, on what the
- * engine runs it with as each conversation opens. A conversation keeps its
- * files in the home while it is open, and what a server that was killed left
- * of one is removed as the next starts.
+ * The harness of each account, run beside the engine, on what the engine runs
+ * it with as each conversation opens. While it runs, it keeps the few files it
+ * is started with in the home, and what a server that was killed left there is
+ * removed as the next starts.
  */
 export const layer = Layer.effect(
   ScreenModels,
@@ -41,11 +41,12 @@ export const layer = Layer.effect(
         Effect.logWarning("What a screen run left could not be removed", { cause }),
       ),
     );
+    const live = yield* makeLiveScreenModels(folder);
     return ScreenModels.of({
       of: Effect.fn("ScreenModels.of")(
         function* ({ id, models }) {
           const { harness } = yield* engine.harnessLaunch(id);
-          return liveScreenModel({
+          return live({
             harness,
             launch: writable(folder).pipe(
               Effect.andThen(engine.harnessLaunch(id)),
@@ -54,7 +55,6 @@ export const layer = Layer.effect(
               ),
             ),
             models: models.map((model) => model.id),
-            folder,
           });
         },
         // An ACP agent has no way to run on the screen, which is no fault of its own.

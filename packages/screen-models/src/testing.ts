@@ -22,6 +22,8 @@ export interface ScriptedScreenModel {
   readonly interrupted: () => number;
   /** How many conversations are open. */
   readonly open: () => number;
+  /** How many times it was readied ahead of one. */
+  readonly readied: () => number;
 }
 
 /**
@@ -33,6 +35,8 @@ export const scriptedScreenModel = (input: {
   /** Its account's live ears; without them, it has none. */
   readonly ears?: ScreenEars;
   readonly replies: ReadonlyArray<ScriptedReply>;
+  /** What answers a turn of a conversation with these instructions, for one that takes no reply of the script's; null for any other. */
+  readonly beside?: (instructions: string) => ((turn: ScreenTurn) => string) | null;
   /** Why no conversation opens; without it, each does. */
   readonly refuses?: ScreenModelFailed;
 }): ScriptedScreenModel => {
@@ -40,16 +44,23 @@ export const scriptedScreenModel = (input: {
   const turns: Array<ScreenTurn> = [];
   let interrupted = 0;
   let open = 0;
+  let readied = 0;
   return {
     opened,
     turns,
     interrupted: () => interrupted,
     open: () => open,
+    readied: () => readied,
     model: {
       hears: input.hears,
       ears: input.ears ?? null,
+      ready: Effect.sync(() => void readied++),
       open: Effect.fn("ScriptedScreenModel.open")(function* (instructions: string) {
         if (input.refuses !== undefined) return yield* input.refuses;
+        const answers = input.beside?.(instructions) ?? null;
+        if (answers !== null) {
+          return { turn: (turn: ScreenTurn) => Stream.sync(() => answers(turn)) };
+        }
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             opened.push(instructions);

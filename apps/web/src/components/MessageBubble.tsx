@@ -216,7 +216,14 @@ export function MessageBubble({
     message.author._tag === "bot" &&
     message.offer?.kind === "use-screen" &&
     openScreen !== undefined
-      ? { botId: message.author.botId, goal: message.offer.goal ?? null, screen: openScreen }
+      ? {
+          botId: message.author.botId,
+          offer:
+            message.offer.goal === undefined
+              ? null
+              : { entryId: message.id, goal: message.offer.goal },
+          screen: openScreen,
+        }
       : null;
   const offeredTheme =
     message._tag === "message" &&

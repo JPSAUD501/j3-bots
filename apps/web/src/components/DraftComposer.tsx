@@ -4,7 +4,10 @@ import { targetKey } from "@j3-bots/client-runtime";
 import { withComment } from "@j3-bots/client-runtime/presentation";
 import type { AppTarget, BotId, SuggestedReply } from "@j3-bots/contracts";
 import type { RefObject } from "react";
+import { useBots } from "../app/context";
+import { shortcutLabel } from "../lib/accelerator";
 import type { ShellData, ShellIntents } from "../shell/data";
+import { isMac } from "../shell/shortcuts";
 import { Composer, type MentionChoices } from "./Composer";
 import type { PromptMenu } from "./PromptPicker";
 
@@ -41,6 +44,7 @@ interface DraftComposerProps {
     | "dictation"
     | "recordScreen"
     | "openScreen"
+    | "screenShortcut"
   >;
   /** Whom the message is for as the draft stands (`addressingOf`). */
   readonly addressing?: Addressing | undefined;
@@ -72,7 +76,15 @@ export function DraftComposer({
 }: DraftComposerProps) {
   const draft = data.draft(target);
   const offer = data.offer(target);
-  const { recordScreen, openScreen } = intents;
+  const { recordScreen, openScreen, screenShortcut } = intents;
+  const bots = useBots();
+  // It opens the primary bot, whichever conversation is in front.
+  const shortcutOf = (botId: BotId) =>
+    screenShortcut !== undefined &&
+    screenShortcut.status.state !== "taken" &&
+    bots.get(botId)?.primary === true
+      ? shortcutLabel(screenShortcut.status.accelerator, isMac())
+      : undefined;
   const promptMenu = (botId: BotId): PromptMenu => ({
     load: () =>
       intents.connectorPrompts(botId).then(
@@ -116,7 +128,10 @@ export function DraftComposer({
       dictation={intents.dictation}
       {...(recordScreen ? { onRecordScreen: () => recordScreen(target) } : {})}
       {...(openScreen && target._tag === "conversation"
-        ? { onOpenScreen: () => openScreen(target.botId, null) }
+        ? {
+            onOpenScreen: () => openScreen(target.botId, null),
+            screenShortcut: shortcutOf(target.botId),
+          }
         : {})}
       {...(offer === null
         ? {}

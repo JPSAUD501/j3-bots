@@ -5,7 +5,7 @@
 // path, and the run waits as long.
 
 /** How long the bot's pointer takes to come from under its bar, the first time it is used. */
-export const ARRIVES_MS = 420;
+export const ARRIVES_MS = 320;
 
 /** What a drag waits after the press, and before it lets go, for the app to take up the drag and the drop. */
 export const GRIP_MS = 80;
@@ -24,11 +24,11 @@ export interface Travel {
 /**
  * How long the bot's pointer takes to go from one point to another, holding
  * nothing: long enough for the eye to go with it, and hardly longer for a far
- * one than for a near one. About 210 ms for 100 px, and 400 for 700.
+ * one than for a near one. About 170 ms for 100 px, and 300 for 700.
  */
 export const glideBetween = (from: Point, to: Point): number => {
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
-  return distance < 1 ? 0 : Math.min(480, Math.round(100 + 82 * Math.log2(1 + distance / 60)));
+  return distance < 1 ? 0 : Math.min(340, Math.round(80 + 62 * Math.log2(1 + distance / 60)));
 };
 
 /**

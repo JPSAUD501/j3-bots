@@ -559,6 +559,7 @@ export {
   type NonMessageEntry,
   placeOf,
   type RoutineChanges,
+  type ScreenRuns,
   type TeammateRun,
   type TeammateRunPair,
 } from "./eventLine.ts";

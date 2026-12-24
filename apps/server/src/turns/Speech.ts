@@ -1138,7 +1138,11 @@ export const layer = Layer.effect(
       if (offer === undefined) return undefined;
       if (offer === "record-screen") return { kind: "record-screen" } satisfies MessageOffer;
       if ("use_screen" in offer) {
-        return { kind: "use-screen", goal: offer.use_screen } satisfies MessageOffer;
+        return {
+          kind: "use-screen",
+          goal: offer.use_screen,
+          ...(offer.brief !== undefined && { brief: offer.brief }),
+        } satisfies MessageOffer;
       }
       if (!(yield* themes.exists(offer.apply_theme))) {
         return yield* new TurnToolRefused({
