@@ -28,7 +28,7 @@ export type Deafness = Exclude<ListeningEnd, "lost"> | "nobody";
 
 export interface Ears {
   readonly state: Readable<EarsState>;
-  /** Turns it on or off, and remembers which for the next time. */
+  /** Turns it on, or off until the next run. */
   readonly toggle: () => void;
   /** Forgets why it went off. */
   readonly forget: () => void;
@@ -57,15 +57,13 @@ const OFF: EarsState = { _tag: "off", why: null };
 const SILENT: Level = { open: () => ({ read: () => 0, close: () => {} }) };
 
 /**
- * The person's one choice, on or off, kept from a bot on the screen to the
- * next: unless it is off, the microphone opens as soon as something can hear.
+ * The microphone opens with each run, as soon as something can hear: talking
+ * is how a bot on the screen is used. Turned off, it is off for that run alone.
  */
 export const makeEars = ({
-  off,
   before: heardBefore,
   ...options
 }: Pick<ListeningOptions, "open" | "call" | "say"> & {
-  readonly off: Kept;
   /** Whether something could hear them the last time. */
   readonly before: Kept;
 }): Ears => {
@@ -75,7 +73,7 @@ export const makeEars = ({
   let current: Turn | null = null;
   /** A run is on its way, and it is not known yet what hears them in it. */
   let expects = false;
-  /** It closed because nobody was there: only the person opens it again, or the next run. */
+  /** The person turned it off or does not allow it, or nobody was there: only they open it again, or the next run. */
   let left = false;
   let worded = 0;
   /** The last one that ended, and when nothing hears it any more. */
@@ -124,9 +122,7 @@ export const makeEars = ({
             else state.set({ _tag: "off", why: "no-microphone" });
             return;
           }
-          // Only the person can allow it, and each time would end the same.
-          if (why === "denied") off.set(true);
-          if (why === "silence") left = true;
+          if (why === "denied" || why === "silence") left = true;
           state.set({ _tag: "off", why });
         },
       });
@@ -139,11 +135,10 @@ export const makeEars = ({
     state,
     toggle: () => {
       if (current !== null) {
-        off.set(true);
+        left = true;
         end(false);
         return;
       }
-      off.set(false);
       left = false;
       if (heard() || expects) start();
       else state.set({ _tag: "off", why: "nobody" });
@@ -161,7 +156,7 @@ export const makeEars = ({
       expects = true;
       if (current !== null) return;
       state.set(OFF);
-      if (!off.get() && !left && heardBefore.get()) start();
+      if (!left && heardBefore.get()) start();
     },
     hearing: (next, spoken) => {
       const known = hearing !== null;
@@ -184,8 +179,8 @@ export const makeEars = ({
       // One that already failed on the way would only fail again.
       if (failed || (heard() === could && known)) return;
       // It has changed what a microphone that is off has to say, or can do.
-      if (current === null) state.set(heard() || off.get() ? OFF : { _tag: "off", why: "nobody" });
-      if (heard() && !off.get() && !left) start();
+      if (current === null) state.set(heard() || left ? OFF : { _tag: "off", why: "nobody" });
+      if (heard() && !left) start();
     },
     cue: (cue) => {
       if (cue._tag === "hush") {

@@ -34,6 +34,3 @@ export const toldPointsOnly = kept("j3:screen-points-only");
 
 /** Whether something could hear them the last time: the microphone then opens before it is known again (decision 0195). */
 export const heardBefore = kept("j3:screen-heard");
-
-/** Whether they want the microphone off while a bot is on the screen, which it is not at first (decision 0195). */
-export const microphoneOff = kept("j3:screen-microphone-off");

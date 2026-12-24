@@ -25,17 +25,10 @@ const bench = (refused: MicrophoneFailure | null = null) => {
   const microphones: Array<MicrophoneListener & { open: boolean; held: boolean; behind: number }> =
     [];
   const calls: Array<CallListener & { answers: Array<string>; letGo: () => void }> = [];
-  let isOff = false;
   let couldHear = false;
   /** How many times something was listened with before this test. */
   let before: number | null = null;
   const ears = makeEars({
-    off: {
-      get: () => isOff,
-      set: (is) => {
-        isOff = is;
-      },
-    },
     before: {
       get: () => couldHear,
       set: (is) => {
@@ -176,7 +169,7 @@ describe("the bar's microphone", () => {
     expect(said.filter(({ _tag }) => _tag === "phrase")).toHaveLength(1);
   });
 
-  it("goes off at once when the person says so, with their last words still heard, and stays off", async () => {
+  it("goes off at once when the person says so, with their last words still heard, until the next bot", async () => {
     const { ears, said, calls, microphones, sound, wait, begun } = bench();
     await begun();
     await sound(0.002, 1);
@@ -193,11 +186,13 @@ describe("the bar's microphone", () => {
       { _tag: "piece", text: "send it", behind: 0 },
       { _tag: "unlisten" },
     ]);
-    // The next bot on the screen.
-    ears.hearing(null, "en");
-    ears.hearing(both, "en");
+    ears.hearing({ live: "ChatGPT", phrases: null }, "en");
     await wait();
     expect(microphones).toHaveLength(1);
+    ears.hearing(null, "en");
+    ears.expect("en");
+    await wait();
+    expect(microphones).toHaveLength(2);
   });
 
   it("has what was said before anything heard it still heard once it is off", async () => {
@@ -385,14 +380,19 @@ describe("the bar's microphone", () => {
     expect(microphones).toHaveLength(2);
   });
 
-  it("asks once for a microphone it may not use", async () => {
+  it("asks once a run for a microphone it may not use", async () => {
     const { ears, microphones, wait } = bench("denied");
     ears.hearing(both, "en");
     await wait();
     expect(ears.state.get()).toEqual({ _tag: "off", why: "denied" });
-    ears.hearing(null, "en");
+    ears.hearing({ live: null, phrases: null }, "en");
     ears.hearing(both, "en");
     await wait();
     expect(microphones).toHaveLength(1);
+    // It may be allowed by the next one.
+    ears.hearing(null, "en");
+    ears.hearing(both, "en");
+    await wait();
+    expect(microphones).toHaveLength(2);
   });
 });
