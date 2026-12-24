@@ -11,7 +11,6 @@ import type {
   AskedPage,
   BrowserSite,
   ClientTelemetryEvent,
-  SentTelemetryEvent,
   Attachment,
   WorkImageId,
   DiagnosticsClient,
@@ -1051,8 +1050,8 @@ export interface J3Client {
   readonly signOutBrowser: () => Promise<Actions.IntentResult>;
   /** See `UsageData.record`: something only this client sees, told while usage data is on. */
   readonly recordUsage: (event: ClientTelemetryEvent) => void;
-  /** See `UsageData.sent`: the newest events the server sent, as they left. */
-  readonly usageDataSent: () => Promise<Actions.IntentResult<ReadonlyArray<SentTelemetryEvent>>>;
+  /** See `UsageData.sent`: the newest events the server sent, each as the JSON text that left. */
+  readonly usageDataSent: () => Promise<Actions.IntentResult<ReadonlyArray<string>>>;
   /** Has the engine check the provider again now, as after its harness was installed or fixed. */
   readonly recheckProvider: (providerId: ProviderId) => Promise<Actions.IntentResult>;
   /** Has the engine update the provider's harness to the newer version it reports. */

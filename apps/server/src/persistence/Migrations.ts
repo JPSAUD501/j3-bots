@@ -114,6 +114,7 @@ import Migration0108 from "./migrations/0108_screen_runs.ts";
 import Migration0109 from "./migrations/0109_screen_requests.ts";
 import Migration0120 from "./migrations/0120_roster_summaries.ts";
 import Migration0121 from "./migrations/0121_browser_waits.ts";
+import Migration0122 from "./migrations/0122_usage_health.ts";
 
 /**
  * Migrations go forward only. Add one by appending an entry with the next id;
@@ -229,6 +230,7 @@ const migrations = SqliteMigrator.fromRecord({
   "109_screen_requests": Migration0109,
   "120_roster_summaries": Migration0120,
   "121_browser_waits": Migration0121,
+  "122_usage_health": Migration0122,
 });
 
 const Recorded = Schema.Struct({ migration_id: Schema.Int, name: Schema.String });

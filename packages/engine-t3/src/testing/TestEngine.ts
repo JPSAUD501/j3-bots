@@ -17,6 +17,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
@@ -30,6 +31,7 @@ import {
   type DispatchAttachment,
   type DispatchDisposition,
   type DispatchInput,
+  type EngineEnd,
   type Delivery,
   type RequestResponse,
   type SecretAnswer,
@@ -789,6 +791,7 @@ const make = Effect.gen(function* () {
   /** The engine's starts: one more each time it becomes reachable again. */
   let start = 1;
   const started = yield* SubscriptionRef.make<number | null>(start);
+  const ends = yield* PubSub.sliding<EngineEnd>({ capacity: 16, replay: 16 });
   /** Set by `holdNextStartNotice`; taken by the next start. */
   let startNoticeHeld: "next" | "held" | null = null;
   /** Tells `starts` where the engine stands now. */
@@ -1586,6 +1589,7 @@ const make = Effect.gen(function* () {
   const engine = Engine.of({
     status: SubscriptionRef.changes(status),
     starts: SubscriptionRef.changes(started).pipe(Stream.changes),
+    ends: Stream.fromPubSub(ends),
 
     instance: Effect.suspend(() =>
       reachable
@@ -2171,6 +2175,9 @@ const make = Effect.gen(function* () {
   const setReachable = (value: boolean) =>
     Effect.gen(function* () {
       const restarted = value && !reachable;
+      if (reachable && !value) {
+        yield* PubSub.publish<EngineEnd>(ends, { reason: "exited", ranFor: Duration.zero });
+      }
       if (restarted) start++;
       if (restarted) yield* SubscriptionRef.set(suggestions, new Map());
       reachable = value;

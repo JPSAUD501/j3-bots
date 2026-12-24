@@ -43,6 +43,9 @@ export class Layout extends Context.Service<
     readonly shippedSkills: string;
     /** What the release feed last found (`releases/ReleaseFeed.ts`). */
     readonly releaseFeed: string;
+    /** What the server's last run died of, and the mark that one is running (`telemetry/CrashNotes.ts`). */
+    readonly crashNote: string;
+    readonly runningMark: string;
     readonly attachments: string;
     /** J3 Bots' own browser's folder: its sign-ins and its binary. */
     readonly browser: string;
@@ -124,6 +127,8 @@ export const layer = Layer.effect(
       sharedSkills: layout.sharedSkills,
       shippedSkills: layout.shippedSkills,
       releaseFeed: layout.releaseFeed,
+      crashNote: layout.crashNote,
+      runningMark: layout.runningMark,
       attachments: layout.attachments,
       browser: layout.browser,
       channels: layout.channels,

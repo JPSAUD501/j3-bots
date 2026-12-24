@@ -2404,6 +2404,7 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         assert.deepStrictEqual(off._tag === "done" && off.value.telemetry, {
           enabled: false,
           heldOff: false,
+          diagnostics: true,
         });
         yield* waitFor(
           settings.state,

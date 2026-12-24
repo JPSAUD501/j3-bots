@@ -96,7 +96,7 @@ A secret value the server keeps, anything shaped like a token, your home folder,
 
 ## Usage data
 
-The server sends anonymous usage data until you turn it off: what it sends and what it never does is in [Usage data](../product/usage-data.md). The switch is in Settings → About and updates → Privacy, and takes effect at once for the whole server. To keep it off from the server's environment instead, whatever the switch says:
+The server sends anonymous usage data, its errors and how fast it runs included, until you turn it off: what it sends and what it never does is in [Usage data](../product/usage-data.md). The switch is in Settings → About and updates → Privacy, and takes effect at once for the whole server. To keep it off from the server's environment instead, whatever the switch says:
 
 | Variable | What it does |
 | --- | --- |

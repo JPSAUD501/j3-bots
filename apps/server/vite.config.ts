@@ -6,7 +6,9 @@ import { RELEASE_NOTES } from "@j3-bots/i18n/release-notes/catalog";
 import { releaseText } from "@j3-bots/i18n/release-notes/markdown";
 import { defineConfig, type Plugin } from "vite-plus";
 import { bundleInputs, carriedPackages } from "../../scripts/bundle-inputs.ts";
+import { errorTypes } from "../../scripts/error-types.ts";
 import { BUNDLED_CODECS, CODEC_FILES } from "./src/attachments/previews/wasm.ts";
+import { ERROR_TYPES_FILE } from "./src/telemetry/OwnCode.ts";
 import packageJson from "./package.json" with { type: "json" };
 
 // The production build (`vp pack`, tsdown), after T3 Code's: one ESM file per
@@ -104,7 +106,12 @@ export default defineConfig({
     ],
     banner: { js: "#!/usr/bin/env node" },
     // What the release's third-party notices are made from (scripts/build-release.ts),
-    // and the release the j3-app skill describes.
-    plugins: [bundleInputs("server"), carriedPackages("server", CARRIED), releaseNotes()],
+    // the release the j3-app skill describes, and the errors a report may name.
+    plugins: [
+      bundleInputs("server"),
+      carriedPackages("server", CARRIED),
+      releaseNotes(),
+      errorTypes(NodePath.join(import.meta.dirname, "../.."), ERROR_TYPES_FILE),
+    ],
   },
 });

@@ -173,12 +173,7 @@ import { Section, SectionName } from "./section.ts";
 import { Settings, SettingsChange, TimeZone } from "./settings.ts";
 import { T3CodeRpcs } from "./t3code.ts";
 import { TelegramRpcs, TelegramSummary } from "./telegram.ts";
-import {
-  ClientTelemetryEvent,
-  MAX_SENT_TELEMETRY_EVENTS,
-  SentTelemetryEvent,
-  TelemetryClient,
-} from "./telemetry.ts";
+import { ClientTelemetryEvent, MAX_SENT_TELEMETRY_EVENTS, TelemetryClient } from "./telemetry.ts";
 import { BotTemplate, TemplateTooLarge } from "./template.ts";
 
 // ---------------------------------------------------------------------------
@@ -1482,9 +1477,21 @@ export const TelemetryRpcs = RpcGroup.make(
   Rpc.make("telemetry.hello", { payload: { client: TelemetryClient } }),
   /** Something a client saw the operator do that the server cannot see. Passed over while it is off. */
   Rpc.make("telemetry.record", { payload: { event: ClientTelemetryEvent } }),
-  /** The newest events sent, exactly as they left, newest first. */
+  /**
+   * The newest events sent, exactly as they left, newest first, each as the
+   * JSON text that was sent. Only on a server whose settings carry
+   * `telemetry.diagnostics`.
+   */
+  Rpc.make("telemetry.sentText", {
+    success: Schema.Array(Schema.String).check(Schema.isMaxLength(MAX_SENT_TELEMETRY_EVENTS)),
+  }),
+  /**
+   * The same from an older server, and for an older client, which reads each
+   * event by a schema of its own: only the events all of them know
+   * (`isFirstEvent`).
+   */
   Rpc.make("telemetry.sent", {
-    success: Schema.Array(SentTelemetryEvent).check(Schema.isMaxLength(MAX_SENT_TELEMETRY_EVENTS)),
+    success: Schema.Array(Schema.JsonObject).check(Schema.isMaxLength(MAX_SENT_TELEMETRY_EVENTS)),
   }),
 );
 

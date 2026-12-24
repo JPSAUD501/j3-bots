@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { Collapsible } from "@base-ui/react/collapsible";
 import { Dialog } from "@base-ui/react/dialog";
-import {
-  sentAsJson,
-  USAGE_DATA_DOCS,
-  type UsageDataSwitch,
-} from "@j3-bots/client-runtime/presentation";
-import type { SentTelemetryEvent } from "@j3-bots/contracts";
-import { ExternalLinkIcon } from "lucide-react";
+import { USAGE_DATA_DOCS, type UsageDataSwitch } from "@j3-bots/client-runtime/presentation";
+import { sentEventLines } from "@j3-bots/client-runtime/wording";
+import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { useI18n } from "../app/context";
+import { useI18n, usePresentation } from "../app/context";
 import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
 import type { ShellIntents } from "../shell/data";
 import { SwitchRow } from "./SettingsSection";
@@ -18,14 +15,14 @@ import { SkeletonRows } from "./ui/skeleton";
 import { Icon } from "./ui/icon";
 import { EmptyLine } from "./ui/empty";
 
-// The server's switch for anonymous usage data (decision 0099), in the About
+// The server's switch for anonymous usage data, in the About
 // page's privacy area: one sentence of what it is, where to read more, and
 // the events the server sent, exactly as they left.
 
 /** What was sent, as a read of it stands. */
 export type SentRead =
   | { readonly _tag: "reading" }
-  | { readonly _tag: "read"; readonly events: ReadonlyArray<SentTelemetryEvent> }
+  | { readonly _tag: "read"; readonly events: ReadonlyArray<string> }
   | { readonly _tag: "failed" };
 
 /** The switch, as `view` has it, for a server that offers usage data. */
@@ -83,7 +80,7 @@ export function UsageDataRow({
   );
 }
 
-/** What "See what is sent" opens: the events the server sent, newest first, each as the JSON that left it. */
+/** What "See what is sent" opens: the events the server sent, newest first. */
 function SentDialog({
   sent,
   onRetry,
@@ -175,15 +172,38 @@ function SentList({ sent, onRetry }: { sent: SentRead | null; onRetry: () => voi
       return sent.events.length === 0 ? (
         <EmptyLine>{t("usageData.sent.empty")}</EmptyLine>
       ) : (
-        <ol className="flex flex-col gap-2">
-          {sentAsJson(sent.events).map((json, index) => (
-            <li key={sent.events[index]?.uuid ?? index}>
-              <pre className="rounded-lg bg-muted p-3 font-mono text-xs leading-5 whitespace-pre-wrap wrap-anywhere">
-                {json}
-              </pre>
-            </li>
-          ))}
-        </ol>
+        <SentEvents events={sent.events} />
       );
   }
+}
+
+/** One line for each event, which opens to all of what was sent. */
+function SentEvents({ events }: { events: ReadonlyArray<string> }) {
+  const time = usePresentation();
+  return (
+    <ol className="-mx-2 flex flex-col">
+      {sentEventLines(events, time).map((line) => (
+        <li key={line.id}>
+          <Collapsible.Root>
+            <Collapsible.Trigger className="pressable group flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted">
+              <Icon
+                icon={ChevronRightIcon}
+                size="sm"
+                className="text-muted-foreground transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
+              />
+              <span className="min-w-0 flex-1">{line.title}</span>
+              {line.time !== null && (
+                <span className="shrink-0 text-xs text-muted-foreground">{line.time}</span>
+              )}
+            </Collapsible.Trigger>
+            <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-opacity">
+              <pre className="mx-2 mt-1 mb-2 rounded-lg bg-muted p-3 font-mono text-xs leading-5 whitespace-pre-wrap wrap-anywhere">
+                {line.json}
+              </pre>
+            </Collapsible.Panel>
+          </Collapsible.Root>
+        </li>
+      ))}
+    </ol>
+  );
 }

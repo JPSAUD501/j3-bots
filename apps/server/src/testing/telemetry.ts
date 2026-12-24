@@ -23,6 +23,7 @@ export const configLayer = Layer.succeed(
   TelemetryConfig.of({
     environment: { hold: null, host: DEFAULT_TELEMETRY_HOST, key: DEFAULT_TELEMETRY_KEY },
     server: Effect.succeed(SERVER),
+    uptime: Effect.succeed(1_500),
   }),
 );
 
@@ -52,7 +53,10 @@ export const layer = Layer.unwrap(
         const onOff = yield* TelemetrySwitch.TelemetrySwitch;
         return Telemetry.of({
           record: (event, client) => Ref.update(recorded, (all) => [...all, { event, client }]),
+          timed: () => Effect.void,
+          flush: Effect.void,
           sending: onOff.enabled,
+          sentText: Effect.succeed([]),
           sent: Effect.succeed([]),
         });
       }),

@@ -7,9 +7,11 @@ import {
   ProviderId,
   RoutineTrigger,
   type TelemetryEvent,
+  type TelemetryMillis,
+  telemetryMillis,
   type TelemetryTurnOutcome,
 } from "@j3-bots/contracts";
-import type { TurnOutcome } from "@j3-bots/engine-t3";
+import type { TurnId, TurnOutcome } from "@j3-bots/engine-t3";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -17,8 +19,9 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { EngineState } from "../engine/EngineState.ts";
-import { json } from "../persistence/columns.ts";
-import type { WakeRow } from "../turns/Ledger.ts";
+import { json, Time } from "../persistence/columns.ts";
+import type { DispatchRow, WakeRow } from "../turns/Ledger.ts";
+import type { SessionRowId } from "../turns/model.ts";
 import { effortOf, harnessOf, modelOf, originOf, type WokenBy } from "./events.ts";
 
 const BotRow = Schema.Struct({
@@ -43,10 +46,23 @@ const outcomeOf = (
   }
 };
 
+const FirstWord = Schema.Struct({ at: Schema.NullOr(Time) });
+const Waited = Schema.Struct({ waited: Schema.BooleanFromBit });
+
+/** The time between two moments, or null when either is not known. */
+const between = (
+  from: DateTime.Utc | null | undefined,
+  to: DateTime.Utc | null | undefined,
+): TelemetryMillis | null =>
+  from === null || from === undefined || to === null || to === undefined
+    ? null
+    : telemetryMillis(DateTime.toEpochMillis(to) - DateTime.toEpochMillis(from));
+
 /**
  * The `turn.finished` event of a bot's turn that ended: its harness, its
  * model and effort as the bot has them, where it came from by the wakes it
- * carried, how it ended and how long it ran. None for a bot that is gone.
+ * carried, how it ended, how long it ran, and where the wait for its first
+ * word went. None for a bot that is gone.
  */
 export const turnFinishedEvent = (
   sql: SqlClient.SqlClient,
@@ -62,8 +78,65 @@ export const turnFinishedEvent = (
     Result: TriggerRow,
     execute: (routineId) => sql`SELECT trigger_json FROM routines WHERE id = ${routineId}`,
   });
+  const firstWord = SqlSchema.findOne({
+    Request: Schema.Struct({ sessionId: Schema.String, turnId: Schema.String }),
+    Result: FirstWord,
+    execute: ({ sessionId, turnId }) => sql`
+      SELECT MIN(created_at) AS at FROM tool_calls
+      WHERE session_id = ${sessionId} AND engine_turn_id = ${turnId} AND tool = 'say'
+    `,
+  });
+  const waitedForTurn = SqlSchema.findOne({
+    Request: Schema.Struct({ sessionId: Schema.String, turnId: Schema.String, wokenAt: Time }),
+    Result: Waited,
+    execute: ({ sessionId, turnId, wokenAt }) => sql`
+      SELECT EXISTS (
+        SELECT 1 FROM turns
+        WHERE session_id = ${sessionId} AND engine_turn_id <> ${turnId}
+          AND started_at < ${wokenAt} AND finished_at > ${wokenAt}
+      ) AS waited
+    `,
+  });
+  /**
+   * Where the wait went. Only a turn its own dispatch started has a wait to
+   * tell: a message steered into a running turn, or a turn the harness began
+   * itself, joined something already under way.
+   */
+  const waits = Effect.fnUntraced(function* (input: {
+    readonly sessionId: SessionRowId;
+    readonly turnId: TurnId;
+    readonly dispatch: DispatchRow | null;
+    readonly startedAt: DateTime.Utc;
+    readonly wakes: ReadonlyArray<WakeRow>;
+  }) {
+    const { sessionId, turnId, dispatch, startedAt } = input;
+    const spokeAt = (yield* firstWord({ sessionId, turnId })).at;
+    const firstWordMs = between(startedAt, spokeAt);
+    if (dispatch === null || dispatch.delivery !== "start") {
+      return { queueMs: null, startMs: null, firstWordMs, wakeToWordMs: null };
+    }
+    const wokenAt = input.wakes
+      .map((wake) => wake.created_at)
+      .reduce<DateTime.Utc | null>(
+        (first, at) => (first === null ? at : DateTime.min(first, at)),
+        null,
+      );
+    const behindTurn =
+      wokenAt !== null && (yield* waitedForTurn({ sessionId, turnId, wokenAt })).waited;
+    const wokenFree = behindTurn ? null : wokenAt;
+    return {
+      queueMs: between(wokenFree, dispatch.created_at),
+      startMs: dispatch.disposition === "queued" ? null : between(dispatch.created_at, startedAt),
+      firstWordMs,
+      wakeToWordMs: between(wokenFree, spokeAt),
+    };
+  });
   return Effect.fn("telemetry.turnFinishedEvent")(function* (input: {
     readonly botId: BotId;
+    readonly sessionId: SessionRowId;
+    readonly turnId: TurnId;
+    /** What started it; null for a turn the harness began itself. */
+    readonly dispatch: DispatchRow | null;
     readonly startedAt: DateTime.Utc;
     readonly finishedAt: DateTime.Utc;
     readonly outcome: TurnOutcome;
@@ -96,6 +169,7 @@ export const turnFinishedEvent = (
         origin: originOf(woken),
         ...outcomeOf(input.outcome),
         durationSeconds: Math.max(0, Math.round(millis / 1000)),
+        ...(yield* waits(input)),
       },
     });
   }, Effect.orDie);

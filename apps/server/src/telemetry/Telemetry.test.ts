@@ -5,9 +5,12 @@ import {
   ModelId,
   SentTelemetryEvent,
   type TelemetryClient,
+  TelemetryErrorType,
   type TelemetryEvent,
   TelemetryModel,
+  TelemetryRequest,
   telemetryIdHash,
+  telemetryMillis,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -26,10 +29,14 @@ import * as HttpServer from "effect/http/HttpServer";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as NetAddress from "effect/net/NetAddress";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Ports from "../system/Ports.ts";
 import * as TestDatabase from "../testing/database.ts";
 import { SERVER } from "../testing/telemetry.ts";
 import { DEFAULT_TELEMETRY_KEY, type TelemetryHold } from "./environment.ts";
+import { errorCaughtOf } from "./errors.ts";
+import { OwnCode } from "./OwnCode.ts";
+import { MAX_A_DAY } from "./Problems.ts";
 import {
   type DeliveryTiming,
   layer as telemetryLayer,
@@ -54,6 +61,14 @@ const Batch = Schema.Struct({
 });
 type Batch = typeof Batch.Type;
 const decodeBatch = Schema.decodeUnknownEffect(Batch, { onExcessProperty: "error" });
+const asLeft = Schema.encodeSync(Schema.fromJsonString(Schema.toCodecJson(SentTelemetryEvent)));
+const parsed = Schema.decodeSync(Schema.fromJsonString(Schema.JsonObject));
+
+/** A copy whose bundle is in `/srv/j3/server`. */
+const OWN = OwnCode.of({
+  errorTypes: new Set(["TypeError", "SqlError"]),
+  bundles: { folder: "/srv/j3/server", files: new Set(["bin.mjs", "server-Ab3dE.mjs"]) },
+});
 
 class Capture extends Context.Service<
   Capture,
@@ -131,6 +146,7 @@ const start = (options: {
           key: options.key ?? DEFAULT_TELEMETRY_KEY,
         },
         server: options.server ?? Effect.succeed(SERVER),
+        uptime: Effect.succeed(0),
       }),
     );
     const onOff = Layer.succeed(
@@ -144,7 +160,13 @@ const start = (options: {
     const scope = yield* Scope.make();
     const context = yield* Layer.buildWithScope(
       telemetryLayer(options.timing).pipe(
-        Layer.provide([config, onOff, TelemetryStore.layer, FetchHttpClient.layer]),
+        Layer.provide([
+          config,
+          onOff,
+          Layer.succeed(OwnCode, OWN),
+          TelemetryStore.layer,
+          FetchHttpClient.layer,
+        ]),
       ),
       scope,
     );
@@ -164,12 +186,31 @@ const nothingSent = Effect.gen(function* () {
 
 const started: Extract<TelemetryEvent, { readonly event: "server.started" }> = {
   event: "server.started",
-  properties: {},
+  properties: { readyMs: telemetryMillis(2_340) },
 };
 type FeatureUsed = Extract<TelemetryEvent, { readonly event: "feature.used" }>;
 const used = (feature: FeatureUsed["properties"]["feature"]): FeatureUsed => ({
   event: "feature.used",
   properties: { feature },
+});
+
+type ErrorCaught = Extract<TelemetryEvent, { readonly event: "error.caught" }>;
+/** An error in the server's own code, at `line` of its bundle. */
+const errorAt = (line: number): ErrorCaught => ({
+  event: "error.caught",
+  properties: {
+    process: "server",
+    severity: "defect",
+    code: null,
+    foreignFrames: "0",
+    repeats: "0",
+    errors: [
+      {
+        type: TelemetryErrorType.make("TypeError"),
+        frames: [{ file: "server/bin.mjs", line, column: 7 }],
+      },
+    ],
+  },
 });
 
 const featureOf = (sent: SentTelemetryEvent) =>
@@ -202,6 +243,10 @@ const EVERY_EVENT: {
       outcome: "failed",
       failure: "usage-limit",
       durationSeconds: 42,
+      queueMs: telemetryMillis(30),
+      startMs: telemetryMillis(420),
+      firstWordMs: telemetryMillis(3_100),
+      wakeToWordMs: telemetryMillis(3_600),
     },
   },
   "message.sent": {
@@ -261,6 +306,33 @@ const EVERY_EVENT: {
     event: "request.failed",
     properties: { error: "Conflict", code: "engine-unavailable" },
   },
+  "error.caught": errorAt(812),
+  "process.ended": {
+    event: "process.ended",
+    properties: { process: "main-window", reason: "oom", ranFor: "1-24h", repeats: "0" },
+  },
+  "engine.ended": {
+    event: "engine.ended",
+    properties: { reason: "hung", turnsRunning: "2-3", ranFor: "10-60m", repeats: "0" },
+  },
+  "rpc.timed": {
+    event: "rpc.timed",
+    properties: {
+      request: TelemetryRequest.make("roster.list"),
+      upTo50: 4,
+      upTo100: 1,
+      upTo250: 0,
+      upTo500: 1,
+      upTo1000: 0,
+      upTo2500: 0,
+      upTo5000: 0,
+      over5000: 0,
+    },
+  },
+  "client.timed": {
+    event: "client.timed",
+    properties: { measure: "start", ms: telemetryMillis(1_800), cold: true },
+  },
 };
 
 const layer = captureLayer.pipe(Layer.provideMerge(TestDatabase.layer));
@@ -273,7 +345,7 @@ it.layer(layer, { excludeTestServices: true })("usage data", (it) => {
         const { telemetry, stop } = yield* start({ timing: AT_STOP });
         for (const event of Object.values(EVERY_EVENT)) yield* telemetry.record(event);
         // A property no event declares, as a careless caller could pass: it never leaves.
-        const leaked = { text: "what the operator wrote" };
+        const leaked = { ...started.properties, text: "what the operator wrote" };
         const careless: TelemetryEvent = { event: "server.started", properties: leaked };
         yield* telemetry.record(careless);
         yield* telemetry.record(used("whats-new"), PHONE);
@@ -282,24 +354,124 @@ it.layer(layer, { excludeTestServices: true })("usage data", (it) => {
         const { api_key, batch } = yield* next;
         assert.strictEqual(api_key, DEFAULT_TELEMETRY_KEY);
         assert.deepStrictEqual(
-          batch.map((each) => each.event),
-          [...Object.keys(EVERY_EVENT), "feature.used"],
+          batch.map((each) => each.event).toSorted(),
+          // An error leaves as the event PostHog reads errors from.
+          [...Object.keys(EVERY_EVENT), "feature.used"]
+            .map((name) => (name === "error.caught" ? "$exception" : name))
+            .toSorted(),
         );
         for (const each of batch) {
           assert.strictEqual(each.distinct_id, each.properties.installId);
           assert.strictEqual(each.properties.$process_person_profile, false);
           assert.strictEqual(each.properties.$geoip_disable, true);
+          assert.strictEqual(each.properties.$ip, "0.0.0.0");
           assert.strictEqual(each.properties.j3Version, SERVER.j3Version);
           assert.strictEqual(each.properties.installKind, SERVER.installKind);
         }
         assert.strictEqual(new Set(batch.map((each) => each.uuid)).size, batch.length);
-        const fromPhone = batch.at(-1)?.properties;
+        const fromPhone = batch.findLast((each) => each.event === "feature.used")?.properties;
         assert.propertyVal(fromPhone, "surface", "android");
         assert.propertyVal(fromPhone, "clientVersion", "0.14.0");
         assert.propertyVal(fromPhone, "clientOs", "android");
         assert.propertyVal(fromPhone, "clientDevice", PHONE.device);
         assert.notProperty(batch[0]?.properties, "surface");
       }),
+  );
+
+  it.effect(
+    "sends an error as its type and its places in J3 Bots' code, and none of its text",
+    () =>
+      Effect.gen(function* () {
+        const secret = "Marina's diary";
+        const forged = "\n    at Marina (file:///srv/j3/server/bin.mjs:1:1)";
+        const cause = Object.assign(new Error(`${secret}${forged}`), {
+          name: "MarinasError",
+          code: "ENOSPC",
+        });
+        cause.stack = `MarinasError: ${cause.message}
+    at readDiary (/home/marina/notes/diary.mjs:3:9)`;
+        const error = new TypeError(`could not read ${secret}${forged}`, { cause });
+        error.stack = `TypeError: ${error.message}
+    at ${secret} (file:///srv/j3/server/bin.mjs:812:14)
+    at async file:///srv/j3/server/server-Ab3dE.mjs:20:3
+    at file:///srv/j3/server/marina.mjs:1:1
+    at node:internal/process/task_queues:103:5`;
+
+        const { telemetry, stop } = yield* start({ timing: AT_STOP });
+        yield* telemetry.record(errorCaughtOf(OWN, error, "fatal"));
+        yield* stop;
+
+        const [sent] = (yield* next).batch;
+        if (sent?.event !== "$exception") return assert.fail("no error was sent");
+        assert.notInclude(asLeft(sent).toLowerCase(), "marina");
+        const frame = (position: string, filename: string, lineno: number, colno: number) => ({
+          platform: "custom",
+          lang: "javascript",
+          function: position,
+          filename,
+          lineno,
+          colno,
+          resolved: false,
+          in_app: true,
+        });
+        const mechanism = { handled: false, synthetic: false };
+        assert.deepStrictEqual<unknown>(sent.properties.$exception_list, [
+          {
+            type: "TypeError",
+            value: "",
+            mechanism,
+            stacktrace: {
+              type: "raw",
+              frames: [
+                frame("server/server-Ab3dE.mjs:20:3", "server/server-Ab3dE.mjs", 20, 3),
+                frame("server/bin.mjs:812:14", "server/bin.mjs", 812, 14),
+              ],
+            },
+          },
+          { type: "other", value: "", mechanism },
+        ]);
+        assert.strictEqual(sent.properties.code, "ENOSPC");
+        assert.strictEqual(sent.properties.foreignFrames, "2-3");
+      }),
+  );
+
+  it.effect(
+    "tells an error in a loop once, then how often it came, and keeps what else waits",
+    () =>
+      Effect.gen(function* () {
+        const { telemetry, stop } = yield* start({ timing: AT_STOP });
+        yield* telemetry.record(started);
+        for (let time = 0; time < 1_500; time++) yield* telemetry.record(errorAt(1));
+        yield* stop;
+        const { batch } = yield* next;
+        assert.deepStrictEqual(
+          batch.map((each) => [
+            each.event,
+            each.event === "$exception" ? each.properties.repeats : null,
+          ]),
+          [
+            ["$exception", "0"],
+            ["$exception", "11+"],
+            ["server.started", null],
+          ],
+        );
+      }),
+  );
+
+  it.effect("tells no more problems in a day than one may, however often the server starts", () =>
+    Effect.gen(function* () {
+      yield* (yield* SqlClient.SqlClient)`UPDATE telemetry_install SET problems = 0`;
+      let told = 0;
+      for (let starts = 0; starts < 4; starts++) {
+        const { telemetry, stop } = yield* start({ timing: AT_STOP });
+        yield* telemetry.record(started);
+        for (let line = 0; line < 30; line++) yield* telemetry.record(errorAt(line));
+        yield* stop;
+        told += (yield* next).batch.filter((each) => each.event === "$exception").length;
+      }
+      assert.strictEqual(told, MAX_A_DAY);
+      yield* (yield* SqlClient.SqlClient)`UPDATE telemetry_install SET problems = 0`;
+    }),
   );
 
   it.effect('sends waiting events in batches, and keeps what left for "See what is sent"', () =>
@@ -313,18 +485,31 @@ it.layer(layer, { excludeTestServices: true })("usage data", (it) => {
         ["server.started", "feature.used"],
       );
       // What left is kept as it left, newest first, once the endpoint answered.
-      const newest = batch[1]?.uuid;
-      let sent = yield* telemetry.sent;
-      while (sent[0]?.uuid !== newest) {
+      const left = batch.toReversed().map((each) => parsed(asLeft(each)));
+      let kept = yield* telemetry.sentText;
+      while (kept.length === 0 || parsed(kept[0] ?? "{}")["uuid"] !== left[0]?.["uuid"]) {
         yield* Effect.sleep("5 millis");
-        sent = yield* telemetry.sent;
+        kept = yield* telemetry.sentText;
       }
       assert.deepStrictEqual(
-        sent.slice(0, 2).map((each) => each.uuid),
-        [batch[1]?.uuid, batch[0]?.uuid],
+        kept.slice(0, 2).map((body) => parsed(body)),
+        left,
       );
-      assert.deepStrictEqual(sent[0], batch[1]);
       yield* stop;
+    }),
+  );
+
+  it.effect("lists for an older client only the events it can read", () =>
+    Effect.gen(function* () {
+      const { telemetry, stop } = yield* start({ timing: AT_STOP });
+      yield* telemetry.record(started);
+      yield* telemetry.record(EVERY_EVENT["client.timed"]);
+      yield* telemetry.record(errorAt(99));
+      yield* stop;
+      yield* next;
+      const names = (yield* telemetry.sent).map((each) => each["event"]);
+      assert.strictEqual(names[0], "server.started");
+      assert.notIncludeMembers(names, ["$exception", "client.timed"]);
     }),
   );
 
@@ -390,6 +575,8 @@ it.layer(layer, { excludeTestServices: true })("usage data", (it) => {
     Effect.gen(function* () {
       const { telemetry, turn, stop } = yield* start({ timing: AT_STOP });
       yield* telemetry.record(used("whats-new"));
+      yield* telemetry.record(errorAt(5));
+      yield* telemetry.timed("roster.list", 900);
       yield* turn(false);
       // The drop follows the switch's change on its own fiber.
       yield* Effect.sleep("20 millis");

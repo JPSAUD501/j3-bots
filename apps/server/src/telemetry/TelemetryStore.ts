@@ -61,6 +61,12 @@ export class TelemetryStore extends Context.Service<
     readonly marks: Effect.Effect<TelemetryMarks>;
     /** Records the marks `changes` names; the others keep theirs. */
     readonly mark: (changes: Partial<TelemetryMarks>) => Effect.Effect<void>;
+    /**
+     * Counts one more problem told on `day`, unless it already told `most`:
+     * whether it may be. A database that takes no write lets it be told, as
+     * that is a thing to tell.
+     */
+    readonly countProblem: (day: string, most: number) => Effect.Effect<boolean>;
     /** Keeps `bodies` as sent at `at`, and drops all but the newest `KEPT_SENT_EVENTS`. */
     readonly keepSent: (
       sent: ReadonlyArray<{ readonly uuid: string; readonly body: string }>,
@@ -131,6 +137,20 @@ export const layer = Layer.effect(
           `;
         }
       }, Effect.orDie),
+      countProblem: Effect.fn("TelemetryStore.countProblem")(
+        function* (day, most) {
+          yield* install;
+          const counted = yield* sql`
+          UPDATE telemetry_install
+          SET problems = CASE WHEN problem_day = ${day} THEN problems + 1 ELSE 1 END,
+              problem_day = ${day}
+          WHERE id = 1 AND (problem_day IS NOT ${day} OR problems < ${most})
+          RETURNING problems
+        `;
+          return counted.length > 0;
+        },
+        Effect.orElseSucceed(() => true),
+      ),
       keepSent: Effect.fn("TelemetryStore.keepSent")(function* (sent, at) {
         if (sent.length === 0) return;
         yield* sql.withTransaction(

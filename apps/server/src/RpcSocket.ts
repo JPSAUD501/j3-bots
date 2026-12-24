@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { HTTP_PATHS, NotAuthenticated } from "@j3-bots/contracts";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -10,6 +11,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
+import * as RpcSchema from "effect/rpc/RpcSchema";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 import { CurrentDevice, DeviceAuth, type SocketCredential } from "./auth/DeviceAuth.ts";
@@ -40,21 +42,34 @@ class DefectGuard extends RpcMiddleware.Service<DefectGuard>()(
 ) {}
 
 // A typed failure, which the client shows, is told to usage data as its tag
-// and code alone (`request.failed`).
+// and code alone (`request.failed`), and how long each request took, counted
+// with the others of its kind (`rpc.timed`).
 const defectGuard = Layer.effect(
   DefectGuard,
   Effect.gen(function* () {
     const telemetry = yield* Telemetry;
-    return DefectGuard.of((effect, { rpc }) =>
-      effect.pipe(
+    return DefectGuard.of((effect, { rpc }) => {
+      const guarded = effect.pipe(
         Effect.tapError((error) => telemetry.record(requestFailedOf(error))),
         Effect.catchDefect((defect) =>
           Effect.logError(`The ${rpc._tag} handler failed`, Cause.die(defect)).pipe(
             Effect.andThen(Effect.die(INTERNAL_ERROR)),
           ),
         ),
-      ),
-    );
+      );
+      // A stream lasts as long as its client wants it to, which times nothing.
+      if (RpcSchema.isStreamSchema(rpc.successSchema)) return guarded;
+      return Effect.gen(function* () {
+        const began = yield* Clock.currentTimeMillis;
+        return yield* guarded.pipe(
+          Effect.ensuring(
+            Effect.flatMap(Clock.currentTimeMillis, (now) =>
+              telemetry.timed(rpc._tag, now - began),
+            ),
+          ),
+        );
+      });
+    });
   }),
 );
 

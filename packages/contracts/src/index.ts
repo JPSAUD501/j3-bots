@@ -46,6 +46,7 @@ export * from "./telegramMiniApp.ts";
 export * from "./telegramMiniAppRpcs.ts";
 export * from "./telegramWidget.ts";
 export * from "./telemetry.ts";
+export * from "./telemetryEvents.ts";
 export * from "./template.ts";
 export * from "./theme.ts";
 export * from "./visual.ts";

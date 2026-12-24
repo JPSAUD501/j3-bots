@@ -739,7 +739,7 @@ export const make = Effect.fn("Harnesses.make")(function* (options: {
             yield* Effect.sleep(answered ? Duration.sum(CHECK_EVERY, jitter) : RETRY_AFTER);
           }).pipe(
             Effect.catchDefect((defect) =>
-              Effect.logError("Could not check for a newer harness", { defect }).pipe(
+              Effect.logError("Could not check for a newer harness", Cause.die(defect)).pipe(
                 Effect.andThen(Effect.sleep(RETRY_AFTER)),
               ),
             ),

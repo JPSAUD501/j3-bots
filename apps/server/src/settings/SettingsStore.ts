@@ -135,7 +135,7 @@ export const layer = Layer.effect(
             model: null,
             openRouterModel: row.voice_openrouter_model,
           },
-          telemetry: { enabled: row.telemetry, heldOff },
+          telemetry: { enabled: row.telemetry, heldOff, diagnostics: true },
           favoriteModels: row.favorite_models_json,
           providerCheckMinutes: row.provider_check_minutes,
           idleCompaction: row.idle_compaction,

@@ -137,8 +137,9 @@ rest appear by their ids alone (\`bot_…\`, \`room_…\`).
   (\`do-not-track\`, \`turned-off\`, \`invalid-destination\`, \`ci\`,
   \`development\`, \`nothing\`, or \`unknown\` when \`j3-bots diagnostics\` made
   the zip), and \`on\` whether it is sent. \`sent\` is the last events sent,
-  newest first, each exactly as it left, then scrubbed like every other file:
-  the hashed ids in them read \`[token]\`.
+  newest first, errors of J3 Bots' own and how long things took included, each
+  exactly as it left, then scrubbed like every other file: the hashed ids in
+  them read \`[token]\`. \`$ip\` is \`0.0.0.0\` in every event, never an address.
 
 A file the server could not read holds \`{ "unreadable": … }\` and says why.
 `;

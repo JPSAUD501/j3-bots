@@ -146,6 +146,7 @@ export {
 } from "./voice.ts";
 export { activityTime, dividerTime, type TimeContext, timeInSentence } from "./time.ts";
 export { windowText, type WindowText } from "./usage.ts";
+export { type SentEventLine, sentEventLines } from "./usageData.ts";
 export { type Announcement, turnAnnouncement, turnLine } from "./turn.ts";
 export { littleOneText, planStepText, planTitle } from "./plan.ts";
 export {

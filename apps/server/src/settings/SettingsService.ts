@@ -167,8 +167,8 @@ export const layer = Layer.effect(
           ? {}
           : {
               telemetry: {
+                ...saved.telemetry,
                 enabled: changes.telemetry ?? saved.telemetry.enabled,
-                heldOff: saved.telemetry.heldOff,
               },
             }),
       };

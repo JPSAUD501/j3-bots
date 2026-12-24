@@ -388,6 +388,7 @@ export const handlers = J3Rpcs.toLayer(
         Ref.set(client, hello.client).pipe(Effect.andThen(telemetryClients.hello(hello.client))),
       "telemetry.record": ({ event }) =>
         Ref.get(client).pipe(Effect.flatMap((each) => telemetry.record(event, each))),
+      "telemetry.sentText": () => telemetry.sentText,
       "telemetry.sent": () => telemetry.sent,
       // Signing out again signs out of nothing more: no receipt.
       "browser.signOut": () => browserSignIns.signOut,
