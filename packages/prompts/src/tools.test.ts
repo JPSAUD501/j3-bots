@@ -212,6 +212,16 @@ describe("j3 tools", () => {
   });
 });
 
+describe("browser_snapshot", () => {
+  it("takes one part of the page at a time", () => {
+    const takes = (input: unknown) =>
+      Schema.decodeUnknownExit(browserTools.browser_snapshot.input, DECODE_OPTIONS)(input)._tag ===
+      "Success";
+    expect(takes({ includeImage: true, find: "Refund" })).toBe(true);
+    expect(takes({ find: "Refund", within: "j3-a-1-e4" })).toBe(false);
+  });
+});
+
 describe("browser_batch", () => {
   const batch = (steps: ReadonlyArray<unknown>) =>
     Schema.decodeUnknownExit(

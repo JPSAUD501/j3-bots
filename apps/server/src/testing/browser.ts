@@ -16,7 +16,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import { Browser } from "../browser/Browser.ts";
+import { Browser, type PageReader } from "../browser/Browser.ts";
 import type { RenderedPage } from "../browser/server/ServerHost.ts";
 import { ServerBrowser, ServerBrowserUnavailable } from "../browser/server/ServerBrowser.ts";
 import {
@@ -31,6 +31,7 @@ import {
   mostWaitingIn,
 } from "../browser/server/storeExtensions.ts";
 import { Devices } from "../devices/Devices.ts";
+import { SessionRowId } from "../turns/model.ts";
 
 /** The server's browser in tests: a fake page host, started like the real one. */
 export class TestServerBrowser extends Context.Service<
@@ -187,6 +188,12 @@ export const testServerBrowserLayer = Layer.effectContext(
     return Context.make(TestServerBrowser, control).pipe(Context.add(ServerBrowser, server));
   }),
 );
+
+/** `botId` in one of its sessions, its main one when none is named, as a tool that gives a page is called. */
+export const by = (botId: BotId, session = "main"): PageReader => ({
+  id: SessionRowId.make(`${session}-${botId}`),
+  botId,
+});
 
 /** `botId` opens `url` in a new tab, as its `browser_open` would: the tab is its current one. */
 export const botOpens = (botId: BotId, url: string) =>

@@ -296,6 +296,12 @@ export const frameOrigin = (
   };
 };
 
+/** The document of the frame this runs in, to tell it from the one the frame shows next. */
+export const ownDocument = () => document;
+
+/** Whether the frame still shows `held`, a document it gave before (`ownDocument`). */
+export const showsStill = (held: unknown) => held === document;
+
 /** Whether the element is still in its document. */
 export const isConnected = (element: unknown): boolean =>
   element instanceof Element && element.isConnected;

@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { Browser } from "../browser/Browser.ts";
-import { botOpens, TestServerBrowser } from "../testing/browser.ts";
+import { botOpens, by, TestServerBrowser } from "../testing/browser.ts";
 import * as TestDomain from "../testing/domain.ts";
 import {
   command,
@@ -123,7 +123,7 @@ it.effect("takes a bot off the tabs it is on once its browser is turned off", ()
     yield* bots.update({ commandId: command(), botId: bot.id, changes: { browser: false } });
     assert.deepStrictEqual(yield* onIt((on) => !on.includes(bot.id)), Option.some([]));
     // A call that came in before the change touches no page after it.
-    const late = yield* browser.tools.snapshot(bot.id, { tab: ref }).pipe(Effect.flip);
+    const late = yield* browser.tools.snapshot(by(bot.id), { tab: ref }).pipe(Effect.flip);
     assert.strictEqual(late.text, BROWSER_NOTES.off);
   }).pipe(Effect.provide(TestDomain.layer)),
 );

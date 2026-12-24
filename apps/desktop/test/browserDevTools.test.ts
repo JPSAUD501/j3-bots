@@ -177,14 +177,14 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
 
         // With them open, the bot types, clicks and reads the page as it would without.
         yield* browser.tools
-          .act(bot.id, form.ref, {
+          .act(Server.by(bot.id), form.ref, {
             action: "type",
             locator: "#field",
             text: "hello",
           })
           .pipe(Effect.timeout(STEP));
         yield* browser.tools
-          .act(bot.id, form.ref, { action: "click", locator: "#press" })
+          .act(Server.by(bot.id), form.ref, { action: "click", locator: "#press" })
           .pipe(Effect.timeout(STEP));
         yield* listed(url, (tab) => tab.title === "Pressed");
         const typed = yield* browser.tools
@@ -195,7 +195,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           .pipe(Effect.timeout(STEP));
         assert.strictEqual(typed.value, "hello");
         const read = yield* browser.tools
-          .snapshot(bot.id, { tab: form.ref })
+          .snapshot(Server.by(bot.id), { tab: form.ref })
           .pipe(Effect.timeout(STEP));
         assert.include(JSON.stringify(read), "Press");
 
@@ -211,7 +211,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // The bot goes on with them open again, once the person's right-click lets go of the tab.
         yield* listed(url, (tab) => tab.heldBy === null);
         yield* browser.tools
-          .act(bot.id, form.ref, {
+          .act(Server.by(bot.id), form.ref, {
             action: "type",
             locator: "#field",
             text: "again",

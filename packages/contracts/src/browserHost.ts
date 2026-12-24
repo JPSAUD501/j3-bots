@@ -27,7 +27,10 @@ import {
   BrowserDialogOutcome,
   BrowserEvaluation,
   BrowserImage,
+  BrowserFindText,
+  BrowserLocator,
   BrowserNavigation,
+  BrowserPageChanges,
   BrowserPageSnapshot,
   BrowserPageState,
   BrowserReadiness,
@@ -354,6 +357,9 @@ export type BrowserFormTaken = typeof BrowserFormTaken.Type;
  *   asks for them, with what a frame holds in the viewport's coordinates,
  *   and it says the viewport and its picture's scale. A host without it
  *   gives boxes always, what a frame holds in the frame's own.
+ * - `readers`: it keeps what each reader of a page last read (`reader`), so it
+ *   says what changed since (`tab.changes`), and it gives a part of a tree
+ *   (`within`, `find`, `from`). A host without it gives only whole trees.
  * - `groups`: it says the group each tab is in on its strip, in its hello
  *   and on `tab.changed` as it changes (decision 0182), for the phone's list
  *   of tabs. A host without it reports none.
@@ -381,8 +387,12 @@ export const BrowserHostCapabilities = Schema.Struct({
   snapshotBoxes: Schema.optionalKey(Schema.Literal(true)),
   siteSignIns: Schema.optionalKey(Schema.Literal(true)),
   groups: Schema.optionalKey(Schema.Literal(true)),
+  readers: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BrowserHostCapabilities = typeof BrowserHostCapabilities.Type;
+
+/** Who reads a page, for its host to know what they last read of it: a bot's session, by its id. */
+const BrowserReader = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
 
 /** What the server learns of a host before it sends it any tab. */
 export const BrowserHostHello = Schema.Struct({
@@ -549,8 +559,7 @@ export type BrowserExtensionChanges = typeof BrowserExtensionChanges.Type;
  * password field.
  *
  * - `no-tab`: the host has no such tab.
- * - `stale-ref`: the ref is from an earlier snapshot, or the page changed
- *   since it was taken.
+ * - `stale-ref`: the ref's element is gone, or the page it was on is.
  * - `invalid-target`: the locator matches nothing it can act on, or more
  *   than one element.
  * - `not-editable`: the target does not take text, or is not a `<select>`.
@@ -585,7 +594,8 @@ export class BrowserHostError extends Schema.TaggedError<BrowserHostError>()("Br
 
 const BROWSER_HOST_ERROR_TEXT: Record<BrowserHostError["reason"], string> = {
   "no-tab": "That tab is not open.",
-  "stale-ref": "The page changed since that ref was taken. Take a new snapshot and use its refs.",
+  "stale-ref":
+    "The element of that ref is gone, or the page it was on. Take a new snapshot and use its refs.",
   "invalid-target": "Nothing on the page matches that target.",
   "not-editable": "That element does not take this input.",
   timeout:
@@ -815,8 +825,25 @@ export const BrowserHostRpcs = RpcGroup.make(
    * changes: a later snapshot of the same document keeps it.
    */
   Rpc.make("tab.snapshot", {
-    payload: { ...tab, includeImage: Schema.Boolean, boxes: Schema.optionalKey(Schema.Boolean) },
+    payload: {
+      ...tab,
+      includeImage: Schema.Boolean,
+      boxes: Schema.optionalKey(Schema.Boolean),
+      reader: Schema.optionalKey(BrowserReader),
+      within: Schema.optionalKey(BrowserLocator),
+      find: Schema.optionalKey(BrowserFindText),
+      from: Schema.optionalKey(BrowserLocator),
+    },
     success: BrowserPageSnapshot,
+    error: BrowserHostError,
+  }),
+  /**
+   * The page once it is done with what was last done to it, with what of its
+   * tree changed since `reader` last read it. Only on a host with `readers`.
+   */
+  Rpc.make("tab.changes", {
+    payload: { ...tab, reader: BrowserReader },
+    success: BrowserPageChanges,
     error: BrowserHostError,
   }),
   Rpc.make("tab.act", {

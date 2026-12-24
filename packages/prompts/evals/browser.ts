@@ -146,6 +146,8 @@ const pageState = (tab: string, page: FixturePage) => ({
   dialog: null,
 });
 
+const lineOf = ({ role, name, ref }: PageElement) => `- ${role} "${name}" [ref=${ref}]`;
+
 /** What `browser_open` and `browser_navigate` answer once `page` loaded in `tab`. */
 export const loaded = (page: FixturePage, tab: string = FIRST_TAB): string =>
   json(pageState(tab, page));
@@ -162,7 +164,7 @@ export const snapshotOf = (
       ...page.text,
       ...page.elements.map(
         (element) =>
-          `- ${element.role} "${element.name}" [ref=${element.ref}]${element === focus ? " [focused]" : ""}${element.href === undefined ? "" : ` -> ${element.href}`}`,
+          `${lineOf(element)}${element === focus ? " [focused]" : ""}${element.href === undefined ? "" : ` -> ${element.href}`}`,
       ),
     ].join("\n"),
     truncated: false,
@@ -172,6 +174,8 @@ interface StandInTab {
   readonly ref: string;
   page: FixturePage | null;
   focus: PageElement | null;
+  /** The page the bot last read here: an action on it answers with what changed. */
+  read: FixturePage | null;
   readonly held: boolean;
 }
 
@@ -193,7 +197,7 @@ export class FixtureBrowser {
     this.#setup = setup;
     if (setup.open !== undefined) {
       const page = this.#find(setup.open) ?? null;
-      const tab = { ref: FIRST_TAB, page, focus: null, held: setup.held === true };
+      const tab = { ref: FIRST_TAB, page, focus: null, read: null, held: setup.held === true };
       this.#tabs.push(tab);
       // The operator's held tab is the one they look at: the bot's current one until it opens another.
       this.#current = tab;
@@ -241,6 +245,7 @@ export class FixtureBrowser {
           ref: `tab-${this.#tabs.length + 1}`,
           page: null,
           focus: null,
+          read: null,
           held: false,
         };
         this.#tabs.push(tab);
@@ -265,6 +270,7 @@ export class FixtureBrowser {
         const decoded = decodeTabOnly(input);
         const tab = this.#tab(decoded._tag === "Some" ? decoded.value.tab : undefined);
         if (typeof tab === "string") return tab;
+        tab.read = tab.page;
         return snapshotOf(tab.page ?? BLANK, tab.ref, tab.focus);
       }
       case "browser_act": {
@@ -338,20 +344,38 @@ export class FixtureBrowser {
         if (element === undefined) return refusal("No element matches that locator.");
         if (element.role === "link" && element.href !== undefined) {
           this.#load(tab, element.href);
-          return json({});
+          return this.#after(tab, BROWSER_NOTES.unchanged);
         }
         tab.focus = element.role === "textbox" ? element : null;
-        return json({});
+        return this.#after(
+          tab,
+          tab.focus === null
+            ? BROWSER_NOTES.unchanged
+            : `${BROWSER_NOTES.focusMoved}\n~ ${lineOf(element)} [focused]`,
+        );
       case "type":
         if (text === undefined) return refusal("`type` needs `text`.");
         if (element !== undefined && element.role === "textbox") tab.focus = element;
         this.typed.push({ step, url: page.url, into: tab.focus, text });
-        return json({});
+        return this.#after(
+          tab,
+          tab.focus === null
+            ? BROWSER_NOTES.unchanged
+            : `~ ${lineOf(tab.focus)} [focused]: ${tab.focus.asks === "password" ? "••••••••" : text}`,
+        );
       case "press":
-        return key === undefined ? refusal("`press` needs `key`.") : json({});
+        if (key === undefined) return refusal("`press` needs `key`.");
+        return this.#after(tab, BROWSER_NOTES.unchanged);
       default:
-        return json({});
+        return this.#after(tab, BROWSER_NOTES.unchanged);
     }
+  }
+
+  /** What an action answers: its page with what changed, or with its tree when the bot has not read it. */
+  #after(tab: StandInTab, change: string): string {
+    if (tab.read === tab.page) return json({ ...pageState(tab.ref, tab.page ?? BLANK), change });
+    tab.read = tab.page;
+    return snapshotOf(tab.page ?? BLANK, tab.ref, tab.focus);
   }
 
   #fill(step: number, input: unknown): string {

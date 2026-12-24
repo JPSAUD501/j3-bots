@@ -23,6 +23,7 @@ import {
   type BrowserImage,
   type BrowserOriginStorage,
   type BrowserStorageWritten,
+  type BrowserPageChanges,
   type BrowserPageSnapshot,
   type BrowserPageState,
   type BrowserScreencastFrame,
@@ -67,6 +68,9 @@ export interface PageHost {
   readonly snapshot: (
     input: PageHostPayload<"tab.snapshot">,
   ) => Effect.Effect<BrowserPageSnapshot, BrowserHostError>;
+  readonly changes: (
+    input: PageHostPayload<"tab.changes">,
+  ) => Effect.Effect<BrowserPageChanges, BrowserHostError>;
   readonly act: (
     input: PageHostPayload<"tab.act">,
   ) => Effect.Effect<BrowserActOutcome, BrowserHostError>;
@@ -193,6 +197,7 @@ export type PageHostTabCalls = Pick<
   PageHost,
   | "navigate"
   | "snapshot"
+  | "changes"
   | "act"
   | "evaluate"
   | "waitFor"
@@ -233,8 +238,8 @@ export const driverTabCalls = (
   return {
     navigate: ({ tab, to, readiness, timeoutMs }) =>
       on(tab, (driver) => driver.navigate(to, { readiness, timeoutMs })),
-    snapshot: ({ tab, includeImage, boxes }) =>
-      on(tab, (driver) => driver.snapshot({ includeImage, boxes })),
+    snapshot: ({ tab, ...options }) => on(tab, (driver) => driver.snapshot(options)),
+    changes: ({ tab, reader }) => on(tab, (driver) => driver.readChanges(reader)),
     act: ({ tab, action }) =>
       on(tab, (driver) =>
         Effect.flatMap(
@@ -288,6 +293,7 @@ export const pageHostHandlers = (host: PageHost) =>
     "tab.close": ({ tab }) => host.close(tab),
     "tab.navigate": (input) => host.navigate(input),
     "tab.snapshot": (input) => host.snapshot(input),
+    "tab.changes": (input) => host.changes(input),
     "tab.act": (input) => host.act(input),
     "tab.evaluate": (input) => host.evaluate(input),
     "tab.waitFor": (input) => host.waitFor(input),
@@ -394,6 +400,7 @@ export const remotePageHost = (client: PageHostClient): PageHost => ({
   close: (tab) => client["tab.close"]({ tab }).pipe(Effect.catchTag("RpcClientError", lost)),
   navigate: (input) => client["tab.navigate"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   snapshot: (input) => client["tab.snapshot"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  changes: (input) => client["tab.changes"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   act: (input) => client["tab.act"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   evaluate: (input) => client["tab.evaluate"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   waitFor: (input) => client["tab.waitFor"](input).pipe(Effect.catchTag("RpcClientError", lost)),

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   type BatchRan,
-  type BotId,
   type BrowserActDid,
+  type BrowserActOutcome,
   type BrowserAction,
-  type BrowserBatchPage,
   type BrowserBatchResult,
+  type BrowserPageAfter,
   type BrowserPageState,
   type BrowserTabRef,
   DEFAULT_BROWSER_TIMEOUT_MS,
@@ -16,7 +16,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import type { BrowserToolRefused, BrowserTools } from "./Browser.ts";
+import type { BrowserToolRefused, BrowserTools, Noticed, Opened, PageReader } from "./Browser.ts";
 
 /** One step of a batch, its arguments checked as its own tool checks them. */
 export type BatchPlanStep = { readonly snapshot: boolean } & (
@@ -29,8 +29,31 @@ export type BatchPlanStep = { readonly snapshot: boolean } & (
   | { readonly _tag: "dialog"; readonly input: Omit<BrowserToolInput<"browser_dialog">, "tab"> }
 );
 
-/** The tools a batch's steps go through, and the read of the page after. */
-export type BatchTools = Pick<BrowserTools, "navigate" | "act" | "waitFor" | "dialog" | "snapshot">;
+/** What each step of a batch goes through, as its own tool does it, and the read of the page after. */
+export interface BatchTools {
+  readonly navigate: (
+    reader: PageReader,
+    input: BrowserToolInput<"browser_navigate">,
+  ) => ReturnType<BrowserTools["navigate"]>;
+  readonly waitFor: (
+    reader: PageReader,
+    input: BrowserToolInput<"browser_wait_for">,
+  ) => ReturnType<BrowserTools["waitFor"]>;
+  readonly act: (
+    reader: PageReader,
+    tab: BrowserTabRef,
+    action: BrowserAction,
+  ) => Effect.Effect<Noticed<Omit<BrowserActOutcome, "opened"> & Opened>, BrowserToolRefused>;
+  readonly dialog: (
+    reader: PageReader,
+    input: BrowserToolInput<"browser_dialog">,
+  ) => Effect.Effect<Noticed<BrowserPageState & Opened>, BrowserToolRefused>;
+  /** The page once it is done with the steps so far, with what changed since the session last read it, or its tree. */
+  readonly read: (
+    reader: PageReader,
+    tab: BrowserTabRef,
+  ) => Effect.Effect<Noticed<BrowserPageAfter>, BrowserToolRefused>;
+}
 
 /** The tab a batch runs on, found once before its first step. */
 export interface BatchTab {
@@ -103,31 +126,8 @@ const pageLine = (page: BrowserPageState): string => {
   return `at ${at}${failed}${dialog}`;
 };
 
-/** A snapshot result as a batch carries it: no picture, no notice. */
-const batchPage = <P extends BrowserBatchPage>({
-  tab,
-  url,
-  title,
-  loading,
-  loadError,
-  dialog,
-  tree,
-  truncated,
-  viewport,
-}: P): BrowserBatchPage => ({
-  tab,
-  url,
-  title,
-  loading,
-  loadError,
-  dialog,
-  ...(tree === undefined ? {} : { tree }),
-  ...(truncated === undefined ? {} : { truncated }),
-  ...(viewport === undefined ? {} : { viewport }),
-});
-
 /**
- * Runs `steps` in order on `tab` as `botId`'s, each through the tool it
+ * Runs `steps` in order on `tab` as `reader`'s bot's, each through the tool it
  * stands for, so it waits for the tab and holds the bot's lease as that tool
  * does. Stops at the first step that fails, before a step while the person
  * holds the tab, before a step once `end` (a time in milliseconds) is near,
@@ -137,13 +137,13 @@ const batchPage = <P extends BrowserBatchPage>({
  */
 export const runBatch = Effect.fnUntraced(function* (
   tools: BatchTools,
-  botId: BotId,
+  reader: PageReader,
   tab: BatchTab,
   steps: ReadonlyArray<BatchPlanStep>,
   end: number,
 ) {
   const lines: Array<string> = [];
-  const snapshots: Array<BrowserBatchPage & { readonly after: number }> = [];
+  const snapshots: Array<BrowserPageAfter & { readonly after: number }> = [];
   /** What the batch says beside its page. Its steps say nothing: the server adds the tab's news. */
   let notice: string | undefined;
   const acts: Array<{ readonly step: number; readonly did: BrowserActDid }> = [];
@@ -163,10 +163,12 @@ export const runBatch = Effect.fnUntraced(function* (
   };
   const read = Effect.suspend(() => {
     const ref = opened ?? tab.ref;
-    return tools.snapshot(botId, { tab: ref }).pipe(
-      Effect.map((snapshot) => batchPage(snapshot)),
+    return tools.read(reader, ref).pipe(
       Effect.catchTag("BrowserToolRefused", (refused) =>
-        Effect.map(tab.page(ref), (page): BrowserBatchPage => ({ ...page, unread: refused.text })),
+        Effect.map(tab.page(ref), (page): BrowserPageAfter => ({
+          ...page,
+          unread: refused.text,
+        })),
       ),
     );
   });
@@ -190,7 +192,7 @@ export const runBatch = Effect.fnUntraced(function* (
       switch (step._tag) {
         case "navigate":
           return Effect.map(
-            tools.navigate(botId, {
+            tools.navigate(reader, {
               ...step.input,
               tab: tab.ref,
               timeoutMs: within(step.input.timeoutMs, left),
@@ -198,7 +200,7 @@ export const runBatch = Effect.fnUntraced(function* (
             pageLine,
           );
         case "act":
-          return Effect.map(tools.act(botId, tab.ref, actionWithin(step.action, left)), (done) => {
+          return Effect.map(tools.act(reader, tab.ref, actionWithin(step.action, left)), (done) => {
             const { selected, did } = done;
             stepOpened(done);
             if (did !== undefined) acts.push({ step: n, did });
@@ -206,14 +208,14 @@ export const runBatch = Effect.fnUntraced(function* (
           });
         case "wait":
           return tools
-            .waitFor(botId, {
+            .waitFor(reader, {
               ...step.input,
               tab: tab.ref,
               timeoutMs: within(step.input.timeoutMs, left),
             })
             .pipe(Effect.as("done"));
         case "dialog":
-          return Effect.map(tools.dialog(botId, { ...step.input, tab: tab.ref }), (page) => {
+          return Effect.map(tools.dialog(reader, { ...step.input, tab: tab.ref }), (page) => {
             stepOpened(page);
             return pageLine(page);
           });
@@ -239,7 +241,8 @@ export const runBatch = Effect.fnUntraced(function* (
     }
     lines.push(`${n}. ${name}: ${ran.success.value}`);
     done = n;
-    if (step.snapshot) {
+    // The page of a step that asked for a window no tab has come of is the one read at the end.
+    if (step.snapshot && (opened !== null || !opening)) {
       snapshots.push({ after: n, ...(yield* read) });
       // One that came while the page was read: the next step is not run on the page before it.
       opened ??= yield* tab.opened;
@@ -251,6 +254,15 @@ export const runBatch = Effect.fnUntraced(function* (
   }
 
   let page = yield* read;
+  // The window a step asked for may come while the page is read: the bot's work goes on in its tab.
+  if (opening && endedAt !== undefined && opened === null) {
+    opened = yield* tab.opened;
+    if (opened !== null) {
+      // The session has read the page before it now: what a later answer says changed there is since.
+      snapshots.push({ after: endedAt, ...page });
+      page = yield* read;
+    }
+  }
   // The new tab may close while it is read: the bot is then on the page before it again.
   const closed = opened !== null && (yield* tab.page(opened)).tab !== opened;
   if (closed) {

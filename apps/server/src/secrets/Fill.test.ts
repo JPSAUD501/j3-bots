@@ -29,7 +29,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { Bots } from "../bots/Bots.ts";
 import { EngineSessions } from "../bots/EngineSessions.ts";
 import { Browser } from "../browser/Browser.ts";
-import { botOpens, operatorDevice, TestServerBrowser } from "../testing/browser.ts";
+import { botOpens, by, operatorDevice, TestServerBrowser } from "../testing/browser.ts";
 import * as TestDomain from "../testing/domain.ts";
 import {
   awaitEntry,
@@ -723,7 +723,7 @@ describe("filling a saved address", () => {
       Effect.gen(function* () {
         const at = yield* formScene({ url: "https://shop.example/checkout", fields: 6 });
         const bea = yield* createBot("Bea");
-        yield* (yield* Browser).tools.snapshot(bea.id, { tab: at.tab }).pipe(Effect.orDie);
+        yield* (yield* Browser).tools.snapshot(by(bea.id), { tab: at.tab }).pipe(Effect.orDie);
         assert.deepStrictEqual(yield* caller(at).call("fill_form", { secret: "secret:home" }), {
           _tag: "result",
           value: { status: "refused", reason: "bots", note: FORM_NOTES.bots },

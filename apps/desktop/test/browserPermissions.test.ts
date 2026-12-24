@@ -305,7 +305,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         yield* until(result("location"), (location) => location === "granted");
         yield* inPage(app, site, "cling(), 'clinging'");
-        yield* browser.tools.act(bot.id, tab.ref, { action: "click", locator: "h1" });
+        yield* browser.tools.act(Server.by(bot.id), tab.ref, { action: "click", locator: "h1" });
         // The page that watched the location went with it, before the bot's click.
         assert.strictEqual(yield* result("location"), "");
         yield* until(states(), (now) => now === "denied denied denied granted");
