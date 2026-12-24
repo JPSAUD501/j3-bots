@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { springStep, type SpringState } from "@j3-bots/design-tokens";
 
-// The one eye of a bot's bar on the screen: a lens as its avatar has, larger
-// than an avatar of that size would draw it, as it is all there is of the
-// face. It is drawn in a box of `EYE` px around its middle.
+// The one eye of a surface made of the bot itself, as Helping Hand's bar and
+// quick access's head are: a lens as its avatar has, larger than an avatar of
+// that size would draw it, as it is all there is of the face. It is drawn in a
+// box of `EYE` px around its middle.
 
-/** What the bar's eye says the bot is at. */
+/** What the eye says the bot is at. */
 export type Mood =
   | "opening"
   | "listening"
@@ -74,7 +75,7 @@ export interface Gaze {
 
 const KEYS = ["x", "y", "lid", "turned", "pupil", "smile"] as const;
 
-/** The eye as it goes from one mood to the next, for as long as the bar shows. */
+/** The eye as it goes from one mood to the next, for as long as it shows. */
 export const makeEye = (first: Mood) => {
   let mood = first;
   /** How long it has been in this mood, and until its next blink. */

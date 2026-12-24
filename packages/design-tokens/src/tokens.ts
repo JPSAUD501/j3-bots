@@ -124,6 +124,16 @@ export const colors = {
 } as const satisfies Record<string, Themed>;
 
 /**
+ * The two shadows of what lies over other apps, as a box's and as a shape's: a
+ * line that parts it from a page of its own color, and a soft one that lifts
+ * it. A shape's shadow is given by its deviation, which is half a box's blur.
+ */
+export const floating = {
+  box: "0 0 1.4px rgb(0 0 0 / 0.45), 0 4px 14px rgb(0 0 0 / 0.26)",
+  shape: "drop-shadow(0 0 0.7px rgb(0 0 0 / 0.45)) drop-shadow(0 4px 7px rgb(0 0 0 / 0.26))",
+} as const;
+
+/**
  * Elevation, for what lies over other content: popovers, dialogs, sheets. On
  * a dark canvas a shadow barely shows, so the dark theme adds a faint outline
  * to it.
@@ -144,6 +154,8 @@ export const shadows = {
     "0px 6px 16px -6px rgba(0, 0, 0, 0.22), 0px 1px 3px 0px rgba(0, 0, 0, 0.08)",
     "0px 6px 16px -6px rgba(0, 0, 0, 0.9), 0px 0px 0px 1px rgba(255, 255, 255, 0.09)",
   ),
+  /** What lies over other apps, the same in both themes, as what is under it follows neither. */
+  floating: themed(floating.box, floating.box),
   /** A switch's thumb, lifted off its track. */
   thumb: themed(
     "0 1px 3px oklch(0 0 0 / 0.2), 0 0 0 0.5px oklch(0 0 0 / 0.06)",

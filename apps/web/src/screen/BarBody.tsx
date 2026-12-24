@@ -5,9 +5,8 @@ import {
   type ScreenBarStand,
   type ScreenSpot,
 } from "@j3-bots/desktop-bridge/screen";
-import type { BotSkin } from "@j3-bots/design-tokens";
+import { type BotSkin, floating } from "@j3-bots/design-tokens";
 import {
-  type CSSProperties,
   type ReactNode,
   useEffect,
   useEffectEvent,
@@ -19,28 +18,20 @@ import { animate, reducedMotion, type Running } from "../components/avatar/ticke
 import { cn } from "../lib/cn";
 import { type Sprung, sprung } from "../lib/sprung";
 import type { Level } from "../record/level";
-import { EYE, type Gaze, makeEye, type Mood } from "./barEye";
+import { EYE, type Gaze, makeEye, type Mood } from "../skin/eye";
+import { type EyeHandle, LensEye } from "../skin/LensEye";
+import { skinColors } from "../skin/skin";
 import { type Pointed, useDrag, useOut } from "./barPointer";
 import { barOutline, louder } from "./barShape";
-import { type EyeHandle, LensEye } from "./LensEye";
 import { voiceHeights } from "./VoiceBars";
 
 /** Where the middle of the eye is, alone and with words after it, in px. */
 export const EYE_AT = { alone: 37, first: 24 } as const;
 /** How far the eye is at least from the end of what hangs under it: its beak points there. */
 const BEAK_CLEAR = 28;
-/** Two shadows: a line that parts it from a page of its own color, and a soft one that lifts it. */
-const SHADOW = "drop-shadow(0 0 0.7px rgb(0 0 0 / 0.45)) drop-shadow(0 4px 7px rgb(0 0 0 / 0.26))";
 
 /** How long the window has to make room before the shape grows into it, in ms. */
 const MAKES_ROOM = 34;
-
-const colorsOf = ({ fill, ink, soft }: BotSkin): CSSProperties & Record<`--${string}`, string> => ({
-  color: ink,
-  "--bar-fill": fill,
-  "--bar-ink": ink,
-  "--bar-soft": soft,
-});
 
 /** What the bar takes: itself, and what hangs under it. */
 export interface BarSize {
@@ -351,7 +342,7 @@ export function BarBody({
     <div
       ref={root}
       className="absolute top-0 left-1/2 text-sm leading-5 font-medium select-none"
-      style={{ ...colorsOf(skin), opacity: sized ? 1 : 0 }}
+      style={{ ...skinColors(skin), opacity: sized ? 1 : 0 }}
     >
       <div
         ref={body}
@@ -374,7 +365,7 @@ export function BarBody({
           width={1}
           height={1}
           className="absolute block overflow-visible"
-          style={{ filter: SHADOW }}
+          style={{ filter: floating.shape }}
         >
           <path ref={outline} data-own fill={skin.fill} />
         </svg>
@@ -388,7 +379,7 @@ export function BarBody({
               className="absolute top-[7px] left-0"
               style={{ transform: "translateX(calc(var(--bar-eye-at) - 50%))" }}
             >
-              <LensEye skin={skin} ref={eye} />
+              <LensEye ref={eye} />
             </span>
             {children(out)}
           </div>

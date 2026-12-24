@@ -30,7 +30,7 @@ export function VoiceBars() {
       {REACHES.map((reach, nth) => (
         <span
           key={reach}
-          className="w-[3px] rounded-full bg-(--bar-ink)"
+          className="w-[3px] rounded-full bg-(--skin-ink)"
           style={{ height: `calc(var(${heightOf(nth)}, ${RESTS}) * 100%)` }}
         />
       ))}
