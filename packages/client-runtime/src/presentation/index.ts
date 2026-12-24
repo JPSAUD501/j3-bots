@@ -48,7 +48,6 @@ export {
   type PickerModel,
   pickedModel,
   searchModels,
-  shownFavorites,
   starChange,
   withModel,
   withStar,

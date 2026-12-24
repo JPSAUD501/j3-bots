@@ -27,13 +27,13 @@ export function PrivacySection({
   diagnostics: DiagnosticsIntents | undefined;
 }) {
   const { t } = useI18n();
-  const usageData = usageDataSwitch(settings, save);
+  const usageData = usageDataSwitch(settings);
   if (usageData === null && diagnostics === undefined) return null;
   return (
     <section className="flex flex-col gap-3">
       <h4 className="text-xs font-medium text-muted-foreground">{t("about.privacy")}</h4>
       {usageData !== null && (
-        <UsageDataRow view={usageData} connected={connected} intents={intents} />
+        <UsageDataRow view={usageData} save={save} connected={connected} intents={intents} />
       )}
       {diagnostics !== undefined && <DiagnosticsRow diagnostics={diagnostics} />}
     </section>

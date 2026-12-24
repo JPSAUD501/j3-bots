@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Dialog } from "@base-ui/react/dialog";
+import type { SettingsSaves } from "@j3-bots/client-runtime";
 import { USAGE_DATA_DOCS, type UsageDataSwitch } from "@j3-bots/client-runtime/presentation";
 import { sentEventLines } from "@j3-bots/client-runtime/wording";
+import { useSaveFailed } from "@j3-bots/client-runtime/react";
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useI18n, usePresentation } from "../app/context";
@@ -28,16 +30,19 @@ export type SentRead =
 /** The switch, as `view` has it, for a server that offers usage data. */
 export function UsageDataRow({
   view,
+  save,
   connected,
   intents,
 }: {
   view: UsageDataSwitch;
+  save: SettingsSaves["usage-data"];
   connected: boolean;
   intents: Pick<ShellIntents, "updateSettings" | "usageData">;
 }) {
   const { t } = useI18n();
   const [sent, setSent] = useState<SentRead | null>(null);
-  const readOnly = view.saving || view.heldOff || !connected;
+  const failed = useSaveFailed(save);
+  const readOnly = view.heldOff || !connected;
   const read = () => {
     setSent({ _tag: "reading" });
     void intents.usageData
@@ -58,7 +63,7 @@ export function UsageDataRow({
           }}
         />
         <p role="status" className="text-xs text-blocked empty:sr-only">
-          {view.failed && t("settings.saveFailed")}
+          {failed && t("settings.saveFailed")}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

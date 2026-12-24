@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  type SettingsChange,
-  type SettingsSave,
-  type FavoriteChanges,
-} from "@j3-bots/client-runtime";
-import { shownFavorites, starChange } from "@j3-bots/client-runtime/presentation";
+import type { SettingsChange } from "@j3-bots/client-runtime";
+import { starChange } from "@j3-bots/client-runtime/presentation";
 import type { ModelChoice, Settings } from "@j3-bots/contracts";
 
 /** The models the operator starred, and how a star is put on one or taken off. */
@@ -14,18 +10,13 @@ export interface ModelStars {
   readonly onStar: (choice: ModelChoice, starred: boolean) => void;
 }
 
-/**
- * The stars as the model picker shows them, from the settings and their save
- * under way, so a star shows as soon as it is tapped; null from a server that
- * keeps none, where the picker offers no star.
- */
+/** The stars as the model picker shows them; null from a server that keeps none, where it offers no star. */
 export function modelStarsOf(
   settings: Settings | null,
-  save: SettingsSave<FavoriteChanges>,
   update: (change: SettingsChange) => void,
 ): ModelStars | null {
-  const favorites = shownFavorites(settings?.favoriteModels, save);
-  if (favorites === null) return null;
+  const favorites = settings?.favoriteModels;
+  if (favorites === undefined) return null;
   return {
     favorites,
     onStar: (choice, starred) => update(starChange(favorites, choice, starred)),

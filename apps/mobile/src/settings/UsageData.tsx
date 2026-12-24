@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { SettingsSaves } from "@j3-bots/client-runtime";
 import { USAGE_DATA_DOCS, type UsageDataSwitch } from "@j3-bots/client-runtime/presentation";
-import { useJ3Client } from "@j3-bots/client-runtime/react";
+import { useJ3Client, useReadable, useSaveFailed } from "@j3-bots/client-runtime/react";
 import { type SentEventLine, sentEventLines } from "@j3-bots/client-runtime/wording";
 import { layout, reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import { useNavigation } from "@react-navigation/native";
@@ -41,7 +42,9 @@ export function UsageDataRow({
   const { t } = useI18n();
   const client = useJ3Client();
   const navigation = useNavigation<Navigation>();
-  const readOnly = view.saving || view.heldOff || !connected;
+  const save: SettingsSaves["usage-data"] = useReadable(client.settingsSaves["usage-data"]);
+  const failed = useSaveFailed(save);
+  const readOnly = view.heldOff || !connected;
   return (
     <>
       <View className="gap-1">
@@ -55,7 +58,7 @@ export function UsageDataRow({
             void client.updateSettings({ section: "usage-data", changes: { enabled } });
           }}
         />
-        <Problem>{view.failed ? t("settings.saveFailed") : null}</Problem>
+        <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
       </View>
       <View className="flex-row flex-wrap items-center gap-x-4">
         <PressScale

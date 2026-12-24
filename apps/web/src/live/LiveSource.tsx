@@ -2162,7 +2162,7 @@ function LiveShell({
     );
   }
 
-  const modelStars = modelStarsOf(data.settings, favoritesSave, intents.updateSettings);
+  const modelStars = modelStarsOf(data.settings, intents.updateSettings);
   return (
     <ShellSourceProvider source={{ data, intents, browser: j3 }}>
       {attachments.host(children)}

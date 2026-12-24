@@ -18,23 +18,13 @@ const settings = (telemetry: Settings["telemetry"]): Settings => ({
 
 describe("usageDataSwitch", () => {
   it("is not offered by a server without usage data", () => {
-    expect(usageDataSwitch(settings(undefined), { _tag: "idle" })).toBeNull();
-  });
-
-  it("shows what is being saved, then what the server holds", () => {
-    const on = settings({ enabled: true, heldOff: false });
-    expect(usageDataSwitch(on, { _tag: "saving", changes: { enabled: false } })?.checked).toBe(
-      false,
-    );
-    expect(usageDataSwitch(on, { _tag: "saved", changes: { enabled: false } })?.checked).toBe(true);
+    expect(usageDataSwitch(settings(undefined))).toBeNull();
   });
 
   it("shows off, whatever was saved, while the server's computer holds it off", () => {
-    expect(usageDataSwitch(settings({ enabled: true, heldOff: true }), { _tag: "idle" })).toEqual({
+    expect(usageDataSwitch(settings({ enabled: true, heldOff: true }))).toEqual({
       checked: false,
       heldOff: true,
-      saving: false,
-      failed: false,
     });
   });
 });

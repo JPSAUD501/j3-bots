@@ -8,7 +8,7 @@ import {
   modelOffersFast,
   type ProviderStatus,
 } from "@j3-bots/contracts";
-import type { FavoriteChanges, SettingsChange, SettingsSave } from "../stores/Settings.ts";
+import type { SettingsChange } from "../stores/Settings.ts";
 import { aiAccountNames } from "./aiAccount.ts";
 import { sameModel } from "./botEdit.ts";
 
@@ -164,19 +164,6 @@ export function searchModels(picker: ModelPicker, query: string): ReadonlyArray<
     const text = folded(`${model.name} ${model.choice.modelId} ${model.accountName}`);
     return words.every((word) => text.includes(word));
   });
-}
-
-/**
- * The stars to show: those of a save under way, so a star shows the moment
- * the operator taps it, else the server's. Null from a server that keeps no
- * stars (`Settings.favoriteModels` absent), where the picker offers none.
- */
-export function shownFavorites(
-  saved: ReadonlyArray<ModelChoice> | undefined,
-  save: SettingsSave<FavoriteChanges>,
-): ReadonlyArray<ModelChoice> | null {
-  if (saved === undefined) return null;
-  return save._tag === "saving" ? save.changes.favoriteModels : saved;
 }
 
 /** `favorites` with `choice` starred, last, or no longer starred. */

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { SettingsSaves } from "@j3-bots/client-runtime";
 import { usageDataSwitch } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, useReadable, useSettings } from "@j3-bots/client-runtime/react";
 import { Section } from "../components/form.tsx";
@@ -40,8 +39,7 @@ function PrivacySection({ connected }: { readonly connected: boolean }) {
   const client = useJ3Client();
   const server = useReadable(client.server);
   const settings = useSettings();
-  const save: SettingsSaves["usage-data"] = useReadable(client.settingsSaves["usage-data"]);
-  const usageData = usageDataSwitch(settings._tag === "ready" ? settings.value : null, save);
+  const usageData = usageDataSwitch(settings._tag === "ready" ? settings.value : null);
   const diagnostics = server?.diagnostics !== undefined;
   if (usageData === null && !diagnostics) return null;
   return (
