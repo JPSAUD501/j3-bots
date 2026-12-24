@@ -40,6 +40,8 @@ import {
   type ReactNode,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import { useBots, useI18n } from "../app/context";
@@ -51,6 +53,7 @@ import { AppTile } from "./apps/parts";
 import { MenuItem, MenuSeparator } from "./ui/menu";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
+import { PLACE } from "./keptFocus";
 import { type RosterMenuContext, RosterItemRows, SectionRowsOf, WithMenu } from "./RosterMenu";
 import { RosterRow } from "./RosterRow";
 import { useArrivingFaces, useTeamDrag } from "./teamDrag/TeamDrag";
@@ -416,17 +419,22 @@ function PinnedApp({ app, selected, render, ...props }: PinnedAppProps) {
 /** A section's name, being typed: Enter or leaving the field keeps it, Escape does not. */
 function SectionNameField({
   name,
+  typed,
+  onType,
   onDone,
 }: {
   name: string;
-  /** The name typed, or null to leave the section as it was. */
-  onDone: (name: string | null) => void;
+  /** What was typed so far, or null before anything was. */
+  typed: string | null;
+  onType: (typed: string) => void;
+  /** The name typed, or null to leave the section as it was; and whether a key said so. */
+  onDone: (name: string | null, byKey: boolean) => void;
 }) {
   const { t } = useI18n();
-  const [value, setValue] = useState(name);
-  const done = () => {
+  const value = typed ?? name;
+  const done = (byKey: boolean) => {
     const trimmed = value.trim();
-    onDone(trimmed === "" ? null : trimmed);
+    onDone(trimmed === "" ? null : trimmed, byKey);
   };
   return (
     <input
@@ -435,17 +443,21 @@ function SectionNameField({
       value={value}
       maxLength={SECTION_NAME_LENGTH}
       aria-label={t("roster.section.name")}
-      onChange={(event) => setValue(event.currentTarget.value)}
-      onFocus={(event) => event.currentTarget.select()}
-      onBlur={done}
+      onChange={(event) => onType(event.currentTarget.value)}
+      onFocus={(event) => {
+        const field = event.currentTarget;
+        if (typed === null) field.select();
+        else field.setSelectionRange(typed.length, typed.length);
+      }}
+      onBlur={() => done(false)}
       onKeyDown={(event) => {
         if (event.key === "Enter") {
           event.preventDefault();
-          done();
+          done(true);
         } else if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
-          onDone(null);
+          onDone(null, true);
         }
       }}
       className="h-8 w-full rounded-md bg-muted px-3 text-xs font-semibold text-foreground outline-2 outline-accent"
@@ -464,7 +476,8 @@ export function SectionBlock({
   unread,
   folded,
   onFold,
-  renaming,
+  naming,
+  onType,
   onStartRename,
   onRename,
   menu,
@@ -477,7 +490,13 @@ export function SectionBlock({
   unread: boolean;
   folded: boolean;
   onFold: (fold: boolean) => void;
-  renaming: boolean;
+  /**
+   * Its name being typed in place of its header, with what was typed so far,
+   * which outlives this block: a section shown before the server made it may
+   * come back under another id. Null while it is not.
+   */
+  naming: { readonly typed: string | null } | null;
+  onType: (typed: string) => void;
   onStartRename: () => void;
   onRename: (name: string | null) => void;
   menu: RosterMenuContext;
@@ -487,10 +506,26 @@ export function SectionBlock({
   const { t } = useI18n();
   const chevron = folded ? ChevronRightIcon : ChevronDownIcon;
   const bodyId = `roster-section-${section.id}`;
+  // A key that ends the naming leaves the keyboard on the header the field stood for.
+  const header = useRef<HTMLButtonElement>(null);
+  const namedByKey = useRef(false);
+  useLayoutEffect(() => {
+    if (naming !== null || !namedByKey.current) return;
+    namedByKey.current = false;
+    header.current?.focus();
+  }, [naming]);
   return (
     <section aria-label={section.name} className="mt-2">
-      {renaming ? (
-        <SectionNameField name={section.name} onDone={onRename} />
+      {naming !== null ? (
+        <SectionNameField
+          name={section.name}
+          typed={naming.typed}
+          onType={onType}
+          onDone={(name, byKey) => {
+            namedByKey.current = byKey;
+            onRename(name);
+          }}
+        />
       ) : (
         <WithMenu
           rows={
@@ -507,6 +542,7 @@ export function SectionBlock({
           buttonClassName="top-0 right-0"
         >
           <button
+            ref={header}
             type="button"
             aria-expanded={!folded}
             aria-controls={bodyId}
@@ -603,6 +639,7 @@ export function Backstage({
           variant="ghost-muted"
           size="icon-sm"
           aria-label={t("backstage.back")}
+          data-roster-back=""
           onClick={onBack}
         >
           <Icon icon={ChevronLeftIcon} />
@@ -617,7 +654,11 @@ export function Backstage({
         </div>
       ) : (
         items.map((item) => (
-          <div key={rosterKeyText(rosterKeyOf(item))} className="flex items-center gap-1">
+          <div
+            key={rosterKeyText(rosterKeyOf(item))}
+            {...{ [PLACE]: "" }}
+            className="flex items-center gap-1"
+          >
             <div className="min-w-0 flex-1">
               <RosterRow
                 item={item}

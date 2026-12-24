@@ -4,13 +4,12 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Latch from "effect/Latch";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import * as TestClock from "effect/testing/TestClock";
+import * as Stream from "effect/Stream";
 import { makeSessions } from "../connection/sessions.ts";
-import { Cell } from "../Store.ts";
-import { ARRIVAL_WAIT, type Change, makePending } from "./pending.ts";
+import { Cell, waitFor } from "../Store.ts";
+import { type Change, makePending } from "./pending.ts";
 
 class Refused extends Schema.TaggedError<Refused>()("Refused", {}) {}
 class SignedOut extends Schema.TaggedError<SignedOut>()("SignedOut", {}) {}
@@ -41,7 +40,10 @@ const set = (name: string, value: string): Change<Switches, Client, string, Refu
   send: (client, commandId) => client.set(name, value, commandId),
 });
 
-/** Pending changes over a connection that opens and closes when told, to a server that answers when told. */
+/** What the server says from one time it is read to the next. */
+type Reading = Queue.Queue<Switches>;
+
+/** Pending changes over a connection that opens and closes when told, to a server that answers and speaks when told. */
 const setup = Effect.gen(function* () {
   const received = yield* Queue.unbounded<Received>();
   const client: Client = {
@@ -58,33 +60,57 @@ const setup = Effect.gen(function* () {
     ended: () => new SignedOut(),
   });
   let closed = yield* Deferred.make<void>();
-  const online = Effect.gen(function* () {
+  const readings = yield* Queue.unbounded<Reading>();
+  const connect = Effect.gen(function* () {
     closed = yield* Deferred.make<void>();
     yield* sessions.open(client, "phone", closed);
   });
   const offline = Effect.suspend(() =>
     Effect.andThen(sessions.close, Deferred.succeed(closed, undefined)),
   );
-  // Open once what the server says on the socket has come; a test closes it to keep a change waiting.
-  const ready = yield* Latch.make(true);
   let commands = 0;
   const pending = yield* makePending<Switches, Client, SignedOut>({
     initial: { a: "old", b: "old" },
     connection: { pairing, call: sessions.call },
     commandId: Effect.sync(() => CommandId.make(`command-${++commands}`)),
-    ready: () => ready.await,
+  });
+  const frames = Stream.unwrap(
+    Effect.gen(function* () {
+      const reading: Reading = yield* Queue.unbounded<Switches>();
+      yield* Queue.offer(readings, reading);
+      return Stream.fromQueue(reading);
+    }),
+  );
+  yield* sessions
+    .eachSession((open) => pending.follow(open, frames, (switches) => switches))
+    .pipe(Effect.forkScoped);
+  /** The server says all its switches, and this device has heard them. */
+  const say = (reading: Reading, switches: Switches) =>
+    Queue.offer(reading, switches).pipe(
+      Effect.andThen(waitFor(pending.confirmed, (now) => now === switches)),
+      // Resumed from within the step that takes them, which then draws them.
+      Effect.andThen(Effect.yieldNow),
+    );
+  /** The next time the server is read. */
+  const read = Queue.take(readings);
+  /** Opens a socket, on which the server says `switches` first. */
+  const online = Effect.fnUntraced(function* (switches: Switches = { a: "old", b: "old" }) {
+    yield* connect;
+    const reading = yield* read;
+    yield* say(reading, switches);
+    return reading;
   });
   /** Makes a change as a screen does, which goes on without waiting for it. */
   const change = (name: string, value: string) =>
     Effect.forkChild(Effect.exit(pending.run(set(name, value))), { startImmediately: true });
-  return { pending, change, received, pairing, sessions, online, offline, ready };
+  return { pending, change, received, pairing, sessions, connect, online, offline, read, say };
 });
 
 describe("makePending", () => {
-  it.effect("draws a change at once and until what the server says holds it", () =>
+  it.effect("draws a change at once, and until the server is read again after its answer", () =>
     Effect.gen(function* () {
-      const { pending, change, received, online } = yield* setup;
-      yield* online;
+      const { pending, change, received, online, read, say } = yield* setup;
+      const before = yield* online();
       const changing = yield* change("a", "new");
       assert.deepStrictEqual(pending.drawn.get(), { a: "new", b: "old" });
       assert.isTrue(pending.unsaved.get());
@@ -92,24 +118,25 @@ describe("makePending", () => {
       const seen: Array<Switches> = [];
       pending.drawn.subscribe(() => seen.push(pending.drawn.get()));
       yield* Deferred.succeed((yield* Queue.take(received)).answer, "new");
+      // Read by the server just before it took the change, and told with the answer.
+      yield* Queue.offer(before, { a: "old", b: "elsewhere" });
       assert.strictEqual((yield* Fiber.join(changing))._tag, "Success");
       assert.isFalse(pending.unsaved.get());
-      // Read by the server just before it took the change, and told after the answer.
-      pending.confirm((switches) => ({ ...switches, b: "elsewhere" }));
-      pending.confirm((switches) => ({ ...switches, a: "new" }));
+      const after = yield* read;
+      yield* say(after, { a: "new", b: "elsewhere" });
       assert.deepStrictEqual(pending.drawn.get(), { a: "new", b: "elsewhere" });
       assert.isTrue(seen.every((switches) => switches["a"] === "new"));
 
       // It arrived: what another device sets after it shows.
-      pending.confirm((switches) => ({ ...switches, a: "elsewhere" }));
+      yield* say(after, { a: "elsewhere", b: "elsewhere" });
       assert.strictEqual(pending.drawn.get()["a"], "elsewhere");
     }),
   );
 
   it.effect("takes back only the change the server refuses, over what the server says since", () =>
     Effect.gen(function* () {
-      const { pending, change, received, online } = yield* setup;
-      yield* online;
+      const { pending, change, received, online, say } = yield* setup;
+      const reading = yield* online();
       const refused = yield* change("a", "new");
       yield* change("b", "new");
       const first = yield* Queue.take(received);
@@ -117,7 +144,7 @@ describe("makePending", () => {
       // Changes about other things do not wait for each other.
       assert.strictEqual((yield* Queue.take(received)).name, "b");
 
-      pending.confirm((switches) => ({ ...switches, a: "elsewhere", c: "added" }));
+      yield* say(reading, { a: "elsewhere", b: "old", c: "added" });
       assert.deepStrictEqual(pending.drawn.get(), { a: "new", b: "new", c: "added" });
 
       yield* Deferred.fail(first.answer, new Refused());
@@ -134,7 +161,7 @@ describe("makePending", () => {
       });
       yield* change("a", "last");
       assert.strictEqual(pending.drawn.get()["a"], "last");
-      yield* online;
+      yield* online();
       assert.strictEqual((yield* Queue.take(received)).value, "last");
       assert.strictEqual((yield* Fiber.join(replaced))._tag, "Superseded");
       assert.strictEqual(yield* Queue.size(received), 0);
@@ -144,7 +171,7 @@ describe("makePending", () => {
   it.effect("sends a change after the earlier one about the same thing has its answer", () =>
     Effect.gen(function* () {
       const { pending, change, received, online } = yield* setup;
-      yield* online;
+      yield* online();
       yield* change("a", "first");
       const first = yield* Queue.take(received);
       const second = yield* change("a", "second");
@@ -160,55 +187,46 @@ describe("makePending", () => {
     }),
   );
 
-  it.effect("lets go of two changes to the same thing once the server says the last of them", () =>
+  it.effect("keeps two moves, one made from the other, in the order they give", () =>
     Effect.gen(function* () {
-      const { pending, change, received, online } = yield* setup;
-      yield* online;
-      for (const value of ["first", "second"]) {
-        const changing = yield* change("a", value);
-        yield* Deferred.succeed((yield* Queue.take(received)).answer, value);
-        yield* Fiber.join(changing);
-      }
-      pending.confirm((switches) => ({ ...switches, a: "second" }));
-      pending.confirm((switches) => ({ ...switches, a: "elsewhere" }));
-      assert.strictEqual(pending.drawn.get()["a"], "elsewhere");
-    }),
-  );
+      const { pending, received, online, read, say } = yield* setup;
+      yield* online({ order: "ABC" });
+      const move = (value: string, to: (order: string) => string) =>
+        Effect.forkChild(
+          pending.run({
+            about: ["order"],
+            apply: (switches: Switches) => ({ order: to(switches["order"] ?? "") }),
+            send: (client: Client, commandId) => client.set("order", value, commandId),
+          }),
+          { startImmediately: true },
+        );
+      const bFirst = yield* move("BAC", (order) => order.replace("B", "").replace("A", "BA"));
+      const aLast = yield* move("BCA", (order) => `${order.replace("A", "")}A`);
+      const seen = [pending.drawn.get()["order"]];
+      pending.drawn.subscribe(() => seen.push(pending.drawn.get()["order"]));
 
-  it.effect("keeps a change made to what the one before it added until both arrive", () =>
-    Effect.gen(function* () {
-      const { pending, received, online } = yield* setup;
-      yield* online;
-      const renamed: Change<Switches, Client, string, Refused> = {
-        ...set("c", "renamed"),
-        about: ["c"],
-        // There is nothing to rename until the first change is drawn.
-        apply: (switches) =>
-          switches["c"] === undefined || switches["c"] === "renamed"
-            ? switches
-            : { ...switches, c: "renamed" },
-      };
-      for (const made of [set("c", "added"), renamed]) {
-        const changing = yield* Effect.forkChild(pending.run(made), { startImmediately: true });
-        yield* Deferred.succeed((yield* Queue.take(received)).answer, "done");
-        yield* Fiber.join(changing);
-      }
-      assert.strictEqual(pending.drawn.get()["c"], "renamed");
-      pending.confirm((switches) => ({ ...switches, c: "added" }));
-      assert.strictEqual(pending.drawn.get()["c"], "renamed");
+      yield* Deferred.succeed((yield* Queue.take(received)).answer, "BAC");
+      yield* Fiber.join(bFirst);
+      const second = yield* Queue.take(received);
+      // The server took the second move too, and says so before it answers.
+      yield* say(yield* read, { order: "BCA" });
+      yield* Deferred.succeed(second.answer, "BCA");
+      yield* Fiber.join(aLast);
+      yield* say(yield* read, { order: "BCA" });
+      assert.deepStrictEqual([...new Set(seen)], ["BCA"]);
     }),
   );
 
   it.effect("never sent when its socket closed first, still gives way to a later change", () =>
     Effect.gen(function* () {
-      const { pending, change, received, online, offline, ready } = yield* setup;
-      yield* ready.close;
-      yield* online;
+      const { pending, change, received, connect, online, offline, read } = yield* setup;
+      // This socket closes before the server said anything on it.
+      yield* connect;
+      yield* read;
       const replaced = yield* change("a", "first");
       yield* offline;
       const changing = yield* change("a", "last");
-      yield* ready.open;
-      yield* online;
+      yield* online();
       const sent = yield* Queue.take(received);
       assert.strictEqual(sent.value, "last");
       assert.strictEqual((yield* Fiber.join(replaced))._tag, "Failure");
@@ -220,26 +238,23 @@ describe("makePending", () => {
   );
 
   it.effect(
-    "sends an unanswered change again under the same id, and in time lets another device's since stand",
+    "sends an unanswered change again under the same id, and lets another device's since stand",
     () =>
       Effect.gen(function* () {
-        const { pending, change, received, online, offline } = yield* setup;
-        yield* online;
+        const { pending, change, received, online, offline, read, say } = yield* setup;
+        yield* online();
         const changing = yield* change("a", "new");
         const lost = yield* Queue.take(received);
         yield* offline;
         assert.strictEqual(pending.drawn.get()["a"], "new");
         // The server had taken it, and then another device's change over it.
-        pending.confirm((switches) => ({ ...switches, a: "elsewhere" }));
-        yield* online;
+        yield* online({ a: "elsewhere", b: "old" });
         const again = yield* Queue.take(received);
         assert.strictEqual(pending.drawn.get()["a"], "new");
         assert.strictEqual(again.commandId, lost.commandId);
         yield* Deferred.succeed(again.answer, "new");
         assert.strictEqual((yield* Fiber.join(changing))._tag, "Success");
-        // Only time tells this from a change the server took just now and has yet to tell.
-        assert.strictEqual(pending.drawn.get()["a"], "new");
-        yield* TestClock.adjust(ARRIVAL_WAIT);
+        yield* say(yield* read, { a: "elsewhere", b: "old" });
         assert.strictEqual(pending.drawn.get()["a"], "elsewhere");
       }),
   );
@@ -247,7 +262,7 @@ describe("makePending", () => {
   it.effect("puts in what the server answered when the change says how", () =>
     Effect.gen(function* () {
       const { pending, received, online } = yield* setup;
-      yield* online;
+      yield* online();
       const made = yield* Effect.forkChild(
         pending.run({
           ...set("a", "new"),
@@ -267,7 +282,7 @@ describe("makePending", () => {
       const changing = yield* change("a", "new");
       yield* Fiber.interrupt(changing);
       assert.strictEqual(pending.drawn.get()["a"], "new");
-      yield* online;
+      yield* online();
       assert.strictEqual((yield* Queue.take(received)).value, "new");
     }),
   );

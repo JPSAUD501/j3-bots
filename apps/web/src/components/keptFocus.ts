@@ -28,6 +28,14 @@ const around = (roster: HTMLElement, element: HTMLElement): ReadonlyArray<Place>
   return at === -1 ? [] : [...places.slice(at), ...places.slice(0, at).toReversed()];
 };
 
+/** Whether most of `element` shows in what the roster scrolls in. */
+const inView = (scroller: HTMLElement, element: HTMLElement) => {
+  const view = scroller.getBoundingClientRect();
+  const { top, bottom } = element.getBoundingClientRect();
+  const middle = (top + bottom) / 2;
+  return middle >= view.top && middle <= view.bottom;
+};
+
 /** Does `then` once nothing that takes focus lies over the page, and focus is back in it. */
 export const onceUncovered = (then: () => void) => {
   requestAnimationFrame(() => {
@@ -43,7 +51,8 @@ export const onceUncovered = (then: () => void) => {
 /**
  * Keeps the keyboard's place in the roster when the row it is on, or whose
  * menu or question is open, leaves its list: on that row where it moved to, or
- * else on the one that took its place, the one before it, or `otherwise`.
+ * else, as when that is out of view, on the one that took its place, the one
+ * before it, or `otherwise`.
  */
 export function useKeptFocus(
   /** What the roster's rows scroll in. */
@@ -83,16 +92,17 @@ export function useKeptFocus(
       left.current = [];
       if (places.length === 0 || !roster.isConnected) return;
       const now = placesIn(roster);
-      const next = places
-        .map(
-          ({ element, key }) =>
-            now.find(
-              (shown) => shown.element === element || (key !== undefined && shown.key === key),
-            )?.element,
-        )
-        .find((element) => element !== undefined);
+      const shown = places.flatMap(({ element, key }) => {
+        const place = now.find(
+          (each) => each.element === element || (key !== undefined && each.key === key),
+        );
+        return place === undefined ? [] : [place.element];
+      });
+      const view = scroller.current;
+      const next =
+        shown.find((element) => view !== null && inView(view, element)) ?? shown.at(0) ?? null;
       const target = next?.querySelector<HTMLElement>("a, button") ?? otherwise(roster);
-      target.focus({ preventScroll: true });
+      target.focus();
     });
   });
 }

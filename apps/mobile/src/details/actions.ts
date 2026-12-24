@@ -10,18 +10,19 @@ import type { Navigation } from "../navigation.tsx";
 import { useSay } from "../toast.tsx";
 
 /**
- * Leaves the screen of what is about to be deleted for the roster, before it
- * goes, so the screen never shows it gone. Another's screen stays, as when a
- * bot is deleted from the roster beside the conversation of another.
+ * Leaves the screen of a bot or room for the roster, where nothing is open:
+ * before it is deleted, so the screen never shows it gone, and as it is marked
+ * unread. Another's screen stays, as when a bot is deleted from the roster
+ * beside the conversation of another.
  */
-export const useLeaveDeleted = () => {
+export const useLeaveScreenOf = () => {
   const navigation = useNavigation<Navigation>();
   return useCallback(
-    (deleted: RosterItemKey) => {
+    (item: RosterItemKey) => {
       const { routes, index } = navigation.getState();
       const params = routes[index]?.params;
       const shown = params !== undefined && "item" in params ? params.item : undefined;
-      if (shown !== undefined && rosterKeyText(shown) === rosterKeyText(deleted)) {
+      if (shown !== undefined && rosterKeyText(shown) === rosterKeyText(item)) {
         navigation.popTo("roster", { item: undefined });
       }
     },
@@ -34,7 +35,7 @@ export function useBotActions() {
   const client = useJ3Client();
   const { t } = useI18n();
   const say = useSay();
-  const leaveDeleted = useLeaveDeleted();
+  const leaveScreenOf = useLeaveScreenOf();
   return {
     /** Stops the bot's work under way at once: whether the server took it. */
     stop: (bot: Bot): Promise<boolean> =>
@@ -54,7 +55,7 @@ export function useBotActions() {
         ),
     /** The bot goes at once. Resolves once the server answered, whatever it said. */
     remove: (bot: Bot): Promise<void> => {
-      leaveDeleted({ _tag: "bot", botId: bot.id });
+      leaveScreenOf({ _tag: "bot", botId: bot.id });
       return client.deleteBot(bot.id, false).then((result) => {
         if (result._tag === "failed") say(t("details.deleteFailed", { name: bot.profile.name }));
       });
@@ -68,7 +69,7 @@ export function useRoomActions() {
   const { t } = useI18n();
   const say = useSay();
   const navigation = useNavigation<Navigation>();
-  const leaveDeleted = useLeaveDeleted();
+  const leaveScreenOf = useLeaveScreenOf();
   /** Opens the form that gives the room the members it needs. */
   const askForMembers = (room: Room) =>
     navigation.navigate("roomForm", { form: { _tag: "unarchive", roomId: room.id } });
@@ -108,7 +109,7 @@ export function useRoomActions() {
     },
     /** The room goes at once. Resolves like `archive`. */
     remove: (room: Room): Promise<void> => {
-      leaveDeleted({ _tag: "room", roomId: room.id });
+      leaveScreenOf({ _tag: "room", roomId: room.id });
       return client.deleteRoom(room.id).then((result) => {
         if (result._tag === "failed") say(t("room.deleteFailed", { name: room.name }));
       });

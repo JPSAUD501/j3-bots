@@ -4,6 +4,7 @@ import type { BotItem } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client } from "@j3-bots/client-runtime/react";
 import { type Bot, type Room, SECTION_NAME_LENGTH, type Section } from "@j3-bots/contracts";
 import { useAskName, useConfirm } from "../confirm.tsx";
+import { useLeaveScreenOf } from "../details/actions.ts";
 import { useI18n } from "../i18n.ts";
 import { useBots } from "../presentation.tsx";
 import { useSay } from "../toast.tsx";
@@ -21,6 +22,7 @@ export function useBotPlacing() {
   const askName = useAskName();
   const bots = useBots();
   const failing = useChangeFailed();
+  const leaveScreenOf = useLeaveScreenOf();
   const place = (bot: Bot, placement: BotPlacement) =>
     void client.placeBot(bot.id, placement).then(failing(bot.profile.name));
   return {
@@ -50,10 +52,13 @@ export function useBotPlacing() {
         .markRosterRead({ _tag: "conversation", botId: item.bot.id }, order)
         .then(failing(item.bot.profile.name));
     },
-    markUnread: (bot: Bot) =>
+    /** Leaves the conversation first when it is open beside the roster: what is on screen is read. */
+    markUnread: (bot: Bot) => {
+      leaveScreenOf({ _tag: "bot", botId: bot.id });
       void client
         .markUnread({ _tag: "conversation", botId: bot.id })
-        .then(failing(bot.profile.name)),
+        .then(failing(bot.profile.name));
+    },
     /**
      * Makes `bot` the one primary bot; the server clears the one before in the
      * same step. Replacing another asks first, naming the bot that stops being

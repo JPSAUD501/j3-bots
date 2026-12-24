@@ -252,15 +252,6 @@ export const arrangeStrip =
     );
   };
 
-/** `arrangeStrip` once the server took the strip `sent`: one that changed since says more. */
-export const stripArranged =
-  (sent: Strip) =>
-  (view: RosterView): RosterView =>
-    view.strip !== null &&
-    (view.strip.version === sent.version || samePins(view.strip.pins, sent.pins))
-      ? arrangeStrip(() => sent.pins)(view)
-      : view;
-
 /** `view` with the unread mark of `target`'s conversation as `next` gives it from the last thing said there. */
 const withUnread = (
   view: RosterView,

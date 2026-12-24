@@ -107,9 +107,14 @@ function useArrivals(items: ReadonlyArray<RosterItem>): ReadonlySet<string> {
   return entering;
 }
 
-/** Where focus goes in a roster with no row to take it: its search, except where that raises a keyboard. */
-const searchOrRoster = (roster: HTMLElement) =>
-  (coarsePointer() ? null : roster.querySelector<HTMLElement>("[data-roster-search]")) ?? roster;
+/**
+ * Where focus goes in a roster with no row to take it: behind the scenes, the
+ * way back; elsewhere its search, except where that raises a keyboard.
+ */
+const withoutRows = (roster: HTMLElement) =>
+  roster.querySelector<HTMLElement>("[data-roster-back]") ??
+  (coarsePointer() ? null : roster.querySelector<HTMLElement>("[data-roster-search]")) ??
+  roster;
 
 /**
  * Arrow keys move from the search field into the rows and between them; Home
@@ -226,12 +231,16 @@ export function Roster({
   const [query, setQuery] = useState("");
   const [showBackstage, setShowBackstage] = useState(false);
   const [question, setQuestion] = useState<RosterQuestion | null>(null);
-  const [renaming, setRenaming] = useState<SectionId | null>(null);
+  /** The section whose name is being typed, and what was typed so far. */
+  const [naming, setNaming] = useState<{
+    readonly id: SectionId;
+    readonly typed: string | null;
+  } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   // The rows' faces: a row that rises makes its bot hop, and a drag turns their eyes.
   const { faces, teams, arriving } = useTeamDrag();
   const entering = useArrivals(items);
-  useKeptFocus(scroller, searchOrRoster);
+  useKeptFocus(scroller, withoutRows);
 
   const searching = query.trim() !== "";
   const messages = useMessageSearch(searchMessages, query);
@@ -247,9 +256,10 @@ export function Roster({
     // Once the menu it was made from has closed: until then the menu takes focus from the name.
     nameSection: ({ id, made }) =>
       onceUncovered(() => {
-        setRenaming(id);
+        setNaming({ id, typed: null });
         void made.then((as) => {
-          if (as !== id) setRenaming((now) => (now === id ? as : now));
+          if (as === id) return;
+          setNaming((now) => (now?.id !== id ? now : as === null ? null : { ...now, id: as }));
         });
       }),
   };
@@ -377,14 +387,15 @@ export function Roster({
             unread={rows.some((item) => item.unread)}
             folded={folded.has(section.id)}
             onFold={(fold) => folded.set(section.id, fold)}
-            renaming={renaming === section.id}
+            naming={naming?.id === section.id ? naming : null}
+            onType={(typed) => setNaming({ id: section.id, typed })}
             onRename={(name) => {
-              setRenaming(null);
+              setNaming(null);
               if (name !== null && name !== section.name) {
                 intents.updateSection(section.id, { name });
               }
             }}
-            onStartRename={() => setRenaming(section.id)}
+            onStartRename={() => setNaming({ id: section.id, typed: null })}
             menu={menu}
           >
             {rows.length > 0 ? list(rows, `section:${section.id}`) : null}

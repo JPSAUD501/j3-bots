@@ -134,8 +134,42 @@ describe("the keyboard's place in the roster", () => {
     await openMenu(row(which));
     await choose(named("[role=menuitem]", "Move to section"));
     await choose(named("[role=menuitem]", "New section"));
-    // Past whatever else would take it as the menu closes.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    await vi.waitFor(() => {
+      expect(document.querySelector("[data-base-ui-portal]")).toBeNull();
+      expect(container.querySelector("[aria-label='Section name']")).not.toBeNull();
+    });
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Section name");
+
+    await act(async () =>
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      ),
+    );
+    expect(document.activeElement).toBe(named("button[aria-expanded]", "New section"));
+  });
+
+  it("goes to the next row when the row is pinned to a strip scrolled out of view", async () => {
+    const rects = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        return new DOMRect(0, this.closest("[data-pinned-strip]") === null ? 0 : -500, 100, 50);
+      });
+    const from = row(listed);
+    const next = keyOf(rows()[rows().indexOf(from) + 1]);
+    await openMenu(from);
+    await choose(named("[role=menuitem]", "Pin"));
+    expect(from.isConnected).toBe(false);
+    await vi.waitFor(() => expect(keyOf(document.activeElement)).toBe(next));
+    rects.mockRestore();
+  });
+
+  it("goes to the next row behind the scenes when one is brought back from there", async () => {
+    await choose(named("button", "Behind the scenes"));
+    const next = container.querySelectorAll("[data-roster-place]")[1]?.querySelector("a, button");
+    const button = named("button[aria-label^='Bring']", "Bring back");
+    button.focus();
+    await choose(button);
+    expect(button.isConnected).toBe(false);
+    await vi.waitFor(() => expect(document.activeElement).toBe(next));
   });
 });

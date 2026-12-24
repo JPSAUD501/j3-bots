@@ -1067,6 +1067,7 @@ function LiveShell({
   // or a mention.
   const listedRoster = useReadable(j3.roster);
   const roster = listedRoster._tag === "ready" ? listedRoster.value : null;
+  const noneYet = useReadable(j3.rosterNoneYet);
   const sections = useReadable(j3.sections);
   const pins = useReadable(j3.pins);
   const appsKept = useReadable(j3.apps.supported);
@@ -1154,8 +1155,8 @@ function LiveShell({
   const connectors = connectorsState._tag === "ready" ? connectorsState.value : null;
   const skillsState = useSkills();
   const skills = skillsState._tag === "ready" ? skillsState.value : null;
-  // Without a roster, Settings has no button and closes without saying so.
-  if (settingsOpen && (roster === null || roster.length === 0)) setSettingsOpen(false);
+  // Where the shell shows no roster, Settings has no button and closes without saying so.
+  if (settingsOpen && (roster === null || noneYet)) setSettingsOpen(false);
   // Read each time Settings shows its usage, and on every socket while it does.
   const recentTurns = useRecentTurns(settingsOpen && settingsPage === "usage");
   const browserSignIns = useSignIns(settingsOpen && settingsPage === "browser");
@@ -1615,7 +1616,7 @@ function LiveShell({
       status: telegramState._tag === "ready" ? telegramState.value : null,
     },
     roster,
-    noneYet: useReadable(j3.rosterNoneYet),
+    noneYet,
     sections,
     pins,
     apps: appsKept && appLibrary._tag === "ready" ? appLibrary.value.apps : null,

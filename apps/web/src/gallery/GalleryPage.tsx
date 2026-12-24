@@ -1659,7 +1659,8 @@ function RosterOrganizeSection() {
               unread
               folded
               onFold={nothing}
-              renaming={false}
+              naming={null}
+              onType={nothing}
               onStartRename={nothing}
               onRename={nothing}
               menu={quietMenu}

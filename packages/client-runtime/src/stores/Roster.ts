@@ -50,7 +50,6 @@ import {
   type RosterView,
   type SectionChanges,
   type Strip,
-  stripArranged,
   unread,
 } from "./rosterChanges.ts";
 import { loading, markStale, type Synced } from "./synced.ts";
@@ -399,8 +398,6 @@ const KEPT_WAIT = "1 second";
 
 /** How many times an arrangement of the Pinned strip is made before a change keeps beating it. */
 const ARRANGE_ATTEMPTS = 3;
-/** How long a refused arrangement waits to hear of the strip that beat it. */
-const STRIP_WAIT = "10 seconds";
 
 /** What the server takes in order: where every bot and room stands, among the sections and in the strip. */
 const ARRANGEMENT = "arrangement";
@@ -445,7 +442,6 @@ export const layer = Layer.effect(
       initial: { items: loading, sections: null, strip: null },
       connection,
       commandId: actions.commandId,
-      ready: (client) => waitFor(snapshotOf, (now) => now?.client === client),
     });
     const { confirmed } = roster;
     const shown = <A>(read: (view: RosterView) => A): Readable<A> => ({
@@ -498,7 +494,7 @@ export const layer = Layer.effect(
       frame.pins === undefined ? null : { pins: frame.pins, version: frame.pinsVersion ?? 0 };
 
     /** Takes a whole roster: what the server serves, then the rows, the sections and the strip. */
-    const takeSnapshot = (frame: RosterSnapshot, stale: boolean) => {
+    const takeSnapshot = (frame: RosterSnapshot, stale: boolean): RosterView => {
       conversationMentions.set(frame.conversationMentions === true);
       quotes.set(frame.quotes === true);
       quoteComments.set(frame.quoteComments === true);
@@ -522,11 +518,11 @@ export const layer = Layer.effect(
       apps.set(frame.apps === true);
       messageSearch.set(frame.messageSearch === true);
       freeAnswers.set(frame.freeAnswers === true);
-      roster.confirm(() => ({
+      return {
         items: { _tag: "ready", value: frame.items, stale },
         sections: frame.sections ?? null,
         strip: stripOf(frame),
-      }));
+      };
     };
     // The latest snapshot, which the device keeps with the items as they are now.
     let lastSnapshot: RosterSnapshot | null = null;
@@ -550,10 +546,9 @@ export const layer = Layer.effect(
      * (`items`): what it says besides them, and that the server behind
      * `client` says so.
      */
-    const takeWhole = (client: J3RpcClient, frame: RosterSnapshot) => {
+    const takeWhole = (client: J3RpcClient, frame: RosterSnapshot): RosterView => {
       lastSnapshot = frame;
       version = frame.version ?? null;
-      takeSnapshot(frame, false);
       snapshotOf.set({
         client,
         themes: frame.themes === true,
@@ -568,8 +563,8 @@ export const layer = Layer.effect(
         addresses: frame.addresses === true,
         cards: frame.cards === true,
       });
-      // In the same step as the state, which an interruption cannot come between.
       cache.keepRoster(captureRoster);
+      return takeSnapshot(frame, false);
     };
 
     /** The items with `remove` gone and `upsert` in, each where it was or after the others. */
@@ -594,7 +589,7 @@ export const layer = Layer.effect(
           if (kept === null || confirmed.get().items._tag !== "loading") return;
           lastSnapshot = kept;
           version = kept.version ?? null;
-          takeSnapshot(kept, true);
+          roster.confirm(() => takeSnapshot(kept, true));
         }),
       ),
       Effect.forkScoped,
@@ -656,39 +651,42 @@ export const layer = Layer.effect(
 
     yield* connection
       .eachSession((client) =>
-        Stream.unwrap(Effect.map(resumeFrom, (after) => client["roster.subscribe"](after))).pipe(
-          Stream.runForEach((frame) =>
-            Effect.sync(() => {
+        roster
+          .follow(
+            client,
+            Stream.unwrap(Effect.map(resumeFrom, (after) => client["roster.subscribe"](after))),
+            (frame, current) => {
               // Before the roster shows it, so a read the operator makes on
               // seeing it is never dropped.
               forgetReads(frame._tag === "snapshot" ? frame.items : frame.upsert);
               if (frame._tag === "snapshot") return takeWhole(client, frame);
-              const { items } = confirmed.get();
+              const { items } = current;
               // Asked for only with a roster to resume or to change.
-              if (items._tag === "loading") return;
+              if (items._tag === "loading") return current;
               const value = merged(items.value, frame);
               if (frame._tag === "resumed") {
                 const { _tag, upsert: _upsert, remove: _remove, ...whole } = frame;
                 return takeWhole(client, { ...whole, _tag: "snapshot", items: value });
               }
               if (frame.version !== undefined) version = frame.version;
-              roster.confirm((current) => ({
+              cache.keepRoster(captureRoster);
+              return {
                 items: { ...items, value },
                 sections: frame.sections ?? current.sections,
                 strip: stripOf(frame) ?? current.strip,
-              }));
-              cache.keepRoster(captureRoster);
-            }),
-          ),
-          Effect.ensuring(
-            Effect.sync(() =>
-              roster.confirm((current) => {
-                const items = markStale(current.items);
-                return items === current.items ? current : { ...current, items };
-              }),
+              };
+            },
+          )
+          .pipe(
+            Effect.ensuring(
+              Effect.sync(() =>
+                roster.confirm((current) => {
+                  const items = markStale(current.items);
+                  return items === current.items ? current : { ...current, items };
+                }),
+              ),
             ),
           ),
-        ),
       )
       .pipe(Effect.forkScoped);
 
@@ -796,9 +794,16 @@ export const layer = Layer.effect(
       });
     });
 
+    /**
+     * What deleting something is about: the arrangement too when that frees a
+     * place in the strip, which a pin made after it may need.
+     */
+    const deletionOf = (key: string): ReadonlyArray<string> =>
+      pins.get()?.some((pin) => pinKeyText(pin) === key) === true ? [ARRANGEMENT, key] : [key];
+
     const deleteBot = Effect.fn("Roster.deleteBot")(function* (botId: BotId, deleteFiles: boolean) {
       return yield* change({
-        about: [keyOf({ _tag: "bot", botId })],
+        about: deletionOf(keyOf({ _tag: "bot", botId })),
         apply: removeBot(botId, yield* DateTime.now),
         send: (client, commandId) => client["bot.delete"]({ commandId, botId, deleteFiles }),
       });
@@ -806,7 +811,7 @@ export const layer = Layer.effect(
 
     const deleteRoom = Effect.fn("Roster.deleteRoom")((roomId: RoomId) =>
       change({
-        about: [keyOf({ _tag: "room", roomId })],
+        about: deletionOf(keyOf({ _tag: "room", roomId })),
         apply: removeRoom(roomId),
         send: (client, commandId) => client["room.delete"]({ commandId, roomId }),
       }),
@@ -824,22 +829,18 @@ export const layer = Layer.effect(
         const sent: Strip = { pins: arrange(strip.pins), version: strip.version };
         // Another strip is another command.
         const commandId = yield* actions.commandId;
-        const refused = yield* client["pins.arrange"]({ commandId, ...sent }).pipe(
-          Effect.as(null),
+        const arranged = yield* client["pins.arrange"]({ commandId, ...sent }).pipe(
+          Effect.as(true),
           Effect.catchTag("Conflict", (conflict) =>
             conflict.reason === "pins-stale" && attempt < ARRANGE_ATTEMPTS
-              ? Effect.succeed(conflict)
+              ? Effect.succeed(false)
               : Effect.fail(conflict),
           ),
         );
-        if (refused === null) return sent;
-        // Arranged again once this device has the strip that came first.
-        yield* waitFor(confirmed, (now) => now.strip?.version !== sent.version).pipe(
-          Effect.timeoutOrElse({
-            duration: STRIP_WAIT,
-            orElse: () => Effect.fail(refused),
-          }),
-        );
+        if (arranged) return;
+        // Arranged again from the strip that came first. The server is asked for it: one of
+        // 0.29 or earlier does not tell that deleting something pinned changed the strip.
+        yield* roster.readAgain;
       }
     });
 
@@ -852,7 +853,6 @@ export const layer = Layer.effect(
         about: [ARRANGEMENT],
         apply: arrangeStrip(arrange),
         send: (client) => sendArranged(client, arrange),
-        answered: stripArranged,
       });
     });
 

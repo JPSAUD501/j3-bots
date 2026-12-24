@@ -428,13 +428,14 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   /** Marks the conversation or room unread from its last entry the operator did not write. */
   readonly markUnread: (target: AppTarget) => void;
   /**
-   * Pins, hides, moves into a section or makes primary. The roster changes
-   * when the server says it did; the shell says so when it did not.
+   * Pins, hides, moves into a section or makes primary. The roster shows it
+   * at once, and as it was again if the server refuses it, which the shell
+   * says.
    */
   readonly placeBot: (botId: BotId, placement: BotPlacement) => void;
   /** Pins or hides a room, as `placeBot` does a bot. */
   readonly placeRoom: (roomId: RoomId, placement: RoomPlacement) => void;
-  /** Resolves with the new section's id, or null when it was not made. */
+  /** Adds a section, with the bot in it when given, which shows at once. */
   readonly createSection: (name: string, botId: BotId | null) => NewSection;
   readonly updateSection: (sectionId: SectionId, changes: SectionChanges) => void;
   /** Its bots stay, back in the main list. */
