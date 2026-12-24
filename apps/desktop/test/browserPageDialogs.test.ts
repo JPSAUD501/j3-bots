@@ -415,17 +415,21 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // A tab a bot opened and wrote in: the page's check comes to the bot as its dialog, and
         // to the person's window as the question, whoever answers first.
         const { tab } = yield* tools.open(bot.id, { url: `${site}/order` }).pipe(Effect.orDie);
-        yield* tools.act(bot.id, tab, { action: "type", locator: "#note", text: "two loaves" });
+        yield* tools.act(Server.by(bot.id), tab, {
+          action: "type",
+          locator: "#note",
+          text: "two loaves",
+        });
         const objected = yield* tools.navigate(bot.id, { tab, url: `${site}/next?bot` });
         assert.strictEqual(objected.dialog?.kind, "beforeunload");
         assert.strictEqual(objected.url, `${site}/order`);
         yield* until(state, ({ tabs }) =>
           tabs.some((each) => each.ref === tab && each.dialog?.kind === "leave"),
         );
-        yield* tools.dialog(bot.id, { tab, accept: false });
+        yield* tools.dialog(Server.by(bot.id), { tab, accept: false });
         assert.strictEqual(yield* written(app, `${site}/order`), "two loaves");
         yield* tools.navigate(bot.id, { tab, url: `${site}/next?bot` });
-        yield* tools.dialog(bot.id, { tab, accept: true });
+        yield* tools.dialog(Server.by(bot.id), { tab, accept: true });
         yield* until(state, ({ tabs }) =>
           tabs.some(
             (each) => each.ref === tab && each.url === `${site}/next?bot` && each.dialog === null,
@@ -438,7 +442,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           tabs.some((each) => each.ref === tab && each.dialog?.message === "Done"),
         );
         yield* tools
-          .dialog(bot.id, { tab, accept: true })
+          .dialog(Server.by(bot.id), { tab, accept: true })
           .pipe(Effect.retry(Schedule.spaced("100 millis")), Effect.timeout(STEP));
         yield* until(state, ({ tabs }) =>
           tabs.some((each) => each.ref === tab && each.dialog === null),
@@ -452,7 +456,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
 
         // A bot closing its tab is asked nothing.
         yield* tools.navigate(bot.id, { tab, url: `${site}/order` });
-        yield* tools.act(bot.id, tab, { action: "type", locator: "#note", text: "three" });
+        yield* tools.act(Server.by(bot.id), tab, {
+          action: "type",
+          locator: "#note",
+          text: "three",
+        });
         yield* tools.close(bot.id, { tab });
         yield* until(state, ({ tabs }) => tabs.every((each) => each.ref !== tab));
       }),
