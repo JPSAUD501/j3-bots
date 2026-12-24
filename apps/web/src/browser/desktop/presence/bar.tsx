@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type LitFace, tabFaces } from "@j3-bots/client-runtime/presentation";
+import {
+  type LitFace,
+  NO_PAGE_USE,
+  tabFaces,
+  type TabLine,
+  tabLine,
+} from "@j3-bots/client-runtime/presentation";
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type { DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import { useBots } from "../../../app/context";
 import { BotAvatar } from "../../../components/avatar/BotAvatar";
 import { cn } from "../../../lib/cn";
+import { useBrowser, useBrowserHolds } from "../../context";
 import { avatarStateOf } from "../../Faces";
 import { useWaitingBots } from "../../waiting";
 import { TabTile } from "../TabTile";
@@ -13,7 +20,7 @@ import { useTabsNow } from "./onTabs";
 /** The bot a tab's badge shows, and how it is lit. */
 export type TabFace = LitFace;
 
-/** Who is on the desktop browser's tabs, as its strip shows them. */
+/** Who is on the desktop browser's tabs, as its strip and its address show them. */
 export interface BarPresence {
   /** The bot most recently on the tab, for the badge on its icon; null while none is. */
   readonly face: (tab: BrowserTabRef) => TabFace | null;
@@ -21,11 +28,21 @@ export interface BarPresence {
   readonly faces: (tab: BrowserTabRef) => ReadonlyArray<TabFace>;
   /** The names of the bots on the tab, to find it by. */
   readonly names: (tab: BrowserTabRef) => ReadonlyArray<string>;
+  /** Who the tab waits for, and what the person may do; null while no bot is on it or waits. */
+  readonly hold: (tab: BrowserTabRef) => BarHold | null;
 }
 
-/** Who is on each tab, for the desktop browser's strip. */
+export interface BarHold {
+  readonly line: TabLine;
+  readonly onWait: () => void;
+  readonly onGiveBack: () => void;
+}
+
+/** Who is on each tab, for the desktop browser's strip and its address. */
 export function useBarPresence(): BarPresence {
-  const { tabs } = useTabsNow();
+  const { tabs, now } = useTabsNow();
+  const { source } = useBrowser();
+  const holds = useBrowserHolds();
   const waitsForPerson = useWaitingBots();
   const bots = useBots();
   return {
@@ -39,6 +56,17 @@ export function useBarPresence(): BarPresence {
     },
     names: (ref) =>
       (tabs.get(ref)?.onIt ?? []).flatMap((botId) => bots.get(botId)?.profile.name ?? []),
+    hold: (ref) => {
+      const tab = tabs.get(ref);
+      if (!holds || tab === undefined) return null;
+      const line = tabLine(tab, NO_PAGE_USE, now);
+      if (tab.onIt.length === 0 && line._tag !== "waits-until-continue") return null;
+      return {
+        line,
+        onWait: () => void source.holdBrowserTab(ref, true),
+        onGiveBack: () => void source.holdBrowserTab(ref, false),
+      };
+    },
   };
 }
 

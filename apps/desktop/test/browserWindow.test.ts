@@ -587,7 +587,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           Effect.flatMap(Effect.fromOption),
           Effect.timeout(STEP),
         );
-        yield* browser.tools.close(bot.id, { tab: shop.ref });
+        yield* browser.tools.close(Server.by(bot.id), { tab: shop.ref });
         yield* until(browserWindow(), (window) => window === null);
       }),
     180_000,

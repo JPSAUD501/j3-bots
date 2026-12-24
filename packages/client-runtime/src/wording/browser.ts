@@ -164,9 +164,12 @@ export const tabLineWords = (
     case "waits-for-you":
     case "waits-until-continue":
       return {
-        text: plural("browser.line.waitsForYou", line.bots.length, {
-          names: botNames(line.bots, nameOf, i18n),
-        }),
+        text:
+          line.bots.length === 0
+            ? ""
+            : plural("browser.line.waitsForYou", line.bots.length, {
+                names: botNames(line.bots, nameOf, i18n),
+              }),
         action: line._tag === "waits-until-continue" ? "continue" : null,
       };
     case "back-in":

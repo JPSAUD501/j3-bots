@@ -79,12 +79,13 @@ const AT_EDGE = 0.5;
 
 /**
  * The ways a drag that starts going `along` hands the page what the view
- * cannot take, since scrolling the page is using it while moving the view is
- * only looking. Along the drag, when the view cannot move that way at all, or
- * already sits at an edge that way: panning across a zoomed page and on past
- * its edge does not scroll it, and a new drag from that edge does. Across the
- * drag, only when the view can move neither way, as on a page fitted to the
- * view: a finger that drifts while it moves the view across sends nothing.
+ * cannot take: that scrolls the page, for the bots on it too, while moving the
+ * view moves only what this device shows. Along the drag, when the view cannot
+ * move that way at all, or already sits at an edge that way: panning across a
+ * zoomed page and on past its edge does not scroll it, and a new drag from that
+ * edge does. Across the drag, only when the view can move neither way, as on a
+ * page fitted to the view: a finger that drifts while it moves the view across
+ * sends nothing.
  */
 const handedOn = (
   scene: TouchScene,
@@ -195,7 +196,7 @@ export const touchMoved = (
       if (scene.picture === null || scene.view === null) return step(next);
       const { zoom, scroll: left } = draggedView(scene.zoom, moved, scene.picture, scene.view);
       const scroll = { x: touch.scrolls.x ? left.x : 0, y: touch.scrolls.y ? left.y : 0 };
-      // What the view could not take scrolls the page, which is using it.
+      // What the view could not take scrolls the page, which is reading it: no bot loses the tab.
       const at = onPage(first, scene);
       if (
         !scene.usable ||

@@ -153,6 +153,12 @@ export class Roster extends Context.Service<
      * a touch on the page as using it.
      */
     readonly sharedBrowser: Readable<boolean>;
+    /**
+     * Whether the server lets a device hold a tab without a view of it
+     * (`browserHolds`), as its latest roster snapshot says: only then does the
+     * desktop's browser offer Wait for me.
+     */
+    readonly browserHolds: Readable<boolean>;
     /** `themesOn` for `sharedBrowser`: whether the server behind `client` shares its tabs. */
     readonly sharedBrowserOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /**
@@ -477,6 +483,7 @@ export const layer = Layer.effect(
     const recordingTranscripts = new Cell(false);
     const themes = new Cell(false);
     const sharedBrowser = new Cell(false);
+    const browserHolds = new Cell(false);
     const bookmarks = new Cell(false);
     const readingList = new Cell(false);
     const tabGroups = new Cell(false);
@@ -514,6 +521,7 @@ export const layer = Layer.effect(
       recordingTranscripts.set(frame.recordingTranscripts === true);
       themes.set(frame.themes === true);
       sharedBrowser.set(frame.sharedBrowser === true);
+      browserHolds.set(frame.browserHolds === true);
       bookmarks.set(frame.bookmarks === true);
       readingList.set(frame.readingList === true);
       tabGroups.set(frame.tabGroups === true);
@@ -1018,6 +1026,7 @@ export const layer = Layer.effect(
         return last?.themes === true;
       }),
       sharedBrowser,
+      browserHolds,
       sharedBrowserOn: Effect.fn("Roster.sharedBrowserOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
         return last?.sharedBrowser === true;

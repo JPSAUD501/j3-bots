@@ -41,10 +41,10 @@ import { Icon } from "../../components/ui/icon";
 // The browser's top bar, left to right as the design has it: back, forward,
 // reload, home if the person asked for it, the address (with the site's info
 // at its start, and what the site asks while it waits, and at its end the
-// zoom's magnifier when it is not 100%, who is on the tab, reader mode on an
-// article and the star, and installing the site as an app, or opening it in the app
-// installed), the extensions' buttons and their menu, the tabs'
-// audio and video, the downloads, a private window's mark, and the menu.
+// zoom's magnifier when it is not 100%, Wait for me while a bot is on the tab,
+// reader mode on an article and the star, and installing the site as an app,
+// or opening it in the app installed), the extensions' buttons and their menu,
+// the tabs' audio and video, the downloads, a private window's mark, and the menu.
 // Under it, the line of a page loading. The QR code hangs under the bar, and
 // a screenshot copied or saved, or the page's link copied, says so for a
 // moment before the menu.
@@ -108,6 +108,8 @@ interface ToolbarProps {
   readonly address?: ReactNode;
   /** The zoom's magnifier, at the end of the address. */
   readonly zoom?: ReactNode;
+  /** Has the bots on the tab wait for the person, or go on, at the end of the address. */
+  readonly hold?: ReactNode;
   /** Protected video this computer cannot play, and opening the page in another browser, at the end of the address. */
   readonly otherBrowser?: ReactNode;
   /** What the site asks while it waits, its icon after the site's info at the address's start. */
@@ -323,12 +325,14 @@ export function Toolbar(props: ToolbarProps) {
         onCover={props.onCover}
         zoom={props.zoom}
         trailing={
+          props.hold === undefined &&
           props.otherBrowser === undefined &&
           reader === null &&
           appButton === null &&
           props.address === undefined &&
           props.star === undefined ? undefined : (
             <>
+              {props.hold}
               {props.otherBrowser}
               {reader}
               {appButton}

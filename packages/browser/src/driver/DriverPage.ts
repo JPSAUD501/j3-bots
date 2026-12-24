@@ -15,6 +15,7 @@ import {
   type BrowserFormFillResult,
   BrowserHostError,
   type BrowserImage,
+  type BrowserKeyModifier,
   type BrowserLoadError,
   type BrowserNavigation,
   type BrowserPageChanges,
@@ -24,6 +25,7 @@ import {
   type BrowserPointerAim,
   type BrowserReadiness,
   type BrowserScreencastFrame,
+  type BrowserScrolled,
   type BrowserTabRef,
   type BrowserViewArea,
   type BrowserWaitCondition,
@@ -44,15 +46,26 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import type { CDPSession, Dialog, Frame, Page, Request } from "playwright-core";
+import type {
+  CDPSession,
+  Dialog,
+  FileChooser,
+  Frame,
+  JSHandle,
+  Page,
+  Request,
+} from "playwright-core";
 import { addressOf } from "./address.ts";
 import {
   documentState,
   editableAt,
+  elementAt,
+  focusedElement,
   focusTextTarget,
   frameOrigin,
   pageHasText,
-  scrollPage,
+  scrollersOf,
+  scrollPlaces,
   viewportSize,
 } from "./pageScripts.ts";
 import { hostErrorOf } from "./errors.ts";
@@ -229,6 +242,16 @@ interface ScreencastFrameEvent {
   readonly metadata: { readonly deviceWidth: number; readonly deviceHeight: number };
 }
 const TARGET_COUNT_MS = 250;
+/** How often a scroll is looked at until it stands still, and for how long, moving or yet to. */
+const SCROLL_LOOK_MS = 50;
+const SCROLL_STILL_LOOKS = 3;
+const SCROLL_STARTS_MS = 400;
+const SCROLL_ENDS_MS = 2_000;
+/** A drag's steps, and its stay over the target: a board makes room for what it drags as it goes. */
+const DRAG_STEPS = 15;
+const DRAG_REST_MS = 150;
+/** How long after a bot's action the page may ask for files because of it, unless a person uses the page. */
+const FILES_WITHIN_MS = 1_000;
 const WAIT_POLL_MS = 100;
 /** How long a ref's element may take to be found: it was on the page at the snapshot. */
 const REF_LOOKUP_MS = 1_000;
@@ -267,6 +290,18 @@ interface Spot {
     readonly height: number;
   } | null;
 }
+
+/** The middle of what the viewport shows of the element at `spot`; the point itself with none. */
+const shownMiddle = (
+  { x, y, box }: Spot,
+  size: { readonly width: number; readonly height: number },
+) => {
+  if (box === null) return { x, y };
+  const middle = (start: number, length: number, most: number) =>
+    (Math.max(0, start) + Math.min(most, start + length)) / 2;
+  return { x: middle(box.x, box.width, size.width), y: middle(box.y, box.height, size.height) };
+};
+
 /** A ref named alone, as `aria-ref=<ref>`. */
 const REF_ALONE = /^\s*aria-ref\s*=\s*(\S+)\s*$/;
 /** A ref where only one can stand, given as an action's is or by itself. */
@@ -365,6 +400,42 @@ const DEFAULT_VIEWPORT = { width: 1280, height: 800, ratio: 1 };
 const isViewport = Schema.is(
   Schema.Struct({ width: Schema.Finite, height: Schema.Finite, ratio: Schema.Finite }),
 );
+const isPlaces = Schema.is(
+  Schema.Array(
+    Schema.Struct({
+      x: Schema.Finite,
+      y: Schema.Finite,
+      left: Schema.Finite,
+      right: Schema.Finite,
+      up: Schema.Finite,
+      down: Schema.Finite,
+    }),
+  ),
+);
+type ScrollPlaces = ReturnType<typeof scrollPlaces>;
+/** Less than this is no scroll: a zoomed page's places are not whole pixels. */
+const SCROLLED_BY = 1;
+
+/** What a wheel by `x` and `y` did to the scrollers under it, the innermost first. */
+const scrolledFrom = (
+  before: ScrollPlaces,
+  after: ScrollPlaces,
+  [x, y]: readonly [number, number],
+): BrowserScrolled => {
+  const atEnd = (place: ScrollPlaces[number]) =>
+    (x === 0 || (x < 0 ? place.left : place.right) <= SCROLLED_BY) &&
+    (y === 0 || (y < 0 ? place.up : place.down) <= SCROLLED_BY);
+  const moved = after.find((place, i) => {
+    const from = before[i];
+    return (
+      from !== undefined &&
+      Math.max(Math.abs(place.x - from.x), Math.abs(place.y - from.y)) >= SCROLLED_BY
+    );
+  });
+  return moved === undefined
+    ? { moved: false, end: after.every(atEnd) }
+    : { moved: true, end: atEnd(moved) };
+};
 const isPoint = Schema.is(Schema.Struct({ x: Schema.Finite, y: Schema.Finite }));
 const isOptions = Schema.is(
   Schema.NullOr(Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String }))),
@@ -399,7 +470,9 @@ export interface LeavingCheck {
  * or are refused at once where no one could answer them; its `reach` is how
  * the host's CDP reaches the page and the frames of other sites in it.
  * `leaving` is the host's own asking before the page is left; left out, the
- * page's dialog for it waits for an answer as its others do.
+ * page's dialog for it waits for an answer as its others do. `fileRequests`:
+ * no person has the browser's own file picker, which never opens; what a bot's
+ * action makes the page ask files for waits for the bot's (`filesAsked`).
  */
 export const makeDriverPage = (options: {
   readonly tab: BrowserTabRef;
@@ -408,9 +481,11 @@ export const makeDriverPage = (options: {
   readonly viewport?: OwnViewport;
   readonly passkeys: { readonly mode: PasskeyMode; readonly reach: PageReach };
   readonly leaving?: LeavingCheck;
+  readonly fileRequests?: boolean;
 }): Effect.Effect<DriverPage, never, Scope.Scope> =>
   Effect.gen(function* () {
     const { tab, page, cdp, leaving } = options;
+    const clock = yield* Clock.Clock;
 
     // Refs carry a namespace of this driver and a count of the documents it has shown, so a
     // ref from another tab, an earlier document or before a restart never names an element
@@ -444,10 +519,18 @@ export const makeDriverPage = (options: {
 
     /** The documents so far: a page's own drawing of the pointer starts over with each. */
     let documents = 0;
+    /** What the page asked files for because of the bot's last action, until they come. */
+    let filesAsked: FileChooser | undefined;
+    /** Until when a request for files is that action's. */
+    let filesUntil = 0;
+    const onFilesAsked = (asked: FileChooser) => {
+      if (clock.currentTimeMillisUnsafe() <= filesUntil) filesAsked = asked;
+    };
     const onDocument = (event: { readonly frame: { readonly parentId?: string } }) => {
       // The main frame's, and only on a new document: one within it is `navigatedWithinDocument`.
       if (event.frame.parentId !== undefined) return;
       forget();
+      filesAsked = undefined;
       documents += 1;
       passkeys.navigated();
     };
@@ -507,6 +590,7 @@ export const makeDriverPage = (options: {
     page.on("dialog", onDialog);
     page.on("request", onRequest);
     page.on("requestfailed", onRequestFailed);
+    if (options.fileRequests === true) page.on("filechooser", onFilesAsked);
     cdp.on("Page.javascriptDialogClosed", onDialogClosed);
     cdp.on("Page.frameNavigated", onDocument);
     cdp.on("Page.windowOpen", onWindowOpen);
@@ -531,6 +615,7 @@ export const makeDriverPage = (options: {
         page.off("dialog", onDialog);
         page.off("request", onRequest);
         page.off("requestfailed", onRequestFailed);
+        page.off("filechooser", onFilesAsked);
       }),
     );
 
@@ -569,6 +654,9 @@ export const makeDriverPage = (options: {
         loadError,
         dialog: openDialog(),
         passkey: passkeys.current(),
+        ...(filesAsked === undefined
+          ? {}
+          : { filesAsked: filesAsked.isMultiple() ? ("several" as const) : ("one" as const) }),
       };
     });
 
@@ -669,6 +757,19 @@ export const makeDriverPage = (options: {
         );
       return Effect.map(elementOf(ref), (handle) => handleTarget(name, handle));
     };
+
+    /** What `run` gives of the page, let go of with the scope. */
+    const handleOf = <A extends JSHandle>(run: () => Promise<A>) =>
+      attempt(run).pipe(
+        Effect.tap((handle) =>
+          Effect.addFinalizer(() =>
+            Effect.sync(() => void handle.dispose().catch(() => undefined)),
+          ),
+        ),
+      );
+    /** The frame `element` shows; none for one that shows none. */
+    const frameIn = (element: JSHandle) =>
+      attempt(async () => (await element.asElement()?.contentFrame()) ?? undefined);
 
     const viewport = Effect.gen(function* () {
       const read: unknown = yield* attempt(() => page.evaluate(viewportSize));
@@ -886,7 +987,122 @@ export const makeDriverPage = (options: {
     const toggles = (shown: TreeTarget, action: Extract<BrowserAction, { action: "click" }>) =>
       CHECKABLE.has(shown.role) &&
       (action.button ?? "left") === "left" &&
+      (action.modifiers ?? []).length === 0 &&
       (action.clickCount ?? 1) === 1;
+
+    /** Focuses the field with the page's focus, in whichever frame, and says whether it takes text. */
+    const focusText = Effect.gen(function* () {
+      for (let frame = page.mainFrame(); ;) {
+        const here = frame;
+        const element = yield* handleOf(() => here.evaluateHandle(focusedElement));
+        const inner = yield* frameIn(element);
+        if (inner === undefined) return yield* attempt(() => here.evaluate(focusTextTarget, null));
+        frame = inner;
+      }
+    });
+
+    /** Clicks at `point` with `modifiers` held, which are let go whatever comes of it. */
+    const clickAt = (
+      point: { readonly x: number; readonly y: number },
+      modifiers: ReadonlyArray<BrowserKeyModifier>,
+      options: { readonly button: "left" | "right" | "middle"; readonly clickCount: number },
+    ) =>
+      attempt(async () => {
+        for (const key of modifiers) await page.keyboard.down(key);
+        await page.mouse.click(point.x, point.y, options);
+        for (const key of modifiers) await page.keyboard.up(key);
+      }).pipe(
+        Effect.onError(() =>
+          Effect.sync(() => {
+            for (const key of modifiers) void page.keyboard.up(key).catch(() => undefined);
+          }),
+        ),
+      );
+
+    /**
+     * The scrollers a wheel over `point` may move, the innermost first, those of the frame there
+     * before those of the page that holds it.
+     */
+    const scrollersUnder = Effect.fn("scrollersUnder")(function* (point: {
+      readonly x: number;
+      readonly y: number;
+    }) {
+      const found: Array<JSHandle<ReadonlyArray<unknown>>> = [];
+      const look = Effect.gen(function* () {
+        let at: readonly [number, number] = [point.x, point.y];
+        for (let frame = page.mainFrame(); ;) {
+          const here = frame;
+          const spot = at;
+          const element = yield* handleOf(() => here.evaluateHandle(elementAt, spot));
+          found.unshift(yield* handleOf(() => here.evaluateHandle(scrollersOf, element)));
+          const inner = yield* frameIn(element);
+          const origin: unknown = yield* attempt(() => element.evaluate(frameOrigin));
+          if (inner === undefined || !isPoint(origin)) return;
+          at = [spot[0] - origin.x, spot[1] - origin.y];
+          frame = inner;
+        }
+      });
+      // A frame that does not answer keeps nothing from the ones around it.
+      yield* look.pipe(Effect.timeoutOption(FRAME_ANSWER_MS), Effect.ignore);
+      return found;
+    });
+
+    /** Turns the wheel over `point`, as a person does, and says what it scrolled once that stands still. */
+    const wheelOver = Effect.fn("wheelOver")(function* (
+      point: { readonly x: number; readonly y: number },
+      by: readonly [number, number],
+    ) {
+      const scrollers = yield* scrollersUnder(point);
+      const places = Effect.forEach(
+        scrollers,
+        (group) =>
+          attempt(() => group.evaluate(scrollPlaces)).pipe(
+            Effect.map((read: unknown) => (isPlaces(read) ? read : undefined)),
+            Effect.orElseSucceed(() => undefined),
+          ),
+        { concurrency: "unbounded" },
+      ).pipe(
+        Effect.map((read) =>
+          read.includes(undefined) ? undefined : read.flatMap((at) => at ?? []),
+        ),
+      );
+      const before = yield* places;
+      yield* attempt(() => page.mouse.move(point.x, point.y));
+      yield* attempt(() => page.mouse.wheel(by[0], by[1]));
+      if (before === undefined) return undefined;
+      const began = yield* Clock.currentTimeMillis;
+      let last = yield* places;
+      let still = 0;
+      // A browser scrolls over some frames, after it answered.
+      while (last !== undefined) {
+        const now = (yield* Clock.currentTimeMillis) - began;
+        const moving = scrolledFrom(before, last, by).moved;
+        if (now >= (moving ? SCROLL_ENDS_MS : SCROLL_STARTS_MS)) break;
+        if (moving && still >= SCROLL_STILL_LOOKS) break;
+        yield* Effect.sleep(SCROLL_LOOK_MS);
+        const next: ScrollPlaces | undefined = yield* places;
+        still = next !== undefined && !scrolledFrom(last, next, by).moved ? still + 1 : 0;
+        last = next;
+      }
+      return last === undefined ? undefined : scrolledFrom(before, last, by);
+    });
+
+    /** The page's request for files, which the action before may still be bringing. */
+    const requestForFiles = Effect.gen(function* () {
+      const until = (yield* Clock.currentTimeMillis) + FILES_WITHIN_MS;
+      let asked = filesAsked;
+      while (asked === undefined && (yield* Clock.currentTimeMillis) < until) {
+        yield* Effect.sleep(WAIT_POLL_MS);
+        asked = filesAsked;
+      }
+      if (asked === undefined)
+        return yield* new BrowserHostError({
+          reason: "invalid-target",
+          detail:
+            "The page asks for no files now, so nothing was uploaded. First do what makes it ask, or give the locator of its file input.",
+        });
+      return asked;
+    });
 
     const notTextField = () =>
       new BrowserHostError({
@@ -916,16 +1132,14 @@ export const makeDriverPage = (options: {
               pointer,
               aimAt(verb, point, shown, action.reason),
             );
+            const modifiers = action.modifiers ?? [];
             const options = { button: action.button ?? "left", clickCount: action.clickCount ?? 1 };
             const timeout = yield* remaining(deadline);
-            const clicked = attempt(() =>
-              target === undefined
-                ? page.mouse.click(point.x, point.y, options)
-                : target.click({ ...options, timeout }),
-            );
             yield* target === undefined
-              ? clicked
-              : clicked.pipe(Effect.catch(namedTimeout(target)));
+              ? clickAt(point, modifiers, options)
+              : attempt(() => target.click({ ...options, modifiers, timeout })).pipe(
+                  Effect.catch(namedTimeout(target)),
+                );
             if (target === undefined || shown === undefined) return {};
             const checked = toggles(shown, action) ? yield* checkedNow(target) : undefined;
             return outcome({ target: actTarget(shown, checked) });
@@ -966,9 +1180,9 @@ export const makeDriverPage = (options: {
               yield* typeKeys(action.text, deadline);
               return typed;
             }
-            const focused = yield* attempt(() =>
-              target === undefined ? page.evaluate(focusTextTarget, null) : target.focusText(),
-            );
+            const focused = yield* target === undefined
+              ? focusText
+              : attempt(() => target.focusText());
             if (!focused) return yield* notTextField();
             if (action.clear === true) {
               yield* attempt(() => page.keyboard.press("ControlOrMeta+A"));
@@ -1012,11 +1226,11 @@ export const makeDriverPage = (options: {
             );
           }
           case "drag": {
-            const source = yield* locate(action.source);
-            const target = yield* locate(action.target);
-            const from = describe(action.source);
-            const to = describe(action.target);
-            const start = yield* targetPoint(source, {});
+            const source = action.source === undefined ? undefined : yield* locate(action.source);
+            const target = action.target === undefined ? undefined : yield* locate(action.target);
+            const from = action.source === undefined ? undefined : describe(action.source);
+            const to = action.target === undefined ? undefined : describe(action.target);
+            const start = yield* targetPoint(source, action);
             yield* pointTo(
               start,
               "move",
@@ -1025,11 +1239,22 @@ export const makeDriverPage = (options: {
               aimAt("drag", start, from, action.reason),
             );
             const timeout = yield* remaining(deadline);
-            yield* attempt(() => source.hover(timeout));
-            yield* attempt(() => page.mouse.down());
-            const end = yield* targetPoint(target, {});
-            yield* attempt(() => page.mouse.move(end.x, end.y, { steps: 5 }));
-            yield* attempt(() => page.mouse.up());
+            yield* attempt(() =>
+              source === undefined ? page.mouse.move(start.x, start.y) : source.hover(timeout),
+            );
+            const end = yield* Effect.gen(function* () {
+              yield* attempt(() => page.mouse.down());
+              const over = yield* targetPoint(target, { x: action.toX, y: action.toY });
+              yield* attempt(() => page.mouse.move(over.x, over.y, { steps: DRAG_STEPS }));
+              // What waits for the pointer to stay, or hears only a move over itself, makes room.
+              yield* Effect.sleep(DRAG_REST_MS);
+              yield* attempt(() => page.mouse.move(over.x, over.y));
+              yield* attempt(() => page.mouse.up());
+              return over;
+            }).pipe(
+              // Cut short, the button is not left down.
+              Effect.onError(() => Effect.sync(() => void page.mouse.up().catch(() => undefined))),
+            );
             yield* sendPoint(end, "move", pointer);
             return outcome({
               target: from === undefined ? undefined : actTarget(from),
@@ -1037,6 +1262,13 @@ export const makeDriverPage = (options: {
             });
           }
           case "upload": {
+            if (action.locator === undefined) {
+              const asked = yield* requestForFiles;
+              const timeout = yield* remaining(deadline);
+              yield* attempt(() => asked.setFiles([...action.paths], { timeout }));
+              filesAsked = undefined;
+              return {};
+            }
             const target = yield* locate(action.locator);
             const shown = describe(action.locator);
             const timeout = yield* remaining(deadline);
@@ -1049,16 +1281,24 @@ export const makeDriverPage = (options: {
             return outcome({ key: keptKey(action.key, modifiers) });
           }
           case "scroll": {
-            const x = action.deltaX ?? 0;
-            const y = action.deltaY ?? 0;
-            if (action.locator === undefined) {
-              yield* attempt(() => page.evaluate(scrollPage, [x, y] as const));
-              return {};
-            }
-            const target = yield* locate(action.locator);
-            const shown = describe(action.locator);
-            yield* attempt(() => target.scrollBy(x, y));
-            return outcome({ target: shown === undefined ? undefined : actTarget(shown) });
+            const by = [action.deltaX ?? 0, action.deltaY ?? 0] as const;
+            const target = action.locator === undefined ? undefined : yield* locate(action.locator);
+            const shown = action.locator === undefined ? undefined : describe(action.locator);
+            const size = yield* viewport;
+            const spot = yield* targetPoint(target, {
+              x: action.x ?? size.width / 2,
+              y: action.y ?? size.height / 2,
+            });
+            if (target !== undefined && spot.box === null)
+              return yield* new BrowserHostError({
+                reason: "invalid-target",
+                detail: "The page does not show this element, so nothing was scrolled.",
+              });
+            const scrolled = yield* wheelOver(shownMiddle(spot, size), by);
+            return {
+              ...outcome({ target: shown === undefined ? undefined : actTarget(shown) }),
+              ...(scrolled === undefined ? {} : { scrolled }),
+            };
           }
         }
       });
@@ -1079,6 +1319,9 @@ export const makeDriverPage = (options: {
           ("timeoutMs" in action ? action.timeoutMs : undefined) ?? DEFAULT_BROWSER_TIMEOUT_MS;
         const deadline = yield* deadlineIn(timeoutMs);
         const openedBefore = windowsOpened;
+        // Another action lets go of what the page asked for before, as closing a picker does.
+        if (action.action !== "upload" || action.locator !== undefined) filesAsked = undefined;
+        filesUntil = Number.POSITIVE_INFINITY;
         return yield* Effect.raceFirst(
           settling.during(runAction(action, deadline, pointer).pipe(Effect.scoped), {
             typing: action.action === "type",
@@ -1111,6 +1354,11 @@ export const makeDriverPage = (options: {
           }),
           Effect.map((done) =>
             windowsOpened === openedBefore ? done : { ...done, opened: true as const },
+          ),
+          Effect.ensuring(
+            Effect.sync(() => {
+              filesUntil = clock.currentTimeMillisUnsafe() + FILES_WITHIN_MS;
+            }),
           ),
         );
       });
@@ -1576,21 +1824,86 @@ export const makeDriverPage = (options: {
       return { value };
     });
 
+    /** Whether the page shows `frame`: the frame's element, and each around it. */
+    const isShown = async (frame: Frame): Promise<boolean> => {
+      for (let at = frame; ;) {
+        const parent = at.parentFrame();
+        if (parent === null) return true;
+        const element = await at.frameElement();
+        const visible = await element.isVisible().finally(() => {
+          void element.dispose().catch(() => undefined);
+        });
+        if (!visible) return false;
+        at = parent;
+      }
+    };
+
+    /**
+     * Whether `look` finds something in a frame the page shows. Undefined when the page went on as
+     * it was looked at, which says nothing of what it shows; a frame within it that does not answer
+     * shows nothing.
+     */
+    const inFrames = Effect.fn("inFrames")(function* (look: (frame: Frame) => Promise<boolean>) {
+      const main = page.mainFrame();
+      const own = yield* attempt(() => look(main)).pipe(
+        Effect.catchIf(
+          (error) => error.reason === "page",
+          () => Effect.undefined,
+        ),
+      );
+      if (own !== false) return own;
+      const others = yield* Effect.forEach(
+        page.frames().filter((frame) => frame !== main),
+        (frame) =>
+          attempt(async () => (await isShown(frame)) && look(frame)).pipe(
+            Effect.timeoutOption(FRAME_ANSWER_MS),
+            Effect.map(Option.getOrElse(() => false)),
+            Effect.orElseSucceed(() => false),
+          ),
+        { concurrency: "unbounded" },
+      );
+      return others.includes(true);
+    });
+
+    /**
+     * Whether the page shows what `name` names, asked again each time. An element taken out of the
+     * page shows no more, so when `gone` is waited for, a ref of this tab whose element left is no
+     * mistake: `"gone"` for one that had left already.
+     */
+    const shows = Effect.fn("shows")(function* (name: string, gone: boolean) {
+      if (!/aria-ref/i.test(name))
+        return inFrames(async (frame) => {
+          const shown = frame.locator(name).filter({ visible: true });
+          return (await shown.count()) > 0;
+        });
+      const left = (error: BrowserHostError) => gone && error.reason === "stale-ref";
+      const ours = REF_ALONE.exec(name)?.[1]?.startsWith(`j3-${namespace}-`) === true;
+      const target = yield* locate(name).pipe(
+        Effect.catchIf(
+          (error) => ours && left(error),
+          () => Effect.succeed("gone" as const),
+        ),
+      );
+      if (target === "gone") return target;
+      return attempt(() => target.shown()).pipe(Effect.catchIf(left, () => Effect.succeed(false)));
+    });
+
     const waitFor = (condition: BrowserWaitCondition) => waitScoped(condition).pipe(Effect.scoped);
     const waitScoped = Effect.fn("waitFor")(function* (condition: BrowserWaitCondition) {
       yield* noDialog;
       const timeoutMs = condition.timeoutMs ?? DEFAULT_BROWSER_TIMEOUT_MS;
-      const target = condition.locator === undefined ? undefined : yield* locate(condition.locator);
+      const gone = condition.gone === true;
+      const target =
+        condition.locator === undefined ? undefined : yield* shows(condition.locator, gone);
       const { text, urlIncludes } = condition;
+      const looks = [
+        ...(target === undefined ? [] : [target === "gone" ? Effect.succeed(false) : target]),
+        ...(text === undefined
+          ? []
+          : [inFrames(async (frame) => (await frame.evaluate(pageHasText, text)) === true)]),
+      ];
       const holds = Effect.gen(function* () {
-        if (target !== undefined && (yield* attempt(() => target.count())) === 0) return false;
-        if (text !== undefined) {
-          // A navigation can destroy the context mid-check; that counts as not yet.
-          const found = yield* attempt(() => page.evaluate(pageHasText, text)).pipe(
-            Effect.orElseSucceed(() => false),
-          );
-          if (found !== true) return false;
-        }
+        for (const look of looks) if ((yield* look) !== !gone) return false;
         return urlIncludes === undefined || page.url().includes(urlIncludes);
       });
       const poll: Effect.Effect<void, BrowserHostError> = Effect.gen(function* () {
@@ -1726,6 +2039,9 @@ export const makeDriverPage = (options: {
 
     const input = (given: BrowserPageInput) =>
       attempt(async () => {
+        // What the page asks files for next is the person's doing. Reading it asks for none.
+        if (given.type !== "wheel" && !(given.type === "pointer" && given.action === "move"))
+          filesUntil = 0;
         switch (given.type) {
           case "pointer":
             await cdp.send("Input.dispatchMouseEvent", {

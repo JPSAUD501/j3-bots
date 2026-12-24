@@ -106,6 +106,23 @@ describe("the tab's line", () => {
     expect(tabLine(tab, inputAt(now), now)._tag).toBe("elsewhere");
   });
 
+  it("offers Continue for a Wait for me asked on another device, once no bot is on the tab too", () => {
+    const heldBy = { kind: "person", device: laptop, until: null } as const;
+    const open = { ...heldBy, anywhere: true } as const;
+    expect(tabLine(viewerTab({ heldBy: open }), NO_PAGE_USE, now)._tag).toBe(
+      "waits-until-continue",
+    );
+    expect(tabLine(viewerTab({ heldBy: open, onIt: [] }), NO_PAGE_USE, now)._tag).toBe(
+      "waits-until-continue",
+    );
+    // On the device that asked too, but not for a keyboard up on a page no bot is on.
+    const mine = viewerTab({ heldBy: { ...open, device: here }, onIt: [] });
+    expect(tabLine(mine, NO_PAGE_USE, now)._tag).toBe("waits-until-continue");
+    expect(tabLine(mine, { ...NO_PAGE_USE, keyboard: true }, now)._tag).toBe("empty");
+    // An older server lets only the device that asked end it.
+    expect(tabLine(viewerTab({ heldBy }), NO_PAGE_USE, now)._tag).toBe("elsewhere");
+  });
+
   it("changes by itself only at the countdown's start and each of its seconds", () => {
     const use = inputAt(now);
     const end = now + BROWSER_PERSON_HOLD_MS;
@@ -330,6 +347,14 @@ describe("what the person's use of a page sends", () => {
     const refused = run(true, [{ _tag: "wait-for-me" }, { _tag: "held-elsewhere" }]);
     expect(refused.sent).toEqual(["take"]);
     expect(refused.state).toEqual(NO_PAGE_USE_STATE);
+  });
+
+  it("scrolls without taking the tab, but from a server before, which drops it otherwise", () => {
+    const wheel = { type: "wheel", x: 10, y: 10, deltaX: 0, deltaY: 90, modifiers: 0 } as const;
+    const shared = run(true, [{ _tag: "input", input: wheel }]);
+    expect(shared.sent).toEqual(["wheel"]);
+    expect(shared.state.use.lastInputAt).toBeNull();
+    expect(run(false, [{ _tag: "input", input: wheel }]).sent).toEqual(["take", "wheel"]);
   });
 
   it("never holds the tab for a pointer that only moves", () => {

@@ -637,7 +637,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         assert.strictEqual(yield* onForSite, true);
         const turn = (on: boolean) =>
           tools
-            .extensionSite(bot, { tab, extension: UBLOCK_ORIGIN_LITE.id, on })
+            .extensionSite(Server.by(bot), { tab, extension: UBLOCK_ORIGIN_LITE.id, on })
             .pipe(Effect.orDie);
         assert.deepStrictEqual(yield* turn(false), {
           name: UBOL,
@@ -656,7 +656,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* focusBrowser(app);
         yield* until(popup, (text) => text === "");
         // Closed, its tab leaves the strip, which then has the person's alone.
-        yield* tools.close(bot, { tab }).pipe(Effect.orDie);
+        yield* tools.close(Server.by(bot), { tab }).pipe(Effect.orDie);
         yield* until(
           step((window) => window.getByRole("tab", { name: "Harbor News" }).count()),
           (tabs) => tabs === 1,

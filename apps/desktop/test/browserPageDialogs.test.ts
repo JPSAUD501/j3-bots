@@ -420,7 +420,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           locator: "#note",
           text: "two loaves",
         });
-        const objected = yield* tools.navigate(bot.id, { tab, url: `${site}/next?bot` });
+        const objected = yield* tools.navigate(Server.by(bot.id), { tab, url: `${site}/next?bot` });
         assert.strictEqual(objected.dialog?.kind, "beforeunload");
         assert.strictEqual(objected.url, `${site}/order`);
         yield* until(state, ({ tabs }) =>
@@ -428,7 +428,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         yield* tools.dialog(Server.by(bot.id), { tab, accept: false });
         assert.strictEqual(yield* written(app, `${site}/order`), "two loaves");
-        yield* tools.navigate(bot.id, { tab, url: `${site}/next?bot` });
+        yield* tools.navigate(Server.by(bot.id), { tab, url: `${site}/next?bot` });
         yield* tools.dialog(Server.by(bot.id), { tab, accept: true });
         yield* until(state, ({ tabs }) =>
           tabs.some(
@@ -450,18 +450,18 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
 
         // One no one is shown, as its page is on its way out, does not end where the bot goes.
         yield* startInPage(app, `${site}/next?bot`, "setTimeout(() => alert('Late'), 500)");
-        const late = yield* tools.navigate(bot.id, { tab, url: `${site}/late` });
+        const late = yield* tools.navigate(Server.by(bot.id), { tab, url: `${site}/late` });
         assert.strictEqual(late.url, `${site}/late`);
         assert.isNull(late.dialog ?? null);
 
         // A bot closing its tab is asked nothing.
-        yield* tools.navigate(bot.id, { tab, url: `${site}/order` });
+        yield* tools.navigate(Server.by(bot.id), { tab, url: `${site}/order` });
         yield* tools.act(Server.by(bot.id), tab, {
           action: "type",
           locator: "#note",
           text: "three",
         });
-        yield* tools.close(bot.id, { tab });
+        yield* tools.close(Server.by(bot.id), { tab });
         yield* until(state, ({ tabs }) => tabs.every((each) => each.ref !== tab));
       }),
     { timeout: 180_000 },

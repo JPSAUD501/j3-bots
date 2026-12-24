@@ -360,6 +360,11 @@ export type BrowserFormTaken = typeof BrowserFormTaken.Type;
  * - `readers`: it keeps what each reader of a page last read (`reader`), so it
  *   says what changed since (`tab.changes`), and it gives a part of a tree
  *   (`within`, `find`, `from`). A host without it gives only whole trees.
+ * - `fullActions`: it clicks with keys held, drags from and to points, scrolls
+ *   over a point, and waits for something to go (`gone`). A host without it
+ *   leaves out what it does not know, so it is not asked.
+ * - `fileRequests`: it says that a bot's action made the page ask for files
+ *   (`filesAsked`), and gives it a bot's (`upload` without a locator).
  * - `groups`: it says the group each tab is in on its strip, in its hello
  *   and on `tab.changed` as it changes (decision 0182), for the phone's list
  *   of tabs. A host without it reports none.
@@ -388,6 +393,8 @@ export const BrowserHostCapabilities = Schema.Struct({
   siteSignIns: Schema.optionalKey(Schema.Literal(true)),
   groups: Schema.optionalKey(Schema.Literal(true)),
   readers: Schema.optionalKey(Schema.Literal(true)),
+  fullActions: Schema.optionalKey(Schema.Literal(true)),
+  fileRequests: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BrowserHostCapabilities = typeof BrowserHostCapabilities.Type;
 

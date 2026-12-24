@@ -95,13 +95,15 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             await page.keyboard.insertText(url);
             await page.keyboard.press("Enter");
           });
-        /** The bot's next click on `tab` is refused, as the person holds it. */
+        /** The bot's next click on `tab` waits for the person, who holds it, then does not run. */
         const refusedForPerson = (tab: SharedBrowserTab) =>
           browser.tools
             .act(Server.by(bot.id), tab.ref, { action: "click", locator: "#press" })
             .pipe(
               Effect.flip,
-              Effect.map((refused) => assert.strictEqual(refused.text, BROWSER_NOTES.personHolds)),
+              Effect.map((refused) =>
+                assert.strictEqual(refused.text, BROWSER_NOTES.personStopped),
+              ),
             );
 
         const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);

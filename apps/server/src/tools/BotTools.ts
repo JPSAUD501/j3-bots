@@ -15,6 +15,7 @@ import {
   BrowserExtensionId,
   type BrowserHostExtension,
   type BrowserOpenedTab,
+  BrowserPageAfter,
   BrowserSnapshotResult,
   BrowserTabResult,
   BrowserTabsResult,
@@ -184,6 +185,13 @@ const encodeJson = <S extends Schema.Top>(schema: S) =>
   Schema.encodeEffect(Schema.toCodecJson(schema));
 
 const encodeLine = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
+const encodePage = Schema.encodeSync(Schema.toCodecJson(BrowserPageAfter));
+
+/** A browser tool's refusal in the bot's words, with the page it gives, if any, as its results give one. */
+const refusedByBrowser = ({ text, page }: BrowserToolRefused) =>
+  new Refused({
+    reason: page === undefined ? text : `${text}\n${encodeLine(encodePage(page))}`,
+  });
 
 const isJsonObject = Schema.is(Schema.JsonObject);
 
@@ -1548,7 +1556,7 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const botId = yield* browsing(call.caller);
           const value = yield* run(botId, input, call.caller).pipe(
-            Effect.mapError((refused) => new Refused({ reason: refused.text })),
+            Effect.mapError(refusedByBrowser),
           );
           return {
             _tag: "result",
@@ -1624,12 +1632,12 @@ export const layer = Layer.effect(
       browser_open: browserHandler(
         browserTools.browser_open.input,
         BrowserTabResult,
-        (botId, input) => browser.tools.open(botId, input),
+        (_botId, input, caller) => browser.tools.open(caller, input),
       ),
       browser_navigate: browserHandler(
         browserTools.browser_navigate.input,
         BrowserTabResult,
-        (botId, input) => browser.tools.navigate(botId, input),
+        (_botId, input, caller) => browser.tools.navigate(caller, input),
       ),
       // A picture the bot asked for goes to it as an image beside the page's text.
       browser_snapshot: framedHandler(browserTools.browser_snapshot.input, (input, call) =>
@@ -1637,7 +1645,7 @@ export const layer = Layer.effect(
           yield* browsing(call.caller);
           const snapshot = yield* browser.tools
             .snapshot(call.caller, input)
-            .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
+            .pipe(Effect.mapError(refusedByBrowser));
           const { image, ...page } = snapshot;
           const value = yield* encodeJson(BrowserSnapshotResult)(
             image === undefined
@@ -1673,7 +1681,7 @@ export const layer = Layer.effect(
           const place = yield* Effect.forkIn(placeOf("browser_act", call), layerScope);
           const { did, ...done } = yield* browser.tools
             .act(call.caller, tab, action)
-            .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
+            .pipe(Effect.mapError(refusedByBrowser));
           if (did !== undefined)
             yield* Effect.forkIn(keepDid(place, [{ step: 0, did }]), layerScope);
           const value = yield* encodeJson(BrowserActResult)(sayingOpened(done)).pipe(Effect.orDie);
@@ -1703,7 +1711,7 @@ export const layer = Layer.effect(
             );
           const done = yield* browser.tools
             .batch(call.caller, input.tab, steps)
-            .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
+            .pipe(Effect.mapError(refusedByBrowser));
           if (Option.isSome(place)) {
             yield* browserBatches.ran(place.value, done.ran);
             yield* browserActs.did(place.value, done.acts);
@@ -1715,12 +1723,12 @@ export const layer = Layer.effect(
       browser_evaluate: browserHandler(
         browserTools.browser_evaluate.input,
         BrowserEvaluateResult,
-        (botId, input) => browser.tools.evaluate(botId, input),
+        (_botId, input, caller) => browser.tools.evaluate(caller, input),
       ),
       browser_wait_for: browserHandler(
         browserTools.browser_wait_for.input,
         BrowserDoneResult,
-        (botId, input) => browser.tools.waitFor(botId, input),
+        (_botId, input, caller) => browser.tools.waitFor(caller, input),
       ),
       browser_dialog: browserHandler(
         browserTools.browser_dialog.input,
@@ -1730,7 +1738,7 @@ export const layer = Layer.effect(
       browser_close: browserHandler(
         browserTools.browser_close.input,
         BrowserDoneResult,
-        (botId, input) => browser.tools.close(botId, input),
+        (_botId, input, caller) => browser.tools.close(caller, input),
       ),
       // The person's bookmarks: read whole, and added to only in the bot's own folder.
       browser_bookmarks: handler(browserTools.browser_bookmarks.input, (input, call) =>
@@ -1811,12 +1819,11 @@ export const layer = Layer.effect(
       browser_extensions: handler(browserTools.browser_extensions.input, (input, call) =>
         Effect.gen(function* () {
           const botId = yield* browsing(call.caller);
-          const told = (refused: BrowserToolRefused) => new Refused({ reason: refused.text });
           switch (input.action) {
             case "list": {
               const listed = yield* browser.tools
-                .extensions(botId, input.tab)
-                .pipe(Effect.mapError(told));
+                .extensions(call.caller, input.tab)
+                .pipe(Effect.mapError(refusedByBrowser));
               return {
                 status: "listed",
                 site: listed.site,
@@ -1842,8 +1849,8 @@ export const layer = Layer.effect(
               // Claimed first, so a forward of the call turns nothing twice.
               const place = yield* claim("browser_extensions", call);
               const turned = yield* browser.tools
-                .extensionSite(botId, { tab: input.tab, extension: id.value, on: input.on })
-                .pipe(Effect.mapError(told));
+                .extensionSite(call.caller, { tab: input.tab, extension: id.value, on: input.on })
+                .pipe(Effect.mapError(refusedByBrowser));
               // It reaches the person's tabs of the site too, so they see it where the bot speaks.
               yield* extensionAsks.siteTurned({
                 botId,

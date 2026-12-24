@@ -188,7 +188,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           .pipe(Effect.timeout(STEP));
         yield* listed(url, (tab) => tab.title === "Pressed");
         const typed = yield* browser.tools
-          .evaluate(bot.id, {
+          .evaluate(Server.by(bot.id), {
             tab: form.ref,
             expression: `document.getElementById("field").value`,
           })
@@ -219,7 +219,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           })
           .pipe(Effect.timeout(STEP));
         const again = yield* browser.tools
-          .evaluate(bot.id, {
+          .evaluate(Server.by(bot.id), {
             tab: form.ref,
             expression: `document.getElementById("field").value`,
           })

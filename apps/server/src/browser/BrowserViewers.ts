@@ -21,6 +21,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -185,6 +186,14 @@ interface Feed {
    */
   areaAsk: Effect.Effect<void> | null;
   readonly areaWake: Queue.Queue<void>;
+  /** Open while the page has the size last asked for, no ask left or running. */
+  readonly areaSettled: Latch.Latch;
+  /**
+   * The device whose view the page is laid out for: the one its person last used it from, also
+   * once their hold lapses, so the page never changes its size as they go on reading it. Until a
+   * person uses it from another, or a bot is to act: it works on the page at its own size.
+   */
+  laidFor: DeviceId | null;
   /** The feed is closing: its asker makes the ask left, then ends. */
   closing: boolean;
 }
@@ -196,18 +205,17 @@ const sameArea = (one: BrowserViewArea, other: BrowserViewArea) =>
   one.touch === other.touch;
 
 /**
- * The area a tab's page lays out at now: the holder's, while a person holds
- * the tab from a device other than the one it runs on, and watches it there
- * on a socket that said where it draws it. Never while the desktop it runs on
- * holds it, whose own view of the page must not change under its person.
+ * The area a tab's page lays out at now: that of the device it is laid out for
+ * (`laidFor`), while it watches the tab on a socket that said where it draws
+ * it. Never of the desktop it runs on, whose own view of the page must not
+ * change under its person.
  */
 const wantedArea = (feed: Feed): BrowserViewArea | null => {
-  const holder = feed.tab?.heldBy;
-  const where = feed.tab?.where;
-  if (holder?.kind !== "person") return null;
-  if (where?.kind === "desktop" && where.device === holder.device) return null;
+  const { laidFor, tab } = feed;
+  if (laidFor === null) return null;
+  if (tab?.where.kind === "desktop" && tab.where.device === laidFor) return null;
   for (const viewer of feed.viewers)
-    if (viewer.deviceId === holder.device && viewer.area !== null) return viewer.area;
+    if (viewer.deviceId === laidFor && viewer.area !== null) return viewer.area;
   return null;
 };
 
@@ -389,8 +397,24 @@ export const layer = Layer.effect(
           ),
           Effect.asVoid,
         );
+        Latch.closeUnsafe(feed.areaSettled);
         return Queue.offer(feed.areaWake, undefined).pipe(Effect.asVoid);
       });
+
+    /** Gives the page its own size back, and waits until it has it: a bot is to act there. */
+    const ownSize = (feed: Feed) =>
+      feed.lock
+        .withPermits(1)(
+          Effect.suspend(() => {
+            feed.laidFor = null;
+            return fitArea(feed);
+          }),
+        )
+        .pipe(
+          Effect.andThen(Latch.await(feed.areaSettled)),
+          Effect.timeoutOption(Duration.times(AREA_ASK_MS, 2)),
+          Effect.asVoid,
+        );
 
     /** Makes each latest ask of the page's size, one at a time, until the feed closes. */
     const askAreas = Effect.fn("BrowserViewers.askAreas")(function* (feed: Feed) {
@@ -399,7 +423,9 @@ export const layer = Layer.effect(
         for (let ask = feed.areaAsk; ask !== null; ask = feed.areaAsk) {
           feed.areaAsk = null;
           yield* ask;
+          yield* feed.watched.shifted;
         }
+        Latch.openUnsafe(feed.areaSettled);
         if (feed.closing) return;
       }
     });
@@ -411,7 +437,9 @@ export const layer = Layer.effect(
           feed.lock.withPermits(1)(
             Effect.gen(function* () {
               feed.tab = tab;
-              feed.generation = (yield* feed.watched.control.state).epoch;
+              const { epoch, holder } = yield* feed.watched.control.state;
+              feed.generation = epoch;
+              if (holder?.kind === "person") feed.laidFor = holder.device;
               if (feed.where === null || !sameWhere(feed.where, tab.where)) {
                 feed.where = tab.where;
                 yield* sendAll(feed, () => ({ type: "where", where: tab.where }));
@@ -468,6 +496,8 @@ export const layer = Layer.effect(
         emulated: null,
         areaAsk: null,
         areaWake: yield* Queue.sliding<void>(1),
+        areaSettled: yield* Latch.make(true),
+        laidFor: null,
         closing: false,
       };
       feeds.set(ref, feed);
@@ -477,6 +507,7 @@ export const layer = Layer.effect(
       yield* background(control(feed));
       yield* background(cursors(feed));
       const asker = yield* Effect.forkIn(askAreas(feed), scope);
+      yield* feed.watched.beforeActs(ownSize(feed));
       // A page laid out for a viewer has its own size again as the feed closes, its last socket
       // gone: the asker finishes the ask it is making and makes the one left, uncut, then ends.
       yield* Scope.addFinalizer(
@@ -516,14 +547,13 @@ export const layer = Layer.effect(
      */
     const leave = Effect.fnUntraced(function* (feed: Feed, viewer: Viewer) {
       yield* feed.lock.withPermits(1)(
-        Effect.suspend(() => {
+        Effect.gen(function* () {
           feed.viewers.delete(viewer);
+          if (viewer.area !== null) yield* feed.watched.looked(false);
+          yield* fitArea(feed);
           // With no socket left to draw it, the host's newest picture is not waited on,
           // whichever picture the last socket was drawing.
-          return Effect.andThen(
-            fitArea(feed),
-            feed.viewers.size === 0 ? payOwed(feed) : Effect.void,
-          );
+          if (feed.viewers.size === 0) yield* payOwed(feed);
         }),
       );
       yield* feedLock.withPermits(1)(
@@ -597,9 +627,11 @@ export const layer = Layer.effect(
         case "view": {
           const { type: _view, ...area } = frame;
           return feed.lock.withPermits(1)(
-            Effect.suspend(() => {
+            Effect.gen(function* () {
+              // Only a live view says where it draws the page: a still never does.
+              if (viewer.area === null) yield* feed.watched.looked(true);
               viewer.area = area;
-              return fitArea(feed);
+              yield* fitArea(feed);
             }),
           );
         }
@@ -620,7 +652,9 @@ export const layer = Layer.effect(
         case "open":
           return feed.watched.open;
         case "release":
-          return feed.watched.control.release(viewer.deviceId, frame.idle === true);
+          return frame.continue === true
+            ? feed.watched.control.goOn(viewer.deviceId)
+            : feed.watched.control.release(viewer.deviceId, frame.idle === true);
         case "pointer":
           // Moving the pointer is no use of the page: it hovers for whoever
           // holds the tab, unless that is a person on another device.
@@ -635,10 +669,26 @@ export const layer = Layer.effect(
           return used(feed, viewer, (host) =>
             host.input({ tab, input: frame }).pipe(Effect.ignore),
           );
+        // Scrolling is reading: it takes the tab from nobody, and stays out of what a person on
+        // another device does there.
         case "wheel":
-          return used(feed, viewer, (host) =>
-            host.input({ tab, input: frame }).pipe(Effect.ignore),
-          );
+          return Effect.gen(function* () {
+            if (Option.isNone(feed.host)) return yield* refuse(feed, viewer);
+            if (yield* heldElsewhere(feed, viewer)) return;
+            yield* feed.watched.control.afterFill;
+            const host = feed.host;
+            if (Option.isNone(host)) return yield* refuse(feed, viewer);
+            // Someone reads the page here, and no bot works on it: it fits their view.
+            if (feed.tab?.onIt.length === 0 && feed.laidFor !== viewer.deviceId)
+              yield* feed.lock.withPermits(1)(
+                Effect.suspend(() => {
+                  feed.laidFor = viewer.deviceId;
+                  return fitArea(feed);
+                }),
+              );
+            yield* host.value.input({ tab, input: frame }).pipe(Effect.ignore);
+            yield* feed.watched.shifted;
+          });
         case "key":
         case "text":
           return used(feed, viewer, (host) =>

@@ -133,6 +133,10 @@ const exactlyOneTarget = Schema.makeFilter(
   },
 );
 
+/** A point, both its axes or none; `false` when only one is given. */
+const pointGiven = (x: number | undefined, y: number | undefined): boolean =>
+  (x === undefined) === (y === undefined);
+
 const pointerTarget = {
   locator: Schema.optionalKey(BrowserLocator),
   x: Schema.optionalKey(BrowserCoordinate),
@@ -157,6 +161,8 @@ export const BrowserAction = Schema.Union([
     ...pointerTarget,
     button: Schema.optionalKey(Schema.Literals(["left", "right", "middle"])),
     clickCount: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3 }))),
+    /** Held while it clicks: only to a host with `fullActions`. */
+    modifiers: Schema.optionalKey(Schema.Array(BrowserKeyModifier)),
     reason,
   }).check(exactlyOneTarget),
   Schema.Struct({
@@ -181,11 +187,24 @@ export const BrowserAction = Schema.Union([
   }),
   Schema.Struct({
     action: Schema.Literal("drag"),
-    source: BrowserLocator,
-    target: BrowserLocator,
+    /** What to drag; or the point to start at, `x` and `y`, only to a host with `fullActions`. */
+    source: Schema.optionalKey(BrowserLocator),
+    x: Schema.optionalKey(BrowserCoordinate),
+    y: Schema.optionalKey(BrowserCoordinate),
+    /** Where to drop it; or the point to let go at, only to a host with `fullActions`. */
+    target: Schema.optionalKey(BrowserLocator),
+    toX: Schema.optionalKey(BrowserCoordinate),
+    toY: Schema.optionalKey(BrowserCoordinate),
     timeoutMs: Schema.optionalKey(BrowserTimeout),
     reason,
-  }),
+  }).check(
+    Schema.makeFilter(({ source, x, y, target, toX, toY }) => {
+      if (!pointGiven(x, y)) return "x and y go together.";
+      if (!pointGiven(toX, toY)) return "toX and toY go together.";
+      if ((source === undefined) === (x === undefined)) return "Give source, or x and y.";
+      return (target === undefined) !== (toX === undefined) || "Give target, or toX and toY.";
+    }),
+  ),
   Schema.Struct({
     action: Schema.Literal("upload"),
     /**
@@ -193,8 +212,11 @@ export const BrowserAction = Schema.Union([
      * bot's workspace paths into these before it asks the host.
      */
     paths: Schema.Array(Schema.String.check(Schema.isMinLength(1))).check(Schema.isMaxLength(20)),
-    /** The `<input type=file>` to set, or a label for one. */
-    locator: BrowserLocator,
+    /**
+     * The `<input type=file>` to set, or a label for one. Without one, the files answer the
+     * request the page made for some (`filesAsked`): only to a host with `fileRequests`.
+     */
+    locator: Schema.optionalKey(BrowserLocator),
     timeoutMs: Schema.optionalKey(BrowserTimeout),
   }),
   Schema.Struct({
@@ -205,15 +227,20 @@ export const BrowserAction = Schema.Union([
   }),
   Schema.Struct({
     action: Schema.Literal("scroll"),
-    /** A container to scroll; without one, the page. */
+    /** A container to scroll, over its middle; without one, over `x` and `y`, or the page's middle. */
     locator: Schema.optionalKey(BrowserLocator),
+    /** Only to a host with `fullActions`. */
+    x: Schema.optionalKey(BrowserCoordinate),
+    y: Schema.optionalKey(BrowserCoordinate),
     deltaX: Schema.optionalKey(BrowserCoordinate),
     deltaY: Schema.optionalKey(BrowserCoordinate),
   }).check(
-    Schema.makeFilter(
-      (input) =>
-        input.deltaX !== undefined || input.deltaY !== undefined || "Give deltaX or deltaY.",
-    ),
+    Schema.makeFilter((input) => {
+      if (!pointGiven(input.x, input.y)) return "x and y go together.";
+      if (input.locator !== undefined && input.x !== undefined)
+        return "Give a locator, or x and y.";
+      return input.deltaX !== undefined || input.deltaY !== undefined || "Give deltaX or deltaY.";
+    }),
   ),
 ]);
 export type BrowserAction = typeof BrowserAction.Type;
@@ -255,15 +282,24 @@ export const BrowserActDid = Schema.Struct({
 export type BrowserActDid = typeof BrowserActDid.Type;
 
 /**
- * What an action did. `selected`: what a `select` action leaves selected,
- * the values of the options now chosen. `did`: what its step says it did.
- * `opened`: the page opened a window while the action ran, which the host
- * tells of apart as a tab (`tab.opened`). `document`: the document the page
- * showed as the action ended, by how many it has had. A host from before
- * either never says it.
+ * What a scroll did. `moved`: whether anything moved: nothing does where the page takes the scroll
+ * for itself, as a map does. `end`: whether what it scrolled has nothing more that way, for now: a
+ * list may load more there.
+ */
+export const BrowserScrolled = Schema.Struct({ moved: Schema.Boolean, end: Schema.Boolean });
+export type BrowserScrolled = typeof BrowserScrolled.Type;
+
+/**
+ * What an action did. `scrolled`: what a `scroll` moved. `selected`: what a
+ * `select` action leaves selected, the values of the options now chosen.
+ * `did`: what its step says it did. `opened`: the page opened a window while
+ * the action ran, which the host tells of apart as a tab (`tab.opened`).
+ * `document`: the document the page showed as the action ended, by how many it
+ * has had. A host from before either never says it.
  */
 export const BrowserActOutcome = Schema.Struct({
   selected: Schema.optionalKey(Schema.Array(Schema.String)),
+  scrolled: Schema.optionalKey(BrowserScrolled),
   did: Schema.optionalKey(BrowserActDid),
   opened: Schema.optionalKey(Schema.Literal(true)),
   document: Schema.optionalKey(NonNegativeInt),
@@ -275,23 +311,23 @@ export const BrowserDialogOutcome = Schema.Struct({ opened: BrowserActOutcome.fi
 export type BrowserDialogOutcome = typeof BrowserDialogOutcome.Type;
 
 /**
- * What `browser_wait_for` waits for: every condition given at once. A
- * locator matching an element, text in the page, or the address holding a
- * piece.
+ * What a host waits for: every condition given at once. A locator matching an
+ * element the page shows, text it shows, in any of its frames, or the address
+ * holding a piece. With `gone`, that the page shows no such element and no
+ * such text: only to a host with `fullActions`.
  */
 export const BrowserWaitCondition = Schema.Struct({
   locator: Schema.optionalKey(BrowserLocator),
   text: Schema.optionalKey(Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1))),
   urlIncludes: Schema.optionalKey(Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1))),
+  gone: Schema.optionalKey(Schema.Boolean),
   timeoutMs: Schema.optionalKey(BrowserTimeout),
 }).check(
-  Schema.makeFilter(
-    (input) =>
-      input.locator !== undefined ||
-      input.text !== undefined ||
-      input.urlIncludes !== undefined ||
-      "Give at least one condition.",
-  ),
+  Schema.makeFilter((input) => {
+    const shown = input.locator !== undefined || input.text !== undefined;
+    if (input.gone === true && !shown) return "gone goes with a locator or text.";
+    return shown || input.urlIncludes !== undefined || "Give at least one condition.";
+  }),
 );
 export type BrowserWaitCondition = typeof BrowserWaitCondition.Type;
 
@@ -349,6 +385,11 @@ export const BrowserPageState = Schema.Struct({
   dialog: Schema.NullOr(BrowserDialog),
   /** The page's passkey request, from a host that watches them; a host before 0.22 never sends it. */
   passkey: Schema.optionalKey(Schema.NullOr(BrowserPasskey)),
+  /**
+   * A bot's action made the page ask for files, which `upload` without a locator answers until
+   * another action or a new page: from a host with `fileRequests`.
+   */
+  filesAsked: Schema.optionalKey(Schema.Literals(["one", "several"])),
 });
 export type BrowserPageState = typeof BrowserPageState.Type;
 
@@ -487,6 +528,8 @@ export const BrowserActInput = Schema.Struct({
   values: Schema.optionalKey(Schema.Array(Schema.String)),
   source: Schema.optionalKey(BrowserLocator),
   target: Schema.optionalKey(BrowserLocator),
+  toX: Schema.optionalKey(BrowserCoordinate),
+  toY: Schema.optionalKey(BrowserCoordinate),
   /** Files in the bot's workspace. */
   paths: Schema.optionalKey(Schema.Array(Schema.String)),
   key: Schema.optionalKey(Schema.String),
@@ -513,6 +556,8 @@ export type BrowserEvaluateInput = typeof BrowserEvaluateInput.Type;
 export const BrowserWaitForInput = Schema.Struct({
   ...tabField,
   ...BrowserWaitCondition.fields,
+  /** Instead of a condition of the page: until a file downloading from the tab ends, saved or not. */
+  download: Schema.optionalKey(Schema.Boolean),
 });
 export type BrowserWaitForInput = typeof BrowserWaitForInput.Type;
 
@@ -626,6 +671,7 @@ export type BrowserDialogResult = typeof BrowserDialogResult.Type;
  */
 export const BrowserActResult = Schema.Struct({
   selected: BrowserActOutcome.fields.selected,
+  scrolled: BrowserActOutcome.fields.scrolled,
   opened: Schema.optionalKey(BrowserOpenedTab),
   ...BrowserPageAfter.fields,
   ...noticeField,

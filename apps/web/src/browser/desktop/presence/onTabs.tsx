@@ -13,9 +13,9 @@ import type { DesktopBrowserBridge } from "../../../live/desktop";
 import { useViewerTabs } from "../../context";
 
 // Who is on the desktop browser's tabs, as the server tells this device: the
-// badge on each tab's icon (bar.tsx), and the bots' pointers in the page
-// itself (overlay.tsx). The person's hold on a tab here is the server's, from
-// their use of the page, and only stopping ends it: there is no Now.
+// badge on each tab's icon and Wait for me in the address (bar.tsx), and the
+// bots' pointers in the page itself (overlay.tsx). The person's hold on a tab
+// here is the server's, from their use of the page or their Wait for me.
 
 /** Every tab by its ref, and the time their holds and lines are read at, kept current. */
 export function useTabsNow(): {

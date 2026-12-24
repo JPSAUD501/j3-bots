@@ -20,9 +20,10 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 // action takes the tab's lease: the bot keeps it for a short while after the
 // action, so its click, type and Enter are not interleaved with another
 // bot's, and others' actions wait in a FIFO queue for a while, then fail. A
-// person's input to the page takes the tab at once, fails the queued
-// actions, and holds the tab until a while after their last input, or, when
-// they asked the bots to wait for them, until they give it back. The
+// person's input to the page takes the tab at once and holds it until a while
+// after their last input: a bot's action waits for that end, and then does not
+// run, as it was meant for the page before the person used it. When they asked
+// the bots to wait for them, actions fail at once, until they give it back. The
 // server's fill of a saved login is a holder too, after a person and before
 // bots. Each change of hands moves the tab's `epoch`.
 
@@ -31,7 +32,7 @@ type Restore = <X, Y, Z>(effect: Effect.Effect<X, Y, Z>) => Effect.Effect<X, Y, 
 
 /** How long a bot keeps a tab's lease after its action ends. */
 export const BOT_LEASE = Duration.seconds(5);
-/** How long a bot's action waits in a tab's queue before it fails. */
+/** How long a bot's action waits for the tab, another bot's or a person's, before it fails. */
 export const QUEUE_WAIT = Duration.seconds(20);
 /** How long the person holds a tab after their last input to its page. */
 export const PERSON_HOLD = Duration.millis(BROWSER_PERSON_HOLD_MS);
@@ -45,13 +46,14 @@ interface ControlState {
 }
 
 /**
- * Why a bot's action did not run: a person holds the tab (`person`), or
- * asked the bots to wait for them (`waiting`); another bot held it for as
- * long as the action could wait (`bot`, which names it); the bot may no
- * longer browse (`withdrawn`); or the tab closed.
+ * Why a bot's action did not run: a person still used the tab once the
+ * action had waited as long as it could (`person`), used it while the action waited and has
+ * stopped (`stopped`), or asked the bots to wait for them (`waiting`); another
+ * bot held it for as long as the action could wait (`bot`, which names it);
+ * the bot may no longer browse (`withdrawn`); or the tab closed.
  */
 export class ActRefused extends Schema.TaggedError<ActRefused>()("ActRefused", {
-  reason: Schema.Literals(["person", "waiting", "bot", "withdrawn", "closed"]),
+  reason: Schema.Literals(["person", "stopped", "waiting", "bot", "withdrawn", "closed"]),
   botId: Schema.optionalKey(BotId),
 }) {}
 
@@ -68,9 +70,11 @@ export interface TabControl {
   readonly changes: Stream.Stream<ControlState>;
   /**
    * Runs `run` as `botId`'s action once the tab's lease is the bot's. Fails
-   * with `ActRefused`, without running it, while a person holds the tab, or
-   * when another holder kept it for all of `QUEUE_WAIT`. A person who takes
-   * the tab while it runs lets the running step finish.
+   * with `ActRefused`, without running it, once a person who used the tab
+   * while it waited stops (`stopped`), at once when they asked the bots to
+   * wait, or when another holder kept the tab for all of `QUEUE_WAIT`: a
+   * person's hold is then waited out, unless they use the page once more. A
+   * person who takes the tab while it runs lets the running step finish.
    */
   readonly act: <A, E, R>(
     botId: BotId,
@@ -87,14 +91,15 @@ export interface TabControl {
   ) => Effect.Effect<A, E, R>;
   /**
    * The person used the page from `device`: they hold it until
-   * `PERSON_HOLD` from now, or keep the open hold they asked for. Queued
-   * actions fail. False, changing nothing, while a person on another device
-   * holds the tab: their input is then not applied.
+   * `PERSON_HOLD` from now, or keep the open hold they asked for. False,
+   * changing nothing, while a person on another device holds the tab: their
+   * input is then not applied.
    */
   readonly personInput: (device: DeviceId) => Effect.Effect<boolean>;
   /**
    * "Wait for me": the person on `device` holds the tab until they give it
-   * back. False, changing nothing, while a person on another device holds it.
+   * back. Queued actions fail. False, changing nothing, while a person on
+   * another device holds it.
    */
   readonly waitForMe: (device: DeviceId) => Effect.Effect<boolean>;
   /**
@@ -102,6 +107,12 @@ export interface TabControl {
    * `PERSON_HOLD` from now. Nothing when another holds it.
    */
   readonly release: (device: DeviceId, idle: boolean) => Effect.Effect<void>;
+  /**
+   * The person on `device` says the bots may go on: `release`, now, and it
+   * ends an open hold asked from another of their devices too, which may be
+   * off, or far away. A device's use of the page is not ended from another.
+   */
+  readonly goOn: (device: DeviceId) => Effect.Effect<void>;
   /**
    * Runs `run` while the server holds the tab to type a saved login. It
    * waits for a bot's running action to finish, and goes before queued
@@ -133,6 +144,13 @@ type Holder =
 interface Waiter {
   readonly kind: "bot" | "fill";
   readonly botId: BotId | null;
+  /** A person used the tab while it waited: it does not run, whatever comes. */
+  metPerson: boolean;
+  /**
+   * The end of the hold a person had as its time ran out: it waits that long
+   * more, as they may have stopped already, but no longer once they go on.
+   */
+  lastHold: number | null;
   /** Completed at every change, or failed when the waiter is refused. */
   wake: Deferred.Deferred<void, ActRefused>;
   /**
@@ -144,9 +162,7 @@ interface Waiter {
 
 /** A fill's refusal for the refusal its waiter was given. */
 const fillRefusalOf = (refused: ActRefused): FillRefused =>
-  new FillRefused({
-    reason: refused.reason === "person" || refused.reason === "waiting" ? "person" : "closed",
-  });
+  new FillRefused({ reason: refused.reason === "closed" ? "closed" : "person" });
 
 const toHolder = (holder: Holder): BrowserTabHolder => {
   switch (holder.kind) {
@@ -154,7 +170,9 @@ const toHolder = (holder: Holder): BrowserTabHolder => {
       return {
         kind: "person",
         device: holder.device,
-        until: holder.until === null ? null : DateTime.makeUnsafe(holder.until),
+        ...(holder.until === null
+          ? { until: null, anywhere: true }
+          : { until: DateTime.makeUnsafe(holder.until) }),
       };
     case "bot":
       return {
@@ -275,8 +293,10 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
             const decision = ((): ActRefused | "go" | number => {
               if (waiter?.refused) return waiter.refused;
               if (closed) return new ActRefused({ reason: "closed" });
-              if (holder?.kind === "person")
-                return new ActRefused({ reason: holder.until === null ? "waiting" : "person" });
+              const heldUntil = holder?.kind === "person" ? holder.until : undefined;
+              if (heldUntil === null) return new ActRefused({ reason: "waiting" });
+              if (heldUntil === undefined && waiter?.metPerson === true)
+                return new ActRefused({ reason: "stopped" });
               const fillAhead = queue.some((queued) => queued.kind === "fill");
               const firstBot = queue.find((queued) => queued.kind === "bot");
               // The lease's bot goes on during it; the next turn is the queue's first.
@@ -284,6 +304,12 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
               const ownTurn = leased || firstBot === undefined || firstBot === waiter;
               const free = acting === null && !fillAhead && ownTurn && (holder === null || leased);
               if (free) return "go";
+              if (heldUntil !== undefined && waiter !== null && at >= deadline) {
+                waiter.lastHold ??= heldUntil;
+                if (heldUntil > waiter.lastHold) return new ActRefused({ reason: "person" });
+                waiter.wake = Deferred.makeUnsafe();
+                return heldUntil - at;
+              }
               const blocker =
                 acting ?? (holder?.kind === "bot" ? holder.botId : null) ?? firstBot?.botId ?? null;
               if (at >= deadline)
@@ -291,13 +317,21 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
                   blocker === null ? { reason: "bot" } : { reason: "bot", botId: blocker },
                 );
               if (waiter === null) {
-                waiter = { kind: "bot", botId, wake: Deferred.makeUnsafe(), refused: null };
+                waiter = {
+                  kind: "bot",
+                  botId,
+                  metPerson: heldUntil !== undefined,
+                  lastHold: null,
+                  wake: Deferred.makeUnsafe(),
+                  refused: null,
+                };
                 queue.push(waiter);
               } else {
                 waiter.wake = Deferred.makeUnsafe();
               }
               const lapsesAt =
-                holder?.kind === "bot" && !lasts(holder.botId) ? holder.until : deadline;
+                heldUntil ??
+                (holder?.kind === "bot" && !lasts(holder.botId) ? holder.until : deadline);
               return Math.min(deadline, lapsesAt) - at;
             })();
             if (decision === "go") {
@@ -371,7 +405,11 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
       if (!(holder?.kind === "person" && holder.until === null)) {
         setHolder({ kind: "person", device, until: at + Duration.toMillis(PERSON_HOLD) });
       }
-      refuseWaiting(() => new ActRefused({ reason: "person" }));
+      // A bot's action waits for them to stop; the server's fill does not.
+      for (const waiter of queue) waiter.metPerson = true;
+      refuseWaiting((waiter) =>
+        waiter.kind === "fill" ? new ActRefused({ reason: "person" }) : null,
+      );
       yield* changed;
       return true;
     });
@@ -393,6 +431,13 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
       yield* changed;
     });
 
+    const goOn = (device: DeviceId) =>
+      Effect.suspend(() => {
+        if (holder?.kind !== "person" || holder.until !== null) return release(device, false);
+        setHolder(null);
+        return changed;
+      });
+
     const fill = Effect.fn("TabControl.fill")(function* <A, E, R>(
       run: (stillHeld: Effect.Effect<void, FillRefused>) => Effect.Effect<A, E, R>,
     ) {
@@ -408,7 +453,14 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
               if (holder?.kind === "person") return new FillRefused({ reason: "person" });
               if (acting === null && holder?.kind !== "fill") return "go";
               if (waiter === null) {
-                waiter = { kind: "fill", botId: null, wake: Deferred.makeUnsafe(), refused: null };
+                waiter = {
+                  kind: "fill",
+                  botId: null,
+                  metPerson: false,
+                  lastHold: null,
+                  wake: Deferred.makeUnsafe(),
+                  refused: null,
+                };
                 queue.unshift(waiter);
               } else {
                 waiter.wake = Deferred.makeUnsafe();
@@ -514,6 +566,7 @@ export const makeTabControl: Effect.Effect<TabControl, never, Scope.Scope> = Eff
       personInput,
       waitForMe,
       release,
+      goOn,
       afterFill: Effect.suspend(() => (filling === null ? Effect.void : Deferred.await(filling))),
       fill,
       withdraw,

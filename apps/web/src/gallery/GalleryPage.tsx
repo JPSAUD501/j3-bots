@@ -3232,12 +3232,15 @@ function BrowserLineSection() {
   const wren = bots.get(ids.wren);
   return (
     <Section title="The browser: who has a tab and the bots' pointers">
-      <Labeled label="At the end of the viewer's toolbar: Wait for me while bots are on the tab, who waits for the person, the countdown with Now once the person stops, Continue after Wait for me, and what holds the tab elsewhere. Nothing says what a bot is doing">
+      <Labeled label="At the end of the viewer's toolbar, then in the address of the desktop's browser: Wait for me while bots are on the tab, who waits for the person, the countdown with Now once the person stops, Continue after Wait for me, and what holds the tab elsewhere. Nothing says what a bot is doing">
         <div className="flex max-w-xl flex-col divide-y divide-border rounded-lg border border-border bg-surface">
           {lines.map(({ label, line }) => (
             <Only key={label} label={label}>
               <div className="flex min-h-11 items-center justify-end gap-1 px-2 py-1.5">
                 <TabHold line={line} onWait={nothing} onGiveBack={nothing} />
+              </div>
+              <div className="flex min-h-11 items-center justify-end gap-1 px-2 py-1.5">
+                <TabHold inAddress line={line} onWait={nothing} onGiveBack={nothing} />
               </div>
             </Only>
           ))}
@@ -9386,6 +9389,12 @@ const samplePresence = (onTabs: ReadonlyMap<BrowserTabRef, TabFace>): BarPresenc
     return face === undefined ? [] : [face];
   },
   names: () => [],
+  hold: (ref) => {
+    const face = onTabs.get(ref);
+    return face === undefined
+      ? null
+      : { line: { _tag: "on-it", bots: [face.botId] }, onWait: nothing, onGiveBack: nothing };
+  },
 });
 
 /**
@@ -9838,7 +9847,7 @@ function DesktopBrowserSection() {
           />
         </Frame>
         <Frame
-          label="Bots on its tabs: the badge of the bot on each on its icon, amber while it waits for the person, and nothing else of them in the bar. In the page itself each bot's pointer shows as in a view of the tab"
+          label="Bots on its tabs: the badge of the bot on each on its icon, amber while it waits for the person, and Wait for me at the end of the address of a tab a bot is on. In the page itself each bot's pointer shows as in a view of the tab"
           width={640}
           height={520}
         >

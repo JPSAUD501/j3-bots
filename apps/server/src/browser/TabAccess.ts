@@ -9,11 +9,13 @@ import type {
 } from "@j3-bots/contracts";
 import type { PageHost } from "@j3-bots/browser";
 import * as Context from "effect/Context";
+import type * as DateTime from "effect/DateTime";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
+import type { SessionRowId } from "../turns/model.ts";
 
 // What the login fill and browser help need of J3 Bots' shared tabs
 // (decision 0110; `docs/architecture/server.md`, "Filling a login" and
@@ -61,6 +63,16 @@ export interface PersonHold {
   readonly tab: BrowserTabRef;
   /** The bots on the tab when the person took it, the most recent first. */
   readonly onIt: ReadonlyArray<BotId>;
+}
+
+/** A bot's main session, an action of which the person's hold on `tab` kept from running, at `at`. */
+export interface TurnedAway {
+  readonly sessionId: SessionRowId;
+  readonly botId: BotId;
+  readonly tab: BrowserTabRef;
+  readonly at: DateTime.Utc;
+  /** The tab has closed since: there is nothing of it to go on with. */
+  readonly closed: boolean;
 }
 
 export class TabAccess extends Context.Service<
@@ -120,5 +132,14 @@ export class TabAccess extends Context.Service<
      * its pages say no automation drives them.
      */
     readonly helpWaits: (tabs: ReadonlySet<BrowserTabRef>) => Effect.Effect<void>;
+    /**
+     * The sessions a person's hold turned away, each from the tab it last was,
+     * once nobody holds that tab or it closed. One leaves the list as it uses
+     * the tab again, or once it is `settled`. Kept across a restart: each was
+     * told that a turn comes to it.
+     */
+    readonly turnedAway: Effect.Effect<ReadonlyArray<TurnedAway>>;
+    /** What was owed to the session for being turned away then is done, or is nothing. */
+    readonly settled: (away: TurnedAway) => Effect.Effect<void>;
   }
 >()("@j3-bots/server/browser/TabAccess") {}

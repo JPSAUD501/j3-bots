@@ -199,7 +199,7 @@ export const by = (botId: BotId, session = "main"): PageReader => ({
 export const botOpens = (botId: BotId, url: string) =>
   Effect.gen(function* () {
     const browser = yield* Browser;
-    const opened = yield* browser.tools.open(botId, { url }).pipe(Effect.orDie);
+    const opened = yield* browser.tools.open(by(botId), { url }).pipe(Effect.orDie);
     return opened.tab satisfies BrowserTabRef;
   });
 

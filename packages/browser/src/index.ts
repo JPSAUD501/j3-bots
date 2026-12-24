@@ -58,6 +58,7 @@ export {
 export { type DatabaseDump, readDatabases, replaceDatabases } from "./indexedDb.ts";
 export {
   type BrowserHostRpc,
+  DRIVER_CAPABILITIES,
   driverTabCalls,
   type PageHost,
   type PageHostClient,

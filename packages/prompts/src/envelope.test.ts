@@ -1302,7 +1302,7 @@ describe("renderWake", () => {
     expect(system({ name: "browser-help", outcome: "handed-back", site: null }))
       .toMatchInlineSnapshot(`
         "<j3-wake kind="system" event="browser-help" at="2026-11-20T09:41:00-03:00" weekday="Friday" tz="America/Sao_Paulo">
-        Your user took over your browser while you worked and has given it back. Take a fresh snapshot before you act, since the page may have changed, then carry on with what you were doing, and deliver it with \`say\`, your last call with \`done: true\`. If it was already done, end your turn without a word.
+        Your user was using a tab you needed, so an action of yours there did not run. They have stopped, and it is yours to use again. Take a fresh snapshot before you act, since the page may have changed, then carry on with what you were doing, and deliver it with \`say\`, your last call with \`done: true\`. If it was already done, end your turn without a word.
         </j3-wake>
         This is an event, not a message from your user. Respond only as your instructions say for it.
         "
@@ -1326,7 +1326,14 @@ describe("renderWake", () => {
   });
 
   it("tells the bot how each browser help request ended, and never to retry a step on its own", () => {
-    const outcomes = ["done", "declined", "tab-closed", "timed-out", "handed-back"] as const;
+    const outcomes = [
+      "done",
+      "declined",
+      "tab-closed",
+      "timed-out",
+      "handed-back",
+      "held-tab-closed",
+    ] as const;
     const lines = outcomes.map((outcome) =>
       render({
         kind: "system",

@@ -37,8 +37,11 @@ export type TabHolder =
    * it until it is given back: when the hold ends is this device's to say.
    */
   | { readonly _tag: "taken" }
-  /** The person on another device. */
-  | { readonly _tag: "elsewhere" }
+  /**
+   * The person on another device. `continues`: they asked the bots to wait for them there, which
+   * ends from here too.
+   */
+  | { readonly _tag: "elsewhere"; readonly continues: boolean }
   /** The server is typing a saved login. */
   | { readonly _tag: "fill" };
 
@@ -72,7 +75,7 @@ const holderOf = (held: BrowserTabHolder | null, here: DeviceId | null): TabHold
     case "person":
       return held.device === here
         ? { _tag: "you", until: held.until === null ? null : epochMs(held.until) }
-        : { _tag: "elsewhere" };
+        : { _tag: "elsewhere", continues: held.anywhere === true };
     case "bot":
       return { _tag: "bot", botId: held.botId };
     case "fill":
@@ -89,7 +92,7 @@ const controlledBy = (controller: BrowserController, botId: BotId): TabHolder =>
     case "you":
       return { _tag: "taken" };
     case "another-device":
-      return { _tag: "elsewhere" };
+      return { _tag: "elsewhere", continues: false };
     case "nobody":
       return { _tag: "nobody" };
   }
@@ -216,7 +219,7 @@ export type TabLine =
   | { readonly _tag: "waits-for-you"; readonly bots: ReadonlyArray<BotId> }
   /** The person here stopped: the bots go on in `seconds`, which Now skips. */
   | { readonly _tag: "back-in"; readonly bots: ReadonlyArray<BotId>; readonly seconds: number }
-  /** The person asked the bots to wait for them: they wait until Continue. */
+  /** The person asked the bots to wait for them, here or on another device: they wait until Continue. */
   | { readonly _tag: "waits-until-continue"; readonly bots: ReadonlyArray<BotId> }
   /** The person uses the page on another device. */
   | { readonly _tag: "elsewhere"; readonly bots: ReadonlyArray<BotId> }
@@ -245,6 +248,14 @@ export const holdEnd = (tab: ViewerTab, use: PageUse, now: number): number | nul
 /** The tab's line now. */
 export const tabLine = (tab: ViewerTab, use: PageUse, now: number): TabLine => {
   const bots = tab.onIt;
+  // Their Wait for me outlasts the bots' time on the tab, and is theirs to end. A keyboard up on
+  // the page, or just put away, holds the tab open too, and asked nothing of the bots.
+  const asked = !use.keyboard && (use.waiting || use.lastInputAt === null);
+  if (
+    (tab.holder._tag === "elsewhere" && tab.holder.continues) ||
+    (tab.holder._tag === "you" && tab.holder.until === null && bots.length === 0 && asked)
+  )
+    return { _tag: "waits-until-continue", bots };
   if (tab.holder._tag === "elsewhere") return { _tag: "elsewhere", bots };
   if (tab.holder._tag === "fill") return { _tag: "signing-in", bots };
   const end = holdEnd(tab, use, now);
@@ -572,17 +583,17 @@ export type PageUseEvent =
    */
   | { readonly _tag: "held-elsewhere" };
 
-/** Whether `input` uses the page, which holds the tab, rather than only pointing at it or asking. */
+/** Whether `input` uses the page, which holds the tab, rather than only reading it, pointing or asking. */
 export const usesPage = (input: BrowserInput): boolean => {
   switch (input.type) {
     case "pointer":
       return input.action !== "move";
+    case "wheel":
     case "probe":
     case "take":
     case "release":
     case "open":
       return false;
-    case "wheel":
     case "key":
     case "text":
     case "navigate":
@@ -610,7 +621,9 @@ export const pageUseStep = (
   const { use, took } = state;
   switch (event._tag) {
     case "input": {
-      if (!usesPage(event.input)) return { state, send: [event.input] };
+      // A server from before applies no input, a scroll included, of a view that did not take the tab.
+      const uses = usesPage(event.input) || (!shared && event.input.type === "wheel");
+      if (!uses) return { state, send: [event.input] };
       const takeFirst = !shared && !took;
       return {
         state: { use: { ...use, lastInputAt: at }, took: took || takeFirst },
@@ -618,7 +631,7 @@ export const pageUseStep = (
       };
     }
     case "give-back":
-      return { state: NO_PAGE_USE_STATE, send: [{ type: "release" }] };
+      return { state: NO_PAGE_USE_STATE, send: [{ type: "release", continue: true }] };
     case "wait-for-me":
       return { state: { use: { ...use, waiting: true }, took: true }, send: [{ type: "take" }] };
     case "keyboard": {

@@ -628,10 +628,17 @@ export type SystemEvent =
       /**
        * How the step the bot asked for in its browser ended: the operator did
        * it, could not, or the request expired with its tab or after waiting
-       * too long. `handed-back`: the operator took the browser while the bot
-       * worked, without being asked, and gave it back.
+       * too long. `handed-back`: an action of the bot did not run as the
+       * operator was using its tab, and they gave the tab back.
+       * `held-tab-closed`: the same, and that tab has closed.
        */
-      readonly outcome: "done" | "declined" | "tab-closed" | "timed-out" | "handed-back";
+      readonly outcome:
+        | "done"
+        | "declined"
+        | "tab-closed"
+        | "timed-out"
+        | "handed-back"
+        | "held-tab-closed";
       /** The host name of the page the request was about; null when none was known. */
       readonly site: string | null;
     }
@@ -870,7 +877,9 @@ const BROWSER_HELP_LINES: {
   "timed-out":
     "Your user did not do the step you asked for in your browser in time, so the request closed. Do not ask again on your own: end with one short `say` with `done: true` that tells your user the task waits on that step, and that you will continue when they tell you to.",
   "handed-back":
-    "Your user took over your browser while you worked and has given it back. Take a fresh snapshot before you act, since the page may have changed, then carry on with what you were doing, and deliver it with `say`, your last call with `done: true`. If it was already done, end your turn without a word.",
+    "Your user was using a tab you needed, so an action of yours there did not run. They have stopped, and it is yours to use again. Take a fresh snapshot before you act, since the page may have changed, then carry on with what you were doing, and deliver it with `say`, your last call with `done: true`. If it was already done, end your turn without a word.",
+  "held-tab-closed":
+    "Your user was using a tab you needed, so an action of yours there did not run, and that tab has closed since. They may have finished the step, or meant you to stop there. Open its page again only if the task still needs it, and look at what is done before you repeat anything. If work is left, carry on and deliver it with `say`, your last call with `done: true`; if none is, end your turn without a word.",
 };
 
 /**

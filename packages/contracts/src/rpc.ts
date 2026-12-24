@@ -364,6 +364,11 @@ const rosterWhole = {
    */
   sharedBrowser: Schema.optionalKey(Schema.Literal(true)),
   /**
+   * Always `true` from a server that serves `browser.hold`; the desktop app
+   * offers Wait for me, Now and Continue in its browser only then.
+   */
+  browserHolds: Schema.optionalKey(Schema.Literal(true)),
+  /**
    * Always `true` from a server that keeps the person's bookmarks
    * (decision 0113) and serves `BookmarkRpcs`; a client shows and
    * changes bookmarks only then.
@@ -1706,6 +1711,19 @@ export const BrowserRpcs = RpcGroup.make(
   Rpc.make("browser.close", {
     payload: { ...command, ref: BrowserTabRef },
     error: CommandError,
+  }),
+  /**
+   * With `wait`, "Wait for me": the bots wait on a tab until the person says
+   * they may go on. Without, they may: it gives the tab back to them now, ending
+   * this device's use of the page, or a "Wait for me" asked from any device. What
+   * a viewer's `take`, and `release` with `continue`, do, for a device that shows
+   * the page itself. Changes nothing else while a person on another device holds
+   * the tab, which the list of tabs says. Safe to repeat.
+   * Only on a server whose roster carries `browserHolds`.
+   */
+  Rpc.make("browser.hold", {
+    payload: { ref: BrowserTabRef, wait: Schema.Boolean },
+    error: NotFound,
   }),
 );
 

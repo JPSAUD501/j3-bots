@@ -179,11 +179,18 @@ export const WakePayload = Schema.Union([
   /**
    * How the operator's help in the bot's browser ended: the card's answer or
    * expiry, read from the card (`cardId`), or, with no card, the operator
-   * giving back a browser they took while the bot worked.
+   * giving back a tab they used while the bot worked, or its close.
    */
   Schema.TaggedStruct("browser-help", {
     cardId: Schema.NullOr(EntryId),
-    outcome: Schema.Literals(["done", "declined", "tab-closed", "timed-out", "handed-back"]),
+    outcome: Schema.Literals([
+      "done",
+      "declined",
+      "tab-closed",
+      "timed-out",
+      "handed-back",
+      "held-tab-closed",
+    ]),
     /** The host name of the page the card was about; null with no card, or a page with none. */
     site: Schema.NullOr(Schema.String),
   }),

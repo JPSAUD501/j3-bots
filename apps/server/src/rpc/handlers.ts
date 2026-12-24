@@ -443,6 +443,7 @@ export const handlers = J3Rpcs.toLayer(
           .pipe(
             Effect.andThen(browser.close(ref).pipe(Effect.catchTag("NotFound", () => Effect.void))),
           ),
+      "browser.hold": ({ ref, wait }) => browser.hold({ device: device.id, ref, wait }),
       // The secrets' requests carry or answer values: none is logged, and none has a receipt.
       "secrets.status": () => secrets.status,
       // An address or a card is listed only to a client that asks for its kind: an older one cannot read it.

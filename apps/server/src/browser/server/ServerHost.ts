@@ -26,6 +26,7 @@ import {
   cdpParamOf,
   cdpRemovalOf,
   cookieOfCdp,
+  DRIVER_CAPABILITIES,
   type DriverPage,
   driverTabCalls,
   hostErrorOf,
@@ -448,6 +449,7 @@ export const launchServerHost = (input: {
         viewport: { kind: "fixed", ...VIEWPORT, scale: 1 },
         // No authenticator here, and no person at this browser: a page that asks is told no.
         passkeys: { mode: "refuse", reach: sessionReach(cdp) },
+        fileRequests: true,
       }).pipe(Scope.provide(scope));
       const files = path.join(filesRoot, yield* randomHex);
       tabs.set(ref, { driver, scope, files, icon: null });
@@ -1013,6 +1015,8 @@ export const launchServerHost = (input: {
             extensionSites: true,
             snapshotBoxes: true,
             readers: true,
+            fileRequests: true,
+            ...DRIVER_CAPABILITIES,
             forms: true,
           },
           tabs: states,

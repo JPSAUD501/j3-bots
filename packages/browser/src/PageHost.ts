@@ -44,6 +44,11 @@ import { type SwitchableSite, switchableSite } from "./extensions/sites.ts";
 /** The page host protocol's calls, as one union. */
 export type BrowserHostRpc = RpcGroup.Rpcs<typeof BrowserHostRpcs>;
 
+/** What every host can do because this package's driver does it, whatever the host itself says. */
+export const DRIVER_CAPABILITIES = {
+  fullActions: true,
+} as const satisfies BrowserHostHello["capabilities"];
+
 /** What a page host call takes, by its name in the protocol. */
 export type PageHostPayload<Tag extends BrowserHostRpc["_tag"]> = Rpc.Payload<
   Rpc.ExtractTag<BrowserHostRpc, Tag>
@@ -287,7 +292,11 @@ export const driverTabCalls = (
 /** The handlers that answer `BrowserHostRpcs` with `host`, for the side that runs the browser. */
 export const pageHostHandlers = (host: PageHost) =>
   BrowserHostRpcs.toLayer({
-    "host.hello": () => host.hello,
+    "host.hello": () =>
+      Effect.map(host.hello, (hello) => ({
+        ...hello,
+        capabilities: { ...hello.capabilities, ...DRIVER_CAPABILITIES },
+      })),
     "host.events": () => host.events,
     "tab.open": (input) => host.open(input),
     "tab.close": ({ tab }) => host.close(tab),

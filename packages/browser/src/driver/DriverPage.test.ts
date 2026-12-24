@@ -120,6 +120,40 @@ const PAGES: Readonly<Record<string, string>> = {
     <label>Display name <input></label>
     <iframe title="Support chat" style="display: block; margin: 120px 0 0 40px; border: 7px solid; padding: 11px 5px"
       srcdoc="<button onclick='top.document.title = &quot;sent&quot;'>Send</button>"></iframe>`,
+  // A list in a box of the page, which takes more as it comes to its end, and a page that never moves.
+  "/feed": `<title>Feed</title><style>body { margin: 0; overflow: hidden }</style>
+    <div id="feed" aria-label="Feed" role="region" style="height: 400px; overflow-y: auto"></div><script>
+    const more = () => { for (let i = 0; i < 20; i++) {
+      const row = document.createElement('p'); row.textContent = 'Row ' + feed.children.length; feed.append(row); } };
+    more();
+    let left = 1;
+    feed.addEventListener('scroll', () => {
+      if (left > 0 && feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 1) { left--; setTimeout(more, 500); } });
+    </script>`,
+  // Editors in frames, of the same site and of another, which take the focus as they are clicked.
+  "/mail": `<title>Mail</title><iframe id="same" src="/editor"></iframe>
+    <iframe id="other" src="http://other.localhost:9/editor"></iframe>`,
+  "/editor": `<title>Editor</title><div role="textbox" aria-label="Message" contenteditable style="height: 80px"></div>`,
+  // A board that follows the mouse itself, as drag libraries do, and one told by the keys held.
+  "/board": `<title>Board</title><style>body { margin: 0 } div { height: 100px; width: 200px; border: 0 }</style>
+    <div id="card">Card</div><div>Doing</div><div id="done">Done</div><script>
+    let steps = 0, held = false;
+    card.addEventListener('mousedown', () => { held = true; });
+    addEventListener('mousemove', () => { if (held) steps++; });
+    addEventListener('mouseup', (event) => {
+      if (held) document.title = (steps > 5 ? 'moved to ' : 'jumped to ') + event.target.textContent; held = false; });
+    addEventListener('click', (event) => {
+      if (event.ctrlKey && event.shiftKey) document.title = 'chosen ' + event.target.textContent; });
+    </script>`,
+  // A button whose file input is in no document, as an uploader's is.
+  "/attach": `<title>Attach</title><button onclick="
+      const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true });
+      input.onchange = () => { document.title = [...input.files].map((file) => file.name).join(', '); };
+      input.click();">Attach files</button>`,
+  // What a wait must not take for shown: text kept hidden, and text only a frame shows.
+  "/loads": `<title>Loads</title><p id="spinner">Loading</p><p style="display: none">Failed</p>
+    <iframe srcdoc="<p>Your receipt</p>"></iframe>
+    <button onclick="setTimeout(() => spinner.remove(), 300)">Go</button>`,
   // A page with a frame of another site, which has a frame of a third.
   "/framed": `<title>Framed</title>
     <iframe allow="publickey-credentials-get *" src="http://other.localhost:9/inner"></iframe>`,
@@ -221,6 +255,7 @@ const drivenAt = (viewport?: OwnViewport, passkeys: PasskeyMode = "wait", before
       cdp,
       ...(viewport === undefined ? {} : { viewport }),
       passkeys: { mode: passkeys, reach: sessionReach(cdp) },
+      fileRequests: true,
     });
   });
 const driven = drivenAt();
@@ -1038,6 +1073,118 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
           ),
           "too-large",
         );
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "scrolls the list under the point, and says when it is at its end for now",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/feed` }, {});
+        const list = 'role=region[name="Feed"]';
+        const scroll = (deltaY: number) => driver.act({ action: "scroll", locator: list, deltaY });
+        assert.deepStrictEqual((yield* scroll(100)).scrolled, { moved: true, end: false });
+        assert.deepStrictEqual((yield* scroll(5_000)).scrolled, { moved: true, end: true });
+        yield* driver.waitFor({ text: "Row 39", timeoutMs: 5_000 });
+        assert.deepStrictEqual((yield* scroll(5_000)).scrolled, { moved: true, end: true });
+        assert.deepStrictEqual((yield* scroll(5_000)).scrolled, { moved: false, end: true });
+        const over = yield* driver.act({ action: "scroll", x: 100, y: 100, deltaY: -5_000 });
+        assert.deepStrictEqual(over.scrolled, { moved: true, end: true });
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "types into the editor that has the focus in a frame, of the same site or of another",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/mail` }, {});
+        const read = yield* driver.snapshot({ includeImage: false });
+        const [same, other] = [...read.tree.matchAll(/"Message".*? \[ref=(\S+?)\]/g)];
+        for (const [site, ref] of [
+          ["same", same?.[1]],
+          ["other", other?.[1]],
+        ] as const) {
+          yield* driver.act({ action: "click", locator: `aria-ref=${ref}` });
+          yield* driver.act({ action: "type", text: `Hello ${site}` });
+          yield* driver.act({ action: "type", text: `Bye ${site}`, clear: true });
+        }
+        yield* driver.waitFor({ text: "Bye same", timeoutMs: 5_000 });
+        yield* driver.waitFor({ text: "Bye other", timeoutMs: 5_000 });
+        yield* driver.waitFor({ text: "Hello", gone: true, timeoutMs: 5_000 });
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "drags between points in steps a board can follow, and clicks with keys held",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/board` }, {});
+        yield* driver.act({ action: "drag", x: 50, y: 50, toX: 50, toY: 250 });
+        assert.strictEqual(
+          (yield* driver.snapshot({ includeImage: false })).title,
+          "moved to Done",
+        );
+        yield* driver.act({
+          action: "click",
+          locator: "#card",
+          modifiers: ["Control", "Shift"],
+        });
+        assert.strictEqual((yield* driver.snapshot({ includeImage: false })).title, "chosen Card");
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "gives a page's request for files a bot's, until another action turns it down",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/attach` }, {});
+        const attach = "role=button";
+        yield* driver.act({ action: "click", locator: attach });
+        assert.strictEqual((yield* driver.readChanges("ana")).filesAsked, "several");
+        const { filename } = import.meta;
+        yield* driver.act({ action: "upload", paths: [filename] });
+        const after = yield* driver.snapshot({ includeImage: false });
+        assert.strictEqual(after.title, "DriverPage.test.ts");
+        assert.isUndefined(after.filesAsked);
+
+        yield* driver.act({ action: "click", locator: attach });
+        assert.strictEqual((yield* driver.readChanges("ana")).filesAsked, "several");
+        yield* driver.act({ action: "hover", locator: attach });
+        assert.strictEqual(
+          reason(yield* Effect.flip(driver.act({ action: "upload", paths: [filename] }))),
+          "invalid-target",
+        );
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "waits for what the page shows, in its frames too, and for what it no longer shows",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/loads` }, {});
+        yield* driver.waitFor({ text: "Your receipt", timeoutMs: 5_000 });
+        const waits = (condition: Parameters<DriverPage["waitFor"]>[0]) =>
+          Effect.map(Effect.flip(driver.waitFor({ ...condition, timeoutMs: 300 })), reason);
+        assert.strictEqual(yield* waits({ text: "Failed" }), "timeout");
+        assert.strictEqual(yield* waits({ locator: "text=Failed" }), "timeout");
+        assert.strictEqual(yield* waits({ text: "Loading", gone: true }), "timeout");
+
+        const { tree } = yield* driver.snapshot({ includeImage: false });
+        const locator = `aria-ref=${/\[ref=(\S+?)\]: Loading/.exec(tree)?.[1] ?? "none"}`;
+        yield* driver.act({ action: "click", locator: refOf(tree, "Go") });
+        yield* driver.waitFor({ locator, text: "Loading", gone: true, timeoutMs: 5_000 });
+        // Its ref names nothing any more, which is what was waited for.
+        yield* driver.waitFor({ locator, gone: true, timeoutMs: 300 });
       }).pipe(Effect.scoped),
     60_000,
   );

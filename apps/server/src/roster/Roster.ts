@@ -54,6 +54,8 @@ const SERVES = {
   formsRooms: true,
   /** The server runs J3 Bots' own browsers and shares their tabs (decision 0110). */
   sharedBrowser: true,
+  /** The server serves `browser.hold`, so the desktop's browser offers Wait for me. */
+  browserHolds: true,
   /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0113). */
   bookmarks: true,
   /** The server keeps the reading list (`ReadingListRpcs`, decision 0168). */
