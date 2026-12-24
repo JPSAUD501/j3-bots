@@ -46,12 +46,13 @@ import { holdsUp, type ScreenEnd, type ScreenRecord, type ScreenRecords } from "
 const MAX_LOOKS = 80;
 
 /**
- * How many pictures one conversation with the model holds: each stays in it,
- * and a model slows as they pile up. Another opens a few before and takes
- * over with what was asked and done, in words.
+ * How many pictures one conversation with the model holds. Each stays in it,
+ * and is read and sent again with every look: at 19,000 tokens the first word
+ * took 2.2 s, at 6,000 it took 1.3 s and in a new conversation 0.9 s. Another
+ * opens a few before and takes over with what was asked and done, in words.
  */
-const PICTURES_PER_SESSION = 14;
-const NEXT_SESSION_AT = 10;
+const PICTURES_PER_SESSION = 6;
+const NEXT_SESSION_AT = 4;
 
 /** A text is typed while the model still writes it, whole words at a time and this many characters at least. */
 const TYPED_AT_ONCE = 12;
@@ -280,6 +281,20 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
     yield* Effect.forkIn(Scope.close(scope, Exit.void), seats);
   });
 
+  /** Leaves the one readied to take over too: what broke this one off may have ended both. */
+  const leaveSeats = Effect.gen(function* () {
+    yield* leaveSeat;
+    if (next === null) return;
+    const prepared = next;
+    next = null;
+    yield* Fiber.join(prepared).pipe(
+      Effect.flatMap((exit) =>
+        Exit.isSuccess(exit) ? Scope.close(exit.value.scope, Exit.void) : Effect.void,
+      ),
+      Effect.forkIn(seats),
+    );
+  });
+
   /** The conversation for the next look. */
   const takeSeat = Effect.fn("ScreenRun.takeSeat")(function* () {
     if (seat !== null) {
@@ -304,17 +319,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
   ) {
     account = to;
     left = rest;
-    yield* leaveSeat;
-    if (next !== null) {
-      const prepared = next;
-      next = null;
-      yield* Fiber.join(prepared).pipe(
-        Effect.flatMap((exit) =>
-          Exit.isSuccess(exit) ? Scope.close(exit.value.scope, Exit.void) : Effect.void,
-        ),
-        Effect.forkIn(seats),
-      );
-    }
+    yield* leaveSeats;
     yield* judge.ready(to);
     yield* input.moved(to);
   });
@@ -660,7 +665,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
             yield* Effect.logWarning("A screen run's model broke off, and another goes on").pipe(
               Effect.annotateLogs({ reason, detail }),
             );
-            yield* leaveSeat;
+            yield* leaveSeats;
             return commands === before ? null : BROKEN_OFF;
           }),
         ),
@@ -806,7 +811,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
         yield* unfinished(request, failure);
         failing = isOfTheAccount(reason);
         // Signed in again, or with another try, a new conversation goes on.
-        if (reason !== "too-long") yield* leaveSeat;
+        if (reason !== "too-long") yield* leaveSeats;
         yield* close("failed", "not finished");
       }),
     ).pipe(
@@ -833,7 +838,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       // The next request meets it too, and says so.
       Effect.logWarning("A screen run's model did not look ahead").pipe(
         Effect.annotateLogs({ reason, detail }),
-        Effect.andThen(leaveSeat),
+        Effect.andThen(leaveSeats),
       ),
     ),
   );

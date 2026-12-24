@@ -362,9 +362,10 @@ const outcomes = Schema.Array(Schema.Struct({ id: ScreenCommandId, outcome: Scre
  * `hello` comes first, once: the bot on the screen, the system, whether the
  * app can use the mouse and the keyboard here (`acts`) or only show things,
  * and whether it can draw over the screen (`draws`) or only write under its
- * bar. The first time, the app opens a link before the person has `agreed`,
- * only to name the AI account to them: the server answers it as any other,
- * and has nothing begin on it. `request` is what the person asks, with the
+ * bar. The app also opens a link on which the person has not `agreed` to
+ * anything: the first time, to name the AI account to them, and later ahead of
+ * a run. The server answers it as any other and readies what a run would wait
+ * for, but tells the model nothing and begins no run on it. `request` is what the person asks, with the
  * screen as it is now; it takes the place of one still running. With `pressed`,
  * the app has begun it: it pressed that, one of the `names` it was given, and the
  * screen is as that left it. `looked` is a

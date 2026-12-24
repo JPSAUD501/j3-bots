@@ -498,18 +498,26 @@ it.effect("leaves what it was at for what the person asks next", () =>
   ),
 );
 
-it.effect("takes the same look again when the model broke off before it said anything", () =>
+it.effect("takes the same look again, in a new conversation, when the model said nothing", () =>
   inDomain(
     Effect.gen(function* () {
       const broke = new ScreenModelFailed({ reason: "unavailable", detail: "gone" });
       const { link, models } = yield* onScreen([
-        { account: CLAUDE, replies: [{ pieces: [], end: broke }, says("done : Here.")] },
+        {
+          account: CLAUDE,
+          replies: [
+            ...Array.from({ length: 4 }, () => says("click 10,20 : Next")),
+            { pieces: [], end: broke },
+            says("done : Here."),
+          ],
+        },
       ]);
       yield* link.request({ text: "Where is it?" });
-      yield* link.next("reply");
+      for (let looks = 1; looks <= 4; looks++) yield* link.looked(yield* link.reply);
       assert.strictEqual((yield* link.reply).next, "nothing");
-      assert.strictEqual(models[0]?.opened.length, 2);
-      assert.include(models[0]?.turns[1]?.text, "Where is it?");
+      // The one readied to take over was open by then: what ended the first may have ended it.
+      assert.strictEqual(models[0]?.opened.length, 3);
+      assert.include(models[0]?.turns[5]?.text, "Where is it?");
     }),
   ),
 );
@@ -1082,28 +1090,31 @@ it.effect(
     ),
 );
 
-it.effect("begins nothing with the AI before the person has agreed, and names the account", () =>
-  inDomain(
-    Effect.gen(function* () {
-      const scripted = scriptedScreenModel({ hears: false, replies: [] });
-      yield* (yield* TestScreenModels).set(CLAUDE, scripted.model);
-      const bot = yield* createBot("Ana");
-      const link = yield* openLink();
-      yield* link.say({
-        type: "hello",
-        protocol: SCREEN_LINK_PROTOCOL_VERSION,
-        botId: bot.id,
-        system: "linux",
-        agreed: false,
-        acts: true,
-        draws: true,
-      });
-      assert.strictEqual((yield* link.next("ready")).account, "Claude");
-      yield* link.say({ type: "bye" });
-      yield* Fiber.await(link.serving);
-      assert.deepStrictEqual(scripted.opened, []);
-    }),
-  ),
+it.effect(
+  "readies the AI before the person has agreed, tells it nothing, and names the account",
+  () =>
+    inDomain(
+      Effect.gen(function* () {
+        const scripted = scriptedScreenModel({ hears: false, replies: [] });
+        yield* (yield* TestScreenModels).set(CLAUDE, scripted.model);
+        const bot = yield* createBot("Ana");
+        const link = yield* openLink();
+        yield* link.say({
+          type: "hello",
+          protocol: SCREEN_LINK_PROTOCOL_VERSION,
+          botId: bot.id,
+          system: "linux",
+          agreed: false,
+          acts: true,
+          draws: true,
+        });
+        assert.strictEqual((yield* link.next("ready")).account, "Claude");
+        yield* link.say({ type: "bye" });
+        yield* Fiber.await(link.serving);
+        assert.strictEqual(scripted.readied(), 1);
+        assert.deepStrictEqual(scripted.opened, []);
+      }),
+    ),
 );
 
 it.effect(
@@ -1155,6 +1166,12 @@ it.effect("refuses a run no account can do, and a link that speaks another versi
       const newer = yield* openLink();
       yield* newer.say({ ...hello, protocol: SCREEN_LINK_PROTOCOL_VERSION + 1 });
       assert.strictEqual(yield* Queue.take(newer.closed), SCREEN_CLOSE_CODES.version);
+
+      // One the person has not agreed to takes nobody's place.
+      const asking = yield* openLink();
+      yield* asking.say({ ...hello, agreed: false });
+      yield* asking.next("refused");
+      assert.strictEqual(yield* Queue.size(link.closed), 0);
 
       const other = yield* openLink();
       yield* other.say(hello);

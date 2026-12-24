@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as TestClock from "effect/testing/TestClock";
+import { type AppServer, codexFailed } from "./appServer.ts";
+import { makeCodexServers } from "./codexServers.ts";
 import { codexEars } from "./ears.ts";
 import { fakeHarness } from "./fakeHarness.ts";
 import type { ScreenEars } from "./model.ts";
@@ -12,6 +19,10 @@ import type { ScreenEars } from "./model.ts";
  * its home says; the offer `fail <message>` is refused so.
  */
 const CODEX = `
+if (process.argv[2] === "debug") {
+  say({ models: [{ slug: "gpt-6.1-terra" }] });
+  process.exit(0);
+}
 listen(({ id, method, params }) => {
   const answer = (result) => say({ id, result });
   if (method === "initialize") answer({});
@@ -28,6 +39,7 @@ listen(({ id, method, params }) => {
     say({ method: "thread/realtime/sdp", params: { threadId: "t", sdp: "answer to " + sdp } });
     say({ method: "turn/started", params: { threadId: "t", turn: { id: "stray" } } });
   }
+  if (method === "thread/unsubscribe") answer({ status: "unsubscribed" });
   if (method === "turn/interrupt") {
     answer({});
     if (process.env.FAKE_ENDS) say({ method: "thread/realtime/closed", params: { threadId: "t", reason: "expired" } });
@@ -44,14 +56,9 @@ const earsOn = Effect.fnUntraced(function* (config: unknown, before = "") {
     harness: "codex",
     script: `process.env.FAKE_CONFIG = ${JSON.stringify(JSON.stringify(config))};${before}${CODEX}`,
   });
-  return {
-    ...fake,
-    ears: codexEars({
-      launch: Effect.succeed(fake.launch),
-      model: "gpt-6.1-terra",
-      folder: fake.folder,
-    }),
-  };
+  const model = "gpt-6.1-terra";
+  const servers = yield* makeCodexServers(fake.folder);
+  return { ...fake, ears: codexEars({ server: servers.of(fake.launch, [model]), model }) };
 });
 /** Has `ears` readied, and then take a call. */
 const take = (ears: ScreenEars, offer: string) =>
@@ -88,7 +95,10 @@ describe.skipIf(process.platform === "win32")("live ears on Codex", () => {
         said.flatMap(({ method, params }) => (method === "turn/interrupt" ? [params] : [])),
         [{ threadId: "t", turnId: "stray" }],
       );
-      assert.strictEqual(said.at(-1)?.method, "thread/realtime/stop");
+      assert.deepStrictEqual(
+        said.slice(-2).map(({ method }) => method),
+        ["thread/realtime/stop", "thread/unsubscribe"],
+      );
     }).pipe(Effect.scoped),
   );
 
@@ -141,7 +151,10 @@ describe.skipIf(process.platform === "win32")("live ears on Codex", () => {
 
   it.live("take no call once their process ended", () =>
     Effect.gen(function* () {
-      const { ears } = yield* earsOn({}, "setTimeout(() => process.exit(), 1_500);");
+      const { ears } = yield* earsOn(
+        {},
+        'if (process.argv[2] !== "debug") setTimeout(() => process.exit(), 1_500);',
+      );
       const failure = yield* Effect.gen(function* () {
         const ready = yield* ears.open;
         while (!(yield* ready.gone)) yield* Effect.sleep("20 millis");
@@ -161,3 +174,43 @@ describe.skipIf(process.platform === "win32")("live ears on Codex", () => {
     }).pipe(Effect.scoped),
   );
 });
+
+it.effect("let go at once of a call the service never answers, and of the process only after", () =>
+  Effect.gen(function* () {
+    const asked: Array<string> = [];
+    let spent = 0;
+    const answers = new Map<string, unknown>([
+      ["config/read", { config: {} }],
+      ["thread/start", { thread: { id: "t" } }],
+    ]);
+    const server: AppServer = {
+      ask: (method) => void asked.push(method),
+      request: (method, _params, decode) =>
+        Effect.mapError(
+          Effect.fromOption(Option.flatMap(Option.some(answers.get(method)), decode)),
+          () => codexFailed("unavailable", method),
+        ),
+      cwd: "/",
+      threads: new Map(),
+      spend: () => void spent++,
+    };
+    const seat = yield* Scope.make();
+    const ears = codexEars({ server: Effect.succeed(server), model: "gpt-6.1-terra" });
+    const ready = yield* ears.open.pipe(Scope.provide(seat));
+    const call = yield* Scope.make();
+    yield* ready
+      .take({ offer: "offer", prompt: "", vocabulary: "" })
+      .pipe(Scope.provide(call), Effect.forkIn(call, { startImmediately: true }));
+    // No time passes: the page goes on to the next account only after it.
+    yield* Scope.close(call, Exit.void);
+    assert.deepStrictEqual(asked, ["thread/realtime/start", "thread/realtime/stop"]);
+    const leaving = yield* Effect.forkChild(Scope.close(seat, Exit.void), {
+      startImmediately: true,
+    });
+    yield* TestClock.adjust("9 seconds");
+    assert.deepStrictEqual([asked.length, spent], [2, 0]);
+    yield* TestClock.adjust("2 seconds");
+    yield* Fiber.join(leaving);
+    assert.deepStrictEqual([asked.at(-1), spent], ["thread/unsubscribe", 1]);
+  }),
+);

@@ -75,9 +75,10 @@ export const makeHearing = Effect.fn("ScreenHearing.make")(function* (input: {
 
   /** The account that takes a call now, and its live voice. */
   const live = Effect.map(input.accounts, (accounts) => {
-    const able = accounts.flatMap(({ provider, model: { ears } }) =>
-      ears === null ? [] : [{ provider, ears }],
-    );
+    const able = accounts.flatMap((account) => {
+      const { ears } = account.model;
+      return ears === null ? [] : [{ ...account, ears }];
+    });
     const heard = able.find(({ provider }) => !silent.has(provider.id));
     if (heard !== undefined) return heard;
     const [longest] = silent.intersection(new Set(able.map(({ provider }) => provider.id)));
@@ -193,6 +194,8 @@ export const makeHearing = Effect.fn("ScreenHearing.make")(function* (input: {
         }),
       } satisfies ScreenHearing;
     }),
+    /** The account that would take the person's call; null when none can. */
+    live,
     /** Readies what would hear the person live, for their first call to be answered sooner. */
     prepare,
     /** Answers the page's call, in place of one there is. */

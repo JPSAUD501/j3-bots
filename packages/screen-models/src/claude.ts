@@ -339,9 +339,16 @@ export const claudeScreenModel = (input: {
   readonly launch: Effect.Effect<HarnessLaunch, ScreenModelFailed>;
   readonly model: string;
   readonly folder: string;
-}): ScreenModel => ({
-  hears: false,
-  ears: null,
-  open: (instructions) =>
-    Effect.flatMap(input.launch, (launch) => open(launch, input.model, input.folder, instructions)),
-});
+}): ScreenModel => {
+  const openWith = (instructions: string) =>
+    Effect.flatMap(input.launch, (launch) => open(launch, input.model, input.folder, instructions));
+  return {
+    hears: false,
+    ears: null,
+    // Each conversation has a process of its own, led by what it is started with, so none is kept.
+    // One that comes and goes leaves its program in the system's memory, which a small computer
+    // takes seconds to read from its disk. It is told nothing.
+    ready: openWith("").pipe(Effect.scoped, Effect.ignore),
+    open: openWith,
+  };
+};

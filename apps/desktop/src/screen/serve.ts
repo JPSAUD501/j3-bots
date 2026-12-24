@@ -28,8 +28,9 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { BrowserWindow, ipcMain, type IpcMainEvent } from "electron";
+import { app, BrowserWindow, ipcMain, type IpcMainEvent } from "electron";
 import type { ServerLink } from "../browser/link.ts";
 import { DesktopSettings } from "../settings.ts";
 import { whenAway } from "./away.ts";
@@ -74,6 +75,11 @@ const OF_ITSELF: ReadonlySet<ScreenBarSaid["_tag"]> = new Set([
 
 /** How often macOS is asked whether the person gave a permission meanwhile. */
 const ASK_AGAIN = Duration.seconds(1);
+
+/** How long the server is not asked again to be ready for a run: it stays so for longer (`codexServers.ts`). */
+const READY_AGAIN_MS = 20 * 60_000;
+/** How long it gets to answer, which takes it up to 20 s right after a start. What it readies then goes on without the link. */
+const READY_WITHIN = Duration.seconds(30);
 
 const systemOf = (platform: NodeJS.Platform): ComputerSystem =>
   platform === "win32" ? "windows" : platform === "darwin" ? "macos" : "linux";
@@ -154,6 +160,10 @@ interface Opened {
   again: (offer: ScreenOffered | null) => void;
 }
 
+/** Whether both are the same bot of the same server. */
+const isSame = (one: NonNullable<ScreenHome>, other: NonNullable<ScreenHome>) =>
+  one.bot.id === other.bot.id && one.pairing === other.pairing;
+
 const nothingRead = { placed: [], whole: false };
 
 const askedBy = ({ goal, entryId }: ScreenOffered): Asked => ({ text: goal, offer: entryId });
@@ -220,6 +230,37 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
         discard: true,
       });
     });
+  });
+
+  /** The link to the person's server, as the bot there is to know this computer. */
+  const linkTo = Effect.fn("screen.linkTo")(function* (link: {
+    readonly to: NonNullable<ScreenHome>;
+    readonly agreed: boolean;
+    readonly acts: boolean;
+    readonly draws: boolean;
+    readonly heard: (frame: ScreenServerFrame) => void;
+    readonly ended: (end: LinkEnd) => void;
+  }) {
+    const server = yield* SubscriptionRef.get(options.serverLink);
+    if (server === null || server.device !== link.to.pairing) {
+      return yield* new RunEnded({ problem: "offline" });
+    }
+    if (!carriesPictures(server.server)) return yield* new RunEnded({ problem: "insecure" });
+    return yield* openLink({
+      origin: server.server,
+      token: server.token,
+      hello: {
+        type: "hello",
+        protocol: SCREEN_LINK_PROTOCOL_VERSION,
+        botId: link.to.bot.id,
+        system: systemOf(process.platform),
+        agreed: link.agreed,
+        acts: link.acts,
+        draws: link.draws,
+      },
+      heard: (frame) => Effect.sync(() => link.heard(frame)),
+      ended: (end) => Effect.sync(() => link.ended(end)),
+    }).pipe(Effect.mapError(() => new RunEnded({ problem: "offline" })));
   });
 
   /** One bot on the screen, from the bar's opening to its close. */
@@ -335,35 +376,6 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
       } satisfies Seen;
     });
 
-    /** The link to the person's server, as the bot there is to know this computer. */
-    const linkTo = Effect.fn("screen.linkTo")(function* (link: {
-      readonly agreed: boolean;
-      readonly acts: boolean;
-      readonly heard: (frame: ScreenServerFrame) => void;
-      readonly ended: (end: LinkEnd) => void;
-    }) {
-      const server = yield* SubscriptionRef.get(options.serverLink);
-      if (server === null || server.device !== request.pairing) {
-        return yield* new RunEnded({ problem: "offline" });
-      }
-      if (!carriesPictures(server.server)) return yield* new RunEnded({ problem: "insecure" });
-      return yield* openLink({
-        origin: server.server,
-        token: server.token,
-        hello: {
-          type: "hello",
-          protocol: SCREEN_LINK_PROTOCOL_VERSION,
-          botId: bot.id,
-          system: systemOf(process.platform),
-          agreed: link.agreed,
-          acts: link.acts,
-          draws: windows.draws,
-        },
-        heard: (frame) => Effect.sync(() => link.heard(frame)),
-        ended: (end) => Effect.sync(() => link.ended(end)),
-      }).pipe(Effect.mapError(() => new RunEnded({ problem: "offline" })));
-    });
-
     /** Whether what a run works with is there, or on its way. */
     let working = false;
     /** What a run works with, all of it, until any of it is lost. */
@@ -375,8 +387,10 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
       const frames = yield* Queue.unbounded<ScreenServerFrame>();
       const openAs = (acts: boolean) =>
         linkTo({
+          to: request,
           agreed: true,
           acts,
+          draws: windows.draws,
           heard: (frame) => {
             Queue.offerUnsafe(frames, frame);
             // There is no run behind such a link, and never will be.
@@ -584,8 +598,10 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
     /** Asks who the pictures and the sound will go to, which only the server knows. */
     const nameAccount = Effect.gen(function* () {
       yield* linkTo({
+        to: request,
         agreed: false,
         acts: system.acts,
+        draws: windows.draws,
         heard: (frame) => {
           if (frame.type !== "ready") return;
           ({ hears } = frame);
@@ -700,11 +716,49 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
     }
   });
 
+  // --- Ahead of a run: the server readies the AI it would run on, which takes seconds.
+  const readying = yield* FiberHandle.make<void>();
+  /** The last bot it was readied for, and when. */
+  let readied: { readonly to: NonNullable<ScreenHome>; readonly at: number } | null = null;
+  const readyServer = Effect.gen(function* () {
+    const to = home;
+    if (!(yield* settings.get).screenAgreed || to === null || open !== null || holding) return;
+    const now = yield* Clock.currentTimeMillis;
+    if (readied !== null && isSame(readied.to, to) && now - readied.at < READY_AGAIN_MS) return;
+    // The page may tell of the bot before the app is linked to its server.
+    yield* SubscriptionRef.changes(options.serverLink).pipe(
+      Stream.filter((server) => server?.device === to.pairing),
+      Stream.runHead,
+    );
+    const answered = yield* Deferred.make<void>();
+    const answer = () => {
+      Deferred.doneUnsafe(answered, Effect.void);
+    };
+    // Not agreed to: no run begins on it, and the model is told nothing.
+    yield* linkTo({
+      to,
+      agreed: false,
+      acts: false,
+      draws: false,
+      heard: ({ type }) => {
+        // Only then: one that could not be asked is asked again at the next focus.
+        if (type === "ready") readied = { to, at: now };
+        if (type === "ready" || type === "refused") answer();
+      },
+      ended: answer,
+    });
+    yield* Deferred.await(answered);
+    // A run finds out by itself what this did not get.
+  }).pipe(Effect.scoped, Effect.timeoutOption(READY_WITHIN), Effect.ignore);
+  const readyAhead = () => {
+    runFork(FiberHandle.run(readying, readyServer, { onlyIfMissing: true }));
+  };
+
   const running = yield* FiberHandle.make<void>();
   // One opening at a time: the one before has let go of everything first.
   const changing = yield* Semaphore.make(1);
   const openOn = (request: ScreenOpen) => {
-    if (open?.request.bot.id === request.bot.id && open.request.pairing === request.pairing) {
+    if (open !== null && isSame(open.request, request)) {
       open.again(request.offer);
       return;
     }
@@ -723,6 +777,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
     runFork(
       changing.withPermits(1)(
         Effect.gen(function* () {
+          yield* FiberHandle.clear(readying);
           yield* FiberHandle.clear(running);
           const fiber = yield* FiberHandle.run(running, run);
           // Not in the run itself, which may be closed before it began.
@@ -742,19 +797,20 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
         const decoded = decodeHome(report);
         if (!options.fromApp(event) || Option.isNone(decoded)) return;
         home = decoded.value;
-        if (home !== null) {
-          runFork(
-            settings.get.pipe(
-              Effect.andThen(({ screenAgreed }) =>
-                // A run may open any time.
-                screenAgreed && open === null
-                  ? Effect.andThen(options.here, ({ prepare }) => prepare)
-                  : Effect.void,
-              ),
+        if (home === null) return;
+        runFork(
+          settings.get.pipe(
+            Effect.andThen(({ screenAgreed }) =>
+              // A run may open any time.
+              screenAgreed && open === null
+                ? Effect.andThen(options.here, ({ prepare }) => prepare)
+                : Effect.void,
             ),
-          );
-        }
+          ),
+        );
+        readyAhead();
       });
+      app.on("browser-window-focus", readyAhead);
       ipcMain.on(IPC_CHANNELS.openScreen, (event, request: unknown) => {
         const decoded = decodeOpen(request);
         if (options.fromApp(event) && Option.isSome(decoded)) openOn(decoded.value);
@@ -762,6 +818,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
     }),
     () =>
       Effect.sync(() => {
+        app.off("browser-window-focus", readyAhead);
         ipcMain.removeAllListeners(IPC_CHANNELS.screenHome);
         ipcMain.removeAllListeners(IPC_CHANNELS.openScreen);
       }),

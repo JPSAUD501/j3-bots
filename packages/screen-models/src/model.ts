@@ -100,6 +100,12 @@ export interface ScreenModel {
   /** Live ears on the same account; null when it has none. */
   readonly ears: ScreenEars | null;
   /**
+   * Readies what its conversations and ears would wait for, where they share
+   * it, ahead of the first of them. The model is told nothing by it, and what
+   * fails is left for them to meet.
+   */
+  readonly ready: Effect.Effect<void>;
+  /**
    * Opens a conversation led by `instructions`, ready for its first turn. It
    * spends nothing of the plan until then.
    */

@@ -23,7 +23,7 @@ import { type HarnessLaunch, ScreenModelFailed } from "./model.ts";
  * its launcher (`inJob`, in `@j3-bots/processes`).
  */
 
-/** The longest message read; one that is longer ends the conversation. */
+/** The longest message read; one that is longer ends all that is on the harness. */
 const MAX_LINE = 32 * 1024 * 1024;
 /** How long it gets to end once its input is closed, then after SIGTERM, then after SIGKILL. */
 const INPUT_CLOSED_GRACE = Duration.millis(500);
@@ -224,7 +224,7 @@ export const startChild = Effect.fn("HarnessChild.start")(function* (
   };
 });
 
-/** Where one conversation's harness keeps what it is started with, and the empty folder it runs in. */
+/** Where a harness keeps what it is started with, and the empty folder it runs in. */
 export interface SessionFolder {
   /** Writes a private file beside the empty folder, and answers its path. */
   readonly write: (name: string, text: string) => Effect.Effect<string, ScreenModelFailed>;
@@ -234,7 +234,7 @@ export interface SessionFolder {
   readonly empty: string;
 }
 
-/** A folder of the conversation's own inside `folder`, removed when the scope closes. */
+/** A folder of the harness's own inside `folder`, removed when the scope closes. */
 export const sessionFolder = Effect.fn("HarnessChild.sessionFolder")(function* (
   folder: string,
 ): Effect.fn.Return<SessionFolder, ScreenModelFailed, Scope.Scope> {

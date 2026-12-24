@@ -15,6 +15,8 @@ import { ScreenModelFailed, type ScreenSession, type ScreenTurn } from "./model.
 
 /** How long the harness gets to end a turn it was told to stop, before the next is refused. */
 const STOP_BUDGET = "10 seconds";
+/** How long it gets when no turn is to come after it. */
+const HALT_BUDGET = "3 seconds";
 
 /** What a driver does for the turns, each at once: what comes of it is told to {@link Turns}. */
 export interface TurnDriver {
@@ -37,6 +39,8 @@ export interface Turns {
   readonly end: (failure: ScreenModelFailed | null) => void;
   /** The harness is gone: the running turn fails, and so does every later one. */
   readonly close: (failure: ScreenModelFailed) => void;
+  /** The conversation is left: the running turn is stopped, and waited for, and there is no other. */
+  readonly halt: Effect.Effect<void>;
 }
 
 interface RunningTurn {
@@ -128,5 +132,12 @@ export const makeTurns = (driver: TurnDriver): Turns => {
     },
     end: finish,
     close,
+    halt: Effect.suspend(() => {
+      closed ??= new ScreenModelFailed({ reason: "unavailable", detail: "it was left" });
+      if (running === null) return Effect.void;
+      const { ended } = running;
+      leave(running);
+      return Effect.asVoid(Effect.timeoutOption(Deferred.await(ended), HALT_BUDGET));
+    }),
   };
 };

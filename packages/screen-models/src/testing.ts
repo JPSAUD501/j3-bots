@@ -22,6 +22,8 @@ export interface ScriptedScreenModel {
   readonly interrupted: () => number;
   /** How many conversations are open. */
   readonly open: () => number;
+  /** How many times it was readied ahead of one. */
+  readonly readied: () => number;
 }
 
 /**
@@ -42,14 +44,17 @@ export const scriptedScreenModel = (input: {
   const turns: Array<ScreenTurn> = [];
   let interrupted = 0;
   let open = 0;
+  let readied = 0;
   return {
     opened,
     turns,
     interrupted: () => interrupted,
     open: () => open,
+    readied: () => readied,
     model: {
       hears: input.hears,
       ears: input.ears ?? null,
+      ready: Effect.sync(() => void readied++),
       open: Effect.fn("ScriptedScreenModel.open")(function* (instructions: string) {
         if (input.refuses !== undefined) return yield* input.refuses;
         const answers = input.beside?.(instructions) ?? null;

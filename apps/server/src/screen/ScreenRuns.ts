@@ -69,8 +69,8 @@ type Hello = Extract<ScreenClientFrame, { readonly type: "hello" }>;
  * there keeps a link open, on which it sends what the person asks with
  * pictures of the screen, and gets the bot's commands. The model runs beside
  * the engine, on an AI account the person is signed in to, with no tool and
- * no file. One link per device; a newer one replaces it. A run lives as long
- * as its link: nothing goes on by itself once it dropped.
+ * no file. One run's link per device; a newer one replaces it. A run lives as
+ * long as its link: nothing goes on by itself once it dropped.
  */
 export class ScreenRuns extends Context.Service<
   ScreenRuns,
@@ -96,7 +96,9 @@ export const layer = Layer.effect(
     const voice = yield* Voice;
     const screens = yield* LiveScreens;
     const store = yield* ScreenRunStore;
+    /** The link of each device's run. */
     const links = new Map<DeviceId, ScreenConnection>();
+    const scope = yield* Effect.scope;
 
     /** A pinned note; nothing when it leads out of its memory folder, as `Workspaces` has it. */
     const pinned = (scope: MemoryScope, path: MemoryPath) =>
@@ -149,6 +151,21 @@ export const layer = Layer.effect(
       return accountsFor(yield* accountsOf(status), { chosen: screenProvider ?? null, own });
     });
 
+    /**
+     * Readies what a run on `accounts` would wait for, ahead of one: the
+     * person is told whose AI sees their screen a moment before they agree to
+     * it, and the app asks when one is likely to come. It outlives the link
+     * that asked, which is closed once it is answered.
+     */
+    const readyAhead = (accounts: ReadonlyArray<ScreenAccount | null>) =>
+      Effect.forEach(
+        new Map(
+          accounts.flatMap((each) => (each === null ? [] : [[each.provider.id, each.model]])),
+        ).values(),
+        (model) => model.ready,
+        { concurrency: "unbounded", discard: true },
+      ).pipe(Effect.forkIn(scope));
+
     /** The run a `hello` opens, or why there is none. */
     const open = Effect.fn("ScreenRuns.open")(function* (
       hello: Hello,
@@ -186,7 +203,11 @@ export const layer = Layer.effect(
         told = yield* hearing.hears;
         yield* send({ type: "ready", account, hears: told });
       });
-      if (!agreed) return yield* ready(first);
+      if (!agreed) {
+        yield* ready(first);
+        yield* readyAhead([first, yield* hearing.live]);
+        return;
+      }
       yield* hearing.prepare;
       const conversation: EntryTarget = { _tag: "conversation", botId };
       const about = {
@@ -267,9 +288,12 @@ export const layer = Layer.effect(
             return yield* new Ended({ code: SCREEN_CLOSE_CODES.version });
           }
           greeted = true;
-          const older = links.get(deviceId);
-          links.set(deviceId, connection);
-          if (older !== undefined) yield* older.close(SCREEN_CLOSE_CODES.replaced);
+          // One before the person agreed has no run, so it takes the place of none.
+          if (frame.agreed) {
+            const older = links.get(deviceId);
+            links.set(deviceId, connection);
+            if (older !== undefined) yield* older.close(SCREEN_CLOSE_CODES.replaced);
+          }
           at = (yield* open(frame, connection)) ?? null;
           return;
         }

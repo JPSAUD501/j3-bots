@@ -17,8 +17,8 @@ import { type Aside, makeAside } from "./aside.ts";
 /** How many of what they said one conversation judges. */
 const TURNS = 60;
 
-/** How long what they said may wait for its meaning, which most often takes one: the bot itself has it by then. */
-const WITHIN = Duration.seconds(5);
+/** How long what they said may wait for its meaning, which most often takes a second: the bot may be held until then. */
+const WITHIN = Duration.seconds(2.5);
 
 type Heard = Extract<ScreenClientFrame, { readonly type: "heard" }>;
 

@@ -15,7 +15,7 @@ import {
 // knows what any word means.
 
 /** How long a judgement is waited for, in ms: past the server's own limit, none comes. */
-const GIVEN_UP = 6_000;
+const GIVEN_UP = 3_500;
 
 /** What the person said, and what was on the screen. */
 export interface Heard {
