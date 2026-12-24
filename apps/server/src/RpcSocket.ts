@@ -3,6 +3,7 @@ import { HTTP_PATHS, NotAuthenticated } from "@j3-bots/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import { identity } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -15,6 +16,8 @@ import * as RpcSchema from "effect/rpc/RpcSchema";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 import { CurrentDevice, DeviceAuth, type SocketCredential } from "./auth/DeviceAuth.ts";
+import { Durability } from "./persistence/Durability.ts";
+import { READS } from "./rpc/reads.ts";
 import { requestFailedOf } from "./telemetry/events.ts";
 import { Telemetry } from "./telemetry/Telemetry.ts";
 
@@ -41,15 +44,23 @@ class DefectGuard extends RpcMiddleware.Service<DefectGuard>()(
   "@j3-bots/server/RpcSocket/DefectGuard",
 ) {}
 
-// A typed failure, which the client shows, is told to usage data as its tag
+// A request that may have written is answered once that is on the disk. A
+// typed failure, which the client shows, is told to usage data as its tag
 // and code alone (`request.failed`), and how long each request took, counted
 // with the others of its kind (`rpc.timed`).
 const defectGuard = Layer.effect(
   DefectGuard,
   Effect.gen(function* () {
     const telemetry = yield* Telemetry;
+    const durability = yield* Durability;
     return DefectGuard.of((effect, { rpc }) => {
       const guarded = effect.pipe(
+        // A client forgets its own copy of what it sent on this answer. When
+        // the disk refuses, the request fails, and sent again under the same
+        // command id it waits here again.
+        READS.has(rpc._tag) || RpcSchema.isStreamSchema(rpc.successSchema)
+          ? identity
+          : Effect.tap(() => durability.patiently.pipe(Effect.orDie)),
         Effect.tapError((error) => telemetry.record(requestFailedOf(error))),
         Effect.catchDefect((defect) =>
           Effect.logError(`The ${rpc._tag} handler failed`, Cause.die(defect)).pipe(

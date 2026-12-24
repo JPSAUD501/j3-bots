@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -27,6 +28,7 @@ import { Entries } from "../entries/Entries.ts";
 import { Layout } from "../Layout.ts";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
 import { Time, timeText } from "../persistence/columns.ts";
+import { Durability } from "../persistence/Durability.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { recordRunFailure } from "../routines/runFailure.ts";
 import { SettingsStore } from "../settings/SettingsStore.ts";
@@ -155,6 +157,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const transaction = transactional(sql);
+    const durability = yield* Durability;
     const engine = yield* Engine;
     const ledger = yield* Ledger;
     const gate = yield* SessionGate;
@@ -888,6 +891,13 @@ export const layer = Layer.effect(
       input: DispatchInput,
       firstSend: boolean,
     ) {
+      // The engine keeps what it is sent, under the key this claim wrote: a
+      // power cut that took the claim back would send the work again, as new.
+      const onDisk = yield* Effect.result(durability.settled);
+      if (Result.isFailure(onDisk)) {
+        yield* notSent(row.id);
+        return yield* postponed(row.id);
+      }
       if (firstSend) {
         return yield* engine.dispatch(input).pipe(
           Effect.flatMap((disposition) => accepted(row, disposition)),

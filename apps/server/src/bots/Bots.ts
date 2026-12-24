@@ -47,6 +47,7 @@ import { Ids } from "../Ids.ts";
 import { WORKSPACE_ENTRIES } from "../home/entries.ts";
 import { Layout } from "../Layout.ts";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
+import { Durability } from "../persistence/Durability.ts";
 import { Rooms } from "../rooms/Rooms.ts";
 import { Sections } from "../sections/Sections.ts";
 import { Routines } from "../routines/Routines.ts";
@@ -270,6 +271,7 @@ export const layer = Layer.effect(
   Bots,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const durability = yield* Durability;
     const store = yield* BotStore;
     const pins = yield* PinStore;
     const rooms = yield* Rooms;
@@ -942,7 +944,17 @@ export const layer = Layer.effect(
               yield* store.remove(input.botId);
               yield* attachments.purge(carried);
               yield* changes.touch({ _tag: "bot", botId: input.botId });
-              yield* sql.afterCommit(workspaces.remove(input.botId, input.deleteFiles));
+              // Its files go only once a power cut can no longer bring the bot back without them.
+              yield* sql.afterCommit(
+                durability.patiently.pipe(
+                  Effect.andThen(workspaces.remove(input.botId, input.deleteFiles)),
+                  Effect.catchTag("NotOnDisk", () =>
+                    Effect.logWarning("A deleted bot's files stay: the disk refused").pipe(
+                      Effect.annotateLogs({ botId: input.botId }),
+                    ),
+                  ),
+                ),
+              );
               yield* sql.afterCommit(browser.withdraw(input.botId));
               yield* sql.afterCommit(screens.remove(input.botId));
               yield* sql.afterCommit(bookmarks.botRemoved);

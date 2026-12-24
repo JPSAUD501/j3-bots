@@ -6,6 +6,8 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as ServerConfig from "../config.ts";
+import { beginStretch } from "./ChangeLog.ts";
+import * as Durability from "./Durability.ts";
 import { runMigrations } from "./Migrations.ts";
 
 // The client opens one connection in WAL mode with a busy timeout. Foreign keys
@@ -14,17 +16,30 @@ const setup = Layer.effectDiscard(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`PRAGMA foreign_keys = ON`;
+    // SQLite's default (FULL) waits for the disk at each commit, and holds the
+    // event loop meanwhile. Here a commit only hands its bytes to the system,
+    // and what must survive a power cut waits for them on its own (`Durability`).
+    yield* sql`PRAGMA synchronous = NORMAL`;
+    // macOS alone: a plain `fsync` leaves the bytes in the disk's own cache.
+    // `Durability` does not, and a checkpoint must not undo what it promised
+    // as it writes over a log that was safe.
+    yield* sql`PRAGMA checkpoint_fullfsync = ON`;
     yield* runMigrations();
+    // `Durability` puts it on the disk before a client can be given a number after it.
+    yield* beginStretch(sql);
   }),
 );
 
-/** The database at `<J3_HOME>/j3.sqlite`, migrated before anything uses it. */
+/** The database at `<J3_HOME>/j3.sqlite`, migrated before anything uses it, and when it is on the disk. */
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const { databasePath } = yield* ServerConfig.ServerConfig;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
-    return setup.pipe(Layer.provideMerge(SqliteClient.layer({ filename: databasePath })));
+    return Durability.layer(databasePath).pipe(
+      Layer.provideMerge(setup),
+      Layer.provideMerge(SqliteClient.layer({ filename: databasePath })),
+    );
   }),
 );

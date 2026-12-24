@@ -56,6 +56,7 @@ import { Diagnostics } from "./diagnostics/Diagnostics.ts";
 import { isJson, readBody, readText } from "./body.ts";
 import { ServerConfig } from "./config.ts";
 import { Devices } from "./devices/Devices.ts";
+import { durableAnswers } from "./durableAnswers.ts";
 import * as HostSocket from "./browser/HostSocket.ts";
 import * as SignInLinkSocket from "./browser/SignInLinkSocket.ts";
 import * as MediaSocket from "./browser/MediaSocket.ts";
@@ -638,6 +639,7 @@ const clientGate = HttpRouter.middleware(
 /** The routes outside the RPC socket. */
 export const routes = Layer.mergeAll(
   clientGate,
+  durableAnswers([HTTP_PATHS.socketTicket, HTTP_PATHS.telegramMiniApp, DIAGNOSTICS_HTTP_PATH]),
   health,
   serverInfo,
   socketTicket,

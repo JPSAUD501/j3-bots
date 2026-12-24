@@ -23,6 +23,7 @@ import packageJson from "../../package.json" with { type: "json" };
 import { DeviceAuth } from "../auth/DeviceAuth.ts";
 import { ServerConfig } from "../config.ts";
 import { Devices } from "../devices/Devices.ts";
+import { durableAnswers } from "../durableAnswers.ts";
 import * as Home from "../home/Home.ts";
 import { ServerBrowser, withBrowser } from "../browser/server/ServerBrowser.ts";
 import { EngineState } from "../engine/EngineState.ts";
@@ -81,6 +82,7 @@ const offerPairing = Effect.gen(function* () {
 });
 
 const routes = Layer.mergeAll(
+  durableAnswers([ADMIN_PATHS.runningWork, ADMIN_PATHS.shutdown]),
   Layer.unwrap(
     Effect.gen(function* () {
       const startedAt = yield* DateTime.now;

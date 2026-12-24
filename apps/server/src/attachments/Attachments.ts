@@ -36,6 +36,7 @@ import { sha256 } from "../hash.ts";
 import { Ids } from "../Ids.ts";
 import { Layout, type PrivateLocationExposed } from "../Layout.ts";
 import { json, Time, timeText } from "../persistence/columns.ts";
+import { Durability } from "../persistence/Durability.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { Previews } from "./previews/Previews.ts";
 
@@ -217,6 +218,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const transaction = transactional(sql);
+    const durability = yield* Durability;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const layout = yield* Layout;
@@ -561,8 +563,14 @@ export const layer = Layer.effect(
       return rows.map((row) => AttachmentId.make(row.id));
     }, Effect.orDie);
 
-    /** Removes a blob's bytes once no row refers to them. */
-    const removeBytes = (blob: BlobFile) => blobFiles.withPermits(1)(removeUnreferenced(blob));
+    /** Removes a blob's bytes once no row refers to them, nor could again after a power cut. */
+    const removeBytes = (blob: BlobFile) =>
+      durability.patiently.pipe(
+        Effect.andThen(blobFiles.withPermits(1)(removeUnreferenced(blob))),
+        Effect.catchTag("NotOnDisk", () =>
+          Effect.logWarning("A deleted file's bytes stay: the disk refused"),
+        ),
+      );
 
     const purge = Effect.fn("Attachments.purge")(function* (
       attachmentIds: ReadonlyArray<AttachmentId>,

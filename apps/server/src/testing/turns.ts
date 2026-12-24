@@ -395,7 +395,7 @@ export const sendToBot = (botId: BotId, text: string) =>
   });
 
 /** The target's entries, oldest first. */
-const history = (target: EntryTarget) =>
+export const history = (target: EntryTarget) =>
   Effect.gen(function* () {
     const entries = yield* Entries;
     const page = yield* entries.history({
