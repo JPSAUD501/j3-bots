@@ -417,5 +417,5 @@ export const openX11Hands =
       const hands = yield* actWith(fingers);
       if (ended) return yield* failed;
       open = true;
-      return { ...hands, hearsEscape: true } satisfies Hands;
+      return { ...hands, hearsEscape: true, tellsPresses: true } satisfies Hands;
     });

@@ -118,6 +118,7 @@ const openRun = Effect.fn("test.openRun")(function* (
       keeps: Effect.succeed(false),
       holds: Effect.sync(() => holds),
       hearsEscape: true,
+      tellsPresses: true,
     },
     screen: () => ({ width: 1000, height: 800 }),
     look: () => Effect.succeed({ picture: { ...PICTURE }, pointer: null }),
@@ -456,6 +457,33 @@ it.effect("has the frames of a new reply take the place of the last one's", () =
     yield* reply([box(200, "Your calendar")]);
     assert.deepStrictEqual(notes(), ["Your calendar"]);
   }).pipe(Effect.scoped),
+);
+
+const HERE: ScreenCommand = {
+  _tag: "draw",
+  shape: { _tag: "text", at: { x: 10, y: 10 }, text: "Here" },
+  pen: { color: null, weight: "normal" },
+};
+
+it.effect(
+  "keeps what it draws from one request to the next, until the person uses the screen",
+  () =>
+    Effect.gen(function* () {
+      const { run, view, reply, said } = yield* openRun();
+      const done: ScreenCommand = { _tag: "done", text: null, leaves: false };
+      run.ask(wrote("draw it"));
+      yield* TestClock.adjust(0);
+      yield* reply([HERE, HERE, done], "nothing");
+      run.person("stirred");
+      yield* TestClock.adjust(20_000);
+      run.ask(wrote("and another"));
+      yield* TestClock.adjust(0);
+      assert.isTrue(said.some((frame) => frame.type === "request" && frame.drawn));
+      yield* reply([HERE, done], "nothing");
+      assert.strictEqual(view().drawing.length, 3);
+      run.person("used");
+      assert.deepStrictEqual(view().drawing, []);
+    }).pipe(Effect.scoped),
 );
 
 it.effect("leaves nothing drawn over a page it scrolls", () =>
@@ -1224,7 +1252,7 @@ it.effect(
       run.spoken(listens);
       yield* TestClock.adjust(0);
       assert.deepStrictEqual(said, [
-        { type: "glance", picture: { ...PICTURE, own: null }, pointer: null },
+        { type: "glance", picture: { ...PICTURE, own: null }, pointer: null, drawn: false },
       ]);
       hears(run, "Open the first order");
       yield* TestClock.adjust(0);

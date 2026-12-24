@@ -115,7 +115,7 @@ interface Loan {
  */
 export const actWith = Effect.fnUntraced(function* (
   fingers: Fingers,
-): Effect.fn.Return<Omit<Hands, "hearsEscape">, never, Scope.Scope> {
+): Effect.fn.Return<Omit<Hands, "hearsEscape" | "tellsPresses">, never, Scope.Scope> {
   let loan: Loan | null = null;
   /** Where the drag under way began. */
   let grabbed: SystemPoint | null = null;

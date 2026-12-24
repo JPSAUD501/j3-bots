@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type {
-  ComputerSystem,
-  Language,
-  ScreenArea,
-  ScreenCommandFailure,
-  ScreenMoment,
-  ScreenOutcome,
-  ScreenPoint,
-  ScreenSaid,
+import {
+  type ComputerSystem,
+  type Language,
+  MAX_SCREEN_LINE_POINTS,
+  type ScreenArea,
+  type ScreenCommandFailure,
+  type ScreenMoment,
+  type ScreenOutcome,
+  type ScreenPoint,
+  type ScreenSaid,
 } from "@j3-bots/contracts";
 import type { DigestMessage } from "./envelope.ts";
 import { fill, orElse, readTemplate, UNNAMED_OPERATOR } from "./instructions.ts";
@@ -55,6 +56,13 @@ const SHOWS: ReadonlyArray<Taught> = [
 /** The same where the app can draw over the screen: at the thing itself. */
 const DRAWN: ReadonlyArray<Taught> = [
   ["box X,Y X,Y : words", "a frame around an area, corner to corner, with your words beside it"],
+  [
+    "draw line X,Y X,Y X,Y",
+    `a line through up to ${MAX_SCREEN_LINE_POINTS} points, all on the picture; \`curve\` for a smooth one, \`arrow\` for that with a head at its end`,
+  ],
+  ["draw circle X,Y X,Y", "a round shape that fills an area, corner to corner; `rect` too"],
+  ["draw text X,Y : words", "words alone, their middle at that point"],
+  ["clear", "takes everything you drew with `draw` off the screen"],
   [
     "ask : question",
     "a yes or no only your user gives. It shows right under the words of the `box` before it, when there is one: those say what it is about, and the question only asks, as in `Send it?`",
@@ -115,7 +123,10 @@ ${
   acts
     ? "- When they want to be told what you do, put a `box` on each thing that says what you do there and why, right before you do it.\n"
     : ""
-}- Your boxes leave by themselves: when you act on them, when you draw in a later answer, when your user goes on.
+}- Your boxes leave by themselves: when you act on them, when a later answer has a box, when your user goes on.
+- \`draw\` is for what a frame does not show: a way from one thing to another, a part ringed by hand, a sketch, whatever they want drawn. After the shape may come \`filled\`, \`thin\` or \`thick\`, and a color, as \`#1f6feb\` or red, orange, yellow, green, blue, purple, pink, brown, gray, black, white; without one it has yours: \`draw circle filled thin red 300,200 360,260\`. The first point again at the end closes a line.
+- Your user watches it come: a \`doing\` and its first line at once, never planned whole before that, and the rest worked out as you draw. A picture takes as many of them as it needs to look like the thing: what lies behind first, and large enough to see, where it covers little they need unless they say where.
+- What you drew stays until \`clear\`, or until your user clicks or types. It does not move with what is under it, so \`clear\` before you scroll or open something else there. The picture may not show it: you are told while it is there. To change a part of it, \`clear\` and draw it again.
 `;
 
 const hearing = (acts: boolean, draws: boolean): string => `
@@ -230,6 +241,8 @@ export interface ScreenRecap {
   }>;
   /** What the bot did and said about the request at hand, oldest first. */
   readonly steps: ReadonlyArray<string>;
+  /** Its own lines that drew what is still over the screen, whichever request they were for. */
+  readonly drew: ReadonlyArray<string>;
 }
 
 /** The picture a look goes with, as the model is told of it. */
@@ -247,6 +260,8 @@ export interface ScreenLookInput {
   readonly picture: ScreenLookPicture | null;
   /** Where the person's pointer is on it. */
   readonly pointer: ScreenPoint | null;
+  /** What it drew is still over the screen. */
+  readonly drawn: boolean;
   /** The name of the bot's color, which its own pointer has. */
   readonly color: string;
   /**
@@ -348,6 +363,12 @@ const recapLines = (recap: ScreenRecap): ReadonlyArray<string> => [
     ? []
     : ["What you did about it so far:", ...recap.steps.map((step) => `- ${defuseTags(step)}`)]),
 ];
+
+/** What it drew is still there: with `drew` for one that never wrote those lines itself. */
+const drawnLines = (drew: ReadonlyArray<string>): ReadonlyArray<string> =>
+  drew.length === 0
+    ? ["What you drew is still on the screen."]
+    : ["What you drew is still on the screen:", ...drew.map((line) => `- \`${defuseTags(line)}\``)];
 
 const ASKS = {
   new: "Your user asks",
@@ -603,6 +624,7 @@ export const renderScreenLook = (input: ScreenLookInput): string => {
         ]),
     ...(input.recap === null ? [] : recapLines(input.recap)),
     pictureLine(input),
+    ...(input.drawn ? drawnLines(input.recap?.drew ?? []) : []),
   ];
   return lines.join("\n");
 };

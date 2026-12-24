@@ -349,6 +349,7 @@ export const handsOf = (helper: Helper): HandsAhead => {
       leave: Effect.ignore(ask("leave")),
       holds: Effect.orElseSucceed(ask("holds"), () => false),
       hearsEscape: true,
+      tellsPresses: true,
       reads,
     };
   });

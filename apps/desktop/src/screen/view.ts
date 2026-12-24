@@ -5,6 +5,7 @@ import type {
   ScreenMark,
   ScreenPhase,
   ScreenProblem,
+  ScreenStroke,
 } from "@j3-bots/desktop-bridge/screen";
 
 /** What a run shows: the parts of the bar that are its to say, and the marks over the screen. */
@@ -14,6 +15,8 @@ export interface RunView {
   readonly hears: ScreenBar["hears"];
   readonly account: ScreenBar["account"];
   readonly marks: ReadonlyArray<ScreenMark>;
+  /** What the bot drew, apart from its frames: these it keeps for as long as it wants. */
+  readonly drawing: ReadonlyArray<ScreenStroke>;
   readonly cursor: ScreenCursor | null;
 }
 

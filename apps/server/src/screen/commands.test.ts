@@ -70,6 +70,39 @@ describe("a line of a screen reply", () => {
     assert.strictEqual(commandsIn("box 10,20 : Here"), "unread");
   });
 
+  it("reads what to draw, with its look before or after its places, and draws nothing half understood", () => {
+    const area = { from: { x: 10, y: 20 }, to: { x: 90, y: 60 } };
+    assert.deepStrictEqual(commandsIn("draw circle filled red thick 90,60 10,20"), [
+      {
+        _tag: "draw",
+        shape: { _tag: "oval", area, filled: true },
+        pen: { color: "#e03131", weight: "thick" },
+      },
+    ]);
+    assert.deepStrictEqual(commandsIn("draw arrow 10,20 40, 40 90,60 #1F6FEB"), [
+      {
+        _tag: "draw",
+        shape: {
+          _tag: "path",
+          points: [area.from, { x: 40, y: 40 }, area.to],
+          smooth: true,
+          arrow: true,
+          filled: false,
+        },
+        pen: { color: "#1f6feb", weight: "normal" },
+      },
+    ]);
+    for (const line of [
+      "draw line 10,20",
+      "draw line 10,20 1300,60",
+      "draw circle mauve 10,20 90,60",
+      "draw text 10,20",
+      "draw a house",
+    ]) {
+      assert.strictEqual(commandsIn(line), "unread");
+    }
+  });
+
   it("asks all the same when a question names a place", () => {
     for (const line of ["ask : Send it?", "ask 10,20 : Send it?", "ask 10,20 90,60 : Send it?"]) {
       assert.deepStrictEqual(commandsIn(line), [{ _tag: "ask", text: "Send it?" }]);

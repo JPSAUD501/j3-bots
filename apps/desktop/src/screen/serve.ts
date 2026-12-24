@@ -90,6 +90,7 @@ const OPENING: RunView = {
   hears: null,
   account: null,
   marks: [],
+  drawing: [],
   cursor: null,
 };
 
@@ -141,8 +142,6 @@ export interface ScreenOptions {
     readonly window: BrowserWindow;
     readonly private: boolean;
   }>;
-  /** Whether where the app's other windows stand is known here: never on Wayland. */
-  readonly knowsPlaces: boolean;
   /** Puts away the windows that come and go by themselves, before the others are minimized. */
   readonly putAway: () => void;
   /** Shows the main window: what the shortcut does while there is no bot to open. */
@@ -288,17 +287,24 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
       return seen.reading;
     };
     const showBar = () => {
-      const { marks: _marks, cursor: _cursor, ...bar } = view;
+      const { marks: _marks, drawing: _drawing, cursor: _cursor, ...bar } = view;
       runFork(windows.bar({ ...bar, bot, ...able }));
     };
     const show = (next: RunView) => {
-      const drawn = next.marks !== view.marks || next.cursor !== view.cursor;
+      const drawn =
+        next.marks !== view.marks || next.drawing !== view.drawing || next.cursor !== view.cursor;
       view = next;
       // The frames first: the bar goes beside the one it asks about.
       if (drawn && windows.draws) {
-        const { marks, cursor } = next;
+        const { marks, drawing, cursor } = next;
         runFork(
-          windows.marks({ bot, marks, cursor, reading: marks.length > 0 ? readingNow() : null }),
+          windows.marks({
+            bot,
+            marks,
+            drawing,
+            cursor,
+            reading: marks.length > 0 ? readingNow() : null,
+          }),
         );
       }
       showBar();
@@ -532,7 +538,14 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
         Effect.sync(() => {
           working = false;
           waits = false;
-          show({ ...view, phase: problemPhase(problem), hears: null, marks: [], cursor: null });
+          show({
+            ...view,
+            phase: problemPhase(problem),
+            hears: null,
+            marks: [],
+            drawing: [],
+            cursor: null,
+          });
         }),
       ),
     );

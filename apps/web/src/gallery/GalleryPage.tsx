@@ -408,7 +408,14 @@ import { ShownThemesProvider } from "../themes/ThemeRuntime";
 import { sampleSentEvents } from "./usageData";
 import { SentPanel } from "../components/UsageData";
 import { useSampleSecrets } from "./sampleSecrets";
-import { sampleBar, sampleCursor, sampleMarks, screenBotOf, screenProblems } from "./sampleScreen";
+import {
+  sampleBar,
+  sampleCursor,
+  sampleDrawing,
+  sampleMarks,
+  screenBotOf,
+  screenProblems,
+} from "./sampleScreen";
 import { ShortcutSetting } from "../components/ShortcutSetting";
 import type { EarsState } from "../screen/ears";
 import { ScreenBar, type ScreenBarProps } from "../screen/ScreenBar";
@@ -2707,7 +2714,27 @@ function OnYourScreenSection() {
               <ScreenMarks
                 bot={screenBotOf(scout)}
                 marks={sampleMarks}
+                drawing={[]}
                 cursor={sampleCursor}
+                bar={null}
+                reading={null}
+                onNotes={() => {}}
+              />
+            </div>
+          </Frame>
+          <Frame
+            label="What it draws there by hand: lines, shapes and words, in its color or another"
+            width={760}
+            height={420}
+            replay
+          >
+            <div className="relative h-full">
+              <SamplePage theme={theme} />
+              <ScreenMarks
+                bot={screenBotOf(scout)}
+                marks={[]}
+                drawing={sampleDrawing}
+                cursor={null}
                 bar={null}
                 reading={null}
                 onNotes={() => {}}

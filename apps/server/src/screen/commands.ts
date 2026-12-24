@@ -8,6 +8,7 @@ import {
   type ScreenArea,
   ScreenCommand,
   type ScreenModifier,
+  type ScreenPen,
   type ScreenPoint,
 } from "@j3-bots/contracts";
 import * as Option from "effect/Option";
@@ -47,6 +48,8 @@ const VERBS = new Set([
   "wait",
   "doing",
   "box",
+  "draw",
+  "clear",
   "say",
   "ask",
   "done",
@@ -209,6 +212,67 @@ const clickOf = (words: ReadonlyArray<string>, at: ScreenPoint | null, name: str
   return commandsOf([{ _tag: "click", at, button, times, held: [...held], target: labelOf(name) }]);
 };
 
+/** The colors a drawing's are named by. Any other is written as `#1f6feb`. */
+const COLORS: ReadonlyMap<string, string> = new Map([
+  ["red", "#e03131"],
+  ["orange", "#f76707"],
+  ["yellow", "#ffd43b"],
+  ["green", "#2f9e44"],
+  ["blue", "#1971c2"],
+  ["purple", "#9c36b5"],
+  ["pink", "#f06595"],
+  ["brown", "#8f5a34"],
+  ["gray", "#868e96"],
+  ["black", "#1a1a1a"],
+  ["white", "#ffffff"],
+]);
+
+/** What `draw` was given to draw, how it looks and where, in whatever order that is written. */
+const drawOf = (
+  [kind, ...rest]: ReadonlyArray<string>,
+  picture: ReadOn["picture"],
+  text: string,
+): ReadLine => {
+  let color: ScreenPen["color"] = null;
+  let weight: ScreenPen["weight"] = "normal";
+  let filled = false;
+  const places: Array<string> = [];
+  for (const word of rest) {
+    const named = COLORS.get(word) ?? (/^#[\da-f]{6}$/i.test(word) ? word.toLowerCase() : null);
+    if (/^\d/.test(word)) places.push(word);
+    else if (named !== null) color = named;
+    else if (word === "thin" || word === "thick") weight = word;
+    else if (word === "filled") filled = true;
+    else return UNREAD;
+  }
+  const shape = () => {
+    switch (kind) {
+      case "line":
+      case "curve":
+      case "arrow":
+        return {
+          _tag: "path",
+          points: places.map(pointOn(picture)),
+          smooth: kind !== "line",
+          arrow: kind === "arrow",
+          filled,
+        };
+      case "circle":
+      case "rect":
+        return {
+          _tag: kind === "rect" ? "rect" : "oval",
+          area: places.length === 2 ? areaOn(picture)(places[0], places[1]) : null,
+          filled,
+        };
+      case "text":
+        return { _tag: "text", at: pointOn(picture)(places[0]), text: labelOf(text) };
+      default:
+        return null;
+    }
+  };
+  return commandsOf([{ _tag: "draw", shape: shape(), pen: { color, weight } }]);
+};
+
 /** A line in its parts: its verb, the words after it, and its text, null before a colon opens one. */
 const partsOf = (written: string) => {
   const line = written.replace(/\r$/, "");
@@ -265,6 +329,10 @@ export const readLine = (line: string, on: ReadOn): ReadLine => {
       return commandsOf([{ _tag: "drag", from: pointOf(words[0]), to: pointOf(words[1]) }]);
     case "box":
       return commandsOf([{ _tag: "box", area: areaOf(words[0], words[1]), text: labelOf(text) }]);
+    case "draw":
+      return drawOf(words, picture, text);
+    case "clear":
+      return plain ? commandsOf([{ _tag: "clear" }]) : NOTHING;
     case "scroll": {
       const [direction, steps, at] = words;
       return commandsOf([

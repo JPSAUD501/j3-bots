@@ -14,8 +14,10 @@ import {
   SCREEN_PICTURE_SIDE,
   ScreenHearing,
   ScreenListenId,
+  ScreenPen,
   ScreenRequestFailure,
   ScreenWords,
+  screenShape,
 } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 
@@ -390,6 +392,17 @@ export const ScreenMark = Schema.Struct({
 });
 export type ScreenMark = typeof ScreenMark.Type;
 
+/** How long a drawn line takes to come, in ms. */
+export const SCREEN_STROKE_MS = 420;
+
+/** One thing the bot drew over the screen. */
+export const ScreenStroke = Schema.Struct({
+  id: MarkId,
+  shape: screenShape(ScreenSpot),
+  pen: ScreenPen,
+});
+export type ScreenStroke = typeof ScreenStroke.Type;
+
 /**
  * The bot's own pointer, which is only drawn (decision 0194): it set off for
  * `to` the `move`th time, in the time `screenTravel.ts` has, and rests there.
@@ -430,6 +443,8 @@ export type ScreenReading = typeof ScreenReading.Type;
 export const ScreenMarks = Schema.Struct({
   bot: ScreenBot,
   marks: Schema.Array(ScreenMark),
+  /** What it drew, in order: each lies over those before it. */
+  drawing: Schema.Array(ScreenStroke),
   /** From the bot's first act at a point until it is stopped, or the person goes on by themselves. */
   cursor: Schema.NullOr(ScreenCursor),
   bar: Schema.NullOr(ScreenPart),

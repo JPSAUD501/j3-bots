@@ -44,6 +44,7 @@ const picture = { width: 1280, height: 720, own: null, bar: null };
 const look: ScreenLookInput = {
   picture,
   pointer: { x: 4, y: 5 },
+  drawn: false,
   color: "tangerine",
   request: null,
   said: null,

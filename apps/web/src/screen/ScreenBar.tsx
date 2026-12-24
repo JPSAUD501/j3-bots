@@ -394,9 +394,11 @@ export function ScreenBar({
       ? t("screenBar.looking")
       : phase._tag === "opening"
         ? t("screenBar.opening")
-        : hears
-          ? t("screenBar.microphone.starting")
-          : "";
+        : listening
+          ? t("screenBar.listening")
+          : hears
+            ? t("screenBar.microphone.starting")
+            : "";
 
   const deafAtRest = phase._tag === "ready" && deaf && !finished;
   const listens = deafAtRest && mode === "line";
