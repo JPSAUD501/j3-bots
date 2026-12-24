@@ -547,7 +547,8 @@ export const layer = Layer.effect(
         viewers: new Set(),
         asked: yield* SubscriptionRef.make(asked),
         pictureless: false,
-        host: Option.none(),
+        // Known before its first socket joins, which may send what the person typed at once.
+        host: Option.flatten(yield* Stream.runHead(watched.value.host)),
         latest: null,
         owed: null,
         viewport: null,
