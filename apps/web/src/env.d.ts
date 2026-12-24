@@ -13,4 +13,6 @@ interface ImportMetaEnv {
 declare module "virtual:j3-bots/messages/*" {
   const messages: import("@j3-bots/i18n").Messages;
   export default messages;
+  /** The sentences only the code the window loads later can show. */
+  export const later: () => Promise<{ readonly default: import("@j3-bots/i18n").Messages }>;
 }

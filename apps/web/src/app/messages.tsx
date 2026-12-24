@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Language } from "@j3-bots/contracts";
-import { i18nOf, type I18n, type Messages, resolveLocale } from "@j3-bots/i18n";
+import { type I18n, resolveLocale } from "@j3-bots/i18n";
 import { useLocation } from "@tanstack/react-router";
 import { use, useDeferredValue, useEffect, type ReactNode } from "react";
 import { usePreferences } from "../preferences/preferences";
 import { I18nValue } from "./context";
+import { readSentences, type Sentences } from "./sentences";
 import { type WebWindow, windowOf } from "./windows";
 
 /**
  * Each window's sentences in each language, a chunk of its own: the part of
  * that language's catalog the window's code can show (i18n/plugin.ts).
  */
-const loaders: Readonly<
-  Record<WebWindow, Readonly<Record<Language, () => Promise<{ readonly default: Messages }>>>>
-> = {
+const loaders: Readonly<Record<WebWindow, Readonly<Record<Language, () => Promise<Sentences>>>>> = {
   app: {
     en: () => import("virtual:j3-bots/messages/app/en"),
     "pt-BR": () => import("virtual:j3-bots/messages/app/pt-BR"),
@@ -52,23 +51,13 @@ const loaders: Readonly<
   },
 };
 
-/** Each window's sentences in a language, fetched the first time they are read. */
-const loaded = new Map<string, Promise<I18n>>();
-const i18nFor = (webWindow: WebWindow, locale: Language): Promise<I18n> => {
-  const part = `${webWindow}/${locale}`;
-  const known = loaded.get(part);
-  if (known !== undefined) return known;
-  const loading = loaders[webWindow][locale]().then((module) => i18nOf(locale, module.default));
-  loaded.set(part, loading);
-  // One that failed is fetched again the next time it is read.
-  loading.catch(() => loaded.delete(part));
-  return loading;
-};
+const i18nFor = (webWindow: WebWindow, locale: Language): Promise<I18n> =>
+  readSentences(`${webWindow}/${locale}`, locale, loaders[webWindow][locale]);
 
 /**
  * Interface text in the operator's language: their choice, or the browser's.
  * The page fetches only its window's sentences, in the language it shows,
- * and shows nothing before they have loaded; when the operator picks another
+ * and shows nothing before those of its first code have loaded; when the operator picks another
  * language, it stays in the one it shows until the new one has.
  */
 export function I18nProvider({ locale, children }: { locale?: Language; children: ReactNode }) {
