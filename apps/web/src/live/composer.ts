@@ -33,6 +33,7 @@ export interface ComposerSource {
     | "draftsLoading"
     | "draftsFailed"
     | "draftNotSaved"
+    | "replyAside"
     | "conversationMentions"
     | "quotes"
     | "quoteComments"
@@ -50,6 +51,7 @@ export interface ComposerSource {
     | "retryDrafts"
     | "restoreDraft"
     | "dismissDraftOffer"
+    | "setReplyAside"
     | "connectorPrompts"
     | "renderPrompt"
     | "dictation"
@@ -83,6 +85,7 @@ export function useComposerSource(
   const draftsLoading = useReadable(j3.draftsSwitching);
   const draftsFailed = useReadable(j3.draftsReadFailed);
   const notSaved = useReadable(j3.draftsNotSaved);
+  const repliesAside = useReadable(j3.repliesAside);
   const conversationMentions = useReadable(j3.conversationMentions);
   const quotes = useReadable(j3.quotes);
   const quoteComments = useReadable(j3.quoteComments);
@@ -107,6 +110,7 @@ export function useComposerSource(
       draftsLoading,
       draftsFailed,
       draftNotSaved: (asked) => notSaved.has(targetKey(asked)),
+      replyAside: (asked) => repliesAside.get(targetKey(asked)) ?? null,
       conversationMentions,
       quotes,
       quoteComments,
@@ -127,6 +131,7 @@ export function useComposerSource(
       restoreDraft: j3.restoreDraft,
       retryDrafts: j3.retryDrafts,
       dismissDraftOffer: j3.dismissDraftOffer,
+      setReplyAside: j3.setReplyAside,
       sendDraft: (asked, addressing) => void send(asked, addressing),
       connectorPrompts: (botId) =>
         j3.connectors

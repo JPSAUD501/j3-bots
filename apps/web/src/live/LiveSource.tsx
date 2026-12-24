@@ -1004,6 +1004,7 @@ function useLocalHere(origin: URL) {
 const loadingView: ConversationView = {
   phase: "loading",
   answered: false,
+  stale: true,
   items: [],
   hasOlder: false,
   loadingOlder: false,
@@ -1016,6 +1017,7 @@ const viewOf = (state: ConversationState | null): ConversationView =>
     : {
         phase: state.phase,
         answered: state.answered,
+        stale: state.stale,
         items: state.items,
         hasOlder: state.hasOlder,
         loadingOlder: state.loadingOlder,

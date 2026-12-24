@@ -330,8 +330,9 @@ export interface ConversationState {
   readonly stale: boolean;
   /**
    * The server has said how the conversation stands at least once since this
-   * window opened it, and what shows goes on from that. Until then it is only
-   * what the device kept, which may end long before the conversation does.
+   * window last opened it, and what shows goes on from that. Until then it is
+   * only what the device kept, or what this window held when it left, which
+   * may end long before the conversation does.
    */
   readonly answered: boolean;
   /** Entries by `order`, then this client's outgoing messages in the order they were sent. */
@@ -700,6 +701,8 @@ export const layer = Layer.effect(
         // numbered; `applied` is the latest whose first frame it holds.
         let reads = 0;
         let applied = 0;
+        // Whether a read's first frame came since the store was last put to use.
+        let answered = false;
         // Its accepted messages, with the reads it had started when it learned of each.
         const acceptedAt = new Map<CommandId, number>();
         // Open when an accepted message waits for a read started after it.
@@ -727,7 +730,7 @@ export const layer = Layer.effect(
           return {
             phase,
             stale,
-            answered: applied > 0,
+            answered,
             items: [...sorted().map(drawnEntry), ...outgoing],
             hasOlder,
             loadingOlder,
@@ -800,7 +803,10 @@ export const layer = Layer.effect(
             sequence = frame.sequence;
           }
           // The first frame of a read says how things stood when it started, even when nothing changed.
-          if (read !== null) applied = read;
+          if (read !== null) {
+            applied = read;
+            answered = true;
+          }
           stale = false;
           settle();
           if (frame._tag === "snapshot" || frame.upsert.length > 0) {
@@ -861,22 +867,15 @@ export const layer = Layer.effect(
 
         const live = connection
           .eachSession((client) =>
-            Effect.suspend(() => {
-              // A resumed subscription sends only what changed, which may be nothing.
-              if (sequence !== null) {
-                stale = false;
-                publish();
-              }
-              return follow(client).pipe(
-                Effect.asVoid,
-                Effect.ensuring(
-                  Effect.sync(() => {
-                    stale = true;
-                    publish();
-                  }),
-                ),
-              );
-            }),
+            follow(client).pipe(
+              Effect.asVoid,
+              Effect.ensuring(
+                Effect.sync(() => {
+                  stale = true;
+                  publish();
+                }),
+              ),
+            ),
           )
           .pipe(
             Effect.catchTag("NotFound", () =>
@@ -886,7 +885,15 @@ export const layer = Layer.effect(
               }),
             ),
           );
-        const run = Effect.andThen(seed, live);
+        // Let go of, it follows nothing: used again, it waits for the server to say how things stand.
+        const run = Effect.andThen(seed, live).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              answered = false;
+              publish();
+            }),
+          ),
+        );
 
         const loadOlder = Effect.suspend(() => {
           const oldest = sorted()[0];

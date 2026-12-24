@@ -4338,6 +4338,7 @@ function ComposerDemo({
   const draft = useDemoDraft(initial, initialMentions, initialQuotes, initialPages);
   const [files, setFiles] = useState(initialFiles);
   const [replaced, setReplaced] = useState(initialReplaced);
+  const [aside, setAside] = useState(false);
   return (
     <div ref={frame}>
       <Composer
@@ -4359,7 +4360,8 @@ function ComposerDemo({
         onSend={() => draft.reset("")}
         dictation={dictation}
         {...(mentionable === undefined ? {} : { mentionable })}
-        suggestion={suggestion}
+        suggestion={aside ? null : suggestion}
+        onSetAside={() => setAside(true)}
         {...(replaced === null
           ? {}
           : {

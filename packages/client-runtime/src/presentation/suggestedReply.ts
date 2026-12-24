@@ -2,6 +2,7 @@
 import {
   type EntryPreview,
   entryStanding,
+  type MessageEntry,
   type RosterItem,
   type SuggestedReply,
 } from "@j3-bots/contracts";
@@ -24,13 +25,13 @@ const isSaid = (kind: ConversationItem["_tag"] | EntryPreview["kind"]): boolean 
 };
 
 /**
- * Whether what was said at `saidAt` is the last word for now: nobody in a room
- * is at work, and a bot is not in the turn it said it in, or stopped on a card
- * or a failure. A turn it started since, as for a room or a routine, leaves
- * the offer where it is, so it does not come and go with work the operator
- * does not follow.
+ * Whether `said` is the last word for now: nobody in a room is at work, and a
+ * bot is not in the turn it said it in, or stopped on a card or a failure. A
+ * turn it started since, as for a room, and a routine's, whenever it began,
+ * leave the offer where it is, so it does not come and go with work the
+ * operator does not follow.
  */
-const isLastWord = (place: Place, saidAt: DateTime.Utc): boolean => {
+const isLastWord = (place: Place, said: Pick<MessageEntry, "id" | "createdAt">): boolean => {
   if (place._tag === "room") return place.room.status === "active" && place.room.work === "none";
   const { state } = place.bot;
   switch (state._tag) {
@@ -38,7 +39,10 @@ const isLastWord = (place: Place, saidAt: DateTime.Utc): boolean => {
       return true;
     case "thinking":
     case "working":
-      return DateTime.isGreaterThan(state.since, saidAt);
+      // A routine runs beside the conversation, so when it began says nothing of who spoke.
+      return state.routine === undefined
+        ? DateTime.isGreaterThan(state.since, said.createdAt)
+        : state.routine.said !== said.id;
     case "waiting":
     case "blocked":
       return false;
@@ -55,22 +59,27 @@ const isLastWord = (place: Place, saidAt: DateTime.Utc): boolean => {
  *
  * The device may hold less of the conversation than there is: what it kept
  * from before, until the server answers, or what showed before the socket
- * closed, while the roster already tells of a newer message. Neither offers
- * a reply to what is no longer the last thing said.
+ * closed, while the roster already tells of more. Neither offers a reply to
+ * what is no longer the last thing said.
  *
  * A text holding a mark that places a draft's file or passage is never
  * offered: taken into the draft, it would stand for one that is not there.
  */
 export function offeredReply(
   place: Place,
-  { answered, items }: Pick<ConversationState, "answered" | "items">,
+  { answered, stale, items }: Pick<ConversationState, "answered" | "stale" | "items">,
 ): SuggestedReply | null {
   if (!answered) return null;
   const last = items.findLast((item) => isSaid(item._tag));
   if (last?._tag !== "message" || last.author._tag !== "bot") return null;
   const listed = place.lastEntry;
-  if (listed !== null && isSaid(listed.kind) && (listed.order ?? 0) > last.order) return null;
-  if (!isLastWord(place, last.createdAt)) return null;
+  const held = items.findLast((item) => item._tag !== "outgoing") ?? last;
+  // In step with the server, only its next message ends the offer. Out of step, a record it does
+  // not hold tells of a gap, in which anything may have been said.
+  if (listed !== null && (listed.order ?? 0) > held.order && (stale || isSaid(listed.kind))) {
+    return null;
+  }
+  if (!isLastWord(place, last)) return null;
   const guess = place._tag === "bot" ? place.bot.suggestedReply : null;
   const text = last.suggestedReply ?? (guess?.after === last.id ? guess.text : undefined);
   return text === undefined || Array.from(text).some(isMark) ? null : { text, after: last.id };

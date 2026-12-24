@@ -49,9 +49,10 @@ private val decoder = Executors.newSingleThreadExecutor()
  * the ones it may still change are drawn in the placeholder's color.
  *
  * A suggested reply shows whole in place of the placeholder, ending in the
- * space bar's key: a space typed in the empty field, or a tap on the key,
- * writes it in the field as an edit of the operator's. The field does this
- * itself, so no key typed meanwhile is lost on the way to React and back.
+ * space bar's key: a space typed in the empty field, or a tap on the key once
+ * the field has the focus, writes it in the field as an edit of the
+ * operator's. The field does this itself, so no key typed meanwhile is lost
+ * on the way to React and back.
  */
 @SuppressLint("ViewConstructor")
 class ChipFieldView(context: Context, appContext: AppContext) :
@@ -118,7 +119,9 @@ class ChipFieldView(context: Context, appContext: AppContext) :
           downX = event.x
           downY = event.y
           downChip = chipAt(this, event.x, event.y)
-          downKey = onSuggestionKey(event.x, event.y)
+          // The key may stand in the middle of the field, where the operator taps to write words
+          // of their own: the tap that opens the keyboard takes nothing.
+          downKey = isFocused && onSuggestionKey(event.x, event.y)
           if (downChip != null || downKey) return true
         }
         MotionEvent.ACTION_UP -> {

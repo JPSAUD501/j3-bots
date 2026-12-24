@@ -114,6 +114,7 @@ interface State extends Omit<SampleTeam, "bots" | "room" | "attachments"> {
   readonly inFlight: ReadonlySet<EntryId>;
   /** Each conversation's unsent text and files, by `keyOf`. */
   readonly drafts: Readonly<Record<string, Draft>>;
+  readonly repliesAside: Readonly<Record<string, EntryId>>;
   readonly settingsSaves: SettingsSaves;
   readonly settingsOpen: boolean;
   readonly settingsPage: SettingsPage | null;
@@ -790,6 +791,8 @@ function sampleIntents(
     restoreDraft: nothing,
     retryDrafts: () => Promise.resolve(true),
     dismissDraftOffer: nothing,
+    setReplyAside: (target, after) =>
+      update((s) => ({ ...s, repliesAside: { ...s.repliesAside, [keyOf(target)]: after } })),
     sendDraft: (target, addressing) => {
       const mentions =
         addressing !== undefined && "mentions" in addressing ? addressing.mentions : undefined;
@@ -1396,6 +1399,7 @@ function toData(state: State, secrets: SecretsView, searchMessages: SearchMessag
     conversation: (target) => ({
       phase: "ready",
       answered: true,
+      stale: false,
       items: state.entries[keyOf(target)] ?? [],
       hasOlder: false,
       loadingOlder: false,
@@ -1413,6 +1417,7 @@ function toData(state: State, secrets: SecretsView, searchMessages: SearchMessag
     draftsLoading: false,
     draftsFailed: false,
     draftNotSaved: () => false,
+    replyAside: (target) => state.repliesAside[keyOf(target)] ?? null,
     submitting: (entryId) => state.inFlight.has(entryId),
     workSteps: (entryId) => state.workSteps[entryId] ?? null,
     littleOne: (id) => state.littleOneHistories[id] ?? null,
@@ -1490,6 +1495,7 @@ export function useSampleSource({
       ...base,
       inFlight: new Set(),
       drafts: {},
+      repliesAside: {},
       settingsSaves: {
         profile: { _tag: "idle" },
         notifications: { _tag: "idle" },

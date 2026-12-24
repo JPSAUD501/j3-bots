@@ -50,6 +50,7 @@ const hello = ((): Entry => {
 const view = (items: ReadonlyArray<Entry>): ConversationView => ({
   phase: "ready",
   answered: true,
+  stale: false,
   items,
   hasOlder: false,
   loadingOlder: false,

@@ -245,6 +245,8 @@ interface ComposerProps {
    * composer.
    */
   readonly suggestion?: SuggestedReply | null;
+  /** The operator set aside the suggestion after this message, which is not given here again. */
+  readonly onSetAside?: (after: SuggestedReply["after"]) => void;
 }
 
 /**
@@ -340,16 +342,34 @@ export function quoteInComposer(
 
 /**
  * The key that takes a suggested reply, after its text: Tab, or Space where
- * the screen is touched. Pressed, it takes it as well.
+ * the screen is touched. Pressed, it takes it as well, but for a touch while
+ * `field` has no focus: that one opens the keyboard, as anywhere else in the
+ * field, since the key may stand in its middle, where the operator taps to
+ * write words of their own.
  */
-function SuggestionKey({ onTake }: { readonly onTake: () => void }) {
+function SuggestionKey({
+  field,
+  onTake,
+}: {
+  readonly field: RefObject<HTMLElement | null>;
+  readonly onTake: () => void;
+}) {
   const { t } = useI18n();
+  // Whether the last press on it was a touch that found the field without the focus.
+  const opening = useRef(false);
   return (
     <button
       type="button"
-      // The field keeps the focus, so the keyboard stays up on a touch screen.
-      onPointerDown={(event) => event.preventDefault()}
-      onClick={onTake}
+      onPointerDown={(event) => {
+        // The field keeps the focus, so the keyboard stays up on a touch screen.
+        event.preventDefault();
+        opening.current = event.pointerType === "touch" && field.current !== document.activeElement;
+      }}
+      onClick={(event) => {
+        // A click with no press before it, as from the keyboard or a screen reader, counts none.
+        if (opening.current && event.detail > 0) field.current?.focus();
+        else onTake();
+      }}
       aria-label={t("composer.suggestion.useLabel")}
       className="pressable pointer-events-auto relative -top-px inline-flex cursor-pointer rounded-sm align-middle outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-top-0.5 pointer-coarse:before:absolute pointer-coarse:before:-inset-3.5"
     >
@@ -444,6 +464,7 @@ export function Composer({
   mentionable,
   prompts,
   suggestion = null,
+  onSetAside,
 }: ComposerProps) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -609,8 +630,6 @@ export function Composer({
     field: fieldRef,
     menu: frozen ? undefined : prompts,
   });
-  // The message whose suggestion the operator set aside: a later answer's is offered again.
-  const [setAside, setSetAside] = useState<SuggestedReply["after"] | null>(null);
   const offered =
     suggestion !== null &&
     draftTakesReply({ text: value, files, quotes }, suggestion) &&
@@ -618,12 +637,12 @@ export function Composer({
     !frozen &&
     !mention.open &&
     !prompt.open &&
-    prompt.chosen === null &&
-    setAside !== suggestion.after
+    prompt.chosen === null
       ? suggestion.text
       : null;
   // Follows an edit of the field, with the mentions and files that still stand after it.
   const follow = (change: FieldChange) => {
+    // A space already typed, as by a keyboard whose edits cannot be stopped (`onBeforeInput`).
     if (offered !== null && takesSuggestion(change.text) && coarsePointer()) {
       takeSuggestion(offered);
       return;
@@ -964,6 +983,13 @@ export function Composer({
             chips={chips}
             runs={mentionRuns(value, mentions, mentionable)}
             readOnly={frozen}
+            // Taken before the space is typed, so one undo takes the reply back.
+            onBeforeInput={(event) => {
+              if (offered === null || !takesSuggestion(event.data) || !coarsePointer()) return;
+              if (!event.cancelable) return;
+              event.preventDefault();
+              takeSuggestion(offered);
+            }}
             onChange={follow}
             onSelect={(event) => {
               const field = event.currentTarget;
@@ -1011,10 +1037,10 @@ export function Composer({
                   takeSuggestion(offered);
                   return;
                 }
-                if (event.key === "Escape") {
+                if (event.key === "Escape" && suggestion !== null && onSetAside !== undefined) {
                   // Taken here, so the shell does not close the details as well.
                   event.preventDefault();
-                  setSetAside(suggestion?.after ?? null);
+                  onSetAside(suggestion.after);
                   return;
                 }
               }
@@ -1035,7 +1061,7 @@ export function Composer({
                 ? undefined
                 : {
                     text: offered,
-                    key: <SuggestionKey onTake={() => takeSuggestion(offered)} />,
+                    key: <SuggestionKey field={fieldRef} onTake={() => takeSuggestion(offered)} />,
                   }
             }
             aria-label={label}

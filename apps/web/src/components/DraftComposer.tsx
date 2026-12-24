@@ -23,6 +23,7 @@ interface DraftComposerProps {
     | "draftsLoading"
     | "draftsFailed"
     | "draftNotSaved"
+    | "replyAside"
     | "connectors"
     | "quoteComments"
     | "suggestReplies"
@@ -40,6 +41,7 @@ interface DraftComposerProps {
     | "retryDrafts"
     | "restoreDraft"
     | "dismissDraftOffer"
+    | "setReplyAside"
     | "connectorPrompts"
     | "renderPrompt"
     | "dictation"
@@ -51,7 +53,10 @@ interface DraftComposerProps {
   readonly addressing?: Addressing | undefined;
   /** What `@` offers (`mentionChoicesOf`); nothing when left out. */
   readonly mentionable?: MentionChoices | undefined;
-  /** The reply the operator may well send next (`offeredReply`), offered unless Settings turns that off. */
+  /**
+   * The reply the operator may well send next (`offeredReply`), offered
+   * unless Settings turns that off or the operator set it aside.
+   */
   readonly suggestion?: SuggestedReply | null;
   /** Why the composer takes nothing for now, as while a new bot writes its first message. */
   readonly paused?: string | null;
@@ -146,7 +151,10 @@ export function DraftComposer({
       {...(inputRef === undefined ? {} : { inputRef })}
       {...(mentionable === undefined ? {} : { mentionable })}
       {...(target._tag === "conversation" ? { prompts: promptMenu(target.botId) } : {})}
-      suggestion={data.suggestReplies ? suggestion : null}
+      suggestion={
+        data.suggestReplies && suggestion?.after !== data.replyAside(target) ? suggestion : null
+      }
+      onSetAside={(after) => intents.setReplyAside(target, after)}
     />
   );
 }

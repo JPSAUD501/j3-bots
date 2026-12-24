@@ -2552,10 +2552,9 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         const shown = again.state.get();
         assert.strictEqual(shown.phase, "ready");
         assert.include(entryIds(shown), one.id);
-        const resumed = yield* waitFor(
-          again.state,
-          (state) => !state.stale && entryIds(state).includes(two.id),
-        );
+        // What was said since is not known until the server answers this opening too.
+        assert.isFalse(shown.answered);
+        const resumed = yield* waitFor(again.state, (state) => state.answered);
         assert.deepStrictEqual(entryIds(resumed), [one.id, two.id]);
       }).pipe(Effect.scoped, Effect.provide(client())),
   );
