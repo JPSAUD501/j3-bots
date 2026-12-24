@@ -33,7 +33,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Redacted from "effect/Redacted";
 import { useState, useSyncExternalStore } from "react";
-import type { SecretsAccess } from "../components/secrets/parts";
+import type { SecretsAccess, SecretsIntents } from "../components/secrets/parts";
 import { writeClipboard } from "../lib/clipboard";
 
 /** A secret's values, as the sample keeps them in the clear. */
@@ -54,6 +54,8 @@ interface Options {
   /** A bot's ask answered, for the sample to close its card. */
   readonly onSaved?: (request: EntryId) => void;
   readonly now: () => DateTime.Utc;
+  /** The server is out of reach: the secrets are as last heard. */
+  readonly stale?: boolean;
 }
 
 /** Passwords the sample's Password Checkup finds in a breach. */
@@ -114,7 +116,13 @@ const changedValues = (values: SampleValues, changes: SecretChanges): SampleValu
   };
 };
 
-export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): SecretsHandle {
+export function sampleSecrets({
+  state,
+  secrets = [],
+  onSaved,
+  now,
+  stale = false,
+}: Options): SecretsHandle {
   let current: SecretsState = state;
   let revision = 0;
   let added = 0;
@@ -126,7 +134,7 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
     status: { state: current, revision },
     secrets: current === "ready" ? [...saved.values()].map(({ secret }) => secret) : null,
     listFailure: null,
-    stale: false,
+    stale,
   });
   const view = new Cell<SecretsView>(viewOf());
   const changed = () => {
@@ -144,6 +152,14 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
     saved.set(id, { ...found, secret });
     changed();
     return done(secret);
+  };
+  /** Turns a switch of a secret, which answers only that it took. */
+  const switched = (id: SecretId, update: (secret: Secret) => Secret) => {
+    const closed = unavailable();
+    if (closed !== null) return closed;
+    return replace(id, update).then((result) =>
+      result._tag === "done" ? done(undefined) : result,
+    );
   };
 
   const store = ({ name, draft, access, forYou }: NewSecret): Secret => {
@@ -276,10 +292,9 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
       changed();
       return done(undefined);
     },
-    setAccess: (id, access) => unavailable() ?? replace(id, (secret) => ({ ...secret, access })),
+    setAccess: (id, access) => switched(id, (secret) => ({ ...secret, access })),
     setForYou: (id, forYou) =>
-      unavailable() ??
-      replace(id, (secret) => ({ ...secret, forYou: secret.kind._tag !== "value" && forYou })),
+      switched(id, (secret) => ({ ...secret, forYou: secret.kind._tag !== "value" && forYou })),
     reveal: (id, field: SecretField) => {
       const closed = unavailable();
       if (closed !== null) return closed;
@@ -424,12 +439,21 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
 }
 
 /** Copies a sample value as a browser does: it stays on the clipboard. */
-export const copySample = (value: Redacted.Redacted<string>): Promise<boolean> =>
+const copySample = (value: Redacted.Redacted<string>): Promise<boolean> =>
   writeClipboard(Redacted.value(value));
+
+/** What a page asks of the sample's secrets, none of which refuses. */
+export const sampleSecretsIntents = (secrets: SecretsHandle): SecretsIntents => ({
+  ...secrets,
+  copy: copySample,
+  remove: ({ id }) => void secrets.remove(id),
+  setAccess: ({ id }, access) => void secrets.setAccess(id, access),
+  setForYou: ({ id }, forYou) => void secrets.setForYou(id, forYou),
+});
 
 /** Sample secrets for one gallery frame, as they change. */
 export function useSampleSecrets(options: Options): SecretsAccess {
   const [secrets] = useState(() => sampleSecrets(options));
   const view = useSyncExternalStore(secrets.view.subscribe, secrets.view.get);
-  return { view, intents: { ...secrets, copy: copySample } };
+  return { view, intents: sampleSecretsIntents(secrets) };
 }

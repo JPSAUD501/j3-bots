@@ -8,6 +8,7 @@
 import { createCdpRelayConnection } from "@j3-bots/browser";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { WebContents } from "electron";
@@ -27,8 +28,15 @@ export interface RelayHooks {
    * the page has answered it, or failed to.
    */
   readonly sending: (method: string, params: Readonly<Record<string, unknown>>) => () => void;
+  /** Sends the command `method` by `send`, now or once the page can take it. */
+  readonly through: (method: string, send: () => Promise<unknown>) => Promise<unknown>;
   /** Whether a binding on the page is the host's own, whose calls Playwright never hears. */
   readonly ownBinding: (name: string) => boolean;
+  /**
+   * Whether the host answers by itself the alert or confirm the page opens now: Playwright, which
+   * would hold what the bot does for it, never hears of one gone already.
+   */
+  readonly ownDialog: () => boolean;
 }
 
 /** A tab's page, as the driver drives it. */
@@ -37,10 +45,17 @@ export interface RelayedPage {
   readonly page: Page;
   /** A CDP session of the page, for the driver alone. */
   readonly cdp: CDPSession;
+  /** What the debugger names the page's main frame by, whatever document it shows: the page's target's id. */
+  readonly mainFrame: string;
 }
 
 const TargetInfo = Schema.Struct({ targetInfo: Schema.Struct({ targetId: Schema.String }) });
 const decodeTargetInfo = Schema.decodeUnknownEffect(TargetInfo);
+
+const decodeOpening = Schema.decodeUnknownOption(Schema.Struct({ type: Schema.String }));
+/** Whether a dialog that opens is the page's alert or confirm, not its check before it is left. */
+const speaks = (params: unknown) =>
+  Option.exists(decodeOpening(params), ({ type }) => type !== "beforeunload");
 
 const CONNECT_TIMEOUT_MS = 15_000;
 /** What CDP lets one message carry; Playwright's own limit is the same. */
@@ -110,18 +125,16 @@ export const relayPage = (
               screencasts.delete(owner);
             }
             const answered = hooks.sending(method, params);
-            try {
-              const reply: Promise<unknown> = contents.debugger.sendCommand(
+            const reply = hooks.through(method, async () => {
+              const answer: unknown = await contents.debugger.sendCommand(
                 method,
                 params,
                 sessionId,
               );
-              reply.then(answered, answered);
-              return reply;
-            } catch (cause) {
-              answered();
-              throw cause;
-            }
+              return answer;
+            });
+            reply.then(answered, answered);
+            return reply;
           },
           sessionDetached: (owner) => screencasts.delete(owner),
           receivesScreencast: (owner) => screencasts.has(owner),
@@ -145,7 +158,11 @@ export const relayPage = (
         method: string,
         params: unknown,
         sessionId: string,
-      ) => relay.event(method, params, sessionId === "" ? undefined : sessionId);
+      ) => {
+        if (method === "Page.javascriptDialogOpening" && speaks(params) && hooks.ownDialog())
+          return;
+        relay.event(method, params, sessionId === "" ? undefined : sessionId);
+      };
       contents.debugger.on("message", onMessage);
       socket.on("message", (data, binary) => {
         if (!binary) relay.receive(data.toString());
@@ -178,5 +195,5 @@ export const relayPage = (
       try: () => page.context().newCDPSession(page),
       catch: (cause) => new RelayFailed({ detail: `No CDP session of the page: ${String(cause)}` }),
     });
-    return { browser, page, cdp };
+    return { browser, page, cdp, mainFrame: targetId };
   });

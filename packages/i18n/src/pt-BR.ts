@@ -88,6 +88,7 @@ const sentences = {
   "roster.more": "Mais",
   "roster.openDetails": "Detalhes",
   "roster.changeFailed": "A mudança não foi salva. Tente de novo.",
+  "roster.changeFailed.named": "A mudança em {name} não foi salva. Tente de novo.",
   "roster.section.empty": "Nenhuma conversa",
   "roster.section.menu": "Mais opções de {section}",
   "roster.section.rename": "Renomear",
@@ -612,6 +613,9 @@ const sentences = {
   "question.expired": "Esta pergunta expirou antes de ser respondida.",
   "question.refused":
     "O bot não conseguiu receber esta resposta. Pare o bot e peça de novo em uma mensagem.",
+  "card.refused": "Isso não foi. Confira e tente de novo.",
+  "card.answerFailed": "Sua resposta não foi enviada. Tente de novo.",
+  "retry.failed": "Não recomeçou. Tente de novo.",
   "question.tooLong": "Sua resposta é longa demais para chegar ao bot. Encurte e envie de novo.",
 
   "secret.title": "Credencial",
@@ -1287,6 +1291,17 @@ const sentences = {
     "Um bot está nesta aba, ou esteve nos últimos 30 minutos. Enquanto isso, o site não recebe câmera, microfone, tela, localização, área de transferência, MIDI nem outros dispositivos, nem os que você permitiu.",
   "desktopBrowser.permissions.info.unsafe": "Sua conexão com este site não é segura",
   "desktopBrowser.permissions.info.warnAgain": "Ativar avisos",
+  "desktopBrowser.dialog.siteSays": "{site} diz",
+  "desktopBrowser.dialog.frameSays": "{site}, incorporado nesta página, diz",
+  "desktopBrowser.dialog.pageSays": "Esta página diz",
+  "desktopBrowser.dialog.embeddedSays": "Um conteúdo incorporado nesta página diz",
+  "desktopBrowser.dialog.leave.title": "Sair do site?",
+  "desktopBrowser.dialog.reload.title": "Recarregar o site?",
+  "desktopBrowser.dialog.unsaved": "As alterações que você fez podem não ser salvas.",
+  "desktopBrowser.dialog.ok": "OK",
+  "desktopBrowser.dialog.cancel": "Cancelar",
+  "desktopBrowser.dialog.leave": "Sair",
+  "desktopBrowser.dialog.reload": "Recarregar",
   "desktopBrowser.apps.title": "Abrir {app}?",
   "desktopBrowser.apps.body": "{site} quer abrir este app.",
   "desktopBrowser.apps.always": "Sempre deixar {site} abrir links deste tipo no app",
@@ -1844,6 +1859,8 @@ const sentences = {
   "secrets.damaged":
     "Algo nos seus segredos não abre: o arquivo deles foi alterado ou danificado. Restaure-o a partir de um backup.",
   "secrets.failed": "Algo deu errado. Tente de novo.",
+  "secrets.changeFailed": "Não deu para mudar {name}. Tente de novo.",
+  "secrets.deleteFailed": "Não deu para excluir {name}. Tente de novo.",
   "secrets.empty":
     "Nenhum segredo ainda. Um bot pede um quando precisa, ou você mesmo pode adicionar.",
   "secrets.count.one": "{count} segredo",
@@ -2210,9 +2227,11 @@ const sentences = {
   "browser.pointer.drag": "Arrastar",
   "browser.batch.stoppedFor.person": "parou quando você usou a aba",
   "browser.batch.stoppedFor.time": "o tempo acabou",
+  "browser.batch.stoppedFor.newTab": "parou quando uma aba nova abriu",
   "browser.batch.stoppedFor.other": "parou no meio",
   "browser.batch.person": "Você usou a aba",
   "browser.batch.time": "Acabou o tempo",
+  "browser.batch.newTab": "Abriu uma aba nova",
   "browser.batch.stopped": "Parou",
   "browser.batch.notRun": "Não rodou",
   "tool.phone.did": "Usou o celular",
@@ -2572,6 +2591,8 @@ const sentences = {
   "details.modelUnavailable": "Indisponível agora",
   "details.permissionMode": "Modo de permissão",
   "details.stop": "Parar o que está fazendo",
+  "details.stopping": "Parando",
+  "details.stopFailed": "Não deu para parar {name}. Tente de novo.",
   "details.forceStop": "Forçar parada",
   "details.forceStop.why":
     "Não está respondendo ao Parar. Forçar parada encerra o que ele está rodando agora.",
@@ -2767,6 +2788,7 @@ const sentences = {
     "Se for o tema em uso, seus aparelhos voltam ao Palco. Isso não pode ser desfeito.",
   "settings.themes.delete.confirm": "Apagar",
   "settings.themes.failed": "Não deu certo. Confira a conexão e tente de novo.",
+  "settings.themes.deleteFailed": "Não deu para apagar {name}. Tente de novo.",
   "settings.themes.styledElsewhere":
     "Alguns temas também mudam formas e espaçamentos, o que aparece só no computador. Aqui eles mostram as cores.",
   "settings.themes.preview.bot": "O relatório está pronto. Quer que eu envie?",
@@ -3257,6 +3279,8 @@ const sentences = {
   "connection.retryIn": "Nova tentativa em {seconds} s",
   "connection.retrying": "Tentando de novo…",
   "connection.retryNow": "Tentar agora",
+  "connection.changes.offline":
+    "Mudanças aqui ficam disponíveis quando este dispositivo voltar a se conectar ao J3 Bots.",
 
   "pairing.title": "Parear este dispositivo",
   "pairing.body":
@@ -3589,7 +3613,7 @@ const sentences = {
     "Nunca no arquivo: memória, conversa, arquivos, contas conectadas, credenciais e tudo o mais desta máquina.",
 
   "details.loading": "Carregando…",
-  "details.deleteFailed": "O bot não foi excluído. Tente de novo.",
+  "details.deleteFailed": "{name} não foi excluído. Tente de novo.",
   "memory.close": "Fechar",
   "form.discard.title": "Descartar as alterações?",
   "form.discard.body": "O que você mudou aqui ainda não foi salvo.",
@@ -4464,11 +4488,20 @@ const sentences = {
   "browser.line.notSent.awayUnnamed": "Não enviado: o computador com esta aba se desconectou",
   "browser.line.notSent.parked": "Não enviado: esta página está em pausa",
   "browser.frozen.parked.title": "Esta página está em pausa",
-  "browser.frozen.parked.body":
-    "Nenhum navegador está com ela aberta agora. Esta é a última imagem, das {time}. Ela abre de novo quando um bot precisar dela.",
+  "browser.frozen.parked.untilBot":
+    "Nenhum navegador está com ela aberta agora. Ela abre de novo quando um bot precisar dela.",
+  "browser.frozen.parked.nowhere": "Nenhum navegador está com ela aberta agora.",
+  "browser.frozen.parked.away":
+    "Ela estava aberta em {computer}, que se desconectou. Se você abrir aqui, ela fecha lá.",
+  "browser.frozen.parked.awayUnnamed":
+    "Ela estava aberta num computador que se desconectou. Se você abrir aqui, ela fecha lá.",
+  "browser.frozen.parked.open": "Abrir a página",
+  "browser.frozen.notOpened.title": "Esta página não abriu",
+  "browser.frozen.crashed.title": "Esta página parou de funcionar",
+  "browser.frozen.crashed.body": "O que foi digitado nela e não foi enviado se perdeu.",
+  "browser.frozen.lastPicture": "A última imagem é das {time}.",
   "browser.frozen.youOffline.title": "Você está sem internet",
-  "browser.frozen.youOffline.body":
-    "Seus bots seguem normalmente. Esta é a última imagem, das {time}.",
+  "browser.frozen.youOffline.body": "Seus bots seguem normalmente.",
   "browser.header.onTab": "{name} está numa aba",
   "card.browsing.more.one": "+{count} aba",
   "card.browsing.more.other": "+{count} abas",
@@ -4602,7 +4635,6 @@ const sentences = {
   "connectors.yours": "Seus conectores",
   "connectors.none": "Nenhum conector ainda. Peça a um bot para adicionar um.",
   "connectors.retry": "Tentar de novo",
-  "connectors.offline": "Mudanças aqui precisam do servidor, que está offline agora.",
   "connectors.bots.all": "Todos os bots",
   "connectors.bots.none": "Nenhum bot",
   "connectors.bots.count.one": "{count} bot",
@@ -4677,8 +4709,7 @@ const sentences = {
     "Este roda um comando no seu servidor. Altere ou remova pelo J3 Bots no seu computador.",
   "connector.bots": "Bots que podem usá-lo",
   "connector.bots.all": "Todos os bots, inclusive os que você criar depois",
-  "connector.bots.saving": "Salvando…",
-  "connector.bots.failed": "Essa mudança não foi salva. Tente de novo.",
+  "connector.bots.failed": "Os bots que podem usar {name} não foram mudados. Tente de novo.",
   "connector.signedInAs": "Conectado como {account}",
   "connector.signedInOn": "Entrou {when}",
   "connector.address": "Endereço",
@@ -4841,7 +4872,6 @@ const sentences = {
   "connectorAsk.unseen": "Fica guardado no J3 Bots. {bot} nunca vê.",
   "connectorAsk.allow": "Permitir",
   "connectorAsk.decline": "Recusar",
-  "connectorAsk.refused": "Isso não foi. Confira e tente de novo.",
   "connectorAsk.closed.added": "Permitido. {name} foi adicionado, e {bot} foi avisado.",
   "connectorAsk.closed.declined": "Recusado. {bot} foi avisado.",
   "connectorAsk.closed.failed":
@@ -4896,8 +4926,7 @@ const sentences = {
   "skills.remove.title": "Remover {name}?",
   "skills.remove.body": "Os bots deixam de lê-la, e a pasta dela é apagada.",
   "skills.remove.cancel": "Cancelar",
-  "skills.remove.pending": "Removendo…",
-  "skills.remove.failed": "Não foi possível remover. Tente de novo.",
+  "skills.remove.failed": "Não deu para remover {name}. Tente de novo.",
   "skills.files.one": "{count} arquivo ao lado do SKILL.md",
   "skills.files.other": "{count} arquivos ao lado do SKILL.md",
   "card.label": "Cartão de {name}",

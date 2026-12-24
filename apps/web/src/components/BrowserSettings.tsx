@@ -611,7 +611,7 @@ function SpellingSection({ spelling }: { spelling: DesktopSpelling }) {
         onChange={(on) => change(on ? null : [])}
       />
       {checked.length > 0 && (
-        <fieldset className="flex flex-col" disabled={changing}>
+        <fieldset className="flex flex-col">
           <legend className="mb-1 text-xs text-muted-foreground">
             {t("desktopBrowser.inPage.spelling.languages")}
           </legend>
@@ -622,7 +622,7 @@ function SpellingSection({ spelling }: { spelling: DesktopSpelling }) {
             >
               <Checkbox
                 checked={checked.includes(language)}
-                disabled={changing}
+                readOnly={changing}
                 onCheckedChange={(on) =>
                   change(
                     LANGUAGES.filter((each) => (each === language ? on : checked.includes(each))),

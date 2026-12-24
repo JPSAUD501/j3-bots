@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  knownCommand,
-  refillValues,
-  sameGrant,
-  withoutSecrets,
-} from "@j3-bots/client-runtime/presentation";
+import { knownCommand, refillValues, withoutSecrets } from "@j3-bots/client-runtime/presentation";
 import { useConnectorSignIn } from "@j3-bots/client-runtime/react";
 import {
   connectFailureText,
-  secretRefusalText,
   publisherText,
   serverText,
   signedInText,
 } from "@j3-bots/client-runtime/wording";
-import type { Bot, Connector, ConnectorGrant, ConnectorId, FieldKey } from "@j3-bots/contracts";
+import type { Bot, Connector, ConnectorId, FieldKey } from "@j3-bots/contracts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
 import { Button } from "../ui/button";
@@ -49,6 +43,7 @@ type Outcome =
 export function ConnectorPage({
   connector,
   loading,
+  stale,
   signInOnOpen,
   bots,
   connected,
@@ -58,6 +53,8 @@ export function ConnectorPage({
   /** Null while the list loads (`loading`), or once it is gone. */
   connector: Connector | null;
   loading: boolean;
+  /** The connector is as last heard, not as the server has it now. */
+  stale: boolean;
   signInOnOpen: boolean;
   bots: ReadonlyArray<Bot>;
   connected: boolean;
@@ -164,7 +161,7 @@ export function ConnectorPage({
       )}
 
       <PageSection title={t("connector.bots")}>
-        <GrantEditor connector={connector} bots={bots} connected={connected} intents={intents} />
+        <GrantEditor connector={connector} bots={bots} stale={stale} intents={intents} />
       </PageSection>
 
       {(account !== null || signedIn !== null) && (
@@ -239,63 +236,28 @@ export function ConnectorPage({
 }
 
 /**
- * The bots that may use the connector, saved as the operator changes them.
- * While a change is on its way the picker shows it; one that did not save
- * goes back to what the server holds, and says so.
+ * The bots that may use the connector, changed as soon as the operator
+ * changes them. A choice sends the whole grant, so it is made only from the
+ * one the server has now.
  */
 function GrantEditor({
   connector,
   bots,
-  connected,
+  stale,
   intents,
 }: {
   connector: Connector;
   bots: ReadonlyArray<Bot>;
-  connected: boolean;
+  stale: boolean;
   intents: ConnectorsIntents;
 }) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const [sending, setSending] = useState<ConnectorGrant | null>(null);
-  // Why the last change did not take, in words: a secret the connector names, or that it failed.
-  const [failed, setFailed] = useState<string | null>(null);
-  // The latest change owns the picker: an answer to one before it is not shown.
-  const latest = useRef<ConnectorGrant | null>(null);
-  const change = (grant: ConnectorGrant) => {
-    if (sameGrant(grant, connector.grant) && sending === null) return;
-    latest.current = grant;
-    setSending(grant);
-    setFailed(null);
-    void intents.setBots(connector.id, grant).then((result) => {
-      if (latest.current !== grant) return;
-      latest.current = null;
-      setSending(null);
-      setFailed(
-        result._tag === "failed"
-          ? (secretRefusalText(result.failure, i18n) ?? t("connector.bots.failed"))
-          : null,
-      );
-    });
-  };
   return (
-    <div className="flex flex-col gap-1">
-      <BotsPicker
-        bots={bots}
-        grant={sending ?? connector.grant}
-        onChange={change}
-        disabled={!connected}
-      />
-      {sending !== null && (
-        <p role="status" className="text-xs text-muted-foreground">
-          {t("connector.bots.saving")}
-        </p>
-      )}
-      {failed !== null && (
-        <p role="alert" className="text-xs text-blocked">
-          {failed}
-        </p>
-      )}
-    </div>
+    <BotsPicker
+      bots={bots}
+      grant={connector.grant}
+      onChange={(grant) => intents.setBots(connector, grant)}
+      disabled={stale}
+    />
   );
 }
 

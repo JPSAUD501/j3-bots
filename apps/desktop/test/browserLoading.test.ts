@@ -189,7 +189,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
         // The person's address holds the tab for them a while: the bot acts once it is free.
         const shared = yield* listed(front, (tab) => tab.heldBy === null);
-        yield* browser.tools.act(bot.id, shared.ref, { action: "click", locator: "h1" });
+        yield* browser.tools.act(Server.by(bot.id), shared.ref, { action: "click", locator: "h1" });
         const after = yield* Effect.promise(async () => {
           await field.getByRole("button", { name: "Zoom: 125%" }).waitFor({ timeout: STEP });
           return field.boundingBox({ timeout: STEP });
@@ -252,7 +252,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
 
         // A bot never goes past it: as one comes on, the page loads again and fails for it.
         const passed = yield* listed(unsafeUrl, (tab) => tab.heldBy === null);
-        const seen = yield* Effect.exit(browser.tools.snapshot(bot.id, { tab: passed.ref }));
+        const seen = yield* Effect.exit(
+          browser.tools.snapshot(Server.by(bot.id), { tab: passed.ref }),
+        );
         if (seen._tag === "Success") assert.notStrictEqual(seen.value.title, "Untrusted");
         yield* heading(`Your connection to ${unsafeSite} isn’t private`);
         yield* Effect.promise(async () => {

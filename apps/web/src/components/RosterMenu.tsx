@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { useI18n } from "../app/context";
+import { PLACE } from "./keptFocus";
 import { FormRoomRows, useTeamDrag } from "./teamDrag/TeamDrag";
 import { cn } from "../lib/cn";
 import { Button } from "./ui/button";
@@ -55,6 +56,13 @@ import { Icon } from "./ui/icon";
 /** Where a room sits in the roster: pinned at the top, or behind the scenes. Fields left out keep their value. */
 export type RoomPlacement = Pick<RoomChanges, "pinned" | "hidden">;
 
+/** A section that shows already, while the server makes it. */
+export interface NewSection {
+  readonly id: SectionId;
+  /** Resolves with the id the server made it by, or null when it was not made. */
+  readonly made: Promise<SectionId | null>;
+}
+
 /** What the roster's menus ask for. The shell carries each out and says when one did not take. */
 export interface RosterIntents {
   readonly placeBot: (botId: BotId, placement: BotPlacement) => void;
@@ -62,8 +70,7 @@ export interface RosterIntents {
   /** Marks everything in the conversation or room read, through its latest entry. */
   readonly markRead: (target: AppTarget, through: EntryOrder) => void;
   readonly markUnread: (target: AppTarget) => void;
-  /** Resolves with the new section's id, or null when it was not made. */
-  readonly createSection: (name: string, botId: BotId | null) => Promise<SectionId | null>;
+  readonly createSection: (name: string, botId: BotId | null) => NewSection;
   readonly updateSection: (sectionId: SectionId, changes: SectionChanges) => void;
   readonly deleteSection: (sectionId: SectionId) => void;
   /** Opens the conversation or room with its details beside it. */
@@ -90,7 +97,7 @@ export interface RosterMenuContext {
   readonly primary: Bot | null;
   readonly ask: (question: RosterQuestion) => void;
   /** A section was just made from a menu: its name is ready to type. */
-  readonly renameSection: (sectionId: SectionId) => void;
+  readonly nameSection: (section: NewSection) => void;
 }
 
 /** Mark as read, for what has something unread, or Mark as unread, for what has none. */
@@ -125,10 +132,7 @@ function SectionRows({ bot, menu }: { bot: Bot; menu: RosterMenuContext }) {
   const { t } = useI18n();
   const { sections } = menu;
   if (sections === null) return null;
-  const create = () =>
-    void menu.intents.createSection(t("roster.newSection"), bot.id).then((id) => {
-      if (id !== null) menu.renameSection(id);
-    });
+  const create = () => menu.nameSection(menu.intents.createSection(t("roster.newSection"), bot.id));
   if (sections.length === 0) {
     return (
       <MenuItem icon={<Icon icon={FolderPlusIcon} />} onClick={create}>
@@ -349,7 +353,7 @@ export function WithMenu({
   children: ReactElement;
 }) {
   return (
-    <div className={cn("group/entry relative", className)}>
+    <div {...{ [PLACE]: "" }} className={cn("group/entry relative", className)}>
       <ContextMenu>
         <ContextMenuTrigger render={children} />
         <ContextMenuPopup>{rows}</ContextMenuPopup>

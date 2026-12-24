@@ -1004,7 +1004,16 @@ export const BotRpcs = RpcGroup.make(
 export const SectionRpcs = RpcGroup.make(
   /** Adds a section after the others, and moves `botId` into it when given. */
   Rpc.make("section.create", {
-    payload: { ...command, name: SectionName, botId: Schema.optionalKey(BotId) },
+    payload: {
+      ...command,
+      /**
+       * The id the client shows it by before the answer. A server that
+       * predates it, or that has a section by that id, gives it another.
+       */
+      sectionId: Schema.optionalKey(SectionId),
+      name: SectionName,
+      botId: Schema.optionalKey(BotId),
+    },
     success: Section,
     error: CommandError,
   }),

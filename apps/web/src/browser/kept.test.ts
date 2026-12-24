@@ -18,6 +18,7 @@ const socket = (controller: BrowserController) => {
     status: { _tag: "live" },
     viewport: { width: 1280, height: 800 },
     control: { controller, generation: 1, dialog: null },
+    where: null,
   });
   const opened = { open: true };
   const view: BrowserViewHandle = {

@@ -29,7 +29,11 @@ import type {
   UpdateResult,
   VoiceClient,
 } from "@j3-bots/client-runtime";
-import type { ConnectorsPlace, SettingsPage } from "@j3-bots/client-runtime/presentation";
+import type {
+  ConnectorsPlace,
+  SettingsPage,
+  ThemeChoice,
+} from "@j3-bots/client-runtime/presentation";
 import type {
   AppTarget,
   BotAppSummary,
@@ -100,7 +104,7 @@ import type { DictationSource, OpenMicrophone } from "../components/Dictation";
 import type { PairView } from "../components/PairConversation";
 import type { ProviderSetupIntents } from "../components/ProviderSetup";
 import type { RenderedPrompt } from "../components/PromptPicker";
-import type { RoomPlacement } from "../components/RosterMenu";
+import type { NewSection, RoomPlacement } from "../components/RosterMenu";
 import type { TimelineIntents } from "../components/Timeline";
 import type { WhatsNewIntents } from "../components/WhatsNew";
 import type { SecretsIntents } from "../components/secrets/parts";
@@ -144,10 +148,13 @@ export interface ThemesView {
 }
 
 /** What the shell changes in the server's themes and the person's look, and how it gets a theme's picture. */
-export type ThemesIntents = Pick<
+export interface ThemesIntents extends Pick<
   ThemesClient,
-  "save" | "remove" | "pickTheme" | "pickAppearance" | "background"
->;
+  "save" | "pickTheme" | "pickAppearance" | "background"
+> {
+  /** Deletes a saved theme, saying so if it fails; null in a window without the settings that offer it. */
+  readonly remove: ((theme: ThemeChoice) => void) | null;
+}
 
 /** What the person does with Telegram: its hub, their account, and each bot's Telegram bot. */
 export type TelegramIntents = Pick<
@@ -193,6 +200,8 @@ export interface ShellData {
   readonly signIns: ReadonlyMap<ProviderId, SignInView>;
   /** Null until the roster first loads. */
   readonly roster: ReadonlyArray<RosterItem> | null;
+  /** The server has no bot and no room: the first run shows. */
+  readonly noneYet: boolean;
   /**
    * The operator's sections, in their order. Null until the roster loads: no
    * menu offers them then, nor Mark as unread.
@@ -303,6 +312,8 @@ export interface ShellData {
   readonly browserSignIns: SignInsState | null;
   /** A connection to the server is open now. Pairing another device needs one. */
   readonly connected: boolean;
+  /** The bots and rooms are as last heard, not as the server has them now. */
+  readonly rosterStale: boolean;
   /**
    * In the desktop app, this device's sign-in is stored only obscured, not
    * encrypted, as Linux had no keyring the app could use when it was stored.
@@ -427,14 +438,15 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   /** Marks the conversation or room unread from its last entry the operator did not write. */
   readonly markUnread: (target: AppTarget) => void;
   /**
-   * Pins, hides, moves into a section or makes primary. The roster changes
-   * when the server says it did; the shell says so when it did not.
+   * Pins, hides, moves into a section or makes primary. The roster shows it
+   * at once, and as it was again if the server refuses it, which the shell
+   * says.
    */
   readonly placeBot: (botId: BotId, placement: BotPlacement) => void;
   /** Pins or hides a room, as `placeBot` does a bot. */
   readonly placeRoom: (roomId: RoomId, placement: RoomPlacement) => void;
-  /** Resolves with the new section's id, or null when it was not made. */
-  readonly createSection: (name: string, botId: BotId | null) => Promise<SectionId | null>;
+  /** Adds a section, with the bot in it when given, which shows at once. */
+  readonly createSection: (name: string, botId: BotId | null) => NewSection;
   readonly updateSection: (sectionId: SectionId, changes: SectionChanges) => void;
   /** Its bots stay, back in the main list. */
   readonly deleteSection: (sectionId: SectionId) => void;
@@ -444,11 +456,11 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
    * window itself is in view is the source's to tell.
    */
   readonly setShown: (target: EntryTarget | null) => void;
-  readonly stopBot: (botId: BotId) => void;
+  readonly stopBot: (bot: Bot) => void;
   /** Stops the work addressed to the room; the shell says so if it did not. */
   readonly stopRoom: (roomId: RoomId) => void;
   /** Stop, for a bot whose AI ignores it (`Bot.forceStop`). */
-  readonly forceStopBot: (botId: BotId) => void;
+  readonly forceStopBot: (bot: Bot) => void;
   /** Stop, for a room whose member's AI ignores it; the shell says so if it did not. */
   readonly forceStopRoom: (roomId: RoomId) => void;
   /** Dictation in the composer; absent where there is none, and no microphone shows. */

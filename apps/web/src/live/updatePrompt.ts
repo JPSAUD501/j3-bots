@@ -14,11 +14,13 @@ import {
   type UpdatePromptInput,
   updatePromptEntry,
   updatePromptShown,
+  waitFor,
 } from "@j3-bots/client-runtime";
 import { useJ3Client, useReadable, useServerUpdate } from "@j3-bots/client-runtime/react";
 import { serverUpdateLine } from "@j3-bots/client-runtime/wording";
 import type { RosterItem } from "@j3-bots/contracts";
 import { releasePage, type UpdateStatus } from "@j3-bots/desktop-bridge";
+import * as Effect from "effect/Effect";
 import { useEffect, useState } from "react";
 import { useI18n } from "../app/context";
 import { useUpdateLine } from "../components/AppUpdate";
@@ -142,6 +144,14 @@ const tellAppUpdated = (j3: J3Client) => {
   });
 };
 
+/**
+ * How long the reload after a server's update waits for the changes shown at
+ * once meanwhile, as a switch or a deletion, which only this page holds, to
+ * reach the server. No longer: this page may not speak the new server's
+ * protocol, and then only the reload brings it back.
+ */
+const RELOAD_WAIT = "10 seconds";
+
 const prompts = new WeakMap<J3Client, UpdatePrompt>();
 
 /** The update prompt's runner for `j3`, made on first use. */
@@ -156,8 +166,13 @@ const updatePromptOf = (j3: J3Client): UpdatePrompt => {
     server: j3.serverUpdate,
     client: {
       side,
-      update: (how) => {
+      update: async (how) => {
         if (how === "install") return installDesktopUpdate();
+        await Effect.runPromise(
+          waitFor(j3.unanswered, (unanswered) => !unanswered).pipe(
+            Effect.timeoutOption(RELOAD_WAIT),
+          ),
+        );
         // The page comes with the server: loading it again loads the new one.
         window.location.reload();
         return new Promise<never>(() => {});

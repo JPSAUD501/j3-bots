@@ -5,6 +5,7 @@ import {
   type BrowserCardConfirmResult,
   type BrowserCookie,
   type BrowserCookieChanges,
+  type BrowserDialogOutcome,
   type BrowserEvaluation,
   type BrowserExtensionCard,
   type BrowserExtensionChanges,
@@ -22,6 +23,7 @@ import {
   type BrowserImage,
   type BrowserOriginStorage,
   type BrowserStorageWritten,
+  type BrowserPageChanges,
   type BrowserPageSnapshot,
   type BrowserPageState,
   type BrowserScreencastFrame,
@@ -66,6 +68,9 @@ export interface PageHost {
   readonly snapshot: (
     input: PageHostPayload<"tab.snapshot">,
   ) => Effect.Effect<BrowserPageSnapshot, BrowserHostError>;
+  readonly changes: (
+    input: PageHostPayload<"tab.changes">,
+  ) => Effect.Effect<BrowserPageChanges, BrowserHostError>;
   readonly act: (
     input: PageHostPayload<"tab.act">,
   ) => Effect.Effect<BrowserActOutcome, BrowserHostError>;
@@ -75,7 +80,10 @@ export interface PageHost {
   readonly waitFor: (
     input: PageHostPayload<"tab.waitFor">,
   ) => Effect.Effect<void, BrowserHostError>;
-  readonly dialog: (input: PageHostPayload<"tab.dialog">) => Effect.Effect<void, BrowserHostError>;
+  /** Answers the dialog the page waits on, and says whether the page then opened a window. */
+  readonly dialog: (
+    input: Omit<PageHostPayload<"tab.dialog">, "tellOpened">,
+  ) => Effect.Effect<BrowserDialogOutcome, BrowserHostError>;
   readonly screenshot: (
     input: PageHostPayload<"tab.screenshot">,
   ) => Effect.Effect<BrowserImage, BrowserHostError>;
@@ -189,6 +197,7 @@ export type PageHostTabCalls = Pick<
   PageHost,
   | "navigate"
   | "snapshot"
+  | "changes"
   | "act"
   | "evaluate"
   | "waitFor"
@@ -229,22 +238,25 @@ export const driverTabCalls = (
   return {
     navigate: ({ tab, to, readiness, timeoutMs }) =>
       on(tab, (driver) => driver.navigate(to, { readiness, timeoutMs })),
-    snapshot: ({ tab, includeImage, boxes }) =>
-      on(tab, (driver) => driver.snapshot({ includeImage, boxes })),
+    snapshot: ({ tab, ...options }) => on(tab, (driver) => driver.snapshot(options)),
+    changes: ({ tab, reader }) => on(tab, (driver) => driver.readChanges(reader)),
     act: ({ tab, action }) =>
       on(tab, (driver) =>
-        driver.act(action, {
-          point: (point, kind, aim) =>
-            pointer({
-              type: "pointer",
-              tab,
-              action: kind,
-              x: point.x,
-              y: point.y,
-              ...(aim === undefined ? {} : { aim }),
-            }),
-          drawn: drawn(tab),
-        }),
+        Effect.flatMap(
+          driver.act(action, {
+            point: (point, kind, aim) =>
+              pointer({
+                type: "pointer",
+                tab,
+                action: kind,
+                x: point.x,
+                y: point.y,
+                ...(aim === undefined ? {} : { aim }),
+              }),
+            drawn: drawn(tab),
+          }),
+          (done) => Effect.map(driver.documents, (document) => ({ ...done, document })),
+        ),
       ),
     evaluate: ({ tab, expression, awaitPromise, timeoutMs }) =>
       on(tab, (driver) => driver.evaluate({ expression, awaitPromise, timeoutMs })),
@@ -281,10 +293,12 @@ export const pageHostHandlers = (host: PageHost) =>
     "tab.close": ({ tab }) => host.close(tab),
     "tab.navigate": (input) => host.navigate(input),
     "tab.snapshot": (input) => host.snapshot(input),
+    "tab.changes": (input) => host.changes(input),
     "tab.act": (input) => host.act(input),
     "tab.evaluate": (input) => host.evaluate(input),
     "tab.waitFor": (input) => host.waitFor(input),
-    "tab.dialog": (input) => host.dialog(input),
+    "tab.dialog": ({ tellOpened, ...input }) =>
+      Effect.map(host.dialog(input), (done) => (tellOpened === true ? done : undefined)),
     "tab.screenshot": (input) => host.screenshot(input),
     "tab.screencast": (input) => host.screencast(input),
     "tab.screencastAck": (input) => host.screencastAck(input),
@@ -386,10 +400,15 @@ export const remotePageHost = (client: PageHostClient): PageHost => ({
   close: (tab) => client["tab.close"]({ tab }).pipe(Effect.catchTag("RpcClientError", lost)),
   navigate: (input) => client["tab.navigate"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   snapshot: (input) => client["tab.snapshot"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  changes: (input) => client["tab.changes"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   act: (input) => client["tab.act"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   evaluate: (input) => client["tab.evaluate"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   waitFor: (input) => client["tab.waitFor"](input).pipe(Effect.catchTag("RpcClientError", lost)),
-  dialog: (input) => client["tab.dialog"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  dialog: (input) =>
+    client["tab.dialog"]({ ...input, tellOpened: true }).pipe(
+      Effect.map((done) => done ?? {}),
+      Effect.catchTag("RpcClientError", lost),
+    ),
   screenshot: (input) =>
     client["tab.screenshot"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   screencast: (input) =>

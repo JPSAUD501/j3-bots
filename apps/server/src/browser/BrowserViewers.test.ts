@@ -7,6 +7,7 @@ import {
   type BrowserHostHello,
   type BrowserServerFrame,
   BrowserTabRef,
+  type BrowserTabWhere,
   type DeviceId,
 } from "@j3-bots/contracts";
 import type * as Cause from "effect/Cause";
@@ -22,7 +23,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { DeviceAuth } from "../auth/DeviceAuth.ts";
 import { Devices } from "../devices/Devices.ts";
-import { botOpens } from "../testing/browser.ts";
+import { botOpens, by, TestServerBrowser } from "../testing/browser.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { createNewBot } from "../testing/turns.ts";
 import { Browser, DESKTOP_GRACE } from "./Browser.ts";
@@ -98,6 +99,11 @@ const isProbe = (
 ): message is Extract<BrowserServerFrame, { readonly type: "probe" }> =>
   !(message instanceof Uint8Array) && message.type === "probe";
 
+const isWhere = (
+  message: Received,
+): message is Extract<BrowserServerFrame, { readonly type: "where" }> =>
+  !(message instanceof Uint8Array) && message.type === "where";
+
 /** Waits until `check` holds, letting other fibers run meanwhile. */
 const eventually = (check: Effect.Effect<boolean>) =>
   Effect.gen(function* () {
@@ -160,6 +166,18 @@ const controlSays = (client: Effect.Success<typeof fakeLink>, controller: Browse
     while (true) {
       const frame = yield* client.nextWhere(isControl);
       if (frame.controller === controller) return frame;
+    }
+  });
+
+/** Where the tab runs, once the client hears of a place that `keep` is true of. */
+const whereSays = (
+  client: Effect.Success<typeof fakeLink>,
+  keep: (where: BrowserTabWhere) => boolean,
+) =>
+  Effect.gen(function* () {
+    while (true) {
+      const { where } = yield* client.nextWhere(isWhere);
+      if (keep(where)) return where;
     }
   });
 
@@ -226,6 +244,10 @@ it.effect("gives a socket that joins the page's size, who acts on it, and its la
     const joining = yield* fakeLink;
     yield* connect(phone, ref, joining.link);
     assert.deepStrictEqual(yield* joining.next, { type: "viewport", width: 1280, height: 800 });
+    assert.deepStrictEqual(yield* joining.next, {
+      type: "where",
+      where: { kind: "desktop", device: laptop },
+    });
     const control = yield* joining.next;
     assert.isTrue(isControl(control) && control.controller === "nobody");
     assert.isTrue(isPicture(yield* joining.next));
@@ -589,4 +611,108 @@ it.effect(
       yield* eventually(Effect.map(emulated, (views) => views.length === 4));
       assert.deepStrictEqual(yield* emulated, [phoneArea, null, phoneArea, null]);
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "opens a tab the server let go for the person who looks at it, once with a bot's call",
+  () =>
+    Effect.gen(function* () {
+      const { tools } = yield* Browser;
+      const server = yield* TestServerBrowser;
+      const phone = yield* pairDevice("Phone");
+      const bot = yield* createNewBot("Ana");
+      const ref = yield* botOpens(bot.id, "https://example.com/");
+      // Unused and unwatched, the server's browser lets it go.
+      yield* TestClock.adjust(Duration.minutes(6));
+      const client = yield* fakeLink;
+      yield* connect(phone, ref, client.link);
+      assert.deepStrictEqual(yield* whereSays(client, () => true), {
+        kind: "parked",
+        opens: "now",
+      });
+
+      // The browser takes its time: the person and the bot wait for the same opening.
+      const ready = yield* Deferred.make<void>();
+      yield* server.startsTake(Deferred.await(ready));
+      const before = yield* Effect.flatMap(server.current, (running) =>
+        Option.isNone(running) ? Effect.succeed(0) : callsOf(running.value, "tab.open"),
+      );
+      yield* client.say({ type: "open" });
+      const read = yield* tools.snapshot(by(bot.id), { tab: ref }).pipe(Effect.forkChild);
+      yield* settle;
+      yield* Deferred.succeed(ready, undefined);
+      yield* Fiber.join(read);
+      yield* whereSays(client, (where) => where.kind === "server");
+      const host = yield* server.running;
+      assert.strictEqual(yield* callsOf(host, "tab.open"), before + 1);
+      yield* eventually(Effect.map(callsOf(host, "tab.screencast"), (n) => n > 0));
+      yield* host.paint(ref);
+      yield* client.nextWhere(isPicture);
+    }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "opens a tab its app left once the person asks, and says why when no browser takes it",
+  () =>
+    Effect.gen(function* () {
+      const server = yield* TestServerBrowser;
+      const laptop = yield* pairDevice("Laptop");
+      const phone = yield* pairDevice("Phone");
+      const browser = yield* Browser;
+      const host = yield* makeFakePageHost({ host: { kind: "desktop", device: laptop } });
+      const attached = yield* Scope.make();
+      yield* browser
+        .attachHost(host, yield* host.hello.pipe(Effect.orDie))
+        .pipe(Scope.provide(attached));
+      const ref = BrowserTabRef.make(`tab-${++tabs}`);
+      yield* browser.openForPerson({ device: laptop, ref, url: "https://example.com/" });
+      yield* Scope.close(attached, Exit.void);
+      yield* TestClock.adjust(DESKTOP_GRACE);
+
+      const client = yield* fakeLink;
+      yield* connect(phone, ref, client.link);
+      const asked = { kind: "parked", opens: "asked", device: laptop } as const;
+      assert.deepStrictEqual(yield* whereSays(client, () => true), asked);
+
+      yield* server.refuse("sandbox");
+      yield* client.say({ type: "open" });
+      assert.deepStrictEqual(
+        yield* whereSays(client, (where) => where.kind === "parked" && where.opens === "asked"),
+        { ...asked, problem: "browser-unavailable" },
+      );
+      yield* server.refuse(null);
+      yield* client.say({ type: "open" });
+      assert.deepStrictEqual(yield* whereSays(client, (where) => where.kind !== "parked"), {
+        kind: "server",
+      });
+    }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect("keeps a page open for the person who looks away from it for a moment", () =>
+  Effect.gen(function* () {
+    const browser = yield* Browser;
+    const phone = yield* pairDevice("Phone");
+    const bot = yield* createNewBot("Ana");
+    const ref = yield* botOpens(bot.id, "https://example.com/");
+    const where = browser.all.pipe(
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+      Effect.map((list) => list.tabs.find((tab) => tab.ref === ref)?.where.kind),
+    );
+    const client = yield* fakeLink;
+    const viewing = yield* connect(phone, ref, client.link);
+    yield* whereSays(client, (at) => at.kind === "server");
+    // They read it for longer than the server's browser keeps a tab no one uses.
+    for (let minute = 0; minute < 10; minute += 0.5) {
+      yield* TestClock.adjust(Duration.seconds(30));
+      yield* client.say({ type: "pong" });
+      yield* settle;
+    }
+    yield* client.link.close(1000, "Gone");
+    yield* Fiber.await(viewing);
+    yield* TestClock.adjust(Duration.minutes(2));
+    assert.strictEqual(yield* where, "server");
+    yield* TestClock.adjust(Duration.minutes(4));
+    assert.strictEqual(yield* where, "parked");
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );

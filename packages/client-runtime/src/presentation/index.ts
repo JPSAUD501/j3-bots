@@ -169,6 +169,7 @@ export {
   type TabHolder,
   type TabLine,
   tabLine,
+  opensByItself,
   usesPage,
   type ViewerTab,
   viewerTabsOf,
@@ -457,8 +458,6 @@ export {
   type ArrangedRoster,
   betweenBots,
   type BotItem,
-  botStop,
-  type BotStop,
   filterPairs,
   filterRoster,
   firstLine,
@@ -469,14 +468,12 @@ export {
   type PinnedTile,
   type PinStrip,
   type RoomItem,
-  roomStop,
-  type RoomStop,
-  roomStopFailed,
   rosterKeyOf,
   rosterKeyText,
   type RosterSectionRows,
   rosterTarget,
 } from "./roster.ts";
+export { botStop, type BotStop, roomStop, type RoomStop, roomStopFailed } from "./stopping.ts";
 export {
   BOTFATHER_URL,
   HUB_NAME,
@@ -698,6 +695,7 @@ export {
   type ReactionGroupId,
   type ReactionPill,
   reactionPills,
+  reactionsWith,
 } from "./reactions.ts";
 export {
   asksYou,

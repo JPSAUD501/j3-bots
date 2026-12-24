@@ -33,7 +33,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import type * as Redacted from "effect/Redacted";
 import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Connection, type NotPaired } from "../connection/Connection.ts";
+import { Connection, type J3RpcClient, type NotPaired } from "../connection/Connection.ts";
 import { Roster } from "./Roster.ts";
 import {
   Actions,
@@ -42,9 +42,11 @@ import {
   type IntentResult,
   intentResult,
 } from "../intents/Actions.ts";
-import { applyConnectorChange } from "../presentation/connectors.ts";
-import { Cell, type Readable } from "../Store.ts";
-import { loading, markStale, ready, type Synced } from "./synced.ts";
+import { applyConnectorChange, sameGrant } from "../presentation/connectors.ts";
+import type { Readable } from "../Store.ts";
+import { makePending } from "./pending.ts";
+import { mapped } from "./changed.ts";
+import { isStale, loading, mapReady, markStale, ready, type Synced } from "./synced.ts";
 
 /**
  * What changes in a connector the operator added: its name, values its form
@@ -104,10 +106,13 @@ export class Connectors extends Context.Service<
       changes: ConnectorChanges,
     ) => Effect.Effect<IntentResult<Connector, ConnectorIntentFailure>>;
     readonly remove: (connectorId: ConnectorId) => Effect.Effect<IntentResult>;
+    /** Sets which bots may use the connector, shown at once and as it was again if the server refuses. */
     readonly setBots: (
       connectorId: ConnectorId,
       grant: ConnectorGrant,
-    ) => Effect.Effect<IntentResult<Connector, ConnectorIntentFailure>>;
+    ) => Effect.Effect<IntentResult<void, ConnectorIntentFailure>>;
+    /** Whether the server has yet to answer a change of a connector's bots. */
+    readonly saving: Readable<boolean>;
     /** A sign-in only this device can finish, which it opens in the system browser. */
     readonly beginSignIn: (
       connectorId: ConnectorId,
@@ -139,6 +144,8 @@ export class Connectors extends Context.Service<
   }
 >()("@j3-bots/client-runtime/stores/Connectors") {}
 
+type ConnectorList = Synced<ReadonlyArray<Connector>>;
+
 export const layer = Layer.effect(
   Connectors,
   Effect.gen(function* () {
@@ -146,44 +153,44 @@ export const layer = Layer.effect(
     const actions = yield* Actions;
     const random = yield* SecureRandom.SecureRandom;
     const roster = yield* Roster;
-    const state = new Cell<Synced<ReadonlyArray<Connector>>>(loading);
+    const connectors = yield* makePending<ConnectorList, J3RpcClient, NotPaired>({
+      initial: loading,
+      connection,
+      commandId: actions.commandId,
+    });
 
     yield* connection
       .eachSession((client) =>
-        // With the connectors on the server's own machine, such as the person's
-        // T3 Code, from a server that has them: an older one takes no payload.
-        Stream.unwrap(
-          Effect.map(roster.t3CodeOn(client), (has) =>
-            client["connectors.subscribe"](has ? { withLoopback: true } : null),
-          ),
-        ).pipe(
-          Stream.runForEach((event) =>
-            Effect.sync(() =>
-              state.update((current) =>
-                event._tag === "snapshot"
-                  ? ready(event.connectors)
-                  : ready(
-                      applyConnectorChange(
-                        current._tag === "ready" ? current.value : [],
-                        event.upsert,
-                        event.remove,
-                      ),
-                    ),
+        connectors
+          .follow(
+            client,
+            // With the connectors on the server's own machine, such as the person's
+            // T3 Code, from a server that has them: an older one takes no payload.
+            Stream.unwrap(
+              Effect.map(roster.t3CodeOn(client), (has) =>
+                client["connectors.subscribe"](has ? { withLoopback: true } : null),
               ),
             ),
-          ),
-          Effect.ensuring(Effect.sync(() => state.update(markStale))),
-        ),
+            (event, current) =>
+              ready(
+                event._tag === "snapshot"
+                  ? event.connectors
+                  : applyConnectorChange(
+                      current._tag === "ready" ? current.value : [],
+                      event.upsert,
+                      event.remove,
+                    ),
+              ),
+          )
+          .pipe(Effect.ensuring(Effect.sync(() => connectors.confirm(markStale)))),
       )
       .pipe(Effect.forkScoped);
 
     /** Shows a connector the server answered with before its change comes through the subscription. */
     const show = (connector: Connector) =>
       Effect.sync(() =>
-        state.update((current) =>
-          current._tag === "ready"
-            ? { ...current, value: applyConnectorChange(current.value, [connector], []) }
-            : current,
+        connectors.confirm((current) =>
+          mapReady(current, (list) => applyConnectorChange(list, [connector], [])),
         ),
       );
 
@@ -194,17 +201,35 @@ export const layer = Layer.effect(
     const settled = <A>(effect: Effect.Effect<A, ConnectorCommandError | NotPaired>) =>
       effect.pipe(Effect.exit, Effect.map(connectorIntentResult));
 
-    const setBots = Effect.fn("Connectors.setBots")(function* (
-      connectorId: ConnectorId,
-      grant: ConnectorGrant,
-    ) {
-      const commandId = yield* actions.commandId;
-      return yield* settled(
-        connection
-          .call((client) => client["connector.setBots"]({ commandId, connectorId, grant }))
-          .pipe(Effect.tap(show)),
+    const granted = (connectorId: ConnectorId, grant: ConnectorGrant) => (current: ConnectorList) =>
+      mapReady(current, (list) =>
+        mapped(list, (connector) =>
+          connector.id === connectorId && !sameGrant(connector.grant, grant)
+            ? { ...connector, grant }
+            : connector,
+        ),
       );
-    });
+    const setBots = Effect.fn("Connectors.setBots")(
+      (connectorId: ConnectorId, grant: ConnectorGrant) =>
+        settled(
+          connectors
+            .run({
+              about: [connectorId],
+              sets: connectorId,
+              apply: (current) =>
+                isStale(current) ? current : granted(connectorId, grant)(current),
+              send: (client, commandId) =>
+                client["connector.setBots"]({ commandId, connectorId, grant }),
+              // The server leaves out a bot deleted meanwhile.
+              answered: (connector) => granted(connectorId, connector.grant),
+            })
+            .pipe(
+              Effect.asVoid,
+              // The later change says how it went.
+              Effect.catchTag("Superseded", () => Effect.void),
+            ),
+        ),
+    );
 
     const remove = Effect.fn("Connectors.remove")(function* (connectorId: ConnectorId) {
       const commandId = yield* actions.commandId;
@@ -214,10 +239,8 @@ export const layer = Layer.effect(
           .pipe(
             Effect.tap(() =>
               Effect.sync(() =>
-                state.update((current) =>
-                  current._tag === "ready"
-                    ? { ...current, value: applyConnectorChange(current.value, [], [connectorId]) }
-                    : current,
+                connectors.confirm((current) =>
+                  mapReady(current, (list) => applyConnectorChange(list, [], [connectorId])),
                 ),
               ),
             ),
@@ -343,7 +366,8 @@ export const layer = Layer.effect(
     };
 
     return Connectors.of({
-      state,
+      state: connectors.drawn,
+      saving: connectors.unsaved,
       prompts,
       listing,
       renderPrompt,

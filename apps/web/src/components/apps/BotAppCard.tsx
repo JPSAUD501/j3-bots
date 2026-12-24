@@ -19,7 +19,15 @@ import {
   RotateCwIcon,
   XIcon,
 } from "lucide-react";
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useApps, useBotFaces, useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { AppFrame, type FrameWiring, useLiveFrame, useNearView } from "../AppFrame";
@@ -144,8 +152,24 @@ export function BotAppBlock({
 
   const reload = () => {
     setStale(false);
+    setStatus("live");
     setLoaded({ _tag: "loading" });
   };
+
+  // Taken out of the archive, it starts again once the server takes its writes: a frame told
+  // that it only reads stays so. Until then it can still be read.
+  const reopens = !archived && !newer && loaded._tag === "ready" && status === "read-only";
+  const reopened = useEffectEvent(reload);
+  useEffect(() => {
+    if (!reopens) return;
+    let current = true;
+    void access.open(app.appId).then((result) => {
+      if (current && result._tag === "opened" && result.view.writable) reopened();
+    });
+    return () => {
+      current = false;
+    };
+  }, [access, app.appId, reopens]);
 
   const expand =
     place === "reply" && modes.includes("fullscreen") && mode !== "fullscreen"

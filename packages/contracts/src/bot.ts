@@ -355,6 +355,13 @@ export const Bot = Schema.Struct({
    */
   forceStop: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   /**
+   * A Stop of the bot was taken, and the work it stops has not all ended.
+   * False once the bot is at work that Stop does not end, which a new one
+   * would. Clients say so in place of the Stop while there is still something
+   * to stop. False from a server that predates it.
+   */
+  stopping: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  /**
    * The bot is at a request on a person's own screen (decision 0192), beside
    * its turns: its state does not say so. Clients offer the Stop while it is
    * true, whatever the state. False from a server that predates it.

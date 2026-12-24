@@ -18,7 +18,6 @@ import {
   arrangedOrder,
   arrangeRoster,
   betweenBots,
-  botStop,
   filterPairs,
   filterRoster,
   memberStack,
@@ -26,9 +25,8 @@ import {
   orderRoster,
   pinKeyOf,
   type PinnedTile,
-  roomStop,
-  roomStopFailed,
 } from "./roster.ts";
+import { botStop, roomStop, roomStopFailed } from "./stopping.ts";
 
 const row = (b: Bot, lastEntry: EntryPreview | null = null, unread = false): RosterItem => ({
   _tag: "bot",
@@ -283,6 +281,13 @@ describe("botStop", () => {
         }),
       ),
     ).toBe("offered");
+  });
+
+  it("says it is stopping until the work a Stop ends has ended", () => {
+    const working = { _tag: "thinking", ...since } as const;
+    expect(botStop(bot("Scout", working, { stopping: true }))).toBe("stopping");
+    expect(botStop(bot("Scout", working, { stopping: true, forceStop: true }))).toBe("force");
+    expect(botStop(bot("Scout", { _tag: "idle" }, { stopping: true }))).toBe("hidden");
   });
 
   it("offers Stop to a bot at a request on a person's screen", () => {

@@ -57,11 +57,11 @@ export {
 export { type ConnectorChanges, Connectors } from "./stores/Connectors.ts";
 export { Skills } from "./stores/Skills.ts";
 export {
-  type AppChanges,
   type AppData,
   type AppDataState,
   type AppOpenResult,
   type AppWriteResult,
+  type BotAppChange,
   BotApps,
 } from "./stores/BotApps.ts";
 export {
@@ -97,7 +97,6 @@ export {
   type RefusalReason,
   refusedWith,
   retryAction,
-  stopAction,
 } from "./intents/Actions.ts";
 export { type SignOutResult } from "./intents/SignOut.ts";
 export {
@@ -162,7 +161,6 @@ export {
   freshStartAction,
   type MemoryEdit,
   memorySaveKey,
-  type RoomChanges,
   type RoomDraft,
   type RoutineRuns,
   type Save,
@@ -191,13 +189,8 @@ export {
   type SignInView,
 } from "./stores/ProviderSetup.ts";
 export { type Loaded, loadedList } from "./stores/reads.ts";
-export {
-  type BotPlacement,
-  isHidden,
-  needsOperator,
-  Roster,
-  type SectionChanges,
-} from "./stores/Roster.ts";
+export { isHidden, needsOperator, Roster } from "./stores/Roster.ts";
+export type { BotPlacement, RoomChanges, SectionChanges } from "./stores/rosterChanges.ts";
 export {
   Settings,
   type FavoriteChanges,

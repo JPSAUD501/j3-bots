@@ -9,10 +9,12 @@ import {
   BrowserAction,
   BrowserActResult,
   BrowserBatchResult,
+  BrowserDialogResult,
   BrowserDoneResult,
   BrowserEvaluateResult,
   BrowserExtensionId,
   type BrowserHostExtension,
+  type BrowserOpenedTab,
   BrowserSnapshotResult,
   BrowserTabResult,
   BrowserTabsResult,
@@ -395,6 +397,27 @@ export class BotTools extends Context.Service<
   BotTools,
   { readonly call: (request: ToolCallRequest) => Effect.Effect<ToolCallResponse, TurnToolRetry> }
 >()("@j3-bots/server/tools/BotTools") {}
+
+/** A result with the new tab its call made the page open, or the window it asked for, said in its notice. */
+const sayingOpened = <
+  A extends {
+    readonly opened?: BrowserOpenedTab;
+    readonly opening?: true;
+    readonly notice?: string;
+  },
+>({
+  opening,
+  ...done
+}: A) => {
+  const line =
+    done.opened !== undefined
+      ? BROWSER_NOTES.opened
+      : opening === true
+        ? BROWSER_NOTES.opening
+        : undefined;
+  if (line === undefined) return done;
+  return { ...done, notice: done.notice === undefined ? line : `${done.notice} ${line}` };
+};
 
 export const layer = Layer.effect(
   BotTools,
@@ -1515,12 +1538,16 @@ export const layer = Layer.effect(
     const browserHandler = <S extends Schema.Decoder<unknown>, R extends Schema.Top>(
       schema: S,
       result: R,
-      run: (botId: BotId, input: S["Type"]) => Effect.Effect<R["Type"], BrowserToolRefused>,
+      run: (
+        botId: BotId,
+        input: S["Type"],
+        caller: BotSession,
+      ) => Effect.Effect<R["Type"], BrowserToolRefused>,
     ) =>
       framedHandler(schema, (input, call) =>
         Effect.gen(function* () {
           const botId = yield* browsing(call.caller);
-          const value = yield* run(botId, input).pipe(
+          const value = yield* run(botId, input, call.caller).pipe(
             Effect.mapError((refused) => new Refused({ reason: refused.text })),
           );
           return {
@@ -1607,9 +1634,9 @@ export const layer = Layer.effect(
       // A picture the bot asked for goes to it as an image beside the page's text.
       browser_snapshot: framedHandler(browserTools.browser_snapshot.input, (input, call) =>
         Effect.gen(function* () {
-          const botId = yield* browsing(call.caller);
+          yield* browsing(call.caller);
           const snapshot = yield* browser.tools
-            .snapshot(botId, input)
+            .snapshot(call.caller, input)
             .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
           const { image, ...page } = snapshot;
           const value = yield* encodeJson(BrowserSnapshotResult)(
@@ -1638,18 +1665,18 @@ export const layer = Layer.effect(
       // it from running. Its step then says what it was to do.
       browser_act: framedHandler(browserTools.browser_act.input, (input, call) =>
         Effect.gen(function* () {
-          const botId = yield* browsing(call.caller);
+          yield* browsing(call.caller);
           const { tab, ...step } = input;
           const action = yield* decodeAction(step, DECODE_OPTIONS).pipe(
             Effect.mapError((error) => new Refused({ reason: error.message })),
           );
           const place = yield* Effect.forkIn(placeOf("browser_act", call), layerScope);
           const { did, ...done } = yield* browser.tools
-            .act(botId, tab, action)
+            .act(call.caller, tab, action)
             .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
           if (did !== undefined)
             yield* Effect.forkIn(keepDid(place, [{ step: 0, did }]), layerScope);
-          const value = yield* encodeJson(BrowserActResult)(done).pipe(Effect.orDie);
+          const value = yield* encodeJson(BrowserActResult)(sayingOpened(done)).pipe(Effect.orDie);
           return { _tag: "result", value } as const;
         }),
       ),
@@ -1658,7 +1685,7 @@ export const layer = Layer.effect(
       // the same, and its step says only what it was to do.
       browser_batch: framedHandler(browserTools.browser_batch.input, (input, call) =>
         Effect.gen(function* () {
-          const botId = yield* browsing(call.caller);
+          yield* browsing(call.caller);
           const steps = yield* Effect.forEach(input.steps, planStep);
           const place = yield* turnTools
             .claimConnectorCall({
@@ -1675,7 +1702,7 @@ export const layer = Layer.effect(
               }),
             );
           const done = yield* browser.tools
-            .batch(botId, input.tab, steps)
+            .batch(call.caller, input.tab, steps)
             .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
           if (Option.isSome(place)) {
             yield* browserBatches.ran(place.value, done.ran);
@@ -1697,8 +1724,8 @@ export const layer = Layer.effect(
       ),
       browser_dialog: browserHandler(
         browserTools.browser_dialog.input,
-        BrowserTabResult,
-        (botId, input) => browser.tools.dialog(botId, input),
+        BrowserDialogResult,
+        (_botId, input, caller) => Effect.map(browser.tools.dialog(caller, input), sayingOpened),
       ),
       browser_close: browserHandler(
         browserTools.browser_close.input,

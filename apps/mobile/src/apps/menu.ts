@@ -20,7 +20,8 @@ import { useBotAppIntents } from "./intents.ts";
  * What the person can do with an app, in its menu on the Apps screen and
  * over its own screen: open it (from the list), pin or unpin it, its
  * versions, archive or unarchive it, and delete it, which asks first and
- * offers to archive it instead. `onDeleted` hears that it was deleted.
+ * offers to archive it instead. `onDeleted` hears that the person deleted it, before
+ * it goes, so a screen of its own never shows it gone.
  */
 export function useAppMenu(): (
   app: BotAppSummary,
@@ -82,10 +83,10 @@ export function useAppMenu(): (
                   onPress: () => void intents.update(app.id, { archived: true }),
                 },
               }),
-          onConfirm: () =>
-            void intents.remove(app.id).then((removed) => {
-              if (removed) onDeleted?.();
-            }),
+          onConfirm: () => {
+            onDeleted?.();
+            void intents.remove(app.id);
+          },
         }),
     },
   ];

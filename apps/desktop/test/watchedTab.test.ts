@@ -190,7 +190,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           });
         const beforeClick = viewer.got();
         yield* browser.tools
-          .act(bot.id, stillRef, { action: "click", locator: "#press" })
+          .act(Server.by(bot.id), stillRef, { action: "click", locator: "#press" })
           .pipe(Effect.orDie);
         yield* Effect.sleep(Duration.seconds(1));
         assert.isAbove(viewer.got() - beforeClick, 0);
@@ -206,11 +206,14 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         assert.isAtMost(yield* picturesIn(Duration.seconds(3)), 2);
 
         // A far click: the pointer travels across the page, its arrow leaning, and
-        // lands and answers the click. Then the page is still again.
+        // lands and answers the click, maybe all before the action's answer, which reads the
+        // page after it. Then the page is still again.
+        const beforeFarClick = viewer.got();
         yield* browser.tools
-          .act(bot.id, stillRef, { action: "click", locator: "#far" })
+          .act(Server.by(bot.id), stillRef, { action: "click", locator: "#far" })
           .pipe(Effect.orDie);
-        assert.isAbove(yield* picturesIn(Duration.seconds(1)), 0);
+        yield* Effect.sleep(Duration.seconds(1));
+        assert.isAbove(viewer.got() - beforeFarClick, 0);
         yield* Effect.sleep(Duration.seconds(2));
         assert.isAtMost(yield* picturesIn(Duration.seconds(3)), 2);
       }),

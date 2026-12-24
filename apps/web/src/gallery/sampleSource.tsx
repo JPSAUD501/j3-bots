@@ -23,6 +23,7 @@ import {
   placedMessage,
   providerGate,
   quotedAt,
+  reactionsWith,
   rewrittenQuotes,
   ROOM_MEMBERS,
   sentQuotes,
@@ -67,6 +68,7 @@ import {
   type Section,
   type TeammateMessage,
   type ThemeLibrary,
+  type BrowserTabWhere,
 } from "@j3-bots/contracts";
 import { freeAvatar } from "@j3-bots/design-tokens";
 import * as DateTime from "effect/DateTime";
@@ -87,11 +89,11 @@ import type { SearchMessages } from "@j3-bots/client-runtime/react";
 import { sampleConnectorAppAccess } from "./sampleConnectorApps";
 import { sampleBotApps, sampleBotAppServer } from "./sampleBotApps";
 import { ShellSourceProvider, type ShellSource } from "../shell/source";
-import { ordered, rowOf, type DraftEntry, withOwnReaction } from "./entries";
+import { ordered, rowOf, type DraftEntry } from "./entries";
 import { ids, SAMPLE_NOW, sampleTeam, type SampleTeam } from "./sample";
 import { sampleSentEvents } from "./usageData";
 import { sampleBrowser } from "./sampleBrowser";
-import { copySample, sampleSecrets } from "./sampleSecrets";
+import { sampleSecrets, sampleSecretsIntents } from "./sampleSecrets";
 import { sampleTelegramIntents } from "./sampleTelegram";
 import { sampleVoice } from "./sampleVoice";
 import { galleryVariants } from "./variants";
@@ -890,27 +892,27 @@ function sampleIntents(
       update((s) =>
         updateEntry(s, entryId, (e) =>
           e._tag === "message" && e.reactions !== undefined
-            ? { ...e, reactions: withOwnReaction(e.reactions, emoji) }
+            ? { ...e, reactions: reactionsWith(e.reactions, emoji) }
             : e,
         ),
       ),
-    stopBot: (botId) => update((s) => updateBot(s, botId, setState({ _tag: "idle" }))),
-    forceStopBot: (botId) =>
+    stopBot: ({ id }) => update((s) => updateBot(s, id, setState({ _tag: "idle" }))),
+    forceStopBot: ({ id }) =>
       update((s) =>
-        updateBot(s, botId, (bot) => ({ ...bot, state: { _tag: "idle" }, forceStop: false })),
+        updateBot(s, id, (bot) => ({ ...bot, state: { _tag: "idle" }, forceStop: false })),
       ),
     setBrowser: (bot, enabled) =>
       update((s) => updateBot(s, bot.id, (current) => ({ ...current, browser: enabled }))),
     stopRoom: (roomId) => stopSampleRoom(roomId),
     forceStopRoom: (roomId) => stopSampleRoom(roomId),
-    setRoutineEnabled: (routineId, enabled) =>
+    setRoutineEnabled: ({ id }, enabled) =>
       update((s) => ({
         ...s,
         routines: Object.fromEntries(
           Object.entries(s.routines).map(([botId, list]) => [
             botId,
             list.map((r) =>
-              r.id === routineId ? { ...r, enabled, nextRunAt: enabled ? r.nextRunAt : null } : r,
+              r.id === id ? { ...r, enabled, nextRunAt: enabled ? r.nextRunAt : null } : r,
             ),
           ]),
         ),
@@ -963,6 +965,7 @@ function sampleIntents(
             : { _tag: "idle" },
           settingsHeld: false,
           forceStop: false,
+          stopping: false,
           opening: true,
           openingStarted: canSpeak,
           suggestedReply: null,
@@ -1198,7 +1201,7 @@ function sampleIntents(
         const made = { ...s, sections: [...s.sections, { id, name }] };
         return botId === null ? made : updateBot(made, botId, (bot) => ({ ...bot, sectionId: id }));
       });
-      return Promise.resolve(id);
+      return { id, made: Promise.resolve(id) };
     },
     updateSection: (sectionId, { name, before }) =>
       update((s) => {
@@ -1292,7 +1295,7 @@ function sampleIntents(
       openedItself: () => {},
       setOpenAfterUpdate: () => {},
     },
-    secrets: { ...secrets, copy: copySample },
+    secrets: sampleSecretsIntents(secrets),
     telegram: sampleTelegramIntents(
       () => get().telegram,
       (change) => update((s) => ({ ...s, telegram: change(s.telegram) })),
@@ -1382,6 +1385,7 @@ function toData(state: State, secrets: SecretsView, searchMessages: SearchMessag
     engineStale: false,
     signIns: new Map(),
     roster: state.roster,
+    noneYet: state.roster.length === 0,
     sections: state.sections,
     pins: state.pins,
     apps: state.apps,
@@ -1434,6 +1438,7 @@ function toData(state: State, secrets: SecretsView, searchMessages: SearchMessag
       stale: false,
     },
     connected: true,
+    rosterStale: false,
     signInUnencrypted: false,
     serverVersion: "0.21.0",
     secrets,
@@ -1465,11 +1470,14 @@ export function useSampleSource({
   firstRun = false,
   engine,
   sharedBrowser = false,
+  pausedTab,
 }: {
   firstRun?: boolean;
   engine?: EngineStatus;
   /** The server shares its tabs, as a server from 0.16 on does. */
   sharedBrowser?: boolean;
+  /** How Scout's tabs stand, open in no browser: as `sampleBrowser` takes it. */
+  pausedTab?: Extract<BrowserTabWhere, { readonly kind: "parked" }> | undefined;
 } = {}): ShellSource & {
   /** The dialogs the source holds over the shell: the connectors screen. */
   readonly overlays: ReactNode;
@@ -1548,7 +1556,9 @@ export function useSampleSource({
     [store],
   );
   // Scout shops in its browser.
-  const [browser] = useState(() => sampleBrowser([ids.scout], { shared: sharedBrowser }));
+  const [browser] = useState(() =>
+    sampleBrowser([ids.scout], { shared: sharedBrowser, paused: pausedTab }),
+  );
   return {
     data: toData(state, secretsView, searchMessages),
     intents,
@@ -1558,6 +1568,7 @@ export function useSampleSource({
         opening={state.connectorsOpening}
         aside={state.settingsOpen}
         connectors={state.connectors}
+        stale={false}
         bots={botsOf(state)}
         skills={state.skills}
         connected

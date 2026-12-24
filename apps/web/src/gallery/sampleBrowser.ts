@@ -18,6 +18,7 @@ import {
   type BrowserTab,
   type BrowserTabHolder,
   BrowserTabRef,
+  type BrowserTabWhere,
   type Device,
   DeviceId,
   type SharedBrowserTab,
@@ -51,6 +52,8 @@ interface SampleTab {
   typed: string;
   /** The row the bot looks at, which moves as it reads. */
   row: number;
+  /** Where it runs, on a sharing server. */
+  where: BrowserTabWhere;
 }
 
 const shopTab = (ref: BrowserTabRef, botId: BotId | null): SampleTab => ({
@@ -63,6 +66,7 @@ const shopTab = (ref: BrowserTabRef, botId: BotId | null): SampleTab => ({
   lastInputAt: null,
   typed: "",
   row: 0,
+  where: { kind: "server" },
 });
 
 const rowsOf = ["Trail runner 2, size 42", "Trail runner 2, size 43", "Trail runner 3, size 42"];
@@ -116,6 +120,18 @@ const encoded = async (canvas: OffscreenCanvas, quality: number): Promise<Uint8A
 /** The device the gallery's sharing sample takes itself to be. */
 const SAMPLE_DEVICE = DeviceId.make("sample-device");
 
+/** A computer of the person's, which a paused tab was open on. */
+export const SAMPLE_COMPUTER: Device = {
+  id: DeviceId.make("sample-computer"),
+  name: "Studio computer",
+  pairedAt: DateTime.makeUnsafe("2026-11-02T09:00:00Z"),
+  lastSeenAt: DateTime.makeUnsafe("2026-11-20T14:00:00Z"),
+  current: false,
+  pushRegistered: false,
+};
+/** How long a browser takes to open a paused tab again. */
+const OPENS_IN = 900;
+
 /**
  * Development's and the gallery's stand-in for the server's browser. Each
  * bot in `botIds` has a tab on a sample shop, which it reads, moving its
@@ -123,11 +139,18 @@ const SAMPLE_DEVICE = DeviceId.make("sample-device");
  * shows in the page's search field. With `shared`, it is a server that
  * shares its tabs: every tab is listed, the first bot has a second one, and
  * the person opens and closes tabs; without, one from before, where a tab is
- * taken and given back.
+ * taken and given back. `paused` is how the bots' tabs stand, open in no
+ * browser, until the person opens them.
  */
 export function sampleBrowser(
   botIds: ReadonlyArray<BotId>,
-  { shared = false }: { readonly shared?: boolean } = {},
+  {
+    shared = false,
+    paused,
+  }: {
+    readonly shared?: boolean;
+    readonly paused?: Extract<BrowserTabWhere, { readonly kind: "parked" }> | undefined;
+  } = {},
 ): BrowserSource {
   const samples = new Map<BrowserTabRef, SampleTab>();
   const add = (sample: SampleTab) => samples.set(sample.ref, sample);
@@ -141,6 +164,7 @@ export function sampleBrowser(
       row: 1,
     });
   }
+  if (paused !== undefined) for (const sample of samples.values()) sample.where = paused;
   // Anything that changes a tab ticks this, which every list and view reads.
   const changed = new Cell(0);
   const change = () => changed.update((n) => n + 1);
@@ -164,7 +188,7 @@ export function sampleBrowser(
     url: sample.url,
     title: sample.title,
     loading: false,
-    where: { kind: "server" },
+    where: sample.where,
     openedBy:
       sample.botId === null
         ? { kind: "person", device: SAMPLE_DEVICE }
@@ -207,8 +231,11 @@ export function sampleBrowser(
     passwordCheckup: new Cell(false),
     addresses: new Cell(false),
     cards: new Cell(false),
-    // The sample's tabs run on the server's browser: no computer is named.
-    devices: new Cell<Synced<ReadonlyArray<Device>>>({ _tag: "ready", value: [], stale: false }),
+    devices: new Cell<Synced<ReadonlyArray<Device>>>({
+      _tag: "ready",
+      value: [SAMPLE_COMPUTER],
+      stale: false,
+    }),
     bookmarks: sampleBookmarks(first ?? null),
     readingList: sampleReadingList(),
     tabGroups: sampleTabGroups(),
@@ -233,6 +260,7 @@ export function sampleBrowser(
         status: { _tag: "connecting" },
         viewport: null,
         control: null,
+        where: null,
       });
       const picture = new Cell<{ readonly jpeg: Uint8Array; readonly sequence: number } | null>(
         null,
@@ -274,22 +302,26 @@ export function sampleBrowser(
           status: { _tag: "live" },
           viewport: PAGE,
           control: { controller: controllerHere(), generation, dialog: null },
+          where: shared ? sample.where : null,
         });
       };
       stopTab = changed.subscribe(showControl);
-      const sendPicture = () =>
+      const sendPicture = () => {
+        // A paused tab has no page to draw.
+        if (sample.where.kind === "parked") return;
         void drawPage(sample, scale, asked.quality ?? 70).then((jpeg) => {
           if (closed || jpeg === null) return;
           sequence += 1;
           picture.set({ jpeg, sequence });
         });
+      };
       later(() => {
         showControl();
         sendPicture();
       }, 300);
       // The bot reads the rows one after another while nobody else holds the tab.
       const read = () => {
-        if (sample.botId !== null && !held(sample)) {
+        if (sample.botId !== null && sample.where.kind !== "parked" && !held(sample)) {
           sample.row = (sample.row + 1) % rowsOf.length;
           cursor.set({
             botId: sample.botId,
@@ -346,6 +378,16 @@ export function sampleBrowser(
                   if (input.idle !== true) sample.lastInputAt = null;
                 } else sample.controller = "bot";
                 change();
+                return;
+              case "open":
+                if (sample.where.kind !== "parked" || sample.where.opens === "opening") return;
+                sample.where = { kind: "parked", opens: "opening" };
+                change();
+                later(() => {
+                  sample.where = { kind: "server" };
+                  change();
+                  sendPicture();
+                }, OPENS_IN);
                 return;
               case "text":
                 sample.typed += input.text;

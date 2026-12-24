@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserViewHandle, MiniAppClient } from "@j3-bots/client-runtime";
+import { frozenOf, viewLiveness } from "@j3-bots/client-runtime/presentation";
+import { useOpenParked } from "@j3-bots/client-runtime/react/openParked";
 import { useReadable } from "@j3-bots/client-runtime/react/readable";
+import { pausedWords } from "@j3-bots/client-runtime/wording";
 import { type BrowserHelpEntry, browserViewArea } from "@j3-bots/contracts";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useI18n } from "../app/context";
 import { BrowserSurface } from "../browser/BrowserSurface";
 import { type Size, viewQuality, viewSize } from "../browser/input";
@@ -131,8 +134,12 @@ function Stage({
   readonly box: Size;
   readonly label: string;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const state = useReadable(view.state);
+  const openParked = useOpenParked({ tab: entry.tab, where: state.where, view, state });
+  // The socket says when it lost its way: this device's own connection is not asked for here.
+  const frozen = frozenOf({ where: state.where, online: true, status: viewLiveness(state) });
   switch (state.status._tag) {
     // The card closed, here or anywhere, or the tab did.
     case "gone":
@@ -146,7 +153,20 @@ function Stage({
     case "connecting":
     case "live":
     case "reconnecting":
-    case "paused":
+    case "paused": {
+      if (frozen._tag === "opening") return <Note text={t("browser.connecting")} />;
+      if (frozen._tag === "parked") {
+        const { title, body, action } = pausedWords(frozen, null, i18n);
+        return (
+          <Note text={body} title={title}>
+            {action !== null && (
+              <Button type="button" onClick={openParked}>
+                {action}
+              </Button>
+            )}
+          </Note>
+        );
+      }
       return (
         <BrowserSurface
           view={view}
@@ -165,17 +185,27 @@ function Stage({
           onLeave={() => {}}
         />
       );
+    }
   }
 }
 
-/** Why the stage shows no page, in its middle. */
-function Note({ text }: { readonly text: string }) {
+/** Why the stage shows no page, in its middle, with what the person can do about it. */
+function Note({
+  title,
+  text,
+  children,
+}: {
+  readonly title?: string;
+  readonly text: string;
+  readonly children?: ReactNode;
+}) {
   return (
-    <p
-      role="status"
-      className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted-foreground"
-    >
-      {text}
-    </p>
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
+      <div role="status" className="flex max-w-80 flex-col gap-1">
+        {title !== undefined && <p className="text-base font-medium">{title}</p>}
+        <p className="text-sm text-muted-foreground">{text}</p>
+      </div>
+      {children}
+    </div>
   );
 }

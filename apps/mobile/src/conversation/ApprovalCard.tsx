@@ -19,7 +19,7 @@ import { useI18n } from "../i18n.ts";
 import { Button } from "../ui.tsx";
 import { enteringWhen, popIn, settleIn } from "../motion.ts";
 import { AnimatedView } from "./animated.ts";
-import { CardFrame, useClosedHere, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
+import { CardFrame, useClosedHere, useOutcomeFocus, useSubmitting, useTold } from "./CardFrame.tsx";
 import { PressScale } from "../press.tsx";
 import { CodeBlock, Scrolling } from "./CodeBlock.tsx";
 import { EntryWidths } from "./widths.ts";
@@ -80,6 +80,7 @@ const operationLabel: Record<NonNullable<ApprovalChange["operation"]>, KeyWith |
 export function ApprovalCard({ entry }: { readonly entry: ApprovalEntry }) {
   const { t } = useI18n();
   const client = useJ3Client();
+  const told = useTold();
   const widths = use(EntryWidths);
   const submitting = useSubmitting(entry.id);
   const { status, detail, sessionGrant } = entry;
@@ -96,7 +97,7 @@ export function ApprovalCard({ entry }: { readonly entry: ApprovalEntry }) {
   const decide = (decision: ApprovalDecision) => () => {
     if (submitting) return;
     answered();
-    void client.answerCard(entry.id, { _tag: "approval", decision });
+    told(client.answerCard(entry.id, { _tag: "approval", decision }));
   };
   const icon =
     status._tag !== "decided" ? Shield : status.decision === "deny" ? ShieldX : ShieldCheck;

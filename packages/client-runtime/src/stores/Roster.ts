@@ -1,40 +1,57 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
-  Bot,
+  BotAppId,
   BotId,
   EntryOrder,
   EntryTarget,
   MessageSearchPage,
   Pins,
-  PinsVersion,
   RoomId,
   RosterItem,
   RosterItemKey,
   RosterSnapshot,
   RosterVersion,
   Section,
-  SectionId,
 } from "@j3-bots/contracts";
-import { pinKeyText } from "@j3-bots/contracts";
+import { type CommandError, pinKeyText, SectionId } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
-import { Connection, type J3RpcClient } from "../connection/Connection.ts";
-import {
-  Actions,
-  type IntentResult,
-  intentResult,
-  refusedWith,
-  roomStopAction,
-  stopAction,
-} from "../intents/Actions.ts";
+import * as Base64Url from "effect/encoding/Base64Url";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import { Connection, type J3RpcClient, type NotPaired } from "../connection/Connection.ts";
+import { Actions, changeResult, type IntentResult, intentResult } from "../intents/Actions.ts";
+import { targetKey } from "../presentation/targetKey.ts";
 import { Cell, type Readable, waitFor } from "../Store.ts";
 import { Conversations } from "./Conversations.ts";
 import { LocalCache } from "./LocalCache.ts";
-import { loading, markStale, ready, type Synced } from "./synced.ts";
+import { type Change, makePending } from "./pending.ts";
+import {
+  addSection,
+  allowBrowser,
+  arrangeStrip,
+  type BotPlacement,
+  changeSection,
+  pinApp as pinnedApp,
+  placeBot as placedBot,
+  placeRoom,
+  readThrough,
+  removeBot,
+  removeRoom,
+  removeSection,
+  type RoomChanges,
+  roomPlaced,
+  type RosterView,
+  type SectionChanges,
+  stopBot as botStopped,
+  stopRoom as roomStopped,
+  type Strip,
+  unread,
+} from "./rosterChanges.ts";
+import { isStale, loading, markStale, type Synced } from "./synced.ts";
 
 const keyOf = (item: RosterItem | RosterItemKey) =>
   item._tag === "bot"
@@ -52,28 +69,24 @@ export const needsOperator = (item: RosterItem) =>
 export const isHidden = (item: RosterItem): boolean =>
   item._tag === "bot" ? item.bot.hidden : item.room.hidden;
 
-/** Where a bot sits in the roster. Fields left out keep their value. */
-export interface BotPlacement {
-  readonly pinned?: boolean;
-  readonly hidden?: boolean;
-  /** True makes this bot the primary one, and the one before it not. */
-  readonly primary?: true;
-  /** A section, or null for none. Only for a server that has sections. */
-  readonly sectionId?: SectionId | null;
-}
-
-/** What `updateSection` changes. Fields left out keep their value. */
-export interface SectionChanges {
-  readonly name?: string;
-  /** Moves the section before this one, or after every other with null. */
-  readonly before?: SectionId | null;
-}
-
-/** Who the operator has and what each is doing, live. Items are in the server's order. */
+/**
+ * Who the operator has and what each is doing, live. Items are in the
+ * server's order. A change made here shows at once, offline too, in `state`,
+ * `sections` and `pins`; it reaches the server once there is a socket, and
+ * goes away again when the server refuses it.
+ */
 export class Roster extends Context.Service<
   Roster,
   {
     readonly state: Readable<Synced<ReadonlyArray<RosterItem>>>;
+    /**
+     * Whether the server says there is no bot and no room at all, which the
+     * first run is for. A roster emptied by a deletion the server may still
+     * refuse is not.
+     */
+    readonly noneYet: Readable<boolean>;
+    /** Whether the server has yet to answer a change the operator would lose if the app closed now. */
+    readonly saving: Readable<boolean>;
     /**
      * The sections, in the operator's order, or null until a roster snapshot
      * carries them. Only while it is not null does a client offer sections
@@ -269,30 +282,65 @@ export class Roster extends Context.Service<
      * what it leaves out is unpinned. Only while `pins` is not null. When
      * another device or a bot changed the strip first, `arrange` is applied
      * again to the strip as it is now (`Conflict("pins-stale")`), so no
-     * change is lost to another.
+     * change is lost to another. It runs over a strip that holds the change
+     * already too, and then changes nothing.
      */
     readonly arrangePins: (arrange: (pins: Pins) => Pins) => Effect.Effect<IntentResult>;
     /** Pins, hides, makes primary or moves the bot between sections. */
-    readonly placeBot: (botId: BotId, placement: BotPlacement) => Effect.Effect<IntentResult<Bot>>;
+    readonly placeBot: (botId: BotId, placement: BotPlacement) => Effect.Effect<IntentResult>;
+    /** Pins the app at the end of the strip, or unpins it, once `after`: what `BotApps` changed of it before. */
+    readonly pinApp: (
+      appId: BotAppId,
+      pinned: boolean,
+      after: Effect.Effect<unknown>,
+    ) => Effect.Effect<IntentResult>;
+    /** Whether the bot may use J3 Bots' browser, from its next turn. */
+    readonly setBrowser: (botId: BotId, browser: boolean) => Effect.Effect<IntentResult>;
+    /** Changes the room: the roster shows its pin, whether it is hidden, and its archiving at once. */
+    readonly updateRoom: (roomId: RoomId, changes: RoomChanges) => Effect.Effect<IntentResult>;
+    /** Deletes the bot, whose row leaves at once and comes back if the server refuses. */
+    readonly deleteBot: (botId: BotId, deleteFiles: boolean) => Effect.Effect<IntentResult>;
+    /** Deletes the room and everything said in it, as `deleteBot`. Its bots stay. */
+    readonly deleteRoom: (roomId: RoomId) => Effect.Effect<IntentResult>;
     /**
-     * Marks the conversation or room read through `through`, its latest entry
-     * as the roster previews it (`EntryPreview.order`), without opening it.
+     * Moves the operator's read mark in `target` forward to `through`, as they
+     * asked: its latest entry as the roster previews it (`EntryPreview.order`).
      */
     readonly markRead: (target: EntryTarget, through: EntryOrder) => Effect.Effect<IntentResult>;
+    /**
+     * `markRead` as the operator sees the entry `through` in the conversation
+     * on screen. A mark this window already sent, or one before it, is not
+     * sent again until the server says `target` is unread, as after another
+     * device marked it so. After `markUnread` here, what this window read is
+     * not read again until the operator opens `target` again (`opened`).
+     */
+    readonly markSeen: (target: EntryTarget, through: EntryOrder) => Effect.Effect<void>;
     /** Makes the conversation or room unread again, from the last thing a bot said there. */
     readonly markUnread: (target: EntryTarget) => Effect.Effect<IntentResult>;
-    /** Adds a section after the others, with `botId` in it when given. */
+    /** The operator opens the conversation or room: what they see there is read, whatever they marked before. */
+    readonly opened: (target: EntryTarget) => Effect.Effect<void>;
+    /** An id for a section `createSection` is to make. */
+    readonly newSectionId: Effect.Effect<SectionId>;
+    /**
+     * Adds a section after the others, with `botId` in it when given. It shows
+     * at once as `sectionId`; a server that gives sections ids of its own
+     * answers with another, which the section then goes by.
+     */
     readonly createSection: (
+      sectionId: SectionId,
       name: string,
       botId: BotId | null,
     ) => Effect.Effect<IntentResult<Section>>;
     readonly updateSection: (
       sectionId: SectionId,
       changes: SectionChanges,
-    ) => Effect.Effect<IntentResult<Section>>;
+    ) => Effect.Effect<IntentResult>;
     /** Deletes the section; its bots stay, in no section. */
     readonly deleteSection: (sectionId: SectionId) => Effect.Effect<IntentResult>;
-    /** Ends the bot's running work and cancels what it has not received yet. */
+    /**
+     * Ends the bot's running work and cancels what it has not received yet. It
+     * reads as stopping from here until the server says nothing is left to stop.
+     */
     readonly stop: (botId: BotId) => Effect.Effect<IntentResult>;
     /**
      * Ends the work addressed to the room, and what it has not received yet.
@@ -360,8 +408,35 @@ const KEPT_WAIT = "1 second";
 
 /** How many times an arrangement of the Pinned strip is made before a change keeps beating it. */
 const ARRANGE_ATTEMPTS = 3;
-/** How long a refused arrangement waits to hear of the strip that beat it. */
-const STRIP_WAIT = "10 seconds";
+
+/** What the server takes in order: where every bot and room stands, among the sections and in the strip. */
+const ARRANGEMENT = "arrangement";
+
+/** What a placement sets: the same fields of the same bot or room, so only the last of two waits to be sent. */
+const placingOf = (key: string, placement: BotPlacement | RoomChanges) =>
+  `${key} ${Object.keys(placement).toSorted().join(" ")}`;
+
+/** The bot or room whose row shows whether `target` is read. */
+const markedItem = (target: EntryTarget) =>
+  target._tag === "room"
+    ? keyOf({ _tag: "room", roomId: target.roomId })
+    : keyOf({ _tag: "bot", botId: target.botId });
+
+/** What the server behind one session serves, as its snapshot said. */
+interface ServerSays {
+  readonly client: J3RpcClient;
+  readonly themes: boolean;
+  readonly sharedBrowser: boolean;
+  readonly bookmarks: boolean;
+  readonly readingList: boolean;
+  readonly tabGroups: boolean;
+  readonly telegram: boolean;
+  readonly loginMatches: boolean;
+  readonly t3Code: boolean;
+  readonly apps: boolean;
+  readonly addresses: boolean;
+  readonly cards: boolean;
+}
 
 export const layer = Layer.effect(
   Roster,
@@ -370,8 +445,29 @@ export const layer = Layer.effect(
     const actions = yield* Actions;
     const conversations = yield* Conversations;
     const cache = yield* LocalCache;
-    const state = new Cell<Synced<ReadonlyArray<RosterItem>>>(loading);
-    const sections = new Cell<ReadonlyArray<Section> | null>(null);
+    const random = yield* SecureRandom.SecureRandom;
+    // The session whose snapshot came last, with what it said of what the server serves.
+    const snapshotOf = new Cell<ServerSays | null>(null);
+    const roster = yield* makePending<RosterView, J3RpcClient, NotPaired>({
+      initial: { items: loading, sections: null, strip: null },
+      connection,
+      commandId: actions.commandId,
+    });
+    const { confirmed } = roster;
+    const shown = <A>(read: (view: RosterView) => A): Readable<A> => ({
+      get: () => read(roster.drawn.get()),
+      subscribe: roster.drawn.subscribe,
+    });
+    const state = shown((view) => view.items);
+    const sections = shown((view) => view.sections);
+    const pins = shown((view) => view.strip?.pins ?? null);
+    const noneYet: Readable<boolean> = {
+      get: () => {
+        const { items } = confirmed.get();
+        return items._tag === "ready" && items.value.length === 0;
+      },
+      subscribe: confirmed.subscribe,
+    };
     const conversationMentions = new Cell(false);
     const quotes = new Cell(false);
     const quoteComments = new Cell(false);
@@ -395,28 +491,6 @@ export const layer = Layer.effect(
     const apps = new Cell(false);
     const messageSearch = new Cell(false);
     const freeAnswers = new Cell(false);
-    // The strip with its version, which an arrangement names: one value, so
-    // nothing ever reads the one without the other as it was with it.
-    const strip = new Cell<{ readonly pins: Pins; readonly version: PinsVersion } | null>(null);
-    const pins: Readable<Pins | null> = {
-      get: () => strip.get()?.pins ?? null,
-      subscribe: strip.subscribe,
-    };
-    // The session whose snapshot came last, with what it said of what the server serves.
-    const snapshotOf = new Cell<{
-      readonly client: J3RpcClient;
-      readonly themes: boolean;
-      readonly sharedBrowser: boolean;
-      readonly bookmarks: boolean;
-      readonly readingList: boolean;
-      readonly tabGroups: boolean;
-      readonly telegram: boolean;
-      readonly loginMatches: boolean;
-      readonly t3Code: boolean;
-      readonly apps: boolean;
-      readonly addresses: boolean;
-      readonly cards: boolean;
-    } | null>(null);
 
     /**
      * The version the roster stands at, as the frames applied last said, which
@@ -425,9 +499,12 @@ export const layer = Layer.effect(
      */
     let version: RosterVersion | null = null;
 
-    /** Takes what a snapshot says besides its items: the sections, the strip and what the server serves. */
-    const takeSnapshot = (frame: RosterSnapshot) => {
-      sections.set(frame.sections ?? null);
+    /** What a frame says of the strip. */
+    const stripOf = (frame: Pick<RosterSnapshot, "pins" | "pinsVersion">): Strip | null =>
+      frame.pins === undefined ? null : { pins: frame.pins, version: frame.pinsVersion ?? 0 };
+
+    /** Takes a whole roster: what the server serves, then the rows, the sections and the strip. */
+    const takeSnapshot = (frame: RosterSnapshot, stale: boolean): RosterView => {
       conversationMentions.set(frame.conversationMentions === true);
       quotes.set(frame.quotes === true);
       quoteComments.set(frame.quoteComments === true);
@@ -451,25 +528,26 @@ export const layer = Layer.effect(
       apps.set(frame.apps === true);
       messageSearch.set(frame.messageSearch === true);
       freeAnswers.set(frame.freeAnswers === true);
-      strip.set(
-        frame.pins === undefined ? null : { pins: frame.pins, version: frame.pinsVersion ?? 0 },
-      );
+      return {
+        items: { _tag: "ready", value: frame.items, stale },
+        sections: frame.sections ?? null,
+        strip: stripOf(frame),
+      };
     };
     // The latest snapshot, which the device keeps with the items as they are now.
     let lastSnapshot: RosterSnapshot | null = null;
     const captureRoster = (): RosterSnapshot | null => {
-      const current = state.get();
-      if (lastSnapshot === null || current._tag === "loading") return null;
-      const drawn = strip.get();
-      const held = sections.get();
+      // Without the changes on their way, which the server may still refuse.
+      const { items, sections: held, strip } = confirmed.get();
+      if (lastSnapshot === null || items._tag === "loading") return null;
       const { version: _taken, ...whole } = lastSnapshot;
       return {
         ...whole,
-        items: current.value,
+        items: items.value,
         // The version the items stand at, read in the same step as them.
         ...(version === null ? {} : { version }),
         ...(held === null ? {} : { sections: held }),
-        ...(drawn === null ? {} : { pins: drawn.pins, pinsVersion: drawn.version }),
+        ...(strip === null ? {} : { pins: strip.pins, pinsVersion: strip.version }),
       };
     };
 
@@ -478,8 +556,7 @@ export const layer = Layer.effect(
      * (`items`): what it says besides them, and that the server behind
      * `client` says so.
      */
-    const takeWhole = (client: J3RpcClient, frame: RosterSnapshot) => {
-      takeSnapshot(frame);
+    const takeWhole = (client: J3RpcClient, frame: RosterSnapshot): RosterView => {
       lastSnapshot = frame;
       version = frame.version ?? null;
       snapshotOf.set({
@@ -496,9 +573,8 @@ export const layer = Layer.effect(
         addresses: frame.addresses === true,
         cards: frame.cards === true,
       });
-      state.set(ready(frame.items));
-      // In the same step as the state, which an interruption cannot come between.
       cache.keepRoster(captureRoster);
+      return takeSnapshot(frame, false);
     };
 
     /** The items with `remove` gone and `upsert` in, each where it was or after the others. */
@@ -520,11 +596,10 @@ export const layer = Layer.effect(
     const keptRead = yield* cache.roster.pipe(
       Effect.flatMap((kept) =>
         Effect.sync(() => {
-          if (kept === null || state.get()._tag !== "loading") return;
-          takeSnapshot(kept);
+          if (kept === null || confirmed.get().items._tag !== "loading") return;
           lastSnapshot = kept;
           version = kept.version ?? null;
-          state.set({ _tag: "ready", value: kept.items, stale: true });
+          roster.confirm(() => takeSnapshot(kept, true));
         }),
       ),
       Effect.forkScoped,
@@ -540,56 +615,94 @@ export const layer = Layer.effect(
       Effect.timeoutOption(KEPT_WAIT),
       Effect.map(() =>
         connection.server.get()?.rosterResume === true &&
-        state.get()._tag === "ready" &&
+        confirmed.get().items._tag === "ready" &&
         version !== null
           ? { after: version }
           : null,
       ),
     );
 
+    /**
+     * How far this window read, by `targetKey`, and whether seeing that again
+     * is a read the server needs (`again`). They go with the pairing, whose
+     * entries they name.
+     */
+    const reads = new Map<string, { readonly through: EntryOrder; readonly again: boolean }>();
+    /** The next time the operator sees what this window read of `key`, it is read once more. */
+    const readOnceMore = (key: string) => {
+      const read = reads.get(key);
+      if (read !== undefined) reads.set(key, { ...read, again: true });
+    };
+    /**
+     * What this window marked unread and has not opened since, by `targetKey`:
+     * the conversation may still be on screen, and would read again what the
+     * operator just marked.
+     */
+    const leftUnread = new Set<string>();
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        connection.pairing.subscribe(() => {
+          reads.clear();
+          leftUnread.clear();
+        }),
+      ),
+      (stop) => Effect.sync(stop),
+    );
+    /**
+     * What the server counts unread may be what this window read before and
+     * another device marked unread since: its next read goes out again.
+     */
+    const forgetReads = (items: ReadonlyArray<RosterItem>) => {
+      const forget = (target: EntryTarget) => {
+        const key = targetKey(target);
+        if (!leftUnread.has(key)) readOnceMore(key);
+      };
+      for (const item of items) {
+        if (item.unread) forget(targetOf(item));
+        if (item._tag === "bot" && item.telegram?.unread === true) {
+          forget({ _tag: "telegram", botId: item.bot.id });
+        }
+      }
+    };
+
     yield* connection
       .eachSession((client) =>
-        Stream.unwrap(Effect.map(resumeFrom, (after) => client["roster.subscribe"](after))).pipe(
-          Stream.runForEach((frame) =>
-            // What the server counts unread may be what an open conversation
-            // read before and another device marked unread since: its next
-            // read goes out again. Before the roster shows it, so a read the
-            // operator makes on seeing it is never dropped.
-            Effect.forEach(
-              (frame._tag === "snapshot" ? frame.items : frame.upsert).filter(
-                (item) => item.unread,
-              ),
-              (item) => conversations.unreadOnServer(targetOf(item)),
-              { discard: true },
-            ).pipe(
-              Effect.andThen(
-                Effect.sync(() => {
-                  if (frame._tag === "snapshot") return takeWhole(client, frame);
-                  const current = state.get();
-                  if (frame._tag === "resumed") {
-                    // Asked for only with a roster to resume.
-                    if (current._tag === "loading") return;
-                    const { _tag, upsert, remove, ...whole } = frame;
-                    return takeWhole(client, {
-                      ...whole,
-                      _tag: "snapshot",
-                      items: merged(current.value, { upsert, remove }),
-                    });
-                  }
-                  if (frame.sections !== undefined) sections.set(frame.sections);
-                  if (frame.pins !== undefined) {
-                    strip.set({ pins: frame.pins, version: frame.pinsVersion ?? 0 });
-                  }
-                  if (current._tag === "loading") return;
-                  if (frame.version !== undefined) version = frame.version;
-                  state.set({ ...current, value: merged(current.value, frame) });
-                  cache.keepRoster(captureRoster);
+        roster
+          .follow(
+            client,
+            Stream.unwrap(Effect.map(resumeFrom, (after) => client["roster.subscribe"](after))),
+            (frame, current) => {
+              // Before the roster shows it, so a read the operator makes on
+              // seeing it is never dropped.
+              forgetReads(frame._tag === "snapshot" ? frame.items : frame.upsert);
+              if (frame._tag === "snapshot") return takeWhole(client, frame);
+              const { items } = current;
+              // Asked for only with a roster to resume or to change.
+              if (items._tag === "loading") return current;
+              const value = merged(items.value, frame);
+              if (frame._tag === "resumed") {
+                const { _tag, upsert: _upsert, remove: _remove, ...whole } = frame;
+                return takeWhole(client, { ...whole, _tag: "snapshot", items: value });
+              }
+              if (frame.version !== undefined) version = frame.version;
+              cache.keepRoster(captureRoster);
+              return {
+                items: { ...items, value },
+                sections: frame.sections ?? current.sections,
+                strip: stripOf(frame) ?? current.strip,
+              };
+            },
+          )
+          .pipe(
+            Effect.ensuring(
+              Effect.sync(() =>
+                roster.confirm((current) => {
+                  const items = markStale(current.items);
+                  return items === current.items ? current : { ...current, items };
                 }),
               ),
             ),
           ),
-          Effect.ensuring(Effect.sync(() => state.update(markStale))),
-        ),
       )
       .pipe(Effect.forkScoped);
 
@@ -611,32 +724,6 @@ export const layer = Layer.effect(
       )
       .pipe(Effect.forkScoped);
 
-    // A Force stop is the same action as the Stop it follows: one of them at a time.
-    const stopping = (force: boolean) =>
-      Effect.fn("Roster.stop")(function* (botId: BotId) {
-        const commandId = yield* actions.commandId;
-        return yield* actions.run(
-          stopAction(botId),
-          null,
-          connection.call((client) =>
-            client[force ? "bot.forceStop" : "bot.stop"]({ commandId, botId }),
-          ),
-        );
-      });
-    const stop = stopping(false);
-    const forceStop = stopping(true);
-
-    const roomStopping = (force: boolean) =>
-      Effect.fn("Roster.stopRoom")(function* (roomId: RoomId) {
-        const commandId = yield* actions.commandId;
-        return yield* actions.run(
-          roomStopAction(roomId),
-          null,
-          connection.call((client) =>
-            client[force ? "room.forceStop" : "room.stop"]({ commandId, roomId }),
-          ),
-        );
-      });
     const searchMessages = Effect.fn("Roster.searchMessages")(function* (
       query: string,
       offset: number,
@@ -646,89 +733,277 @@ export const layer = Layer.effect(
         .pipe(Effect.exit, Effect.map(intentResult));
     });
 
+    /** Makes a change to the roster. */
+    const change = <R>(
+      made: Change<RosterView, J3RpcClient, R, CommandError>,
+    ): Effect.Effect<IntentResult> => changeResult(roster.run(made));
+
+    const stopping = (force: boolean) =>
+      Effect.fn("Roster.stop")((botId: BotId) => {
+        const key = `${keyOf({ _tag: "bot", botId })} stop`;
+        return change({
+          about: [key],
+          sets: key,
+          apply: botStopped(botId, force),
+          send: (client, commandId) =>
+            client[force ? "bot.forceStop" : "bot.stop"]({ commandId, botId }),
+        });
+      });
+    const stop = stopping(false);
+    const forceStop = stopping(true);
+
+    const roomStopping = (force: boolean) =>
+      Effect.fn("Roster.stopRoom")((roomId: RoomId) => {
+        const key = `${keyOf({ _tag: "room", roomId })} stop`;
+        return change({
+          about: [key],
+          sets: key,
+          apply: roomStopped(roomId, force),
+          send: (client, commandId) =>
+            client[force ? "room.forceStop" : "room.stop"]({ commandId, roomId }),
+        });
+      });
     const stopRoom = roomStopping(false);
     const forceStopRoom = roomStopping(true);
 
-    const placeBot = Effect.fn("Roster.placeBot")(function* (
-      botId: BotId,
-      placement: BotPlacement,
+    /**
+     * The sections a server made by an id of its own, by the one they were
+     * shown by here: a server that predates `section.create`'s `sectionId`
+     * does. What was asked of the one meanwhile is asked of the other.
+     */
+    const madeAs = new Map<SectionId, SectionId>();
+    const sectionOf = (id: SectionId) => madeAs.get(id) ?? id;
+
+    const placeBot = Effect.fn("Roster.placeBot")((botId: BotId, placement: BotPlacement) => {
+      const { sectionId } = placement;
+      const asked = (): BotPlacement =>
+        sectionId === undefined || sectionId === null
+          ? placement
+          : { ...placement, sectionId: sectionOf(sectionId) };
+      return change({
+        about: [ARRANGEMENT, keyOf({ _tag: "bot", botId })],
+        sets: placingOf(keyOf({ _tag: "bot", botId }), placement),
+        apply: (view) => placedBot(botId, asked())(view),
+        send: (client, commandId) => client["bot.update"]({ commandId, botId, ...asked() }),
+      });
+    });
+
+    const pinApp = Effect.fn("Roster.pinApp")((
+      appId: BotAppId,
+      pinned: boolean,
+      after: Effect.Effect<unknown>,
+    ) => {
+      const key = pinKeyText({ _tag: "app", appId });
+      return change({
+        about: [ARRANGEMENT, key],
+        sets: key,
+        after,
+        apply: pinnedApp(appId, pinned),
+        send: (client, commandId) => client["app.update"]({ commandId, appId, pinned }),
+      });
+    });
+
+    const setBrowser = Effect.fn("Roster.setBrowser")((botId: BotId, browser: boolean) => {
+      const key = keyOf({ _tag: "bot", botId });
+      return change({
+        about: [key],
+        sets: `${key} browser`,
+        apply: (view) => (isStale(view.items) ? view : allowBrowser(botId, browser)(view)),
+        send: (client, commandId) => client["bot.update"]({ commandId, botId, browser }),
+        answered: () => allowBrowser(botId, browser),
+      });
+    });
+
+    const updateRoom = Effect.fn("Roster.updateRoom")(function* (
+      roomId: RoomId,
+      changes: RoomChanges,
     ) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["bot.update"]({ commandId, botId, ...placement }))
-        .pipe(Effect.exit, Effect.map(intentResult));
+      const key = keyOf({ _tag: "room", roomId });
+      const now = yield* DateTime.now;
+      return yield* change({
+        about: [ARRANGEMENT, key],
+        sets: placingOf(key, changes),
+        apply: placeRoom(roomId, changes, now),
+        send: (client, commandId) => client["room.update"]({ commandId, roomId, ...changes }),
+        answered: (room) => roomPlaced(room, changes, now),
+      });
+    });
+
+    /**
+     * What deleting something is about: the arrangement too when that frees a
+     * place in the strip, which a pin made after it may need.
+     */
+    const deletionOf = (key: string): ReadonlyArray<string> =>
+      pins.get()?.some((pin) => pinKeyText(pin) === key) === true ? [ARRANGEMENT, key] : [key];
+
+    const deleteBot = Effect.fn("Roster.deleteBot")(function* (botId: BotId, deleteFiles: boolean) {
+      return yield* change({
+        about: deletionOf(keyOf({ _tag: "bot", botId })),
+        apply: removeBot(botId, yield* DateTime.now),
+        send: (client, commandId) => client["bot.delete"]({ commandId, botId, deleteFiles }),
+      });
+    });
+
+    const deleteRoom = Effect.fn("Roster.deleteRoom")((roomId: RoomId) =>
+      change({
+        about: deletionOf(keyOf({ _tag: "room", roomId })),
+        apply: removeRoom(roomId),
+        send: (client, commandId) => client["room.delete"]({ commandId, roomId }),
+      }),
+    );
+
+    /** Arranges the strip as the server has it, again when another change to it came first. */
+    const sendArranged = Effect.fnUntraced(function* (
+      client: J3RpcClient,
+      arrange: (pins: Pins) => Pins,
+    ) {
+      for (let attempt = 1; ; attempt++) {
+        const { strip } = confirmed.get();
+        // This socket's server went back to a release that does not order it.
+        if (strip === null) return yield* Effect.die("The server does not order the Pinned strip");
+        const sent: Strip = { pins: arrange(strip.pins), version: strip.version };
+        // Another strip is another command.
+        const commandId = yield* actions.commandId;
+        const arranged = yield* client["pins.arrange"]({ commandId, ...sent }).pipe(
+          Effect.as(true),
+          Effect.catchTag("Conflict", (conflict) =>
+            conflict.reason === "pins-stale" && attempt < ARRANGE_ATTEMPTS
+              ? Effect.succeed(false)
+              : Effect.fail(conflict),
+          ),
+        );
+        if (arranged) return;
+        // Arranged again from the strip that came first. The server is asked for it: one of
+        // 0.29 or earlier does not tell that deleting something pinned changed the strip.
+        yield* roster.readAgain;
+      }
     });
 
     const arrangePins = Effect.fn("Roster.arrangePins")(function* (arrange: (pins: Pins) => Pins) {
-      for (let attempt = 1; ; attempt++) {
-        const drawn = strip.get();
-        // A server that does not order the strip does not serve `pins.arrange`.
-        if (drawn === null) return { _tag: "failed", failure: { _tag: "unexpected" } } as const;
-        const { version } = drawn;
-        const commandId = yield* actions.commandId;
-        const result = yield* connection
-          .call((client) =>
-            client["pins.arrange"]({ commandId, pins: arrange(drawn.pins), version }),
-          )
-          .pipe(Effect.exit, Effect.map(intentResult));
-        if (attempt === ARRANGE_ATTEMPTS || !refusedWith(result, "pins-stale")) return result;
-        // The strip changed first: arrange again once this device has it.
-        const heard = yield* waitFor(strip, (now) => now !== null && now.version !== version).pipe(
-          Effect.timeoutOption(STRIP_WAIT),
-        );
-        if (heard._tag === "None") return result;
+      // A server that does not order the strip does not serve `pins.arrange`.
+      if (confirmed.get().strip === null) {
+        return { _tag: "failed", failure: { _tag: "unexpected" } } as const;
       }
+      return yield* change({
+        about: [ARRANGEMENT],
+        apply: arrangeStrip(arrange),
+        send: (client) => sendArranged(client, arrange),
+      });
     });
 
     const markRead = Effect.fn("Roster.markRead")(function* (
       target: EntryTarget,
       through: EntryOrder,
     ) {
-      return yield* connection
-        .call((client) => client["entries.markRead"]({ target, through }))
-        .pipe(Effect.exit, Effect.map(intentResult));
+      const key = targetKey(target);
+      leftUnread.delete(key);
+      const read = { through, again: false };
+      reads.set(key, read);
+      const result = yield* change({
+        about: [markedItem(target)],
+        sets: `read ${key}`,
+        apply: readThrough(target, through),
+        send: (client) => client["entries.markRead"]({ target, through }),
+        passing: true,
+      });
+      if (result._tag === "failed" && reads.get(key) === read) readOnceMore(key);
+      return result;
     });
 
-    const markUnread = Effect.fn("Roster.markUnread")(function* (target: EntryTarget) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["entries.markUnread"]({ commandId, target }))
-        .pipe(Effect.exit, Effect.map(intentResult));
-    });
-
-    const createSection = Effect.fn("Roster.createSection")(function* (
-      name: string,
-      botId: BotId | null,
+    const markSeen = Effect.fn("Roster.markSeen")(function* (
+      target: EntryTarget,
+      through: EntryOrder,
     ) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) =>
-          client["section.create"](
-            botId === null ? { commandId, name } : { commandId, name, botId },
-          ),
-        )
-        .pipe(Effect.exit, Effect.map(intentResult));
+      const key = targetKey(target);
+      const read = reads.get(key);
+      if (read !== undefined && !read.again && through <= read.through) return;
+      yield* markRead(target, through);
     });
 
-    const updateSection = Effect.fn("Roster.updateSection")(function* (
+    const markUnread = Effect.fn("Roster.markUnread")((target: EntryTarget) => {
+      const key = targetKey(target);
+      leftUnread.add(key);
+      // A roster that still said unread may have come after this window read it.
+      const read = reads.get(key);
+      if (read !== undefined) reads.set(key, { ...read, again: false });
+      return change({
+        about: [markedItem(target)],
+        sets: `read ${key}`,
+        apply: unread(target),
+        send: (client, commandId) => client["entries.markUnread"]({ commandId, target }),
+      });
+    });
+
+    const opened = Effect.fn("Roster.opened")((target: EntryTarget) =>
+      Effect.sync(() => {
+        const key = targetKey(target);
+        if (leftUnread.delete(key)) readOnceMore(key);
+      }),
+    );
+
+    const newSectionId = random
+      .randomBytes(16)
+      .pipe(Effect.map((bytes) => SectionId.make(`section_${Base64Url.encode(bytes)}`)));
+
+    const createSection = Effect.fn("Roster.createSection")(
+      (sectionId: SectionId, name: string, botId: BotId | null) =>
+        roster
+          .run({
+            about: botId === null ? [ARRANGEMENT] : [ARRANGEMENT, keyOf({ _tag: "bot", botId })],
+            apply: addSection({ id: sectionId, name }, botId),
+            send: (client, commandId) =>
+              client["section.create"]({
+                commandId,
+                sectionId,
+                name,
+                ...(botId === null ? {} : { botId }),
+              }).pipe(
+                Effect.tap((made) =>
+                  Effect.sync(() => {
+                    if (made.id !== sectionId) madeAs.set(sectionId, made.id);
+                  }),
+                ),
+              ),
+            answered: (section) => addSection(section, botId),
+          })
+          .pipe(
+            // It sets nothing another change could set in its place.
+            Effect.catchTag("Superseded", Effect.die),
+            Effect.exit,
+            Effect.map(intentResult),
+          ),
+    );
+
+    const updateSection = Effect.fn("Roster.updateSection")((
       sectionId: SectionId,
       changes: SectionChanges,
-    ) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["section.update"]({ commandId, sectionId, ...changes }))
-        .pipe(Effect.exit, Effect.map(intentResult));
+    ) => {
+      const { before } = changes;
+      const asked = (): SectionChanges =>
+        before === undefined || before === null
+          ? changes
+          : { ...changes, before: sectionOf(before) };
+      return change({
+        about: [ARRANGEMENT],
+        apply: (view) => changeSection(sectionOf(sectionId), asked())(view),
+        send: (client, commandId) =>
+          client["section.update"]({ commandId, sectionId: sectionOf(sectionId), ...asked() }),
+      });
     });
 
-    const deleteSection = Effect.fn("Roster.deleteSection")(function* (sectionId: SectionId) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["section.delete"]({ commandId, sectionId }))
-        .pipe(Effect.exit, Effect.map(intentResult));
-    });
+    const deleteSection = Effect.fn("Roster.deleteSection")((sectionId: SectionId) =>
+      change({
+        about: [ARRANGEMENT],
+        apply: (view) => removeSection(sectionOf(sectionId))(view),
+        send: (client, commandId) =>
+          client["section.delete"]({ commandId, sectionId: sectionOf(sectionId) }),
+      }),
+    );
 
     return Roster.of({
       state,
+      noneYet,
+      saving: roster.unsaved,
       sections,
       conversationMentions,
       quotes,
@@ -805,8 +1080,16 @@ export const layer = Layer.effect(
       forceStop,
       forceStopRoom,
       placeBot,
+      pinApp,
+      setBrowser,
+      updateRoom,
+      deleteBot,
+      deleteRoom,
       markRead,
+      markSeen,
       markUnread,
+      opened,
+      newSectionId,
       createSection,
       updateSection,
       deleteSection,

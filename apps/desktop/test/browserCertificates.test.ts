@@ -183,7 +183,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           Effect.flatMap(Effect.fromOption),
           Effect.timeout(STEP),
         );
-        yield* browser.tools.act(bot.id, tab.ref, { action: "click", locator: "h1" });
+        yield* browser.tools.act(Server.by(bot.id), tab.ref, { action: "click", locator: "h1" });
         assert.isTrue(yield* Effect.promise(() => prompt.isVisible()));
 
         // Cancel sends none, and that holds for the site too.

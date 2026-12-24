@@ -12,6 +12,8 @@ export {
   type PointerVerbs,
   tabLineWords,
   type TabLineWords,
+  type PausedWords,
+  pausedWords,
   tabOpenFailed,
 } from "./browser.ts";
 export {
@@ -23,6 +25,7 @@ export {
   cardStatus,
 } from "./card.ts";
 export { type AnsweringLine, answeringLine } from "./answering.ts";
+export { cardFailureText, retryFailureText, routineSwitchFailureText } from "./answers.ts";
 export { extensionCardText, extensionWords } from "./extensions.ts";
 export {
   connectFailureText,
@@ -131,7 +134,7 @@ export {
   triggerInWords,
 } from "./schedule.ts";
 export { screenAccountChoices } from "./screenRun.ts";
-export { secretsFailureText, secretsStateText } from "./secrets.ts";
+export { secretChangeFailureText, secretsFailureText, secretsStateText } from "./secrets.ts";
 export { providerCheckChoices, providerCheckText, settingsPageWords } from "./settings.ts";
 export {
   CLOUD_PROVIDER_KEY_PAGES,

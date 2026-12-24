@@ -85,6 +85,7 @@ const show = (page: BotDetailsPage) =>
           modelName={null}
           browserHost={null}
           intents={intents}
+          stale={false}
           stopShortcut={{ label: "Ctrl .", aria: "Control+Period" }}
           onClose={nothing}
         />

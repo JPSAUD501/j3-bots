@@ -57,6 +57,21 @@ it.effect("refuses a ref the page has changed since, with its reason, across the
   ),
 );
 
+it.effect("says what a dialog's answer led to only to a server that reads it", () =>
+  Effect.gen(function* () {
+    const fake = yield* makeFakePageHost();
+    const client = yield* RpcTest.makeClient(BrowserHostRpcs).pipe(
+      Effect.provide(
+        pageHostHandlers({ ...fake, dialog: () => Effect.succeed({ opened: true as const }) }),
+      ),
+    );
+    const answer = { tab: TAB, accept: true };
+    assert.deepStrictEqual(yield* remotePageHost(client).dialog(answer), { opened: true });
+    // One from before it fails on an answer it does not know.
+    assert.isUndefined(yield* client["tab.dialog"](answer));
+  }).pipe(Effect.scoped),
+);
+
 it.effect("streams the host's events and a watched tab's pictures across the connection", () =>
   overTheWire((host, fake) =>
     Effect.gen(function* () {

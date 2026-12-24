@@ -366,10 +366,7 @@ export function sampleConnectorsIntents(
       holder.change([], [id]);
       return done(undefined);
     },
-    setBots: (id, grant) => {
-      const connector = find(id);
-      return connector === undefined ? failed() : save({ ...connector, grant });
-    },
+    setBots: (connector, grant) => void save({ ...connector, grant }),
     beginSignIn: (id) => {
       signingIn = id;
       return done({

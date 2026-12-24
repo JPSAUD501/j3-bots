@@ -21,7 +21,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { timeText } from "../persistence/columns.ts";
-import { botOpens, operatorDevice } from "../testing/browser.ts";
+import { botOpens, by, operatorDevice } from "../testing/browser.ts";
 import * as TestDomain from "../testing/domain.ts";
 import {
   awaitEntry,
@@ -244,10 +244,10 @@ it.effect(
 
       // No bot works in it meanwhile: not the one that asked, in a turn of another wake, nor any other.
       for (const botId of [bot.id, other.id]) {
-        const read = yield* browser.tools.snapshot(botId, { tab }).pipe(Effect.flip);
+        const read = yield* browser.tools.snapshot(by(botId), { tab }).pipe(Effect.flip);
         assert.strictEqual(read.text, BROWSER_NOTES.helpWaits);
         const clicked = yield* browser.tools
-          .act(botId, tab, { action: "press", key: "Enter" })
+          .act(by(botId), tab, { action: "press", key: "Enter" })
           .pipe(Effect.flip);
         assert.strictEqual(clicked.text, BROWSER_NOTES.helpWaits);
       }
@@ -262,7 +262,7 @@ it.effect(
       });
       yield* until(Effect.map(told, (all) => all.at(-1) === true));
       yield* nextWake(bot.id, session, turnId);
-      const read = yield* browser.tools.snapshot(bot.id, { tab }).pipe(Effect.orDie);
+      const read = yield* browser.tools.snapshot(by(bot.id), { tab }).pipe(Effect.orDie);
       assert.strictEqual(read.url, SIGN_IN);
     }).pipe(Effect.provide(TestDomain.layer)),
 );
@@ -305,6 +305,26 @@ it.effect("asks nothing with no tab open, nor while another request waits", () =
     const sql = yield* SqlClient.SqlClient;
     const cards = yield* sql<{ readonly n: number }>`SELECT COUNT(*) AS n FROM browser_help_cards`;
     assert.strictEqual(cards[0]?.n, 1);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("keeps the tab open while its card waits, and for the bot that goes on after it", () =>
+  Effect.gen(function* () {
+    const { card, tab } = yield* askedScene;
+    const where = Effect.gen(function* () {
+      const list = yield* (yield* Browser).all.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      return list.tabs.find((each) => each.ref === tab)?.where.kind;
+    });
+    // Far longer than the server's browser keeps a tab no one uses.
+    yield* TestClock.adjust("40 minutes");
+    assert.strictEqual(yield* where, "server");
+    yield* (yield* BrowserHelp).answer({
+      commandId: command(),
+      entryId: card.id,
+      outcome: "done",
+    });
+    yield* TestClock.adjust(SWEEP_EVERY);
+    assert.strictEqual(yield* where, "server");
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 

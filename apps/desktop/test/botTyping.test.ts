@@ -97,10 +97,12 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           });
         /** The bot's next click on `tab` is refused, as the person holds it. */
         const refusedForPerson = (tab: SharedBrowserTab) =>
-          browser.tools.act(bot.id, tab.ref, { action: "click", locator: "#press" }).pipe(
-            Effect.flip,
-            Effect.map((refused) => assert.strictEqual(refused.text, BROWSER_NOTES.personHolds)),
-          );
+          browser.tools
+            .act(Server.by(bot.id), tab.ref, { action: "click", locator: "#press" })
+            .pipe(
+              Effect.flip,
+              Effect.map((refused) => assert.strictEqual(refused.text, BROWSER_NOTES.personHolds)),
+            );
 
         const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
         const main = yield* mainWindow(app);
@@ -119,18 +121,21 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
 
         // The bot types, adds with a clear, and clicks: none of it is refused.
-        yield* browser.tools.act(bot.id, form.ref, {
+        yield* browser.tools.act(Server.by(bot.id), form.ref, {
           action: "type",
           locator: "#field",
           text: "hello",
         });
-        yield* browser.tools.act(bot.id, form.ref, {
+        yield* browser.tools.act(Server.by(bot.id), form.ref, {
           action: "type",
           locator: "#field",
           text: "again",
           clear: true,
         });
-        yield* browser.tools.act(bot.id, form.ref, { action: "click", locator: "#press" });
+        yield* browser.tools.act(Server.by(bot.id), form.ref, {
+          action: "click",
+          locator: "#press",
+        });
         const pressed = yield* listed(formUrl, (tab) => tab.title === "Pressed");
         // The tab is the bot's for a moment after its actions, never the person's.
         assert.strictEqual(pressed.heldBy?.kind, "bot");
@@ -165,7 +170,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           keysUrl,
           (tab) => tab.ref === addressed.ref && tab.heldBy === null,
         );
-        yield* browser.tools.act(bot.id, keys.ref, {
+        yield* browser.tools.act(Server.by(bot.id), keys.ref, {
           action: "type",
           locator: "#field",
           text: "hello",

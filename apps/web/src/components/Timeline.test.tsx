@@ -4,7 +4,7 @@ import { at, message } from "@j3-bots/client-runtime/testing";
 import { buildTimeline } from "@j3-bots/client-runtime/presentation";
 import { renderTestMarkup } from "../app/testRoot";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { copySample, sampleSecrets } from "../gallery/sampleSecrets";
+import { sampleSecrets, sampleSecretsIntents } from "../gallery/sampleSecrets";
 import { type QuoteDrafting, Timeline, type TimelineIntents } from "./Timeline";
 import { sampleBotAppAccess } from "../gallery/sampleBotApps";
 
@@ -79,7 +79,7 @@ describe("a conversation", () => {
         workSteps={() => null}
         submitting={() => false}
         intents={intents}
-        secrets={{ view: secrets.view.get(), intents: { ...secrets, copy: copySample } }}
+        secrets={{ view: secrets.view.get(), intents: sampleSecretsIntents(secrets) }}
         onOpenPair={() => {}}
         onOpenRoom={() => {}}
         onOpenBot={() => {}}
@@ -112,7 +112,7 @@ describe("a conversation", () => {
           workSteps={() => null}
           submitting={() => false}
           intents={intents}
-          secrets={{ view: secrets.view.get(), intents: { ...secrets, copy: copySample } }}
+          secrets={{ view: secrets.view.get(), intents: sampleSecretsIntents(secrets) }}
           onOpenPair={() => {}}
           onOpenRoom={() => {}}
           onOpenBot={() => {}}

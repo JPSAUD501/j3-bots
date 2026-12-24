@@ -15,7 +15,8 @@ export type Loaded<A> = Synced<A> | { readonly _tag: "not-found" };
 export const loadedList = <A>(loaded: Loaded<ReadonlyArray<A>> | null): ReadonlyArray<A> | null =>
   loaded === null || loaded._tag === "loading" ? null : loaded._tag === "ready" ? loaded.value : [];
 
-const stale = <A>(loaded: Loaded<A>): Loaded<A> =>
+/** `loaded` as last told, from now on perhaps out of date: the connection closed. */
+export const staleLoaded = <A>(loaded: Loaded<A>): Loaded<A> =>
   loaded._tag === "not-found" ? loaded : markStale(loaded);
 
 /**
@@ -46,7 +47,7 @@ export const makeLive = <I, A>(options: {
         .eachSession((client) =>
           options
             .follow(input, client, set)
-            .pipe(Effect.ensuring(Effect.sync(() => state.update(stale)))),
+            .pipe(Effect.ensuring(Effect.sync(() => state.update(staleLoaded)))),
         )
         .pipe(
           Effect.catchTag("NotFound", () => Effect.sync(() => state.set({ _tag: "not-found" }))),

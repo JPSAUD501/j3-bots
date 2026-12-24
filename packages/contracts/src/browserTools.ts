@@ -37,7 +37,7 @@ export type BrowserToolName = (typeof BROWSER_TOOL_NAMES)[number];
 export const DEFAULT_BROWSER_TIMEOUT_MS = 15_000;
 /** The longest a call may ask one step to wait. */
 export const MAX_BROWSER_TIMEOUT_MS = 60_000;
-/** The longest accessibility tree a snapshot returns, cut after masking. */
+/** The most of an accessibility tree one answer carries, cut after masking. */
 export const MAX_BROWSER_SNAPSHOT_LENGTH = 20_000;
 /** The most an evaluation may return, as UTF-8 JSON. */
 export const MAX_BROWSER_EVALUATE_RESULT_BYTES = 64_000;
@@ -60,14 +60,21 @@ export const BrowserTimeout = Schema.Int.check(
 );
 
 /**
- * An element on the page: `aria-ref=<ref>` with a ref from the latest
- * snapshot, or any Playwright locator, such as `text=Sign in`. A ref from an
- * earlier snapshot, or from before the page changed, is refused.
+ * An element on the page: `aria-ref=<ref>` with a ref from a reading of the
+ * page, or any Playwright locator, such as `text=Sign in`. A ref whose element
+ * is gone, or that is of another document, is refused.
  */
 export const BrowserLocator = Schema.String.check(
   Schema.isTrimmed(),
   Schema.isMinLength(1),
   Schema.isMaxLength(MAX_LOCATOR_LENGTH),
+);
+
+/** What a bot looks for in a page's tree. */
+export const BrowserFindText = Schema.String.check(
+  Schema.isTrimmed(),
+  Schema.isMinLength(1),
+  Schema.isMaxLength(200),
 );
 
 /** A point on the page, in its CSS pixels. */
@@ -250,12 +257,22 @@ export type BrowserActDid = typeof BrowserActDid.Type;
 /**
  * What an action did. `selected`: what a `select` action leaves selected,
  * the values of the options now chosen. `did`: what its step says it did.
+ * `opened`: the page opened a window while the action ran, which the host
+ * tells of apart as a tab (`tab.opened`). `document`: the document the page
+ * showed as the action ended, by how many it has had. A host from before
+ * either never says it.
  */
 export const BrowserActOutcome = Schema.Struct({
   selected: Schema.optionalKey(Schema.Array(Schema.String)),
   did: Schema.optionalKey(BrowserActDid),
+  opened: Schema.optionalKey(Schema.Literal(true)),
+  document: Schema.optionalKey(NonNegativeInt),
 });
 export type BrowserActOutcome = typeof BrowserActOutcome.Type;
+
+/** What came of a dialog's answer. `opened`: the page opened a window as it went on, as for an action. */
+export const BrowserDialogOutcome = Schema.Struct({ opened: BrowserActOutcome.fields.opened });
+export type BrowserDialogOutcome = typeof BrowserDialogOutcome.Type;
 
 /**
  * What `browser_wait_for` waits for: every condition given at once. A
@@ -337,8 +354,8 @@ export type BrowserPageState = typeof BrowserPageState.Type;
 
 /**
  * The page as a bot reads it: its accessibility tree, in which each element
- * a bot can act on carries `[ref=…]`. Refs work until the page changes or
- * the next snapshot. A password field's value, and any text the page hides
+ * a bot can act on carries `[ref=…]`, which names it for as long as it is on
+ * the page. A password field's value, and any text the page hides
  * behind dots, shows as `••••••••`; a `data:` address keeps only its type.
  * With `boxes`, each element also carries `[box=x,y,width,height]`, in the
  * viewport's CSS pixels, what a frame holds included.
@@ -346,14 +363,45 @@ export type BrowserPageState = typeof BrowserPageState.Type;
 export const BrowserPageSnapshot = Schema.Struct({
   ...BrowserPageState.fields,
   tree: Schema.String.check(Schema.isMaxLength(MAX_BROWSER_SNAPSHOT_LENGTH)),
-  /** The tree was longer, and was cut. */
+  /** The tree was longer: a line that starts with `…` stands where some of it is left out. */
   truncated: Schema.Boolean,
+  /** With `find`: how many places on the page hold the text, the ones in `tree` or more. */
+  found: Schema.optionalKey(NonNegativeInt),
   /** Left out by a host that does not say. */
   viewport: Schema.optionalKey(BrowserViewport),
   /** With `includeImage`: the viewport as it looks, at most 1280 pixels wide. */
   image: Schema.optionalKey(BrowserImage),
 });
 export type BrowserPageSnapshot = typeof BrowserPageSnapshot.Type;
+
+/**
+ * What changed on a page since its reader last read it: nothing (`none`),
+ * only where the page's focus is (`focus`), or what `lines` holds, the changed
+ * lines of the tree, each after a mark (`treeChange.ts`).
+ */
+export const BrowserTreeChange = Schema.Struct({
+  kind: Schema.Literals(["none", "focus", "changed"]),
+  lines: BrowserPageSnapshot.fields.tree,
+  truncated: Schema.Boolean,
+});
+export type BrowserTreeChange = typeof BrowserTreeChange.Type;
+
+/**
+ * The page once it is done with an action's work, for a reader who may know
+ * it: with what changed since they last read it, or with its tree, for a page
+ * they have not read or one that mostly changed. Neither while a dialog waits.
+ * `waiting` when the page still waited for its server as it was read, so this
+ * may not be all the action does.
+ */
+export const BrowserPageChanges = Schema.Struct({
+  ...BrowserPageState.fields,
+  waiting: Schema.optionalKey(Schema.Literal(true)),
+  change: Schema.optionalKey(BrowserTreeChange),
+  tree: Schema.optionalKey(BrowserPageSnapshot.fields.tree),
+  truncated: Schema.optionalKey(Schema.Boolean),
+  viewport: BrowserPageSnapshot.fields.viewport,
+});
+export type BrowserPageChanges = typeof BrowserPageChanges.Type;
 
 /** An evaluation's result: the expression's value, as JSON, or null. */
 export const BrowserEvaluation = Schema.Struct({ value: Schema.Json });
@@ -403,6 +451,12 @@ export const BrowserSnapshotInput = Schema.Struct({
   includeImage: Schema.optionalKey(Schema.Boolean),
   /** Also give each element's box in the tree. */
   boxes: Schema.optionalKey(Schema.Boolean),
+  /** Only this element, by its ref, and what is under it. */
+  within: Schema.optionalKey(BrowserLocator),
+  /** Only the places that hold this text. */
+  find: Schema.optionalKey(BrowserFindText),
+  /** The tree from where a `…` line in an earlier answer said. */
+  from: Schema.optionalKey(BrowserLocator),
 });
 export type BrowserSnapshotInput = typeof BrowserSnapshotInput.Type;
 
@@ -484,7 +538,7 @@ export type BrowserBotName = typeof BrowserBotName.Type;
  * A tab as `browser_tabs` lists it to a bot. A private tab is never listed.
  *
  * - `where`: `app` on the person's computer (`computer` names it), `server`,
- *   or `parked`, which the next use opens again on the server.
+ *   or `parked`, which the next use opens again.
  * - `looking`: the tab the person has in front of them in the app now.
  * - `current`: this bot's current tab.
  * - `using`: who holds the tab now. A bot that is not this one, or the
@@ -517,7 +571,7 @@ const noticeField = { notice: Schema.optionalKey(Schema.String) };
 export const BrowserTabsResult = Schema.Struct({ tabs: Schema.Array(BrowserToolTab) });
 export type BrowserTabsResult = typeof BrowserTabsResult.Type;
 
-/** What `browser_open`, `browser_navigate` and `browser_dialog` return: the page now. */
+/** What `browser_open` and `browser_navigate` return: the page now. */
 export const BrowserTabResult = Schema.Struct({ ...BrowserPageState.fields, ...noticeField });
 export type BrowserTabResult = typeof BrowserTabResult.Type;
 
@@ -529,9 +583,51 @@ export const BrowserSnapshotResult = Schema.Struct({
 });
 export type BrowserSnapshotResult = typeof BrowserSnapshotResult.Type;
 
-/** What `browser_act` returns. What its step says it did goes to the conversation, not to the bot. */
+/** A tab a page opened, which is now the bot's current tab. */
+export const BrowserOpenedTab = Schema.Struct({
+  tab: BrowserTabRef,
+  url: Schema.String,
+  title: Schema.String,
+});
+export type BrowserOpenedTab = typeof BrowserOpenedTab.Type;
+
+/**
+ * A tab's page as an action, a dialog's answer or a batch leaves it: the page,
+ * with what changed since the bot last read it (`change`) or its tree
+ * (`tree`, `truncated`), or why there is neither (`unread`). `waiting` says
+ * that the page may not show all that was done to it yet.
+ */
+export const BrowserPageAfter = Schema.Struct({
+  ...BrowserPageState.fields,
+  waiting: Schema.optionalKey(Schema.String),
+  change: Schema.optionalKey(Schema.String),
+  tree: Schema.optionalKey(BrowserPageSnapshot.fields.tree),
+  truncated: Schema.optionalKey(Schema.Boolean),
+  viewport: BrowserPageSnapshot.fields.viewport,
+  unread: Schema.optionalKey(Schema.String),
+});
+export type BrowserPageAfter = typeof BrowserPageAfter.Type;
+
+/**
+ * What `browser_dialog` returns: the page after the answer, and `opened`, the
+ * tab the page then opened, whose page it is.
+ */
+export const BrowserDialogResult = Schema.Struct({
+  ...BrowserPageAfter.fields,
+  opened: Schema.optionalKey(BrowserOpenedTab),
+  ...noticeField,
+});
+export type BrowserDialogResult = typeof BrowserDialogResult.Type;
+
+/**
+ * What `browser_act` returns: the page after the action, and `opened`, the tab
+ * the action made the page open, whose page it is. What its step says it did
+ * goes to the conversation, not to the bot.
+ */
 export const BrowserActResult = Schema.Struct({
   selected: BrowserActOutcome.fields.selected,
+  opened: Schema.optionalKey(BrowserOpenedTab),
+  ...BrowserPageAfter.fields,
   ...noticeField,
 });
 export type BrowserActResult = typeof BrowserActResult.Type;
@@ -547,24 +643,12 @@ export const BrowserDoneResult = Schema.Struct(noticeField);
 export type BrowserDoneResult = typeof BrowserDoneResult.Type;
 
 /**
- * A tab's page as `browser_batch` leaves it: the page, with its tree when
- * it could be read (`tree`, `truncated`), or why not (`unread`), as when a
- * dialog waits.
- */
-export const BrowserBatchPage = Schema.Struct({
-  ...BrowserPageState.fields,
-  tree: Schema.optionalKey(BrowserPageSnapshot.fields.tree),
-  truncated: Schema.optionalKey(Schema.Boolean),
-  viewport: BrowserPageSnapshot.fields.viewport,
-  unread: Schema.optionalKey(Schema.String),
-});
-export type BrowserBatchPage = typeof BrowserBatchPage.Type;
-
-/**
  * What `browser_batch` returns: a line for each step that ran, in order;
  * where it stopped and why, when it stopped short; the page after each step
  * that asked for it (`after`, the step's number from 1); and the page at the
- * end.
+ * end. The page of a step that asked for a window is the one at the end while
+ * no tab has come of it, and is among `snapshots`, asked for or not, when the
+ * tab came as that page was read.
  */
 export const BrowserBatchResult = Schema.Struct({
   steps: Schema.Array(Schema.String),
@@ -573,11 +657,11 @@ export const BrowserBatchResult = Schema.Struct({
     Schema.Array(
       Schema.Struct({
         after: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_BROWSER_BATCH_STEPS })),
-        ...BrowserBatchPage.fields,
+        ...BrowserPageAfter.fields,
       }),
     ),
   ),
-  page: BrowserBatchPage,
+  page: BrowserPageAfter,
   ...noticeField,
 });
 export type BrowserBatchResult = typeof BrowserBatchResult.Type;

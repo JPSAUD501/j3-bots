@@ -321,12 +321,12 @@ export function sampleBotAppServer(
     sendMessage: () => Promise.resolve(true),
     openLink: () => {},
     update: (appId, changes) => {
-      change(appId, (app) => ({
-        ...app,
-        ...(changes.archived === undefined ? {} : { archived: changes.archived }),
-        // Archiving unpins it, as the server does.
-        pinned: changes.archived === true ? false : (changes.pinned ?? app.pinned),
-      }));
+      change(appId, (app) =>
+        changes.archived === undefined
+          ? { ...app, pinned: changes.pinned }
+          : // Archiving unpins it, as the server does.
+            { ...app, archived: changes.archived, pinned: !changes.archived && app.pinned },
+      );
       return Promise.resolve(true);
     },
     remove: (appId) => {

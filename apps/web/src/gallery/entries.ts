@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
  * What the server does for entries, done by hand for the sample: numbering
- * them in order, saying what a roster row shows of them and setting the
- * operator's reaction. Development only.
+ * them in order and saying what a roster row shows of them. Development only.
  */
 import {
   EntryOrder,
@@ -11,8 +10,6 @@ import {
   PREVIEW_LENGTH,
   type Entry,
   type EntryPreview,
-  type Reaction,
-  type ReactionEmoji,
   type RosterItem,
 } from "@j3-bots/contracts";
 
@@ -50,20 +47,4 @@ export const rowOf = (
     lastEntry: last === undefined ? null : previewOf(last),
     lastActivityAt: placing?.createdAt ?? null,
   };
-};
-
-/**
- * A message's reactions once the operator's is set to `emoji`, or taken off
- * with `null`: as on a server, a changed reaction keeps its place and a new
- * one comes last.
- */
-export const withOwnReaction = (
-  reactions: ReadonlyArray<Reaction>,
-  emoji: ReactionEmoji | null,
-): ReadonlyArray<Reaction> => {
-  if (emoji === null) return reactions.filter((r) => r.by._tag !== "operator");
-  const mine: Reaction = { emoji, by: { _tag: "operator" } };
-  return reactions.some((r) => r.by._tag === "operator")
-    ? reactions.map((r) => (r.by._tag === "operator" ? mine : r))
-    : [...reactions, mine];
 };

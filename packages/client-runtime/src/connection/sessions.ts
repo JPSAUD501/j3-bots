@@ -21,7 +21,8 @@ import * as Socket from "effect/socket/Socket";
 // when to try again; requests wait for the open one, and run again on the
 // next when theirs closes before answering.
 
-const isRpcClientError = Schema.is(RpcClientError);
+/** Whether a request ended with its socket, not with an answer. */
+export const isRpcClientError = Schema.is(RpcClientError);
 
 /** An open socket's client, with what it was opened for and when it closes. */
 interface Session<Client, Key> {

@@ -8,6 +8,7 @@ import {
   type BrowserScreencastFrame,
   type BrowserServerFrame,
   type BrowserTabRef,
+  BrowserTabWhere,
   type BrowserViewArea,
   DEFAULT_BROWSER_VIEW,
   type DeviceId,
@@ -156,6 +157,8 @@ interface Viewer {
   area: BrowserViewArea | null;
 }
 
+const sameWhere = Schema.toEquivalence(BrowserTabWhere);
+
 /** Every socket on one tab, and the screencast they share. */
 interface Feed {
   readonly ref: BrowserTabRef;
@@ -170,6 +173,8 @@ interface Feed {
   owed: { readonly seq: number; readonly host: PageHost; readonly frame: number } | null;
   viewport: { readonly width: number; readonly height: number } | null;
   tab: SharedBrowserTab | null;
+  /** Where the tab runs, as its sockets were last told. */
+  where: BrowserTabWhere | null;
   generation: number;
   nextSeq: number;
   /** The viewer's area the tab's host lays the page out at now, and which host: none at its own size. */
@@ -407,6 +412,10 @@ export const layer = Layer.effect(
             Effect.gen(function* () {
               feed.tab = tab;
               feed.generation = (yield* feed.watched.control.state).epoch;
+              if (feed.where === null || !sameWhere(feed.where, tab.where)) {
+                feed.where = tab.where;
+                yield* sendAll(feed, () => ({ type: "where", where: tab.where }));
+              }
               yield* sendAll(feed, (viewer) => controlFrame(feed, viewer.deviceId));
               yield* fitArea(feed);
             }),
@@ -453,6 +462,7 @@ export const layer = Layer.effect(
         owed: null,
         viewport: null,
         tab: null,
+        where: null,
         generation: 0,
         nextSeq: 0,
         emulated: null,
@@ -537,6 +547,7 @@ export const layer = Layer.effect(
           if (feed.viewport !== null) {
             yield* sendTo(viewer, { type: "viewport", ...feed.viewport });
           }
+          if (feed.where !== null) yield* sendTo(viewer, { type: "where", where: feed.where });
           const frame = controlFrame(feed, viewer.deviceId);
           if (frame !== null) yield* sendTo(viewer, frame);
           if (feed.latest !== null) yield* sendPicture(viewer, feed.latest);
@@ -606,6 +617,8 @@ export const layer = Layer.effect(
           );
         case "take":
           return feed.watched.control.waitForMe(viewer.deviceId);
+        case "open":
+          return feed.watched.open;
         case "release":
           return feed.watched.control.release(viewer.deviceId, frame.idle === true);
         case "pointer":
@@ -623,10 +636,18 @@ export const layer = Layer.effect(
             host.input({ tab, input: frame }).pipe(Effect.ignore),
           );
         case "wheel":
+          return used(feed, viewer, (host) =>
+            host.input({ tab, input: frame }).pipe(Effect.ignore),
+          );
         case "key":
         case "text":
           return used(feed, viewer, (host) =>
-            host.input({ tab, input: frame }).pipe(Effect.ignore),
+            Effect.andThen(
+              // A key that types carries its text: Tab or an arrow leaves nothing on the page, and
+              // Enter most often sends what is there.
+              frame.text === undefined || frame.text === "\r" ? Effect.void : browser.typedIn(tab),
+              host.input({ tab, input: frame }).pipe(Effect.ignore),
+            ),
           );
         case "navigate":
         case "back":

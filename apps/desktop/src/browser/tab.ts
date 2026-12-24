@@ -12,7 +12,8 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { WebContents, WebContentsView } from "electron";
 import { makeInputHold } from "./hold.ts";
-import { frameMayStart } from "./policy.ts";
+import { type PageDialogs, watchPageDialogs } from "./pageDialogs.ts";
+import { appScheme, frameMayStart } from "./policy.ts";
 import { type ProtectedVideoWatch, watchProtectedVideo } from "./protectedVideo.ts";
 import { relayPage } from "./relay.ts";
 import { restoreHistory, shownPage, type TabHistory } from "./tabHistory.ts";
@@ -73,6 +74,8 @@ export interface DesktopTab {
   readonly driver: DriverPage;
   /** Whether its page's protected video failed for this build's sake (protectedVideo.ts). */
   readonly protectedVideo: ProtectedVideoWatch;
+  /** What its page waits for the person to answer, and whether it may be left (pageDialogs.ts). */
+  readonly dialogs: PageDialogs;
   /** Keeps the page painting, shown or hidden, for as long as the scope lives. */
   readonly paint: Effect.Effect<void, never, Scope.Scope>;
   /** Keeps the page painting while `effect` runs. */
@@ -120,8 +123,13 @@ export interface DesktopTab {
   readonly automation: (automated: boolean) => Effect.Effect<void>;
   /** Whether the tab says it is under automation now. */
   readonly automated: () => boolean;
-  /** The app is about to have the page go somewhere, as the person asked. */
-  readonly navigationAsked: () => void;
+  /**
+   * Has the page go somewhere by `start`, as the person asked, once nothing of its own holds it
+   * (pageDialogs.ts). Every navigation the app starts for them goes through here. `to`: the
+   * address to show meanwhile, or `null` to leave the page's own. `dropped` is told where the
+   * page goes elsewhere, or closes, before that.
+   */
+  readonly go: (to: string | null, start: () => void, dropped?: () => void) => void;
   /**
    * Whether the person or a bot asked for the navigation the page starts now,
    * through the app or the bot's tools; forgets it, as one ask starts one.
@@ -134,6 +142,8 @@ export interface DesktopTabEvents {
   readonly personInput: () => void;
   /** What the page's protected video failed of may have changed (`protectedVideo`). */
   readonly protectedVideo: () => void;
+  /** What its page asks the person may have changed (`dialogs`). */
+  readonly dialogs: () => void;
 }
 
 const mac = process.platform === "darwin";
@@ -189,6 +199,7 @@ export const takeTab = (options: {
   readonly events: DesktopTabEvents;
   /** What a view of its own waits for before its first page: protected video set up (protectedMedia.ts). */
   readonly pagesReady: Effect.Effect<void>;
+  readonly mintId: () => string;
 }): Effect.Effect<DesktopTab, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const { view, events } = options;
@@ -230,8 +241,23 @@ export const takeTab = (options: {
     let personAt = Number.NEGATIVE_INFINITY;
     /** A navigation the person or a bot asked for, not started yet. */
     let navigationAsked = false;
+    const takeNavigationAsked = () => {
+      const asked = navigationAsked;
+      navigationAsked = false;
+      return asked;
+    };
+    const dialogs = yield* watchPageDialogs(contents, {
+      changed: events.dialogs,
+      opensApp: (url) => appScheme(url) !== null,
+      navigationAsked: () => {
+        navigationAsked = true;
+      },
+      takeNavigationAsked,
+      mintId: options.mintId,
+    });
     const personUsing = () => {
       personAt = performance.now();
+      dialogs.used();
       events.personInput();
     };
     // A key is the person's when it comes through the view's own key hook,
@@ -251,7 +277,13 @@ export const takeTab = (options: {
         shift: input.shift,
         alt: input.alt,
       };
-      if (browserShortcutOf(pressed, { mac, loading: contents.isLoading() }) !== null) return;
+      if (
+        browserShortcutOf(pressed, {
+          mac,
+          loading: contents.isLoading() || dialogs.heading() !== null,
+        }) !== null
+      )
+        return;
       queueMicrotask(() => {
         if (!event.defaultPrevented) personUsing();
       });
@@ -295,8 +327,11 @@ export const takeTab = (options: {
     // Pages Chromium would not take back open as the one shown alone.
     const shown = history === null || restored ? undefined : shownPage(history);
     if (shown !== undefined && shown.url !== "about:blank") {
-      navigationAsked = true;
-      contents.loadURL(shown.url).catch(() => undefined);
+      dialogs.go(
+        "person",
+        shown.url,
+        () => void contents.loadURL(shown.url).catch(() => undefined),
+      );
     }
 
     // Under automation while a bot is on the tab. The page's setting holds
@@ -338,8 +373,19 @@ export const takeTab = (options: {
     const ownBindings = new Set<string>();
     const relayed = yield* relayPage(contents, {
       ownBinding: (name) => ownBindings.has(name),
+      ownDialog: dialogs.speaksUnseen,
+      through: (method, send) =>
+        NAVIGATING.test(method)
+          ? new Promise((resolve, reject) => {
+              dialogs.go(
+                "bot",
+                null,
+                () => void send().then(resolve, reject),
+                () => reject(new Error("The page was taken elsewhere first.")),
+              );
+            })
+          : send(),
       sending: (method, params) => {
-        if (NAVIGATING.test(method)) navigationAsked = true;
         if (!presses(method, params)) return () => undefined;
         pressesInFlight += 1;
         return () => {
@@ -393,6 +439,7 @@ export const takeTab = (options: {
       cdp: relayed.cdp,
       // The person at this computer answers with their key, or cancels.
       passkeys: { mode: "wait", reach },
+      leaving: dialogs.leaving,
     });
     // Not while a bot is on the tab: a bot's tab gets no offer of another browser.
     const protectedVideo = yield* watchProtectedVideo({
@@ -400,6 +447,7 @@ export const takeTab = (options: {
       counts: () => !automated,
       changed: events.protectedVideo,
     });
+    dialogs.mainFrame(relayed.mainFrame);
     // The server's hand on the page, from before its action until after it: the driver's own
     // reading of the page, its state, a snapshot or a picture, is no hand on it.
     // The person's use of the tab while it ran stays theirs: its end takes nothing back from them.
@@ -417,15 +465,33 @@ export const takeTab = (options: {
             if (personAt < began) botAt = performance.now();
           }),
       );
+    /** The server's hand on what the page holds, which may then be work not saved. */
+    const using = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      byServer(
+        Effect.andThen(
+          Effect.sync(() => dialogs.used()),
+          effect,
+        ),
+      );
     const driver: DriverPage = {
       ...driving,
-      act: (action, pointer) => byServer(driving.act(action, pointer)),
-      evaluate: (input) => byServer(driving.evaluate(input)),
-      navigate: (to, navigation) => byServer(driving.navigate(to, navigation)),
+      act: (action, pointer) => using(driving.act(action, pointer)),
+      evaluate: (input) => using(driving.evaluate(input)),
+      navigate: (to, navigation) =>
+        Effect.suspend(() =>
+          dialogs.askedToClose()
+            ? Effect.fail(
+                new BrowserHostError({
+                  reason: "refused",
+                  detail: "Your user is being asked whether to close this tab: it stays as it is.",
+                }),
+              )
+            : byServer(driving.navigate(to, navigation)),
+        ),
       answerDialog: (accept, promptText) => byServer(driving.answerDialog(accept, promptText)),
-      input: (input) => byServer(driving.input(input)),
-      fill: (request) => byServer(driving.fill(request)),
-      fillForm: (request) => byServer(driving.fillForm(request)),
+      input: (input) => using(driving.input(input)),
+      fill: (request) => using(driving.fill(request)),
+      fillForm: (request) => using(driving.fillForm(request)),
     };
 
     let painters = 0;
@@ -453,6 +519,7 @@ export const takeTab = (options: {
       contents,
       driver,
       protectedVideo,
+      dialogs,
       paint,
       painting,
       holding,
@@ -468,13 +535,7 @@ export const takeTab = (options: {
       personUsedAt: () => personAt,
       automation,
       automated: () => automated,
-      navigationAsked: () => {
-        navigationAsked = true;
-      },
-      takeNavigationAsked: () => {
-        const asked = navigationAsked;
-        navigationAsked = false;
-        return asked;
-      },
+      go: (to, start, dropped) => dialogs.go("person", to, start, dropped),
+      takeNavigationAsked,
     };
   });

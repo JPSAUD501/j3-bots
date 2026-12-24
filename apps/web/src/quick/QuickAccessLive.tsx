@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type ConnectionState, loadedList, targetKey } from "@j3-bots/client-runtime";
+import {
+  type ConnectionState,
+  type IntentResult,
+  loadedList,
+  targetKey,
+} from "@j3-bots/client-runtime";
 import {
   useConnection,
   useConnectors,
@@ -10,10 +15,11 @@ import {
   useRoutines,
   useSettings,
 } from "@j3-bots/client-runtime/react";
-import type { AppTarget, BotId, EntryTarget } from "@j3-bots/contracts";
+import type { AppTarget, Bot, BotId, EntryTarget } from "@j3-bots/contracts";
 import type { Destination } from "@j3-bots/desktop-bridge";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from "react";
 import { OperatorTimeZone } from "../app/clock";
+import { useI18n } from "../app/context";
 import { useReportSaving } from "../live/appUpdate";
 import { useAttachments } from "../live/attachments";
 import { useCardIntents, useCardSubmitting } from "../live/cardIntents";
@@ -24,6 +30,7 @@ import { desktopScreen, screenOpener } from "../live/desktopScreen";
 import { useInView } from "../live/inView";
 import { useNotice } from "../live/notices";
 import { useSavesUnderWay } from "../live/savesUnderWay";
+import { sayFailure, secretsIntents } from "../live/sayFailure";
 import { themesIntents, useThemesView } from "../live/themes";
 import { useWorkFolds } from "../live/workFolds";
 import type { BotCardIntents } from "../components/BotCard";
@@ -101,6 +108,7 @@ const reached = (connection: ConnectionState) => connection._tag === "connected"
 
 function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: boolean }) {
   const j3 = useJ3Client();
+  const i18n = useI18n();
   const connection = useConnection();
   const pairing = useReadable(j3.pairing);
   const recordsScreens = useReadable(j3.screenRecordings);
@@ -226,6 +234,8 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     engine: engine._tag === "ready" ? engine.value : null,
     connected: reached(connection),
   };
+  const stopped = (bot: Bot, result: Promise<IntentResult>) =>
+    sayFailure(j3, say)(result, i18n.t("details.stopFailed", { name: bot.profile.name }));
   const intents: QuickAccessIntents = {
     ...cards,
     // The Apps page and an app's own screen need the whole window.
@@ -284,9 +294,9 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     markRead: (asked, through) => {
       if (viewKey !== null && targetKey(asked) === viewKey) conversation.markRead(through);
     },
-    stopBot: (bot) => void j3.stopBot(bot),
-    forceStopBot: (bot) => void j3.forceStopBot(bot),
-    secrets: { ...j3.secrets, copy: app.copySecret },
+    stopBot: (bot) => stopped(bot, j3.stopBot(bot.id)),
+    forceStopBot: (bot) => stopped(bot, j3.forceStopBot(bot.id)),
+    secrets: secretsIntents(j3, say, i18n, app.copySecret),
   };
   return (
     // Every time in the operator's time zone, and the theme, as the main window shows them.

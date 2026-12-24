@@ -63,7 +63,7 @@ import * as AppLinks from "./appLinks.ts";
 import * as DefaultBrowser from "./defaultBrowser.ts";
 import * as Autostart from "./autostart.ts";
 import * as BrowserLaunch from "./browserLaunch.ts";
-import { serveBrowser } from "./browser/app.ts";
+import { type BrowserApp, serveBrowser } from "./browser/app.ts";
 import { serveProtectedMediaPage, startProtectedMedia } from "./browser/protectedMedia.ts";
 import * as Computer from "./computer/serve.ts";
 import { hideLocalAddress, isBrowserSession, setBrowserSwitches } from "./browser/host.ts";
@@ -597,13 +597,18 @@ const program = Effect.gen(function* () {
   const language = yield* Language.serve(fromApp);
   yield* AppFields.serve({ appOrigin: APP_ORIGIN, language });
   // Filled in once each is there: the other windows a restart into an update
-  // opens again, and whether a recording runs or a bot is on the screen, which
-  // no restart by itself cuts.
+  // opens again, and what a restart would cut short: a recording, a bot on the
+  // screen, and the browser's pages with work not saved.
   let otherWindows = (): Pick<RestartState, "browser" | "appWindows"> => ({
     browser: false,
     appWindows: [],
   });
   let inUse = () => false;
+  let pages: Pick<BrowserApp, "mayQuit" | "stays" | "holdsWork"> = {
+    mayQuit: Effect.succeed(true),
+    stays: Effect.void,
+    holdsWork: Effect.succeed(false),
+  };
   // "Updating J3 Bots…" while it shows, and the windows it took the place of.
   let closeSplash: (() => void) | null = null;
   let hiddenForInstall: ReadonlyArray<BrowserWindow> = [];
@@ -644,13 +649,16 @@ const program = Effect.gen(function* () {
       closeSplash = null;
       for (const each of hiddenForInstall) if (!each.isDestroyed()) each.show();
       hiddenForInstall = [];
+      yield* pages.stays;
       yield* dropRestartState(restartFile);
       yield* choice.whileLocal(supervisor.start);
     }).pipe(Effect.provideService(FileSystem.FileSystem, fs)),
     // The bots of the server this computer runs, when it answers; one that
     // cannot say may have work running. Asked only right before a restart:
-    // a server with none holds new work back for a moment.
+    // a server with none holds new work back for a moment. The browser's pages
+    // come first, as asking them may take a moment itself.
     workRunning: Effect.gen(function* () {
+      if (yield* pages.holdsWork) return true;
       if ((yield* supervisor.state).state !== "ready") return false;
       const server = yield* supervisor.ready.pipe(Effect.option);
       if (Option.isNone(server)) return false;
@@ -664,6 +672,8 @@ const program = Effect.gen(function* () {
       );
     }),
     busy: () => inUse(),
+    mayRestart: Effect.suspend(() => pages.mayQuit),
+    stays: Effect.suspend(() => pages.stays),
   });
   // The update the app restarted into, for its page to tell the server once.
   let updateToTell = restored;
@@ -686,6 +696,15 @@ const program = Effect.gen(function* () {
   );
   yield* Autostart.serve(fromApp);
   const preload = path.join(app.getAppPath(), "dist", "preload.cjs");
+  // The bots run on this computer, or may use it from their server: the app outlives its windows.
+  const staysInTray = () => {
+    const now = runSync(settings.get);
+    return (now.mode === "local" && now.moved === null) || Settings.computerLinkOn(now);
+  };
+  /** Whether a bot is on the screen, once that is served: it may have hidden the window. */
+  let botOnScreen = () => false;
+  const closesWithBrowser = () =>
+    !window.isDestroyed() && !window.isVisible() && !staysInTray() && !botOnScreen();
   const browserApp = yield* serveBrowser({
     main: window,
     appOrigin: APP_ORIGIN,
@@ -699,7 +718,9 @@ const program = Effect.gen(function* () {
     language,
     appIcon: path.join(webRoot, "icon-192.png"),
     protectedMedia,
+    closesWithBrowser,
   });
+  pages = browserApp;
   yield* serveProtectedMediaPage({ protectedMedia, main: window, fromApp });
   // J3 Link for Chrome (decision 0141): the person's own browsers, linked from Settings → Browser.
   const chromeLink = yield* serveChromeLink({
@@ -751,13 +772,13 @@ const program = Effect.gen(function* () {
   // the operator quits. While the browser's own window is open it only hides
   // too, as the browser needs its page; the app closes with the browser's
   // window once neither shows.
-  const staysInTray = () => {
-    const now = runSync(settings.get);
-    return (now.mode === "local" && now.moved === null) || Settings.computerLinkOn(now);
-  };
-  /** Whether a bot is on the screen, once that is served. */
-  let botOnScreen = () => false;
   let saved = false;
+  // Asked as the person quits: the system shutting down is not held.
+  const ifMayQuit = (go: () => void) => {
+    void runPromise(browserApp.mayQuit).then((may) => {
+      if (may) go();
+    });
+  };
   window.on("close", (event) => {
     if (saved) return;
     event.preventDefault();
@@ -766,18 +787,21 @@ const program = Effect.gen(function* () {
       window.hide();
       return;
     }
-    void saveBounds().finally(() => {
-      saved = true;
-      window.close();
-    });
+    const close = () => {
+      void saveBounds().finally(() => {
+        saved = true;
+        if (!window.isDestroyed()) window.close();
+      });
+    };
+    // The app closes with it, and the browser's tabs with the app.
+    if (quitting) close();
+    else ifMayQuit(close);
   });
   /** The browser's window closed while a bot was on the screen, which may have hidden this one. */
   let closedMeanwhile = false;
   const browserClosed = () => {
     closedMeanwhile = botOnScreen();
-    const hidden = !window.isDestroyed() && !window.isVisible();
-    const needed = closedMeanwhile || browserApp.windowOpen() || staysInTray();
-    if (!quitting && hidden && !needed) window.close();
+    if (!quitting && closesWithBrowser() && !browserApp.windowOpen()) window.close();
   };
   browserApp.onWindowClosed(browserClosed);
 
@@ -915,6 +939,7 @@ const program = Effect.gen(function* () {
     toggleQuickAccess: quickAccess.toggle,
     summonToScreen: onScreen.summon,
     openBrowserWindow: browserApp.openWindow,
+    quit: () => ifMayQuit(() => app.quit()),
     localServer: localServerChanges,
     phoneAccess: phone.changes,
   });

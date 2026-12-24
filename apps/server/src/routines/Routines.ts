@@ -26,6 +26,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -802,6 +803,9 @@ export const layer = Layer.effect(
             `;
           }
           const routine = yield* find(before.id);
+          // Nothing the operator can see changed, as when a switch is set to
+          // where it was: the conversation has nothing to say of it.
+          if (Equal.equals(routine, before)) return routine;
           const kind =
             change.enabled !== undefined && change.enabled !== before.enabled
               ? change.enabled

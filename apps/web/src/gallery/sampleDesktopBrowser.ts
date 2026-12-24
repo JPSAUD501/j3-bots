@@ -165,6 +165,7 @@ export const sampleDesktopTab = (
   botOn: false,
   loginOffer: null,
   signIn: null,
+  dialog: null,
   formOffer: null,
   cardOffer: null,
   passkey: null,

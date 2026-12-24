@@ -194,6 +194,7 @@ export function sampleTeam(now: DateTime.Utc) {
       state,
       settingsHeld: false,
       forceStop: false,
+      stopping: false,
       opening: false,
       openingStarted: false,
       suggestedReply: null,

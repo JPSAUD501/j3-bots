@@ -66,7 +66,7 @@ import {
   type ReconnectSettings,
 } from "../src/connection/Connection.ts";
 import { AttachmentUnavailable, Files } from "../src/files/Files.ts";
-import { Actions, cardAction } from "../src/intents/Actions.ts";
+import { Actions, cardAction, refusedWith } from "../src/intents/Actions.ts";
 import {
   type ClientStorage,
   CredentialStore,
@@ -95,7 +95,13 @@ import { Devices } from "../src/stores/Devices.ts";
 import { type DraftFile, Drafts, type WindowContext } from "../src/stores/Drafts.ts";
 import { Presence } from "../src/stores/Presence.ts";
 import { Roster } from "../src/stores/Roster.ts";
-import { CACHE_SIZE, CACHED_CONVERSATIONS, overflow } from "../src/stores/LocalCache.ts";
+import {
+  CACHE_SIZE,
+  CACHED_CONVERSATIONS,
+  LocalCache,
+  overflow,
+} from "../src/stores/LocalCache.ts";
+import type { Synced } from "../src/stores/synced.ts";
 import { type Look, Themes } from "../src/stores/Themes.ts";
 import { BotApps } from "../src/stores/BotApps.ts";
 import { Settings } from "../src/stores/Settings.ts";
@@ -171,6 +177,8 @@ class Taps extends Context.Service<
      * `pins.arrange` is applied, so that one was made from a version gone by.
      */
     readonly pinsFirst: { order: Pins | null };
+    /** Whether `bot.delete` is refused, as while the engine does not answer. */
+    readonly refusingDeletes: { value: boolean };
   }
 >()("@j3-bots/client-runtime/test/client.test/Taps") {}
 
@@ -196,6 +204,7 @@ const taps = Layer.effect(
       heldLibraries: { value: false },
       appSubscribes: { count: 0 },
       pinsFirst: { order: null },
+      refusingDeletes: { value: false },
     });
   }),
 );
@@ -372,6 +381,19 @@ const tapped = Layer.mergeAll(
           }
           return yield* arrange(input, options).pipe(Effect.flatMap(replied));
         });
+    }),
+  ),
+  J3Rpcs.toLayerHandler(
+    "bot.delete",
+    Effect.gen(function* () {
+      const { refusingDeletes } = yield* Taps;
+      const remove = yield* J3Rpcs.accessHandler("bot.delete");
+      return (input, options) =>
+        Effect.suspend(() =>
+          refusingDeletes.value
+            ? Effect.fail(new Conflict({ reason: "engine-unavailable" }))
+            : remove(input, options).pipe(Effect.flatMap(replied)),
+        );
     }),
   ),
   J3Rpcs.toLayerHandler(
@@ -1752,7 +1774,10 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
 
       // Another device pins Scout as this one pins Pip, from the empty strip.
       (yield* Taps).pinsFirst.order = [{ _tag: "bot", botId: scout }];
-      const result = yield* roster.arrangePins((pins) => [...pins, { _tag: "bot", botId: pip }]);
+      const result = yield* roster.arrangePins((pins) => [
+        ...pins.filter((pin) => pin._tag !== "bot" || pin.botId !== pip),
+        { _tag: "bot", botId: pip },
+      ]);
       assert.strictEqual(result._tag, "done");
       const strip = yield* waitFor(roster.pins, (pins) => pins !== null && pins.length === 2);
       assert.deepStrictEqual(strip, [
@@ -1760,6 +1785,88 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         { _tag: "bot", botId: pip },
       ]);
     }).pipe(Effect.provide(client())),
+  );
+
+  it.effect(
+    "shows the changes made offline at once, keeps none on the device, and sends them once it is back",
+    () =>
+      Effect.gen(function* () {
+        const { device, botId, credential } = yield* pairedDevice("Pinned");
+        const gone = yield* Effect.provide(createBot("Gone"), client(credential, device));
+        const botIds = (items: ReadonlyArray<RosterItem>) =>
+          items.flatMap((item) => (item._tag === "bot" ? [item.bot.id] : []));
+        const listed = (state: Synced<ReadonlyArray<RosterItem>>) =>
+          state._tag === "loading" ? [] : botIds(state.value);
+        const isPinned = (pins: Pins | null | undefined) =>
+          pins?.some((pin) => pin._tag === "bot" && pin.botId === botId) === true;
+
+        yield* Effect.gen(function* () {
+          const roster = yield* Roster;
+          yield* waitFor(roster.state, (state) => state._tag === "ready" && !state.stale);
+          yield* waitFor(roster.state, (state) => listed(state).includes(gone));
+          yield* goOffline;
+          const pinning = yield* Effect.forkChild(roster.placeBot(botId, { pinned: true }), {
+            startImmediately: true,
+          });
+          const deleting = yield* Effect.forkChild(roster.deleteBot(gone, false), {
+            startImmediately: true,
+          });
+          assert.isTrue(isPinned(roster.pins.get()));
+          assert.notInclude(listed(roster.state.get()), gone);
+
+          // What the device keeps is what the server said, for the next launch to resume from.
+          yield* (yield* TestPlatform.TestLifecycle).set("background");
+          yield* Effect.gen(function* () {
+            const kept = yield* (yield* LocalCache).roster.pipe(
+              Effect.repeat({
+                until: (record) => record !== null && botIds(record.items).includes(gone),
+                schedule: Schedule.spaced("10 millis"),
+              }),
+            );
+            assert.isFalse(isPinned(kept?.pins));
+          }).pipe(Effect.scoped, Effect.provide(client(credential, device)));
+          yield* (yield* TestPlatform.TestLifecycle).set("foreground");
+
+          yield* (yield* TestPlatform.TestNetwork).set("online");
+          assert.strictEqual((yield* Fiber.join(pinning))._tag, "done");
+          assert.strictEqual((yield* Fiber.join(deleting))._tag, "done");
+        }).pipe(Effect.scoped, Effect.provide(client(credential, device)));
+
+        // Another launch, from the server.
+        yield* Effect.gen(function* () {
+          const roster = yield* Roster;
+          const state = yield* waitFor(roster.state, (now) => now._tag === "ready" && !now.stale);
+          assert.notInclude(listed(state), gone);
+          assert.isTrue(isPinned(roster.pins.get()));
+        }).pipe(Effect.scoped, Effect.provide(client(credential, device)));
+      }),
+  );
+
+  it.effect("brings back a bot the server refuses to delete", () =>
+    Effect.gen(function* () {
+      yield* pairAndConnect;
+      const roster = yield* Roster;
+      const botId = yield* createBot("Stays");
+      const has = (state: Synced<ReadonlyArray<RosterItem>>) =>
+        state._tag === "ready" &&
+        state.value.some((item) => item._tag === "bot" && item.bot.id === botId);
+      yield* waitFor(roster.state, has);
+
+      (yield* Taps).refusingDeletes.value = true;
+      const deleting = yield* Effect.forkChild(roster.deleteBot(botId, false), {
+        startImmediately: true,
+      });
+      assert.isFalse(has(roster.state.get()));
+      assert.isTrue(refusedWith(yield* Fiber.join(deleting), "engine-unavailable"));
+      assert.isTrue(has(roster.state.get()));
+    }).pipe(
+      Effect.provide(client()),
+      Effect.ensuring(
+        Effect.gen(function* () {
+          (yield* Taps).refusingDeletes.value = false;
+        }),
+      ),
+    ),
   );
 
   it.effect(
@@ -1959,6 +2066,45 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
       yield* waitFor(apps.library, (state) => state._tag === "ready" && !state.stale);
       assert.strictEqual(appSubscribes.count, 2);
     }).pipe(Effect.provide(client())),
+  );
+
+  it.effect("sends what was changed of an app offline in the order it was made", () =>
+    Effect.gen(function* () {
+      yield* pairAndConnect;
+      const appId = yield* Server.botPublishes(yield* createBot("Ana"));
+      const apps = yield* BotApps;
+      yield* waitFor(
+        apps.library,
+        (state) => state._tag === "ready" && state.value.apps.some((app) => app.id === appId),
+      );
+      assert.strictEqual((yield* apps.update(appId, { archived: true }))._tag, "done");
+
+      const network = yield* TestPlatform.TestNetwork;
+      const make = <A>(change: Effect.Effect<A>) =>
+        Effect.forkChild(change, { startImmediately: true });
+      yield* goOffline;
+      const changes = [
+        yield* make(apps.update(appId, { archived: false })),
+        // Refused while the app is archived.
+        yield* make(apps.update(appId, { pinned: true })),
+        yield* make(apps.update(appId, { archived: true })),
+      ];
+      yield* network.set("online");
+      const results = yield* Effect.forEach(changes, Fiber.join);
+      assert.deepStrictEqual(
+        results.map((result) => result._tag),
+        ["done", "done", "done"],
+      );
+      const server = yield* Server.BotApps;
+      assert.isTrue(Option.getOrThrow(yield* server.find(appId)).archived);
+
+      // Deleted from another device before this one's deletion goes: that is what was asked.
+      yield* goOffline;
+      const removing = yield* make(apps.remove(appId));
+      yield* server.remove({ commandId: CommandId.make("elsewhere"), appId });
+      yield* network.set("online");
+      assert.strictEqual((yield* Fiber.join(removing))._tag, "done");
+    }).pipe(Effect.provide(client()), onItsOwnServer),
   );
 
   it.effect("reads back until a quoted message is held, and says when it is not there", () =>
@@ -2326,27 +2472,61 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
       const botId = yield* createBot("Echo");
       const target: EntryTarget = { _tag: "conversation", botId };
       const said = yield* botSays(botId, "Here is the report.");
-      const roster = (yield* Roster).state;
+      const roster = yield* Roster;
       const unread = (wanted: boolean) =>
         waitFor(
-          roster,
+          roster.state,
           (state) =>
             state._tag === "ready" &&
             state.value.some(
               (item) => item._tag === "bot" && item.bot.id === botId && item.unread === wanted,
             ),
         );
-      const conversation = yield* (yield* Conversations).open(target);
-      yield* waitFor(conversation.state, (state) => state.phase === "ready");
-      yield* conversation.markRead(said.order);
+      yield* unread(true);
+      yield* roster.markSeen(target, said.order);
       yield* unread(false);
 
       yield* (yield* Server.Entries).markUnread({ commandId: CommandId.make("elsewhere"), target });
       yield* unread(true);
       // The operator comes back to it: the same entry seen again is a read the server needs.
-      yield* conversation.markRead(said.order);
+      yield* roster.markSeen(target, said.order);
 
       yield* unread(false);
+    }).pipe(Effect.scoped, Effect.provide(client())),
+  );
+
+  it.effect("keeps a conversation marked unread while it is still on screen", () =>
+    Effect.gen(function* () {
+      yield* pairAndConnect;
+      const botId = yield* createBot("Echo");
+      const target: EntryTarget = { _tag: "conversation", botId };
+      const said = yield* botSays(botId, "Here is the report.");
+      const roster = yield* Roster;
+      const unread = () => {
+        const state = roster.state.get();
+        return (
+          state._tag === "ready" &&
+          state.value.some((item) => item._tag === "bot" && item.bot.id === botId && item.unread)
+        );
+      };
+      yield* waitFor(roster.state, unread);
+      yield* roster.markSeen(target, said.order);
+      assert.isFalse(unread());
+
+      // The roster said it was unread after this window read it, as when the app loads on it.
+      yield* (yield* Server.Entries).markUnread({
+        commandId: CommandId.make("elsewhere-again"),
+        target,
+      });
+      yield* waitFor(roster.state, unread);
+      yield* roster.markUnread(target);
+      // The screen it is still on tells what it shows again, as it leaves.
+      yield* roster.markSeen(target, said.order);
+      assert.isTrue(unread());
+
+      yield* roster.opened(target);
+      yield* roster.markSeen(target, said.order);
+      assert.isFalse(unread());
     }).pipe(Effect.scoped, Effect.provide(client())),
   );
 
@@ -2672,7 +2852,7 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
   );
 
   it.effect(
-    "sends the operator's reactions on a message in the order picked, through a dropped socket",
+    "shows the operator's reactions at once, and sends them in the order picked, through a dropped socket",
     () =>
       Effect.gen(function* () {
         yield* pairAndConnect;
@@ -2686,12 +2866,30 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         });
         if (sent._tag !== "done") return assert.fail("The message was not sent");
 
+        const conversation = yield* conversations.open({ _tag: "conversation", botId });
+        const shown = (state: ConversationState) =>
+          state.items.flatMap((item) =>
+            item._tag === "message" && item.id === sent.value
+              ? (item.reactions ?? []).map((reaction) => reaction.emoji)
+              : [],
+          );
+        yield* waitFor(
+          conversation.state,
+          (state) => !state.stale && entryIds(state).includes(sent.value),
+        );
+
         // 👍 gets no answer before the socket drops, and 👎 is picked meanwhile:
-        // 👍 is sent again on the next socket, and 👎 only after it.
+        // each shows at once, 👍 is sent again on the next socket, and 👎 only after it.
         silentReacts.count = 1;
-        const first = yield* Effect.forkChild(conversations.react(sent.value, emoji("👍")));
+        const first = yield* Effect.forkChild(conversations.react(sent.value, emoji("👍")), {
+          startImmediately: true,
+        });
+        assert.deepStrictEqual(shown(conversation.state.get()), [emoji("👍")]);
         assert.strictEqual(yield* Queue.take(reacts), "👍");
-        const second = yield* Effect.forkChild(conversations.react(sent.value, emoji("👎")));
+        const second = yield* Effect.forkChild(conversations.react(sent.value, emoji("👎")), {
+          startImmediately: true,
+        });
+        assert.deepStrictEqual(shown(conversation.state.get()), [emoji("👎")]);
         // Time enough for a request to reach the server: 👎 waits for 👍's answer.
         yield* Effect.sleep(Duration.millis(300));
         assert.strictEqual(yield* Queue.size(reacts), 0);
@@ -2702,6 +2900,7 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
           emoji("👍"),
           emoji("👎"),
         ]);
+        assert.deepStrictEqual(shown(conversation.state.get()), [emoji("👎")]);
       }).pipe(Effect.scoped, Effect.provide(client())),
   );
 
@@ -5917,44 +6116,58 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
     }),
   );
 
-  it.effect("reads a routine's runs again as one starts, and finds it gone once deleted", () =>
-    Effect.gen(function* () {
-      yield* pairAndConnect;
-      const botId = yield* createBot("Scout");
-      const connection = yield* Connection;
-      const actions = yield* Actions;
-      const details = yield* Details;
-      // Its bot's routines are open beside its runs, as on every client.
-      yield* details.routines(botId);
-      const create = yield* actions.commandId;
-      const routine = yield* connection.call((rpc) =>
-        rpc["routine.create"]({
-          commandId: create,
-          botId,
-          name: "Prices",
-          instruction: "Check the prices.",
-          trigger: { _tag: "schedule", cron: "47 8 * * *", timeZone: "UTC" },
-        }),
-      );
-      const runs = yield* details.routineRuns(routine.id);
-      yield* waitFor(runs, (state) => state._tag === "ready" && state.value.runs.length === 0);
+  it.effect(
+    "turns a routine off at once, reads its runs again as one starts, and finds it gone once deleted",
+    () =>
+      Effect.gen(function* () {
+        yield* pairAndConnect;
+        const botId = yield* createBot("Scout");
+        const connection = yield* Connection;
+        const actions = yield* Actions;
+        const details = yield* Details;
+        // Its bot's routines are open beside its runs, as on every client.
+        const routines = yield* details.routines(botId);
+        const create = yield* actions.commandId;
+        const routine = yield* connection.call((rpc) =>
+          rpc["routine.create"]({
+            commandId: create,
+            botId,
+            name: "Prices",
+            instruction: "Check the prices.",
+            trigger: { _tag: "schedule", cron: "47 8 * * *", timeZone: "UTC" },
+          }),
+        );
+        const enabled = () => {
+          const list = routines.get();
+          return list._tag === "ready" ? list.value.map((each) => each.enabled) : null;
+        };
+        yield* waitFor(routines, (list) => list._tag === "ready" && list.value.length === 1);
+        const off = yield* Effect.forkChild(details.setRoutineEnabled(routine.id, false), {
+          startImmediately: true,
+        });
+        assert.deepStrictEqual(enabled(), [false]);
+        assert.strictEqual((yield* Fiber.join(off))._tag, "done");
+        assert.deepStrictEqual(enabled(), [false]);
 
-      // The server records the run as it starts; this server has no runner to carry it on.
-      const run = yield* actions.commandId;
-      yield* connection.call((rpc) =>
-        rpc["routine.run"]({ commandId: run, routineId: routine.id }),
-      );
-      yield* waitFor(
-        runs,
-        (state) => state._tag === "ready" && state.value.runs[0]?.status === "running",
-      );
+        const runs = yield* details.routineRuns(routine.id);
+        yield* waitFor(runs, (state) => state._tag === "ready" && state.value.runs.length === 0);
 
-      const remove = yield* actions.commandId;
-      yield* connection.call((rpc) =>
-        rpc["routine.delete"]({ commandId: remove, routineId: routine.id }),
-      );
-      yield* waitFor(runs, (state) => state._tag === "not-found");
-    }).pipe(Effect.scoped, Effect.provide(client())),
+        // The server records the run as it starts; this server has no runner to carry it on.
+        const run = yield* actions.commandId;
+        yield* connection.call((rpc) =>
+          rpc["routine.run"]({ commandId: run, routineId: routine.id }),
+        );
+        yield* waitFor(
+          runs,
+          (state) => state._tag === "ready" && state.value.runs[0]?.status === "running",
+        );
+
+        const remove = yield* actions.commandId;
+        yield* connection.call((rpc) =>
+          rpc["routine.delete"]({ commandId: remove, routineId: routine.id }),
+        );
+        yield* waitFor(runs, (state) => state._tag === "not-found");
+      }).pipe(Effect.scoped, Effect.provide(client())),
   );
 
   it.effect("changes a bot, and keeps the changes of an update the server refused", () =>

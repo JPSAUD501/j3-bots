@@ -2,6 +2,7 @@
 import {
   type ActionState,
   cardAction,
+  type IntentResult,
   type J3Client,
   refusedWith,
   retryAction,
@@ -9,6 +10,7 @@ import {
 } from "@j3-bots/client-runtime";
 import { ownAppSetup } from "@j3-bots/client-runtime/presentation";
 import { useActions } from "@j3-bots/client-runtime/react";
+import { cardFailureText, retryFailureText } from "@j3-bots/client-runtime/wording";
 import type { EntryId } from "@j3-bots/contracts";
 import { useMemo } from "react";
 import { useI18n } from "../app/context";
@@ -78,7 +80,8 @@ export function useCardIntents(
   origin: URL,
   serverSignIn: boolean,
 ): CardIntents {
-  const { t, locale } = useI18n();
+  const i18n = useI18n();
+  const { t, locale } = i18n;
   // One for as long as the client is: an app's frame is drawn again only when its view changes.
   const connectorApp = useMemo<ConnectorAppAccess>(() => {
     const value = <A>(
@@ -105,30 +108,33 @@ export function useCardIntents(
     };
   }, [j3, origin]);
   const botApps = useBotAppServer(j3, say);
+  const told = (text: string | null) => {
+    if (text !== null) say(text);
+  };
+  // One that did not take leaves its card open, or its Retry there, and says so.
+  const answered = (result: Promise<IntentResult>) =>
+    void result.then((ended) => told(cardFailureText(ended, i18n)));
+  const retried = (result: Promise<IntentResult>) =>
+    void result.then((ended) => told(retryFailureText(ended, i18n)));
   return {
     connectorApp,
     botApps,
     answerAppDelete: (entryId, remove) =>
-      void (remove
-        ? j3.answerCard(entryId, { _tag: "bot-app-delete" })
-        : j3.answerCard(entryId, { _tag: "dismiss" })),
+      answered(j3.answerCard(entryId, remove ? { _tag: "bot-app-delete" } : { _tag: "dismiss" })),
     answerExtension: (entryId, yes) =>
-      void j3.answerCard(entryId, yes ? { _tag: "browser-extension" } : { _tag: "dismiss" }),
-    // An answer too long to reach the bot leaves the card open, with what was typed, to shorten.
+      answered(j3.answerCard(entryId, yes ? { _tag: "browser-extension" } : { _tag: "dismiss" })),
     answerQuestion: (entryId, answers) =>
-      void j3.answerCard(entryId, { _tag: "question", answers }).then((result) => {
-        if (refusedWith(result, "answer-length")) say(t("question.tooLong"));
-      }),
-    dismissQuestion: (entryId) => void j3.answerCard(entryId, { _tag: "dismiss" }),
+      answered(j3.answerCard(entryId, { _tag: "question", answers })),
+    dismissQuestion: (entryId) => answered(j3.answerCard(entryId, { _tag: "dismiss" })),
     decideApproval: (entryId, decision) =>
-      void j3.answerCard(entryId, { _tag: "approval", decision }),
-    provideSecret: (entryId, answer) => void j3.provideSecret(entryId, answer),
-    declineSecret: (entryId) => void j3.provideSecret(entryId, { _tag: "decline" }),
+      answered(j3.answerCard(entryId, { _tag: "approval", decision })),
+    provideSecret: (entryId, answer) => answered(j3.provideSecret(entryId, answer)),
+    declineSecret: (entryId) => answered(j3.provideSecret(entryId, { _tag: "decline" })),
     answerBrowserHelp: (entryId, outcome) =>
-      void j3.answerCard(entryId, { _tag: "browser-help", outcome }),
-    declineSecretAsk: (entryId) => void j3.answerCard(entryId, { _tag: "dismiss" }),
-    retryNotice: (entryId) => void j3.retryNotice(entryId),
-    retryMessage: (entryId) => void j3.retryMessage(entryId),
+      answered(j3.answerCard(entryId, { _tag: "browser-help", outcome })),
+    declineSecretAsk: (entryId) => answered(j3.answerCard(entryId, { _tag: "dismiss" })),
+    retryNotice: (entryId) => retried(j3.retryNotice(entryId)),
+    retryMessage: (entryId) => retried(j3.retryMessage(entryId)),
     react: (entryId, emoji) =>
       void j3.react(entryId, emoji).then((result) => {
         if (result._tag === "failed") say(t("reaction.failed"));
@@ -142,9 +148,7 @@ export function useCardIntents(
         if (!discarded) say(t("message.changeNotKept"));
       }),
     answerConnectorInput: (entryId, answer) =>
-      void j3.answerCard(entryId, { _tag: "connector-input", answer }).then((result) => {
-        if (refusedWith(result, "connector-input")) say(t("connectorInput.refused"));
-      }),
+      answered(j3.answerCard(entryId, { _tag: "connector-input", answer })),
     openConnectorPage: (url) => {
       window.open(url, "_blank", "noopener");
     },
@@ -157,10 +161,8 @@ export function useCardIntents(
             : result,
         ),
     allowConnectorAsk: (entryId, client) =>
-      void j3.answerCard(entryId, { _tag: "connector-ask", client }).then((result) => {
-        if (refusedWith(result, "answer")) say(t("connectorAsk.refused"));
-      }),
-    declineConnectorAsk: (entryId) => void j3.answerCard(entryId, { _tag: "dismiss" }),
+      answered(j3.answerCard(entryId, { _tag: "connector-ask", client })),
+    declineConnectorAsk: (entryId) => answered(j3.answerCard(entryId, { _tag: "dismiss" })),
     // A run that moved on meanwhile closed the card: the card already shows where it is.
     routineCard: (entryId, name, command) =>
       void j3.routineCard(entryId, command).then((result) => {

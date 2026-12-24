@@ -42,6 +42,7 @@ import {
   type MiniAppCard,
   type MiniAppPanel as MiniAppPanelData,
   BrowserTabRef,
+  type BrowserTabWhere,
   type MessageEntry,
   type Room,
   RoomId,
@@ -71,6 +72,7 @@ import {
   type Secret,
   SecretId,
   SecretName,
+  SectionId,
   SiteOrigin,
 } from "@j3-bots/contracts";
 import {
@@ -171,6 +173,7 @@ import {
   rewrittenQuotes,
   unpagedAt,
   unquotedAt,
+  reactionsWith,
   withComment,
   isQuotable,
   replyInApp,
@@ -357,7 +360,7 @@ import { Shell } from "../shell/Shell";
 import { shellShortcuts } from "../shell/shortcuts";
 import { SAMPLE_NOW, ids, sampleEfforts, sampleTeam } from "./sample";
 import { sampleBookmarks } from "./sampleBookmarks";
-import { sampleBrowser } from "./sampleBrowser";
+import { SAMPLE_COMPUTER, sampleBrowser } from "./sampleBrowser";
 import {
   sampleBrowserState,
   sampleDesktopBrowser,
@@ -410,7 +413,7 @@ import { ShortcutSetting } from "../components/ShortcutSetting";
 import type { EarsState } from "../screen/ears";
 import { ScreenBar, type ScreenBarProps } from "../screen/ScreenBar";
 import { ScreenMarks } from "../screen/ScreenMarks";
-import { ordered, withOwnReaction } from "./entries";
+import { ordered } from "./entries";
 import { galleryVariants } from "./variants";
 import { galleryImage } from "./workImages";
 import { SAMPLE_DOCUMENTS, sampleDocumentBytes } from "./sampleDocuments";
@@ -1518,7 +1521,7 @@ const quietIntents: RosterIntents = {
   placeRoom: nothing,
   markRead: nothing,
   markUnread: nothing,
-  createSection: () => Promise.resolve(null),
+  createSection: () => ({ id: SectionId.make("new"), made: Promise.resolve(null) }),
   updateSection: nothing,
   deleteSection: nothing,
   openDetails: nothing,
@@ -1531,7 +1534,7 @@ const quietMenu: RosterMenuContext = {
   sections: team.sections,
   primary: team.bots.scout,
   ask: nothing,
-  renameSection: nothing,
+  nameSection: nothing,
 };
 
 const homeSection = team.sections[0];
@@ -1658,7 +1661,8 @@ function RosterOrganizeSection() {
               unread
               folded
               onFold={nothing}
-              renaming={false}
+              naming={null}
+              onType={nothing}
               onStartRename={nothing}
               onRename={nothing}
               menu={quietMenu}
@@ -3022,14 +3026,14 @@ function ReactingBubbles() {
         position="single"
         onOpenAttachment={nothing}
         onRetry={nothing}
-        onReact={(emoji) => setBotReactions((current) => withOwnReaction(current, emoji))}
+        onReact={(emoji) => setBotReactions((current) => reactionsWith(current, emoji))}
       />
       <MessageBubble
         message={{ ...onOperator, reactions: operatorReactions }}
         position="single"
         onOpenAttachment={nothing}
         onRetry={nothing}
-        onReact={(emoji) => setOperatorReactions((current) => withOwnReaction(current, emoji))}
+        onReact={(emoji) => setOperatorReactions((current) => reactionsWith(current, emoji))}
       />
     </div>
   );
@@ -4798,9 +4802,9 @@ function RoutineTracksSection() {
 function SampleBotDetails({
   page: first = "main",
   ...props
-}: Omit<BotDetailsProps, "page" | "onPage"> & { readonly page?: BotDetailsPage }) {
+}: Omit<BotDetailsProps, "page" | "onPage" | "stale"> & { readonly page?: BotDetailsPage }) {
   const [page, setPage] = useState<BotDetailsPage>(first);
-  return <BotDetails {...props} page={page} onPage={setPage} />;
+  return <BotDetails {...props} stale={false} page={page} onPage={setPage} />;
 }
 
 /** A bot that has worked for months: a long job, many routines, files and apps. */
@@ -4934,6 +4938,11 @@ function DetailsSection() {
               stopShortcut={shortcuts.stop}
               onClose={nothing}
             />
+          </Pane>
+        </Labeled>
+        <Labeled label="Its Stop is under way: nothing to press until its work has ended">
+          <Pane>
+            <SampleBotDetails bot={{ ...busyScout, stopping: true }} {...busyDetails} />
           </Pane>
         </Labeled>
         <Labeled label="Its AI ignores the Stop: Force stop, with why">
@@ -5556,6 +5565,7 @@ function ConnectorsVariant({
           titleId={titleId}
           opening={at}
           connectors={connectors}
+          stale={!connected}
           bots={Object.values(team.bots)}
           skills={skills}
           connected={connected}
@@ -6772,6 +6782,12 @@ function EngineSettingsSection() {
 function SecretsGallerySection() {
   const now = () => SAMPLE_NOW;
   const saved = useSampleSecrets({ state: "ready", now, secrets: variants.savedSecrets });
+  const offline = useSampleSecrets({
+    state: "ready",
+    now,
+    secrets: variants.savedSecrets,
+    stale: true,
+  });
   const empty = useSampleSecrets({ state: "ready", now });
   const unreadable = useSampleSecrets({ state: "unreadable", now });
   const newer = useSampleSecrets({ state: "newer", now });
@@ -6795,6 +6811,21 @@ function SecretsGallerySection() {
         >
           <SecretsSection
             secrets={saved}
+            personLogins
+            checkup
+            leakDetection={leakDetection}
+            addresses
+            cards
+          />
+        </Frame>
+        <Frame
+          padded
+          label="Out of reach: a secret's page says why who may use it, and Delete, wait"
+          width={420}
+          height={520}
+        >
+          <SecretsSection
+            secrets={offline}
             personLogins
             checkup
             leakDetection={leakDetection}
@@ -9035,6 +9066,7 @@ function MiniAppFrame({
       temperament: bot.temperament,
       moment: bot.moment,
       stoppable: bot.state._tag === "working",
+      stopping: bot.stopping,
       browser: bot.browser,
     },
     waiting,
@@ -9185,6 +9217,11 @@ function TelegramSection() {
   );
 }
 
+/** A tab whose computer disconnected, for the person to open here. */
+const leftOnComputer = { kind: "parked", opens: "asked", device: SAMPLE_COMPUTER.id } as const;
+/** A tab the server's browser had no room for when the person asked. */
+const notOpened = { kind: "parked", opens: "asked", problem: "browser-full" } as const;
+
 /** A whole shell in a frame, with its own selection and its own copy of the sample team. */
 function ShellFrame({
   initial,
@@ -9194,6 +9231,7 @@ function ShellFrame({
   telegram = false,
   browser = false,
   sharedBrowser = false,
+  pausedTab,
   firstRun = false,
   engine,
 }: {
@@ -9209,11 +9247,15 @@ function ShellFrame({
   browser?: boolean;
   /** The server shares its tabs, so every tab is listed and the person may open and close them. */
   sharedBrowser?: boolean;
+  /** Scout's tab is open in no browser. */
+  pausedTab?: Extract<BrowserTabWhere, { readonly kind: "parked" }>;
   firstRun?: boolean;
   engine?: EngineStatus;
 }) {
   const source = useSampleSource(
-    engine === undefined ? { firstRun, sharedBrowser } : { firstRun, sharedBrowser, engine },
+    engine === undefined
+      ? { firstRun, sharedBrowser, pausedTab }
+      : { firstRun, sharedBrowser, pausedTab, engine },
   );
   const [selected, setSelected] = useState(initial);
   const [pair, setPair] = useState<{ botIds: PairBotIds; at: EntryId | null } | null>(
@@ -10038,6 +10080,69 @@ function DesktopBrowserSection() {
             />
           </Frame>
           <Frame
+            label="Leaving a page with work not saved: asked over the page alone, the tabs and the toolbar in reach"
+            width={480}
+            height={520}
+          >
+            <DesktopBrowserFrame
+              state={desktopBrowserAt([
+                sampleDesktopTab("draft", {
+                  url: "https://forum.example/new-topic",
+                  title: "New topic · Forum",
+                  dialog: {
+                    id: "leave",
+                    kind: "leave",
+                    site: "forum.example",
+                    embedded: false,
+                    message: "",
+                  },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
+            label="A page's own question, under the name of the site that asks"
+            width={480}
+            height={520}
+          >
+            <DesktopBrowserFrame
+              state={desktopBrowserAt([
+                sampleDesktopTab("draft", {
+                  url: "https://forum.example/new-topic",
+                  title: "New topic · Forum",
+                  dialog: {
+                    id: "confirm",
+                    kind: "confirm",
+                    site: "forum.example",
+                    embedded: false,
+                    message: "Delete this topic and its 14 replies?",
+                  },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
+            label="A page's message where the page has little height: it scrolls, and its answer stays in sight"
+            width={480}
+            height={330}
+          >
+            <DesktopBrowserFrame
+              state={desktopBrowserAt([
+                sampleDesktopTab("draft", {
+                  url: "https://forum.example/new-topic",
+                  title: "New topic · Forum",
+                  dialog: {
+                    id: "alert",
+                    kind: "alert",
+                    site: "",
+                    embedded: true,
+                    message: Array(12).fill("Your session ends soon. Save your work.").join(" "),
+                  },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
             label="A page on its way: its address at once, with its port, the line under the bar, and a plain http site Not secure"
             width={480}
             height={520}
@@ -10384,6 +10489,13 @@ function ShellSection() {
           <ShellFrame initial={scout} browser sharedBrowser />
         </Frame>
         <Frame
+          label="Desktop, 1440 px: the page Scout was on, its computer gone: it says so, and Open the page opens it here"
+          width={1440}
+          height={800}
+        >
+          <ShellFrame initial={scout} browser sharedBrowser pausedTab={leftOnComputer} />
+        </Frame>
+        <Frame
           label="Tablet, 900 px: Scout's browser covers the window, with the way back to the conversation at the top; Back in the browser closes it too"
           width={900}
           height={640}
@@ -10432,6 +10544,20 @@ function ShellSection() {
             height={760}
           >
             <ShellFrame initial={scout} browser sharedBrowser />
+          </Frame>
+          <Frame
+            label="Phone: the page Scout was on, its computer gone: a card says so, and Open the page opens it here"
+            width={390}
+            height={760}
+          >
+            <ShellFrame initial={scout} browser sharedBrowser pausedTab={leftOnComputer} />
+          </Frame>
+          <Frame
+            label="Phone: a page that no browser could open again, with the reason and Try again"
+            width={390}
+            height={760}
+          >
+            <ShellFrame initial={scout} browser sharedBrowser pausedTab={notOpened} />
           </Frame>
           <Frame
             label="Phone: a server from before shared tabs: only Scout's tabs, none opened or closed here"

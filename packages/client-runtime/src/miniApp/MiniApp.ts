@@ -32,7 +32,6 @@ import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import type * as HttpClient from "effect/http/HttpClient";
 import type * as RpcClient from "effect/rpc/RpcClient";
@@ -51,7 +50,9 @@ import type { AppOpenResult } from "../stores/BotApps.ts";
 import { browserViewOf, BrowserViewEnded, type BrowserViewSize } from "../stores/browserView.ts";
 import type { SecretsResult } from "../stores/Secrets.ts";
 import { newSecretId } from "../stores/secretId.ts";
-import { loading, markStale, ready, type Synced } from "../stores/synced.ts";
+import { having, routinesWith } from "../stores/changed.ts";
+import { makePending } from "../stores/pending.ts";
+import { isStale, loading, mapReady, markStale, ready, type Synced } from "../stores/synced.ts";
 
 // A Mini App's client (decision 0136): a page of J3 Bots that Telegram
 // opened in a bot's Telegram conversation, acting for that bot alone. It
@@ -134,7 +135,11 @@ export interface MiniAppConnectorApps {
 /** A Mini App's client, with each request answered as a promise. */
 export interface MiniAppClient {
   readonly state: Readable<MiniAppState>;
-  /** The bot's panel, from the first socket on, marked stale while none is open. */
+  /**
+   * The bot's panel, from the first socket on, marked stale while none is
+   * open. A switch the person turns, and a Stop under way, show on it at
+   * once, and as it was again if the server refuses.
+   */
   readonly panel: Readable<Synced<MiniAppPanel>>;
   /** Each resolves true once the server took it. */
   readonly stop: () => Promise<boolean>;
@@ -197,11 +202,16 @@ export const makeMiniApp = Effect.fnUntraced(function* (origin: URL, open: MiniA
   const scope = yield* Scope.Scope;
 
   const state = new Cell<MiniAppState>({ _tag: "connecting", attempt: 1 });
-  const panel = new Cell<Synced<MiniAppPanel>>(loading);
   // Every socket is the one session's: its key never changes.
   const sessions = yield* makeSessions<MiniAppRpcClient, "session", MiniAppEnded>({
     current: () => "session",
     ended: () => new MiniAppEnded(),
+  });
+  const commandId = commandIdFrom(random);
+  const panel = yield* makePending<Synced<MiniAppPanel>, MiniAppRpcClient, MiniAppEnded>({
+    initial: loading,
+    connection: { pairing: new Cell("session"), call: sessions.call },
+    commandId,
   });
   // Asks the supervisor to try now. One pending wake is enough.
   const wakes = yield* Queue.sliding<void>(1);
@@ -252,18 +262,16 @@ export const makeMiniApp = Effect.fnUntraced(function* (origin: URL, open: MiniA
   // The panel is followed from the start: it is what the page shows first.
   yield* sessions
     .eachSession((client) =>
-      client["miniApp.subscribe"]().pipe(
-        Stream.runForEach((next) => Effect.sync(() => panel.set(ready(next)))),
-        Effect.ensuring(Effect.sync(() => panel.update(markStale))),
-      ),
+      panel
+        // Each frame is the whole panel.
+        .follow(client, client["miniApp.subscribe"](), ready)
+        .pipe(Effect.ensuring(Effect.sync(() => panel.confirm(markStale)))),
     )
     .pipe(
       // Its bot is gone: the server ends the session, and the page says so.
       Effect.catchTag("NotFound", () => Effect.void),
       Effect.forkScoped,
     );
-
-  const commandId = commandIdFrom(random);
 
   const records = makeAppRecords({
     link: {
@@ -282,6 +290,33 @@ export const makeMiniApp = Effect.fnUntraced(function* (origin: URL, open: MiniA
       Effect.as(true),
       Effect.orElseSucceed(() => false),
     );
+
+  /** Changes what `sets` names of the bot, drawn on the panel before the answer: true once the server took it. */
+  const change = <A>(made: {
+    readonly sets: string;
+    readonly apply: (panel: MiniAppPanel) => MiniAppPanel;
+    /** It lets the bot use something: not drawn before its answer once the socket closed (`isStale`). */
+    readonly grants?: true;
+    readonly send: (
+      client: MiniAppRpcClient,
+      id: CommandId,
+    ) => Effect.Effect<A, CommandError | RpcClientError>;
+  }) =>
+    panel
+      .run({
+        about: [made.sets],
+        sets: made.sets,
+        apply: (synced) =>
+          made.grants === true && isStale(synced) ? synced : mapReady(synced, made.apply),
+        send: made.send,
+        answered: () => (synced) => mapReady(synced, made.apply),
+      })
+      .pipe(
+        Effect.as(true),
+        // The later change says how it went.
+        Effect.catchTag("Superseded", () => Effect.succeed(true)),
+        Effect.orElseSucceed(() => false),
+      );
 
   /** Runs a request until a socket answers it: the server's refusal as a secrets' failure. */
   const save = <E extends CommandError>(
@@ -306,12 +341,27 @@ export const makeMiniApp = Effect.fnUntraced(function* (origin: URL, open: MiniA
 
   return {
     state,
-    panel,
-    stop: command((client, id) => client["miniApp.stop"]({ commandId: id })),
+    panel: panel.drawn,
+    stop: change({
+      sets: "stop",
+      apply: (shown) =>
+        shown.bot.stoppable ? having(shown, { bot: having(shown.bot, { stopping: true }) }) : shown,
+      send: (client, id) => client["miniApp.stop"]({ commandId: id }),
+    }),
     setRoutine: (routineId: RoutineId, enabled: boolean) =>
-      command((client, id) => client["miniApp.setRoutine"]({ commandId: id, routineId, enabled })),
+      change({
+        sets: routineId,
+        apply: (shown) =>
+          having(shown, { routines: routinesWith(shown.routines, routineId, enabled) }),
+        send: (client, id) => client["miniApp.setRoutine"]({ commandId: id, routineId, enabled }),
+      }),
     setBrowser: (on: boolean) =>
-      command((client, id) => client["miniApp.setBrowser"]({ commandId: id, on })),
+      change({
+        sets: "browser",
+        grants: true,
+        apply: (shown) => having(shown, { bot: having(shown.bot, { browser: on }) }),
+        send: (client, id) => client["miniApp.setBrowser"]({ commandId: id, on }),
+      }),
     openApp: (appId: BotAppId) =>
       sessions
         .call((client) => client["miniApp.app.open"]({ appId }))

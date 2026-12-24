@@ -621,6 +621,8 @@ export function batchStopText(stop: BatchStop, i18n: I18n): string | null {
       return i18n.t("browser.batch.stoppedFor.person");
     case "time":
       return i18n.t("browser.batch.stoppedFor.time");
+    case "new-tab":
+      return i18n.t("browser.batch.stoppedFor.newTab");
     default:
       return i18n.t("browser.batch.stoppedFor.other");
   }
@@ -644,6 +646,8 @@ export function batchMarkText(
       return t("browser.batch.person");
     case "time":
       return t("browser.batch.time");
+    case "new-tab":
+      return t("browser.batch.newTab");
     default:
       return t("browser.batch.stopped");
   }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { AppChanges, AppOpenResult, BotAppDataHandle } from "@j3-bots/client-runtime";
+import type { AppOpenResult, BotAppChange, BotAppDataHandle } from "@j3-bots/client-runtime";
 import type { BotAppId, BotAppVersion, BotId } from "@j3-bots/contracts";
 
 /** Where the Apps screen is: the list of every app, or one app on its own, with its versions open. */
@@ -25,7 +25,7 @@ export interface BotAppAccess {
   readonly sendMessage: (botId: BotId, text: string) => Promise<boolean>;
   /** Opens `url` in the person's browser, outside the client. */
   readonly openLink: (url: URL) => void;
-  readonly update: (appId: BotAppId, changes: AppChanges) => Promise<boolean>;
+  readonly update: (appId: BotAppId, changes: BotAppChange) => Promise<boolean>;
   readonly remove: (appId: BotAppId) => Promise<boolean>;
   /** The versions the server keeps, newest first; null when they could not be read. */
   readonly versions: (appId: BotAppId) => Promise<ReadonlyArray<BotAppVersion> | null>;

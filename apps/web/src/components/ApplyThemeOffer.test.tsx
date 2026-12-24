@@ -48,7 +48,7 @@ const themesShowing = (shown: string, known = true): ShownThemes => ({
   },
   intents: {
     save: () => Promise.resolve({ _tag: "failed", failure: { _tag: "unexpected" } }),
-    remove: () => Promise.resolve({ _tag: "done", value: undefined }),
+    remove: null,
     pickTheme,
     pickAppearance: () => Promise.resolve({ _tag: "done", value: undefined }),
     background: () => Promise.resolve({ _tag: "failed", reason: "not-found" }),

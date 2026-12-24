@@ -168,7 +168,7 @@ import type {
   ServerAddress,
   WindowLocks,
 } from "./ports.ts";
-import type { Readable } from "./Store.ts";
+import { anyOf, type Readable } from "./Store.ts";
 import * as Browser from "./stores/Browser.ts";
 import type * as BrowserView from "./stores/browserView.ts";
 import * as Connectors from "./stores/Connectors.ts";
@@ -189,6 +189,7 @@ import * as Presence from "./stores/Presence.ts";
 import * as ProviderSetup from "./stores/ProviderSetup.ts";
 import type { Loaded } from "./stores/reads.ts";
 import * as Roster from "./stores/Roster.ts";
+import type { BotPlacement, RoomChanges, SectionChanges } from "./stores/rosterChanges.ts";
 import * as Settings from "./stores/Settings.ts";
 import * as UsageData from "./stores/UsageData.ts";
 import type { Synced } from "./stores/synced.ts";
@@ -277,11 +278,8 @@ export interface SecretsHandle {
   ) => Promise<Secrets.SecretsResult<ReadonlyArray<Secret>>>;
   readonly update: (id: SecretId, changes: SecretChanges) => Promise<Secrets.SecretsResult<Secret>>;
   readonly remove: (id: SecretId) => Promise<Secrets.SecretsResult>;
-  readonly setAccess: (
-    id: SecretId,
-    access: SecretAccess,
-  ) => Promise<Secrets.SecretsResult<Secret>>;
-  readonly setForYou: (id: SecretId, forYou: boolean) => Promise<Secrets.SecretsResult<Secret>>;
+  readonly setAccess: (id: SecretId, access: SecretAccess) => Promise<Secrets.SecretsResult>;
+  readonly setForYou: (id: SecretId, forYou: boolean) => Promise<Secrets.SecretsResult>;
   readonly reveal: (
     id: SecretId,
     field: SecretField,
@@ -440,7 +438,7 @@ export interface ConnectorsClient {
   readonly setBots: (
     connectorId: ConnectorId,
     grant: ConnectorGrant,
-  ) => Promise<Actions.IntentResult<Connector, Actions.ConnectorIntentFailure>>;
+  ) => Promise<Actions.IntentResult<void, Actions.ConnectorIntentFailure>>;
   readonly beginSignIn: (
     connectorId: ConnectorId,
     redirect: SignInRedirect,
@@ -575,7 +573,10 @@ export interface BotAppsClient {
   readonly versions: (
     appId: BotAppId,
   ) => Promise<Actions.IntentResult<ReadonlyArray<BotAppVersion>>>;
-  readonly update: (appId: BotAppId, changes: BotApps.AppChanges) => Promise<Actions.IntentResult>;
+  readonly update: (
+    appId: BotAppId,
+    changes: BotApps.BotAppChange,
+  ) => Promise<Actions.IntentResult>;
   readonly remove: (appId: BotAppId) => Promise<Actions.IntentResult>;
   readonly restore: (
     appId: BotAppId,
@@ -710,6 +711,13 @@ export interface J3Client {
   readonly reconnectNow: () => void;
 
   readonly roster: Readable<Synced<ReadonlyArray<RosterItem>>>;
+  /** See `Roster.noneYet`: what the first run shows for. */
+  readonly rosterNoneYet: Readable<boolean>;
+  /**
+   * Whether a change shown before its answer (`stores/pending.ts`) has none
+   * yet: closing the app now would lose it.
+   */
+  readonly unanswered: Readable<boolean>;
   /** See `Roster.sections`: null while the server has not said it has sections. */
   readonly sections: Readable<ReadonlyArray<RosterSection> | null>;
   /** See `Roster.pins`: the Pinned strip in its order, or null from a server that does not order it. */
@@ -746,7 +754,7 @@ export interface J3Client {
   readonly devices: Readable<Synced<ReadonlyArray<Device>>>;
   /** The turns bots spent recently, read while held, for the usage view. */
   readonly openUsage: () => UsageHandle;
-  /** Actions in flight or just accepted, by `cardAction`, `retryAction`, `stopAction` or `roomStopAction` key. */
+  /** Actions in flight or just accepted, by `cardAction` or `retryAction` key. */
   readonly actions: Readable<ReadonlyMap<string, Actions.ActionState>>;
 
   /**
@@ -950,7 +958,7 @@ export interface J3Client {
   readonly setRoutineEnabled: (
     routineId: RoutineId,
     enabled: boolean,
-  ) => Promise<Actions.IntentResult<Routine>>;
+  ) => Promise<Actions.IntentResult>;
   readonly createBot: (draft: Details.BotDraft) => Promise<Actions.IntentResult<Bot>>;
   /** The bot as a template, to share as a file. */
   readonly botTemplate: (botId: BotId) => Promise<Details.BotTemplateResult>;
@@ -958,6 +966,8 @@ export interface J3Client {
   readonly createBotFromTemplate: (
     draft: Details.TemplateDraft,
   ) => Promise<Actions.IntentResult<Bot>>;
+  /** See `Roster.setBrowser`. */
+  readonly setBrowser: (botId: BotId, browser: boolean) => Promise<Actions.IntentResult>;
   /** See `Details.updateBot`; `botSaves` follows it. */
   readonly updateBot: (
     botId: BotId,
@@ -967,12 +977,12 @@ export interface J3Client {
   readonly botSaves: Readable<ReadonlyMap<BotId, Details.Save<Details.BotChanges>>>;
   readonly dismissBotSave: (botId: BotId) => void;
   readonly freshStart: (botId: BotId) => Promise<Actions.IntentResult>;
+  /** See `Roster.deleteBot`: its row leaves at once. */
   readonly deleteBot: (botId: BotId, deleteFiles: boolean) => Promise<Actions.IntentResult>;
   readonly createRoom: (draft: Details.RoomDraft) => Promise<Actions.IntentResult<Room>>;
-  readonly updateRoom: (
-    roomId: RoomId,
-    changes: Details.RoomChanges,
-  ) => Promise<Actions.IntentResult<Room>>;
+  /** See `Roster.updateRoom`. */
+  readonly updateRoom: (roomId: RoomId, changes: RoomChanges) => Promise<Actions.IntentResult>;
+  /** See `Roster.deleteRoom`: its row leaves at once. */
   readonly deleteRoom: (roomId: RoomId) => Promise<Actions.IntentResult>;
   /** See `Details.formRoom`. */
   readonly formRoom: (
@@ -984,24 +994,25 @@ export interface J3Client {
   /** See `Details.undoJoin`. */
   readonly undoJoin: (roomId: RoomId, botId: BotId) => Promise<Actions.IntentResult<Room>>;
   /** See `Roster.placeBot`. */
-  readonly placeBot: (
-    botId: BotId,
-    placement: Roster.BotPlacement,
-  ) => Promise<Actions.IntentResult<Bot>>;
+  readonly placeBot: (botId: BotId, placement: BotPlacement) => Promise<Actions.IntentResult>;
   /** See `Roster.markRead`: from the roster, without opening the conversation. */
   readonly markRosterRead: (
     target: EntryTarget,
     through: EntryOrder,
   ) => Promise<Actions.IntentResult>;
   readonly markUnread: (target: EntryTarget) => Promise<Actions.IntentResult>;
+  /** See `Roster.createSection`: it shows at once as `sectionId`, unless `made` says the server made it by another. */
   readonly createSection: (
     name: string,
     botId: BotId | null,
-  ) => Promise<Actions.IntentResult<RosterSection>>;
+  ) => {
+    readonly sectionId: SectionId;
+    readonly made: Promise<Actions.IntentResult<RosterSection>>;
+  };
   readonly updateSection: (
     sectionId: SectionId,
-    changes: Roster.SectionChanges,
-  ) => Promise<Actions.IntentResult<RosterSection>>;
+    changes: SectionChanges,
+  ) => Promise<Actions.IntentResult>;
   readonly deleteSection: (sectionId: SectionId) => Promise<Actions.IntentResult>;
   readonly retryMessage: (entryId: EntryId) => Promise<Actions.IntentResult>;
   readonly retryNotice: (entryId: EntryId) => Promise<Actions.IntentResult>;
@@ -1365,6 +1376,19 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     reconnectNow: () => fire(connection.reconnectNow),
 
     roster: services.roster.state,
+    rosterNoneYet: services.roster.noneYet,
+    unanswered: anyOf(
+      [
+        services.roster,
+        services.conversations,
+        services.details,
+        services.apps,
+        services.secrets,
+        services.connectors,
+        services.skills,
+        services.themes,
+      ].map((store) => store.saving),
+    ),
     sections: services.roster.sections,
     pins: services.roster.pins,
     arrangePins: (arrange) => run.promise(services.roster.arrangePins(arrange)),
@@ -1396,6 +1420,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     peekConversation: (target) => conversations.peek(target),
     openConversation: (target) => {
       const { value, release } = hold(conversations.open(target));
+      run.sync(services.roster.opened(target));
       const released = run.sync(Deferred.make<void>());
       return {
         target,
@@ -1407,7 +1432,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
               .reveal(entryId)
               .pipe(Effect.raceFirst(Effect.as(Deferred.await(released), unreachable))),
           ),
-        markRead: (through) => fire(value.markRead(through)),
+        markRead: (through) => fire(services.roster.markSeen(target, through)),
         release: () => {
           run.sync(Deferred.succeed(released, undefined));
           release();
@@ -1562,21 +1587,28 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     createBot: (draft) => run.promise(services.details.createBot(draft)),
     botTemplate: (botId) => run.promise(services.details.botTemplate(botId)),
     createBotFromTemplate: (draft) => run.promise(services.details.createBotFromTemplate(draft)),
+    setBrowser: (botId, browser) => run.promise(services.roster.setBrowser(botId, browser)),
     updateBot: (botId, changes) => run.promise(services.details.updateBot(botId, changes)),
     botSaves: services.details.botSaves,
     dismissBotSave: services.details.dismissBotSave,
     freshStart: (botId) => run.promise(services.details.freshStart(botId)),
-    deleteBot: (botId, deleteFiles) => run.promise(services.details.deleteBot(botId, deleteFiles)),
+    deleteBot: (botId, deleteFiles) => run.promise(services.roster.deleteBot(botId, deleteFiles)),
     createRoom: (draft) => run.promise(services.details.createRoom(draft)),
-    updateRoom: (roomId, changes) => run.promise(services.details.updateRoom(roomId, changes)),
-    deleteRoom: (roomId) => run.promise(services.details.deleteRoom(roomId)),
+    updateRoom: (roomId, changes) => run.promise(services.roster.updateRoom(roomId, changes)),
+    deleteRoom: (roomId) => run.promise(services.roster.deleteRoom(roomId)),
     formRoom: (name, members) => run.promise(services.details.formRoom(name, members)),
     joinRoom: (roomId, botId) => run.promise(services.details.joinRoom(roomId, botId)),
     undoJoin: (roomId, botId) => run.promise(services.details.undoJoin(roomId, botId)),
     placeBot: (botId, placement) => run.promise(services.roster.placeBot(botId, placement)),
     markRosterRead: (target, through) => run.promise(services.roster.markRead(target, through)),
     markUnread: (target) => run.promise(services.roster.markUnread(target)),
-    createSection: (name, botId) => run.promise(services.roster.createSection(name, botId)),
+    createSection: (name, botId) => {
+      const sectionId = run.sync(services.roster.newSectionId);
+      return {
+        sectionId,
+        made: run.promise(services.roster.createSection(sectionId, name, botId)),
+      };
+    },
     updateSection: (sectionId, changes) =>
       run.promise(services.roster.updateSection(sectionId, changes)),
     deleteSection: (sectionId) => run.promise(services.roster.deleteSection(sectionId)),

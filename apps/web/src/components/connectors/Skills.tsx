@@ -14,7 +14,6 @@ import { type ReactNode, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
-import { Confirm } from "../ui/confirm";
 import { textField } from "../ui/field";
 import { SkeletonRows } from "../ui/skeleton";
 import { FieldFrame, PageSection } from "./parts";
@@ -23,7 +22,10 @@ import { Icon } from "../ui/icon";
 import { EmptyLine } from "../ui/empty";
 
 /** What the skills pages ask of the client runtime. */
-export type SkillsIntents = Omit<SkillsClient, "state">;
+export type SkillsIntents = Omit<SkillsClient, "state" | "remove"> & {
+  /** Removes a skill, which goes at once; one the server kept comes back, and the person is told. */
+  readonly remove: (skill: Skill) => void;
+};
 
 /** A scope as a key: every bot's, or one bot's. */
 const scopeKey = (scope: SkillScope) => (scope._tag === "all-bots" ? "all-bots" : scope.botId);
@@ -142,7 +144,7 @@ export function SkillPage({
   bots,
   connected,
   intents,
-  onRemoved,
+  onRemove,
 }: {
   /** Null once it is gone, or while the skills load. */
   skill: Skill | null;
@@ -150,7 +152,8 @@ export function SkillPage({
   bots: ReadonlyArray<Bot>;
   connected: boolean;
   intents: SkillsIntents;
-  onRemoved: () => void;
+  /** Asks before the skill and its folder go. */
+  onRemove: () => void;
 }) {
   const ctx = usePresentation();
   const { i18n } = ctx;
@@ -271,53 +274,18 @@ export function SkillPage({
           </form>
         )}
       </PageSection>
-      <RemoveSkill skill={skill} connected={connected} intents={intents} onRemoved={onRemoved} />
+      <section className="flex flex-col items-start gap-2 border-t border-border pt-5">
+        <Button
+          variant="destructive-outline"
+          aria-disabled={!connected}
+          onClick={() => {
+            if (connected) onRemove();
+          }}
+        >
+          {t("skills.remove")}
+        </Button>
+      </section>
     </div>
-  );
-}
-
-/** Removes the skill and its folder once the operator confirms. */
-function RemoveSkill({
-  skill,
-  connected,
-  intents,
-  onRemoved,
-}: {
-  skill: Skill;
-  connected: boolean;
-  intents: SkillsIntents;
-  onRemoved: () => void;
-}) {
-  const { t } = useI18n();
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  return (
-    <section className="flex flex-col items-start gap-2 border-t border-border pt-5">
-      <Confirm
-        trigger={<Button variant="destructive-outline" aria-disabled={pending || !connected} />}
-        title={t("skills.remove.title", { name: skill.name })}
-        body={t("skills.remove.body")}
-        cancel={t("skills.remove.cancel")}
-        confirm={t("skills.remove")}
-        busy={pending || !connected}
-        onConfirm={() => {
-          setPending(true);
-          setFailed(false);
-          void intents.remove(skill.scope, skill.name).then((result) => {
-            setPending(false);
-            if (result._tag === "done") onRemoved();
-            else setFailed(true);
-          });
-        }}
-      >
-        {pending ? t("skills.remove.pending") : t("skills.remove")}
-      </Confirm>
-      {failed && (
-        <p role="alert" className="text-sm text-blocked">
-          {t("skills.remove.failed")}
-        </p>
-      )}
-    </section>
   );
 }
 

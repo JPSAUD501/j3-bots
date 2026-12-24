@@ -366,6 +366,45 @@ it.effect("rolls a refused call back whole, so a retry under its id acts once", 
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("a change that leaves a routine as it was adds no line to the conversation", () =>
+  Effect.gen(function* () {
+    const { bot, session, turnId } = yield* working;
+    const created = savedBy(
+      yield* setRoutine(
+        session,
+        turnId,
+        {
+          action: "create",
+          name: "Standup",
+          instruction: "Remind my user of the standup.",
+          schedule: "30 8 * * 1-5",
+        },
+        "call-1",
+      ),
+    );
+    const change = (changes: { readonly enabled?: boolean; readonly name?: string }) =>
+      Effect.flatMap(Routines, (routines) =>
+        routines.update({
+          commandId: command(),
+          routineId: created.id,
+          changes,
+          author: { _tag: "operator" },
+        }),
+      );
+    // As a switch pressed three times sends it: to where it was.
+    yield* change({ enabled: true });
+    yield* change({ name: "Daily standup", enabled: true });
+
+    const lines = (yield* conversation(bot.id)).flatMap((entry) =>
+      entry._tag === "routine-change" ? [[entry.change, entry.name]] : [],
+    );
+    assert.deepStrictEqual(lines, [
+      ["created", "Standup"],
+      ["updated", "Daily standup"],
+    ]);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it("refuses event arguments too long to keep, missing what the event requires, or giving what it leaves out", () => {
   const schema = {
     type: "object",

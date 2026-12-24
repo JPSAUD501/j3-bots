@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type IntentResult, refusedWith } from "@j3-bots/client-runtime";
+import type { IntentResult } from "@j3-bots/client-runtime";
 import {
   type OwnAppClient,
   type OwnAppSetup,
@@ -19,9 +19,8 @@ import { useI18n } from "../i18n.ts";
 import { useBots } from "../presentation.tsx";
 import { SecretField } from "../secrets/SecretsForms.tsx";
 import { Text } from "../text.tsx";
-import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
-import { CardFrame, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
+import { CardFrame, useOutcomeFocus, useSubmitting, useTold } from "./CardFrame.tsx";
 
 type Closed = Exclude<ConnectorAskEntry["status"], { readonly _tag: "pending" }>;
 
@@ -53,7 +52,7 @@ const refKey = (ref: ListingRef) =>
 export function ConnectorAskCard({ entry }: { readonly entry: ConnectorAskEntry }) {
   const { t } = useI18n();
   const client = useJ3Client();
-  const say = useSay();
+  const told = useTold();
   const bots = useBots();
   const submitting = useSubmitting(entry.id);
   const pending = entry.status._tag === "pending";
@@ -63,14 +62,12 @@ export function ConnectorAskCard({ entry }: { readonly entry: ConnectorAskEntry 
   const allow = (given: OwnAppClient | null) => {
     if (submitting) return;
     answered();
-    void client.answerCard(entry.id, { _tag: "connector-ask", client: given }).then((result) => {
-      if (refusedWith(result, "answer")) say(t("connectorAsk.refused"));
-    });
+    told(client.answerCard(entry.id, { _tag: "connector-ask", client: given }));
   };
   const decline = () => {
     if (submitting) return;
     answered();
-    void client.answerCard(entry.id, { _tag: "dismiss" });
+    told(client.answerCard(entry.id, { _tag: "dismiss" }));
   };
   return (
     <CardFrame

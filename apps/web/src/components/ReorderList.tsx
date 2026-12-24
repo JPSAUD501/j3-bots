@@ -10,6 +10,7 @@ import { eases, lift, springs, stage } from "@j3-bots/design-tokens";
 import { Component, createRef, type ReactNode, type RefObject } from "react";
 import { reducedMotion } from "../lib/motion";
 import { type Sprung, sprung } from "../lib/sprung";
+import { PLACE } from "./keptFocus";
 
 interface ReorderListProps {
   /** The rows' keys in order, and the search that listed them. */
@@ -315,7 +316,8 @@ function ghostOf(row: HTMLElement): HTMLElement {
   ghost.className = "absolute inset-x-0";
   ghost.inert = true;
   for (const child of row.childNodes) ghost.append(child.cloneNode(true));
-  for (const marked of ghost.querySelectorAll("[data-roster-row], [id]")) {
+  for (const marked of ghost.querySelectorAll(`[data-roster-row], [${PLACE}], [id]`)) {
+    marked.removeAttribute(PLACE);
     marked.removeAttribute("data-roster-row");
     marked.removeAttribute("id");
   }

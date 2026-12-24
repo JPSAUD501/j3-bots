@@ -16,7 +16,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import { Browser } from "../browser/Browser.ts";
+import { Browser, type PageReader } from "../browser/Browser.ts";
 import type { RenderedPage } from "../browser/server/ServerHost.ts";
 import { ServerBrowser, ServerBrowserUnavailable } from "../browser/server/ServerBrowser.ts";
 import {
@@ -31,6 +31,7 @@ import {
   mostWaitingIn,
 } from "../browser/server/storeExtensions.ts";
 import { Devices } from "../devices/Devices.ts";
+import { SessionRowId } from "../turns/model.ts";
 
 /** The server's browser in tests: a fake page host, started like the real one. */
 export class TestServerBrowser extends Context.Service<
@@ -44,6 +45,8 @@ export class TestServerBrowser extends Context.Service<
     readonly refuse: (reason: ServerBrowserUnavailable["reason"] | null) => Effect.Effect<void>;
     /** From now on a start takes until `ready` ends, as a first one downloads the browser. */
     readonly startsTake: (ready: Effect.Effect<void>) => Effect.Effect<void>;
+    /** From now on a page takes until `ready` ends to open in it. */
+    readonly opensTake: (ready: Effect.Effect<void>) => Effect.Effect<void>;
     /** How many times the browser began to start. */
     readonly starts: Effect.Effect<number>;
     /**
@@ -78,6 +81,7 @@ export const testServerBrowserLayer = Layer.effectContext(
     const kept = yield* Ref.make(new Map<BrowserExtensionId, BrowserExtensionCard>());
     const decideFails = yield* Ref.make(false);
     const startTakes = yield* Ref.make<Effect.Effect<void>>(Effect.void);
+    const openTakes = yield* Ref.make<Effect.Effect<void>>(Effect.void);
     const starts = yield* Ref.make(0);
     const control = TestServerBrowser.of({
       followed: Effect.map(
@@ -103,6 +107,7 @@ export const testServerBrowserLayer = Layer.effectContext(
       ),
       refuse: (reason) => Ref.set(refused, reason),
       startsTake: (ready) => Ref.set(startTakes, ready),
+      opensTake: (ready) => Ref.set(openTakes, ready),
       starts: Ref.get(starts),
       show: (url, page) =>
         Ref.update(shown, (pages) => {
@@ -164,6 +169,7 @@ export const testServerBrowserLayer = Layer.effectContext(
         yield* Effect.addFinalizer(() => Ref.set(current, Option.none()));
         return {
           ...host,
+          open: (input) => Effect.tap(host.open(input), () => Effect.flatten(Ref.get(openTakes))),
           tabCount: Effect.map(host.tabs, (tabs) => tabs.length),
           turnSite: ({ extension, site, to }) =>
             host.extensionSite({ extension, site, on: to.on }).pipe(Effect.as(null)),
@@ -182,6 +188,12 @@ export const testServerBrowserLayer = Layer.effectContext(
     return Context.make(TestServerBrowser, control).pipe(Context.add(ServerBrowser, server));
   }),
 );
+
+/** `botId` in one of its sessions, its main one when none is named, as a tool that gives a page is called. */
+export const by = (botId: BotId, session = "main"): PageReader => ({
+  id: SessionRowId.make(`${session}-${botId}`),
+  botId,
+});
 
 /** `botId` opens `url` in a new tab, as its `browser_open` would: the tab is its current one. */
 export const botOpens = (botId: BotId, url: string) =>

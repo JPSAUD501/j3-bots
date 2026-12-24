@@ -1194,12 +1194,14 @@ it.effect("opens no round for a refusal its session's loss overtook", () =>
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
-/** Whether the bot offers Force stop, as the roster sends it. */
-const offersForceStop = (botId: BotId) =>
+/** The bot, as the roster sends it. */
+const sentBot = (botId: BotId) =>
   Effect.gen(function* () {
-    const found = yield* (yield* BotStore).find(botId);
-    return Option.isSome(found) && found.value.bot.forceStop;
+    return Option.getOrThrow(yield* (yield* BotStore).find(botId)).bot;
   });
+
+/** Whether the bot offers Force stop. */
+const offersForceStop = (botId: BotId) => Effect.map(sentBot(botId), (bot) => bot.forceStop);
 
 it.effect("offers Force stop once the AI ignores a Stop, and ends its turn with it", () =>
   Effect.gen(function* () {
@@ -1215,6 +1217,7 @@ it.effect("offers Force stop once the AI ignores a Stop, and ends its turn with 
     // The Stop reaches the engine, whose AI goes on.
     yield* stops.stopBot({ commandId: command(), botId: bot.id });
     yield* until(offersForceStop(bot.id));
+    assert.isTrue((yield* sentBot(bot.id)).stopping);
     assert.deepStrictEqual(yield* admittedTurn(bot.id), Option.some(turnId));
 
     // Force stop asks the engine to stop again, which clears its mark until
@@ -1238,6 +1241,7 @@ it.effect("offers Force stop once the AI ignores a Stop, and ends its turn with 
     yield* stopSettled;
     assert.deepStrictEqual(yield* control.forcedStops, [{ sessionId: session, turnId }]);
     yield* until(Effect.map(offersForceStop(bot.id), (offered) => !offered));
+    assert.isFalse((yield* sentBot(bot.id)).stopping);
     assert.deepStrictEqual(yield* noticesOf(bot.id), []);
 
     // The bot takes work again.

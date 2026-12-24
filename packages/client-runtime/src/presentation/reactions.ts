@@ -92,6 +92,18 @@ export const reactionPills = (reactions: ReadonlyArray<Reaction>): ReadonlyArray
 export const ownReaction = (reactions: ReadonlyArray<Reaction>): ReactionEmoji | null =>
   reactions.find((reaction) => reaction.by._tag === "operator")?.emoji ?? null;
 
+/** `reactions` with the operator's as `emoji`, in the place theirs had, or last. */
+export const reactionsWith = (
+  reactions: ReadonlyArray<Reaction>,
+  emoji: ReactionEmoji | null,
+): ReadonlyArray<Reaction> => {
+  if (emoji === null) return reactions.filter((reaction) => reaction.by._tag !== "operator");
+  if (ownReaction(reactions) === null) return [...reactions, { emoji, by: { _tag: "operator" } }];
+  return reactions.map((reaction) =>
+    reaction.by._tag === "operator" ? { ...reaction, emoji } : reaction,
+  );
+};
+
 /**
  * What picking `picked` leaves as the operator's reaction: it replaces theirs,
  * or, picked again, takes it off.

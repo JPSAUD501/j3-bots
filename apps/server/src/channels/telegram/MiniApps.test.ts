@@ -387,6 +387,7 @@ it.effect("sends of its bot only what the panel shows", () =>
       "profile",
       "state",
       "stoppable",
+      "stopping",
       "temperament",
     ]);
     assert.deepStrictEqual(Object.keys(decodeFields(sent.value["profile"])).sort(), [

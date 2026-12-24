@@ -21,6 +21,7 @@ import {
   type Routine,
   type RoutineId,
   type RoutineRun,
+  type Sequence,
   type TemplateTooLarge,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
@@ -28,16 +29,21 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { Connection } from "../connection/Connection.ts";
+import { Connection, type J3RpcClient, type NotPaired } from "../connection/Connection.ts";
 import {
   Actions,
+  changeResult,
   type IntentFailure,
   intentFailure,
   intentResult,
   type IntentResult,
 } from "../intents/Actions.ts";
 import { Cell, type Readable, waitFor } from "../Store.ts";
-import { type Loaded, makeLive } from "./reads.ts";
+import { routinesWith } from "./changed.ts";
+import { makeKeyed } from "./keyed.ts";
+import { makePending } from "./pending.ts";
+import { type Loaded, makeLive, staleLoaded } from "./reads.ts";
+import { loading, mapReady, ready } from "./synced.ts";
 
 /** How many of a bot's newest files its details list. */
 const FILES_PAGE = 50;
@@ -50,6 +56,15 @@ export interface RoutineRuns {
   readonly runs: ReadonlyArray<RoutineRun>;
   readonly hasOlder: boolean;
 }
+
+type RoutineList = Loaded<ReadonlyArray<Routine>>;
+
+const withEnabled =
+  (routineId: RoutineId, enabled: boolean) =>
+  (list: RoutineList): RoutineList =>
+    list._tag === "not-found"
+      ? list
+      : mapReady(list, (routines) => routinesWith(routines, routineId, enabled));
 
 const memoryKey = (scope: MemoryScope) => (scope._tag === "bot" ? `bot:${scope.botId}` : "shared");
 
@@ -104,8 +119,6 @@ export interface BotChanges {
   /** Fast mode, for a model the engine reports one for (`Bot.fast`). */
   readonly fast?: boolean;
   readonly permissionMode?: PermissionMode;
-  /** Whether the bot may use J3 Bots' browser, from its next turn. */
-  readonly browser?: boolean;
   /** Whether it is among the hidden conversations: the operator's choice, which no bot changes. */
   readonly hidden?: boolean;
 }
@@ -117,21 +130,6 @@ export interface RoomDraft {
   readonly members: ReadonlyArray<BotId>;
   /** Creates it among the hidden conversations; visible when left out. */
   readonly hidden?: boolean;
-}
-
-/**
- * What `updateRoom` changes. Fields left out keep their value. An archived
- * room takes only `pinned`, `hidden` and `archived: false`, which may come
- * with members.
- */
-export interface RoomChanges {
-  readonly name?: string;
-  readonly members?: ReadonlyArray<BotId>;
-  /** A room keeps its own pin, at the top of the roster's list. */
-  readonly pinned?: boolean;
-  /** Whether it is among the hidden conversations: the operator's choice, which no bot changes. */
-  readonly hidden?: boolean;
-  readonly archived?: boolean;
 }
 
 /** What `writeMemory` writes: the file's new text, over the revision the operator read. */
@@ -199,10 +197,13 @@ export class Details extends Context.Service<
     readonly routineRuns: (
       routineId: RoutineId,
     ) => Effect.Effect<Readable<Loaded<RoutineRuns>>, never, Scope.Scope>;
+    /** Turns a routine on or off, shown at once and as it was again if the server refuses. */
     readonly setRoutineEnabled: (
       routineId: RoutineId,
       enabled: boolean,
-    ) => Effect.Effect<IntentResult<Routine>>;
+    ) => Effect.Effect<IntentResult>;
+    /** Whether the server has yet to answer a routine's switch. */
+    readonly saving: Readable<boolean>;
     /**
      * Writes a memory file's text, failing with `Conflict("stale-revision")`
      * if it changed since `edit.revision` was read.
@@ -224,7 +225,7 @@ export class Details extends Context.Service<
     /** The bot as a template, read from the server when asked: it is never kept. */
     readonly botTemplate: (botId: BotId) => Effect.Effect<BotTemplateResult>;
     readonly createBotFromTemplate: (draft: TemplateDraft) => Effect.Effect<IntentResult<Bot>>;
-    /** Changes a bot's profile, model, permission mode or browser access. The roster shows the result. */
+    /** Changes a bot's profile, model or permission mode. The roster shows the result. */
     readonly updateBot: (botId: BotId, changes: BotChanges) => Effect.Effect<SaveResult<Bot>>;
     /**
      * The latest update of each bot, while under way or once failed. It
@@ -234,14 +235,7 @@ export class Details extends Context.Service<
     /** Lets go of a failed update the operator gave up on. One under way stays. */
     readonly dismissBotSave: (botId: BotId) => void;
     readonly freshStart: (botId: BotId) => Effect.Effect<IntentResult>;
-    readonly deleteBot: (botId: BotId, deleteFiles: boolean) => Effect.Effect<IntentResult>;
     readonly createRoom: (draft: RoomDraft) => Effect.Effect<IntentResult<Room>>;
-    readonly updateRoom: (
-      roomId: RoomId,
-      changes: RoomChanges,
-    ) => Effect.Effect<IntentResult<Room>>;
-    /** Deletes the room and everything said in it. Its bots stay. */
-    readonly deleteRoom: (roomId: RoomId) => Effect.Effect<IntentResult>;
     /**
      * `room.form`: a room of these bots, called `name` (their names) until
      * they name it, whose members introduce themselves once Undo has passed.
@@ -300,56 +294,65 @@ export const layer = Layer.effect(
     const routineChanges = new Cell<ReadonlyMap<RoutineId, number>>(new Map());
     const changesOf = (routineId: RoutineId) => routineChanges.get().get(routineId) ?? 0;
     const changed = (routineIds: ReadonlySet<RoutineId>) =>
-      Effect.sync(() =>
-        routineChanges.update((current) => {
-          const next = new Map(current);
-          for (const routineId of routineIds) {
-            next.set(routineId, (current.get(routineId) ?? 0) + 1);
-          }
-          return next;
-        }),
-      );
+      routineChanges.update((current) => {
+        const next = new Map(current);
+        for (const routineId of routineIds) next.set(routineId, (current.get(routineId) ?? 0) + 1);
+        return next;
+      });
 
-    // Routines are few, so every socket starts again from a snapshot.
-    const routines = makeLive<BotId, ReadonlyArray<Routine>>({
-      scope,
-      connection,
-      keyOf: (botId) => botId,
-      follow: (botId, client, set) =>
-        // `withEvents` for a server of 0.13.0 to 0.18.0, which knows no `triggers`.
-        client["routines.subscribe"]({
-          botId,
-          after: null,
-          withEvents: true,
-          triggers: READ_TRIGGERS,
-        }).pipe(
-          Stream.runForEach((frame) => {
-            // Every routine the frame changed, deleted ones too, so their
-            // runs are read again and a deleted one's read finds it gone. A
-            // snapshot also changes those the one before held: one missing
-            // from it was deleted.
-            const touched = new Set<RoutineId>(
-              frame._tag === "snapshot"
-                ? frame.routines.map((routine) => routine.id)
-                : [...frame.remove, ...frame.upsert.map((routine) => routine.id)],
-            );
-            return set((current) => {
-              if (frame._tag === "snapshot") {
-                for (const routine of current ?? []) touched.add(routine.id);
-                return frame.routines;
-              }
-              const removed = new Set(frame.remove);
-              const byId = new Map(
-                (current ?? [])
-                  .filter((routine) => !removed.has(routine.id))
-                  .map((routine) => [routine.id, routine]),
-              );
-              for (const routine of frame.upsert) byId.set(routine.id, routine);
-              return [...byId.values()];
-            }).pipe(Effect.andThen(changed(touched)));
+    /**
+     * A bot's routines on every socket, with the changes to them on their way.
+     * Routines are few, so every socket starts again from a snapshot; read
+     * again on it after a change, they resume from the last frame taken.
+     */
+    const openRoutines = Effect.fnUntraced(function* (botId: BotId) {
+      const list = yield* makePending<RoutineList, J3RpcClient, NotPaired>({
+        initial: loading,
+        connection,
+        commandId: actions.commandId,
+      });
+      let sequence: Sequence | null = null;
+      const frames = (client: J3RpcClient) =>
+        Stream.suspend(() =>
+          // `withEvents` for a server of 0.13.0 to 0.18.0, which knows no `triggers`.
+          client["routines.subscribe"]({
+            botId,
+            after: sequence,
+            withEvents: true,
+            triggers: READ_TRIGGERS,
           }),
-        ),
+        );
+      const run = connection
+        .eachSession((client) => {
+          sequence = null;
+          return list
+            .follow(client, frames(client), (frame, current): RoutineList => {
+              sequence = frame.sequence;
+              const held = current._tag === "ready" ? current.value : [];
+              // Every routine the frame changed, deleted ones too, so their
+              // runs are read again and a deleted one's read finds it gone. A
+              // snapshot also changes those the one before held: one missing
+              // from it was deleted.
+              if (frame._tag === "snapshot") {
+                changed(new Set([...held, ...frame.routines].map((routine) => routine.id)));
+                return ready(frame.routines);
+              }
+              changed(new Set([...frame.remove, ...frame.upsert.map((routine) => routine.id)]));
+              const byId = new Map(held.map((routine) => [routine.id, routine]));
+              for (const routineId of frame.remove) byId.delete(routineId);
+              for (const routine of frame.upsert) byId.set(routine.id, routine);
+              return ready([...byId.values()]);
+            })
+            .pipe(Effect.ensuring(Effect.sync(() => list.confirm(staleLoaded))));
+        })
+        .pipe(
+          Effect.catchTag("NotFound", () =>
+            Effect.sync(() => list.confirm(() => ({ _tag: "not-found" }))),
+          ),
+        );
+      return { value: list, run, close: () => {} };
     });
+    const routines = makeKeyed(scope, (botId: BotId) => botId, openRoutines);
 
     const routineRuns = makeLive<RoutineId, RoutineRuns>({
       scope,
@@ -466,15 +469,36 @@ export const layer = Layer.effect(
       );
     });
 
-    const setRoutineEnabled = Effect.fn("Details.setRoutineEnabled")(function* (
-      routineId: RoutineId,
-      enabled: boolean,
-    ) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["routine.update"]({ commandId, routineId, enabled }))
-        .pipe(Effect.exit, Effect.map(intentResult));
-    });
+    const setRoutineEnabled = Effect.fn("Details.setRoutineEnabled")(
+      (routineId: RoutineId, enabled: boolean) =>
+        Effect.suspend(() => {
+          const botId = routines.find(({ drawn }) => {
+            const list = drawn.get();
+            return list._tag === "ready" && list.value.some((routine) => routine.id === routineId);
+          });
+          // One no open list shows, as once it was deleted: the server says how it goes.
+          if (botId === null) {
+            return Effect.flatMap(actions.commandId, (commandId) =>
+              changeResult(
+                connection.call((client) =>
+                  client["routine.update"]({ commandId, routineId, enabled }),
+                ),
+              ),
+            );
+          }
+          return changeResult(
+            routines.change(botId, (list) =>
+              list.run({
+                about: [routineId],
+                sets: routineId,
+                apply: withEnabled(routineId, enabled),
+                send: (client, commandId) =>
+                  client["routine.update"]({ commandId, routineId, enabled }),
+              }),
+            ),
+          );
+        }),
+    );
 
     const createBot = Effect.fn("Details.createBot")(function* (draft: BotDraft) {
       const commandId = yield* actions.commandId;
@@ -515,37 +539,10 @@ export const layer = Layer.effect(
       );
     });
 
-    const deleteBot = Effect.fn("Details.deleteBot")(function* (
-      botId: BotId,
-      deleteFiles: boolean,
-    ) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["bot.delete"]({ commandId, botId, deleteFiles }))
-        .pipe(Effect.exit, Effect.map(intentResult));
-    });
-
     const createRoom = Effect.fn("Details.createRoom")(function* (draft: RoomDraft) {
       const commandId = yield* actions.commandId;
       return yield* connection
         .call((client) => client["room.create"]({ commandId, ...draft }))
-        .pipe(Effect.exit, Effect.map(intentResult));
-    });
-
-    const updateRoom = Effect.fn("Details.updateRoom")(function* (
-      roomId: RoomId,
-      changes: RoomChanges,
-    ) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["room.update"]({ commandId, roomId, ...changes }))
-        .pipe(Effect.exit, Effect.map(intentResult));
-    });
-
-    const deleteRoom = Effect.fn("Details.deleteRoom")(function* (roomId: RoomId) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["room.delete"]({ commandId, roomId }))
         .pipe(Effect.exit, Effect.map(intentResult));
     });
 
@@ -581,9 +578,12 @@ export const layer = Layer.effect(
       memorySaves,
       dismissMemorySave: (memoryScope, path) =>
         dismissFailed(memorySaves, memorySaveKey(memoryScope, path)),
-      routines: routines.acquire,
+      routines: Effect.fn("Details.routines")((botId: BotId) =>
+        Effect.map(routines.acquire(botId), (list) => list.drawn),
+      ),
       routineRuns: routineRuns.acquire,
       setRoutineEnabled,
+      saving: routines.saving,
       createBot,
       botTemplate,
       createBotFromTemplate,
@@ -591,10 +591,7 @@ export const layer = Layer.effect(
       botSaves,
       dismissBotSave: (botId) => dismissFailed(botSaves, botId),
       freshStart,
-      deleteBot,
       createRoom,
-      updateRoom,
-      deleteRoom,
       formRoom,
       joinRoom,
       undoJoin,

@@ -25,7 +25,7 @@ import { useBots, useI18n, usePresentation } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";
-import { Confirm } from "../ui/confirm";
+import { ConfirmRemoval } from "../ui/confirm";
 import { textField } from "../ui/field";
 import { Select } from "../ui/select";
 import { Segmented } from "../ui/segmented";
@@ -120,12 +120,18 @@ export function SecretsSection({
   const [screen, setScreen] = useState<Screen>({ _tag: "list" });
   const { view } = secrets;
   const list = () => setScreen({ _tag: "list" });
+  // Asked here: a secret's page goes as it is deleted.
+  const [deleting, setDeleting] = useState<Secret | null>(null);
+  const shownIn = useRef<HTMLDivElement>(null);
   const logins =
     view._tag === "ready" && view.secrets !== null
       ? view.secrets.filter((secret) => secret.kind._tag === "login")
       : [];
   const checkupShown = checkupOn && logins.length > 0;
   const checkup = useCheckup(secrets, checkupShown, leakDetection?.on ?? true);
+
+  const leave = (from: "list" | "checkup") =>
+    setScreen(from === "checkup" ? { _tag: "checkup" } : { _tag: "list" });
 
   const body = () => {
     if (view._tag === "loading") return <SkeletonRows />;
@@ -170,9 +176,8 @@ export function SecretsSection({
             secret={shown}
             secrets={secrets}
             personLogins={personLogins}
-            onBack={() =>
-              setScreen(screen.from === "checkup" ? { _tag: "checkup" } : { _tag: "list" })
-            }
+            onBack={() => leave(screen.from)}
+            onDelete={() => setDeleting(shown)}
           />
         );
       }
@@ -191,7 +196,29 @@ export function SecretsSection({
     );
   };
 
-  return <Section>{body()}</Section>;
+  return (
+    <Section>
+      <div ref={shownIn} tabIndex={-1} className="flex flex-col gap-3 outline-none">
+        {body()}
+      </div>
+      <ConfirmRemoval
+        about={deleting}
+        question={({ name }) => ({
+          title: i18n.t("secrets.deleteTitle", { name }),
+          body: i18n.t("secrets.deleteBody"),
+          cancel: i18n.t("secrets.cancel"),
+          confirm: i18n.t("secrets.delete"),
+        })}
+        onConfirm={(secret) => {
+          // Its page goes first, so it never shows the secret gone.
+          if (screen._tag === "secret") leave(screen.from);
+          secrets.intents.remove(secret);
+        }}
+        onClose={() => setDeleting(null)}
+        focusAfter={() => shownIn.current}
+      />
+    </Section>
+  );
 }
 
 /** What a secret is, in a line: "Value", "Address", "Card", or "Login" and its sites. */
@@ -282,11 +309,13 @@ function SecretPage({
   secrets,
   personLogins,
   onBack,
+  onDelete,
 }: {
   readonly secret: Secret;
   readonly secrets: SecretsAccess;
   readonly personLogins: boolean;
   readonly onBack: () => void;
+  readonly onDelete: () => void;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -298,7 +327,6 @@ function SecretPage({
   const [editingAddress, setEditingAddress] = useState<AddressFields | null>(null);
   const [editingCard, setEditingCard] = useState<CardFields | null>(null);
   const opening = useRequest();
-  const removal = useRequest();
   const { kind } = secret;
   const fields: ReadonlyArray<Field> =
     kind._tag === "value"
@@ -374,6 +402,9 @@ function SecretPage({
             {kind._tag === "card" && <ShownCard id={secret.id} secrets={secrets} />}
             {kind._tag === "login" && kind.hasTotp && <CodeNow id={secret.id} secrets={secrets} />}
           </div>
+          {unreached(secrets) && (
+            <p className="text-xs text-muted-foreground">{t("connection.changes.offline")}</p>
+          )}
           {((personLogins && kind._tag === "login") ||
             kind._tag === "address" ||
             kind._tag === "card") && <ForYou secret={secret} secrets={secrets} />}
@@ -386,28 +417,21 @@ function SecretPage({
               </span>
             )}
           </div>
-          <Problem>
-            {removal.failure !== null
-              ? failureText(removal.failure)
-              : opening.failure !== null
-                ? failureText(opening.failure)
-                : null}
-          </Problem>
+          <Problem>{opening.failure === null ? null : failureText(opening.failure)}</Problem>
           <div className="flex flex-wrap justify-end gap-2">
             <Button size="sm" aria-disabled={opening.busy} onClick={edit}>
               {t("secrets.edit")}
             </Button>
-            <Confirm
-              trigger={<Button size="sm" variant="destructive-outline" />}
-              title={t("secrets.deleteTitle", { name: secret.name })}
-              body={t("secrets.deleteBody")}
-              cancel={t("secrets.cancel")}
-              confirm={t("secrets.delete")}
-              busy={removal.busy}
-              onConfirm={() => removal.run(() => secrets.intents.remove(secret.id), onBack)}
+            <Button
+              size="sm"
+              variant="destructive-outline"
+              aria-disabled={unreached(secrets)}
+              onClick={() => {
+                if (!unreached(secrets)) onDelete();
+              }}
             >
               {t("secrets.delete")}
-            </Confirm>
+            </Button>
           </div>
         </>
       )}
@@ -698,14 +722,18 @@ function CodeNow({ id, secrets }: { readonly id: SecretId; readonly secrets: Sec
 }
 
 /**
+ * Whether the server cannot be reached now: a deletion, and who may use a
+ * secret, then wait, so what shows is always what holds.
+ */
+const unreached = ({ view }: SecretsAccess) => view._tag === "ready" && view.stale;
+
+/**
  * Whether the desktop's browser fills the login, the address or the card for
  * the person, apart from the bots that may use it (decisions 0114, 0144 and 0146),
  * changed as soon as they change it.
  */
 function ForYou({ secret, secrets }: { readonly secret: Secret; readonly secrets: SecretsAccess }) {
   const { t } = useI18n();
-  const failureText = useSecretsFailureText();
-  const change = useRequest();
   const hint = {
     login: "desktopBrowser.logins.forYou.hint",
     value: "desktopBrowser.logins.forYou.hint",
@@ -717,11 +745,10 @@ function ForYou({ secret, secrets }: { readonly secret: Secret; readonly secrets
       <SwitchLine
         label={t("desktopBrowser.logins.forYou")}
         checked={secret.forYou}
-        disabled={change.busy}
-        onChange={(forYou) => change.run(() => secrets.intents.setForYou(secret.id, forYou))}
+        disabled={unreached(secrets)}
+        onChange={(forYou) => secrets.intents.setForYou(secret, forYou)}
       />
       <span className="text-xs text-muted-foreground">{t(hint[secret.kind._tag])}</span>
-      <Problem>{change.failure === null ? null : failureText(change.failure)}</Problem>
     </div>
   );
 }
@@ -735,10 +762,8 @@ function AllowedBots({
   readonly secrets: SecretsAccess;
 }) {
   const { t } = useI18n();
-  const failureText = useSecretsFailureText();
   const bots = [...useBots().values()];
   const titleId = useId();
-  const change = useRequest();
   return (
     <div role="group" aria-labelledby={titleId} className="flex flex-col gap-1">
       <h5 id={titleId} className="text-xs font-medium text-muted-foreground">
@@ -747,10 +772,9 @@ function AllowedBots({
       <AccessPicker
         bots={bots}
         access={secret.access}
-        disabled={change.busy}
-        onChange={(access) => change.run(() => secrets.intents.setAccess(secret.id, access))}
+        disabled={unreached(secrets)}
+        onChange={(access) => secrets.intents.setAccess(secret, access)}
       />
-      <Problem>{change.failure === null ? null : failureText(change.failure)}</Problem>
     </div>
   );
 }

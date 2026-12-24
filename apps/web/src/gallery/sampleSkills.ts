@@ -113,11 +113,10 @@ export function sampleSkillsIntents(holder: SkillsHolder): SkillsIntents {
         lastChange: { by: { _tag: "operator" }, at: SAMPLE_NOW },
       });
     },
-    remove: (scope, name) => {
+    remove: ({ scope, name }) => {
       holder.set(
         holder.get().filter((each) => !(each.name === name && sameScope(each.scope, scope))),
       );
-      return done(undefined);
     },
   };
 }

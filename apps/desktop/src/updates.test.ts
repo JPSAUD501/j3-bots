@@ -88,6 +88,42 @@ describe("updating the app when the operator asks", () => {
     expect(run(installing, [{ _tag: "restart-cancelled" }]).state).toBe(installing);
   });
 
+  it("offers the restart again when the operator stays on a page with work not saved", () => {
+    const { state } = run(automatic("install"), [
+      ...found,
+      { _tag: "restart-requested" },
+      { _tag: "restart-declined" },
+    ]);
+    expect(state.phase).toEqual({ _tag: "downloaded", version: "0.0.2", restart: "offered" });
+    expect(run(state, [{ _tag: "restart-requested" }]).installs).toBe(1);
+    // A plain restart they stayed out of leaves a later quit free to install.
+    const { actions } = run(automatic("install"), [
+      ...found.slice(0, 4),
+      { _tag: "relaunch-requested" },
+      { _tag: "restart-declined" },
+      ...found.slice(4),
+      { _tag: "quitting" },
+    ]);
+    expect(actions.at(-1)).toEqual({ _tag: "install-on-quit" });
+  });
+
+  it("waits for a save that began while the browser's pages were asked about the restart", () => {
+    const { state } = run(initial("install"), [
+      ...found,
+      { _tag: "restart-requested" },
+      { _tag: "saving", saving: true },
+      { _tag: "restart-held" },
+    ]);
+    expect(state.phase).toEqual({
+      _tag: "downloaded",
+      version: "0.0.2",
+      restart: "waiting-for-save",
+    });
+    expect(run(state, [{ _tag: "saving", saving: false }]).installs).toBe(1);
+    // Called off, the pages that agreed to go hold their work again.
+    expect(run(state, [{ _tag: "restart-cancelled" }]).actions).toEqual([{ _tag: "stay" }]);
+  });
+
   it("does not restart when a save ends unless the operator asked", () => {
     const { installs } = run(initial("install"), [
       { _tag: "saving", saving: true },

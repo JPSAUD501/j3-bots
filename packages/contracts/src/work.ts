@@ -177,13 +177,14 @@ export type BatchStepBrowser = typeof BatchStepBrowser.Type;
 /**
  * How far a batch got, as the server saw it: how many of its steps finished
  * (`done`), and, when it stopped short, why the step after them did not:
- * it `failed`, the person took the tab before it ran (`person`), or the
- * call's time ran out (`time`). Nothing after that step ran. A reason added
+ * it `failed`, the person took the tab before it ran (`person`), the call's
+ * time ran out (`time`), or the last to finish made the page open a new tab
+ * (`new-tab`), which the steps left were not planned for. Nothing after that step ran. A reason added
  * after this build decodes as `unknown`, which a client says as stopped.
  */
 export const BatchRan = Schema.Struct({
   done: NonNegativeInt.check(Schema.isLessThanOrEqualTo(MAX_BROWSER_BATCH_STEPS)),
-  stopped: Schema.optionalKey(OpenLiterals(["failed", "person", "time"])),
+  stopped: Schema.optionalKey(OpenLiterals(["failed", "person", "time", "new-tab"])),
 });
 export type BatchRan = typeof BatchRan.Type;
 

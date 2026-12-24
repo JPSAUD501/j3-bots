@@ -470,11 +470,16 @@ export const launchServerHost = (input: {
           Effect.gen(function* () {
             const tab = tabs.get(ref);
             const site = iconOrigin(state.url);
+            const changed = {
+              type: "tab.changed" as const,
+              page: state,
+              document: yield* driver.documents,
+            };
             if (tab !== undefined && site !== iconSite) {
               iconSite = site;
               tab.icon = icons.known(state.url);
-              yield* publish({ type: "tab.changed", page: state, icon: tab.icon });
-            } else yield* publish({ type: "tab.changed", page: state });
+              yield* publish({ ...changed, icon: tab.icon });
+            } else yield* publish(changed);
             if (state.loading || site === null || state.url === iconLooked) return;
             iconLooked = state.url;
             yield* lookUpIcon(ref, page, state.url).pipe(Effect.forkIn(scope));
@@ -1007,6 +1012,7 @@ export const launchServerHost = (input: {
             emulation: true,
             extensionSites: true,
             snapshotBoxes: true,
+            readers: true,
             forms: true,
           },
           tabs: states,

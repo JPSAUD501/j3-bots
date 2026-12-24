@@ -70,6 +70,7 @@ import type { AppsPlace, BotAppAccess } from "../components/apps/access";
 import { AppsEntry } from "../components/apps/AppsEntry";
 import { appsScreen } from "../components/apps/deferred";
 import { ConversationHeader } from "../components/ConversationHeader";
+import { onceUncovered } from "../components/keptFocus";
 import { type BotCardIntents, BotCardProvider } from "../components/BotCard";
 import { BotDetails, RoomDetails } from "../components/DetailsPanel";
 import { connectPlaceOf } from "../components/AiConnect";
@@ -105,6 +106,7 @@ import { tintOf } from "../lib/botTint";
 import { onboarding } from "../onboarding/deferred";
 import type { ShellData, ShellIntents } from "./data";
 import { cn } from "../lib/cn";
+import { coarsePointer } from "../lib/coarsePointer";
 import { preloadWhenIdle } from "../lib/deferred";
 import { isCovered, useCovered } from "../lib/covered";
 import { botModelName } from "@j3-bots/client-runtime/wording";
@@ -181,9 +183,6 @@ interface ShellNavigation {
   /** The element a way into the Apps screen renders as, as `rowLink`. */
   readonly appsLink: (place: AppsPlace) => ReactElement;
 }
-
-/** A touch screen, where a focused composer would raise the keyboard over the conversation. */
-const coarsePointer = () => window.matchMedia("(pointer: coarse)").matches;
 
 interface ShellProps {
   readonly data: ShellData;
@@ -457,7 +456,10 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   // Leaving a conversation for the roster, as Back does on a phone, puts focus on
   // the row of the conversation left, so the operator carries on from there. When
   // that row is gone, or a search hides it, the search takes focus, except on a
-  // touch screen, where it would raise the keyboard: there the roster does.
+  // touch screen, where it would raise the keyboard: there the roster does. A row
+  // that went as the operator deleted it leaves a question closing over the page,
+  // and the roster may keep focus on its neighbour (useKeptFocus): the search
+  // takes it after both, when nothing has it.
   // None of this happens on the first render, so loading a page never scrolls or
   // steals focus. Nor under a dialog, as the bot editor a notification click
   // leaves open over the conversation it opens: the dialog keeps focus, and the
@@ -477,14 +479,21 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       // A teammate conversation has no composer: its title takes focus.
       focus(composerRef.current ?? pairTitleRef.current);
     } else if (moved && selectionKey === null && before.selectionKey !== null) {
-      const roster = rosterRef.current;
-      const row = roster?.querySelector<HTMLElement>(
+      const row = rosterRef.current?.querySelector<HTMLElement>(
         `[data-roster-row="${CSS.escape(before.selectionKey)}"]`,
       );
-      const search = coarsePointer()
-        ? null
-        : roster?.querySelector<HTMLElement>("[data-roster-search]");
-      focus(row ?? search ?? roster);
+      if (row) {
+        focus(row);
+        return;
+      }
+      onceUncovered(() => {
+        if (shown.current.selectionKey !== null || document.activeElement !== document.body) return;
+        const roster = rosterRef.current;
+        const search = coarsePointer()
+          ? null
+          : roster?.querySelector<HTMLElement>("[data-roster-search]");
+        focus(search ?? roster);
+      });
     }
   }, [selectionKey, aside, detailsModal]);
 
@@ -549,8 +558,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
         if (item?._tag !== "bot") return false;
         const stop = botStop(item.bot);
         if (stop === "hidden") return false;
-        if (stop === "force") intents.forceStopBot(item.bot.id);
-        else intents.stopBot(item.bot.id);
+        if (stop === "force") intents.forceStopBot(item.bot);
+        else if (stop === "offered") intents.stopBot(item.bot);
         return true;
       }
     }
@@ -631,7 +640,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     shownTarget === null ? null : data.conversation(shownTarget),
   );
 
-  if (data.roster === null || data.roster.length === 0 || openingFirstBot) {
+  if (data.roster === null || data.noneYet || openingFirstBot) {
     // Settings live in the roster's footer; before there is a roster, these are the way out: in
     // the desktop app, to another server too, as when the one it names has moved, and while the
     // bots live on this computer, to a server instead, which is its way of signing out.
@@ -1136,12 +1145,13 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
               ) : undefined
             }
             telegramSummary={item.telegram}
+            stale={data.rosterStale}
             onClose={close}
             headingRef={detailsHeadingRef}
             headingId={detailsHeadingId}
             intents={{
-              stop: () => intents.stopBot(bot.id),
-              forceStop: () => intents.forceStopBot(bot.id),
+              stop: () => intents.stopBot(bot),
+              forceStop: () => intents.forceStopBot(bot),
               show: () => intents.placeBot(bot.id, { hidden: false }),
               setRoutineEnabled: intents.setRoutineEnabled,
               openRoutine: intents.openRoutine,

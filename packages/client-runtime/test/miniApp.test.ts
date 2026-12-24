@@ -2,6 +2,7 @@
 import { assert, it } from "@effect/vitest";
 import * as Server from "@j3-bots/server/testing";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -58,7 +59,10 @@ it.effect("follows its bot's panel, and turns the bot's browser off from it", ()
     yield* readyValue(miniApp.panel, (panel) => panel.bot.id === bot.id && panel.bot.browser);
     assert.strictEqual(miniApp.state.get()._tag, "connected");
 
-    assert.isTrue(yield* miniApp.setBrowser(false));
+    const off = yield* Effect.forkChild(miniApp.setBrowser(false), { startImmediately: true });
+    const shown = miniApp.panel.get();
+    assert.isTrue(shown._tag === "ready" && !shown.value.bot.browser);
+    assert.isTrue(yield* Fiber.join(off));
     yield* readyValue(miniApp.panel, (panel) => !panel.bot.browser);
   }).pipe(Effect.scoped, Effect.provide(world)),
 );

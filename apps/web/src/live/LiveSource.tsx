@@ -35,6 +35,7 @@ import type {
   RoomId,
   RosterItem,
   RoutineId,
+  SectionId,
 } from "@j3-bots/contracts";
 import { TEMPLATE_FILE_EXTENSION, TEMPLATE_MEDIA_TYPE, templateFileText } from "@j3-bots/contracts";
 import { Dialog } from "@base-ui/react/dialog";
@@ -67,6 +68,7 @@ import {
 } from "@j3-bots/client-runtime";
 import { providerActionsOf } from "./providerActions";
 import { modelStarsOf } from "../components/modelStars";
+import { sayFailure, secretsIntents } from "./sayFailure";
 import { themesIntents, useThemesView } from "./themes";
 import {
   type ConnectorsPlace,
@@ -93,7 +95,13 @@ import {
 } from "@j3-bots/desktop-bridge";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import { memoryFileName, updateResultLine } from "@j3-bots/client-runtime/wording";
+import {
+  memoryFileName,
+  routineSwitchFailureText,
+  secretRefusalText,
+  themeName,
+  updateResultLine,
+} from "@j3-bots/client-runtime/wording";
 import { type I18n, notificationText } from "@j3-bots/i18n";
 import { useI18n, usePresentation } from "../app/context";
 import { askInComposer } from "../components/Composer";
@@ -116,6 +124,7 @@ import { writeClipboard } from "../lib/clipboard";
 import { cn } from "../lib/cn";
 import { deferred, preloadWhenIdle } from "../lib/deferred";
 import type { ConnectorsIntents } from "../components/connectors/screen";
+import type { SkillsIntents } from "../components/connectors/Skills";
 import type { ProviderSetupIntents } from "../components/ProviderSetup";
 import type { TemplateShare } from "../components/TemplateDialogs";
 import { Starting } from "../components/EmptyStates";
@@ -1058,7 +1067,9 @@ function LiveShell({
   const botId = params.botId ?? null;
   const roomId = params.roomId ?? null;
   const target = targetOf(botId, roomId);
-  const detailsBotId: BotId | null = search.details === true && params.botId ? params.botId : null;
+  // Open at any of their pages: the address names the page, or is true at the first.
+  const detailsOpen = search.details !== undefined && search.details !== false;
+  const detailsBotId: BotId | null = detailsOpen && params.botId ? params.botId : null;
 
   const connection = useConnection();
   // The whole roster, hidden bots and rooms included: the shell leaves them
@@ -1066,12 +1077,17 @@ function LiveShell({
   // or a mention.
   const listedRoster = useReadable(j3.roster);
   const roster = listedRoster._tag === "ready" ? listedRoster.value : null;
+  const noneYet = useReadable(j3.rosterNoneYet);
   const sections = useReadable(j3.sections);
   const pins = useReadable(j3.pins);
   const appsKept = useReadable(j3.apps.supported);
   const formsRooms = useReadable(j3.formsRooms);
   const appLibrary = useReadable(j3.apps.library);
   const bots = (roster ?? []).flatMap((row) => (row._tag === "bot" ? [row.bot] : []));
+  const roomOf = (roomId: RoomId): Room | null =>
+    roster?.flatMap((row) =>
+      row._tag === "room" && row.room.id === roomId ? [row.room] : [],
+    )[0] ?? null;
   const engine = useEngineStatus();
   const settings = useSettings();
   const profileSave = useReadable(j3.settingsSaves.profile);
@@ -1149,8 +1165,8 @@ function LiveShell({
   const connectors = connectorsState._tag === "ready" ? connectorsState.value : null;
   const skillsState = useSkills();
   const skills = skillsState._tag === "ready" ? skillsState.value : null;
-  // Without a roster, Settings has no button and closes without saying so.
-  if (settingsOpen && (roster === null || roster.length === 0)) setSettingsOpen(false);
+  // Where the shell shows no roster, Settings has no button and closes without saying so.
+  if (settingsOpen && (roster === null || noneYet)) setSettingsOpen(false);
   // Read each time Settings shows its usage, and on every socket while it does.
   const recentTurns = useRecentTurns(settingsOpen && settingsPage === "usage");
   const browserSignIns = useSignIns(settingsOpen && settingsPage === "browser");
@@ -1182,7 +1198,7 @@ function LiveShell({
   const openMemoryKey =
     memoryView === null ? null : memorySaveKey(memoryScopeOf(memoryView), memoryView.path);
   // What is open now, for a save that ends after its form closed.
-  // And the conversation on screen, for a deletion that ends after the operator moved on.
+  // And the conversation on screen, which a deletion from the roster's menu may not be about.
   const open = useRef<{
     bot: BotId | null;
     memory: string | null;
@@ -1190,10 +1206,24 @@ function LiveShell({
     onScreen: string | null;
   }>({ bot: null, memory: null, room: null, onScreen: null });
   const say = useSay();
-  /** The roster shows a change once the server has it: one that did not take says so. */
+  /** The roster shows a change at once, and as it was again if the server refuses it, which this says. */
   const rosterChanged = (result: IntentResult<unknown>) => {
     if (result._tag === "failed" && stillPaired()) say(t("roster.changeFailed"));
   };
+  /** `rosterChanged`, naming what the change was to: the answer may come long after it, on another screen. */
+  const changed = (name: string | undefined) => (result: IntentResult<unknown>) => {
+    if (name === undefined) rosterChanged(result);
+    else if (result._tag === "failed" && stillPaired()) {
+      say(t("roster.changeFailed.named", { name }));
+    }
+  };
+  const orSay = sayFailure(j3, say);
+  /** The name of what `target` is the conversation of. */
+  const nameOf = (target: AppTarget) =>
+    target._tag === "room"
+      ? roomOf(target.roomId)?.name
+      : bots.find((bot) => bot.id === target.botId)?.profile.name;
+  const sectionName = (sectionId: SectionId) => sections?.find(({ id }) => id === sectionId)?.name;
   const attachments = useAttachments(j3, say);
   const composer = useComposerSource(j3, say, () => {
     setSettingsPage("voice");
@@ -1218,7 +1248,7 @@ function LiveShell({
   useEffect(() => {
     open.current = { bot: editingBot, memory: openMemoryKey, room: roomForm, onScreen: viewKey };
   }, [editingBot, openMemoryKey, roomForm, viewKey]);
-  /** Leaves a conversation that was just deleted, unless the operator already moved on. */
+  /** Leaves the conversation being deleted, when it is the one on screen. */
   const leaveDeleted = (deleted: AppTarget) => {
     if (open.current.onScreen === targetKey(deleted)) void navigate({ to: "/" });
   };
@@ -1405,7 +1435,7 @@ function LiveShell({
   const answer = useEffectEvent((done: NotificationActed) => {
     answerNotification(done, stillPaired() ? pairing : null, {
       send: (to, text) => j3.send({ target: to, text }).then((sent) => sent._tag === "done"),
-      markRead: (to, through) => j3.markRosterRead(to, through).then(rosterChanged),
+      markRead: (to, through) => j3.markRosterRead(to, through).then(changed(nameOf(to))),
       unsent: () => say(t("notification.replyNotSent")),
     }).catch(() => {
       if (stillPaired()) say(t("roster.changeFailed"));
@@ -1571,9 +1601,20 @@ function LiveShell({
         : { _tag: "paste" };
   const cards = useCardIntents(j3, say, origin, signInRoute._tag === "server");
   const { state: _connectorsState, ...connectorsClient } = j3.connectors;
-  const { state: _skillsState, ...skillsIntents } = j3.skills;
+  const { state: _skillsState, ...skillsClient } = j3.skills;
+  const skillsIntents: SkillsIntents = {
+    ...skillsClient,
+    remove: ({ scope, name }) =>
+      orSay(skillsClient.remove(scope, name), t("skills.remove.failed", { name })),
+  };
   const connectorsIntents: ConnectorsIntents = {
     ...connectorsClient,
+    setBots: ({ id, name }, grant) =>
+      void connectorsClient.setBots(id, grant).then((result) => {
+        if (result._tag === "failed" && stillPaired()) {
+          say(secretRefusalText(result.failure, i18n) ?? t("connector.bots.failed", { name }));
+        }
+      }),
     signInRoute,
     openPage: (url) => {
       window.open(url, "_blank", "noopener");
@@ -1597,6 +1638,7 @@ function LiveShell({
       status: telegramState._tag === "ready" ? telegramState.value : null,
     },
     roster,
+    noneYet,
     sections,
     pins,
     apps: appsKept && appLibrary._tag === "ready" ? appLibrary.value.apps : null,
@@ -1641,6 +1683,7 @@ function LiveShell({
     recentTurns: recentTurns.state,
     browserSignIns,
     connected: connection._tag === "connected",
+    rosterStale: listedRoster._tag === "ready" && listedRoster.stale,
     signInUnencrypted: storedUnencrypted,
     serverVersion,
     personLogins,
@@ -1736,10 +1779,6 @@ function LiveShell({
 
   const goToBot = (botId: BotId) => navigate({ to: "/bots/$botId", params: { botId } });
 
-  const roomOf = (roomId: RoomId): Room | null =>
-    roster?.flatMap((row) =>
-      row._tag === "room" && row.room.id === roomId ? [row.room] : [],
-    )[0] ?? null;
   const roomFormRoom =
     roomForm === null || roomForm._tag === "create" ? null : roomOf(roomForm.roomId);
   // The room the form was last open on, which it keeps showing once the room is deleted.
@@ -1861,7 +1900,11 @@ function LiveShell({
     openConnectors,
     connectorActions: connectorsIntents,
     ...composer.intents,
-    setRoutineEnabled: (routineId, enabled) => void j3.setRoutineEnabled(routineId, enabled),
+    setRoutineEnabled: ({ id, name }, enabled) =>
+      void j3.setRoutineEnabled(id, enabled).then((result) => {
+        const text = routineSwitchFailureText(result, { name, enabled }, i18n);
+        if (text !== null && stillPaired()) say(text);
+      }),
     loadOlder: (asked) => heldFor(asked)?.loadOlder(),
     revealEntry: (asked, entryId) =>
       heldFor(asked)?.reveal(entryId) ?? Promise.resolve("unreachable"),
@@ -1871,28 +1914,39 @@ function LiveShell({
     revealInPair: (asked, entryId) =>
       pairKeyText(asked) === pairKey ? pairConversation.reveal(entryId) : Promise.resolve(null),
     markRead: (asked, through) => heldFor(asked)?.markRead(through),
-    markRosterRead: (asked, through) => void j3.markRosterRead(asked, through).then(rosterChanged),
-    markUnread: (asked) => void j3.markUnread(asked).then(rosterChanged),
-    placeBot: (botId, placement) => void j3.placeBot(botId, placement).then(rosterChanged),
-    placeRoom: (roomId, placement) => void j3.updateRoom(roomId, placement).then(rosterChanged),
+    markRosterRead: (asked, through) =>
+      void j3.markRosterRead(asked, through).then(changed(nameOf(asked))),
+    markUnread: (asked) => void j3.markUnread(asked).then(changed(nameOf(asked))),
+    placeBot: (botId, placement) =>
+      void j3.placeBot(botId, placement).then(changed(nameOf({ _tag: "conversation", botId }))),
+    placeRoom: (roomId, placement) =>
+      void j3.updateRoom(roomId, placement).then(changed(roomOf(roomId)?.name)),
     arrangePins: (arrange) => void j3.arrangePins(arrange).then(rosterChanged),
-    createSection: (name, botId) =>
-      j3.createSection(name, botId).then((result) => {
-        rosterChanged(result);
-        return result._tag === "done" ? result.value.id : null;
-      }),
+    createSection: (name, botId) => {
+      const { sectionId, made } = j3.createSection(name, botId);
+      return {
+        id: sectionId,
+        made: made.then((result) => {
+          rosterChanged(result);
+          return result._tag === "done" ? result.value.id : null;
+        }),
+      };
+    },
     updateSection: (sectionId, changes) =>
-      void j3.updateSection(sectionId, changes).then(rosterChanged),
-    deleteSection: (sectionId) => void j3.deleteSection(sectionId).then(rosterChanged),
+      void j3.updateSection(sectionId, changes).then(changed(sectionName(sectionId))),
+    deleteSection: (sectionId) =>
+      void j3.deleteSection(sectionId).then(changed(sectionName(sectionId))),
     setShown,
-    stopBot: (botId) => void j3.stopBot(botId),
+    stopBot: (bot) =>
+      orSay(j3.stopBot(bot.id), t("details.stopFailed", { name: bot.profile.name })),
     stopRoom: (roomId) => {
       const name = roomOf(roomId)?.name ?? "";
       void j3.stopRoom(roomId).then((result) => {
         if (roomStopFailed(result) && stillPaired()) say(t("room.stopFailed", { name }));
       });
     },
-    forceStopBot: (botId) => void j3.forceStopBot(botId),
+    forceStopBot: (bot) =>
+      orSay(j3.forceStopBot(bot.id), t("details.stopFailed", { name: bot.profile.name })),
     forceStopRoom: (roomId) => {
       const name = roomOf(roomId)?.name ?? "";
       void j3.forceStopRoom(roomId).then((result) => {
@@ -1930,12 +1984,10 @@ function LiveShell({
             j3
               .joinRoom(roomId, botId)
               .then((result) => (result._tag === "done" && stillPaired() ? result.value : null)),
-          undoForm: (roomId) =>
-            j3.deleteRoom(roomId).then((result) => {
-              if (result._tag !== "done") return false;
-              leaveDeleted({ _tag: "room", roomId });
-              return true;
-            }),
+          undoForm: (roomId) => {
+            leaveDeleted({ _tag: "room", roomId });
+            return j3.deleteRoom(roomId).then((result) => result._tag === "done");
+          },
           undoJoin: (roomId, botId) =>
             j3.undoJoin(roomId, botId).then((result) => {
               if (result._tag === "done") return "undone";
@@ -1945,10 +1997,9 @@ function LiveShell({
       : null,
     deleteRoom: (roomId) => {
       const name = roomOf(roomId)?.name ?? "";
+      leaveDeleted({ _tag: "room", roomId });
       void j3.deleteRoom(roomId).then((result) => {
-        if (!stillPaired()) return;
-        if (result._tag === "done") leaveDeleted({ _tag: "room", roomId });
-        else say(t("room.deleteFailed", { name }));
+        if (result._tag === "failed" && stillPaired()) say(t("room.deleteFailed", { name }));
       });
     },
     editProfile: (botId, at) => {
@@ -1956,12 +2007,10 @@ function LiveShell({
       setEditingBot(botId);
     },
     setBrowser: (bot, enabled) =>
-      void j3.updateBot(bot.id, { browser: enabled }).then((result) => {
-        if (result._tag !== "failed") return;
-        // The switch shows the bot as the server has it, so a failure leaves nothing to keep.
-        j3.dismissBotSave(bot.id);
-        if (stillPaired()) say(t("details.browser.failed", { name: bot.profile.name }));
-      }),
+      orSay(
+        j3.setBrowser(bot.id, enabled),
+        t("details.browser.failed", { name: bot.profile.name }),
+      ),
     openMemoryFile,
     freshStart: (botId, name) =>
       void j3
@@ -1973,11 +2022,13 @@ function LiveShell({
               : t("details.freshStart.failed"),
           ),
         ),
-    deleteBot: (botId) =>
+    deleteBot: (botId) => {
+      const name = nameOf({ _tag: "conversation", botId }) ?? t("bot.unknown");
+      leaveDeleted({ _tag: "conversation", botId });
       void j3.deleteBot(botId, false).then((result) => {
-        if (result._tag === "done") leaveDeleted({ _tag: "conversation", botId });
-        else say(t("details.deleteFailed"));
-      }),
+        if (result._tag === "failed" && stillPaired()) say(t("details.deleteFailed", { name }));
+      });
+    },
     updateSettings: (change) => void j3.updateSettings(change),
     setSettingsOpen,
     showSettingsPage: setSettingsPage,
@@ -2005,14 +2056,21 @@ function LiveShell({
       record: j3.recordUsage,
     },
     providerActions: providerActionsOf(j3),
-    secrets: { ...j3.secrets, copy: copySecret },
+    secrets: secretsIntents(j3, say, i18n, copySecret),
     telegram: j3.telegram,
     voice: {
       ...j3.voice,
       microphone: openMicrophone,
       app: desktopApp === null ? "browser" : "desktop",
     },
-    themes: themesIntents(j3),
+    themes: {
+      ...themesIntents(j3),
+      remove: (theme) =>
+        orSay(
+          j3.themes.remove(theme.id),
+          t("settings.themes.deleteFailed", { name: themeName(theme, i18n) }),
+        ),
+    },
     refreshDevices: j3.refreshDevices,
     loadMoreTurns: recentTurns.loadMore,
     retryTurns: recentTurns.retry,
@@ -2172,6 +2230,7 @@ function LiveShell({
         opening={connectorsOpening}
         aside={settingsOpen}
         connectors={connectors}
+        stale={connectorsState._tag === "ready" && connectorsState.stale}
         bots={bots}
         skills={skills}
         connected={data.connected}
