@@ -902,7 +902,8 @@ const program = Effect.gen(function* () {
     ownsWindow: botScreen.owns,
     staysInSight: recorder.owns,
     browserWindows: browserApp.windows,
-    putAway: quickAccess.hide,
+    comesAndGoes: quickAccess.owns,
+    putAway: quickAccess.putAway,
     showMain: forward,
     left: () => {
       if (closedMeanwhile) browserClosed();
@@ -936,6 +937,7 @@ const program = Effect.gen(function* () {
     fromApp,
     bringForward: forward,
     toggleQuickAccess: quickAccess.toggle,
+    quickAccessTakes: quickAccess.take,
     summonToScreen: onScreen.summon,
     openBrowserWindow: browserApp.openWindow,
     quit: () => ifMayQuit(() => app.quit()),

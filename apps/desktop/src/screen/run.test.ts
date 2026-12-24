@@ -431,6 +431,23 @@ it.effect("keeps what it pointed at for a while when the person only stirs", () 
   }).pipe(Effect.scoped),
 );
 
+it.effect(
+  "is at a request from the first it shows of it, though a frame of the last one is up",
+  () =>
+    Effect.gen(function* () {
+      const views: Array<RunView> = [];
+      const { run, reply } = yield* openRun({ show: (view) => void views.push(view) });
+      run.ask(wrote("where is it?"));
+      yield* TestClock.adjust(0);
+      yield* reply([box(1, null), { _tag: "done", text: "Here.", leaves: false }], "nothing");
+      assert.strictEqual(views.at(-1)?.marks.length, 1);
+      const before = views.length;
+      run.ask(wrote("open it"));
+      // Whoever handed it over is told by this one whether the bot began.
+      assert.deepInclude(views[before], { phase: { _tag: "working", doing: null }, marks: [] });
+    }).pipe(Effect.scoped),
+);
+
 it.effect("lets a note be read before the act it tells of, then takes it away", () =>
   Effect.gen(function* () {
     const { run, acts, view, reply } = yield* openRun();

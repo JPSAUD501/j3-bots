@@ -10,7 +10,6 @@ import { IPC_CHANNELS } from "@j3-bots/desktop-bridge";
 import {
   type ScreenBarSaid,
   ScreenHome,
-  type ScreenOffered,
   ScreenOpen,
   type ScreenReading,
   type ScreenSpot,
@@ -30,7 +29,7 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { app, BrowserWindow, ipcMain, type IpcMainEvent } from "electron";
+import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
 import type { ServerLink } from "../browser/link.ts";
 import { DesktopSettings } from "../settings.ts";
 import { whenAway } from "./away.ts";
@@ -129,7 +128,7 @@ export interface ScreenHere {
 }
 
 export interface ScreenOptions {
-  readonly fromApp: (event: IpcMainEvent) => boolean;
+  readonly fromApp: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean;
   /** The server the app is signed in to, as the device it is there. */
   readonly serverLink: SubscriptionRef.SubscriptionRef<ServerLink | null>;
   readonly here: Effect.Effect<ScreenHere>;
@@ -142,30 +141,42 @@ export interface ScreenOptions {
     readonly window: BrowserWindow;
     readonly private: boolean;
   }>;
-  /** Puts away the windows that come and go by themselves, before the others are minimized. */
-  readonly putAway: () => void;
+  /** Whether `window` comes and goes by itself: it is put away, never minimized. */
+  readonly comesAndGoes: (window: BrowserWindow) => boolean;
+  /** Puts those windows away, by their own way out: done once none is on the screen. */
+  readonly putAway: Effect.Effect<void>;
   /** Shows the main window: what the shortcut does while there is no bot to open. */
   readonly showMain: () => void;
   /** Called once a bot has left the screen. */
   readonly left: () => void;
 }
 
+/** A request one of the app's pages handed over, which is told once whether the bot began on it. */
+interface Handed {
+  readonly asked: Asked;
+  readonly answer: (taken: boolean) => void;
+}
+
 /** A bot the person put on the screen, from when they asked for it until they close its bar. */
 interface Opened {
-  readonly request: ScreenOpen;
-  /** What it offered and the person pressed, until it is asked for. */
-  offer: ScreenOffered | null;
-  /** Asks for another offer of its, or with none puts the keys in the bar, once that is there. */
-  again: (offer: ScreenOffered | null) => void;
+  readonly to: NonNullable<ScreenHome>;
+  /** What a page handed over, until the bot begins on it or never will. */
+  handed: Handed | null;
+  /** Asks for what a page hands over, or with nothing puts the keys in the bar, once that is there. */
+  again: (handed: Handed | null) => void;
 }
+
+/** Tells the page whose request `opened` still holds what became of it. */
+const settle = (opened: Opened, taken: boolean) => {
+  opened.handed?.answer(taken);
+  opened.handed = null;
+};
 
 /** Whether both are the same bot of the same server. */
 const isSame = (one: NonNullable<ScreenHome>, other: NonNullable<ScreenHome>) =>
   one.bot.id === other.bot.id && one.pairing === other.pairing;
 
 const nothingRead = { placed: [], whole: false };
-
-const askedBy = ({ goal, entryId }: ScreenOffered): Asked => ({ text: goal, offer: entryId });
 
 const inSight = (window: BrowserWindow) =>
   !window.isDestroyed() && window.isVisible() && !window.isMinimized();
@@ -188,10 +199,21 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
     );
   };
 
+  /** The last time the windows that come and go were put away, over once they have gone. */
+  let going: Fiber.Fiber<void> | null = null;
+  const putAway = () => {
+    going = runFork(options.putAway);
+  };
+  /** Waits for that, however it began: a request to the bot already here puts them away too. */
+  const gone = Effect.suspend(() =>
+    going === null ? Effect.void : Effect.asVoid(Fiber.await(going)),
+  );
+
   /**
    * Minimizes the app's windows as a bot comes: they stay so, in the taskbar
    * or the dock, until the person or the bot opens them. One the system leaves in
    * sight, as macOS does in full screen, is hidden instead, and comes back after.
+   * Those that come and go leave meanwhile (`gone`).
    */
   const outOfTheWay = Effect.gen(function* () {
     const hidden = new Set<BrowserWindow>();
@@ -222,8 +244,10 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
         }),
       );
     const scope = yield* Effect.scope;
-    options.putAway();
-    const windows = ownInSight().filter((window) => !options.staysInSight(window));
+    putAway();
+    const windows = ownInSight().filter(
+      (window) => !options.staysInSight(window) && !options.comesAndGoes(window),
+    );
     yield* Effect.forEach(windows, (window) => Effect.forkIn(minimize(window), scope), {
       discard: true,
     });
@@ -262,8 +286,8 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
 
   /** One bot on the screen, from the bar's opening to its close. */
   const onScreen = Effect.fn("screen.onScreen")(function* (opened: Opened) {
-    const { request } = opened;
-    const { bot } = request;
+    const { to } = opened;
+    const { bot } = to;
     const { system, openWindows } = yield* options.here;
     yield* outOfTheWay;
     const events = yield* Queue.unbounded<FromWindows>();
@@ -354,6 +378,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
 
     const look = Effect.fn("screen.look")(function* (reach: Reach, settled: boolean) {
       if (secret()) return "private" satisfies NoPicture;
+      yield* gone;
       const looked = yield* reach.look(settled);
       // One may have come while the screen settled.
       if (secret()) return "private" satisfies NoPicture;
@@ -390,7 +415,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
       const frames = yield* Queue.unbounded<ScreenServerFrame>();
       const openAs = (acts: boolean) =>
         linkTo({
-          to: request,
+          to,
           agreed: true,
           acts,
           draws: windows.draws,
@@ -475,7 +500,11 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
           const { phase } = next;
           // Done with, or taken back: asking again is not to do it once more.
           const waitsForOne = phase._tag === "opening" && !phase.asked;
-          if (phase._tag === "ready" || phase._tag === "stopped" || waitsForOne) wish = null;
+          if (phase._tag === "working") settle(opened, true);
+          if (phase._tag === "ready" || phase._tag === "stopped" || waitsForOne) {
+            wish = null;
+            settle(opened, false);
+          }
           show(next);
         },
         unfinished: (asked) => {
@@ -562,6 +591,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
     });
 
     const ask = Effect.fnUntraced(function* (next: Asked) {
+      if (opened.handed?.asked !== next) settle(opened, false);
       wish = next;
       if (run !== null) {
         run.ask(next);
@@ -576,11 +606,17 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
         phase: openingPhase(true, view.phase._tag === "opening" && view.phase.asks),
       });
     });
-    opened.again = (offer) => {
-      runFork(offer === null ? windows.focus : ask(askedBy(offer)));
+    opened.again = (handed) => {
+      if (handed === null) {
+        runFork(windows.focus);
+        return;
+      }
+      settle(opened, false);
+      opened.handed = handed;
+      runFork(ask(handed.asked));
     };
-    if (opened.offer !== null) {
-      wish = askedBy(opened.offer);
+    if (opened.handed !== null) {
+      wish = opened.handed.asked;
       waits = true;
     }
     /** Stops the bot, or takes back what still waits for it. */
@@ -589,6 +625,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
       if (!waits) return;
       waits = false;
       wish = null;
+      settle(opened, false);
       if (view.phase._tag === "opening") {
         show({ ...view, phase: openingPhase(false, view.phase.asks) });
       }
@@ -603,7 +640,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
     /** Asks who the pictures and the sound will go to, which only the server knows. */
     const nameAccount = Effect.gen(function* () {
       yield* linkTo({
-        to: request,
+        to,
         agreed: false,
         acts: system.acts,
         draws: windows.draws,
@@ -763,16 +800,18 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
   const running = yield* FiberHandle.make<void>();
   // One opening at a time: the one before has let go of everything first.
   const changing = yield* Semaphore.make(1);
-  const openOn = (request: ScreenOpen) => {
-    if (open !== null && isSame(open.request, request)) {
-      open.again(request.offer);
+  const openOn = (to: NonNullable<ScreenHome>, handed: Handed | null) => {
+    if (open !== null && isSame(open.to, to)) {
+      open.again(handed);
       return;
     }
     const opened: Opened = {
-      request,
-      offer: request.offer,
-      again: (offer) => {
-        opened.offer = offer ?? opened.offer;
+      to,
+      handed,
+      again: (next) => {
+        if (next === null) return;
+        settle(opened, false);
+        opened.handed = next;
       },
     };
     open = opened;
@@ -790,6 +829,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
           fiber.addObserver(() => {
             holding = false;
             if (open === opened) open = null;
+            settle(opened, false);
             options.left();
           });
         }),
@@ -817,16 +857,26 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
         readyAhead();
       });
       app.on("browser-window-focus", readyAhead);
-      ipcMain.on(IPC_CHANNELS.openScreen, (event, request: unknown) => {
+      ipcMain.handle(IPC_CHANNELS.openScreen, (event, request: unknown) => {
         const decoded = decodeOpen(request);
-        if (options.fromApp(event) && Option.isSome(decoded)) openOn(decoded.value);
+        if (!options.fromApp(event) || Option.isNone(decoded)) return false;
+        // At once, so the page that asked goes out before the bar comes in.
+        putAway();
+        const { bot, pairing, asks } = decoded.value;
+        if (asks === null) {
+          openOn({ bot, pairing }, null);
+          return false;
+        }
+        return new Promise<boolean>((answer) => {
+          openOn({ bot, pairing }, { asked: asks, answer });
+        });
       });
     }),
     () =>
       Effect.sync(() => {
         app.off("browser-window-focus", readyAhead);
         ipcMain.removeAllListeners(IPC_CHANNELS.screenHome);
-        ipcMain.removeAllListeners(IPC_CHANNELS.openScreen);
+        ipcMain.removeHandler(IPC_CHANNELS.openScreen);
       }),
   );
 
@@ -835,7 +885,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
     summon: () => {
       if (open !== null) open.again(null);
       else if (home === null) options.showMain();
-      else openOn({ ...home, offer: null });
+      else openOn(home, null);
     },
     /** Whether a bot is on the screen, on its way there or still leaving it. */
     open: () => open !== null || holding,

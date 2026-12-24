@@ -117,7 +117,7 @@ The server the desktop app runs gets these variables from the app's environment,
 
 ## Quick access in the desktop app
 
-The desktop app's global shortcut (Settings → Devices → This device) opens quick access, a small window on the primary bot's conversation ([Experience](../product/experience.md#a-quick-word-with-the-primary-bot), [Clients: Desktop](../architecture/clients.md#desktop)). What it can do depends on the desktop it runs on:
+The desktop app's global shortcut (Settings → Devices → This device) opens quick access, a small window to talk to any bot ([Experience](../product/experience.md#a-quick-word-with-a-bot), [Clients: Desktop](../architecture/clients.md#desktop)). What it can do depends on the desktop it runs on:
 
 | Where | What to expect |
 | --- | --- |
@@ -133,7 +133,7 @@ Where the window was last put is kept per screen in the app's settings file, `<u
 
 ### The window you were in
 
-Pressed over another app, the shortcut reads that app's window and shows it as chips above the message box ([Experience](../product/experience.md#a-quick-word-with-the-primary-bot)). The two switches in Settings → Devices → This device are kept in the same file, as `windowTitle` (on unless set to `false`) and `windowPicture` (off unless set to `true`); on macOS, `screenAsked` records that macOS already asked for Screen Recording, which it does once.
+Pressed over another app, the shortcut reads that app's window and shows it as chips above the message box ([Experience](../product/experience.md#a-quick-word-with-a-bot)). The two switches in Settings → Devices → This device are kept in the same file, as `windowTitle` (on unless set to `false`) and `windowPicture` (off unless set to `true`); on macOS, `screenAsked` records that macOS already asked for Screen Recording, which it does once.
 
 | Where | What is read |
 | --- | --- |

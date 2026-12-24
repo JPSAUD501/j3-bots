@@ -4056,7 +4056,7 @@ const sentences = {
   "settings.shortcut.needsModifier":
     "Use duas teclas modificadoras, uma delas Shift, Alt ou Super (⇧ ou ⌥ num Mac), e uma letra, um número ou uma tecla de função. Um atalho como Ctrl+C é dos outros apps.",
   "settings.shortcut.registered":
-    "Pressione {shortcut} em qualquer lugar para abrir o acesso rápido, uma janela pequena para falar com o seu bot principal. Pressione de novo para fechar.",
+    "Pressione {shortcut} em qualquer lugar para abrir o acesso rápido, uma janela pequena para falar com os seus bots. Pressione de novo para fechar.",
   "settings.shortcut.taken":
     "{shortcut} não funciona aqui: outro app ou o sistema já o usa. Escolha outro.",
   "settings.shortcut.refused":
@@ -4090,6 +4090,12 @@ const sentences = {
   "quickAccess.label": "Acesso rápido a {name}",
   "quickAccess.openConversation": "Abrir conversa",
   "quickAccess.close": "Fechar o acesso rápido",
+  "quickAccess.bots": "Seus bots",
+  "quickAccess.allBots": "Todos os bots",
+  "quickAccess.findBot": "Buscar nos seus bots",
+  "quickAccess.noBotFound": "Nenhum bot encontrado",
+  "quickAccess.unreachable": "Não dá para falar com os seus bots por aqui agora.",
+  "quickAccess.openMain": "Abrir o J3 Bots",
   "quickAccess.window.label": "O que vai com a sua mensagem",
   "quickAccess.window.show": "Ver o que {name} recebe sobre {app}",
   "quickAccess.window.remove": "Não enviar {app}",

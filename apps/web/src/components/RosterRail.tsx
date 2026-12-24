@@ -16,12 +16,7 @@ import {
   rosterKeyOf,
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
-import {
-  type CardStatus,
-  cardStatus,
-  type LineTone,
-  rosterLine,
-} from "@j3-bots/client-runtime/wording";
+import { type CardStatus, type LineTone, rosterLine } from "@j3-bots/client-runtime/wording";
 import { SearchIcon } from "lucide-react";
 import {
   type ComponentProps,
@@ -34,7 +29,7 @@ import {
 import { useBots, useI18n, usePresentation } from "../app/context";
 import type { DataAttributes } from "../lib/dataAttributes";
 import { RoomAvatar } from "./avatar/RoomAvatar";
-import { LiveBotAvatar } from "./avatar/mood";
+import { BotFace, UnreadDot } from "./avatar/BotFace";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { NewMenu } from "./Roster";
@@ -51,15 +46,9 @@ const sameKey = (item: RosterItem, key: RosterItemKey | null) =>
     ? key._tag === "bot" && key.botId === item.bot.id
     : key._tag === "room" && key.roomId === item.room.id);
 
-/** The status dot a face carries: a bot's, as its card shows it, or a room that waits or is stuck. */
-function dotOf(item: RosterItem, tone: LineTone): CardStatus | null {
-  if (item._tag === "bot") {
-    const status = cardStatus(item.bot);
-    // A free bot needs no dot: its face at rest says so.
-    return status === "free" ? null : status;
-  }
-  return tone === "waiting" ? "waiting" : tone === "blocked" ? "stuck" : null;
-}
+/** The status dot a room's face carries: only one that waits or is stuck has any. */
+const roomDotOf = (tone: LineTone): CardStatus | null =>
+  tone === "waiting" ? "waiting" : tone === "blocked" ? "stuck" : null;
 
 interface RailFaceProps extends useRender.ComponentProps<"button"> {
   readonly item: RosterItem;
@@ -80,9 +69,6 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
   const arriving = useArrivingFaces(key);
   const line = rosterLine(item, ctx);
   const name = item._tag === "bot" ? item.bot.profile.name : item.room.name;
-  const dot = dotOf(item, line.tone);
-  // An idle bot's face already says it with its own light, as its row does.
-  const unreadDot = item.unread && (item._tag === "room" || item.bot.state._tag !== "idle");
   const card = useBotCard(item._tag === "bot" ? item.bot.id : null);
   // A room the operator formed shows how its team builds, as its row does.
   const phase =
@@ -107,18 +93,10 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
           {item._tag === "bot" ? (
             // The card opens over the face, growing from it.
             <span {...cardFace} className="block">
-              <AvatarMarks primary={item.bot.primary} status={dot} size={40}>
-                <LiveBotAvatar
-                  bot={item.bot}
-                  unread={item.unread}
-                  lastEntry={item.lastEntry}
-                  size={40}
-                  ref={faces.ref(key)}
-                />
-              </AvatarMarks>
+              <BotFace item={item} size={40} ref={faces.ref(key)} />
             </span>
           ) : (
-            <AvatarMarks status={dot} size={40}>
+            <AvatarMarks status={roomDotOf(line.tone)} size={40}>
               {phase === null ? (
                 <RoomAvatar
                   members={memberAvatarsOf(item, bots)}
@@ -135,12 +113,7 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
               )}
             </AvatarMarks>
           )}
-          {unreadDot && (
-            <span
-              aria-hidden
-              className="absolute -end-0.5 -top-0.5 size-2.5 rounded-pill bg-accent ring-2 ring-(--avatar-cutout)"
-            />
-          )}
+          {item._tag === "room" && item.unread && <UnreadDot />}
         </span>
         <span className="sr-only">
           {name}, {line.text}

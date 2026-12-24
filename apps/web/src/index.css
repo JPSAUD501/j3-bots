@@ -1761,7 +1761,7 @@
  * The shape of what is still loading, where it will be: a quiet block that
  * breathes slowly, so a list that arrives fills its place instead of pushing
  * what is under it. It shows only after a moment, so a quick read never
- * flashes it. Reduced motion keeps it still.
+ * flashes it. Reduced motion keeps it still once it is there.
  */
 @utility skeleton {
   border-radius: var(--radius-sm);
@@ -1771,7 +1771,7 @@
     skeleton-breathe 1.4s ease-in-out 350ms infinite alternate;
 
   @media (prefers-reduced-motion: reduce) {
-    animation: none;
+    animation: skeleton-in var(--duration-state) var(--ease-out) 150ms backwards;
   }
 }
 
@@ -1906,6 +1906,7 @@ html[data-quick="solid"] body {
 
 /* The card's box in the window: the room `QuickAccess` leaves around it. */
 html[data-quick="clear"] [data-base-ui-portal] {
+  --page-width: calc(100vw - 56px);
   position: fixed;
   inset: 16px 28px 36px;
   z-index: 40;
@@ -1916,6 +1917,11 @@ html[data-quick="clear"] [data-base-ui-portal] {
 
 html[data-quick="clear"] [data-base-ui-portal] > * {
   pointer-events: auto;
+}
+
+/* What opens over the card takes the mouse where the card's top moves the window. */
+html[data-quick] [data-base-ui-portal] > * {
+  -webkit-app-region: no-drag;
 }
 
 /* While the card is out, so is whatever was open over it. */

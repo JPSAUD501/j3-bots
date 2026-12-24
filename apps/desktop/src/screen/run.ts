@@ -1494,8 +1494,9 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     goesAt = null;
     toldAt = Number.NEGATIVE_INFINITY;
     readAt = Number.NEGATIVE_INFINITY;
-    dropMarks(() => true);
-    show({ phase: { _tag: "working", doing: null }, balloon: null });
+    if (view.marks.length > 0) changesFor(MARKS_FADE);
+    // In one: shown once more, the phase of the request before would say this one is over.
+    show({ phase: { _tag: "working", doing: null }, balloon: null, marks: [] });
   };
 
   /**

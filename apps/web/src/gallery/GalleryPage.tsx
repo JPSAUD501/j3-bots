@@ -187,6 +187,7 @@ import {
   useProfileEdits,
 } from "@j3-bots/client-runtime/react";
 import { ClockProvider, OperatorTimeZone } from "../app/clock";
+import { listedBots } from "../quick/bots";
 import { QuickAccess } from "../quick/QuickAccess";
 import type { Level } from "../record/level";
 import { Pill, type PillProps } from "../record/Pill";
@@ -229,7 +230,12 @@ import {
   WhereBotsLive,
 } from "../components/LocalMode";
 import { ServerAddress } from "../components/ServerAddress";
-import type { DesktopPhone, DesktopSystem, TailscaleIntents } from "../shell/data";
+import type {
+  ConversationView,
+  DesktopPhone,
+  DesktopSystem,
+  TailscaleIntents,
+} from "../shell/data";
 import { SettingsButton } from "../components/SettingsButton";
 import {
   LookingAtSetting,
@@ -303,6 +309,7 @@ import type { BarPresence, TabFace } from "../browser/desktop/presence/bar";
 import { TabHold } from "../browser/TabHold";
 import {
   type BotBrowsing,
+  type BotItem,
   type PinStrip,
   type TabLine,
   type TabGridCard,
@@ -2783,7 +2790,9 @@ function OpeningOnYourScreenSection() {
               onSend={nothing}
             />
           </div>
-          {([{ _tag: "here", open: nothing }, { _tag: "elsewhere" }] as const).map((open) => (
+          {(
+            [{ _tag: "here", open: () => Promise.resolve(false) }, { _tag: "elsewhere" }] as const
+          ).map((open) => (
             <MessageBubble
               key={open._tag}
               message={variants.screenOffer}
@@ -8744,10 +8753,10 @@ function UpdatesGallerySection() {
 }
 
 /**
- * Quick access as the desktop app's small window shows it, on one bot of the
- * sample team. Where the window is see-through, a wallpaper stands in for the
- * desktop behind its corners and its shadow. "Shortcut" does what the global
- * shortcut does.
+ * Quick access as the desktop app's small window shows it, on the sample team,
+ * whose bots it goes between as the live one does. Where the window is
+ * see-through, a wallpaper stands in for the desktop behind its corners and
+ * its shadow. "Shortcut" does what the global shortcut does.
  */
 /** A picture of a window, as quick access takes one: a sample drawn for the gallery. */
 const WINDOW_PICTURE = `data:image/svg+xml,${encodeURIComponent(
@@ -8793,14 +8802,24 @@ function QuickAccessFrame({
   label,
   botId,
   bot,
+  team: size = "sample",
+  state,
   solid = false,
   window: seen = null,
   preview,
 }: {
   label: string;
+  /** The bot it opens on. */
   botId: BotId;
-  /** The bot as the frame shows it, in place of the sample's. */
+  /** That bot as the frame shows it, in place of the sample's. */
   bot?: Bot;
+  /** With no other bot in the team, as many as the sample has, or with more beside them. */
+  team?: "alone" | "sample" | "many";
+  /**
+   * How it stands with the server: `loading` while a bot's conversation was
+   * never read, `incompatible` when it runs another version.
+   */
+  state?: "loading" | "offline" | "incompatible";
   solid?: boolean;
   /** The window the shortcut was pressed over, as its chips start. */
   window?: WindowChipsView | null;
@@ -8809,10 +8828,19 @@ function QuickAccessFrame({
   const source = useSampleSource();
   const [shown, setShown] = useState(true);
   const [asked, setAsked] = useState(0);
+  const [chosenId, setChosen] = useState(botId);
+  const { t } = useI18n();
   const chips = useGalleryWindow(seen);
-  const row = source.data.roster?.flatMap((item) =>
-    item._tag === "bot" && item.bot.id === botId ? [item] : [],
-  )[0];
+  const listed = listedBots(source.data.roster ?? [], null, null).map((item) =>
+    bot !== undefined && item.bot.id === botId ? { ...item, bot } : item,
+  );
+  const bots =
+    size === "alone"
+      ? listed.filter((item) => item.bot.id === botId)
+      : size === "many"
+        ? [...listed, ...moreBots(listed)]
+        : listed;
+  const chosen = bots.find((item) => item.bot.id === chosenId);
   if (only.frame !== null && only.frame !== label) return null;
   return (
     <div className="flex flex-col items-start gap-2">
@@ -8823,11 +8851,23 @@ function QuickAccessFrame({
             className="absolute inset-0 bg-[linear-gradient(160deg,#dfe9f7,#f3e9f5_55%,#fbeedd)] dark:bg-[radial-gradient(120%_90%_at_20%_10%,#23304f,#141824_55%,#0a0b10)]"
           />
         )}
-        {row !== undefined && (
+        {chosen !== undefined && (
           <QuickAccess
-            bot={bot ?? row.bot}
-            lastEntry={row.lastEntry}
-            data={source.data}
+            bots={bots}
+            chosen={chosen}
+            onChoose={setChosen}
+            data={{
+              ...source.data,
+              ...(size === "many" ? { roster: bots } : {}),
+              ...(state === "loading" ? { conversation: () => stillLoading } : {}),
+              connected: state === undefined || state === "loading",
+              connectionLine:
+                state === "offline"
+                  ? { text: t("connection.offline"), inMain: false }
+                  : state === "incompatible"
+                    ? { text: t("quickAccess.unreachable"), inMain: true }
+                    : null,
+            }}
             intents={{
               ...source.intents,
               botApps: { ...source.intents.botApps, show: nothing },
@@ -8840,7 +8880,6 @@ function QuickAccessFrame({
             onOpenConversation={() => {}}
             onOpenPair={() => {}}
             onOpenRoom={() => {}}
-            onOpenBot={() => {}}
             onClose={() => setShown(false)}
             onLeft={() => {}}
             window={
@@ -8864,6 +8903,29 @@ function QuickAccessFrame({
     </div>
   );
 }
+
+/** The view of a conversation the device has nothing of yet. */
+const stillLoading: ConversationView = {
+  phase: "loading",
+  answered: false,
+  stale: false,
+  items: [],
+  hasOlder: false,
+  loadingOlder: false,
+};
+
+/** More bots than the strip has room for: `bots` again, under names of their own. */
+const moreBots = (bots: ReadonlyArray<BotItem>): ReadonlyArray<BotItem> =>
+  bots.map((item) => ({
+    ...item,
+    unread: false,
+    bot: {
+      ...item.bot,
+      id: BotId.make(`${item.bot.id}-more`),
+      primary: false,
+      profile: { ...item.bot.profile, name: `${item.bot.profile.name} II` },
+    },
+  }));
 
 /** What quick access reads, as the settings show it, changed in place as the app would. */
 function LookingAtFrame({ label, initial }: { label: string; initial: LookingAtSettings }) {
@@ -8892,8 +8954,33 @@ function QuickAccessSection() {
     <Section title="Quick access (desktop app)">
       <div className="flex flex-wrap gap-6">
         <QuickAccessFrame
-          label="Open on the primary bot while it works: its face beside its name, its conversation, the composer with the cursor"
+          label="Open on a bot while it works: every bot by its face, its conversation, the composer with the cursor"
           botId={ids.scout}
+        />
+        <QuickAccessFrame
+          label="More bots than fit: the rest behind one button, with a field to find one"
+          botId={ids.atlas}
+          team="many"
+        />
+        <QuickAccessFrame
+          label="One bot alone: its face beside its name"
+          botId={ids.scout}
+          team="alone"
+        />
+        <QuickAccessFrame
+          label="A conversation this device has nothing of yet: its shape, after a moment"
+          botId={ids.wren}
+          state="loading"
+        />
+        <QuickAccessFrame
+          label="The server out of reach: what the device keeps, and why"
+          botId={ids.wren}
+          state="offline"
+        />
+        <QuickAccessFrame
+          label="A server only the main window says what to do about: the way there"
+          botId={ids.wren}
+          state="incompatible"
         />
         <QuickAccessFrame
           label="A bot waiting on an approval: the card is the conversation's own"

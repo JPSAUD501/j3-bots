@@ -4003,7 +4003,7 @@ export const en = {
   "settings.shortcut.needsModifier":
     "Use two modifier keys, one of them Shift, Alt or Super (⇧ or ⌥ on a Mac), and a letter, a digit or a function key. One like Ctrl+C belongs to other apps.",
   "settings.shortcut.registered":
-    "Press {shortcut} anywhere to open quick access, a small window to talk to your primary bot. Press it again to close it.",
+    "Press {shortcut} anywhere to open quick access, a small window to talk to your bots. Press it again to close it.",
   "settings.shortcut.taken":
     "{shortcut} doesn’t work here: another app or the system uses it. Choose another.",
   "settings.shortcut.refused":
@@ -4036,6 +4036,12 @@ export const en = {
   "quickAccess.label": "Quick access to {name}",
   "quickAccess.openConversation": "Open conversation",
   "quickAccess.close": "Close quick access",
+  "quickAccess.bots": "Your bots",
+  "quickAccess.allBots": "All bots",
+  "quickAccess.findBot": "Search your bots",
+  "quickAccess.noBotFound": "No bots found",
+  "quickAccess.unreachable": "Your bots can’t be reached from here right now.",
+  "quickAccess.openMain": "Open J3 Bots",
   "quickAccess.window.label": "What goes with your message",
   "quickAccess.window.show": "See what {name} gets about {app}",
   "quickAccess.window.remove": "Don’t send {app}",

@@ -5,6 +5,7 @@ import {
   loadedList,
   targetKey,
 } from "@j3-bots/client-runtime";
+import type { BotItem } from "@j3-bots/client-runtime/presentation";
 import {
   useConnection,
   useConnectors,
@@ -15,8 +16,8 @@ import {
   useRoutines,
   useSettings,
 } from "@j3-bots/client-runtime/react";
-import type { AppTarget, Bot, BotId, EntryTarget } from "@j3-bots/contracts";
-import type { Destination } from "@j3-bots/desktop-bridge";
+import type { AppTarget, Bot, BotId, EntryTarget, RosterItem } from "@j3-bots/contracts";
+import type { Destination, QuickAccessCue } from "@j3-bots/desktop-bridge";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from "react";
 import { OperatorTimeZone } from "../app/clock";
 import { useI18n } from "../app/context";
@@ -31,11 +32,15 @@ import { useInView } from "../live/inView";
 import { useNotice } from "../live/notices";
 import { useSavesUnderWay } from "../live/savesUnderWay";
 import { sayFailure, secretsIntents } from "../live/sayFailure";
+import { takeToScreen } from "../live/takeToScreen";
 import { themesIntents, useThemesView } from "../live/themes";
 import { useWorkFolds } from "../live/workFolds";
 import type { BotCardIntents } from "../components/BotCard";
+import { connectionText } from "../components/connectionText";
 import type { ConversationView } from "../shell/data";
 import { ThemeRuntime } from "../themes/ThemeRuntime";
+import { inHeldOrder, listedBots } from "./bots";
+import { useLastBot } from "./lastBot";
 import { QuickAccess, type QuickAccessData, type QuickAccessIntents } from "./QuickAccess";
 import { useWindowContext } from "./windowContext";
 import { openHelpInBrowser } from "../browser/desktop/browserHelp";
@@ -76,8 +81,9 @@ function Unavailable({ app, solid }: { app: Desktop; solid: boolean }) {
  * The page of the desktop app's quick access window, on the server the app
  * is on. It keeps its own connection, as another tab does, so the window
  * opens on a conversation that is already there; and it tells the app
- * whether it has one to show: a primary bot, on a server it has reached. Until
- * then it draws nothing, and the app's shortcut shows the main window.
+ * whether it has one to show: a bot, of the server this device is paired with,
+ * which the device also keeps for when that is out of reach. Until then it
+ * draws nothing, and the app's shortcut shows the main window.
  */
 export function QuickAccessLive({ app, solid }: { app: Desktop; solid: boolean }) {
   // No server named yet, or the bots moved away from this computer: nothing connects.
@@ -105,8 +111,17 @@ const loadingView: ConversationView = {
  */
 const LEAVE_WITHIN = 600;
 
-/** Whether the server is reached now: what quick access needs to open on. */
-const reached = (connection: ConnectionState) => connection._tag === "connected";
+/**
+ * Whether the server is out of reach for a reason only the main window says
+ * what to do about: until then, quick access would hold messages that cannot go.
+ */
+const needsMain = ({ _tag }: ConnectionState) =>
+  _tag === "unpaired" || _tag === "incompatible" || _tag === "storage-failed";
+
+const isBot =
+  (botId: BotId | null) =>
+  (item: RosterItem): item is BotItem =>
+    item._tag === "bot" && item.bot.id === botId;
 
 function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: boolean }) {
   const j3 = useJ3Client();
@@ -118,9 +133,35 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
   const listed = useReadable(j3.roster);
   const freeAnswers = useReadable(j3.freeAnswers);
   const roster = listed._tag === "ready" ? listed.value : null;
-  const primary =
-    roster?.flatMap((row) => (row._tag === "bot" && row.bot.primary ? [row] : []))[0] ?? null;
-  const botId = primary?.bot.id ?? null;
+  const sections = useReadable(j3.sections);
+  const pins = useReadable(j3.pins);
+  const { lastBot, remember } = useLastBot(pairing);
+  // The app shows the window and asks the page to go out; the page says when
+  // it has, naming the showing it went out of (`asked`, the latest one's number).
+  const [shown, setShown] = useState(false);
+  const [asked, setAsked] = useState(0);
+  // What a showing holds still from when it opened until it has left: the bot it talks to,
+  // until the person chooses another, and the order of the strip.
+  const [showing, setShowing] = useState<{
+    readonly botId: BotId | null;
+    readonly order: ReadonlyArray<BotId>;
+  }>({ botId: null, order: [] });
+  const listedNow = listedBots(roster ?? [], sections, pins);
+  // Hidden since, the last one is no longer among those it opens on.
+  const opensOn =
+    listedNow.find(isBot(lastBot)) ??
+    listedNow.find(({ bot }) => bot.primary) ??
+    listedNow[0] ??
+    null;
+  // The bot it talks to is gone: the one in its place is held as that one was.
+  const gone = showing.botId !== null && roster !== null && !roster.some(isBot(showing.botId));
+  if (gone && opensOn !== null) setShowing({ ...showing, botId: opensOn.bot.id });
+  const chosen = roster?.find(isBot(showing.botId)) ?? opensOn;
+  const inOrder = inHeldOrder(showing.order, listedNow);
+  // A hidden bot is in no list, and in sight while it is the one talked to.
+  const bots =
+    chosen === null || inOrder.some(isBot(chosen.bot.id)) ? inOrder : [...inOrder, chosen];
+  const botId = chosen?.bot.id ?? null;
   const conversation = useConversation(botId === null ? null : { _tag: "conversation", botId });
   const engine = useEngineStatus();
   const settings = useSettings();
@@ -140,14 +181,10 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
   // A restart into an update waits for what this page still saves, as for the main window's.
   useReportSaving(useSavesUnderWay(j3));
 
-  // The app shows the window and asks the page to go out; the page says when
-  // it has, naming the showing it went out of (`asked`, the latest one's number).
-  const [shown, setShown] = useState(false);
-  const [asked, setAsked] = useState(0);
-  // With no bot to draw, as once the primary bot is deleted or this device's
+  // With no bot to draw, as once the last one is deleted or this device's
   // pairing ends, nothing of it may stay up: the window would be an unseen
   // thing over the operator's other apps.
-  const drawable = primary !== null && pairing !== null;
+  const drawable = chosen !== null && pairing !== null;
   if (shown && !drawable) setShown(false);
   useEffect(() => {
     if (!drawable) app.quickAccess.hide(asked);
@@ -158,23 +195,32 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
   useEffect(() => {
     if (!shown) putAway();
   }, [shown]);
-  useEffect(
-    () =>
-      app.quickAccess.onCue((cue) => {
-        if (cue._tag === "seen") return;
-        setShown(cue._tag === "open");
-        if (cue._tag === "open") setAsked(cue.opening);
-      }),
-    [app],
-  );
+  const onCue = useEffectEvent((cue: QuickAccessCue) => {
+    if (cue._tag === "seen") return;
+    setShown(cue._tag === "open");
+    if (cue._tag !== "open") return;
+    setAsked(cue.opening);
+    // Brought back to hand while it shows, or before it has left, it stays as it is.
+    if (showing.botId !== null) return;
+    setShowing({
+      botId: opensOn?.bot.id ?? null,
+      order: listedNow.map(({ bot }) => bot.id),
+    });
+  });
+  useEffect(() => app.quickAccess.onCue((cue) => onCue(cue)), [app]);
 
+  const left = (opening: number) => {
+    setShowing({ botId: null, order: [] });
+    app.quickAccess.hide(opening);
+  };
+  const leftAnyway = useEffectEvent(left);
   useEffect(() => {
     if (shown) return;
-    const timer = window.setTimeout(() => app.quickAccess.hide(asked), LEAVE_WITHIN);
+    const timer = window.setTimeout(() => leftAnyway(asked), LEAVE_WITHIN);
     return () => window.clearTimeout(timer);
-  }, [app, shown, asked]);
+  }, [shown, asked]);
 
-  const available = reached(connection) && pairing !== null && botId !== null;
+  const available = drawable && !needsMain(connection);
   useEffect(() => {
     app.quickAccess.report(available);
   }, [app, available]);
@@ -195,18 +241,26 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
   const [cardBotId, setCardBot] = useState<BotId | null>(null);
   const cardRoutines = loadedList(useRoutines(cardBotId));
 
-  if (primary === null || pairing === null) return null;
+  if (chosen === null || pairing === null) return null;
 
   /** The main window, at `target`: where everything quick access does not hold opens. */
   const openInMain = (target: Destination) => app.quickAccess.openInMain(target, pairing);
-  const openOnScreen =
+  /** Talks to another bot, in place. */
+  const choose = (next: BotId) => {
+    setShowing({ ...showing, botId: next });
+    remember(next);
+  };
+  const openScreen =
     desktopScreen === null || !screenRuns
       ? null
-      : screenOpener(desktopScreen, [primary.bot], pairing);
-  const conversationOf = { _tag: "conversation", botId: primary.bot.id } as const;
-  // A bot's card here: its conversation, a room with it and its details open in the main window.
+      : screenOpener(
+          desktopScreen,
+          bots.map(({ bot }) => bot),
+          pairing,
+        );
+  // A bot's card here: a room with it and its details open in the main window.
   const card: BotCardIntents = {
-    talk: (botId) => openInMain({ _tag: "conversation", botId }),
+    talk: choose,
     startRoom: (botId) => openInMain({ _tag: "new-room", members: [botId] }),
     openRoutines: (botId) => openInMain({ _tag: "details", botId, at: "routines" }),
     openDetails: (botId) => openInMain({ _tag: "details", botId }),
@@ -225,6 +279,10 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
           hasOlder: conversation.state.hasOlder,
           loadingOlder: conversation.state.loadingOlder,
         };
+  const lineText = connectionText(connection, true, i18n.t);
+  const seenWindow = windowContext.viewFor(
+    targetKey({ _tag: "conversation", botId: chosen.bot.id }),
+  );
   const data: QuickAccessData = {
     ...composer.data,
     freeAnswers,
@@ -236,7 +294,12 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     workSteps: folds.steps,
     secrets,
     engine: engine._tag === "ready" ? engine.value : null,
-    connected: reached(connection),
+    connected: connection._tag === "connected",
+    connectionLine: needsMain(connection)
+      ? { text: i18n.t("quickAccess.unreachable"), inMain: true }
+      : lineText === null
+        ? null
+        : { text: lineText, inMain: false },
   };
   const stopped = (bot: Bot, result: Promise<IntentResult>) =>
     sayFailure(j3, say)(result, i18n.t("details.stopFailed", { name: bot.profile.name }));
@@ -253,40 +316,34 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     ...composer.intents,
     // The window the operator was in goes with what they send from here.
     sendDraft: (asked, addressing) => {
-      const going = windowContext.send();
-      void composer.send(asked, addressing, going.context).then((result) => {
-        if (result === "sent") going.sent();
-      });
+      if (asked._tag === "conversation") remember(asked.botId);
+      const going = windowContext.send(targetKey(asked));
+      void composer
+        .send(asked, addressing, going.context)
+        .then((result) => going.done(result === "sent"));
     },
     openWorkFold: folds.open,
     closeWorkFold: folds.close,
     openAttachment: attachments.open,
     openWorkImage: attachments.openWorkImage,
-    // A bot's browser, a routine's runs, another bot's conversation and a
-    // connector's sign-in need the whole window, which opens on each.
+    // A bot's browser, a routine's runs and a connector's sign-in need the
+    // whole window, which opens on each.
     // The bot's tab here, or a sign-in's tab of the person's own, opens in the browser's
     // window, which comes forward with it: the main window has nothing to show for it.
     openBrowserHelp: (card) => {
       if (openHelpInBrowser(app.browser, card, desktopBrowser?.tabs ?? [])) return;
       openInMain({ _tag: "browser", botId: card.author.botId, tab: card.tab });
     },
-    openRoutine: (routineId) => openInMain({ _tag: "routine", botId: primary.bot.id, routineId }),
-    openConversation: (bot) => openInMain({ _tag: "conversation", botId: bot }),
+    openRoutine: (routineId) => openInMain({ _tag: "routine", botId: chosen.bot.id, routineId }),
+    openConversation: choose,
     openBotSettings: (botId) => openInMain({ _tag: "details", botId, at: "settings" }),
     signInConnector: (entry) => openInMain({ _tag: "connector", connectorId: entry.connectorId }),
     // The sheet before a recording opens in the main window, which hides as it starts.
     ...(recordsScreens
       ? { recordScreen: (asked: AppTarget) => app.recording.openInMain(asked, pairing) }
       : {}),
-    // The card goes, so the bot sees what was under it.
-    ...(openOnScreen === null
-      ? {}
-      : {
-          openScreen: (botId, offer) => {
-            setShown(false);
-            openOnScreen(botId, offer);
-          },
-        }),
+    // The app puts the card away for it, so the bot sees what was under it.
+    ...(openScreen === null ? {} : { openScreen, takeToScreen: takeToScreen(j3, openScreen) }),
     setShown: setOnScreen,
     loadOlder: (asked) => {
       if (viewKey !== null && targetKey(asked) === viewKey) conversation.loadOlder();
@@ -308,27 +365,24 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
       <OperatorTimeZone timeZone={settings._tag === "ready" ? settings.value.timeZone : null}>
         {attachments.host(
           <QuickAccess
-            // One per bot: another primary bot opens afresh, at its own end.
-            key={primary.bot.id}
-            bot={primary.bot}
-            lastEntry={primary.lastEntry}
+            bots={bots}
+            chosen={chosen}
+            onChoose={choose}
+            onCommand={app.onCommand}
             data={data}
             intents={intents}
             card={card}
             solid={solid}
             shown={shown}
             asked={asked}
-            onOpenConversation={() => openInMain(conversationOf)}
+            onOpenConversation={() => openInMain({ _tag: "conversation", botId: chosen.bot.id })}
             onOpenPair={(botIds, at) => openInMain({ _tag: "pair", botIds, at })}
             onOpenRoom={(roomId) => openInMain({ _tag: "room", roomId })}
-            onOpenBot={(botId) => openInMain({ _tag: "conversation", botId })}
             onClose={() => setShown(false)}
-            onLeft={() => app.quickAccess.hide(asked)}
+            onLeft={() => left(asked)}
             overlay={toast}
             window={
-              windowContext.view === null
-                ? null
-                : { view: windowContext.view, intents: windowContext.intents }
+              seenWindow === null ? null : { view: seenWindow, intents: windowContext.intents }
             }
           />,
         )}

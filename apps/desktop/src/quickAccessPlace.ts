@@ -70,7 +70,7 @@ export const cornerOffset = (workArea: Area, bounds: Area): CornerOffset => ({
 
 /** What the global shortcut finds as it is pressed. */
 export interface ShortcutMoment {
-  /** The page has a primary bot to show. */
+  /** The page has a bot to show. */
   readonly available: boolean;
   /** The window shows. */
   readonly visible: boolean;

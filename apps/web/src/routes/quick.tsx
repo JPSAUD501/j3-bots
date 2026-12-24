@@ -8,7 +8,7 @@ import { QuickAccessLive } from "../quick/QuickAccessLive";
 const Search = Schema.Struct({ solid: Schema.optionalKey(Schema.Boolean) });
 
 /**
- * Quick access to the primary bot: the page of the desktop app's small
+ * Quick access to the person's bots: the page of the desktop app's small
  * window, which its global shortcut opens. A browser has no such window, and
  * answers this path with "not found".
  */

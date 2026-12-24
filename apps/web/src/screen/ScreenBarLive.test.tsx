@@ -44,7 +44,7 @@ const appOf = () => {
   const same: Array<ScreenSame> = [];
   const screen: DesktopScreen = {
     home: () => {},
-    open: () => {},
+    open: () => Promise.resolve(false),
     shortcutStatus: () => Promise.resolve(null),
     setShortcut: () => Promise.resolve(null),
     said: (what) => said.push(what),

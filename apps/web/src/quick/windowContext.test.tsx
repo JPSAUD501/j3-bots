@@ -54,21 +54,20 @@ function fakeApp(answers: {
 }
 
 let sent: Array<WindowContext | undefined>;
-/** What to call once the message last sent went. */
-let went: () => void;
-function Harness({ app }: { app: WindowSource }) {
+/** What to call once it is known whether the message last sent went. */
+let done: (went: boolean) => void;
+function Harness({ app, talkingTo = "wren" }: { app: WindowSource; talkingTo?: string }) {
   const window = useWindowContext(app);
+  const view = window.viewFor(talkingTo);
   return (
     <>
-      {window.view !== null && (
-        <WindowChips view={window.view} intents={window.intents} botName="Wren" />
-      )}
+      {view !== null && <WindowChips view={view} intents={window.intents} botName="Wren" />}
       <button
         type="button"
         data-send
         onClick={() => {
-          const going = window.send();
-          went = going.sent;
+          const going = window.send(talkingTo);
+          done = going.done;
           void Promise.resolve(going.context).then((context) => sent.push(context));
         }}
       />
@@ -85,7 +84,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createTestRoot(container);
   sent = [];
-  went = () => {};
+  done = () => {};
 });
 
 afterEach(() => {
@@ -131,6 +130,7 @@ describe("the window quick access opened over", () => {
 
     await send();
     expect(sent.at(-1)).toEqual({ lookingAt: BROWSER });
+    act(() => done(false));
 
     await press(button("Don’t send Example Browser"));
     expect(container.querySelector("[role=group]")).toBeNull();
@@ -156,6 +156,7 @@ describe("the window quick access opened over", () => {
     expect(
       new Uint8Array(await (context?.picture?.body.arrayBuffer() ?? new ArrayBuffer(0))),
     ).toEqual(JPEG);
+    act(() => done(false));
 
     await press(button("Don’t send the picture"));
     await send();
@@ -213,8 +214,31 @@ describe("the window quick access opened over", () => {
     });
     expect(sent.at(-1)).toEqual({ lookingAt: BROWSER });
     // Its message went: the chips of the showing now are kept.
-    act(() => went());
+    act(() => done(true));
     expect(container.textContent).toContain("Notes");
+  });
+
+  it("goes with one bot's message, never with another's sent while that one is on its way", async () => {
+    const { app, cue } = fakeApp({ picture: { _tag: "failed" } });
+    const talkTo = (talkingTo: string) =>
+      act(() => root.render(<Harness app={app} talkingTo={talkingTo} />));
+    talkTo("wren");
+    cue({ _tag: "open", opening: 1 });
+    cue(seen(1, "available"));
+    await send();
+    const wrensDone = done;
+
+    talkTo("atlas");
+    expect(container.querySelector("[role=group]")).toBeNull();
+    await send();
+    expect(sent.at(-1)).toBeUndefined();
+    act(() => done(true));
+
+    // The first did not go: the window is there again, for whoever is written to next.
+    act(() => wrensDone(false));
+    expect(container.querySelector("[role=group]")).not.toBeNull();
+    await send();
+    expect(sent.at(-1)).toEqual({ lookingAt: BROWSER });
   });
 
   it("asks for macOS's permission before a picture, in plain words, and sends none until then", async () => {

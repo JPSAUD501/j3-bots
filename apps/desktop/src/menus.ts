@@ -6,6 +6,7 @@ import {
   IPC_CHANNELS,
   type LocalServerState,
   type PhoneAccess,
+  type ShellCommand,
   type ShortcutChange,
   ShortcutRequest,
   type ShortcutStatus,
@@ -81,6 +82,8 @@ interface Options {
   readonly bringForward: () => void;
   /** What quick access's shortcut does: opens it, or closes it. */
   readonly toggleQuickAccess: (from: Opener) => void;
+  /** Hands quick access a command while the cursor is in it, and answers whether it did. */
+  readonly quickAccessTakes: (command: ShellCommand) => boolean;
   /** What the screen's shortcut does: puts the primary bot on the screen, or the keys in its bar. */
   readonly summonToScreen: () => void;
   /** Opens the browser in its own window, or brings it forward, as J3 Browser does. */
@@ -106,6 +109,7 @@ export const serve = Effect.fn("desktop.menus")(function* ({
   fromApp,
   bringForward,
   toggleQuickAccess,
+  quickAccessTakes,
   summonToScreen,
   openBrowserWindow,
   quit,
@@ -124,6 +128,10 @@ export const serve = Effect.fn("desktop.menus")(function* ({
       const icon = new Tray(trayIcon(false, appearance.systemTheme()));
 
       const send = commandSender(window);
+      /** What quick access does as the main window does goes to the one the cursor is in. */
+      const sendToFocused = (command: ShellCommand) => {
+        if (!quickAccessTakes(command)) send(command);
+      };
       /** Brings the window forward with the cursor in the composer, or on the roster. */
       const show = () => {
         bringForward();
@@ -240,19 +248,19 @@ export const serve = Effect.fn("desktop.menus")(function* ({
             id: "next",
             label: t("desktop.menu.next"),
             ...pageKey("Alt+Down"),
-            click: () => send({ _tag: "next" }),
+            click: () => sendToFocused({ _tag: "next" }),
           },
           {
             id: "previous",
             label: t("desktop.menu.previous"),
             ...pageKey("Alt+Up"),
-            click: () => send({ _tag: "previous" }),
+            click: () => sendToFocused({ _tag: "previous" }),
           },
           {
             id: "stop",
             label: t("desktop.menu.stop"),
             ...pageKey("CommandOrControl+."),
-            click: () => send({ _tag: "stop" }),
+            click: () => sendToFocused({ _tag: "stop" }),
           },
           {
             id: "closeDetails",

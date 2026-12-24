@@ -5,6 +5,7 @@ import * as DateTime from "effect/DateTime";
 import { createContext, use, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
+import { connectionText } from "./connectionText";
 import { Banner, BannerAction } from "./ui/banner";
 
 const unsubscribed = () => () => {};
@@ -115,26 +116,9 @@ export function ConnectionBanner({
         return null;
     }
   })();
-  /** The connection, while it is not up. */
-  const connectionText = ((): string | null => {
-    switch (state._tag) {
-      case "offline":
-        return t("connection.offline");
-      case "connecting":
-        return everConnected ? t("connection.reconnecting") : null;
-      case "waiting":
-        return state.reason === "dropped" ? t("connection.lost") : t("connection.unreachable");
-      case "starting":
-      case "background":
-      case "connected":
-      case "unpaired":
-      case "incompatible":
-      case "storage-failed":
-        return null;
-    }
-  })();
+  const lineText = connectionText(state, everConnected, t);
   // The server's version, once it runs and the connection is up: each says so first otherwise.
-  const update = down === null && connectionText === null ? local?.server.update : undefined;
+  const update = down === null && lineText === null ? local?.server.update : undefined;
   const updateText = ((): string | null => {
     switch (update?._tag) {
       case "rolled-back":
@@ -149,7 +133,7 @@ export function ConnectionBanner({
         return null;
     }
   })();
-  const text = updating ?? downText ?? connectionText ?? updateText;
+  const text = updating ?? downText ?? lineText ?? updateText;
   // The line keeps its last words while it folds away, so it never shrinks empty.
   const [lastText, setLastText] = useState(text);
   if (text !== null && text !== lastText) setLastText(text);

@@ -493,6 +493,8 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
    * Absent elsewhere, where a bot's offer to do so says to open the app.
    */
   readonly openScreen?: OpenBot;
+  /** The same from the bot's composer: what is written there, when it can be, is what it is asked to do. */
+  readonly takeToScreen?: (botId: BotId) => void;
   /** Resolves with the new bot's id once the server has created it, or with why it did not. */
   readonly createBot: (draft: NewBot) => Promise<IntentResult<BotId>>;
   readonly newBot: () => void;
