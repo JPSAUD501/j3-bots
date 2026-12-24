@@ -32,7 +32,7 @@ export interface BarPresence {
   readonly hold: (tab: BrowserTabRef) => BarHold | null;
 }
 
-export interface BarHold {
+interface BarHold {
   readonly line: TabLine;
   readonly onWait: () => void;
   readonly onGiveBack: () => void;
