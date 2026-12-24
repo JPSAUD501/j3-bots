@@ -8908,6 +8908,7 @@ function QuickAccessFrame({
 const stillLoading: ConversationView = {
   phase: "loading",
   answered: false,
+  stale: false,
   items: [],
   hasOlder: false,
   loadingOlder: false,
