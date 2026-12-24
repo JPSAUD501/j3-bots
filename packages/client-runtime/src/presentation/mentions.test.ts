@@ -20,6 +20,7 @@ import {
   mentionLabel,
   namedNoLonger,
   standingMentions,
+  writtenMentions,
 } from "./mentions.ts";
 
 const member = (id: string, name: string) =>
@@ -321,6 +322,20 @@ describe("insertMention", () => {
     const { text, mentions } = insertMention(`@an${later.text}`, 3, shifted, query, bot(ana));
     expect(text).toBe("@Ana x @Scout ");
     expect(addressedTo(text, mentions, ids)).toEqual({ _tag: "bots", ids: [ana.id, scout.id] });
+  });
+});
+
+describe("writtenMentions", () => {
+  it("picks each name a text writes as a mention, the longer of two, and no other", () => {
+    const text = "@Ana Lima, tell @Scout, @everyone and @Anabel at a@Ana";
+    expect(writtenMentions(text, members, true)).toEqual([
+      { _tag: "bot", botId: anaLima.id, label: "Ana Lima", position: 0 },
+      { _tag: "bot", botId: scout.id, label: "Scout", position: 16 },
+      { _tag: "everyone", position: 24 },
+    ]);
+    expect(writtenMentions("@everyone in @Launch", [launch], false)).toEqual([
+      { _tag: "room", roomId: launch.id, label: "Launch", position: 13 },
+    ]);
   });
 });
 

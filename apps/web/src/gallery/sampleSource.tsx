@@ -1395,6 +1395,7 @@ function toData(state: State, secrets: SecretsView, searchMessages: SearchMessag
     suggestReplies: state.settings.suggestReplies === true,
     conversation: (target) => ({
       phase: "ready",
+      answered: true,
       items: state.entries[keyOf(target)] ?? [],
       hasOlder: false,
       loadingOlder: false,

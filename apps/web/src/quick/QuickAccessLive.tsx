@@ -91,6 +91,7 @@ export function QuickAccessLive({ app, solid }: { app: Desktop; solid: boolean }
 
 const loadingView: ConversationView = {
   phase: "loading",
+  answered: false,
   items: [],
   hasOlder: false,
   loadingOlder: false,
@@ -217,6 +218,7 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
       ? loadingView
       : {
           phase: conversation.state.phase,
+          answered: conversation.state.answered,
           items: conversation.state.items,
           hasOlder: conversation.state.hasOlder,
           loadingOlder: conversation.state.loadingOlder,

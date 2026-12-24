@@ -95,8 +95,8 @@ class ChipFieldView(context: Context, appContext: AppContext) :
   /** The field's text is being set from React: that is no edit of the operator's. */
   private var applying = false
   private var lastHeight = -1
-  /** The suggestion last taken, and the text's height with it, which it keeps while it starts with it. */
-  private var taken: Pair<String, Int>? = null
+  /** Whether what was `lastHeight` tall was the suggestion. */
+  private var lastSuggesting = false
 
   private val field = object : EditText(context) {
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
@@ -206,7 +206,6 @@ class ChipFieldView(context: Context, appContext: AppContext) :
     val text = field.text ?: return false
     if (!editable || text.isNotEmpty() && text.toString() !in SPACES) return false
     waitingSelection = null
-    taken = reply to lastHeight
     applying = true
     try {
       text.replace(0, text.length, reply)
@@ -481,7 +480,10 @@ class ChipFieldView(context: Context, appContext: AppContext) :
     field.setSelection(start.coerceIn(0, length), end.coerceIn(0, length))
   }
 
-  /** Tells React how tall the text is, in dp, so the field grows with it. */
+  /**
+   * Tells React how tall what the field shows is, in dp, so the field grows
+   * with it, and whether that is the suggestion.
+   */
   private fun reportHeight() {
     val width = field.width
     if (width <= 0) {
@@ -492,16 +494,14 @@ class ChipFieldView(context: Context, appContext: AppContext) :
       MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
       MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
     )
-    val text = field.text?.toString() ?: ""
+    val suggesting = suggestion != null && field.text.isNullOrEmpty()
     // A suggestion is as tall as it wraps, which only the measure of the whole field knows.
-    val shown = field.layout?.height?.takeUnless { suggestion != null && text.isEmpty() }
+    val height = field.layout?.height?.takeUnless { suggesting }
       ?.let { it + field.paddingTop + field.paddingBottom } ?: field.measuredHeight
-    if (taken?.let { text.startsWith(it.first) } != true) taken = null
-    // The key may have had a line of its own, which does not go as the suggestion is taken.
-    val height = maxOf(shown, taken?.second ?: 0)
-    if (height != lastHeight) {
+    if (height != lastHeight || suggesting != lastSuggesting) {
       lastHeight = height
-      onContentHeight(mapOf("height" to height / density))
+      lastSuggesting = suggesting
+      onContentHeight(mapOf("height" to height / density, "suggesting" to suggesting))
     }
   }
 

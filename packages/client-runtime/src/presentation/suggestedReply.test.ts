@@ -11,10 +11,10 @@ import {
   type WorkFoldEntry,
 } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { at, bot, message } from "../../test/fixtures.ts";
+import { at, bot, message, preview } from "../../test/fixtures.ts";
 import { FILE_MARK } from "../files/placed.ts";
-import type { OutgoingMessage } from "../stores/Conversations.ts";
-import { offeredReply, takesSuggestion } from "./suggestedReply.ts";
+import type { ConversationItem, OutgoingMessage } from "../stores/Conversations.ts";
+import { draftTakesReply, offeredReply, takesSuggestion } from "./suggestedReply.ts";
 
 const author = { _tag: "bot", botId: BotId.make("scout") } as const;
 const operator = { _tag: "operator" } as const;
@@ -46,34 +46,45 @@ const sending: OutgoingMessage = {
   status: { _tag: "sending" },
 };
 
-const inConversation = { _tag: "bot", bot: scout } as const;
+const inConversation = { _tag: "bot", bot: scout, lastEntry: null } as const;
 const guessing = (text: string) =>
   ({
     _tag: "bot",
     bot: { ...scout, suggestedReply: { text, after: answer.id } },
+    lastEntry: null,
   }) as const;
+/** What the server answered the conversation holds. */
+const holding = (...items: ReadonlyArray<ConversationItem>) => ({ answered: true, items });
 const offered = { text: "Yes, move it", after: answer.id };
 
 describe("the reply the composer offers", () => {
   it("is the bot's own, past the work of its answer, and gone once anything newer is said", () => {
-    expect(offeredReply(inConversation, [question, answer])).toEqual(offered);
-    expect(offeredReply(inConversation, [question, answer, fold])).toEqual(offered);
+    expect(offeredReply(inConversation, holding(question, answer))).toEqual(offered);
+    expect(offeredReply(inConversation, holding(question, answer, fold))).toEqual(offered);
 
-    expect(offeredReply(inConversation, [question, answer, sending])).toBeNull();
+    expect(offeredReply(inConversation, holding(question, answer, sending))).toBeNull();
     const later = message("2026-11-20T10:02:00Z", author, "Also, lunch moved.");
-    expect(offeredReply(inConversation, [question, answer, later])).toBeNull();
+    expect(offeredReply(inConversation, holding(question, answer, later))).toBeNull();
   });
 
   it("waits for whoever is at work to finish, in a conversation and in a room", () => {
-    const since = at("2026-11-20T10:00:01Z");
-    const working = bot("Scout", {
-      _tag: "thinking",
-      since,
-      stalled: false,
-      typing: false,
-      retrying: false,
-    });
-    expect(offeredReply({ _tag: "bot", bot: working }, [question, answer])).toBeNull();
+    const since = (iso: string) =>
+      offeredReply(
+        {
+          ...inConversation,
+          bot: bot("Scout", {
+            _tag: "thinking",
+            since: at(iso),
+            stalled: false,
+            typing: false,
+            retrying: false,
+          }),
+        },
+        holding(question, answer),
+      );
+    expect(since("2026-11-20T10:00:01Z")).toBeNull();
+    // A turn it started since, as for a room, does not take the reply away and bring it back.
+    expect(since("2026-11-20T10:05:00Z")).toEqual(offered);
 
     const team = (work: "none" | "running"): Room => ({
       id: RoomId.make("launch"),
@@ -90,24 +101,58 @@ describe("the reply the composer offers", () => {
       memberWork: [],
     });
     const inRoom = (work: "none" | "running") =>
-      offeredReply({ _tag: "room", room: team(work) }, [question, answer]);
+      offeredReply({ _tag: "room", room: team(work), lastEntry: null }, holding(question, answer));
     expect(inRoom("running")).toBeNull();
     expect(inRoom("none")).toEqual(offered);
   });
 
   it("is the harness's guess only after a message that brings none", () => {
-    expect(offeredReply(guessing("Thanks"), [question, answer])).toEqual(offered);
-    expect(offeredReply(guessing("Thanks"), [question, { ...plain, id: answer.id }])).toEqual({
+    expect(offeredReply(guessing("Thanks"), holding(question, answer))).toEqual(offered);
+    expect(
+      offeredReply(guessing("Thanks"), holding(question, { ...plain, id: answer.id })),
+    ).toEqual({
       text: "Thanks",
       after: answer.id,
     });
     const later = message("2026-11-20T10:02:00Z", author, "Also, lunch moved.");
-    expect(offeredReply(guessing("Thanks"), [question, answer, later])).toBeNull();
+    expect(offeredReply(guessing("Thanks"), holding(question, answer, later))).toBeNull();
+  });
+
+  it("is none after what the device kept, or held offline, once more was said", () => {
+    expect(offeredReply(inConversation, { answered: false, items: [question, answer] })).toBeNull();
+
+    const listed = (kind: "message" | "notice") => ({
+      ...inConversation,
+      lastEntry: {
+        ...preview("2026-11-20T10:02:00Z", kind, "Also, lunch moved.", author),
+        order: EntryOrder.make(answer.order + 1),
+      },
+    });
+    expect(offeredReply(listed("message"), holding(question, answer))).toBeNull();
+    expect(offeredReply(listed("notice"), holding(question, answer))).toEqual(offered);
+  });
+
+  it("goes in a draft that replies to its message, and in none that quotes another", () => {
+    const replyingTo = (entry: MessageEntry) => ({
+      text: "",
+      files: [],
+      quotes: [
+        {
+          entryId: entry.id,
+          author,
+          saidAt: entry.createdAt,
+          quoted: { _tag: "message", opening: entry.text, more: false } as const,
+        },
+      ],
+    });
+    expect(draftTakesReply({ text: "", files: [], quotes: [] }, offered)).toBe(true);
+    expect(draftTakesReply(replyingTo(answer), offered)).toBe(true);
+    expect(draftTakesReply(replyingTo(question), offered)).toBe(false);
   });
 
   it("never stands for a file in the draft", () => {
     const marked = { ...answer, suggestedReply: `See ${FILE_MARK}` };
-    expect(offeredReply(inConversation, [question, marked])).toBeNull();
+    expect(offeredReply(inConversation, holding(question, marked))).toBeNull();
   });
 
   it("is taken with one space, and with nothing else typed", () => {

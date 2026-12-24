@@ -4511,7 +4511,7 @@ function ComposerSection() {
             initial=""
             recipient={team.bots.scout.profile.name}
             suggestion={{
-              text: "Yes, move it to Friday at ten, tell everyone who was invited, and book the small room next to the kitchen if it is still free then",
+              text: "Yes, move it to Friday at ten, tell everyone who was invited, and book the small room next to the kitchen if it is free",
               after: EntryId.make("gallery-long-answer"),
             }}
           />
@@ -9028,7 +9028,7 @@ function TelegramHistoryFrame({
       <TelegramHistory
         bot={team.bots.juniper}
         summary={summary}
-        view={empty ? { phase: "ready", items: [], hasOlder: false, loadingOlder: false } : view}
+        view={empty ? { ...view, items: [] } : view}
         workSteps={source.data.workSteps}
         submitting={source.data.submitting}
         intents={{

@@ -789,7 +789,7 @@ export function ConversationView({
                     onSetUpVoice={() => navigation.navigate("settingsPage", { page: "voice" })}
                     inView={inView}
                     tint={item._tag === "bot" ? item.bot.profile.avatar : null}
-                    suggestion={suggestReplies ? offeredReply(item, state?.items ?? []) : null}
+                    suggestion={suggestReplies && state !== null ? offeredReply(item, state) : null}
                     paused={
                       firstWait && bot !== null
                         ? t("composer.firstMessage", { name: bot.profile.name })

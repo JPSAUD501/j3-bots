@@ -31,6 +31,7 @@ import {
   draftFileName,
   draftQuotesShown,
   draftReadiness,
+  draftTakesReply,
   draggedText,
   EVERYONE,
   FILE_MARK,
@@ -52,6 +53,7 @@ import {
   type DraggedText,
   type Mentionable,
   type MentionOption,
+  writtenMentions,
 } from "@j3-bots/client-runtime/presentation";
 import { useI18n } from "../app/context";
 import {
@@ -394,11 +396,12 @@ function SuggestionKey({ onTake }: { readonly onTake: () => void }) {
  * prompt with arguments asks for them above the composer, and what its server
  * writes becomes the draft, which the operator reads and sends as their own.
  * A suggested reply shows whole in place of the placeholder while the draft
- * is empty, no list is open and nothing is dictated, and ends in the key that
- * takes it, which can be pressed too: Tab, or a space where the screen is
- * touched. Taken, it is the draft's text where it stood, with the caret after
- * it, to send or change; Escape sets it aside until a later answer brings
- * another. It leaves as soon as the operator types. What the draft quotes shows inside
+ * is empty, or only quotes the message it answers, no list is open and nothing
+ * is dictated, and ends in the key that takes it, which can be pressed too:
+ * Tab, or a space where the screen is touched. Taken, it is the draft's text
+ * where it stood, with the caret after it, to send or change, and one undo
+ * takes it back; Escape sets it aside until a later answer brings another. It
+ * leaves as soon as the operator types. What the draft quotes shows inside
  * the composer, above the text, each as a chip with a way out, after which
  * the focus returns to the field; a passage's pencil takes a comment on it.
  * While paused, as while a new bot writes its first message, the composer
@@ -608,16 +611,10 @@ export function Composer({
   });
   // The message whose suggestion the operator set aside: a later answer's is offered again.
   const [setAside, setSetAside] = useState<SuggestedReply["after"] | null>(null);
-  // The suggestion last taken, and how tall the field was with it: the key after it may have had
-  // a line of its own, and the field keeps that height while its text still starts with it.
-  const [taken, setTaken] = useState<{ readonly text: string; readonly height: number } | null>(
-    null,
-  );
   const offered =
     suggestion !== null &&
-    value === "" &&
+    draftTakesReply({ text: value, files, quotes }, suggestion) &&
     dictation.phase === "idle" &&
-    files.length === 0 &&
     !frozen &&
     !mention.open &&
     !prompt.open &&
@@ -701,10 +698,22 @@ export function Composer({
   };
   // The suggestion becomes the draft, with the caret after it, to send or change.
   const takeSuggestion = (text: string) => {
-    setTaken({ text, height: fieldRef.current?.offsetHeight ?? 0 });
-    focusField();
-    caretAfter.current = { marks: 0, at: text.length };
-    onValueChange(text, []);
+    const field = fieldRef.current;
+    if (field === null) return;
+    field.focus();
+    // Over whatever the field holds, as the space that took it.
+    selectInField(field, 0, fieldText(field).length);
+    // Written as the browser's own edit, which the field follows, so undo takes it back. Where the
+    // browser does not write it, the field draws it.
+    if (!field.ownerDocument.execCommand("insertText", false, text)) {
+      caretAfter.current = { marks: 0, at: text.length };
+    }
+    onValueChange(
+      text,
+      mentionable === undefined
+        ? []
+        : writtenMentions(text, mentionable.candidates, mentionable.everyone),
+    );
   };
   // The notice leaves with the button that was pressed: the focus goes back to the text.
   const answerReplaced = (answer: () => void) => {
@@ -950,6 +959,7 @@ export function Composer({
           )}
           <ChipField
             ref={fieldRef}
+            draftKey={draftKey}
             value={value}
             chips={chips}
             runs={mentionRuns(value, mentions, mentionable)}
@@ -1021,17 +1031,12 @@ export function Composer({
             }}
             placeholder={paused ?? label}
             suggestion={
-              offered === null ? undefined : (
-                <>
-                  <span aria-hidden>{offered}</span>{" "}
-                  <SuggestionKey onTake={() => takeSuggestion(offered)} />
-                </>
-              )
-            }
-            style={
-              taken !== null && value.startsWith(taken.text)
-                ? { minHeight: taken.height }
-                : undefined
+              offered === null
+                ? undefined
+                : {
+                    text: offered,
+                    key: <SuggestionKey onTake={() => takeSuggestion(offered)} />,
+                  }
             }
             aria-label={label}
             aria-describedby={

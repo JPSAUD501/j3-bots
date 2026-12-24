@@ -1011,7 +1011,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
               intents={intents}
               addressing={addressing}
               mentionable={mentionable}
-              suggestion={offeredReply(item, view.items)}
+              suggestion={offeredReply(item, view)}
               paused={firstMessage.paused}
               inputRef={composerRef}
             />

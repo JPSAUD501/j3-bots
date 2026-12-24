@@ -3,6 +3,7 @@ import { type DraftMention, targetKey } from "@j3-bots/client-runtime";
 import {
   draftQuotesShown,
   draftReadiness,
+  draftTakesReply,
   EVERYONE,
   followFieldEdit,
   holdsQuote,
@@ -18,6 +19,7 @@ import {
   quoteText,
   standingMentions,
   withComment,
+  writtenMentions,
 } from "@j3-bots/client-runtime/presentation";
 import { useDraft, useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
 import { fileProblemText, messageProblemText } from "@j3-bots/client-runtime/wording";
@@ -132,7 +134,8 @@ const chipCount = (text: string) => Array.from(text).filter(isMark).length;
  * lands where the caret was and waits there for Send. Back cancels it. Why
  * it gave no words shows inside the composer, over the text. A
  * suggested reply shows whole in place of the placeholder while the draft is
- * empty, nothing is offered above it and nothing is dictated, and ends in the
+ * empty, or only quotes the message it answers, nothing is offered above it
+ * and nothing is dictated, and ends in the
  * space bar's key: a space, or a tap on that key, puts it in the draft, with
  * the caret after it, to send or change; typing anything else hides it.
  * What the draft quotes stands over the field (`DraftQuotes`), each with an ×
@@ -265,7 +268,12 @@ export function Composer({
       mentions,
     );
     selection.current = change.selection;
-    client.setDraftText(target, change.text, followed, change.order);
+    // The reply taken, whose names become mentions as if picked.
+    const written =
+      change.text === offered && mentionable !== undefined
+        ? writtenMentions(change.text, mentionable.candidates, mentionable.everyone)
+        : followed;
+    client.setDraftText(target, change.text, written, change.order);
   };
 
   const choices = busy ? undefined : mentionable;
@@ -304,8 +312,7 @@ export function Composer({
   });
   const offered =
     suggestion !== null &&
-    text === "" &&
-    files.length === 0 &&
+    draftTakesReply(draft, suggestion) &&
     !busy &&
     options.length === 0 &&
     prompt.options.length === 0 &&
@@ -571,7 +578,12 @@ export function Composer({
             placeholder={paused ?? label}
             suggestion={offered}
             editable={!busy}
-            label={paused ?? label}
+            label={
+              paused ??
+              (offered === null
+                ? label
+                : t("composer.labelSuggesting", { name: recipient, text: offered }))
+            }
             onEdit={edit}
             onSelection={(next) => {
               selection.current = next;

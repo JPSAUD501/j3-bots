@@ -9,10 +9,12 @@ import {
   type ReactNode,
   type RefObject,
   useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../lib/cn";
+import { useFoldedHeight } from "../lib/useFoldedHeight";
 
 /*
  * A text field whose text holds files, quoted passages and picked mentions:
@@ -264,6 +266,8 @@ type ChipFieldProps = Omit<
   "children" | "onChange" | "onInput" | "onBeforeInput" | "contentEditable" | "placeholder"
 > & {
   readonly ref: RefObject<HTMLDivElement | null>;
+  /** Which draft this is: another one takes its place at once, at its own height. */
+  readonly draftKey: string;
   /** The text, with a mark where each chip stands. */
   readonly value: string;
   /** The chips, in the order of their marks, whichever kind each is. */
@@ -275,11 +279,12 @@ type ChipFieldProps = Omit<
   /** Shown while the field holds nothing, on one line. */
   readonly placeholder: string;
   /**
-   * Shown in place of `placeholder`, whole: the field grows with it as it
-   * would with that text typed. Only what takes pointer events in it is
-   * pressed; elsewhere, the field is.
+   * A reply shown in place of `placeholder`, ending in the `key` that takes
+   * it. It shows whole: the field grows with it as it would with that text
+   * typed, past the height at which typed text scrolls, and eases there and
+   * back. Only the key is pressed in it; elsewhere, the field is.
    */
-  readonly suggestion?: ReactNode;
+  readonly suggestion?: { readonly text: string; readonly key: ReactNode } | undefined;
   readonly onChange: (change: FieldChange) => void;
 };
 
@@ -290,6 +295,7 @@ type ChipFieldProps = Omit<
  */
 export function ChipField({
   ref,
+  draftKey,
   value,
   chips,
   runs: givenRuns = [],
@@ -307,6 +313,9 @@ export function ChipField({
   onCut,
   ...rest
 }: ChipFieldProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const offered = value === "" ? suggestion : undefined;
+  useFoldedHeight(box, offered?.text ?? "", draftKey);
   // Each chip's element, by its file's key, kept while the file is in the draft.
   const [hosts, setHosts] = useState<ReadonlyMap<string, HTMLElement>>(new Map());
   // Each run's chip element, in the order the runs stand.
@@ -430,7 +439,10 @@ export function ChipField({
   };
 
   return (
-    <div className="relative grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] *:col-start-1 *:row-start-1">
+    <div
+      ref={box}
+      className="relative grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] *:col-start-1 *:row-start-1"
+    >
       <div
         ref={ref}
         role="textbox"
@@ -492,7 +504,7 @@ export function ChipField({
         className={cn("whitespace-pre-wrap break-words outline-none", className)}
       />
       {value === "" &&
-        (suggestion === undefined ? (
+        (offered === undefined ? (
           <span
             aria-hidden
             className={cn(
@@ -507,9 +519,10 @@ export function ChipField({
             className={cn(
               "pointer-events-none whitespace-pre-wrap break-words text-muted-foreground",
               className,
+              "max-h-none",
             )}
           >
-            {suggestion}
+            <span aria-hidden>{offered.text}</span> {offered.key}
           </div>
         ))}
       {chips.map((chip) => {

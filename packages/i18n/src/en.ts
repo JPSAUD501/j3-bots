@@ -2552,6 +2552,8 @@ export const en = {
   "composer.dictate": "Dictate a message",
   "composer.send": "Send message",
   "composer.suggestion": "Suggested reply: {text}",
+  // The message box's name for a screen reader on a phone, while it offers a reply.
+  "composer.labelSuggesting": "Message {name}. Suggested reply: {text}",
   "composer.suggestion.useLabel": "Use the suggested reply",
   // The key that takes it, as the keyboard names it.
   "composer.suggestion.tab": "Tab",

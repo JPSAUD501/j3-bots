@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
 import { Dialog } from "@base-ui/react/dialog";
-import { EntryId, type EntryTarget } from "@j3-bots/contracts";
+import { EntryId, EntryOrder, type EntryTarget } from "@j3-bots/contracts";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { createTestRoot } from "../app/testRoot";
@@ -57,7 +57,14 @@ function Harness({
   const said = view.items.findLast((item) => item._tag === "message" && item.author._tag === "bot");
   const suggests =
     suggesting && said?._tag === "message"
-      ? [{ ...said, id: EntryId.make("suggesting"), suggestedReply: "Sounds good" }]
+      ? [
+          {
+            ...said,
+            id: EntryId.make("suggesting"),
+            order: EntryOrder.make((row.lastEntry?.order ?? said.order) + 1),
+            suggestedReply: "Sounds good",
+          },
+        ]
       : [];
   const bot = suggesting ? { ...row.bot, state: { _tag: "idle" } as const } : row.bot;
   const data = {

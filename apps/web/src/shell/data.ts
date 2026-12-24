@@ -183,6 +183,8 @@ interface TelegramView {
 export interface ConversationView {
   /** `not-found` when the bot or room is gone. */
   readonly phase: "loading" | "ready" | "not-found";
+  /** The server has said how it stands, so this is not only what the device kept of it. */
+  readonly answered: boolean;
   /** Entries oldest first, then the operator's messages still on their way. */
   readonly items: ReadonlyArray<ConversationItem>;
   /** There are entries before the first one held. */

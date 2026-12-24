@@ -1593,7 +1593,7 @@ Each close records a `system` wake, `browser-help`, with the outcome and the hos
 
 The empty composer can offer the reply the operator may well send next, for them to send or change. It is never sent by itself.
 
-**The bot writes it, with its message.** `say` takes an optional `suggested_reply`, and the server keeps it on the message (`MessageEntry.suggestedReply`), so every place that shows the conversation has it, rooms included. The bot knows whom it is speaking to and what it asked, and the reply costs a few words of the turn it is already in, with no request of its own. It is told to give one only where the answer can be expected, so many messages have none. One that cannot be offered (empty or over 300 characters on one line, or holding an envelope's markup, which imitates the server rather than the operator) is dropped and the message goes without it: a refused `say` would cost the operator the message. Telegram has no place for one, so a message there never keeps it.
+**The bot writes it, with its message.** `say` takes an optional `suggested_reply`, and the server keeps it on the message (`MessageEntry.suggestedReply`), so every place that shows the conversation has it, rooms included. The bot knows whom it is speaking to and what it asked, and the reply costs a few words of the turn it is already in, with no request of its own. It is told to give one only where the answer can be expected, so many messages have none. One that cannot be offered (empty or over 120 characters on one line, more than a phone shows whole at a glance, or holding an envelope's markup, which imitates the server rather than the operator) is dropped and the message goes without it: a refused `say` would cost the operator the message. Telegram has no place for one, so a message there never keeps it.
 
 **The harness's guess stands in where a message brings none.** After a turn, a harness can guess the operator's next message, as T3 Code's own composer offers it. J3 Bots offers that guess in a bot's conversation only, and only where it follows what the operator saw.
 
@@ -1603,7 +1603,7 @@ The empty composer can offer the reply the operator may well send next, for them
 
 - the turn it follows was woken only by the operator in that conversation: every wake it took, its first and those steered into it, is a `user` wake, so neither a teammate's turn the operator steered nor the operator's turn a teammate's urgent message was steered into counts; and it spoke for the conversation and completed;
 - the last message the turn said there (`turns.said_entry_id`, written by `say` and by the host speech that stands for one) is still the conversation's newest entry, the turn's own work fold aside;
-- the text, trimmed, is at most 300 characters and holds nothing that reads as an envelope's markup;
+- the text, trimmed, is at most 120 characters and holds nothing that reads as an envelope's markup;
 - the switch is on.
 
 A guess after a room's turn, a teammate's message, a routine's run or anything the server or the engine started is never offered. A room never gets one: the session that answers there also holds the bot's conversation and its other rooms, so its guess could carry one audience's words into another's, and no check on its text can rule that out. These rules bound where a guess shows, not what it was made from: after the operator's own turn, it can still lean on working text they never saw.

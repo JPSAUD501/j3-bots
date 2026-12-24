@@ -255,7 +255,10 @@ export const BotState = Schema.Union([
 ]);
 export type BotState = typeof BotState.Type;
 
-/** The longest suggested reply the server offers, in UTF-16 units. */
+/**
+ * The longest suggested reply a client takes, in UTF-16 units. The server
+ * offers shorter ones (`offerableText`); one up to 0.29 offered guesses this long.
+ */
 export const MAX_SUGGESTED_REPLY_LENGTH = 300;
 
 /** The words of a suggested reply, on one line. */

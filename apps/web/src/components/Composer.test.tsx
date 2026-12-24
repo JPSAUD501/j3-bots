@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
-import { EntryId } from "@j3-bots/contracts";
+import { BotId, EntryId } from "@j3-bots/contracts";
+import type { DraftMention } from "@j3-bots/client-runtime";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
 import { createTestRoot } from "../app/testRoot";
@@ -12,11 +13,13 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 
-const SUGGESTED = "Yes, move it";
+const SUGGESTED = "Yes, @Ada can move it";
+const ADA = BotId.make("ada");
 
 let root: Root;
 let container: HTMLElement;
 let sent: number;
+let mentioned: ReadonlyArray<DraftMention>;
 
 function Harness() {
   const [value, setValue] = useState("");
@@ -25,7 +28,22 @@ function Harness() {
       draftKey="draft"
       recipient="Wren"
       value={value}
-      onValueChange={setValue}
+      onValueChange={(text, mentions) => {
+        setValue(text);
+        mentioned = mentions;
+      }}
+      mentionable={{
+        candidates: [
+          {
+            _tag: "bot",
+            id: ADA,
+            name: "Ada",
+            title: "",
+            avatar: { shape: "round", color: "blue" },
+          },
+        ],
+        everyone: true,
+      }}
       onSend={() => {
         sent += 1;
       }}
@@ -40,6 +58,9 @@ beforeEach(() => {
   document.body.append(container);
   root = createTestRoot(container);
   sent = 0;
+  mentioned = [];
+  // happy-dom writes nothing by command: the field then draws the text itself.
+  Object.assign(document, { execCommand: () => false });
 });
 
 afterEach(() => {
@@ -87,6 +108,8 @@ describe("a suggested reply in the composer", () => {
     type(" ");
     expect(fieldText(field())).toBe(SUGGESTED);
     expect(fieldSelection(field())).toEqual([SUGGESTED.length, SUGGESTED.length]);
+    // The name in it is a mention, as if picked, so in a room it asks only that member.
+    expect(mentioned).toEqual([{ _tag: "bot", botId: ADA, label: "Ada", position: 5 }]);
     expect(sent).toBe(0);
   });
 

@@ -2569,6 +2569,7 @@ const sentences = {
   "composer.dictate": "Ditar uma mensagem",
   "composer.send": "Enviar mensagem",
   "composer.suggestion": "Resposta sugerida: {text}",
+  "composer.labelSuggesting": "Mensagem para {name}. Resposta sugerida: {text}",
   "composer.suggestion.useLabel": "Usar a resposta sugerida",
   "composer.suggestion.tab": "Tab",
   "composer.suggestion.space": "Espaço",
