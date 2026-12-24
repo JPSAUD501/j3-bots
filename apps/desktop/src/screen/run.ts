@@ -282,8 +282,8 @@ const movesPage = (act: ScreenAct): boolean =>
 const writes = (act: ScreenAct): boolean => act._tag === "type" || act._tag === "erase";
 
 /**
- * What may be done of an answer to words that were not whole yet: what is
- * easily undone. Text is, by an `erase`: it is Enter that sends it.
+ * What is easily undone, and so waits for nothing that was just said. Text
+ * is, by an `erase`: it is Enter that sends it.
  */
 const isPlain = (act: ScreenAct): boolean =>
   act._tag === "move" ||
@@ -825,23 +825,17 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         const isHeld = () => {
           if (!isOwn || current.press === null) return false;
           heardTo ??= heardNow()?.to ?? 0;
-          const isJudged = (judging.newest()?.to ?? 0) >= heardTo;
-          return (!isJudged && judging.waits(judging.last(), now())) || pressWaits();
+          return isUnjudged(heardTo) || pressWaits();
         };
         const untold = (movesPage(command) ? readAt : toldAt) - now();
         if (untold > 0) yield* Effect.sleep(Duration.millis(untold));
         yield* Effect.suspend(() =>
           fieldFree.isOpen() ? Effect.void : waitingWhile(fieldFree.await),
         );
-        // Aloud, it is not all asked for while they speak on. What they wrote is.
-        const unsettled = talk.speaking(now()) || talk.fresh() || !talk.whole();
-        if (current.written === null && !isPlain(command) && unsettled) {
-          while (talk.speaking(now())) {
-            const rests = Duration.millis(Math.max(0, talk.restsAt() - now()));
-            yield* Effect.sleep(Duration.max(rests, STOPPED_AGAIN));
-          }
-          // What they went on to say may make it another.
-          if (talk.fresh()) return notDone("said");
+        // Whether they said enough for it is the bot's to judge. What they said since may take it back.
+        if (!isPlain(command)) {
+          const saidTo = heardNow()?.to ?? 0;
+          while (isUnjudged(saidTo)) yield* Effect.sleep(JUDGED_AGAIN);
         }
         /** What the app says is there, of what is pressed by its word. */
         const expected =
@@ -1555,6 +1549,9 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       ? { ...verdict, isAll: verdict.key === heard.key }
       : null;
   };
+  /** Whether something they said until `to` is still being judged. */
+  const isUnjudged = (to: number) =>
+    (judging.newest()?.to ?? 0) < to && judging.waits(judging.last(), now());
   /** Whether what they went on to say leaves what the app is to press unclear. */
   const pressWaits = () => meant()?.meaning === "wait";
 

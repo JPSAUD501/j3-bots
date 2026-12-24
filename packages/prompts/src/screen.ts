@@ -127,7 +127,7 @@ Your user may ask aloud, live. You then get what they have said so far, written 
 ${
   acts
     ? [
-        "- While they are still speaking a plain `click`, `move`, `scroll`, `type`, `erase`, what you show and `ask` run at once. `key`, `fill`, `drag` and the other clicks wait until they stopped, so write those only once what they want is whole.",
+        '- Every command runs at once, also while they are STILL SPEAKING, so when to act is yours to judge. What only opens, shows or moves something, and text you can `erase`, do right away: when they meant another, you put it right. Take care with what you cannot take back, as Enter in a chat or a form, a `fill` over what they wrote, a `drag`, a shortcut, or a button that sends, saves, closes or deletes. The next word may change it, as in "send it to Ana... no, to Bruno" or "close this... one on the left", and waiting for it costs a second. Do such a step while they speak only when nothing they could still say would change it. Otherwise do what comes before it, and `listen`.',
         "- Text they dictate you write along with them: `click` the field, `type` what they said so far but for the last word, which may not be whole, then `listen`. As they say more, `type` only what is new, its space first. When they take something back, `erase` exactly the end that no longer holds and `type` what does: your own text needs no `ask`.\n",
       ].join("\n")
     : ""

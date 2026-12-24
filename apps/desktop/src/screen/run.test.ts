@@ -1101,32 +1101,20 @@ it.effect("types while the person still speaks, and takes back only what it type
   }).pipe(Effect.scoped),
 );
 
-it.effect("sends only once the person has stopped, and not when they went on", () =>
+it.effect("sends while the person still speaks, unless what they said since takes it back", () =>
   Effect.gen(function* () {
-    const { run, acts, reply, lastLook } = yield* openRun();
+    const { run, acts, reply, lastLook } = yield* openRun({}, byEnd({ "No,": "stop" }));
     run.spoken(listens);
-    hears(run, "Write hello to");
+    hears(run, "Send it to Ana and");
     yield* TestClock.adjust(0);
     yield* reply([enter]);
-    yield* TestClock.adjust(STOPS_MS - 100);
-    assert.deepStrictEqual(acts, []);
-    yield* TestClock.adjust(100 + ACT_MS);
-    assert.strictEqual(acts.length, 1);
-    // The bot was told they had stopped.
-    hears(run, " everyone");
+    yield* TestClock.adjust(ACT_MS);
+    assert.deepStrictEqual(acts, [enter]);
+    hears(run, " No,");
     yield* reply([enter]);
-    yield* TestClock.adjust(STOPS_MS);
-    assert.strictEqual(acts.length, 1);
+    yield* TestClock.adjust(2 * JUDGED_MS);
+    assert.deepStrictEqual(acts, [enter]);
     assert.deepStrictEqual(reasons(lastLook()), ["said"]);
-    hears(run, " and");
-    yield* reply([enter]);
-    hears(run, " leave");
-    yield* TestClock.adjust(STOPS_MS);
-    assert.deepStrictEqual(reasons(lastLook()), ["said"]);
-    assert.deepStrictEqual(lastLook().said, {
-      text: "Write hello to everyone and leave",
-      over: true,
-    });
   }).pipe(Effect.scoped),
 );
 
