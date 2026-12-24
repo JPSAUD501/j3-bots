@@ -2,10 +2,8 @@
 import type { BotItem } from "@j3-bots/client-runtime/presentation";
 import type { BotId, EntryId, PairBotIds, RoomId } from "@j3-bots/contracts";
 import type { ShellCommand } from "@j3-bots/desktop-bridge";
-import { ArrowUpRightIcon, XIcon } from "lucide-react";
 import {
   type ReactNode,
-  type Ref,
   useEffect,
   useEffectEvent,
   useId,
@@ -14,14 +12,11 @@ import {
   useState,
 } from "react";
 import { botStop, offeredReply } from "@j3-bots/client-runtime/presentation";
-import { presenceLine } from "@j3-bots/client-runtime/wording";
-import { RosterProvider, useI18n, usePresentation } from "../app/context";
-import { AvatarConnection, LiveBotAvatar } from "../components/avatar/mood";
-import { type BotCardIntents, BotCardProvider, cardFace, useBotCard } from "../components/BotCard";
+import { RosterProvider, useI18n } from "../app/context";
+import { AvatarConnection } from "../components/avatar/mood";
+import { type BotCardIntents, BotCardProvider } from "../components/BotCard";
 import { DraftComposer } from "../components/DraftComposer";
 import { addressingOf, mentionChoicesOf } from "../components/mentionChoices";
-import { toneClass } from "../components/RosterRow";
-import { SwapText } from "../components/SwapText";
 import type { TimelineIntents } from "../components/Timeline";
 import { Button } from "../components/ui/button";
 import { tintOf } from "../lib/botTint";
@@ -32,11 +27,12 @@ import { sprung, type Sprung } from "../lib/sprung";
 import { useFirstMessage } from "../shell/firstMessage";
 import type { ShellData, ShellIntents } from "../shell/data";
 import { shellShortcuts } from "../shell/shortcuts";
+import { floats } from "../skin/skin";
+import { BotHead } from "./BotHead";
 import { botBeside } from "./bots";
 import { BotStrip } from "./BotStrip";
 import { QuickConversation } from "./QuickConversation";
 import { WindowChips, type WindowChipsIntents, type WindowChipsView } from "./WindowChips";
-import { Icon } from "../components/ui/icon";
 
 /** What quick access shows: the shell's own data, as far as one conversation needs it. */
 export type QuickAccessData = Pick<
@@ -141,31 +137,32 @@ interface QuickAccessProps {
   } | null;
 }
 
-/** How far below its place the card starts from, in px. */
-const RISE = 20;
-/** The face's size, in px, beside the name. */
-const FACE = 36;
-/** What the face grows from as it pops in. */
-const FACE_FROM = 0.6;
-/** How long after the card sets off the face pops in, and the card after the face on the way out, in ms. */
-const FACE_AFTER = 120;
+/** What the faces grow from as they pop in. */
+const FACES_FROM = 0.6;
+/** How long after the card sets off the faces pop in, and the card after the faces on the way out, in ms. */
+const FACES_AFTER = 120;
+
+const between = (value: number) => Math.max(0, Math.min(1, value));
 
 /**
- * Quick access to the person's bots: a conversation in miniature. The bots by
- * their faces, with the name of the one it talks to and what that one is
- * doing, then its conversation and the composer, in a small card. The
+ * Quick access to the person's bots: the bot of Helping Hand's bar, sitting
+ * down to talk. The head is the bot it talks to, in its color (`BotHead`), with
+ * the others by their faces in it; under it, in the same card and on the
+ * theme's own surface, that bot's conversation and the composer. The
  * conversation is the one the main window shows, drawn by the same components:
  * what is read here is read there, and the draft is the same draft.
  *
- * Another bot is a press on its face or Alt+↓ and Alt+↑ away, in place: only
- * the conversation is another, and the cursor is in the composer. What goes
- * with the next message stays, as the window the person was in, and so do the
- * card and its way in, which never replays.
+ * Another bot is a press on its face or Alt+↓ and Alt+↑ away, in place: the
+ * head becomes that bot, the conversation is another, and the cursor is in the
+ * composer. What goes with the next message stays, as the window the person
+ * was in, and so do the card and its way in, which never replays.
  *
- * The card rises into place and the face pops in after it; it goes out the
- * way it came. Each travels on its spring from wherever it is, so asking for
- * it again mid-way turns it around. Under reduced motion it fades. The
- * composer has the cursor from the first frame.
+ * The card opens from its foot: the head is on the composer and rises to its
+ * place, uncovering the conversation, which is where it will be from the first
+ * frame. It goes out the way it came. Each part travels on its spring from
+ * wherever it is, so asking for it again mid-way turns it around. Under
+ * reduced motion it fades. The composer stands still, with the cursor in it
+ * from the first frame.
  */
 export function QuickAccess({
   bots,
@@ -186,7 +183,6 @@ export function QuickAccess({
   overlay,
   window: seenWindow = null,
 }: QuickAccessProps) {
-  const ctx = usePresentation();
   const { t } = useI18n();
   const { bot, lastEntry } = chosen;
   const name = bot.profile.name;
@@ -198,8 +194,10 @@ export function QuickAccess({
   const addressing = addressingOf(target, data.draft(target), roster, mentionable);
   const composerRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLElement>(null);
-  const faceRef = useRef<HTMLSpanElement>(null);
-  // What the card holds of the conversation, apart from its header and from
+  const headRef = useRef<HTMLElement>(null);
+  const facesRef = useRef<HTMLDivElement>(null);
+  const footRef = useRef<HTMLDivElement>(null);
+  // What the card holds of the conversation, apart from its head and from
   // the toast, whose live region no dialog hides: what tells whether
   // something covers the conversation follows this element.
   const [conversation, setConversation] = useState<HTMLElement | null>(null);
@@ -218,27 +216,33 @@ export function QuickAccess({
     return () => setShown(null);
   }, [setShown, onScreen, botId]);
 
-  // The way in and out. `card` and `face` each go from 0, out of sight, to 1, in place.
+  // The way in and out. `card` and `faces` each go from 0, shut and out of sight, to 1, in place.
   const left = useEffectEvent(onLeft);
-  const motion = useRef<Sprung<"card" | "face"> | null>(null);
+  const motion = useRef<Sprung<"card" | "faces"> | null>(null);
   const leaving = useRef(false);
+  /** How far the head goes, in px: the height of what it uncovers. */
+  const way = useRef(0);
   useLayoutEffect(() => {
-    const draw = ({ card, face }: Readonly<Record<"card" | "face", number>>) => {
+    const draw = ({ card, faces }: Readonly<Record<"card" | "faces", number>>) => {
       const cardElement = cardRef.current;
-      const faceElement = faceRef.current;
-      if (cardElement === null || faceElement === null) return;
-      cardElement.style.opacity = String(Math.max(0, Math.min(1, card * 1.6)));
-      cardElement.style.translate = `0 ${(1 - card) * RISE}px`;
-      faceElement.style.opacity = String(Math.max(0, Math.min(1, face * 1.6)));
-      faceElement.style.scale = String(FACE_FROM + (1 - FACE_FROM) * Math.max(0, face));
+      const head = headRef.current;
+      if (cardElement === null || head === null) return;
+      const down = (1 - between(card)) * way.current;
+      cardElement.style.opacity = String(between(card * 5));
+      cardElement.style.top = `${down}px`;
+      head.style.translate = `0 ${down}px`;
+      if (facesRef.current !== null) {
+        facesRef.current.style.opacity = String(between(faces * 1.6));
+        facesRef.current.style.scale = String(FACES_FROM + (1 - FACES_FROM) * Math.max(0, faces));
+      }
       // Out of sight before the springs come to rest: a card that has left does not linger.
-      if (leaving.current && card < 0.02 && face < 0.02) {
+      if (leaving.current && card < 0.02 && faces < 0.02) {
         leaving.current = false;
         left();
       }
     };
-    const springs = sprung({ card: 0, face: 0 }, "slide", draw);
-    springs.jump({ card: 0, face: 0 });
+    const springs = sprung({ card: 0, faces: 0 }, "slide", draw);
+    springs.jump({ card: 0, faces: 0 });
     motion.current = springs;
     return () => {
       springs.stop();
@@ -252,17 +256,23 @@ export function QuickAccess({
       // No travel: it is in place at once, and the whole of it fades in and
       // out (index.css), which ends its way out.
       leaving.current = false;
-      if (shown) springs.jump({ card: 1, face: 1 });
+      if (shown) springs.jump({ card: 1, faces: 1 });
       return;
     }
     if (shown) {
       leaving.current = false;
+      if (springs.now().card < 0.02) {
+        const whole = cardRef.current?.parentElement?.offsetHeight ?? 0;
+        const head = headRef.current?.offsetHeight ?? 0;
+        const foot = footRef.current?.offsetHeight ?? 0;
+        way.current = Math.max(0, whole - head - foot);
+      }
       springs.to({ card: 1 }, { spring: "slide" });
-      springs.to({ face: 1 }, { spring: "pop", delay: FACE_AFTER });
+      springs.to({ faces: 1 }, { spring: "pop", delay: FACES_AFTER });
     } else {
       leaving.current = true;
-      springs.to({ face: 0 }, { spring: "slide" });
-      springs.to({ card: 0 }, { spring: "slide", delay: FACE_AFTER / 2 });
+      springs.to({ faces: 0 }, { spring: "slide" });
+      springs.to({ card: 0 }, { spring: "slide", delay: FACES_AFTER / 2 });
     }
   }, [shown]);
 
@@ -354,16 +364,6 @@ export function QuickAccess({
     };
   }, []);
 
-  const presence = data.connected ? presenceLine(bot, ctx) : null;
-  // What the bot is doing while it does something, as in the conversation's header, its title otherwise.
-  const doing =
-    presence !== null ? (
-      <SwapText text={presence.text} className={cn("text-xs", toneClass[presence.tone])} />
-    ) : (
-      bot.profile.title !== "" && (
-        <span className="truncate text-xs text-muted-foreground">{bot.profile.title}</span>
-      )
-    );
   const several = bots.length > 1;
   return (
     <RosterProvider roster={data.roster ?? []} engine={data.engine}>
@@ -377,7 +377,7 @@ export function QuickAccess({
             // Under reduced motion its way out is a fade of the whole of it, which ends here.
             onAnimationEnd={(event) => {
               if (event.target !== event.currentTarget || shown) return;
-              motion.current?.jump({ card: 0, face: 0 });
+              motion.current?.jump({ card: 0, faces: 0 });
               onLeft();
             }}
             // A file dropped anywhere on it is attached; one dropped beside the card goes nowhere.
@@ -401,113 +401,95 @@ export function QuickAccess({
               tintOf(bot.profile.avatar),
             )}
           >
-            <section
-              ref={cardRef}
-              className={cn(
-                "flex h-full flex-col overflow-hidden bg-surface [contain:layout_paint]",
-                !solid && "rounded-[20px] border border-border shadow-overlay",
-              )}
-            >
-              {/* The header is the window's handle: the system drags the window by it. */}
-              <header className="flex min-h-14 shrink-0 items-center gap-2.5 ps-3 pe-1.5 [-webkit-app-region:drag]">
-                {several ? (
-                  <span ref={faceRef} className="flex min-w-0 flex-1 origin-left">
-                    <BotStrip
-                      bots={bots}
-                      roster={roster}
-                      chosen={bot.id}
-                      onChoose={choose}
-                      shown={shown}
-                      within={cardRef}
-                      controls={conversationId}
-                      composer={composerRef}
-                    />
-                  </span>
-                ) : (
-                  <>
-                    <QuickFace faceRef={faceRef} item={chosen} />
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <h1 className="truncate text-base font-medium">{name}</h1>
-                      {doing}
-                    </div>
-                  </>
+            <div className="relative h-full [container-type:size]">
+              <section
+                ref={cardRef}
+                className={cn(
+                  "absolute inset-0 overflow-hidden [contain:layout_paint]",
+                  !solid && floats,
                 )}
-                <span className="flex shrink-0 items-center [-webkit-app-region:no-drag]">
-                  <Button
-                    variant="ghost-muted"
-                    size="icon-sm"
-                    onClick={onOpenConversation}
-                    aria-label={t("quickAccess.openConversation")}
-                    title={t("quickAccess.openConversation")}
-                  >
-                    <Icon icon={ArrowUpRightIcon} />
-                  </Button>
-                  <Button
-                    variant="ghost-muted"
-                    size="icon-sm"
-                    onClick={onClose}
-                    aria-label={t("quickAccess.close")}
-                    title={t("quickAccess.close")}
-                    aria-keyshortcuts="Escape"
-                  >
-                    <Icon icon={XIcon} />
-                  </Button>
-                </span>
-              </header>
-              {several && (
-                <div className="flex shrink-0 flex-col px-3 pb-2 [-webkit-app-region:drag]">
-                  <h1 className="truncate text-sm font-medium">{name}</h1>
-                  {doing}
-                </div>
-              )}
-              <ConnectionLine line={data.connectionLine} onOpenMain={onOpenConversation} />
-              <div
-                ref={setConversation}
-                id={conversationId}
-                {...(several ? { role: "tabpanel", "aria-label": name } : {})}
-                // The header ends at its edge: the faces, the name and what is said of the connection.
-                className="flex min-h-0 flex-1 flex-col border-t border-border"
               >
-                <QuickConversation
-                  key={bot.id}
-                  item={chosen}
-                  data={data}
-                  intents={conversationIntents}
-                  shown={shown}
-                  askedFor={askedFor}
-                  writingFirst={firstMessage.writing}
-                  composer={composerRef}
-                  onOpenPair={onOpenPair}
-                  onOpenRoom={onOpenRoom}
-                  onOpenBot={choose}
-                />
-                <div className="px-2.5 pt-1 pb-2.5">
-                  {seenWindow !== null && (
-                    <WindowChips
-                      view={seenWindow.view}
-                      intents={seenWindow.intents}
-                      botName={name}
-                      {...(seenWindow.initialPreview === undefined
-                        ? {}
-                        : { initialPreview: seenWindow.initialPreview })}
-                    />
-                  )}
-                  <DraftComposer
-                    target={target}
-                    recipient={name}
-                    data={data}
-                    // Put away, it hears nothing: a dictation under way is cancelled.
-                    intents={shown ? intents : { ...intents, dictation: undefined }}
-                    addressing={addressing}
-                    mentionable={mentionable}
-                    suggestion={offeredReply({ _tag: "bot", bot, lastEntry }, view)}
-                    paused={firstMessage.paused}
-                    inputRef={composerRef}
-                  />
+                {/* As tall as the card in place, from its foot up: what the card uncovers as it opens is laid out once. */}
+                <div className="absolute inset-x-0 bottom-0 flex h-[100cqh] flex-col">
+                  <BotHead
+                    ref={headRef}
+                    item={chosen}
+                    shown={shown}
+                    writing={data.draft(target).text !== ""}
+                    onOpenConversation={onOpenConversation}
+                    onClose={onClose}
+                  >
+                    {several && (
+                      <div ref={facesRef} className="flex origin-left px-2 pb-2">
+                        <BotStrip
+                          bots={bots}
+                          roster={roster}
+                          chosen={bot.id}
+                          onChoose={choose}
+                          shown={shown}
+                          within={cardRef}
+                          controls={conversationId}
+                          composer={composerRef}
+                        />
+                      </div>
+                    )}
+                  </BotHead>
+                  <div
+                    className={cn(
+                      "isolate flex min-h-0 flex-1 flex-col bg-surface",
+                      !solid && "rounded-b-xl border-x border-b border-border",
+                    )}
+                  >
+                    <ConnectionLine line={data.connectionLine} onOpenMain={onOpenConversation} />
+                    <div
+                      ref={setConversation}
+                      id={conversationId}
+                      {...(several ? { role: "tabpanel", "aria-label": name } : {})}
+                      className="flex min-h-0 flex-1 flex-col"
+                    >
+                      <QuickConversation
+                        key={bot.id}
+                        item={chosen}
+                        data={data}
+                        intents={conversationIntents}
+                        shown={shown}
+                        askedFor={askedFor}
+                        writingFirst={firstMessage.writing}
+                        composer={composerRef}
+                        onOpenPair={onOpenPair}
+                        onOpenRoom={onOpenRoom}
+                        onOpenBot={choose}
+                      />
+                      <div ref={footRef} className="px-2.5 pt-1 pb-2.5">
+                        {seenWindow !== null && (
+                          <WindowChips
+                            view={seenWindow.view}
+                            intents={seenWindow.intents}
+                            botName={name}
+                            {...(seenWindow.initialPreview === undefined
+                              ? {}
+                              : { initialPreview: seenWindow.initialPreview })}
+                          />
+                        )}
+                        <DraftComposer
+                          target={target}
+                          recipient={name}
+                          data={data}
+                          // Put away, it hears nothing: a dictation under way is cancelled.
+                          intents={shown ? intents : { ...intents, dictation: undefined }}
+                          addressing={addressing}
+                          mentionable={mentionable}
+                          suggestion={offeredReply({ _tag: "bot", bot, lastEntry }, view)}
+                          paused={firstMessage.paused}
+                          inputRef={composerRef}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  {overlay}
                 </div>
-              </div>
-              {overlay}
-            </section>
+              </section>
+            </div>
           </div>
         </AvatarConnection>
       </BotCardProvider>
@@ -539,7 +521,7 @@ function ConnectionLine({
         <span role="status" className="sr-only">
           {text}
         </span>
-        <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
           <p aria-hidden className="min-w-0 flex-1 text-pretty">
             {text ?? last}
           </p>
@@ -551,29 +533,5 @@ function ConnectionLine({
         </div>
       </div>
     </div>
-  );
-}
-
-/**
- * The header's face with one bot alone, which opens its card: the name beside
- * it is the window's handle, so the face alone does.
- */
-function QuickFace({
-  faceRef,
-  item,
-}: {
-  readonly faceRef: Ref<HTMLSpanElement>;
-  readonly item: BotItem;
-}) {
-  const card = useBotCard(item.bot.id);
-  return (
-    <span
-      ref={faceRef}
-      {...cardFace}
-      {...card.hover}
-      className="inline-flex [-webkit-app-region:no-drag]"
-    >
-      <LiveBotAvatar bot={item.bot} lastEntry={item.lastEntry} size={FACE} />
-    </span>
   );
 }

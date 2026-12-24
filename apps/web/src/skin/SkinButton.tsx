@@ -11,6 +11,7 @@ export function Round({
   icon,
   label,
   title = label,
+  shortcut,
   solid = false,
   filled = false,
   ...button
@@ -18,6 +19,8 @@ export function Round({
   readonly icon: IconGlyph;
   readonly label: string;
   readonly title?: string;
+  /** The key that does the same, as `aria-keyshortcuts` has it. */
+  readonly shortcut?: string;
   readonly solid?: boolean;
   /** The icon is a shape, not lines. */
   readonly filled?: boolean;
@@ -33,6 +36,7 @@ export function Round({
         : { type: "button" as const, "aria-pressed": button.pressed, onClick: button.onClick })}
       aria-label={label}
       title={title}
+      aria-keyshortcuts={shortcut}
       className={cn(
         "pressable pressable-round flex size-6.5 shrink-0 items-center justify-center rounded-pill",
         FOCUS,

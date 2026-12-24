@@ -14,13 +14,14 @@ import { useI18n, usePresentation } from "../app/context";
 import { BotFace } from "../components/avatar/BotFace";
 import { Hint } from "../components/ui/tooltip";
 import { cn } from "../lib/cn";
+import { noDrag } from "../skin/skin";
 import { AllBots } from "./AllBots";
 import { stripFaces } from "./bots";
 
 /** A face's size in the strip, in px. */
-const FACE = 28;
-/** How many faces the card holds side by side at the usual text size, until they are measured. */
-const USUAL_FITS = 7;
+const FACE = 30;
+/** How many faces the head holds side by side at the usual text size, until they are measured. */
+const USUAL_FITS = 9;
 
 /** How many faces, or the button of the rest, stand side by side in `strip`: they grow with the text. */
 function useFits(strip: RefObject<HTMLElement | null>): number {
@@ -61,10 +62,12 @@ interface BotStripProps {
 }
 
 /**
- * The person's bots by their faces, each in its state as in the list folded to
- * faces: a press talks to that one. ← and → move between them, Home and End to
- * the ends, and Enter chooses. Those that do not fit are in the list behind
- * the last button.
+ * The person's bots by their faces, on the color of the one quick access talks
+ * to, each in its state as in the list folded to faces: a press talks to that
+ * one. The chosen one is the head they stand in, so its place here is empty
+ * until another is chosen, and no face ever moves. ← and → move between them,
+ * Home and End to the ends, and Enter chooses. Those that do not fit are in
+ * the list behind the last button.
  */
 export function BotStrip({
   bots,
@@ -118,7 +121,7 @@ export function BotStrip({
             label={item.bot.profile.name}
             side="bottom"
             instant
-            // Its name is right under the strip.
+            // Its name is right over the strip.
             disabled={item.bot.id === chosen}
           >
             <StripFace
@@ -165,13 +168,27 @@ function StripFace({ item, chosen, controls, ...props }: StripFaceProps) {
       aria-selected={chosen}
       aria-controls={controls}
       className={cn(
-        "pressable relative inline-flex size-9 shrink-0 items-center justify-center rounded-lg [--avatar-cutout:var(--surface)] [-webkit-app-region:no-drag] hover:bg-muted hover:[--avatar-cutout:var(--muted)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
-        // The line is the chosen one's alone: the fill is also what the pointer gives.
-        chosen &&
-          "bg-muted [--avatar-cutout:var(--muted)] after:absolute after:inset-x-2.5 after:-bottom-1 after:h-0.5 after:rounded-pill after:bg-foreground",
+        "pressable relative inline-flex size-9 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--skin-ink)",
+        !chosen && "hover:bg-(--skin-soft)",
+        noDrag,
       )}
     >
-      <span className="relative inline-flex">
+      <span
+        aria-hidden
+        className={cn(
+          "absolute size-6 rounded-pill bg-(--skin-soft) transition-[opacity,scale] duration-(--duration-slide) ease-slide",
+          !chosen && "scale-50 opacity-0",
+        )}
+      />
+      {/* Always the light face: it lies on a bot's color, which has no theme. */}
+      <span
+        className={cn(
+          "light sticker relative inline-flex transition-[opacity,scale,translate] [--avatar-cutout:#fff] motion-reduce:transition-opacity",
+          chosen
+            ? "-translate-y-3 scale-60 opacity-0 duration-(--duration-slide) ease-slide motion-reduce:translate-y-0 motion-reduce:scale-100"
+            : "duration-(--duration-pop) ease-pop",
+        )}
+      >
         <BotFace item={item} size={FACE} oneMark />
       </span>
       <span className="sr-only">

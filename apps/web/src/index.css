@@ -429,6 +429,43 @@
   }
 }
 
+/*
+ * A surface made of the bot itself (`skin/`), as it becomes another bot's: its
+ * colors are registered so that they pass, on the element and on all it holds.
+ */
+@property --skin-fill {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --skin-ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --skin-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@utility skin-passes {
+  transition-property: --skin-fill, --skin-ink, --skin-soft;
+  transition-duration: var(--duration-slide);
+  transition-timing-function: var(--ease-slide);
+}
+
+/*
+ * A face on another bot's color, edged in white as a sticker is: white parts
+ * every bot's color from every other.
+ */
+@utility sticker {
+  filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff)
+    drop-shadow(0 -1px 0 #fff);
+}
+
 /* Headings and names set in the display face: bold and tight. */
 @utility display-type {
   font-family: var(--font-display);
@@ -1911,7 +1948,7 @@ html[data-quick="clear"] [data-base-ui-portal] {
   inset: 16px 28px 36px;
   z-index: 40;
   contain: layout paint;
-  border-radius: 20px;
+  border-radius: var(--radius-xl);
   pointer-events: none;
 }
 

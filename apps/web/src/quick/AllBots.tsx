@@ -9,6 +9,7 @@ import { useI18n, usePresentation } from "../app/context";
 import { BotFace } from "../components/avatar/BotFace";
 import { Icon } from "../components/ui/icon";
 import { cn } from "../lib/cn";
+import { noDrag } from "../skin/skin";
 import { foundBots } from "./bots";
 
 /** A face's size in the list, in px. */
@@ -102,7 +103,10 @@ export function AllBots({
       }}
     >
       <Popover.Trigger
-        className="pressable inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground [-webkit-app-region:no-drag] hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-popup-open:bg-muted data-popup-open:text-foreground"
+        className={cn(
+          "pressable inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-(--skin-soft) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--skin-ink) data-popup-open:bg-(--skin-soft)",
+          noDrag,
+        )}
         aria-label={t("quickAccess.allBots")}
         title={t("quickAccess.allBots")}
       >

@@ -102,6 +102,10 @@ export const makeEye = (first: Mood) => {
       mood = next;
       spent = 0;
     },
+    /** It shuts and opens again, now: another bot looks out of it. */
+    blink: () => {
+      blinks = 0;
+    },
     /** It `seconds` later, with the person this `loud`, from 0 to 1, and their pointer at `gaze`. */
     step: (seconds: number, loud: number, gaze: Gaze | null): EyeLook => {
       spent += seconds;
