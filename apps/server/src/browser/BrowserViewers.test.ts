@@ -145,12 +145,12 @@ const sceneWith = (capabilities?: BrowserHostHello["capabilities"]) =>
   });
 const scene = sceneWith();
 
-/** Connects `link` as `deviceId` to the tab: the socket's fiber. */
-const connect = (deviceId: DeviceId, ref: BrowserTabRef, link: ClientLink) =>
+/** Connects `link` as `deviceId` to the tab, only for one picture if `still`: the socket's fiber. */
+const connect = (deviceId: DeviceId, ref: BrowserTabRef, link: ClientLink, still = false) =>
   Effect.gen(function* () {
     const viewers = yield* BrowserViewers;
     return yield* viewers
-      .connect({ deviceId, ref, size: DEFAULT_VIEW_SIZE, link })
+      .connect({ deviceId, ref, size: DEFAULT_VIEW_SIZE, still, link })
       .pipe(Effect.forkScoped);
   });
 
@@ -252,6 +252,34 @@ it.effect("gives a socket that joins the page's size, who acts on it, and its la
     const control = yield* joining.next;
     assert.isTrue(isControl(control) && control.controller === "nobody");
     assert.isTrue(isPicture(yield* joining.next));
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect("wakes a tab that sleeps for who looks at it, not for a still, which ends at once", () =>
+  Effect.gen(function* () {
+    const { host, laptop, phone, ref } = yield* scene;
+    yield* host.sleeps(ref);
+    const none = yield* fakeLink;
+    yield* connect(phone, ref, none.link, true);
+    assert.deepStrictEqual(yield* none.closed, { code: 1000, reason: "no-picture" });
+    assert.strictEqual(yield* callsOf(host, "tab.screencast"), 0);
+
+    const viewer = yield* fakeLink;
+    const viewing = yield* connect(laptop, ref, viewer.link);
+    yield* eventually(Effect.map(callsOf(host, "tab.screencast"), (n) => n === 1));
+    yield* Fiber.interrupt(viewing);
+
+    // Someone looks at a tab that is awake while a still of it is on its way: it is watched from
+    // then on, and the still has its picture too.
+    const still = yield* fakeLink;
+    yield* connect(phone, ref, still.link, true);
+    yield* eventually(Effect.map(callsOf(host, "tab.screencast"), (n) => n === 2));
+    const joining = yield* fakeLink;
+    yield* connect(laptop, ref, joining.link);
+    yield* eventually(Effect.map(callsOf(host, "tab.screencast"), (n) => n === 3));
+    yield* host.paint(ref);
+    yield* still.nextWhere(isPicture);
+    yield* joining.nextWhere(isPicture);
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 

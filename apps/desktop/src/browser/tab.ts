@@ -17,6 +17,7 @@ import {
   type WebContentsView,
   webContents as allWebContents,
 } from "electron";
+import { watchClearedSites } from "./clearedSites.ts";
 import { makeInputHold } from "./hold.ts";
 import { asksToLeave, type PageDialogs, watchPageDialogs } from "./pageDialogs.ts";
 import { watchPageEdits } from "./pageEdits.ts";
@@ -189,6 +190,8 @@ export interface DesktopTabEvents {
   readonly protectedVideo: () => void;
   /** What its page asks the person may have changed (`dialogs`). */
   readonly dialogs: () => void;
+  /** The site of `origin` asked, in an answer to the page, that what is kept of it be cleared. */
+  readonly clearedSite: (origin: string) => void;
 }
 
 const mac = process.platform === "darwin";
@@ -212,7 +215,7 @@ export const adoptable = (options: object): WebContents | undefined => {
 };
 
 /** Resolves once `contents` has finished its first load, or failed it. */
-const settled = (contents: WebContents) =>
+export const settled = (contents: WebContents) =>
   Effect.callback<void>((resume) => {
     if (!contents.isLoadingMainFrame() && contents.getURL() !== "") {
       resume(Effect.void);
@@ -537,6 +540,7 @@ export const takeTab = (options: {
       sent: options.sent,
       dropped: () => dialogs.used(),
     });
+    yield* watchClearedSites({ reach, cleared: events.clearedSite });
     // Not while a bot is on the tab: a bot's tab gets no offer of another browser.
     const protectedVideo = yield* watchProtectedVideo({
       reach,

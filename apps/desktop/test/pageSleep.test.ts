@@ -21,10 +21,15 @@ it.live(
           everyPage: true,
         },
         "gives back what each site it was on kept, unless it was cleared": [
-          "Cart of two, saved",
-          "Cart empty",
+          { slept: [true, true], title: "Cart of two, saved", own: "a name of the storage's own" },
+          { slept: [true, true], title: "Cart empty", own: null },
         ],
-        "a bot's step wakes it, a link's start does not": {
+        "forgets what a site has the browser forget while it sleeps": [
+          "Found Ana's",
+          "Found undefined",
+        ],
+        "sleeps though a frame of it crashed": true,
+        "a bot's step wakes it, a link's start or a list of tabs does not": {
           named: true,
           resting: true,
           title: "Cart empty",
@@ -98,6 +103,7 @@ it.live(
             pages: [1, "/shelf", "/cart", "/cart"],
           },
         },
+        "answers a bot whose way another takes the place of": "https://shop.test/cart",
         "goes back for a bot before its site answers": {
           url: "https://shop.test/shelf",
           pages: [0, "/shelf", "/hangs", "/cart"],

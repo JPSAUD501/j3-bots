@@ -219,6 +219,8 @@ export const browserViewOf = (ports: BrowserViewPorts) =>
   Effect.fnUntraced(function* (input: {
     readonly ref: BrowserTabRef;
     readonly size: () => BrowserViewSize;
+    /** Only for one picture: a tab that sleeps stays asleep, and the view ends. */
+    readonly still?: boolean;
     /** Where the next socket opens, with the view's query. */
     readonly address: (
       query: Readonly<Record<string, string>>,
@@ -358,6 +360,7 @@ export const browserViewOf = (ports: BrowserViewPorts) =>
           query["maxHeight"] = within(maxHeight, MIN_BROWSER_SIDE, MAX_BROWSER_VIEW.height);
         }
         if (quality !== undefined) query["quality"] = within(quality, 1, 100);
+        if (input.still === true) query["still"] = "true";
         const address = yield* input.address(query);
         const socket = yield* Socket.makeWebSocket(address, {
           openTimeout: policy.openTimeout,

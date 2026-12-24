@@ -1151,11 +1151,12 @@ export interface J3Client {
   /**
    * Shows one tab: its pictures and who holds it, on a socket of its own that
    * opens again after a drop and while the app is in the foreground. `size`
-   * is read for each socket.
+   * is read for each socket. `still`: only for one picture (`takeStill`).
    */
   readonly openBrowserView: (input: {
     readonly ref: BrowserTabRef;
     readonly size: () => BrowserView.BrowserViewSize;
+    readonly still?: boolean;
   }) => BrowserViewHandle;
   /** The operator's secrets on the server; see `Secrets`. */
   readonly secrets: SecretsHandle;

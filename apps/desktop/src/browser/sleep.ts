@@ -140,7 +140,14 @@ export const sleepUnused = (options: {
         const low = looks < UNSEEN_LOOKS || !mayNow(ref, false);
         if (low && !options.memoryLow()) continue;
         if (!mayNow(ref, low)) continue;
-        const sleeps = yield* options.sleep(ref, () => mayNow(ref, low));
+        const sleeps = yield* options
+          .sleep(ref, () => mayNow(ref, low))
+          .pipe(
+            // The others go on falling asleep though one fails.
+            Effect.catchDefect((defect) =>
+              Effect.as(Effect.logError("A tab failed as it was put to sleep", defect), false),
+            ),
+          );
         // Its page objects to leaving: asked again only after another wait, as asking disturbs it.
         if (!sleeps) unseen.set(ref, 0);
         else if (low) yield* Effect.sleep(MEMORY_SETTLES);

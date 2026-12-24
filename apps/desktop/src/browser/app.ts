@@ -236,6 +236,7 @@ import { makePagePermissions } from "./pagePermissions.ts";
 import { hostResolverOf, sameSecureDns } from "./connections.ts";
 import type { ExtensionHost, HostTab } from "./extensionApi/loaded.ts";
 import { makeExtensions } from "./extensions.ts";
+import { framesOf } from "./frames.ts";
 import { servePageGestures } from "./pageGestures.ts";
 import { servePageKeys } from "./pageKeys.ts";
 import { servePageSleep } from "./pageSleep.ts";
@@ -4055,7 +4056,7 @@ export const serveBrowser = (options: {
             extensions.state().unavailable !== null ||
             !translatable(
               tab.contents.getURL(),
-              tab.contents.mainFrame.framesInSubtree.map((frame) => frame.url),
+              framesOf(tab.contents).map((frame) => frame.url),
             )
               ? null
               : translateWay(extensions.state().extensions)._tag === "store"
@@ -4733,7 +4734,7 @@ export const serveBrowser = (options: {
             sending: tab.sending(),
             holding: permissions.holding(ref),
             watched: tab.painted() || contents.isBeingCaptured() || downloads.comingFrom(ref),
-            pdf: contents.mainFrame.framesInSubtree.some((frame) => isPdfViewer(frame.url)),
+            pdf: framesOf(contents).some((frame) => isPdfViewer(frame.url)),
             inApp: strip.appOf(id) !== null,
             keptAwake: keptAwake.has(ref),
             helpWaits: browser.helpWaits(ref),

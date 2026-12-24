@@ -9,7 +9,14 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { app, BaseWindow, BrowserWindow, session, type WebContents } from "electron";
+import {
+  app,
+  BaseWindow,
+  BrowserWindow,
+  session,
+  type WebContents,
+  webContents as allWebContents,
+} from "electron";
 import { type DesktopBrowser, makeDesktopBrowser } from "../src/browser/host.ts";
 import { makePagePermissions } from "../src/browser/pagePermissions.ts";
 import { servePageSleep } from "../src/browser/pageSleep.ts";
@@ -65,6 +72,7 @@ const PAGES: Readonly<Record<string, string>> = {
   "/sign-in": `<form method="post" action="/code"></form>`,
   "/wide": `<script>document.title = "Loaded at " + innerWidth</script>`,
   "/news": `<script>window.open("/offer")</script>`,
+  "/ads": `<iframe src="https://ads.test/ad"></iframe>`,
   "/order": `<script>document.title = "Ordered " + confirm("Order it again?")</script>`,
 };
 
@@ -83,29 +91,42 @@ const until = (read: () => boolean) =>
     while (!read()) yield* Effect.sleep("20 millis");
   });
 
-/** A site of this computer that asks for a sign-in over HTTP before its page. */
-const guarded = Effect.acquireRelease(
-  Effect.callback<NodeHttp.Server>((resume) => {
-    const server = NodeHttp.createServer((request, response) => {
-      if (request.headers.authorization === undefined)
-        response.writeHead(401, { "www-authenticate": 'Basic realm="Router"' }).end("refused");
-      else
-        response.writeHead(200, { "content-type": "text/html" }).end("<title>The router</title>");
-    });
-    server.listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
-  }),
-  (server) =>
-    Effect.sync(() => {
-      server.close();
-      server.closeAllConnections();
+/** A site of this computer, over HTTP: its address. */
+const served = (answer: NodeHttp.RequestListener) =>
+  Effect.acquireRelease(
+    Effect.callback<NodeHttp.Server>((resume) => {
+      const server = NodeHttp.createServer(answer);
+      server.listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
     }),
-).pipe(
-  Effect.map((server) => {
-    const address = server.address();
-    if (address === null || typeof address === "string") throw new Error("The site has no port.");
-    return `http://127.0.0.1:${address.port}/`;
-  }),
-);
+    (server) =>
+      Effect.sync(() => {
+        server.close();
+        server.closeAllConnections();
+      }),
+  ).pipe(
+    Effect.map((server) => {
+      const address = server.address();
+      if (address === null || typeof address === "string") throw new Error("The site has no port.");
+      return `http://127.0.0.1:${address.port}`;
+    }),
+  );
+
+/** One that asks for a sign-in before its page. */
+const guarded = served((request, response) => {
+  if (request.headers.authorization === undefined)
+    response.writeHead(401, { "www-authenticate": 'Basic realm="Router"' }).end("refused");
+  else response.writeHead(200, { "content-type": "text/html" }).end("<title>The router</title>");
+});
+
+/** One that has the browser forget what it keeps of it, by a redirect, as the person signs out. */
+const signsOut = served((request, response) => {
+  if (request.url === "/sign-out")
+    response.writeHead(302, { location: "/", "clear-site-data": '"cookies", "storage"' }).end();
+  else
+    response
+      .writeHead(200, { "content-type": "text/html" })
+      .end(`<!doctype html><script>document.title = "Found " + sessionStorage.token</script>`);
+});
 
 const program = Effect.gen(function* () {
   yield* Effect.promise(() => app.whenReady());
@@ -217,32 +238,77 @@ const program = Effect.gen(function* () {
     "gives back what each site it was on kept, unless it was cleared",
     Effect.gen(function* () {
       const host = yield* browser.hostFor(DeviceId.make("device-check"));
-      const ends: Array<string> = [];
+      const ends: Array<unknown> = [];
       for (const cleared of [false, true]) {
         const { ref, contents } = yield* open("/cart");
         yield* Effect.promise(() =>
-          contents.executeJavaScript(`sessionStorage.setItem("cart", "of two")`),
+          contents.executeJavaScript(`
+            sessionStorage.setItem("cart", "of two");
+            sessionStorage.setItem("key", "a name of the storage's own");
+          `),
         );
         yield* toCart(ref, "https://pay.test");
         // Twice, as what still waits to be given back is kept too.
+        const slept: Array<boolean> = [];
         for (let at = 0; at < 2; at += 1) {
-          yield* browser.sleep(ref, () => true);
+          slept.push(yield* browser.sleep(ref, () => true));
           yield* browser.wake(ref);
         }
         if (cleared) yield* host.clearStorage({ origins: [SITE] });
-        ends.push(yield* toCart(ref, SITE));
+        const title = yield* toCart(ref, SITE);
+        const own = yield* Effect.promise(async (): Promise<unknown> =>
+          browser.tab(ref)?.contents.executeJavaScript(`sessionStorage.getItem("key")`),
+        );
+        ends.push({ slept, title, own });
       }
       return ends;
     }),
   );
   yield* check(
-    "a bot's step wakes it, a link's start does not",
+    "forgets what a site has the browser forget while it sleeps",
+    Effect.gen(function* () {
+      const site = yield* signsOut;
+      const at = Effect.fn("at")(function* (path: string) {
+        const tab = yield* browser.openForPerson({ url: `${site}${path}`, private: false });
+        yield* until(() => tab.contents.getTitle().startsWith("Found"));
+        return tab;
+      });
+      const { ref, contents } = yield* at("/");
+      yield* Effect.promise(() => contents.executeJavaScript(`sessionStorage.token = "Ana's"`));
+      const titles: Array<string | undefined> = [];
+      for (const path of ["/", "/sign-out"]) {
+        yield* browser.sleep(ref, () => true);
+        yield* at(path);
+        yield* browser.wake(ref);
+        yield* until(() => browser.tab(ref)?.contents.getTitle().startsWith("Found") === true);
+        titles.push(browser.tab(ref)?.contents.getTitle());
+      }
+      return titles;
+    }),
+  );
+  yield* check(
+    "sleeps though a frame of it crashed",
+    Effect.gen(function* () {
+      const { ref, contents } = yield* open("/ads");
+      const [frame] = contents.mainFrame.frames;
+      if (frame === undefined || frame.osProcessId === contents.mainFrame.osProcessId)
+        return "no frame of its own";
+      process.kill(frame.osProcessId, "SIGKILL");
+      yield* until(() => frame.isDestroyed());
+      return yield* browser.sleep(ref, () => true);
+    }),
+  );
+  yield* check(
+    "a bot's step wakes it, a link's start or a list of tabs does not",
     Effect.gen(function* () {
       const { ref } = yield* open("/cart");
       const host = yield* browser.hostFor(DeviceId.make("device-check"));
       const hello = yield* host.hello;
       yield* browser.sleep(ref, () => true);
       yield* host.automation({ tab: ref, automated: true });
+      yield* host
+        .screencast({ tab: ref, maxWidth: 400, maxHeight: 400, quality: 50, still: true })
+        .pipe(Stream.runDrain);
       const resting = browser.asleep(ref) !== undefined;
       const { title } = yield* host.snapshot({ tab: ref, includeImage: false });
       return { named: hello.tabs.some((each) => each.tab === ref), resting, title };
@@ -357,7 +423,10 @@ const program = Effect.gen(function* () {
       yield* runs(contents, `void fetch("/hangs", { method: "POST", body: "any news?" })`);
       yield* until(() => unanswered.length === before + 1);
       const waits = sending();
-      yield* runs(contents, `void fetch("/hangs", { method: "POST", body: new Blob(["a film"]) })`);
+      yield* runs(
+        contents,
+        `void fetch("/hangs", { method: "POST", body: new Blob([new Uint8Array(100_000)]) })`,
+      );
       yield* until(() => sending() && unanswered.length === before + 2);
       unanswered.at(-1)?.(new Response("taken"));
       yield* until(() => !sending());
@@ -524,10 +593,18 @@ const program = Effect.gen(function* () {
   yield* check(
     "goes elsewhere before its site answers",
     Effect.gen(function* () {
+      const before = new Set(allWebContents.getAllWebContents());
       const forward = between("tab-forward", "/hangs");
       yield* Effect.forkScoped(browser.wake(forward));
       yield* until(() => firstLoads.has(forward));
+      // Changed again at once, before the first page is gone.
+      yield* Effect.forkScoped(browser.wake(forward, { entry: 0 }));
+      yield* Effect.yieldNow;
       yield* browser.wake(forward, { entry: 2 });
+      const shown = browser.tab(forward)?.contents;
+      yield* until(() =>
+        allWebContents.getAllWebContents().every((each) => each === shown || before.has(each)),
+      );
       const host = yield* browser.hostFor(DeviceId.make("device-check"));
       const sent = between("tab-sent", "/hangs");
       yield* host.emulate({
@@ -577,6 +654,20 @@ const program = Effect.gen(function* () {
         { concurrency: "unbounded" },
       );
       return Object.fromEntries(ends);
+    }),
+  );
+  yield* check(
+    "answers a bot whose way another takes the place of",
+    Effect.gen(function* () {
+      const host = yield* browser.hostFor(DeviceId.make("device-check"));
+      const ref = between("tab-taken-from-a-bot", "/cart");
+      const to = { kind: "url", url: `${SITE}/hangs` } as const;
+      const answer = yield* Effect.forkScoped(host.navigate({ tab: ref, to, timeoutMs: 5_000 }));
+      yield* until(() => firstLoads.has(ref));
+      yield* Effect.forkScoped(Effect.exit(browser.wake(ref, { url: `${SITE}/hangs?person` })));
+      const { url } = yield* Fiber.join(answer);
+      browser.stopWaking(ref);
+      return url;
     }),
   );
   yield* check(
@@ -646,7 +737,7 @@ const program = Effect.gen(function* () {
   yield* check(
     "asks for a sign-in as it wakes",
     Effect.gen(function* () {
-      const ref = ofLastRun("tab-of-a-router", yield* guarded);
+      const ref = ofLastRun("tab-of-a-router", `${yield* guarded}/`);
       const waking = yield* Effect.forkScoped(browser.wake(ref));
       yield* until(() => browser.signIn(ref) !== null);
       const asked = browser.signIn(ref);

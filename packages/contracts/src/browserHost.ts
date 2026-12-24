@@ -902,7 +902,8 @@ export const BrowserHostRpcs = RpcGroup.make(
    * Pictures of the tab while the call runs, at most `maxWidth` by
    * `maxHeight` device pixels. One screencast runs per tab: a second call
    * while one runs is refused, and the server shares the one among its
-   * viewers. A hidden tab keeps painting while it is watched.
+   * viewers. A hidden tab keeps painting while it is watched. `still`: only
+   * for one picture, which wakes no tab: a sleeping one ends the call with none.
    */
   Rpc.make("tab.screencast", {
     payload: {
@@ -914,6 +915,7 @@ export const BrowserHostRpcs = RpcGroup.make(
         Schema.isBetween({ minimum: 64, maximum: MAX_BROWSER_VIEW.height }),
       ),
       quality: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
+      still: Schema.optionalKey(Schema.Boolean),
     },
     success: BrowserScreencastFrame,
     error: BrowserHostError,

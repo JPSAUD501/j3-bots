@@ -19,6 +19,7 @@ export type StillView = Pick<BrowserViewHandle, "picture" | "state" | "close">;
 export type OpenStillView = (input: {
   readonly ref: BrowserTabRef;
   readonly size: () => BrowserViewSize;
+  readonly still: true;
 }) => StillView;
 
 /**
@@ -51,7 +52,7 @@ export interface Still {
 /**
  * One picture of the tab `ref`, at `size`: the first its view is sent, the
  * view closed then. Null when none came in `STILL_TIMEOUT`, when the view's
- * socket ended or dropped, or once `stop` aborts.
+ * socket ended, as for a tab that sleeps, or dropped, or once `stop` aborts.
  */
 export const takeStill = (
   open: OpenStillView,
@@ -64,7 +65,7 @@ export const takeStill = (
       resolve(null);
       return;
     }
-    const view = open({ ref, size: () => size });
+    const view = open({ ref, size: () => size, still: true });
     let done = false;
     const stops: Array<() => void> = [];
     const finish = (still: Still | null) => {

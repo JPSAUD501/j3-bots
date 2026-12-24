@@ -59,14 +59,26 @@ const HEAR_PICKED = `function () {
 }`;
 
 /**
- * A body of up to this many characters is out as soon as it is asked for: a page that waits for
- * its site to answer one, as some do for news all day long, sends nothing meanwhile.
+ * A body of up to this many characters, or bytes, is out as soon as it is asked for: a page that
+ * waits for its site to answer one, as some do for news all day long, sends nothing meanwhile.
  */
 const SENT_AT_ONCE = 64 * 1024;
 
 const decodeCalled = Schema.decodeUnknownOption(
   Schema.Struct({ name: Schema.Literal(BINDING), payload: Schema.String }),
 );
+/** The headers a request went with, told once it is on its way. */
+const decodeWent = Schema.decodeUnknownOption(
+  Schema.Struct({
+    requestId: Schema.String,
+    headers: Schema.Record(Schema.String, Schema.String),
+  }),
+);
+/** The length of a body of a length told before it, in bytes. */
+const lengthIn = (headers: Readonly<Record<string, string>>) => {
+  const told = Object.entries(headers).find(([name]) => name.toLowerCase() === "content-length");
+  return told === undefined ? null : Number(told[1]);
+};
 /** A request of the page's; told again for each redirect. */
 const decodeRequest = Schema.decodeUnknownOption(
   Schema.Struct({
@@ -77,7 +89,10 @@ const decodeRequest = Schema.decodeUnknownOption(
     request: Schema.Struct({
       method: Schema.String,
       hasPostData: Schema.optionalKey(Schema.Boolean),
-      /** Left out of a body with a file in it (**Verified** on Linux, Electron 44). */
+      /**
+       * Left out of a body with a file or a `Blob` in it, and of a copied request's, whose
+       * length its headers tell (**Verified** on Linux, Electron 44).
+       */
       postData: Schema.optionalKey(Schema.String),
     }),
   }),
@@ -216,6 +231,14 @@ export const watchPageEdits = (options: {
             if (session !== "" || type !== "Document") return;
             if (request.method === "POST") asked.add(loaderId);
             else asked.delete(loaderId);
+            return;
+          }
+          case "Network.requestWillBeSentExtraInfo": {
+            const went = decodeWent(params);
+            if (Option.isNone(went)) return;
+            const length = lengthIn(went.value.headers);
+            if (length !== null && length <= SENT_AT_ONCE)
+              uploads.delete(uploadOf(session, went.value.requestId));
             return;
           }
           case "Network.responseReceived":

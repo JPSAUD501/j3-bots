@@ -26,6 +26,7 @@ import {
   webContents as allWebContents,
   type WebFrameMain,
 } from "electron";
+import { framesOf } from "./frames.ts";
 import type { PageDialogs } from "./pageDialogs.ts";
 import { appScheme } from "./policy.ts";
 import {
@@ -331,7 +332,8 @@ export const makePagePermissions = (options: {
   /** What follows `tab`, from the first thing its page asks. */
   const follow = (tab: PermissionTab): Followed => {
     const known = followed.get(tab.ref);
-    if (known !== undefined) return known;
+    if (known?.tab.contents === tab.contents) return known;
+    forgetPage(tab.ref);
     const entry: Followed = {
       tab,
       pending: [],
@@ -351,6 +353,10 @@ export const makePagePermissions = (options: {
       const captured = [...entry.held].some(isCapture);
       entry.held.clear();
       if (captured) changed();
+    });
+    // A page let go as its tab woke, for another, is told as neither slept nor closed.
+    tab.contents.once("destroyed", () => {
+      if (followed.get(tab.ref) === entry) forgetPage(tab.ref);
     });
     return entry;
   };
@@ -456,7 +462,7 @@ export const makePagePermissions = (options: {
         (contents) =>
           contents.session === session &&
           options.tabOf(contents)?.automated() === true &&
-          contents.mainFrame.framesInSubtree.some((frame) => siteOrigin(frame.url) === origin),
+          framesOf(contents).some((frame) => siteOrigin(frame.url) === origin),
       );
 
   // -------------------------------------------------------------------------

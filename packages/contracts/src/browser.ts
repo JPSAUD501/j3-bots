@@ -501,6 +501,11 @@ export const BrowserViewQuery = Schema.Struct({
   quality: Schema.optionalKey(
     Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 100 })),
   ),
+  /**
+   * For one picture, as a list of tabs shows, which wakes no tab: with none to give, the socket
+   * closes. An older server wakes the tab.
+   */
+  still: Schema.optionalKey(Schema.Literal("true")),
 });
 export type BrowserViewQuery = typeof BrowserViewQuery.Type;
 

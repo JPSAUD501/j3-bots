@@ -11,9 +11,10 @@ import {
   type WebFrameMain,
   type WindowOpenHandlerResponse,
 } from "electron";
+import { framesOf } from "./frames.ts";
 import { PAGE_KEPT_CHANNEL } from "./pageSleepCalls.ts";
 import { answerEmpty } from "./probe.ts";
-import { adoptable } from "./tab.ts";
+import { adoptable, settled } from "./tab.ts";
 import { ISOLATED_WORLD } from "./worlds.ts";
 
 // What a tab's pages keep in their `sessionStorage` across its sleep (`sleep`
@@ -39,9 +40,13 @@ const READ_WITHIN = "2 seconds";
 /** How long the visit of an origin the tab left may take, in a process of its own: no one waits for it. */
 const VISIT_WITHIN = "10 seconds";
 
+/** By its place: an item named as one of the storage's own members, as "key", is no property of it. */
 const READ = `(() => {
   try {
-    return Object.entries(sessionStorage);
+    return Array.from({ length: sessionStorage.length }, (_, at) => {
+      const name = sessionStorage.key(at);
+      return [name, sessionStorage.getItem(name)];
+    });
   } catch {
     return [];
   }
@@ -179,6 +184,8 @@ export const servePageSleep = Effect.fn("DesktopBrowser.pageSleep")(function* (o
       if (origins.length === 0) return Option.some(kept);
       const copy = yield* copyOf(contents);
       if (copy === null) return Option.none<PageKept>();
+      // On its way to the blank page it was opened on, which another load would cut short.
+      yield* Effect.timeoutOption(settled(copy), READ_WITHIN);
       yield* answerEmpty(copy);
       for (const origin of origins) {
         const items = yield* readOrigin(copy, origin);
@@ -187,7 +194,12 @@ export const servePageSleep = Effect.fn("DesktopBrowser.pageSleep")(function* (o
       }
       return Option.some(kept);
     },
-    Effect.orElseSucceed(() => Option.none<PageKept>()),
+    Effect.catch((error) =>
+      Effect.as(
+        Effect.logWarning("What a tab's pages keep was not read: it stays awake", error),
+        Option.none<PageKept>(),
+      ),
+    ),
     Effect.scoped,
   );
 
@@ -230,7 +242,7 @@ export const servePageSleep = Effect.fn("DesktopBrowser.pageSleep")(function* (o
         const asks = async (frame: WebFrameMain): Promise<unknown> =>
           frame.executeJavaScript(FLOATS);
         const said = await Promise.all(
-          contents.mainFrame.framesInSubtree.map((frame) => asks(frame).catch(() => false)),
+          framesOf(contents).map((frame) => asks(frame).catch(() => false)),
         );
         return said.includes(true);
       }).pipe(Effect.timeoutOption(READ_WITHIN), Effect.map(Option.getOrElse(() => true))),

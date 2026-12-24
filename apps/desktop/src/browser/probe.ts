@@ -104,9 +104,9 @@ const sendTo = (contents: WebContents) => (method: string, params?: object) =>
   });
 
 /**
- * Has every request of `contents`, which shows nothing of anyone's and has no
+ * Has every request of `contents`, on a blank page of no one's and with no
  * debugger yet, answered with an empty page: it then visits an origin with
- * nothing sent, and without running any of its code. Leaves it on a blank page.
+ * nothing sent, and without running any of its code.
  */
 export const answerEmpty = Effect.fn("DesktopBrowser.answerEmpty")(function* (
   contents: WebContents,
@@ -128,11 +128,6 @@ export const answerEmpty = Effect.fn("DesktopBrowser.answerEmpty")(function* (
         body: EMPTY_PAGE,
       })
       .catch(() => undefined);
-  });
-  // A page first: a view that has loaded nothing has no renderer to enable domains in.
-  yield* Effect.tryPromise({
-    try: () => contents.loadURL("about:blank"),
-    catch: (cause) => failed(`The probe did not open: ${String(cause)}`),
   });
   // A site's service worker would answer the probe's visit with the site itself: it is passed by.
   yield* send("Network.enable", {});
@@ -172,6 +167,11 @@ export const makeSignIns = (
     );
     const contents = view.webContents;
     const send = sendTo(contents);
+    // A page first: a view that has loaded nothing has no renderer to enable domains in.
+    yield* Effect.tryPromise({
+      try: () => contents.loadURL("about:blank"),
+      catch: (cause) => failed(`The probe did not open: ${String(cause)}`),
+    });
     yield* answerEmpty(contents);
 
     // One piece of work at a time: the probe shows one origin at once.
