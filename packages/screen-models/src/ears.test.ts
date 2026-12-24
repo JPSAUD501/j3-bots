@@ -90,6 +90,10 @@ describe.skipIf(process.platform === "win32")("live ears on Codex", () => {
         }),
       );
       assert.strictEqual(answer, "answer to offer");
+      // Nothing waits for Codex to have been told that the thread is left.
+      while (!(yield* asked(notes)).some(({ method }) => method === "thread/unsubscribe")) {
+        yield* Effect.sleep("10 millis");
+      }
       const said = yield* asked(notes);
       assert.deepStrictEqual(
         said.flatMap(({ method, params }) => (method === "turn/interrupt" ? [params] : [])),
