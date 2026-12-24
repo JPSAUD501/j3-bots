@@ -26,7 +26,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import type { TelemetryEnvironment } from "./environment.ts";
-import { checkedErrors } from "./errors.ts";
+import { checkedReport } from "./errors.ts";
 import { asException } from "./exception.ts";
 import { OwnCode } from "./OwnCode.ts";
 import * as Problems from "./Problems.ts";
@@ -56,6 +56,8 @@ export class TelemetryConfig extends Context.Service<
   TelemetryConfig,
   {
     readonly environment: TelemetryEnvironment;
+    /** The release this server runs. */
+    readonly version: string;
     readonly server: Effect.Effect<ServerDimensions>;
     /** How long this process has run, in milliseconds. */
     readonly uptime: Effect.Effect<number>;
@@ -193,7 +195,7 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
   const { environment } = config;
   const install = yield* store.install;
   const buffer = yield* Ref.make(EMPTY);
-  const problems = yield* Ref.make(Problems.none);
+  const problems = yield* Ref.make(Problems.restored(yield* store.problems, config.version));
   const requests = yield* Ref.make({
     since: yield* Clock.currentTimeMillis,
     times: RequestTimes.none,
@@ -250,7 +252,7 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
         Effect.option,
       ),
     ).pipe(Effect.map((each) => each.flatMap(Option.toArray)));
-    if (encoded.length === 0) return;
+    if (encoded.length === 0) return encoded;
     yield* HttpClientRequest.post(`${environment.host}/batch/`).pipe(
       HttpClientRequest.bodyJson({
         api_key: environment.key,
@@ -265,11 +267,19 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.timeout(timing.sendTimeout),
     );
-    yield* store.keepSent(
-      encoded.map(({ uuid, json }) => ({ uuid, body: JSON.stringify(json) })),
-      yield* DateTime.now,
-    );
+    return encoded;
   });
+
+  /** Keeps what left for "See what is sent": a list that cannot be kept sends nothing again. */
+  const keep = Effect.fn("Telemetry.keep")(
+    function* (left: Effect.Success<ReturnType<typeof send>>) {
+      yield* store.keepSent(
+        left.map(({ uuid, json }) => ({ uuid, body: JSON.stringify(json) })),
+        yield* DateTime.now,
+      );
+    },
+    Effect.catchCause((cause) => Effect.logDebug("What was sent was not kept", { cause })),
+  );
 
   const take = Ref.modify(buffer, takeBatch);
 
@@ -292,7 +302,9 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
             : ([false, current] as const),
         );
       if (result._tag === "Success") {
-        if (yield* settle(idle(state.epoch))) continue;
+        const settled = yield* settle(idle(state.epoch));
+        yield* keep(result.success);
+        if (settled) continue;
         return;
       }
       const now = yield* Clock.currentTimeMillis;
@@ -341,22 +353,26 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
     }));
   });
 
-  /** Queues a problem, unless today told as many as a day may; the day's count outlives a crash. */
-  const tellProblem = Effect.fn("Telemetry.tellProblem")(function* ({
-    problem,
-    client,
-  }: Problems.Told) {
-    const today = DateTime.formatIsoDateUtc(yield* DateTime.now);
-    const problemsToday = yield* store.countProblem(today, Problems.MAX_A_DAY);
-    if (problemsToday) yield* wait("problems", problem, client);
-  });
+  const keepProblems = Ref.get(problems).pipe(
+    Effect.flatMap((current) => store.keepProblems(Problems.saved(current, config.version))),
+  );
 
-  /** Queues what was held back to be told together, once its time came or as the server stops. */
-  const tellHeld = Effect.fn("Telemetry.tellHeld")(function* (stopping: boolean) {
+  /** Queues what was held back to be told together, once its time came. */
+  const tellProblems = Effect.gen(function* () {
     if (!(yield* sending)) return;
     const now = yield* Clock.currentTimeMillis;
-    const repeated = yield* Ref.modify(problems, (current) => Problems.due(current, now, stopping));
-    yield* Effect.forEach(repeated, tellProblem, { discard: true });
+    const again = yield* Ref.modify(problems, (current) => Problems.due(current, now));
+    if (again.length === 0) return;
+    yield* keepProblems;
+    yield* Effect.forEach(again, ({ problem, client }) => wait("problems", problem, client), {
+      discard: true,
+    });
+  });
+
+  /** Queues how long requests took, every `TELL_EVERY` and as the server stops. */
+  const tellTimes = Effect.fn("Telemetry.tellTimes")(function* (stopping: boolean) {
+    if (!(yield* sending)) return;
+    const now = yield* Clock.currentTimeMillis;
     const times = yield* Ref.modify(requests, (current) =>
       stopping || now - current.since >= RequestTimes.TELL_EVERY
         ? ([current.times, { since: now, times: RequestTimes.none }] as const)
@@ -370,22 +386,24 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
   /** What waits, what is held back and a failed batch are dropped: off means nothing more leaves. */
   const drop = Effect.gen(function* () {
     yield* Ref.set(buffer, EMPTY);
-    yield* Ref.set(problems, Problems.none);
+    yield* Ref.update(problems, Problems.forgotten);
     yield* Ref.set(requests, {
       since: yield* Clock.currentTimeMillis,
       times: RequestTimes.none,
     });
     yield* Ref.update(delivery, (current) => idle(current.epoch + 1));
+    yield* keepProblems;
   });
 
   yield* onOff.changes.pipe(
     Stream.runForEach((enabled) => (enabled ? Effect.void : drop)),
     Effect.forkScoped,
   );
-  // A round that fails (a database that takes no write) is logged below an error, which would be
-  // reported here again, and the next one tries again.
+  // A round that fails is logged below an error, which would be reported here again, and the next
+  // one tries again.
   yield* Effect.sleep(timing.interval).pipe(
-    Effect.andThen(tellHeld(false)),
+    Effect.andThen(tellProblems),
+    Effect.andThen(tellTimes(false)),
     Effect.andThen(flushWhenDue),
     Effect.catchCause((cause) => Effect.logDebug("A round of usage data failed", { cause })),
     Effect.forever,
@@ -393,7 +411,9 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
   );
   // The stop waits for this at most `shutdownFlush`: usage data never holds a stop or an update.
   yield* Effect.addFinalizer(() =>
-    tellHeld(true).pipe(
+    // How often a problem came back since it was told is for the next start to tell, in its hour.
+    keepProblems.pipe(
+      Effect.andThen(tellTimes(true)),
       Effect.andThen(flush),
       Effect.timeout(timing.shutdownFlush),
       Effect.ignoreCause,
@@ -410,17 +430,16 @@ const make = Effect.fn("Telemetry.make")(function* (timing: DeliveryTiming) {
       event.event === "error.caught"
         ? {
             ...event,
-            properties: {
-              ...event.properties,
-              errors: checkedErrors(own, event.properties.errors),
-            },
+            properties: checkedReport(own, event.properties),
           }
         : event;
     const now = yield* Clock.currentTimeMillis;
     const told = yield* Ref.modify(problems, (current) =>
       Problems.happened(current, { problem, client }, now),
     );
-    if (told !== undefined) yield* tellProblem(told);
+    // One that floods is kept as it is told and at the stop, and not each time it comes.
+    if (told !== undefined || !Problems.mayFlood(problem)) yield* keepProblems;
+    if (told !== undefined) yield* wait("problems", told.problem, told.client);
   });
 
   const timed = Effect.fnUntraced(function* (request: string, millis: number) {

@@ -5,9 +5,16 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import { ServerConfig } from "../config.ts";
+import { OWN_CODE_FILE } from "./ownCodeFile.ts";
 
-/** The file beside the bundle with the tags its source gives errors, which its build writes. */
-export const ERROR_TYPES_FILE = "error-types.json";
+/** What `OWN_CODE_FILE` holds. */
+const OwnCodeFile = Schema.Struct({
+  /** The tags the source gives errors. */
+  errorTypes: Schema.Array(Schema.String),
+  /** The names the desktop app's bundles can have, which name the module each begins with. */
+  desktopBundles: Schema.Array(Schema.String),
+});
 
 /** The types JavaScript, the browser and Node themselves give errors, by their `name`. */
 const BUILT_IN_ERROR_TYPES = [
@@ -57,10 +64,14 @@ export class OwnCode extends Context.Service<
     readonly errorTypes: ReadonlySet<string>;
     /** The folder this copy's bundles are in and their names; null for one that runs from source. */
     readonly bundles: { readonly folder: string; readonly files: ReadonlySet<string> } | null;
+    /** The scripts of the web client this server serves, by file name. */
+    readonly webFiles: ReadonlySet<string>;
+    /** The names of the desktop app's bundles, without what follows them (`checkedReport`). */
+    readonly desktopBundles: ReadonlySet<string>;
   }
 >()("@j3-bots/server/telemetry/OwnCode") {}
 
-const decodeTypes = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
+const decodeFile = Schema.decodeUnknownEffect(Schema.fromJsonString(OwnCodeFile));
 
 /**
  * This copy's, by the module at `moduleUrl`: its bundle sits directly in the
@@ -70,25 +81,39 @@ const decodeTypes = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Arra
 const read = Effect.fn("OwnCode.read")(function* (moduleUrl: URL) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const errorTypes = new Set<string>(BUILT_IN_ERROR_TYPES);
-  if (moduleUrl.pathname.endsWith(".ts")) return OwnCode.of({ errorTypes, bundles: null });
-  const bundled = Effect.gen(function* () {
+  const { webClient } = yield* ServerConfig;
+  // A web client that is not there is served to no one, so none reports its errors.
+  const webFiles = new Set(
+    (yield* fs
+      .readDirectory(path.join(webClient.directory, "assets"))
+      .pipe(Effect.orElseSucceed(() => []))).filter((name) => name.endsWith(".js")),
+  );
+  const unread = OwnCode.of({
+    errorTypes: new Set(BUILT_IN_ERROR_TYPES),
+    bundles: null,
+    webFiles,
+    desktopBundles: new Set(),
+  });
+  if (moduleUrl.pathname.endsWith(".ts")) return unread;
+  return yield* Effect.gen(function* () {
     const folder = path.dirname(yield* path.fromFileUrl(moduleUrl));
     const files = (yield* fs.readDirectory(folder)).filter((name) => name.endsWith(".mjs"));
-    const tags = yield* fs
-      .readFileString(path.join(folder, ERROR_TYPES_FILE))
-      .pipe(Effect.flatMap(decodeTypes));
-    for (const tag of tags) errorTypes.add(tag);
-    return { folder, files: new Set(files) };
-  });
-  const bundles = yield* bundled.pipe(
+    const { errorTypes, desktopBundles } = yield* fs
+      .readFileString(path.join(folder, OWN_CODE_FILE))
+      .pipe(Effect.flatMap(decodeFile));
+    return OwnCode.of({
+      errorTypes: new Set([...BUILT_IN_ERROR_TYPES, ...errorTypes]),
+      bundles: { folder, files: new Set(files) },
+      webFiles,
+      desktopBundles: new Set(desktopBundles),
+    });
+  }).pipe(
     Effect.catch((cause) =>
       Effect.logWarning("What an error report may name could not be read", { cause }).pipe(
-        Effect.as(null),
+        Effect.as(unread),
       ),
     ),
   );
-  return OwnCode.of({ errorTypes, bundles });
 });
 
 export const layer = Layer.effect(OwnCode, read(new URL(import.meta.url)));

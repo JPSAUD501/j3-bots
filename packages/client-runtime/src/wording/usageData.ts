@@ -41,6 +41,27 @@ const readEvent = Schema.decodeUnknownOption(
   }),
 );
 
+const readOutcome = Schema.decodeUnknownOption(
+  Schema.Struct({ properties: Schema.Struct({ outcome: Schema.String }) }),
+);
+const readRequest = Schema.decodeUnknownOption(
+  Schema.Struct({ properties: Schema.Struct({ request: Schema.String }) }),
+);
+
+/** What the event `value`, called `event`, tells: a turn by how it ended, a kind of request by its name. */
+const titleOf = (event: string, value: unknown, { t }: TimeContext["i18n"]): string => {
+  if (event === "turn.finished") {
+    const outcome = Option.getOrUndefined(readOutcome(value))?.properties.outcome;
+    if (outcome === "failed") return t("usageData.event.turnFailed");
+    if (outcome === "stopped") return t("usageData.event.turnStopped");
+  }
+  if (event === "rpc.timed") {
+    const request = Option.getOrUndefined(readRequest(value))?.properties.request;
+    if (request !== undefined) return t("usageData.event.requestTimed", { request });
+  }
+  return t(isNamed(event) ? titles[event] : "usageData.event.other");
+};
+
 /** An event the server sent: a line that says what it tells, and all of what left. */
 export interface SentEventLine {
   readonly id: string;
@@ -65,9 +86,10 @@ export const sentEventLines = (
     const event = Option.getOrNull(Option.flatMap(value, readEvent));
     return {
       id: event?.uuid ?? `${index}`,
-      title: time.i18n.t(
-        event !== null && isNamed(event.event) ? titles[event.event] : "usageData.event.other",
-      ),
+      title:
+        event === null
+          ? time.i18n.t("usageData.event.other")
+          : titleOf(event.event, Option.getOrNull(value), time.i18n),
       time: event === null ? null : dividerTime(event.timestamp, time),
       json: Option.match(value, {
         onNone: () => text,

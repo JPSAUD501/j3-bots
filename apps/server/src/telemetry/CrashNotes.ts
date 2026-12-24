@@ -12,23 +12,27 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import packageJson from "../../package.json" with { type: "json" };
 import * as Layout from "../Layout.ts";
+import { diedOf } from "../startFailure.ts";
 import { errorCaughtOf } from "./errors.ts";
 import { OwnCode } from "./OwnCode.ts";
 
 // How the server's last run ended, when it should not have: a run that dies
 // of an error leaves a note of it, already reduced to what may be sent, and
 // every run leaves a mark while it lasts. The next one reads both. Neither
-// leaves the home unless usage data is on, and a start the server refused is
-// not a crash, as it ends by itself.
+// leaves the home unless usage data is on, and a start the server refused
+// (`startFailure.ts`) is not a crash, as only the operator can clear it.
 
 const CrashNote = Schema.fromJsonString(
-  Schema.Struct({ ranFor: RunTime, report: TelemetryErrorReport }),
+  Schema.Struct({ version: Schema.String, ranFor: RunTime, report: TelemetryErrorReport }),
 );
 const encodeNote = Schema.encodeSync(CrashNote);
 const decodeNote = Schema.decodeUnknownOption(CrashNote);
 
-const RunningMark = Schema.fromJsonString(Schema.Struct({ startedAt: Schema.Number }));
+const RunningMark = Schema.fromJsonString(
+  Schema.Struct({ version: Schema.String, startedAt: Schema.Number }),
+);
 const encodeMark = Schema.encodeSync(RunningMark);
 const decodeMark = Schema.decodeUnknownOption(RunningMark);
 
@@ -61,8 +65,17 @@ const ended = (
   properties: { process: "server", reason, ranFor, repeats: "0" },
 });
 
-/** `uptime`: how long the machine has been on, in milliseconds. */
-export const layer = (uptime: Effect.Effect<number> = Effect.sync(() => NodeOs.uptime() * 1_000)) =>
+/**
+ * How long the machine has been on, in milliseconds. Null on Windows, where
+ * a shutdown with Fast Startup, which it has on by default, does not start
+ * the count again, and can end the server with no word: a server gone since
+ * then may have been turned off with the machine.
+ */
+const machineUptime = Effect.sync(() =>
+  process.platform === "win32" ? null : NodeOs.uptime() * 1_000,
+);
+
+export const layer = (uptime: Effect.Effect<number | null> = machineUptime) =>
   Layer.effect(
     CrashNotes,
     Effect.gen(function* () {
@@ -74,9 +87,16 @@ export const layer = (uptime: Effect.Effect<number> = Effect.sync(() => NodeOs.u
       const startedAt = yield* Clock.currentTimeMillis;
 
       const readText = (file: string) => fs.readFileString(file).pipe(Effect.option);
-      const note = Option.flatMap(yield* readText(crashNote), decodeNote);
-      const mark = Option.flatMap(yield* readText(runningMark), decodeMark);
-      const machineStartedAt = startedAt - (yield* uptime);
+      // What another release left is not told: the event would carry this one's version, and the
+      // places in it would be looked for in this one's files.
+      const isOwn = (left: { readonly version: string }) => left.version === packageJson.version;
+      const note = Option.flatMap(yield* readText(crashNote), decodeNote).pipe(
+        Option.filter(isOwn),
+      );
+      const mark = Option.flatMap(yield* readText(runningMark), decodeMark).pipe(
+        Option.filter(isOwn),
+      );
+      const machineOnFor = yield* uptime;
       const previous = Option.match(note, {
         onSome: ({ ranFor, report }): ReadonlyArray<TelemetryEvent> => [
           { event: "error.caught", properties: report },
@@ -84,23 +104,29 @@ export const layer = (uptime: Effect.Effect<number> = Effect.sync(() => NodeOs.u
         ],
         // A machine that was turned off since took the server with it.
         onNone: () =>
-          Option.exists(mark, (left) => left.startedAt > machineStartedAt)
+          machineOnFor !== null &&
+          Option.exists(mark, (left) => left.startedAt > startedAt - machineOnFor)
             ? [ended("unclean", null)]
             : [],
       });
 
       const remove = (file: string) => fs.remove(file, { force: true }).pipe(Effect.ignore);
       // Checks the folder too, before a dying process writes its note there.
-      const kept = yield* layout.writeFile(runningMark, encodeMark({ startedAt })).pipe(
-        Effect.tapError((cause) => Effect.logDebug("The server's mark was not written", { cause })),
-        Effect.isSuccess,
-      );
+      const kept = yield* layout
+        .writeFile(runningMark, encodeMark({ version: packageJson.version, startedAt }))
+        .pipe(
+          Effect.tapError((cause) =>
+            Effect.logDebug("The server's mark was not written", { cause }),
+          ),
+          Effect.isSuccess,
+        );
       const leaveNote = (error: unknown) => {
         if (!kept) return;
         try {
           writeNow(
             crashNote,
             encodeNote({
+              version: packageJson.version,
               ranFor: runTime(clock.currentTimeMillisUnsafe() - startedAt),
               report: errorCaughtOf(own, error, "fatal").properties,
             }),
@@ -118,7 +144,9 @@ export const layer = (uptime: Effect.Effect<number> = Effect.sync(() => NodeOs.u
         Effect.gen(function* () {
           if (Exit.isFailure(exit)) {
             const died = exit.cause.reasons.find(Cause.isDieReason);
-            if (died !== undefined) leaveNote(died.defect);
+            const failed = exit.cause.reasons.find(Cause.isFailReason);
+            const error = died === undefined ? diedOf(failed?.error) : died.defect;
+            if (error !== undefined) leaveNote(error);
           }
           yield* remove(runningMark);
         }),

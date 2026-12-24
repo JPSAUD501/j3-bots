@@ -2,10 +2,10 @@
 import {
   type ClientTelemetryEvent,
   isClientDiagnostics,
-  ReleaseVersion,
   type Settings as SettingsValue,
   type TelemetryClient,
   telemetryIdHash,
+  TelemetryVersion,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -50,7 +50,7 @@ export class UsageData extends Context.Service<
 /** How long an event waits for a socket before it is dropped. */
 export const RECORD_WAIT = "10 seconds";
 
-const decodeVersion = Schema.decodeUnknownOption(ReleaseVersion);
+const decodeVersion = Schema.decodeUnknownOption(TelemetryVersion);
 
 export const layer = Layer.effect(
   UsageData,

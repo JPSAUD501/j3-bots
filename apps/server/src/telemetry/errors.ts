@@ -3,6 +3,7 @@
 import * as NodePath from "node:path";
 import * as NodeUrl from "node:url";
 import {
+  type CountBucket,
   countBucket,
   MAX_ERROR_CHAIN,
   MAX_ERROR_FRAMES,
@@ -10,7 +11,7 @@ import {
   TelemetryErrorCode,
   TelemetryErrorType,
   type TelemetryEvent,
-  type TelemetryFrame,
+  TelemetryFrame,
 } from "@j3-bots/contracts";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -26,6 +27,7 @@ export type ErrorCaught = Extract<TelemetryEvent, { readonly event: "error.caugh
 const OTHER = TelemetryErrorType.make("other");
 const isErrorType = Schema.is(TelemetryErrorType);
 const isErrorCode = Schema.is(TelemetryErrorCode);
+const isFrame = Schema.is(TelemetryFrame);
 
 /** `name` as an error's type, when J3 Bots' own code or its platform gives errors it. */
 const knownErrorType = (own: Own, name: unknown): TelemetryErrorType | undefined =>
@@ -85,7 +87,8 @@ const ownFrame = (own: Own, line: string): TelemetryFrame | undefined => {
   if (NodePath.dirname(file) !== own.bundles.folder || !own.bundles.files.has(name)) {
     return undefined;
   }
-  return { file: `server/${name}`, line: Number(lineNumber), column: Number(column) };
+  const frame = { file: `server/${name}`, line: Number(lineNumber), column: Number(column) };
+  return isFrame(frame) ? frame : undefined;
 };
 
 /** The lines of `error`'s stack after its message, which could hold lines that look like frames. */
@@ -152,12 +155,56 @@ export const errorCaughtOf = (
   }
 };
 
+/** Whether `file` is one of the bundles a client's `process` runs. */
+const isClientBundle = (own: Own, process: ErrorCaught["properties"]["process"], file: string) => {
+  switch (process) {
+    // A window of a desktop app of another release runs that one's files, which this server has not.
+    case "web":
+      return file.startsWith("web/") && own.webFiles.has(file.slice("web/".length));
+    case "desktop-main": {
+      const [, name = "", digit = ""] = DESKTOP_BUNDLE.exec(file) ?? [];
+      return own.desktopBundles.has(name) || own.desktopBundles.has(name + digit);
+    }
+    case "android-js":
+    case "android-native":
+      return file === "android/index.android.bundle";
+    case "server":
+      return false;
+  }
+};
+
+/** The desktop's build ends the name of a bundle that is not the first of it in a digit. */
+const DESKTOP_BUNDLE = /^desktop\/([\w-]+?)(\d?)\.[cm]js$/;
+
+/** The least a bucket says. */
+const LEAST: Readonly<Record<CountBucket, number>> = {
+  "0": 0,
+  "1": 1,
+  "2-3": 2,
+  "4-10": 4,
+  "11+": 11,
+};
+
 /**
- * What a client reported, with each type this copy does not know as `other`:
- * a client's word is checked again before it is kept or sent.
+ * What the server's own code met (`errorCaughtOf`) as it is, and what a
+ * client reported once checked again, as a client can say anything: a type
+ * this copy does not know is `other`, and a frame in a file it does not know
+ * as that client's is left out and counted.
  */
-export const checkedErrors = (
+export const checkedReport = (
   own: Own,
-  errors: ReadonlyArray<TelemetryError>,
-): ReadonlyArray<TelemetryError> =>
-  errors.map((each) => ({ ...each, type: knownErrorType(own, each.type) ?? OTHER }));
+  report: ErrorCaught["properties"],
+): ErrorCaught["properties"] => {
+  if (report.process === "server") return report;
+  let dropped = 0;
+  const errors = report.errors.map(({ type, frames }): TelemetryError => {
+    const known = frames.filter(({ file }) => isClientBundle(own, report.process, file));
+    dropped += frames.length - known.length;
+    return { type: knownErrorType(own, type) ?? OTHER, frames: known };
+  });
+  return {
+    ...report,
+    foreignFrames: countBucket(LEAST[report.foreignFrames] + dropped),
+    errors,
+  };
+};

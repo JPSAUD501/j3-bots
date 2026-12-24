@@ -27,4 +27,25 @@ describe("sentEventLines", () => {
       "{cut",
     ]);
   });
+
+  it("says how a bot's turn ended, and which requests a report is of", () => {
+    const line = (event: string, properties: object) =>
+      sentEventLines(
+        [JSON.stringify({ uuid: "id", event, timestamp: "2026-11-19T12:00:00.000Z", properties })],
+        ctx,
+      )[0]?.title;
+    expect([
+      line("turn.finished", { outcome: "completed" }),
+      line("turn.finished", { outcome: "stopped" }),
+      line("turn.finished", { outcome: "failed" }),
+      line("rpc.timed", { request: null }),
+      line("rpc.timed", { request: "message.send" }),
+    ]).toEqual([
+      "A bot finished working",
+      "A bot was stopped while it worked",
+      "A bot couldn’t finish its work",
+      "How fast the server answered",
+      "How fast the server answered: message.send",
+    ]);
+  });
 });

@@ -22,6 +22,7 @@ export const configLayer = Layer.succeed(
   TelemetryConfig,
   TelemetryConfig.of({
     environment: { hold: null, host: DEFAULT_TELEMETRY_HOST, key: DEFAULT_TELEMETRY_KEY },
+    version: SERVER.j3Version,
     server: Effect.succeed(SERVER),
     uptime: Effect.succeed(1_500),
   }),

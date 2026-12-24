@@ -185,7 +185,7 @@ function SentEvents({ events }: { events: ReadonlyArray<string> }) {
       {sentEventLines(events, time).map((line) => (
         <li key={line.id}>
           <Collapsible.Root>
-            <Collapsible.Trigger className="pressable group flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted">
+            <Collapsible.Trigger className="pressable pressable-row group flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted pointer-coarse:min-h-(--layout-touch-target)">
               <Icon
                 icon={ChevronRightIcon}
                 size="sm"

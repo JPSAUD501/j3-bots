@@ -104,6 +104,7 @@ export const layer = (started: "desktop" | "cli") =>
       }).pipe(Effect.provideContext(context), Effect.cached);
       return TelemetryConfig.of({
         environment,
+        version: packageJson.version,
         server: yield* server,
         // From the process's first moment, before any of J3 Bots' own code ran.
         uptime: Effect.sync(() => performance.now()),

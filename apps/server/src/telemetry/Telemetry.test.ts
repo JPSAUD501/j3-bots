@@ -36,7 +36,6 @@ import { SERVER } from "../testing/telemetry.ts";
 import { DEFAULT_TELEMETRY_KEY, type TelemetryHold } from "./environment.ts";
 import { errorCaughtOf } from "./errors.ts";
 import { OwnCode } from "./OwnCode.ts";
-import { MAX_A_DAY } from "./Problems.ts";
 import {
   type DeliveryTiming,
   layer as telemetryLayer,
@@ -68,6 +67,8 @@ const parsed = Schema.decodeSync(Schema.fromJsonString(Schema.JsonObject));
 const OWN = OwnCode.of({
   errorTypes: new Set(["TypeError", "SqlError"]),
   bundles: { folder: "/srv/j3/server", files: new Set(["bin.mjs", "server-Ab3dE.mjs"]) },
+  webFiles: new Set(["index-B1x2C3d4.js"]),
+  desktopBundles: new Set(["main"]),
 });
 
 class Capture extends Context.Service<
@@ -145,6 +146,7 @@ const start = (options: {
           host: capture.origin,
           key: options.key ?? DEFAULT_TELEMETRY_KEY,
         },
+        version: SERVER.j3Version,
         server: options.server ?? Effect.succeed(SERVER),
         uptime: Effect.succeed(0),
       }),
@@ -436,41 +438,77 @@ it.layer(layer, { excludeTestServices: true })("usage data", (it) => {
   );
 
   it.effect(
-    "tells an error in a loop once, then how often it came, and keeps what else waits",
+    "sends of a client's error only the places in files it knows as that client's, and counts the rest",
     () =>
       Effect.gen(function* () {
         const { telemetry, stop } = yield* start({ timing: AT_STOP });
-        yield* telemetry.record(started);
-        for (let time = 0; time < 1_500; time++) yield* telemetry.record(errorAt(1));
+        const reported = (
+          process: ErrorCaught["properties"]["process"],
+          files: ReadonlyArray<string>,
+        ): ErrorCaught => ({
+          event: "error.caught",
+          properties: {
+            process,
+            severity: "defect",
+            code: null,
+            foreignFrames: "1",
+            repeats: "0",
+            errors: [
+              {
+                type: TelemetryErrorType.make("MarinaSilva"),
+                frames: files.map((file) => ({ file, line: 1, column: 7 })),
+              },
+            ],
+          },
+        });
+        const web = "web/index-B1x2C3d4.js";
+        yield* telemetry.record(
+          reported("web", [web, "web/MarinaSilva-diary123.js", "server/bin.mjs"]),
+          PHONE,
+        );
+        yield* telemetry.record(
+          reported("desktop-main", ["desktop/main.mjs", "desktop/main2.mjs", "desktop/Marina.cjs"]),
+          PHONE,
+        );
+        yield* telemetry.record(reported("android-js", ["android/index.android.bundle", web]));
         yield* stop;
         const { batch } = yield* next;
         assert.deepStrictEqual(
-          batch.map((each) => [
-            each.event,
-            each.event === "$exception" ? each.properties.repeats : null,
-          ]),
+          batch.map((each) =>
+            each.event === "$exception"
+              ? {
+                  foreign: each.properties.foreignFrames,
+                  errors: each.properties.$exception_list.map(({ type, stacktrace }) => [
+                    type,
+                    ...(stacktrace?.frames ?? []).map((frame) => frame.filename),
+                  ]),
+                }
+              : null,
+          ),
           [
-            ["$exception", "0"],
-            ["$exception", "11+"],
-            ["server.started", null],
+            { foreign: "2-3", errors: [["other", web]] },
+            { foreign: "2-3", errors: [["other", "desktop/main2.mjs", "desktop/main.mjs"]] },
+            { foreign: "2-3", errors: [["other", "android/index.android.bundle"]] },
           ],
         );
       }),
   );
 
-  it.effect("tells no more problems in a day than one may, however often the server starts", () =>
+  it.effect("tells a crash once in its hour, though each one starts the server again", () =>
     Effect.gen(function* () {
-      yield* (yield* SqlClient.SqlClient)`UPDATE telemetry_install SET problems = 0`;
-      let told = 0;
-      for (let starts = 0; starts < 4; starts++) {
+      for (const told of [["process.ended", "server.started"], ["server.started"]]) {
         const { telemetry, stop } = yield* start({ timing: AT_STOP });
+        yield* telemetry.record({
+          event: "process.ended",
+          properties: { process: "server", reason: "crashed", ranFor: "1-10m", repeats: "0" },
+        });
         yield* telemetry.record(started);
-        for (let line = 0; line < 30; line++) yield* telemetry.record(errorAt(line));
         yield* stop;
-        told += (yield* next).batch.filter((each) => each.event === "$exception").length;
+        assert.deepStrictEqual(
+          (yield* next).batch.map((each) => each.event),
+          told,
+        );
       }
-      assert.strictEqual(told, MAX_A_DAY);
-      yield* (yield* SqlClient.SqlClient)`UPDATE telemetry_install SET problems = 0`;
     }),
   );
 
@@ -526,6 +564,26 @@ it.layer(layer, { excludeTestServices: true })("usage data", (it) => {
       const after = yield* next;
       assert.deepStrictEqual(after.batch.map(featureOf), ["voice-input"]);
       yield* stop;
+    }),
+  );
+
+  it.effect("sends a batch no more once it left, though the list of what was sent takes none", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        CREATE TRIGGER full_disk BEFORE INSERT ON telemetry_sent
+        BEGIN SELECT RAISE(ABORT, 'disk full'); END
+      `;
+      yield* answer("fail");
+      const { telemetry, stop } = yield* start({ timing: TIMING });
+      yield* telemetry.record(used("whats-new"));
+      yield* next;
+      yield* answer("accept");
+      yield* next;
+      yield* telemetry.record(used("voice-input"));
+      assert.deepStrictEqual((yield* next).batch.map(featureOf), ["voice-input"]);
+      yield* stop;
+      yield* sql`DROP TRIGGER full_disk`;
     }),
   );
 

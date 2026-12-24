@@ -2,11 +2,10 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-// How many problems (errors, crashes, engines that ended) usage data told on
-// the last UTC day it told one: a server that crashes in a loop starts again
-// each time, and still tells no more than a day may.
+// What usage data last told of what went wrong, and how much of it that day
+// (`telemetry/Problems.ts`): a server that crashes in a loop starts again each
+// time, and still tells its crash no more often than any other error.
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  yield* sql`ALTER TABLE telemetry_install ADD COLUMN problem_day TEXT`;
-  yield* sql`ALTER TABLE telemetry_install ADD COLUMN problems INTEGER NOT NULL DEFAULT 0`;
+  yield* sql`ALTER TABLE telemetry_install ADD COLUMN problems_json TEXT`;
 });

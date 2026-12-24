@@ -3,7 +3,6 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import * as Schema from "effect/Schema";
 import { NonNegativeInt } from "./base.ts";
-import { ReleaseVersion } from "./update.ts";
 
 // Anonymous usage data (docs/decisions/0099-usage-data-is-the-servers-typed-and-on-until-turned-off.md).
 // The server sends it; clients send their few events to their server, never
@@ -52,8 +51,14 @@ export type CountBucket = typeof CountBucket.Type;
 export const countBucket = (count: number): CountBucket =>
   count <= 0 ? "0" : count === 1 ? "1" : count <= 3 ? "2-3" : count <= 10 ? "4-10" : "11+";
 
-/** A version as J3 Bots, its engine or a client numbers it. */
-export const TelemetryVersion = ReleaseVersion;
+/**
+ * A version as J3 Bots and its engine publish them: `0.30.0`, `0.30.0-rc.1`,
+ * `0.30.1-nightly.20261124.2`. Narrower than `ReleaseVersion`, which takes
+ * any words after the dash, as a client's could hold.
+ */
+export const TelemetryVersion = Schema.String.check(
+  Schema.isPattern(/^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-rc\.\d{1,3}|-nightly\.20\d{6}\.\d{1,3})?$/),
+);
 
 /** What a client tells its server about itself once its socket opens (`telemetry.hello`). */
 export const TelemetryClient = Schema.Struct({
@@ -191,15 +196,20 @@ export type TelemetryErrorCode = typeof TelemetryErrorCode.Type;
 export const TELEMETRY_BUNDLE =
   /^(?:server\/[\w.~$-]{1,80}\.mjs|web\/[\w.~$-]{1,80}-[\w-]{8}\.js|desktop\/[\w.~$-]{1,80}\.[mc]js|android\/index\.android\.bundle)$/;
 
+/** Past any place in a bundle: the Android app's is one line, of tens of millions of bytes. */
+const MAX_LINE = 1_000_000;
+const MAX_COLUMN = 100_000_000;
+
 /**
  * A place in one of J3 Bots' own bundles, as the engine that ran it prints
- * it, which the release's symbols file reads back to the source. Never the
+ * it, which the release's symbols file reads back to the source. The server
+ * keeps a client's only when it knows the file as that client's. Never the
  * function's name: one can be computed from what a person wrote.
  */
 export const TelemetryFrame = Schema.Struct({
   file: Schema.String.check(Schema.isPattern(TELEMETRY_BUNDLE)),
-  line: NonNegativeInt,
-  column: NonNegativeInt,
+  line: NonNegativeInt.check(Schema.isLessThanOrEqualTo(MAX_LINE)),
+  column: NonNegativeInt.check(Schema.isLessThanOrEqualTo(MAX_COLUMN)),
 });
 export type TelemetryFrame = typeof TelemetryFrame.Type;
 
@@ -250,8 +260,8 @@ export const endedFields = <const Processes extends ReadonlyArray<string>>(
 ) => ({
   process: Schema.Literals(processes),
   /**
-   * `unclean`: it ended without a word, killed or cut off, and the machine
-   * did not start again since.
+   * `unclean`: it ended without a word, killed or cut off, on a machine known
+   * not to have started again since.
    */
   reason: Schema.Literals([
     "crashed",

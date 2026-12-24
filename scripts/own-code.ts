@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @effect-diagnostics nodeBuiltinImport:off -- build tooling run by plain Node, outside any Effect program.
 //
-// The tags J3 Bots' source gives errors, which its server may name in an
-// error report (apps/server/src/telemetry/OwnCode.ts). They are read from the
-// source at build time, so no list is kept by hand, and a tag made from
-// anything but a literal is never one of them.
+// What J3 Bots' server may name in an error report beside its own files
+// (apps/server/src/telemetry/OwnCode.ts): the tags the source gives errors,
+// and the desktop app's bundles, which another build makes. They are read
+// from the source at build time, so no list is kept by hand, and a tag made
+// from anything but a literal is never one of them.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { parseSync, type Plugin, Visitor } from "vite-plus";
@@ -58,16 +59,32 @@ const sourceFiles = (root: string): ReadonlyArray<string> =>
   );
 
 /**
+ * The names the desktop app's bundles can have: its build calls each by the
+ * module it begins with, up to its first dot, with no hash after it
+ * (apps/desktop/vite.config.ts).
+ */
+const desktopBundles = (root: string, files: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const bundled = [NodePath.join(root, "apps", "desktop"), NodePath.join(root, "packages")];
+  const names = files
+    .filter((file) => bundled.some((folder) => file.startsWith(folder + NodePath.sep)))
+    .map((file) => NodePath.basename(file).replace(/\..*$/, ""));
+  return [...new Set(names)].sort();
+};
+
+/**
  * Writes `fileName` beside the bundle: every tag of an error in the
  * workspace, whose clients report theirs to the server too, and in the
- * dependencies this bundle holds, which are Effect's.
+ * dependencies this bundle holds, which are Effect's; and the names of the
+ * desktop app's bundles.
  */
-export const errorTypes = (root: string, fileName: string): Plugin => {
+export const ownCode = (root: string, fileName: string): Plugin => {
   const tags = new Set<string>();
+  let files: ReadonlyArray<string> = [];
   return {
-    name: "j3-bots:error-types",
+    name: "j3-bots:own-code",
     buildStart() {
-      for (const file of sourceFiles(root)) {
+      files = sourceFiles(root);
+      for (const file of files) {
         for (const tag of taggedErrorsIn(file, NodeFS.readFileSync(file, "utf8"))) tags.add(tag);
       }
     },
@@ -80,7 +97,10 @@ export const errorTypes = (root: string, fileName: string): Plugin => {
       this.emitFile({
         type: "asset",
         fileName,
-        source: `${JSON.stringify([...tags].sort())}\n`,
+        source: `${JSON.stringify({
+          errorTypes: [...tags].sort(),
+          desktopBundles: desktopBundles(root, files),
+        })}\n`,
       });
     },
   };

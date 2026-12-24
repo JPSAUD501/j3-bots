@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   countBucket,
-  ReleaseVersion,
   runTime,
   type TelemetryEvent,
   telemetryMillis,
+  TelemetryVersion,
 } from "@j3-bots/contracts";
 import { type EngineEnd, Engine } from "@j3-bots/engine-t3";
 import * as DateTime from "effect/DateTime";
@@ -37,7 +37,7 @@ const REPORT_INTERVAL = "10 minutes";
 
 const Count = Schema.Struct({ n: Schema.Number });
 
-const decodeVersion = Schema.decodeUnknownOption(ReleaseVersion);
+const decodeVersion = Schema.decodeUnknownOption(TelemetryVersion);
 
 /**
  * The release the server runs now, against the one it ran when it last
@@ -185,8 +185,7 @@ export const layer = Layer.effectDiscard(
       // First, and sent at once: a server that keeps crashing may not live to the next batch.
       if (crashNotes.previous.length > 0) {
         yield* Effect.forEach(crashNotes.previous, (event) => telemetry.record(event));
-        yield* telemetry.flush;
-        yield* crashNotes.clear;
+        yield* telemetry.flush.pipe(Effect.ensuring(crashNotes.clear));
       }
       const { j3Version } = yield* config.server;
       const marks = yield* store.marks;

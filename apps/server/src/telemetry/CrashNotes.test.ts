@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
+import { startFailure } from "../startFailure.ts";
 import * as TestDatabase from "../testing/database.ts";
 import * as CrashNotes from "./CrashNotes.ts";
 import { OwnCode } from "./OwnCode.ts";
@@ -16,11 +17,13 @@ const own = Layer.succeed(
   OwnCode.of({
     errorTypes: new Set(["TypeError"]),
     bundles: { folder: "/srv/j3/server", files: new Set(["bin.mjs"]) },
+    webFiles: new Set(),
+    desktopBundles: new Set(),
   }),
 );
 
 /** The server starts over the test's home, on a machine that has been on for `uptime`. */
-const start = (uptime = DAY) =>
+const start = (uptime: number | null = DAY) =>
   Effect.gen(function* () {
     const scope = yield* Scope.make();
     const built = yield* Layer.buildWithScope(
@@ -79,27 +82,34 @@ it.layer(TestDatabase.layer)("how the server's last run ended", (it) => {
     }),
   );
 
-  it.effect("is a crash for a start that dies, not for one that is refused", () =>
+  it.effect("is a crash for a start that dies or fails, not for one that is refused", () =>
     Effect.gen(function* () {
-      yield* (yield* start()).ends(Exit.fail("the port is taken"));
+      const failed = (_tag: string) => Exit.fail(startFailure({ _tag, message: "no" }));
+      yield* (yield* start()).ends(failed("HomeNotWritable"));
       const afterRefusal = yield* start();
       assert.deepStrictEqual(afterRefusal.told, []);
       yield* afterRefusal.ends(Exit.die(new TypeError("no such thing")));
       const afterDefect = yield* start();
       assert.strictEqual(afterDefect.told.at(-1), "crashed");
       yield* afterDefect.clear;
-      yield* afterDefect.ends(Exit.void);
+      yield* afterDefect.ends(failed("MigrationError"));
+      const afterFailure = yield* start();
+      assert.strictEqual(afterFailure.told.at(-1), "crashed");
+      yield* afterFailure.clear;
+      yield* afterFailure.ends(Exit.void);
     }),
   );
 
-  it.effect("is unclean when it left no word, unless the machine started since", () =>
+  it.effect("is unclean when it left no word, unless the machine may have started since", () =>
     Effect.gen(function* () {
       const killed = yield* start();
       const next = yield* start();
       assert.deepStrictEqual(next.told, ["unclean"]);
       const afterPowerCut = yield* start(-1);
       assert.deepStrictEqual(afterPowerCut.told, []);
-      for (const each of [killed, next, afterPowerCut]) yield* each.ends(Exit.void);
+      const onWindows = yield* start(null);
+      assert.deepStrictEqual(onWindows.told, []);
+      for (const each of [killed, next, afterPowerCut, onWindows]) yield* each.ends(Exit.void);
     }),
   );
 });

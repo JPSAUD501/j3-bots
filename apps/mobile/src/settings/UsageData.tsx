@@ -7,7 +7,14 @@ import { useNavigation } from "@react-navigation/native";
 import { ChevronRight, ExternalLink } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
-import { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon.tsx";
 import { AnimatedView } from "../conversation/animated.ts";
@@ -152,8 +159,15 @@ function SentEvents({ events }: { readonly events: ReadonlyArray<string> }) {
   );
 }
 
-/** What was sent fades in as its line opens; at once under reduced motion. */
+/** What was sent fades in as its line opens and out as it closes; at once under reduced motion. */
 const opening = FadeIn.duration(180);
+const closing = FadeOut.duration(140);
+const slide = reanimatedSpring(springs.slide);
+/** The lines under it make room, and close up, on a spring. */
+const making = LinearTransition.springify()
+  .mass(slide.mass)
+  .stiffness(slide.stiffness)
+  .damping(slide.damping);
 const pop = reanimatedSpring(springs.pop);
 
 function SentEvent({ line }: { readonly line: SentEventLine }) {
@@ -164,7 +178,7 @@ function SentEvent({ line }: { readonly line: SentEventLine }) {
   }, [open, turn]);
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 90}deg` }] }));
   return (
-    <View>
+    <AnimatedView layout={making}>
       <PressScale
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
@@ -178,7 +192,7 @@ function SentEvent({ line }: { readonly line: SentEventLine }) {
         {line.time !== null && <Text className="text-xs text-muted-foreground">{line.time}</Text>}
       </PressScale>
       {open && (
-        <AnimatedView entering={opening}>
+        <AnimatedView entering={opening} exiting={closing}>
           <Text
             selectable
             className="mb-2 rounded-md bg-muted p-3 font-mono text-xs text-foreground"
@@ -187,6 +201,6 @@ function SentEvent({ line }: { readonly line: SentEventLine }) {
           </Text>
         </AnimatedView>
       )}
-    </View>
+    </AnimatedView>
   );
 }

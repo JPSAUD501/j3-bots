@@ -34,8 +34,9 @@ export interface TelemetryMarks {
 const SentRow = Schema.Struct({ body: Schema.String });
 
 /**
- * The kept events' JSON text, newest first, each exactly as it was sent: what
- * "See what is sent" lists, and the diagnostics zip holds.
+ * The kept events' JSON text, each exactly as it was sent, what happened last
+ * first (a batch has what went wrong before the rest): what "See what is
+ * sent" lists, and the diagnostics zip holds.
  */
 export const sentBodies = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -43,7 +44,10 @@ export const sentBodies = Effect.gen(function* () {
     Request: Schema.Void,
     Result: SentRow,
     execute: () =>
-      sql`SELECT body FROM telemetry_sent ORDER BY sent_at DESC, rowid DESC LIMIT ${KEPT_SENT_EVENTS}`,
+      sql`
+        SELECT body FROM telemetry_sent ORDER BY body ->> '$.timestamp' DESC, rowid DESC
+        LIMIT ${KEPT_SENT_EVENTS}
+      `,
   })(undefined);
   return rows.map((row) => row.body);
 });
@@ -61,12 +65,10 @@ export class TelemetryStore extends Context.Service<
     readonly marks: Effect.Effect<TelemetryMarks>;
     /** Records the marks `changes` names; the others keep theirs. */
     readonly mark: (changes: Partial<TelemetryMarks>) => Effect.Effect<void>;
-    /**
-     * Counts one more problem told on `day`, unless it already told `most`:
-     * whether it may be. A database that takes no write lets it be told, as
-     * that is a thing to tell.
-     */
-    readonly countProblem: (day: string, most: number) => Effect.Effect<boolean>;
+    /** What was told of what went wrong, as `keepProblems` was last given it. */
+    readonly problems: Effect.Effect<string | null>;
+    /** Keeps `text` for the next start; a database that takes no write leaves this process's own. */
+    readonly keepProblems: (text: string) => Effect.Effect<void>;
     /** Keeps `bodies` as sent at `at`, and drops all but the newest `KEPT_SENT_EVENTS`. */
     readonly keepSent: (
       sent: ReadonlyArray<{ readonly uuid: string; readonly body: string }>,
@@ -89,6 +91,12 @@ export const layer = Layer.effect(
         SELECT install_id, active_day, last_version, told_update_run FROM telemetry_install
         WHERE id = 1
       `,
+    });
+
+    const readProblems = SqlSchema.findOneOption({
+      Request: Schema.Void,
+      Result: Schema.Struct({ problems_json: Schema.NullOr(Schema.String) }),
+      execute: () => sql`SELECT problems_json FROM telemetry_install WHERE id = 1`,
     });
 
     const install = Effect.gen(function* () {
@@ -137,19 +145,17 @@ export const layer = Layer.effect(
           `;
         }
       }, Effect.orDie),
-      countProblem: Effect.fn("TelemetryStore.countProblem")(
-        function* (day, most) {
-          yield* install;
-          const counted = yield* sql`
-          UPDATE telemetry_install
-          SET problems = CASE WHEN problem_day = ${day} THEN problems + 1 ELSE 1 END,
-              problem_day = ${day}
-          WHERE id = 1 AND (problem_day IS NOT ${day} OR problems < ${most})
-          RETURNING problems
-        `;
-          return counted.length > 0;
+      problems: readProblems(undefined).pipe(
+        Effect.map(Option.match({ onNone: () => null, onSome: (row) => row.problems_json })),
+        Effect.orElseSucceed(() => null),
+      ),
+      keepProblems: Effect.fn("TelemetryStore.keepProblems")(
+        function* (text) {
+          yield* sql`UPDATE telemetry_install SET problems_json = ${text} WHERE id = 1`;
         },
-        Effect.orElseSucceed(() => true),
+        Effect.catch((cause) =>
+          Effect.logDebug("What usage data told of errors was not kept", { cause }),
+        ),
       ),
       keepSent: Effect.fn("TelemetryStore.keepSent")(function* (sent, at) {
         if (sent.length === 0) return;

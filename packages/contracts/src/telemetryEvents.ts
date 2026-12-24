@@ -221,16 +221,19 @@ const TurnFinished = event("turn.finished", {
   failure: Schema.NullOr(FailureClass),
   durationSeconds: TelemetryCount,
   /**
-   * From what woke the bot to J3 Bots handing the turn to the engine. Null,
-   * as the last one, when another turn of the bot's was still running then,
-   * which it had to wait for.
+   * From the person's word that woke the bot to J3 Bots handing the turn to
+   * the engine. Null, as `wakeToWordMs`, when another turn of the bot's ran
+   * meanwhile, which it had to wait for, and when no word of theirs woke it: a
+   * routine or a teammate can wait hours for a usage limit to lift. The turn
+   * that goes on after such a limit has no wait of its own: all but
+   * `firstWordMs` is null.
    */
   queueMs: Schema.NullOr(TelemetryMillis),
   /** From there to the engine starting the turn. Null when the engine held it behind another turn. */
   startMs: Schema.NullOr(TelemetryMillis),
   /** From there to the first thing the bot said. Null, as the last one, for a turn that said nothing. */
   firstWordMs: Schema.NullOr(TelemetryMillis),
-  /** From what woke the bot to the first thing it said. */
+  /** From the person's word to the first thing the bot said. */
   wakeToWordMs: Schema.NullOr(TelemetryMillis),
 });
 
@@ -378,7 +381,7 @@ const EngineEnded = event("engine.ended", {
 /** The longest a request of each bucket of `rpc.timed` took, in milliseconds. */
 export const REQUEST_BUCKETS = [50, 100, 250, 500, 1_000, 2_500, 5_000] as const;
 
-/** A request's name in `J3Rpcs`, such as `messages.send`. */
+/** A request's name in `J3Rpcs`, such as `message.send`. */
 export const TelemetryRequest = Schema.String.check(
   Schema.isMaxLength(64),
   Schema.isPattern(/^[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)*$/),

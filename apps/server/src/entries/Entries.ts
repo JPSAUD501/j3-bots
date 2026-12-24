@@ -36,6 +36,7 @@ import { Flag, Time, timeText } from "../persistence/columns.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { Presence } from "../presence/Presence.ts";
 import { failureTag } from "../logs/failureTag.ts";
+import * as CaughtErrors from "../telemetry/CaughtErrors.ts";
 import { PhoneDeliveries } from "../phone/PhoneDeliveries.ts";
 
 /**
@@ -525,6 +526,7 @@ export const layer = Layer.effect(
           (cause) =>
             Effect.logError("The notification of an entry could not be handled").pipe(
               Effect.annotateLogs({ entryId: entry.id, failure: failureTag(cause) }),
+              Effect.andThen(CaughtErrors.report(cause)),
             ),
         ),
       );
