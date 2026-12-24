@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  type Language,
-  MAX_SCREEN_REQUEST_LENGTH,
-  type ScreenNames,
-  type ScreenSaid,
-} from "@j3-bots/contracts";
-import { answerIn } from "./answer.ts";
-import { asksPress, LEADS, type Place, pressIn, wordsOf } from "./press.ts";
+import { MAX_SCREEN_REQUEST_LENGTH, type ScreenNames, type ScreenSaid } from "@j3-bots/contracts";
+import { wordsOf } from "./words.ts";
 
 // What a person says to the bot on their screen, as they say it (decision
 // 0195). The words come about a second after they are said, a few at a time,
-// and end wherever the person is. Here is what they mean for when the bot is
-// asked: at the name of something on the screen, at a word that takes back
-// what came before it, and once the person stops. What the words ask for is
-// for the model alone.
+// and end wherever the person is. Here is what was said, how much of it the bot
+// was told, and when it is worth asking with: at the name of something on the
+// screen, once what it was told is taken back, and once the person stops. What
+// the words mean is for the model alone (`judging.ts`).
 //
 // Times are the caller's, in ms.
 
@@ -23,7 +17,7 @@ const PIECES_APART = 600;
 const WORDS_LATE = 1_500;
 /** How long a silence is no longer a breath. */
 const BREATH = 1_000;
-/** How long after its last word a yes or a no is all they say, once their voice has rested too. */
+/** How long after its last word an answer is all they say, once their voice has rested too. */
 const ANSWERED = 400;
 /**
  * How long a voice goes on with no words of it coming before it is taken for
@@ -34,45 +28,6 @@ const WORDLESS = 2_500;
 /** How many new words are worth asking with, and how many when no names are known. */
 const WORTH_ASKING = 5;
 const WORTH_ASKING_UNNAMED = 3;
-
-/** What, at the start of a clause, takes back what was said before it. */
-const TAKES_BACK: Readonly<Record<Language, RegExp>> = {
-  en: clauseStart("no", "wait", "stop", "sorry", "hold on", "actually", "i mean"),
-  // Not "no", which here is "in the".
-  "pt-BR": clauseStart(
-    "não",
-    "nao",
-    "espera",
-    "peraí",
-    "para",
-    "pare",
-    "desculpa",
-    "quer dizer",
-    "na verdade",
-    "aliás",
-  ),
-};
-
-/**
- * What takes back all that came before it, so that only what follows still
- * holds: a "no" that stands alone, as "não clica em" is one of what follows.
- */
-const AMENDS: Readonly<Record<Language, RegExp>> = {
-  en: amendsWith("no|wait|stop|hold on", "sorry|actually|i mean"),
-  "pt-BR": amendsWith("não|nao|espera|peraí|para|pare", "desculpa|quer dizer|na verdade|aliás"),
-};
-
-function amendsWith(alone: string, always: string): RegExp {
-  const ends = "(?=\\s*(?:[.,;:?!…—–]|$))";
-  return new RegExp(
-    `(?:^|[.,;:?!…—–]| -)\\s*(?:(?:${alone})${ends}|(?:${always})(?![\\p{L}\\p{N}]))`,
-    "giu",
-  );
-}
-
-function clauseStart(...words: ReadonlyArray<string>): RegExp {
-  return new RegExp(`(?:^|[.,;:?!…—–]| -) *(?:${words.join("|")})(?![\\p{L}\\p{N}])`, "giu");
-}
 
 /** The ways to say `name` from one of its later words on: "Olívia Barros" for "Excluir Olívia Barros". */
 const tailsOf = (name: ReadonlyArray<string>): ReadonlyArray<string> =>
@@ -115,9 +70,16 @@ const pointedAt = (
  */
 export type TalkStage = "idle" | "listening" | "thinking" | "acting";
 
+/** Some of what was said, and where it begins and ends in all that ever was. */
+export interface Stretch {
+  readonly text: string;
+  readonly from: number;
+  readonly to: number;
+}
+
 export interface Talk {
   /** The microphone is on: words come `live`, as they are said, or a recording at a time. */
-  readonly begin: (language: Language, live: boolean) => void;
+  readonly begin: (live: boolean) => void;
   /** The next of what is heard live, often a part of a word. */
   readonly piece: (text: string, now: number) => void;
   /**
@@ -130,35 +92,35 @@ export interface Talk {
   readonly voiced: (now: number) => void;
   /** Nothing hears the microphone any more: only what was recorded is still to come. */
   readonly end: () => void;
-  /** What can be pressed on the screen: all of it, once `whole`. */
-  readonly named: (names: ScreenNames, whole: boolean) => void;
+  /** What can be pressed on the screen. */
+  readonly named: (names: ScreenNames) => void;
   readonly speaking: (now: number) => boolean;
   /** When the person will have stopped, if nothing more is heard. */
   readonly restsAt: () => number;
   /** What was said since the request began. */
   readonly words: () => string;
+  /** The same as it is judged, or only what the bot was not told with `since`; null when that holds no words. */
+  readonly said: (of: "all" | "since") => Stretch | null;
+  /** What of it the bot was told. */
+  readonly told: () => string;
   /** Whether the bot is to be asked, or asked again, with what was said. */
   readonly asks: (stage: TalkStage, now: number) => boolean;
-  /**
-   * What all they said since the request began, or since the bot was last
-   * told with `since`, or what they wrote, asks to be pressed; null when it asks for
-   * anything else or leaves a doubt.
-   */
-  readonly press: (of: "all" | "since" | { readonly written: string }, now: number) => Place | null;
+  /** What of the things on the screen the end of `said` names, by its words; the thing is null when several have them. */
+  readonly pointed: (
+    said: string,
+  ) => { readonly words: string; readonly thing: ScreenNames[number] | null } | null;
   /** A question, or a step left to them, shows from now on: what they say next may answer it. */
   readonly asked: (now: number) => void;
-  /**
-   * The answer in what they said since: to `question`, or, with none, that they
-   * did their step. It holds once it is `sureAt` and nothing more came; null for
-   * no words yet, or for words that say more.
-   */
-  readonly answers: (
-    question: string | null,
-  ) => { readonly yes: boolean; readonly sureAt: number } | null;
+  /** What they said since, and before it without the bot having been told; null when neither holds words. */
+  readonly answer: () => (Stretch & { readonly before: string }) | null;
+  /** When what they said is all of an answer, unless more comes first. */
+  readonly sureAt: () => number;
   /** What was said until now has served: it is nothing new to the bot. */
   readonly settle: () => void;
   /** Whether there are words the bot was not told. */
   readonly fresh: () => boolean;
+  /** What was said until `to` takes back what they asked for. */
+  readonly takeBack: (to: number) => void;
   /** Whether what the bot was told was taken back since. */
   readonly takenBack: () => boolean;
   /** Whether the bot was last told all of what was said, the person having stopped. */
@@ -178,15 +140,18 @@ export interface Talk {
 }
 
 export const makeTalk = (): Talk => {
-  let language: Language = "en";
   let live = true;
   let places: ScreenNames = [];
-  let isWhole = false;
   let names: ReadonlyArray<ReadonlyArray<string>> = [];
   /** All that was said since the request began, and how much of it the bot was told. */
   let text = "";
   let told = "";
   let toldBefore = "";
+  /** How much was said before all of that, so that a place in it stays the same one. */
+  let base = 0;
+  /** Until where what was asked for is taken back, and until where that is no more news to the bot. */
+  let backTo = 0;
+  let servedTo = 0;
   let toldOver = true;
   let lastPiece = Number.NEGATIVE_INFINITY;
   let lastVoice = Number.NEGATIVE_INFINITY;
@@ -201,13 +166,10 @@ export const makeTalk = (): Talk => {
   let beforeAsked = 0;
   let unwrittenBefore = 0;
 
-  /** How many words that take back were in it when the bot was to be asked anew: they are part of what it is asked. */
-  let served = 0;
-
-  const backsIn = (said: string) => said.match(TAKES_BACK[language])?.length ?? 0;
   const hasWords = (said: string) => /[\p{L}\p{N}]/u.test(said);
   /** The words from the first of them on: what the live voice puts before it ends what came earlier. */
-  const shown = () => text.replace(/^[^\p{L}\p{N}]+/u, "").trimEnd();
+  const clean = (said: string) => said.replace(/^[^\p{L}\p{N}]+/u, "").trimEnd();
+  const end = () => base + text.length;
   const restsAt = () =>
     Math.max(
       lastPiece + PIECES_APART,
@@ -217,27 +179,22 @@ export const makeTalk = (): Talk => {
     );
   const speaking = (now: number) => unwritten > 0 || now < restsAt();
   const fresh = () => hasWords(text.slice(told.length));
-  const takenBack = () => fresh() && backsIn(text) > Math.max(served, backsIn(told));
+  const takenBack = () => fresh() && backTo > Math.max(servedTo, base + told.length);
   /** Whether live words that come `now` were said before the question: they come late. */
   const isBeforeAsked = (now: number) =>
     now < (voiceBegan >= askedOn ? voiceBegan + WORDS_LATE - BREATH : askedOn + WORDS_LATE);
-  /** How many words there are but for the courtesy before them, which asks nothing yet. */
-  const worthOf = (words: ReadonlyArray<string>) => {
-    const from = words.findIndex((word) => !LEADS[language].has(word));
-    return from === -1 ? 0 : words.length - from;
-  };
-  const forget = (said: string) => {
-    beforeAsked = Math.max(0, beforeAsked - (text.length - said.length));
-    text = said;
+  /** Leaves only the end of what was said, from `at` on, all of it new to the bot. */
+  const forget = (at: number) => {
+    beforeAsked = Math.max(0, beforeAsked - at);
+    base += at;
+    text = text.slice(at);
     told = "";
     toldBefore = "";
     toldOver = true;
-    served = 0;
   };
 
   return {
-    begin: (spoken, asSaid) => {
-      language = spoken;
+    begin: (asSaid) => {
       live = asSaid;
     },
     piece: (more, now) => {
@@ -274,9 +231,8 @@ export const makeTalk = (): Talk => {
       lastPiece = Number.NEGATIVE_INFINITY;
       lastVoice = Number.NEGATIVE_INFINITY;
     },
-    named: (now, whole) => {
+    named: (now) => {
       places = now;
-      isWhole = whole;
       // Once each: two of one name would leave none that goes furthest.
       names = [...new Set(now.flatMap(({ name }) => tailsOf(wordsOf(name))))].map((name) =>
         name.split(" "),
@@ -284,7 +240,13 @@ export const makeTalk = (): Talk => {
     },
     speaking,
     restsAt,
-    words: shown,
+    words: () => clean(text),
+    said: (of) => {
+      const from = of === "all" ? 0 : told.length;
+      const said = clean(text.slice(from));
+      return said === "" ? null : { text: said, from: base + from, to: end() };
+    },
+    told: () => clean(told),
     asks: (stage, now) => {
       if (stage !== "idle" && takenBack()) return true;
       if (stage === "acting") return false;
@@ -297,46 +259,38 @@ export const makeTalk = (): Talk => {
       if (name !== null && name !== pointedAt(before, names)) return true;
       if (stage === "thinking") return false;
       const worth = names.length > 0 ? WORTH_ASKING : WORTH_ASKING_UNNAMED;
-      return stopped || worthOf(said) - worthOf(before) >= worth;
+      return stopped || said.length - before.length >= worth;
     },
-    press: (of, now) => {
-      const isWritten = typeof of === "object";
-      const said = isWritten ? of.written : of === "all" ? text : text.slice(told.length);
-      const over = isWritten || !speaking(now);
-      const back = isWritten ? undefined : [...said.matchAll(AMENDS[language])].at(-1);
-      const from = back === undefined ? 0 : back.index + back[0].length;
-      // Taken back with nothing in its place: "por favor, não clica ainda".
-      if (!isWritten && backsIn(said.slice(from)) > 0) return null;
-      const before = isWritten ? "" : text.slice(0, text.length - said.length + from);
-      const amends = back !== undefined && asksPress(before, language);
-      return pressIn(said.slice(from), {
-        language,
-        names: places,
-        whole: isWhole,
-        over,
-        amends,
-      });
+    pointed: (said) => {
+      const words = pointedAt(wordsOf(said), names);
+      if (words === null) return null;
+      const [thing, other] = places.filter(({ name }) => tailsOf(wordsOf(name)).includes(words));
+      return { words, thing: thing !== undefined && other === undefined ? thing : null };
     },
     asked: (now) => {
       askedOn = now;
       beforeAsked = text.length;
       unwrittenBefore = unwritten;
     },
-    answers: (question) => {
-      const answer = answerIn(text.slice(beforeAsked), { language, question });
-      if (answer === null) return null;
-      const sureAt =
-        unwritten > 0
-          ? Number.POSITIVE_INFINITY
-          : live
-            ? // A room may never be still.
-              Math.max(lastPiece + ANSWERED, Math.min(lastVoice + BREATH, lastPiece + WORDS_LATE))
-            : lastVoice + BREATH;
-      return { yes: answer === "yes", sureAt };
+    answer: () => {
+      const from = Math.max(told.length, beforeAsked);
+      const said = clean(text.slice(from));
+      const before = clean(text.slice(told.length, from));
+      return said === "" && before === ""
+        ? null
+        : { text: said, before, from: base + from, to: end() };
+    },
+    sureAt: () => {
+      if (unwritten > 0) return Number.POSITIVE_INFINITY;
+      return live
+        ? // A room may never be still.
+          Math.max(lastPiece + ANSWERED, Math.min(lastVoice + BREATH, lastPiece + WORDS_LATE))
+        : lastVoice + BREATH;
     },
     settle: () => {
       // What they said before the question, and the bot was not told, is still new to it.
-      if (worthOf(wordsOf(text.slice(told.length, beforeAsked))) > 0) {
+      if (hasWords(text.slice(told.length, beforeAsked))) {
+        base += text.length - beforeAsked;
         text = text.slice(0, beforeAsked);
       } else {
         told = text;
@@ -346,6 +300,9 @@ export const makeTalk = (): Talk => {
       lastVoice = Number.NEGATIVE_INFINITY;
     },
     fresh,
+    takeBack: (to) => {
+      backTo = Math.max(backTo, to);
+    },
     takenBack,
     whole: () => toldOver,
     tell: (now) => {
@@ -354,19 +311,19 @@ export const makeTalk = (): Talk => {
       toldBefore = told;
       told = text;
       toldOver = over;
-      return { text: shown().slice(-MAX_SCREEN_REQUEST_LENGTH).trim(), over };
+      return { text: clean(text).slice(-MAX_SCREEN_REQUEST_LENGTH).trim(), over };
     },
     untell: () => {
       told = toldBefore;
     },
     renew: () => {
-      forget(text);
-      served = backsIn(text);
+      forget(0);
+      servedTo = end();
     },
-    next: () => forget(text.slice(told.length)),
-    clear: () => forget(""),
+    next: () => forget(told.length),
+    clear: () => forget(text.length),
     void: (now) => {
-      forget("");
+      forget(text.length);
       voided += unwritten;
       unwritten = 0;
       unwrittenBefore = 0;

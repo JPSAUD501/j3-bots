@@ -61,7 +61,7 @@ export const makeHearing = Effect.fn("ScreenHearing.make")(function* (input: {
   const phrases = yield* Queue.unbounded<Phrase>();
   /** The accounts that did not take a call, or lost it, the latest last: the others go first. */
   const silent = new Set<ProviderId>();
-  const writeDown = yield* makeAside({ instructions: SCREEN_PHRASE_INSTRUCTIONS, turns: PHRASES });
+  const writer = yield* makeAside({ instructions: SCREEN_PHRASE_INSTRUCTIONS, turns: PHRASES });
 
   const deaf =
     (id: ScreenListenId) =>
@@ -159,7 +159,7 @@ export const makeHearing = Effect.fn("ScreenHearing.make")(function* (input: {
     const account = (yield* input.accounts).find(({ model }) => model.hears);
     if (account === undefined) return yield* nobody;
     const written = yield* Stream.mkString(
-      writeDown(account, { text: "", picture: null, speech: wav }),
+      writer.turn(account, () => ({ text: "", picture: null, speech: wav })),
     );
     // A dash alone is how it says there were none.
     return /\p{L}|\p{N}/u.test(written) ? written.trim() : "";

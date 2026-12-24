@@ -38,6 +38,7 @@ import { failureTag } from "../logs/failureTag.ts";
 import type { ScreenAccount } from "./accounts.ts";
 import { orLost } from "./aside.ts";
 import { EMPTIES, lineCutter, readLine, soFar, textOf, typedBy, typing } from "./commands.ts";
+import { makeJudge } from "./judge.ts";
 import { makeNames } from "./names.ts";
 import { holdsUp, type ScreenEnd, type ScreenRecord, type ScreenRecords } from "./ScreenRecords.ts";
 
@@ -61,6 +62,7 @@ const MAX_EMPTY_REPLIES = 2;
 type Request = Extract<ScreenClientFrame, { readonly type: "request" }>;
 type Looked = Extract<ScreenClientFrame, { readonly type: "looked" }>;
 type Glance = Extract<ScreenClientFrame, { readonly type: "glance" }>;
+type Heard = Extract<ScreenClientFrame, { readonly type: "heard" }>;
 type ReplyEnd = Extract<ScreenServerFrame, { readonly type: "reply-end" }>;
 
 /** A look, with the picture it is of: the one sent before it, when it brought none. */
@@ -126,6 +128,8 @@ export interface ScreenRun {
   readonly looked: (looked: Looked) => Effect.Effect<void>;
   /** Shows the model the screen while no request runs, and has what is on it named. */
   readonly glance: (glance: Glance) => Effect.Effect<void>;
+  /** Says what the person's words mean for what is on the screen as they say them. */
+  readonly heard: (heard: Heard) => Effect.Effect<void>;
   /** Takes the person's answer to a question of the request that runs. */
   readonly answered: (id: ScreenCommandId, yes: boolean) => Effect.Effect<void>;
   /** Ends the request that runs, if any. */
@@ -219,6 +223,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
   const requests = yield* FiberHandle.make<void, never>();
   const glances = yield* FiberHandle.make<void, never>();
   const names = yield* makeNames(send);
+  const judge = yield* makeJudge(send);
 
   let replies = 0;
   let commands = 0;
@@ -262,6 +267,11 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
   let seat: Seat | null = null;
   // The first conversation opens with the link, so the first request finds it ready.
   let next: Fiber.Fiber<Exit.Exit<Seat, RequestFailed>> | null = yield* prepare;
+  // Those that judge the person's words come after it, which is waited for first.
+  yield* Fiber.join(next).pipe(
+    Effect.andThen(Effect.suspend(() => judge.ready(account))),
+    Effect.forkIn(seats),
+  );
 
   const leaveSeat = Effect.gen(function* () {
     if (seat === null) return;
@@ -305,6 +315,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
         Effect.forkIn(seats),
       );
     }
+    yield* judge.ready(to);
     yield* input.moved(to);
   });
 
@@ -861,6 +872,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       if (isWorking()) yield* names.of(account, latest, pictures);
       else yield* FiberHandle.run(glances, lookAhead(latest, glance.pointer));
     }),
+    heard: (heard) => Effect.suspend(() => judge.of(account, heard)),
     answered: (id, yes) => Effect.suspend(() => kept?.answered(id, yes) ?? Effect.void),
     stop: FiberHandle.clear(requests),
     working: Effect.sync(isWorking),

@@ -4,6 +4,7 @@ import {
   type ScreenClientFrame,
   type ScreenCommand,
   ScreenCommandId,
+  type ScreenMeaning,
   ScreenReplyId,
   type ScreenServerFrame,
 } from "@j3-bots/contracts";
@@ -51,11 +52,25 @@ const box = (at: number, text: string | null): ScreenCommand => ({
   text,
 });
 
+type Asks = Extract<ScreenClientFrame, { readonly type: "heard" }>;
+/** What the bot's own model says the words mean, by name when it is a press; null for no answer yet. */
+type Judge = (
+  asked: Asks,
+) => Exclude<ScreenMeaning["_tag"], "press"> | { readonly press: string } | null;
+/** How long that takes. */
+const JUDGED_MS = 200;
+
 type Next = Extract<ScreenServerFrame, { readonly type: "reply-end" }>["next"];
 
 /** A run on a screen the test makes up, and what it did there. */
-const openRun = Effect.fn("test.openRun")(function* (changes: Partial<RunPorts> = {}) {
+const openRun = Effect.fn("test.openRun")(function* (
+  changes: Partial<RunPorts> = {},
+  judge: Judge = () => "wait",
+) {
   const said: Array<ScreenClientFrame> = [];
+  const judged: Array<Asks> = [];
+  let names: ReadonlyArray<string> = [];
+  const scope = yield* Effect.scope;
   const acts: Array<HandsAct> = [];
   let letGo = 0;
   /** What became of the pointer an act kept. */
@@ -63,7 +78,31 @@ const openRun = Effect.fn("test.openRun")(function* (changes: Partial<RunPorts> 
   let holds = false;
   let view: RunView | null = null;
   const run = yield* makeRun({
-    say: (frame) => Effect.sync(() => void said.push(frame)),
+    say: (frame) =>
+      Effect.suspend(() => {
+        if (frame.type !== "heard") {
+          said.push(frame);
+          return Effect.void;
+        }
+        judged.push(frame);
+        names = frame.names ?? names;
+        const its = names;
+        return Effect.sleep(JUDGED_MS).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              const means = judge(frame);
+              if (means === null) return;
+              const meaning: ScreenMeaning =
+                typeof means === "string"
+                  ? { _tag: means }
+                  : { _tag: "press", nth: its.indexOf(means.press) };
+              run.heard({ type: "judged", id: frame.id, meaning });
+            }),
+          ),
+          Effect.forkIn(scope),
+          Effect.asVoid,
+        );
+      }),
     hands: {
       act: (act, played = () => {}) =>
         Effect.sync(() => void acts.push(act)).pipe(
@@ -103,6 +142,8 @@ const openRun = Effect.fn("test.openRun")(function* (changes: Partial<RunPorts> 
   return {
     run,
     said,
+    /** What was asked about their words, which `said` leaves out. */
+    judged,
     acts,
     letGo: () => letGo,
     loans,
@@ -621,7 +662,7 @@ it.effect("goes to where a click is, whatever the reply before it was about to c
   Effect.gen(function* () {
     const { run, said, view, acts } = yield* openRun();
     const id = ScreenCommandId.make(1);
-    run.spoken({ _tag: "begins", language: "en", live: true });
+    run.spoken({ _tag: "begins", live: true });
     run.spoken({ _tag: "piece", text: "Open the orders" });
     yield* TestClock.adjust(5_000);
     const asked = said.findLast(({ type: kind }) => kind === "request");
@@ -733,9 +774,18 @@ it.effect("uses nothing while the person writes in the bar, and looks again afte
 
 /** Has the run hear `words` now, as a live voice gives them. */
 const hears = (run: ScreenRun, words: string) => run.spoken({ _tag: "piece", text: words });
-const listens: Spoken = { _tag: "begins", language: "en", live: true };
+const listens: Spoken = { _tag: "begins", live: true };
 /** How long after its last words a person has stopped. */
 const STOPS_MS = 600;
+/** A screen that stays as it is. */
+const still = () => Effect.succeed({ picture: PICTURE, pointer: null });
+const ORDERS = { press: "Orders" };
+const CUSTOMERS = { press: "Customers" };
+/** Judges by the first of these that what was said ends with. */
+const byEnd =
+  (ends: Readonly<Record<string, ReturnType<Judge>>>): Judge =>
+  ({ said }) =>
+    Object.entries(ends).find(([end]) => said.endsWith(end))?.[1] ?? "wait";
 
 it.effect(
   "asks for what is said while it is, and shows nothing of it until the bot does something",
@@ -778,11 +828,13 @@ const named = (picture: number): ScreenServerFrame => ({
 
 it.effect("presses by itself what is said whole, once, and has the bot see what came of it", () =>
   Effect.gen(function* () {
-    const { run, said, acts } = yield* openRun();
+    const { run, said, acts, view } = yield* openRun({ look: still }, byEnd({ orders: ORDERS }));
     run.spoken(listens);
     yield* TestClock.adjust(0);
     run.heard(named(1));
     hears(run, "Open the orders");
+    // The arrow is on its way while the words are judged.
+    assert.deepStrictEqual(view().cursor?.to, { x: 201, y: 101 });
     yield* TestClock.adjust(FIRST_ACT_MS);
     assert.strictEqual(acts.length, 1);
     hears(run, " and");
@@ -796,7 +848,9 @@ it.effect("presses by itself what is said whole, once, and has the bot see what 
 
 it.effect("takes a yes said aloud to its question, and nothing said before it", () =>
   Effect.gen(function* () {
-    const { run, acts, view, reply, lastLook } = yield* openRun();
+    const { run, acts, view, reply, lastLook } = yield* openRun({}, ({ moment, said }) =>
+      moment._tag === "question" && said.startsWith("Yes") ? "yes" : "wait",
+    );
     const question: ScreenCommand = { _tag: "ask", text: "Delete the order?" };
     run.spoken(listens);
     run.spoken({ _tag: "voiced" });
@@ -818,20 +872,20 @@ it.effect("takes a yes said aloud to its question, and nothing said before it", 
     assert.strictEqual(acts.length, 1);
     yield* TestClock.adjust(1_000);
     assert.deepStrictEqual(reasons(lastLook()), ["answered", "done"]);
-    assert.isNull(lastLook().said);
+    assert.strictEqual(lastLook().said?.text, "Delete the order okay");
   }).pipe(Effect.scoped),
 );
 
 it.effect("tells the bot all that was asked when it presses after the bot was told", () =>
   Effect.gen(function* () {
-    const { run, said, acts, reply } = yield* openRun();
+    const { run, said, acts, reply } = yield* openRun({}, byEnd({ "make one": ORDERS }));
     run.spoken(listens);
     yield* TestClock.adjust(0);
     hears(run, "Open the orders and make one");
     yield* TestClock.adjust(STOPS_MS);
     // What is on the screen is known only now, with the bot asked already.
     run.heard(named(2));
-    yield* TestClock.adjust(STOPS_MS + FIRST_ACT_MS);
+    yield* TestClock.adjust(STOPS_MS + JUDGED_MS + FIRST_ACT_MS);
     assert.strictEqual(acts.length, 1);
     const request = said.at(-1);
     assert(request?.type === "request" && request.wish._tag === "said");
@@ -854,9 +908,10 @@ it.effect(
   () =>
     Effect.gen(function* () {
       let shown = { ...PICTURE };
-      const { run, said, acts } = yield* openRun({
-        look: () => Effect.succeed({ picture: shown, pointer: null }),
-      });
+      const { run, said, acts } = yield* openRun(
+        { look: () => Effect.succeed({ picture: shown, pointer: null }) },
+        byEnd({ orders: ORDERS, customers: CUSTOMERS }),
+      );
       run.spoken(listens);
       yield* TestClock.adjust(0);
       run.heard(named(1));
@@ -870,14 +925,17 @@ it.effect(
       const last = said.findLast(({ type }) => type === "looked" || type === "request");
       assert(last?.type === "request");
       run.heard(named(2));
-      yield* TestClock.adjust(FIRST_ACT_MS);
+      yield* TestClock.adjust(JUDGED_MS + FIRST_ACT_MS);
       assert.strictEqual(acts.length, 2);
     }).pipe(Effect.scoped),
 );
 
 it.effect("presses nothing by itself when they go on to say something else", () =>
   Effect.gen(function* () {
-    const { run, said, acts } = yield* openRun();
+    const { run, said, acts } = yield* openRun(
+      { look: still },
+      byEnd({ orders: ORDERS, yesterday: "other" }),
+    );
     run.spoken(listens);
     yield* TestClock.adjust(0);
     run.heard(named(1));
@@ -892,39 +950,70 @@ it.effect("presses nothing by itself when they go on to say something else", () 
   }).pipe(Effect.scoped),
 );
 
-it.effect("waits with a press they go on to say the place of, and does it once they did", () =>
-  Effect.gen(function* () {
-    const { run, acts } = yield* openRun();
-    run.spoken(listens);
-    yield* TestClock.adjust(0);
-    run.heard(named(1));
-    hears(run, "Open the orders");
-    yield* TestClock.adjust(100);
-    hears(run, ", there on the");
-    yield* TestClock.adjust(STOPS_MS - 100);
-    assert.deepStrictEqual(acts, []);
-    hears(run, " left");
-    yield* TestClock.adjust(FIRST_ACT_MS);
-    assert.strictEqual(acts.length, 1);
-  }).pipe(Effect.scoped),
+it.effect(
+  "waits with a press while what they go on to say is unclear, and does it once it is not",
+  () =>
+    Effect.gen(function* () {
+      const { run, acts } = yield* openRun(
+        { look: still },
+        byEnd({ orders: ORDERS, left: ORDERS }),
+      );
+      run.spoken(listens);
+      yield* TestClock.adjust(0);
+      run.heard(named(1));
+      hears(run, "Open the orders");
+      yield* TestClock.adjust(100);
+      hears(run, ", there on the");
+      yield* TestClock.adjust(STOPS_MS - 100);
+      assert.deepStrictEqual(acts, []);
+      hears(run, " left");
+      yield* TestClock.adjust(JUDGED_MS + FIRST_ACT_MS);
+      assert.strictEqual(acts.length, 1);
+    }).pipe(Effect.scoped),
 );
 
 it.effect("presses what they correct themselves to, and nothing once they take it back", () =>
   Effect.gen(function* () {
-    for (const [more, presses] of [
-      [", no, customers", 1],
-      [", please, no", 0],
+    for (const [more, meaning, at] of [
+      [", no, customers", CUSTOMERS, { x: 802, y: 202 }],
+      [", please, no", "stop", null],
     ] as const) {
-      const { run, acts } = yield* openRun();
+      const { run, acts } = yield* openRun(
+        { look: still },
+        byEnd({ orders: ORDERS, [more]: meaning }),
+      );
       run.spoken(listens);
       yield* TestClock.adjust(0);
       run.heard(named(1));
       hears(run, "Open the orders");
       yield* TestClock.adjust(100);
       hears(run, more);
-      yield* TestClock.adjust(STOPS_MS + FIRST_ACT_MS);
-      assert.strictEqual(acts.length, presses, more);
+      yield* TestClock.adjust(STOPS_MS + 2 * FIRST_ACT_MS);
+      assert.deepStrictEqual(
+        acts.map((act) => (act._tag === "click" ? act.at : null)),
+        at === null ? [] : [at],
+      );
     }
+  }).pipe(Effect.scoped),
+);
+
+it.effect("presses nothing they took back before that could be judged", () =>
+  Effect.gen(function* () {
+    const { run, acts } = yield* openRun(
+      { look: still },
+      byEnd({ orders: ORDERS, please: ORDERS, wait: "stop" }),
+    );
+    run.spoken(listens);
+    yield* TestClock.adjust(0);
+    run.heard(named(1));
+    hears(run, "Open the orders");
+    yield* TestClock.adjust(ARRIVES_MS - JUDGED_MS / 2);
+    hears(run, " please");
+    yield* TestClock.adjust(0);
+    // As many as can be are being judged.
+    hears(run, ". No, wait");
+    yield* TestClock.adjust(STOPS_MS + 2 * FIRST_ACT_MS);
+    assert.deepStrictEqual(acts, []);
   }).pipe(Effect.scoped),
 );
 
@@ -955,7 +1044,7 @@ it.effect("leaves no trace of talk that asked nothing, and asks with what comes 
 
 it.effect("asks anew with what was said just as the bot ended the request before", () =>
   Effect.gen(function* () {
-    const { run, said } = yield* openRun();
+    const { run, said } = yield* openRun({}, byEnd({ "the customers": "stop" }));
     run.spoken(listens);
     hears(run, "Open the orders.");
     yield* TestClock.adjust(STOPS_MS);
@@ -964,7 +1053,7 @@ it.effect("asks anew with what was said just as the bot ended the request before
     const reply = ScreenReplyId.make(1);
     run.heard({ type: "reply", request: request.id, reply });
     hears(run, " No, the customers");
-    yield* TestClock.adjust(0);
+    yield* TestClock.adjust(JUDGED_MS);
     assert.strictEqual(said.at(-1)?.type, "looked");
     // On its way since before that look.
     run.heard({ type: "reply-end", reply, next: "nothing" });
@@ -977,14 +1066,14 @@ it.effect("asks anew with what was said just as the bot ended the request before
 
 it.effect("stops an act whose request was taken back, and says what was said instead", () =>
   Effect.gen(function* () {
-    const { run, acts, reply, lastLook } = yield* openRun();
+    const { run, acts, reply, lastLook } = yield* openRun({}, byEnd({ "No,": "stop" }));
     run.spoken(listens);
     hears(run, "Open the orders.");
     yield* TestClock.adjust(0);
     yield* reply([click(10, 10), click(20, 20)]);
-    yield* TestClock.adjust(ARRIVES_MS - 50);
+    yield* TestClock.adjust(ARRIVES_MS - JUDGED_MS - 50);
     hears(run, " No,");
-    yield* TestClock.adjust(0);
+    yield* TestClock.adjust(JUDGED_MS);
     assert.deepStrictEqual(acts, []);
     assert.deepStrictEqual(reasons(lastLook()), ["said", "skipped"]);
     assert.deepStrictEqual(lastLook().said, { text: "Open the orders. No,", over: false });
@@ -1064,7 +1153,10 @@ it.effect(
 
 it.effect("takes what says more than a yes to a question for more to know", () =>
   Effect.gen(function* () {
-    const { run, said, view, reply, lastLook } = yield* openRun();
+    const { run, said, view, reply, lastLook } = yield* openRun(
+      {},
+      byEnd({ "the other one": "other" }),
+    );
     run.spoken(listens);
     hears(run, "Delete the order");
     yield* TestClock.adjust(0);
@@ -1082,7 +1174,7 @@ it.effect("takes what says more than a yes to a question for more to know", () =
 
 it.effect("tells what they said as the question went up, once they answered it", () =>
   Effect.gen(function* () {
-    const { run, acts, reply, lastLook } = yield* openRun();
+    const { run, acts, reply, lastLook } = yield* openRun({}, byEnd({ Yes: "yes" }));
     run.spoken(listens);
     hears(run, "Delete the order");
     yield* TestClock.adjust(0);
@@ -1128,16 +1220,17 @@ it.effect(
 
 it.effect("tells the bot what was said while a written request began", () =>
   Effect.gen(function* () {
-    const { run, acts, reply, lastLook } = yield* openRun({
-      look: () => Effect.as(Effect.sleep(300), { picture: { ...PICTURE }, pointer: null }),
-    });
+    const { run, acts, reply, lastLook } = yield* openRun(
+      { look: () => Effect.as(Effect.sleep(300), { picture: { ...PICTURE }, pointer: null }) },
+      () => "stop",
+    );
     run.spoken(listens);
     run.ask(wrote("open the orders"));
     yield* TestClock.adjust(100);
     hears(run, "No, wait");
     yield* TestClock.adjust(200);
     yield* reply([click(10, 10)]);
-    yield* TestClock.adjust(300);
+    yield* TestClock.adjust(300 + JUDGED_MS);
     assert.strictEqual(lastLook().said?.text, "No, wait");
     assert.deepStrictEqual(acts, []);
   }).pipe(Effect.scoped),
@@ -1215,7 +1308,10 @@ it.effect(
   () =>
     Effect.gen(function* () {
       let left = 0;
-      const { run, said, reply } = yield* openRun({ leave: () => void (left += 1) });
+      const { run, said, reply } = yield* openRun(
+        { leave: () => void (left += 1) },
+        byEnd({ "open the orders": "stop" }),
+      );
       const goodbye = [{ _tag: "done", text: "Bye, then.", leaves: true }] as const;
       const speaks = Effect.fnUntraced(function* (words: string) {
         for (let part = 0; part < 4; part++) {
@@ -1269,16 +1365,19 @@ it.effect(
 it.effect("presses what the app in use names, unless something else is there by then", () =>
   Effect.gen(function* () {
     for (const there of ["Orders", "Subscribe"]) {
-      const { run, acts } = yield* openRun({
-        things: {
-          on: () =>
-            Effect.succeed({
-              placed: [{ name: "Orders", at: { x: 100, y: 50 }, area: null, leads: true }],
-              whole: true,
-            }),
-          namesAt: () => Effect.succeed([there]),
+      const { run, acts } = yield* openRun(
+        {
+          things: {
+            on: () =>
+              Effect.succeed({
+                placed: [{ name: "Orders", at: { x: 100, y: 50 }, area: null, leads: true }],
+                whole: true,
+              }),
+            namesAt: () => Effect.succeed([there]),
+          },
         },
-      });
+        () => ORDERS,
+      );
       run.spoken(listens);
       yield* TestClock.adjust(0);
       hears(run, "Open the orders");

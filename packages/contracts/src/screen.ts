@@ -14,7 +14,7 @@ import { ComputerSystem } from "./computer.ts";
  * The screen link's own version, apart from `PROTOCOL_VERSION`: an app and a
  * server that speak different ones close the link.
  */
-export const SCREEN_LINK_PROTOCOL_VERSION = 5;
+export const SCREEN_LINK_PROTOCOL_VERSION = 6;
 
 /** How often a screen link says it is there. */
 export const SCREEN_PING_SECONDS = 20;
@@ -303,6 +303,45 @@ export const ScreenNames = Schema.Array(
 ).check(Schema.isMaxLength(MAX_SCREEN_NAMES));
 export type ScreenNames = typeof ScreenNames.Type;
 
+/** The app's own number of each time it asks what the person's words mean, counting up. */
+export const ScreenHeardId = PositiveInt.pipe(Schema.brand("ScreenHeardId"));
+export type ScreenHeardId = typeof ScreenHeardId.Type;
+
+/** How many of them the server judges at once. */
+export const SCREEN_JUDGES = 2;
+
+const Words = Schema.String.check(Schema.isMaxLength(MAX_SCREEN_REQUEST_LENGTH));
+
+/**
+ * What is on the screen as the person says something, which their words are
+ * judged by: a `question` of the bot's or a `step` it left to them, with the
+ * words beside it (`told`) and what they had said `before` it showed, untold;
+ * what the bot is `busy` with, in the words it was `asked` in; or `free`, the
+ * app having `pressed` something for them just before, or the bot `leaving`.
+ */
+export const ScreenMoment = Schema.Union([
+  Schema.TaggedStruct("question", { text: Label, told: Schema.NullOr(Label), before: Words }),
+  Schema.TaggedStruct("step", { told: Schema.NullOr(Label), before: Words }),
+  Schema.TaggedStruct("busy", { asked: Words }),
+  Schema.TaggedStruct("free", { pressed: Schema.NullOr(Label), leaving: Schema.Boolean }),
+]);
+export type ScreenMoment = typeof ScreenMoment.Type;
+
+/**
+ * What the words mean then: a `yes` or a `no` to what waits for one; one
+ * `press` of the `nth` of the names, first of all; a `stop` to what they had
+ * asked; anything `other`; or nothing yet, for which to `wait`.
+ */
+export const ScreenMeaning = Schema.Union([
+  Schema.TaggedStruct("yes", {}),
+  Schema.TaggedStruct("no", {}),
+  Schema.TaggedStruct("press", { nth: NonNegativeInt }),
+  Schema.TaggedStruct("stop", {}),
+  Schema.TaggedStruct("other", {}),
+  Schema.TaggedStruct("wait", {}),
+]);
+export type ScreenMeaning = typeof ScreenMeaning.Type;
+
 /** The screen as it is now. */
 const look = {
   /** Null while it still is as in the last picture sent on the link. */
@@ -345,6 +384,9 @@ const outcomes = Schema.Array(Schema.Struct({ id: ScreenCommandId, outcome: Scre
  * `phrase` is a recording of what the person just said, where nothing hears
  * live. Both name the time they are of by its `id`. `glance` is the screen while the person may speak and nothing runs:
  * the model sees it before there are words, and the server says its `names`.
+ * `heard` asks what the words `said` mean at that `moment`: `names` are what can
+ * be pressed, null when they are those of the last one, and no more than
+ * `SCREEN_JUDGES` are left unanswered at once.
  *
  * `ping` every `SCREEN_PING_SECONDS`. `bye` before the app closes the link.
  *
@@ -398,6 +440,13 @@ export const ScreenClientFrame = Schema.Union([
     ),
   }),
   Schema.Struct({ type: Schema.Literal("glance"), ...look }),
+  Schema.Struct({
+    type: Schema.Literal("heard"),
+    id: ScreenHeardId,
+    said: Words,
+    moment: ScreenMoment,
+    names: Schema.NullOr(Schema.Array(Label).check(Schema.isMaxLength(MAX_SCREEN_NAMES))),
+  }),
   Schema.Struct({ type: Schema.Literal("ping") }),
   Schema.Struct({ type: Schema.Literal("bye") }),
 ]);
@@ -448,7 +497,7 @@ export type ScreenHearing = typeof ScreenHearing.Type;
  * what a recording said: one for each, in order, empty when it held no words
  * or could not be written down. `names` are the ones on the `picture` of that
  * number, counting those the app sent, all of them so far, and come again as
- * there are more.
+ * there are more. `judged` answers each `heard`, `other` when nothing could.
  *
  * `reply` starts one. `words` is the text so far of a `say` or a `done` still
  * being written, `frame` the area of a `box` whose words are, and `aim` where
@@ -490,6 +539,11 @@ export const ScreenServerFrame = Schema.Union([
     names: ScreenNames,
     /** Whether these are all of them, or more are still being read. */
     whole: Schema.Boolean,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("judged"),
+    id: ScreenHeardId,
+    meaning: ScreenMeaning,
   }),
   Schema.Struct({
     type: Schema.Literal("reply"),

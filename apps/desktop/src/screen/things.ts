@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  MAX_LABEL_LENGTH,
   MAX_SCREEN_NAMES,
   type ScreenArea,
   type ScreenNames,
@@ -9,7 +10,7 @@ import type { ScreenSpot } from "@j3-bots/desktop-bridge/screen";
 import type * as Effect from "effect/Effect";
 import { contains, type Rectangle, type Size } from "./geometry.ts";
 import type { SystemPoint, Thing } from "./hands/hands.ts";
-import { wordsOf } from "./press.ts";
+import { wordsOf } from "./words.ts";
 
 // What the app in use says can be pressed in it, by its places on a picture.
 // It is known a moment after the picture, seconds before the model has named
@@ -22,6 +23,12 @@ const MOST_WORDS = 8;
 const AIMED_NEAR = 48;
 /** How far past the edge of a thing it may still be meant, in the same. */
 const AIM_SLIPS = 4;
+
+/** A thing on the screen, and where to press it. */
+export interface Place {
+  readonly name: string;
+  readonly at: ScreenPoint;
+}
 
 /** A thing that can be pressed, on a picture. */
 export interface Placed {
@@ -160,6 +167,7 @@ export const merged = (
   for (const { name, at, leads } of placed) {
     const key = keyOf(name);
     if (byModel.has(key) || wordsOf(name).length > MOST_WORDS) continue;
+    if (name.length > MAX_LABEL_LENGTH) continue;
     names.set(key, { name, at: leads && !careful.has(key) && !names.has(key) ? at : null });
   }
   return [...names.values()].slice(0, MAX_SCREEN_NAMES);

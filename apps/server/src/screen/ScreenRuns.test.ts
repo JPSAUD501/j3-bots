@@ -8,7 +8,9 @@ import {
   SCREEN_LINK_PROTOCOL_VERSION,
   ScreenClientFrame,
   type ScreenCommandId,
+  ScreenHeardId,
   ScreenListenId,
+  type ScreenMoment,
   type ScreenOutcome,
   type ScreenPicture,
   ScreenReplyId,
@@ -19,6 +21,11 @@ import {
   type SettingsChange,
 } from "@j3-bots/contracts";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
+import {
+  SCREEN_JUDGE_INSTRUCTIONS,
+  SCREEN_JUDGE_READY,
+  SCREEN_NAMES_INSTRUCTIONS,
+} from "@j3-bots/prompts";
 import { type ScreenEars, ScreenModelFailed } from "@j3-bots/screen-models";
 import { type ScriptedReply, scriptedScreenModel } from "@j3-bots/screen-models/testing";
 import * as Deferred from "effect/Deferred";
@@ -142,13 +149,26 @@ const onScreen = Effect.fn("test.onScreen")(function* (
     readonly hears?: boolean;
     readonly ears?: ScreenEars;
     readonly replies: ReadonlyArray<ScriptedReply>;
+    /** What it names on a picture, beside its replies, and what it says that what the person said means. */
+    readonly names?: string;
+    readonly judges?: (asked: string) => string;
   }>,
 ) {
   const models = yield* TestScreenModels;
-  const scripted = scripts.map(({ account, hears = false, ears, replies }) => ({
-    account,
-    model: scriptedScreenModel({ hears, replies, ...(ears !== undefined && { ears }) }),
-  }));
+  const scripted = scripts.map(
+    ({ account, hears = false, ears, replies, names = "", judges = () => "wait" }) => ({
+      account,
+      model: scriptedScreenModel({
+        hears,
+        replies,
+        beside: (instructions) => {
+          if (instructions === SCREEN_JUDGE_INSTRUCTIONS) return ({ text }) => judges(text);
+          return instructions === SCREEN_NAMES_INSTRUCTIONS ? () => names : null;
+        },
+        ...(ears !== undefined && { ears }),
+      }),
+    }),
+  );
   for (const { account, model } of scripted) yield* models.set(account, model.model);
   const bot = yield* createBot("Ana");
   const link = yield* openLink();
@@ -726,7 +746,8 @@ it.effect("sees the screen and names what is on it before the person has said a 
       const { bot, link, models } = yield* onScreen([
         {
           account: CLAUDE,
-          replies: [says("- 40,20 Orders", "New order"), says("listen"), says("done")],
+          names: "- 40,20 Orders\nNew order",
+          replies: [says("listen"), says("done")],
         },
       ]);
       yield* link.say({ type: "glance", picture, pointer: null });
@@ -734,13 +755,54 @@ it.effect("sees the screen and names what is on it before the person has said a 
         { name: "Orders", at: { x: 40, y: 20 } },
         { name: "New order", at: null },
       ]);
-      while ((models[0]?.turns.length ?? 0) < 2) yield* Effect.yieldNow;
+      while ((models[0]?.turns.length ?? 0) < 1) yield* Effect.yieldNow;
       yield* link.request({ text: "Open the orders" }, null);
       yield* link.reply;
-      assert.strictEqual(models[0]?.turns[2]?.picture, null);
+      assert.strictEqual(models[0]?.turns[1]?.picture, null);
       assert.strictEqual((yield* ended(bot.id)).asked, "Open the orders");
     }),
   ),
+);
+
+it.effect(
+  "has the bot's own model say what the person's words mean for what is on the screen",
+  () =>
+    inDomain(
+      Effect.gen(function* () {
+        const asked: Array<string> = [];
+        const answers = ["`press 2`", "Yes.", "press 9"];
+        const { link } = yield* onScreen([
+          {
+            account: CLAUDE,
+            replies: [],
+            judges: (text) => {
+              // It is asked this ahead of any words, as it opens.
+              if (text === SCREEN_JUDGE_READY) return "press 2";
+              asked.push(text);
+              return answers.shift() ?? "";
+            },
+          },
+        ]);
+        const free = { _tag: "free", pressed: null, leaving: false } as const;
+        const heard = Effect.fn("test.heard")(function* (
+          said: string,
+          moment: ScreenMoment,
+          names: ReadonlyArray<string> | null = null,
+        ) {
+          yield* link.say({ type: "heard", id: ScreenHeardId.make(1), said, moment, names });
+          return (yield* link.next("judged")).meaning;
+        });
+        assert.deepStrictEqual(yield* heard("Open the customers", free, ["Orders", "Customers"]), {
+          _tag: "press",
+          nth: 1,
+        });
+        assert.include(asked.at(-1), '2 "Customers"');
+        const question = { _tag: "question", text: "Delete it?", told: null, before: "" } as const;
+        assert.deepStrictEqual(yield* heard("Go on then", question), { _tag: "yes" });
+        // Nothing on the screen has that number.
+        assert.deepStrictEqual(yield* heard("Open it", free), { _tag: "other" });
+      }),
+    ),
 );
 
 it.effect("shows the screen ahead of a request only to an account that is still there", () =>
@@ -748,7 +810,7 @@ it.effect("shows the screen ahead of a request only to an account that is still 
     Effect.gen(function* () {
       const { link, models } = yield* onScreen([
         { account: CLAUDE, replies: [] },
-        { account: CODEX, replies: [says("Orders"), says("listen")] },
+        { account: CODEX, names: "Orders", replies: [says("listen")] },
       ]);
       yield* (yield* TestDomain.TestProviders).setStatus(CLAUDE, {
         _tag: "unavailable",

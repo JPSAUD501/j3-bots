@@ -31,7 +31,7 @@ const AT_ONCE = 8;
 export const makeNames = Effect.fn("ScreenNames.make")(function* (
   send: (frame: ScreenServerFrame) => Effect.Effect<void>,
 ) {
-  const ask = yield* makeAside({ instructions: SCREEN_NAMES_INSTRUCTIONS, turns: PICTURES });
+  const aside = yield* makeAside({ instructions: SCREEN_NAMES_INSTRUCTIONS, turns: PICTURES });
   const running = yield* FiberHandle.make<void, never>();
   /** The last picture whose names were asked for. */
   let named: ScreenPicture | null = null;
@@ -54,12 +54,15 @@ export const makeNames = Effect.fn("ScreenNames.make")(function* (
         told = names.length;
         return send({ type: "names", picture: nth, names: [...names], whole });
       };
-      yield* ask(account, { text: SCREEN_NAMES_ASK, picture: picture.jpeg, speech: null }).pipe(
-        Stream.runForEach((piece) => {
-          for (const line of cutter.take(piece)) take(line);
-          return names.length - told < AT_ONCE ? Effect.void : tell(false);
-        }),
-      );
+      const shows = { text: SCREEN_NAMES_ASK, picture: picture.jpeg, speech: null };
+      yield* aside
+        .turn(account, () => shows)
+        .pipe(
+          Stream.runForEach((piece) => {
+            for (const line of cutter.take(piece)) take(line);
+            return names.length - told < AT_ONCE ? Effect.void : tell(false);
+          }),
+        );
       take(cutter.end());
       if (names.length > 0) yield* tell(true);
     },

@@ -631,7 +631,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
           return ask({ text: what.text, offer: null });
         case "listen": {
           const { id, offer, language } = what;
-          run?.spoken({ _tag: "begins", language, live: offer !== null });
+          run?.spoken({ _tag: "begins", live: offer !== null });
           return offer === null ? Effect.void : say({ type: "listen", id, offer, language });
         }
         case "mute":

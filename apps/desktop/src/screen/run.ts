@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   isScreenAct,
-  type Language,
   type ScreenAct,
   type ScreenArea,
   type ScreenClientFrame,
@@ -38,12 +37,21 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
 import * as Queue from "effect/Queue";
-import type { Place } from "./press.ts";
 import { pixelOf, type Size, spotOf } from "./geometry.ts";
 import type { Hands, HandsAct, PersonInput, SystemPoint } from "./hands/hands.ts";
-import { makeTalk } from "./talk.ts";
-import { aimedAt, carefulOf, isAmong, merged, type Placed, type ThingsPort } from "./things.ts";
+import { type Heard, makeJudging } from "./judging.ts";
+import { makeTalk, type Stretch } from "./talk.ts";
+import {
+  aimedAt,
+  carefulOf,
+  isAmong,
+  merged,
+  type Place,
+  type Placed,
+  type ThingsPort,
+} from "./things.ts";
 import { openingPhase, problemPhase, type RunView } from "./view.ts";
+import { wordsOf } from "./words.ts";
 
 // A bot on this screen, over one link (decision 0192). The server only writes
 // commands: here they are done one at a time, in order, and here is every
@@ -58,8 +66,11 @@ import { openingPhase, problemPhase, type RunView } from "./view.ts";
 // where it goes, to hold it off with their own mouse, or to stop it.
 //
 // What they say aloud reaches the bot as they say it (decision 0195):
-// `talk.ts` says when it is worth asking with. It holds up nothing the bot is
-// at, but for a word that takes back what it was asked, which stops it there.
+// `talk.ts` says when it is worth asking with. What the words mean for what is
+// on the screen comes sooner, from the bot's own model beside it
+// (`judging.ts`): a yes or a no to its question, one press of a thing whose
+// place is known, which the app then does itself, or that they take back what
+// they asked for, which stops the bot there. Nothing else holds it up.
 //
 // What the run needs of the app comes as `RunPorts`, so all of it runs in a
 // test without a screen.
@@ -75,12 +86,12 @@ const HAND_RESTS = Duration.millis(400);
 const HELD_AGAIN = Duration.millis(100);
 /** How often it is asked again whether the person stopped, while a recording is written down. */
 const STOPPED_AGAIN = Duration.millis(100);
+/** How often it is asked again whether what they said is judged, for an act that waits for that. */
+const JUDGED_AGAIN = Duration.millis(30);
 /** How many answers in a row a newly said name may cut short: the next one is let finish. */
 const MOST_CUTS = 2;
 /** How long at least between two glances at the screen because the person begins to speak, in ms. */
 const GLANCES_APART = 3_000;
-/** What is said this soon after a question went up was said before it was read, in ms. */
-const BEFORE_READ = 1_500;
 /** How long what changed of the marks may still show the old in a picture of the screen, in ms. */
 const MARKS_FADE = 250;
 /** How long marks at rest stay once the person may be at what they point at, in ms. */
@@ -151,7 +162,6 @@ export type Asked = Omit<Extract<ScreenWish, { readonly _tag: "written" }>, "_ta
 export type Spoken =
   | {
       readonly _tag: "begins";
-      readonly language: Language;
       /** The words come as they are said, and not a recording at a time. */
       readonly live: boolean;
     }
@@ -191,7 +201,7 @@ type Of<Type extends ScreenServerFrame["type"]> = Extract<
   ScreenServerFrame,
   { readonly type: Type }
 >;
-type Heard =
+type Frame =
   | Of<"reply">
   | Of<"words">
   | Of<"frame">
@@ -210,20 +220,23 @@ interface Request {
   /** What the person wrote or pressed; null for what they say aloud, which `talk` has. */
   readonly written: Asked | null;
   /** What the server said for it, which waits for its turn. */
-  readonly frames: Queue.Queue<Heard>;
+  readonly frames: Queue.Queue<Frame>;
   /**
    * Whether anything shows of it: from the start for one in writing, and from
    * the bot's first command for one said aloud, which may be no request at all.
    */
   shows: boolean;
   /**
-   * What is pressed for it before the bot is asked, the names having said
-   * where; null for nothing, or no more, as what they went on to say asks for
-   * something else.
+   * What is pressed for it before the bot is asked, as that is all they asked
+   * for; null for nothing, or no more, as they went on to say something else.
    */
   press: Place | null;
-  /** Whether that was done, and the bot has written no command since. */
-  pressed: boolean;
+  /** What was so pressed, until the bot does something about it. */
+  pressed: Place | null;
+  /** Whether the rest of it is the bot's: it began to do something, or the press came to nothing. */
+  answered: boolean;
+  /** The bot said it waits for the person to say more. */
+  listens: boolean;
 }
 
 /** An act under way, which the person's own input ends, or a word of theirs that takes it back. */
@@ -253,14 +266,8 @@ const pointsOf = (act: ScreenAct): ReadonlyArray<ScreenPoint> => {
 };
 
 /**
- * How long after the last word heard the app presses what they say by itself:
- * a word that makes it another comes by then, most often within the glide.
- */
-const SURE_MS = 300;
-
-/**
  * How long what was found at a place is taken to be there still: past that,
- * as while they say where it is, the page may have moved.
+ * as while what they say is judged, the page may have moved.
  */
 const CHECK_HOLDS_MS = 400;
 
@@ -338,6 +345,16 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
   let job: Fiber.Fiber<void> | null = null;
 
   const talk = makeTalk();
+  const judging = makeJudging();
+  /** The last judgement a press was begun by: once for each. */
+  let servedBy = 0;
+  /** The thing they named that the arrow set off for, before it is known what they want of it. */
+  let ahead: {
+    readonly name: string;
+    readonly from: number;
+    readonly move: number;
+    readonly arrives: number;
+  } | null = null;
   /** Whether the person's microphone is on. */
   let hears = false;
   /** Ends once the person has stopped speaking. */
@@ -346,9 +363,6 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
   let glancedAt = Number.NEGATIVE_INFINITY;
   /** Ends when what the person says stops the command under way, unless that is an act: it has its own. */
   let cutIn = Deferred.makeUnsafe<void>();
-  /** When the last of their words came, and when what waits for an answer of theirs went up, in ms. */
-  let saidAt = Number.NEGATIVE_INFINITY;
-  let waitsSince = Number.POSITIVE_INFINITY;
 
   /** The last picture that was taken, and the last the server was sent. */
   let taken: { readonly seen: Seen["picture"]; readonly picture: ScreenPicture } | null = null;
@@ -367,6 +381,10 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     readonly names: ScreenNames;
     readonly whole: boolean;
   } | null = null;
+  /** All that is known by name. */
+  let known: ScreenNames = [];
+  /** Whether what is known by name is all there is. */
+  let namesWhole = false;
   /** What the bot named and gave no place, which stays so on the pictures after. */
   let careful: ReadonlySet<string> = new Set();
   let reading: Fiber.Fiber<void> | null = null;
@@ -381,10 +399,9 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     // Of an older picture, names still tell when to ask the bot, and press nothing.
     const named = told !== null && (told.on === on || placed === null) ? told : null;
     if (placed === null && named === null) return;
-    talk.named(
-      merged(placed?.placed ?? [], named?.names ?? [], careful),
-      placed?.whole === true || named?.whole === true,
-    );
+    known = merged(placed?.placed ?? [], named?.names ?? [], careful);
+    namesWhole = placed?.whole === true || named?.whole === true;
+    talk.named(known);
     namedOn = placed === null ? (named?.on ?? null) : on;
     // They may have said one before it was known.
     if (hears) spoke();
@@ -520,6 +537,12 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     changesFor(ms + (drags ? GRIP_MS : 0));
     return now() + ms;
   };
+  /** Whether it is at, or on its way to, `to` because they named what is there. */
+  const isAhead = (to: ScreenSpot) =>
+    ahead !== null &&
+    view.cursor?.move === ahead.move &&
+    view.cursor.to.x === to.x &&
+    view.cursor.to.y === to.y;
   /** The bot's own pointer is in full again, with `label` beside it. */
   const cursorBack = (label = view.cursor?.label ?? null) => {
     const { cursor } = view;
@@ -588,18 +611,18 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       ),
     );
   };
-  /** Whether the bot's own pointer is about to leave by itself. */
-  let cursorLeaving = false;
+  /** The way there after which the bot's own pointer is about to leave by itself. */
+  let cursorLeaving: number | null = null;
   /** Takes the bot's own pointer off the screen after a while, unless it goes on from where it is. */
   const cursorLeaves = () => {
-    if (view.cursor === null || cursorLeaving) return;
-    cursorLeaving = true;
-    const { move } = view.cursor;
+    const move = view.cursor?.move ?? null;
+    if (move === null || cursorLeaving === move) return;
+    cursorLeaving = move;
     runSync(
       Effect.sleep(Duration.millis(MARKS_LINGER)).pipe(
         Effect.andThen(
           Effect.sync(() => {
-            cursorLeaving = false;
+            if (cursorLeaving === move) cursorLeaving = null;
             if (request?.shows === true || view.cursor?.move !== move) return;
             show({ cursor: null });
             changesFor(MARKS_FADE);
@@ -663,7 +686,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       let picture: ScreenPicture;
       let reply: ScreenReplyId | null = null;
       /** What came and was not done yet, in order. */
-      let waiting: Array<Heard> = [];
+      let waiting: Array<Frame> = [];
       let at: ScreenCommandId | null = null;
       /** Whether the next act is the first since the bot last saw the screen. */
       let first = true;
@@ -672,8 +695,6 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       let marked = false;
       /** Where the bot's own pointer is on the picture, if that shows it. */
       let pictured: ScreenSpot | null = null;
-      /** The reply said it waits for the person to say more. */
-      let listens = false;
       /** A command of the reply has run. */
       let commanded = false;
       /** What the last look told, for when the server had no more use for it. */
@@ -799,6 +820,14 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         // The person reads what is about to be done before it is, and all of a
         // note that goes away with it.
         const isOwn = id === null;
+        /** Until where they had spoken once the arrow was there: a press by their words alone waits to know what all of that means. */
+        let heardTo: number | null = null;
+        const isHeld = () => {
+          if (!isOwn || current.press === null) return false;
+          heardTo ??= heardNow()?.to ?? 0;
+          const isJudged = (judging.newest()?.to ?? 0) >= heardTo;
+          return (!isJudged && judging.waits(judging.last(), now())) || pressWaits();
+        };
         const untold = (movesPage(command) ? readAt : toldAt) - now();
         if (untold > 0) yield* Effect.sleep(Duration.millis(untold));
         yield* Effect.suspend(() =>
@@ -832,6 +861,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           if (movesPage(command)) dropMarks(() => true);
         };
         let arrives = aimed?.id === id ? aimed.arrives : null;
+        if (isOwn && target !== undefined && isAhead(target)) arrives = ahead?.arrives ?? null;
         aimed = null;
         if (command._tag === "erase" && !typed.endsWith(command.text)) return notDone("not-typed");
         if (target === undefined) {
@@ -851,10 +881,10 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
             const rested = lastMove;
             arrives ??= goTo(target);
             while (true) {
-              // Each word that comes meanwhile has it wait again.
-              const left = Math.max(arrives, isOwn ? sureOf(current) : 0) - now();
-              if (left <= 0) break;
-              yield* Effect.sleep(Duration.millis(left));
+              const left = arrives - now();
+              if (left > 0) yield* Effect.sleep(Duration.millis(left));
+              else if (isHeld()) yield* Effect.sleep(JUDGED_AGAIN);
+              else break;
             }
             const isChecked = now() - checkedAt <= CHECK_HOLDS_MS;
             // With the arrow on it in the pictures, the place cannot be compared again.
@@ -985,15 +1015,10 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         const told = pointed?.text ?? null;
         if (part !== null) draw(id, part, null);
         show({ phase: phaseOf({ told, about: part }) });
-        waitsSince = now();
         talk.asked(now());
-        const end = yield* Deferred.await(ended).pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              waitsSince = Number.POSITIVE_INFINITY;
-            }),
-          ),
-        );
+        // What they said just before may change what it is about.
+        spoke();
+        const end = yield* Deferred.await(ended);
         show({ phase: before });
         if (part !== null) {
           dropMarks((mark) => samePart(mark.part, part));
@@ -1142,7 +1167,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         if (typeof sight === "string") return sight;
         hovers = false;
         reply = null;
-        listens = false;
+        current.listens = false;
         commanded = false;
         const said = talk.tell(now());
         cutIn = Deferred.makeUnsafe();
@@ -1161,15 +1186,16 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       /** Whether what the person said is a reason to look again now, in the middle of a reply. */
       const cutsShort = () => {
         const acts = commanded || waiting.some(({ type }) => type === "command");
-        const stage = listens ? "listening" : acts ? "acting" : "thinking";
+        const stage = current.listens ? "listening" : acts ? "acting" : "thinking";
         if (!talk.asks(stage, now())) return false;
-        if (listens || talk.takenBack()) return true;
+        if (current.listens || talk.takenBack()) return true;
         cuts += 1;
         return cuts <= MOST_CUTS;
       };
 
       /** Presses what they asked for and nothing else, while the screen there is as when it was named. */
-      const pressFirst = Effect.fn("screen.pressFirst")(function* ({ name, at }: Place) {
+      const pressFirst = Effect.fn("screen.pressFirst")(function* (place: Place) {
+        const { name, at } = place;
         if (namedOn === null || !isNamed()) return;
         picture = namedOn;
         pictured = ports.ownInPictures ? (view.cursor?.to ?? null) : null;
@@ -1178,7 +1204,9 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         marked = false;
         const click = { button: "left", times: 1, held: [], target: name } as const;
         const outcome = yield* act(null, { _tag: "click", at, ...click });
-        current.pressed = outcome._tag === "done";
+        if (outcome._tag === "done") current.pressed = place;
+        // What stopped it is on the screen, and the bot is to see that.
+        else if (outcome._tag !== "not-done" || outcome.reason !== "said") current.answered = true;
       });
 
       const course = Effect.gen(function* () {
@@ -1187,15 +1215,15 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         stirred = false;
         hovers = false;
         uncovered = false;
-        const { id, written, press } = current;
+        const { id, written } = current;
         if (written !== null) {
           lastInput = Number.NEGATIVE_INFINITY;
           lastMove = Number.NEGATIVE_INFINITY;
         }
-        if (press !== null) yield* pressFirst(press);
+        if (current.press !== null) yield* pressFirst(current.press);
         // What they say from here on stops nothing the bot itself does.
         current.press = null;
-        const sight = yield* seeFor(current.pressed);
+        const sight = yield* seeFor(current.pressed !== null);
         if (typeof sight === "string") return sight;
         asked = true;
         // What they say beside what they wrote is told with the next look.
@@ -1209,7 +1237,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
             written === null && said !== null
               ? { _tag: "said", ...said }
               : { _tag: "written", text: "", offer: null, ...written },
-          pressed: current.pressed && press !== null ? { name: press.name, at: press.at } : null,
+          pressed: current.pressed,
           outcomes: takeOutcomes(),
           ...look(sight),
         });
@@ -1248,7 +1276,10 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           }
           // Of a reply already answered by a look.
           if (reply === null || frame.reply !== reply) continue;
-          if (frame.type !== "reply-end") yield* comeForth;
+          if (frame.type !== "reply-end") {
+            if (frame.type === "command" || current.pressed === null) current.answered = true;
+            yield* comeForth;
+          }
           switch (frame.type) {
             case "words":
               // Only the newest of a text still being written is worth showing.
@@ -1272,7 +1303,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
             case "command": {
               at = frame.id;
               commanded = true;
-              current.pressed = false;
+              current.pressed = null;
               cuts = 0;
               if (unwritten === at) unwritten = null;
               const command = centred(frame.command);
@@ -1299,7 +1330,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
               cuts = 0;
               if (frame.next === "nothing") return null;
               if (frame.next === "words") {
-                listens = true;
+                current.listens = true;
                 break;
               }
               const unseen = yield* giveLook(reply);
@@ -1324,7 +1355,14 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         request = null;
         // What they said since is asked for next.
         talk.next();
-        if (!current.shows) return;
+        if (!current.shows) {
+          // They named the thing and wanted nothing of it.
+          if (view.cursor !== null && view.cursor.move === ahead?.move) {
+            show({ cursor: null });
+            changesFor(MARKS_FADE);
+          }
+          return;
+        }
         show({ phase: { _tag: "ready" } });
         cursorBack(null);
         yield* ports.makeRoom([]);
@@ -1377,7 +1415,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     if (request !== null) return false;
     while (goesAt !== null) {
       const reads = goesAt - now();
-      if (reads > 0 || talk.speaking(now())) {
+      if (reads > 0 || talk.speaking(now()) || judging.waits(judging.last(), now())) {
         yield* Effect.sleep(Duration.millis(Math.max(reads, talk.restsAt() - now(), again)));
         continue;
       }
@@ -1402,12 +1440,9 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
 
   /**
    * Starts a request: `written`, or what the person says aloud, for which
-   * nothing shows yet, unless `press` is where it begins.
+   * nothing shows yet, unless `press` is all it is so far.
    */
-  const start = (
-    written: Asked | null,
-    press = written?.offer === null ? talk.press({ written: written.text }, now()) : null,
-  ) => {
+  const start = (written: Asked | null, press: Place | null = null) => {
     requests += 1;
     glancing?.interruptUnsafe();
     const before = job;
@@ -1417,10 +1452,12 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       // The link names its own requests: counted, none repeats.
       id: `r${requests}` as ScreenRequestId,
       written,
-      frames: runSync(Queue.unbounded<Heard>()),
+      frames: runSync(Queue.unbounded<Frame>()),
       shows: written !== null,
       press,
-      pressed: false,
+      pressed: null,
+      answered: false,
+      listens: false,
     };
     request = current;
     asked = false;
@@ -1443,68 +1480,168 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     );
   };
 
-  /**
-   * What the person just said to press, and nothing else, when nothing is
-   * under way that it is not to end: the bot was asked with half of the name,
-   * or was only to see what the press before it did.
-   */
-  const pressSaid = (): Place | null => {
-    const said = pressNew();
-    if (said?.trails !== false) return null;
-    // The next request begins with these words.
-    if (request?.pressed === true) talk.next();
-    return said;
-  };
-  const pressNew = (): Place | null => {
+  /** The thing named `name`, when it is known where that is on the screen as it is. */
+  const placeOf = (name: string): Place | null => {
     if (!ready || !isNamed()) return null;
-    if (request === null) return talk.press("all", now());
-    if (request.written !== null) return null;
-    if (request.shows && !request.pressed) return null;
-    if (!request.pressed) return talk.press("all", now());
-    // Until the bot is told of the first, what is new is not known apart from it.
-    if (!asked) return null;
-    return talk.press("since", now());
+    const thing = known.find((one) => isAmong(name, [one.name]));
+    return thing === undefined || thing.at === null ? null : { name: thing.name, at: thing.at };
+  };
+
+  /**
+   * What the person said and what is on the screen for it, to be judged; null
+   * while what it means changes nothing the bot does.
+   */
+  const heardNow = (): Heard | null => {
+    const heardAt = (
+      { text, from, to }: Stretch,
+      moment: Heard["moment"],
+      pointed: string | null = null,
+    ): Heard => ({
+      // The mark that ends what they said often comes after it, and changes nothing unless it asks.
+      key: [moment._tag, from, pointed, text.includes("?"), ...wordsOf(text)].join(" "),
+      from,
+      to,
+      said: text,
+      moment,
+      names: known,
+      pointed,
+    });
+    const { phase } = view;
+    if (phase._tag === "asking" || phase._tag === "yours") {
+      const answer = talk.answer();
+      if (answer === null) return null;
+      const { before } = answer;
+      const { told } = phase;
+      return heardAt(
+        answer,
+        phase._tag === "asking"
+          ? { _tag: "question", text: phase.text, told, before }
+          : { _tag: "step", told, before },
+      );
+    }
+    if (request !== null && (request.written !== null || request.answered)) {
+      // It is about to be asked with all of it.
+      if (request.listens) return null;
+      const said = talk.said("since");
+      const asked = request.written?.text ?? talk.told();
+      return said === null ? null : heardAt(said, { _tag: "busy", asked });
+    }
+    const pressed = request?.pressed ?? null;
+    // Until the bot is told of that press, what is new is not known apart from it.
+    if (!ready || (pressed !== null && !asked)) return null;
+    const said = talk.said(pressed === null ? "all" : "since");
+    if (said === null) return null;
+    const pointed = talk.pointed(said.text);
+    // What they asked for or named already, they may take back.
+    const isAt =
+      goesAt !== null || (request?.press ?? null) !== null || (talk.told() !== "" && talk.fresh());
+    if (!isAt && (pointed === null || !isNamed())) return null;
+    const moment = {
+      _tag: "free",
+      pressed: pressed?.name ?? null,
+      leaving: goesAt !== null,
+    } as const;
+    return heardAt(said, moment, pointed?.words);
+  };
+
+  /** What the words that may ask for a press were judged to mean; null when none were, or not these. */
+  const meant = () => {
+    const verdict = judging.newest();
+    const heard = heardNow();
+    return heard?.moment._tag === "free" &&
+      verdict?.moment._tag === "free" &&
+      verdict.from === heard.from &&
+      verdict.id > servedBy
+      ? { ...verdict, isAll: verdict.key === heard.key }
+      : null;
+  };
+  /** Whether what they went on to say leaves what the app is to press unclear. */
+  const pressWaits = () => meant()?.meaning === "wait";
+
+  /** Has the arrow set off, once, for the thing they just named: where they mean it, that hides the time it takes to know. */
+  const aimAhead = (heard: Heard) => {
+    if (heard.moment._tag !== "free" || (request?.press ?? null) !== null) return;
+    if (!ports.draws || ports.ownInPictures || !fieldFree.isOpen() || doneAt() > now()) return;
+    const named = talk.pointed(heard.said)?.thing ?? null;
+    const place = named === null ? null : placeOf(named.name);
+    if (place === null || namedOn === null || place.name === heard.moment.pressed) return;
+    if (ahead?.name === place.name && ahead.from === heard.from) return;
+    const arrives = setOff(spotOf(place.at, namedOn, ports.screen()));
+    ahead = { name: place.name, from: heard.from, move: departures, arrives };
+    cursorLeaves();
+  };
+
+  /** Has what they said judged, unless it is being, or was. */
+  const judge = () => {
+    const heard = heardNow();
+    if (heard === null) return;
+    aimAhead(heard);
+    const frame = judging.ask(heard, now());
+    if (frame !== null) runFork(ports.say(frame));
+  };
+
+  /**
+   * Takes what they said for the answer to what waits for one, once it is all
+   * they say; when it is none, the bot is to know of it first. Answers whether
+   * there is nothing more to do about it for now.
+   */
+  const answers = (): boolean => {
+    const verdict = judging.newest();
+    if (verdict === null || verdict.key !== heardNow()?.key) return false;
+    const { meaning, said } = verdict;
+    // What they said before it showed answers nothing.
+    if (meaning === "wait" || (said === "" && meaning !== "other")) return false;
+    const left = talk.sureAt() - now();
+    if (left > 0) {
+      // With a recording still to be written down, that has it looked at again.
+      if (Number.isFinite(left)) spokeIn(left);
+      return true;
+    }
+    if (asking !== null && (meaning === "yes" || meaning === "no")) {
+      talk.settle();
+      Deferred.doneUnsafe(asking, Effect.succeed(meaning === "yes"));
+    } else if (theirs !== null && meaning === "yes") {
+      talk.settle();
+      Deferred.doneUnsafe(theirs, Effect.void);
+    } else Deferred.doneUnsafe(cutIn, Effect.void);
+    return true;
+  };
+
+  /** What they are found to want pressed, unless it is about to be; what is, and they want no more, is given up. */
+  const pressMeant = (): Place | null => {
+    const verdict = meant();
+    if (verdict === null) return null;
+    const { id, meaning, name, isAll } = verdict;
+    const speaks = talk.speaking(now());
+    if (name !== null) {
+      // The start of a longer name, which is not known yet.
+      if (!namesWhole && speaks) return null;
+      const place = placeOf(name);
+      if (place !== null) {
+        servedBy = id;
+        return request?.press?.name === place.name ? null : place;
+      }
+    } else if (meaning === "wait" && (speaks || !isAll)) return null;
+    if (request === null || request.press === null) return null;
+    // They want something else, which is for the bot.
+    request.press = null;
+    if (doing !== null) Deferred.doneUnsafe(doing.stopped, Effect.succeed("said"));
+    return null;
   };
 
   /** Has what was said looked at now, and again once the person stops. */
   const spoke = () => {
     stopping?.interruptUnsafe();
     stopping = null;
-    // "No, wait", said to the bot's goodbye, keeps it whatever comes after.
-    if (talk.takenBack()) goesAt = null;
-    if (asking !== null || theirs !== null) {
-      const answer = talk.answers(view.phase._tag === "asking" ? view.phase.text : null);
-      if (answer !== null) {
-        const left = answer.sureAt - now();
-        if (left > 0) {
-          // With a recording still to be written down, that has it looked at again.
-          if (Number.isFinite(left)) spokeIn(left);
-          return;
-        }
-        talk.settle();
-        if (asking !== null) Deferred.doneUnsafe(asking, Effect.succeed(answer.yes));
-        else if (theirs !== null) Deferred.doneUnsafe(theirs, Effect.void);
-        return;
-      }
-    }
-    const its = request?.written === null && !request.pressed ? request.press : null;
-    let press: Place | null = null;
-    if (request === null || its === null) press = pressSaid();
-    else {
-      const said = talk.press("all", now());
-      if (request !== null && said !== null && isAmong(its.name, [said.name])) request.press = said;
-      else {
-        // Something else, which is pressed in its place when it is as plain.
-        press = said?.trails === false ? said : null;
-        request.press = null;
-        if (doing !== null) Deferred.doneUnsafe(doing.stopped, Effect.succeed("said"));
-      }
-    }
-    if (press !== null) start(null, press);
-    else if (request !== null) {
-      // Said in place of the answer that is waited for: the bot is to know of it first.
-      const instead = saidAt - waitsSince > BEFORE_READ && talk.fresh() && !talk.speaking(now());
-      if (talk.takenBack() || instead) {
+    judge();
+    if ((asking !== null || theirs !== null) && answers()) return;
+    const press = pressMeant();
+    if (press !== null) {
+      // The next request begins with these words.
+      if (request !== null && request.pressed !== null) talk.next();
+      start(null, press);
+    } else if (request !== null) {
+      if (talk.takenBack()) {
         if (doing === null) Deferred.doneUnsafe(cutIn, Effect.void);
         else if (!doing.writes) Deferred.doneUnsafe(doing.stopped, Effect.succeed("said"));
       }
@@ -1515,15 +1652,6 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
   };
   const spokeIn = (ms: number) => {
     stopping = runFork(Effect.sleep(Duration.millis(ms)).pipe(Effect.andThen(Effect.sync(spoke))));
-  };
-
-  /**
-   * When what the app presses by their words may be pressed: nobody but those
-   * words says it, so any that make it another are to come first.
-   */
-  const sureOf = ({ written, press }: Request): number => {
-    if (written !== null) return 0;
-    return press?.trails === true ? talk.restsAt() : saidAt + SURE_MS;
   };
 
   /** The person is at what the bot was at: it lets go. */
@@ -1576,9 +1704,19 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           return;
         case "phrase":
           talk.phrase(frame.text);
-          saidAt = now();
           spoke();
           return;
+        case "judged": {
+          const verdict = judging.judged(frame.id, frame.meaning);
+          if (verdict === null) return;
+          const { meaning, moment, to } = verdict;
+          if (meaning === "stop") {
+            if (moment._tag === "free" && moment.leaving) goesAt = null;
+            talk.takeBack(to);
+          }
+          spoke();
+          return;
+        }
         case "names":
           careful = carefulOf(careful, frame.names);
           told = {
@@ -1659,12 +1797,11 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       switch (spoken._tag) {
         case "begins":
           hears = true;
-          talk.begin(spoken.language, spoken.live);
+          talk.begin(spoken.live);
           glance();
           return;
         case "piece":
           talk.piece(spoken.text, now());
-          saidAt = now();
           break;
         case "voiced":
           if (!talk.speaking(now()) && now() - glancedAt > GLANCES_APART) glance(true);

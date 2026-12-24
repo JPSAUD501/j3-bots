@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
-import type { Language } from "@j3-bots/contracts";
 import { makeTalk, type TalkStage } from "./talk.ts";
 
 const NAMES = [
@@ -49,13 +48,10 @@ const LONG: ReadonlyArray<readonly [number, string]> = [
   [4801, " lista"],
 ];
 
-const talkIn = (language: Language, names: ReadonlyArray<string> = NAMES) => {
+const talkOf = (names: ReadonlyArray<string> = NAMES) => {
   const talk = makeTalk();
-  talk.begin(language, true);
-  talk.named(
-    names.map((name) => ({ name, at: null })),
-    true,
-  );
+  talk.begin(true);
+  talk.named(names.map((name) => ({ name, at: null })));
   return talk;
 };
 
@@ -64,7 +60,7 @@ const askedWith = (
   pieces: ReadonlyArray<readonly [number, string]>,
   names: ReadonlyArray<string> = NAMES,
 ) => {
-  const talk = talkIn("pt-BR", names);
+  const talk = talkOf(names);
   const asked: Array<readonly [number, string]> = [];
   let stage: TalkStage = "idle";
   const look = (now: number) => {
@@ -85,11 +81,9 @@ const askedWith = (
   return asked;
 };
 
-it("asks at each name as it is said, at once at a word that takes it back, and at the end", () => {
+it("asks at each name as it is said, and at the end", () => {
   assert.deepStrictEqual(askedWith(CORRECTED), [
     [2001, "Fica ali em pedidos"],
-    [2576, "Fica ali em pedidos. Não"],
-    [3190, "Fica ali em pedidos. Não, espera"],
     [4252, "Fica ali em pedidos. Não, espera. Fica em clientes,"],
     [5341, "Fica ali em pedidos. Não, espera. Fica em clientes, por favor"],
   ]);
@@ -106,54 +100,44 @@ it("asks sooner with any words where no names are known", () => {
   assert.deepStrictEqual(askedWith(CORRECTED, [])[0], [1603, "Fica ali em"]);
 });
 
-it("asks at a name said from its second word on, and not for courtesy alone", () => {
-  const asks = (said: string) => {
-    const talk = talkIn("pt-BR", ["Excluir Olívia Barros", "Editar Olívia Barros", "Pedidos"]);
-    talk.piece(said, 0);
-    return talk.asks("idle", 0);
-  };
-  assert.isTrue(asks("Vê a Olívia Barros"));
-  assert.isFalse(asks("Olha só, então, por favor, agora eu queria que você"));
+it("asks at a name said from its second word on", () => {
+  const talk = talkOf(["Excluir Olívia Barros", "Editar Olívia Barros", "Pedidos"]);
+  talk.piece("Vê a Olívia Barros", 0);
+  assert.isTrue(talk.asks("idle", 0));
 });
 
-it("takes the start of a clause alone for a word that takes back, in the language spoken", () => {
-  const takesBack = (language: Language, more: string) => {
-    const talk = talkIn(language);
-    talk.piece("Open the orders", 0);
-    talk.tell(0);
-    talk.piece(more, 100);
-    return talk.takenBack();
-  };
-  assert.isTrue(takesBack("en", ", no wait"));
-  assert.isFalse(takesBack("en", ", now"));
-  assert.isFalse(takesBack("en", " that have no owner"));
-  assert.isTrue(takesBack("pt-BR", ". Quer dizer, exclui"));
-  assert.isTrue(takesBack("pt-BR", " — não"));
-  assert.isFalse(takesBack("pt-BR", ". No menu de cima"));
-  assert.isFalse(takesBack("pt-BR", " e baixa para mim"));
+it("has what was taken back told at once, and once", () => {
+  const talk = talkOf();
+  talk.piece("Abre pedidos", 0);
+  talk.tell(0);
+  talk.piece(". Não", 100);
+  assert.isFalse(talk.asks("acting", 100));
+  const said = talk.said("since");
+  assert.strictEqual(said?.text, "Não");
+  talk.takeBack(said?.to ?? 0);
+  assert.isTrue(talk.asks("acting", 100));
+  talk.tell(100);
+  talk.piece(", clientes", 200);
+  assert.isFalse(talk.takenBack());
 });
 
-it("presses what a correction leaves standing, and nothing they say not to", () => {
-  const presses = (said: string) => {
-    const talk = makeTalk();
-    talk.begin("pt-BR", true);
-    talk.named(
-      ["Pedidos", "Clientes"].map((name, x) => ({ name, at: { x, y: 0 } })),
-      true,
-    );
-    talk.piece(said, 0);
-    return talk.press("all", 5_000)?.name ?? null;
-  };
-  assert.strictEqual(presses("Fica ali em pedidos. Não, espera. Fica em clientes,"), "Clientes");
-  assert.strictEqual(presses("Abre pedidos, não, clientes"), "Clientes");
-  assert.strictEqual(presses("Abre pedidos, quer dizer, clientes"), "Clientes");
-  assert.isNull(presses("Abre pedidos. Não clica em clientes"));
-  assert.isNull(presses("Apaga o primeiro, não, clientes"));
-  assert.isNull(presses("Abre pedidos, não"));
+it("tells what answers a question from what was said before it", () => {
+  const talk = talkOf();
+  talk.piece("Exclui a Olívia", 0);
+  talk.tell(0);
+  talk.asked(5_000);
+  // It was said before the question, and comes late.
+  talk.piece(" e a Tânia", 6_000);
+  talk.piece(" Pode", 8_000);
+  const answer = talk.answer();
+  assert.strictEqual(answer?.text, "Pode");
+  assert.strictEqual(answer?.before, "e a Tânia");
+  talk.settle();
+  assert.strictEqual(talk.tell(20_000)?.text, "Exclui a Olívia e a Tânia");
 });
 
 it("is over once neither words nor a voice come, and not taken in by a room that hums", () => {
-  const talk = talkIn("pt-BR");
+  const talk = talkOf();
   talk.piece("Abre", 0);
   assert.isTrue(talk.speaking(500));
   for (let at = 0; at <= 2_400; at += 100) talk.voiced(at);
@@ -164,7 +148,7 @@ it("is over once neither words nor a voice come, and not taken in by a room that
 
 it("waits for a recording to be written down, and takes each for a clause", () => {
   const talk = makeTalk();
-  talk.begin("pt-BR", false);
+  talk.begin(false);
   talk.voiced(0);
   talk.recorded(0);
   // The microphone is off: what it recorded is still to come.
@@ -174,11 +158,11 @@ it("waits for a recording to be written down, and takes each for a clause", () =
   assert.deepStrictEqual(talk.tell(60_000), { text: "Clica em Pedidos", over: true });
   talk.recorded(0);
   talk.phrase("não, Clientes");
-  assert.isTrue(talk.takenBack());
+  assert.strictEqual(talk.words(), "Clica em Pedidos, não, Clientes");
 });
 
 it("keeps for the next request what the bot was not told", () => {
-  const talk = talkIn("pt-BR");
+  const talk = talkOf();
   talk.piece("Clica em Clientes", 0);
   talk.tell(0);
   talk.piece(" e depois em Pedidos", 200);
@@ -188,7 +172,7 @@ it("keeps for the next request what the bot was not told", () => {
 });
 
 it("takes nothing said before a stop for what comes after it", () => {
-  const live = talkIn("pt-BR");
+  const live = talkOf();
   live.piece("Clica em Clientes", 0);
   live.void(100);
   live.piece(" e depois em Pedidos", 1_000);
@@ -197,7 +181,7 @@ it("takes nothing said before a stop for what comes after it", () => {
   assert.strictEqual(live.words(), "Abre os Relatórios");
 
   const recorded = makeTalk();
-  recorded.begin("pt-BR", false);
+  recorded.begin(false);
   recorded.recorded(0);
   recorded.void(2_000);
   assert.isFalse(recorded.speaking(2_000));

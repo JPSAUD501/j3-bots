@@ -111,12 +111,12 @@ describe("the text beside a picture", () => {
     ]);
   });
 
-  it("has a question they spoke over asked again", () => {
+  it("has them go by what was said in place of an answer", () => {
     const text = renderScreenLook({
       ...look,
       ran: [{ line: "ask : Delete it?", outcome: notDone("said") }],
     });
-    expect(text).toContain("it is off the screen: show it again");
+    expect(text).toContain("it is off the screen: go by what they said");
   });
 
   it("keeps what the person wrote inside its own tag", () => {
