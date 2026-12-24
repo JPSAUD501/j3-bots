@@ -186,7 +186,9 @@ export const servePageSleep = Effect.fn("DesktopBrowser.pageSleep")(function* (o
       if (copy === null) return Option.none<PageKept>();
       // On its way to the blank page it was opened on, which another load would cut short.
       yield* Effect.timeoutOption(settled(copy), READ_WITHIN);
-      yield* answerEmpty(copy);
+      // The page that opened it may stop meanwhile, and one thread runs them both.
+      const empty = yield* Effect.timeoutOption(answerEmpty(copy), READ_WITHIN);
+      if (Option.isNone(empty)) return Option.none<PageKept>();
       for (const origin of origins) {
         const items = yield* readOrigin(copy, origin);
         if (Option.isNone(items)) return Option.none<PageKept>();

@@ -17,6 +17,12 @@ import type * as Scope from "effect/Scope";
 /** The header names what goes as quoted types: these, or everything. */
 const CLEARS_STORAGE = /"(?:storage|\*)"/;
 
+/**
+ * How many requests may wait for their headers at once, the latest: one that fails, or whose page
+ * goes, may never have any, and those of one that ended may still come, by a way of their own.
+ */
+const WAITING = 1_000;
+
 const decodeAsked = Schema.decodeUnknownOption(
   Schema.Struct({
     requestId: Schema.String,
@@ -28,10 +34,16 @@ const decodeAsked = Schema.decodeUnknownOption(
 const decodeAnswered = Schema.decodeUnknownOption(
   Schema.Struct({
     requestId: Schema.String,
+    /** Whether its headers are told apart, before this or after it. */
+    hasExtraInfo: Schema.Boolean,
+  }),
+);
+const decodeHeaders = Schema.decodeUnknownOption(
+  Schema.Struct({
+    requestId: Schema.String,
     headers: Schema.Record(Schema.String, Schema.String),
   }),
 );
-const decodeOver = Schema.decodeUnknownOption(Schema.Struct({ requestId: Schema.String }));
 
 /**
  * Tells `cleared` of each origin whose site clears its storage in an answer to the page, or to a
@@ -46,6 +58,12 @@ export const watchClearedSites = (options: {
     Effect.sync(() => {
       /** The addresses each request went to whose headers are still to come, in the order they come in. */
       const waiting = new Map<string, Array<string>>();
+      const wait = (id: string, addresses: Array<string>) => {
+        if (addresses.length === 0) waiting.delete(id);
+        else waiting.set(id, addresses);
+        const [first] = waiting.keys();
+        if (first !== undefined && waiting.size > WAITING) waiting.delete(first);
+      };
       return options.reach.listen({
         event: (session, method, params) => {
           switch (method) {
@@ -56,17 +74,23 @@ export const watchClearedSites = (options: {
               const id = `${session} ${requestId}`;
               const addresses = waiting.get(id) ?? [];
               if (redirectHasExtraInfo === false) addresses.pop();
-              waiting.set(id, [...addresses, request.url]);
+              wait(id, [...addresses, request.url]);
+              return;
+            }
+            case "Network.responseReceived": {
+              const answered = decodeAnswered(params);
+              if (Option.isNone(answered) || answered.value.hasExtraInfo) return;
+              const id = `${session} ${answered.value.requestId}`;
+              wait(id, (waiting.get(id) ?? []).slice(0, -1));
               return;
             }
             case "Network.responseReceivedExtraInfo": {
-              const answered = decodeAnswered(params);
-              if (Option.isNone(answered)) return;
-              const { requestId, headers } = answered.value;
+              const told = decodeHeaders(params);
+              if (Option.isNone(told)) return;
+              const { requestId, headers } = told.value;
               const id = `${session} ${requestId}`;
               const [address, ...later] = waiting.get(id) ?? [];
-              if (later.length === 0) waiting.delete(id);
-              else waiting.set(id, later);
+              wait(id, later);
               const clears = Object.entries(headers).some(
                 ([name, value]) =>
                   name.toLowerCase() === "clear-site-data" && CLEARS_STORAGE.test(value),
@@ -74,12 +98,6 @@ export const watchClearedSites = (options: {
               const url = clears && address !== undefined ? URL.parse(address) : null;
               // Chromium takes it from the origins it trusts alone: the same a login may go to.
               if (url !== null && loginMayGoTo(url)) options.cleared(url.origin);
-              return;
-            }
-            case "Network.loadingFinished":
-            case "Network.loadingFailed": {
-              const over = decodeOver(params);
-              if (Option.isSome(over)) waiting.delete(`${session} ${over.value.requestId}`);
             }
           }
         },
