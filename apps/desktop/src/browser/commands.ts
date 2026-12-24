@@ -63,6 +63,10 @@ export const zoomPage = (contents: WebContents, to: "in" | "out" | "reset") => {
 export const kindOfTab = (tab: DesktopTab): BrowserWindowKind =>
   tab.private ? "private" : "shared";
 
+/** The address of the page `step` from `contents`' own in its history. */
+const entryAt = ({ navigationHistory }: WebContents, step: number) =>
+  navigationHistory.getEntryAtIndex(navigationHistory.getActiveIndex() + step).url;
+
 /** Whether `contents` is on its blank page: a new tab, or one of the app's own pages. */
 const blankPage = (contents: WebContents) => {
   const url = contents.getURL();
@@ -133,8 +137,9 @@ export const makeCommand = (options: {
   readonly closeWindows: (kind: BrowserWindowKind, from: Sender) => void;
   /**
    * Closes the tabs `refs`, as the person closes them, a crashed one too; the last private tab,
-   * while a private download still comes in, once the person agrees to cancel it. `closing`
-   * runs just before they close, and not when the person keeps them.
+   * while a private download still comes in, once the person agrees to cancel it, and one whose
+   * page holds work not saved once they agree to leave it. `closing` runs just before they
+   * close, when all of them do.
    */
   readonly closeTabs: (refs: ReadonlyArray<BrowserTabRef>, closing?: () => void) => void;
   /** A tab dragged out of the strip of `from`'s window, which holds the pointer (`dragTab`). */
@@ -252,9 +257,9 @@ export const makeCommand = (options: {
       strip.openedByPerson(tab.ref, input.kind, beside, into);
       if (at !== null) strip.move(tab.ref, at.index, at.group);
       if (input.behind !== true) show(tab.ref);
-      if (input.url !== null && history === null) {
-        tab.navigationAsked();
-        tab.contents.loadURL(input.url).catch(() => undefined);
+      const { url } = input;
+      if (url !== null && history === null) {
+        tab.go(url, () => void tab.contents.loadURL(url).catch(() => undefined));
       }
       return tab.ref;
     },
@@ -351,20 +356,17 @@ export const makeCommand = (options: {
       ),
     );
   };
-  /** Closes `ref`: a tab whose page crashed is the strip's alone. */
-  const closeTab = (ref: BrowserTabRef) => {
-    if (strip.at(ref)?.crashed != null) options.closeCrashed(ref);
-    else runFork(browser.close(ref));
-  };
   /** Closes the tabs of `ref`'s window that `which` picks, but the pinned ones. */
   const closeMany = (ref: BrowserTabRef, which: (index: number, at: number) => boolean): void => {
     const id = strip.windowOf(ref);
     const order = id === undefined ? [] : [...strip.order(id)];
     const at = order.indexOf(ref);
     if (at === -1) return;
-    for (const [index, each] of order.entries()) {
-      if (each !== ref && which(index, at) && strip.at(each)?.pinned !== true) closeTab(each);
-    }
+    options.closeTabs(
+      order.filter(
+        (each, index) => each !== ref && which(index, at) && strip.at(each)?.pinned !== true,
+      ),
+    );
   };
   const command = (asked: DesktopBrowserCommand, from: Sender) => {
     const used = (ref: BrowserTabRef) => runFork(browser.personUsed(ref));
@@ -411,6 +413,9 @@ export const makeCommand = (options: {
         return;
       case "setFullUrls":
         options.fullUrls(asked.on);
+        return;
+      case "closeTabs":
+        options.closeTabs(asked.tabs);
         return;
       case "closeWindow":
         if (from !== "main") options.closeWindow(from);
@@ -588,6 +593,9 @@ export const makeCommand = (options: {
         return;
       case "cancelSignIn":
         browser.cancelSignIn(asked.tab, asked.signIn);
+        return;
+      case "answerDialog":
+        browser.tab(asked.tab)?.dialogs.answer(asked.dialog, asked.accept);
         return;
       case "dismissFormOffer":
         browser.dismissFormOffer(asked.tab, asked.offer);
@@ -770,6 +778,8 @@ export const makeCommand = (options: {
     const tab = browser.tab(asked.tab);
     if (tab === undefined || tab.contents.isDestroyed()) return;
     const { contents } = tab;
+    const load = (url: string) =>
+      tab.go(url, () => void contents.loadURL(url).catch(() => undefined));
     switch (asked._tag) {
       case "close":
         options.closeTabs([asked.tab]);
@@ -785,8 +795,7 @@ export const makeCommand = (options: {
         return;
       case "go":
         used(asked.tab);
-        tab.navigationAsked();
-        contents.loadURL(typedAddress(asked.input, options.searchEngine())).catch(() => undefined);
+        load(typedAddress(asked.input, options.searchEngine()));
         return;
       case "pasteAndGo":
         runFork(
@@ -794,33 +803,32 @@ export const makeCommand = (options: {
             Effect.map((input) => {
               if (input === "" || contents.isDestroyed()) return;
               used(asked.tab);
-              tab.navigationAsked();
-              contents.loadURL(typedAddress(input, options.searchEngine())).catch(() => undefined);
+              load(typedAddress(input, options.searchEngine()));
             }),
           ),
         );
         return;
       case "back":
         used(asked.tab);
-        tab.navigationAsked();
-        contents.navigationHistory.goBack();
+        if (contents.navigationHistory.canGoBack())
+          tab.go(entryAt(contents, -1), () => contents.navigationHistory.goBack());
         return;
       case "forward":
         used(asked.tab);
-        tab.navigationAsked();
-        contents.navigationHistory.goForward();
+        if (contents.navigationHistory.canGoForward())
+          tab.go(entryAt(contents, 1), () => contents.navigationHistory.goForward());
         return;
       case "home": {
         used(asked.tab);
         const page = options.homePage();
         if (page !== null) {
-          tab.navigationAsked();
-          contents.loadURL(typedAddress(page, options.searchEngine())).catch(() => undefined);
+          load(typedAddress(page, options.searchEngine()));
           return;
         }
         // A new tab's page is the tab's blank one, with none of the app's pages on it.
         strip.showPage(asked.tab, null);
-        if (!blankPage(contents)) contents.loadURL("about:blank").catch(() => undefined);
+        if (blankPage(contents)) return;
+        load("about:blank");
         return;
       }
       case "goToEntry": {
@@ -828,17 +836,19 @@ export const makeCommand = (options: {
         if (asked.index >= navigationHistory.length()) return;
         if (asked.index === navigationHistory.getActiveIndex()) return;
         used(asked.tab);
-        tab.navigationAsked();
-        navigationHistory.goToIndex(asked.index);
+        tab.go(navigationHistory.getEntryAtIndex(asked.index).url, () =>
+          navigationHistory.goToIndex(asked.index),
+        );
         return;
       }
       case "reload": {
         used(asked.tab);
         const failed = strip.at(asked.tab)?.failed ?? null;
-        tab.navigationAsked();
-        if (failed === null && asked.skipCache === true) contents.reloadIgnoringCache();
-        else if (failed === null) contents.reload();
-        else contents.loadURL(failed.url).catch(() => undefined);
+        tab.go(failed?.url ?? null, () => {
+          if (failed === null && asked.skipCache === true) contents.reloadIgnoringCache();
+          else if (failed === null) contents.reload();
+          else contents.loadURL(failed.url).catch(() => undefined);
+        });
         return;
       }
       case "duplicate": {
@@ -869,7 +879,7 @@ export const makeCommand = (options: {
         options.reader(asked.tab, asked.on);
         return;
       case "stop":
-        contents.stop();
+        tab.dialogs.stop();
         return;
       case "zoom":
         zoomPage(contents, asked.to);
@@ -930,15 +940,13 @@ export const makeCommand = (options: {
         const url = options.certificates.proceed(tab);
         if (url === null) return;
         used(asked.tab);
-        tab.navigationAsked();
-        contents.loadURL(url).catch(() => undefined);
+        load(url);
         return;
       }
       case "certificateWarnings":
         if (!options.certificates.warnAgain(tab)) return;
         used(asked.tab);
-        tab.navigationAsked();
-        contents.reload();
+        tab.go(null, () => contents.reload());
         return;
       case "answerSite":
         permissions.answer(asked.tab, asked.prompt, asked.answer);

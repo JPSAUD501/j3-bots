@@ -76,6 +76,9 @@ const PAGES: Readonly<Record<string, string>> = {
     <button onclick="document.title = 'stayed'">Stay</button>
     <button onclick="if (confirm('Leave?')) window.open('/other')">Ask</button>
     <button onclick="history.pushState(null, '', '/shop/review')">Continue</button>`,
+  "/keeps": `<title>Keeps</title><input id="note">
+    <script>addEventListener("beforeunload", (event) => event.preventDefault());</script>`,
+  "/greets": `<title>Greets</title><script>alert("Hello");</script>`,
   // A frame away from the corner, past a margin, a border and padding.
   "/settings": `<title>Settings</title>
     <label>Display name <input></label>
@@ -646,6 +649,32 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
         assert.strictEqual(yield* driver.documents, shop);
         yield* driver.navigate({ kind: "url", url: `${SITE}/other` }, {});
         assert.strictEqual(yield* driver.documents, shop + 1);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "returns from a navigation the page left or the page it comes to answers with a dialog",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/keeps` }, {});
+        yield* driver.act({ action: "type", locator: "#note", text: "bread" });
+        const objected = yield* driver.navigate({ kind: "url", url: `${SITE}/other` }, {});
+        assert.strictEqual(objected.dialog?.kind, "beforeunload");
+        assert.strictEqual(objected.url, `${SITE}/keeps`);
+        yield* driver.answerDialog(false);
+        assert.strictEqual((yield* driver.state).title, "Keeps");
+        yield* driver.navigate({ kind: "reload" }, {});
+        yield* driver.answerDialog(true);
+        const greeted = yield* driver.navigate({ kind: "url", url: `${SITE}/greets` }, {});
+        assert.deepStrictEqual(greeted.dialog, {
+          kind: "alert",
+          message: "Hello",
+          defaultValue: "",
+        });
+        yield* driver.answerDialog(true);
+        assert.strictEqual((yield* driver.state).title, "Greets");
       }).pipe(Effect.scoped),
     60_000,
   );

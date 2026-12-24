@@ -10,8 +10,8 @@ import type { UpdatePhase } from "@j3-bots/desktop-bridge";
 // background, and the app stays as it is, fully usable, until the operator
 // restarts into it; it installs by itself only where "Update automatically"
 // is on, and then only as the app quits or while the operator is away from
-// it (decision 0158), with the server the app talks to current and no bot
-// of this computer at work; never while the page reports a save under way;
+// it (decision 0158), with the server the app talks to current, no bot of
+// this computer at work and no page of its browser with work not saved; never while the page reports a save under way;
 // and never a download that has not matched the release's signed checksums.
 
 /**
@@ -46,9 +46,10 @@ export interface Updates {
    */
   readonly serverCurrent: boolean;
   /**
-   * Whether bots of the server this computer runs are at work, which a
-   * restart by itself stops: not asked since the updater last looked
-   * (`unasked`), being asked, or found at work, which waits for its next look.
+   * Whether bots of the server this computer runs are at work, or a page of
+   * its browser holds work not saved, which a restart by itself cuts short:
+   * not asked since the updater last looked (`unasked`), being asked, or
+   * found at work, which waits for its next look.
    */
   readonly work: "unasked" | "asking" | "running";
 }
@@ -71,6 +72,8 @@ export type UpdateEvent =
   | { readonly _tag: "restart-requested" }
   /** The operator called off a restart that waits for a save. */
   | { readonly _tag: "restart-cancelled" }
+  /** The operator stays on a page of the browser with work not saved, so the restart they asked for is off. */
+  | { readonly _tag: "restart-declined" }
   /** The operator chose the releases the app follows. */
   | { readonly _tag: "channel-chosen"; readonly channel: UpdateChannel }
   /** The operator turned "Update automatically" on or off. */
@@ -83,7 +86,7 @@ export type UpdateEvent =
   | { readonly _tag: "presence"; readonly away: boolean }
   /** The page says whether the server it talks to is current (`Updates.serverCurrent`). */
   | { readonly _tag: "server-current"; readonly current: boolean }
-  /** Whether bots of the server this computer runs have work running, asked before a restart by itself. */
+  /** Whether a restart by itself would cut work short (`Updates.work`), asked right before it. */
   | { readonly _tag: "work-checked"; readonly running: boolean };
 
 /** What the updater does after a step, besides reporting the new phase. */
@@ -95,7 +98,7 @@ export type Action =
    * operator asked (`asked`), or by itself while they are away (`away`).
    */
   | { readonly _tag: "install"; readonly reason: "asked" | "away" }
-  /** Asks the server this computer runs whether bots have work running, which a restart stops. */
+  /** Asks the server this computer runs and the browser's pages for work a restart would cut short. */
   | { readonly _tag: "check-work" }
   /** Installs the downloaded version as the app goes, without starting it. */
   | { readonly _tag: "install-on-quit" }
@@ -247,6 +250,12 @@ const decide = (current: Updates, event: UpdateEvent): Step => {
       return phase._tag === "downloaded" && phase.restart === "waiting-for-save"
         ? go(current, { _tag: "downloaded", version: phase.version, restart: "offered" })
         : stay(current);
+    case "restart-declined": {
+      const kept: Updates = { ...current, relaunching: false };
+      return phase._tag === "installing"
+        ? go(kept, { _tag: "downloaded", version: phase.version, restart: "offered" })
+        : stay(kept);
+    }
     case "channel-chosen":
       if (event.channel === current.channel || !mayChooseChannel(current)) return stay(current);
       // What was found or downloaded on the other channel is not offered.

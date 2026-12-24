@@ -336,6 +336,20 @@ const isFramesChanged = Schema.is(FramesChanged);
 const isTimeoutError = (error: BrowserHostError) => error.reason === "timeout";
 
 /**
+ * The page's check before it is left (`beforeunload`), where the host asks
+ * the person itself: Chromium's dialog for it opens and closes at once
+ * there, and the host's question waits in its place.
+ */
+export interface LeavingCheck {
+  /** Whether a page that objected to being left waits for an answer now. */
+  readonly waits: () => boolean;
+  /** Leaves the page when `accept`, else stays on it. */
+  readonly answer: (accept: boolean) => void;
+  /** Tells `listener` as a question opens or ends, until what it answers runs. */
+  readonly subscribe: (listener: () => void) => () => void;
+}
+
+/**
  * Drives `page`, as the tab `tab`, for as long as the scope lives. `cdp`
  * is a CDP session of the page that the driver may use alone; the host
  * opens it, since only the host knows how. `viewport` is the size the page
@@ -344,6 +358,8 @@ const isTimeoutError = (error: BrowserHostError) => error.reason === "timeout";
  * passkey requests (`passkeys.ts`): they wait for the person at the browser,
  * or are refused at once where no one could answer them; its `reach` is how
  * the host's CDP reaches the page and the frames of other sites in it.
+ * `leaving` is the host's own asking before the page is left; left out, the
+ * page's dialog for it waits for an answer as its others do.
  */
 export const makeDriverPage = (options: {
   readonly tab: BrowserTabRef;
@@ -351,9 +367,10 @@ export const makeDriverPage = (options: {
   readonly cdp: CDPSession;
   readonly viewport?: OwnViewport;
   readonly passkeys: { readonly mode: PasskeyMode; readonly reach: PageReach };
+  readonly leaving?: LeavingCheck;
 }): Effect.Effect<DriverPage, never, Scope.Scope> =>
   Effect.gen(function* () {
-    const { tab, page, cdp } = options;
+    const { tab, page, cdp, leaving } = options;
 
     // Refs carry a namespace of this driver and a count of the documents it has shown, so a
     // ref from another tab, an earlier document or before a restart never names an element
@@ -407,8 +424,10 @@ export const makeDriverPage = (options: {
       frameSessions.delete(frame);
       void session?.then((opened) => opened.detach()).catch(() => undefined);
     };
+    /** Whether `opened` is the host's to ask, by its own question. */
+    const hostAsks = (opened: Dialog) => leaving !== undefined && opened.type() === "beforeunload";
     const onDialog = (opened: Dialog) => {
-      dialog = opened;
+      if (!hostAsks(opened)) dialog = opened;
     };
     // Answered by anyone: the bot, or the person in the desktop's own view.
     const onDialogClosed = () => {
@@ -456,6 +475,8 @@ export const makeDriverPage = (options: {
     );
 
     const openDialog = (): BrowserDialog | null => {
+      // Before the page's own, which waits under it.
+      if (leaving?.waits() === true) return { kind: "beforeunload", message: "", defaultValue: "" };
       if (dialog === undefined) return null;
       const type = dialog.type();
       const kind =
@@ -510,9 +531,11 @@ export const makeDriverPage = (options: {
         page.on("close", onClose);
         cdp.on("Page.javascriptDialogClosed", changed);
         const unsubscribe = passkeys.subscribe(changed);
+        const unsubscribeLeaving = leaving?.subscribe(changed);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             unsubscribe();
+            unsubscribeLeaving?.();
             page.off("framenavigated", onNavigated);
             page.off("domcontentloaded", changed);
             page.off("load", changed);
@@ -698,14 +721,22 @@ export const makeDriverPage = (options: {
 
     /** The page's dialog opening: an action that opens one ends there, for the bot to answer it. */
     const dialogOpens = Effect.callback<void>((resume) => {
-      const opened = () => resume(Effect.void);
-      page.once("dialog", opened);
-      return Effect.sync(() => page.off("dialog", opened));
+      const opened = (shown: Dialog) => {
+        if (!hostAsks(shown)) resume(Effect.void);
+      };
+      page.on("dialog", opened);
+      const unsubscribe = leaving?.subscribe(() => {
+        if (leaving.waits()) resume(Effect.void);
+      });
+      return Effect.sync(() => {
+        page.off("dialog", opened);
+        unsubscribe?.();
+      });
     });
 
     /** A page that waits on a dialog runs no script: page work waits until it is answered. */
     const noDialog = Effect.suspend(() =>
-      dialog === undefined
+      openDialog() === null
         ? Effect.void
         : Effect.fail(
             new BrowserHostError({
@@ -1422,7 +1453,7 @@ export const makeDriverPage = (options: {
       if (Option.isNone(answered)) yield* terminate;
     });
 
-    const navigate = Effect.fn("navigate")(function* (
+    const goTo = Effect.fn("goTo")(function* (
       to: BrowserNavigation,
       options: {
         readonly readiness?: BrowserReadiness | undefined;
@@ -1476,13 +1507,23 @@ export const makeDriverPage = (options: {
           page.waitForLoadState(readiness === "load" ? "load" : "domcontentloaded", { timeout }),
         ).pipe(Effect.catchIf(isTimeoutError, () => Effect.void));
       }
-      return yield* state;
     });
+    /**
+     * Has the page go to `to`. A dialog that opens on the way ends the wait,
+     * for the bot to answer it: the page left objects, or the one that came
+     * speaks, and neither goes on until then.
+     */
+    const navigate = (to: BrowserNavigation, options: Parameters<typeof goTo>[1]) =>
+      Effect.andThen(Effect.raceFirst(goTo(to, options), dialogOpens), state);
 
     const answerDialog = Effect.fn("answerDialog")(function* (
       accept: boolean,
       promptText?: string,
     ) {
+      if (leaving?.waits() === true) {
+        leaving.answer(accept);
+        return {};
+      }
       const open = dialog;
       if (open === undefined)
         return yield* new BrowserHostError({

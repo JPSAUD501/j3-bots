@@ -222,6 +222,7 @@ import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from 
 import { makeKept } from "./kept.ts";
 import { linkToServer, type ServerLink } from "./link.ts";
 import { makePageCertificates } from "./certificates.ts";
+import { asksToLeave } from "./pageDialogs.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { hostResolverOf, sameSecureDns } from "./connections.ts";
 import type { ExtensionHost } from "./extensionApi/loaded.ts";
@@ -466,6 +467,18 @@ export interface BrowserApp {
     readonly window: BrowserWindow;
     readonly private: boolean;
   }>;
+  /**
+   * Whether the app may quit, as the person has it do: a page that holds work not saved comes in
+   * front, its window opened for it, and they may stay on it.
+   */
+  readonly mayQuit: Effect.Effect<boolean>;
+  /** The app stays after all, once it might quit: each page is asked again the next time. */
+  readonly stays: Effect.Effect<void>;
+  /**
+   * Whether an open page holds work not saved, or waits for the person's answer: each page they
+   * used is asked, and nothing shows.
+   */
+  readonly holdsWork: Effect.Effect<boolean>;
   /** Calls `listener` each time the last of the browser's open windows has closed. */
   readonly onWindowClosed: (listener: () => void) => void;
   /**
@@ -574,6 +587,8 @@ export const serveBrowser = (options: {
    * its sake is offered another browser.
    */
   readonly protectedMedia: ProtectedMedia;
+  /** Whether the app closes with the last of the browser's windows, and every tab with it. */
+  readonly closesWithBrowser: () => boolean;
 }): Effect.Effect<
   BrowserApp,
   never,
@@ -871,8 +886,7 @@ export const serveBrowser = (options: {
       if (asked.active) show(tab.ref);
       else changed();
       if (url !== null) {
-        tab.navigationAsked();
-        tab.contents.loadURL(url).catch(() => undefined);
+        tab.go(url, () => void tab.contents.loadURL(url).catch(() => undefined));
       }
       return tab.contents;
     });
@@ -956,14 +970,13 @@ export const serveBrowser = (options: {
       },
       closeTab: (contents) => {
         const tab = browser.tabOf(contents);
-        if (tab !== undefined) runFork(browser.close(tab.ref));
+        if (tab !== undefined) closeTabs([tab.ref]);
       },
       navigate: (host, url) => {
         const tab = browser.tab(host.ref);
         if (tab === undefined || tab.contents.isDestroyed()) return;
         runFork(browser.personUsed(host.ref));
-        tab.navigationAsked();
-        tab.contents.loadURL(url).catch(() => undefined);
+        tab.go(url, () => void tab.contents.loadURL(url).catch(() => undefined));
       },
       mayGo: pageMayGo,
     };
@@ -1516,6 +1529,7 @@ export const serveBrowser = (options: {
         botOn: false,
         loginOffer: null,
         signIn: null,
+        dialog: null,
         formOffer: null,
         cardOffer: null,
         passkey: null,
@@ -1532,19 +1546,22 @@ export const serveBrowser = (options: {
       if (tab === undefined || at === undefined || tab.contents.isDestroyed()) return null;
       const { contents } = tab;
       const url = shownUrl(contents).slice(0, 8192);
+      // Where it is made to go shows from then on, though its page may take a moment to be left.
+      const heading = tab.dialogs.heading();
+      const pending = heading?.to ?? at.pending;
       return {
         ref,
         url,
         // A tab with no page yet has no title: Chromium's would be `about:blank`.
         title: url === "" ? "" : contents.getTitle().slice(0, 1024),
-        loading: contents.isLoading(),
-        waiting: contents.isLoading() && contents.isWaitingForResponse(),
+        loading: heading !== null || contents.isLoading(),
+        waiting: heading !== null || (contents.isLoading() && contents.isWaitingForResponse()),
         canGoBack: contents.navigationHistory.canGoBack(),
         canGoForward: contents.navigationHistory.canGoForward(),
         zoom: Math.min(500, Math.max(25, Math.round(contents.getZoomFactor() * 100))),
         private: tab.private,
         held: held.has(ref),
-        pending: at.pending === null || shown(at.pending) === "" ? null : at.pending.slice(0, 8192),
+        pending: pending === null || shown(pending) === "" ? null : pending.slice(0, 8192),
         failed:
           at.failed === null
             ? null
@@ -1571,6 +1588,7 @@ export const serveBrowser = (options: {
         botOn: tab.automated(),
         loginOffer: browser.loginOffer(ref),
         signIn: browser.signIn(ref),
+        dialog: tab.dialogs.shown(),
         formOffer: offerOf(browser.formOffer(ref), "address"),
         cardOffer: offerOf(browser.formOffer(ref), "card"),
         passkey: passkeyOf(ref),
@@ -2213,6 +2231,26 @@ export const serveBrowser = (options: {
       });
       let placeSaved = false;
       window.on("close", (event) => {
+        // Its tabs close with it, or every tab when the app does: a page that holds work not saved
+        // is asked for first, and the window stays if the person stays on one. A quit under way is
+        // not held.
+        const closesApp = panes.size === 1 && options.closesWithBrowser();
+        if (!appQuitting && (closesApp || appId !== null || kind === "private")) {
+          const closing = () => (closesApp ? everyTab() : strip.order(id));
+          if (askedFirst(closing()).length > 0) {
+            event.preventDefault();
+            runFork(
+              Effect.map(leaveAll(closing), (leave) => {
+                if (!leave) return;
+                // The page asked about may have opened a window that was put away: the app closes
+                // with the last of them.
+                for (const pane of closesApp ? [...panes.values()] : [opened])
+                  if (!pane.window.isDestroyed()) pane.window.close();
+              }),
+            );
+            return;
+          }
+        }
         if (appId !== null) {
           // An app's window closes as the app does, its tab with it, as Chrome's; where it was is
           // kept with the app, which writes it as the app quits.
@@ -2268,6 +2306,11 @@ export const serveBrowser = (options: {
         }
         // A shared window's tabs stay open, hidden, for the bots on them; their views go to the
         // shelf first. A private window's close with it, as in Chrome: no bot is on them.
+        // One whose page asks whether it may close stays, as nothing shows the question any more.
+        for (const ref of strip.order(id)) {
+          const dialogs = browser.tab(ref)?.dialogs;
+          if (dialogs?.askedToClose() === true) dialogs.stays();
+        }
         browser.evacuate(window);
         devTools.windowClosing(window);
         extensions.drawPanel(id, undefined, null);
@@ -2669,6 +2712,19 @@ export const serveBrowser = (options: {
           case "offered":
             changed();
             return;
+          case "asked": {
+            // The window draws it over the page, which had the keys.
+            const pane = paneOf(event.tab);
+            if (
+              browser.tab(event.tab)?.dialogs.shown() != null &&
+              pane !== undefined &&
+              drawn(event.tab) &&
+              pane.window.isFocused()
+            )
+              pane.window.webContents.focus();
+            changed();
+            return;
+          }
           case "automated": {
             // A bot drives the page itself: the article over it gives way.
             const tab = browser.tab(event.tab);
@@ -2819,19 +2875,18 @@ export const serveBrowser = (options: {
         changed();
       });
       contents.on("did-start-navigation", (details) => {
-        if (details.isMainFrame) {
+        if (asksToLeave(details.url)) return;
+        if (details.isMainFrame && !details.isSameDocument) {
           // The address shows at once when the person or a bot asked for it, as the browser
           // started it; a page's own navigation shows only once it arrives, so the page cannot
           // name another site.
           const asked =
             (browser.tab(ref)?.takeNavigationAsked() ?? false) &&
             (details.initiator === null || details.initiator === undefined);
-          if (!details.isSameDocument) {
-            strip.failed(ref, null);
-            strip.pending(ref, asked ? details.url : null);
-            // Anything but the page coming back is a navigation of its own.
-            if (asked || returning.get(ref) !== details.url) returning.delete(ref);
-          }
+          strip.failed(ref, null);
+          strip.pending(ref, asked ? details.url : null);
+          // Anything but the page coming back is a navigation of its own.
+          if (asked || returning.get(ref) !== details.url) returning.delete(ref);
         }
         changed();
       });
@@ -2881,7 +2936,7 @@ export const serveBrowser = (options: {
         changed();
       });
       contents.on("did-fail-load", (_event, code, error, url, isMainFrame) => {
-        if (!isMainFrame) return;
+        if (!isMainFrame || asksToLeave(url)) return;
         returning.delete(ref);
         // Its error page commits with no `did-navigate`: the page that commits next is no reload.
         standing = null;
@@ -2957,7 +3012,10 @@ export const serveBrowser = (options: {
           event.preventDefault();
           return;
         }
-        const shortcut = browserShortcutOf(pressed, { mac, loading: contents.isLoading() });
+        const shortcut = browserShortcutOf(pressed, {
+          mac,
+          loading: contents.isLoading() || browser.tab(ref)?.dialogs.heading() != null,
+        });
         // A key the page leaves goes on to the window: to the app's menu, and
         // on Windows to the system's keys, which a tab keeps (quit, copy on a
         // Mac, Alt+F4). Not one of the browser's, which the menu has too
@@ -3484,8 +3542,7 @@ export const serveBrowser = (options: {
             strip.openedByPerson(tab.ref, kind, opener, strip.windowOf(opener) ?? personWindow());
           } else strip.openedByPerson(tab.ref, kind, null, where.into);
           yield* browser.personUsed(tab.ref);
-          tab.navigationAsked();
-          tab.contents.loadURL(url, load).catch(() => undefined);
+          tab.go(url, () => void tab.contents.loadURL(url, load).catch(() => undefined));
           if (where._tag === "front") show(tab.ref);
         }).pipe(Effect.catch((error) => Effect.logWarning("Opening a tab failed", error))),
       );
@@ -4174,7 +4231,7 @@ export const serveBrowser = (options: {
      * and shows the downloads page in `over`'s window, as Chrome does.
      */
     const closingPrivate = (
-      closing: Iterable<BrowserTabRef>,
+      closing: ReadonlyArray<BrowserTabRef>,
       over: BrowserWindowId | undefined,
       close: () => void,
     ) => {
@@ -4206,10 +4263,73 @@ export const serveBrowser = (options: {
           // Cancelled now, so the closes that follow find none coming in and ask nothing.
           downloads.forgetPrivate();
           close();
-        } else if (over !== undefined && strip.kindOf(over) === "private") {
-          command({ _tag: "openPage", page: "downloads" }, over);
+          return;
         }
+        for (const ref of closing) browser.tab(ref)?.dialogs.stays();
+        if (over !== undefined && strip.kindOf(over) === "private")
+          command({ _tag: "openPage", page: "downloads" }, over);
       });
+    };
+
+    const everyTab = () => browser.tabs().map(({ ref }) => ref);
+    /** The tabs of `refs` whose pages must say whether they may be left, as they hold what someone did there. */
+    const askedFirst = (refs: ReadonlyArray<BrowserTabRef>) =>
+      refs.filter((ref) => browser.tab(ref)?.dialogs.asksFirst() === true);
+    /**
+     * Whether the page of `ref` may be left. One that objects comes in front of the person, who
+     * leaves it or stays.
+     */
+    const mayLeave = (ref: BrowserTabRef) =>
+      Effect.suspend(
+        () => browser.tab(ref)?.dialogs.mayClose(() => show(ref)) ?? Effect.succeed(true),
+      );
+    /**
+     * Whether every page of `refs` may be left, asked one at a time, as Chrome asks before a
+     * window closes: the first the person stays on ends it, and none has closed. One used, or
+     * opened, while another was asked is asked too.
+     */
+    const leaveAll = Effect.fn("DesktopBrowser.leaveAll")(function* (
+      refs: () => ReadonlyArray<BrowserTabRef>,
+    ) {
+      const left: Array<BrowserTabRef> = [];
+      for (;;) {
+        const [next] = askedFirst(refs());
+        if (next === undefined) return true;
+        if (!(yield* mayLeave(next))) break;
+        left.push(next);
+      }
+      for (const ref of left) browser.tab(ref)?.dialogs.stays();
+      return false;
+    });
+    let lastQuit = 0;
+    /** Whether the app may close, for the last to ask: one still waiting as another asks gives way to it. */
+    const mayQuit = Effect.suspend(() => {
+      const mine = ++lastQuit;
+      return Effect.map(leaveAll(everyTab), (leave) => leave && mine === lastQuit);
+    });
+    /** Closes `refs`, as the person closes them (`closeTabs` among the commands). */
+    const closeTabs = (refs: ReadonlyArray<BrowserTabRef>, closing?: () => void) => {
+      const close = (ref: BrowserTabRef) => {
+        if (strip.at(ref)?.crashed != null) tabGone(ref, null);
+        else runFork(browser.close(ref));
+      };
+      const closeThese = (going: ReadonlyArray<BrowserTabRef>) => {
+        const first = going[0];
+        if (first === undefined) return;
+        closingPrivate(going, strip.windowOf(first), () => {
+          if (going.length === refs.length) closing?.();
+          for (const ref of going) close(ref);
+        });
+      };
+      const holding = askedFirst(refs);
+      if (holding.length === 0) return closeThese(refs);
+      runFork(
+        Effect.gen(function* () {
+          const kept = new Set<BrowserTabRef>();
+          for (const ref of holding) if (!(yield* mayLeave(ref))) kept.add(ref);
+          closeThese(refs.filter((ref) => !kept.has(ref)));
+        }),
+      );
     };
 
     /**
@@ -4219,9 +4339,7 @@ export const serveBrowser = (options: {
     const closeWindow = (id: BrowserWindowId) => {
       const pane = panes.get(id);
       if (pane !== undefined && !pane.window.isDestroyed()) pane.window.close();
-      else if (strip.kindOf(id) === "private") {
-        for (const ref of strip.order(id)) runFork(browser.close(ref));
-      }
+      else if (strip.kindOf(id) === "private") closeTabs([...strip.order(id)]);
     };
 
     // -----------------------------------------------------------------------
@@ -4281,8 +4399,10 @@ export const serveBrowser = (options: {
                   .pipe(Effect.onError(() => Effect.sync(() => strip.dropEmpty(id))));
                 strip.openedByPerson(tab.ref, "shared", null, id);
                 show(tab.ref);
-                tab.navigationAsked();
-                tab.contents.loadURL(installed.start).catch(() => undefined);
+                tab.go(
+                  installed.start,
+                  () => void tab.contents.loadURL(installed.start).catch(() => undefined),
+                );
               }),
             ),
             Effect.catch((error) => Effect.logWarning("Opening an app failed", error)),
@@ -4294,7 +4414,7 @@ export const serveBrowser = (options: {
           if (strip.appOf(id) !== appId) continue;
           const pane = panes.get(id);
           if (pane !== undefined && !pane.window.isDestroyed()) pane.window.close();
-          else for (const ref of strip.order(id)) runFork(browser.close(ref));
+          else closeTabs([...strip.order(id)]);
         }
         runFork(Effect.map(webApps.uninstall(appId), tellAppsChanged));
       },
@@ -4393,25 +4513,21 @@ export const serveBrowser = (options: {
       closeWindow: (id) => closeWindow(id),
       closeWindows: (kind, from) => {
         const ofKind = () => strip.windows().filter((id) => strip.kindOf(id) === kind);
-        // Every private window at once asks once, before any of them closes.
-        closingPrivate(
-          ofKind().flatMap((id) => strip.order(id)),
-          from === "main" ? undefined : from,
-          () => {
-            for (const id of ofKind()) closeWindow(id);
-          },
+        const tabs = () => ofKind().flatMap((id) => strip.order(id));
+        const close = () => {
+          for (const id of ofKind()) closeWindow(id);
+        };
+        // A shared window put away keeps its tabs.
+        if (kind === "shared") return close();
+        // Every private window at once asks once, before any of them closes: what their pages
+        // hold, then their downloads.
+        runFork(
+          Effect.map(leaveAll(tabs), (leave) => {
+            if (leave) closingPrivate(tabs(), from === "main" ? undefined : from, close);
+          }),
         );
       },
-      closeTabs: (refs, closing) => {
-        const first = refs[0];
-        closingPrivate(refs, first === undefined ? undefined : strip.windowOf(first), () => {
-          closing?.();
-          for (const ref of refs) {
-            if (strip.at(ref)?.crashed != null) tabGone(ref, null);
-            else runFork(browser.close(ref));
-          }
-        });
-      },
+      closeTabs,
       dragTab,
       signIns,
       zoomed,
@@ -5114,6 +5230,14 @@ export const serveBrowser = (options: {
           window: pane.window,
           private: strip.kindOf(pane.id) === "private",
         })),
+      mayQuit,
+      stays: Effect.sync(() => {
+        for (const { dialogs } of browser.tabs()) dialogs.stays();
+      }),
+      holdsWork: Effect.gen(function* () {
+        for (const { dialogs } of browser.tabs()) if (yield* dialogs.holdsWork) return true;
+        return false;
+      }),
       onWindowClosed: (listener) => {
         windowClosed.add(listener);
       },

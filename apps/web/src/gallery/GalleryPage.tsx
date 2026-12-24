@@ -9918,6 +9918,69 @@ function DesktopBrowserSection() {
             />
           </Frame>
           <Frame
+            label="Leaving a page with work not saved: asked over the page alone, the tabs and the toolbar in reach"
+            width={480}
+            height={520}
+          >
+            <DesktopBrowserFrame
+              state={desktopBrowserAt([
+                sampleDesktopTab("draft", {
+                  url: "https://forum.example/new-topic",
+                  title: "New topic · Forum",
+                  dialog: {
+                    id: "leave",
+                    kind: "leave",
+                    site: "forum.example",
+                    embedded: false,
+                    message: "",
+                  },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
+            label="A page's own question, under the name of the site that asks"
+            width={480}
+            height={520}
+          >
+            <DesktopBrowserFrame
+              state={desktopBrowserAt([
+                sampleDesktopTab("draft", {
+                  url: "https://forum.example/new-topic",
+                  title: "New topic · Forum",
+                  dialog: {
+                    id: "confirm",
+                    kind: "confirm",
+                    site: "forum.example",
+                    embedded: false,
+                    message: "Delete this topic and its 14 replies?",
+                  },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
+            label="A page's message where the page has little height: it scrolls, and its answer stays in sight"
+            width={480}
+            height={330}
+          >
+            <DesktopBrowserFrame
+              state={desktopBrowserAt([
+                sampleDesktopTab("draft", {
+                  url: "https://forum.example/new-topic",
+                  title: "New topic · Forum",
+                  dialog: {
+                    id: "alert",
+                    kind: "alert",
+                    site: "",
+                    embedded: true,
+                    message: Array(12).fill("Your session ends soon. Save your work.").join(" "),
+                  },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
             label="A page on its way: its address at once, with its port, the line under the bar, and a plain http site Not secure"
             width={480}
             height={520}

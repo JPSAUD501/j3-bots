@@ -3,6 +3,7 @@ import type { BrowserTabRef } from "@j3-bots/contracts";
 import type { CertificateProceed } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
 import { net, type Session, type WebContents } from "electron";
+import type { PageDialogs } from "./pageDialogs.ts";
 
 // A site whose certificate the browser cannot trust (decision 0160). Its page
 // fails, as Chromium's does, and the person may go on to it anyway, as
@@ -16,6 +17,7 @@ import { net, type Session, type WebContents } from "electron";
 interface CertificateTab {
   readonly ref: BrowserTabRef;
   readonly contents: WebContents;
+  readonly dialogs: Pick<PageDialogs, "reload">;
   /** A bot is on the tab (decision 0112). */
   readonly automated: () => boolean;
 }
@@ -127,14 +129,26 @@ export const makePageCertificates = (options: {
     return hostname !== null && (passedFor(tab.contents.session, hostname)?.size ?? 0) > 0;
   };
 
-  const loadedAgain = (contents: WebContents) =>
+  const loadedAgain = ({ contents, dialogs }: CertificateTab) =>
     Effect.callback<void>((resume) => {
       const done = () => resume(Effect.void);
-      contents.once("did-stop-loading", done);
+      // -3: the load the reload cuts short, whose end is not the reload's.
+      const failed = (
+        _event: Electron.Event,
+        code: number,
+        _error: string,
+        _url: string,
+        isMainFrame: boolean,
+      ) => {
+        if (isMainFrame && code !== -3) done();
+      };
+      contents.once("did-navigate", done);
+      contents.on("did-fail-load", failed);
       contents.once("destroyed", done);
-      contents.reload();
+      dialogs.reload();
       return Effect.sync(() => {
-        contents.off("did-stop-loading", done);
+        contents.off("did-navigate", done);
+        contents.off("did-fail-load", failed);
         contents.off("destroyed", done);
       });
     }).pipe(Effect.timeoutOption(RELOAD_WAIT), Effect.asVoid);
@@ -187,8 +201,7 @@ export const makePageCertificates = (options: {
       const hostname = secureHostOf(tab.contents.getURL());
       return hostname !== null && passed.get(tab.contents.session)?.delete(hostname) === true;
     },
-    automation: (tab, automated) =>
-      automated && unsafe(tab) ? loadedAgain(tab.contents) : Effect.void,
+    automation: (tab, automated) => (automated && unsafe(tab) ? loadedAgain(tab) : Effect.void),
     closed: (ref) => {
       refused.delete(ref);
     },

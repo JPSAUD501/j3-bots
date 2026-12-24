@@ -219,12 +219,15 @@ export interface InstallSteps {
   /** Undoes `beforeInstall` when the install failed and the app stays: the server starts again. */
   readonly installFailed: Effect.Effect<void>;
   /**
-   * Whether bots of the server this computer runs have work running, which a
-   * restart stops; true when it cannot say, false when it runs none.
+   * Whether a restart would cut something short: work of the bots of the
+   * server this computer runs, true when it cannot say and false when it runs
+   * none, or a page of the browser with work not saved.
    */
   readonly workRunning: Effect.Effect<boolean>;
   /** Whether the operator is in the middle of something the app does for them, such as a recording. */
   readonly busy: () => boolean;
+  /** Whether the app may restart, as the operator asked: a page with work not saved is theirs to keep. */
+  readonly mayRestart: Effect.Effect<boolean>;
 }
 
 /**
@@ -340,7 +343,9 @@ export const serve = Effect.fn("desktop.updates")(function* (
       const act = (action: Action) => {
         switch (action._tag) {
           case "install":
-            return install(action.reason);
+            return action.reason === "away"
+              ? install("away")
+              : ifMayRestart(() => install("asked"));
           case "check-work":
             return checkWork();
           case "install-on-quit":
@@ -350,8 +355,14 @@ export const serve = Effect.fn("desktop.updates")(function* (
           case "follow-channel":
             return check();
           case "relaunch":
-            return restartApp();
+            return ifMayRestart(() => restartApp());
         }
+      };
+      /** Restarts, as the operator asked, unless they stay on a page with work not saved. */
+      const ifMayRestart = (restart: () => void) => {
+        void runPromise(steps.mayRestart).then((may) =>
+          may ? restart() : dispatch({ _tag: "restart-declined" }),
+        );
       };
       /**
        * Checks the downloaded file against the signed checksums of the
@@ -380,7 +391,7 @@ export const serve = Effect.fn("desktop.updates")(function* (
           () => dispatch({ _tag: "verified", version, matched: false }),
         );
       };
-      /** Asks whether bots of the server this computer runs are at work, before a restart by itself. */
+      /** Asks whether a restart by itself would cut something short, right before it. */
       const checkWork = () => {
         void runPromise(steps.workRunning).then(
           (running) => dispatch({ _tag: "work-checked", running }),
