@@ -49,10 +49,13 @@ export function TabHold({
         <span
           role="status"
           title={waiting(line.bots)}
-          // The page's address keeps its place, however long the bots' names are.
-          className={cn("min-w-0 truncate text-xs text-muted-foreground", inAddress && "max-w-36")}
+          className={cn(
+            "text-xs text-muted-foreground",
+            inAddress ? "shrink-0" : "min-w-0 truncate",
+          )}
         >
-          {waiting(line.bots)}
+          {/* The page's address keeps its place, however long the bots' names are. */}
+          {inAddress ? t("browser.line.waiting") : waiting(line.bots)}
         </span>
       );
     case "back-in":

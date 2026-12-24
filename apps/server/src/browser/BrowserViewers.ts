@@ -156,6 +156,10 @@ interface Viewer {
   pending: Picture | null;
   /** Where its viewer draws the page, as it last said: null from one that did not say. */
   area: BrowserViewArea | null;
+  /** The keyboard of its device is up on a field of the page. */
+  typing: boolean;
+  /** Its person holds a button, or a finger, down on the page. */
+  pressing: boolean;
 }
 
 const sameWhere = Schema.toEquivalence(BrowserTabWhere);
@@ -373,17 +377,20 @@ export const layer = Layer.effect(
      * that does not lay pages out (`emulation`) is never asked. Under the
      * feed's lock.
      */
-    const fitArea = (feed: Feed) =>
+    const fitArea = (feed: Feed, now: "now" | "after-press" = "after-press") =>
       Effect.suspend(() => {
+        // What they press must not move from under them: the page is laid out once they let go.
+        if (now === "after-press" && [...feed.viewers].some((viewer) => viewer.pressing))
+          return Effect.void;
         const host = Option.getOrNull(feed.host);
         const wanted = host !== null && feed.watched.emulates(host) ? wantedArea(feed) : null;
-        const now = feed.emulated;
-        if (now !== null && now.host === host && wanted !== null && sameArea(now.area, wanted))
+        const had = feed.emulated;
+        if (had !== null && had.host === host && wanted !== null && sameArea(had.area, wanted))
           return Effect.void;
-        if (now === null && wanted === null) return Effect.void;
+        if (had === null && wanted === null) return Effect.void;
         feed.emulated = host !== null && wanted !== null ? { host, area: wanted } : null;
         // A host the tab left keeps no page of it to lay out.
-        const back = now !== null && now.host === host && wanted === null;
+        const back = had !== null && had.host === host && wanted === null;
         const ask =
           host === null || (wanted === null && !back)
             ? Effect.void
@@ -407,7 +414,7 @@ export const layer = Layer.effect(
         .withPermits(1)(
           Effect.suspend(() => {
             feed.laidFor = null;
-            return fitArea(feed);
+            return fitArea(feed, "now");
           }),
         )
         .pipe(
@@ -437,9 +444,7 @@ export const layer = Layer.effect(
           feed.lock.withPermits(1)(
             Effect.gen(function* () {
               feed.tab = tab;
-              const { epoch, holder } = yield* feed.watched.control.state;
-              feed.generation = epoch;
-              if (holder?.kind === "person") feed.laidFor = holder.device;
+              feed.generation = (yield* feed.watched.control.state).epoch;
               if (feed.where === null || !sameWhere(feed.where, tab.where)) {
                 feed.where = tab.where;
                 yield* sendAll(feed, () => ({ type: "where", where: tab.where }));
@@ -449,6 +454,23 @@ export const layer = Layer.effect(
             }),
           ),
         ),
+      );
+
+    /** Lays the page out for the view of `device`, from now on. */
+    const layFor = (feed: Feed, device: DeviceId) =>
+      feed.lock.withPermits(1)(
+        Effect.suspend(() => {
+          feed.laidFor = device;
+          return fitArea(feed);
+        }),
+      );
+
+    /** Lays the page out for the device its person uses it from, as that changes. */
+    const usedFrom = (feed: Feed) =>
+      feed.watched.control.changes.pipe(
+        Stream.map((state) => state.usedFrom),
+        Stream.changes,
+        Stream.runForEach((device) => (device === null ? Effect.void : layFor(feed, device))),
       );
 
     /** Where bots point on the tab as they act. */
@@ -505,6 +527,7 @@ export const layer = Layer.effect(
         Effect.forkIn(Effect.ignore(effect), scope);
       yield* background(screencast(feed, size));
       yield* background(control(feed));
+      yield* background(usedFrom(feed));
       yield* background(cursors(feed));
       const asker = yield* Effect.forkIn(askAreas(feed), scope);
       yield* feed.watched.beforeActs(ownSize(feed));
@@ -544,12 +567,18 @@ export const layer = Layer.effect(
      * The socket left: the feed closes with its last socket. It leaves under
      * the feed's own lock, so the host's acknowledgement waits on no other
      * tab's feed; a socket that joins before the feed closes keeps it open.
+     * A keyboard it left up on the page types nothing more there.
      */
     const leave = Effect.fnUntraced(function* (feed: Feed, viewer: Viewer) {
       yield* feed.lock.withPermits(1)(
         Effect.gen(function* () {
           feed.viewers.delete(viewer);
           if (viewer.area !== null) yield* feed.watched.looked(false);
+          // Unless the device's next socket, which took its place, said that it is up still.
+          const stillUp = [...feed.viewers].some(
+            (other) => other.deviceId === viewer.deviceId && other.typing,
+          );
+          if (viewer.typing && !stillUp) yield* feed.watched.control.typing(viewer.deviceId, false);
           yield* fitArea(feed);
           // With no socket left to draw it, the host's newest picture is not waited on,
           // whichever picture the last socket was drawing.
@@ -603,6 +632,7 @@ export const layer = Layer.effect(
     ) {
       if (Option.isNone(feed.host)) return yield* refuse(feed, viewer);
       if (!(yield* browser.personUsed(feed.ref, viewer.deviceId))) return;
+      if (feed.laidFor !== viewer.deviceId) yield* layFor(feed, viewer.deviceId);
       // Their input takes the tab at once, and reaches the page once a fill's typing ended.
       yield* feed.watched.control.afterFill;
       // Read again: the host may have gone while the input waited.
@@ -611,11 +641,23 @@ export const layer = Layer.effect(
       yield* apply(host.value);
     });
 
-    /** Whether a person on another device holds the tab now. */
-    const heldElsewhere = (feed: Feed, viewer: Viewer) =>
+    /** Whether a person uses the tab from another device now. Bots asked to wait do so for them all. */
+    const usedElsewhere = (feed: Feed, viewer: Viewer) =>
       Effect.map(
         feed.watched.control.state,
-        ({ holder }) => holder?.kind === "person" && holder.device !== viewer.deviceId,
+        ({ holder }) =>
+          holder?.kind === "person" &&
+          holder.anywhere !== true &&
+          holder.device !== viewer.deviceId,
+      );
+
+    /** The person let go of what they pressed, which reached the page: it is laid out for them now. */
+    const letGo = (feed: Feed, viewer: Viewer) =>
+      feed.lock.withPermits(1)(
+        Effect.suspend(() => {
+          viewer.pressing = false;
+          return fitArea(feed);
+        }),
       );
 
     /** One message from the client. */
@@ -648,10 +690,14 @@ export const layer = Layer.effect(
             }),
           );
         case "take":
-          return feed.watched.control.waitForMe(viewer.deviceId);
+          if (frame.typing !== true) return feed.watched.control.waitForMe(viewer.deviceId);
+          viewer.typing = true;
+          return feed.watched.control.typing(viewer.deviceId, true);
         case "open":
           return feed.watched.open;
         case "release":
+          viewer.typing = false;
+          if (frame.typing === true) return feed.watched.control.typing(viewer.deviceId, false);
           return frame.continue === true
             ? feed.watched.control.goOn(viewer.deviceId)
             : feed.watched.control.release(viewer.deviceId, frame.idle === true);
@@ -660,32 +706,30 @@ export const layer = Layer.effect(
           // holds the tab, unless that is a person on another device.
           if (frame.action === "move") {
             return Effect.gen(function* () {
-              if (yield* heldElsewhere(feed, viewer)) return;
+              // Its release was lost, as when the system cut the press short.
+              if (viewer.pressing && frame.buttons === 0) yield* letGo(feed, viewer);
+              if (yield* usedElsewhere(feed, viewer)) return;
               const host = feed.host;
               if (Option.isNone(host)) return;
               yield* host.value.input({ tab, input: frame }).pipe(Effect.ignore);
             });
           }
+          if (frame.action === "down") viewer.pressing = true;
           return used(feed, viewer, (host) =>
             host.input({ tab, input: frame }).pipe(Effect.ignore),
-          );
+          ).pipe(Effect.ensuring(frame.action === "up" ? letGo(feed, viewer) : Effect.void));
         // Scrolling is reading: it takes the tab from nobody, and stays out of what a person on
         // another device does there.
         case "wheel":
           return Effect.gen(function* () {
             if (Option.isNone(feed.host)) return yield* refuse(feed, viewer);
-            if (yield* heldElsewhere(feed, viewer)) return;
+            if (yield* usedElsewhere(feed, viewer)) return;
             yield* feed.watched.control.afterFill;
             const host = feed.host;
             if (Option.isNone(host)) return yield* refuse(feed, viewer);
             // Someone reads the page here, and no bot works on it: it fits their view.
             if (feed.tab?.onIt.length === 0 && feed.laidFor !== viewer.deviceId)
-              yield* feed.lock.withPermits(1)(
-                Effect.suspend(() => {
-                  feed.laidFor = viewer.deviceId;
-                  return fitArea(feed);
-                }),
-              );
+              yield* layFor(feed, viewer.deviceId);
             yield* host.value.input({ tab, input: frame }).pipe(Effect.ignore);
             yield* feed.watched.shifted;
           });
@@ -786,6 +830,8 @@ export const layer = Layer.effect(
         inFlight: null,
         pending: null,
         area: null,
+        typing: false,
+        pressing: false,
       };
       // Found or opened, and joined, in one step: the last socket's leave
       // cannot close the feed between the two.

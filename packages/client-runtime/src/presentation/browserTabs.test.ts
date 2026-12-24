@@ -344,7 +344,7 @@ describe("what the person's use of a page sends", () => {
   });
 
   it("drops Wait for me once another device is seen holding the tab", () => {
-    const refused = run(true, [{ _tag: "wait-for-me" }, { _tag: "held-elsewhere" }]);
+    const refused = run(true, [{ _tag: "wait-for-me" }, { _tag: "hold-lost" }]);
     expect(refused.sent).toEqual(["take"]);
     expect(refused.state).toEqual(NO_PAGE_USE_STATE);
   });
@@ -373,12 +373,28 @@ describe("what the person's use of a page sends", () => {
     expect(pageUseStep(typed.state, { _tag: "keyboard", up: false }, true, now).send).toEqual([]);
     expect(
       pageUseStep(
-        { ...NO_PAGE_USE_STATE, use: { ...NO_PAGE_USE, keyboard: true } },
+        { ...NO_PAGE_USE_STATE, use: { ...NO_PAGE_USE, keyboard: true }, keyboardUp: true },
         { _tag: "keyboard", up: false },
         true,
         now,
       ).send,
-    ).toEqual([{ type: "release", idle: true }]);
+    ).toEqual([{ type: "release", idle: true, typing: true }]);
+  });
+
+  it("holds the tab again as they type on, once another device ended the hold their keyboard had", () => {
+    const over = run(true, [{ _tag: "keyboard", up: true }, { _tag: "hold-lost" }]);
+    expect(over.state).toEqual({ ...NO_PAGE_USE_STATE, keyboardUp: true });
+    const typed = pageUseStep(
+      over.state,
+      { _tag: "input", input: { type: "text", text: "a" } },
+      true,
+      now,
+    );
+    expect(typed.send).toEqual([
+      { type: "take", typing: true },
+      { type: "text", text: "a" },
+    ]);
+    expect(pageUseStep(over.state, { _tag: "keyboard", up: false }, true, now).send).toEqual([]);
   });
 
   it("keeps Wait for me through the keyboard, until Continue", () => {

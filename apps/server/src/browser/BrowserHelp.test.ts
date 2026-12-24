@@ -591,6 +591,86 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+/** The bot is turned away from the tab, in its main session. */
+const turnedAway = (botId: BotId, tab: BrowserTabRef) =>
+  Effect.gen(function* () {
+    const refused = yield* (yield* Browser).tools
+      .act(yield* mainOf(botId), tab, { action: "press", key: "Enter" })
+      .pipe(Effect.flip);
+    assert.strictEqual(refused.text, BROWSER_NOTES.waitingForUser);
+  });
+
+it.effect(
+  "ends the person's hold on a card's own tab alone, and wakes its bot for each other tab as they give that back",
+  () =>
+    Effect.gen(function* () {
+      const { bot, session, turnId, tab } = yield* signInScene;
+      const shop = yield* botOpens(bot.id, "https://shop.example.com/");
+      const bank = yield* botOpens(bot.id, "https://bank.example.com/");
+      yield* (yield* Browser).tools.snapshot(yield* mainOf(bot.id), { tab }).pipe(Effect.orDie);
+      for (const held of [shop, bank]) {
+        yield* takes(held);
+        yield* turnedAway(bot.id, held);
+      }
+      yield* askToSignIn(session, turnId);
+      const card = yield* awaitEntry(bot.id, "browser-help");
+      yield* turnEnded(bot.id);
+      yield* (yield* BrowserHelp).answer({
+        commandId: command(),
+        entryId: card.id,
+        outcome: "declined",
+      });
+      for (const held of [shop, bank])
+        assert.strictEqual((yield* (yield* controlOf(held)).state).holder?.kind, "person");
+
+      const told = yield* nextTurn(bot.id, turnId);
+      yield* (yield* controlOf(shop)).goOn(yield* operatorDevice("Phone"));
+      yield* TestClock.adjust(SWEEP_EVERY);
+      // The turn the card started may still use it.
+      assert.deepStrictEqual(yield* browserHelpWakes, ["declined"]);
+      yield* endsWithSay(session, told);
+      yield* turnEnded(bot.id);
+      yield* TestClock.adjust(SWEEP_EVERY);
+      const again = yield* nextTurn(bot.id, told);
+      assert.deepStrictEqual(yield* browserHelpWakes, ["declined", "handed-back"]);
+
+      yield* endsWithSay(session, again);
+      yield* turnEnded(bot.id);
+      yield* (yield* controlOf(bank)).goOn(yield* operatorDevice("Phone"));
+      yield* TestClock.adjust(SWEEP_EVERY);
+      yield* nextTurn(bot.id, again);
+      assert.deepStrictEqual(yield* browserHelpWakes, ["declined", "handed-back", "handed-back"]);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("wakes a bot turned away from a tab only once another bot's card there closed too", () =>
+  Effect.gen(function* () {
+    const { bot, session, turnId, tab } = yield* signInScene;
+    const rui = yield* createBot("Rui");
+    const ruisSession = yield* engineSession(rui.id);
+    yield* sendToBot(rui.id, "Pay the invoice from Lena.");
+    const ruisTurn = yield* nextTurn(rui.id);
+    yield* takes(tab);
+    yield* turnedAway(rui.id, tab);
+    yield* endsWithSay(ruisSession, ruisTurn);
+    yield* turnEnded(rui.id);
+
+    yield* askToSignIn(session, turnId);
+    const card = yield* awaitEntry(bot.id, "browser-help");
+    yield* givesBack(tab);
+    yield* TestClock.adjust(SWEEP_EVERY);
+    assert.deepStrictEqual(yield* browserHelpWakes, []);
+
+    yield* (yield* BrowserHelp).answer({
+      commandId: command(),
+      entryId: card.id,
+      outcome: "done",
+    });
+    yield* until(Effect.map(browserHelpWakes, (wakes) => wakes.length === 2));
+    assert.sameMembers([...(yield* browserHelpWakes)], ["done", "handed-back"]);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("tells a bot turned away from a tab that has closed since", () =>
   Effect.gen(function* () {
     const { bot, session, turnId, tab } = yield* signInScene;

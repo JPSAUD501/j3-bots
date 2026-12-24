@@ -463,7 +463,7 @@ export const browserTools = {
       "Point at an element with a `locator`, or at a point with `x` and `y`.",
       "Never type a password, a one-time code or payment details yourself: use `fill_credential` for a login you may use, or `request_browser_help`.",
       TAKING_TURNS,
-      "Returns once the step is done, with the values a select now has, and `opened` when the page opened a new tab, which is then your current tab and the page you get. After a scroll, `scrolled` says whether anything `moved`, and whether that is at its `end` for now: a list may load more there. Where nothing moved, the page may have taken the scroll for itself, as a map does.",
+      "Returns once the step is done, with the values a select now has, and `opened` when the page opened a new tab, which is then your current tab and the page you get. After a scroll, `scrolled` says whether anything `moved`, and whether that is at its `end` for now: a list may load more there. With `outer`, the list under the pointer was at its own end, and what is around it, as the page, moved instead. Where nothing moved, the page may have taken the scroll for itself, as a map does.",
       "`filesAsked` says the page asks for `one` file or `several`: answer with `upload` without a `locator`. Any other action turns it down.",
       PAGE_AFTER,
     ],
@@ -678,6 +678,10 @@ export const BROWSER_NOTES = {
   workspaceNotReady: "Your workspace is not ready, so nothing was uploaded.",
   personUsing:
     "Your user is using this tab now: an action here waits until they have stopped for 10 seconds.",
+  personAsked:
+    "Your user asked the bots to wait for them on this tab: an action here is refused until they give it back.",
+  notOpenWhileWaiting:
+    "The tab is not open now, and stays closed until then, since their computer may still have the page with what they typed: it cannot be read either.",
   personUsed:
     "Your user used this tab since you last did. Unless this result shows the page, take a fresh snapshot before you act.",
   reopened:
@@ -746,5 +750,5 @@ export const BATCH_NOTES = {
     `Step ${step} of ${of} made the page ask for a new window, and no tab has come of it yet: \`page\` is the page you were on.${notRun(step + 1, of)} If a tab comes, your next result says so.`,
   outOfTime: "its 3 minutes ran out.",
   personCame:
-    "your user used this tab, and the steps left were meant for the page before that. Go on from the page as it is now. While they still use it, an action there waits for them to stop.",
+    "your user used this tab, and the steps left were meant for the page before that. Go on from the page as it is now.",
 } as const;

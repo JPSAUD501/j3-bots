@@ -4413,6 +4413,7 @@ export const en = {
   "browser.viewer.leaveKey": "{key} leaves the page",
   "browser.line.waitsForYou.one": "{names} waits for you",
   "browser.line.waitsForYou.other": "{names} wait for you",
+  "browser.line.waiting": "Waiting for you",
   "browser.line.backIn": "Back in {seconds}",
   "browser.line.elsewhere": "In use on another device",
   "browser.line.signingIn": "Signing in…",

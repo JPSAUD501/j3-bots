@@ -107,22 +107,22 @@ export const makeRegistryStore = Effect.gen(function* () {
   );
 
   /**
-   * Owes a session a turn, and says whether it does: only a bot's main session
+   * Owes a session a turn for a tab, and says whether it does: only a bot's main session
    * is given one. Any other, as a routine's run, ends with its own work.
    */
   const owe = ({ sessionId, tab, at }: Omit<OwedTurn, "botId">) =>
     sql`
       INSERT INTO browser_turned_away (session_id, tab_ref, at)
       SELECT id, ${tab}, ${at} FROM sessions WHERE id = ${sessionId} AND purpose = 'main'
-      ON CONFLICT (session_id) DO UPDATE SET tab_ref = excluded.tab_ref, at = excluded.at
+      ON CONFLICT (session_id, tab_ref) DO UPDATE SET at = excluded.at
       RETURNING session_id
     `.pipe(
       Effect.map((rows) => rows.length > 0),
       Effect.orDie,
     );
 
-  const repay = (sessionId: SessionRowId) =>
-    sql`DELETE FROM browser_turned_away WHERE session_id = ${sessionId}`.pipe(
+  const repay = (sessionId: SessionRowId, tab: BrowserTabRef) =>
+    sql`DELETE FROM browser_turned_away WHERE session_id = ${sessionId} AND tab_ref = ${tab}`.pipe(
       Effect.asVoid,
       Effect.orDie,
     );

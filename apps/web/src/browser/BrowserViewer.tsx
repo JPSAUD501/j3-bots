@@ -5,7 +5,9 @@ import {
   closeFailed,
   type Frozen,
   frozenOf,
+  lineWorks,
   listedTabs,
+  outOfReach,
   pointersInPicture,
   tabComputerName,
   type ViewerTab,
@@ -343,8 +345,7 @@ function TabPane({
   const refused = useRefusedInput(tabView?.view.refused ?? null);
   const computer = tabComputerName(shown, usePairedDevices());
   const live = frozen._tag === "live";
-  const usable =
-    status === "live" && live && shown.holder._tag !== "elsewhere" && shown.holder._tag !== "fill";
+  const usable = status === "live" && live && !outOfReach(shown.holder);
   // Why the page takes nothing now, or that input was not sent, in place of the tab's line.
   const frozenText =
     live && refused === null ? null : liveLine({ frozen, line: "", refused, computer }, i18n);
@@ -371,7 +372,8 @@ function TabPane({
             >
               {frozenText ?? t("browser.reconnecting")}
             </p>
-          ) : (
+          ) : null}
+          {(live ? frozenText === null && !reconnecting : lineWorks(use.line, frozen)) && (
             <TabHold line={use.line} onWait={use.waitForMe} onGiveBack={use.giveBack} />
           )}
           {use.holding && (

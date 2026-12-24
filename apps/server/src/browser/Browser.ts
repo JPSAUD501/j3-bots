@@ -87,7 +87,7 @@ import type { NotAdded } from "./server/storeExtensions.ts";
 import type { RenderedPage, ServerHost } from "./server/ServerHost.ts";
 import { SignIns, type SignInsAttachment } from "./signins/SignIns.ts";
 import { FillHoldRefused, type PersonTab, TabAccess, type TurnedAway } from "./TabAccess.ts";
-import { type ActRefused, makeTabControl, QUEUE_WAIT, type TabControl } from "./TabControl.ts";
+import { ActRefused, makeTabControl, QUEUE_WAIT, type TabControl } from "./TabControl.ts";
 import { type BatchDone, type BatchPlanStep, type BatchTools, runBatch } from "./batch.ts";
 import { BROWSER_CALL_DEADLINE } from "../tools/protocol.ts";
 import { BROWSER_HELP_WAIT } from "./browserHelpRules.ts";
@@ -780,10 +780,14 @@ export const layer = Layer.effect(
      */
     let helpWaiting: ReadonlySet<BrowserTabRef> = new Set();
     /**
-     * The last action of each main session that a person's hold kept from running, until it goes on
-     * by itself on that tab or `BrowserHelp` settles it: as stored, since each was promised a turn.
+     * The last action of each main session on each tab that a person's hold kept from running,
+     * until it goes on by itself on that tab or `BrowserHelp` settles it: as stored, since each was
+     * promised a turn. By `awayKey`.
      */
-    const awayFrom = new Map((yield* store.owed).map((owed) => [owed.sessionId, owed]));
+    const awayKey = (sessionId: PageReader["id"], ref: BrowserTabRef) => `${sessionId} ${ref}`;
+    const awayFrom = new Map(
+      (yield* store.owed).map((owed) => [awayKey(owed.sessionId, owed.tab), owed]),
+    );
     const graces = new Map<HostKey, Fiber.Fiber<void>>();
     /**
      * The tabs a desktop's hello did not name that the server forgot rather than parked, as a
@@ -883,15 +887,15 @@ export const layer = Layer.effect(
     const oweTurn = Effect.fnUntraced(function* ({ id, botId }: PageReader, tab: Tab) {
       const owed = { sessionId: id, botId, tab: tab.ref, at: yield* now };
       const main = yield* store.owe(owed);
-      if (main) awayFrom.set(id, owed);
+      if (main) awayFrom.set(awayKey(id, tab.ref), owed);
       return main;
     }, Effect.uninterruptible);
 
-    /** The session went on by itself on `tab`, or is owed nothing for it. */
-    const repayTurn = (sessionId: PageReader["id"]) =>
+    /** The session went on by itself on the tab `ref`, or is owed nothing for it. */
+    const repayTurn = (sessionId: PageReader["id"], ref: BrowserTabRef) =>
       Effect.andThen(
-        store.repay(sessionId),
-        Effect.sync(() => awayFrom.delete(sessionId)),
+        store.repay(sessionId, ref),
+        Effect.sync(() => awayFrom.delete(awayKey(sessionId, ref))),
       ).pipe(Effect.uninterruptible);
 
     /**
@@ -1076,7 +1080,7 @@ export const layer = Layer.effect(
         Stream.runForEach(
           Effect.fnUntraced(function* ({ holder }) {
             const person = holder?.kind === "person" ? holder : null;
-            const waits = person?.until === null ? person.device : null;
+            const waits = person?.anywhere === true ? person.device : null;
             if (tab.waitsFor !== waits) {
               tab.waitsFor = waits;
               yield* persist(tab);
@@ -2036,17 +2040,27 @@ export const layer = Layer.effect(
         );
       });
 
-    /** The host `tab` runs on, for a bot that works on it, opening it again first when it has none. */
-    const liveHost = (tab: Tab): Effect.Effect<Host, BrowserToolRefused> =>
-      Effect.suspend(() => {
-        if (tabs.get(tab.ref) !== tab) return Effect.fail(refusal(BROWSER_NOTES.closed));
+    /**
+     * The host `tab` runs on, for the bot of `reader` that works on it, opening it again first when
+     * it has none. Not while the person asked the bots to wait for them there, unless it last ran in
+     * the server's browser: their computer may hold the page still, with what they typed, and
+     * closes it when it comes back to find the tab open elsewhere.
+     */
+    const liveHost = (reader: PageReader, tab: Tab): Effect.Effect<Host, BrowserToolRefused> =>
+      Effect.gen(function* () {
+        if (tabs.get(tab.ref) !== tab) return yield* refusal(BROWSER_NOTES.closed);
         const running = tab.reopening === null ? hostOf(tab) : undefined;
-        if (running !== undefined) return Effect.succeed(running);
-        return Effect.flatMap(openAgain(tab, "bot"), ({ done }) => Deferred.await(done)).pipe(
+        if (running !== undefined) return running;
+        if (tab.reopening === null && tab.ranIn !== "server" && (yield* personAsked(tab)))
+          return yield* refusalWith(yield* waitingRefusal(reader, tab), [
+            BROWSER_NOTES.notOpenWhileWaiting,
+          ]);
+        const { done } = yield* openAgain(tab, "bot");
+        return yield* Deferred.await(done).pipe(
           Effect.catchTags({
             BrowserHostError: (error) => Effect.fail(hostFailed(error)),
             // The bot asked as the person left: it opens anew, for the bot, unless it closed.
-            OpeningGivenUp: () => liveHost(tab),
+            OpeningGivenUp: () => liveHost(reader, tab),
           }),
           refusingNoPlace,
         );
@@ -2135,8 +2149,7 @@ export const layer = Layer.effect(
           ? undefined
           : tab.actions.findLast((action) => action.n > before.actions && action.by !== botId);
       const actedSince = other === undefined ? [] : [yield* nameOf(other.by)];
-      const personUses =
-        answer === "result" && (yield* tab.control.state).holder?.kind === "person";
+      const person = answer === "result" ? yield* personHold(tab) : null;
       if (
         told !== undefined &&
         current.get(botId) !== told &&
@@ -2158,7 +2171,10 @@ export const layer = Layer.effect(
       if (told !== undefined && !tabs.has(told)) closedUnder.set(botId, told);
       const instead = closedUnder.has(botId) ? unnamedTab(botId) : undefined;
       if (instead !== undefined) lines.push(BROWSER_NOTES.currentClosed(instead.ref));
-      if (personUses) lines.push(BROWSER_NOTES.personUsing);
+      if (person !== null)
+        lines.push(
+          person.anywhere === true ? BROWSER_NOTES.personAsked : BROWSER_NOTES.personUsing,
+        );
       else if (before !== undefined && sees.personUses > before.personUses)
         lines.push(BROWSER_NOTES.personUsed);
       if (before !== undefined && sees.reopened > before.reopened)
@@ -2181,8 +2197,7 @@ export const layer = Layer.effect(
       told: (value: A) => BrowserTabRef | undefined = () => undefined,
     ): Effect.fn.Return<Noticed<A>, BrowserToolRefused> {
       if ((yield* StepOfBatch) !== null) return yield* run;
-      // It goes on by itself where a person no longer keeps it from doing so.
-      if (awayFrom.get(id)?.tab === tab.ref && !(yield* personHolds(tab))) yield* repayTurn(id);
+      yield* goesOn(id, tab);
       const call = { botId };
       return yield* Effect.acquireUseRelease(
         Effect.sync(() => tab.calls.add(call)),
@@ -2254,9 +2269,33 @@ export const layer = Layer.effect(
           : Effect.succeed(tab);
       });
 
-    /** Whether a person holds `tab` now. */
-    const personHolds = (tab: Tab) =>
-      Effect.map(tab.control.state, (state) => state.holder?.kind === "person");
+    /** The hold a person has on `tab` now, or null. */
+    const personHold = (tab: Tab) =>
+      Effect.map(tab.control.state, ({ holder }) => (holder?.kind === "person" ? holder : null));
+    const personHolds = (tab: Tab) => Effect.map(personHold(tab), (hold) => hold !== null);
+    /** Whether the person asked the bots to wait for them on `tab`. */
+    const personAsked = (tab: Tab) =>
+      Effect.map(personHold(tab), (hold) => hold?.anywhere === true);
+
+    /** Whether `tab` is the bots' to use: the person holds it no more, and no help card waits on it. */
+    const givenBack = (tab: Tab) =>
+      Effect.map(personHolds(tab), (holds) => !holds && !helpWaiting.has(tab.ref));
+
+    /** The session uses `tab` by itself, where nothing keeps it from doing so any more. */
+    const goesOn = Effect.fnUntraced(function* (id: PageReader["id"], tab: Tab) {
+      if (awayFrom.has(awayKey(id, tab.ref)) && (yield* givenBack(tab)))
+        yield* repayTurn(id, tab.ref);
+    });
+
+    /** The refusal of a bot's work on a tab the person asked the bots to wait for them on. */
+    const waitingRefusal = Effect.fnUntraced(function* (reader: PageReader, tab: Tab) {
+      return new BrowserToolRefused({
+        text: (yield* oweTurn(reader, tab))
+          ? BROWSER_NOTES.waitingForUser
+          : BROWSER_NOTES.waitingNoTurn,
+        person: true,
+      });
+    });
 
     const actRefused = Effect.fnUntraced(function* (
       tab: Tab,
@@ -2273,14 +2312,9 @@ export const layer = Layer.effect(
             person: true,
           });
         case "waiting":
-          return new BrowserToolRefused({
-            text: (yield* oweTurn(reader, tab))
-              ? BROWSER_NOTES.waitingForUser
-              : BROWSER_NOTES.waitingNoTurn,
-            person: true,
-          });
+          return yield* waitingRefusal(reader, tab);
         case "stopped":
-          if (awayFrom.get(reader.id)?.tab === tab.ref) yield* repayTurn(reader.id);
+          yield* goesOn(reader.id, tab);
           return yield* stopped;
         case "bot":
           return refusal(
@@ -2338,7 +2372,7 @@ export const layer = Layer.effect(
         tab,
         Effect.gen(function* () {
           yield* notWaitingForHelp(tab);
-          const host = yield* liveHost(tab);
+          const host = yield* liveHost(reader, tab);
           yield* stillOn(botId);
           yield* using(botId, tab);
           if (ref !== undefined) closedUnder.delete(botId);
@@ -2478,16 +2512,27 @@ export const layer = Layer.effect(
     });
 
     /**
-     * Refuses an action the bot decided on before the person last used `tab`, whether it waited
-     * for them or came once they had stopped. Under the lease, so no use comes unseen.
+     * Refuses an action the bot decided on before the person last used `tab`, `uses` times by then:
+     * as they hold the tab, or, once they have stopped, with the page they left. Asked under the
+     * lease, and again after anything the action waited for there: they may come meanwhile.
      */
-    const notSincePerson = (reader: PageReader, tab: Tab, named: boolean) =>
-      Effect.suspend(() => {
-        const seen = tab.seen.get(reader.botId);
-        return seen !== undefined && tab.personUses > seen.personUses
-          ? Effect.flatMap(personStopped(reader, tab, named), Effect.fail)
-          : Effect.void;
-      });
+    const notSincePerson = Effect.fnUntraced(function* (
+      reader: PageReader,
+      tab: Tab,
+      named: boolean,
+      uses: number | undefined = tab.seen.get(reader.botId)?.personUses,
+    ) {
+      const stopped = personStopped(reader, tab, named);
+      const hold = yield* personHold(tab);
+      if (hold !== null)
+        return yield* yield* actRefused(
+          tab,
+          reader,
+          new ActRefused({ reason: hold.anywhere === true ? "waiting" : "person" }),
+          stopped,
+        );
+      if (uses !== undefined && tab.personUses > uses) return yield* yield* stopped;
+    });
 
     /** Runs `run` as the bot's action on the tab, under its lease. `told` as `answering` takes it. */
     const acting = Effect.fnUntraced(function* <A extends object>(
@@ -2502,11 +2547,13 @@ export const layer = Layer.effect(
         tab,
         reader,
         Effect.gen(function* () {
-          const host = yield* liveHost(tab);
+          const uses = tab.personUses;
+          const host = yield* liveHost(reader, tab);
           yield* stillOn(botId);
           yield* notSincePerson(reader, tab, ref !== undefined);
           yield* tab.beforeActs;
           yield* using(botId, tab);
+          yield* notSincePerson(reader, tab, ref !== undefined, uses);
           if (ref !== undefined) closedUnder.delete(botId);
           tab.actionCount++;
           tab.actions.push({ n: tab.actionCount, by: botId });
@@ -3028,7 +3075,7 @@ export const layer = Layer.effect(
           tab,
           Effect.gen(function* () {
             yield* notWaitingForHelp(tab);
-            const host = yield* liveHost(tab);
+            const host = yield* liveHost(reader, tab);
             yield* stillOn(botId);
             if (host.hello.capabilities.extensionSites !== true) {
               return yield* refusal(EXTENSION_NOTES.oldApp);
@@ -3325,7 +3372,7 @@ export const layer = Layer.effect(
       newTabs.left(botId);
       closedUnder.delete(botId);
       for (const owed of awayFrom.values())
-        if (owed.botId === botId) yield* repayTurn(owed.sessionId);
+        if (owed.botId === botId) yield* repayTurn(owed.sessionId, owed.tab);
       yield* bump;
     });
 
@@ -3338,18 +3385,16 @@ export const layer = Layer.effect(
         })),
         ({ tab }) => {
           const held = tabs.get(tab);
-          return held === undefined
-            ? Effect.succeed(true)
-            : Effect.map(personHolds(held), (holds) => !holds);
+          return held === undefined ? Effect.succeed(true) : givenBack(held);
         },
       ),
     );
 
-    const settled = ({ sessionId, at }: TurnedAway) =>
+    const settled = ({ sessionId, tab, at }: TurnedAway) =>
       Effect.suspend(() =>
         // Turned away again meanwhile, it waits for that one's end.
-        awayFrom.get(sessionId)?.at === DateTime.toEpochMillis(at)
-          ? repayTurn(sessionId)
+        awayFrom.get(awayKey(sessionId, tab))?.at === DateTime.toEpochMillis(at)
+          ? repayTurn(sessionId, tab)
           : Effect.void,
       );
 

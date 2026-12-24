@@ -67,10 +67,6 @@ const WorkedTurn = Schema.Struct({
   seq: Schema.NullOr(DispatchSeq),
 });
 
-/** The bots on a tab the person holds. */
-const botsHeld = (held: ReadonlyArray<PersonHold>): ReadonlySet<BotId> =>
-  new Set(held.flatMap((hold) => hold.onIt));
-
 const statusOf = (closing: Closing): BrowserHelpEntry["status"] =>
   closing === "done" || closing === "declined"
     ? { _tag: closing }
@@ -79,9 +75,9 @@ const statusOf = (closing: Closing): BrowserHelpEntry["status"] =>
 /**
  * The operator's help in a bot's browser (`docs/architecture/server.md`,
  * Browser help). A `browser-help` card closes once: answered done or declined,
- * expired with its tab, or expired past its wait while the person holds no
- * tab the bot is on. Each close wakes the bot for the audience of the turn
- * that asked. While a card is open its tab waits for the person: no bot works
+ * expired with its tab, or expired past its wait while the person holds
+ * neither its tab nor one the bot is on. Each close wakes the bot for the
+ * audience of the turn that asked. While a card is open its tab waits for the person: no bot works
  * in it, and its pages say no automation drives them (decision 0185). Apart
  * from a card, a bot whose action a person's hold on a tab turned away wakes
  * once they gave the tab back, if its turn ended without using the tab again.
@@ -90,8 +86,9 @@ export class BrowserHelp extends Context.Service<
   BrowserHelp,
   {
     /**
-     * The operator's answer to a card. They let go of every tab the bot is
-     * on first, so the bot it wakes can use them.
+     * The operator's answer to a card. They let go of its tab first, so the
+     * bot it wakes can go on there. It says nothing of any other tab: one they
+     * asked the bots to wait for them on stays theirs.
      */
     readonly answer: (input: {
       readonly commandId: CommandId;
@@ -164,6 +161,8 @@ export const layer = Layer.effect(
       // Its tab is the bots' again first: this runs after the commit ahead of
       // the dispatcher's nudge for the wake below, which comes later.
       yield* sql.afterCommit(tellWaits);
+      // Another bot turned away from that tab may go on there now.
+      yield* sql.afterCommit(signals.browserHelp.fire);
       const found = yield* entries.find(entryId);
       if (Option.isNone(found) || found.value.entry._tag !== "browser-help") {
         return yield* Effect.die(
@@ -201,17 +200,14 @@ export const layer = Layer.effect(
     });
 
     /**
-     * The person lets go of every tab the bot is on, and the tabs say so, or
+     * The person lets go of the card's tab, and the tabs say so, or
      * `RELEASE_WAIT` passes: a hold that does not end never holds up the
      * answer. Safe to repeat: a tab nobody holds is left as it is.
      */
-    const handBack = Effect.fn("BrowserHelp.handBack")(function* (botId: BotId) {
-      const holds = yield* tabs.personHolds.pipe(Stream.runHead);
-      for (const hold of Option.getOrElse(holds, () => [])) {
-        if (hold.onIt.includes(botId)) yield* tabs.endPersonHold(hold.tab);
-      }
+    const handBack = Effect.fn("BrowserHelp.handBack")(function* (tab: BrowserTabRef) {
+      yield* tabs.endPersonHold(tab);
       yield* tabs.personHolds.pipe(
-        Stream.filter((held) => !held.some((hold) => hold.onIt.includes(botId))),
+        Stream.filter((held) => !held.some((hold) => hold.tab === tab)),
         Stream.runHead,
         Effect.timeoutOption(RELEASE_WAIT),
       );
@@ -252,24 +248,26 @@ export const layer = Layer.effect(
       // Then the person lets go, outside the transaction. The bot's first
       // call when it wakes is a snapshot, which reads the page whoever holds
       // it.
-      yield* handBack(card.author.botId);
+      yield* handBack(card.tab);
     });
 
     // ---- Expiry -------------------------------------------------------------------
 
     /**
      * Since when each open card's tab has been missing from the tabs, and
-     * when the person last gave back the tabs each bot is on. Both live in
-     * memory, from the server's start: after a restart, a missing tab's grace
-     * counts again from then, and a card past its wait has no hand-back grace.
+     * when the person last gave back each tab, and the tabs each bot is on.
+     * Both live in memory, from the server's start: after a restart, a missing
+     * tab's grace counts again from then, and a card past its wait has no
+     * hand-back grace.
      */
     const absentSince = new Map<EntryId, DateTime.Utc>();
     /**
-     * The bots on a tab the person holds, and when they last gave back the tabs
-     * each bot is on, as `followHeld` saw the holds change.
+     * The tabs the person holds with the bots on them, and when they last gave
+     * each of these back, as `followHeld` saw the holds change. A card's own
+     * tab counts by itself: its bot, kept out of it, is on it no more in a while.
      */
-    const beingHeld = new Set<BotId>();
-    const givenBackAt = new Map<BotId, DateTime.Utc>();
+    const beingHeld = new Set<BrowserTabRef | BotId>();
+    const givenBackAt = new Map<BrowserTabRef | BotId, DateTime.Utc>();
 
     const sweep = Effect.fn("BrowserHelp.sweep")(function* (open: ReadonlySet<BrowserTabRef>) {
       const now = yield* DateTime.now;
@@ -290,11 +288,15 @@ export const layer = Layer.effect(
         // Someone at work in the bot's browser keeps the card open past its
         // wait, and for a grace once they gave it back, to answer the card.
         if (closing === null && DateTime.isGreaterThanOrEqualTo(now, card.expires_at)) {
-          const givenBack = givenBackAt.get(card.bot_id);
-          const graced =
-            givenBack !== undefined &&
-            Duration.isLessThan(DateTime.distance(givenBack, now), HAND_BACK_GRACE);
-          if (!beingHeld.has(card.bot_id) && !graced) closing = "timed-out";
+          const atWork = [card.tab_ref, card.bot_id].some((held) => {
+            const givenBack = givenBackAt.get(held);
+            return (
+              beingHeld.has(held) ||
+              (givenBack !== undefined &&
+                Duration.isLessThan(DateTime.distance(givenBack, now), HAND_BACK_GRACE))
+            );
+          });
+          if (!atWork) closing = "timed-out";
         }
         if (closing === null) continue;
         yield* transaction(close(card.entry_id, closing));
@@ -323,29 +325,41 @@ export const layer = Layer.effect(
     });
 
     /**
-     * Wakes a bot a person's hold turned away, now that they gave the tab
-     * back or it closed, and says whether it is settled. Unless a card covered it, or a
-     * wake about the browser already waits, the turn that was turned away goes
-     * on once it ended, and not if it was stopped: while it runs, the bot may
-     * still use the tab by itself.
+     * Wakes a bot a person's hold turned away from `tab`, now that they gave
+     * it back or it closed, and says whether it is settled. Unless a card on
+     * that tab covered it, the turn that was turned away goes on once it ended,
+     * and not if it was stopped: while it runs, the bot may still use the tab
+     * by itself. One wake is for every tab given back before it runs. One about
+     * a card tells of that card's tab alone, so this waits for its turn to end:
+     * the bot may use this tab again in it.
      */
     const handedBack = Effect.fn("BrowserHelp.handedBack")(function* ({
       sessionId,
       botId,
+      tab,
       at,
       closed,
     }: TurnedAway) {
       const sinceText = timeText(at);
       const [covered] = yield* sql`
         SELECT 1 FROM browser_help_cards
-        WHERE bot_id = ${botId} AND (closed_at IS NULL OR closed_at >= ${sinceText})
+        WHERE bot_id = ${botId} AND tab_ref = ${tab}
+          AND (closed_at IS NULL OR closed_at >= ${sinceText})
         UNION ALL
         SELECT 1 FROM wakes
         WHERE bot_id = ${botId} AND status = 'pending'
           AND json_extract(payload_json, '$._tag') = 'browser-help'
+          AND json_extract(payload_json, '$.cardId') IS NULL
         LIMIT 1
       `.pipe(Effect.orDie);
       if (covered !== undefined) return true;
+      const [first] = yield* sql`
+        SELECT 1 FROM wakes
+        WHERE bot_id = ${botId} AND status IN ('pending', 'dispatched')
+          AND json_extract(payload_json, '$._tag') = 'browser-help'
+        LIMIT 1
+      `.pipe(Effect.orDie);
+      if (first !== undefined) return false;
       const turn = yield* turnAt({ sessionId, at: sinceText }).pipe(Effect.orDie);
       if (Option.isNone(turn) || turn.value.stopped) return true;
       if (!turn.value.ended) return false;
@@ -378,16 +392,16 @@ export const layer = Layer.effect(
       held: ReadonlyArray<PersonHold>,
     ) {
       const now = yield* DateTime.now;
-      const holding = botsHeld(held);
-      for (const botId of holding) {
-        if (beingHeld.has(botId)) continue;
-        beingHeld.add(botId);
-        givenBackAt.delete(botId);
+      const holding = new Set(held.flatMap((hold) => [hold.tab, ...hold.onIt]));
+      for (const each of holding) {
+        if (beingHeld.has(each)) continue;
+        beingHeld.add(each);
+        givenBackAt.delete(each);
       }
-      for (const botId of beingHeld) {
-        if (holding.has(botId)) continue;
-        beingHeld.delete(botId);
-        givenBackAt.set(botId, now);
+      for (const each of beingHeld) {
+        if (holding.has(each)) continue;
+        beingHeld.delete(each);
+        givenBackAt.set(each, now);
       }
     });
 
@@ -412,10 +426,11 @@ export const layer = Layer.effect(
       Stream.runForEach((held) =>
         Effect.gen(function* () {
           if (Option.isSome(held)) yield* followHeld(held.value);
+          // Before any tab counts as given back: a card just written waits on it.
+          yield* tellWaits;
           yield* callBack();
           const open = yield* Stream.runHead(tabs.present);
           yield* sweep(Option.getOrElse(open, () => new Set<BrowserTabRef>()));
-          yield* tellWaits;
         }),
       ),
       Effect.andThen(Effect.never),

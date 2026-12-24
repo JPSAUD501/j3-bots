@@ -457,6 +457,50 @@ it.effect(
     }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("runs nothing of a bot's once the person uses the page as its action is about to", () =>
+  Effect.gen(function* () {
+    const browser = yield* Browser;
+    const { host } = yield* desktop(laptop);
+    const bot = yield* createBot("Ana");
+    const ref = yield* open(bot.id, "https://shop.example.test/");
+    const phone = yield* operatorDevice("Phone");
+    const watched = Option.getOrThrow(yield* browser.watch(ref));
+    yield* watched.beforeActs(Effect.asVoid(browser.personUsed(ref, phone)));
+    const refused = yield* browser.tools
+      .act(by(bot.id), ref, { action: "press", key: "Enter" })
+      .pipe(Effect.flip);
+    assert.isTrue(refused.person);
+    assert.isFalse((yield* host.calls).some((call) => call.call === "tab.act"));
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "opens a page the person asked the bots to wait on nowhere else, so their computer still has it when it comes back",
+  () =>
+    Effect.gen(function* () {
+      const browser = yield* Browser;
+      const { host, attached } = yield* desktop(laptop);
+      const bot = yield* createBot("Ana");
+      const ref = yield* open(bot.id, "https://shop.example.test/checkout");
+      const { control } = Option.getOrThrow(yield* browser.handsOf(ref));
+      yield* control.waitForMe(yield* operatorDevice("Laptop"));
+      yield* Scope.close(attached, Exit.void);
+      yield* TestClock.adjust(DESKTOP_GRACE);
+      yield* tabsWhen((tabs) => tabs.some((tab) => tab.where.kind === "parked"));
+      const read = browser.tools.snapshot(by(bot.id), { tab: ref });
+      const refused = yield* read.pipe(Effect.flip);
+      assert.include(refused.text, BROWSER_NOTES.notOpenWhileWaiting);
+
+      yield* attach(host);
+      yield* tabsWhen((tabs) => tabs.some((tab) => tab.where.kind === "desktop"));
+      assert.deepStrictEqual(
+        (yield* host.tabs).map((tab) => tab.tab),
+        [ref],
+      );
+      assert.strictEqual((yield* read).notice, BROWSER_NOTES.personAsked);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 /** A shop whose tree carries boxes, with a frame. */
 const boxedShop = {
   title: "Shop",

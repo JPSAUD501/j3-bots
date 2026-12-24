@@ -314,13 +314,16 @@ it.effect(
   "drops a device's page input while a person on another device holds the tab, and passes on the holder's",
   () =>
     Effect.gen(function* () {
-      const { host, laptop, phone, ref } = yield* scene;
+      const { browser, host, laptop, phone, ref } = yield* scene;
       const onLaptop = yield* fakeLink;
       const onPhone = yield* fakeLink;
       yield* connect(laptop, ref, onLaptop.link);
       yield* connect(phone, ref, onPhone.link);
-      yield* onPhone.say({ type: "take" });
+      // The page is there to use.
+      yield* eventually(Effect.map(callsOf(host, "tab.screencast"), (n) => n === 1));
+      yield* onPhone.say(textInput);
       yield* controlSays(onPhone, "you");
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 1));
 
       yield* onLaptop.say(textInput);
       yield* onLaptop.say(pointerMove);
@@ -333,13 +336,42 @@ it.effect(
         y: 6,
         editable: false,
       });
-      assert.strictEqual(yield* callsOf(host, "tab.input"), 0);
+      assert.strictEqual(yield* callsOf(host, "tab.input"), 1);
       assert.strictEqual(yield* callsOf(host, "tab.navigate"), 0);
 
       yield* onPhone.say(pointerMove);
       yield* onPhone.say(textInput);
-      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 2));
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 3));
+
+      // Asked to wait for them, the bots do so whichever device they use.
+      yield* onPhone.say({ type: "take" });
+      const { control } = Option.getOrThrow(yield* browser.handsOf(ref));
+      yield* eventually(
+        Effect.map(control.state, ({ holder }) => holder?.kind === "person" && !holder.until),
+      );
+      yield* onLaptop.say(textInput);
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 4));
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect("lets go of a page whose keyboard was up on a phone that left", () =>
+  Effect.gen(function* () {
+    const { browser, phone, ref } = yield* scene;
+    const control = Effect.map(browser.handsOf(ref), (hands) => Option.getOrThrow(hands).control);
+    const held = Effect.map(
+      Effect.flatMap(control, (each) => each.state),
+      ({ holder }) => (holder?.kind === "person" ? holder : null),
+    );
+    const onPhone = yield* fakeLink;
+    const viewing = yield* connect(phone, ref, onPhone.link);
+    yield* onPhone.say({ type: "take", typing: true });
+    yield* eventually(Effect.map(held, (hold) => hold !== null && hold.until === null));
+    yield* onPhone.link.close(1000, "Gone");
+    yield* Fiber.await(viewing);
+    assert.isNotNull((yield* held)?.until);
+    yield* TestClock.adjust(PERSON_HOLD);
+    assert.isNull(yield* held);
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
 it.effect(
@@ -609,6 +641,8 @@ it.effect(
       const onPhone = yield* fakeLink;
       yield* connect(laptop, ref, onLaptop.link);
       yield* connect(phone, ref, onPhone.link);
+      // The page is there to use.
+      yield* eventually(Effect.map(callsOf(host, "tab.screencast"), (n) => n === 1));
       yield* onLaptop.say({ type: "view", width: 1200, height: 760, scale: 1, touch: false });
       yield* onPhone.say({ type: "view", ...phoneArea });
       const emulated = Effect.map(host.calls, (calls) =>
@@ -616,16 +650,22 @@ it.effect(
       );
       const wheel = { type: "wheel", x: 10, y: 10, deltaX: 0, deltaY: 200, modifiers: 0 } as const;
 
-      yield* onPhone.say({ type: "take" });
-      yield* controlSays(onPhone, "you");
+      // The page keeps its place under their finger, and is laid out for them once it lifts.
+      const press = { ...pointerMove, button: "left", clickCount: 1 } as const;
+      yield* onPhone.say({ ...press, action: "down", buttons: 1 });
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 1));
+      yield* settle;
+      assert.deepStrictEqual(yield* emulated, []);
+      yield* onPhone.say({ ...press, action: "up" });
       yield* eventually(Effect.map(emulated, (views) => views.length === 1));
       assert.deepStrictEqual(yield* emulated, [phoneArea]);
+      assert.strictEqual(yield* callsOf(host, "tab.input"), 2);
 
       yield* onPhone.say({ type: "release" });
       yield* controlSays(onPhone, "nobody");
       // They go on reading it there: the page does not change its size under them.
       yield* onPhone.say(wheel);
-      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 1));
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 3));
       yield* settle;
       assert.deepStrictEqual(yield* emulated, [phoneArea]);
 
@@ -655,7 +695,7 @@ it.effect(
       // Scrolling the tab of a bot moves its page too, and lays it out for nobody.
       yield* boxes;
       yield* onPhone.say(wheel);
-      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 2));
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 4));
       yield* settle;
       assert.strictEqual((yield* click.pipe(Effect.flip)).text, BROWSER_NOTES.pointsMoved);
       yield* boxes;

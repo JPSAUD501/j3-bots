@@ -169,25 +169,52 @@ it.effect("hands back an idle release only once the person's hold lapses", () =>
   }).pipe(Effect.scoped),
 );
 
-it.effect("leaves a person's hold to them while another device's input and wait are refused", () =>
+it.effect(
+  "leaves a person's use of the page to one device, and their wait for me to all of them",
+  () =>
+    Effect.gen(function* () {
+      const control = yield* makeTabControl;
+      yield* control.personInput(phone);
+      const { epoch } = yield* control.state;
+      assert.isFalse(yield* control.personInput(laptop));
+      assert.isFalse(yield* control.waitForMe(laptop));
+      // Another device's release gives nothing back, nor does its Continue.
+      yield* control.release(laptop, false);
+      yield* control.goOn(laptop);
+      const state = yield* control.state;
+      assert.isTrue(state.holder?.kind === "person" && state.holder.device === phone);
+      assert.strictEqual(state.epoch, epoch);
+
+      yield* control.waitForMe(phone);
+      const asked = (yield* control.state).holder;
+      assert.isTrue(yield* control.personInput(laptop));
+      yield* TestClock.adjust(PERSON_HOLD);
+      assert.deepStrictEqual((yield* control.state).holder, asked);
+      assert.strictEqual((yield* control.state).usedFrom, laptop);
+      yield* control.goOn(laptop);
+      assert.isNull((yield* control.state).holder);
+    }).pipe(Effect.scoped),
+);
+
+it.effect("holds the tab while a keyboard is up on it, which asks nothing of the bots", () =>
   Effect.gen(function* () {
     const control = yield* makeTabControl;
-    yield* control.waitForMe(phone);
-    const epoch = (yield* control.state).epoch;
-    assert.isFalse(yield* control.personInput(laptop));
-    assert.isFalse(yield* control.waitForMe(laptop));
-    // Another device's release gives nothing back.
-    yield* control.release(laptop, false);
-    const state = yield* control.state;
-    assert.isTrue(state.holder?.kind === "person" && state.holder.device === phone);
-    assert.strictEqual(state.epoch, epoch);
-
-    // Continue ends their Wait for me from any device, but not their use of the page.
-    yield* control.goOn(laptop);
+    assert.isTrue(yield* control.typing(phone, true));
+    const waiting = yield* control.act(ana, Effect.void).pipe(Effect.flip, Effect.forkChild);
+    yield* TestClock.adjust(QUEUE_WAIT);
+    assert.strictEqual((yield* Fiber.join(waiting)).reason, "person");
+    const { holder } = yield* control.state;
+    assert.isTrue(holder?.kind === "person" && holder.until === null && holder.anywhere !== true);
+    yield* control.typing(phone, false);
+    yield* TestClock.adjust(PERSON_HOLD);
     assert.isNull((yield* control.state).holder);
-    yield* control.personInput(phone);
-    yield* control.goOn(laptop);
-    assert.strictEqual((yield* control.state).holder?.kind, "person");
+
+    // Put away during their wait for me, it leaves that as it is.
+    yield* control.waitForMe(phone);
+    yield* control.typing(phone, true);
+    yield* control.typing(phone, false);
+    yield* TestClock.adjust(PERSON_HOLD);
+    assert.isTrue((yield* control.state).holder?.kind === "person");
   }).pipe(Effect.scoped),
 );
 

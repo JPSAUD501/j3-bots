@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @effect-diagnostics globalTimers:off -- a React hook, which runs on the platform's timers, outside any Effect program.
 // @effect-diagnostics globalDate:off -- a hold ends at a wall-clock time the server gives it.
-import type { BrowserInput } from "@j3-bots/contracts";
+import type { BrowserInput, BrowserTabRef } from "@j3-bots/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  heldOpen,
   holdEnd,
   nextLineChange,
   NO_PAGE_USE_STATE,
+  outOfReach,
   type PageUseEvent,
   type PageUseState,
   pageUseStep,
@@ -46,9 +48,8 @@ export const usePageUse = (input: {
   const { tab, send, shared } = input;
   const [state, setState] = useState<PageUseState>(NO_PAGE_USE_STATE);
   const [now, setNow] = useState(() => Date.now());
+  const elsewhere = tab !== null && outOfReach(tab.holder);
   // The newest state and `send`, for the handlers, which stay the same across renders.
-  // Another device or a saved login holds the tab: nothing this device asks of it takes.
-  const elsewhere = tab?.holder._tag === "elsewhere" || tab?.holder._tag === "fill";
   const latest = useRef({ state, send, shared, elsewhere });
   useEffect(() => {
     latest.current = { state, send, shared, elsewhere };
@@ -83,13 +84,23 @@ export const usePageUse = (input: {
   // that other hold ends and the tab is nobody's.
   const lost = elsewhere && (state.took || state.use.waiting || state.use.lastInputAt !== null);
   useEffect(() => {
-    if (lost) dispatch({ _tag: "held-elsewhere" });
+    if (lost) dispatch({ _tag: "hold-lost" });
   }, [lost, dispatch]);
+  // A hold with no end that is over, with nobody holding the tab for the person since, ended from
+  // another device or view: nothing of it stands here.
+  const ref = tab?.ref ?? null;
+  const open = tab !== null && heldOpen(tab.holder);
+  const free = tab?.holder._tag === "nobody" || tab?.holder._tag === "bot";
+  const openOn = useRef<BrowserTabRef | null>(null);
+  useEffect(() => {
+    if (!open && free && openOn.current === ref) dispatch({ _tag: "hold-lost" });
+    openOn.current = open ? ref : null;
+  }, [ref, open, free, dispatch]);
 
   return {
     line: tab === null ? { _tag: "empty" } : tabLine(tab, state.use, now),
     holding,
-    keyboardUp: state.use.keyboard,
+    keyboardUp: state.keyboardUp,
     send: useCallback(
       (frame: BrowserInput) => dispatch({ _tag: "input", input: frame }),
       [dispatch],

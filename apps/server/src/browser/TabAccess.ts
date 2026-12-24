@@ -133,13 +133,13 @@ export class TabAccess extends Context.Service<
      */
     readonly helpWaits: (tabs: ReadonlySet<BrowserTabRef>) => Effect.Effect<void>;
     /**
-     * The sessions a person's hold turned away, each from the tab it last was,
-     * once nobody holds that tab or it closed. One leaves the list as it uses
-     * the tab again, or once it is `settled`. Kept across a restart: each was
-     * told that a turn comes to it.
+     * The sessions a person's hold turned away, once for each tab it was, once
+     * they gave that tab back, with no help card waiting on it, or it closed.
+     * One leaves the list as it uses the tab again, or once it is `settled`.
+     * Kept across a restart: each was told that a turn comes to it.
      */
     readonly turnedAway: Effect.Effect<ReadonlyArray<TurnedAway>>;
-    /** What was owed to the session for being turned away then is done, or is nothing. */
+    /** What was owed to the session for being turned away there then is done, or is nothing. */
     readonly settled: (away: TurnedAway) => Effect.Effect<void>;
   }
 >()("@j3-bots/server/browser/TabAccess") {}
