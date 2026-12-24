@@ -45,6 +45,7 @@ const show = (marks: ReadonlyArray<ScreenMark>) =>
       <ScreenMarks
         bot={bot}
         marks={marks}
+        drawing={[]}
         cursor={null}
         bar={null}
         reading={null}

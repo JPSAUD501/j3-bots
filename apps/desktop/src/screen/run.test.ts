@@ -118,16 +118,16 @@ const openRun = Effect.fn("test.openRun")(function* (
       keeps: Effect.succeed(false),
       holds: Effect.sync(() => holds),
       hearsEscape: true,
+      tellsPresses: true,
     },
     screen: () => ({ width: 1000, height: 800 }),
     look: () => Effect.succeed({ picture: { ...PICTURE }, pointer: null }),
     same: () => Effect.succeed(true),
     things: null,
     systemPoint: ({ x, y }) => ({ x: x * 2, y: y * 2 }),
-    ownAt: () => Effect.succeed(false),
-    ownKeys: Effect.succeed(false),
+    barAt: () => Effect.succeed(false),
+    barKeys: Effect.succeed(false),
     makeRoom: () => Effect.succeed(false),
-    stepAside: Effect.void,
     giveKeysBack: Effect.void,
     draws: true,
     ownInPictures: false,
@@ -459,6 +459,33 @@ it.effect("has the frames of a new reply take the place of the last one's", () =
   }).pipe(Effect.scoped),
 );
 
+const HERE: ScreenCommand = {
+  _tag: "draw",
+  shape: { _tag: "text", at: { x: 10, y: 10 }, text: "Here" },
+  pen: { color: null, weight: "normal" },
+};
+
+it.effect(
+  "keeps what it draws from one request to the next, until the person uses the screen",
+  () =>
+    Effect.gen(function* () {
+      const { run, view, reply, said } = yield* openRun();
+      const done: ScreenCommand = { _tag: "done", text: null, leaves: false };
+      run.ask(wrote("draw it"));
+      yield* TestClock.adjust(0);
+      yield* reply([HERE, HERE, done], "nothing");
+      run.person("stirred");
+      yield* TestClock.adjust(20_000);
+      run.ask(wrote("and another"));
+      yield* TestClock.adjust(0);
+      assert.isTrue(said.some((frame) => frame.type === "request" && frame.drawn));
+      yield* reply([HERE, done], "nothing");
+      assert.strictEqual(view().drawing.length, 3);
+      run.person("used");
+      assert.deepStrictEqual(view().drawing, []);
+    }).pipe(Effect.scoped),
+);
+
 it.effect("leaves nothing drawn over a page it scrolls", () =>
   Effect.gen(function* () {
     const { run, acts, view, reply } = yield* openRun();
@@ -542,7 +569,7 @@ it.effect("does not use a place that changed since the picture, or one of the ap
     let same = false;
     const { run, acts, reply, lastLook } = yield* openRun({
       same: () => Effect.sync(() => same),
-      ownAt: (spots) => Effect.succeed(spots.some(({ x }) => x > 900)),
+      barAt: (spots) => Effect.succeed(spots.some(({ x }) => x > 900)),
     });
     run.ask(wrote("press it"));
     yield* TestClock.adjust(0);
@@ -551,7 +578,7 @@ it.effect("does not use a place that changed since the picture, or one of the ap
 
     same = true;
     yield* reply([click(480, 10)]);
-    assert.deepStrictEqual(reasons(lastLook()), ["own-window"]);
+    assert.deepStrictEqual(reasons(lastLook()), ["own-bar"]);
     assert.deepStrictEqual(acts, []);
   }).pipe(Effect.scoped),
 );
@@ -1225,7 +1252,7 @@ it.effect(
       run.spoken(listens);
       yield* TestClock.adjust(0);
       assert.deepStrictEqual(said, [
-        { type: "glance", picture: { ...PICTURE, own: null }, pointer: null },
+        { type: "glance", picture: { ...PICTURE, own: null }, pointer: null, drawn: false },
       ]);
       hears(run, "Open the first order");
       yield* TestClock.adjust(0);

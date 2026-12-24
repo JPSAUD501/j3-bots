@@ -510,7 +510,7 @@ export const openGnomeScreen = Effect.fn("desktop.openGnomeScreen")(function* (
   const { look, same } = yield* eyesOf(helper, monitor, options.own);
   const hands = yield* actWith(fingers);
   return {
-    hands: { ...hands, hearsEscape: false },
+    hands: { ...hands, hearsEscape: false, tellsPresses: false },
     monitor,
     pointer: () => pointer,
     look,

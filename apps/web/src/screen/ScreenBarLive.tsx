@@ -14,7 +14,7 @@ import type { Pointed } from "./barPointer";
 import { type EarsState, makeEars } from "./ears";
 import { type Eyes, openEyes } from "./eyes";
 import { openHeldMicrophone } from "./heldMicrophone";
-import { heardBefore, microphoneOff, toldPointsOnly } from "./kept";
+import { heardBefore, toldPointsOnly } from "./kept";
 import { ownOnScreen, useSeeThroughPage } from "./page";
 import { questionBeside, standsBeside } from "./question";
 import { offerCall } from "./realtime";
@@ -62,7 +62,6 @@ export function ScreenBarLive({ app }: { readonly app: DesktopScreen }) {
       open: openHeldMicrophone,
       call: offerCall,
       say: app.said,
-      off: microphoneOff,
       before: heardBefore,
     }),
   );

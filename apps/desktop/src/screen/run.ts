@@ -17,12 +17,14 @@ import {
   type ScreenWish,
 } from "@j3-bots/contracts";
 import { pointer, speechShows } from "@j3-bots/design-tokens";
-import type {
-  ScreenBarSaid,
-  ScreenMark,
-  ScreenPart,
-  ScreenProblem,
-  ScreenSpot,
+import {
+  SCREEN_STROKE_MS,
+  type ScreenBarSaid,
+  type ScreenMark,
+  type ScreenPart,
+  type ScreenProblem,
+  type ScreenSpot,
+  type ScreenStroke,
 } from "@j3-bots/desktop-bridge/screen";
 import {
   ARRIVES_MS,
@@ -132,17 +134,15 @@ export interface RunPorts {
   /** What the app in use says can be pressed; null where the system is not asked. */
   readonly things: ThingsPort | null;
   readonly systemPoint: (at: ScreenSpot) => SystemPoint;
-  /** Whether one of the app's own windows is at one of `spots`, where the bot must do nothing. */
-  readonly ownAt: (spots: ReadonlyArray<ScreenSpot>) => Effect.Effect<boolean>;
-  /** Whether one of the app's own windows has the keys. */
-  readonly ownKeys: Effect.Effect<boolean>;
+  /** Whether the bar is at one of `spots`: what it asks there is the person's to answer. */
+  readonly barAt: (spots: ReadonlyArray<ScreenSpot>) => Effect.Effect<boolean>;
+  /** Whether the bar has the keys. */
+  readonly barKeys: Effect.Effect<boolean>;
   /**
    * Moves the bar off `spots`, and answers whether it had to; with none, puts
    * it back in its place.
    */
   readonly makeRoom: (spots: ReadonlyArray<ScreenSpot>) => Effect.Effect<boolean>;
-  /** Has the app's own windows out of the way, for a request to begin. */
-  readonly stepAside: Effect.Effect<void>;
   /** Gives the keys back to the app the person was in, when the bar has them. */
   readonly giveKeysBack: Effect.Effect<void>;
   /** Whether anything can be drawn over the screen here. */
@@ -275,6 +275,22 @@ const pointsOf = (act: ScreenAct): ReadonlyArray<ScreenPoint> => {
  */
 const CHECK_HOLDS_MS = 400;
 
+/** A drawn thing on the picture, where it is on the screen. */
+const shapeAt = (
+  shape: Extract<ScreenCommand, { readonly _tag: "draw" }>["shape"],
+  spot: (point: ScreenPoint) => ScreenSpot,
+): ScreenStroke["shape"] => {
+  switch (shape._tag) {
+    case "path":
+      return { ...shape, points: shape.points.map(spot) };
+    case "text":
+      return { ...shape, at: spot(shape.at) };
+    case "oval":
+    case "rect":
+      return { ...shape, area: { from: spot(shape.area.from), to: spot(shape.area.to) } };
+  }
+};
+
 /** The keys that move the page under what is drawn on it. */
 const PAGING: ReadonlySet<string> = new Set(["pageup", "pagedown", "home", "end"]);
 
@@ -330,6 +346,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     hears: null,
     account: null,
     marks: [],
+    drawing: [],
     cursor: null,
   };
   const show = (change: Partial<RunView>) => {
@@ -517,7 +534,15 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
   /** What takes everything off the screen that the bot drew there. */
   const nothingDrawn = () => {
     if (view.cursor !== null || view.marks.length > 0) changesFor(MARKS_FADE);
+    wipe();
     return { marks: [], cursor: null };
+  };
+  /** Takes off the screen what it drew there, but for its frames and its pointer; whether there was any. */
+  const wipe = () => {
+    if (view.drawing.length === 0) return false;
+    show({ drawing: [] });
+    changesFor(MARKS_FADE);
+    return true;
   };
 
   /**
@@ -636,6 +661,28 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       ),
     );
   };
+  /** The last thing drawn of a drawing about to leave by itself. */
+  let drawingLeaving: number | null = null;
+  /**
+   * Takes what the bot drew off the screen after a while, unless it draws on.
+   * Never under a request, spoken ones that do not show yet included: it was told of the drawing.
+   */
+  const drawingLeaves = () => {
+    const last = view.drawing.at(-1)?.id ?? null;
+    if (last === null || drawingLeaving === last) return;
+    drawingLeaving = last;
+    runSync(
+      Effect.sleep(Duration.millis(MARKS_LINGER)).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            if (drawingLeaving === last) drawingLeaving = null;
+            if (request === null && view.drawing.at(-1)?.id === last) wipe();
+          }),
+        ),
+        Effect.forkIn(scope),
+      ),
+    );
+  };
   /** Sees the screen, once nothing the bot drew is on its way there or away. */
   const see = Effect.fn("screen.see")(function* (settled: boolean) {
     if (ports.ownInPictures) dropMarks(({ id }) => leaving.has(id));
@@ -656,7 +703,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     const isNew = picture !== sent;
     sent = picture;
     if (isNew) pictures += 1;
-    return { picture: isNew ? picture : null, pointer };
+    return { picture: isNew ? picture : null, pointer, drawn: view.drawing.length > 0 };
   };
 
   /**
@@ -740,11 +787,8 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         current.shows = true;
         marked = ports.ownInPictures && view.marks.length > 0;
         begins();
-        return Effect.andThen(
-          ports.stepAside,
-          // The person may be writing there meanwhile.
-          Effect.suspend(() => (fieldFree.isOpen() ? ports.giveKeysBack : Effect.void)),
-        );
+        // The person may be writing there meanwhile.
+        return fieldFree.isOpen() ? ports.giveKeysBack : Effect.void;
       });
 
       /**
@@ -796,7 +840,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           // They took to the bar's field meanwhile: its keys stay with them.
           if (used || !fieldFree.isOpen()) return notDone("person");
           const moved = yield* ports.makeRoom(spots);
-          if (yield* ports.ownAt(spots)) return notDone("own-window");
+          if (yield* ports.barAt(spots)) return notDone("own-bar");
           // What the bar covered was never seen, where pictures show the bar.
           if (moved && ports.ownInPictures) return notDone("changed");
           cursorRests();
@@ -868,7 +912,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         if (target === undefined) {
           if (stirred || used || !fieldFree.isOpen()) return notDone("person");
           yield* ports.giveKeysBack;
-          if (yield* ports.ownKeys) return notDone("own-window");
+          if (yield* ports.barKeys) return notDone("own-bar");
           cursorBack();
           clears();
         } else {
@@ -1105,6 +1149,19 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
                 pointed = { part, text: command.text };
               } else if (command.text === null) return notDone("failed");
               else show({ balloon: { text: command.text, writing: false } });
+              return DONE;
+            case "draw": {
+              if (used) return notDone("person");
+              if (!ports.draws) return notDone("failed");
+              const { pen } = command;
+              const shape = shapeAt(command.shape, spot);
+              show({ drawing: [...view.drawing, { id, shape, pen }] });
+              changesFor(SCREEN_STROKE_MS);
+              marked = ports.ownInPictures;
+              return DONE;
+            }
+            case "clear":
+              if (wipe()) marked = ports.ownInPictures;
               return DONE;
             case "wait-user":
               if (used) return notDone("person");
@@ -1475,7 +1532,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     job = runFork(
       Effect.gen(function* () {
         if (before !== null) yield* Effect.uninterruptible(Fiber.await(before));
-        if (written !== null) yield* Effect.andThen(ports.stepAside, ports.giveKeysBack);
+        if (written !== null) yield* ports.giveKeysBack;
         yield* serve(current).pipe(Effect.ensuring(endLoan(({ giveBack }) => giveBack)));
         if (request !== null) return;
         spoke();
@@ -1782,6 +1839,8 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       if (input === "used") used = true;
       if (input === "stirred") stirred = true;
       if (input !== "moved") typed = "";
+      // What is under it may be another thing by now.
+      if (input === "used") wipe();
       // What it pointed at has served: the person is at it now.
       if (request?.shows !== true) {
         if (input === "used" && (view.marks.length > 0 || view.cursor !== null)) {
@@ -1790,6 +1849,8 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         if (input === "stirred") {
           leaveIn(MARKS_LINGER);
           cursorLeaves();
+          // It may have been a press, and nothing here will ever say so.
+          if (ports.hands?.tellsPresses === false) drawingLeaves();
         }
       }
       // Moving the mouse holds up nothing the bot is at, but for what goes where the mouse goes.
@@ -1864,7 +1925,10 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       fieldFree.openUnsafe();
     },
     // While it works, what is drawn is the bot's to take away.
-    dismiss: () => show({ balloon: null, ...(request?.shows !== true && { marks: [] }) }),
+    dismiss: () => {
+      show({ balloon: null, ...(request?.shows !== true && { marks: [] }) });
+      if (request === null) wipe();
+    },
     stop,
     away: () => {
       unseen();

@@ -9,7 +9,7 @@
  * The bar's window stands beside a frame as a note does, to ask about it, and
  * another process puts it there: where a note goes is worked out here for both.
  */
-import { mixOklab } from "./color.ts";
+import { contrastRatio, mixOklab, parseColor } from "./color.ts";
 import { botPalette } from "./botPalette.ts";
 import type { BotColor } from "./names.ts";
 
@@ -70,6 +70,10 @@ export const speechColors = (
   const ink = botPalette[color].light;
   return { ink, ground: mixOklab(ink, "#ffffff", speech.tint) };
 };
+
+/** The edge around words written over any page in `ink`: what parts them from it where the page does not. */
+export const speechEdge = (ink: string): string =>
+  contrastRatio(parseColor(ink), parseColor(speech.light)) < 2 ? speech.ink : speech.light;
 
 /** How a note's words are set on a screen this high, in its logical pixels. */
 export const speechText = (screenHeight: number) =>

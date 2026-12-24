@@ -902,7 +902,6 @@ const program = Effect.gen(function* () {
     ownsWindow: botScreen.owns,
     staysInSight: recorder.owns,
     browserWindows: browserApp.windows,
-    knowsPlaces: !wayland,
     putAway: quickAccess.hide,
     showMain: forward,
     left: () => {

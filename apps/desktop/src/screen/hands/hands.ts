@@ -123,6 +123,8 @@ export interface Hands {
   readonly holds: Effect.Effect<boolean>;
   /** Whether Esc pressed twice is heard wherever the keys are (`escaped`). */
   readonly hearsEscape: boolean;
+  /** Whether what the person presses is told from a pointer they only move (`used`). */
+  readonly tellsPresses: boolean;
   /** Only where the system is asked what can be pressed. */
   readonly reads?: Reads;
 }

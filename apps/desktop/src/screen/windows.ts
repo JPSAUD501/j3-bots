@@ -815,7 +815,7 @@ export const serveWindows = Effect.fn("screen.windows")(function* (options: Wind
           if (marksWindow === null || marksWindow.isDestroyed()) return;
           drawn = next;
           place();
-          if (next.marks.length > 0 || next.cursor !== null) {
+          if (next.marks.length > 0 || next.drawing.length > 0 || next.cursor !== null) {
             if (leaving !== null) runFork(Fiber.interrupt(leaving));
             leaving = null;
             if (marksWindow.isVisible()) return;

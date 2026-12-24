@@ -21,11 +21,11 @@ import {
   CalendarClockIcon,
   ChevronRightIcon,
   CirclePauseIcon,
-  HandHelpingIcon,
   LayoutGridIcon,
   type LucideIcon,
   MessagesSquareIcon,
   PinIcon,
+  PointerIcon,
   Trash2Icon,
   UsersIcon,
   WebhookIcon,
@@ -50,7 +50,7 @@ const icons: Record<EventIcon, LucideIcon> = {
   room: UsersIcon,
   app: LayoutGridIcon,
   pin: PinIcon,
-  screen: HandHelpingIcon,
+  screen: PointerIcon,
 };
 
 const markTone: Record<EventMark["tone"], string> = {

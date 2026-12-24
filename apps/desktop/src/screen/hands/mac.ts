@@ -259,7 +259,7 @@ export const macHandsOf = (osascript: Osascript): OpenHands =>
     const hands = yield* actWith(fingers);
     if (ended) return yield* failed;
     open = true;
-    return { ...hands, hearsEscape };
+    return { ...hands, hearsEscape, tellsPresses: true };
   });
 
 export const openMacHands: OpenHands = macHandsOf({

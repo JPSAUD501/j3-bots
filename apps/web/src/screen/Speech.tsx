@@ -22,6 +22,14 @@ export const noteLook = (color: BotColor, screenHeight: number): CSSProperties =
   };
 };
 
+/** How wide the longest line of `words` is, which their own box is not once they wrap. */
+export const longestLine = (words: HTMLElement): number => {
+  const inside = document.createRange();
+  inside.selectNodeContents(words);
+  const lines = [...inside.getClientRects()];
+  return Math.max(...lines.map(({ right }) => right)) - Math.min(...lines.map(({ left }) => left));
+};
+
 const TURN = { below: 0, right: -90, above: 180, left: 90 } as const;
 const HALF = speech.beak / 2;
 /** Drawn as for a note below what it points at: from the middle of the note's edge, up to `reach`. */

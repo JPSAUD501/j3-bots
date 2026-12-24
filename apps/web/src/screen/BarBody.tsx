@@ -23,6 +23,7 @@ import { EYE, type Gaze, makeEye, type Mood } from "./barEye";
 import { type Pointed, useDrag, useOut } from "./barPointer";
 import { barOutline, louder } from "./barShape";
 import { type EyeHandle, LensEye } from "./LensEye";
+import { voiceHeights } from "./VoiceBars";
 
 /** Where the middle of the eye is, alone and with words after it, in px. */
 export const EYE_AT = { alone: 37, first: 24 } as const;
@@ -222,6 +223,11 @@ export function BarBody({
       const loud = louder(was, reading?.read() ?? 0, seconds);
       edge.current = { loud, at: at + seconds };
       if (was > 0 || loud > 0 || (motion.current?.now().thinks ?? 0) > 0) redraw();
+      if (reading !== null) {
+        for (const [name, height] of voiceHeights(loud, at, reducedMotion())) {
+          inside.current?.style.setProperty(name, height);
+        }
+      }
       return loud;
     };
     const loop = animate({

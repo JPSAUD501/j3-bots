@@ -14,7 +14,7 @@ import { ComputerSystem } from "./computer.ts";
  * The screen link's own version, apart from `PROTOCOL_VERSION`: an app and a
  * server that speak different ones close the link.
  */
-export const SCREEN_LINK_PROTOCOL_VERSION = 7;
+export const SCREEN_LINK_PROTOCOL_VERSION = 8;
 
 /** How often a screen link says it is there. */
 export const SCREEN_PING_SECONDS = 20;
@@ -49,6 +49,9 @@ export const MAX_SCREEN_NAMES = 200;
 /** The longest text a bot types, says or writes on the screen in one command, in characters. */
 export const MAX_SCREEN_TEXT_LENGTH = 2_000;
 
+/** The most points of one line a bot draws. */
+export const MAX_SCREEN_LINE_POINTS = 200;
+
 /** The longest `wait`, in milliseconds. */
 export const MAX_SCREEN_WAIT = 10_000;
 
@@ -80,6 +83,36 @@ export type ScreenPoint = typeof ScreenPoint.Type;
 /** A rectangle on a picture, its corners included. */
 export const ScreenArea = Schema.Struct({ from: ScreenPoint, to: ScreenPoint });
 export type ScreenArea = typeof ScreenArea.Type;
+
+/**
+ * One thing a bot draws over the screen, between points of the given kind: a
+ * `path` through them, whose end may be an arrow's; an `oval` or a `rect` that
+ * fills an area; or a line of `text` around its middle.
+ */
+export const screenShape = <Point extends Schema.Top>(point: Point) => {
+  const area = Schema.Struct({ from: point, to: point });
+  return Schema.Union([
+    Schema.TaggedStruct("path", {
+      points: Schema.Array(point).check(
+        Schema.isMinLength(2),
+        Schema.isMaxLength(MAX_SCREEN_LINE_POINTS),
+      ),
+      smooth: Schema.Boolean,
+      arrow: Schema.Boolean,
+      filled: Schema.Boolean,
+    }),
+    Schema.TaggedStruct("oval", { area, filled: Schema.Boolean }),
+    Schema.TaggedStruct("rect", { area, filled: Schema.Boolean }),
+    Schema.TaggedStruct("text", { at: point, text: Label }),
+  ]);
+};
+
+/** How a drawn thing looks: its color, null for the bot's own, and how thick its line or how large its words. */
+export const ScreenPen = Schema.Struct({
+  color: Schema.NullOr(Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/))),
+  weight: Schema.Literals(["thin", "normal", "thick"]),
+});
+export type ScreenPen = typeof ScreenPen.Type;
 
 /** Words on the screen: one line or several, never empty. */
 export const ScreenWords = Schema.String.check(
@@ -172,6 +205,9 @@ export type ScreenAct = typeof ScreenAct.Type;
  *
  * - `doing`: what the bot is at, in a few words, on the bar.
  * - `box`: a frame around an area, with words beside it when it has some.
+ * - `draw`: a line, a shape or words over the screen, which stay with those
+ *   drawn before until a `clear`, or until the person uses the screen.
+ * - `clear`: takes all of these off.
  * - `say`: words about nothing on the screen, under the bar.
  * - `ask`: a question only the person's own click or key on it answers.
  * - `wait-user`: until the person says a step the bot showed them is done.
@@ -187,6 +223,8 @@ export const ScreenCommand = Schema.Union([
   }),
   Schema.TaggedStruct("doing", { text: Label }),
   Schema.TaggedStruct("box", { area: ScreenArea, text: Schema.NullOr(Label) }),
+  Schema.TaggedStruct("draw", { shape: screenShape(ScreenPoint), pen: ScreenPen }),
+  Schema.TaggedStruct("clear", {}),
   Schema.TaggedStruct("say", { text: ScreenWords }),
   Schema.TaggedStruct("ask", { text: Label }),
   Schema.TaggedStruct("wait-user", {}),
@@ -206,8 +244,8 @@ export const isScreenAct = (command: ScreenCommand): command is ScreenAct => ACT
  *
  * - `person`: the person used the mouse or the keyboard, which come first.
  * - `changed`: what is under the target changed since the picture.
- * - `own-window`: the target is J3 Bots' own, where a click would be the
- *   bot approving itself.
+ * - `own-bar`: the bar is there, where a click would be the bot answering
+ *   its own question.
  * - `password`: a password field has the keys.
  * - `protected`: the window runs with more rights than the app, which the
  *   system keeps input from.
@@ -224,7 +262,7 @@ export const isScreenAct = (command: ScreenCommand): command is ScreenAct => ACT
 export const ScreenCommandFailure = Schema.Literals([
   "person",
   "changed",
-  "own-window",
+  "own-bar",
   "password",
   "protected",
   "said",
@@ -356,6 +394,8 @@ const look = {
    * and the bot has not borrowed it.
    */
   pointer: Schema.NullOr(ScreenPoint),
+  /** Whether anything the bot drew is over it, which the picture may not show. */
+  drawn: Schema.Boolean,
 };
 
 /** How each command ended since the last look. */

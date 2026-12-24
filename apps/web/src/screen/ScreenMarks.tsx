@@ -35,7 +35,8 @@ import {
 } from "react";
 import { play } from "../lib/motion";
 import { ScreenCursor } from "./ScreenCursor";
-import { Beak, NOTE_ROOM, noteLook } from "./Speech";
+import { ScreenDrawing } from "./ScreenDrawing";
+import { Beak, longestLine, NOTE_ROOM, noteLook } from "./Speech";
 
 type Size = Pick<SpeechArea, "width" | "height">;
 
@@ -71,12 +72,13 @@ const areaOf = ({ from, to }: ScreenPart): SpeechArea => ({
 /**
  * What a bot draws over the person's screen (decision 0192), in its color
  * and over whatever the screen shows: frames around parts of it, each with a
- * note whose beak touches it, and its own pointer. It fills the area that
+ * note whose beak touches it, what it drew by hand, and its own pointer. It fills the area that
  * holds it, whose pixels are the screen's logical ones, and takes no click.
  */
 export function ScreenMarks({
   bot,
   marks,
+  drawing,
   cursor,
   bar,
   reading,
@@ -87,13 +89,13 @@ export function ScreenMarks({
 }) {
   const { color } = resolveAvatar(bot.avatar);
   const [drawn, setDrawn] = useState(() => nextDrawn([], marks));
-  const [drawnOf, setDrawnOf] = useState(marks);
-  const [told, setTold] = useState(() => newestText([], marks));
-  if (drawnOf !== marks) {
-    setDrawnOf(marks);
-    setDrawn(nextDrawn(drawn, marks));
-    const text = newestText(drawnOf, marks);
-    if (text !== null) setTold(text);
+  const [drawnOf, setDrawnOf] = useState({ marks, drawing });
+  const [told, setTold] = useState(() => newWords({ marks: [], drawing: [] }, { marks, drawing }));
+  if (drawnOf.marks !== marks || drawnOf.drawing !== drawing) {
+    setDrawnOf({ marks, drawing });
+    if (drawnOf.marks !== marks) setDrawn(nextDrawn(drawn, marks));
+    const words = newWords(drawnOf, { marks, drawing });
+    if (words !== "") setTold(words);
   }
   useEffect(() => {
     if (!drawn.some(({ leaving }) => leaving)) return;
@@ -124,6 +126,7 @@ export function ScreenMarks({
       </span>
       {screen !== null && (
         <>
+          <ScreenDrawing drawing={drawing} screen={screen} color={color} />
           <Frames
             // On another screen, everything is placed anew.
             key={`${screen.width} ${screen.height}`}
@@ -146,13 +149,18 @@ const noteOf = ({ id, text }: ScreenMark) => `${id} ${text}`;
 
 const notesIn = (marks: ReadonlyArray<ScreenMark>) => marks.filter(({ text }) => text !== null);
 
-/** The words of the last note of `marks` that was not there `before`; null when none came. */
-const newestText = (
-  before: ReadonlyArray<ScreenMark>,
-  marks: ReadonlyArray<ScreenMark>,
-): string | null => {
-  const were = new Set(notesIn(before).map(noteOf));
-  return notesIn(marks).findLast((box) => !were.has(noteOf(box)))?.text ?? null;
+type Written = Pick<ScreenMarksState, "marks" | "drawing">;
+
+/** The words of `now` that were not there `before`, of its notes and then of what it drew; empty when none came. */
+const newWords = (before: Written, now: Written): string => {
+  const notes = new Set(notesIn(before.marks).map(noteOf));
+  const strokes = new Set(before.drawing.map(({ id }) => id));
+  return [
+    ...notesIn(now.marks).flatMap((box) => (notes.has(noteOf(box)) ? [] : [box.text])),
+    ...now.drawing.flatMap(({ id, shape }) =>
+      shape._tag === "text" && !strokes.has(id) ? [shape.text] : [],
+    ),
+  ].join("\n");
 };
 
 const partOf = ({ x, y, width, height }: SpeechArea): ScreenPart => ({
@@ -317,16 +325,11 @@ const NOTE_PADDING: CSSProperties = {
   padding: `${NOTE_ROOM.top}px ${NOTE_ROOM.side}px ${NOTE_ROOM.bottom}px`,
 };
 
-/** A note is as wide as its longest line, which its text's own box is not once it wraps. */
+/** A note is as wide as its longest line. */
 const sizeOfNote = (note: HTMLElement): Size => {
-  const words = document.createRange();
-  words.selectNodeContents(note);
-  const lines = [...words.getClientRects()];
-  const longest =
-    Math.max(...lines.map(({ right }) => right)) - Math.min(...lines.map(({ left }) => left));
   const around = 2 * (NOTE_ROOM.side + speech.noteEdge);
   return {
-    width: Math.min(note.offsetWidth, Math.ceil(longest) + around + 1),
+    width: Math.min(note.offsetWidth, Math.ceil(longestLine(note)) + around + 1),
     height: note.offsetHeight,
   };
 };

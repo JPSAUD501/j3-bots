@@ -74,7 +74,7 @@ const DRAG: HandsAct = { _tag: "drag", from: { x: 100, y: 100 }, to: { x: 500, y
 const withHands = <A, E>(
   { fingers }: Mouse,
   test: (
-    hands: Omit<Hands, "hearsEscape">,
+    hands: Omit<Hands, "hearsEscape" | "tellsPresses">,
     does: (act: HandsAct) => Effect.Effect<void, HandsRefused>,
   ) => Effect.Effect<A, E, Scope.Scope>,
 ) =>

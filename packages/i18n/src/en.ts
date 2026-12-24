@@ -307,7 +307,7 @@ export const en = {
   "screenBar.askElse": "Ask something else…",
   "screenBar.send": "Send",
   "screenBar.write": "Write",
-  "screenBar.hears": "{name} is listening",
+  "screenBar.listening": "Listening",
   "screenBar.sayYesNo": "or say yes or no",
   "screenBar.sayDone": "or say done",
   "screenBar.microphone.on": "Turn on the microphone",

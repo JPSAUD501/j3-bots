@@ -243,6 +243,8 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
   };
   /** The commands the app was sent since its last look, by the line that said them. */
   let sent: Array<SentLine> = [];
+  /** The lines that drew what is still over the screen, for a conversation that takes over. */
+  let drew: Array<string> = [];
   /** The words of the request that runs: more of them come while the person says it. */
   let asked = "";
   /** Whether those are the words of an offer of the bot's, which the person pressed. */
@@ -354,13 +356,22 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
    * What became of the commands since the last look, line by line. A text of
    * which only a part was typed is told as two: the model writes on from there.
    */
-  const ranSince = (outcomes: Request["outcomes"]): ReadonlyArray<ScreenRan> => {
+  const ranSince = ({
+    outcomes,
+    drawn,
+  }: Pick<Look, "outcomes" | "drawn">): ReadonlyArray<ScreenRan> => {
     const ended = new Map(outcomes.map(({ id, outcome }) => [id, outcome]));
     const ran = sent.flatMap(({ line, commands }): ReadonlyArray<ScreenRan> => {
       const outcomeOf = ({ id }: (typeof commands)[number]) => ended.get(id) ?? NOT_SEEN;
       const stopped = commands.findIndex((each) => outcomeOf(each)._tag !== "done");
       const last = commands[stopped];
-      if (last === undefined) return [{ line, outcome: DONE }];
+      if (last === undefined) {
+        for (const { command } of commands) {
+          if (command._tag === "draw") drew.push(line);
+          if (command._tag === "clear") drew = [];
+        }
+        return [{ line, outcome: DONE }];
+      }
       const outcome = outcomeOf(last);
       const textOfAll = (some: typeof commands) => typedBy(some.map(({ command }) => command));
       const typed = textOfAll(commands.slice(0, stopped));
@@ -371,6 +382,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       ];
     });
     sent = [];
+    if (!drawn) drew = [];
     return ran;
   };
 
@@ -573,6 +585,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
   const recap = (): ScreenRecap => ({
     earlier: earlier.slice(-8),
     steps: kept?.told().slice(-30) ?? [],
+    drew,
   });
 
   /** Goes on with one request until it is finished. */
@@ -583,12 +596,12 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
     let saidMore = said !== null;
     if (latest === null) return yield* failed("unavailable", "No picture came");
     let picture = latest;
-    let { pointer } = request;
+    let { pointer, drawn } = request;
     const offered =
       wish._tag === "said" || wish.offer === null
         ? null
         : { brief: yield* input.briefOf(wish.offer) };
-    let ran = ranSince(request.outcomes);
+    let ran = ranSince(request);
     let person = false;
     /** The model has read all of that. What it has not goes with the next look too. */
     let read = false;
@@ -609,6 +622,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       const text: ScreenLookInput = {
         picture: at.saw === picture ? null : picture,
         pointer,
+        drawn,
         request:
           wish._tag === "written" && (asking || fresh)
             ? { text: wish.text, kind: !asking ? "again" : instead ? "instead" : "new", offered }
@@ -715,8 +729,8 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       if (answer.closes && over && !questioned && bearsOut(look, { picture, pointer })) {
         return yield* closeReply("nothing");
       }
-      ({ picture, pointer } = look);
-      ran = [...(owed ? ran : []), ...ranSince(look.outcomes)];
+      ({ picture, pointer, drawn } = look);
+      ran = [...(owed ? ran : []), ...ranSince(look)];
       person = look.person || (owed && person);
       saidMore = look.said !== null || (owed && saidMore);
       said = look.said ?? said;

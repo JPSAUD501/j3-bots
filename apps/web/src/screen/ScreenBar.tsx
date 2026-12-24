@@ -33,6 +33,7 @@ import { screenConsent } from "./consent";
 import type { Deafness, EarsState } from "./ears";
 import { questionBeside, standsBeside } from "./question";
 import type { Asks } from "./QuestionBeside";
+import { VoiceBars } from "./VoiceBars";
 
 export interface ScreenBarProps {
   readonly bar: ScreenBarState;
@@ -56,6 +57,8 @@ export interface ScreenBarProps {
 
 /** How long the bot works with nothing said before the bar owns up to it, in ms. */
 const STILL_LOOKING = 3000;
+/** How long the microphone may take to open before the bar says that it does, in ms. */
+const OPENS_WITHIN = 600;
 /** How long the bot smiles once it is done, in ms. */
 const SMILES = 1700;
 /** The longest problem that leaves room for its button beside it, in characters. */
@@ -159,8 +162,8 @@ const useLate = (is: boolean, after: number): boolean => {
 /**
  * The bar of a bot on the person's screen: the bot itself, hanging from the
  * top edge, its eye saying what it is at and its lower edge moved by the
- * person's voice. It has words only when the bot has something to say, and at
- * rest its buttons come out as the pointer or the keys come to it. Everything
+ * person's voice. While it hears them it says so, with bars that their voice
+ * moves; its other words are what the bot has to say, and at rest its buttons come out as the pointer or the keys come to it. Everything
  * it shows comes from the app; what is the page's own is the microphone and
  * the field's text. While the microphone is on there is no field until they
  * ask for it, with its button or the shortcut, or begin to type.
@@ -264,6 +267,9 @@ export function ScreenBar({
   }, []);
   const form = useId();
   const late = useLate(phase._tag === "working" && phase.doing === null, STILL_LOOKING);
+  /** What they say is heard; until then the microphone is on its way. */
+  const listening = hears && ears.takes;
+  const slow = useLate(hears && !ears.takes, OPENS_WITHIN);
 
   /** What they can say in place of a press on an answer. */
   const aloud =
@@ -372,7 +378,9 @@ export function ScreenBar({
         break;
     }
     const told = notice();
-    return told === null ? null : { text: told, whole: true };
+    if (told !== null) return { text: told, whole: true };
+    if (listening) return { text: t("screenBar.listening") };
+    return slow ? { text: t("screenBar.microphone.starting") } : null;
   }
   function notice(): string | null {
     if (phase._tag === "opening" && phase.asks) return t("screenBar.gnomeAsks");
@@ -386,15 +394,17 @@ export function ScreenBar({
       ? t("screenBar.looking")
       : phase._tag === "opening"
         ? t("screenBar.opening")
-        : hears && !ears.takes
-          ? t("screenBar.microphone.starting")
+        : listening
+          ? t("screenBar.listening")
           : hears
-            ? t("screenBar.hears", { name: bot.name })
+            ? t("screenBar.microphone.starting")
             : "";
 
   const deafAtRest = phase._tag === "ready" && deaf && !finished;
   const listens = deafAtRest && mode === "line";
-  const alone = mode === "line" && words === null && !working;
+  /** The bars that move with their voice, for as long as it is heard. */
+  const voiced = listening && mode === "line" && phase._tag !== "problem" && !finished;
+  const alone = mode === "line" && words === null && !voiced && !working;
   // Where the bar is at a loss, the ways out of it are in sight, and nothing moves as the pointer comes.
   const lost = mode !== "over" && !written && (phase._tag === "problem" || deafAtRest);
   const stays = lost || mode === "over" || mode === "field";
@@ -481,6 +491,11 @@ export function ScreenBar({
               className="flex flex-1 items-center"
               style={uncovered(constant ? (out ? come : 0) : null)}
             >
+              {voiced && (
+                <span className={cn("swap-in", words === null ? "pe-2" : "pe-2.5")}>
+                  <VoiceBars />
+                </span>
+              )}
               {asks ? (
                 <Question key={keyOf(phase)} phase={phase} />
               ) : mode === "field" ? (
@@ -630,7 +645,10 @@ function Answers({
       className={cn("swap-in -mt-0.5 flex items-center gap-1.5 pe-2 pb-2", AFTER_EYE)}
       onKeyDown={onKeyDown}
     >
-      <span className="me-auto pe-3 text-xs font-normal whitespace-nowrap">{aloud}</span>
+      <span className="me-auto flex items-center gap-2 pe-3 text-xs font-normal whitespace-nowrap">
+        {aloud !== null && <VoiceBars />}
+        {aloud}
+      </span>
       {asking && <Worded onClick={() => answer(false)}>{t("screenBar.notNow")}</Worded>}
       <Worded solid onClick={() => answer(true)}>
         {t(asking ? "screenBar.yes" : "screenBar.did")}

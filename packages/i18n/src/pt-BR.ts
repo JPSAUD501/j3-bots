@@ -303,7 +303,7 @@ const sentences = {
   "screenBar.askElse": "Peça outra coisa…",
   "screenBar.send": "Enviar",
   "screenBar.write": "Escrever",
-  "screenBar.hears": "{name} está ouvindo você",
+  "screenBar.listening": "Ouvindo",
   "screenBar.sayYesNo": "ou diga sim ou não",
   "screenBar.sayDone": "ou diga pronto",
   "screenBar.microphone.on": "Ligar o microfone",

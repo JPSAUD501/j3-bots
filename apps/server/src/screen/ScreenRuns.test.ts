@@ -114,6 +114,7 @@ const openLink = Effect.fn("test.openLink")(function* (device = "dev_1") {
       readonly outcome?: ScreenOutcome;
       readonly said?: ScreenSaid;
       readonly picture?: null;
+      readonly drawn?: boolean;
     } = {},
   ) =>
     say({
@@ -124,6 +125,7 @@ const openLink = Effect.fn("test.openLink")(function* (device = "dev_1") {
       said: look.said ?? null,
       picture: look.picture === undefined ? picture : null,
       pointer: null,
+      drawn: look.drawn ?? false,
     });
   let requests = 0;
   const ask = (wish: ScreenWish, seen: ScreenPicture | null) =>
@@ -135,6 +137,7 @@ const openLink = Effect.fn("test.openLink")(function* (device = "dev_1") {
       outcomes: [],
       picture: seen,
       pointer: null,
+      drawn: false,
     });
   const request = ({ text }: { readonly text: string }, seen: ScreenPicture | null = picture) =>
     ask({ _tag: "written", text, offer: null }, seen);
@@ -536,18 +539,23 @@ it.effect("goes on with another account once one has no allowance left, told wha
       const { link, ready, models } = yield* onScreen([
         {
           account: CLAUDE,
-          replies: [says("doing : Opening it", "click 10,20 : Open"), { pieces: [], end: limit }],
+          replies: [
+            says("doing : Opening it", "draw rect 10,20 30,40", "click 10,20 : Open"),
+            { pieces: [], end: limit },
+          ],
         },
         { account: CODEX, replies: [says("done : Open.")] },
       ]);
       assert.strictEqual(ready.account, "Claude");
       yield* link.request({ text: "Open the file" });
-      yield* link.looked(yield* link.reply);
+      yield* link.looked(yield* link.reply, { drawn: true });
       assert.strictEqual((yield* link.next("ready")).account, "Codex");
       assert.strictEqual((yield* link.reply).next, "nothing");
       const told = models[1]?.turns[0]?.text;
       assert.include(told, "Open the file");
       assert.include(told, "- Opening it");
+      // It may not see it on the picture, and is the one asked to change it.
+      assert.include(told, "- `draw rect 10,20 30,40`");
     }),
   ),
 );
@@ -773,7 +781,7 @@ it.effect("sees the screen and names what is on it before the person has said a 
           replies: [says("listen"), says("done")],
         },
       ]);
-      yield* link.say({ type: "glance", picture, pointer: null });
+      yield* link.say({ type: "glance", picture, pointer: null, drawn: false });
       assert.deepStrictEqual((yield* link.next("names")).names, [
         { name: "Orders", at: { x: 40, y: 20 } },
         { name: "New order", at: null },
@@ -840,7 +848,7 @@ it.effect("shows the screen ahead of a request only to an account that is still 
         checking: false,
         reason: "disabled",
       });
-      yield* link.say({ type: "glance", picture, pointer: null });
+      yield* link.say({ type: "glance", picture, pointer: null, drawn: false });
       assert.strictEqual((yield* link.next("ready")).account, "Codex");
       assert.deepStrictEqual((yield* link.next("names")).names, [{ name: "Orders", at: null }]);
       assert.deepStrictEqual(models[0]?.turns, []);
