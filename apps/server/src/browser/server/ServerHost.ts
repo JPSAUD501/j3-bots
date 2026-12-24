@@ -26,6 +26,7 @@ import {
   cdpParamOf,
   cdpRemovalOf,
   cookieOfCdp,
+  DRIVER_CAPABILITIES,
   type DriverPage,
   driverTabCalls,
   hostErrorOf,
@@ -36,6 +37,7 @@ import {
   makeIconFetch,
   makeDriverPage,
   makeSiteIcons,
+  opensNewTab,
   pageIconsOf,
   pageIconsScript,
   type PageHost,
@@ -321,6 +323,11 @@ export const launchServerHost = (input: {
             // takes it (`download.take`) or the browser closes.
             acceptDownloads: true,
             serviceWorkers: "allow",
+            // The server closes it itself as it stops. Playwright, told of the same signal, closed
+            // it first, and its tabs were taken for tabs that closed.
+            handleSIGTERM: false,
+            handleSIGINT: false,
+            handleSIGHUP: false,
           }),
         catch: failureOf,
       }),
@@ -376,6 +383,21 @@ export const launchServerHost = (input: {
     const downloads = new Map<BrowserDownloadId, Download>();
     /** Every origin a frame of a tab showed, which signing out of all sites clears. */
     const shownOrigins = new Set<string>();
+    /** The pages the host itself opened, and those it is opening: none is a page's doing. */
+    const ownPages = new WeakSet<Page>();
+    const makingPages = new Set<Promise<Page>>();
+    const newPage = () => {
+      const making = context.newPage().then((page) => {
+        ownPages.add(page);
+        return page;
+      });
+      makingPages.add(making);
+      const made = () => makingPages.delete(making);
+      making.then(made, made);
+      return making;
+    };
+    /** The new tabs pages asked for with a click or a key held, by address, until they open. */
+    const askedTabs: Array<{ readonly opener: BrowserTabRef; readonly url: string }> = [];
     /** Runs a page's callback's work in the host's scope. */
     const run = yield* FiberSet.makeRuntime<never>();
 
@@ -448,6 +470,7 @@ export const launchServerHost = (input: {
         viewport: { kind: "fixed", ...VIEWPORT, scale: 1 },
         // No authenticator here, and no person at this browser: a page that asks is told no.
         passkeys: { mode: "refuse", reach: sessionReach(cdp) },
+        fileRequests: true,
       }).pipe(Scope.provide(scope));
       const files = path.join(filesRoot, yield* randomHex);
       tabs.set(ref, { driver, scope, files, icon: null });
@@ -494,18 +517,10 @@ export const launchServerHost = (input: {
       // A page this one opens, as a sign-in's pop-up, is a tab of its own,
       // kept on this browser, since it needs its opener.
       page.on("popup", (popup) => {
-        run(
-          Effect.gen(function* () {
-            const popupRef = yield* mintRef;
-            const opened = yield* adopt(popupRef, popup);
-            yield* publish({
-              type: "tab.opened",
-              page: yield* opened.state,
-              opener: ref,
-              private: false,
-            });
-          }).pipe(Effect.ignore),
-        );
+        run(adoptOpened(popup, ref));
+      });
+      cdp.on("Page.frameRequestedNavigation", (event) => {
+        if (opensNewTab(event)) askedTabs.push({ opener: ref, url: event.url });
       });
       // What a page downloads is reported as it starts, when the server
       // decides whose it is, and again once it finished. The server takes
@@ -558,6 +573,34 @@ export const launchServerHost = (input: {
         run(ended(false));
       });
       return driver;
+    });
+
+    /** Takes in a page that the page of the tab `opener` opened. */
+    const adoptOpened = (page: Page, opener: BrowserTabRef): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const opened = yield* adopt(yield* mintRef, page);
+        yield* publish({
+          type: "tab.opened",
+          page: yield* opened.state,
+          opener,
+          private: false,
+        });
+      }).pipe(Effect.ignore);
+
+    // A link used with Control, Shift or the middle button opens a page that knows no opener, so
+    // no `popup` tells of it. The page asked for it just before, which says whose it is.
+    context.on("page", (page) => {
+      run(
+        Effect.gen(function* () {
+          yield* Effect.promise(() => Promise.allSettled(makingPages));
+          if (ownPages.has(page) || (yield* send(() => page.opener())) !== null) return;
+          const url = page.url();
+          const asked = askedTabs.findLast((each) => each.url === url) ?? askedTabs.at(-1);
+          if (asked === undefined) return;
+          askedTabs.splice(askedTabs.indexOf(asked), 1);
+          yield* adoptOpened(page, asked.opener);
+        }).pipe(Effect.ignore),
+      );
     });
 
     /**
@@ -666,7 +709,7 @@ export const launchServerHost = (input: {
     const inProbe = <A>(origin: string, use: (page: Page, cdp: CDPSession) => Promise<A>) =>
       Effect.tryPromise({
         try: async (signal) => {
-          const page = await context.newPage();
+          const page = await newPage();
           const close = () => {
             void page.close().catch(() => undefined);
           };
@@ -787,7 +830,7 @@ export const launchServerHost = (input: {
         origins.length === 0
           ? Effect.void
           : send(async () => {
-              const page = await context.newPage();
+              const page = await newPage();
               try {
                 const cdp = await context.newCDPSession(page);
                 for (const origin of origins)
@@ -831,7 +874,7 @@ export const launchServerHost = (input: {
           if (inFlight !== undefined) return restore(Deferred.await(inFlight));
           const made = Deferred.makeUnsafe<DriverPage, BrowserHostError>();
           opening.set(tab, made);
-          return send(() => context.newPage()).pipe(
+          return send(newPage).pipe(
             Effect.flatMap((page) =>
               adopt(tab, page).pipe(
                 Effect.tapError(() => send(() => page.close()).pipe(Effect.ignore)),
@@ -880,7 +923,7 @@ export const launchServerHost = (input: {
 
     const readPage = (url: string) =>
       send(async (): Promise<RenderedPage> => {
-        const page = await context.newPage();
+        const page = await newPage();
         try {
           const response = await page.goto(url, { waitUntil: "load", timeout: WATCH_LOAD_MS });
           // A page that builds its text with scripts gets a few seconds of quiet to do it.
@@ -907,7 +950,7 @@ export const launchServerHost = (input: {
      */
     const inExtensionPage = (id: BrowserExtensionId, page: string, expression: string) =>
       send(async (): Promise<unknown> => {
-        const opened = await context.newPage();
+        const opened = await newPage();
         try {
           await opened.goto(`chrome-extension://${id}/${page}`, {
             waitUntil: "domcontentloaded",
@@ -1013,6 +1056,8 @@ export const launchServerHost = (input: {
             extensionSites: true,
             snapshotBoxes: true,
             readers: true,
+            fileRequests: true,
+            ...DRIVER_CAPABILITIES,
             forms: true,
           },
           tabs: states,

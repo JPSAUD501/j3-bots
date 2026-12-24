@@ -198,7 +198,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           (tab) => tab.where.kind === "desktop" && tab.heldBy === null,
         );
         // The bot's first step already finds no article over the page.
-        const title = yield* browser.tools.evaluate(bot.id, {
+        const title = yield* browser.tools.evaluate(Server.by(bot.id), {
           tab: article.ref,
           expression: `document.querySelector("j3-reader") === null ? document.title : "under the article"`,
         });

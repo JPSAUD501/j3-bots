@@ -226,6 +226,7 @@ export function sampleBrowser(
   return {
     pairing: new Cell<DeviceId | null>(shared ? SAMPLE_DEVICE : null),
     sharedBrowser: new Cell(shared),
+    browserHolds: new Cell(shared),
     personLogins: new Cell(false),
     siteSignIns: new Cell(false),
     passwordCheckup: new Cell(false),
@@ -251,6 +252,15 @@ export function sampleBrowser(
     closeBrowserTab: (ref) => {
       samples.delete(ref);
       change();
+      return Promise.resolve({ _tag: "done", value: undefined });
+    },
+    holdBrowserTab: (ref, wait) => {
+      const sample = samples.get(ref);
+      if (sample !== undefined) {
+        sample.waiting = wait;
+        if (!wait) sample.lastInputAt = null;
+        change();
+      }
       return Promise.resolve({ _tag: "done", value: undefined });
     },
     signOutSite: () => Promise.resolve({ _tag: "done", value: undefined }),
@@ -359,10 +369,13 @@ export function sampleBrowser(
           area: () => {},
           send: (input: BrowserInput) => {
             if (sample === null) return;
-            if (shared && usesPage(input)) {
+            const typing =
+              (input.type === "take" || input.type === "release") && input.typing === true;
+            if (shared && (usesPage(input) || typing)) {
               // The person's hold lasts from each input; once it ends, the lists say so.
               sample.lastInputAt = Date.now();
               later(change, BROWSER_PERSON_HOLD_MS + 50);
+              if (typing) return change();
             }
             switch (input.type) {
               case "take":

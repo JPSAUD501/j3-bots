@@ -82,17 +82,65 @@ it.effect(
 );
 
 it.effect(
-  "gives the tab to a person at once, refuses bots while they hold it, and frees it once their input stops",
+  "gives the tab to a person at once, and has a bot's action wait for their input to stop, then not run",
   () =>
     Effect.gen(function* () {
       const control = yield* makeTabControl;
+      let ran = false;
       assert.isTrue(yield* control.personInput(phone));
-      const refused = yield* control.act(ana, Effect.void).pipe(Effect.flip);
-      assert.strictEqual(refused.reason, "person");
+      const waiting = yield* control
+        .act(
+          ana,
+          Effect.sync(() => {
+            ran = true;
+          }),
+        )
+        .pipe(Effect.flip, Effect.forkChild);
+      yield* Effect.yieldNow;
+      assert.isUndefined(waiting.pollUnsafe());
       yield* TestClock.adjust(PERSON_HOLD);
-      assert.isNull((yield* control.state).holder);
+      assert.strictEqual((yield* Fiber.join(waiting)).reason, "stopped");
+      assert.isFalse(ran);
+      // The next one is planned on the page they left.
       yield* control.act(ana, Effect.void);
     }).pipe(Effect.scoped),
+);
+
+it.effect("fails a bot's action when the person goes on using the tab for all of its wait", () =>
+  Effect.gen(function* () {
+    const control = yield* makeTabControl;
+    yield* control.personInput(phone);
+    const waiting = yield* control.act(ana, Effect.void).pipe(Effect.flip, Effect.forkChild);
+    yield* Effect.yieldNow;
+    const quarter = Duration.millis(Duration.toMillis(QUEUE_WAIT) / 4);
+    for (let passed = 0; passed < 4; passed++) {
+      assert.isUndefined(waiting.pollUnsafe());
+      yield* control.personInput(phone);
+      yield* TestClock.adjust(quarter);
+    }
+    // The hold their last input began may be the end of it: only going on fails the action.
+    assert.isUndefined(waiting.pollUnsafe());
+    yield* control.personInput(phone);
+    assert.strictEqual((yield* Fiber.join(waiting)).reason, "person");
+  }).pipe(Effect.scoped),
+);
+
+it.effect("waits a person's hold out past its own wait when they have stopped by then", () =>
+  Effect.gen(function* () {
+    const control = yield* makeTabControl;
+    yield* control.personInput(phone);
+    const waiting = yield* control.act(ana, Effect.void).pipe(Effect.flip, Effect.forkChild);
+    yield* Effect.yieldNow;
+    const second = Duration.seconds(1);
+    for (let passed = 0; passed < Duration.toSeconds(QUEUE_WAIT) - 1; passed++) {
+      yield* TestClock.adjust(second);
+      yield* control.personInput(phone);
+    }
+    yield* TestClock.adjust(second);
+    assert.isUndefined(waiting.pollUnsafe());
+    yield* TestClock.adjust(PERSON_HOLD);
+    assert.strictEqual((yield* Fiber.join(waiting)).reason, "stopped");
+  }).pipe(Effect.scoped),
 );
 
 it.effect("keeps a person's wait for me until they give the tab back", () =>
@@ -121,32 +169,81 @@ it.effect("hands back an idle release only once the person's hold lapses", () =>
   }).pipe(Effect.scoped),
 );
 
-it.effect("leaves a person's hold to them while another device's input and wait are refused", () =>
+it.effect(
+  "leaves a person's use of the page to one device, and their wait for me to all of them",
+  () =>
+    Effect.gen(function* () {
+      const control = yield* makeTabControl;
+      yield* control.personInput(phone);
+      const { epoch } = yield* control.state;
+      assert.isFalse(yield* control.personInput(laptop));
+      assert.isFalse(yield* control.waitForMe(laptop));
+      // Another device's release gives nothing back, nor does its Continue.
+      yield* control.release(laptop, false);
+      yield* control.goOn(laptop);
+      const state = yield* control.state;
+      assert.isTrue(state.holder?.kind === "person" && state.holder.device === phone);
+      assert.strictEqual(state.epoch, epoch);
+
+      yield* control.waitForMe(phone);
+      const asked = (yield* control.state).holder;
+      assert.isTrue(yield* control.personInput(laptop));
+      yield* TestClock.adjust(PERSON_HOLD);
+      assert.deepStrictEqual((yield* control.state).holder, asked);
+      assert.strictEqual((yield* control.state).usedFrom, laptop);
+      yield* control.goOn(laptop);
+      assert.isNull((yield* control.state).holder);
+    }).pipe(Effect.scoped),
+);
+
+it.effect("holds the tab while a keyboard is up on it, which asks nothing of the bots", () =>
   Effect.gen(function* () {
     const control = yield* makeTabControl;
+    assert.isTrue(yield* control.typing(phone, true));
+    const waiting = yield* control.act(ana, Effect.void).pipe(Effect.flip, Effect.forkChild);
+    yield* TestClock.adjust(QUEUE_WAIT);
+    assert.strictEqual((yield* Fiber.join(waiting)).reason, "person");
+    const { holder } = yield* control.state;
+    assert.isTrue(holder?.kind === "person" && holder.until === null && holder.anywhere !== true);
+    yield* control.typing(phone, false);
+    yield* TestClock.adjust(PERSON_HOLD);
+    assert.isNull((yield* control.state).holder);
+
+    // Put away during their wait for me, it leaves that as it is.
     yield* control.waitForMe(phone);
-    const epoch = (yield* control.state).epoch;
-    assert.isFalse(yield* control.personInput(laptop));
-    assert.isFalse(yield* control.waitForMe(laptop));
-    // Another device's release gives nothing back.
-    yield* control.release(laptop, false);
-    const state = yield* control.state;
-    assert.isTrue(state.holder?.kind === "person" && state.holder.device === phone);
-    assert.strictEqual(state.epoch, epoch);
+    yield* control.typing(phone, true);
+    yield* control.typing(phone, false);
+    yield* TestClock.adjust(PERSON_HOLD);
+    assert.isTrue((yield* control.state).holder?.kind === "person");
   }).pipe(Effect.scoped),
 );
 
-it.effect("fails a bot's queued action once a person takes the tab", () =>
+it.effect(
+  "never runs a queued action a person came before, however soon they gave the tab back",
+  () =>
+    Effect.gen(function* () {
+      const control = yield* makeTabControl;
+      const gate = yield* Deferred.make<void>();
+      const holding = yield* control.act(ana, Deferred.await(gate)).pipe(Effect.forkChild);
+      yield* Effect.yieldNow;
+      const waiting = yield* control.act(leo, Effect.void).pipe(Effect.flip, Effect.forkChild);
+      yield* Effect.yieldNow;
+      yield* control.personInput(phone);
+      yield* control.release(phone, false);
+      yield* Deferred.succeed(gate, undefined);
+      assert.strictEqual((yield* Fiber.join(waiting)).reason, "stopped");
+      yield* Fiber.join(holding);
+    }).pipe(Effect.scoped),
+);
+
+it.effect("fails a bot's waiting action at once when the person asks the bots to wait", () =>
   Effect.gen(function* () {
     const control = yield* makeTabControl;
-    const holding = yield* control.act(ana, Effect.never).pipe(Effect.forkChild);
-    yield* Effect.yieldNow;
-    const waiting = yield* control.act(leo, Effect.void).pipe(Effect.flip, Effect.forkChild);
-    yield* Effect.yieldNow;
     yield* control.personInput(phone);
-    const refused = yield* Fiber.join(waiting);
-    assert.strictEqual(refused.reason, "person");
-    yield* Fiber.interrupt(holding);
+    const waiting = yield* control.act(ana, Effect.void).pipe(Effect.flip, Effect.forkChild);
+    yield* Effect.yieldNow;
+    yield* control.waitForMe(phone);
+    assert.strictEqual((yield* Fiber.join(waiting)).reason, "waiting");
   }).pipe(Effect.scoped),
 );
 
@@ -180,9 +277,8 @@ it.effect(
       yield* Fiber.join(running);
       const stillHeld = yield* Fiber.join(filling);
       assert.isTrue(Exit.isFailure(stillHeld));
+      yield* Fiber.interrupt(queued);
       assert.deepStrictEqual(order, ["fill"]);
-      // The person's input failed Leo's queued action.
-      assert.isTrue(Exit.isFailure(yield* Fiber.await(queued)));
     }).pipe(Effect.scoped),
 );
 

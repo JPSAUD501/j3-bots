@@ -17,7 +17,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { operatorDevice, TestServerBrowser } from "../testing/browser.ts";
+import { by, operatorDevice, TestServerBrowser } from "../testing/browser.ts";
 import * as TestDomain from "../testing/domain.ts";
 import {
   awaitEntry,
@@ -474,7 +474,7 @@ it.effect(
         { id: READER, name: "Reading Ruler", version: "2.4.1", source: "store", switch: false },
       ]);
       const opened = yield* (yield* Browser).tools
-        .open(bot.botId, { url: "https://news.example.test/today" })
+        .open(by(bot.botId), { url: "https://news.example.test/today" })
         .pipe(Effect.orDie);
       assert.deepInclude(resultOf(yield* extensions(bot, { action: "list", tab: opened.tab })), {
         status: "listed",
@@ -547,7 +547,9 @@ it.effect(
       ]);
       // `all-urls` is the mode of every site, and a public suffix's holds for every site under it.
       for (const url of ["http://all-urls/", "http://github.io/"]) {
-        const opened = yield* (yield* Browser).tools.open(bot.botId, { url }).pipe(Effect.orDie);
+        const opened = yield* (yield* Browser).tools
+          .open(by(bot.botId), { url })
+          .pipe(Effect.orDie);
         assert.strictEqual(
           refusalOf(
             yield* extensions(bot, {

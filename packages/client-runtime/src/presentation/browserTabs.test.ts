@@ -106,6 +106,23 @@ describe("the tab's line", () => {
     expect(tabLine(tab, inputAt(now), now)._tag).toBe("elsewhere");
   });
 
+  it("offers Continue for a Wait for me asked on another device, once no bot is on the tab too", () => {
+    const heldBy = { kind: "person", device: laptop, until: null } as const;
+    const open = { ...heldBy, anywhere: true } as const;
+    expect(tabLine(viewerTab({ heldBy: open }), NO_PAGE_USE, now)._tag).toBe(
+      "waits-until-continue",
+    );
+    expect(tabLine(viewerTab({ heldBy: open, onIt: [] }), NO_PAGE_USE, now)._tag).toBe(
+      "waits-until-continue",
+    );
+    // On the device that asked too, but not for a keyboard up on a page no bot is on.
+    const mine = viewerTab({ heldBy: { ...open, device: here }, onIt: [] });
+    expect(tabLine(mine, NO_PAGE_USE, now)._tag).toBe("waits-until-continue");
+    expect(tabLine(mine, { ...NO_PAGE_USE, keyboard: true }, now)._tag).toBe("empty");
+    // An older server lets only the device that asked end it.
+    expect(tabLine(viewerTab({ heldBy }), NO_PAGE_USE, now)._tag).toBe("elsewhere");
+  });
+
   it("changes by itself only at the countdown's start and each of its seconds", () => {
     const use = inputAt(now);
     const end = now + BROWSER_PERSON_HOLD_MS;
@@ -327,9 +344,17 @@ describe("what the person's use of a page sends", () => {
   });
 
   it("drops Wait for me once another device is seen holding the tab", () => {
-    const refused = run(true, [{ _tag: "wait-for-me" }, { _tag: "held-elsewhere" }]);
+    const refused = run(true, [{ _tag: "wait-for-me" }, { _tag: "hold-lost" }]);
     expect(refused.sent).toEqual(["take"]);
     expect(refused.state).toEqual(NO_PAGE_USE_STATE);
+  });
+
+  it("scrolls without taking the tab, but from a server before, which drops it otherwise", () => {
+    const wheel = { type: "wheel", x: 10, y: 10, deltaX: 0, deltaY: 90, modifiers: 0 } as const;
+    const shared = run(true, [{ _tag: "input", input: wheel }]);
+    expect(shared.sent).toEqual(["wheel"]);
+    expect(shared.state.use.lastInputAt).toBeNull();
+    expect(run(false, [{ _tag: "input", input: wheel }]).sent).toEqual(["take", "wheel"]);
   });
 
   it("never holds the tab for a pointer that only moves", () => {
@@ -348,12 +373,28 @@ describe("what the person's use of a page sends", () => {
     expect(pageUseStep(typed.state, { _tag: "keyboard", up: false }, true, now).send).toEqual([]);
     expect(
       pageUseStep(
-        { ...NO_PAGE_USE_STATE, use: { ...NO_PAGE_USE, keyboard: true } },
+        { ...NO_PAGE_USE_STATE, use: { ...NO_PAGE_USE, keyboard: true }, keyboardUp: true },
         { _tag: "keyboard", up: false },
         true,
         now,
       ).send,
-    ).toEqual([{ type: "release", idle: true }]);
+    ).toEqual([{ type: "release", idle: true, typing: true }]);
+  });
+
+  it("holds the tab again as they type on, once another device ended the hold their keyboard had", () => {
+    const over = run(true, [{ _tag: "keyboard", up: true }, { _tag: "hold-lost" }]);
+    expect(over.state).toEqual({ ...NO_PAGE_USE_STATE, keyboardUp: true });
+    const typed = pageUseStep(
+      over.state,
+      { _tag: "input", input: { type: "text", text: "a" } },
+      true,
+      now,
+    );
+    expect(typed.send).toEqual([
+      { type: "take", typing: true },
+      { type: "text", text: "a" },
+    ]);
+    expect(pageUseStep(over.state, { _tag: "keyboard", up: false }, true, now).send).toEqual([]);
   });
 
   it("keeps Wait for me through the keyboard, until Continue", () => {

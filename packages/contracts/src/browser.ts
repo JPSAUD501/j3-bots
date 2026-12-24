@@ -287,6 +287,11 @@ export const BrowserTabHolder = Schema.Union([
     kind: Schema.Literal("person"),
     device: DeviceId,
     until: Schema.NullOr(Schema.DateTimeUtc),
+    /**
+     * They asked the bots to wait for them: they use the page from any of their devices meanwhile,
+     * and end it from any (`release` with `continue`). Absent from an older server.
+     */
+    anywhere: Schema.optionalKey(Schema.Literal(true)),
   }),
   Schema.Struct({ kind: Schema.Literal("bot"), botId: BotId, until: Schema.DateTimeUtc }),
   Schema.Struct({ kind: Schema.Literal("fill") }),
@@ -640,8 +645,8 @@ export const BrowserServerFrame = Schema.Union([
    * nothing took it, and it holds the tab for nobody. `away`: the app it
    * runs in lost its connection, and the tab waits for it (`BrowserTabWhere`
    * `away`); `parked`: it runs nowhere until it is opened again. One for
-   * each input that would have used the page or answered its dialog, never
-   * for moving the pointer. Only from a server that shares its tabs.
+   * each input to the page or answer to its dialog, never for moving the
+   * pointer. Only from a server that shares its tabs.
    */
   Schema.Struct({
     type: Schema.Literal("refused"),
@@ -658,7 +663,8 @@ export type BrowserServerFrame = typeof BrowserServerFrame.Type;
 
 /**
  * Input a person gives the page itself, through a viewer or a page host's
- * own view: what makes them hold the tab (`BrowserTabHolder`).
+ * own view: all but moving the pointer and the wheel make them hold the tab
+ * (`BrowserTabHolder`), as scrolling a page is reading it.
  */
 const pageInputFrames = [
   Schema.Struct({
@@ -746,10 +752,11 @@ export const browserViewArea = (measured: {
  *
  * On a server that shares its tabs (the roster's `sharedBrowser`), using the
  * page is taking it: page input holds the tab for this socket's person until
- * `BROWSER_PERSON_HOLD_MS` after the last, and is dropped while a person on
- * another device holds it. While the tab runs in no browser it is refused,
- * with a `refused` frame saying why. On a server from before, input is dropped unless
- * this socket holds the tab (`take`). `ack`, `pong`, `take` and `probe` work
+ * `BROWSER_PERSON_HOLD_MS` after the last, and is dropped while they use it
+ * from another device. Moving the pointer and the wheel take nothing.
+ * While the tab runs in no browser it is refused, with a `refused` frame
+ * saying why. On a server from before, input is dropped unless this socket
+ * holds the tab (`take`). `ack`, `pong`, `take` and `probe` work
  * either way.
  */
 export const BrowserClientFrame = Schema.Union([
@@ -764,18 +771,30 @@ export const BrowserClientFrame = Schema.Union([
   /**
    * "Wait for me": hold the tab until `release`, with no end of its own
    * (`until` null). On a server from before shared tabs, take it from the
-   * bot. Fails, and changes nothing, while another device holds it.
+   * bot. Fails, and changes nothing, while another device holds it. With
+   * `typing`, the keyboard of a phone rose on a field of the page: a use of it
+   * that lasts until the keyboard goes down or the socket closes, and asks
+   * nothing of the bots. A server from before it takes that for a "Wait for me".
    */
-  Schema.Struct({ type: Schema.Literal("take") }),
+  Schema.Struct({
+    type: Schema.Literal("take"),
+    typing: Schema.optionalKey(Schema.Literal(true)),
+  }),
   /**
    * Give the tab back to the bots now. With `idle`, stop holding it with no
    * end but keep the hold `BROWSER_PERSON_HOLD_MS` from now, as after any
-   * input: a phone's keyboard closing ends an open hold this way. A server
-   * from before shared tabs gives it back at once either way.
+   * input. With `typing` too, as a phone's keyboard goes down, only what its
+   * `take` with `typing` began ends so. A server
+   * from before shared tabs gives it back at once either way. With `continue`,
+   * the person said the bots may go on, which ends an open hold asked from
+   * another device too, where the holder says so (`anywhere`): leaving a view
+   * ends only what this device holds.
    */
   Schema.Struct({
     type: Schema.Literal("release"),
     idle: Schema.optionalKey(Schema.Literal(true)),
+    typing: Schema.optionalKey(Schema.Literal(true)),
+    continue: Schema.optionalKey(Schema.Literal(true)),
   }),
   /**
    * Open the tab again, parked: the person is looking at its page. Never sent

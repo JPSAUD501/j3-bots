@@ -188,7 +188,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           .pipe(Effect.timeout(STEP));
         yield* listed(url, (tab) => tab.title === "Pressed");
         const typed = yield* browser.tools
-          .evaluate(bot.id, {
+          .evaluate(Server.by(bot.id), {
             tab: form.ref,
             expression: `document.getElementById("field").value`,
           })
@@ -208,8 +208,12 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         yield* toolsBecome(app, url, true);
 
-        // The bot goes on with them open again, once the person's right-click lets go of the tab.
+        // The bot goes on with them open again, once the person's right-click lets go of the tab
+        // and it has seen the page as they left it.
         yield* listed(url, (tab) => tab.heldBy === null);
+        yield* browser.tools
+          .snapshot(Server.by(bot.id), { tab: form.ref })
+          .pipe(Effect.timeout(STEP));
         yield* browser.tools
           .act(Server.by(bot.id), form.ref, {
             action: "type",
@@ -219,7 +223,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           })
           .pipe(Effect.timeout(STEP));
         const again = yield* browser.tools
-          .evaluate(bot.id, {
+          .evaluate(Server.by(bot.id), {
             tab: form.ref,
             expression: `document.getElementById("field").value`,
           })

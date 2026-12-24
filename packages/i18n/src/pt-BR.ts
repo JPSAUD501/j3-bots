@@ -4477,6 +4477,7 @@ const sentences = {
   "browser.viewer.leaveKey": "{key} sai da página",
   "browser.line.waitsForYou.one": "{names} espera você",
   "browser.line.waitsForYou.other": "{names} esperam você",
+  "browser.line.waiting": "Esperando por você",
   "browser.line.backIn": "Volta em {seconds}",
   "browser.line.elsewhere": "Em uso em outro aparelho",
   "browser.line.signingIn": "Entrando…",

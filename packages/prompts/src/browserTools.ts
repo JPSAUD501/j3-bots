@@ -70,7 +70,7 @@ const coordinate = (axis: string) =>
   Schema.optionalKey(
     described(
       BrowserCoordinate,
-      `Instead of a locator, the point's ${axis} on the page, in CSS pixels.`,
+      `Instead of an element, the point's ${axis} on the page, in CSS pixels.`,
     ),
   );
 
@@ -156,7 +156,7 @@ const BrowserSnapshotToolInput = toolInput({
 const actFields = {
   action: described(
     Schema.Literals(["click", "type", "hover", "select", "drag", "upload", "press", "scroll"]),
-    "What to do. `click`, `hover`: `locator` or `x` and `y`. `type`: `text`, into `locator` or the element that has focus. `select`: `values` of a native select at `locator`. `drag`: `source` onto `target`. `upload`: `paths` into the file input at `locator`. `press`: one `key`, with `modifiers`, to the element that has focus. `scroll`: `deltaX` or `deltaY`, of the page or of the container at `locator`.",
+    "What to do. `click`, `hover`: `locator` or `x` and `y`. `type`: `text`, into `locator` or the element that has focus. `select`: `values` of a native select at `locator`. `drag`: from `source` or `x` and `y`, to `target` or `toX` and `toY`. `upload`: `paths` into the file input at `locator`, or, without one, to a page that asks for files (`filesAsked`). `press`: one `key`, with `modifiers`, to the element that has focus. `scroll`: `deltaX` or `deltaY`, with the mouse over `locator`, over `x` and `y`, or over the middle of the page.",
   ),
   locator,
   x: coordinate("x"),
@@ -187,6 +187,8 @@ const actFields = {
   ),
   source: Schema.optionalKey(described(BrowserLocator, "What to drag.")),
   target: Schema.optionalKey(described(BrowserLocator, "Where to drop it.")),
+  toX: Schema.optionalKey(described(BrowserCoordinate, "Instead of `target`, the point's x.")),
+  toY: Schema.optionalKey(described(BrowserCoordinate, "Instead of `target`, the point's y.")),
   paths: Schema.optionalKey(
     described(
       Schema.Array(Schema.String.check(Schema.isMinLength(1))).check(Schema.isMaxLength(20)),
@@ -200,7 +202,7 @@ const actFields = {
     ),
   ),
   modifiers: Schema.optionalKey(
-    described(Schema.Array(BrowserKeyModifier), "Keys held while `key` is pressed."),
+    described(Schema.Array(BrowserKeyModifier), "Keys held for a `press` or a `click`."),
   ),
   deltaX: delta("right (negative: left)"),
   deltaY: delta("down (negative: up)"),
@@ -231,7 +233,9 @@ const BrowserEvaluateToolInput = toolInput({
 });
 
 const waitFields = {
-  locator: Schema.optionalKey(described(BrowserLocator, "Wait until an element matches this.")),
+  locator: Schema.optionalKey(
+    described(BrowserLocator, "Wait until the page shows an element that matches this."),
+  ),
   text: Schema.optionalKey(
     described(
       Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1)),
@@ -244,6 +248,18 @@ const waitFields = {
       "Wait until the address holds this.",
     ),
   ),
+  gone: Schema.optionalKey(
+    described(
+      Schema.Boolean,
+      "Wait until the page no longer shows the `locator` and the `text` instead, such as a loading sign.",
+    ),
+  ),
+  download: Schema.optionalKey(
+    described(
+      Schema.Boolean,
+      "Alone: wait until a file downloading from the tab is in your workspace, or did not come.",
+    ),
+  ),
   timeoutMs,
 };
 
@@ -252,11 +268,15 @@ const someCondition = Schema.makeFilter(
     readonly locator?: string | undefined;
     readonly text?: string | undefined;
     readonly urlIncludes?: string | undefined;
-  }) =>
-    input.locator !== undefined ||
-    input.text !== undefined ||
-    input.urlIncludes !== undefined ||
-    "Give at least one condition.",
+    readonly gone?: boolean | undefined;
+    readonly download?: boolean | undefined;
+  }) => {
+    const shown = input.locator !== undefined || input.text !== undefined;
+    if (input.gone === true && !shown) return "Give what is to go: locator or text.";
+    const ofPage = shown || input.urlIncludes !== undefined;
+    if (input.download === true) return !ofPage || "Give download alone.";
+    return ofPage || "Give at least one condition.";
+  },
 );
 
 const BrowserWaitForToolInput = toolInput({ tab, ...waitFields }).check(someCondition);
@@ -389,7 +409,7 @@ const BrowserExtensionsToolInput = toolInput({
 
 /** One line every action tool ends with, on how actions on a tab take turns. */
 const TAKING_TURNS =
-  "Actions on a tab go one at a time: while another bot acts there, yours waits up to 20 seconds; while your user is using the tab, it fails at once. Reading never waits.";
+  "Actions on a tab go one at a time: while another bot acts there, or your user uses the tab, yours waits up to 20 seconds. When your user used it meanwhile, yours does not run, and you get the page as they left it to go on from; when they asked the bots to wait for them, it fails at once. Reading never waits.";
 
 /** How an action answers with the page it left. */
 const PAGE_AFTER =
@@ -443,7 +463,8 @@ export const browserTools = {
       "Point at an element with a `locator`, or at a point with `x` and `y`.",
       "Never type a password, a one-time code or payment details yourself: use `fill_credential` for a login you may use, or `request_browser_help`.",
       TAKING_TURNS,
-      "Returns once the step is done, with the values a select now has, and `opened` when the page opened a new tab, which is then your current tab and the page you get.",
+      "Returns once the step is done, with the values a select now has, and `opened` when the page opened a new tab, which is then your current tab and the page you get. After a scroll, `scrolled` says whether anything `moved`, and whether that is at its `end` for now: a list may load more there. With `outer`, the list under the pointer was at its own end, and what is around it, as the page, moved instead. Where nothing moved, the page may have taken the scroll for itself, as a map does.",
+      "`filesAsked` says the page asks for `one` file or `several`: answer with `upload` without a `locator`. Any other action turns it down.",
       PAGE_AFTER,
     ],
     BrowserActToolInput,
@@ -452,7 +473,7 @@ export const browserTools = {
     "browser_batch",
     [
       "Run several steps on one tab's page in one call, in order: `navigate`, `act`, `wait` and `dialog` steps, each with the arguments of `browser_navigate`, `browser_act`, `browser_wait_for` or `browser_dialog`, without `tab`.",
-      "It stops at the first step that fails, when your user starts using the tab, once the page opens a new tab, or when its 3 minutes run out, and runs nothing after that.",
+      "It stops at the first step that fails, before a step once your user used the tab, once the page opens a new tab, or when its 3 minutes run out, and runs nothing after that.",
       TAKING_TURNS,
       "Returns a line for each step that ran, where it stopped and why, and the page at the end as `browser_act` gives it, the new tab's when one opened. `snapshots` holds the page after each step with `snapshot`. The page of a step that asked for a new window is `page` itself while no tab has come of it, and is in `snapshots`, asked for or not, when the tab came as that page was read.",
     ],
@@ -471,7 +492,8 @@ export const browserTools = {
   browser_wait_for: define(
     "browser_wait_for",
     [
-      "Wait until a tab's page has an element that matches `locator`, shows `text`, or has an address holding `urlIncludes`: every condition you give at once.",
+      "Wait until a tab's page shows an element that matches `locator`, shows `text`, in any of its frames, or has an address holding `urlIncludes`: every condition you give at once. With `gone`, until it shows them no more.",
+      "With `download`, wait for a file an action of yours made the tab download: `notice` says where it is in your workspace, or why there is none.",
       "Reading never waits for another bot or for your user.",
       "Returns once they hold, or fails when `timeoutMs` passes.",
     ],
@@ -622,9 +644,17 @@ export const BROWSER_NOTES = {
   noCurrent:
     "You have no current tab and your user is looking at none. Open one with `browser_open`, or name one from `browser_tabs`.",
   personHolds:
-    "Your user is using this tab, so nothing was done. Their hold ends 10 seconds after their last input: try again then, or work in another tab. Reading the page still works.",
+    "Your user is still using this tab, so nothing was done. Reading the page still works. Do what does not need this tab, then end your turn, telling them in a short `say` what you will do once they are done: unless you use the tab again first, a turn comes to you once they stop.",
+  personHoldsNoTurn:
+    "Your user is still using this tab, so nothing was done. Reading the page still works. Do what does not need this tab, then try once more before you finish. No turn comes to you for it later: if they are still using it then, end your work saying which step is left, and why.",
+  personStopped:
+    "Your user used this tab since you last did, and has stopped, so nothing was done: this was meant for the page before that. Look at the page as it is now, then do what is still needed.",
+  pointsMoved:
+    "The page scrolled or changed its size since you took those points, and not by you, so nothing was done: they may be over something else now. Take a snapshot with `boxes` again, or act by `locator`.",
   waitingForUser:
-    "Your user asked the bots to wait for them on this tab, so nothing was done. Leave it until they give it back: work in another tab, or tell them in a short `say` what you will do once they are done.",
+    "Your user asked the bots to wait for them on this tab, so nothing was done. Do what does not need this tab, then end your turn, telling them in a short `say` what you will do once they are done: unless you use the tab again first, a turn comes to you once they give it back.",
+  waitingNoTurn:
+    "Your user asked the bots to wait for them on this tab, so nothing was done. Do what does not need this tab, then try once more before you finish. No turn comes to you for it later: if they still have it then, end your work saying which step is left, and why.",
   helpWaits:
     "Your user is doing the step a request for help in your browser asked of them on this tab, so nothing was done. No bot uses this tab until they answer it: their answer arrives as a turn of the bot that asked. Work in another tab meanwhile, or tell them in a short `say` what you will do once they are done.",
   botHolds: (name: string) =>
@@ -641,9 +671,19 @@ export const BROWSER_NOTES = {
     `Nothing was uploaded: ${path} is larger than ${megabytes} MiB.`,
   uploadUnsupported:
     "Nothing was uploaded: the browser this tab runs in cannot take files. Open the page in a new tab and try there.",
+  noFileRequests:
+    "Nothing was uploaded: the browser this tab runs in keeps the page's request for files to itself. Give the `locator` of the page's file input, which may be hidden: `input[type=file]`.",
+  oldApp:
+    "The J3 Bots app this tab runs in is too old for this, so nothing was done. Do it another way, or tell your user that they can update the app.",
   workspaceNotReady: "Your workspace is not ready, so nothing was uploaded.",
   personUsing:
-    "Your user is using this tab now: your actions here fail until they stop for 10 seconds.",
+    "Your user is using this tab now: an action here waits until they have stopped for 10 seconds.",
+  personAsked:
+    "Your user asked the bots to wait for them on this tab: an action here is refused until they give it back.",
+  notOpenWhileWaiting:
+    "The tab is not open now, and stays closed until then, since their computer may still have the page with what they typed: it cannot be read either.",
+  personUsed:
+    "Your user used this tab since you last did. Unless this result shows the page, take a fresh snapshot before you act.",
   reopened:
     "This tab had closed with the browser it ran in, and was opened again at its last address: anything not saved on the page is gone. Unless this result shows the page, take a fresh snapshot.",
   opened:
@@ -673,6 +713,9 @@ export const BROWSER_NOTES = {
   wholeOnly:
     "The J3 Bots app this tab runs in is too old for `within`, `find` and `from`, so nothing was read. Take a snapshot without them.",
   downloaded: (path: string) => `A file downloaded from this tab is in your workspace at ${path}.`,
+  downloadRuns: "A file is still downloading from this tab. Wait for it again.",
+  noDownload:
+    "No file finished downloading from this tab in that time. What you did may not have started one: look at the page.",
   downloadTooLarge: (name: string) =>
     `The page downloaded ${name}, which is too large to keep, so it was dropped.`,
   downloadCancelled: (name: string) =>
@@ -706,4 +749,6 @@ export const BATCH_NOTES = {
   openingTab: (step: number, of: number) =>
     `Step ${step} of ${of} made the page ask for a new window, and no tab has come of it yet: \`page\` is the page you were on.${notRun(step + 1, of)} If a tab comes, your next result says so.`,
   outOfTime: "its 3 minutes ran out.",
+  personCame:
+    "your user used this tab, and the steps left were meant for the page before that. Go on from the page as it is now.",
 } as const;

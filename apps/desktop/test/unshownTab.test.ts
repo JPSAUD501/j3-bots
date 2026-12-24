@@ -156,7 +156,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           ),
         );
         const elsewhere = `${site.replace("127.0.0.1", "localhost")}/elsewhere`;
-        yield* browser.tools.navigate(bot.id, {
+        yield* browser.tools.navigate(Server.by(bot.id), {
           tab: mine.ref,
           url: yield* Schema.decodeEffect(BrowserAddress)(elsewhere),
         });

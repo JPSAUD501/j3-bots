@@ -80,13 +80,14 @@ import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
 import { ZoomBubble, ZoomIcon, type ZoomShown } from "./ZoomBubble";
 import { OtherBrowserBubble, OtherBrowserIcon } from "./OtherBrowserBubble";
+import { TabHold } from "../TabHold";
 import { useCovered } from "../../lib/covered";
 import { MotionProfileContext } from "../../components/ui/motionProfile";
 
 // The desktop app's own browser, filling its own window. Nothing in it is
-// there only for bots but the badge on the icon of a tab a bot is on, and
-// their pointers in the page: someone who never used a bot sees an ordinary
-// browser.
+// there only for bots but the badge on the icon of a tab a bot is on, Wait for
+// me in its address, and their pointers in the page: someone who never used a
+// bot sees an ordinary browser.
 
 const mac = onMac;
 
@@ -168,7 +169,7 @@ export function DesktopBrowser({
   readonly readingList: ReadingListClient;
   /** The page shows as its still, never as the app's view: the gallery's, which has none. */
   readonly held?: boolean | undefined;
-  /** Who is on a tab, from the server: the badge on its icon, and the names tab search finds it by. */
+  /** Who is on a tab, from the server: its icon's badge, the names tab search finds, Wait for me. */
   readonly presence?: BarPresence | undefined;
   /** The person's logins: the offer to save one after they sign in, and the key that fills one. */
   readonly logins?: BrowserLogins | undefined;
@@ -341,6 +342,7 @@ export function DesktopBrowser({
   // The installed app whose window this is (decision 0175): its title bar, in place of the strip and the bar.
   const appId = state === null ? null : (windowHere(state)?.app ?? null);
   const app = appId === null ? null : (state?.apps.find((each) => each.id === appId) ?? null);
+  const hold = tab === null ? null : (presence?.hold(tab.ref) ?? null);
   const named = usePageNamer();
   // Maximized or filling the screen, its tabs reach the top edge, as Chrome's do.
   const reachesTop = state !== null && windowHere(state)?.fills === true;
@@ -969,6 +971,16 @@ export function DesktopBrowser({
                       open={zoomOpen}
                       anchor={setZoomAnchor}
                       onPress={pressZoom}
+                    />
+                  )
+                }
+                hold={
+                  hold === null ? undefined : (
+                    <TabHold
+                      inAddress
+                      line={hold.line}
+                      onWait={hold.onWait}
+                      onGiveBack={hold.onGiveBack}
                     />
                   )
                 }

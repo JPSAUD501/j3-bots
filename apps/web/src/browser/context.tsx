@@ -104,6 +104,12 @@ function useSharedBrowser(): boolean {
   return useSyncExternalStore(source.sharedBrowser.subscribe, source.sharedBrowser.get);
 }
 
+/** Whether the server lets this device hold a tab without a view of it. */
+export function useBrowserHolds(): boolean {
+  const { source } = useBrowser();
+  return useSyncExternalStore(source.browserHolds.subscribe, source.browserHolds.get);
+}
+
 /** Whether the server saves and fills the person's own logins in a desktop's browser. */
 export function usePersonLogins(): boolean {
   const { source } = useBrowser();

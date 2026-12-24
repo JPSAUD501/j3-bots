@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ElementHandle, Locator } from "playwright-core";
-import { BrowserHostError } from "@j3-bots/contracts";
+import { BrowserHostError, type BrowserKeyModifier } from "@j3-bots/contracts";
 import {
   checkedState,
   focusTextTarget,
   holdsFocus,
   isConnected,
   isValueOnlyInput,
-  scrollElement,
   selectOptions,
 } from "./pageScripts.ts";
 
@@ -22,6 +21,7 @@ export interface Target {
   readonly click: (options: {
     readonly button: "left" | "right" | "middle";
     readonly clickCount: number;
+    readonly modifiers: ReadonlyArray<BrowserKeyModifier>;
     readonly timeout: number;
   }) => Promise<void>;
   readonly hover: (timeout: number) => Promise<void>;
@@ -40,16 +40,17 @@ export interface Target {
   readonly valueOnly: () => Promise<boolean>;
   /** Its options, if it is a `<select>`; read from the page, so checked by the caller. */
   readonly options: () => Promise<unknown>;
-  readonly scrollBy: (x: number, y: number) => Promise<void>;
   /** How many elements it matches now. */
   readonly count: () => Promise<number>;
+  /** Whether the page shows it now. */
+  readonly shown: () => Promise<boolean>;
   /** Whether it is checked, read from the page: a box, a radio or a switch; so checked by the caller. */
   readonly checked: () => Promise<unknown>;
 }
 
 export const locatorTarget = (name: string, locator: Locator): Target => ({
   name,
-  click: (options) => locator.click(options),
+  click: ({ modifiers, ...options }) => locator.click({ ...options, modifiers: [...modifiers] }),
   hover: (timeout) => locator.hover({ timeout }),
   fill: (value, timeout) => locator.fill(value, { timeout }),
   selectOption: (values, timeout) => locator.selectOption([...values], { timeout }),
@@ -60,8 +61,8 @@ export const locatorTarget = (name: string, locator: Locator): Target => ({
   focused: () => locator.evaluate(holdsFocus),
   valueOnly: () => locator.evaluate(isValueOnlyInput),
   options: () => locator.evaluate(selectOptions),
-  scrollBy: (x, y) => locator.evaluate(scrollElement, [x, y] as const),
   count: () => locator.count(),
+  shown: () => locator.first().isVisible(),
   checked: () => locator.evaluate(checkedState, null, { timeout: CHECKED_MS }),
 });
 
@@ -85,7 +86,8 @@ const onElement = async <A>(run: () => Promise<A>): Promise<A> => {
 
 export const handleTarget = <E>(name: string, handle: ElementHandle<E>): Target => ({
   name,
-  click: (options) => onElement(() => handle.click(options)),
+  click: ({ modifiers, ...options }) =>
+    onElement(() => handle.click({ ...options, modifiers: [...modifiers] })),
   hover: (timeout) => onElement(() => handle.hover({ timeout })),
   fill: (value, timeout) => onElement(() => handle.fill(value, { timeout })),
   selectOption: (values, timeout) => onElement(() => handle.selectOption([...values], { timeout })),
@@ -96,8 +98,8 @@ export const handleTarget = <E>(name: string, handle: ElementHandle<E>): Target 
   focused: () => onElement(() => handle.evaluate(holdsFocus)),
   valueOnly: () => onElement(() => handle.evaluate(isValueOnlyInput)),
   options: () => onElement(() => handle.evaluate(selectOptions)),
-  scrollBy: (x, y) => onElement(() => handle.evaluate(scrollElement, [x, y] as const)),
   count: () =>
     onElement(() => handle.evaluate(isConnected)).then((connected) => (connected ? 1 : 0)),
+  shown: () => onElement(() => handle.isVisible()),
   checked: () => onElement(() => handle.evaluate(checkedState)),
 });

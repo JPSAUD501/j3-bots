@@ -24,10 +24,17 @@ interface PageNode {
 interface PageElement extends PageNode {
   readonly tagName: string;
   readonly shadowRoot: PageShadowRoot | null;
+  readonly assignedSlot: PageElement | null;
+  readonly parentElement: PageElement | null;
+  readonly scrollLeft: number;
+  readonly scrollTop: number;
+  readonly scrollWidth: number;
+  readonly scrollHeight: number;
+  readonly clientWidth: number;
+  readonly clientHeight: number;
   closest(selectors: string): PageElement | null;
   contains(other: PageNode | null): boolean;
   getAttribute(name: string): string | null;
-  scrollBy(x: number, y: number): void;
 }
 
 interface PageHTMLElement extends PageElement {
@@ -83,6 +90,7 @@ interface PageSelectElement extends PageHTMLElement {
 }
 
 interface PageShadowRoot extends PageNode {
+  readonly host: PageElement;
   readonly activeElement: PageElement | null;
   elementFromPoint(x: number, y: number): PageElement | null;
 }
@@ -90,6 +98,7 @@ interface PageShadowRoot extends PageNode {
 interface PageDocument extends PageNode {
   readonly activeElement: PageElement | null;
   readonly body: PageHTMLElement | null;
+  readonly scrollingElement: PageElement | null;
   readonly title: string;
   readonly readyState: string;
   elementFromPoint(x: number, y: number): PageElement | null;
@@ -126,11 +135,13 @@ declare const getComputedStyle: (element: PageElement) => {
   readonly visibility: string;
   readonly paddingLeft: string;
   readonly paddingTop: string;
+  readonly overflowX: string;
+  readonly overflowY: string;
+  readonly direction: string;
 };
 declare const innerWidth: number;
 declare const innerHeight: number;
 declare const devicePixelRatio: number;
-declare const scrollBy: (x: number, y: number) => void;
 declare const addEventListener: (
   type: string,
   listener: (event: PageDomEvent) => void,
@@ -160,7 +171,7 @@ export const focusTextTarget = (target: unknown): boolean => {
   let element = target ?? document.activeElement;
   if (target === null) {
     while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
-    // Focus inside a frame cannot be checked from here, and an editable frame would pass as editable.
+    // Focus inside a frame is checked in the frame, and an editable frame would pass as editable.
     if (element && ["IFRAME", "FRAME", "FENCEDFRAME", "OBJECT", "EMBED"].includes(element.tagName))
       return false;
   }
@@ -261,13 +272,62 @@ export const editableAt = ([x, y]: readonly [number, number]): boolean => {
 export const pageHasText = (text: string): boolean =>
   (document.body?.innerText ?? "").includes(text);
 
-export const scrollPage = ([x, y]: readonly [number, number]): void => {
-  scrollBy(x, y);
+/** The element in focus, through open shadow roots: a frame's own element when the focus is in it. */
+export const focusedElement = (): unknown => {
+  let element = document.activeElement;
+  while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
+  return element;
 };
 
-export const scrollElement = (element: unknown, [x, y]: readonly [number, number]): void => {
-  if (element instanceof Element) element.scrollBy(x, y);
+/** The element at the point, in CSS pixels, through open shadow roots. */
+export const elementAt = ([x, y]: readonly [number, number]): unknown => {
+  let element = document.elementFromPoint(x, y);
+  while (element?.shadowRoot) {
+    const inner = element.shadowRoot.elementFromPoint(x, y);
+    if (inner === null || inner === element) break;
+    element = inner;
+  }
+  return element;
 };
+
+/**
+ * What a wheel over `element` may scroll in its frame, the innermost first: each container around
+ * it that scrolls, then the page itself.
+ */
+export const scrollersOf = (element: unknown): ReadonlyArray<unknown> => {
+  const page = document.scrollingElement;
+  const scrollers: Array<unknown> = [];
+  let at = element instanceof Element ? element : null;
+  while (at !== null) {
+    const style = getComputedStyle(at);
+    const scrolls = [style.overflowX, style.overflowY].some((flow) =>
+      ["auto", "scroll", "overlay"].includes(flow),
+    );
+    if (at !== page && scrolls) scrollers.push(at);
+    const root = at.getRootNode();
+    at = at.assignedSlot ?? at.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+  if (page !== null) scrollers.push(page);
+  return scrollers;
+};
+
+/** Where each scroller is, and how far it goes left, right, up and down from there. */
+export const scrollPlaces = (scrollers: ReadonlyArray<unknown>) =>
+  scrollers.map((scroller) => {
+    if (!(scroller instanceof Element)) return { x: 0, y: 0, left: 0, right: 0, up: 0, down: 0 };
+    const { scrollLeft: x, scrollTop: y } = scroller;
+    const width = scroller.scrollWidth - scroller.clientWidth;
+    // Written from right to left, it starts at its right end and goes below zero.
+    const start = getComputedStyle(scroller).direction === "rtl" ? -width : 0;
+    return {
+      x,
+      y,
+      left: x - start,
+      right: start + width - x,
+      up: y,
+      down: scroller.scrollHeight - scroller.clientHeight - y,
+    };
+  });
 
 export const documentState = () => ({
   title: document.title,

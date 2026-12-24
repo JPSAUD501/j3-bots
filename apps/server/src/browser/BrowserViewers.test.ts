@@ -10,6 +10,7 @@ import {
   type BrowserTabWhere,
   type DeviceId,
 } from "@j3-bots/contracts";
+import { BROWSER_NOTES } from "@j3-bots/prompts";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -35,7 +36,7 @@ import {
   SILENT_LIMIT,
 } from "./BrowserViewers.ts";
 import { TabAccess } from "./TabAccess.ts";
-import { PERSON_HOLD } from "./TabControl.ts";
+import { BOT_LEASE, PERSON_HOLD } from "./TabControl.ts";
 
 type Received = Uint8Array | BrowserServerFrame;
 
@@ -313,13 +314,16 @@ it.effect(
   "drops a device's page input while a person on another device holds the tab, and passes on the holder's",
   () =>
     Effect.gen(function* () {
-      const { host, laptop, phone, ref } = yield* scene;
+      const { browser, host, laptop, phone, ref } = yield* scene;
       const onLaptop = yield* fakeLink;
       const onPhone = yield* fakeLink;
       yield* connect(laptop, ref, onLaptop.link);
       yield* connect(phone, ref, onPhone.link);
-      yield* onPhone.say({ type: "take" });
+      // The page is there to use.
+      yield* eventually(Effect.map(callsOf(host, "tab.screencast"), (n) => n === 1));
+      yield* onPhone.say(textInput);
       yield* controlSays(onPhone, "you");
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 1));
 
       yield* onLaptop.say(textInput);
       yield* onLaptop.say(pointerMove);
@@ -332,12 +336,71 @@ it.effect(
         y: 6,
         editable: false,
       });
-      assert.strictEqual(yield* callsOf(host, "tab.input"), 0);
+      assert.strictEqual(yield* callsOf(host, "tab.input"), 1);
       assert.strictEqual(yield* callsOf(host, "tab.navigate"), 0);
 
       yield* onPhone.say(pointerMove);
       yield* onPhone.say(textInput);
-      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 2));
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 3));
+
+      // Asked to wait for them, the bots do so whichever device they use.
+      yield* onPhone.say({ type: "take" });
+      const { control } = Option.getOrThrow(yield* browser.handsOf(ref));
+      yield* eventually(
+        Effect.map(control.state, ({ holder }) => holder?.kind === "person" && !holder.until),
+      );
+      yield* onLaptop.say(textInput);
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 4));
+    }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect("lets go of a page whose keyboard was up on a phone that left", () =>
+  Effect.gen(function* () {
+    const { browser, phone, ref } = yield* scene;
+    const control = Effect.map(browser.handsOf(ref), (hands) => Option.getOrThrow(hands).control);
+    const held = Effect.map(
+      Effect.flatMap(control, (each) => each.state),
+      ({ holder }) => (holder?.kind === "person" ? holder : null),
+    );
+    const onPhone = yield* fakeLink;
+    const viewing = yield* connect(phone, ref, onPhone.link);
+    yield* onPhone.say({ type: "take", typing: true });
+    yield* eventually(Effect.map(held, (hold) => hold !== null && hold.until === null));
+    yield* onPhone.link.close(1000, "Gone");
+    yield* Fiber.await(viewing);
+    assert.isNotNull((yield* held)?.until);
+    yield* TestClock.adjust(PERSON_HOLD);
+    assert.isNull(yield* held);
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "gives a bot that names no tab the one the person looks at live, and leaves the bot on it as they scroll",
+  () =>
+    Effect.gen(function* () {
+      const browser = yield* Browser;
+      const phone = yield* pairDevice("Phone");
+      const ref = yield* botOpens((yield* createNewBot("Ana")).id, "https://example.com/");
+      const host = yield* (yield* TestServerBrowser).running;
+      const bot = yield* createNewBot("Scout");
+      // The bot that opened it leaves it be.
+      yield* TestClock.adjust(BOT_LEASE);
+      const front = Effect.map(browser.tools.tabs(bot.id), (tabs) =>
+        tabs.filter((tab) => tab.looking).map((tab) => tab.tab),
+      );
+      const onPhone = yield* fakeLink;
+      const viewing = yield* connect(phone, ref, onPhone.link);
+      yield* onPhone.say({ type: "view", width: 390, height: 700, scale: 3, touch: true });
+      yield* eventually(Effect.map(front, (tabs) => tabs.includes(ref)));
+
+      yield* onPhone.say({ type: "wheel", x: 10, y: 10, deltaX: 0, deltaY: 200, modifiers: 0 });
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 1));
+      const hands = Option.getOrThrow(yield* browser.handsOf(ref));
+      assert.isNull((yield* hands.control.state).holder);
+
+      yield* onPhone.link.close(1000, "Gone");
+      yield* Fiber.await(viewing);
+      assert.notInclude(yield* front, ref);
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
@@ -565,7 +628,7 @@ it.effect("asks the host again for a screencast that failed, while the feed live
 );
 
 it.effect(
-  "lays a desktop's tab out at the area of the phone whose person holds it, and at its own once the hold ends, never at the desktop's own",
+  "lays a desktop's tab out for the phone its person uses it from, also once their hold ends, until the desktop's person uses it or a bot acts",
   () =>
     Effect.gen(function* () {
       const { host, laptop, phone, ref } = yield* sceneWith({
@@ -578,38 +641,74 @@ it.effect(
       const onPhone = yield* fakeLink;
       yield* connect(laptop, ref, onLaptop.link);
       yield* connect(phone, ref, onPhone.link);
+      // The page is there to use.
+      yield* eventually(Effect.map(callsOf(host, "tab.screencast"), (n) => n === 1));
       yield* onLaptop.say({ type: "view", width: 1200, height: 760, scale: 1, touch: false });
       yield* onPhone.say({ type: "view", ...phoneArea });
       const emulated = Effect.map(host.calls, (calls) =>
         calls.filter((call) => call.call === "tab.emulate").map((call) => call.view),
       );
+      const wheel = { type: "wheel", x: 10, y: 10, deltaX: 0, deltaY: 200, modifiers: 0 } as const;
 
-      yield* onPhone.say({ type: "take" });
-      yield* controlSays(onPhone, "you");
+      // The page keeps its place under their finger, and is laid out for them once it lifts.
+      const press = { ...pointerMove, button: "left", clickCount: 1 } as const;
+      yield* onPhone.say({ ...press, action: "down", buttons: 1 });
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 1));
+      yield* settle;
+      assert.deepStrictEqual(yield* emulated, []);
+      yield* onPhone.say({ ...press, action: "up" });
       yield* eventually(Effect.map(emulated, (views) => views.length === 1));
       assert.deepStrictEqual(yield* emulated, [phoneArea]);
+      assert.strictEqual(yield* callsOf(host, "tab.input"), 2);
 
       yield* onPhone.say({ type: "release" });
       yield* controlSays(onPhone, "nobody");
-      yield* eventually(Effect.map(emulated, (views) => views.length === 2));
-      assert.deepStrictEqual(yield* emulated, [phoneArea, null]);
+      // They go on reading it there: the page does not change its size under them.
+      yield* onPhone.say(wheel);
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 3));
+      yield* settle;
+      assert.deepStrictEqual(yield* emulated, [phoneArea]);
 
       // The desktop's own person sees the page at the size of its own view.
       yield* onLaptop.say({ type: "take" });
       yield* controlSays(onLaptop, "you");
-      yield* settle;
+      yield* eventually(Effect.map(emulated, (views) => views.length === 2));
       assert.deepStrictEqual(yield* emulated, [phoneArea, null]);
-
-      // The phone going away while its person holds the tab gives the page its own size back too.
       yield* onLaptop.say({ type: "release" });
       yield* controlSays(onLaptop, "nobody");
+
+      // A bot works on the page at its own size: what it measured at the phone's is refused.
       yield* onPhone.say({ type: "take" });
-      yield* controlSays(onPhone, "you");
       yield* eventually(Effect.map(emulated, (views) => views.length === 3));
+      yield* onPhone.say({ type: "release" });
+      const bot = yield* createNewBot("Scout");
+      const { tools } = yield* Browser;
+      const boxes = tools.snapshot(by(bot.id), { tab: ref, boxes: true }).pipe(Effect.orDie);
+      const click = tools.act(by(bot.id), ref, { action: "click", x: 5, y: 5 });
+      yield* boxes;
+      assert.strictEqual((yield* click.pipe(Effect.flip)).text, BROWSER_NOTES.pointsMoved);
+      assert.deepStrictEqual(yield* emulated, [phoneArea, null, phoneArea, null]);
+      assert.strictEqual(yield* callsOf(host, "tab.act"), 0);
+      yield* boxes;
+      yield* click;
+
+      // Scrolling the tab of a bot moves its page too, and lays it out for nobody.
+      yield* boxes;
+      yield* onPhone.say(wheel);
+      yield* eventually(Effect.map(callsOf(host, "tab.input"), (n) => n === 4));
+      yield* settle;
+      assert.strictEqual((yield* click.pipe(Effect.flip)).text, BROWSER_NOTES.pointsMoved);
+      yield* boxes;
+      yield* click;
+      assert.strictEqual((yield* emulated).length, 4);
+
+      // The phone going away gives the page its own size back too.
+      yield* onPhone.say({ type: "take" });
+      yield* eventually(Effect.map(emulated, (views) => views.length === 5));
       yield* onPhone.link.close(1000, "Gone");
       yield* onLaptop.link.close(1000, "Gone");
-      yield* eventually(Effect.map(emulated, (views) => views.length === 4));
-      assert.deepStrictEqual(yield* emulated, [phoneArea, null, phoneArea, null]);
+      yield* eventually(Effect.map(emulated, (views) => views.length === 6));
+      assert.isNull((yield* emulated).at(-1));
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 

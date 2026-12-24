@@ -6,9 +6,11 @@ import {
   followedBot,
   type Frozen,
   frozenOf,
+  lineWorks,
   listedTabs,
   needsYouElsewhere,
   neighborTab,
+  outOfReach,
   pointersInPicture,
   type ShownTab,
   shownTab,
@@ -299,8 +301,7 @@ function TabLive({
   const words = tabLineWords(use.line, nameOf, ctx.i18n);
   const site = siteOf(tab?.url ?? "");
   const where = site === "" ? (tab?.title ?? "") : site;
-  const usable =
-    status === "live" && live && tab?.holder._tag !== "elsewhere" && tab?.holder._tag !== "fill";
+  const usable = status === "live" && live && tab !== null && !outOfReach(tab.holder);
   // A frozen page answers nothing: its dialog waits until it is live again.
   const dialog = use.holding && live ? (state?.control?.dialog ?? null) : null;
 
@@ -354,7 +355,7 @@ function TabLive({
       frozen={frozen}
       faces={tab === null ? [] : tabFaces(tab, waitsForPerson)}
       text={lineText}
-      action={live ? words.action : null}
+      action={lineWorks(use.line, frozen) ? words.action : null}
       tabs={tabs}
       shown={tab?.ref ?? null}
       needsYou={needsYouElsewhere(tabs, tab?.ref ?? null, waitsForPerson)}

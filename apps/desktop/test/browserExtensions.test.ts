@@ -626,9 +626,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // sees it off there. On again, the ad server is blocked again.
         const { tools } = yield* Server.Browser;
         const desk = `${site}/desk`;
-        const { tab } = yield* tools.open(bot, { url: desk }).pipe(Effect.orDie);
+        const { tab } = yield* tools.open(Server.by(bot), { url: desk }).pipe(Effect.orDie);
         yield* until(inPage(app, desk, "asked()"), (answer) => answer === "blocked loaded");
-        const onForSite = tools.extensions(bot, tab).pipe(
+        const onForSite = tools.extensions(Server.by(bot), tab).pipe(
           Effect.map(
             ({ extensions }) => extensions.find(({ id }) => id === UBLOCK_ORIGIN_LITE.id)?.site,
           ),
@@ -637,7 +637,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         assert.strictEqual(yield* onForSite, true);
         const turn = (on: boolean) =>
           tools
-            .extensionSite(bot, { tab, extension: UBLOCK_ORIGIN_LITE.id, on })
+            .extensionSite(Server.by(bot), { tab, extension: UBLOCK_ORIGIN_LITE.id, on })
             .pipe(Effect.orDie);
         assert.deepStrictEqual(yield* turn(false), {
           name: UBOL,
@@ -656,7 +656,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* focusBrowser(app);
         yield* until(popup, (text) => text === "");
         // Closed, its tab leaves the strip, which then has the person's alone.
-        yield* tools.close(bot, { tab }).pipe(Effect.orDie);
+        yield* tools.close(Server.by(bot), { tab }).pipe(Effect.orDie);
         yield* until(
           step((window) => window.getByRole("tab", { name: "Harbor News" }).count()),
           (tabs) => tabs === 1,

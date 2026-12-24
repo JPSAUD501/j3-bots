@@ -247,6 +247,8 @@ export const browserViewOf = (ports: BrowserViewPorts) =>
     let refusals = 0;
     /** Taking or giving back the tab, asked for while no socket was open, as it was asked. */
     let control: Extract<BrowserInput, { readonly type: "take" | "release" }> | null = null;
+    /** The keyboard is up on the page, by the last `take` or `release`: each socket says so again. */
+    let typing = false;
     /** The view's area, as it was last told, and whether the open socket carried it. */
     let area: BrowserViewArea | null = null;
     let areaSent = false;
@@ -372,10 +374,8 @@ export const browserViewOf = (ports: BrowserViewPorts) =>
         areaSent = false;
         setStatus({ _tag: "live" });
         yield* sendArea(send);
-        if (control !== null) {
-          const asked = control;
-          if (yield* send(asked)) control = null;
-        }
+        const asked = control ?? (typing ? ({ type: "take", typing: true } as const) : null);
+        if (asked !== null && (yield* send(asked))) control = null;
         while (true) {
           const messages = yield* reader.pull.pipe(
             Effect.timeoutOrElse({
@@ -478,6 +478,7 @@ export const browserViewOf = (ports: BrowserViewPorts) =>
       send: (frame) =>
         Effect.suspend(() => {
           const asked = frame.type === "take" || frame.type === "release" ? frame : null;
+          if (asked !== null) typing = asked.type === "take" && asked.typing === true;
           if (write === null) {
             if (asked !== null) control = asked;
             return Effect.void;

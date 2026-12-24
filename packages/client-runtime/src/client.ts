@@ -1118,6 +1118,8 @@ export interface J3Client {
   readonly openBrowserTabs: (botId: BotId) => LoadedHandle<ReadonlyArray<BrowserTab>>;
   /** See `Roster.sharedBrowser`: whether the server shares its tabs, so every tab is listed. */
   readonly sharedBrowser: Readable<boolean>;
+  /** See `Roster.browserHolds`: whether the desktop's browser offers Wait for me. */
+  readonly browserHolds: Readable<boolean>;
   /** See `Roster.personLogins`: whether the desktop's browser saves and fills the person's logins. */
   readonly personLogins: Readable<boolean>;
   /** See `Roster.siteSignIns`: whether a site's sign-in over HTTP offers the person's logins. */
@@ -1142,6 +1144,8 @@ export interface J3Client {
   readonly openBrowserTab: (url: string | null) => Promise<Actions.IntentResult<BrowserTabRef>>;
   /** Closes a tab for the person; see `Browser.close`. */
   readonly closeBrowserTab: (ref: BrowserTabRef) => Promise<Actions.IntentResult>;
+  /** Has the bots wait for the person here on a tab, or gives it back to them; see `Browser.hold`. */
+  readonly holdBrowserTab: (ref: BrowserTabRef, wait: boolean) => Promise<Actions.IntentResult>;
   /**
    * Shows one tab: its pictures and who holds it, on a socket of its own that
    * opens again after a drop and while the app is in the foreground. `size`
@@ -1844,6 +1848,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       return { state: value, release };
     },
     sharedBrowser: services.roster.sharedBrowser,
+    browserHolds: services.roster.browserHolds,
     personLogins: services.roster.personLogins,
     siteSignIns: services.roster.siteSignIns,
     passwordCheckup: services.roster.passwordCheckup,
@@ -1857,6 +1862,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     },
     openBrowserTab: (url) => run.promise(services.browser.open(url)),
     closeBrowserTab: (ref) => run.promise(services.browser.close(ref)),
+    holdBrowserTab: (ref, wait) => run.promise(services.browser.hold(ref, wait)),
     openBrowserView: (input) => {
       const { value, release } = hold(services.browser.view(input));
       return {

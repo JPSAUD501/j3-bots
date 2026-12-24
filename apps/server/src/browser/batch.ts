@@ -10,7 +10,7 @@ import {
   type BrowserTabRef,
   DEFAULT_BROWSER_TIMEOUT_MS,
 } from "@j3-bots/contracts";
-import { BATCH_NOTES, BROWSER_NOTES, type BrowserToolInput } from "@j3-bots/prompts";
+import { BATCH_NOTES, type BrowserToolInput } from "@j3-bots/prompts";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -58,8 +58,8 @@ export interface BatchTools {
 /** The tab a batch runs on, found once before its first step. */
 export interface BatchTab {
   readonly ref: BrowserTabRef;
-  /** The person holds the tab now: their input took it, or they asked the bots to wait. */
-  readonly personHolds: Effect.Effect<boolean>;
+  /** The person holds the tab, or used it since the batch began: the steps left were planned before. */
+  readonly personCame: Effect.Effect<boolean>;
   /**
    * The page of `ref`, this tab or one its page opened, as the server knows it, without asking its
    * host: this tab's once `ref` has closed.
@@ -92,6 +92,15 @@ const LEAST_FOR_A_STEP = Duration.seconds(2);
 /** A step's own wait, held to what the batch has left. */
 const within = (given: number | undefined, left: number) =>
   Math.max(1, Math.min(given ?? DEFAULT_BROWSER_TIMEOUT_MS, left));
+
+/** What an action did, in its line: what a select has now, or how a scroll went. */
+const didLine = ({ selected, scrolled }: Omit<BrowserActOutcome, "opened">): string => {
+  if (selected !== undefined) return `selected ${selected.join(", ") || "nothing"}`;
+  if (scrolled === undefined) return "done";
+  if (!scrolled.moved) return scrolled.end ? "nothing moved: at the end" : "nothing moved";
+  const what = scrolled.outer === true ? "scrolled what is around it" : "scrolled";
+  return scrolled.end ? `${what} to the end` : what;
+};
 
 /** An action with its own wait held to `left`; a key or a scroll has none. */
 const actionWithin = (action: BrowserAction, left: number): BrowserAction => {
@@ -129,8 +138,8 @@ const pageLine = (page: BrowserPageState): string => {
 /**
  * Runs `steps` in order on `tab` as `reader`'s bot's, each through the tool it
  * stands for, so it waits for the tab and holds the bot's lease as that tool
- * does. Stops at the first step that fails, before a step while the person
- * holds the tab, before a step once `end` (a time in milliseconds) is near,
+ * does. Stops at the first step that fails, before a step once the person used
+ * the tab, before a step once `end` (a time in milliseconds) is near,
  * and once the page opened a new tab, whichever step it came of, since the
  * steps left were planned for one page; nothing after runs. Then reads the page
  * once, the new tab's while that is open: the bot's work goes on there.
@@ -176,11 +185,8 @@ export const runBatch = Effect.fnUntraced(function* (
   for (const [i, step] of steps.entries()) {
     const n = i + 1;
     const name = nameOf(step);
-    if (i > 0 && (yield* tab.personHolds)) {
-      stop = {
-        why: "person",
-        text: BATCH_NOTES.stopped(n, steps.length, BROWSER_NOTES.personHolds),
-      };
+    if (i > 0 && (yield* tab.personCame)) {
+      stop = { why: "person", text: BATCH_NOTES.stopped(n, steps.length, BATCH_NOTES.personCame) };
       break;
     }
     const left = end - (yield* Clock.currentTimeMillis);
@@ -201,10 +207,10 @@ export const runBatch = Effect.fnUntraced(function* (
           );
         case "act":
           return Effect.map(tools.act(reader, tab.ref, actionWithin(step.action, left)), (done) => {
-            const { selected, did } = done;
+            const { did } = done;
             stepOpened(done);
             if (did !== undefined) acts.push({ step: n, did });
-            return selected === undefined ? "done" : `selected ${selected.join(", ") || "nothing"}`;
+            return didLine(done);
           });
         case "wait":
           return tools
@@ -226,7 +232,7 @@ export const runBatch = Effect.fnUntraced(function* (
     opened ??= yield* tab.opened;
     if (Result.isFailure(ran)) {
       // The person kept the step from running; anything else is the step's own failure.
-      if (yield* tab.personHolds) {
+      if (ran.failure.person === true) {
         stop = { why: "person", text: BATCH_NOTES.stopped(n, steps.length, ran.failure.text) };
         break;
       }

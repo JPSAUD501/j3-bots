@@ -56,6 +56,11 @@ export class Browser extends Context.Service<
     readonly open: (url: string | null) => Effect.Effect<IntentResult<BrowserTabRef>>;
     /** Closes a tab for the person. */
     readonly close: (ref: BrowserTabRef) => Effect.Effect<IntentResult>;
+    /**
+     * Has the bots wait for the person here on a tab (`wait`), or gives it back to them now, for a
+     * device that shows the page itself. Only on a server that takes it (`Roster.browserHolds`).
+     */
+    readonly hold: (ref: BrowserTabRef, wait: boolean) => Effect.Effect<IntentResult>;
     readonly view: (input: {
       readonly ref: BrowserTabRef;
       readonly size: () => BrowserViewSize;
@@ -121,6 +126,12 @@ export const layer = Layer.effect(
         .pipe(Effect.exit, Effect.map(intentResult));
     });
 
+    const hold = Effect.fn("Browser.hold")(function* (ref: BrowserTabRef, wait: boolean) {
+      return yield* connection
+        .call((client) => client["browser.hold"]({ ref, wait }))
+        .pipe(Effect.exit, Effect.map(intentResult));
+    });
+
     const openView = browserViewOf({ lifecycle, network, makeWebSocket, policy });
     const view = (input: { readonly ref: BrowserTabRef; readonly size: () => BrowserViewSize }) =>
       openView({
@@ -135,6 +146,13 @@ export const layer = Layer.effect(
             ),
       });
 
-    return Browser.of({ tabs: tabs.acquire, allTabs: shared.acquire("all"), open, close, view });
+    return Browser.of({
+      tabs: tabs.acquire,
+      allTabs: shared.acquire("all"),
+      open,
+      close,
+      hold,
+      view,
+    });
   }),
 );

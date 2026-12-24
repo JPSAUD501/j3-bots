@@ -4,8 +4,11 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { BrowserTabRef } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as HttpServer from "effect/http/HttpServer";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -190,6 +193,53 @@ describe.skipIf(executablePath === undefined)("the server's browser", () => {
           1280,
           false,
         ]);
+      }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, NodeHttpServer.layerTest])),
+    60_000,
+  );
+
+  it.live(
+    "takes in a tab a link opens with Control held, as the tab of the page it was on",
+    () =>
+      Effect.gen(function* () {
+        if (executablePath === undefined) return;
+        const origin = yield* localSite;
+        const host = yield* launchServerHost({
+          executable: executablePath,
+          platform: "linux64",
+          profile: yield* tempProfile,
+        });
+        yield* host.hello;
+        const opened = yield* host.events.pipe(
+          Stream.filter((event) => event.type === "tab.opened"),
+          Stream.runHead,
+          Effect.forkChild,
+        );
+        const tab = BrowserTabRef.make("tab-1");
+        yield* host.open({ tab, url: `${origin}/`, background: true, private: false });
+        yield* host.evaluate({
+          tab,
+          expression: `document.body.innerHTML = '<a href="/headers">Headers</a>'`,
+          awaitPromise: false,
+        });
+        // A page of the host's own is no tab, though it opens at the same time.
+        const [outcome] = yield* Effect.all(
+          [
+            host.act({
+              tab,
+              action: { action: "click", locator: "role=link", modifiers: ["Control"] },
+            }),
+            host.readStorage({ origins: [origin], indexedDb: false }),
+          ],
+          { concurrency: "unbounded" },
+        );
+        assert.isTrue(outcome.opened);
+        const event = Option.getOrThrow(yield* Fiber.join(opened));
+        assert.strictEqual(event.opener, tab);
+        yield* host.waitFor({
+          tab: event.page.tab,
+          condition: { urlIncludes: "/headers", timeoutMs: 10_000 },
+        });
+        assert.strictEqual(yield* host.tabCount, 2);
       }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, NodeHttpServer.layerTest])),
     60_000,
   );

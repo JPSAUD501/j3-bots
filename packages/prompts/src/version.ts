@@ -470,13 +470,13 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
     kind: "system",
     event: { name: "room-paused", room: { id: Schema.decodeSync(RoomId)("room"), name: "Room" } },
   },
-  ...(["done", "declined", "tab-closed", "timed-out", "handed-back"] as const).map(
-    (outcome): Wake => ({
-      ...base,
-      kind: "system",
-      event: { name: "browser-help", outcome, site: "text" },
-    }),
-  ),
+  ...(
+    ["done", "declined", "tab-closed", "timed-out", "handed-back", "held-tab-closed"] as const
+  ).map((outcome): Wake => ({
+    ...base,
+    kind: "system",
+    event: { name: "browser-help", outcome, site: "text" },
+  })),
   ...(["saved", "declined", "expired"] as const).map((outcome): Wake => ({
     ...base,
     kind: "system",

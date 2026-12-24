@@ -331,7 +331,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         assert.strictEqual(movedWindow?.front, two.ref);
 
         // A bot's new tab goes to the window used last: the one the tab just moved to.
-        yield* tools.open(bot.id, { url: `${site}/bot` }).pipe(Effect.orDie);
+        yield* tools.open(Server.by(bot.id), { url: `${site}/bot` }).pipe(Effect.orDie);
         yield* until(stripOf(moved), (names) => names.join() === "two,bot");
 
         // The tab's menu lists the other windows open, by their names, and moves the tab to one.

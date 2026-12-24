@@ -10,6 +10,7 @@ export {
   type DriverPage,
   type LeavingCheck,
   makeDriverPage,
+  opensNewTab,
   type PointerDrawing,
   type PointerReporter,
 } from "./driver/DriverPage.ts";
@@ -58,6 +59,7 @@ export {
 export { type DatabaseDump, readDatabases, replaceDatabases } from "./indexedDb.ts";
 export {
   type BrowserHostRpc,
+  DRIVER_CAPABILITIES,
   driverTabCalls,
   type PageHost,
   type PageHostClient,

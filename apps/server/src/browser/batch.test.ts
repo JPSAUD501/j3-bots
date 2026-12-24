@@ -74,9 +74,9 @@ const tools = (
   };
 };
 
-const onTab = (personHolds: Effect.Effect<boolean> = Effect.succeed(false)): BatchTab => ({
+const onTab = (personCame: Effect.Effect<boolean> = Effect.succeed(false)): BatchTab => ({
   ref: tab,
-  personHolds,
+  personCame,
   page: (ref) => Effect.succeed({ ...page("https://shop.example/known"), tab: ref }),
   opened: Effect.succeed(null),
 });
@@ -133,20 +133,20 @@ it.effect("stops at the first step that fails, and runs nothing after it", () =>
   }),
 );
 
-it.effect("stops before a step once the person holds the tab", () =>
+it.effect("stops before a step once the person used the tab", () =>
   Effect.gen(function* () {
     const calls: Array<string> = [];
-    const holds = yield* Ref.make(false);
+    const came = yield* Ref.make(false);
     const batchTools = tools(calls);
     const done = yield* runBatch(
       {
         ...batchTools,
         // The person takes the tab while the first step runs.
         navigate: (reader, input) =>
-          Effect.tap(batchTools.navigate(reader, input), () => Ref.set(holds, true)),
+          Effect.tap(batchTools.navigate(reader, input), () => Ref.set(came, true)),
       },
       ana,
-      onTab(Ref.get(holds)),
+      onTab(Ref.get(came)),
       [go("https://shop.example/"), click("aria-ref=e4")],
       end,
     );

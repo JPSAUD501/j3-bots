@@ -679,7 +679,9 @@ export function AddressBar({
             {t("desktopBrowser.held")}
           </span>
         )}
-        {trailing !== undefined && <span className="relative flex shrink-0">{trailing}</span>}
+        {trailing !== undefined && (
+          <span className="relative flex shrink-0 items-center">{trailing}</span>
+        )}
       </div>
       {listed && (
         <ul
