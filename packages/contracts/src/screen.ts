@@ -206,8 +206,8 @@ export const isScreenAct = (command: ScreenCommand): command is ScreenAct => ACT
  *
  * - `person`: the person used the mouse or the keyboard, which come first.
  * - `changed`: what is under the target changed since the picture.
- * - `own-window`: the target is J3 Bots' own, where a click would be the
- *   bot approving itself.
+ * - `own-bar`: the bar is there, where a click would be the bot answering
+ *   its own question.
  * - `password`: a password field has the keys.
  * - `protected`: the window runs with more rights than the app, which the
  *   system keeps input from.
@@ -224,7 +224,7 @@ export const isScreenAct = (command: ScreenCommand): command is ScreenAct => ACT
 export const ScreenCommandFailure = Schema.Literals([
   "person",
   "changed",
-  "own-window",
+  "own-bar",
   "password",
   "protected",
   "said",

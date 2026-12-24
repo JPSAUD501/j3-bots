@@ -124,10 +124,9 @@ const openRun = Effect.fn("test.openRun")(function* (
     same: () => Effect.succeed(true),
     things: null,
     systemPoint: ({ x, y }) => ({ x: x * 2, y: y * 2 }),
-    ownAt: () => Effect.succeed(false),
-    ownKeys: Effect.succeed(false),
+    barAt: () => Effect.succeed(false),
+    barKeys: Effect.succeed(false),
     makeRoom: () => Effect.succeed(false),
-    stepAside: Effect.void,
     giveKeysBack: Effect.void,
     draws: true,
     ownInPictures: false,
@@ -542,7 +541,7 @@ it.effect("does not use a place that changed since the picture, or one of the ap
     let same = false;
     const { run, acts, reply, lastLook } = yield* openRun({
       same: () => Effect.sync(() => same),
-      ownAt: (spots) => Effect.succeed(spots.some(({ x }) => x > 900)),
+      barAt: (spots) => Effect.succeed(spots.some(({ x }) => x > 900)),
     });
     run.ask(wrote("press it"));
     yield* TestClock.adjust(0);
@@ -551,7 +550,7 @@ it.effect("does not use a place that changed since the picture, or one of the ap
 
     same = true;
     yield* reply([click(480, 10)]);
-    assert.deepStrictEqual(reasons(lastLook()), ["own-window"]);
+    assert.deepStrictEqual(reasons(lastLook()), ["own-bar"]);
     assert.deepStrictEqual(acts, []);
   }).pipe(Effect.scoped),
 );

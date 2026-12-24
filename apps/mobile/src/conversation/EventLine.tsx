@@ -21,11 +21,11 @@ import {
   CalendarClock,
   ChevronRight,
   CirclePause,
-  HandHelping,
   LayoutGrid,
   type LucideIcon,
   MessagesSquare,
   Pin,
+  Pointer,
   Trash2,
   Users,
   Webhook,
@@ -49,7 +49,7 @@ const icons: Record<EventIcon, LucideIcon> = {
   room: Users,
   app: LayoutGrid,
   pin: Pin,
-  screen: HandHelping,
+  screen: Pointer,
 };
 
 /**

@@ -9,10 +9,10 @@ import type {
 import {
   ArrowUpIcon,
   AudioLinesIcon,
-  HandHelpingIcon,
   MonitorDotIcon,
   PaperclipIcon,
   PlusIcon,
+  PointerIcon,
   UsersIcon,
   XIcon,
 } from "lucide-react";
@@ -1030,7 +1030,7 @@ export function Composer({
                 aria-disabled={paused !== null}
                 aria-label={t("composer.useScreen", { name: recipient })}
               >
-                <Icon icon={HandHelpingIcon} />
+                <Icon icon={PointerIcon} />
               </Button>
             </Hint>
           )}

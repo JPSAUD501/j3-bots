@@ -386,7 +386,7 @@ The line is set in px and stays that width at the size it is drawn (`absoluteStr
 | Talk to a bot (a pair, its card) | `MessageCircle` |
 | A login a bot asks for | `KeyRound` |
 | A room | `Users` |
-| Helping Hand, a bot on the person's screen | `HandHelping` |
+| Helping Hand, a bot on the person's screen | `Pointer` |
 | Telegram | `MessagesSquare`, two speech bubbles, never Telegram's logo. Not the paper plane, which reads as sending a message |
 
 ## Motion

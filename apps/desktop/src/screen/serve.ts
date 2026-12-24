@@ -190,8 +190,8 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
   };
 
   /**
-   * Minimizes the app's windows each time it runs: they stay so, in the
-   * taskbar or the dock, until the person opens them. One the system leaves in
+   * Minimizes the app's windows as a bot comes: they stay so, in the taskbar
+   * or the dock, until the person or the bot opens them. One the system leaves in
    * sight, as macOS does in full screen, is hidden instead, and comes back after.
    */
   const outOfTheWay = Effect.gen(function* () {
@@ -223,12 +223,10 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
         }),
       );
     const scope = yield* Effect.scope;
-    return Effect.suspend(() => {
-      options.putAway();
-      const windows = ownInSight().filter((window) => !options.staysInSight(window));
-      return Effect.forEach(windows, (window) => Effect.forkIn(minimize(window), scope), {
-        discard: true,
-      });
+    options.putAway();
+    const windows = ownInSight().filter((window) => !options.staysInSight(window));
+    yield* Effect.forEach(windows, (window) => Effect.forkIn(minimize(window), scope), {
+      discard: true,
     });
   });
 
@@ -268,8 +266,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
     const { request } = opened;
     const { bot } = request;
     const { system, openWindows } = yield* options.here;
-    const stepAside = yield* outOfTheWay;
-    yield* stepAside;
+    yield* outOfTheWay;
     const events = yield* Queue.unbounded<FromWindows>();
     const windows = yield* openWindows(yield* system.pointer, (what) => {
       Queue.offerUnsafe(events, what);
@@ -456,23 +453,15 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
         same: reach.same,
         things,
         systemPoint: (at) => reach.systemPoint(at, bounds),
-        ownAt: Effect.fn("screen.ownAt")(function* (spots: ReadonlyArray<ScreenSpot>) {
+        barAt: Effect.fn("screen.barAt")(function* (spots: ReadonlyArray<ScreenSpot>) {
           const { area } = yield* windows.barNow;
-          const others = ownInSight();
-          if (!options.knowsPlaces) return others.some((window) => !options.staysInSight(window));
-          const areas = others.map((window) => window.getBounds());
-          return spots.some((spot) => {
-            const at = { x: spot.x + bounds.x, y: spot.y + bounds.y };
-            return (area !== null && contains(area, at)) || areas.some((one) => contains(one, at));
-          });
+          return (
+            area !== null &&
+            spots.some((spot) => contains(area, { x: spot.x + bounds.x, y: spot.y + bounds.y }))
+          );
         }),
-        ownKeys: Effect.gen(function* () {
-          if ((yield* windows.barNow).keys) return true;
-          return ownInSight().some((window) => window.isFocused());
-        }),
+        barKeys: windows.barNow.pipe(Effect.map(({ keys }) => keys)),
         makeRoom: windows.makeRoom,
-        // In sight again since, where no one knows what they cover.
-        stepAside: options.knowsPlaces ? Effect.void : stepAside,
         giveKeysBack: windows.giveKeysBack,
         draws: windows.draws,
         ownInPictures: system.ownInPictures,

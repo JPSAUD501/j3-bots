@@ -285,7 +285,7 @@ const point = ({ x, y }: ScreenPoint): string => `${x},${y}`;
 const NOT_DONE: Record<ScreenCommandFailure, string> = {
   person: "your user was using the computer",
   changed: "the screen had changed there since the picture",
-  "own-window": "J3 Bots' own window is there, which is your user's alone",
+  "own-bar": "your own bar is there, which is your user's alone",
   password: "a password field has the focus, which your user fills in",
   protected: "that window takes input from your user alone",
   said: "your user said more first, or took it back",

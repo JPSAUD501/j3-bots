@@ -132,17 +132,15 @@ export interface RunPorts {
   /** What the app in use says can be pressed; null where the system is not asked. */
   readonly things: ThingsPort | null;
   readonly systemPoint: (at: ScreenSpot) => SystemPoint;
-  /** Whether one of the app's own windows is at one of `spots`, where the bot must do nothing. */
-  readonly ownAt: (spots: ReadonlyArray<ScreenSpot>) => Effect.Effect<boolean>;
-  /** Whether one of the app's own windows has the keys. */
-  readonly ownKeys: Effect.Effect<boolean>;
+  /** Whether the bar is at one of `spots`: what it asks there is the person's to answer. */
+  readonly barAt: (spots: ReadonlyArray<ScreenSpot>) => Effect.Effect<boolean>;
+  /** Whether the bar has the keys. */
+  readonly barKeys: Effect.Effect<boolean>;
   /**
    * Moves the bar off `spots`, and answers whether it had to; with none, puts
    * it back in its place.
    */
   readonly makeRoom: (spots: ReadonlyArray<ScreenSpot>) => Effect.Effect<boolean>;
-  /** Has the app's own windows out of the way, for a request to begin. */
-  readonly stepAside: Effect.Effect<void>;
   /** Gives the keys back to the app the person was in, when the bar has them. */
   readonly giveKeysBack: Effect.Effect<void>;
   /** Whether anything can be drawn over the screen here. */
@@ -740,11 +738,8 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         current.shows = true;
         marked = ports.ownInPictures && view.marks.length > 0;
         begins();
-        return Effect.andThen(
-          ports.stepAside,
-          // The person may be writing there meanwhile.
-          Effect.suspend(() => (fieldFree.isOpen() ? ports.giveKeysBack : Effect.void)),
-        );
+        // The person may be writing there meanwhile.
+        return fieldFree.isOpen() ? ports.giveKeysBack : Effect.void;
       });
 
       /**
@@ -796,7 +791,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           // They took to the bar's field meanwhile: its keys stay with them.
           if (used || !fieldFree.isOpen()) return notDone("person");
           const moved = yield* ports.makeRoom(spots);
-          if (yield* ports.ownAt(spots)) return notDone("own-window");
+          if (yield* ports.barAt(spots)) return notDone("own-bar");
           // What the bar covered was never seen, where pictures show the bar.
           if (moved && ports.ownInPictures) return notDone("changed");
           cursorRests();
@@ -868,7 +863,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         if (target === undefined) {
           if (stirred || used || !fieldFree.isOpen()) return notDone("person");
           yield* ports.giveKeysBack;
-          if (yield* ports.ownKeys) return notDone("own-window");
+          if (yield* ports.barKeys) return notDone("own-bar");
           cursorBack();
           clears();
         } else {
@@ -1475,7 +1470,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     job = runFork(
       Effect.gen(function* () {
         if (before !== null) yield* Effect.uninterruptible(Fiber.await(before));
-        if (written !== null) yield* Effect.andThen(ports.stepAside, ports.giveKeysBack);
+        if (written !== null) yield* ports.giveKeysBack;
         yield* serve(current).pipe(Effect.ensuring(endLoan(({ giveBack }) => giveBack)));
         if (request !== null) return;
         spoke();
