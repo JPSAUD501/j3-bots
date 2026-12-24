@@ -198,8 +198,9 @@ export interface PageDialogs {
   readonly stays: () => void;
   /**
    * Whether the page would object to its tab closing now, waits on an answer
-   * already, or is sending a form: asked of the page alone, with no one there
-   * to tell. One that does not answer in time counts as holding work.
+   * already, was just let go by one, or is sending a form: asked of the page
+   * alone, with no one there to tell. One that does not answer in time counts
+   * as holding work.
    */
   readonly holdsWork: Effect.Effect<boolean>;
   /**
@@ -866,6 +867,9 @@ export const watchPageDialogs = (
       askedToClose: () => closing !== null && question !== null,
       stays,
       holdsWork: Effect.suspend(() => {
+        // The person let it go with what it holds, as its window closes: that may yet be called
+        // off, and it stays then as it is.
+        if (mayGo) return Effect.succeed(true);
         if (mayLeave()) return Effect.succeed(false);
         if (closing !== null || question !== null || script !== null || sending())
           return Effect.succeed(true);

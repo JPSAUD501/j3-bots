@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @effect-diagnostics nodeBuiltinImport:off -- the session is written at once, the last time as the app quits, after which no fiber runs.
 import * as NodeFS from "node:fs";
-import { BrowserTabRef, DeviceId } from "@j3-bots/contracts";
+import { BrowserTabIcon, BrowserTabRef, DeviceId } from "@j3-bots/contracts";
 import {
   BrowserInternalPage,
   DesktopTabGroup,
@@ -36,6 +36,8 @@ const SessionTab = Schema.Struct({
    * a tab on no page it may keep.
    */
   history: Schema.NullOr(TabHistory).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /** Its site's icon, which it shows until its page opens; null as an earlier release kept it. */
+  icon: Schema.NullOr(BrowserTabIcon).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /** The app's own page it showed, on a tab with no page: it opens showing it again. */
   internal: Schema.NullOr(BrowserInternalPage),
   /** A bot was on it: its page says so from the start, as the server will. */
@@ -54,7 +56,7 @@ const SessionTab = Schema.Struct({
   device: Schema.NullOr(DeviceId),
 });
 
-/** The most tabs kept: the first ones, past which a launch would take long to open them all. */
+/** The most tabs kept: the first ones, past which the file would take long to write. */
 export const SESSION_TABS_KEPT = 500;
 
 /** A window of the browser as the app keeps it, with the shared tabs it held. */
@@ -159,7 +161,7 @@ export interface SessionStore {
 /**
  * The session kept in `file`, for as long as the scope lives. `now` says
  * what it is at the moment of writing, or null to keep the file as it is,
- * as while the last run's tabs open again. As the app begins to quit it is
+ * until the last run's tabs are back. As the app begins to quit it is
  * written a last time, and never again: the tabs closing as the app quits
  * are not the person closing them.
  */

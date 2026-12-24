@@ -20,7 +20,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
-import { type BaseWindow, type Session, WebContentsView } from "electron";
+import { type BaseWindow, type Session, type WebContents, WebContentsView } from "electron";
 
 // The shared sign-ins as the desktop's browser keeps them, read and written
 // through a probe: a view of the browser's partition that is never shown and
@@ -97,6 +97,44 @@ const webOrigin = (origin: string): string | null => {
   return parsed.origin;
 };
 
+const sendTo = (contents: WebContents) => (method: string, params?: object) =>
+  Effect.tryPromise({
+    try: (): Promise<unknown> => contents.debugger.sendCommand(method, params),
+    catch: (cause) => failed(`${method}: ${String(cause)}`),
+  });
+
+/**
+ * Has every request of `contents`, on a blank page of no one's and with no
+ * debugger yet, answered with an empty page: it then visits an origin with
+ * nothing sent, and without running any of its code.
+ */
+export const answerEmpty = Effect.fn("DesktopBrowser.answerEmpty")(function* (
+  contents: WebContents,
+) {
+  const send = sendTo(contents);
+  yield* Effect.try({
+    try: () => contents.debugger.attach("1.3"),
+    catch: (cause) => failed(`The probe's debugger did not attach: ${String(cause)}`),
+  });
+  contents.debugger.on("message", (_event, method, params) => {
+    if (method !== "Fetch.requestPaused") return;
+    const paused = decodeFetchPaused(params);
+    if (paused._tag === "None") return;
+    void contents.debugger
+      .sendCommand("Fetch.fulfillRequest", {
+        requestId: paused.value.requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: "content-type", value: "text/html" }],
+        body: EMPTY_PAGE,
+      })
+      .catch(() => undefined);
+  });
+  // A site's service worker would answer the probe's visit with the site itself: it is passed by.
+  yield* send("Network.enable", {});
+  yield* send("Network.setBypassServiceWorker", { bypass: true });
+  yield* send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+});
+
 /**
  * The sign-ins of `session`, for as long as the scope lives, through a
  * probe kept in `shelf`, the window of the tabs no other window shows,
@@ -128,37 +166,13 @@ export const makeSignIns = (
         }),
     );
     const contents = view.webContents;
-    const send = (method: string, params?: object) =>
-      Effect.tryPromise({
-        try: (): Promise<unknown> => contents.debugger.sendCommand(method, params),
-        catch: (cause) => failed(`${method}: ${String(cause)}`),
-      });
-    yield* Effect.try({
-      try: () => contents.debugger.attach("1.3"),
-      catch: (cause) => failed(`The probe's debugger did not attach: ${String(cause)}`),
-    });
-    contents.debugger.on("message", (_event, method, params) => {
-      if (method !== "Fetch.requestPaused") return;
-      const paused = decodeFetchPaused(params);
-      if (paused._tag === "None") return;
-      void contents.debugger
-        .sendCommand("Fetch.fulfillRequest", {
-          requestId: paused.value.requestId,
-          responseCode: 200,
-          responseHeaders: [{ name: "content-type", value: "text/html" }],
-          body: EMPTY_PAGE,
-        })
-        .catch(() => undefined);
-    });
+    const send = sendTo(contents);
     // A page first: a view that has loaded nothing has no renderer to enable domains in.
     yield* Effect.tryPromise({
       try: () => contents.loadURL("about:blank"),
       catch: (cause) => failed(`The probe did not open: ${String(cause)}`),
     });
-    // A site's service worker would answer the probe's visit with the site itself: it is passed by.
-    yield* send("Network.enable", {});
-    yield* send("Network.setBypassServiceWorker", { bypass: true });
-    yield* send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+    yield* answerEmpty(contents);
 
     // One piece of work at a time: the probe shows one origin at once.
     const lock = yield* Semaphore.make(1);

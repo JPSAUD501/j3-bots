@@ -87,7 +87,7 @@ export default defineConfig({
     },
     {
       ...shared(),
-      // The app's windows' preload, the tabs' pages' (pageKeys, pageGestures), the Chrome Web Store
+      // The app's windows' preload, the tabs' pages' (pageKeys, pageGestures, pageSleep), the Chrome Web Store
       // page's (decision 0129), the extensions' pages' and workers' (decision 0178), and the one that
       // dresses a run's windows on Wayland as the app's pages (decision 0193).
       entry: {
@@ -95,6 +95,7 @@ export default defineConfig({
         storePage: "src/browser/storePage.preload.ts",
         pageKeys: "src/browser/pageKeys.preload.ts",
         pageGestures: "src/browser/pageGestures.preload.ts",
+        pageSleep: "src/browser/pageSleep.preload.ts",
         extensionApi: "src/browser/extensionApi/extensionApi.preload.ts",
         pagesLook: "src/screen/overlay/pagesLook.preload.ts",
       },

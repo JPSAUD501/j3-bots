@@ -37,20 +37,22 @@ export const inIconWorld = (contents: WebContents, script: string): Effect.Effec
  * same for `ICON_SETTLE_MS`, the one `icons` resolves for them. `changed`
  * hears each icon the tab now shows, and a look that a newer one passed is
  * never told. It looks once as it starts too, since a tab it follows may
- * have loaded its page already, as a pop-up the app adopts has.
+ * have loaded its page already, as a pop-up the app adopts has. `from`: the
+ * icon the tab shows as this starts, if any, and the page it is of.
  */
 export const followIcon = (options: {
   readonly contents: WebContents;
   readonly icons: SiteIcons;
+  readonly from: { readonly icon: BrowserTabIcon | null; readonly url: string };
   /** How the host fetches icons. */
   readonly through: IconFetch;
   readonly changed: (icon: BrowserTabIcon | null) => void;
   /** Runs a look for as long as the tab lives. */
   readonly run: (look: Effect.Effect<void>) => void;
 }): void => {
-  const { contents, icons, through, changed, run } = options;
-  let shown: BrowserTabIcon | null = null;
-  let origin: string | null = null;
+  const { contents, icons, from, through, changed, run } = options;
+  let shown = from.icon;
+  let origin = shown === null ? null : iconOrigin(from.url);
   let looks = 0;
   const show = (icon: BrowserTabIcon | null) => {
     if (icon === shown) return;
@@ -87,8 +89,7 @@ export const followIcon = (options: {
   };
   contents.on("did-navigate", (_event, url) => arrived(url));
   contents.on("page-favicon-updated", (_event, favicons) => lookUp(favicons));
-  if (!contents.isDestroyed() && !contents.isLoading()) {
-    arrived(contents.getURL());
-    lookUp([]);
-  }
+  if (contents.isDestroyed()) return;
+  arrived(contents.getURL());
+  if (!contents.isLoading()) lookUp([]);
 };

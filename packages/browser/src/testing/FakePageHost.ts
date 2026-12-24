@@ -129,6 +129,8 @@ export interface FakeHostCall {
   readonly tab?: BrowserTabRef;
   /** For `tab.open` and `tab.automation`: whether a bot is on the tab, as the server said. */
   readonly automated?: boolean;
+  /** For `tab.automation`: whether a browser help card waits on the tab, as the server said. */
+  readonly helpWaits?: boolean;
   /** For `tab.open`: the group of tabs the bot asked the tab to go in. */
   readonly group?: BrowserTabGroupAsked;
   /** For `tab.screencast`: the size and quality asked for. */
@@ -160,6 +162,8 @@ export interface FakePageHost extends PageHost {
    * next only after the last is acknowledged, keeping the newest meanwhile.
    */
   readonly paint: (tab: BrowserTabRef) => Effect.Effect<void>;
+  /** The tab sleeps: it has no picture for a still, and wakes once it is watched. */
+  readonly sleeps: (tab: BrowserTabRef) => Effect.Effect<void>;
   /**
    * The host's sites change its cookies: the fake keeps the change and, as
    * a host with `changeEvents` does, reports it as `cookies.changed`.
@@ -346,6 +350,7 @@ export const makeFakePageHost = (
       files: true,
     };
     const watchers = new Map<BrowserTabRef, Watcher>();
+    const asleep = new Set<BrowserTabRef>();
     let frames = 0;
     const fromStore = yield* SubscriptionRef.make<ReadonlyArray<BrowserHeldExtension>>([]);
     let cards: ReadonlyArray<BrowserExtensionCard> = [];
@@ -722,10 +727,12 @@ export const makeFakePageHost = (
             height: 800,
           }),
         ),
-      screencast: ({ tab, maxWidth, maxHeight, quality }) =>
+      screencast: ({ tab, maxWidth, maxHeight, quality, still }) =>
         Stream.unwrap(
           Effect.gen(function* () {
             yield* find(tab);
+            if (still === true && asleep.has(tab)) return Stream.empty;
+            asleep.delete(tab);
             return Stream.callback<number, BrowserHostError>((queue) =>
               Effect.acquireRelease(
                 // Recorded once watching, so a test that waits for the call loses no picture.
@@ -776,10 +783,10 @@ export const makeFakePageHost = (
           }),
         ),
       input: ({ tab }) => onTab("tab.input", tab, () => Effect.void),
-      automation: ({ tab, automated }) =>
+      automation: ({ tab, automated, helpWaits = false }) =>
         Effect.andThen(
           Effect.sync(() => {
-            calls.push({ call: "tab.automation", tab, automated });
+            calls.push({ call: "tab.automation", tab, automated, helpWaits });
           }),
           Effect.suspend(() =>
             failing.delete("tab.automation")
@@ -994,6 +1001,10 @@ export const makeFakePageHost = (
       serve: (url, page) =>
         Effect.sync(() => {
           pages.set(url, page);
+        }),
+      sleeps: (tab) =>
+        Effect.sync(() => {
+          asleep.add(tab);
         }),
       paint: (tab) =>
         Effect.sync(() => {

@@ -64,6 +64,7 @@ export class Browser extends Context.Service<
     readonly view: (input: {
       readonly ref: BrowserTabRef;
       readonly size: () => BrowserViewSize;
+      readonly still?: boolean;
     }) => Effect.Effect<BrowserView, never, Scope.Scope>;
   }
 >()("@j3-bots/client-runtime/stores/Browser") {}
@@ -133,7 +134,7 @@ export const layer = Layer.effect(
     });
 
     const openView = browserViewOf({ lifecycle, network, makeWebSocket, policy });
-    const view = (input: { readonly ref: BrowserTabRef; readonly size: () => BrowserViewSize }) =>
+    const view: Browser["Service"]["view"] = (input) =>
       openView({
         ...input,
         address: (query) =>

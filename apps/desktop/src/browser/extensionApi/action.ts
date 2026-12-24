@@ -245,7 +245,7 @@ export const makeActionApi = (options: {
       Schema.Tuple([Schema.optional(Schema.Struct({ windowId: Schema.optional(Schema.Int) }))]),
       (extension) => {
         const tab = tabs.activeTab();
-        if (shown(extension, tab?.contents.id ?? null).popup === "")
+        if (shown(extension, tab?.id ?? null).popup === "")
           refuse("Extension does not have a popup on the active tab.");
         if (!options.popupAsked(extension)) refuse("Could not find an active browser window.");
       },
@@ -261,7 +261,7 @@ export const makeActionApi = (options: {
     pressed: (extension, tab) => {
       if (!shown(extension, tab).enabled) return;
       const found = tabs.byId(tab);
-      const details = found === undefined ? null : tabs.details(found.contents, extension);
+      const details = found === undefined ? null : tabs.details(found.id, extension);
       if (details === null) return;
       const name =
         extension.manifest.manifest_version === 2 ? "browserAction.onClicked" : "action.onClicked";

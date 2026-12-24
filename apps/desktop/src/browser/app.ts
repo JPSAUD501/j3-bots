@@ -68,6 +68,7 @@ import {
   CONTROLS_ROW,
   MAX_MENU_ROWS,
   type SearchEngine,
+  type SiteSettings,
   type MediaArtwork,
   type TabGroupId,
   type TabMedia,
@@ -108,7 +109,6 @@ import {
 import { colors } from "@j3-bots/design-tokens";
 import { hexColor } from "@j3-bots/design-tokens/raster";
 import * as Clock from "effect/Clock";
-import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
@@ -116,6 +116,7 @@ import * as FiberMap from "effect/FiberMap";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
@@ -218,20 +219,30 @@ import { suggestionsFor } from "./suggestions.ts";
 import { type HistoryStore, makeHistoryStore } from "./historyStore.ts";
 import { makeServerBookmarks } from "./serverBookmarks.ts";
 import { serveImport } from "./import/importer.ts";
-import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
+import {
+  type DesktopBrowser,
+  headedPages,
+  type LocalBrowserEvent,
+  loaded,
+  makeDesktopBrowser,
+  type SleepingTab,
+} from "./host.ts";
+import { siteOrigin } from "./permissions.ts";
 import { makeKept } from "./kept.ts";
 import { linkToServer, type ServerLink } from "./link.ts";
 import { makePageCertificates } from "./certificates.ts";
 import { asksToLeave } from "./pageDialogs.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { hostResolverOf, sameSecureDns } from "./connections.ts";
-import type { ExtensionHost } from "./extensionApi/loaded.ts";
+import type { ExtensionHost, HostTab } from "./extensionApi/loaded.ts";
 import { makeExtensions } from "./extensions.ts";
+import { framesOf } from "./frames.ts";
 import { servePageGestures } from "./pageGestures.ts";
 import { servePageKeys } from "./pageKeys.ts";
+import { servePageSleep } from "./pageSleep.ts";
 import { serveStorePage } from "./storePage.ts";
 import { fetchThroughPage } from "./pageFetch.ts";
-import { BROWSER_PARTITION, pageMayGo } from "./policy.ts";
+import { BROWSER_PARTITION, isPdfViewer, pageMayGo } from "./policy.ts";
 import {
   type BrowserSession,
   type ClosedKept,
@@ -241,7 +252,9 @@ import {
 } from "./sessionStore.ts";
 import { type OtherWindow, type TabMenuAction, type TabMenuLeaf, tabMenuOf } from "./tabMenu.ts";
 import { makeSiteBook } from "./siteStore.ts";
+import { memoryLow, pageNeeded, sleepUnused } from "./sleep.ts";
 import { type Closed, type ClosedTab, type Crashed, makeStrip, type StripTab } from "./strip.ts";
+import type { DesktopTab } from "./tab.ts";
 import { historyOf, shownPage, type TabHistory } from "./tabHistory.ts";
 import * as TabDrag from "./tabDrag.ts";
 import { translatable, translateWay } from "./translate.ts";
@@ -435,14 +448,23 @@ const stillOf = (image: NativeImage) =>
  */
 const STILL_WAIT_MS = 150;
 
+/** How long after a launch its tabs with something to do unseen wait to open: what is in front comes first. */
+const WORKING_AFTER = "5 seconds";
+/** How long each of them waits for a page to load, its own or another's, before the next opens. */
+const WORKING_LOADS = "20 seconds";
+
 /** The longest a browser's window waits for its page to lay out its tab before it shows anyway. */
 const REVEAL_WAIT = "5 seconds";
-/**
- * How long the link to the server waits for the last run's tabs to be open again, each under its
- * ref, before it dials all the same: a tab that never comes back keeps the browser off the server
- * no longer than this.
- */
-const RESTORE_WAIT = "10 seconds";
+
+/** Whether a tab on the pages of `history` can go back and forward. */
+const waysOf = (history: TabHistory | null) => ({
+  canGoBack: history !== null && history.index > 0,
+  canGoForward: history !== null && history.index < history.pages.length - 1,
+});
+
+/** Whether a site's pages may send the person notifications. */
+const allowsNotifications = ({ rules }: SiteSettings) =>
+  rules.some(({ permission, decision }) => permission === "notifications" && decision === "allow");
 
 /** Where a window's page has laid nothing out yet. */
 const NOWHERE: BrowserPlacement = { bounds: null, devTools: null, covered: false, tab: null };
@@ -675,6 +697,8 @@ export const serveBrowser = (options: {
      * view's capture gives what it drew last, which is not that page, or none.
      */
     const unseen = new Set<BrowserTabRef>();
+    /** The tabs whose page changed its title out of sight, as one that counts new messages does. */
+    const retitled = new Set<BrowserTabRef>();
     /** The tabs whose picture is taken once their page settles. */
     const settling = yield* FiberMap.make<BrowserTabRef>();
     /** The audio and video of each tab's page, once some has played there. */
@@ -856,8 +880,7 @@ export const serveBrowser = (options: {
 
     /**
      * A tab an extension opens (`chrome.tabs.create`), the person's, at `url` or blank: in
-     * `window`, or the one used last, at `index` there or beside its tab in front. Once the last
-     * run's tabs are back.
+     * `window`, or the one used last, at `index` there or beside its tab in front.
      */
     const openForExtension = Effect.fn("DesktopBrowser.openForExtension")(function* (asked: {
       readonly url: string | null;
@@ -865,7 +888,6 @@ export const serveBrowser = (options: {
       readonly window: BrowserWindowId | null;
       readonly index: number | "last" | null;
     }): Effect.fn.Return<WebContents, BrowserHostError> {
-      yield* Deferred.await(restored);
       const { url } = asked;
       if (url !== null && !pageMayGo(url))
         return yield* new BrowserHostError({
@@ -892,22 +914,55 @@ export const serveBrowser = (options: {
     });
     /** The windows the extensions see: the shared ones, as a private window's tabs are none of theirs. */
     const sharedWindows = () => strip.windows().filter((id) => strip.kindOf(id) === "shared");
+    /** The tabs an extension asked to keep from sleeping. */
+    const keptAwake = new Set<BrowserTabRef>();
     /** The browser as the extensions act on it (decision 0178): the shared tabs, the windows, and the person's commands. */
     const extensionHost: ExtensionHost = {
       tabs: () =>
         sharedWindows().flatMap((window) =>
-          strip.order(window).flatMap((ref) => {
-            const tab = browser.tab(ref);
+          strip.order(window).flatMap((ref): ReadonlyArray<HostTab> => {
             const at = strip.at(ref);
-            if (tab === undefined || at === undefined || tab.private || tab.contents.isDestroyed())
-              return [];
-            return [{ ref, contents: tab.contents, window, pinned: at.pinned, group: at.group }];
+            if (at === undefined) return [];
+            const place = {
+              ref,
+              window,
+              pinned: at.pinned,
+              group: at.group,
+              autoDiscardable: !keptAwake.has(ref),
+            };
+            const asleep = browser.asleep(ref);
+            if (asleep !== undefined) {
+              const { url, title, muted } = asleep;
+              const page = {
+                _tag: "asleep",
+                url,
+                title,
+                muted,
+                ...waysOf(headedPages(asleep)),
+              } as const;
+              return [{ ...place, id: asleep.pageId, page, zoom: zooms.of(url) / 100 }];
+            }
+            const tab = browser.tab(ref);
+            if (tab === undefined || tab.private || tab.contents.isDestroyed()) return [];
+            const { contents } = tab;
+            return [
+              {
+                ...place,
+                id: contents.id,
+                page: { _tag: "awake", contents } as const,
+                zoom: contents.getZoomFactor(),
+              },
+            ];
           }),
         ),
       groups: () =>
         strip
           .windows()
           .flatMap((window) => strip.groups(window).map((group) => ({ group, window }))),
+      setAutoDiscardable: (ref, may) => {
+        if (may) keptAwake.delete(ref);
+        else keptAwake.add(ref);
+      },
       groupTabs: (refs, into, window) => {
         // Those of another window come over first, last of it, as in Chrome: its tab in front stays.
         const front = strip.front(window);
@@ -961,23 +1016,34 @@ export const serveBrowser = (options: {
         if (first !== undefined && focused) show(first.ref);
         return into;
       },
-      bringToFront: (contents) => {
-        const tab = browser.tabOf(contents);
-        const id = tab === undefined ? undefined : strip.windowOf(tab.ref);
-        if (tab === undefined || id === undefined || tab.automated()) return false;
-        if (strip.front(id) !== tab.ref) show(tab.ref);
+      bringToFront: (ref) => {
+        const id = strip.windowOf(ref);
+        const botOn = browser.asleep(ref)?.automated ?? browser.tab(ref)?.automated() ?? true;
+        if (id === undefined || botOn) return false;
+        if (strip.front(id) !== ref) show(ref);
         return true;
       },
-      closeTab: (contents) => {
-        const tab = browser.tabOf(contents);
-        if (tab !== undefined) closeTabs([tab.ref]);
-      },
-      navigate: (host, url) => {
-        const tab = browser.tab(host.ref);
-        if (tab === undefined || tab.contents.isDestroyed()) return;
-        runFork(browser.personUsed(host.ref));
-        tab.go(url, () => void tab.contents.loadURL(url).catch(() => undefined));
-      },
+      closeTab: (ref) => closeTabs([ref]),
+      wake: (ref) =>
+        runPromise(
+          Effect.andThen(browser.wake(ref), () => {
+            const tab = browser.tab(ref);
+            return tab === undefined
+              ? Effect.fail(new BrowserHostError({ reason: "no-tab" }))
+              : Effect.succeed(tab.contents);
+          }),
+        ),
+      navigate: ({ ref }, url) =>
+        runFork(
+          Effect.andThen(browser.personUsed(ref), browser.wake(ref, { url })).pipe(
+            Effect.map((went) => {
+              const tab = went ? undefined : browser.tab(ref);
+              if (tab === undefined || tab.contents.isDestroyed()) return;
+              tab.go(url, () => void tab.contents.loadURL(url).catch(() => undefined));
+            }),
+            Effect.catch((error) => Effect.logWarning("A tab did not open again", error)),
+          ),
+        ),
       mayGo: pageMayGo,
     };
     /**
@@ -1107,6 +1173,10 @@ export const serveBrowser = (options: {
     const pageKeys = yield* servePageKeys({
       preload: path.join(path.dirname(options.preload), "pageKeys.cjs"),
     });
+    // What the page of a tab keeps across the tab's sleep.
+    const pageSleep = yield* servePageSleep({
+      preload: path.join(path.dirname(options.preload), "pageSleep.cjs"),
+    });
     // The person's swipes between pages, and a Mac mouse's back and forward buttons.
     const pageGestures = yield* servePageGestures({
       preload: path.join(path.dirname(options.preload), "pageGestures.cjs"),
@@ -1136,6 +1206,25 @@ export const serveBrowser = (options: {
           ),
       },
       pagesReady: options.protectedMedia.settled,
+      pageSize: (ref) => pageRoom(ref),
+      // From before the page's first load, which may be of a tab that wakes.
+      pageComing: (page) => {
+        certificates.watch(page);
+        // A site asks for a certificate of the person's: they choose, as Chrome asks, where
+        // Electron would send the first one there is.
+        page.contents.on("select-client-certificate", (asked, url, offered, send) => {
+          // No window draws the tab yet, for them to choose.
+          if (browser.tab(page.ref) === undefined && browser.asleep(page.ref) === undefined) return;
+          asked.preventDefault();
+          permissions.chooseCertificate(page, url, offered, (certificate) => {
+            if (certificate !== null) send(certificate);
+            // Electron's typings ask for a certificate; called with none, it sends none
+            // (**Read** in Electron 44's `electron_api_app.cc`, `OnClientCertificateSelected`).
+            else Reflect.apply(send, undefined, []);
+          });
+        });
+      },
+      pageSleep,
       // A bot sees and acts on the page itself: the article over it goes before the bot's step.
       driving: (tab) => Effect.suspend(() => leaveReader(tab.ref, tab.contents)),
       // A card is filled once the person says so here: with Touch ID where this Mac has it, or
@@ -1172,6 +1261,7 @@ export const serveBrowser = (options: {
         }),
       sessionReady: (session) => {
         pageKeys.prepare(session);
+        pageSleep.prepare(session);
         pageGestures.prepare(session);
       },
       // Where extensions cannot run, the server follows none from here and hands here no change.
@@ -1328,12 +1418,11 @@ export const serveBrowser = (options: {
     };
     yield* serveImport({ fromApp: options.fromApp, history, browser });
 
-    /**
-     * The shared tabs open now, as the next launch opens them again; null while the last run's
-     * still open again, when what is open is not all of them yet.
-     */
+    /** The last run's windows are back, or among what was closed: what is open is all there is. */
+    let lastRunBack = false;
+    /** The shared tabs open now, those asleep too, as the next launch opens them again. */
     const sessionNow = (): BrowserSession | null => {
-      if (restoring) return null;
+      if (!lastRunBack) return null;
       let room = SESSION_TABS_KEPT;
       // A private window leaves nothing to open again.
       const windows = strip
@@ -1356,6 +1445,7 @@ export const serveBrowser = (options: {
                     ref,
                     url: at.url.slice(0, 8192),
                     history: at.crashed.history,
+                    icon: browser.siteIcon(at.url),
                     internal: null,
                     automated: false,
                     pinned: at.pinned,
@@ -1365,7 +1455,27 @@ export const serveBrowser = (options: {
                   },
                 ];
               }
-              if (tab === undefined || at === undefined || tab.contents.isDestroyed()) return [];
+              if (at === undefined) return [];
+              const asleep = browser.asleep(ref);
+              if (asleep !== undefined) {
+                const internal = asleep.url === "" ? at.internal : null;
+                if (asleep.url === "" && internal === null) return [];
+                return [
+                  {
+                    ref,
+                    url: asleep.url.slice(0, 8192),
+                    history: asleep.history,
+                    icon: asleep.icon,
+                    internal,
+                    automated: asleep.automated,
+                    pinned: at.pinned,
+                    group: at.group,
+                    muted: asleep.muted,
+                    device: browser.heardBy(ref),
+                  },
+                ];
+              }
+              if (tab === undefined || tab.contents.isDestroyed()) return [];
               const url = shownUrl(tab.contents).slice(0, 8192);
               // The app's own page the tab shows, as the tab shows it: on its blank page alone.
               const internal = url === "" ? at.internal : null;
@@ -1376,6 +1486,7 @@ export const serveBrowser = (options: {
                   ref,
                   url,
                   history: historyOf(tab.contents),
+                  icon: browser.icon(ref),
                   internal,
                   automated: tab.automated(),
                   pinned: at.pinned,
@@ -1432,20 +1543,10 @@ export const serveBrowser = (options: {
     let startup = (yield* settings.get).browserStartup;
     /** The last run's windows open again as they were, rather than kept among what was closed. */
     const continuing = startup._tag === "continue";
-    /** Whether the last run's tabs are still being opened again: what is open meanwhile is not all. */
-    let restoring =
-      continuing &&
-      tabsKept.saved !== null &&
-      tabsKept.saved.windows.some((kept) => kept.tabs.length > 0);
     /** The browser opened since the app started: the pages it starts on are behind it. */
     let started = false;
     /** The app is quitting: a window held back to save its place lets the quit go on after. */
     let appQuitting = false;
-    /** The tab last shown to the person while the last run's came back: its window stays the one used last. */
-    let shownWhileRestoring: BrowserTabRef | null = null;
-    /** Done once they are, or at once when none were kept. */
-    const restored = yield* Deferred.make<void>();
-    if (!restoring) Deferred.doneUnsafe(restored, Effect.void);
 
     // -----------------------------------------------------------------------
     // What the windows show
@@ -1495,14 +1596,14 @@ export const serveBrowser = (options: {
         : null;
     };
 
-    /** A tab whose page crashed, as the windows draw it: its place, its address and its title. */
-    const crashedNow = (ref: BrowserTabRef, at: StripTab, crashed: Crashed) => {
-      const url = shown(at.url).slice(0, 8192);
+    /** A tab with no page, as the windows draw it: its place, its address and its title. */
+    const pagelessNow = (ref: BrowserTabRef, at: StripTab, address: string, title: string) => {
+      const url = shown(address).slice(0, 8192);
       const id = strip.windowOf(ref);
       return {
         ref,
         url,
-        title: crashed.title.slice(0, 1024),
+        title: title.slice(0, 1024),
         loading: false,
         waiting: false,
         canGoBack: false,
@@ -1513,7 +1614,8 @@ export const serveBrowser = (options: {
         pending: null,
         failed: null,
         unsafe: false,
-        crashed: true,
+        crashed: false,
+        asleep: false,
         internal: null,
         pinned: at.pinned,
         group: at.group,
@@ -1538,12 +1640,52 @@ export const serveBrowser = (options: {
         otherBrowser: null,
       } satisfies DesktopBrowserTab;
     };
+    const crashedNow = (ref: BrowserTabRef, at: StripTab, crashed: Crashed): DesktopBrowserTab => ({
+      ...pagelessNow(ref, at, at.url, crashed.title),
+      crashed: true,
+    });
+    /** A tab that sleeps: what its page showed, and that it loads as it wakes. */
+    const asleepNow = (at: StripTab, asleep: SleepingTab): DesktopBrowserTab => {
+      const now = pagelessNow(asleep.ref, at, asleep.url, asleep.title);
+      const to = asleep.waking?.to ?? null;
+      // Where someone takes it shows from then on, as for a tab that is awake.
+      const pending = shown(
+        to === null || to === "page"
+          ? ""
+          : "url" in to
+            ? to.url
+            : to.entry === asleep.pages?.index
+              ? ""
+              : (asleep.pages?.pages[to.entry]?.url ?? ""),
+      ).slice(0, 8192);
+      const loads = to !== null && (now.url !== "" || pending !== "");
+      return {
+        ...now,
+        ...waysOf(headedPages(asleep)),
+        asleep: true,
+        loading: loads,
+        waiting: loads,
+        pending: pending === "" ? null : pending,
+        zoom: zooms.of(asleep.url),
+        internal: now.url === "" ? at.internal : null,
+        muted: asleep.muted,
+        icon: asleep.icon,
+        botOn: asleep.automated,
+        // What its site asks as it loads.
+        asking: permissions.asking(asleep.ref),
+        signIn: browser.signIn(asleep.ref),
+        extensionTab: asleep.pageId,
+      };
+    };
 
     const tabNow = (ref: BrowserTabRef): DesktopBrowserTab | null => {
       const tab = browser.tab(ref);
       const at = strip.at(ref);
-      if (at !== undefined && at.crashed !== null) return crashedNow(ref, at, at.crashed);
-      if (tab === undefined || at === undefined || tab.contents.isDestroyed()) return null;
+      if (at === undefined) return null;
+      if (at.crashed !== null) return crashedNow(ref, at, at.crashed);
+      const asleep = browser.asleep(ref);
+      if (asleep !== undefined) return asleepNow(at, asleep);
+      if (tab === undefined || tab.contents.isDestroyed()) return null;
       const { contents } = tab;
       const url = shownUrl(contents).slice(0, 8192);
       // Where it is made to go shows from then on, though its page may take a moment to be left.
@@ -1573,6 +1715,7 @@ export const serveBrowser = (options: {
               },
         unsafe: at.failed === null && certificates.unsafe(tab),
         crashed: false,
+        asleep: false,
         internal: url === "" ? at.internal : null,
         pinned: at.pinned,
         group: at.group,
@@ -1686,7 +1829,7 @@ export const serveBrowser = (options: {
           }
           case "earlier": {
             // Its tabs a bot has opened again since are open, not in it.
-            const left = entry.kept.tabs.filter((tab) => browser.tab(tab.ref) === undefined);
+            const left = entry.kept.tabs.filter((tab) => strip.at(tab.ref) === undefined);
             return left.length === 0
               ? []
               : [{ _tag: "window", id: entry.id, tabs: left.map(earlierTabNow) }];
@@ -1883,6 +2026,7 @@ export const serveBrowser = (options: {
       }
       const { width, height } = pane.window.getContentBounds();
       unseen.delete(ref);
+      retitled.delete(ref);
       browser.show(ref, pane.window, filling ? { x: 0, y: 0, width, height } : scaled(bounds));
       devTools.place(
         ref,
@@ -1936,6 +2080,15 @@ export const serveBrowser = (options: {
 
     /** The tab the person looked at when the windows last heard: an extension's popup is of that tab. */
     let toldFront: BrowserTabRef | null = null;
+    /** Opens the page of `ref` again: one that cannot open leaves its tab as a crashed one. */
+    const wake = (ref: BrowserTabRef) =>
+      runFork(
+        browser
+          .wake(ref)
+          .pipe(Effect.catch((error) => Effect.logWarning("A tab did not open again", error))),
+      );
+    /** The tabs in front whose page the person stopped on its way back: each stays without until it is used. */
+    const cutShort = new Set<BrowserTabRef>();
     let scheduled = false;
     /** Tells the windows the browser's state now, and draws it. */
     const tell = () => {
@@ -1946,6 +2099,14 @@ export const serveBrowser = (options: {
         extensions.closePopup();
         autofill.hide();
       }
+      // The tab in front of an open window has its page; the others wait asleep until they are used.
+      const fronts = new Set([...panes.values()].map((pane) => strip.front(pane.id)));
+      for (const ref of cutShort) if (!fronts.has(ref)) cutShort.delete(ref);
+      for (const front of fronts) {
+        const asleep = front === null ? undefined : browser.asleep(front);
+        if (asleep !== undefined && asleep.waking === null && !cutShort.has(asleep.ref))
+          wake(asleep.ref);
+      }
       const stateFor = stateNow();
       for (const { window, here } of pagesNow()) {
         if (!window.isDestroyed())
@@ -1953,7 +2114,7 @@ export const serveBrowser = (options: {
       }
       runFork(browser.grouped(groupedNow(stateFor(null))));
       draw();
-      if (!restoring) tabsKept.changed();
+      tabsKept.changed();
       closeEmpty();
       extensions.browserChanged();
     };
@@ -2099,6 +2260,25 @@ export const serveBrowser = (options: {
         relaunchCommand: windowsCommandLine(webApps.launch(appId)),
         relaunchDisplayName: webApps.get(appId)?.name ?? BROWSER_NAME,
       });
+    };
+
+    /** The room for a page in `ref`'s window, or in the one a tab not in one yet would open in. */
+    const pageRoom = (ref: BrowserTabRef): { width: number; height: number } | null => {
+      const id = strip.windowOf(ref) ?? lastPane()?.id;
+      if (id === undefined) return null;
+      const pane = panes.get(id);
+      const bounds = pane?.placement.bounds ?? null;
+      if (pane !== undefined && !pane.window.isDestroyed() && bounds !== null) {
+        const scale = pane.window.webContents.getZoomFactor();
+        const width = Math.round(bounds.width * scale);
+        const height = Math.round(bounds.height * scale);
+        return width > 0 && height > 0 ? { width, height } : null;
+      }
+      // With nothing laid out in it yet, as wide as it opens: a page wraps by its width.
+      const place = placeOf(id);
+      if (place === null) return null;
+      const { width, height } = place.maximized ? screen.getDisplayMatching(place).workArea : place;
+      return { width, height };
     };
 
     /** Opens `id`'s window, or answers it where it is open or on its way. */
@@ -2384,7 +2564,6 @@ export const serveBrowser = (options: {
     const show = (ref: BrowserTabRef) => {
       const id = strip.windowOf(ref);
       if (id === undefined) return;
-      if (restoring) shownWhileRestoring = ref;
       // The tab that leaves the front is kept as it looked, for its preview.
       const leaving = strip.front(id);
       if (leaving !== null && leaving !== ref) capturePreview(leaving);
@@ -2662,37 +2841,21 @@ export const serveBrowser = (options: {
     // -----------------------------------------------------------------------
     // Each tab, as the browser tells of it
 
-    /**
-     * The tabs of the last run on their way back to their page, by its address. A page coming
-     * back is no visit the person made, and the history keeps none; Chromium loads it as a
-     * reload, which it lists but counts for none.
-     */
-    const returning = new Map<BrowserTabRef, string>();
-
     const follow = (event: LocalBrowserEvent) =>
       Effect.sync(() => {
         switch (event.type) {
           case "opened": {
             const { tab, opener } = event;
+            // It closed before this was heard, which comes next.
+            if (tab.contents.isDestroyed()) return;
             strip.opened(tab.ref, kindOfTab(tab), opener);
-            // A crashed tab opened again under its ref has a page once more.
+            // A tab that crashed or slept has a page once more, under its ref.
             strip.crashed(tab.ref, null);
+            cutShort.delete(tab.ref);
             // A bot's tab for a task goes with its other tabs of that task.
             if (event.group !== null) strip.joinNamed(tab.ref, event.group);
             if (!tab.private) extensions.tabOpened(tab.contents);
-            // A site asks for a certificate of the person's: they choose, as Chrome asks, where
-            // Electron would send the first one there is.
-            tab.contents.on("select-client-certificate", (asked, url, offered, send) => {
-              asked.preventDefault();
-              permissions.chooseCertificate(tab, url, offered, (certificate) => {
-                if (certificate !== null) send(certificate);
-                // Electron's typings ask for a certificate; called with none, it sends none
-                // (**Read** in Electron 44's `electron_api_app.cc`, `OnClientCertificateSelected`).
-                else Reflect.apply(send, undefined, []);
-              });
-            });
-            certificates.watch(tab);
-            watch(tab.ref, tab.contents);
+            watch(tab, event.visits);
             spellIn(tab.contents.session);
             // A page the person opened from their tab comes in front of them.
             if (opener !== null && !event.background) {
@@ -2722,6 +2885,18 @@ export const serveBrowser = (options: {
               pane.window.isFocused()
             )
               pane.window.webContents.focus();
+            changed();
+            return;
+          }
+          case "slept": {
+            const { tab } = event;
+            if (event.cutShort) cutShort.add(tab);
+            // Its picture stays, for its preview.
+            const picture = previews.get(tab);
+            forgetPage(tab);
+            permissions.slept(tab);
+            if (picture !== undefined) previews.set(tab, picture);
+            strip.find(tab, "");
             changed();
             return;
           }
@@ -2760,6 +2935,7 @@ export const serveBrowser = (options: {
             // A page whose process went stays as a crashed tab, which the person reloads or closes.
             if (event.crashed && strip.at(event.tab) !== undefined) {
               forgetPage(event.tab);
+              permissions.closed(event.tab);
               strip.crashed(event.tab, { title: event.title, history: event.history });
               changed();
               return;
@@ -2772,12 +2948,11 @@ export const serveBrowser = (options: {
 
     /** What the app keeps of `ref`'s page, which is gone. */
     const forgetPage = (ref: BrowserTabRef) => {
-      permissions.closed(ref);
       certificates.closed(ref);
       previews.delete(ref);
       passkeys.delete(ref);
       unseen.delete(ref);
-      returning.delete(ref);
+      retitled.delete(ref);
       runFork(FiberMap.remove(settling, ref));
       forgetMedia(ref);
       mediaReaders.delete(ref);
@@ -2794,15 +2969,20 @@ export const serveBrowser = (options: {
     /** `ref` closed, with its pages as it closed (`history`): it leaves its window. */
     const tabGone = (ref: BrowserTabRef, history: TabHistory | null) => {
       forgetPage(ref);
+      keptAwake.delete(ref);
+      permissions.closed(ref);
       const left = strip.closed(ref, history);
       // The person now looks at the tab that took its place, if the window shows it.
       if (left?.wasFront === true) focusOn(lookedAt());
       changed();
     };
 
-    /** Listens to what a tab's page does that the windows show. */
-    const watch = (ref: BrowserTabRef, contents: WebContents) => {
-      const isPrivate = browser.tab(ref)?.private ?? true;
+    /**
+     * Listens to what a tab's page does that the windows show. `visits`: the page it is on is one
+     * someone has just taken it to.
+     */
+    const watch = (tab: DesktopTab, visits: boolean) => {
+      const { ref, contents, private: isPrivate } = tab;
       // The entry the page last stood at in its tab's history: a page that commits at it again,
       // with the history as it was, is the page loaded again, a reload in Chromium's terms.
       let standing: {
@@ -2815,12 +2995,33 @@ export const serveBrowser = (options: {
         index: contents.navigationHistory.getActiveIndex(),
         length: contents.navigationHistory.length(),
       });
+      // A site's first page after a launch takes the zoom the person kept for it; Chromium
+      // holds it for the site's next pages while the app runs. A private tab keeps none:
+      // Chromium holds what the person gave it while the private windows' partition lives.
+      const zoomAsKept = (url: string) => {
+        if (isPrivate) return;
+        const kept = zooms.of(url);
+        if (Math.round(contents.getZoomFactor() * 100) !== kept) contents.setZoomFactor(kept / 100);
+      };
+      /** Keeps the page the tab came to in the history: a reload counts for no visit. */
+      const visited = (url: string, reload: boolean) => {
+        if (isPrivate || !/^https?:/.test(url)) return;
+        const by = visitorOn(ref);
+        runFork(
+          Effect.map(Clock.currentTimeMillis, (at) =>
+            history.visited({ url, title: contents.getTitle(), at, by }, reload),
+          ),
+        );
+      };
       // A tab whose first page came before it was told of, as one opened on the pages it had.
       const first = shownUrl(contents);
       if (first !== "") {
         strip.navigated(ref, first);
         standing = standingNow(first);
+        zoomAsKept(first);
+        if (visits && tab.failed() === null) visited(first, false);
       }
+      strip.failed(ref, tab.failed());
       contents.on("did-start-loading", changed);
       contents.on("did-stop-loading", () => {
         // A page that settles in front is kept as it looks, for its preview once it is not.
@@ -2839,7 +3040,6 @@ export const serveBrowser = (options: {
         if (!isPrivate) webApps.check(ref, contents);
         // Whatever was on its way arrived, failed or turned into a download.
         strip.pending(ref, null);
-        returning.delete(ref);
         changed();
       });
       contents.on("audio-state-changed", changed);
@@ -2864,6 +3064,7 @@ export const serveBrowser = (options: {
         const url = shownUrl(contents);
         // The title a page settles on names it in the history.
         if (!isPrivate && url !== "") history.retitled(url, title);
+        if (!contents.isLoading() && !drawn(ref)) retitled.add(ref);
         changed();
       });
       contents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
@@ -2883,10 +3084,8 @@ export const serveBrowser = (options: {
           const asked =
             (browser.tab(ref)?.takeNavigationAsked() ?? false) &&
             (details.initiator === null || details.initiator === undefined);
-          strip.failed(ref, null);
+          strip.failed(ref, tab.failed());
           strip.pending(ref, asked ? details.url : null);
-          // Anything but the page coming back is a navigation of its own.
-          if (asked || returning.get(ref) !== details.url) returning.delete(ref);
         }
         changed();
       });
@@ -2905,15 +3104,7 @@ export const serveBrowser = (options: {
         reading.delete(ref);
         webApps.forget(ref);
         if (url !== "about:blank") strip.navigated(ref, url);
-        // A site's first page after a launch takes the zoom the person kept for it; Chromium
-        // holds it for the site's next pages while the app runs. A private tab keeps none:
-        // Chromium holds what the person gave it while the private windows' partition lives.
-        if (!isPrivate) {
-          const kept = zooms.of(url);
-          if (Math.round(contents.getZoomFactor() * 100) !== kept) {
-            contents.setZoomFactor(kept / 100);
-          }
-        }
+        zoomAsKept(url);
         const before = standing;
         standing = standingNow(url);
         if (browser.tab(ref)?.view.getVisible() === false) unseen.add(ref);
@@ -2923,27 +3114,17 @@ export const serveBrowser = (options: {
           before.url === url &&
           before.index === standing.index &&
           before.length === standing.length;
-        const returned = returning.delete(ref);
         // As Chromium's history: back and forward are visits, a reload one that counts for none.
-        if (!isPrivate && !returned && /^https?:/.test(url)) {
-          const by = visitorOn(ref);
-          runFork(
-            Effect.map(Clock.currentTimeMillis, (at) =>
-              history.visited({ url, title: contents.getTitle(), at, by }, reload),
-            ),
-          );
-        }
+        visited(url, reload);
         changed();
       });
-      contents.on("did-fail-load", (_event, code, error, url, isMainFrame) => {
+      contents.on("did-fail-load", (_event, _code, _error, url, isMainFrame) => {
         if (!isMainFrame || asksToLeave(url)) return;
-        returning.delete(ref);
         // Its error page commits with no `did-navigate`: the page that commits next is no reload.
         standing = null;
         // Another navigation that cut this one short is still on its way.
         if (strip.at(ref)?.pending === url) strip.pending(ref, null);
-        // -3: cut short by another navigation, or stopped; not a failure to show.
-        if (code !== -3) strip.failed(ref, { url, code, error });
+        strip.failed(ref, tab.failed());
       });
       // Ctrl and the wheel, or a pinch, zoom as the zoom's keys do: where the tab shows, its window
       // zooms it and shows the zoom's bubble, as Chrome does.
@@ -3049,7 +3230,15 @@ export const serveBrowser = (options: {
       });
     };
 
-    yield* browser.local.pipe(Stream.runForEach(follow), Effect.forkScoped);
+    yield* browser.local.pipe(
+      Stream.runForEach((event) =>
+        // The tabs told of after one that went wrong are heard all the same.
+        Effect.catchDefect(follow(event), (cause) =>
+          Effect.logWarning("The app did not follow a tab", cause),
+        ),
+      ),
+      Effect.forkScoped,
+    );
 
     /** Keeps the zoom the person gave a shared tab's site; a private tab's is forgotten with it. */
     const zoomed = (ref: BrowserTabRef, contents: WebContents) => {
@@ -3817,8 +4006,8 @@ export const serveBrowser = (options: {
     const focusPage = (ref: BrowserTabRef) => {
       const tab = browser.tab(ref);
       const pane = paneOf(ref);
-      if (pane === undefined || tab === undefined || !pane.window.isFocused()) return;
-      if (drawn(ref)) tab.contents.focus();
+      if (pane === undefined || !pane.window.isFocused()) return;
+      if (tab !== undefined && drawn(ref)) tab.contents.focus();
       else refocus.add(ref);
     };
 
@@ -3867,7 +4056,7 @@ export const serveBrowser = (options: {
             extensions.state().unavailable !== null ||
             !translatable(
               tab.contents.getURL(),
-              tab.contents.mainFrame.framesInSubtree.map((frame) => frame.url),
+              framesOf(tab.contents).map((frame) => frame.url),
             )
               ? null
               : translateWay(extensions.state().extensions)._tag === "store"
@@ -3932,82 +4121,68 @@ export const serveBrowser = (options: {
       );
     };
 
+    /** Whether the person lets the site of `url` send notifications. */
+    const notifies = (url: string) => {
+      const origin = siteOrigin(url);
+      return permissions
+        .sites()
+        .some((site) => site.origin === origin && allowsNotifications(site));
+    };
+    /** Tabs of an earlier launch with something to do unseen: they wake without being used. */
+    const working = yield* Queue.unbounded<BrowserTabRef>();
+    // One at a time, and behind what loads for the person: each waits its turn.
+    yield* Effect.sleep(WORKING_AFTER).pipe(
+      Effect.andThen(
+        Effect.forever(
+          Effect.gen(function* () {
+            const ref = yield* Queue.take(working);
+            for (const { contents } of browser.tabs())
+              yield* Effect.timeoutOption(loaded(contents), WORKING_LOADS);
+            yield* browser.wake(ref).pipe(Effect.timeoutOption(WORKING_LOADS), Effect.ignore);
+          }),
+        ),
+      ),
+      Effect.forkScoped,
+    );
+
     /**
      * Opens again `keptWindow`, a window a launch kept, in a window of its
-     * own: its shared tabs under their refs, each on its pages, in their
-     * order, pinned, grouped and muted as they were, with its tab in front in
-     * front, put away where it was until it is shown. Its tabs open together,
-     * and each takes its place among those back already as it comes, so a
-     * slow page holds back none of the others; a tab open already, as one a
-     * bot opened again meanwhile, stays where it is. Answers the window, or
-     * `null` when none of its tabs opened again.
+     * own: its shared tabs under their refs, in their order, pinned, grouped
+     * and muted as they were, with its tab in front in front, put away where
+     * it was until it is shown. Each sleeps until it is used, and opens then
+     * on its pages, but a pinned one, or one of a site that may send
+     * notifications, opens by itself in a while; a tab open already, as one a bot opened again meanwhile,
+     * stays where it is. Answers the window, or `null` when it held no other.
      */
-    const bringBack = Effect.fn("DesktopBrowser.bringBack")(function* (keptWindow: SessionWindow) {
-      // Made as its first tab comes back: one with no tab yet would be forgotten as empty, as a
-      // tab the browser placed in it first leaves for its own.
-      let id: BrowserWindowId | null = null;
-      /** Its tabs back so far. */
-      const back = new Set<BrowserTabRef>();
-      const order = keptWindow.tabs.map((each) => each.ref);
-      const comeBack = Effect.fn("DesktopBrowser.comeBack")(function* (
-        kept: SessionWindow["tabs"][number],
-      ) {
-        if (browser.tab(kept.ref) !== undefined) return;
-        // A page coming back on its own address is no visit; one on its pages commits before its
-        // tab is watched.
-        if (kept.history === null && kept.url !== "") returning.set(kept.ref, kept.url);
-        const tab = yield* browser
-          .restore({
-            ref: kept.ref,
-            url: kept.url,
-            history: kept.history,
-            automated: kept.automated,
-            device: kept.device,
-          })
-          .pipe(
-            Effect.catch((error) =>
-              Effect.as(
-                Effect.logWarning("A tab of a kept window did not open again", error),
-                null,
-              ),
-            ),
-          );
-        if (tab === null) {
-          returning.delete(kept.ref);
-          return;
-        }
-        const index = order.slice(0, order.indexOf(kept.ref)).filter((ref) => back.has(ref)).length;
-        back.add(kept.ref);
-        if (id === null) {
-          id = strip.newWindow("shared");
-          strip.name(id, keptWindow.name);
-          if (keptWindow.place !== null) places.set(id, keptWindow.place);
-        }
-        strip.openedByPerson(tab.ref, "shared", null, id);
-        if (kept.pinned) strip.pin(tab.ref, true);
+    const bringBack = (keptWindow: SessionWindow): BrowserWindowId | null => {
+      const coming = keptWindow.tabs.filter(
+        (kept) => strip.at(kept.ref) === undefined && browser.restore(kept),
+      );
+      if (coming.length === 0) return null;
+      const id = strip.newWindow("shared");
+      strip.name(id, keptWindow.name);
+      if (keptWindow.place !== null) places.set(id, keptWindow.place);
+      for (const [index, kept] of coming.entries()) {
+        const { ref } = kept;
+        strip.openedByPerson(ref, "shared", null, id);
+        if (kept.pinned) strip.pin(ref, true);
         // Open while its tabs come back: it collapses again once they all have.
         const group = keptWindow.groups.find((each) => each.id === kept.group);
-        if (group !== undefined && !kept.pinned)
-          strip.join(tab.ref, { ...group, collapsed: false });
-        strip.move(tab.ref, index, kept.pinned ? null : (group?.id ?? null));
-        if (kept.internal !== null) strip.showPage(tab.ref, kept.internal);
-        if (kept.muted) tab.contents.setAudioMuted(true);
-        if (keptWindow.front === kept.ref) strip.put(tab.ref);
-      });
-      yield* Effect.forEach(keptWindow.tabs, comeBack, { concurrency: "unbounded", discard: true });
-      if (id !== null) {
-        for (const group of keptWindow.groups) {
-          if (group.collapsed) strip.editGroup(group.id, { collapsed: true });
-        }
+        if (group !== undefined && !kept.pinned) strip.join(ref, { ...group, collapsed: false });
+        strip.move(ref, index, kept.pinned ? null : (group?.id ?? null));
+        strip.navigated(ref, kept.url);
+        if (kept.internal !== null) strip.showPage(ref, kept.internal);
+        if (keptWindow.front === ref) strip.put(ref);
+        if (kept.url !== "" && (kept.pinned || notifies(kept.url))) Queue.offerUnsafe(working, ref);
       }
+      for (const group of keptWindow.groups)
+        if (group.collapsed) strip.editGroup(group.id, { collapsed: true });
       return id;
-    });
+    };
 
     // The last run's shared tabs, as the person chose to start (`BrowserStartup`): open again in
-    // their windows, the one used last last, a tab the person was shown meanwhile, as a link the
-    // app was launched with, keeping its window the one used last; or their windows kept among
-    // what was closed, the one used last first, to open again whole. What it could open again is
-    // kept either way.
+    // their windows, the one used last last; or their windows kept among what was closed, the one
+    // used last first, to open again whole. What it could open again is kept either way.
     if (tabsKept.saved !== null) {
       const saved = tabsKept.saved;
       const closedBefore = saved.closed.map((kept) => {
@@ -4035,29 +4210,13 @@ export const serveBrowser = (options: {
         ]);
       } else {
         strip.keepClosed(closedBefore);
-        yield* Effect.forEach(saved.windows, bringBack, { concurrency: "unbounded" }).pipe(
-          Effect.andThen((ids) =>
-            Effect.sync(() => {
-              // Their tabs all failed to open again, a window is not made. The one used last is so again.
-              for (const id of ids) if (id !== null) strip.used(id);
-              const shownWindow =
-                shownWhileRestoring === null ? undefined : strip.windowOf(shownWhileRestoring);
-              if (shownWindow !== undefined) strip.used(shownWindow);
-            }),
-          ),
-          Effect.ensuring(
-            Effect.andThen(
-              Effect.sync(() => {
-                restoring = false;
-                changed();
-              }),
-              Deferred.succeed(restored, undefined),
-            ),
-          ),
-          Effect.forkScoped,
-        );
+        for (const kept of saved.windows) {
+          const id = bringBack(kept);
+          if (id !== null) strip.used(id);
+        }
       }
     }
+    lastRunBack = true;
 
     // -----------------------------------------------------------------------
     // The person's commands
@@ -4170,47 +4329,39 @@ export const serveBrowser = (options: {
     };
 
     /**
-     * The browser, as J3 Browser opens it, once the last run's tabs are open
-     * again, or `RESTORE_WAIT` passed with some of them back: the window used
-     * last comes forward when one is open (one on its way shows by itself);
-     * otherwise every window put away opens again on its tab in front, the
-     * one used last last, so it is in front of the others; or a new window
-     * when there is none: on the pages the browser starts on, the first time
-     * it opens since the app started, else on a new tab.
+     * The browser, as J3 Browser opens it: the window used last comes forward
+     * when one is open (one on its way shows by itself); otherwise every
+     * window put away opens again on its tab in front, the one used last
+     * last, so it is in front of the others; or a new window when there is
+     * none: on the pages the browser starts on, the first time it opens since
+     * the app started, else on a new tab.
      */
-    const openOwnWindow = () =>
-      runFork(
-        Effect.gen(function* () {
-          // Only shared windows of the browser are put away: a private one's tabs close with it,
-          // and an app's window opens from its app.
-          const held = () =>
-            strip
-              .byUse()
-              .filter(
-                (id) =>
-                  strip.kindOf(id) === "shared" &&
-                  strip.appOf(id) === null &&
-                  strip.order(id).length > 0,
-              );
-          const inTime = yield* Deferred.await(restored).pipe(Effect.timeoutOption(RESTORE_WAIT));
-          if (Option.isNone(inTime) && held().length === 0) yield* Deferred.await(restored);
-          const open = lastBrowserPane();
-          if (open !== undefined) {
-            if (open.revealed) bringForward(open.window);
-            return;
-          }
-          const away = held().toReversed();
-          const starting = !started;
-          started = true;
-          if (away.length === 0) {
-            return openFirstTab(starting && startup._tag === "pages" ? startup.pages : []);
-          }
-          for (const id of away) {
-            const inFront = strip.front(id) ?? strip.order(id)[0];
-            if (inFront !== undefined) show(inFront);
-          }
-        }),
-      );
+    const openOwnWindow = () => {
+      const open = lastBrowserPane();
+      if (open !== undefined) {
+        if (open.revealed) bringForward(open.window);
+        return;
+      }
+      // Only shared windows of the browser are put away: a private one's tabs close with it,
+      // and an app's window opens from its app.
+      const away = strip
+        .byUse()
+        .filter(
+          (id) =>
+            strip.kindOf(id) === "shared" && strip.appOf(id) === null && strip.order(id).length > 0,
+        )
+        .toReversed();
+      const starting = !started;
+      started = true;
+      if (away.length === 0) {
+        openFirstTab(starting && startup._tag === "pages" ? startup.pages : []);
+        return;
+      }
+      for (const id of away) {
+        const inFront = strip.front(id) ?? strip.order(id)[0];
+        if (inFront !== undefined) show(inFront);
+      }
+    };
 
     /**
      * Whether closing `closing` closes the last private tab while a private download still comes
@@ -4387,26 +4538,21 @@ export const serveBrowser = (options: {
       },
       launch: (appId: BrowserAppId) =>
         runFork(
-          Deferred.await(restored).pipe(
-            Effect.andThen(
-              Effect.gen(function* () {
-                const installed = webApps.get(appId);
-                // A shortcut left behind by an app uninstalled meanwhile opens the browser.
-                if (installed === undefined) return openOwnWindow();
-                const id = strip.newAppWindow(appId);
-                const tab = yield* browser
-                  .openForPerson({ private: false })
-                  .pipe(Effect.onError(() => Effect.sync(() => strip.dropEmpty(id))));
-                strip.openedByPerson(tab.ref, "shared", null, id);
-                show(tab.ref);
-                tab.go(
-                  installed.start,
-                  () => void tab.contents.loadURL(installed.start).catch(() => undefined),
-                );
-              }),
-            ),
-            Effect.catch((error) => Effect.logWarning("Opening an app failed", error)),
-          ),
+          Effect.gen(function* () {
+            const installed = webApps.get(appId);
+            // A shortcut left behind by an app uninstalled meanwhile opens the browser.
+            if (installed === undefined) return openOwnWindow();
+            const id = strip.newAppWindow(appId);
+            const tab = yield* browser
+              .openForPerson({ private: false })
+              .pipe(Effect.onError(() => Effect.sync(() => strip.dropEmpty(id))));
+            strip.openedByPerson(tab.ref, "shared", null, id);
+            show(tab.ref);
+            tab.go(
+              installed.start,
+              () => void tab.contents.loadURL(installed.start).catch(() => undefined),
+            );
+          }).pipe(Effect.catch((error) => Effect.logWarning("Opening an app failed", error))),
         ),
       uninstall: (appId: BrowserAppId) => {
         // Its windows close with it, as Chrome's do, and their tabs with them.
@@ -4491,18 +4637,11 @@ export const serveBrowser = (options: {
             ),
         );
       },
-      reopenEarlier: (kept) =>
-        runFork(
-          bringBack(kept).pipe(
-            Effect.andThen((id) =>
-              Effect.sync(() => {
-                if (id === null) return;
-                const inFront = strip.front(id) ?? strip.order(id)[0];
-                if (inFront !== undefined) show(inFront);
-              }),
-            ),
-          ),
-        ),
+      reopenEarlier: (kept) => {
+        const id = bringBack(kept);
+        const inFront = id === null ? null : strip.front(id);
+        if (inFront !== null) show(inFront);
+      },
       personWindow,
       editGroup,
       tabMenu,
@@ -4574,6 +4713,42 @@ export const serveBrowser = (options: {
     });
 
     // -----------------------------------------------------------------------
+    // Tabs unused for long sleep (sleep.ts)
+
+    yield* sleepUnused({
+      tabs: () => browser.tabs().map(({ ref }) => ref),
+      tab: (ref) => {
+        const tab = browser.tab(ref);
+        const now = tabNow(ref);
+        const id = strip.windowOf(ref);
+        if (tab === undefined || now === null || id === undefined || tab.contents.isDestroyed())
+          return null;
+        const { contents } = tab;
+        return {
+          ref,
+          inFront: panes.has(id) && strip.front(id) === ref,
+          inUse: tab.painted() || now.botOn || browser.helpWaits(ref),
+          audible: now.audible,
+          needed: pageNeeded(now, {
+            edited: tab.edited(),
+            sending: tab.sending(),
+            holding: permissions.holding(ref),
+            watched: tab.painted() || contents.isBeingCaptured() || downloads.comingFrom(ref),
+            pdf: framesOf(contents).some((frame) => isPdfViewer(frame.url)),
+            inApp: strip.appOf(id) !== null,
+            keptAwake: keptAwake.has(ref),
+            helpWaits: browser.helpWaits(ref),
+            sent: tab.sent(),
+            opener: browser.heldByOpener(ref),
+          }),
+          tells: retitled.has(ref) || (now.site !== null && allowsNotifications(now.site)),
+        };
+      },
+      memoryLow: () => memoryLow(process.getSystemMemoryInfo()),
+      sleep: browser.sleep,
+    }).pipe(Effect.forkScoped);
+
+    // -----------------------------------------------------------------------
     // The link to the server
 
     const link = yield* FiberHandle.make<void, never>();
@@ -4623,27 +4798,6 @@ export const serveBrowser = (options: {
         ),
       ),
     );
-    /** Until the last run's tabs are open again, each under its ref, or `RESTORE_WAIT` passed. */
-    const untilRestored = Deferred.await(restored).pipe(
-      Effect.timeoutOption(RESTORE_WAIT),
-      Effect.flatMap(
-        Option.match({
-          onSome: () => Effect.void,
-          onNone: () =>
-            Effect.suspend(() =>
-              Effect.logWarning(
-                "The browser links to the server before the last run's tabs are all open again",
-                {
-                  missing: (tabsKept.saved?.windows ?? [])
-                    .flatMap((kept) => kept.tabs)
-                    .filter((kept) => browser.tab(kept.ref) === undefined)
-                    .map((kept) => kept.ref),
-                },
-              ),
-            ),
-        }),
-      ),
-    );
     const linkTo = Effect.fn("DesktopBrowser.linkTo")(function* (asked: BrowserLink) {
       if (asked === null) {
         const was = linkedAs;
@@ -4666,36 +4820,31 @@ export const serveBrowser = (options: {
         device: asked.deviceId,
         token,
       });
-      // Dialed once the last run's tabs are open again: the server takes the tabs its hello names
-      // as all this desktop holds, and lets the others go.
       yield* FiberHandle.run(
         link,
-        Effect.andThen(
-          untilRestored,
-          linkToServer({
-            origin: asked.server,
-            path: HTTP_PATHS.browserHost,
-            token,
-            // Each connection is a link of its own, with its own hello.
-            serve: (socket) =>
-              Effect.scoped(
-                Effect.flatMap(browser.hostFor(asked.deviceId), (host) =>
-                  serveHostOnSocket(host, socket),
-                ),
-              ),
-            refused: refuses(asked.server, token),
-            onRefused: Effect.andThen(
-              forgetSignIns,
-              Effect.andThen(
-                Effect.sync(() => {
-                  linkedAs = null;
-                }),
-                SubscriptionRef.set(serverLink, null),
+        linkToServer({
+          origin: asked.server,
+          path: HTTP_PATHS.browserHost,
+          token,
+          // Each connection is a link of its own, with its own hello.
+          serve: (socket) =>
+            Effect.scoped(
+              Effect.flatMap(browser.hostFor(asked.deviceId), (host) =>
+                serveHostOnSocket(host, socket),
               ),
             ),
-            ended: (end) => Effect.logDebug("The browser's link to the server ended", end),
-          }),
-        ),
+          refused: refuses(asked.server, token),
+          onRefused: Effect.andThen(
+            forgetSignIns,
+            Effect.andThen(
+              Effect.sync(() => {
+                linkedAs = null;
+              }),
+              SubscriptionRef.set(serverLink, null),
+            ),
+          ),
+          ended: (end) => Effect.logDebug("The browser's link to the server ended", end),
+        }),
       );
     });
 
@@ -5083,13 +5232,22 @@ export const serveBrowser = (options: {
         });
         ipcMain.handle(IPC_CHANNELS.browserTabHistory, (event, raw: unknown) => {
           const decoded = decodeRef(raw);
-          const tab = Option.isNone(decoded) ? undefined : browser.tab(decoded.value);
-          if (senderOf(event) === null || tab === undefined || tab.contents.isDestroyed()) {
-            return null;
-          }
-          const { navigationHistory } = tab.contents;
+          if (senderOf(event) === null || Option.isNone(decoded)) return null;
+          const ref = decoded.value;
+          const asleep = browser.asleep(ref);
+          const contents = browser.tab(ref)?.contents;
+          const kept =
+            asleep !== undefined
+              ? { pages: asleep.pages?.pages ?? [], index: asleep.pages?.index ?? 0 }
+              : contents === undefined || contents.isDestroyed()
+                ? null
+                : {
+                    pages: contents.navigationHistory.getAllEntries(),
+                    index: contents.navigationHistory.getActiveIndex(),
+                  };
+          if (kept === null) return null;
           // Only for the lists' rows: an address too long to show whole is still gone to by its place.
-          const entries = navigationHistory.getAllEntries().map((entry) => {
+          const entries = kept.pages.map((entry) => {
             const url = shown(entry.url).slice(0, 8192);
             return {
               url,
@@ -5098,9 +5256,9 @@ export const serveBrowser = (options: {
             };
           });
           return encodeTabHistory({
-            tab: tab.ref,
+            tab: ref,
             entries,
-            active: Math.max(0, navigationHistory.getActiveIndex()),
+            active: Math.max(0, kept.index),
           });
         });
         ipcMain.on(IPC_CHANNELS.browserReaderLook, (event, raw: unknown) => {

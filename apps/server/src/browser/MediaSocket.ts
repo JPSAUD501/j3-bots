@@ -123,6 +123,7 @@ export const serveView = Effect.fnUntraced(function* (
           maxHeight: query.value.maxHeight ?? DEFAULT_VIEW_SIZE.maxHeight,
           quality: query.value.quality ?? DEFAULT_VIEW_SIZE.quality,
         },
+        still: query.value.still !== undefined,
         link,
       });
     }),

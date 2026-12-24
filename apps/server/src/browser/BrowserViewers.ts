@@ -30,6 +30,7 @@ import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { DeviceAuth } from "../auth/DeviceAuth.ts";
 import { Browser, type WatchedTab } from "./Browser.ts";
 
@@ -39,7 +40,8 @@ import { Browser, type WatchedTab } from "./Browser.ts";
 // the tab has no host its sockets stay open with the last picture. The host
 // is asked for its next picture once the fastest socket drew the last, and
 // each socket gets the newest picture whenever it is free. A device has one
-// socket per tab: its next takes the place of the one before. Pictures are
+// socket per tab: its next takes the place of the one before. A socket for a
+// still, one picture for a list of tabs, wakes no tab that sleeps. Pictures are
 // held in memory only, never written anywhere, logged or kept once the last
 // socket on the tab closes.
 
@@ -112,12 +114,14 @@ export class BrowserViewers extends Context.Service<
     /**
      * Serves one media socket of `deviceId` on the tab `ref` names, until the
      * socket closes or goes silent, another socket of the device on the tab
-     * takes its place, the tab closes, or the device is revoked.
+     * takes its place, the tab closes, or the device is revoked. `still`: it
+     * is only for one picture, and closes when the tab, asleep, has none.
      */
     readonly connect: (input: {
       readonly deviceId: DeviceId;
       readonly ref: BrowserTabRef;
       readonly size: ViewSize;
+      readonly still: boolean;
       readonly link: ClientLink;
     }) => Effect.Effect<void>;
   }
@@ -137,6 +141,7 @@ interface Closing {
 }
 
 const GONE: Closing = { frame: { type: "gone" }, code: 1000, reason: "gone" };
+const NO_PICTURE: Closing = { frame: null, code: 1000, reason: "no-picture" };
 const REVOKED: Closing = { frame: null, code: BROWSER_CLOSE_CODES.invalid, reason: "revoked" };
 const REPLACED: Closing = {
   frame: null,
@@ -147,6 +152,8 @@ const REPLACED: Closing = {
 /** One socket on a tab. */
 interface Viewer {
   readonly deviceId: DeviceId;
+  /** It is only for one picture. */
+  readonly still: boolean;
   readonly link: ClientLink;
   /** Completed to end the socket: with how it closes, or null when it already left. */
   readonly ended: Deferred.Deferred<Closing | null>;
@@ -164,6 +171,12 @@ interface Viewer {
 
 const sameWhere = Schema.toEquivalence(BrowserTabWhere);
 
+/** What a feed asks its host for: the size its first socket that looks at the tab asked for. */
+interface Asked {
+  readonly size: ViewSize;
+  readonly still: boolean;
+}
+
 /** Every socket on one tab, and the screencast they share. */
 interface Feed {
   readonly ref: BrowserTabRef;
@@ -171,6 +184,10 @@ interface Feed {
   readonly scope: Scope.Closeable;
   readonly lock: Semaphore.Semaphore;
   readonly viewers: Set<Viewer>;
+  /** What its host is asked to show: for a still, until someone looks at the tab. */
+  readonly asked: SubscriptionRef.SubscriptionRef<Asked>;
+  /** Its host, asked for a still, had no picture to give. */
+  pictureless: boolean;
   /** The host the tab runs on now, for the people's input. */
   host: Option.Option<PageHost>;
   latest: Picture | null;
@@ -310,14 +327,28 @@ export const layer = Layer.effect(
     const settle = (feed: Feed, drawn: Picture) =>
       feed.owed?.seq === drawn.seq ? payOwed(feed) : Effect.void;
 
+    /** Ends the sockets for a still: the feed's host has no picture to give them. */
+    const endStills = (feed: Feed) =>
+      feed.lock.withPermits(1)(
+        Effect.suspend(() => {
+          feed.pictureless = true;
+          return Effect.forEach(
+            [...feed.viewers].filter(({ still }) => still),
+            ({ ended }) => Deferred.succeed(ended, NO_PICTURE),
+            { discard: true },
+          );
+        }),
+      );
+
     /**
-     * The tab's screencast, from each host it runs on in turn, at the size
-     * the feed's first socket asked for. A host that fails or refuses it is
+     * The tab's screencast, from each host it runs on in turn, as the feed
+     * asks for it (`Asked`). A host that fails or refuses it is
      * asked again while the feed lives (`SCREENCAST_RETRY`), for a reason
      * that can pass (`passing`). Any other leaves the sockets with the last
      * picture until the tab moves. The same host told again changes nothing.
+     * One with no picture for a still ends the sockets that wait for one.
      */
-    const screencast = (feed: Feed, size: ViewSize) =>
+    const screencast = (feed: Feed) =>
       feed.watched.host.pipe(
         Stream.changesWith((one, other) =>
           Option.isNone(one)
@@ -333,7 +364,8 @@ export const layer = Layer.effect(
             }),
           ),
         ),
-        Stream.switchMap((host) =>
+        Stream.zipLatest(SubscriptionRef.changes(feed.asked)),
+        Stream.switchMap(([host, { size, still }]) =>
           Option.match(host, {
             onNone: () => Stream.empty,
             onSome: (current) => {
@@ -343,7 +375,12 @@ export const layer = Layer.effect(
                 Effect.sync(() => {
                   // A screencast starts over: nothing of one before is owed.
                   feed.owed = null;
-                  return current.screencast({ tab: feed.ref, ...size });
+                  feed.pictureless = false;
+                  return current.screencast({
+                    tab: feed.ref,
+                    ...size,
+                    ...(still ? { still } : {}),
+                  });
                 }),
               ).pipe(
                 Stream.tapError((error) => {
@@ -364,6 +401,7 @@ export const layer = Layer.effect(
                 ),
                 Stream.mapEffect((frame) => received(feed, current, frame)),
                 Stream.catchCause(() => Stream.empty),
+                Stream.onEnd(still ? endStills(feed) : Effect.void),
               );
             },
           }),
@@ -492,7 +530,7 @@ export const layer = Layer.effect(
       );
 
     /** The feed of `ref`, opened for its first socket; none once the tab is gone. Under `feedLock`. */
-    const feedOf = Effect.fnUntraced(function* (ref: BrowserTabRef, size: ViewSize) {
+    const feedOf = Effect.fnUntraced(function* (ref: BrowserTabRef, asked: Asked) {
       const existing = feeds.get(ref);
       if (existing !== undefined) return Option.some(existing);
       const scope = yield* Scope.make();
@@ -507,7 +545,10 @@ export const layer = Layer.effect(
         scope,
         lock: yield* Semaphore.make(1),
         viewers: new Set(),
-        host: Option.none(),
+        asked: yield* SubscriptionRef.make(asked),
+        pictureless: false,
+        // Known before its first socket joins, which may send what the person typed at once.
+        host: Option.flatten(yield* Stream.runHead(watched.value.host)),
         latest: null,
         owed: null,
         viewport: null,
@@ -525,7 +566,7 @@ export const layer = Layer.effect(
       feeds.set(ref, feed);
       const background = <A, E>(effect: Effect.Effect<A, E>) =>
         Effect.forkIn(Effect.ignore(effect), scope);
-      yield* background(screencast(feed, size));
+      yield* background(screencast(feed));
       yield* background(control(feed));
       yield* background(usedFrom(feed));
       yield* background(cursors(feed));
@@ -595,14 +636,22 @@ export const layer = Layer.effect(
       );
     });
 
-    /** Joins the feed, in place of the device's socket before it on the tab. */
-    const join = (feed: Feed, viewer: Viewer) =>
+    /**
+     * Joins the feed, in place of the device's socket before it on the tab. The first that looks
+     * at a tab until then asked for a still has its host asked anew, which wakes one that sleeps.
+     */
+    const join = (feed: Feed, viewer: Viewer, size: ViewSize) =>
       feed.lock.withPermits(1)(
         Effect.gen(function* () {
           for (const other of feed.viewers) {
             if (other.deviceId === viewer.deviceId) yield* Deferred.succeed(other.ended, REPLACED);
           }
           feed.viewers.add(viewer);
+          if (viewer.still) {
+            if (feed.pictureless) yield* Deferred.succeed(viewer.ended, NO_PICTURE);
+          } else if ((yield* SubscriptionRef.get(feed.asked)).still) {
+            yield* SubscriptionRef.set(feed.asked, { size, still: false });
+          }
           if (feed.viewport !== null) {
             yield* sendTo(viewer, { type: "viewport", ...feed.viewport });
           }
@@ -821,10 +870,12 @@ export const layer = Layer.effect(
       readonly deviceId: DeviceId;
       readonly ref: BrowserTabRef;
       readonly size: ViewSize;
+      readonly still: boolean;
       readonly link: ClientLink;
     }) {
       const viewer: Viewer = {
         deviceId: input.deviceId,
+        still: input.still,
         link: input.link,
         ended: yield* Deferred.make<Closing | null>(),
         inFlight: null,
@@ -837,8 +888,8 @@ export const layer = Layer.effect(
       // cannot close the feed between the two.
       const entered = feedLock.withPermits(1)(
         Effect.gen(function* () {
-          const feed = yield* feedOf(input.ref, input.size);
-          if (Option.isSome(feed)) yield* join(feed.value, viewer);
+          const feed = yield* feedOf(input.ref, { size: input.size, still: input.still });
+          if (Option.isSome(feed)) yield* join(feed.value, viewer, input.size);
           return feed;
         }),
       );

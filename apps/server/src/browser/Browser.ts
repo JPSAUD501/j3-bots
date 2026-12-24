@@ -657,11 +657,12 @@ interface Tab {
   /** Every tab its page opened, in order, closed ones included. */
   readonly opened: Array<BrowserTabRef>;
   /**
-   * Whether its host was last told a bot is on it (`tab.automation`), on a
-   * host with `automation`: null until it is told, and again once the tab
-   * runs on another host or its host connects again.
+   * Whether its host was last told a bot is on it, or a browser help card
+   * waits on it (`tab.automation`), on a host with `automation`: null until it
+   * is told, and again once the tab runs on another host or its host connects
+   * again.
    */
-  automationTold: boolean | null;
+  automationTold: { readonly automated: boolean; readonly helpWaits: boolean } | null;
   /** One telling at a time, so the host hears them in the order they were decided. */
   readonly automationLock: Semaphore.Semaphore;
 }
@@ -790,17 +791,11 @@ export const layer = Layer.effect(
     );
     const graces = new Map<HostKey, Fiber.Fiber<void>>();
     /**
-     * The tabs a desktop's hello did not name that the server forgot rather than parked, as a
-     * person's tab with no address: by the host that held them. Nobody closed them, so one the
-     * desktop tells it opened again is its own, not one to close.
+     * Whether a tab a desktop opened again as it started, which the server does not know, was
+     * closed while the desktop was away. One with no address, as one on a page of the app's, may
+     * not have been: the server forgets those itself once their desktop is away (`park`).
      */
-    const letGo = new Map<BrowserTabRef, HostKey>();
-    /** Whether `ref`, which the server no longer knows, is one `key`'s hello let go. */
-    const takenBack = (ref: BrowserTabRef, key: HostKey) => {
-      if (letGo.get(ref) !== key) return false;
-      letGo.delete(ref);
-      return true;
-    };
+    const closedWhileAway = (page: BrowserPageState) => page.url !== "";
     const version = yield* SubscriptionRef.make(0);
     const pointers = yield* PubSub.unbounded<BotPointer>();
     const notAddedHub = yield* PubSub.unbounded<NotAdded>();
@@ -965,7 +960,8 @@ export const layer = Layer.effect(
      * Tells the tab's host whether a bot is on it now, when that changed
      * since it was last told: its pages say they are under automation while
      * one is (decision 0112), and not while a browser help card waits on it,
-     * when no bot may work there (decision 0185). A host without `automation`
+     * when no bot may work there (decision 0185): it is told of the card too,
+     * as the page must stay as it is until the person comes. A host without `automation`
      * is never told. A host that did not answer within `AUTOMATION_ANSWER` may
      * still take it late, so what it was told is unknown, and it is told again
      * next time, whatever is wanted then.
@@ -975,14 +971,16 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const host = hostOf(tab);
           if (host === undefined || host.hello.capabilities.automation !== true) return;
-          const automated = !helpWaiting.has(tab.ref) && onItOf(tab, yield* now).length > 0;
-          if (tab.automationTold === automated) return;
-          const answered = yield* host.host.automation({ tab: tab.ref, automated }).pipe(
+          const helpWaits = helpWaiting.has(tab.ref);
+          const automated = !helpWaits && onItOf(tab, yield* now).length > 0;
+          const told = tab.automationTold;
+          if (told?.automated === automated && told.helpWaits === helpWaits) return;
+          const answered = yield* host.host.automation({ tab: tab.ref, automated, helpWaits }).pipe(
             Effect.timeout(AUTOMATION_ANSWER),
             Effect.as(true),
             Effect.orElseSucceed(() => false),
           );
-          if (hostOf(tab) === host) tab.automationTold = answered ? automated : null;
+          if (hostOf(tab) === host) tab.automationTold = answered ? { automated, helpWaits } : null;
         }),
       );
 
@@ -1007,7 +1005,7 @@ export const layer = Layer.effect(
             host.hello.capabilities.automation === true &&
             hostOf(tab) === host
           )
-            tab.automationTold = automated;
+            tab.automationTold = { automated, helpWaits: false };
         }),
       );
 
@@ -1388,7 +1386,7 @@ export const layer = Layer.effect(
         switch (event.type) {
           case "tab.opened": {
             const known = tabs.get(event.page.tab);
-            if (known === undefined && event.restored === true && !takenBack(event.page.tab, key))
+            if (known === undefined && event.restored === true && closedWhileAway(event.page))
               return yield* entry.host.close(event.page.tab).pipe(Effect.ignore);
             if (known === undefined)
               return yield* adoptUnknown(
@@ -1576,8 +1574,7 @@ export const layer = Layer.effect(
       for (const { page, isPrivate } of held) {
         const known = tabs.get(page.tab);
         if (known === undefined) {
-          // A tab the desktop opened again that closed while it was away stays closed.
-          if (restored.has(page.tab) && !takenBack(page.tab, key))
+          if (restored.has(page.tab) && closedWhileAway(page))
             yield* host.close(page.tab).pipe(Effect.ignore);
           else
             yield* adoptUnknown(
@@ -1602,15 +1599,10 @@ export const layer = Layer.effect(
         // And one that reports groups names each tab in one.
         if (hello.capabilities.groups === true) known.group = helloGroup(hello, page.tab);
       }
-      // Tabs that waited for this desktop and that it no longer holds are parked. One parking
-      // forgets is kept as let go, in case the desktop was still opening it again; what an
-      // earlier hello let go and this one does not name is gone.
-      for (const [ref, from] of letGo) if (from === key) letGo.delete(ref);
+      // Tabs that waited for this desktop and that it no longer holds are parked.
       for (const tab of tabs.values())
-        if (keyOfWhere(tab.where) === key && !held.some(({ page }) => page.tab === tab.ref)) {
-          if (!forBots(tab) && !tab.private) letGo.set(tab.ref, key);
+        if (keyOfWhere(tab.where) === key && !held.some(({ page }) => page.tab === tab.ref))
           yield* park(tab);
-        }
       yield* bump;
       const ended = yield* Deferred.make<void>();
       // What the sign-ins take of its events, in order, apart from the

@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { BrowserTabRef } from "@j3-bots/contracts";
 import type { BrowserWindowId, TabGroupId } from "@j3-bots/desktop-bridge";
 import * as Schema from "effect/Schema";
 import { app, type BrowserWindow, type WebContents } from "electron";
-import type { ExtensionHost, HostTab, Loaded } from "./loaded.ts";
+import { type ExtensionHost, type HostTab, type Loaded, urlOf } from "./loaded.ts";
 import { anyMatches, globMatches as titleMatches } from "@j3-bots/browser/extensions";
 import { type Caller, refuse, type Router } from "./router.ts";
 
 // `chrome.tabs` and `chrome.windows` over the browser's own tabs and windows
 // (decision 0178): a tab's id is its page's `WebContents` id, which
-// Electron's own APIs (`tabs.sendMessage`, `scripting`) name it by too; a
-// window's is the app's own id for it. A private tab is none of theirs.
+// Electron's own APIs (`tabs.sendMessage`, `scripting`) name it by too. A tab
+// that sleeps is a discarded one, and keeps the id of the page it had until it
+// wakes in a page of another, which is told as Chrome tells a page replaced
+// (`tabs.onReplaced`). A window's id is the app's own for it. A private tab is none of theirs.
 // What the extensions hear of the strip (created, moved, attached, active,
 // removed) is read from it after each change, against what it held before;
 // what a tab's page does (its address, title, loading, sound) from the page.
@@ -126,6 +129,7 @@ interface TabDetails {
 interface PageNow {
   readonly url: string;
   readonly title: string;
+  readonly discarded: boolean;
   readonly status: "loading" | "complete";
   readonly favIconUrl: string | undefined;
   readonly audible: boolean;
@@ -137,12 +141,11 @@ interface Placed {
   readonly tab: HostTab;
   readonly index: number;
   readonly active: boolean;
-  readonly zoom: number;
 }
 
 export interface TabsApi {
-  /** The shared tab whose page is `contents`, as `extension` may know it now. */
-  readonly details: (contents: WebContents, extension: Loaded) => TabDetails | null;
+  /** The shared tab with the id `id`, as `extension` may know it now. */
+  readonly details: (id: number, extension: Loaded) => TabDetails | null;
   /** The tab with the id `id`. */
   readonly byId: (id: number) => HostTab | undefined;
   /** The ids of every shared tab. */
@@ -202,9 +205,10 @@ export const makeTabsApi = (options: {
   readonly now: () => number;
 }): TabsApi => {
   const { router, host } = options;
-  const favicons = new WeakMap<WebContents, string>();
-  const accessed = new WeakMap<WebContents, number>();
-  const pages = new Map<number, PageNow>();
+  /** The address of each tab's icon, and when it was last in front: a tab keeps both as it sleeps. */
+  const favicons = new Map<BrowserTabRef, string>();
+  const accessed = new Map<BrowserTabRef, number>();
+  const pages = new Map<BrowserTabRef, PageNow>();
   const observed = new WeakSet<WebContents>();
   const groupNumbers = new Map<TabGroupId, number>();
   const groupIds = new Map<number, TabGroupId>();
@@ -225,7 +229,7 @@ export const makeTabsApi = (options: {
     const counts = new Map<BrowserWindowId, number>();
     return host
       .tabs()
-      .filter((tab) => !tab.contents.isDestroyed())
+      .filter(({ page }) => page._tag === "asleep" || !page.contents.isDestroyed())
       .map((tab) => {
         const index = counts.get(tab.window) ?? 0;
         counts.set(tab.window, index + 1);
@@ -233,28 +237,42 @@ export const makeTabsApi = (options: {
           tab,
           index,
           active: host.front(tab.window) === tab.ref,
-          zoom: tab.contents.getZoomFactor(),
         };
       });
   };
-  const byId = (id: number) => host.tabs().find((tab) => tab.contents.id === id);
+  const byId = (id: number) => host.tabs().find((tab) => tab.id === id);
   const windowOfTab = (window: BrowserWindowId) =>
     host.windows().find((each) => each.id === window)?.window ?? null;
 
-  const pageOf = (contents: WebContents): PageNow => ({
-    url: contents.getURL(),
-    title: contents.getTitle(),
-    status: contents.isLoading() ? "loading" : "complete",
-    favIconUrl: favicons.get(contents),
-    audible: contents.isCurrentlyAudible(),
-    muted: contents.isAudioMuted(),
-  });
+  const pageOf = ({ ref, page }: HostTab): PageNow => {
+    const favIconUrl = favicons.get(ref);
+    if (page._tag === "asleep")
+      return {
+        url: page.url,
+        title: page.title,
+        discarded: true,
+        status: "complete",
+        favIconUrl,
+        audible: false,
+        muted: page.muted,
+      };
+    const { contents } = page;
+    return {
+      url: contents.getURL(),
+      title: contents.getTitle(),
+      discarded: false,
+      status: contents.isLoading() ? "loading" : "complete",
+      favIconUrl,
+      audible: contents.isCurrentlyAudible(),
+      muted: contents.isAudioMuted(),
+    };
+  };
 
   const detailsOf = ({ tab, index, active }: Placed): TabDetails => {
-    const page = pageOf(tab.contents);
+    const page = pageOf(tab);
     const [width = 0, height = 0] = windowOfTab(tab.window)?.getContentSize() ?? [];
     return {
-      id: tab.contents.id,
+      id: tab.id,
       index,
       windowId: tab.window,
       groupId: groupNumber(tab.group),
@@ -262,8 +280,8 @@ export const makeTabsApi = (options: {
       active,
       pinned: tab.pinned,
       audible: page.audible,
-      discarded: false,
-      autoDiscardable: true,
+      discarded: page.discarded,
+      autoDiscardable: tab.autoDiscardable,
       frozen: false,
       mutedInfo: { muted: page.muted },
       url: page.url,
@@ -274,7 +292,7 @@ export const makeTabsApi = (options: {
       width,
       height,
       selected: active,
-      lastAccessed: accessed.get(tab.contents) ?? 0,
+      lastAccessed: accessed.get(tab.ref) ?? 0,
     };
   };
   /** `tab` as `extension` may know it. */
@@ -283,19 +301,19 @@ export const makeTabsApi = (options: {
     const { url: _url, title: _title, favIconUrl: _icon, ...rest } = tab;
     return rest;
   };
-  const details = (contents: WebContents, extension: Loaded) => {
-    const found = placed().find((each) => each.tab.contents === contents);
+  const details = (id: number, extension: Loaded) => {
+    const found = placed().find((each) => each.tab.id === id);
     return found === undefined ? null : shownTo(extension, detailsOf(found));
   };
   const tabDetails = (id: number) => {
-    const found = placed().find((each) => each.tab.contents.id === id);
+    const found = placed().find((each) => each.tab.id === id);
     if (found === undefined) refuse(`No tab with id: ${id}.`);
     return found;
   };
 
   const windowOf = (caller: Caller): BrowserWindowId | null => {
     if (caller._tag === "frame") {
-      const tab = host.tabs().find((each) => each.contents === caller.contents);
+      const tab = host.tabs().find((each) => each.id === caller.contents.id);
       if (tab !== undefined) return tab.window;
       const view = host.windowOfView(caller.contents);
       if (view !== null) return view;
@@ -397,19 +415,19 @@ export const makeTabsApi = (options: {
     const window = asked.windowId === undefined ? null : windowNamed(caller, asked.windowId);
     if (asked.windowId !== undefined && window === null)
       refuse(`No window with id: ${asked.windowId}.`);
-    const contents = await host.openTab({
+    const { id } = await host.openTab({
       url,
       active: asked.active ?? asked.selected ?? true,
       window,
       // With no index, last of its window, as Chromium's `OpenTabHelper` puts it.
       index: asked.index ?? "last",
     });
-    const tab = host.tabs().find((each) => each.contents === contents);
+    const tab = byId(id);
     if (tab !== undefined && asked.pinned === true)
       host.command({ _tag: "pin", tab: tab.ref, pinned: true }, tab.window);
     // Told as it opened, through the strip's change.
     changed();
-    const now = details(contents, caller.extension);
+    const now = details(id, caller.extension);
     if (now === null) refuse("The tab was closed.");
     return now;
   };
@@ -428,7 +446,7 @@ export const makeTabsApi = (options: {
     args: Schema.Tuple([]),
     run: (caller) =>
       caller._tag === "frame"
-        ? (details(caller.contents, caller.extension) ?? undefined)
+        ? (details(caller.contents.id, caller.extension) ?? undefined)
         : undefined,
   });
   handle("tabs.query", {
@@ -443,7 +461,7 @@ export const makeTabsApi = (options: {
     args: Schema.Tuple([Schema.Int]),
     run: async (caller, [id]) => {
       const { tab, index } = tabDetails(id);
-      const url = tab.contents.getURL();
+      const url = urlOf(tab);
       return await create(caller, {
         windowId: tab.window,
         index: index + 1,
@@ -466,10 +484,12 @@ export const makeTabsApi = (options: {
         host.command({ _tag: "mute", tab: tab.ref, muted: asked.muted }, tab.window);
       if (asked.pinned !== undefined)
         host.command({ _tag: "pin", tab: tab.ref, pinned: asked.pinned }, tab.window);
+      if (asked.autoDiscardable !== undefined)
+        host.setAutoDiscardable(tab.ref, asked.autoDiscardable);
       if (asked.active === true || asked.highlighted === true || asked.selected === true)
-        host.bringToFront(tab.contents);
+        host.bringToFront(tab.ref);
       changed();
-      return details(tab.contents, caller.extension) ?? undefined;
+      return details(tab.id, caller.extension) ?? undefined;
     },
   });
   handle("tabs.move", {
@@ -488,7 +508,7 @@ export const makeTabsApi = (options: {
         else host.command({ _tag: "moveToWindow", tab: tab.ref, to: into, index }, tab.window);
       }
       changed();
-      const moved = tabs.flatMap((tab) => details(tab.contents, caller.extension) ?? []);
+      const moved = tabs.flatMap((tab) => details(tab.id, caller.extension) ?? []);
       return typeof ids === "number" ? moved[0] : moved;
     },
   });
@@ -511,7 +531,7 @@ export const makeTabsApi = (options: {
     args: Schema.Tuple([TabIds]),
     run: (_caller, [ids]) => {
       const tabs = (typeof ids === "number" ? [ids] : ids).map((id) => tabDetails(id).tab);
-      for (const tab of tabs) host.closeTab(tab.contents);
+      for (const tab of tabs) host.closeTab(tab.ref);
     },
   });
   for (const way of ["back", "forward"] as const)
@@ -519,9 +539,16 @@ export const makeTabsApi = (options: {
       args: Schema.Tuple([opt(Schema.Int)]),
       run: (caller, [id]) => {
         const tab = tabNamed(caller, id);
-        const history = tab.contents.navigationHistory;
-        if (way === "back" ? !history.canGoBack() : !history.canGoForward())
-          refuse(`Cannot find a next page in history.`);
+        const { page } = tab;
+        const goes =
+          page._tag === "asleep"
+            ? way === "back"
+              ? page.canGoBack
+              : page.canGoForward
+            : way === "back"
+              ? page.contents.navigationHistory.canGoBack()
+              : page.contents.navigationHistory.canGoForward();
+        if (!goes) refuse(`Cannot find a next page in history.`);
         host.command({ _tag: way, tab: tab.ref }, tab.window);
       },
     });
@@ -540,24 +567,24 @@ export const makeTabsApi = (options: {
       const inWindow = placed().filter((each) => each.tab.window === window);
       const first = inWindow.find((each) => each.index === indexes[0]);
       if (first === undefined) refuse(`No tab at index: ${indexes[0] ?? -1}.`);
-      host.bringToFront(first.tab.contents);
+      host.bringToFront(first.tab.ref);
       changed();
       return windowDetails(window, caller.extension);
     },
   });
   handle("tabs.getZoom", {
     args: Schema.Tuple([opt(Schema.Int)]),
-    run: (caller, [id]) => tabNamed(caller, id).contents.getZoomFactor(),
+    run: (caller, [id]) => tabNamed(caller, id).zoom,
   });
   handle("tabs.setZoom", {
     args: Schema.Union([Schema.Tuple([Schema.Int, Schema.Finite]), Schema.Tuple([Schema.Finite])]),
-    run: (caller, args) => {
+    run: async (caller, args) => {
       const [first, second] = args;
       const tab = tabNamed(caller, second === undefined ? undefined : first);
       const factor = second ?? first;
       // 0 is the browser's default; Chrome takes 0.25 to 5 otherwise.
       if (factor !== 0 && (factor < 0.25 || factor > 5)) refuse("Zoom value is out of range.");
-      tab.contents.setZoomFactor(factor === 0 ? 1 : factor);
+      (await host.wake(tab.ref)).setZoomFactor(factor === 0 ? 1 : factor);
     },
   });
   // Manifest V2's own.
@@ -584,7 +611,7 @@ export const makeTabsApi = (options: {
       const [first, second] = args;
       const tab = tabNamed(caller, typeof first === "number" ? first : undefined);
       const asked = typeof first === "number" ? second : first;
-      if (asked?.code !== undefined) await tab.contents.insertCSS(asked.code);
+      if (asked?.code !== undefined) await (await host.wake(tab.ref)).insertCSS(asked.code);
     },
   });
 
@@ -671,7 +698,7 @@ export const makeTabsApi = (options: {
       const window = windowNamed(caller, id);
       if (window === null) refuse(`No window with id: ${id}.`);
       for (const tab of host.tabs().filter((each) => each.window === window))
-        host.closeTab(tab.contents);
+        host.closeTab(tab.ref);
     },
   });
 
@@ -738,28 +765,29 @@ export const makeTabsApi = (options: {
     });
 
   /** What each tab's page last showed, to tell only what changes. */
-  const pageChanged = (contents: WebContents) => {
-    if (contents.isDestroyed()) return;
-    const id = contents.id;
-    const before = pages.get(id);
-    if (before === undefined) return;
-    const now = pageOf(contents);
-    pages.set(id, now);
+  const pageChanged = (ref: BrowserTabRef) => {
+    const found = placed().find((each) => each.tab.ref === ref);
+    const before = pages.get(ref);
+    if (found === undefined || before === undefined) return;
+    const now = pageOf(found.tab);
+    pages.set(ref, now);
     const change: Record<string, unknown> = {};
+    if (now.discarded !== before.discarded) change.discarded = now.discarded;
     if (now.status !== before.status) change.status = now.status;
     if (now.url !== before.url) change.url = now.url;
     if (now.title !== before.title) change.title = now.title;
     if (now.favIconUrl !== before.favIconUrl) change.favIconUrl = now.favIconUrl;
     if (now.audible !== before.audible) change.audible = now.audible;
     if (now.muted !== before.muted) change.mutedInfo = { muted: now.muted };
-    if (Object.keys(change).length === 0) return;
-    const found = placed().find((each) => each.tab.contents === contents);
-    if (found !== undefined) updated(detailsOf(found), change);
+    if (Object.keys(change).length > 0) updated(detailsOf(found), change);
   };
-  const observe = (contents: WebContents) => {
-    if (observed.has(contents)) return;
+  const observe = ({ ref, page }: HostTab) => {
+    if (page._tag === "asleep" || observed.has(page.contents)) return;
+    const { contents } = page;
     observed.add(contents);
-    const update = () => pageChanged(contents);
+    const update = () => {
+      if (!contents.isDestroyed()) pageChanged(ref);
+    };
     contents.on("page-title-updated", update);
     contents.on("did-start-loading", update);
     contents.on("did-stop-loading", update);
@@ -768,14 +796,14 @@ export const makeTabsApi = (options: {
     contents.on("audio-state-changed", update);
     contents.on("page-favicon-updated", (_event, icons) => {
       const icon = icons[0];
-      if (icon === undefined) favicons.delete(contents);
-      else favicons.set(contents, icon);
+      if (icon === undefined) favicons.delete(ref);
+      else favicons.set(ref, icon);
       update();
     });
   };
 
   /** The strip as the extensions last heard it. */
-  let told = new Map<number, Placed>();
+  let told = new Map<BrowserTabRef, Placed>();
   let toldWindows = new Set<BrowserWindowId>();
   let toldFocus: number = WINDOW_ID_NONE;
   /** The windows whose moves and resizes the extensions hear of. */
@@ -789,7 +817,7 @@ export const makeTabsApi = (options: {
 
   const watchers: Array<{ readonly before: () => void; readonly after: () => void }> = [];
   function changed() {
-    const now = new Map(placed().map((each) => [each.tab.contents.id, each]));
+    const now = new Map(placed().map((each) => [each.tab.ref, each]));
     const windows = new Set(host.windows().map((each) => each.id));
     for (const id of windows) {
       if (toldWindows.has(id)) continue;
@@ -803,72 +831,83 @@ export const makeTabsApi = (options: {
       window.on("resized", moved);
       window.on("moved", moved);
     }
-    for (const [id, each] of now) {
-      if (told.has(id)) continue;
-      observe(each.tab.contents);
-      pages.set(id, pageOf(each.tab.contents));
+    for (const [ref, each] of now) {
+      observe(each.tab);
+      const before = told.get(ref);
+      if (before !== undefined) {
+        if (before.tab.id !== each.tab.id) emitAll("tabs.onReplaced", each.tab.id, before.tab.id);
+        if (before.tab.page._tag !== each.tab.page._tag) pageChanged(ref);
+        continue;
+      }
+      pages.set(ref, pageOf(each.tab));
       const tab = detailsOf(each);
       router.emit("tabs.onCreated", (extension) => [shownTo(extension, tab)]);
     }
     for (const watcher of watchers) watcher.before();
     // Between windows: detached from the old, attached to the new.
-    for (const [id, each] of now) {
-      const before = told.get(id);
+    for (const [ref, each] of now) {
+      const before = told.get(ref);
       if (before === undefined || before.tab.window === each.tab.window) continue;
+      const { id } = each.tab;
       emitAll("tabs.onDetached", id, { oldWindowId: before.tab.window, oldPosition: before.index });
       emitAll("tabs.onAttached", id, { newWindowId: each.tab.window, newPosition: each.index });
     }
     // Within a window: the tabs that moved, not those that shifted as they did.
     for (const window of windows) {
       const stayed = [...now.values()].filter((each) => {
-        const before = told.get(each.tab.contents.id);
+        const before = told.get(each.tab.ref);
         return each.tab.window === window && before !== undefined && before.tab.window === window;
       });
-      const olds = stayed.map((each) => told.get(each.tab.contents.id)?.index ?? 0);
+      const olds = stayed.map((each) => told.get(each.tab.ref)?.index ?? 0);
       const kept = keptInPlace(olds);
       for (const [at, each] of stayed.entries()) {
-        const before = told.get(each.tab.contents.id);
+        const before = told.get(each.tab.ref);
         if (kept.has(at) || before === undefined || before.index === each.index) continue;
-        emitAll("tabs.onMoved", each.tab.contents.id, {
+        emitAll("tabs.onMoved", each.tab.id, {
           windowId: window,
           fromIndex: before.index,
           toIndex: each.index,
         });
       }
     }
-    for (const [id, each] of now) {
-      const before = told.get(id);
+    for (const [ref, each] of now) {
+      const before = told.get(ref);
       if (before === undefined) continue;
       const change: Record<string, unknown> = {};
       if (before.tab.pinned !== each.tab.pinned) change.pinned = each.tab.pinned;
       if (before.tab.group !== each.tab.group) change.groupId = groupNumber(each.tab.group);
+      if (before.tab.autoDiscardable !== each.tab.autoDiscardable)
+        change.autoDiscardable = each.tab.autoDiscardable;
       if (Object.keys(change).length > 0) updated(detailsOf(each), change);
     }
-    for (const [id, each] of now) {
-      const before = told.get(id);
-      if (before === undefined || before.zoom === each.zoom) continue;
+    for (const [ref, each] of now) {
+      const before = told.get(ref);
+      if (before === undefined || before.tab.zoom === each.tab.zoom) continue;
       emitAll("tabs.onZoomChange", {
-        tabId: id,
-        oldZoomFactor: before.zoom,
-        newZoomFactor: each.zoom,
+        tabId: each.tab.id,
+        oldZoomFactor: before.tab.zoom,
+        newZoomFactor: each.tab.zoom,
         zoomSettings: { mode: "automatic", scope: "per-origin" },
       });
     }
-    for (const [id, each] of now) {
-      const before = told.get(id);
+    for (const [ref, each] of now) {
+      const before = told.get(ref);
+      const { id } = each.tab;
       if (
         !each.active ||
         (before !== undefined && before.active && before.tab.window === each.tab.window)
       )
         continue;
-      accessed.set(each.tab.contents, options.now());
+      accessed.set(ref, options.now());
       emitAll("tabs.onActivated", { tabId: id, windowId: each.tab.window });
       emitAll("tabs.onHighlighted", { tabIds: [id], windowId: each.tab.window });
     }
-    for (const [id, before] of told) {
-      if (now.has(id)) continue;
-      pages.delete(id);
-      emitAll("tabs.onRemoved", id, {
+    for (const [ref, before] of told) {
+      if (now.has(ref)) continue;
+      pages.delete(ref);
+      favicons.delete(ref);
+      accessed.delete(ref);
+      emitAll("tabs.onRemoved", before.tab.id, {
         windowId: before.tab.window,
         isWindowClosing: !windows.has(before.tab.window),
       });
@@ -888,7 +927,7 @@ export const makeTabsApi = (options: {
   return {
     details,
     byId,
-    ids: () => host.tabs().map((tab) => tab.contents.id),
+    ids: () => host.tabs().map((tab) => tab.id),
     windowOf,
     activeTab,
     groupNumber,

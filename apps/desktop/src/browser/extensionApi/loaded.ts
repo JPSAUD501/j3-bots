@@ -32,12 +32,35 @@ export interface Loaded {
 /** A tab of the person's, of the shared session, as its window's strip holds it. */
 export interface HostTab {
   readonly ref: BrowserTabRef;
-  readonly contents: WebContents;
+  /**
+   * What the extensions and Electron's own APIs know it by: its page's
+   * `WebContents` id, or while it sleeps, one no page has now.
+   */
+  readonly id: number;
+  /** Its page, or what it shows while it sleeps with none: a discarded tab, in Chrome's words. */
+  readonly page:
+    | { readonly _tag: "awake"; readonly contents: WebContents }
+    | {
+        readonly _tag: "asleep";
+        readonly url: string;
+        readonly title: string;
+        readonly muted: boolean;
+        readonly canGoBack: boolean;
+        readonly canGoForward: boolean;
+      };
+  /** 1 is 100%. */
+  readonly zoom: number;
   readonly window: BrowserWindowId;
   readonly pinned: boolean;
   /** Its group's id, as the app knows it. */
   readonly group: TabGroupId | null;
+  /** Whether it may sleep by itself: not while an extension asked to keep it awake. */
+  readonly autoDiscardable: boolean;
 }
+
+/** The address of the page `tab` shows, or opens on once it wakes. */
+export const urlOf = ({ page }: HostTab): string =>
+  page._tag === "asleep" ? page.url : page.contents.isDestroyed() ? "" : page.contents.getURL();
 
 /** A group of the person's tabs, as its window's strip holds it. */
 export interface HostGroup {
@@ -98,11 +121,15 @@ export interface ExtensionHost {
     readonly focused: boolean;
   }) => Promise<BrowserWindowId>;
   /**
-   * Brings the tab of `contents` in front of its window, unless a bot is
-   * driving it: answers whether it is in front.
+   * Brings the tab in front of its window, unless a bot is driving it:
+   * answers whether it is in front.
    */
-  readonly bringToFront: (contents: WebContents) => boolean;
-  readonly closeTab: (contents: WebContents) => void;
+  readonly bringToFront: (tab: BrowserTabRef) => boolean;
+  readonly closeTab: (tab: BrowserTabRef) => void;
+  /** Says whether the tab may sleep by itself, for as long as it is open. */
+  readonly setAutoDiscardable: (tab: BrowserTabRef, may: boolean) => void;
+  /** The tab's page, opened again first if the tab sleeps. */
+  readonly wake: (tab: BrowserTabRef) => Promise<WebContents>;
   /** Takes the tab's page to `url`, an address it may show, as the person's address bar would. */
   readonly navigate: (tab: HostTab, url: string) => void;
   /** Whether an extension may take a page to `url`: where a tab's page may go. */

@@ -475,8 +475,8 @@ export const BrowserHostHello = Schema.Struct({
    * The refs among `tabs` the host opened again as it started, from the
    * shared tabs it held when it last ran as this device: a desktop app that
    * restarted. The server takes back a ref it knows, parked or waiting, and one
-   * it let go because this host's last hello did not name it, and closes any
-   * other it no longer knows, which was closed while the host was away, rather
+   * with no address, which it forgets by itself while the host is away, and
+   * closes any other it no longer knows, which was closed meanwhile, rather
    * than take it as the person's new tab. Left out, none was.
    */
   restored: Schema.optionalKey(Schema.Array(BrowserTabRef)),
@@ -902,7 +902,8 @@ export const BrowserHostRpcs = RpcGroup.make(
    * Pictures of the tab while the call runs, at most `maxWidth` by
    * `maxHeight` device pixels. One screencast runs per tab: a second call
    * while one runs is refused, and the server shares the one among its
-   * viewers. A hidden tab keeps painting while it is watched.
+   * viewers. A hidden tab keeps painting while it is watched. `still`: only
+   * for one picture, which wakes no tab: a sleeping one ends the call with none.
    */
   Rpc.make("tab.screencast", {
     payload: {
@@ -914,6 +915,7 @@ export const BrowserHostRpcs = RpcGroup.make(
         Schema.isBetween({ minimum: 64, maximum: MAX_BROWSER_VIEW.height }),
       ),
       quality: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
+      still: Schema.optionalKey(Schema.Boolean),
     },
     success: BrowserScreencastFrame,
     error: BrowserHostError,
@@ -971,9 +973,16 @@ export const BrowserHostRpcs = RpcGroup.make(
    * Whether a bot is on the tab, for a host with `automation`: its pages,
    * their frames included, say they are under automation
    * (`navigator.webdriver`) while one is, and no longer once none is.
+   * `helpWaits`: a browser help card waits on the tab, so no bot is on it,
+   * but its page must stay as it is for the person; left out by a server
+   * that does not say.
    */
   Rpc.make("tab.automation", {
-    payload: { ...tab, automated: Schema.Boolean },
+    payload: {
+      ...tab,
+      automated: Schema.Boolean,
+      helpWaits: Schema.optionalKey(Schema.Boolean),
+    },
     error: BrowserHostError,
   }),
   /**

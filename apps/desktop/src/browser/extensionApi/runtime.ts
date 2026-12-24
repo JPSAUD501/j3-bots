@@ -20,7 +20,7 @@ import { makeContextMenusApi } from "./contextMenus.ts";
 import { handleCookies } from "./cookies.ts";
 import { makeDownloadsApi } from "./downloads.ts";
 import { makeHistoryApi } from "./history.ts";
-import type { ExtensionHost, Loaded } from "./loaded.ts";
+import { type ExtensionHost, type Loaded, urlOf } from "./loaded.ts";
 import { handleNativeMessaging } from "./nativeMessaging.ts";
 import { makeNotificationsApi } from "./notifications.ts";
 import { makePermissions } from "./permissions.ts";
@@ -226,8 +226,8 @@ export const makeExtensionRuntime = (options: {
       if (page === null) refuse("Could not create an options page.");
       const url = new URL(page, caller.extension.url).href;
       // Its options already open come in front, as Chrome brings them.
-      const open = host.tabs().find((tab) => tab.contents.getURL() === url);
-      if (open !== undefined) host.bringToFront(open.contents);
+      const open = host.tabs().find((tab) => urlOf(tab) === url);
+      if (open !== undefined) host.bringToFront(open.ref);
       else await host.openTab({ url, active: true, window: null, index: null });
     },
   });
@@ -295,8 +295,7 @@ export const makeExtensionRuntime = (options: {
     popupOpened: (id) => {
       const extension = loadedById(id);
       const tab = tabs.activeTab();
-      if (extension !== undefined && tab !== undefined)
-        permissions.invoked(extension, tab.contents.id);
+      if (extension !== undefined && tab !== undefined) permissions.invoked(extension, tab.id);
     },
     menuRows: (contents, params) => menus.rows(contents, params),
     tabOpened: (contents) => {
@@ -337,11 +336,11 @@ export const makeExtensionRuntime = (options: {
       // `ExtensionKeybindingRegistry::CommandExecuted` grants before it tells it, but for a media
       // key; a global one, pressed outside the browser, has no tab.
       const found = tab === null ? undefined : tabs.byId(tab);
-      if (found !== undefined && grants) permissions.invoked(extension, found.contents.id);
+      if (found !== undefined && grants) permissions.invoked(extension, found.id);
       router.emit(
         "commands.onCommand",
         (listener) => {
-          const details = found === undefined ? null : tabs.details(found.contents, listener);
+          const details = found === undefined ? null : tabs.details(found.id, listener);
           return details === null ? [command] : [command, details];
         },
         id,

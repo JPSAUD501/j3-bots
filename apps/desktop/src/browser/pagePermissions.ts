@@ -26,6 +26,7 @@ import {
   webContents as allWebContents,
   type WebFrameMain,
 } from "electron";
+import { framesOf } from "./frames.ts";
 import type { PageDialogs } from "./pageDialogs.ts";
 import { appScheme } from "./policy.ts";
 import {
@@ -70,7 +71,10 @@ export interface PermissionTab {
 export interface PagePermissions {
   /** Answers what the pages of `session` ask: a private partition's with decisions of its own. */
   readonly prepare: (session: Session, isPrivate: boolean) => void;
+  /** The tab closed: its page asks nothing more, and its site's notifications go. */
   readonly closed: (ref: BrowserTabRef) => void;
+  /** The tab's page is gone, and the tab is not: the notifications the person has yet to see stay. */
+  readonly slept: (ref: BrowserTabRef) => void;
   /**
    * A bot came on the tab, or left it: while one is on, it is asked nothing,
    * and its page holds nothing a bot may not have: one that held some is
@@ -81,6 +85,8 @@ export interface PagePermissions {
   readonly asking: (ref: BrowserTabRef) => SitePrompt | null;
   /** What the tab's page captures. */
   readonly using: (ref: BrowserTabRef) => ReadonlyArray<BrowserCapture>;
+  /** Whether the tab's page holds something it was given to go on using, as a capture or a device. */
+  readonly holding: (ref: BrowserTabRef) => boolean;
   /** The site the tab shows, and what the person decided for it. */
   readonly siteOf: (tab: PermissionTab) => SiteSettings | null;
   /** The sites the person decided something for, in the shared tabs. */
@@ -266,8 +272,6 @@ interface Followed {
   ending: boolean;
   /** The page's notifications the app showed or let go, by `noteKey`. */
   readonly noted: Set<string>;
-  /** The app's notifications of the tab, by the page's tag. */
-  readonly shown: Map<string, Notification>;
   /** Reads of its page's notifications, one after another. */
   reading: Promise<void>;
   /** The read waiting to start, if one is: it reads what any later one would. */
@@ -298,6 +302,8 @@ export const makePagePermissions = (options: {
   const { shared, changed } = options;
   const books = new WeakMap<Session, SiteBook>();
   const followed = new Map<BrowserTabRef, Followed>();
+  /** The app's notifications of each tab, by the page's tag: they outlast a page that sleeps. */
+  const notes = new Map<BrowserTabRef, Map<string, Notification>>();
   /** Pages whose notifications check just passed, until the turn it was in ends: see `request`. */
   const checking = new Set<WebContents>();
   /** The devices the person chose for each origin this run, by partition and `deviceKey`. */
@@ -326,14 +332,14 @@ export const makePagePermissions = (options: {
   /** What follows `tab`, from the first thing its page asks. */
   const follow = (tab: PermissionTab): Followed => {
     const known = followed.get(tab.ref);
-    if (known !== undefined) return known;
+    if (known?.tab.contents === tab.contents) return known;
+    forgetPage(tab.ref);
     const entry: Followed = {
       tab,
       pending: [],
       held: new Set(),
       ending: false,
       noted: new Set(),
-      shown: new Map(),
       reading: Promise.resolve(),
       nextRead: null,
       appAt: Number.NEGATIVE_INFINITY,
@@ -347,6 +353,10 @@ export const makePagePermissions = (options: {
       const captured = [...entry.held].some(isCapture);
       entry.held.clear();
       if (captured) changed();
+    });
+    // A page let go as its tab woke, for another, is told as neither slept nor closed.
+    tab.contents.once("destroyed", () => {
+      if (followed.get(tab.ref) === entry) forgetPage(tab.ref);
     });
     return entry;
   };
@@ -452,7 +462,7 @@ export const makePagePermissions = (options: {
         (contents) =>
           contents.session === session &&
           options.tabOf(contents)?.automated() === true &&
-          contents.mainFrame.framesInSubtree.some((frame) => siteOrigin(frame.url) === origin),
+          framesOf(contents).some((frame) => siteOrigin(frame.url) === origin),
       );
 
   // -------------------------------------------------------------------------
@@ -468,8 +478,9 @@ export const makePagePermissions = (options: {
     const read = entry.reading
       .then(async () => {
         entry.nextRead = null;
-        const notes = await notificationsOf(entry.tab.contents);
-        const fresh = notes
+        const { ref } = entry.tab;
+        const current = await notificationsOf(entry.tab.contents);
+        const fresh = current
           .filter((note) => !entry.noted.has(noteKey(note)))
           .toSorted((a, b) => a.timestamp - b.timestamp);
         const now = performance.now();
@@ -488,17 +499,19 @@ export const makePagePermissions = (options: {
             icon,
           });
           if (note.tag !== "") {
-            entry.shown.get(note.tag)?.close();
-            entry.shown.set(note.tag, shown);
+            const ofTab = notes.get(ref) ?? new Map<string, Notification>();
+            notes.set(ref, ofTab);
+            ofTab.get(note.tag)?.close();
+            ofTab.set(note.tag, shown);
           }
-          shown.on("click", () => options.toTab(entry.tab.ref));
+          shown.on("click", () => options.toTab(ref));
           shown.on("close", () => {
-            if (entry.shown.get(note.tag) === shown) entry.shown.delete(note.tag);
+            if (notes.get(ref)?.get(note.tag) === shown) notes.get(ref)?.delete(note.tag);
           });
           shown.show();
         }
         // The page's own list holds only what is alive: what it let go is forgotten here too.
-        const alive = new Set(notes.map(noteKey));
+        const alive = new Set(current.map(noteKey));
         for (const key of entry.noted) if (!alive.has(key)) entry.noted.delete(key);
       })
       // A notification the system would not take leaves the next read to go on.
@@ -833,15 +846,22 @@ export const makePagePermissions = (options: {
     });
   };
 
+  /** The page of `ref` is gone, with what it asked. */
+  const forgetPage = (ref: BrowserTabRef) => {
+    const entry = followed.get(ref);
+    if (entry === undefined) return;
+    followed.delete(ref);
+    dismissAll(entry);
+  };
+
   return {
     prepare,
     closed: (ref) => {
-      const entry = followed.get(ref);
-      if (entry === undefined) return;
-      followed.delete(ref);
-      dismissAll(entry);
-      for (const shown of entry.shown.values()) shown.close();
+      forgetPage(ref);
+      for (const note of notes.get(ref)?.values() ?? []) note.close();
+      notes.delete(ref);
     },
+    slept: forgetPage,
     automation: (tab, automated) =>
       Effect.callback<void>((resume) => {
         // What the site info says of the bot changes with it.
@@ -862,6 +882,7 @@ export const makePagePermissions = (options: {
       }).pipe(Effect.timeoutOption(RELOAD_WAIT), Effect.asVoid),
     asking: (ref) => followed.get(ref)?.pending[0]?.prompt ?? null,
     using: (ref) => [...(followed.get(ref)?.held ?? [])].filter(isCapture),
+    holding: (ref) => (followed.get(ref)?.held.size ?? 0) > 0,
     siteOf: (tab) => {
       const origin = siteOrigin(tab.contents.getURL());
       return origin === null ? null : settingsOf(bookOf(tab), origin);

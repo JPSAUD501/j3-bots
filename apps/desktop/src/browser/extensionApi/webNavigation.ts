@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Schema from "effect/Schema";
 import { type WebContents, type WebFrameMain, webFrameMain } from "electron";
+import { framesOf } from "../frames.ts";
 import { asksToLeave } from "../pageDialogs.ts";
 import type { Router } from "./router.ts";
 import type { TabsApi } from "./tabs.ts";
@@ -45,11 +46,11 @@ export const makeWebNavigationApi = (options: {
     router.emit(`webNavigation.${name}`, () => [details]);
   };
 
-  const framesOf = (id: number) => {
+  const framesIn = (id: number) => {
     const tab = tabs.byId(id);
-    return tab === undefined || tab.contents.isDestroyed()
+    return tab === undefined || tab.page._tag === "asleep" || tab.page.contents.isDestroyed()
       ? null
-      : tab.contents.mainFrame.framesInSubtree;
+      : framesOf(tab.page.contents);
   };
   router.handle("webNavigation.getFrame", {
     args: Schema.Tuple([
@@ -62,7 +63,7 @@ export const makeWebNavigationApi = (options: {
     ]),
     permission: "webNavigation",
     run: (_caller, [asked]) => {
-      const frame = framesOf(asked.tabId ?? -1)?.find((each) => frameIdOf(each) === asked.frameId);
+      const frame = framesIn(asked.tabId ?? -1)?.find((each) => frameIdOf(each) === asked.frameId);
       return frame === undefined
         ? null
         : { url: frame.url, errorOccurred: false, ...frameDetails(frame) };
@@ -72,7 +73,7 @@ export const makeWebNavigationApi = (options: {
     args: Schema.Tuple([Schema.Struct({ tabId: Schema.Int })]),
     permission: "webNavigation",
     run: (_caller, [asked]) =>
-      framesOf(asked.tabId)?.map((frame) => ({
+      framesIn(asked.tabId)?.map((frame) => ({
         url: frame.url,
         errorOccurred: false,
         ...frameDetails(frame),

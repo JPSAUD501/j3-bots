@@ -1246,7 +1246,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     });
     const pages = options.host
       .tabs()
-      .map((tab) => tab.contents)
+      .flatMap(({ page }) => (page._tag === "awake" ? [page.contents] : []))
       .filter((contents) => !contents.isDestroyed());
     const reach = () =>
       new Map(
@@ -1724,9 +1724,9 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     },
     sitesHere: (tab) => {
       if (runtime === null) return null;
-      const contents = options.host.tabs().find((each) => each.contents.id === tab)?.contents;
-      if (contents === undefined || contents.isDestroyed()) return null;
-      const url = contents.getURL();
+      const page = options.host.tabs().find((each) => each.id === tab)?.page;
+      if (page?._tag !== "awake" || page.contents.isDestroyed()) return null;
+      const url = page.contents.getURL();
       return {
         site: siteOfUrl(url),
         reload: reloadToApply.has(tab),

@@ -234,7 +234,7 @@ export const makeContextMenusApi = (options: {
     }
     const found = tabs.byId(contents.id);
     if (found !== undefined) options.invoked(extension, contents.id);
-    const tab = found === undefined ? null : tabs.details(found.contents, extension);
+    const tab = found === undefined ? null : tabs.details(found.id, extension);
     const info = {
       menuItemId: item.id,
       ...(item.parentId === undefined ? {} : { parentMenuItemId: item.parentId }),

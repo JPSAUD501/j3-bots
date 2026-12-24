@@ -30,6 +30,7 @@
         "src/browser/storePage.preload.ts",
         "src/browser/pageKeys.preload.ts",
         "src/browser/pageGestures.preload.ts",
+        "src/browser/pageSleep.preload.ts",
         "src/browser/extensionApi/extensionApi.preload.ts",
         "src/screen/overlay/pagesLook.preload.ts",
         "src/browser/reader.page.ts",
@@ -39,6 +40,7 @@
         "test/extensionPopup.main.ts",
         "test/botAppControls.main.ts",
         "test/pageDialogs.main.ts",
+        "test/pageSleep.main.ts",
       ],
       // The input hook's prebuilt binary, which the build copies out of the
       // package by path (vite.config.ts) and the app loads itself: nothing

@@ -49,6 +49,14 @@ export interface RelayedPage {
   readonly mainFrame: string;
 }
 
+/**
+ * The parameters of a command as the page's debugger takes them. It is one
+ * session, shared, where the last `Page.enable` decides for all: each asks for
+ * the page's file choosers to be told, as pageEdits.ts hears a file picked.
+ */
+export const paramsAsSent = (method: string, params: Readonly<Record<string, unknown>>) =>
+  method === "Page.enable" ? { ...params, enableFileChooserOpenedEvent: true } : params;
+
 const TargetInfo = Schema.Struct({ targetInfo: Schema.Struct({ targetId: Schema.String }) });
 const decodeTargetInfo = Schema.decodeUnknownEffect(TargetInfo);
 
@@ -128,7 +136,7 @@ export const relayPage = (
             const reply = hooks.through(method, async () => {
               const answer: unknown = await contents.debugger.sendCommand(
                 method,
-                params,
+                paramsAsSent(method, params),
                 sessionId,
               );
               return answer;

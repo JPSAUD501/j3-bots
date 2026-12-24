@@ -314,6 +314,7 @@ const PROBE = {
     chrome.tabs.onCreated.addListener((tab) => heard("created", tab.id, null));
     chrome.tabs.onUpdated.addListener((id, change, tab) => {
       if (change.status === "complete") heard("complete", id, tab.url ?? null);
+      if (change.autoDiscardable === false) heard("kept awake", id, null);
     });
     chrome.tabs.onRemoved.addListener((id) => heard("removed", id, null));
     chrome.webNavigation.onCommitted.addListener((details) => {
@@ -1033,6 +1034,14 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* heard("created", made, null);
         yield* heard("committed", made, second);
         yield* heard("complete", made, second);
+        // One it asks to keep from sleeping is told so, until it says otherwise.
+        const discardable = (may: boolean) =>
+          ask(
+            `chrome.tabs.update(${made}, { autoDiscardable: ${may} }).then((tab) => String(tab.autoDiscardable))`,
+          );
+        assert.strictEqual(yield* discardable(false), "false");
+        yield* heard("kept awake", made, null);
+        assert.strictEqual(yield* discardable(true), "true");
         yield* ask(`chrome.tabs.remove(${made}).then(() => "closed")`);
         yield* heard("removed", made, null);
 

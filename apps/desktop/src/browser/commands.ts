@@ -24,7 +24,7 @@ import { siteOfVisit } from "./history.ts";
 import type { HistoryStore } from "./historyStore.ts";
 import type { PageCertificates } from "./certificates.ts";
 import type { BrowserExtensions } from "./extensions.ts";
-import type { DesktopBrowser } from "./host.ts";
+import { type DesktopBrowser, entryBeside, type SleepingTab, type WakesTo } from "./host.ts";
 import type { DesktopTab } from "./tab.ts";
 import type { PagePermissions } from "./pagePermissions.ts";
 import { mediaAction, mediaSeek } from "./media.ts";
@@ -219,12 +219,42 @@ export const makeCommand = (options: {
   /** The app's page `ref` shows now, if any. */
   const internalOf = (ref: BrowserTabRef) => {
     const tab = browser.tab(ref);
-    return tab !== undefined && blankPage(tab.contents) ? (strip.at(ref)?.internal ?? null) : null;
+    const blank = tab === undefined ? browser.asleep(ref)?.url === "" : blankPage(tab.contents);
+    return blank ? (strip.at(ref)?.internal ?? null) : null;
+  };
+  /**
+   * Where a sleeping tab goes as `asked` wakes it: what takes it to another page waits for none
+   * of the one it had. `null`: there is no such page.
+   */
+  const wakesTo = (asked: DesktopBrowserCommand, asleep: SleepingTab): WakesTo | null => {
+    const { pages } = asleep;
+    switch (asked._tag) {
+      case "go":
+        return { url: typedAddress(asked.input, options.searchEngine()) };
+      case "home": {
+        const page = options.homePage();
+        return {
+          url: page === null ? "about:blank" : typedAddress(page, options.searchEngine()),
+        };
+      }
+      case "back":
+        return entryBeside(asleep, -1);
+      case "forward":
+        return entryBeside(asleep, 1);
+      case "goToEntry":
+        return pages?.pages[asked.index] === undefined || asked.index === pages.index
+          ? null
+          : { entry: asked.index };
+      case "reload":
+        return pages === null ? "page" : { entry: pages.index };
+      default:
+        return "page";
+    }
   };
   /** The pages of `ref` now, to go back and forward to: none for a tab that is gone. */
   const pagesOf = (ref: BrowserTabRef) => {
     const tab = browser.tab(ref);
-    return tab === undefined ? null : historyOf(tab.contents);
+    return tab === undefined ? (browser.asleep(ref)?.history ?? null) : historyOf(tab.contents);
   };
   /**
    * A new tab of the person's, of `kind`, in front of `into` unless
@@ -333,6 +363,8 @@ export const makeCommand = (options: {
   const reopen = (kind: BrowserWindowKind, entry: Closed, asking: BrowserWindowId) => {
     if (entry.kind === "earlier") {
       options.reopenEarlier(entry.kept);
+      // The window asked from may have been made for this alone, and the one opened again is its own.
+      strip.dropEmpty(asking);
       return;
     }
     if (entry.kind === "window") {
@@ -521,9 +553,7 @@ export const makeCommand = (options: {
         const kind = kindIn(into);
         const showing = strip
           .all()
-          .find(
-            (ref) => internalOf(ref) === page && browser.tab(ref)?.private === (kind === "private"),
-          );
+          .find((ref) => internalOf(ref) === page && strip.at(ref)?.kind === kind);
         if (showing !== undefined) {
           show(showing);
           return;
@@ -773,6 +803,72 @@ export const makeCommand = (options: {
           return options.revive(asked.tab, typedAddress(asked.input, options.searchEngine()));
         default:
           return;
+      }
+    }
+    // Nor has a tab that sleeps: what asks for its page wakes it first.
+    const asleep = browser.asleep(asked.tab);
+    if (asleep !== undefined) {
+      switch (asked._tag) {
+        case "close":
+          return options.closeTabs([asked.tab]);
+        case "show":
+          return show(asked.tab);
+        case "focusPage":
+          return options.focusPage(asked.tab);
+        case "select":
+          return options.select(asked.tab, asked.how);
+        case "mute":
+          browser.muteAsleep(asked.tab, asked.muted);
+          return options.changed();
+        case "duplicate":
+          if (asleep.history === null) return;
+          return open(
+            { url: asleep.url, kind: "shared", history: asleep.history },
+            asked.tab,
+            strip.windowOf(asked.tab) ?? windowFor(from),
+          );
+        case "stop":
+          return browser.stopWaking(asked.tab);
+        case "pasteAndGo":
+          // Nothing copied goes nowhere, and wakes no page.
+          runFork(
+            Effect.promise(options.clipboardText).pipe(
+              Effect.map((input) => {
+                if (input !== "") command({ _tag: "go", tab: asked.tab, input }, from);
+              }),
+            ),
+          );
+          return;
+        // As the page loads on its way back, its site may ask for a certificate of the person's.
+        case "answerSite":
+          return permissions.answer(asked.tab, asked.prompt, asked.answer);
+        // What was said of the page that is gone.
+        case "media":
+        case "mediaSeek":
+        case "stopFinding":
+        case "endPasskey":
+        case "proceedUnsafe":
+        case "certificateWarnings":
+          return;
+        default: {
+          const to = wakesTo(asked, asleep);
+          if (to === null) return;
+          if (to !== "page") used(asked.tab);
+          // A new tab's page has none of the app's pages on it.
+          if (asked._tag === "home" && options.homePage() === null) strip.showPage(asked.tab, null);
+          runFork(
+            browser.wake(asked.tab, to).pipe(
+              Effect.flatMap((went) =>
+                Effect.sync(() => {
+                  // Going there was what was asked.
+                  if (!went || to === "page") command(asked, from);
+                }),
+              ),
+              Effect.catch((error) => Effect.logWarning("A tab did not open again", error)),
+            ),
+          );
+          return;
+        }
       }
     }
     const tab = browser.tab(asked.tab);

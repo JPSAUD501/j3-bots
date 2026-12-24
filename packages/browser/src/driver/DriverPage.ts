@@ -133,9 +133,10 @@ export interface DriverPage {
   /** The page now. */
   readonly state: Effect.Effect<BrowserPageState>;
   /**
-   * The page after each navigation, load, failed load, dialog opened or
-   * closed, and passkey request opened or ended, until the page closes. A title the page changes by itself shows
-   * with the next of these.
+   * The page once this listens, which it may have changed since its state was
+   * last read, then after each navigation, load, failed load, dialog opened
+   * or closed, and passkey request opened or ended, until the page closes. A
+   * title the page changes by itself shows with the next of these.
    */
   readonly changes: Stream.Stream<BrowserPageState>;
   /** How many documents the page has had: an address its script changes by itself is no new one. */
@@ -488,6 +489,8 @@ export interface LeavingCheck {
  * page's dialog for it waits for an answer as its others do. `fileRequests`:
  * no person has the browser's own file picker, which never opens; what a bot's
  * action makes the page ask files for waits for the bot's (`filesAsked`).
+ * `loadError` is why the page failed to load, for one that had before the
+ * driver came.
  */
 export const makeDriverPage = (options: {
   readonly tab: BrowserTabRef;
@@ -497,6 +500,7 @@ export const makeDriverPage = (options: {
   readonly passkeys: { readonly mode: PasskeyMode; readonly reach: PageReach };
   readonly leaving?: LeavingCheck;
   readonly fileRequests?: boolean;
+  readonly loadError?: BrowserLoadError | null;
 }): Effect.Effect<DriverPage, never, Scope.Scope> =>
   Effect.gen(function* () {
     const { tab, page, cdp, leaving } = options;
@@ -529,7 +533,7 @@ export const makeDriverPage = (options: {
 
     const passkeys = yield* watchPasskeys(options.passkeys);
     let dialog: Dialog | undefined;
-    let loadError: BrowserLoadError | null = null;
+    let loadError = options.loadError ?? null;
     const frameSessions = new Map<Frame, Promise<CDPSession>>();
 
     /** The documents so far: a page's own drawing of the pointer starts over with each. */
@@ -651,7 +655,6 @@ export const makeDriverPage = (options: {
     };
 
     const state: Effect.Effect<BrowserPageState> = Effect.gen(function* () {
-      const url = page.url();
       // A page that waits on a dialog runs no script: read nothing from it.
       const document =
         dialog === undefined
@@ -661,6 +664,9 @@ export const makeDriverPage = (options: {
               Effect.orElseSucceed(Option.none),
             )
           : Option.none();
+      // Read once the document has answered: a page that came meanwhile is told whole, not its
+      // title at the address before it.
+      const url = page.url();
       return {
         tab,
         // Chromium's error page stands at an address of its own; the tab is still at the one that failed.
@@ -701,6 +707,7 @@ export const makeDriverPage = (options: {
         cdp.on("Page.javascriptDialogClosed", changed);
         const unsubscribe = passkeys.subscribe(changed);
         const unsubscribeLeaving = leaving?.subscribe(changed);
+        changed();
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             unsubscribe();
