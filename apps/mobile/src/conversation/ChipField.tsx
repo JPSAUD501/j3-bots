@@ -6,6 +6,7 @@ import {
   isMark,
   pageKey,
   quoteKey,
+  takesSuggestion,
 } from "@j3-bots/client-runtime/presentation";
 import type { AskedPage, AttachmentId, Avatar, BotId } from "@j3-bots/contracts";
 import { botBubble, fontFamilies, layout, resolveAvatar, typeScale } from "@j3-bots/design-tokens";
@@ -20,6 +21,7 @@ import {
   type ViewProps,
 } from "react-native";
 import { useUniwind } from "uniwind";
+import { useI18n } from "../i18n.ts";
 import { TextInput } from "../text.tsx";
 import { useColor } from "../theme.ts";
 import { chipsIn, type FieldChip } from "./fieldChips.ts";
@@ -78,6 +80,11 @@ interface FieldProps {
   /** The picked mentions that count, drawn as chips where the field can. */
   readonly mentions: ReadonlyArray<FieldMention>;
   readonly placeholder: string;
+  /**
+   * A reply shown whole in place of the placeholder, or null. A space typed
+   * in the empty field takes it, as an edit that leaves it as the text.
+   */
+  readonly suggestion: string | null;
   readonly editable: boolean;
   readonly label: string;
   readonly onEdit: (edit: FieldEdit) => void;
@@ -155,6 +162,13 @@ interface NativeFieldProps extends ViewProps {
     readonly paddingVertical: number;
   };
   readonly placeholder: string;
+  readonly suggestion: {
+    readonly text: string;
+    /** The space bar, as the keyboard names it. */
+    readonly key: string;
+    /** What taking it is called for a screen reader. */
+    readonly action: string;
+  } | null;
   readonly editable: boolean;
   readonly label: string;
   readonly onChangeText: (event: NativeSyntheticEvent<NativeChange>) => void;
@@ -205,6 +219,7 @@ function AndroidField({
   images,
   mentions,
   placeholder,
+  suggestion,
   editable,
   label,
   onEdit,
@@ -213,6 +228,7 @@ function AndroidField({
   onPressChip,
   onRemoveChip,
 }: FieldProps) {
+  const { t } = useI18n();
   const native = useRef<NativeFieldMethods>(null);
   const theme = useUniwind().theme === "dark" ? "dark" : "light";
   // The newest of the field's edits the draft has taken. The field shows
@@ -300,6 +316,15 @@ function AndroidField({
       ]}
       look={look}
       placeholder={placeholder}
+      suggestion={
+        suggestion === null
+          ? null
+          : {
+              text: suggestion,
+              key: t("composer.suggestion.space"),
+              action: t("composer.suggestion.useLabel"),
+            }
+      }
       editable={editable}
       label={label}
       onChangeText={({ nativeEvent }) => {
@@ -349,6 +374,7 @@ function PlainField({
   quotes,
   pages,
   placeholder,
+  suggestion,
   editable,
   label,
   onEdit,
@@ -372,15 +398,16 @@ function PlainField({
       multiline
       value={shown}
       editable={editable}
-      onChangeText={(text) =>
-        onEdit({ text: text + marks, order, selection: [text.length, text.length] })
-      }
+      onChangeText={(typed) => {
+        const text = suggestion !== null && takesSuggestion(typed) ? suggestion : typed;
+        onEdit({ text: text + marks, order, selection: [text.length, text.length] });
+      }}
       onSelectionChange={({ nativeEvent: { selection } }) =>
         onSelection([selection.start, selection.end])
       }
       onFocus={() => onFocusChange(true)}
       onBlur={() => onFocusChange(false)}
-      placeholder={placeholder}
+      placeholder={suggestion ?? placeholder}
       placeholderTextColor={placeholderColor}
       accessibilityLabel={label}
       style={{ maxHeight: layout.composerMaxHeight }}

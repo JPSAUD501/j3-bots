@@ -2552,8 +2552,10 @@ export const en = {
   "composer.dictate": "Dictate a message",
   "composer.send": "Send message",
   "composer.suggestion": "Suggested reply: {text}",
-  "composer.suggestion.use": "Use",
   "composer.suggestion.useLabel": "Use the suggested reply",
+  // The key that takes it, as the keyboard names it.
+  "composer.suggestion.tab": "Tab",
+  "composer.suggestion.space": "Space",
 
   "details.back": "Back to the conversation",
   "details.close": "Close details",
@@ -2875,7 +2877,7 @@ export const en = {
     "J3 Bots keeps the copies it installed up to date. An update waits until the bots using it finish what they’re doing.",
   "settings.engine.suggestReplies": "Suggest what to say next",
   "settings.engine.suggestReplies.body":
-    "After a bot answers, a reply you might send shows faintly in the message box. Each suggestion uses a little of your AI plan.",
+    "After a bot answers, a reply you might send shows faintly in the message box. Suggestions use a little of your AI plan.",
   "firstRun.create.name": "Bot name",
   "firstRun.create.placeholder": "A name, such as Maya",
   "firstRun.create.primary": "Make it my primary bot: requests that belong to nobody go to it.",

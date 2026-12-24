@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  BotId,
-  EntryId,
-  MAX_SUGGESTED_REPLY_LENGTH,
-  type SuggestedReply,
-} from "@j3-bots/contracts";
+import { BotId, EntryId, type SuggestedReply } from "@j3-bots/contracts";
 import { Engine, type SessionId, type SessionSuggestedReply, TurnId } from "@j3-bots/engine-t3";
-import { defuseTags } from "@j3-bots/prompts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -20,10 +14,13 @@ import * as Stream from "effect/Stream";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
 import { SuggestReplies } from "../settings/SuggestReplies.ts";
 import { SessionRowId } from "./model.ts";
+import { offerableText } from "./offerableText.ts";
 
 /**
- * Suggested replies (`docs/architecture/server.md`, Suggested replies;
- * decision 0073). The harness guesses the operator's next message after each
+ * The harness's guesses at the operator's next message
+ * (`docs/architecture/server.md`, Suggested replies), which clients offer
+ * after a message that brings no suggestion of the bot's own
+ * (`MessageEntry.suggestedReply`). The harness makes one after each
  * turn it completes in a session (`Engine.suggestedReplies`), from the whole
  * session: the wake envelopes, the bot's working text and every audience the
  * session serves. So the server offers a guess only where it follows what the
@@ -55,15 +52,6 @@ export class SuggestedReplies extends Context.Service<
     readonly of: (botId: BotId) => Effect.Effect<SuggestedReply | null>;
   }
 >()("@j3-bots/server/turns/SuggestedReplies") {}
-
-/** The guess's text as the composer would take it, or null when it cannot be offered. */
-export const offerableText = (text: string): string | null => {
-  const trimmed = text.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_SUGGESTED_REPLY_LENGTH) return null;
-  // Something the operator would type never reads as the envelope the bot
-  // was woken with: such a guess imitates the server, not the operator.
-  return defuseTags(trimmed) === trimmed ? trimmed : null;
-};
 
 const sameOffer = (a: SuggestedReply | undefined, b: SuggestedReply | null) =>
   (a === undefined && b === null) ||

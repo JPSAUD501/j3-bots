@@ -8,7 +8,7 @@ import type { SessionRowId } from "./model.ts";
 /**
  * Records `entryId` as the newest message the turn said in its bot's
  * conversation, in the caller's transaction, the one that publishes it: a
- * reply the AI suggests after the turn follows that message
+ * reply the harness guesses after the turn follows that message
  * (`SuggestedReplies`).
  */
 export const saidInConversation = (

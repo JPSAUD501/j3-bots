@@ -272,8 +272,14 @@ type ChipFieldProps = Omit<
   readonly runs?: ReadonlyArray<FieldRun>;
   /** The field keeps its focus and caret, and takes no edit. */
   readonly readOnly: boolean;
-  /** Shown while the field holds nothing. */
+  /** Shown while the field holds nothing, on one line. */
   readonly placeholder: string;
+  /**
+   * Shown in place of `placeholder`, whole: the field grows with it as it
+   * would with that text typed. Only what takes pointer events in it is
+   * pressed; elsewhere, the field is.
+   */
+  readonly suggestion?: ReactNode;
   readonly onChange: (change: FieldChange) => void;
 };
 
@@ -289,6 +295,7 @@ export function ChipField({
   runs: givenRuns = [],
   readOnly,
   placeholder,
+  suggestion,
   onChange,
   className,
   onPaste,
@@ -423,7 +430,7 @@ export function ChipField({
   };
 
   return (
-    <div className="relative flex min-w-0 flex-1">
+    <div className="relative grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] *:col-start-1 *:row-start-1">
       <div
         ref={ref}
         role="textbox"
@@ -484,17 +491,27 @@ export function ChipField({
         {...rest}
         className={cn("whitespace-pre-wrap break-words outline-none", className)}
       />
-      {value === "" && (
-        <span
-          aria-hidden
-          className={cn(
-            "pointer-events-none absolute inset-0 truncate text-muted-foreground",
-            className,
-          )}
-        >
-          {placeholder}
-        </span>
-      )}
+      {value === "" &&
+        (suggestion === undefined ? (
+          <span
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute inset-0 truncate text-muted-foreground",
+              className,
+            )}
+          >
+            {placeholder}
+          </span>
+        ) : (
+          <div
+            className={cn(
+              "pointer-events-none whitespace-pre-wrap break-words text-muted-foreground",
+              className,
+            )}
+          >
+            {suggestion}
+          </div>
+        ))}
       {chips.map((chip) => {
         const host = hosts.get(chip.key);
         return host === undefined ? null : createPortal(chip.content, host, chip.key);

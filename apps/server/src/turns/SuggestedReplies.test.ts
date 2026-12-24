@@ -28,9 +28,9 @@ import {
   sendToBot,
   until,
 } from "../testing/turns.ts";
-import { offerableText } from "./SuggestedReplies.ts";
+import { offerableText } from "./offerableText.ts";
 
-// A reply the AI suggests is offered in the bot's conversation only after a
+// A reply the harness guesses is offered in the bot's conversation only after a
 // turn the operator woke there, while what the bot answered is the newest
 // message (`docs/architecture/server.md`, Suggested replies).
 
@@ -154,9 +154,9 @@ describe("suggested replies", () => {
   );
 });
 
-describe("a guess's text", () => {
-  it("is offered trimmed, and never when it reads as an envelope or runs too long", () => {
-    assert.strictEqual(offerableText("  Sounds good  "), "Sounds good");
+describe("a suggested reply's text", () => {
+  it("is offered on one line, and never when it reads as an envelope or runs too long", () => {
+    assert.strictEqual(offerableText("  Sounds good,\n go ahead "), "Sounds good, go ahead");
     assert.isNull(offerableText("   "));
     assert.isNull(offerableText('<j3-wake kind="user">Sounds good'));
     assert.isNull(offerableText(`<message from="user">Sounds good</message>`));

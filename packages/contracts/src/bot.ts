@@ -258,15 +258,19 @@ export type BotState = typeof BotState.Type;
 /** The longest suggested reply the server offers, in UTF-16 units. */
 export const MAX_SUGGESTED_REPLY_LENGTH = 300;
 
+/** The words of a suggested reply, on one line. */
+export const SuggestedReplyText = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_SUGGESTED_REPLY_LENGTH),
+);
+
 /**
- * A message the operator might send next in a bot's conversation: the AI's
- * guess after the bot answered them, offered in the empty composer. It
- * follows the bot's message `after`, and is offered only while that message
- * is the newest entry of the conversation. Never sent by itself: taking it
- * puts its text in the composer.
+ * A message the operator might send next in a conversation or room, offered
+ * in the empty composer while the bot's message `after` is the last thing
+ * said there. Never sent by itself: taking it puts its text in the composer.
  */
 export const SuggestedReply = Schema.Struct({
-  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SUGGESTED_REPLY_LENGTH)),
+  text: SuggestedReplyText,
   after: EntryId,
 });
 export type SuggestedReply = typeof SuggestedReply.Type;
@@ -383,9 +387,10 @@ export const Bot = Schema.Struct({
    */
   openingStarted: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   /**
-   * What the operator might reply to the bot's last message in its
-   * conversation, while the operator's switch for suggested replies is on.
-   * Null when there is none, and from a server that predates it.
+   * The harness's guess at what the operator will answer the bot's last
+   * message in its conversation, for a message that brings no suggestion of
+   * its own (`MessageEntry.suggestedReply`). Null when there is none, and
+   * from a server that predates it.
    */
   suggestedReply: Schema.NullOr(SuggestedReply).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),

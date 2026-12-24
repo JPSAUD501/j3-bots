@@ -284,7 +284,7 @@ export {
   providerGate,
 } from "./engine.ts";
 export { draftFileName, draftReadiness, type DraftReadiness } from "./draft.ts";
-export { offeredReply } from "./suggestedReply.ts";
+export { offeredReply, takesSuggestion } from "./suggestedReply.ts";
 export { FIRST_MESSAGE_WAIT_MS, writingFirstMessage } from "./opening.ts";
 export {
   FILE_MARK,

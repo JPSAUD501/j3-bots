@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
 import { Dialog } from "@base-ui/react/dialog";
-import type { EntryTarget } from "@j3-bots/contracts";
+import { EntryId, type EntryTarget } from "@j3-bots/contracts";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { createTestRoot } from "../app/testRoot";
@@ -32,7 +32,7 @@ interface Told {
 
 /**
  * Quick access on a bot of the sample team, telling `told` what it asks for.
- * `suggesting`: the bot's AI guesses a reply to its last message. `over`:
+ * `suggesting`: at rest, its last message suggests a reply. `over`:
  * what the page shows over the card, with its toast in the card as the live page has it.
  */
 function Harness({
@@ -53,21 +53,24 @@ function Harness({
     item._tag === "bot" && item.bot.id === ids.wren ? [item] : [],
   )[0];
   if (row === undefined) return null;
-  // The entry a suggestion follows: the conversation's newest, past the fold of a turn that ended.
-  const last = source.data
-    .conversation({ _tag: "conversation", botId: row.bot.id })
-    .items.findLast((item) => !(item._tag === "work-fold" && item.status._tag === "finished"));
-  const bot =
-    suggesting && last !== undefined && last._tag !== "outgoing"
-      ? { ...row.bot, suggestedReply: { text: "Sounds good", after: last.id } }
-      : row.bot;
+  const view = source.data.conversation({ _tag: "conversation", botId: row.bot.id });
+  const said = view.items.findLast((item) => item._tag === "message" && item.author._tag === "bot");
+  const suggests =
+    suggesting && said?._tag === "message"
+      ? [{ ...said, id: EntryId.make("suggesting"), suggestedReply: "Sounds good" }]
+      : [];
+  const bot = suggesting ? { ...row.bot, state: { _tag: "idle" } as const } : row.bot;
+  const data = {
+    ...source.data,
+    conversation: () => ({ ...view, items: [...view.items, ...suggests] }),
+  };
   return (
     <>
       <QuickAccess
         overlay={<Toast notice={null} onDone={() => {}} />}
         bot={bot}
         lastEntry={row.lastEntry}
-        data={source.data}
+        data={data}
         intents={{
           ...source.intents,
           botApps: { ...source.intents.botApps, show: () => {} },

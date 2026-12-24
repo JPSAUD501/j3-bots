@@ -25,6 +25,7 @@ interface DraftComposerProps {
     | "draftNotSaved"
     | "connectors"
     | "quoteComments"
+    | "suggestReplies"
   >;
   readonly intents: Pick<
     ShellIntents,
@@ -50,7 +51,7 @@ interface DraftComposerProps {
   readonly addressing?: Addressing | undefined;
   /** What `@` offers (`mentionChoicesOf`); nothing when left out. */
   readonly mentionable?: MentionChoices | undefined;
-  /** In a bot's conversation, the reply the AI guesses comes next, while it is on offer. */
+  /** The reply the operator may well send next (`offeredReply`), offered unless Settings turns that off. */
   readonly suggestion?: SuggestedReply | null;
   /** Why the composer takes nothing for now, as while a new bot writes its first message. */
   readonly paused?: string | null;
@@ -144,7 +145,8 @@ export function DraftComposer({
           })}
       {...(inputRef === undefined ? {} : { inputRef })}
       {...(mentionable === undefined ? {} : { mentionable })}
-      {...(target._tag === "conversation" ? { prompts: promptMenu(target.botId), suggestion } : {})}
+      {...(target._tag === "conversation" ? { prompts: promptMenu(target.botId) } : {})}
+      suggestion={data.suggestReplies ? suggestion : null}
     />
   );
 }

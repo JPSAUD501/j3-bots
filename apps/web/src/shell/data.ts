@@ -227,6 +227,8 @@ export interface ShellData {
   readonly quotes: boolean;
   /** Whether the server takes a comment on a quoted passage: only then is one offered. */
   readonly quoteComments: boolean;
+  /** Whether the composer offers a suggested reply: the switch in Settings, off until it loads. */
+  readonly suggestReplies: boolean;
   /**
    * Whether the server takes the operator's own words on every `ask` question
    * (`freeAnswers`): only then does a card offer them where its question does

@@ -308,6 +308,12 @@ const SayInput = toolInput({
       '`"record-screen"`, rarely, not by default: a Record your screen button under this message, for when your user describes a task they do on their computer that you would understand better by watching it. Their recording comes as a .zip file; its README.md says how to read it. `{ "apply_theme": id }`: an Apply theme button, which shows that theme on every device your user has. `{ "use_screen": goal, "brief": notes }`: a Get a helping hand button, which puts you on your user\'s own computer, with mouse and keyboard, while they watch. Offer it unasked whenever what they want next is done there and you cannot do it from here: in an app or a site they are signed in to, in a setting of their computer, or when they are lost in one and would rather be shown. Pressed in the desktop app, it starts at the goal at once, so your message says what you would do. You learn how it went in your next turn.',
     ),
   ),
+  suggested_reply: Schema.optionalKey(
+    described(
+      Schema.String,
+      "What your user would most likely send back, as they would type it: their words, their language, under 12 words. It waits, faint, in their empty message box, and goes only if they send it. Give it when your message ends in an offer, a question whose answer you can expect, or a clear next step. Leave it out when only they know the answer, when nothing follows, and in Telegram.",
+    ),
+  ),
   done: Schema.optionalKey(
     described(
       Schema.Boolean,
