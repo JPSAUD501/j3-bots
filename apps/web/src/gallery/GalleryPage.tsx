@@ -4293,7 +4293,7 @@ function ComposerDemo({
   mentionable?: MentionChoices;
   /** The mentions picked in `initial`. */
   mentions?: ReadonlyArray<DraftMention>;
-  /** A reply the AI suggests. */
+  /** A suggested reply. */
   suggestion?: SuggestedReply | null;
   /** Dictation: a microphone beside Send. */
   dictation?: DictationSource;
@@ -4497,7 +4497,7 @@ function ComposerSection() {
           </div>
         </Frame>
       </div>
-      <Labeled label="Composer offering a reply the AI suggests after the bot answered: faint in place of the placeholder, with Use (and Tab where there is a keyboard). Use or Tab puts it in the draft to send or change, typing hides it, Escape sets it aside">
+      <Labeled label="Composer offering the reply a bot suggests with its message: faint in place of the placeholder, whole however long, and ending in the key that takes it (Tab, or Space where the screen is touched), which can be pressed. Taken, it is the draft, to send or change; typing hides it, Escape sets it aside">
         <div className="flex max-w-(--layout-text-column) flex-col gap-3">
           <ComposerDemo
             initial=""
@@ -4505,6 +4505,14 @@ function ComposerSection() {
             suggestion={{
               text: "Move the second meeting to Friday morning",
               after: EntryId.make("gallery-answer"),
+            }}
+          />
+          <ComposerDemo
+            initial=""
+            recipient={team.bots.scout.profile.name}
+            suggestion={{
+              text: "Yes, move it to Friday at ten, tell everyone who was invited, and book the small room next to the kitchen if it is free",
+              after: EntryId.make("gallery-long-answer"),
             }}
           />
         </div>
@@ -9020,7 +9028,7 @@ function TelegramHistoryFrame({
       <TelegramHistory
         bot={team.bots.juniper}
         summary={summary}
-        view={empty ? { phase: "ready", items: [], hasOlder: false, loadingOlder: false } : view}
+        view={empty ? { ...view, items: [] } : view}
         workSteps={source.data.workSteps}
         submitting={source.data.submitting}
         intents={{

@@ -46,6 +46,7 @@ import {
   useJ3Client,
   useReadable,
   useSelected,
+  useSettings,
 } from "@j3-bots/client-runtime/react";
 import {
   dividerTime,
@@ -540,6 +541,8 @@ export function ConversationView({
   const draft = useDraft(target);
   const rooms = useRooms();
   const conversationMentions = useReadable(client.conversationMentions);
+  const settings = useSettings();
+  const suggestReplies = settings._tag === "ready" && settings.value.suggestReplies === true;
   const mentionable = useMemo(
     () => mentionChoicesOf(item, bots, rooms, conversationMentions),
     [item, bots, rooms, conversationMentions],
@@ -786,11 +789,7 @@ export function ConversationView({
                     onSetUpVoice={() => navigation.navigate("settingsPage", { page: "voice" })}
                     inView={inView}
                     tint={item._tag === "bot" ? item.bot.profile.avatar : null}
-                    suggestion={
-                      item._tag === "bot"
-                        ? offeredReply(item.bot.suggestedReply, state?.items ?? [])
-                        : null
-                    }
+                    suggestion={suggestReplies && state !== null ? offeredReply(item, state) : null}
                     paused={
                       firstWait && bot !== null
                         ? t("composer.firstMessage", { name: bot.profile.name })

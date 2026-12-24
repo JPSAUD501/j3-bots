@@ -94,6 +94,7 @@ import { mediaTypeOf } from "./mediaTypes.ts";
 import { type RoomReader, roomReads } from "./roomReads.ts";
 import { routineSpeech } from "./routineSpeech.ts";
 import { quietTurns } from "./quietTurns.ts";
+import { offerableText } from "./offerableText.ts";
 import { saidInConversation } from "./saidInConversation.ts";
 import { finishStepTool } from "./finishStepTool.ts";
 import { type Once, routineTool } from "./routineTool.ts";
@@ -1177,6 +1178,12 @@ export const layer = Layer.effect(
           }
           const widget =
             input.widget === undefined ? null : yield* prepareWidget(found.botId, input.widget);
+          // One that cannot be offered is dropped, never a reason to refuse the message. Telegram has
+          // no place for one.
+          const suggestedReply =
+            input.suggested_reply === undefined || audience._tag === "telegram"
+              ? null
+              : offerableText(input.suggested_reply);
           const read = yield* workspaceFiles(found.botId, input.attachments ?? []);
           const following = yield* paced(found, input.text);
           // The file lock, then the transaction: the order every writer of the
@@ -1225,6 +1232,7 @@ export const layer = Layer.effect(
                     ...(shown === null ? {} : { visual: shown }),
                     ...(widget === null ? {} : { widget }),
                     ...(offer === undefined ? {} : { offer }),
+                    ...(suggestedReply === null ? {} : { suggestedReply }),
                   },
                 });
                 if (files.length > 0) {

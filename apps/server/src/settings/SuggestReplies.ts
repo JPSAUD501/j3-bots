@@ -10,7 +10,7 @@ import { SettingsStore } from "./SettingsStore.ts";
  * The operator's switch for suggested replies (`Settings.suggestReplies`).
  * The engine is given it as a stream (`EngineOptions.suggestReplies`), since
  * the harnesses make the guesses and each costs a request; the server offers
- * none while it is off. Built under the engine and the domain, both of which
+ * none of them while it is off, and clients none of the bots' own. Built under the engine and the domain, both of which
  * read it.
  */
 export class SuggestReplies extends Context.Service<

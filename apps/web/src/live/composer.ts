@@ -36,6 +36,7 @@ export interface ComposerSource {
     | "conversationMentions"
     | "quotes"
     | "quoteComments"
+    | "suggestReplies"
   >;
   readonly intents: Pick<
     ShellIntents,
@@ -109,6 +110,7 @@ export function useComposerSource(
       conversationMentions,
       quotes,
       quoteComments,
+      suggestReplies: settings._tag === "ready" && settings.value.suggestReplies === true,
     },
     intents: {
       setDraftText: j3.setDraftText,

@@ -1392,8 +1392,10 @@ function toData(state: State, secrets: SecretsView, searchMessages: SearchMessag
     conversationMentions: true,
     quotes: true,
     quoteComments: true,
+    suggestReplies: state.settings.suggestReplies === true,
     conversation: (target) => ({
       phase: "ready",
+      answered: true,
       items: state.entries[keyOf(target)] ?? [],
       hasOlder: false,
       loadingOlder: false,

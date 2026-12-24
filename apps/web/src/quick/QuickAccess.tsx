@@ -52,6 +52,7 @@ export type QuickAccessData = Pick<
   | "conversationMentions"
   | "quotes"
   | "quoteComments"
+  | "suggestReplies"
   | "freeAnswers"
   | "connectors"
   | "submitting"
@@ -502,7 +503,7 @@ export function QuickAccess({
                     intents={shown ? intents : { ...intents, dictation: undefined }}
                     addressing={addressing}
                     mentionable={mentionable}
-                    suggestion={offeredReply(bot.suggestedReply, view.items)}
+                    suggestion={offeredReply({ _tag: "bot", bot, lastEntry }, view)}
                     paused={firstMessage.paused}
                     inputRef={composerRef}
                   />

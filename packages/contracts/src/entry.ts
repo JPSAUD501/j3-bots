@@ -19,7 +19,13 @@ import {
   WorkImageId,
   WorkStepId,
 } from "./base.ts";
-import { FailureClass, FailureDetails, PermissionMode, ReceivedFailureClass } from "./bot.ts";
+import {
+  FailureClass,
+  FailureDetails,
+  PermissionMode,
+  ReceivedFailureClass,
+  SuggestedReplyText,
+} from "./bot.ts";
 import {
   BrowserExtensionCard,
   BrowserTabIcon,
@@ -614,6 +620,13 @@ export const MessageEntry = Schema.TaggedStruct("message", {
    * predates offers.
    */
   offer: Schema.optionalKey(MessageOffer),
+  /**
+   * What the operator would most likely send back, as the bot wrote it with
+   * its message: offered in the empty composer while the message is the last
+   * thing said there. Absent from every other message, and from a server
+   * that predates it.
+   */
+  suggestedReply: Schema.optionalKey(SuggestedReplyText),
   /**
    * The window the operator was looking at as they wrote it from quick
    * access, which the message went with. Absent from every other message,

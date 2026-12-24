@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
-import { type BotId, MAX_SUGGESTED_REPLY_LENGTH } from "@j3-bots/contracts";
+import type { BotId } from "@j3-bots/contracts";
 import type { TurnId } from "@j3-bots/engine-t3";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import * as Clock from "effect/Clock";
@@ -28,9 +28,9 @@ import {
   sendToBot,
   until,
 } from "../testing/turns.ts";
-import { offerableText } from "./SuggestedReplies.ts";
+import { MAX_OFFERABLE_LENGTH, offerableText } from "./offerableText.ts";
 
-// A reply the AI suggests is offered in the bot's conversation only after a
+// A reply the harness guesses is offered in the bot's conversation only after a
 // turn the operator woke there, while what the bot answered is the newest
 // message (`docs/architecture/server.md`, Suggested replies).
 
@@ -154,13 +154,13 @@ describe("suggested replies", () => {
   );
 });
 
-describe("a guess's text", () => {
-  it("is offered trimmed, and never when it reads as an envelope or runs too long", () => {
-    assert.strictEqual(offerableText("  Sounds good  "), "Sounds good");
+describe("a suggested reply's text", () => {
+  it("is offered on one line, and never when it reads as an envelope or runs too long", () => {
+    assert.strictEqual(offerableText("  Sounds good,\n go ahead "), "Sounds good, go ahead");
     assert.isNull(offerableText("   "));
     assert.isNull(offerableText('<j3-wake kind="user">Sounds good'));
     assert.isNull(offerableText(`<message from="user">Sounds good</message>`));
     assert.strictEqual(offerableText("Is 2 < 3?"), "Is 2 < 3?");
-    assert.isNull(offerableText("a".repeat(MAX_SUGGESTED_REPLY_LENGTH + 1)));
+    assert.isNull(offerableText("a".repeat(MAX_OFFERABLE_LENGTH + 1)));
   });
 });

@@ -154,10 +154,11 @@ export const Settings = Schema.Struct({
    */
   autoUpdateHarnesses: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   /**
-   * Whether the AI guesses the operator's next message after a bot answers
-   * them, which clients offer in the empty composer (`Bot.suggestedReply`).
-   * On by default; each guess is one more short request on the operator's
-   * AI plan. Null from a server that predates it, which offers none.
+   * Whether clients offer the operator a reply in the empty composer: the one
+   * the bot wrote with its message (`MessageEntry.suggestedReply`), or else
+   * the harness's guess (`Bot.suggestedReply`), which is one more short
+   * request on the operator's AI plan, made only while this is on. On by
+   * default. Null from a server that predates it, which offers none.
    */
   suggestReplies: Schema.NullOr(Schema.Boolean).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),

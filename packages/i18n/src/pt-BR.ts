@@ -2569,8 +2569,10 @@ const sentences = {
   "composer.dictate": "Ditar uma mensagem",
   "composer.send": "Enviar mensagem",
   "composer.suggestion": "Resposta sugerida: {text}",
-  "composer.suggestion.use": "Usar",
+  "composer.labelSuggesting": "Mensagem para {name}. Resposta sugerida: {text}",
   "composer.suggestion.useLabel": "Usar a resposta sugerida",
+  "composer.suggestion.tab": "Tab",
+  "composer.suggestion.space": "Espaço",
 
   "details.back": "Voltar para a conversa",
   "details.close": "Fechar detalhes",
@@ -2899,7 +2901,7 @@ const sentences = {
     "O J3 Bots mantém atualizadas as cópias que instalou. Uma atualização espera os bots que a usam terminarem o que estão fazendo.",
   "settings.engine.suggestReplies": "Sugerir o que responder",
   "settings.engine.suggestReplies.body":
-    "Depois que um bot responde, uma resposta que você talvez mande aparece clarinha na caixa de mensagem. Cada sugestão gasta um pouco do seu plano de IA.",
+    "Depois que um bot responde, uma resposta que você talvez mande aparece clarinha na caixa de mensagem. As sugestões gastam um pouco do seu plano de IA.",
   "firstRun.create.name": "Nome do bot",
   "firstRun.create.placeholder": "Um nome, como Bia",
   "firstRun.create.primary":

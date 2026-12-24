@@ -32,6 +32,18 @@ export const EVERYONE = "everyone";
 const mentionToken = (mention: DraftMention) =>
   `@${mention._tag === "everyone" ? EVERYONE : mention.label}`;
 
+/** `option` as a mention picked at `position`. */
+const pickedAt = (option: MentionOption, position: number): DraftMention => {
+  switch (option._tag) {
+    case "bot":
+      return { _tag: "bot", botId: option.id, label: option.name, position };
+    case "room":
+      return { _tag: "room", roomId: option.id, label: option.name, position };
+    case "everyone":
+      return { _tag: "everyone", position };
+  }
+};
+
 /** What a picked mention of a bot or a room names, as `message.send` takes it. */
 const namedBy = (mention: DraftMention): ConversationMention | null => {
   switch (mention._tag) {
@@ -655,12 +667,7 @@ export function insertMention(
   readonly mentions: ReadonlyArray<DraftMention>;
   readonly caret: number;
 } {
-  const mention: DraftMention =
-    option._tag === "bot"
-      ? { _tag: "bot", botId: option.id, label: option.name, position: start }
-      : option._tag === "room"
-        ? { _tag: "room", roomId: option.id, label: option.name, position: start }
-        : { _tag: "everyone", position: start };
+  const mention = pickedAt(option, start);
   const token = mentionToken(mention);
   const end = typedEnd(text, start, caret, option._tag === "everyone" ? EVERYONE : option.name);
   const after = text.slice(end);
@@ -670,6 +677,31 @@ export function insertMention(
     mentions: [...replaced(mentions, start, end, spaced.length), mention],
     caret: start + token.length + (spaced !== token || after.startsWith(" ") ? 1 : 0),
   };
+}
+
+/**
+ * The mentions `text` writes, for text someone else wrote for the operator,
+ * as a suggested reply they took: each `@` and the exact name of a bot or a
+ * room in `candidates`, or `@everyone` where the picker offers it, as if the
+ * operator had picked it, so a name that reads as a mention is one. Of two
+ * names that both fit, the longer; of two of one name, the first.
+ */
+export function writtenMentions(
+  text: string,
+  candidates: ReadonlyArray<Mentionable>,
+  everyone: boolean,
+): ReadonlyArray<DraftMention> {
+  const literal = literalRanges(text);
+  const options: ReadonlyArray<MentionOption> = [
+    ...candidates.toSorted((a, b) => b.name.length - a.name.length),
+    ...(everyone ? [{ _tag: "everyone" } as const] : []),
+  ];
+  return Array.from(text.matchAll(/@/g)).flatMap(({ index }) => {
+    const written = options
+      .map((option) => pickedAt(option, index))
+      .find((mention) => stands(text, mention, literal));
+    return written === undefined ? [] : [written];
+  });
 }
 
 /** The option `step` places from `active` among `count`, wrapping at both ends. */

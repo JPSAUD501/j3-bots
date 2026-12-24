@@ -1,29 +1,100 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { SuggestedReply } from "@j3-bots/contracts";
+import {
+  type EntryPreview,
+  entryStanding,
+  type RosterItem,
+  type SuggestedReply,
+} from "@j3-bots/contracts";
+import * as DateTime from "effect/DateTime";
 import { isMark } from "../files/placed.ts";
-import type { ConversationItem } from "../stores/Conversations.ts";
+import type { ConversationItem, ConversationState } from "../stores/Conversations.ts";
+import type { Draft } from "../stores/Drafts.ts";
+
+/** The conversation or room a reply is offered in, as the roster lists it. */
+type Place =
+  | Pick<Extract<RosterItem, { readonly _tag: "bot" }>, "_tag" | "bot" | "lastEntry">
+  | Pick<Extract<RosterItem, { readonly _tag: "room" }>, "_tag" | "room" | "lastEntry">;
+
+/** Whether an entry of this kind is something said there, and not only something that happened. */
+const isSaid = (kind: ConversationItem["_tag"] | EntryPreview["kind"]): boolean => {
+  // An entry this build does not know may be something said.
+  if (kind === "outgoing" || kind === "unknown") return true;
+  const standing = entryStanding(kind);
+  return standing === "message" || standing === "call";
+};
 
 /**
- * The reply the composer offers in a bot's conversation, or null. The server
- * offers it while the message it follows is the newest one there
- * (`docs/architecture/clients.md`, Suggested replies); the conversation this
- * client shows may already be ahead of the bot's state, with a message the
- * operator just sent or one that just arrived, and then nothing is offered.
- * The finished work fold of the turn that answered can sit after its message
- * and is passed over; the fold of a turn still running is something newer.
- * A guess holding a mark that places a draft's file or passage is never
+ * Whether what was said at `saidAt` is the last word for now: nobody in a room
+ * is at work, and a bot is not in the turn it said it in, or stopped on a card
+ * or a failure. A turn it started since, as for a room or a routine, leaves
+ * the offer where it is, so it does not come and go with work the operator
+ * does not follow.
+ */
+const isLastWord = (place: Place, saidAt: DateTime.Utc): boolean => {
+  if (place._tag === "room") return place.room.status === "active" && place.room.work === "none";
+  const { state } = place.bot;
+  switch (state._tag) {
+    case "idle":
+      return true;
+    case "thinking":
+    case "working":
+      return DateTime.isGreaterThan(state.since, saidAt);
+    case "waiting":
+    case "blocked":
+      return false;
+  }
+};
+
+/**
+ * The reply the empty composer offers, or null
+ * (`docs/architecture/clients.md`, Suggested replies): the one the bot wrote
+ * with the last message said there, or else, in a bot's own conversation, the
+ * harness's guess after that same message. What only happened since (work, a
+ * routine that ran) is passed over; anything said since, a message still on
+ * its way out included, takes it away.
+ *
+ * The device may hold less of the conversation than there is: what it kept
+ * from before, until the server answers, or what showed before the socket
+ * closed, while the roster already tells of a newer message. Neither offers
+ * a reply to what is no longer the last thing said.
+ *
+ * A text holding a mark that places a draft's file or passage is never
  * offered: taken into the draft, it would stand for one that is not there.
  */
 export function offeredReply(
-  suggestion: SuggestedReply | null,
-  items: ReadonlyArray<ConversationItem>,
+  place: Place,
+  { answered, items }: Pick<ConversationState, "answered" | "items">,
 ): SuggestedReply | null {
-  if (suggestion === null || Array.from(suggestion.text).some(isMark)) return null;
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    const item = items[index];
-    if (item === undefined) continue;
-    if (item._tag === "work-fold" && item.status._tag === "finished") continue;
-    return item._tag !== "outgoing" && item.id === suggestion.after ? suggestion : null;
-  }
-  return null;
+  if (!answered) return null;
+  const last = items.findLast((item) => isSaid(item._tag));
+  if (last?._tag !== "message" || last.author._tag !== "bot") return null;
+  const listed = place.lastEntry;
+  if (listed !== null && isSaid(listed.kind) && (listed.order ?? 0) > last.order) return null;
+  if (!isLastWord(place, last.createdAt)) return null;
+  const guess = place._tag === "bot" ? place.bot.suggestedReply : null;
+  const text = last.suggestedReply ?? (guess?.after === last.id ? guess.text : undefined);
+  return text === undefined || Array.from(text).some(isMark) ? null : { text, after: last.id };
 }
+
+/**
+ * Whether `draft` leaves room for `reply`: it holds nothing yet, but for the
+ * whole message the reply follows, as Reply quotes it. A reply to another
+ * message, or a passage, asks for other words.
+ */
+export const draftTakesReply = (
+  draft: Pick<Draft, "text" | "files" | "quotes">,
+  reply: SuggestedReply,
+): boolean =>
+  draft.text === "" &&
+  draft.files.length === 0 &&
+  draft.quotes.every((quote) => quote.quoted._tag === "message" && quote.entryId === reply.after);
+
+/** A space, as the keyboards of the interface's languages, and of others, type it in a field. */
+const SPACES: ReadonlySet<string> = new Set([" ", "\u00a0", "\u3000"]);
+
+/**
+ * Whether `typed`, all an empty field holds after an edit, takes the reply it
+ * offers: one space, on a touch screen, where there is no Tab key and a
+ * message has no other use for one there.
+ */
+export const takesSuggestion = (typed: string): boolean => SPACES.has(typed);

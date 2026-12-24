@@ -39,6 +39,7 @@ const draw = (value: string, onChange: (change: FieldChange) => void) => {
       <StrictMode>
         <ChipField
           ref={ref}
+          draftKey="draft"
           value={value}
           chips={[
             { key: "quote:a", mark: Q, content: <b>voltarem</b>, copy: "“voltarem”" },

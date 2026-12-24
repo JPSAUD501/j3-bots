@@ -412,6 +412,8 @@ describe("J3 Bots' own copies of the harnesses", () => {
       const path = yield* Path.Path;
       const fs = yield* FileSystem.FileSystem;
       const { harnesses, home, told } = yield* setup({
+        // The clock below goes on until the download fails, perhaps past the check that would resume it.
+        autoUpdate: false,
         prepare: (fake) => {
           publishClaude(fake, "2.1.326");
           fake.serving.set("/claude-code-releases/2.1.326/linux-x64/claude", {

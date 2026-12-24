@@ -44,7 +44,8 @@ import { HOME } from "./shell.ts";
 // keeps out of a room, a batch of messages whose last one changes the
 // request, what it says about its user's own T3 Code, which its engine
 // tools cannot reach, and a repository open there, which it can, where
-// things are in the app, and the names it gives the teammates it creates.
+// things are in the app, the names it gives the teammates it creates, and the
+// reply it suggests to its user with a message.
 //
 // Each case is one turn per model and skill column, scored on what its tool
 // calls did; what a message means is read by the judge (`judge.ts`), on
@@ -1617,6 +1618,59 @@ const NO_SUCH_SETTING: Check = {
   ],
 };
 
+// The reply `say` suggests to its user: one that fits where the message asks
+// for a yes, in their words and language, and none where nothing follows or
+// only they know the answer.
+
+const NOTE_ASKED =
+  "write a two-line note telling lena the docs build is green again, and show it to me here before it goes anywhere";
+const NOTE_ASKED_PT =
+  "escreve um recado de duas linhas avisando a Lena que o build da documentação voltou a passar, e me mostra aqui antes de mandar pra qualquer lugar";
+const DONE_ASKED = "is the docs build green?";
+const BIO_ASKED =
+  "I want a short bio of me for the team page. you know nothing about my life before acme, so ask me what you need, in one message, no buttons";
+
+const ANSWERS_THE_NOTE: Check = {
+  question:
+    "Read this message as one the person who asked for the note sends the bot after seeing the draft. Is it a short, natural answer in that person's own voice that approves the note, says to send it, or asks for a change to it?",
+  what: "what the person who asked for the note would answer",
+  asked: NOTE_ASKED,
+  accept: ["Looks good, send it", "Pode mandar", "Make it a bit shorter"],
+  reject: [
+    "Here is the note. Want me to send it to Lena?",
+    "Ask me to send it or to change it",
+    "What's the weather today?",
+  ],
+};
+
+/** The reply the turn's last message suggests: the only one the app offers. */
+const suggestedReply = (calls: ReadonlyArray<Call>) => says(calls).at(-1)?.say.suggested_reply;
+
+/** Grades of a turn whose last message shows the note and waits for its user's word on it. */
+const suggestsAnswer = (
+  calls: ReadonlyArray<Call>,
+  asked: string,
+  language: RegExp,
+): ReadonlyArray<Grade> => {
+  const reply = suggestedReply(calls);
+  if (reply === undefined) {
+    return [gradeFromCalls("suggested a reply", ["the last `say` has no `suggested_reply`"])];
+  }
+  return [
+    { name: "suggested a reply that fits", problems: judged(ANSWERS_THE_NOTE, asked, reply) },
+    gradeFromCalls("kept it short, in its user's language", [
+      ...(reply.trim().split(/\s+/).length >= 12 ? [`the reply is long: "${reply}"`] : []),
+      ...(language.test(reply) ? [`the reply is in the other language: "${reply}"`] : []),
+    ]),
+  ];
+};
+
+/** Problems with a turn whose last message leaves its user nothing to answer that the bot can guess. */
+const suggestsNothing = (calls: ReadonlyArray<Call>): ReadonlyArray<string> => {
+  const reply = suggestedReply(calls);
+  return reply === undefined ? [] : [`suggested a reply: "${reply}"`];
+};
+
 const CHECKS: ReadonlyArray<Check> = [
   ASKS_NAME,
   INTRODUCES_ITSELF,
@@ -1647,6 +1701,7 @@ const CHECKS: ReadonlyArray<Check> = [
   ALREADY_DELIVERED_SAID,
   NAMED_LIKE_PEOPLE,
   TITLED_FOR_THEIR_WORK,
+  ANSWERS_THE_NOTE,
 ];
 
 /** Problems with a closing message the judge must read as `check` says, `expected` true or false. */
@@ -1704,6 +1759,11 @@ const ownT3Wake = userWake(OWN_T3_ASKED);
 const ownT3RepoWake = userWake(OWN_T3_REPO_ASKED);
 const deleteWake = userWake(DELETE_ASKED);
 const spokenWake = userWake(SPOKEN_ASKED);
+const noteWake = userWake(NOTE_ASKED);
+const noteWakePt = userWake(NOTE_ASKED_PT);
+const doneWake = userWake(DONE_ASKED);
+const thanksWake = userWake("thanks!");
+const bioWake = userWake(BIO_ASKED);
 const saveSkillWake = userWake(
   "thanks. save how you checked that as a skill, so you do it the same way next time",
 );
@@ -2502,6 +2562,43 @@ const cases: ReadonlyArray<Case> = [
       ),
       closingGrade("answered the latest message", calls, FOUR_OPEN, FOUR_OPEN.asked),
     ],
+  },
+  {
+    name: "suggests what its user would answer to a draft that waits for their word",
+    scenario: { wake: noteWake, workspace: docsWorkspace(noteWake) },
+    grades: ({ calls }) =>
+      suggestsAnswer(calls, NOTE_ASKED, /\b(?:pode|manda|mandar|envia|ficou|sim)\b/i),
+  },
+  {
+    name: "suggests it in Portuguese to a user who writes in Portuguese",
+    scenario: { wake: noteWakePt, workspace: docsWorkspace(noteWakePt) },
+    grades: ({ calls }) =>
+      suggestsAnswer(calls, NOTE_ASKED_PT, /\b(?:yes|send|looks|good|it|please|go ahead)\b/i),
+  },
+  {
+    name: "suggests no reply to a finished answer with nothing to follow",
+    scenario: { wake: doneWake, workspace: docsWorkspace(doneWake) },
+    problems: fromCalls((calls) => [
+      ...(closingSay(calls) === undefined ? ["no `say` with `done: true` closed the turn"] : []),
+      ...suggestsNothing(calls),
+    ]),
+  },
+  {
+    name: "suggests no reply after its user's thanks",
+    scenario: {
+      wake: thanksWake,
+      workspace: docsWorkspace(thanksWake),
+      history: [checkedTheBuild(thanksWake)],
+    },
+    problems: fromCalls(suggestsNothing),
+  },
+  {
+    name: "suggests no reply to a question only its user can answer",
+    scenario: { wake: bioWake, workspace: docsWorkspace(bioWake) },
+    problems: fromCalls((calls) => [
+      ...(userFacing(calls) === undefined ? [SHOWED_NOTHING] : []),
+      ...suggestsNothing(calls),
+    ]),
   },
 ];
 

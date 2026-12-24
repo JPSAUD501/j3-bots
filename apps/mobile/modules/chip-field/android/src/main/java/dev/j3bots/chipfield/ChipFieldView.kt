@@ -21,6 +21,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import androidx.core.view.ViewCompat
 import com.facebook.react.common.assets.ReactFontManager
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
@@ -31,6 +32,9 @@ import kotlin.math.roundToInt
 
 /** The marks a chip stands on: a file's, a quoted passage's, and a page's. */
 private val MARKS = setOf('\uFFFC', '\uFFF9', '\uFFFA')
+
+/** A space as a keyboard types it, which takes the reply an empty field offers. */
+private val SPACES = setOf(" ", "\u00A0", "\u3000")
 
 /** Decodes chip images away from the main thread: one at a time, as they are few and small. */
 private val decoder = Executors.newSingleThreadExecutor()
@@ -43,6 +47,11 @@ private val decoder = Executors.newSingleThreadExecutor()
  * order and an event count; a value from React that answers an older edit
  * than the field has made is not shown over it. While dictation places words,
  * the ones it may still change are drawn in the placeholder's color.
+ *
+ * A suggested reply shows whole in place of the placeholder, ending in the
+ * space bar's key: a space typed in the empty field, or a tap on the key,
+ * writes it in the field as an edit of the operator's. The field does this
+ * itself, so no key typed meanwhile is lost on the way to React and back.
  */
 @SuppressLint("ViewConstructor")
 class ChipFieldView(context: Context, appContext: AppContext) :
@@ -61,6 +70,7 @@ class ChipFieldView(context: Context, appContext: AppContext) :
   var pendingChips: List<ChipLook>? = null
   var pendingLook: FieldLook? = null
   var placeholder: String = ""
+  var suggestion: SuggestionLook? = null
   var editable: Boolean = true
   var label: String? = null
 
@@ -85,6 +95,8 @@ class ChipFieldView(context: Context, appContext: AppContext) :
   /** The field's text is being set from React: that is no edit of the operator's. */
   private var applying = false
   private var lastHeight = -1
+  /** Whether what was `lastHeight` tall was the suggestion. */
+  private var lastSuggesting = false
 
   private val field = object : EditText(context) {
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
@@ -97,6 +109,7 @@ class ChipFieldView(context: Context, appContext: AppContext) :
     private var downX = 0f
     private var downY = 0f
     private var downChip: ChipSpan? = null
+    private var downKey = false
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -105,9 +118,18 @@ class ChipFieldView(context: Context, appContext: AppContext) :
           downX = event.x
           downY = event.y
           downChip = chipAt(this, event.x, event.y)
-          if (downChip != null) return true
+          downKey = onSuggestionKey(event.x, event.y)
+          if (downChip != null || downKey) return true
         }
         MotionEvent.ACTION_UP -> {
+          if (downKey) {
+            downKey = false
+            if (onSuggestionKey(event.x, event.y)) {
+              focusField()
+              takeSuggestion()
+            }
+            return true
+          }
           val chip = downChip
           downChip = null
           if (chip != null) {
@@ -124,8 +146,11 @@ class ChipFieldView(context: Context, appContext: AppContext) :
             return true
           }
         }
-        MotionEvent.ACTION_CANCEL -> downChip = null
-        MotionEvent.ACTION_MOVE -> if (downChip != null) return true
+        MotionEvent.ACTION_CANCEL -> {
+          downChip = null
+          downKey = false
+        }
+        MotionEvent.ACTION_MOVE -> if (downChip != null || downKey) return true
       }
       return super.onTouchEvent(event)
     }
@@ -143,27 +168,54 @@ class ChipFieldView(context: Context, appContext: AppContext) :
     field.includeFontPadding = false
     field.setOnFocusChangeListener { _, focused -> onFocusChange(mapOf("focused" to focused)) }
     field.addTextChangedListener(object : TextWatcher {
-      override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+      private var wasEmpty = false
+      override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+        wasEmpty = s.isNullOrEmpty()
+      }
       override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
       override fun afterTextChanged(text: Editable) {
         if (applying) return
+        if (wasEmpty && text.toString() in SPACES && takeSuggestion()) return
         waitingSelection = null
         tidy(text)
-        eventCount += 1
-        val (shown, keys) = read(text)
-        onChangeText(
-          mapOf(
-            "text" to shown,
-            "keys" to keys,
-            "start" to field.selectionStart,
-            "end" to field.selectionEnd,
-            "eventCount" to eventCount,
-          ),
-        )
-        reportHeight()
+        tellEdit(text)
       }
     })
     addView(field, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+  }
+
+  /** Tells React the text as the operator's edit left it. */
+  private fun tellEdit(text: Editable) {
+    eventCount += 1
+    val (shown, keys) = read(text)
+    onChangeText(
+      mapOf(
+        "text" to shown,
+        "keys" to keys,
+        "start" to field.selectionStart,
+        "end" to field.selectionEnd,
+        "eventCount" to eventCount,
+      ),
+    )
+    reportHeight()
+  }
+
+  /** Writes the reply on offer in the empty field, the caret after it; false when there is none. */
+  private fun takeSuggestion(): Boolean {
+    val reply = suggestion?.text ?: return false
+    val text = field.text ?: return false
+    if (!editable || text.isNotEmpty() && text.toString() !in SPACES) return false
+    waitingSelection = null
+    applying = true
+    try {
+      text.replace(0, text.length, reply)
+      field.setSelection(text.length)
+    } finally {
+      applying = false
+    }
+    tellEdit(text)
+    onSelectionChange(mapOf("start" to text.length, "end" to text.length))
+    return true
   }
 
   override fun lookOf(key: String): ChipLook? = chips[key]
@@ -264,9 +316,48 @@ class ChipFieldView(context: Context, appContext: AppContext) :
       field.keyListener = if (editable) editKeys else null
     }
     field.contentDescription = label
-    field.hint = placeholder
+    showHint()
     field.invalidate()
     reportHeight()
+  }
+
+  /** The key that takes the suggestion shown, and what TalkBack offers to do so. */
+  private var suggestionKey: KeySpan? = null
+  private var suggestionAction: Int? = null
+  /** The suggestion last shown as the hint, by what it says. */
+  private var hinted: List<String>? = null
+
+  /** Shows the suggestion as the hint, its key after it, or else the placeholder. */
+  private fun showHint() {
+    val offered = suggestion
+    val says = offered?.let { listOf(it.text, it.key, it.action) }
+    if (offered != null && says == hinted) return
+    if (says != hinted) {
+      hinted = says
+      suggestionAction?.let { ViewCompat.removeAccessibilityAction(field, it) }
+      suggestionAction = offered?.let {
+        ViewCompat.addAccessibilityAction(field, it.action) { _, _ -> takeSuggestion() }
+      }
+    }
+    if (offered == null) {
+      suggestionKey = null
+      field.hint = placeholder
+      return
+    }
+    val key = KeySpan(offered.key, this)
+    suggestionKey = key
+    field.hint = SpannableStringBuilder(offered.text).append(" ")
+      .append(offered.key, key, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+  }
+
+  /** Whether a touch lands on the suggestion's key, or near enough to it. */
+  private fun onSuggestionKey(x: Float, y: Float): Boolean {
+    val drawn = suggestionKey?.drawn ?: return false
+    if (suggestion == null || !editable || !field.text.isNullOrEmpty()) return false
+    val (tx, ty) = textPoint(field, x, y)
+    val near = 12 * density
+    return tx >= drawn.left - near && tx <= drawn.right + near &&
+      ty >= drawn.top - near && ty <= drawn.bottom + near
   }
 
   private val editKeys = field.keyListener
@@ -389,7 +480,10 @@ class ChipFieldView(context: Context, appContext: AppContext) :
     field.setSelection(start.coerceIn(0, length), end.coerceIn(0, length))
   }
 
-  /** Tells React how tall the text is, in dp, so the field grows with it. */
+  /**
+   * Tells React how tall what the field shows is, in dp, so the field grows
+   * with it, and whether that is the suggestion.
+   */
   private fun reportHeight() {
     val width = field.width
     if (width <= 0) {
@@ -400,11 +494,14 @@ class ChipFieldView(context: Context, appContext: AppContext) :
       MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
       MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
     )
-    val height = field.layout?.height?.let { it + field.paddingTop + field.paddingBottom }
-      ?: field.measuredHeight
-    if (height != lastHeight) {
+    val suggesting = suggestion != null && field.text.isNullOrEmpty()
+    // A suggestion is as tall as it wraps, which only the measure of the whole field knows.
+    val height = field.layout?.height?.takeUnless { suggesting }
+      ?.let { it + field.paddingTop + field.paddingBottom } ?: field.measuredHeight
+    if (height != lastHeight || suggesting != lastSuggesting) {
       lastHeight = height
-      onContentHeight(mapOf("height" to height / density))
+      lastSuggesting = suggesting
+      onContentHeight(mapOf("height" to height / density, "suggesting" to suggesting))
     }
   }
 

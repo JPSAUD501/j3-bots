@@ -284,7 +284,7 @@ export {
   providerGate,
 } from "./engine.ts";
 export { draftFileName, draftReadiness, type DraftReadiness } from "./draft.ts";
-export { offeredReply } from "./suggestedReply.ts";
+export { draftTakesReply, offeredReply, takesSuggestion } from "./suggestedReply.ts";
 export { FIRST_MESSAGE_WAIT_MS, writingFirstMessage } from "./opening.ts";
 export {
   FILE_MARK,
@@ -344,6 +344,7 @@ export {
   namedMentions,
   namedNoLonger,
   standingMentions,
+  writtenMentions,
 } from "./mentions.ts";
 export { type Inline, type MentionName, parseMessageText } from "./messageText.ts";
 export {

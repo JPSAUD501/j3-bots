@@ -183,6 +183,8 @@ interface TelegramView {
 export interface ConversationView {
   /** `not-found` when the bot or room is gone. */
   readonly phase: "loading" | "ready" | "not-found";
+  /** The server has said how it stands, so this is not only what the device kept of it. */
+  readonly answered: boolean;
   /** Entries oldest first, then the operator's messages still on their way. */
   readonly items: ReadonlyArray<ConversationItem>;
   /** There are entries before the first one held. */
@@ -227,6 +229,8 @@ export interface ShellData {
   readonly quotes: boolean;
   /** Whether the server takes a comment on a quoted passage: only then is one offered. */
   readonly quoteComments: boolean;
+  /** Whether the composer offers a suggested reply: the switch in Settings, off until it loads. */
+  readonly suggestReplies: boolean;
   /**
    * Whether the server takes the operator's own words on every `ask` question
    * (`freeAnswers`): only then does a card offer them where its question does

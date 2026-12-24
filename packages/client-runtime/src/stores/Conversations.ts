@@ -328,6 +328,12 @@ export interface ConversationState {
   readonly phase: "loading" | "ready" | "not-found";
   /** What is shown may be out of date: the socket is closed, or reopened and not yet resynced. */
   readonly stale: boolean;
+  /**
+   * The server has said how the conversation stands at least once since this
+   * window opened it, and what shows goes on from that. Until then it is only
+   * what the device kept, which may end long before the conversation does.
+   */
+  readonly answered: boolean;
   /** Entries by `order`, then this client's outgoing messages in the order they were sent. */
   readonly items: ReadonlyArray<ConversationItem>;
   readonly hasOlder: boolean;
@@ -721,6 +727,7 @@ export const layer = Layer.effect(
           return {
             phase,
             stale,
+            answered: applied > 0,
             items: [...sorted().map(drawnEntry), ...outgoing],
             hasOlder,
             loadingOlder,
@@ -735,6 +742,7 @@ export const layer = Layer.effect(
           if (
             next.phase === now.phase &&
             next.stale === now.stale &&
+            next.answered === now.answered &&
             next.hasOlder === now.hasOlder &&
             next.loadingOlder === now.loadingOlder &&
             next.items.length === now.items.length &&

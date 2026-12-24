@@ -45,6 +45,15 @@ class ChipLook : Record {
   @Field val removable: Boolean = true
 }
 
+/** A reply the empty field offers in place of its placeholder. */
+class SuggestionLook : Record {
+  @Field val text: String = ""
+  /** The key that takes it, as the keyboard names it: the space bar. */
+  @Field val key: String = ""
+  /** What taking it is called for a screen reader. */
+  @Field val action: String = ""
+}
+
 /** The field's look, from the app's theme. Colors are Android's ARGB, sizes are dp or sp. */
 class FieldLook : Record {
   @Field val textColor: Double = 0.0
@@ -84,6 +93,9 @@ class ChipFieldModule : Module() {
       Prop("chips") { view: ChipFieldView, chips: List<ChipLook> -> view.pendingChips = chips }
       Prop("look") { view: ChipFieldView, look: FieldLook -> view.pendingLook = look }
       Prop("placeholder") { view: ChipFieldView, placeholder: String -> view.placeholder = placeholder }
+      Prop("suggestion") { view: ChipFieldView, suggestion: SuggestionLook? ->
+        view.suggestion = suggestion
+      }
       Prop("editable") { view: ChipFieldView, editable: Boolean -> view.editable = editable }
       Prop("label") { view: ChipFieldView, label: String? -> view.label = label }
       OnViewDidUpdateProps { view: ChipFieldView -> view.applyProps() }

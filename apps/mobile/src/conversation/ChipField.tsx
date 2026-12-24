@@ -6,9 +6,17 @@ import {
   isMark,
   pageKey,
   quoteKey,
+  takesSuggestion,
 } from "@j3-bots/client-runtime/presentation";
 import type { AskedPage, AttachmentId, Avatar, BotId } from "@j3-bots/contracts";
-import { botBubble, fontFamilies, layout, resolveAvatar, typeScale } from "@j3-bots/design-tokens";
+import {
+  botBubble,
+  fontFamilies,
+  layout,
+  motion,
+  resolveAvatar,
+  typeScale,
+} from "@j3-bots/design-tokens";
 import { hexColor } from "@j3-bots/design-tokens/raster";
 import { requireNativeView } from "expo";
 import { type ComponentRef, type Ref, useImperativeHandle, useRef, useState } from "react";
@@ -19,7 +27,9 @@ import {
   processColor,
   type ViewProps,
 } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useUniwind } from "uniwind";
+import { useI18n } from "../i18n.ts";
 import { TextInput } from "../text.tsx";
 import { useColor } from "../theme.ts";
 import { chipsIn, type FieldChip } from "./fieldChips.ts";
@@ -78,6 +88,13 @@ interface FieldProps {
   /** The picked mentions that count, drawn as chips where the field can. */
   readonly mentions: ReadonlyArray<FieldMention>;
   readonly placeholder: string;
+  /**
+   * A reply shown whole in place of the placeholder, or null. A space typed
+   * in the empty field takes it, as an edit that leaves it as the text. The
+   * field grows with it past the height at which typed text scrolls, and
+   * eases there and back.
+   */
+  readonly suggestion: string | null;
   readonly editable: boolean;
   readonly label: string;
   readonly onEdit: (edit: FieldEdit) => void;
@@ -155,6 +172,13 @@ interface NativeFieldProps extends ViewProps {
     readonly paddingVertical: number;
   };
   readonly placeholder: string;
+  readonly suggestion: {
+    readonly text: string;
+    /** The space bar, as the keyboard names it. */
+    readonly key: string;
+    /** What taking it is called for a screen reader. */
+    readonly action: string;
+  } | null;
   readonly editable: boolean;
   readonly label: string;
   readonly onChangeText: (event: NativeSyntheticEvent<NativeChange>) => void;
@@ -162,7 +186,13 @@ interface NativeFieldProps extends ViewProps {
     event: NativeSyntheticEvent<{ readonly start: number; readonly end: number }>,
   ) => void;
   readonly onFocusChange: (event: NativeSyntheticEvent<{ readonly focused: boolean }>) => void;
-  readonly onContentHeight: (event: NativeSyntheticEvent<{ readonly height: number }>) => void;
+  readonly onContentHeight: (
+    event: NativeSyntheticEvent<{
+      readonly height: number;
+      /** What stands that tall is the suggestion, not text or the placeholder. */
+      readonly suggesting: boolean;
+    }>,
+  ) => void;
   readonly onChipPress: (event: NativeSyntheticEvent<{ readonly key: string }>) => void;
   readonly onChipRemove: (event: NativeSyntheticEvent<{ readonly key: string }>) => void;
 }
@@ -205,6 +235,7 @@ function AndroidField({
   images,
   mentions,
   placeholder,
+  suggestion,
   editable,
   label,
   onEdit,
@@ -213,6 +244,7 @@ function AndroidField({
   onPressChip,
   onRemoveChip,
 }: FieldProps) {
+  const { t } = useI18n();
   const native = useRef<NativeFieldMethods>(null);
   const theme = useUniwind().theme === "dark" ? "dark" : "light";
   // The newest of the field's edits the draft has taken. The field shows
@@ -220,7 +252,24 @@ function AndroidField({
   // does: the draft takes each edit as it is told, so a value that answers an
   // older count is one the operator has typed past.
   const [eventCount, setEventCount] = useState(0);
-  const [height, setHeight] = useState<number>(MIN_HEIGHT);
+  // How tall what the field shows is, once it has said, and whether that is the suggestion.
+  const [content, setContent] = useState<{
+    readonly height: number;
+    readonly suggesting: boolean;
+  } | null>(null);
+  // What the field takes of the composer: eased as a suggestion comes and goes, so what is above
+  // does not jump, and otherwise the height of its content at once.
+  const room = useSharedValue<number>(MIN_HEIGHT);
+  const roomStyle = useAnimatedStyle(() => ({ height: room.get() }));
+  const follow = (height: number, suggesting: boolean) => {
+    const taken = Math.max(
+      suggesting ? height : Math.min(height, layout.composerMaxHeight),
+      MIN_HEIGHT,
+    );
+    const eased = content !== null && content.suggesting !== suggesting;
+    room.set(eased ? withTiming(taken, { duration: motion.state }) : taken);
+    setContent({ height: taken, suggesting });
+  };
   useImperativeHandle(ref, () => ({
     focus: () => void native.current?.focus(),
     blur: () => void native.current?.blur(),
@@ -244,88 +293,96 @@ function AndroidField({
   const Field = NativeChipField;
   if (Field === null) return null;
   return (
-    <Field
-      // The native view's methods, which Expo puts on the component it returns.
-      ref={(view: unknown) => {
-        native.current = isFieldMethods(view) ? view : null;
-      }}
-      value={{
-        text: value,
-        keys: placed.map((each) => each.key),
-        mentions: mentions.map(({ at, text, of }) => ({
-          start: at,
-          end: at + text.length,
-          text,
-          ...(of._tag === "bot"
-            ? {
-                face: mentionFace(of.avatar, of.botId, theme, MENTION_FACE, PixelRatio.get()),
-                fill: argb(hexColor(botBubble(resolveAvatar(of.avatar).color)[theme])),
-              }
+    <Animated.View style={[{ flex: 1, overflow: "hidden" }, roomStyle]}>
+      <Field
+        // The native view's methods, which Expo puts on the component it returns.
+        ref={(view: unknown) => {
+          native.current = isFieldMethods(view) ? view : null;
+        }}
+        value={{
+          text: value,
+          keys: placed.map((each) => each.key),
+          mentions: mentions.map(({ at, text, of }) => ({
+            start: at,
+            end: at + text.length,
+            text,
+            ...(of._tag === "bot"
+              ? {
+                  face: mentionFace(of.avatar, of.botId, theme, MENTION_FACE, PixelRatio.get()),
+                  fill: argb(hexColor(botBubble(resolveAvatar(of.avatar).color)[theme])),
+                }
+              : {
+                  face: roomMentionMark(of.members, theme, MENTION_FACE, PixelRatio.get()),
+                  // A room has no color of its own: its chip takes the neutral fill.
+                  fill: look.chipBackground,
+                }),
+          })),
+          eventCount,
+        }}
+        chips={[
+          ...files.map((file) => ({
+            key: file.key,
+            kind: "file" as const,
+            label: draftFileName(file),
+            image: file._tag === "ready" ? (images.get(file.attachment.id) ?? null) : null,
+            icon: null,
+            state: file._tag,
+            removable: true,
+          })),
+          ...quotes.map((quote) => ({
+            key: quoteKey(quote.quote),
+            kind: "quote" as const,
+            label: words.quote(quote),
+            image: null,
+            icon: null,
+            state: "ready" as const,
+            removable: true,
+          })),
+          ...pages.map((page) => ({
+            key: pageKey(page),
+            kind: "page" as const,
+            label: words.page(page),
+            image: null,
+            icon: iconBytes(page.icon),
+            state: "ready" as const,
+            removable: true,
+          })),
+        ]}
+        look={look}
+        placeholder={placeholder}
+        suggestion={
+          suggestion === null
+            ? null
             : {
-                face: roomMentionMark(of.members, theme, MENTION_FACE, PixelRatio.get()),
-                // A room has no color of its own: its chip takes the neutral fill.
-                fill: look.chipBackground,
-              }),
-        })),
-        eventCount,
-      }}
-      chips={[
-        ...files.map((file) => ({
-          key: file.key,
-          kind: "file" as const,
-          label: draftFileName(file),
-          image: file._tag === "ready" ? (images.get(file.attachment.id) ?? null) : null,
-          icon: null,
-          state: file._tag,
-          removable: true,
-        })),
-        ...quotes.map((quote) => ({
-          key: quoteKey(quote.quote),
-          kind: "quote" as const,
-          label: words.quote(quote),
-          image: null,
-          icon: null,
-          state: "ready" as const,
-          removable: true,
-        })),
-        ...pages.map((page) => ({
-          key: pageKey(page),
-          kind: "page" as const,
-          label: words.page(page),
-          image: null,
-          icon: iconBytes(page.icon),
-          state: "ready" as const,
-          removable: true,
-        })),
-      ]}
-      look={look}
-      placeholder={placeholder}
-      editable={editable}
-      label={label}
-      onChangeText={({ nativeEvent }) => {
-        setEventCount(nativeEvent.eventCount);
-        onEdit({
-          text: nativeEvent.text,
-          order: nativeEvent.keys,
-          selection: [nativeEvent.start, nativeEvent.end],
-        });
-      }}
-      onSelectionChange={({ nativeEvent }) => onSelection([nativeEvent.start, nativeEvent.end])}
-      onFocusChange={({ nativeEvent }) => onFocusChange(nativeEvent.focused)}
-      onContentHeight={({ nativeEvent }) => setHeight(nativeEvent.height)}
-      onChipPress={({ nativeEvent }) => {
-        const chip = chipOf(nativeEvent.key);
-        if (chip !== undefined) onPressChip(chip);
-      }}
-      onChipRemove={({ nativeEvent }) => {
-        const chip = chipOf(nativeEvent.key);
-        if (chip !== undefined) onRemoveChip(chip);
-      }}
-      style={{
-        height: Math.min(Math.max(height, MIN_HEIGHT), layout.composerMaxHeight),
-        flex: 1,
-      }}
-    />
+                text: suggestion,
+                key: t("composer.suggestion.space"),
+                action: t("composer.suggestion.useLabel"),
+              }
+        }
+        editable={editable}
+        label={label}
+        onChangeText={({ nativeEvent }) => {
+          setEventCount(nativeEvent.eventCount);
+          onEdit({
+            text: nativeEvent.text,
+            order: nativeEvent.keys,
+            selection: [nativeEvent.start, nativeEvent.end],
+          });
+        }}
+        onSelectionChange={({ nativeEvent }) => onSelection([nativeEvent.start, nativeEvent.end])}
+        onFocusChange={({ nativeEvent }) => onFocusChange(nativeEvent.focused)}
+        onContentHeight={({ nativeEvent }) => follow(nativeEvent.height, nativeEvent.suggesting)}
+        onChipPress={({ nativeEvent }) => {
+          const chip = chipOf(nativeEvent.key);
+          if (chip !== undefined) onPressChip(chip);
+        }}
+        onChipRemove={({ nativeEvent }) => {
+          const chip = chipOf(nativeEvent.key);
+          if (chip !== undefined) onRemoveChip(chip);
+        }}
+        style={{ height: content?.height ?? MIN_HEIGHT }}
+      />
+    </Animated.View>
   );
 }
 
@@ -349,6 +406,7 @@ function PlainField({
   quotes,
   pages,
   placeholder,
+  suggestion,
   editable,
   label,
   onEdit,
@@ -372,15 +430,16 @@ function PlainField({
       multiline
       value={shown}
       editable={editable}
-      onChangeText={(text) =>
-        onEdit({ text: text + marks, order, selection: [text.length, text.length] })
-      }
+      onChangeText={(typed) => {
+        const text = suggestion !== null && takesSuggestion(typed) ? suggestion : typed;
+        onEdit({ text: text + marks, order, selection: [text.length, text.length] });
+      }}
       onSelectionChange={({ nativeEvent: { selection } }) =>
         onSelection([selection.start, selection.end])
       }
       onFocus={() => onFocusChange(true)}
       onBlur={() => onFocusChange(false)}
-      placeholder={placeholder}
+      placeholder={suggestion ?? placeholder}
       placeholderTextColor={placeholderColor}
       accessibilityLabel={label}
       style={{ maxHeight: layout.composerMaxHeight }}

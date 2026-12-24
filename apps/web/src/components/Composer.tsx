@@ -31,6 +31,7 @@ import {
   draftFileName,
   draftQuotesShown,
   draftReadiness,
+  draftTakesReply,
   draggedText,
   EVERYONE,
   FILE_MARK,
@@ -48,9 +49,11 @@ import {
   QUOTE_MARK,
   quoteKey,
   standingMentions,
+  takesSuggestion,
   type DraggedText,
   type Mentionable,
   type MentionOption,
+  writtenMentions,
 } from "@j3-bots/client-runtime/presentation";
 import { useI18n } from "../app/context";
 import {
@@ -61,6 +64,7 @@ import {
 import { springs } from "@j3-bots/design-tokens";
 import { tintOf } from "../lib/botTint";
 import { cn } from "../lib/cn";
+import { coarsePointer } from "../lib/coarsePointer";
 import { play } from "../lib/motion";
 import { type FieldInput, followFieldInput } from "../lib/fieldEdit";
 import { useAttachmentImage } from "./attachmentImages";
@@ -236,9 +240,9 @@ interface ComposerProps {
    */
   readonly prompts?: PromptMenu;
   /**
-   * In a bot's conversation, the reply the AI guessed the operator may send
-   * next, with the message it follows, or null. It is never sent by itself:
-   * see the composer.
+   * The reply the operator may well send next (`offeredReply`), with the
+   * message it follows, or null. It is never sent by itself: see the
+   * composer.
    */
   readonly suggestion?: SuggestedReply | null;
 }
@@ -335,6 +339,31 @@ export function quoteInComposer(
 }
 
 /**
+ * The key that takes a suggested reply, after its text: Tab, or Space where
+ * the screen is touched. Pressed, it takes it as well.
+ */
+function SuggestionKey({ onTake }: { readonly onTake: () => void }) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      // The field keeps the focus, so the keyboard stays up on a touch screen.
+      onPointerDown={(event) => event.preventDefault()}
+      onClick={onTake}
+      aria-label={t("composer.suggestion.useLabel")}
+      className="pressable pointer-events-auto relative -top-px inline-flex cursor-pointer rounded-sm align-middle outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-top-0.5 pointer-coarse:before:absolute pointer-coarse:before:-inset-3.5"
+    >
+      <Kbd aria-hidden className="pointer-coarse:hidden">
+        {t("composer.suggestion.tab")}
+      </Kbd>
+      <Kbd aria-hidden className="hidden pointer-coarse:inline-flex">
+        {t("composer.suggestion.space")}
+      </Kbd>
+    </button>
+  );
+}
+
+/**
  * The composer at the bottom of a conversation: a rounded rectangle that
  * grows with its text. Enter sends, Shift+Enter starts a new line. Files
  * picked, pasted or dropped upload at once and stand in the text as chips:
@@ -366,11 +395,13 @@ export function quoteInComposer(
  * conversation, `/` opens the prompts its connectors offer the same way; a
  * prompt with arguments asks for them above the composer, and what its server
  * writes becomes the draft, which the operator reads and sends as their own.
- * A reply the AI suggests shows in place of the placeholder while the draft
- * is empty and no list is open, with Use beside it: Use, or Tab, puts it in
- * the draft with the caret after it, to send or change; Escape sets it aside
- * until a later answer brings another.
- * It leaves as soon as the operator types. What the draft quotes shows inside
+ * A suggested reply shows whole in place of the placeholder while the draft
+ * is empty, or only quotes the message it answers, no list is open and nothing
+ * is dictated, and ends in the key that takes it, which can be pressed too:
+ * Tab, or a space where the screen is touched. Taken, it is the draft's text
+ * where it stood, with the caret after it, to send or change, and one undo
+ * takes it back; Escape sets it aside until a later answer brings another. It
+ * leaves as soon as the operator types. What the draft quotes shows inside
  * the composer, above the text, each as a chip with a way out, after which
  * the focus returns to the field; a passage's pencil takes a comment on it.
  * While paused, as while a new bot writes its first message, the composer
@@ -582,8 +613,8 @@ export function Composer({
   const [setAside, setSetAside] = useState<SuggestedReply["after"] | null>(null);
   const offered =
     suggestion !== null &&
-    value === "" &&
-    files.length === 0 &&
+    draftTakesReply({ text: value, files, quotes }, suggestion) &&
+    dictation.phase === "idle" &&
     !frozen &&
     !mention.open &&
     !prompt.open &&
@@ -593,6 +624,10 @@ export function Composer({
       : null;
   // Follows an edit of the field, with the mentions and files that still stand after it.
   const follow = (change: FieldChange) => {
+    if (offered !== null && takesSuggestion(change.text) && coarsePointer()) {
+      takeSuggestion(offered);
+      return;
+    }
     setNotTaken(false);
     dictation.edited(change.text, change.selection[1]);
     const edit: FieldInput = {
@@ -663,9 +698,22 @@ export function Composer({
   };
   // The suggestion becomes the draft, with the caret after it, to send or change.
   const takeSuggestion = (text: string) => {
-    focusField();
-    caretAfter.current = { marks: 0, at: text.length };
-    onValueChange(text, []);
+    const field = fieldRef.current;
+    if (field === null) return;
+    field.focus();
+    // Over whatever the field holds, as the space that took it.
+    selectInField(field, 0, fieldText(field).length);
+    // Written as the browser's own edit, which the field follows, so undo takes it back. Where the
+    // browser does not write it, the field draws it.
+    if (!field.ownerDocument.execCommand("insertText", false, text)) {
+      caretAfter.current = { marks: 0, at: text.length };
+    }
+    onValueChange(
+      text,
+      mentionable === undefined
+        ? []
+        : writtenMentions(text, mentionable.candidates, mentionable.everyone),
+    );
   };
   // The notice leaves with the button that was pressed: the focus goes back to the text.
   const answerReplaced = (answer: () => void) => {
@@ -911,6 +959,7 @@ export function Composer({
           )}
           <ChipField
             ref={fieldRef}
+            draftKey={draftKey}
             value={value}
             chips={chips}
             runs={mentionRuns(value, mentions, mentionable)}
@@ -980,7 +1029,15 @@ export function Composer({
               event.preventDefault();
               attach(event.clipboardData.files);
             }}
-            placeholder={paused ?? offered ?? label}
+            placeholder={paused ?? label}
+            suggestion={
+              offered === null
+                ? undefined
+                : {
+                    text: offered,
+                    key: <SuggestionKey onTake={() => takeSuggestion(offered)} />,
+                  }
+            }
             aria-label={label}
             aria-describedby={
               paused !== null ? pausedId : offered === null ? undefined : suggestionId
@@ -995,23 +1052,6 @@ export function Composer({
               paused !== null && "caret-transparent",
             )}
           />
-          {offered !== null && (
-            <Button
-              variant="ghost-muted"
-              size="sm"
-              // The field keeps the focus, so the keyboard stays up on a touch screen.
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() => takeSuggestion(offered)}
-              aria-label={t("composer.suggestion.useLabel")}
-              className="appear shrink-0 gap-1.5 rounded-full pointer-coarse:h-(--layout-touch-target)"
-            >
-              {t("composer.suggestion.use")}
-              {/* In a narrow composer, as quick access's, the words it offers need the room more. */}
-              <Kbd aria-hidden className="hidden @min-[28rem]:pointer-fine:inline-flex">
-                Tab
-              </Kbd>
-            </Button>
-          )}
           {/* A dictation under way needs the room, and the microphone. */}
           {onOpenScreen !== undefined && dictation.phase === "idle" && (
             <Hint
