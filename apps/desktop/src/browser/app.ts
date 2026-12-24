@@ -221,6 +221,7 @@ import { makeServerBookmarks } from "./serverBookmarks.ts";
 import { serveImport } from "./import/importer.ts";
 import {
   type DesktopBrowser,
+  headedPages,
   type LocalBrowserEvent,
   loaded,
   makeDesktopBrowser,
@@ -928,7 +929,7 @@ export const serveBrowser = (options: {
                 url,
                 title,
                 muted,
-                ...waysOf(asleep.history),
+                ...waysOf(headedPages(asleep)),
               } as const;
               return [{ ...place, id: asleep.pageId, page, zoom: zooms.of(url) / 100 }];
             }
@@ -1021,14 +1022,14 @@ export const serveBrowser = (options: {
         ),
       navigate: ({ ref }, url) =>
         runFork(
-          Effect.andThen(browser.wake(ref, "elsewhere"), () =>
-            Effect.suspend(() => {
-              const tab = browser.tab(ref);
-              if (tab === undefined || tab.contents.isDestroyed()) return Effect.void;
+          Effect.andThen(browser.personUsed(ref), browser.wake(ref, { url })).pipe(
+            Effect.map((went) => {
+              const tab = went ? undefined : browser.tab(ref);
+              if (tab === undefined || tab.contents.isDestroyed()) return;
               tab.go(url, () => void tab.contents.loadURL(url).catch(() => undefined));
-              return browser.personUsed(ref);
             }),
-          ).pipe(Effect.catch((error) => Effect.logWarning("A tab did not open again", error))),
+            Effect.catch((error) => Effect.logWarning("A tab did not open again", error)),
+          ),
         ),
       mayGo: pageMayGo,
     };
@@ -1633,13 +1634,25 @@ export const serveBrowser = (options: {
     /** A tab that sleeps: what its page showed, and that it loads as it wakes. */
     const asleepNow = (at: StripTab, asleep: SleepingTab): DesktopBrowserTab => {
       const now = pagelessNow(asleep.ref, at, asleep.url, asleep.title);
-      const loads = asleep.waking !== null && now.url !== "";
+      const to = asleep.waking?.to ?? null;
+      // Where someone takes it shows from then on, as for a tab that is awake.
+      const pending = shown(
+        to === null || to === "page"
+          ? ""
+          : "url" in to
+            ? to.url
+            : to.entry === asleep.pages?.index
+              ? ""
+              : (asleep.pages?.pages[to.entry]?.url ?? ""),
+      ).slice(0, 8192);
+      const loads = to !== null && (now.url !== "" || pending !== "");
       return {
         ...now,
-        ...waysOf(asleep.history),
+        ...waysOf(headedPages(asleep)),
         asleep: true,
         loading: loads,
         waiting: loads,
+        pending: pending === "" ? null : pending,
         zoom: zooms.of(asleep.url),
         internal: now.url === "" ? at.internal : null,
         muted: asleep.muted,
@@ -2820,6 +2833,8 @@ export const serveBrowser = (options: {
         switch (event.type) {
           case "opened": {
             const { tab, opener } = event;
+            // It closed before this was heard, which comes next.
+            if (tab.contents.isDestroyed()) return;
             strip.opened(tab.ref, kindOfTab(tab), opener);
             // A tab that crashed or slept has a page once more, under its ref.
             strip.crashed(tab.ref, null);
@@ -2827,7 +2842,7 @@ export const serveBrowser = (options: {
             // A bot's tab for a task goes with its other tabs of that task.
             if (event.group !== null) strip.joinNamed(tab.ref, event.group);
             if (!tab.private) extensions.tabOpened(tab.contents);
-            watch(tab);
+            watch(tab, event.visits);
             spellIn(tab.contents.session);
             // A page the person opened from their tab comes in front of them.
             if (opener !== null && !event.background) {
@@ -2948,8 +2963,11 @@ export const serveBrowser = (options: {
       changed();
     };
 
-    /** Listens to what a tab's page does that the windows show. */
-    const watch = (tab: DesktopTab) => {
+    /**
+     * Listens to what a tab's page does that the windows show. `visits`: the page it is on is one
+     * someone has just taken it to.
+     */
+    const watch = (tab: DesktopTab, visits: boolean) => {
       const { ref, contents, private: isPrivate } = tab;
       // The entry the page last stood at in its tab's history: a page that commits at it again,
       // with the history as it was, is the page loaded again, a reload in Chromium's terms.
@@ -2971,12 +2989,23 @@ export const serveBrowser = (options: {
         const kept = zooms.of(url);
         if (Math.round(contents.getZoomFactor() * 100) !== kept) contents.setZoomFactor(kept / 100);
       };
+      /** Keeps the page the tab came to in the history: a reload counts for no visit. */
+      const visited = (url: string, reload: boolean) => {
+        if (isPrivate || !/^https?:/.test(url)) return;
+        const by = visitorOn(ref);
+        runFork(
+          Effect.map(Clock.currentTimeMillis, (at) =>
+            history.visited({ url, title: contents.getTitle(), at, by }, reload),
+          ),
+        );
+      };
       // A tab whose first page came before it was told of, as one opened on the pages it had.
       const first = shownUrl(contents);
       if (first !== "") {
         strip.navigated(ref, first);
         standing = standingNow(first);
         zoomAsKept(first);
+        if (visits && tab.failed() === null) visited(first, false);
       }
       strip.failed(ref, tab.failed());
       contents.on("did-start-loading", changed);
@@ -3072,14 +3101,7 @@ export const serveBrowser = (options: {
           before.index === standing.index &&
           before.length === standing.length;
         // As Chromium's history: back and forward are visits, a reload one that counts for none.
-        if (!isPrivate && /^https?:/.test(url)) {
-          const by = visitorOn(ref);
-          runFork(
-            Effect.map(Clock.currentTimeMillis, (at) =>
-              history.visited({ url, title: contents.getTitle(), at, by }, reload),
-            ),
-          );
-        }
+        visited(url, reload);
         changed();
       });
       contents.on("did-fail-load", (_event, _code, _error, url, isMainFrame) => {
@@ -3194,7 +3216,15 @@ export const serveBrowser = (options: {
       });
     };
 
-    yield* browser.local.pipe(Stream.runForEach(follow), Effect.forkScoped);
+    yield* browser.local.pipe(
+      Stream.runForEach((event) =>
+        // The tabs told of after one that went wrong are heard all the same.
+        Effect.catchDefect(follow(event), (cause) =>
+          Effect.logWarning("The app did not follow a tab", cause),
+        ),
+      ),
+      Effect.forkScoped,
+    );
 
     /** Keeps the zoom the person gave a shared tab's site; a private tab's is forgotten with it. */
     const zoomed = (ref: BrowserTabRef, contents: WebContents) => {

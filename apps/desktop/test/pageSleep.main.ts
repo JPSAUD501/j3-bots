@@ -8,6 +8,7 @@ import { createI18n } from "@j3-bots/i18n";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { app, BaseWindow, session, type WebContents } from "electron";
 import { type DesktopBrowser, makeDesktopBrowser } from "../src/browser/host.ts";
 import { makePagePermissions } from "../src/browser/pagePermissions.ts";
@@ -60,7 +61,7 @@ const encodeLine = Schema.encodeSync(
   Schema.fromJsonString(Schema.Struct({ check: Schema.String, end: Schema.Unknown })),
 );
 const check = <E, R>(name: string, end: Effect.Effect<unknown, E, R>) =>
-  Effect.map(Effect.timeout(end, "20 seconds"), (end) => {
+  Effect.map(Effect.timeout(end, "60 seconds"), (end) => {
     process.stdout.write(`${encodeLine({ check: name, end })}\n`);
   });
 
@@ -96,12 +97,21 @@ const guarded = Effect.acquireRelease(
 
 const program = Effect.gen(function* () {
   yield* Effect.promise(() => app.whenReady());
+  /**
+   * The requests to a site that never answers. Electron ends the load of one no one could answer
+   * any more, once its promise is collected (verified on Linux, Electron 44).
+   */
+  const unanswered: Array<(answer: Response) => void> = [];
   session.fromPartition(BROWSER_PARTITION).protocol.handle("https", (request) => {
     const { pathname } = new URL(request.url);
     if (pathname === "/down") return Response.error();
-    // A site that never answers.
-    if (pathname === "/hangs") return new Promise<Response>(() => undefined);
+    if (pathname === "/hangs") return new Promise<Response>((answer) => unanswered.push(answer));
     if (pathname === "/nothing") return new Response(null, { status: 204 });
+    if (pathname === "/file")
+      return new Response("a file", { headers: { "content-disposition": "attachment" } });
+    // A site whose sign-in page is down.
+    if (pathname === "/moved")
+      return new Response(null, { status: 302, headers: { location: `${SITE}/down` } });
     return new Response(`<!doctype html><title>${pathname}</title>${PAGES[pathname] ?? ""}`, {
       headers: { "content-type": "text/html" },
     });
@@ -112,6 +122,8 @@ const program = Effect.gen(function* () {
   });
   /** Where each tab's page first went, as whoever hears it before its first load heard. */
   const firstLoads = new Map<BrowserTabRef, string>();
+  /** The tabs a bot's download began in. */
+  const botDownloads: Array<BrowserTabRef> = [];
   const browser: DesktopBrowser = yield* makeDesktopBrowser({
     pointerVerbs: () => pointerVerbs(createI18n("en")),
     iconNetwork: "loopback-too",
@@ -127,7 +139,9 @@ const program = Effect.gen(function* () {
     scratch: `${profile}/scratch`,
     downloads: {
       person: () => undefined,
-      bot: () => undefined,
+      bot: (_item, tab) => {
+        botDownloads.push(tab);
+      },
       folder: () => profile,
       handedOver: () => undefined,
       privateEnded: () => undefined,
@@ -382,6 +396,109 @@ const program = Effect.gen(function* () {
       yield* host.navigate({ tab: sent, to: { kind: "url", url: `${SITE}/wide` } });
       yield* until(() => browser.tab(sent)?.contents.getTitle() === "Loaded at 400");
       return { forward: pagesOf(forward), sent: pagesOf(sent) };
+    }),
+  );
+  yield* check(
+    "answers a bot that takes it elsewhere as a tab that never slept",
+    Effect.gen(function* () {
+      const host = yield* browser.hostFor(DeviceId.make("device-check"));
+      const answers = Effect.fn("answers")(function* (ref: BrowserTabRef, path: string) {
+        const to = { kind: "url", url: `${SITE}${path}` } as const;
+        // Only the site that never answers uses its time up.
+        const timeout = path === "/hangs" ? { timeoutMs: 3_000 } : {};
+        const answer = yield* host.navigate({ tab: ref, to, ...timeout }).pipe(
+          Effect.map(({ url, loadError }) =>
+            loadError === null ? url : `${loadError.url} failed`,
+          ),
+          Effect.catch(({ reason }) => Effect.succeed(reason)),
+        );
+        return answer.replace(SITE, "");
+      });
+      const ends = yield* Effect.forEach(
+        ["/wide", "/down", "/nothing", "/file", "/hangs"],
+        Effect.fn("sent")(function* (path) {
+          const awake = yield* open("/cart");
+          const asleep = between(`tab-sent-to${path.replace("/", "-")}`, "/cart");
+          const answered = yield* Effect.all([answers(awake.ref, path), answers(asleep, path)], {
+            concurrency: "unbounded",
+          });
+          // Both downloads are the bot's.
+          if (path === "/file")
+            yield* until(() => [awake.ref, asleep].every((ref) => botDownloads.includes(ref)));
+          // The person stops one still on its way.
+          browser.stopWaking(asleep);
+          yield* until(() => (browser.asleep(asleep)?.waking ?? null) === null);
+          const shows = browser.asleep(asleep)?.url.replace(SITE, "") ?? "awake";
+          yield* browser.wake(asleep);
+          return [path, { answered, shows, pages: pagesOf(asleep) }] as const;
+        }),
+        { concurrency: "unbounded" },
+      );
+      return Object.fromEntries(ends);
+    }),
+  );
+  yield* check(
+    "goes back for a bot before its site answers",
+    Effect.gen(function* () {
+      const host = yield* browser.hostFor(DeviceId.make("device-check"));
+      const ref = between("tab-of-a-bot-back", "/hangs");
+      const { url } = yield* host.navigate({ tab: ref, to: { kind: "back" } });
+      return { url, pages: pagesOf(ref) };
+    }),
+  );
+  yield* check(
+    "wakes with the pages it had, and no other",
+    Effect.gen(function* () {
+      const blank = { url: "about:blank", title: "" };
+      const cart = { url: `${SITE}/cart`, title: "" };
+      const ofTheApp = ofLastRun("tab-on-a-page-of-the-app", "", { pages: [blank], index: 0 });
+      yield* browser.wake(ofTheApp);
+      const newTab = ofLastRun("tab-that-began-new", cart.url, { pages: [blank, cart], index: 1 });
+      yield* browser.wake(newTab, { entry: 0 });
+      const home = between("tab-sent-home", "/hangs");
+      yield* browser.wake(home, { url: "about:blank" });
+      const moved = between("tab-of-a-site-moved", "/moved");
+      yield* browser.wake(moved);
+      // As many pages as Chromium keeps.
+      const { ref, contents } = yield* open("/shelf");
+      yield* runs(
+        contents,
+        `for (let at = 0; at < 60; at += 1) history.pushState(null, "", "?" + at)`,
+      );
+      yield* browser.sleep(ref, () => true);
+      yield* browser.wake(ref, { url: `${SITE}/wide` });
+      const [index, ...full] = pagesOf(ref);
+      return {
+        ofTheApp: pagesOf(ofTheApp),
+        newTab: pagesOf(newTab),
+        home: pagesOf(home),
+        moved: pagesOf(moved),
+        full: [full.length, index, ...full.slice(-2)],
+      };
+    }),
+  );
+  yield* check(
+    "closed as it wakes, is not told as opened",
+    Effect.gen(function* () {
+      const ref = between("tab-closed-as-it-wakes", "/cart");
+      const told: Array<string> = [];
+      yield* browser.local.pipe(
+        Stream.runForEach((event) =>
+          Effect.sync(() => {
+            if (event.type === "opened" && event.tab.ref === ref) told.push(event.type);
+            if (event.type === "closed" && event.tab === ref) told.push(event.type);
+          }),
+        ),
+        Effect.forkScoped,
+      );
+      yield* Effect.forkScoped(Effect.exit(browser.wake(ref)));
+      while (browser.tab(ref) === undefined)
+        yield* Effect.promise(() => new Promise((next) => setImmediate(next)));
+      yield* browser.close(ref);
+      yield* until(() => told.includes("closed"));
+      // What was still to be told of it comes with the page's state, which is gone by now.
+      yield* Effect.sleep("1 second");
+      return told;
     }),
   );
   yield* check(

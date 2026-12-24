@@ -7,6 +7,7 @@ import { type DriverPage, makeDriverPage, type PageReach } from "@j3-bots/browse
 import { BrowserHostError, type BrowserTabRef } from "@j3-bots/contracts";
 import { browserShortcutOf } from "@j3-bots/desktop-bridge/shortcuts";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
@@ -151,12 +152,17 @@ export interface DesktopTab extends TabPage {
    */
   readonly go: (to: string | null, start: () => void, dropped?: () => void) => void;
   /**
-   * Goes to the page the tab was given to show: ends once it came, to load
-   * in its own time, or failed. Answers `false` when nothing came, as of a
-   * load stopped, a download or an address with nothing to show, which
-   * leaves the tab on its blank page.
+   * Has a tab on its blank page go to its first one: the page it was given
+   * to show, or the address `url`. `through`: the bot's navigation there,
+   * which goes on for as long as the tab does; left out, the person's. Ends
+   * once a page came, to load in its own time, or failed. Answers `false`
+   * when nothing came, as of a load stopped, a download or an address with
+   * nothing to show, which leaves the tab on its blank page.
    */
-  readonly toShown: Effect.Effect<boolean>;
+  readonly toFirst: (to: {
+    readonly url?: string | undefined;
+    readonly through?: Effect.Effect<void> | undefined;
+  }) => Effect.Effect<boolean>;
   /**
    * Whether the person or a bot asked for the navigation the page starts now,
    * through the app or the bot's tools; forgets it, as one ask starts one.
@@ -195,7 +201,7 @@ const settled = (contents: WebContents) =>
  * keeps it on the schemes a tab may show, and once its first load ends
  * attaches its debugger and connects the driver. A view of its own loads a
  * blank page here, among the pages of `history` if it has some, and goes to
- * the one shown by `toShown`; a pop-up's first page, which its opener is
+ * its first by `toFirst`; a pop-up's first page, which its opener is
  * loading, is waited for, and a view of its own first waits for `pagesReady`.
  * `automated`: a bot is on it from the start, so the first page of a view of
  * its own already says it is under automation. `coming` is told of its page
@@ -349,13 +355,15 @@ export const takeTab = (options: {
         catch: (cause) => failed(`The tab did not open: ${String(cause)}`),
       });
     }
+    /** The tab goes to the page it was given to show. */
+    let toOwn = false;
     if (restored === null) yield* settled(contents);
     else {
       yield* Effect.promise(() => restored.ready);
       const arrived = () => {
         contents.off("did-navigate", arrived);
         contents.off("did-fail-load", failing);
-        restored.dropBlank();
+        restored.arrived(toOwn);
       };
       const failing = (
         _event: Electron.Event,
@@ -574,35 +582,64 @@ export const takeTab = (options: {
       Effect.scoped(Effect.andThen(paint, effect));
 
     const shown = history === null ? undefined : shownPage(history);
-    const toShown = Effect.callback<boolean>((resume) => {
-      if (shown === undefined || shown.url === "about:blank") return resume(Effect.succeed(true));
+    const scope = yield* Effect.scope;
+    /** Ends as a page comes. */
+    const navigated = Effect.callback<true>((resume) => {
       const came = () => resume(Effect.succeed(true));
-      const nothing = () => resume(Effect.succeed(false));
-      const stopped = () => {
-        if (!contents.isLoading()) resume(Effect.succeed(failedLoad !== null));
-      };
       contents.once("did-navigate", came);
-      contents.on("did-stop-loading", stopped);
-      contents.once("render-process-gone", nothing);
-      contents.once("destroyed", nothing);
-      dialogs.go(
-        "person",
-        shown.url,
-        // Pages Chromium would not take back open as the one shown alone.
-        restored?.toShown ?? (() => void contents.loadURL(shown.url).catch(() => undefined)),
-        nothing,
-      );
-      return Effect.sync(() => {
-        contents.off("did-navigate", came);
-        contents.off("did-stop-loading", stopped);
-        contents.off("render-process-gone", nothing);
-        contents.off("destroyed", nothing);
+      return Effect.sync(() => contents.off("did-navigate", came));
+    });
+    /** Ends once the load `start` begins is over, or the page gone: whether it failed, which shows. */
+    const loadOver = (start: () => void) =>
+      Effect.callback<boolean>((resume) => {
+        const gone = () => resume(Effect.succeed(false));
+        const stopped = () => {
+          if (!contents.isLoading()) resume(Effect.succeed(failedLoad !== null));
+        };
+        contents.on("did-stop-loading", stopped);
+        contents.once("render-process-gone", gone);
+        contents.once("destroyed", gone);
+        start();
+        return Effect.sync(() => {
+          contents.off("did-stop-loading", stopped);
+          contents.off("render-process-gone", gone);
+          contents.off("destroyed", gone);
+        });
       });
+    const toFirst: DesktopTab["toFirst"] = Effect.fn("DesktopTab.toFirst")(function* ({
+      url,
+      through,
+    }) {
+      const to = url ?? shown?.url;
+      if (to === undefined || to === "about:blank") {
+        if (url !== undefined) restored?.staysBlank();
+        return true;
+      }
+      toOwn = url === undefined;
+      const load = () => void contents.loadURL(to).catch(() => undefined);
+      // Pages Chromium would not take back open as the one shown alone.
+      const start = toOwn ? (restored?.toShown ?? load) : load;
+      const over =
+        through === undefined
+          ? loadOver(() => dialogs.go("person", to, start))
+          : Effect.gen(function* () {
+              // The bot hears what came of it first, as its tab may be let go for it.
+              yield* Fiber.await(yield* Effect.forkIn(through, scope));
+              // It may have waited long enough, with the page still on its way.
+              return !contents.isDestroyed() && (dialogs.heading() !== null || contents.isLoading())
+                ? yield* loadOver(() => undefined)
+                : failedLoad !== null;
+            });
+      const came = yield* Effect.raceFirst(navigated, over);
+      toOwn = false;
+      // What was asked for has begun: the page's own next navigation is no one's asking.
+      takeNavigationAsked();
+      return came;
     });
 
     return {
       ...tabPage,
-      toShown,
+      toFirst,
       view,
       driver,
       ...edits,

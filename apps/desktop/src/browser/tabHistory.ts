@@ -89,7 +89,7 @@ export const everyPageOf = (contents: WebContents): TabHistory | null =>
 /** The page `history` shows. */
 export const shownPage = (history: TabHistory) => history.pages[history.index];
 
-/** The blank page a tab waits on for the page it shows. */
+/** The blank page a tab waits on for the page it goes to. */
 const BLANK: NavigationEntry = { url: "about:blank", title: "" };
 
 /** The pages a tab was given, as its page takes them. */
@@ -98,8 +98,13 @@ export interface RestoredPages {
   readonly ready: Promise<void>;
   /** Goes to the page shown. */
   readonly toShown: () => void;
-  /** Takes the blank page out of the tab's pages, once another has come. */
-  readonly dropBlank: () => void;
+  /**
+   * The tab's first page came, or failed: leaves its pages as they would be
+   * had it never waited on a blank one. `own`: it was the page shown.
+   */
+  readonly arrived: (own: boolean) => void;
+  /** The tab goes to a blank page: the one it waits on is it, with none ahead. */
+  readonly staysBlank: () => void;
 }
 
 /**
@@ -107,7 +112,8 @@ export interface RestoredPages {
  * a blank page of its own after the one shown. So the tab has a page to be
  * driven by at once, whatever the site does, and a load that brings nothing
  * (stopped, a download, an address with nothing to show) leaves its pages
- * where they were. A page state Chromium does not read, as one an older
+ * where they were. One whose page shown is the blank one is there already,
+ * and waits on it. A page state Chromium does not read, as one an older
  * version wrote, leaves the pages to come back without their states. Answers
  * `null` when they did not come back.
  */
@@ -119,29 +125,45 @@ export const restoreHistory = (
   const kept = history.pages.filter((page) => mayKeep(page.url));
   const shown = shownPage(history);
   const index = shown === undefined ? -1 : kept.indexOf(shown);
-  if (index === -1) return null;
+  if (shown === undefined || index === -1) return null;
+  let waits = shown.url !== BLANK.url;
   const blank = index + 1;
-  // Electron takes the pages at once, or none, and answers once the blank one has loaded.
+  // Electron takes the pages at once, or none, and answers once the one it opens on has loaded.
   const restore = (pages: ReadonlyArray<NavigationEntry>) => {
     const ready = navigationHistory
-      .restore({ entries: pages.toSpliced(blank, 0, BLANK), index: blank })
+      .restore(
+        waits
+          ? { entries: pages.toSpliced(blank, 0, BLANK), index: blank }
+          : { entries: [...pages], index },
+      )
       .catch(() => undefined);
     return navigationHistory.getAllEntries().length > 0 ? ready : null;
   };
   const ready = restore(kept) ?? restore(kept.map(({ url, title }) => ({ url, title })));
   if (ready === null) return null;
+  const isBlank = (at: number) =>
+    at >= 0 &&
+    at < navigationHistory.length() &&
+    navigationHistory.getEntryAtIndex(at).url === BLANK.url;
   return {
     ready,
     toShown: () => navigationHistory.goToIndex(index),
-    dropBlank: () => {
-      const there = navigationHistory.getEntryAtIndex(blank)?.url;
-      if (navigationHistory.getActiveIndex() !== blank) {
-        if (there === BLANK.url) navigationHistory.removeEntryAtIndex(blank);
-      } else if (there !== BLANK.url && navigationHistory.getEntryAtIndex(index)?.url === there) {
-        // Chromium's error page takes the blank page's place, beside the page that failed
-        // (verified on Linux, Electron 44).
-        navigationHistory.removeEntryAtIndex(index);
-      }
+    arrived: (own) => {
+      if (!waits) return;
+      waits = false;
+      const active = navigationHistory.getActiveIndex();
+      // Chromium's error page takes the blank page's place, beside the page that failed, at the
+      // address it failed at, which a redirect may have changed.
+      if (own && active === blank) navigationHistory.removeEntryAtIndex(index);
+      else if (active !== blank && isBlank(blank)) navigationHistory.removeEntryAtIndex(blank);
+      // A tab with as many pages as Chromium keeps lost its first as the new one came.
+      else if (isBlank(active - 1)) navigationHistory.removeEntryAtIndex(active - 1);
+    },
+    staysBlank: () => {
+      if (!waits) return;
+      waits = false;
+      while (navigationHistory.length() > blank + 1)
+        navigationHistory.removeEntryAtIndex(blank + 1);
     },
   };
 };

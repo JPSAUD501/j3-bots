@@ -57,6 +57,45 @@ it.live(
           forward: [2, "/shelf", "/hangs", "/cart"],
           sent: [2, "/shelf", "/hangs", "/wide"],
         },
+        "answers a bot that takes it elsewhere as a tab that never slept": {
+          "/wide": {
+            answered: ["/wide", "/wide"],
+            shows: "awake",
+            pages: [2, "/shelf", "/cart", "/wide"],
+          },
+          "/down": {
+            answered: ["/down failed", "/down failed"],
+            shows: "awake",
+            pages: [2, "/shelf", "/cart", "/down"],
+          },
+          "/nothing": {
+            answered: ["/cart", "/cart"],
+            shows: "/cart",
+            pages: [1, "/shelf", "/cart", "/cart"],
+          },
+          "/file": {
+            answered: ["page", "page"],
+            shows: "/cart",
+            pages: [1, "/shelf", "/cart", "/cart"],
+          },
+          "/hangs": {
+            answered: ["timeout", "timeout"],
+            shows: "/cart",
+            pages: [1, "/shelf", "/cart", "/cart"],
+          },
+        },
+        "goes back for a bot before its site answers": {
+          url: "https://shop.test/shelf",
+          pages: [0, "/shelf", "/hangs", "/cart"],
+        },
+        "wakes with the pages it had, and no other": {
+          ofTheApp: [0, "about:blank"],
+          newTab: [0, "about:blank", "/cart"],
+          home: [2, "/shelf", "/hangs", "about:blank"],
+          moved: [1, "/shelf", "/down", "/cart"],
+          full: [50, 49, "/shelf?59", "/wide"],
+        },
+        "closed as it wakes, is not told as opened": ["closed"],
         "asks for a sign-in as it wakes": "site",
       });
     }),

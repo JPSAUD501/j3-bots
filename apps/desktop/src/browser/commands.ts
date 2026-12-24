@@ -24,7 +24,7 @@ import { siteOfVisit } from "./history.ts";
 import type { HistoryStore } from "./historyStore.ts";
 import type { PageCertificates } from "./certificates.ts";
 import type { BrowserExtensions } from "./extensions.ts";
-import type { DesktopBrowser, SleepingTab, WakesOn } from "./host.ts";
+import { type DesktopBrowser, entryBeside, type SleepingTab, type WakesTo } from "./host.ts";
 import type { DesktopTab } from "./tab.ts";
 import type { PagePermissions } from "./pagePermissions.ts";
 import { mediaAction, mediaSeek } from "./media.ts";
@@ -41,33 +41,6 @@ export type Sender = "main" | BrowserWindowId;
 
 /** The app's pages a private window opens in itself, as Chrome opens these in Incognito. */
 const PRIVATE_PAGES: ReadonlySet<BrowserInternalPage> = new Set(["downloads", "bookmarks"]);
-
-/**
- * What a sleeping tab wakes on as `asked` wakes it: what takes it to another
- * page waits for none of the one it shows. `null`: there is no such page.
- */
-const wakesOn = (
-  asked: DesktopBrowserCommand,
-  { pages }: Pick<SleepingTab, "pages">,
-): WakesOn | null => {
-  const entry = (index: number) =>
-    pages === null || pages.pages[index] === undefined || index === pages.index
-      ? null
-      : { entry: index };
-  switch (asked._tag) {
-    case "go":
-    case "home":
-      return "elsewhere";
-    case "back":
-      return entry((pages?.index ?? 0) - 1);
-    case "forward":
-      return entry((pages?.index ?? 0) + 1);
-    case "goToEntry":
-      return entry(asked.index);
-    default:
-      return "page";
-  }
-};
 
 /** The zoom steps a browser takes, in percent. */
 const ZOOM_STEPS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
@@ -248,6 +221,35 @@ export const makeCommand = (options: {
     const tab = browser.tab(ref);
     const blank = tab === undefined ? browser.asleep(ref)?.url === "" : blankPage(tab.contents);
     return blank ? (strip.at(ref)?.internal ?? null) : null;
+  };
+  /**
+   * Where a sleeping tab goes as `asked` wakes it: what takes it to another page waits for none
+   * of the one it had. `null`: there is no such page.
+   */
+  const wakesTo = (asked: DesktopBrowserCommand, asleep: SleepingTab): WakesTo | null => {
+    const { pages } = asleep;
+    switch (asked._tag) {
+      case "go":
+        return { url: typedAddress(asked.input, options.searchEngine()) };
+      case "home": {
+        const page = options.homePage();
+        return {
+          url: page === null ? "about:blank" : typedAddress(page, options.searchEngine()),
+        };
+      }
+      case "back":
+        return entryBeside(asleep, -1);
+      case "forward":
+        return entryBeside(asleep, 1);
+      case "goToEntry":
+        return pages?.pages[asked.index] === undefined || asked.index === pages.index
+          ? null
+          : { entry: asked.index };
+      case "reload":
+        return pages === null ? "page" : { entry: pages.index };
+      default:
+        return "page";
+    }
   };
   /** The pages of `ref` now, to go back and forward to: none for a tab that is gone. */
   const pagesOf = (ref: BrowserTabRef) => {
@@ -849,16 +851,17 @@ export const makeCommand = (options: {
         case "certificateWarnings":
           return;
         default: {
-          const on = wakesOn(asked, asleep);
-          if (on === null) return;
+          const to = wakesTo(asked, asleep);
+          if (to === null) return;
+          if (to !== "page") used(asked.tab);
+          // A new tab's page has none of the app's pages on it.
+          if (asked._tag === "home" && options.homePage() === null) strip.showPage(asked.tab, null);
           runFork(
-            browser.wake(asked.tab, on).pipe(
-              Effect.flatMap((woke) =>
+            browser.wake(asked.tab, to).pipe(
+              Effect.flatMap((went) =>
                 Effect.sync(() => {
-                  // It loads as it wakes: that is its reload, and where it was to go.
-                  if (woke && (asked._tag === "reload" || typeof on === "object"))
-                    return void used(asked.tab);
-                  command(asked, from);
+                  // Going there was what was asked.
+                  if (!went || to === "page") command(asked, from);
                 }),
               ),
               Effect.catch((error) => Effect.logWarning("A tab did not open again", error)),
