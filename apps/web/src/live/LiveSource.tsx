@@ -68,6 +68,7 @@ import {
 } from "@j3-bots/client-runtime";
 import { providerActionsOf } from "./providerActions";
 import { modelStarsOf } from "../components/modelStars";
+import { sayFailure, secretsIntents } from "./sayFailure";
 import { themesIntents, useThemesView } from "./themes";
 import {
   type ConnectorsPlace,
@@ -94,7 +95,13 @@ import {
 } from "@j3-bots/desktop-bridge";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import { memoryFileName, updateResultLine } from "@j3-bots/client-runtime/wording";
+import {
+  memoryFileName,
+  routineSwitchFailureText,
+  secretRefusalText,
+  themeName,
+  updateResultLine,
+} from "@j3-bots/client-runtime/wording";
 import { type I18n, notificationText } from "@j3-bots/i18n";
 import { useI18n, usePresentation } from "../app/context";
 import { askInComposer } from "../components/Composer";
@@ -117,6 +124,7 @@ import { writeClipboard } from "../lib/clipboard";
 import { cn } from "../lib/cn";
 import { deferred, preloadWhenIdle } from "../lib/deferred";
 import type { ConnectorsIntents } from "../components/connectors/screen";
+import type { SkillsIntents } from "../components/connectors/Skills";
 import type { ProviderSetupIntents } from "../components/ProviderSetup";
 import type { TemplateShare } from "../components/TemplateDialogs";
 import { Starting } from "../components/EmptyStates";
@@ -1059,7 +1067,9 @@ function LiveShell({
   const botId = params.botId ?? null;
   const roomId = params.roomId ?? null;
   const target = targetOf(botId, roomId);
-  const detailsBotId: BotId | null = search.details === true && params.botId ? params.botId : null;
+  // Open at any of their pages: the address names the page, or is true at the first.
+  const detailsOpen = search.details !== undefined && search.details !== false;
+  const detailsBotId: BotId | null = detailsOpen && params.botId ? params.botId : null;
 
   const connection = useConnection();
   // The whole roster, hidden bots and rooms included: the shell leaves them
@@ -1207,6 +1217,7 @@ function LiveShell({
       say(t("roster.changeFailed.named", { name }));
     }
   };
+  const orSay = sayFailure(j3, say);
   /** The name of what `target` is the conversation of. */
   const nameOf = (target: AppTarget) =>
     target._tag === "room"
@@ -1590,9 +1601,20 @@ function LiveShell({
         : { _tag: "paste" };
   const cards = useCardIntents(j3, say, origin, signInRoute._tag === "server");
   const { state: _connectorsState, ...connectorsClient } = j3.connectors;
-  const { state: _skillsState, ...skillsIntents } = j3.skills;
+  const { state: _skillsState, ...skillsClient } = j3.skills;
+  const skillsIntents: SkillsIntents = {
+    ...skillsClient,
+    remove: ({ scope, name }) =>
+      orSay(skillsClient.remove(scope, name), t("skills.remove.failed", { name })),
+  };
   const connectorsIntents: ConnectorsIntents = {
     ...connectorsClient,
+    setBots: ({ id, name }, grant) =>
+      void connectorsClient.setBots(id, grant).then((result) => {
+        if (result._tag === "failed" && stillPaired()) {
+          say(secretRefusalText(result.failure, i18n) ?? t("connector.bots.failed", { name }));
+        }
+      }),
     signInRoute,
     openPage: (url) => {
       window.open(url, "_blank", "noopener");
@@ -1661,6 +1683,7 @@ function LiveShell({
     recentTurns: recentTurns.state,
     browserSignIns,
     connected: connection._tag === "connected",
+    rosterStale: listedRoster._tag === "ready" && listedRoster.stale,
     signInUnencrypted: storedUnencrypted,
     serverVersion,
     personLogins,
@@ -1877,7 +1900,11 @@ function LiveShell({
     openConnectors,
     connectorActions: connectorsIntents,
     ...composer.intents,
-    setRoutineEnabled: (routineId, enabled) => void j3.setRoutineEnabled(routineId, enabled),
+    setRoutineEnabled: ({ id, name }, enabled) =>
+      void j3.setRoutineEnabled(id, enabled).then((result) => {
+        const text = routineSwitchFailureText(result, { name, enabled }, i18n);
+        if (text !== null && stillPaired()) say(text);
+      }),
     loadOlder: (asked) => heldFor(asked)?.loadOlder(),
     revealEntry: (asked, entryId) =>
       heldFor(asked)?.reveal(entryId) ?? Promise.resolve("unreachable"),
@@ -1910,14 +1937,16 @@ function LiveShell({
     deleteSection: (sectionId) =>
       void j3.deleteSection(sectionId).then(changed(sectionName(sectionId))),
     setShown,
-    stopBot: (botId) => void j3.stopBot(botId),
+    stopBot: (bot) =>
+      orSay(j3.stopBot(bot.id), t("details.stopFailed", { name: bot.profile.name })),
     stopRoom: (roomId) => {
       const name = roomOf(roomId)?.name ?? "";
       void j3.stopRoom(roomId).then((result) => {
         if (roomStopFailed(result) && stillPaired()) say(t("room.stopFailed", { name }));
       });
     },
-    forceStopBot: (botId) => void j3.forceStopBot(botId),
+    forceStopBot: (bot) =>
+      orSay(j3.forceStopBot(bot.id), t("details.stopFailed", { name: bot.profile.name })),
     forceStopRoom: (roomId) => {
       const name = roomOf(roomId)?.name ?? "";
       void j3.forceStopRoom(roomId).then((result) => {
@@ -1978,12 +2007,10 @@ function LiveShell({
       setEditingBot(botId);
     },
     setBrowser: (bot, enabled) =>
-      void j3.updateBot(bot.id, { browser: enabled }).then((result) => {
-        if (result._tag !== "failed") return;
-        // The switch shows the bot as the server has it, so a failure leaves nothing to keep.
-        j3.dismissBotSave(bot.id);
-        if (stillPaired()) say(t("details.browser.failed", { name: bot.profile.name }));
-      }),
+      orSay(
+        j3.setBrowser(bot.id, enabled),
+        t("details.browser.failed", { name: bot.profile.name }),
+      ),
     openMemoryFile,
     freshStart: (botId, name) =>
       void j3
@@ -2029,14 +2056,21 @@ function LiveShell({
       record: j3.recordUsage,
     },
     providerActions: providerActionsOf(j3),
-    secrets: { ...j3.secrets, copy: copySecret },
+    secrets: secretsIntents(j3, say, i18n, copySecret),
     telegram: j3.telegram,
     voice: {
       ...j3.voice,
       microphone: openMicrophone,
       app: desktopApp === null ? "browser" : "desktop",
     },
-    themes: themesIntents(j3),
+    themes: {
+      ...themesIntents(j3),
+      remove: (theme) =>
+        orSay(
+          j3.themes.remove(theme.id),
+          t("settings.themes.deleteFailed", { name: themeName(theme, i18n) }),
+        ),
+    },
     refreshDevices: j3.refreshDevices,
     loadMoreTurns: recentTurns.loadMore,
     retryTurns: recentTurns.retry,
@@ -2196,6 +2230,7 @@ function LiveShell({
         opening={connectorsOpening}
         aside={settingsOpen}
         connectors={connectors}
+        stale={connectorsState._tag === "ready" && connectorsState.stale}
         bots={bots}
         skills={skills}
         connected={data.connected}

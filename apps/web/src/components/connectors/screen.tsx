@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ConnectorsClient } from "@j3-bots/client-runtime";
 import type { SignInRoute } from "@j3-bots/client-runtime/react";
+import type { Connector, ConnectorGrant } from "@j3-bots/contracts";
 import { useI18n } from "../../app/context";
 import { Button } from "../ui/button";
 
@@ -9,7 +10,12 @@ import { Button } from "../ui/button";
  * how a sign-in's browser comes back here (`signInRoute`), opening a page in
  * the system browser, and opening Settings → Secrets.
  */
-export interface ConnectorsIntents extends Omit<ConnectorsClient, "state" | "app" | "listing"> {
+export interface ConnectorsIntents extends Omit<
+  ConnectorsClient,
+  "state" | "app" | "listing" | "setBots"
+> {
+  /** Which bots may use a connector, shown at once; one the server refused goes back, and the person is told. */
+  readonly setBots: (connector: Connector, grant: ConnectorGrant) => void;
   readonly signInRoute: SignInRoute;
   readonly openPage: (url: string) => void;
   readonly openSecrets: () => void;

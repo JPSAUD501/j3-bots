@@ -77,9 +77,15 @@ export function MiniAppPanel({
           </p>
         )}
         {bot.stoppable && (
-          <Button className="mt-4" onClick={intents.stop}>
+          <Button
+            className="mt-4"
+            aria-disabled={bot.stopping}
+            onClick={() => {
+              if (!bot.stopping) intents.stop();
+            }}
+          >
             <Icon icon={SquareIcon} className="fill-current" />
-            {t("details.stop")}
+            {bot.stopping ? t("details.stopping") : t("details.stop")}
           </Button>
         )}
       </section>
@@ -130,6 +136,7 @@ export function MiniAppPanel({
           <Switch
             id="mini-app-browser"
             checked={bot.browser}
+            disabled={stale}
             onCheckedChange={intents.setBrowser}
           />
         </div>

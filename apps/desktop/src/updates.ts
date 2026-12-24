@@ -74,6 +74,8 @@ export type UpdateEvent =
   | { readonly _tag: "restart-cancelled" }
   /** The operator stays on a page of the browser with work not saved, so the restart they asked for is off. */
   | { readonly _tag: "restart-declined" }
+  /** A save began while the browser's pages were asked about the restart the operator wants. */
+  | { readonly _tag: "restart-held" }
   /** The operator chose the releases the app follows. */
   | { readonly _tag: "channel-chosen"; readonly channel: UpdateChannel }
   /** The operator turned "Update automatically" on or off. */
@@ -105,7 +107,9 @@ export type Action =
   /** Follows the channel now in `next`, and checks it. */
   | { readonly _tag: "follow-channel" }
   /** Restarts the app on the version it runs. */
-  | { readonly _tag: "relaunch" };
+  | { readonly _tag: "relaunch" }
+  /** The app stays after all: the browser's pages that agreed to go are asked again the next time. */
+  | { readonly _tag: "stay" };
 
 export interface Step {
   readonly next: Updates;
@@ -248,7 +252,13 @@ const decide = (current: Updates, event: UpdateEvent): Step => {
     case "restart-cancelled":
       // The version stays ready, and installs as the app quits where it would have.
       return phase._tag === "downloaded" && phase.restart === "waiting-for-save"
-        ? go(current, { _tag: "downloaded", version: phase.version, restart: "offered" })
+        ? {
+            next: {
+              ...current,
+              phase: { _tag: "downloaded", version: phase.version, restart: "offered" },
+            },
+            action: { _tag: "stay" },
+          }
         : stay(current);
     case "restart-declined": {
       const kept: Updates = { ...current, relaunching: false };
@@ -256,6 +266,8 @@ const decide = (current: Updates, event: UpdateEvent): Step => {
         ? go(kept, { _tag: "downloaded", version: phase.version, restart: "offered" })
         : stay(kept);
     }
+    case "restart-held":
+      return phase._tag === "installing" ? restart(current, phase.version) : stay(current);
     case "channel-chosen":
       if (event.channel === current.channel || !mayChooseChannel(current)) return stay(current);
       // What was found or downloaded on the other channel is not offered.

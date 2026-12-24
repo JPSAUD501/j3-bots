@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { IntentResult } from "@j3-bots/client-runtime";
 import { useCardAction } from "@j3-bots/client-runtime/react";
+import { cardFailureText } from "@j3-bots/client-runtime/wording";
 import type { EntryId } from "@j3-bots/contracts";
 import { layout, reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import type { LucideIcon } from "lucide-react-native";
@@ -16,6 +18,7 @@ import {
 import { Text } from "../text.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { useI18n } from "../i18n.ts";
+import { useSay } from "../toast.tsx";
 import { AnimatedView } from "./animated.ts";
 import { EntryWidths } from "./widths.ts";
 
@@ -25,6 +28,17 @@ const slide = reanimatedSpring(springs.slide);
 /** Whether an answer to the card is on its way: it then takes no second one. */
 export const useSubmitting = (entryId: EntryId): boolean =>
   useCardAction(entryId)?._tag === "submitting";
+
+/** Says in a toast that the answer to a card did not take: the card stays open for another. */
+export const useTold = () => {
+  const i18n = useI18n();
+  const say = useSay();
+  return (result: Promise<IntentResult>) =>
+    void result.then((ended) => {
+      const text = cardFailureText(ended, i18n);
+      if (text !== null) say(text);
+    });
+};
 
 /**
  * Once the card no longer waits, moves a screen reader from the control the

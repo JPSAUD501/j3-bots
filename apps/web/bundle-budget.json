@@ -1,10 +1,10 @@
 {
-  "app": 863232,
-  "quick": 698368,
+  "app": 865280,
+  "quick": 701440,
   "record": 313344,
-  "screen-bar": 338944,
-  "screen-marks": 288768,
-  "app-window": 364544,
-  "mini-app": 409600,
+  "screen-bar": 339968,
+  "screen-marks": 289792,
+  "app-window": 362496,
+  "mini-app": 411648,
   "setup": 314368
 }

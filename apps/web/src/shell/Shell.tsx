@@ -558,8 +558,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
         if (item?._tag !== "bot") return false;
         const stop = botStop(item.bot);
         if (stop === "hidden") return false;
-        if (stop === "force") intents.forceStopBot(item.bot.id);
-        else intents.stopBot(item.bot.id);
+        if (stop === "force") intents.forceStopBot(item.bot);
+        else if (stop === "offered") intents.stopBot(item.bot);
         return true;
       }
     }
@@ -1145,12 +1145,13 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
               ) : undefined
             }
             telegramSummary={item.telegram}
+            stale={data.rosterStale}
             onClose={close}
             headingRef={detailsHeadingRef}
             headingId={detailsHeadingId}
             intents={{
-              stop: () => intents.stopBot(bot.id),
-              forceStop: () => intents.forceStopBot(bot.id),
+              stop: () => intents.stopBot(bot),
+              forceStop: () => intents.forceStopBot(bot),
               show: () => intents.placeBot(bot.id, { hidden: false }),
               setRoutineEnabled: intents.setRoutineEnabled,
               openRoutine: intents.openRoutine,

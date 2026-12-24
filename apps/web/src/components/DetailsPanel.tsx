@@ -368,7 +368,7 @@ function useFocusOnPage(
 }
 
 export interface BotDetailsIntents {
-  readonly setRoutineEnabled: (routineId: RoutineId, enabled: boolean) => void;
+  readonly setRoutineEnabled: (routine: Routine, enabled: boolean) => void;
   /** Shows the routine's recent runs. */
   readonly openRoutine: (routineId: RoutineId) => void;
   readonly openAttachment: (attachment: Attachment) => void;
@@ -420,6 +420,8 @@ export interface BotDetailsProps {
   readonly intents: BotDetailsIntents;
   /** The keys that stop the bot, shown on its Stop. */
   readonly stopShortcut: { readonly label: string; readonly aria: string };
+  /** The bot is as last heard, not as the server has it now: what it may use changes only from that. */
+  readonly stale: boolean;
   /** Where the bot stands with Telegram, from a server that has it (`TelegramDetails`). */
   readonly telegram?: ReactNode;
   /** The bot's Telegram conversation as its roster row carries it, so deleting the bot names its Telegram bot. */
@@ -450,6 +452,7 @@ export function BotDetails({
   browserHost,
   intents,
   stopShortcut,
+  stale,
   telegram,
   telegramSummary,
   onClose,
@@ -492,7 +495,7 @@ export function BotDetails({
               <RoutineRow
                 key={routine.id}
                 routine={routine}
-                onToggle={(enabled) => intents.setRoutineEnabled(routine.id, enabled)}
+                onToggle={(enabled) => intents.setRoutineEnabled(routine, enabled)}
                 onOpen={() => intents.openRoutine(routine.id)}
               />
             ))}
@@ -581,6 +584,7 @@ export function BotDetails({
           modelName={modelName}
           browserHost={browserHost}
           intents={intents}
+          stale={stale}
           telegram={telegram}
           telegramSummary={telegramSummary}
         />,
@@ -650,17 +654,29 @@ export function BotDetails({
               <button
                 ref={stopRef}
                 type="button"
-                onClick={stop === "force" ? intents.forceStop : intents.stop}
+                onClick={() => {
+                  if (stop === "force") intents.forceStop();
+                  else if (stop === "offered") intents.stop();
+                }}
+                aria-disabled={stop === "stopping"}
                 aria-keyshortcuts={stopShortcut.aria}
                 className={stopRow}
               >
                 <StopRowContent
-                  label={stop === "force" ? t("details.forceStop") : t("details.stop")}
+                  label={
+                    stop === "stopping"
+                      ? t("details.stopping")
+                      : stop === "force"
+                        ? t("details.forceStop")
+                        : t("details.stop")
+                  }
                   {...(stop === "force" ? { why: t("details.forceStop.why") } : {})}
                   end={
-                    <Kbd aria-hidden className="pointer-coarse:hidden">
-                      {stopShortcut.label}
-                    </Kbd>
+                    stop !== "stopping" && (
+                      <Kbd aria-hidden className="pointer-coarse:hidden">
+                        {stopShortcut.label}
+                      </Kbd>
+                    )
                   }
                 />
               </button>
@@ -707,6 +723,7 @@ function BotSettings({
   modelName,
   browserHost,
   intents,
+  stale,
   telegram,
   telegramSummary,
 }: {
@@ -716,6 +733,7 @@ function BotSettings({
   modelName: string | null;
   browserHost: BrowserHostStatus | null;
   intents: BotDetailsIntents;
+  stale: boolean;
   telegram: ReactNode;
   telegramSummary: TelegramSummary | undefined;
 }) {
@@ -765,6 +783,7 @@ function BotSettings({
             <Switch
               id={`${bot.id}-browser`}
               checked={bot.browser}
+              disabled={stale}
               onCheckedChange={intents.setBrowser}
             />
           </div>

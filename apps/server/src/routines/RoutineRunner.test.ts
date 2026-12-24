@@ -385,6 +385,26 @@ it.effect("ends a run the operator stopped as failed, without another attempt", 
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("offers the Stop again for work begun after one that a routine's AI ignores", () =>
+  Effect.gen(function* () {
+    const control = yield* TestEngineControl;
+    const { bot, routine } = yield* ranRoutine;
+    yield* engineSession(bot.id);
+    const side = yield* sideTurn(routine.id);
+    yield* control.ignoreStops(side.engine_session_id);
+    const stopping = Effect.gen(function* () {
+      return Option.getOrThrow(yield* (yield* BotStore).find(bot.id)).bot.stopping;
+    });
+
+    yield* (yield* Stops).stopBot({ commandId: command(), botId: bot.id });
+    yield* until(stopping);
+
+    yield* sendToBot(bot.id, "Rewrite the intro.");
+    yield* nextTurn(bot.id);
+    assert.isFalse(yield* stopping);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect(
   "tags what a run says in a turn its background work started, and tells the main session",
   () =>

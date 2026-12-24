@@ -172,6 +172,7 @@ import {
   rewrittenQuotes,
   unpagedAt,
   unquotedAt,
+  reactionsWith,
   withComment,
   isQuotable,
   replyInApp,
@@ -411,7 +412,7 @@ import { ShortcutSetting } from "../components/ShortcutSetting";
 import type { EarsState } from "../screen/ears";
 import { ScreenBar, type ScreenBarProps } from "../screen/ScreenBar";
 import { ScreenMarks } from "../screen/ScreenMarks";
-import { ordered, withOwnReaction } from "./entries";
+import { ordered } from "./entries";
 import { galleryVariants } from "./variants";
 import { galleryImage } from "./workImages";
 import { SAMPLE_DOCUMENTS, sampleDocumentBytes } from "./sampleDocuments";
@@ -2894,14 +2895,14 @@ function ReactingBubbles() {
         position="single"
         onOpenAttachment={nothing}
         onRetry={nothing}
-        onReact={(emoji) => setBotReactions((current) => withOwnReaction(current, emoji))}
+        onReact={(emoji) => setBotReactions((current) => reactionsWith(current, emoji))}
       />
       <MessageBubble
         message={{ ...onOperator, reactions: operatorReactions }}
         position="single"
         onOpenAttachment={nothing}
         onRetry={nothing}
-        onReact={(emoji) => setOperatorReactions((current) => withOwnReaction(current, emoji))}
+        onReact={(emoji) => setOperatorReactions((current) => reactionsWith(current, emoji))}
       />
     </div>
   );
@@ -4670,9 +4671,9 @@ function RoutineTracksSection() {
 function SampleBotDetails({
   page: first = "main",
   ...props
-}: Omit<BotDetailsProps, "page" | "onPage"> & { readonly page?: BotDetailsPage }) {
+}: Omit<BotDetailsProps, "page" | "onPage" | "stale"> & { readonly page?: BotDetailsPage }) {
   const [page, setPage] = useState<BotDetailsPage>(first);
-  return <BotDetails {...props} page={page} onPage={setPage} />;
+  return <BotDetails {...props} stale={false} page={page} onPage={setPage} />;
 }
 
 /** A bot that has worked for months: a long job, many routines, files and apps. */
@@ -4806,6 +4807,11 @@ function DetailsSection() {
               stopShortcut={shortcuts.stop}
               onClose={nothing}
             />
+          </Pane>
+        </Labeled>
+        <Labeled label="Its Stop is under way: nothing to press until its work has ended">
+          <Pane>
+            <SampleBotDetails bot={{ ...busyScout, stopping: true }} {...busyDetails} />
           </Pane>
         </Labeled>
         <Labeled label="Its AI ignores the Stop: Force stop, with why">
@@ -5428,6 +5434,7 @@ function ConnectorsVariant({
           titleId={titleId}
           opening={at}
           connectors={connectors}
+          stale={!connected}
           bots={Object.values(team.bots)}
           skills={skills}
           connected={connected}
@@ -6644,6 +6651,12 @@ function EngineSettingsSection() {
 function SecretsGallerySection() {
   const now = () => SAMPLE_NOW;
   const saved = useSampleSecrets({ state: "ready", now, secrets: variants.savedSecrets });
+  const offline = useSampleSecrets({
+    state: "ready",
+    now,
+    secrets: variants.savedSecrets,
+    stale: true,
+  });
   const empty = useSampleSecrets({ state: "ready", now });
   const unreadable = useSampleSecrets({ state: "unreadable", now });
   const newer = useSampleSecrets({ state: "newer", now });
@@ -6667,6 +6680,21 @@ function SecretsGallerySection() {
         >
           <SecretsSection
             secrets={saved}
+            personLogins
+            checkup
+            leakDetection={leakDetection}
+            addresses
+            cards
+          />
+        </Frame>
+        <Frame
+          padded
+          label="Out of reach: a secret's page says why who may use it, and Delete, wait"
+          width={420}
+          height={520}
+        >
+          <SecretsSection
+            secrets={offline}
             personLogins
             checkup
             leakDetection={leakDetection}
@@ -8907,6 +8935,7 @@ function MiniAppFrame({
       temperament: bot.temperament,
       moment: bot.moment,
       stoppable: bot.state._tag === "working",
+      stopping: bot.stopping,
       browser: bot.browser,
     },
     waiting,

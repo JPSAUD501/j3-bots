@@ -607,6 +607,9 @@ const sentences = {
   "question.expired": "Esta pergunta expirou antes de ser respondida.",
   "question.refused":
     "O bot não conseguiu receber esta resposta. Pare o bot e peça de novo em uma mensagem.",
+  "card.refused": "Isso não foi. Confira e tente de novo.",
+  "card.answerFailed": "Sua resposta não foi enviada. Tente de novo.",
+  "retry.failed": "Não recomeçou. Tente de novo.",
   "question.tooLong": "Sua resposta é longa demais para chegar ao bot. Encurte e envie de novo.",
 
   "secret.title": "Credencial",
@@ -1850,6 +1853,8 @@ const sentences = {
   "secrets.damaged":
     "Algo nos seus segredos não abre: o arquivo deles foi alterado ou danificado. Restaure-o a partir de um backup.",
   "secrets.failed": "Algo deu errado. Tente de novo.",
+  "secrets.changeFailed": "Não deu para mudar {name}. Tente de novo.",
+  "secrets.deleteFailed": "Não deu para excluir {name}. Tente de novo.",
   "secrets.empty":
     "Nenhum segredo ainda. Um bot pede um quando precisa, ou você mesmo pode adicionar.",
   "secrets.count.one": "{count} segredo",
@@ -2577,6 +2582,8 @@ const sentences = {
   "details.modelUnavailable": "Indisponível agora",
   "details.permissionMode": "Modo de permissão",
   "details.stop": "Parar o que está fazendo",
+  "details.stopping": "Parando",
+  "details.stopFailed": "Não deu para parar {name}. Tente de novo.",
   "details.forceStop": "Forçar parada",
   "details.forceStop.why":
     "Não está respondendo ao Parar. Forçar parada encerra o que ele está rodando agora.",
@@ -2772,6 +2779,7 @@ const sentences = {
     "Se for o tema em uso, seus aparelhos voltam ao Palco. Isso não pode ser desfeito.",
   "settings.themes.delete.confirm": "Apagar",
   "settings.themes.failed": "Não deu certo. Confira a conexão e tente de novo.",
+  "settings.themes.deleteFailed": "Não deu para apagar {name}. Tente de novo.",
   "settings.themes.styledElsewhere":
     "Alguns temas também mudam formas e espaçamentos, o que aparece só no computador. Aqui eles mostram as cores.",
   "settings.themes.preview.bot": "O relatório está pronto. Quer que eu envie?",
@@ -3262,6 +3270,8 @@ const sentences = {
   "connection.retryIn": "Nova tentativa em {seconds} s",
   "connection.retrying": "Tentando de novo…",
   "connection.retryNow": "Tentar agora",
+  "connection.changes.offline":
+    "Mudanças aqui ficam disponíveis quando este dispositivo voltar a se conectar ao J3 Bots.",
 
   "pairing.title": "Parear este dispositivo",
   "pairing.body":
@@ -4616,7 +4626,6 @@ const sentences = {
   "connectors.yours": "Seus conectores",
   "connectors.none": "Nenhum conector ainda. Peça a um bot para adicionar um.",
   "connectors.retry": "Tentar de novo",
-  "connectors.offline": "Mudanças aqui precisam do servidor, que está offline agora.",
   "connectors.bots.all": "Todos os bots",
   "connectors.bots.none": "Nenhum bot",
   "connectors.bots.count.one": "{count} bot",
@@ -4691,8 +4700,7 @@ const sentences = {
     "Este roda um comando no seu servidor. Altere ou remova pelo J3 Bots no seu computador.",
   "connector.bots": "Bots que podem usá-lo",
   "connector.bots.all": "Todos os bots, inclusive os que você criar depois",
-  "connector.bots.saving": "Salvando…",
-  "connector.bots.failed": "Essa mudança não foi salva. Tente de novo.",
+  "connector.bots.failed": "Os bots que podem usar {name} não foram mudados. Tente de novo.",
   "connector.signedInAs": "Conectado como {account}",
   "connector.signedInOn": "Entrou {when}",
   "connector.address": "Endereço",
@@ -4855,7 +4863,6 @@ const sentences = {
   "connectorAsk.unseen": "Fica guardado no J3 Bots. {bot} nunca vê.",
   "connectorAsk.allow": "Permitir",
   "connectorAsk.decline": "Recusar",
-  "connectorAsk.refused": "Isso não foi. Confira e tente de novo.",
   "connectorAsk.closed.added": "Permitido. {name} foi adicionado, e {bot} foi avisado.",
   "connectorAsk.closed.declined": "Recusado. {bot} foi avisado.",
   "connectorAsk.closed.failed":
@@ -4910,8 +4917,7 @@ const sentences = {
   "skills.remove.title": "Remover {name}?",
   "skills.remove.body": "Os bots deixam de lê-la, e a pasta dela é apagada.",
   "skills.remove.cancel": "Cancelar",
-  "skills.remove.pending": "Removendo…",
-  "skills.remove.failed": "Não foi possível remover. Tente de novo.",
+  "skills.remove.failed": "Não deu para remover {name}. Tente de novo.",
   "skills.files.one": "{count} arquivo ao lado do SKILL.md",
   "skills.files.other": "{count} arquivos ao lado do SKILL.md",
   "card.label": "Cartão de {name}",

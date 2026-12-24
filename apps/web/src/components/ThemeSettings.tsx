@@ -10,7 +10,7 @@ import {
 } from "@j3-bots/contracts";
 import { resolveTheme } from "@j3-bots/design-tokens";
 import { PlusIcon } from "lucide-react";
-import { useDeferredValue, useId, useMemo, useState } from "react";
+import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
 import { useBots, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { useThemeCssApplies } from "../themes/useThemeCssApplies";
@@ -23,7 +23,7 @@ import {
   useThemePicture,
 } from "../themes/ThemeRuntime";
 import { Button } from "./ui/button";
-import { Confirm } from "./ui/confirm";
+import { ConfirmRemoval } from "./ui/confirm";
 import { alertPanel, dialogBackdrop, dialogTitle } from "./ui/dialog";
 import { lineField } from "./ui/field";
 import { Icon } from "./ui/icon";
@@ -64,30 +64,28 @@ function Themes({
   const headingId = useId();
   const groupName = useId();
   const [editing, setEditing] = useState<ThemeEditing | null>(null);
-  const [failed, setFailed] = useState(false);
+  // A pick that did not take, in words.
+  const [failed, setFailed] = useState<string | null>(null);
   // On a phone or a tablet a theme shows its colors only.
   const cssApplies = useThemeCssApplies();
   const styledElsewhere =
     !cssApplies && choices.some((choice) => choice.definition.css !== undefined);
-  const [busy, setBusy] = useState(false);
   const shown = themes.shown;
   const botList = useMemo(() => [...bots.values()], [bots]);
-
-  const act = (run: () => Promise<{ readonly _tag: "done" | "failed" }>) => {
-    setBusy(true);
-    setFailed(false);
-    void run().then((result) => {
-      setBusy(false);
-      setFailed(result._tag === "failed");
-    });
-  };
 
   const pickTheme = usePickTheme();
   /** Shows `themeId` on every device; it shows here at once, and goes back if the server refuses it. */
   const pick = (themeId: ThemeId) => {
-    setFailed(false);
-    void pickTheme(themeId).then((result) => setFailed(result._tag === "failed"));
+    setFailed(null);
+    void pickTheme(themeId).then((result) => {
+      if (result._tag === "failed") setFailed(t("settings.themes.failed"));
+    });
   };
+
+  // Asked here: the theme's own lines go as it is deleted.
+  const [deleting, setDeleting] = useState<ThemeChoice | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const { remove } = themes.intents;
 
   const saved = shown !== null && shown.origin._tag !== "built-in" ? shown : null;
 
@@ -105,6 +103,7 @@ function Themes({
         )}
       </div>
       <div
+        ref={grid}
         role="radiogroup"
         aria-labelledby={headingId}
         className="grid grid-cols-2 gap-2 tablet:grid-cols-3"
@@ -136,23 +135,16 @@ function Themes({
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={busy}
                   onClick={() => setEditing({ _tag: "edit", choice: saved })}
                 >
                   {t("settings.themes.edit")}
                 </Button>
               )}
-              <Confirm
-                trigger={<Button size="sm" variant="destructive-outline" disabled={busy} />}
-                title={t("settings.themes.delete.title", { name: themeName(saved, i18n) })}
-                body={t("settings.themes.delete.body")}
-                cancel={t("settings.themes.create.cancel")}
-                confirm={t("settings.themes.delete.confirm")}
-                busy={busy}
-                onConfirm={() => act(() => themes.intents.remove(saved.id))}
-              >
-                {t("settings.themes.delete", { name: themeName(saved, i18n) })}
-              </Confirm>
+              {remove !== null && (
+                <Button size="sm" variant="destructive-outline" onClick={() => setDeleting(saved)}>
+                  {t("settings.themes.delete", { name: themeName(saved, i18n) })}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -160,10 +152,25 @@ function Themes({
       {styledElsewhere && (
         <p className="text-xs text-muted-foreground">{t("settings.themes.styledElsewhere")}</p>
       )}
-      {failed && (
+      {failed !== null && (
         <p role="status" className="text-xs text-blocked">
-          {t("settings.themes.failed")}
+          {failed}
         </p>
+      )}
+      {remove !== null && (
+        <ConfirmRemoval
+          about={deleting}
+          question={(theme) => ({
+            title: t("settings.themes.delete.title", { name: themeName(theme, i18n) }),
+            body: t("settings.themes.delete.body"),
+            cancel: t("settings.themes.create.cancel"),
+            confirm: t("settings.themes.delete.confirm"),
+          })}
+          onConfirm={remove}
+          onClose={() => setDeleting(null)}
+          // The theme that took its place.
+          focusAfter={() => grid.current?.querySelector<HTMLElement>("input:checked") ?? null}
+        />
       )}
       <ThemeFormDialog
         editing={editing}

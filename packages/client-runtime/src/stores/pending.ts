@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { CommandId } from "@j3-bots/contracts";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
-import type { Sessions } from "../connection/sessions.ts";
+import { isRpcClientError, type Sessions } from "../connection/sessions.ts";
 import { Cell, type Readable, waitFor } from "../Store.ts";
 
 // The person's changes to what the server keeps, shown at once. What the
@@ -23,7 +25,7 @@ import { Cell, type Readable, waitFor } from "../Store.ts";
 // with the app or the pairing.
 
 /** A later change that sets the same took this one's place before it was sent. */
-class Superseded extends Schema.TaggedError<Superseded>()("Superseded", {}) {
+export class Superseded extends Schema.TaggedError<Superseded>()("Superseded", {}) {
   override get message(): string {
     return "A later change took the place of this one.";
   }
@@ -43,6 +45,8 @@ export interface Change<A, Client, R, E> {
    * for a change that builds on the ones before it.
    */
   readonly sets?: string;
+  /** What else it waits for before it is sent: what the person changed before it, elsewhere. */
+  readonly after?: Effect.Effect<unknown>;
   /**
    * Draws the change on a value. It runs again over every value the server
    * sends before its answer, which may hold the change already: it must then
@@ -59,7 +63,12 @@ export interface Change<A, Client, R, E> {
    * could not know. The same rules hold for it.
    */
   readonly answered?: (answer: R) => (value: A) => A;
-  /** Losing it costs the person nothing, as with a read mark: closing the app does not wait for it. */
+  /**
+   * Losing it costs the person nothing, as with a read mark: closing the app
+   * does not wait for it. Nor does its answer throw away what the server is
+   * being read for, so many in a row hold back no news: it stays drawn over
+   * that, and must do no harm to a value newer than it.
+   */
   readonly passing?: true;
 }
 
@@ -72,7 +81,10 @@ export interface Pending<A, Client, Ended> {
    * before it. `frames` runs again after each change the server takes, and
    * must then start with the whole value, or with all that changed since the
    * last frame taken: a frame still coming from the run before is not taken.
-   * No change is sent on a socket before its first frame.
+   * No change is sent on a socket before its first frame, or before `frames`
+   * ended there without one: nothing more is to come on it, so one that fails
+   * holds back no change. An error of its own, as when what it follows was
+   * deleted, ends it for the sockets to come too, until `follow` runs again.
    */
   readonly follow: <Frame, E>(
     client: Client,
@@ -96,6 +108,10 @@ export interface Pending<A, Client, Ended> {
   ) => Effect.Effect<R, Exclude<E, RpcClientError> | Ended | Superseded>;
 }
 
+/** Whether a subscription ended with its socket, or with the store that followed it, not by itself. */
+const endedOutside = (cause: Cause.Cause<unknown>): boolean =>
+  Cause.hasInterruptsOnly(cause) || Option.exists(Cause.findErrorOption(cause), isRpcClientError);
+
 /** A change drawn, until the server refuses it or is read again after it took it. */
 interface Held<A> {
   readonly about: ReadonlyArray<string>;
@@ -104,6 +120,8 @@ interface Held<A> {
   apply: (value: A) => A;
   /** A change `sent` may have reached the server, so nothing takes its place any more. */
   stage: "waiting" | "sent" | "answered";
+  /** The first reading sure to hold it: one that began after its answer. */
+  heldFrom: number;
   /** Open once it has its answer. */
   readonly settled: Latch.Latch;
 }
@@ -126,8 +144,21 @@ export const makePending = <A, Client, Ended>(options: {
     let held: ReadonlyArray<Held<A>> = [];
     /** Counts the times the server is to be read again, each the start of a run of `frames`. */
     const reading = new Cell(0);
-    /** The socket and the reading of the last frame taken. */
-    const heard = new Cell<{ readonly client: Client; readonly reading: number } | null>(null);
+    /**
+     * The socket and the reading of the last frame taken; no later one comes there once `frames`
+     * ended. A null `client` is every socket: `frames` ended with an error of its own.
+     */
+    const heard = new Cell<{ readonly client: Client | null; readonly reading: number } | null>(
+      null,
+    );
+
+    /** Whether another reading is to follow the one under way, for a `passing` change answered since it began. */
+    let another = false;
+    /** Reads the server again, in place of the reading under way. */
+    const startReading = () => {
+      another = false;
+      reading.update((count) => count + 1);
+    };
 
     const shareSubject = (a: Held<A>, b: Held<A>) => a.about.some((key) => b.about.includes(key));
 
@@ -152,15 +183,16 @@ export const makePending = <A, Client, Ended>(options: {
       take: (frame: Frame, current: A) => A,
     ) =>
       Effect.suspend(() => {
+        if (heard.get()?.client === null) heard.set(null);
         const current = reading.get();
         return frames.pipe(
           Stream.runForEach((frame) =>
             Effect.sync(() => {
-              // Each answer starts another reading, so every change answered by now was before this one.
               if (reading.get() !== current) return;
               confirmed.set(take(frame, confirmed.get()));
-              hold(held.filter((each) => each.stage !== "answered"));
+              hold(held.filter((each) => each.heldFrom > current));
               heard.set({ client, reading: current });
+              if (another) startReading();
             }),
           ),
           Effect.as(false),
@@ -171,10 +203,20 @@ export const makePending = <A, Client, Ended>(options: {
             ),
           ),
         );
-      }).pipe(Effect.repeat({ while: (again) => again }), Effect.asVoid);
+      }).pipe(
+        Effect.repeat({ while: (again) => again }),
+        Effect.asVoid,
+        Effect.onExit((exit) =>
+          Effect.sync(() => {
+            if (Exit.isFailure(exit) && endedOutside(exit.cause)) return;
+            const own = Exit.isFailure(exit) && Cause.hasFails(exit.cause);
+            heard.set({ client: own ? null : client, reading: Number.POSITIVE_INFINITY });
+          }),
+        ),
+      );
 
     const readAgain = Effect.suspend(() => {
-      reading.update((count) => count + 1);
+      startReading();
       const asked = reading.get();
       return Effect.asVoid(waitFor(heard, (last) => last !== null && last.reading >= asked));
     });
@@ -197,6 +239,7 @@ export const makePending = <A, Client, Ended>(options: {
           passing: change.passing === true,
           apply: change.apply,
           stage: "waiting",
+          heldFrom: Number.POSITIVE_INFINITY,
           settled: Latch.makeUnsafe(false),
         };
         const kept = held.filter(
@@ -211,9 +254,16 @@ export const makePending = <A, Client, Ended>(options: {
           else if (held.includes(mine)) {
             mine.stage = "answered";
             if (change.answered !== undefined) mine.apply = change.answered(exit.value);
-            // Before the changes that wait for this one go: a frame that holds one of them never
-            // finds this one still drawn.
-            reading.update((count) => count + 1);
+            const underWay = (heard.get()?.reading ?? -1) < reading.get();
+            if (mine.passing && underWay) {
+              another = true;
+              mine.heldFrom = reading.get() + 1;
+            } else {
+              // Before the changes that wait for this one go: a frame that holds one of them never
+              // finds this one still drawn.
+              startReading();
+              mine.heldFrom = reading.get();
+            }
             hold(held);
           }
           mine.settled.openUnsafe();
@@ -223,7 +273,11 @@ export const makePending = <A, Client, Ended>(options: {
           .call((client) =>
             Effect.gen(function* () {
               yield* Effect.forEach(earlier, (each) => each.settled.await, { discard: true });
-              yield* waitFor(heard, (last) => last?.client === client);
+              if (change.after !== undefined) yield* change.after;
+              yield* waitFor(
+                heard,
+                (last) => last !== null && (last.client === null || last.client === client),
+              );
               commandId ??= yield* options.commandId;
               if (!held.includes(mine)) return yield* new Superseded();
               mine.stage = "sent";

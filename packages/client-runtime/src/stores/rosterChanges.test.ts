@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   type Bot,
+  BotAppId,
   EntryOrder,
   type EntryPreview,
   MAX_PINS,
@@ -14,8 +15,10 @@ import { describe, expect, it } from "vite-plus/test";
 import { at, bot, preview } from "../../test/fixtures.ts";
 import {
   addSection,
+  allowBrowser,
   arrangeStrip,
   changeSection,
+  pinApp,
   placeBot,
   placeRoom,
   readThrough,
@@ -23,6 +26,8 @@ import {
   removeRoom,
   removeSection,
   type RosterView,
+  stopBot,
+  stopRoom,
   unread,
 } from "./rosterChanges.ts";
 import { ready } from "./synced.ts";
@@ -55,7 +60,7 @@ const roster: RosterView = {
       lastEntry: said,
       unread: true,
     }),
-    row(bot("Pip")),
+    row(bot("Pip", undefined, { onScreen: true })),
     {
       _tag: "room",
       room: {
@@ -93,12 +98,16 @@ describe("changes to the roster", () => {
   it.each([
     ["pinning", placeBot(pip.botId, { pinned: true })],
     ["hiding", placeBot(scout.botId, { hidden: true })],
+    ["turning the browser on", allowBrowser(pip.botId, true)],
+    ["pinning an app", pinApp(BotAppId.make("bapp_0123456789abcdef"), true)],
     ["making primary", placeBot(pip.botId, { primary: true })],
     ["archiving", placeRoom(launch, { archived: true }, at("2026-12-01T12:00:00Z"))],
     [
       "arranging",
       arrangeStrip((pins) => pins.toReversed().toSorted((a) => (a._tag === "room" ? -1 : 1))),
     ],
+    ["stopping a bot", stopBot(pip.botId, false)],
+    ["stopping a room", stopRoom(launch, false)],
     ["reading", readThrough({ _tag: "conversation", botId: scout.botId }, EntryOrder.make(5))],
     ["deleting a bot", removeBot(scout.botId, at("2026-12-01T12:00:00Z"))],
     ["deleting a room", removeRoom(launch)],

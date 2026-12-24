@@ -610,6 +610,9 @@ export const en = {
   "question.expired": "This question expired before it was answered.",
   "question.refused":
     "The bot couldn’t take this answer. Stop the bot, then ask it again in a message.",
+  "card.refused": "That didn’t go through. Check it and try again.",
+  "card.answerFailed": "Your answer didn’t go through. Try again.",
+  "retry.failed": "It didn’t start again. Try again.",
   "question.tooLong": "Your answer is too long to reach the bot. Shorten it and send it again.",
 
   "secret.title": "Credential",
@@ -1839,6 +1842,8 @@ export const en = {
   "secrets.damaged":
     "Something in your secrets doesn’t open: their file was changed or damaged. Restore it from a backup.",
   "secrets.failed": "Something went wrong. Try again.",
+  "secrets.changeFailed": "{name} wasn’t changed. Try again.",
+  "secrets.deleteFailed": "{name} wasn’t deleted. Try again.",
   "secrets.empty":
     "No secrets yet. A bot asks you for one when it needs it, or you can add one yourself.",
   "secrets.count.one": "{count} secret",
@@ -2559,6 +2564,8 @@ export const en = {
   "details.modelUnavailable": "Not available right now",
   "details.permissionMode": "Permission mode",
   "details.stop": "Stop what it’s doing",
+  "details.stopping": "Stopping",
+  "details.stopFailed": "{name} wasn’t stopped. Try again.",
   "details.forceStop": "Force stop",
   "details.forceStop.why": "It isn’t responding to Stop. Force stop ends what it’s running now.",
   "details.workingContext": "Working context",
@@ -2752,6 +2759,7 @@ export const en = {
     "If it's the theme in use, your devices go back to Palco. This cannot be undone.",
   "settings.themes.delete.confirm": "Delete",
   "settings.themes.failed": "That didn't work. Check the connection and try again.",
+  "settings.themes.deleteFailed": "{name} wasn’t deleted. Try again.",
   "settings.themes.styledElsewhere":
     "Some themes also change shapes and spacing, which shows only on a computer. Here they show their colors.",
   "settings.themes.preview.bot": "The report is ready. Want me to send it?",
@@ -3223,6 +3231,8 @@ export const en = {
   "connection.retryIn": "Trying again in {seconds} s",
   "connection.retrying": "Trying again…",
   "connection.retryNow": "Try now",
+  "connection.changes.offline":
+    "Changes here are available once this device is connected to J3 Bots again.",
 
   "pairing.title": "Pair this device",
   "pairing.body":
@@ -4548,7 +4558,6 @@ export const en = {
   "connectors.yours": "Your connectors",
   "connectors.none": "No connectors yet. Ask a bot to add one.",
   "connectors.retry": "Try again",
-  "connectors.offline": "Changes here take the server, which is offline now.",
   "connectors.bots.all": "All bots",
   "connectors.bots.none": "No bots",
   "connectors.bots.count.one": "{count} bot",
@@ -4622,8 +4631,7 @@ export const en = {
     "This one runs a command on your server. Change it or remove it from J3 Bots on your computer.",
   "connector.bots": "Bots that can use it",
   "connector.bots.all": "All bots, and any you add later",
-  "connector.bots.saving": "Saving…",
-  "connector.bots.failed": "That change didn't save. Try again.",
+  "connector.bots.failed": "The bots that can use {name} weren’t changed. Try again.",
   "connector.signedInAs": "Signed in as {account}",
   "connector.signedInOn": "Signed in {when}",
   "connector.address": "Address",
@@ -4785,7 +4793,6 @@ export const en = {
   "connectorAsk.unseen": "Kept safe in J3 Bots. {bot} never sees it.",
   "connectorAsk.allow": "Allow",
   "connectorAsk.decline": "Decline",
-  "connectorAsk.refused": "That didn’t go through. Check it and try again.",
   "connectorAsk.closed.added": "Allowed. {name} is added, and {bot} was told.",
   "connectorAsk.closed.declined": "Declined. {bot} was told.",
   "connectorAsk.closed.failed": "Allowed, but adding {name} failed. {bot} was told why.",
@@ -4839,8 +4846,7 @@ export const en = {
   "skills.remove.title": "Remove {name}?",
   "skills.remove.body": "Bots stop reading it, and its folder is deleted.",
   "skills.remove.cancel": "Cancel",
-  "skills.remove.pending": "Removing…",
-  "skills.remove.failed": "It couldn't be removed. Try again.",
+  "skills.remove.failed": "{name} wasn’t removed. Try again.",
   "skills.files.one": "{count} file beside SKILL.md",
   "skills.files.other": "{count} files beside SKILL.md",
   "card.label": "{name}'s card",

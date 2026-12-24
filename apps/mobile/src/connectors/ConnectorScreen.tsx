@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  clockTime,
-  refillValues,
-  sameGrant,
-  withoutSecrets,
-} from "@j3-bots/client-runtime/presentation";
+import { clockTime, refillValues, withoutSecrets } from "@j3-bots/client-runtime/presentation";
 import {
   type ConnectorSignIn,
   useConnection,
@@ -20,7 +15,7 @@ import {
   signedInText,
   signInProblemText,
 } from "@j3-bots/client-runtime/wording";
-import type { Connector, ConnectorGrant, FieldKey } from "@j3-bots/contracts";
+import type { Connector, FieldKey } from "@j3-bots/contracts";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import {
   type ReactNode,
@@ -37,6 +32,7 @@ import { useI18n } from "../i18n.ts";
 import type { Screens } from "../navigation.tsx";
 import { useBotList, usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
+import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
 import { type ConnectorsIntents, useConnectorsIntents } from "./intents.ts";
 import {
@@ -162,7 +158,11 @@ export function ConnectorScreen({ navigation, route }: Props) {
             {grantText(connector.grant, bots, ctx.i18n)}
           </Text>
         ) : (
-          <GrantEditor connector={connector} connected={connected} intents={intents} />
+          <GrantEditor
+            connector={connector}
+            stale={state._tag === "ready" && state.stale}
+            intents={intents}
+          />
         )}
       </PageSection>
 
@@ -334,58 +334,37 @@ function PasteForm({
 }
 
 /**
- * The bots that may use the connector, saved as the operator changes them.
- * While a change is on its way the picker shows it; one that did not save
- * goes back to what the server holds, and says so.
+ * The bots that may use the connector, changed as soon as the operator
+ * changes them. A choice sends the whole grant, so it is made only from the
+ * one the server has now. A change the server refused goes back, with why in
+ * a toast.
  */
 function GrantEditor({
   connector,
-  connected,
+  stale,
   intents,
 }: {
   readonly connector: Connector;
-  readonly connected: boolean;
+  readonly stale: boolean;
   readonly intents: ConnectorsIntents;
 }) {
   const i18n = useI18n();
-  const { t } = i18n;
-  const bots = useBotList();
-  const [sending, setSending] = useState<ConnectorGrant | null>(null);
-  // Why the last change did not take, in words: a secret the connector names, or that it failed.
-  const [failed, setFailed] = useState<string | null>(null);
-  // The latest change owns the picker: an answer to one before it is not shown.
-  const latest = useRef<ConnectorGrant | null>(null);
-  const change = (grant: ConnectorGrant) => {
-    if (sameGrant(grant, connector.grant) && sending === null) return;
-    latest.current = grant;
-    setSending(grant);
-    setFailed(null);
-    void intents.setBots(connector.id, grant).then((result) => {
-      if (latest.current !== grant) return;
-      latest.current = null;
-      setSending(null);
-      setFailed(
-        result._tag === "failed"
-          ? (secretRefusalText(result.failure, i18n) ?? t("connector.bots.failed"))
-          : null,
-      );
-    });
-  };
+  const say = useSay();
   return (
-    <View className="gap-1">
-      <BotsPicker
-        bots={bots}
-        grant={sending ?? connector.grant}
-        onChange={change}
-        disabled={!connected}
-      />
-      {sending !== null && (
-        <Text accessibilityLiveRegion="polite" className="text-xs text-muted-foreground">
-          {t("connector.bots.saving")}
-        </Text>
-      )}
-      <Problem>{failed}</Problem>
-    </View>
+    <BotsPicker
+      bots={useBotList()}
+      grant={connector.grant}
+      onChange={(grant) =>
+        void intents.setBots(connector.id, grant).then((result) => {
+          if (result._tag === "done") return;
+          say(
+            secretRefusalText(result.failure, i18n) ??
+              i18n.t("connector.bots.failed", { name: connector.name }),
+          );
+        })
+      }
+      disabled={stale}
+    />
   );
 }
 

@@ -16,7 +16,7 @@ import { Icon } from "../components/Icon.tsx";
 import { useI18n } from "../i18n.ts";
 import { useColor } from "../theme.ts";
 import { Button } from "../ui.tsx";
-import { CardFrame, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
+import { CardFrame, useOutcomeFocus, useSubmitting, useTold } from "./CardFrame.tsx";
 import { PressScale } from "../press.tsx";
 
 /**
@@ -74,6 +74,7 @@ function SecretForm({
 }) {
   const { t, plural } = useI18n();
   const client = useJ3Client();
+  const told = useTold();
   const submitting = useSubmitting(entry.id);
   const [values, setValues] = useState<ReadonlyArray<string>>(() => inputs.map(() => ""));
   // Each input, by position, so the keyboard's action can move to the first one still empty.
@@ -94,13 +95,13 @@ function SecretForm({
       return;
     }
     onAnswer();
-    void client.provideSecret(entry.id, result.answer);
+    told(client.provideSecret(entry.id, result.answer));
     setValues(inputs.map(() => ""));
   };
   const decline = () => {
     if (submitting) return;
     onAnswer();
-    void client.provideSecret(entry.id, { _tag: "decline" });
+    told(client.provideSecret(entry.id, { _tag: "decline" }));
   };
   return (
     <>

@@ -145,8 +145,8 @@ const tellAppUpdated = (j3: J3Client) => {
 };
 
 /**
- * How long the reload after a server's update waits for the changes to the
- * list of bots and rooms made meanwhile, which only this page holds, to
+ * How long the reload after a server's update waits for the changes shown at
+ * once meanwhile, as a switch or a deletion, which only this page holds, to
  * reach the server. No longer: this page may not speak the new server's
  * protocol, and then only the reload brings it back.
  */
@@ -169,7 +169,9 @@ const updatePromptOf = (j3: J3Client): UpdatePrompt => {
       update: async (how) => {
         if (how === "install") return installDesktopUpdate();
         await Effect.runPromise(
-          waitFor(j3.rosterSaving, (saving) => !saving).pipe(Effect.timeoutOption(RELOAD_WAIT)),
+          waitFor(j3.unanswered, (unanswered) => !unanswered).pipe(
+            Effect.timeoutOption(RELOAD_WAIT),
+          ),
         );
         // The page comes with the server: loading it again loads the new one.
         window.location.reload();

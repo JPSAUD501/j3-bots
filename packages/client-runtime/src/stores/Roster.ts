@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  BotAppId,
   BotId,
   EntryOrder,
   EntryTarget,
@@ -22,13 +23,7 @@ import * as Stream from "effect/Stream";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { Connection, type J3RpcClient, type NotPaired } from "../connection/Connection.ts";
-import {
-  Actions,
-  type IntentResult,
-  intentResult,
-  roomStopAction,
-  stopAction,
-} from "../intents/Actions.ts";
+import { Actions, changeResult, type IntentResult, intentResult } from "../intents/Actions.ts";
 import { targetKey } from "../presentation/targetKey.ts";
 import { Cell, type Readable, waitFor } from "../Store.ts";
 import { Conversations } from "./Conversations.ts";
@@ -36,9 +31,11 @@ import { LocalCache } from "./LocalCache.ts";
 import { type Change, makePending } from "./pending.ts";
 import {
   addSection,
+  allowBrowser,
   arrangeStrip,
   type BotPlacement,
   changeSection,
+  pinApp as pinnedApp,
   placeBot as placedBot,
   placeRoom,
   readThrough,
@@ -49,10 +46,12 @@ import {
   roomPlaced,
   type RosterView,
   type SectionChanges,
+  stopBot as botStopped,
+  stopRoom as roomStopped,
   type Strip,
   unread,
 } from "./rosterChanges.ts";
-import { loading, markStale, type Synced } from "./synced.ts";
+import { isStale, loading, markStale, type Synced } from "./synced.ts";
 
 const keyOf = (item: RosterItem | RosterItemKey) =>
   item._tag === "bot"
@@ -289,6 +288,14 @@ export class Roster extends Context.Service<
     readonly arrangePins: (arrange: (pins: Pins) => Pins) => Effect.Effect<IntentResult>;
     /** Pins, hides, makes primary or moves the bot between sections. */
     readonly placeBot: (botId: BotId, placement: BotPlacement) => Effect.Effect<IntentResult>;
+    /** Pins the app at the end of the strip, or unpins it, once `after`: what `BotApps` changed of it before. */
+    readonly pinApp: (
+      appId: BotAppId,
+      pinned: boolean,
+      after: Effect.Effect<unknown>,
+    ) => Effect.Effect<IntentResult>;
+    /** Whether the bot may use J3 Bots' browser, from its next turn. */
+    readonly setBrowser: (botId: BotId, browser: boolean) => Effect.Effect<IntentResult>;
     /** Changes the room: the roster shows its pin, whether it is hidden, and its archiving at once. */
     readonly updateRoom: (roomId: RoomId, changes: RoomChanges) => Effect.Effect<IntentResult>;
     /** Deletes the bot, whose row leaves at once and comes back if the server refuses. */
@@ -330,7 +337,10 @@ export class Roster extends Context.Service<
     ) => Effect.Effect<IntentResult>;
     /** Deletes the section; its bots stay, in no section. */
     readonly deleteSection: (sectionId: SectionId) => Effect.Effect<IntentResult>;
-    /** Ends the bot's running work and cancels what it has not received yet. */
+    /**
+     * Ends the bot's running work and cancels what it has not received yet. It
+     * reads as stopping from here until the server says nothing is left to stop.
+     */
     readonly stop: (botId: BotId) => Effect.Effect<IntentResult>;
     /**
      * Ends the work addressed to the room, and what it has not received yet.
@@ -714,32 +724,6 @@ export const layer = Layer.effect(
       )
       .pipe(Effect.forkScoped);
 
-    // A Force stop is the same action as the Stop it follows: one of them at a time.
-    const stopping = (force: boolean) =>
-      Effect.fn("Roster.stop")(function* (botId: BotId) {
-        const commandId = yield* actions.commandId;
-        return yield* actions.run(
-          stopAction(botId),
-          null,
-          connection.call((client) =>
-            client[force ? "bot.forceStop" : "bot.stop"]({ commandId, botId }),
-          ),
-        );
-      });
-    const stop = stopping(false);
-    const forceStop = stopping(true);
-
-    const roomStopping = (force: boolean) =>
-      Effect.fn("Roster.stopRoom")(function* (roomId: RoomId) {
-        const commandId = yield* actions.commandId;
-        return yield* actions.run(
-          roomStopAction(roomId),
-          null,
-          connection.call((client) =>
-            client[force ? "room.forceStop" : "room.stop"]({ commandId, roomId }),
-          ),
-        );
-      });
     const searchMessages = Effect.fn("Roster.searchMessages")(function* (
       query: string,
       offset: number,
@@ -749,19 +733,38 @@ export const layer = Layer.effect(
         .pipe(Effect.exit, Effect.map(intentResult));
     });
 
-    const stopRoom = roomStopping(false);
-    const forceStopRoom = roomStopping(true);
-
-    /** Makes a change to the roster. One a later change took the place of is done: that one says how it went. */
+    /** Makes a change to the roster. */
     const change = <R>(
       made: Change<RosterView, J3RpcClient, R, CommandError>,
-    ): Effect.Effect<IntentResult> =>
-      roster.run(made).pipe(
-        Effect.asVoid,
-        Effect.catchTag("Superseded", () => Effect.void),
-        Effect.exit,
-        Effect.map(intentResult),
-      );
+    ): Effect.Effect<IntentResult> => changeResult(roster.run(made));
+
+    const stopping = (force: boolean) =>
+      Effect.fn("Roster.stop")((botId: BotId) => {
+        const key = `${keyOf({ _tag: "bot", botId })} stop`;
+        return change({
+          about: [key],
+          sets: key,
+          apply: botStopped(botId, force),
+          send: (client, commandId) =>
+            client[force ? "bot.forceStop" : "bot.stop"]({ commandId, botId }),
+        });
+      });
+    const stop = stopping(false);
+    const forceStop = stopping(true);
+
+    const roomStopping = (force: boolean) =>
+      Effect.fn("Roster.stopRoom")((roomId: RoomId) => {
+        const key = `${keyOf({ _tag: "room", roomId })} stop`;
+        return change({
+          about: [key],
+          sets: key,
+          apply: roomStopped(roomId, force),
+          send: (client, commandId) =>
+            client[force ? "room.forceStop" : "room.stop"]({ commandId, roomId }),
+        });
+      });
+    const stopRoom = roomStopping(false);
+    const forceStopRoom = roomStopping(true);
 
     /**
      * The sections a server made by an id of its own, by the one they were
@@ -782,6 +785,32 @@ export const layer = Layer.effect(
         sets: placingOf(keyOf({ _tag: "bot", botId }), placement),
         apply: (view) => placedBot(botId, asked())(view),
         send: (client, commandId) => client["bot.update"]({ commandId, botId, ...asked() }),
+      });
+    });
+
+    const pinApp = Effect.fn("Roster.pinApp")((
+      appId: BotAppId,
+      pinned: boolean,
+      after: Effect.Effect<unknown>,
+    ) => {
+      const key = pinKeyText({ _tag: "app", appId });
+      return change({
+        about: [ARRANGEMENT, key],
+        sets: key,
+        after,
+        apply: pinnedApp(appId, pinned),
+        send: (client, commandId) => client["app.update"]({ commandId, appId, pinned }),
+      });
+    });
+
+    const setBrowser = Effect.fn("Roster.setBrowser")((botId: BotId, browser: boolean) => {
+      const key = keyOf({ _tag: "bot", botId });
+      return change({
+        about: [key],
+        sets: `${key} browser`,
+        apply: (view) => (isStale(view.items) ? view : allowBrowser(botId, browser)(view)),
+        send: (client, commandId) => client["bot.update"]({ commandId, botId, browser }),
+        answered: () => allowBrowser(botId, browser),
       });
     });
 
@@ -1051,6 +1080,8 @@ export const layer = Layer.effect(
       forceStop,
       forceStopRoom,
       placeBot,
+      pinApp,
+      setBrowser,
       updateRoom,
       deleteBot,
       deleteRoom,

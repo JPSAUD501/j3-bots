@@ -18,10 +18,10 @@ export function useThemesView(j3: J3Client): ThemesView {
   );
 }
 
-/** The shell's changes to the server's themes, carried out by the client runtime. */
+/** A window's changes to the server's themes, carried out by the client runtime; the shell adds deleting one. */
 export const themesIntents = (j3: J3Client): ThemesIntents => ({
   save: j3.themes.save,
-  remove: j3.themes.remove,
+  remove: null,
   pickTheme: j3.themes.pickTheme,
   pickAppearance: j3.themes.pickAppearance,
   background: j3.themes.background,

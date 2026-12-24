@@ -7,7 +7,7 @@ import { View } from "react-native";
 import { Text } from "../text.tsx";
 import { useI18n } from "../i18n.ts";
 import { Button } from "../ui.tsx";
-import { CardFrame, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
+import { CardFrame, useOutcomeFocus, useSubmitting, useTold } from "./CardFrame.tsx";
 
 const reasonText: Record<BrowserHelpEntry["reason"], KeyWith> = {
   captcha: "browserHelp.reason.captcha",
@@ -49,6 +49,7 @@ export function BrowserHelpCard({
 }) {
   const { t } = useI18n();
   const client = useJ3Client();
+  const told = useTold();
   const submitting = useSubmitting(entry.id);
   const { status } = entry;
   const pending = status._tag === "pending";
@@ -56,7 +57,7 @@ export function BrowserHelpCard({
   const answer = (choice: "done" | "declined") => () => {
     if (submitting) return;
     answered();
-    void client.answerCard(entry.id, { _tag: "browser-help", outcome: choice });
+    told(client.answerCard(entry.id, { _tag: "browser-help", outcome: choice }));
   };
   return (
     <CardFrame icon={AppWindow} title={t("browserHelp.title")} attention={pending}>

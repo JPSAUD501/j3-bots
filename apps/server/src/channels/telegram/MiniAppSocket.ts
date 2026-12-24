@@ -84,6 +84,7 @@ const miniAppBotOf = (bot: Bot): MiniAppBot => ({
     bot.settingsHeld ||
     bot.onScreen ||
     bot.forceStop,
+  stopping: bot.stopping,
   browser: bot.browser,
 });
 

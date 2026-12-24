@@ -3,11 +3,12 @@ import type { Skill, SkillName, SkillScope, SkillText } from "@j3-bots/contracts
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Stream from "effect/Stream";
-import { Connection } from "../connection/Connection.ts";
-import { Actions, type IntentResult, intentResult } from "../intents/Actions.ts";
-import { Cell, type Readable } from "../Store.ts";
-import { loading, markStale, ready, type Synced } from "./synced.ts";
+import { Connection, type J3RpcClient, type NotPaired } from "../connection/Connection.ts";
+import { Actions, changeResult, type IntentResult, intentResult } from "../intents/Actions.ts";
+import { sameScope } from "../presentation/skills.ts";
+import type { Readable } from "../Store.ts";
+import { makePending } from "./pending.ts";
+import { loading, mapReady, markStale, ready, type Synced } from "./synced.ts";
 
 /**
  * The skills every bot and each bot has, kept live on every socket, and the
@@ -27,7 +28,10 @@ export class Skills extends Context.Service<
       name: SkillName,
       text: SkillText,
     ) => Effect.Effect<IntentResult<Skill>>;
+    /** Removes the skill, which leaves the list at once and comes back if the server refuses. */
     readonly remove: (scope: SkillScope, name: SkillName) => Effect.Effect<IntentResult>;
+    /** Whether the server has yet to answer a removal. */
+    readonly saving: Readable<boolean>;
   }
 >()("@j3-bots/client-runtime/stores/Skills") {}
 
@@ -36,14 +40,18 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const connection = yield* Connection;
     const actions = yield* Actions;
-    const state = new Cell<Synced<ReadonlyArray<Skill>>>(loading);
+    const skills = yield* makePending<Synced<ReadonlyArray<Skill>>, J3RpcClient, NotPaired>({
+      initial: loading,
+      connection,
+      commandId: actions.commandId,
+    });
 
     yield* connection
       .eachSession((client) =>
-        client["skills.subscribe"]().pipe(
-          Stream.runForEach((skills) => Effect.sync(() => state.update(() => ready(skills)))),
-          Effect.ensuring(Effect.sync(() => state.update(markStale))),
-        ),
+        // Each frame is the whole list.
+        skills
+          .follow(client, client["skills.subscribe"](), ready)
+          .pipe(Effect.ensuring(Effect.sync(() => skills.confirm(markStale)))),
       )
       .pipe(Effect.forkScoped);
 
@@ -64,13 +72,20 @@ export const layer = Layer.effect(
         .pipe(Effect.exit, Effect.map(intentResult));
     });
 
-    const remove = Effect.fn("Skills.remove")(function* (scope: SkillScope, name: SkillName) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["skill.remove"]({ commandId, scope, name }))
-        .pipe(Effect.exit, Effect.map(intentResult));
+    const remove = Effect.fn("Skills.remove")((scope: SkillScope, name: SkillName) => {
+      const isIt = (skill: Skill) => skill.name === name && sameScope(skill.scope, scope);
+      return changeResult(
+        skills.run({
+          about: [`${scope._tag === "bot" ? scope.botId : scope._tag} ${name}`],
+          apply: (state) =>
+            mapReady(state, (list) =>
+              list.some(isIt) ? list.filter((skill) => !isIt(skill)) : list,
+            ),
+          send: (client, commandId) => client["skill.remove"]({ commandId, scope, name }),
+        }),
+      );
     });
 
-    return Skills.of({ state, read, save, remove });
+    return Skills.of({ state: skills.drawn, read, save, remove, saving: skills.unsaved });
   }),
 );

@@ -19,7 +19,7 @@ const idle: Parameters<typeof savesUnderWay>[0] = {
   actions: new Map(),
   drafts: new Map(),
   draftsSaving: false,
-  rosterSaving: false,
+  unanswered: false,
 };
 
 const draft = (change: Partial<Draft>): Draft => ({

@@ -9,7 +9,7 @@ import { useI18n } from "../i18n.ts";
 import { useApps, useBots } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
-import { CardFrame, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
+import { CardFrame, useOutcomeFocus, useSubmitting, useTold } from "./CardFrame.tsx";
 
 /** What a closed card says, by how it closed. */
 const CLOSED: Record<Exclude<BotAppDeleteEntry["status"], "pending">, KeyWith<"name">> = {
@@ -28,6 +28,7 @@ const CLOSED: Record<Exclude<BotAppDeleteEntry["status"], "pending">, KeyWith<"n
 export function AppDeleteCard({ entry }: { readonly entry: BotAppDeleteEntry }) {
   const { t } = useI18n();
   const client = useJ3Client();
+  const told = useTold();
   const submitting = useSubmitting(entry.id);
   const pending = entry.status === "pending";
   const { outcome, answered } = useOutcomeFocus(pending);
@@ -38,7 +39,7 @@ export function AppDeleteCard({ entry }: { readonly entry: BotAppDeleteEntry }) 
   const answer = (remove: boolean) => {
     if (submitting) return;
     answered();
-    void client.answerCard(entry.id, remove ? { _tag: "bot-app-delete" } : { _tag: "dismiss" });
+    told(client.answerCard(entry.id, remove ? { _tag: "bot-app-delete" } : { _tag: "dismiss" }));
   };
   return (
     <CardFrame icon={Trash2} title={t("appDelete.title", { name })} attention={pending}>

@@ -39,6 +39,17 @@ export class Cell<A> implements Readable<A> {
   };
 }
 
+/** Whether any of `readables` holds. */
+export const anyOf = (readables: ReadonlyArray<Readable<boolean>>): Readable<boolean> => ({
+  get: () => readables.some((readable) => readable.get()),
+  subscribe: (listener) => {
+    const stops = readables.map((readable) => readable.subscribe(listener));
+    return () => {
+      for (const stop of stops) stop();
+    };
+  },
+});
+
 /** The first value of `readable` that satisfies `predicate`: the current one, or a later one. */
 export const waitFor: {
   <A, B extends A>(readable: Readable<A>, predicate: (value: A) => value is B): Effect.Effect<B>;

@@ -7,7 +7,6 @@ import {
   type PinKey,
   type Pins,
   pinKeyText,
-  type Room,
   type RosterItem,
   type RosterItemKey,
   type Section,
@@ -15,57 +14,7 @@ import {
   type TeammatePair,
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
-import { type IntentResult, refusedWith } from "../intents/Actions.ts";
 import { isHidden } from "../stores/Roster.ts";
-
-/**
- * What the bot's Stop offers: `force` while its AI ignores a Stop
- * (`Bot.forceStop`), which a Force stop ends; `offered` while a turn runs, it
- * is at a request on a person's screen, or background work holds a change of
- * its settings, which stopping applies.
- */
-export type BotStop = "hidden" | "offered" | "force";
-
-export const botStop = (bot: Bot): BotStop => {
-  if (bot.forceStop) return "force";
-  const { state, onScreen, settingsHeld } = bot;
-  return state._tag === "thinking" || state._tag === "working" || onScreen || settingsHeld
-    ? "offered"
-    : "hidden";
-};
-
-/**
- * What a room's header offers: Stop, `stopping` while the server ends the
- * room's work, which then offers nothing to press, or `force` while a
- * member's AI ignores the Stop (`Room.forceStop`).
- */
-export type RoomStop = "hidden" | "offered" | "stopping" | "force";
-
-/**
- * The room's Stop follows the work the server counts for it (`Room.work`):
- * its members' turns for it, the wakes and dispatches waiting for it, and the
- * work its turns left running in the background. An archived room has
- * nothing to stop: archiving stopped it.
- */
-export const roomStop = (room: Room): RoomStop => {
-  if (room.status === "archived") return "hidden";
-  if (room.forceStop) return "force";
-  switch (room.work) {
-    case "none":
-      return "hidden";
-    case "running":
-      return "offered";
-    case "stopping":
-      return "stopping";
-  }
-};
-
-/**
- * Whether a room's Stop that did not take effect is said. A room archived
- * meanwhile shows so, and its archiving stopped its work.
- */
-export const roomStopFailed = (result: IntentResult): boolean =>
-  result._tag === "failed" && !refusedWith(result, "room-archived");
 
 /** Which bot or room a roster item is. */
 export const rosterKeyOf = (item: RosterItem): RosterItemKey =>

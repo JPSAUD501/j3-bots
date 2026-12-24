@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  type BotId,
   CommandId,
   type CommandError,
   type ConnectorCommandError,
   type EntryId,
-  type RoomId,
 } from "@j3-bots/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -17,6 +15,7 @@ import * as Scope from "effect/Scope";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Base64Url from "effect/encoding/Base64Url";
 import type { NotPaired } from "../connection/Connection.ts";
+import type { Superseded } from "../stores/pending.ts";
 import { Cell, type Readable } from "../Store.ts";
 
 /** Why an intent did not take effect. */
@@ -108,6 +107,20 @@ export const intentResult = <A>(exit: Exit.Exit<A, CommandError | NotPaired>): I
     : { _tag: "failed", failure: intentFailure(exit.cause) };
 
 /**
+ * How a change drawn before its answer (`stores/pending.ts`) went. One a later
+ * change took the place of is done: that one says how it went.
+ */
+export const changeResult = (
+  change: Effect.Effect<unknown, CommandError | NotPaired | Superseded>,
+): Effect.Effect<IntentResult> =>
+  change.pipe(
+    Effect.asVoid,
+    Effect.catchTag("Superseded", () => Effect.void),
+    Effect.exit,
+    Effect.map(intentResult),
+  );
+
+/**
  * Where an action on one object stands, so the UI can disable what would
  * repeat it. `submitted`: the server accepted it, and the object has not
  * changed since; it ends when a newer copy of the entry arrives.
@@ -121,9 +134,6 @@ export type ActionState =
 export const cardAction = (entryId: EntryId) => `card:${entryId}`;
 /** Retrying a failed message or a failed turn. */
 export const retryAction = (entryId: EntryId) => `retry:${entryId}`;
-export const stopAction = (botId: BotId) => `stop:${botId}`;
-/** Stopping the work addressed to a room. */
-export const roomStopAction = (roomId: RoomId) => `room-stop:${roomId}`;
 
 interface Running {
   readonly result: Deferred.Deferred<IntentResult>;
@@ -133,7 +143,7 @@ interface Running {
 }
 
 /**
- * Actions on cards, messages and bots that must not be sent twice. While one
+ * Actions on cards and messages that must not be sent twice. While one
  * runs, starting it again joins it; once the server accepted it, starting it
  * again does nothing until the entry it changed has arrived anew.
  */

@@ -359,14 +359,16 @@ export function PendingButton(props: {
 
 /**
  * Deletes, once the operator agrees to the question it asks, and takes no
- * press until the server has answered.
+ * press until the server has answered, when `onDelete` waits for that.
  */
 export function DeleteButton(props: {
   readonly label: string;
   readonly title: string;
   readonly body: string;
   readonly cancel: string;
-  readonly onDelete: () => Promise<void>;
+  readonly onDelete: () => Promise<void> | void;
+  /** What it deletes cannot be reached now. */
+  readonly disabled?: boolean;
 }) {
   const confirm = useConfirm();
   const [pending, setPending] = useState(false);
@@ -374,7 +376,7 @@ export function DeleteButton(props: {
     <Button
       variant="destructive"
       label={props.label}
-      disabled={pending}
+      disabled={pending || props.disabled === true}
       onPress={() =>
         confirm({
           title: props.title,
@@ -383,7 +385,7 @@ export function DeleteButton(props: {
           confirm: props.label,
           onConfirm: () => {
             setPending(true);
-            void props.onDelete().finally(() => setPending(false));
+            void Promise.resolve(props.onDelete()).finally(() => setPending(false));
           },
         })
       }

@@ -27,7 +27,7 @@ const pickTheme = vi.fn((_: ThemeId) =>
 
 const intents: ThemesIntents = {
   save: () => Promise.resolve({ _tag: "failed", failure: { _tag: "unexpected" } }),
-  remove: () => Promise.resolve({ _tag: "done", value: undefined }),
+  remove: null,
   pickTheme,
   pickAppearance,
   background: () => Promise.resolve({ _tag: "failed", reason: "not-found" }),

@@ -20,7 +20,7 @@ import {
 } from "../secrets/SecretsForms.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
-import { CardFrame, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
+import { CardFrame, useOutcomeFocus, useSubmitting, useTold } from "./CardFrame.tsx";
 
 /**
  * A bot asking the operator for a secret: a login for a site, a value, or a
@@ -33,6 +33,7 @@ import { CardFrame, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
 export function SecretAskCard({ entry }: { readonly entry: SecretAskEntry }) {
   const { t } = useI18n();
   const client = useJ3Client();
+  const told = useTold();
   const view = useReadable(client.secrets.view);
   const bots = useBots();
   const submitting = useSubmitting(entry.id);
@@ -45,7 +46,7 @@ export function SecretAskCard({ entry }: { readonly entry: SecretAskEntry }) {
   const decline = () => {
     if (submitting) return;
     answered();
-    void client.answerCard(entry.id, { _tag: "dismiss" });
+    told(client.answerCard(entry.id, { _tag: "dismiss" }));
   };
   return (
     <CardFrame

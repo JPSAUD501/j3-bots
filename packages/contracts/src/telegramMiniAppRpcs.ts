@@ -59,6 +59,8 @@ export const MiniAppBot = Schema.Struct({
   temperament: Bot.fields.temperament,
   moment: Bot.fields.moment,
   stoppable: Schema.Boolean,
+  /** As on `Bot`: a Stop was taken, and what it ends has not all ended. */
+  stopping: Bot.fields.stopping,
   browser: Schema.Boolean,
 });
 export type MiniAppBot = typeof MiniAppBot.Type;
