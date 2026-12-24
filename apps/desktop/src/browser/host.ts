@@ -1286,7 +1286,7 @@ export const makeDesktopBrowser = (options: {
       readonly adopted: boolean;
       /** Its opener sends a form to it. */
       readonly sent: boolean;
-      readonly opener: DesktopTab | null;
+      readonly opener: BrowserTabRef | null;
       readonly background: boolean;
       /** Told the server as a tab the host opened by itself. */
       readonly announce: boolean;
@@ -1334,6 +1334,41 @@ export const makeDesktopBrowser = (options: {
           pagesReady: options.pagesReady ?? Effect.void,
           coming: Effect.fn("DesktopBrowser.pageComing")(function* (page) {
             options.pageComing?.(page);
+            // Before its first page comes, which may open one as it loads.
+            page.contents.setWindowOpenHandler(({ url, disposition, postBody }) =>
+              pageMayGo(url) || url === ""
+                ? {
+                    action: "allow",
+                    outlivesOpener: true,
+                    // The pop-up keeps `window.opener`: Electron's own new page is adopted into a view.
+                    createWindow: (created) => {
+                      const popup = viewFor(page.contents.session, { adopted: adoptable(created) });
+                      run(
+                        adopt({
+                          ref: mintRef(),
+                          view: popup,
+                          private: page.private,
+                          reported: input.reported,
+                          adopted: true,
+                          sent: postBody != null,
+                          opener: page.ref,
+                          // In front only of the person who opened it here, and not as a tab for
+                          // later (Ctrl+click, a middle click): what a bot opened waits behind.
+                          background: disposition === "background-tab" || !page.personLed(),
+                          announce: true,
+                          // The bots on its opener are on it too, as the server lists them.
+                          automated: page.automated(),
+                          // It takes its opener's group, in the strip.
+                          group: null,
+                          history: null,
+                          wakes: null,
+                        }),
+                      );
+                      return popup.webContents;
+                    },
+                  }
+                : { action: "deny" },
+            );
             // A window draws the tab as it wakes, so its first page can ask for a sign-in; no
             // window draws a tab that opens until its first page came.
             const coming = asleep?.coming ?? null;
@@ -1465,7 +1500,7 @@ export const makeDesktopBrowser = (options: {
           yield* tell({
             type: "tab.opened",
             page: last,
-            opener: input.opener?.ref ?? null,
+            opener: input.opener,
             private: tab.private,
           });
         }
@@ -1483,7 +1518,7 @@ export const makeDesktopBrowser = (options: {
         yield* tellApp({
           type: "opened",
           tab,
-          opener: input.opener?.ref ?? null,
+          opener: input.opener,
           background: input.background,
           group: input.group,
           visits,
@@ -1492,6 +1527,8 @@ export const makeDesktopBrowser = (options: {
         followIcon({
           contents,
           icons: iconsOf(entry.session),
+          // One that woke where it slept keeps the icon it slept with, until its page names another.
+          from: { icon: entry.icon, url: visits ? contents.getURL() : (asleep?.url ?? "") },
           through: iconFetch,
           changed: (icon) => {
             entry.icon = icon;
@@ -1519,40 +1556,6 @@ export const makeDesktopBrowser = (options: {
           const origin = originOf(url);
           if (!tab.private && origin !== null) entry.visited.add(origin);
         });
-        contents.setWindowOpenHandler(({ url, disposition, postBody }) =>
-          pageMayGo(url) || url === ""
-            ? {
-                action: "allow",
-                outlivesOpener: true,
-                // The pop-up keeps `window.opener`: Electron's own new page is adopted into a view.
-                createWindow: (created) => {
-                  const popup = viewFor(contents.session, { adopted: adoptable(created) });
-                  run(
-                    adopt({
-                      ref: mintRef(),
-                      view: popup,
-                      private: tab.private,
-                      reported: entry.reported,
-                      adopted: true,
-                      sent: postBody != null,
-                      opener: tab,
-                      // In front only of the person who opened it here, and not as a tab for
-                      // later (Ctrl+click, a middle click): what a bot opened waits behind.
-                      background: disposition === "background-tab" || !tab.personLed(),
-                      announce: true,
-                      // The bots on its opener are on it too, as the server lists them.
-                      automated: tab.automated(),
-                      // It takes its opener's group, in the strip.
-                      group: null,
-                      history: null,
-                      wakes: null,
-                    }),
-                  );
-                  return popup.webContents;
-                },
-              }
-            : { action: "deny" },
-        );
 
         return tab;
       },

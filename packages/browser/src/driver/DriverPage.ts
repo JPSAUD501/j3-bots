@@ -133,9 +133,10 @@ export interface DriverPage {
   /** The page now. */
   readonly state: Effect.Effect<BrowserPageState>;
   /**
-   * The page after each navigation, load, failed load, dialog opened or
-   * closed, and passkey request opened or ended, until the page closes. A title the page changes by itself shows
-   * with the next of these.
+   * The page once this listens, which it may have changed since its state was
+   * last read, then after each navigation, load, failed load, dialog opened
+   * or closed, and passkey request opened or ended, until the page closes. A
+   * title the page changes by itself shows with the next of these.
    */
   readonly changes: Stream.Stream<BrowserPageState>;
   /** How many documents the page has had: an address its script changes by itself is no new one. */
@@ -654,7 +655,6 @@ export const makeDriverPage = (options: {
     };
 
     const state: Effect.Effect<BrowserPageState> = Effect.gen(function* () {
-      const url = page.url();
       // A page that waits on a dialog runs no script: read nothing from it.
       const document =
         dialog === undefined
@@ -664,6 +664,9 @@ export const makeDriverPage = (options: {
               Effect.orElseSucceed(Option.none),
             )
           : Option.none();
+      // Read once the document has answered: a page that came meanwhile is told whole, not its
+      // title at the address before it.
+      const url = page.url();
       return {
         tab,
         // Chromium's error page stands at an address of its own; the tab is still at the one that failed.
@@ -704,6 +707,7 @@ export const makeDriverPage = (options: {
         cdp.on("Page.javascriptDialogClosed", changed);
         const unsubscribe = passkeys.subscribe(changed);
         const unsubscribeLeaving = leaving?.subscribe(changed);
+        changed();
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             unsubscribe();

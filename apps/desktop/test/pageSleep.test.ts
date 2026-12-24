@@ -44,11 +44,13 @@ it.live(
           muted: true,
           asleep: false,
         },
+        "tells the server the page it woke on, however soon it loaded": ["https://shop.test/cart"],
         "says why its page failed as it woke": {
           person: "https://shop.test/down",
           bot: "https://shop.test/down",
         },
         "shows what its page asks as it wakes": "Order it again?",
+        "takes the window its page opens as it wakes for a tab": 0,
         "sleeps on when it is stopped, or nothing comes": {
           shows: ["https://shop.test/hangs", "https://shop.test/nothing"],
           back: [0, "/shelf", "/hangs", "/cart"],

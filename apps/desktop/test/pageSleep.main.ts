@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { app, BaseWindow, session, type WebContents } from "electron";
+import { app, BaseWindow, BrowserWindow, session, type WebContents } from "electron";
 import { type DesktopBrowser, makeDesktopBrowser } from "../src/browser/host.ts";
 import { makePagePermissions } from "../src/browser/pagePermissions.ts";
 import { servePageSleep } from "../src/browser/pageSleep.ts";
@@ -54,6 +54,7 @@ const PAGES: Readonly<Record<string, string>> = {
   </script>`,
   "/sign-in": `<form method="post" action="/code"></form>`,
   "/wide": `<script>document.title = "Loaded at " + innerWidth</script>`,
+  "/news": `<script>window.open("/offer")</script>`,
   "/order": `<script>document.title = "Ordered " + confirm("Order it again?")</script>`,
 };
 
@@ -310,6 +311,12 @@ const program = Effect.gen(function* () {
     });
     return ref;
   };
+  /** A tab of the last run on `path`, with a page behind it and one ahead. */
+  const between = (name: string, path: string) =>
+    ofLastRun(name, `${SITE}${path}`, {
+      pages: ["/shelf", path, "/cart"].map((each) => ({ url: `${SITE}${each}`, title: each })),
+      index: 1,
+    });
   yield* check(
     "of the last run, sleeps until it is used",
     Effect.gen(function* () {
@@ -324,6 +331,27 @@ const program = Effect.gen(function* () {
         muted: contents?.isAudioMuted(),
         asleep: browser.asleep(ref) !== undefined,
       };
+    }),
+  );
+  yield* check(
+    "tells the server the page it woke on, however soon it loaded",
+    Effect.gen(function* () {
+      const host = yield* browser.hostFor(DeviceId.make("device-check"));
+      yield* host.hello;
+      const told = new Map<BrowserTabRef, string>();
+      yield* host.events.pipe(
+        Stream.runForEach((event) =>
+          Effect.sync(() => {
+            if (event.type === "tab.opened" || event.type === "tab.changed")
+              told.set(event.page.tab, event.page.url);
+          }),
+        ),
+        Effect.forkScoped,
+      );
+      const refs = Array.from({ length: 8 }, (_, at) => between(`tab-at-once-${at}`, "/cart"));
+      for (const ref of refs) yield* browser.wake(ref);
+      yield* until(() => refs.every((ref) => told.get(ref) === `${SITE}/cart`));
+      return [...new Set(refs.map((ref) => told.get(ref)))];
     }),
   );
   yield* check(
@@ -357,12 +385,15 @@ const program = Effect.gen(function* () {
       ? "asleep"
       : [at.getActiveIndex(), ...at.getAllEntries().map(({ url }) => url.replace(SITE, ""))];
   };
-  /** A tab of the last run on `path`, with a page behind it and one ahead. */
-  const between = (name: string, path: string) =>
-    ofLastRun(name, `${SITE}${path}`, {
-      pages: ["/shelf", path, "/cart"].map((each) => ({ url: `${SITE}${each}`, title: each })),
-      index: 1,
-    });
+  yield* check(
+    "takes the window its page opens as it wakes for a tab",
+    Effect.gen(function* () {
+      yield* browser.wake(ofLastRun("tab-of-the-news", `${SITE}/news`));
+      const offer = () => browser.tabs().find((tab) => tab.contents.getURL() === `${SITE}/offer`);
+      yield* until(() => offer() !== undefined);
+      return BrowserWindow.getAllWindows().length;
+    }),
+  );
   yield* check(
     "sleeps on when it is stopped, or nothing comes",
     Effect.gen(function* () {

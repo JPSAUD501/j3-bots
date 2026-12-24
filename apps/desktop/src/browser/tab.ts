@@ -11,7 +11,7 @@ import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
-import type { WebContents, WebContentsView } from "electron";
+import { nativeTheme, type WebContents, type WebContentsView } from "electron";
 import { makeInputHold } from "./hold.ts";
 import { asksToLeave, type PageDialogs, watchPageDialogs } from "./pageDialogs.ts";
 import { watchPageEdits } from "./pageEdits.ts";
@@ -28,6 +28,11 @@ const DEBUGGER_PROTOCOL = "1.3";
  * theirs: a download it begins, a visit, a pop-up it opens.
  */
 const LED_WINDOW_MS = 5_000;
+
+/** What Chromium draws a page with no color of its own on. */
+const PAGE_CANVAS = "#ffffff";
+/** What it draws a blank page on in the dark theme. */
+const DARK_CANVAS = "#121212";
 
 /** A bot's command that has the browser itself go to a page: an address, back or forward, reload. */
 const NAVIGATING = /^Page\.(?:navigate|navigateToHistoryEntry|reload)$/;
@@ -606,6 +611,31 @@ export const takeTab = (options: {
           contents.off("destroyed", gone);
         });
       });
+    // In the dark theme, a page loaded from the tab's blank one shows the dark of that one until
+    // it draws. One gone back to, as a tab woken or opened again is, gets a view of its own, which
+    // Electron makes white as the page comes (verified on Linux, Electron 44): it is given the same
+    // dark, until its first frame. No answer means the page went before it drew one.
+    const darkUntilDrawn = Effect.gen(function* () {
+      view.setBackgroundColor(DARK_CANVAS);
+      const drawn = Effect.promise(() =>
+        contents.debugger
+          .sendCommand("Runtime.evaluate", {
+            expression:
+              "new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(() => drawn())))",
+            awaitPromise: true,
+          })
+          .catch(() => undefined),
+      );
+      yield* Effect.forkIn(
+        Effect.andThen(
+          drawn,
+          Effect.sync(() => {
+            if (!contents.isDestroyed()) view.setBackgroundColor(PAGE_CANVAS);
+          }),
+        ),
+        scope,
+      );
+    });
     const toFirst: DesktopTab["toFirst"] = Effect.fn("DesktopTab.toFirst")(function* ({
       url,
       through,
@@ -631,6 +661,8 @@ export const takeTab = (options: {
                 : failedLoad !== null;
             });
       const came = yield* Effect.raceFirst(navigated, over);
+      if (came && toOwn && restored !== null && nativeTheme.shouldUseDarkColors)
+        yield* darkUntilDrawn;
       toOwn = false;
       // What was asked for has begun: the page's own next navigation is no one's asking.
       takeNavigationAsked();

@@ -263,6 +263,43 @@ it.effect(
     }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect(
+  "takes back a person's tab on a page of the app's that its desktop, away past the grace, opened again",
+  () =>
+    Effect.gen(function* () {
+      const { host, attached } = yield* desktop(laptop);
+      const history = BrowserTabRef.make("tab-history");
+      const page = yield* host.open({ tab: history, private: false, background: false });
+      yield* host.emit({ type: "tab.opened", page, opener: null, private: false });
+      yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === history));
+      yield* Scope.close(attached, Exit.void);
+      yield* TestClock.adjust(DESKTOP_GRACE);
+      yield* tabsWhen((tabs) => tabs.length === 0);
+
+      const restarted = yield* makeFakePageHost({ host: { kind: "desktop", device: laptop } });
+      yield* restarted.open({ tab: history, private: false, background: true });
+      const hello = yield* restarted.hello.pipe(Effect.orDie);
+      const browser = yield* Browser;
+      yield* browser
+        .attachHost(restarted, { ...hello, restored: [history] })
+        .pipe(Scope.provide(yield* Scope.make()));
+      assert.deepStrictEqual(
+        (yield* restarted.tabs).map((tab) => tab.tab),
+        [history],
+      );
+      const tabs = yield* tabsWhen((all) => all.some((tab) => tab.ref === history));
+      assert.deepStrictEqual(
+        tabs.map((tab) => [tab.where, tab.openedBy]),
+        [
+          [
+            { kind: "desktop", device: laptop },
+            { kind: "person", device: laptop },
+          ],
+        ],
+      );
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("says a desktop's tabs' pictures show the bots' pointers when its app draws them", () =>
   Effect.gen(function* () {
     const bot = yield* createBot("Ana");
