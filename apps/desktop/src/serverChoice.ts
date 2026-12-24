@@ -10,7 +10,9 @@ import type {
   UseThisComputerResult,
 } from "@j3-bots/desktop-bridge";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
@@ -31,6 +33,13 @@ export class StorageNotCleared extends Schema.TaggedError<StorageNotCleared>()(
 export class DataNotDeleted extends Schema.TaggedError<DataNotDeleted>()("DataNotDeleted", {
   cause: Schema.Defect(),
 }) {}
+
+/**
+ * How long emptying the page's storage is waited for. Chromium usually takes
+ * well under a second, but now and then it takes far longer (Electron 44, seen
+ * with a page still writing), and the screen that asked must not wait on it.
+ */
+const CLEARS_WITHIN = Duration.seconds(15);
 
 /** The longest reason the page is given (`LocalExportResult`). */
 const REASON_LIMIT = 4096;
@@ -97,6 +106,29 @@ export const make = Effect.fn("ServerChoice.make")(function* (
   const oneAtATime = yield* Semaphore.make(1);
   /** Whether a move is under way: from the server's stop to its export kept, or undone. */
   const moving = yield* Ref.make(false);
+  /** The last emptying of a page's storage, which may still be under way after nobody waits for it. */
+  const lastClear = yield* Ref.make<Fiber.Fiber<void, StorageNotCleared> | null>(null);
+
+  /**
+   * Empties the page's storage, waiting for it only so long. One given up on
+   * cannot be stopped, and ending later it would take the credential of a
+   * server kept meanwhile: the next one starts only once it ended, and no
+   * server is kept while one is under way.
+   */
+  const clearStorage = (page: Page): Effect.Effect<void, StorageNotCleared> =>
+    Effect.gen(function* () {
+      const last = yield* Ref.get(lastClear);
+      if (last !== null) yield* Fiber.await(last);
+      const clearing = yield* Effect.forkDetach(page.clearStorage);
+      yield* Ref.set(lastClear, clearing);
+      yield* Fiber.join(clearing);
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: CLEARS_WITHIN,
+        orElse: () => new StorageNotCleared({ cause: "it took too long" }),
+      }),
+    );
+
   const refused = (reason: ConnectRefusal): ConnectResult => ({ _tag: "refused", reason });
 
   const connect = Effect.fn("ServerChoice.connect")(function* (address: string, page: Page) {
@@ -109,7 +141,7 @@ export const make = Effect.fn("ServerChoice.make")(function* (
         const server = parsed.success;
         const refusal = yield* check(server);
         if (refusal !== null) return refused(refusal);
-        return yield* page.clearStorage.pipe(
+        return yield* clearStorage(page).pipe(
           Effect.andThen(settings.update((current) => ({ ...current, mode: "remote", server }))),
           Effect.as<ConnectResult>({ _tag: "connected", server }),
           Effect.catch((error) =>
@@ -138,7 +170,7 @@ export const make = Effect.fn("ServerChoice.make")(function* (
           );
         if (!saved) return "failed" satisfies ForgetResult;
         // What stays is cleared again before the next server is kept.
-        yield* page.clearStorage.pipe(
+        yield* clearStorage(page).pipe(
           Effect.catch((error) => Effect.logWarning("Clearing the page's storage failed", error)),
         );
         yield* page.openHome;
@@ -148,12 +180,13 @@ export const make = Effect.fn("ServerChoice.make")(function* (
   });
 
   /**
-   * Runs the bots on this computer: forgets any server named before, with
-   * the page's storage, keeps the server on this computer as the page's, and
-   * starts it. The device this computer was signed in as before, if any, is
-   * signed in again once, without asking (`LocalDeviceRequest`). A home the
-   * operator must repair first changes nothing, and is answered with why and
-   * what repairs it.
+   * Runs the bots on this computer: forgets any server named before, then
+   * empties the page's storage, keeps the server on this computer as the
+   * page's, and starts it. The device this computer was signed in as before,
+   * if any, is signed in again once, without asking (`LocalDeviceRequest`). A
+   * home the operator must repair first changes nothing, and is answered with
+   * why and what repairs it. A failure past the forgetting opens the first
+   * page, which asks where the bots live.
    */
   const useThisComputer = Effect.fn("ServerChoice.useThisComputer")(function* (page: Page) {
     return yield* oneAtATime.withPermits(1)(
@@ -169,7 +202,17 @@ export const make = Effect.fn("ServerChoice.make")(function* (
           return "failed";
         }
         const server = prepared.success;
-        const kept = yield* page.clearStorage.pipe(
+        const hadServer = (yield* settings.get).server !== null;
+        const forgotten = yield* settings
+          .update((current) => ({ ...current, mode: null, server: null }))
+          .pipe(
+            Effect.as(true),
+            Effect.catch((error) =>
+              Effect.logWarning("Forgetting the server failed", error).pipe(Effect.as(false)),
+            ),
+          );
+        if (!forgotten) return "failed";
+        const kept = yield* clearStorage(page).pipe(
           Effect.andThen(
             settings.update((current) => ({
               ...current,
@@ -184,7 +227,10 @@ export const make = Effect.fn("ServerChoice.make")(function* (
             Effect.logWarning("Choosing this computer failed", error).pipe(Effect.as(false)),
           ),
         );
-        if (!kept) return "failed";
+        if (!kept) {
+          if (hadServer) yield* page.openHome;
+          return "failed";
+        }
         // Bots that moved away start here again only once the operator says
         // so (`runHereAgain`): the page opens on the screen that asks.
         if ((yield* settings.get).moved === null) yield* local.start;
@@ -227,7 +273,7 @@ export const make = Effect.fn("ServerChoice.make")(function* (
           );
         if (!saved) return "failed" satisfies ModeChange;
         yield* local.stop;
-        yield* page.clearStorage.pipe(
+        yield* clearStorage(page).pipe(
           Effect.catch((error) => Effect.logWarning("Clearing the page's storage failed", error)),
         );
         yield* page.openHome;
@@ -358,7 +404,7 @@ export const make = Effect.fn("ServerChoice.make")(function* (
           );
         if (!saved) return "failed";
         if (wasLocal) {
-          yield* page.clearStorage.pipe(
+          yield* clearStorage(page).pipe(
             Effect.catch((error) => Effect.logWarning("Clearing the page's storage failed", error)),
           );
           yield* page.openHome;

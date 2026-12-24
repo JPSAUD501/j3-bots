@@ -18,12 +18,19 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { useRender } from "@base-ui/react/use-render";
-import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useBots, useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { FaceOf } from "../avatar/FaceOf";
 import { Button } from "../ui/button";
-import { ConfirmDialog } from "../ui/confirm";
+import { ConfirmDialog, RemovalDialog } from "../ui/confirm";
 import { alertPanel, dialogBackdrop, dialogTitle } from "../ui/dialog";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import type { AppsPlace, BotAppAccess } from "./access";
@@ -57,18 +64,50 @@ export function AppsScreen({
   /** Phones only: back to the roster. */
   readonly onBack: () => void;
 }) {
-  if (place._tag === "list") {
-    return <AppsList apps={apps} access={access} appLink={appLink} onBack={onBack} />;
-  }
-  const app = apps?.find((each) => each.id === place.appId) ?? null;
+  // Asked here: an app's row, or its own screen, goes as it is deleted.
+  const [deleting, setDeleting] = useState<BotAppSummary | null>(null);
+  const screen = useRef<HTMLDivElement>(null);
+  // Archived or brought back, an app leaves the list it was in with the menu
+  // that asked: the screen takes the focus as it goes, as after a deletion.
+  const moved = useRef(false);
+  useLayoutEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    screen.current?.focus();
+  });
   return (
-    <AppScreen
-      appId={place.appId}
-      app={app}
-      loading={apps === null}
-      versions={place.versions}
-      access={access}
-    />
+    <div ref={screen} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+      {place._tag === "list" ? (
+        <AppsList
+          apps={apps}
+          access={access}
+          appLink={appLink}
+          onBack={onBack}
+          onMove={() => {
+            moved.current = true;
+          }}
+          onDelete={setDeleting}
+        />
+      ) : (
+        <AppScreen
+          appId={place.appId}
+          app={apps?.find((each) => each.id === place.appId) ?? null}
+          loading={apps === null}
+          versions={place.versions}
+          access={access}
+          onDelete={setDeleting}
+        />
+      )}
+      <DeleteAppDialog
+        app={deleting}
+        access={access}
+        onClose={() => setDeleting(null)}
+        onDeleted={() => {
+          if (place._tag === "app") access.show({ _tag: "list" });
+        }}
+        focusAfter={() => screen.current}
+      />
+    </div>
   );
 }
 
@@ -100,14 +139,17 @@ function AppsList({
   access,
   appLink,
   onBack,
+  onMove,
+  onDelete,
 }: {
   readonly apps: ReadonlyArray<BotAppSummary> | null;
   readonly access: BotAppAccess;
   readonly appLink: (appId: BotAppId) => ReactElement;
   readonly onBack: () => void;
+  readonly onMove: () => void;
+  readonly onDelete: (app: BotAppSummary) => void;
 }) {
   const { t } = useI18n();
-  const [deleting, setDeleting] = useState<BotAppSummary | null>(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
   // In the library's order, most recently published first; the archived ones after, folded.
   const inUse = apps?.filter((app) => !app.archived) ?? [];
@@ -137,7 +179,8 @@ function AppsList({
                       apps={inUse}
                       access={access}
                       appLink={appLink}
-                      onDelete={setDeleting}
+                      onMove={onMove}
+                      onDelete={onDelete}
                     />
                   </div>
                 )}
@@ -161,7 +204,8 @@ function AppsList({
                         apps={archived}
                         access={access}
                         appLink={appLink}
-                        onDelete={setDeleting}
+                        onMove={onMove}
+                        onDelete={onDelete}
                       />
                     )}
                   </section>
@@ -171,7 +215,6 @@ function AppsList({
           </div>
         </div>
       )}
-      <DeleteAppDialog app={deleting} access={access} onClose={() => setDeleting(null)} />
     </section>
   );
 }
@@ -180,17 +223,26 @@ function AppRows({
   apps,
   access,
   appLink,
+  onMove,
   onDelete,
 }: {
   readonly apps: ReadonlyArray<BotAppSummary>;
   readonly access: BotAppAccess;
   readonly appLink: (appId: BotAppId) => ReactElement;
+  readonly onMove: () => void;
   readonly onDelete: (app: BotAppSummary) => void;
 }) {
   return (
     <ul className="flex flex-col">
       {apps.map((app) => (
-        <AppRow key={app.id} app={app} access={access} link={appLink(app.id)} onDelete={onDelete} />
+        <AppRow
+          key={app.id}
+          app={app}
+          access={access}
+          link={appLink(app.id)}
+          onMove={onMove}
+          onDelete={onDelete}
+        />
       ))}
     </ul>
   );
@@ -201,11 +253,13 @@ function AppRow({
   app,
   access,
   link,
+  onMove,
   onDelete,
 }: {
   readonly app: BotAppSummary;
   readonly access: BotAppAccess;
   readonly link: ReactElement;
+  readonly onMove: () => void;
   readonly onDelete: (app: BotAppSummary) => void;
 }) {
   const { t } = useI18n();
@@ -235,7 +289,7 @@ function AppRow({
           <Icon icon={EllipsisIcon} />
         </MenuTrigger>
         <MenuPopup side="bottom" align="end">
-          <AppMenuRows app={app} access={access} onDelete={() => onDelete(app)} />
+          <AppMenuRows app={app} access={access} onMove={onMove} onDelete={() => onDelete(app)} />
         </MenuPopup>
       </Menu>
     </li>
@@ -265,10 +319,13 @@ function AppRowLink({
 export function AppMenuRows({
   app,
   access,
+  onMove,
   onDelete,
 }: {
   readonly app: BotAppSummary;
   readonly access: BotAppAccess;
+  /** The app is about to be archived or brought back, which takes the menu away where a list holds it. */
+  readonly onMove?: () => void;
   readonly onDelete: () => void;
 }) {
   const { t } = useI18n();
@@ -297,7 +354,10 @@ export function AppMenuRows({
       <MenuSeparator />
       <MenuItem
         icon={app.archived ? <Icon icon={ArchiveRestoreIcon} /> : <Icon icon={ArchiveIcon} />}
-        onClick={() => void access.update(app.id, { archived: !app.archived })}
+        onClick={() => {
+          onMove?.();
+          void access.update(app.id, { archived: !app.archived });
+        }}
       >
         {app.archived ? t("apps.unarchive") : t("apps.archive")}
       </MenuItem>
@@ -317,61 +377,53 @@ export function DeleteAppDialog({
   access,
   onClose,
   onDeleted,
+  focusAfter,
 }: {
   /** The app asked about; null while the dialog is closed. */
   readonly app: BotAppSummary | null;
   readonly access: BotAppAccess;
   readonly onClose: () => void;
-  readonly onDeleted?: () => void;
+  readonly onDeleted: () => void;
+  /** What takes the focus once the app went, or moved to the archive, with the button that asked. */
+  readonly focusAfter: () => HTMLElement | null;
 }) {
   const { t } = useI18n();
-  // Kept while the dialog closes, so its words do not empty as it goes.
-  const [shown, setShown] = useState(app);
-  if (app !== null && app !== shown) setShown(app);
   return (
-    <AlertDialog.Root
-      open={app !== null}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
-        <AlertDialog.Popup className={cn(alertPanel("md"), "z-50")}>
-          {shown !== null && (
-            <>
-              <AlertDialog.Title className={dialogTitle}>
-                {t("apps.delete.title", { name: shown.name })}
-              </AlertDialog.Title>
-              <AlertDialog.Description className="text-sm text-muted-foreground">
-                {t("apps.delete.body")}
-              </AlertDialog.Description>
-              <div className="mt-3 flex flex-wrap justify-end gap-2">
-                {!shown.archived && (
-                  <AlertDialog.Close
-                    render={<Button />}
-                    onClick={() => void access.update(shown.id, { archived: true })}
-                  >
-                    {t("apps.archive")}
-                  </AlertDialog.Close>
-                )}
-                <AlertDialog.Close render={<Button />}>{t("apps.delete.cancel")}</AlertDialog.Close>
-                <AlertDialog.Close
-                  render={<Button variant="destructive" />}
-                  onClick={() =>
-                    void access.remove(shown.id).then((removed) => {
-                      if (removed) onDeleted?.();
-                    })
-                  }
-                >
-                  {t("apps.delete.confirm")}
-                </AlertDialog.Close>
-              </div>
-            </>
-          )}
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+    <RemovalDialog about={app} size="md" onClose={onClose} focusAfter={focusAfter}>
+      {(asked, answer) => (
+        <>
+          <AlertDialog.Title className={dialogTitle}>
+            {t("apps.delete.title", { name: asked.name })}
+          </AlertDialog.Title>
+          <AlertDialog.Description className="text-sm text-muted-foreground">
+            {t("apps.delete.body")}
+          </AlertDialog.Description>
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
+            {!asked.archived && (
+              <AlertDialog.Close
+                render={<Button />}
+                onClick={() => answer(() => void access.update(asked.id, { archived: true }))}
+              >
+                {t("apps.archive")}
+              </AlertDialog.Close>
+            )}
+            <AlertDialog.Close render={<Button />}>{t("apps.delete.cancel")}</AlertDialog.Close>
+            <AlertDialog.Close
+              render={<Button variant="destructive" />}
+              onClick={() =>
+                answer(() => {
+                  // Its page goes first, so it never shows the app gone.
+                  onDeleted();
+                  void access.remove(asked.id);
+                })
+              }
+            >
+              {t("apps.delete.confirm")}
+            </AlertDialog.Close>
+          </div>
+        </>
+      )}
+    </RemovalDialog>
   );
 }
 
@@ -382,6 +434,7 @@ function AppScreen({
   loading,
   versions,
   access,
+  onDelete,
 }: {
   readonly appId: BotAppId;
   /** Null while the library loads, and once the app is gone. */
@@ -389,9 +442,9 @@ function AppScreen({
   readonly loading: boolean;
   readonly versions: boolean;
   readonly access: BotAppAccess;
+  readonly onDelete: (app: BotAppSummary) => void;
 }) {
   const { t } = useI18n();
-  const [deleting, setDeleting] = useState<BotAppSummary | null>(null);
   const back = () => access.show({ _tag: "list" });
   return (
     <section aria-label={app?.name ?? t("apps.title")} className="flex min-h-0 flex-1 flex-col">
@@ -410,7 +463,7 @@ function AppScreen({
               <Icon icon={EllipsisIcon} />
             </MenuTrigger>
             <MenuPopup side="bottom" align="end">
-              <AppMenuRows app={app} access={access} onDelete={() => setDeleting(app)} />
+              <AppMenuRows app={app} access={access} onDelete={() => onDelete(app)} />
             </MenuPopup>
           </Menu>
         )}
@@ -442,12 +495,6 @@ function AppScreen({
           onClose={() => access.show({ _tag: "app", appId, versions: false })}
         />
       )}
-      <DeleteAppDialog
-        app={deleting}
-        access={access}
-        onClose={() => setDeleting(null)}
-        onDeleted={back}
-      />
     </section>
   );
 }

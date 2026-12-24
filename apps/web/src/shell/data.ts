@@ -28,7 +28,11 @@ import type {
   UpdateResult,
   VoiceClient,
 } from "@j3-bots/client-runtime";
-import type { ConnectorsPlace, SettingsPage } from "@j3-bots/client-runtime/presentation";
+import type {
+  ConnectorsPlace,
+  SettingsPage,
+  ThemeChoice,
+} from "@j3-bots/client-runtime/presentation";
 import type {
   AppTarget,
   BotAppSummary,
@@ -143,10 +147,13 @@ export interface ThemesView {
 }
 
 /** What the shell changes in the server's themes and the person's look, and how it gets a theme's picture. */
-export type ThemesIntents = Pick<
+export interface ThemesIntents extends Pick<
   ThemesClient,
-  "save" | "remove" | "pickTheme" | "pickAppearance" | "background"
->;
+  "save" | "pickTheme" | "pickAppearance" | "background"
+> {
+  /** Deletes a saved theme, saying so if it fails; null in a window without the settings that offer it. */
+  readonly remove: ((theme: ThemeChoice) => void) | null;
+}
 
 /** What the person does with Telegram: its hub, their account, and each bot's Telegram bot. */
 export type TelegramIntents = Pick<
@@ -304,6 +311,8 @@ export interface ShellData {
   readonly browserSignIns: SignInsState | null;
   /** A connection to the server is open now. Pairing another device needs one. */
   readonly connected: boolean;
+  /** The bots and rooms are as last heard, not as the server has them now. */
+  readonly rosterStale: boolean;
   /**
    * In the desktop app, this device's sign-in is stored only obscured, not
    * encrypted, as Linux had no keyring the app could use when it was stored.
@@ -446,11 +455,11 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
    * window itself is in view is the source's to tell.
    */
   readonly setShown: (target: EntryTarget | null) => void;
-  readonly stopBot: (botId: BotId) => void;
+  readonly stopBot: (bot: Bot) => void;
   /** Stops the work addressed to the room; the shell says so if it did not. */
   readonly stopRoom: (roomId: RoomId) => void;
   /** Stop, for a bot whose AI ignores it (`Bot.forceStop`). */
-  readonly forceStopBot: (botId: BotId) => void;
+  readonly forceStopBot: (bot: Bot) => void;
   /** Stop, for a room whose member's AI ignores it; the shell says so if it did not. */
   readonly forceStopRoom: (roomId: RoomId) => void;
   /** Dictation in the composer; absent where there is none, and no microphone shows. */

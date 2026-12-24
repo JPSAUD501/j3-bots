@@ -345,7 +345,9 @@ export const serve = Effect.fn("desktop.updates")(function* (
           case "install":
             return action.reason === "away"
               ? install("away")
-              : ifMayRestart(() => install("asked"));
+              : ifMayRestart(() =>
+                  state.saving ? dispatch({ _tag: "restart-held" }) : install("asked"),
+                );
           case "check-work":
             return checkWork();
           case "install-on-quit":

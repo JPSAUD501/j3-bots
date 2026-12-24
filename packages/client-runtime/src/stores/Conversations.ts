@@ -56,12 +56,13 @@ import { Connection, type J3RpcClient, NotPaired } from "../connection/Connectio
 import { InvalidMessage, messageProblem } from "../files/limits.ts";
 import type { OwnAppClient } from "../presentation/connectorAsk.ts";
 import { quoteRequestOf } from "../presentation/quotes.ts";
+import { ownReaction, reactionsWith } from "../presentation/reactions.ts";
 import {
   Actions,
   cardAction,
+  changeResult,
   type IntentFailure,
   type IntentResult,
-  intentResult,
   retryAction,
 } from "../intents/Actions.ts";
 import {
@@ -73,6 +74,7 @@ import {
 } from "../ports.ts";
 import { Cell, type Readable, waitFor } from "../Store.ts";
 import { makeKeyed } from "./keyed.ts";
+import { makePending, type Pending } from "./pending.ts";
 import { type CachedConversation, LocalCache } from "./LocalCache.ts";
 
 /** How many older entries one scroll back reads. */
@@ -589,10 +591,13 @@ export class Conversations extends Context.Service<
     readonly retryNotice: (entryId: EntryId) => Effect.Effect<IntentResult>;
     /**
      * Sets the operator's reaction on a message, replacing theirs, or takes it
-     * off with `null`. Offered only for a message that carries `reactions`:
+     * off with `null`, shown at once and as it was again if the server
+     * refuses. Offered only for a message that carries `reactions`:
      * a server that sends them takes `message.react`.
      */
     readonly react: (entryId: EntryId, emoji: ReactionEmoji | null) => Effect.Effect<IntentResult>;
+    /** Whether the server has yet to answer a reaction. */
+    readonly saving: Readable<boolean>;
     readonly answerCard: (entryId: EntryId, answer: CardAnswer) => Effect.Effect<IntentResult>;
     /** `command` on the run's card `entryId`, which shows as submitting meanwhile. */
     readonly routineCard: (
@@ -614,6 +619,18 @@ export class Conversations extends Context.Service<
     readonly discardAll: (pairing: DeviceId | null) => Effect.Effect<void, LocalStorageError>;
   }
 >()("@j3-bots/client-runtime/stores/Conversations") {}
+
+/**
+ * The operator's reactions on their way, by message; null takes one off. What
+ * the server said of them is in the entries, so it is empty but for changes.
+ */
+type ReactionsMade = ReadonlyMap<EntryId, ReactionEmoji | null>;
+
+/** A conversation as this store keeps it. */
+interface OpenConversation extends Conversation {
+  readonly holds: (entryId: EntryId) => boolean;
+  readonly reactions: Pending<ReactionsMade, J3RpcClient, NotPaired>;
+}
 
 export const layer = Layer.effect(
   Conversations,
@@ -642,10 +659,30 @@ export const layer = Layer.effect(
       outbox.update((list) => list.filter((held) => !commandIds.has(held.message.commandId)));
     };
 
+    const openReactions = makePending<ReactionsMade, J3RpcClient, NotPaired>({
+      initial: new Map(),
+      connection,
+      commandId: actions.commandId,
+    });
+
     const openStore = (target: EntryTarget) =>
-      Effect.sync(() => {
+      Effect.map(openReactions, (reactions) => {
         const key = targetKey(target);
         const entries = new Map<EntryId, ReceivedEntry>();
+        // The messages drawn with a reaction on its way, so each draws again only when it changes.
+        const reacted = new WeakMap<ReceivedEntry, MessageEntry>();
+        /** `entry` with the operator's reaction as they left it. */
+        const drawnEntry = (entry: ReceivedEntry): ReceivedEntry => {
+          const emoji = reactions.drawn.get().get(entry.id);
+          if (entry._tag !== "message" || emoji === undefined) return entry;
+          const own = entry.reactions ?? [];
+          if (ownReaction(own) === emoji) return entry;
+          const before = reacted.get(entry);
+          if (before !== undefined && ownReaction(before.reactions ?? []) === emoji) return before;
+          const drawn = { ...entry, reactions: reactionsWith(own, emoji) };
+          reacted.set(entry, drawn);
+          return drawn;
+        };
         let phase: ConversationState["phase"] = "loading";
         let stale = true;
         let sequence: Sequence | null = null;
@@ -681,7 +718,13 @@ export const layer = Layer.effect(
           const outgoing = held
             .map((item) => item.message)
             .filter((message) => targetKey(message.target) === key && !sent.has(message.commandId));
-          return { phase, stale, items: [...sorted(), ...outgoing], hasOlder, loadingOlder };
+          return {
+            phase,
+            stale,
+            items: [...sorted().map(drawnEntry), ...outgoing],
+            hasOlder,
+            loadingOlder,
+          };
         };
         const state = new Cell<ConversationState>(project());
         // A change that shows nothing new, as a message being kept turning
@@ -787,24 +830,26 @@ export const layer = Layer.effect(
 
         /**
          * Follows the conversation on `client`, and subscribes again, resuming
-         * from what it holds, whenever an accepted message needs a newer read.
+         * from what it holds, whenever the server took a reaction or an
+         * accepted message needs a newer read.
          */
-        const follow = (client: J3RpcClient) =>
-          Effect.suspend(() => {
-            recheck.closeUnsafe();
+        const follow = (client: J3RpcClient) => {
+          const frames = Stream.suspend(() => {
             const read = ++reads;
-            let first = true;
             return client["entries.subscribe"]({ target, after: sequence }).pipe(
-              Stream.runForEach((frame) =>
-                Effect.sync(() => {
-                  onFrame(frame, first ? read : null);
-                  first = false;
-                }),
-              ),
-              Effect.as(false),
-              Effect.raceFirst(recheck.await.pipe(Effect.as(true))),
+              Stream.map((frame, index) => ({ frame, read: index === 0 ? read : null })),
             );
+          });
+          return Effect.suspend(() => {
+            recheck.closeUnsafe();
+            return reactions
+              .follow(client, frames, ({ frame, read }, made) => {
+                onFrame(frame, read);
+                return made;
+              })
+              .pipe(Effect.as(false), Effect.raceFirst(recheck.await.pipe(Effect.as(true))));
           }).pipe(Effect.repeat({ while: (rechecked) => rechecked }));
+        };
 
         const live = connection
           .eachSession((client) =>
@@ -850,9 +895,8 @@ export const layer = Layer.effect(
                 Effect.sync(() => {
                   if (epoch !== at) return;
                   // A copy already held came from the live tail and is at least as new.
-                  for (const entry of page.entries) {
-                    if (!entries.has(entry.id)) entries.set(entry.id, entry);
-                  }
+                  const older = page.entries.filter((entry) => !entries.has(entry.id));
+                  for (const entry of older) entries.set(entry.id, entry);
                   hasOlder = page.hasOlder;
                 }),
               ),
@@ -912,8 +956,10 @@ export const layer = Layer.effect(
         };
         const unsubscribe = outbox.subscribe(onOutbox);
         const unsubscribePairing = connection.pairing.subscribe(publish);
+        const unsubscribeReactions = reactions.drawn.subscribe(publish);
         const close = () => {
           unsubscribe();
+          unsubscribeReactions();
           unsubscribePairing();
           // The server has these; the next open reads them with the rest.
           removeOutgoing(
@@ -929,7 +975,14 @@ export const layer = Layer.effect(
             ),
           );
         };
-        const conversation: Conversation = { target, state, loadOlder, reveal };
+        const conversation: OpenConversation = {
+          target,
+          state,
+          loadOlder,
+          reveal,
+          holds: (entryId) => entries.has(entryId),
+          reactions,
+        };
         return { value: conversation, run, close };
       });
 
@@ -1891,38 +1944,25 @@ export const layer = Layer.effect(
       );
     });
 
-    /**
-     * The operator's picks on each message, sent one after another: a request
-     * a closed socket left unanswered is sent again on the next, and must
-     * never land after a newer pick. A pick a newer one replaced while it
-     * waited is not sent at all.
-     */
-    const picks = new Map<EntryId, { latest: number; readonly lock: Semaphore.Semaphore }>();
-
     // Not an action that waits for its message to change: it sets a state, so
     // a pick that changed nothing (as another device made the same) leaves
     // the next one free.
     const react = (entryId: EntryId, emoji: ReactionEmoji | null): Effect.Effect<IntentResult> =>
       Effect.suspend(() => {
-        const line = picks.get(entryId) ?? { latest: 0, lock: Semaphore.makeUnsafe(1) };
-        picks.set(entryId, line);
-        const pick = ++line.latest;
-        const send = Effect.suspend(() =>
-          pick === line.latest
-            ? connection
-                .call((client) => client["message.react"]({ entryId, emoji }))
-                .pipe(Effect.exit, Effect.map(intentResult))
-            : Effect.succeed<IntentResult>({ _tag: "done", value: undefined }),
+        const send = (client: J3RpcClient) => client["message.react"]({ entryId, emoji });
+        const target = stores.find((conversation) => conversation.holds(entryId));
+        // One no conversation here holds draws nothing.
+        if (target === null) return changeResult(connection.call(send));
+        return changeResult(
+          stores.change(target, ({ reactions }) =>
+            reactions.run({
+              about: [entryId],
+              sets: entryId,
+              apply: (made) => new Map(made).set(entryId, emoji),
+              send,
+            }),
+          ),
         );
-        return line.lock
-          .withPermits(1)(send)
-          .pipe(
-            Effect.ensuring(
-              Effect.sync(() => {
-                if (pick === line.latest) picks.delete(entryId);
-              }),
-            ),
-          );
       });
 
     const answerCard = Effect.fn("Conversations.answerCard")(function* (
@@ -2014,7 +2054,7 @@ export const layer = Layer.effect(
                 const ended = followed;
                 const current = connection.pairing.get();
                 // What the pairing that ended read is no longer kept.
-                stores.closeIdle();
+                yield* stores.closeIdle;
                 yield* dropAll(current);
                 if (ended !== null) {
                   yield* erase(ended).pipe(
@@ -2093,6 +2133,7 @@ export const layer = Layer.effect(
       retryMessage,
       retryNotice,
       react,
+      saving: stores.saving,
       answerCard,
       routineCard,
       provideSecret,

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CommandId } from "@j3-bots/contracts";
 import { assert, describe, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Latch from "effect/Latch";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -41,7 +43,7 @@ const set = (name: string, value: string): Change<Switches, Client, string, Refu
 });
 
 /** What the server says from one time it is read to the next. */
-type Reading = Queue.Queue<Switches>;
+type Reading = Queue.Queue<Switches, Refused | Cause.Done>;
 
 /** Pending changes over a connection that opens and closes when told, to a server that answers and speaks when told. */
 const setup = Effect.gen(function* () {
@@ -63,7 +65,8 @@ const setup = Effect.gen(function* () {
   const readings = yield* Queue.unbounded<Reading>();
   const connect = Effect.gen(function* () {
     closed = yield* Deferred.make<void>();
-    yield* sessions.open(client, "phone", closed);
+    // Each socket has a client of its own.
+    yield* sessions.open({ ...client }, "phone", closed);
   });
   const offline = Effect.suspend(() =>
     Effect.andThen(sessions.close, Deferred.succeed(closed, undefined)),
@@ -76,7 +79,7 @@ const setup = Effect.gen(function* () {
   });
   const frames = Stream.unwrap(
     Effect.gen(function* () {
-      const reading: Reading = yield* Queue.unbounded<Switches>();
+      const reading: Reading = yield* Queue.unbounded<Switches, Refused | Cause.Done>();
       yield* Queue.offer(readings, reading);
       return Stream.fromQueue(reading);
     }),
@@ -130,6 +133,30 @@ describe("makePending", () => {
       // It arrived: what another device sets after it shows.
       yield* say(after, { a: "elsewhere", b: "elsewhere" });
       assert.strictEqual(pending.drawn.get()["a"], "elsewhere");
+    }),
+  );
+
+  it.effect("hears the news while read marks are answered one after another", () =>
+    Effect.gen(function* () {
+      const { pending, received, online, read, say } = yield* setup;
+      yield* online();
+      const mark = Effect.fnUntraced(function* (name: string) {
+        const marking = yield* Effect.forkChild(
+          pending.run({ ...set(name, "read"), passing: true }),
+          { startImmediately: true },
+        );
+        yield* Deferred.succeed((yield* Queue.take(received)).answer, "read");
+        yield* Fiber.join(marking);
+      });
+      yield* mark("a");
+      const first = yield* read;
+      yield* mark("b");
+      // Read by the server between the two answers.
+      yield* say(first, { a: "read", b: "old", c: "news" });
+      assert.deepStrictEqual(pending.drawn.get(), { a: "read", b: "read", c: "news" });
+      const second = yield* read;
+      yield* say(second, { a: "read", b: "elsewhere", c: "news" });
+      assert.strictEqual(pending.drawn.get()["b"], "elsewhere");
     }),
   );
 
@@ -187,6 +214,22 @@ describe("makePending", () => {
     }),
   );
 
+  it.effect("draws a change at once, and sends it after what another store has on its way", () =>
+    Effect.gen(function* () {
+      const { pending, change, received, online } = yield* setup;
+      yield* online({});
+      const elsewhere = yield* Latch.make(false);
+      yield* Effect.forkChild(pending.run({ ...set("a", "new"), after: elsewhere.await }), {
+        startImmediately: true,
+      });
+      yield* change("b", "new");
+      assert.deepStrictEqual(pending.drawn.get(), { a: "new", b: "new" });
+      assert.strictEqual((yield* Queue.take(received)).name, "b");
+      yield* elsewhere.open;
+      assert.strictEqual((yield* Queue.take(received)).name, "a");
+    }),
+  );
+
   it.effect("keeps two moves, one made from the other, in the order they give", () =>
     Effect.gen(function* () {
       const { pending, received, online, read, say } = yield* setup;
@@ -234,6 +277,39 @@ describe("makePending", () => {
       yield* Fiber.join(changing);
       assert.strictEqual(pending.drawn.get()["a"], "last");
       assert.strictEqual(yield* Queue.size(received), 0);
+    }),
+  );
+
+  it.effect("is sent on a socket where the server was never heard, once it cannot be", () =>
+    Effect.gen(function* () {
+      const { pending, change, received, connect, read } = yield* setup;
+      const changing = yield* change("a", "new");
+      yield* connect;
+      const reading = yield* read;
+      yield* Effect.yieldNow;
+      assert.strictEqual(yield* Queue.size(received), 0);
+      yield* Queue.failCause(reading, Cause.die("the server failed to read them"));
+      yield* Deferred.succeed((yield* Queue.take(received)).answer, "new");
+      assert.strictEqual((yield* Fiber.join(changing))._tag, "Success");
+      assert.isFalse(pending.unsaved.get());
+    }),
+  );
+
+  it.effect("is sent again on the next socket when what it follows is gone from the server", () =>
+    Effect.gen(function* () {
+      const { pending, change, received, connect, offline, read } = yield* setup;
+      const changing = yield* change("a", "new");
+      yield* connect;
+      // Its own error ends the subscription for good: no later socket has one.
+      yield* Queue.fail(yield* read, new Refused());
+      const lost = yield* Queue.take(received);
+      yield* offline;
+      yield* connect;
+      const again = yield* Queue.take(received);
+      assert.strictEqual(again.commandId, lost.commandId);
+      yield* Deferred.fail(again.answer, new Refused());
+      assert.strictEqual((yield* Fiber.join(changing))._tag, "Failure");
+      assert.isFalse(pending.unsaved.get());
     }),
   );
 

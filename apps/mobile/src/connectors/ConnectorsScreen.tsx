@@ -44,7 +44,7 @@ export function ConnectorsScreen({ navigation }: Props) {
     >
       {!connected && (
         <View className="px-5 pt-3">
-          <Quiet>{t("connectors.offline")}</Quiet>
+          <Quiet>{t("connection.changes.offline")}</Quiet>
         </View>
       )}
       <Section title={t("connectors.yours")}>

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { refusedWith } from "@j3-bots/client-runtime";
 import {
   type InputDraft,
   type InputProblem,
@@ -22,9 +21,8 @@ import { ConnectorTile } from "../connectors/parts.tsx";
 import { useOpenConnectors } from "../connectors/intents.ts";
 import { useI18n } from "../i18n.ts";
 import { Text } from "../text.tsx";
-import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
-import { CardFrame, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
+import { CardFrame, useOutcomeFocus, useSubmitting, useTold } from "./CardFrame.tsx";
 import { ChoiceGroup, GroupRow, Indicator } from "./QuestionCard.tsx";
 
 /**
@@ -90,7 +88,7 @@ const closedInputText = (status: ClosedInput) => {
 export function ConnectorInputCard({ entry }: { readonly entry: ConnectorInputEntry }) {
   const { t } = useI18n();
   const client = useJ3Client();
-  const say = useSay();
+  const told = useTold();
   const submitting = useSubmitting(entry.id);
   const pending = entry.status._tag === "pending";
   const { outcome, answered } = useOutcomeFocus(pending);
@@ -102,9 +100,7 @@ export function ConnectorInputCard({ entry }: { readonly entry: ConnectorInputEn
   const answer = (given: ElicitationAnswer) => {
     if (submitting) return;
     answered();
-    void client.answerCard(entry.id, { _tag: "connector-input", answer: given }).then((result) => {
-      if (refusedWith(result, "connector-input")) say(t("connectorInput.refused"));
-    });
+    told(client.answerCard(entry.id, { _tag: "connector-input", answer: given }));
   };
   const send = () => {
     const content = inputContent(fields, drafts);

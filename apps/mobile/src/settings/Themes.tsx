@@ -23,6 +23,7 @@ import { Text, TextInput } from "../text.tsx";
 import { ThemePreview } from "../themes/ThemePreview.tsx";
 import { type ShownThemes, usePickTheme, useShownThemes } from "../themes/ThemeRuntime.tsx";
 import { useColor } from "../theme.ts";
+import { useSay } from "../toast.tsx";
 import { Body, Button, Centered } from "../ui.tsx";
 
 type Appearance = "light" | "dark";
@@ -59,8 +60,9 @@ function Themes({
   const bots = useBots();
   const navigation = useNavigation<Navigation>();
   const confirm = useConfirm();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const say = useSay();
+  // A pick that did not take, in words.
+  const [failed, setFailed] = useState<string | null>(null);
   const library = themes.library;
   const choices = useMemo(() => themeChoices(library), [library]);
   const botList = useMemo(() => [...bots.values()], [bots]);
@@ -75,20 +77,22 @@ function Themes({
   const saved = shown !== null && shown.origin._tag !== "built-in" ? shown : null;
   const styledElsewhere = choices.some((choice) => choice.definition.css !== undefined);
 
-  const act = (run: () => Promise<{ readonly _tag: "done" | "failed" }>) => {
-    setBusy(true);
-    setFailed(false);
-    void run().then((result) => {
-      setBusy(false);
-      setFailed(result._tag === "failed");
+  /** Deletes a theme, which goes at once; one the server keeps comes back, said wherever the person is by then. */
+  const remove = (choice: ThemeChoice) => {
+    void themes.client.remove(choice.id).then((result) => {
+      if (result._tag === "failed") {
+        say(t("settings.themes.deleteFailed", { name: themeName(choice, i18n) }));
+      }
     });
   };
 
   const pickTheme = usePickTheme();
   /** Shows `themeId` on every device; it shows here at once, and goes back if the server refuses it. */
   const pick = (themeId: ThemeId) => {
-    setFailed(false);
-    void pickTheme(themeId).then((result) => setFailed(result._tag === "failed"));
+    setFailed(null);
+    void pickTheme(themeId).then((result) => {
+      if (result._tag === "failed") setFailed(t("settings.themes.failed"));
+    });
   };
 
   return (
@@ -136,21 +140,19 @@ function Themes({
                 <Button
                   variant="outline"
                   label={t("settings.themes.edit")}
-                  disabled={busy}
                   onPress={() => navigation.navigate("themeForm", { themeId: saved.id })}
                 />
               )}
               <Button
                 variant="destructive"
                 label={t("settings.themes.delete", { name: themeName(saved, i18n) })}
-                disabled={busy}
                 onPress={() =>
                   confirm({
                     title: t("settings.themes.delete.title", { name: themeName(saved, i18n) }),
                     body: t("settings.themes.delete.body"),
                     cancel: t("settings.themes.create.cancel"),
                     confirm: t("settings.themes.delete.confirm"),
-                    onConfirm: () => act(() => themes.client.remove(saved.id)),
+                    onConfirm: () => remove(saved),
                   })
                 }
               />
@@ -158,7 +160,7 @@ function Themes({
           )}
         </View>
       )}
-      <Problem>{failed ? t("settings.themes.failed") : null}</Problem>
+      <Problem>{failed}</Problem>
       {themes.supported && (
         <View className="flex-row">
           <Button

@@ -57,11 +57,11 @@ export {
 export { type ConnectorChanges, Connectors } from "./stores/Connectors.ts";
 export { Skills } from "./stores/Skills.ts";
 export {
-  type AppChanges,
   type AppData,
   type AppDataState,
   type AppOpenResult,
   type AppWriteResult,
+  type BotAppChange,
   BotApps,
 } from "./stores/BotApps.ts";
 export {
@@ -97,7 +97,6 @@ export {
   type RefusalReason,
   refusedWith,
   retryAction,
-  stopAction,
 } from "./intents/Actions.ts";
 export { type SignOutResult } from "./intents/SignOut.ts";
 export {

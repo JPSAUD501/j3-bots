@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { refusedWith } from "@j3-bots/client-runtime";
+import { type IntentResult, refusedWith } from "@j3-bots/client-runtime";
 import { ROOM_MEMBERS, rosterKeyText, roomStopFailed } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client } from "@j3-bots/client-runtime/react";
 import type { Bot, Room, RosterItemKey } from "@j3-bots/contracts";
@@ -36,13 +36,15 @@ export function useBotActions() {
   const { t } = useI18n();
   const say = useSay();
   const leaveScreenOf = useLeaveScreenOf();
+  const stopped = (bot: Bot) => (result: IntentResult) => {
+    if (result._tag === "failed") say(t("details.stopFailed", { name: bot.profile.name }));
+    return result._tag === "done";
+  };
   return {
     /** Stops the bot's work under way at once: whether the server took it. */
-    stop: (bot: Bot): Promise<boolean> =>
-      client.stopBot(bot.id).then((result) => result._tag === "done"),
+    stop: (bot: Bot): Promise<boolean> => client.stopBot(bot.id).then(stopped(bot)),
     /** Stop, for an AI that ignores it (`Bot.forceStop`): whether the server took it. */
-    forceStop: (bot: Bot): Promise<boolean> =>
-      client.forceStopBot(bot.id).then((result) => result._tag === "done"),
+    forceStop: (bot: Bot): Promise<boolean> => client.forceStopBot(bot.id).then(stopped(bot)),
     freshStart: (bot: Bot) =>
       void client
         .freshStart(bot.id)

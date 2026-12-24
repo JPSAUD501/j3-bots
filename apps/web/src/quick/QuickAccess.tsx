@@ -301,8 +301,8 @@ export function QuickAccess({
       const stop = botStop(bot);
       if (stop === "hidden") return;
       event.preventDefault();
-      if (stop === "force") intents.forceStopBot(bot.id);
-      else intents.stopBot(bot.id);
+      if (stop === "force") intents.forceStopBot(bot);
+      else if (stop === "offered") intents.stopBot(bot);
     }
   });
   // A file pasted anywhere on it is attached, as one pasted in the composer is.

@@ -145,6 +145,7 @@ export function bot(
     state,
     settingsHeld: false,
     forceStop: false,
+    stopping: false,
     opening: false,
     openingStarted: false,
     suggestedReply: null,

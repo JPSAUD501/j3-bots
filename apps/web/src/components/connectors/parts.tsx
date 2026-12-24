@@ -221,7 +221,10 @@ export function BotsPicker({
   const all = grant._tag === "all-bots";
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={allId} className="flex min-h-9 items-center gap-3 text-sm">
+      <label
+        htmlFor={allId}
+        className="flex min-h-9 items-center gap-3 text-sm has-data-disabled:text-muted-foreground"
+      >
         <span className="flex-1">{t("connector.bots.all")}</span>
         <Switch
           id={allId}
@@ -238,7 +241,7 @@ export function BotsPicker({
         <ul className="flex flex-col">
           {bots.map((bot) => (
             <li key={bot.id}>
-              <label className="flex min-h-9 items-center gap-3 text-sm pointer-coarse:min-h-11">
+              <label className="flex min-h-9 items-center gap-3 text-sm has-data-disabled:text-muted-foreground pointer-coarse:min-h-11">
                 <Checkbox
                   checked={grantsBot(grant, bot.id)}
                   disabled={disabled}

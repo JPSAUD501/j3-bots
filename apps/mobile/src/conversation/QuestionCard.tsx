@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { refusedWith } from "@j3-bots/client-runtime";
 import {
   assembleAnswers,
   optionDescription,
@@ -21,11 +20,10 @@ import { Text, TextInput } from "../text.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { useI18n } from "../i18n.ts";
 import { useColor } from "../theme.ts";
-import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
 import { enteringWhen, popIn, settleIn } from "../motion.ts";
 import { AnimatedView } from "./animated.ts";
-import { CardFrame, useClosedHere, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
+import { CardFrame, useClosedHere, useOutcomeFocus, useSubmitting, useTold } from "./CardFrame.tsx";
 import { PressScale } from "../press.tsx";
 
 /**
@@ -98,7 +96,7 @@ export function GroupRow({
 export function QuestionCard({ entry }: { readonly entry: QuestionEntry }) {
   const { t } = useI18n();
   const client = useJ3Client();
-  const say = useSay();
+  const told = useTold();
   const submitting = useSubmitting(entry.id);
   const { status } = entry;
   const pending = status._tag === "pending";
@@ -109,16 +107,14 @@ export function QuestionCard({ entry }: { readonly entry: QuestionEntry }) {
   const answer = (answers: QuestionAnswers) => {
     if (submitting) return;
     answered();
-    void client.answerCard(entry.id, { _tag: "question", answers }).then((result) => {
-      if (refusedWith(result, "answer-length")) say(t("question.tooLong"));
-    });
+    told(client.answerCard(entry.id, { _tag: "question", answers }));
   };
   const dismiss =
     entry.origin === "ask"
       ? () => {
           if (submitting) return;
           answered();
-          void client.answerCard(entry.id, { _tag: "dismiss" });
+          told(client.answerCard(entry.id, { _tag: "dismiss" }));
         }
       : null;
   const answersOnTap = pending && questions.length === 1 && !first.multiple;

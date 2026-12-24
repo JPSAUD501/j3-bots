@@ -44,6 +44,7 @@ const bot = (name: string): BotItem => ({
     state: { _tag: "idle" },
     settingsHeld: false,
     forceStop: false,
+    stopping: false,
     opening: false,
     openingStarted: false,
     browser: false,

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type Bot,
+  type BotAppId,
   type BotId,
   type EntryOrder,
   type EntryPreview,
@@ -17,7 +19,9 @@ import {
 } from "@j3-bots/contracts";
 import type * as DateTime from "effect/DateTime";
 import { ROOM_MEMBERS } from "../presentation/roomForm.ts";
-import type { Synced } from "./synced.ts";
+import { botStop, roomStop } from "../presentation/stopping.ts";
+import { having, mapped } from "./changed.ts";
+import { mapReady, type Synced } from "./synced.ts";
 
 // What each change the person makes to the roster does to it, as the server
 // will: what `Roster` draws before the server answers. Every function here is
@@ -73,25 +77,12 @@ export interface SectionChanges {
 type BotItem = Extract<RosterItem, { readonly _tag: "bot" }>;
 type RoomItem = Extract<RosterItem, { readonly _tag: "room" }>;
 
-/** `list` with `next` of each of its values, or `list` itself when none changed. */
-const mapped = <A>(list: ReadonlyArray<A>, next: (value: A) => A): ReadonlyArray<A> => {
-  const changed = list.map(next);
-  return changed.every((value, index) => value === list[index]) ? list : changed;
-};
-
-/** `value` with `fields`, or `value` itself when it has them already. */
-const having = <A extends object>(value: A, fields: Partial<A>): A => {
-  for (const key in fields) if (fields[key] !== value[key]) return { ...value, ...fields };
-  return value;
-};
-
 const withItems = (
   view: RosterView,
   next: (items: ReadonlyArray<RosterItem>) => ReadonlyArray<RosterItem>,
 ): RosterView => {
-  if (view.items._tag === "loading") return view;
-  const value = next(view.items.value);
-  return value === view.items.value ? view : { ...view, items: { ...view.items, value } };
+  const items = mapReady(view.items, next);
+  return items === view.items ? view : { ...view, items };
 };
 
 const withBots = (view: RosterView, next: (item: BotItem) => BotItem) =>
@@ -161,6 +152,52 @@ export const placeBot =
       return bot === item.bot ? item : { ...item, bot };
     });
     return pinned === undefined ? placed : withPin(placed, key, pinned);
+  };
+
+const withBot = (view: RosterView, botId: BotId, next: (bot: Bot) => Bot) =>
+  withBots(view, (item) => {
+    if (item.bot.id !== botId) return item;
+    const bot = next(item.bot);
+    return bot === item.bot ? item : { ...item, bot };
+  });
+
+/** Lets the bot use J3 Bots' browser, or no longer. */
+export const allowBrowser =
+  (botId: BotId, browser: boolean) =>
+  (view: RosterView): RosterView =>
+    withBot(view, botId, (bot) => having(bot, { browser }));
+
+/** Shows the bot as stopping while it has work to stop; by `force`, also one whose AI ignores the Stop. */
+export const stopBot =
+  (botId: BotId, force: boolean) =>
+  (view: RosterView): RosterView =>
+    withBot(view, botId, (bot) =>
+      botStop(bot) === "hidden"
+        ? bot
+        : having(bot, { stopping: true, ...(force ? { forceStop: false } : {}) }),
+    );
+
+/** `stopBot`, for the work addressed to the room. */
+export const stopRoom =
+  (roomId: RoomId, force: boolean) =>
+  (view: RosterView): RosterView =>
+    withRoom(view, roomId, (item) => {
+      if (item.room.status === "archived" || roomStop(item.room) === "hidden") return item;
+      // Nobody answers in a room whose work is ending, as the server says it.
+      const stopping: Room =
+        item.room.work === "stopping"
+          ? item.room
+          : { ...item.room, work: "stopping", answering: [], memberWork: [] };
+      const room = force ? having(stopping, { forceStop: false }) : stopping;
+      return room === item.room ? item : { ...item, room };
+    });
+
+/** Pins the app after the others, or takes it off the strip. */
+export const pinApp =
+  (appId: BotAppId, pinned: boolean) =>
+  (view: RosterView): RosterView => {
+    const key: PinKey = { _tag: "app", appId };
+    return pinned && !hasPlace(view, key) ? view : withPin(view, key, pinned);
   };
 
 /** `room` in the archive since `at`, where it has no work; one there already stays as it is. */

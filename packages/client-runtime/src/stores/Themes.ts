@@ -10,6 +10,7 @@ import {
   type ThemeLibrary,
   type ThemePicked,
 } from "@j3-bots/contracts";
+import { DEFAULT_THEME_ID } from "@j3-bots/design-tokens";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -19,12 +20,13 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
-import { Connection, type J3RpcClient } from "../connection/Connection.ts";
-import { Actions, type IntentResult, intentResult } from "../intents/Actions.ts";
+import { Connection, type J3RpcClient, type NotPaired } from "../connection/Connection.ts";
+import { Actions, changeResult, type IntentResult, intentResult } from "../intents/Actions.ts";
 import { ClientStorage } from "../ports.ts";
 import { Cell, type Readable, waitFor } from "../Store.ts";
+import { makePending } from "./pending.ts";
 import { Roster } from "./Roster.ts";
-import { loading, markStale, ready, type Synced } from "./synced.ts";
+import { loading, mapReady, markStale, ready, type Synced } from "./synced.ts";
 
 /**
  * The person's look (decision 0149), as the server keeps it, with this
@@ -137,7 +139,10 @@ export class Themes extends Context.Service<
       definition: ThemeDefinition,
       themeId?: ThemeId,
     ) => Effect.Effect<IntentResult<SavedTheme>>;
+    /** Deletes the saved theme, which goes at once and comes back if the server refuses. */
     readonly remove: (themeId: ThemeId) => Effect.Effect<IntentResult>;
+    /** Whether the server has yet to answer a deletion. */
+    readonly saving: Readable<boolean>;
     /**
      * Shows `themeId` on every device of the person's, on a server that keeps
      * the look; done at once on any other. Ends once the server answers.
@@ -168,6 +173,21 @@ const lookOf = (library: ThemeLibrary, picks: Picks): Look =>
       }
     : { kept: false, theme: null, appearance: null };
 
+const STOCK_THEME = ThemeId.make(DEFAULT_THEME_ID);
+
+/** `library` without the saved theme, as the server deletes it: what named it goes back to the stock theme. */
+const withoutTheme =
+  (themeId: ThemeId) =>
+  (library: ThemeLibrary): ThemeLibrary =>
+    library.themes.some(({ id }) => id === themeId)
+      ? {
+          ...library,
+          themes: library.themes.filter(({ id }) => id !== themeId),
+          ...(library.defaultTheme === themeId ? { defaultTheme: STOCK_THEME } : {}),
+          ...(library.theme === themeId ? { theme: STOCK_THEME } : {}),
+        }
+      : library;
+
 /** What became of a pick sent: taken at a revision, left to the device, or replaced by a later one. */
 type Delivery =
   | { readonly _tag: "taken"; readonly revision: number }
@@ -184,14 +204,20 @@ export const layer = Layer.effect(
     const actions = yield* Actions;
     const roster = yield* Roster;
     const storage = yield* ClientStorage;
-    const state = new Cell<Synced<ThemeLibrary>>(loading);
+    const library = yield* makePending<Synced<ThemeLibrary>, J3RpcClient, NotPaired>({
+      initial: loading,
+      connection,
+      commandId: actions.commandId,
+    });
+    // The picks go by what the server said: a deletion on its way settles none of them.
+    const { confirmed: state, drawn } = library;
     const picks = new Cell<Picks>(NO_PICKS);
     // One pick of a part goes to the server at a time, so the server takes them in order.
     const sending = { theme: Semaphore.makeUnsafe(1), appearance: Semaphore.makeUnsafe(1) };
 
     const look = new Cell<Look | null>(null);
     const showLook = () => {
-      const current = state.get();
+      const current = drawn.get();
       const next = current._tag === "ready" ? lookOf(current.value, picks.get()) : null;
       const shown = look.get();
       if (
@@ -204,7 +230,7 @@ export const layer = Layer.effect(
         look.set(next);
       }
     };
-    state.subscribe(showLook);
+    drawn.subscribe(showLook);
     picks.subscribe(showLook);
 
     /** Forgets the pick kept as `record` under `key`, unless a later pick took its place there. */
@@ -236,22 +262,34 @@ export const layer = Layer.effect(
       yield* forget(part.key, picking.record);
     });
 
-    const arrived = Effect.fnUntraced(function* (library: ThemeLibrary) {
-      // The library first: a pick it settles shows the same from it, or gives way to a later one.
-      state.set(ready(library));
-      yield* settle(THEME, library);
-      yield* settle(APPEARANCE, library);
-    });
+    /** Lets go of the picks the library as last told holds. */
+    const settleAll = Effect.gen(function* () {
+      const current = state.get();
+      if (current._tag === "loading") return;
+      yield* settle(THEME, current.value);
+      yield* settle(APPEARANCE, current.value);
+      // A pick let go of here must not stay on the device when the library is read again meanwhile.
+    }).pipe(Effect.uninterruptible);
+
+    /** The library on `client`'s socket, whole in each frame. */
+    const libraries = (client: J3RpcClient) =>
+      Stream.unwrap(
+        // An older server has no themes: nothing is asked of it.
+        Effect.map(roster.themesOn(client), (has) =>
+          has ? client["themes.subscribe"]() : Stream.empty,
+        ),
+      ).pipe(
+        // Once the library is taken: a pick it settles shows the same from it, or gives way to a later one.
+        Stream.flatMap((next) =>
+          Stream.concat(Stream.succeed(next), Stream.drain(Stream.fromEffect(settleAll))),
+        ),
+      );
 
     yield* connection
       .eachSession((client) =>
-        // An older server has no themes: nothing is asked of it.
-        roster.themesOn(client).pipe(
-          Effect.andThen((has) =>
-            has ? client["themes.subscribe"]().pipe(Stream.runForEach(arrived)) : Effect.void,
-          ),
-          Effect.ensuring(Effect.sync(() => state.update(markStale))),
-        ),
+        library
+          .follow(client, libraries(client), ready)
+          .pipe(Effect.ensuring(Effect.sync(() => library.confirm(markStale)))),
       )
       .pipe(Effect.forkScoped);
 
@@ -271,12 +309,19 @@ export const layer = Layer.effect(
         .pipe(Effect.exit, Effect.map(intentResult));
     });
 
-    const remove = Effect.fn("Themes.remove")(function* (themeId: ThemeId) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["theme.delete"]({ commandId, themeId }))
-        .pipe(Effect.exit, Effect.map(intentResult));
-    });
+    const remove = Effect.fn("Themes.remove")((themeId: ThemeId) =>
+      changeResult(
+        library.run({
+          about: [themeId],
+          apply: (current) => mapReady(current, withoutTheme(themeId)),
+          send: (client, commandId) =>
+            client["theme.delete"]({ commandId, themeId }).pipe(
+              // Gone already, as when another device deleted it: that is what was asked.
+              Effect.catchTag("NotFound", () => Effect.void),
+            ),
+        }),
+      ),
+    );
 
     /**
      * Has the server keep `picking` as `part` of the look, on the first socket
@@ -374,10 +419,11 @@ export const layer = Layer.effect(
 
     return Themes.of({
       supported: roster.themes,
-      state,
+      state: drawn,
       look,
       save,
       remove,
+      saving: library.unsaved,
       pickTheme: Effect.fn("Themes.pickTheme")((themeId: ThemeId) => picked(THEME, themeId)),
       pickAppearance: Effect.fn("Themes.pickAppearance")((appearance: Appearance) =>
         picked(APPEARANCE, appearance),

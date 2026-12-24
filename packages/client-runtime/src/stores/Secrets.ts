@@ -43,10 +43,13 @@ import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
 import { Connection, type J3RpcClient, type NotPaired } from "../connection/Connection.ts";
-import { Cell, type Readable } from "../Store.ts";
+import { Actions } from "../intents/Actions.ts";
+import type { Readable } from "../Store.ts";
+import { makePending } from "./pending.ts";
 import { Roster } from "./Roster.ts";
-import { latestRead } from "./Settings.ts";
+import { having, mapped } from "./changed.ts";
 import { newSecretId } from "./secretId.ts";
+import { isStale } from "./synced.ts";
 
 /**
  * The operator's secrets as this client shows them: `loading` until the
@@ -65,6 +68,9 @@ export type SecretsView =
       readonly listFailure: SecretsFailure | null;
       readonly stale: boolean;
     };
+
+/** What reading the list came to. */
+type Listed = Pick<Extract<SecretsView, { readonly _tag: "ready" }>, "secrets" | "listFailure">;
 
 /** Why a request about secrets did not take effect. */
 export type SecretsFailure =
@@ -128,13 +134,14 @@ export class Secrets extends Context.Service<
       asked: AskedValues,
     ) => Effect.Effect<SecretsResult<ReadonlyArray<Secret>>>;
     readonly update: (id: SecretId, changes: SecretChanges) => Effect.Effect<SecretsResult<Secret>>;
+    /** Deletes the secret, which goes at once and comes back if the server refuses. */
     readonly remove: (id: SecretId) => Effect.Effect<SecretsResult>;
-    readonly setAccess: (
-      id: SecretId,
-      access: SecretAccess,
-    ) => Effect.Effect<SecretsResult<Secret>>;
-    /** Whether the person's own browser fills the login for them (decision 0114). */
-    readonly setForYou: (id: SecretId, forYou: boolean) => Effect.Effect<SecretsResult<Secret>>;
+    /** Which bots may use the secret, shown at once and as it was again if the server refuses. */
+    readonly setAccess: (id: SecretId, access: SecretAccess) => Effect.Effect<SecretsResult>;
+    /** Whether the person's own browser fills the login for them (decision 0114), shown as `setAccess`. */
+    readonly setForYou: (id: SecretId, forYou: boolean) => Effect.Effect<SecretsResult>;
+    /** Whether the server has yet to answer a deletion or a switch. */
+    readonly saving: Readable<boolean>;
     /** One value of a secret, which the server records as shown on this device. */
     readonly reveal: (
       id: SecretId,
@@ -255,91 +262,122 @@ const secretsResult = <A>(exit: Exit.Exit<A, CommandError | NotPaired>): Secrets
   };
 };
 
+const sameAccess = (a: SecretAccess, b: SecretAccess): boolean =>
+  a._tag === "every-bot"
+    ? b._tag === "every-bot"
+    : b._tag === "bots" &&
+      a.botIds.length === b.botIds.length &&
+      a.botIds.every((id) => b.botIds.includes(id));
+
+const withSecrets =
+  (next: (secrets: ReadonlyArray<Secret>) => ReadonlyArray<Secret>) =>
+  (view: SecretsView): SecretsView => {
+    if (view._tag === "loading" || view.secrets === null) return view;
+    const secrets = next(view.secrets);
+    return secrets === view.secrets ? view : { ...view, secrets };
+  };
+
+const withAccess = (id: SecretId, access: SecretAccess) =>
+  withSecrets((secrets) =>
+    mapped(secrets, (secret) =>
+      secret.id === id && !sameAccess(secret.access, access) ? { ...secret, access } : secret,
+    ),
+  );
+
+const withForYou = (id: SecretId, forYou: boolean) =>
+  withSecrets((secrets) =>
+    mapped(secrets, (secret) => (secret.id === id ? having(secret, { forYou }) : secret)),
+  );
+
+const withoutSecret = (id: SecretId) =>
+  withSecrets((secrets) =>
+    secrets.some((secret) => secret.id === id)
+      ? secrets.filter((secret) => secret.id !== id)
+      : secrets,
+  );
+
 export const layer = Layer.effect(
   Secrets,
   Effect.gen(function* () {
     const connection = yield* Connection;
     const roster = yield* Roster;
     const random = yield* SecureRandom.SecureRandom;
-    const view = new Cell<SecretsView>({ _tag: "loading" });
+    const actions = yield* Actions;
+    const view = yield* makePending<SecretsView, J3RpcClient, NotPaired>({
+      initial: { _tag: "loading" },
+      connection,
+      commandId: actions.commandId,
+    });
 
-    const showSecrets = latestRead(
-      (listed: {
-        readonly secrets: ReadonlyArray<Secret> | null;
-        readonly listFailure: SecretsFailure | null;
-      }) =>
-        view.update((current) => (current._tag === "ready" ? { ...current, ...listed } : current)),
-    );
-    const notListed = { secrets: null, listFailure: null };
+    const notListed: Listed = { secrets: null, listFailure: null };
     const refused = (error: CommandError) =>
-      Effect.succeed({ secrets: null, listFailure: { _tag: "refused", error } as const });
+      Effect.succeed<Listed>({ secrets: null, listFailure: { _tag: "refused", error } });
 
-    /** Follows the secrets' state on one socket, reading the list whenever it may have changed. */
-    const follow = (client: J3RpcClient) => {
-      let listed: number | null = null;
-      return client["secrets.status"]().pipe(
-        Stream.runForEach((status) =>
-          Effect.gen(function* () {
-            view.update((current) => {
-              const kept = current._tag === "ready" && status.state === "ready";
-              return {
-                _tag: "ready",
-                status,
-                secrets: kept ? current.secrets : null,
-                listFailure: kept ? current.listFailure : null,
-                stale: false,
-              };
-            });
-            if (status.state !== "ready") {
-              listed = null;
-              return yield* showSecrets(Effect.succeed(notListed));
+    const list = Effect.fnUntraced(function* (client: J3RpcClient) {
+      // Addresses and cards only from a server that keeps them: an older one takes no payload.
+      const withAddresses = yield* roster.addressesOn(client);
+      const withCards = yield* roster.cardsOn(client);
+      return yield* client["secrets.list"](
+        withAddresses || withCards
+          ? {
+              ...(withAddresses ? { withAddresses } : {}),
+              ...(withCards ? { withCards } : {}),
             }
-            if (listed === status.revision) return;
-            listed = status.revision;
-            // Addresses and cards only from a server that keeps them: an older one takes no payload.
-            const withAddresses = yield* roster.addressesOn(client);
-            const withCards = yield* roster.cardsOn(client);
-            yield* showSecrets(
-              client["secrets.list"](
-                withAddresses || withCards
-                  ? {
-                      ...(withAddresses ? { withAddresses } : {}),
-                      ...(withCards ? { withCards } : {}),
-                    }
-                  : undefined,
-              ).pipe(
-                Effect.map((secrets) => ({ secrets, listFailure: null })),
-                Effect.catchTags({
-                  // No longer ready before the list came back: the next status says so.
-                  Conflict: (error) =>
-                    error.reason === "secrets-unavailable"
-                      ? Effect.succeed(notListed)
-                      : refused(error),
-                  NotFound: refused,
-                  Invalid: refused,
-                }),
-                Effect.catchDefect(() =>
-                  Effect.succeed({ secrets: null, listFailure: { _tag: "unexpected" } as const }),
-                ),
-              ),
-            );
-          }),
+          : undefined,
+      ).pipe(
+        Effect.map((secrets): Listed => ({ secrets, listFailure: null })),
+        Effect.catchTags({
+          // No longer ready before the list came back: the next status says so.
+          Conflict: (error) =>
+            error.reason === "secrets-unavailable" ? Effect.succeed(notListed) : refused(error),
+          NotFound: refused,
+          Invalid: refused,
+        }),
+        Effect.catchDefect(() =>
+          Effect.succeed<Listed>({ secrets: null, listFailure: { _tag: "unexpected" } }),
         ),
       );
-    };
+    });
+
+    // The revision the list shown was read at or after, on the socket that told it.
+    let listedAt: { readonly client: J3RpcClient; readonly revision: number } | null = null;
+
+    /**
+     * The secrets' state on one socket, each time with the list as it is then:
+     * read when its revision moved, and null when it is the one shown.
+     */
+    const frames = (client: J3RpcClient) =>
+      client["secrets.status"]().pipe(
+        Stream.mapEffect((status) =>
+          Effect.suspend(() => {
+            if (status.state !== "ready") return Effect.succeed(notListed);
+            const shown = listedAt?.client === client && listedAt.revision === status.revision;
+            return shown ? Effect.succeed(null) : list(client);
+          }).pipe(Effect.map((listed) => ({ status, listed }))),
+        ),
+      );
 
     yield* connection
       .eachSession((client) =>
-        follow(client).pipe(
-          Effect.andThen(Effect.never),
-          Effect.ensuring(
-            Effect.sync(() =>
-              view.update((current) =>
-                current._tag === "ready" && !current.stale ? { ...current, stale: true } : current,
+        view
+          .follow(client, frames(client), ({ status, listed }, current) => {
+            listedAt = status.state === "ready" ? { client, revision: status.revision } : null;
+            const { secrets, listFailure } =
+              listed ?? (current._tag === "ready" ? current : notListed);
+            return { _tag: "ready", status, secrets, listFailure, stale: false };
+          })
+          .pipe(
+            Effect.andThen(Effect.never),
+            Effect.ensuring(
+              Effect.sync(() =>
+                view.confirm((current) =>
+                  current._tag === "ready" && !current.stale
+                    ? { ...current, stale: true }
+                    : current,
+                ),
               ),
             ),
           ),
-        ),
       )
       .pipe(Effect.forkScoped);
 
@@ -348,10 +386,36 @@ export const layer = Layer.effect(
     ): Effect.Effect<SecretsResult<A>> =>
       connection.call(use).pipe(Effect.exit, Effect.map(secretsResult));
 
+    /** Makes a change to the saved secrets, drawn before its answer. */
+    const change = <R>(made: {
+      readonly id: SecretId;
+      readonly sets?: string;
+      readonly apply: (view: SecretsView) => SecretsView;
+      readonly send: (client: J3RpcClient) => Effect.Effect<R, CommandError | RpcClientError>;
+      readonly answered?: (answer: R) => (view: SecretsView) => SecretsView;
+    }): Effect.Effect<SecretsResult> =>
+      view
+        .run({
+          about: [made.id],
+          ...(made.sets === undefined ? {} : { sets: made.sets }),
+          apply: (current) => (isStale(current) ? current : made.apply(current)),
+          // These requests take no command id: each may run again as it stands.
+          send: made.send,
+          answered: made.answered ?? (() => made.apply),
+        })
+        .pipe(
+          Effect.asVoid,
+          // The later change says how it went.
+          Effect.catchTag("Superseded", () => Effect.void),
+          Effect.exit,
+          Effect.map(secretsResult),
+        );
+
     const newId = newSecretId(random);
 
     return Secrets.of({
-      view,
+      view: view.drawn,
+      saving: view.unsaved,
       add: Effect.fn("Secrets.add")(function* (secret: NewSecret, entry: EntryId | null) {
         const id = yield* newId;
         return yield* request((client) =>
@@ -376,15 +440,31 @@ export const layer = Layer.effect(
       update: Effect.fn("Secrets.update")(function* (id: SecretId, changes: SecretChanges) {
         return yield* request((client) => client["secrets.update"]({ id, changes }));
       }),
-      remove: Effect.fn("Secrets.remove")(function* (id: SecretId) {
-        return yield* request((client) => client["secrets.delete"]({ id }));
-      }),
-      setAccess: Effect.fn("Secrets.setAccess")(function* (id: SecretId, access: SecretAccess) {
-        return yield* request((client) => client["secrets.setAccess"]({ id, access }));
-      }),
-      setForYou: Effect.fn("Secrets.setForYou")(function* (id: SecretId, forYou: boolean) {
-        return yield* request((client) => client["secrets.setForYou"]({ id, forYou }));
-      }),
+      remove: Effect.fn("Secrets.remove")((id: SecretId) =>
+        change({
+          id,
+          apply: withoutSecret(id),
+          send: (client) => client["secrets.delete"]({ id }),
+        }),
+      ),
+      setAccess: Effect.fn("Secrets.setAccess")((id: SecretId, access: SecretAccess) =>
+        change({
+          id,
+          sets: `${id} access`,
+          apply: withAccess(id, access),
+          send: (client) => client["secrets.setAccess"]({ id, access }),
+          // The server leaves out a bot deleted meanwhile.
+          answered: (secret) => withAccess(id, secret.access),
+        }),
+      ),
+      setForYou: Effect.fn("Secrets.setForYou")((id: SecretId, forYou: boolean) =>
+        change({
+          id,
+          sets: `${id} forYou`,
+          apply: withForYou(id, forYou),
+          send: (client) => client["secrets.setForYou"]({ id, forYou }),
+        }),
+      ),
       reveal: Effect.fn("Secrets.reveal")(function* (id: SecretId, field: SecretField) {
         return yield* request((client) => client["secrets.reveal"]({ id, field }));
       }),

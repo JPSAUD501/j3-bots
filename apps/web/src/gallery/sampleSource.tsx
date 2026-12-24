@@ -23,6 +23,7 @@ import {
   placedMessage,
   providerGate,
   quotedAt,
+  reactionsWith,
   rewrittenQuotes,
   ROOM_MEMBERS,
   sentQuotes,
@@ -88,11 +89,11 @@ import type { SearchMessages } from "@j3-bots/client-runtime/react";
 import { sampleConnectorAppAccess } from "./sampleConnectorApps";
 import { sampleBotApps, sampleBotAppServer } from "./sampleBotApps";
 import { ShellSourceProvider, type ShellSource } from "../shell/source";
-import { ordered, rowOf, type DraftEntry, withOwnReaction } from "./entries";
+import { ordered, rowOf, type DraftEntry } from "./entries";
 import { ids, SAMPLE_NOW, sampleTeam, type SampleTeam } from "./sample";
 import { sampleSentEvents } from "./usageData";
 import { sampleBrowser } from "./sampleBrowser";
-import { copySample, sampleSecrets } from "./sampleSecrets";
+import { sampleSecrets, sampleSecretsIntents } from "./sampleSecrets";
 import { sampleTelegramIntents } from "./sampleTelegram";
 import { sampleVoice } from "./sampleVoice";
 import { galleryVariants } from "./variants";
@@ -891,27 +892,27 @@ function sampleIntents(
       update((s) =>
         updateEntry(s, entryId, (e) =>
           e._tag === "message" && e.reactions !== undefined
-            ? { ...e, reactions: withOwnReaction(e.reactions, emoji) }
+            ? { ...e, reactions: reactionsWith(e.reactions, emoji) }
             : e,
         ),
       ),
-    stopBot: (botId) => update((s) => updateBot(s, botId, setState({ _tag: "idle" }))),
-    forceStopBot: (botId) =>
+    stopBot: ({ id }) => update((s) => updateBot(s, id, setState({ _tag: "idle" }))),
+    forceStopBot: ({ id }) =>
       update((s) =>
-        updateBot(s, botId, (bot) => ({ ...bot, state: { _tag: "idle" }, forceStop: false })),
+        updateBot(s, id, (bot) => ({ ...bot, state: { _tag: "idle" }, forceStop: false })),
       ),
     setBrowser: (bot, enabled) =>
       update((s) => updateBot(s, bot.id, (current) => ({ ...current, browser: enabled }))),
     stopRoom: (roomId) => stopSampleRoom(roomId),
     forceStopRoom: (roomId) => stopSampleRoom(roomId),
-    setRoutineEnabled: (routineId, enabled) =>
+    setRoutineEnabled: ({ id }, enabled) =>
       update((s) => ({
         ...s,
         routines: Object.fromEntries(
           Object.entries(s.routines).map(([botId, list]) => [
             botId,
             list.map((r) =>
-              r.id === routineId ? { ...r, enabled, nextRunAt: enabled ? r.nextRunAt : null } : r,
+              r.id === id ? { ...r, enabled, nextRunAt: enabled ? r.nextRunAt : null } : r,
             ),
           ]),
         ),
@@ -964,6 +965,7 @@ function sampleIntents(
             : { _tag: "idle" },
           settingsHeld: false,
           forceStop: false,
+          stopping: false,
           opening: true,
           openingStarted: canSpeak,
           suggestedReply: null,
@@ -1293,7 +1295,7 @@ function sampleIntents(
       openedItself: () => {},
       setOpenAfterUpdate: () => {},
     },
-    secrets: { ...secrets, copy: copySample },
+    secrets: sampleSecretsIntents(secrets),
     telegram: sampleTelegramIntents(
       () => get().telegram,
       (change) => update((s) => ({ ...s, telegram: change(s.telegram) })),
@@ -1436,6 +1438,7 @@ function toData(state: State, secrets: SecretsView, searchMessages: SearchMessag
       stale: false,
     },
     connected: true,
+    rosterStale: false,
     signInUnencrypted: false,
     serverVersion: "0.21.0",
     secrets,
@@ -1565,6 +1568,7 @@ export function useSampleSource({
         opening={state.connectorsOpening}
         aside={state.settingsOpen}
         connectors={state.connectors}
+        stale={false}
         bots={botsOf(state)}
         skills={state.skills}
         connected

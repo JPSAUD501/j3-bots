@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { loadedList, refusedWith } from "@j3-bots/client-runtime";
+import { loadedList } from "@j3-bots/client-runtime";
 import {
   appsInDetails,
   asksYou,
@@ -22,6 +22,7 @@ import {
   useJ3Client,
   useMemory,
   usePairs,
+  useReadable,
   useRoutines,
 } from "@j3-bots/client-runtime/react";
 import {
@@ -32,6 +33,7 @@ import {
   memoryFileName,
   pairLine,
   permissionModeText,
+  routineSwitchFailureText,
   routineLines,
 } from "@j3-bots/client-runtime/wording";
 import {
@@ -252,10 +254,10 @@ export function BotDetails({
               />
             </Profile>
 
-            {stop === "offered" && (
+            {(stop === "offered" || stop === "stopping") && (
               <StopRow
-                label={t("details.stop")}
-                onPress={() => stopFocus.stopped(actions.stop(bot))}
+                label={stop === "stopping" ? t("details.stopping") : t("details.stop")}
+                onPress={stop === "stopping" ? null : () => stopFocus.stopped(actions.stop(bot))}
               />
             )}
             {stop === "force" && (
@@ -639,18 +641,12 @@ function RoutineRow({
         value={routine.enabled}
         onChange={(enabled) =>
           void client.setRoutineEnabled(routine.id, enabled).then((result) => {
-            if (result._tag === "failed") {
-              say(
-                t(
-                  refusedWith(result, "watches-full")
-                    ? "routine.resumeWatchesFull"
-                    : enabled
-                      ? "routine.resumeFailed"
-                      : "routine.pauseFailed",
-                  { name: routine.name },
-                ),
-              );
-            }
+            const text = routineSwitchFailureText(
+              result,
+              { name: routine.name, enabled },
+              ctx.i18n,
+            );
+            if (text !== null) say(text);
           })
         }
       />
@@ -667,6 +663,9 @@ function BrowserRow({ bot, needsSetup }: { readonly bot: Bot; readonly needsSetu
   const { t } = usePresentation().i18n;
   const client = useJ3Client();
   const say = useSay();
+  // The switch is a permission: it is changed only from what the server has now.
+  const roster = useReadable(client.roster);
+  const unreached = roster._tag === "ready" && roster.stale;
   const { name } = bot.profile;
   return (
     <View className="flex-row items-start gap-3">
@@ -676,6 +675,7 @@ function BrowserRow({ bot, needsSetup }: { readonly bot: Bot; readonly needsSetu
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-base text-foreground">{t("details.browser.use")}</Text>
         <Text className="text-sm text-muted-foreground">{t("details.browser.hint", { name })}</Text>
+        {unreached && <Quiet>{t("connection.changes.offline")}</Quiet>}
         {bot.browser && botStop(bot) !== "hidden" && (
           <Text className="text-sm text-muted-foreground">
             {t("details.browser.offStops", { name })}
@@ -691,12 +691,10 @@ function BrowserRow({ bot, needsSetup }: { readonly bot: Bot; readonly needsSetu
       <Switch
         accessibilityLabel={t("details.browser.use")}
         value={bot.browser}
+        disabled={unreached}
         onChange={(enabled) =>
-          void client.updateBot(bot.id, { browser: enabled }).then((result) => {
-            if (result._tag !== "failed") return;
-            // The switch shows the bot as the server has it, so a failure leaves nothing to keep.
-            client.dismissBotSave(bot.id);
-            say(t("details.browser.failed", { name }));
+          void client.setBrowser(bot.id, enabled).then((result) => {
+            if (result._tag === "failed") say(t("details.browser.failed", { name }));
           })
         }
       />

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { SecretsFailure, SecretsHandle, SecretsResult } from "@j3-bots/client-runtime";
+import type { SecretsHandle, SecretsResult } from "@j3-bots/client-runtime";
 import { clockTime, secretClipboard } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
-import { activityTime } from "@j3-bots/client-runtime/wording";
+import { activityTime, secretChangeFailureText } from "@j3-bots/client-runtime/wording";
 import {
   ADDRESS_FIELDS,
   type AddressFields,
@@ -25,6 +25,7 @@ import { useI18n } from "../i18n.ts";
 import type { Screens } from "../navigation.tsx";
 import { usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
+import { useSay } from "../toast.tsx";
 import { Body, Button, Centered } from "../ui.tsx";
 import {
   AccessChoice,
@@ -203,11 +204,13 @@ function SecretDetails({
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
-  const failureText = useSecretsFailureText();
+  const say = useSay();
+  const unreached = useUnreached(secrets);
   const shown = useShownValues();
-  const [deleteFailure, setDeleteFailure] = useState<SecretsFailure | null>(null);
   // A login can be for the person only on a server that fills theirs.
   const personLogins = useReadable(useJ3Client().personLogins);
+  const forPerson =
+    (personLogins && secret.kind._tag === "login") || secret.kind._tag === "address";
   return (
     <>
       <Section>
@@ -243,23 +246,34 @@ function SecretDetails({
           <Quiet>{t("secrets.lastShown", { when: activityTime(secret.lastReveal.at, ctx) })}</Quiet>
         )}
       </Section>
-      {((personLogins && secret.kind._tag === "login") || secret.kind._tag === "address") && (
-        <ForYou secret={secret} secrets={secrets} />
+      {(unreached || forPerson) && (
+        <Section>
+          {unreached && <Quiet>{t("connection.changes.offline")}</Quiet>}
+          {forPerson && <ForYou secret={secret} secrets={secrets} />}
+        </Section>
       )}
       <AllowedBots secret={secret} secrets={secrets} />
       <Section>
-        <Problem>{deleteFailure === null ? null : failureText(deleteFailure)}</Problem>
         <View className="flex-row flex-wrap justify-end gap-2">
           <DeleteButton
             label={t("secrets.delete")}
             title={t("secrets.deleteTitle", { name: secret.name })}
             body={t("secrets.deleteBody")}
             cancel={t("secrets.cancel")}
-            onDelete={async () => {
-              setDeleteFailure(null);
-              const result = await secrets.remove(secret.id);
-              if (result._tag === "done") onDeleted();
-              else setDeleteFailure(result.failure);
+            disabled={unreached}
+            onDelete={() => {
+              // Its screen goes first, so it never shows the secret gone.
+              onDeleted();
+              void secrets.remove(secret.id).then((result) => {
+                if (result._tag !== "failed") return;
+                const text = secretChangeFailureText(
+                  "delete",
+                  secret.name,
+                  result.failure,
+                  ctx.i18n,
+                );
+                if (text !== null) say(text);
+              });
             }}
           />
           <Button variant="secondary" label={t("secrets.edit")} onPress={onEdit} />
@@ -428,13 +442,40 @@ function CodeNow({
 }
 
 /**
+ * Whether the server cannot be reached now: a deletion, and who may use a
+ * secret, then wait, so what shows is always what holds.
+ */
+function useUnreached(secrets: SecretsHandle): boolean {
+  const view = useReadable(secrets.view);
+  return view._tag === "ready" && view.stale;
+}
+
+/**
+ * What a switch of who may use a secret needs: whether it waits (`unreached`).
+ * `changed` says in a toast a change that did not take: the switch is then as
+ * it was.
+ */
+function useAccessChange(secret: Secret, secrets: SecretsHandle) {
+  const i18n = useI18n();
+  const say = useSay();
+  return {
+    unreached: useUnreached(secrets),
+    changed: (result: Promise<SecretsResult>) =>
+      void result.then((ended) => {
+        if (ended._tag !== "failed") return;
+        const text = secretChangeFailureText("change", secret.name, ended.failure, i18n);
+        if (text !== null) say(text);
+      }),
+  };
+}
+
+/**
  * Whether the desktop app's browser fills the login for the person, apart
  * from the bots that may use it (decision 0114), changed as soon as they flip it.
  */
 function ForYou({ secret, secrets }: { readonly secret: Secret; readonly secrets: SecretsHandle }) {
   const { t } = useI18n();
-  const failureText = useSecretsFailureText();
-  const { busy, failure, run } = useSecretsRequest();
+  const { unreached, changed } = useAccessChange(secret, secrets);
   return (
     <View className="gap-1">
       <SwitchRow
@@ -445,10 +486,9 @@ function ForYou({ secret, secrets }: { readonly secret: Secret; readonly secrets
             : "desktopBrowser.logins.forYou.hint",
         )}
         value={secret.forYou}
-        onChange={(forYou) => run(() => secrets.setForYou(secret.id, forYou))}
-        readOnly={busy}
+        onChange={(forYou) => changed(secrets.setForYou(secret.id, forYou))}
+        readOnly={unreached}
       />
-      <Problem>{failure === null ? null : failureText(failure)}</Problem>
     </View>
   );
 }
@@ -462,16 +502,14 @@ function AllowedBots({
   readonly secrets: SecretsHandle;
 }) {
   const { t } = useI18n();
-  const failureText = useSecretsFailureText();
-  const { busy, failure, run } = useSecretsRequest();
+  const { unreached, changed } = useAccessChange(secret, secrets);
   return (
     <Section title={t("secrets.bots")}>
       <AccessChoice
         access={secret.access}
-        onChange={(access) => run(() => secrets.setAccess(secret.id, access))}
-        readOnly={busy}
+        onChange={(access) => changed(secrets.setAccess(secret.id, access))}
+        readOnly={unreached}
       />
-      <Problem>{failure === null ? null : failureText(failure)}</Problem>
     </Section>
   );
 }

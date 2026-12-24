@@ -91,6 +91,12 @@ export interface BotStanding {
    * and no Force stop of that turn waits for the engine yet.
    */
   readonly forceStop: boolean;
+  /**
+   * Whether a Stop of the bot has a session whose work it has not seen end,
+   * and the bot is at nothing that Stop does not end (`Bot.stopping`). The
+   * server's own Stop of a single turn is not one.
+   */
+  readonly stopping: boolean;
   /** Whether it is at a request on a person's screen (`Bot.onScreen`). */
   readonly onScreen: boolean;
   /**
@@ -351,6 +357,49 @@ export const layer = Layer.effect(
       `,
     });
 
+    /**
+     * Each bot whose Stops still wait for a session's work to end, unless it
+     * is also at work a new Stop would end and none of them does: a turn, or
+     * the background work that holds its settings, in another session, or a
+     * request on a person's screen begun after the last of them.
+     */
+    const unsettledStops = SqlSchema.findAll({
+      Request: BotIds,
+      Result: Found,
+      execute: (botIds) => sql`
+        WITH stopping AS (
+          SELECT p.bot_id, t.session_id, p.created_at FROM stop_targets t
+          JOIN stops p ON p.id = t.stop_id JOIN sessions s ON s.id = t.session_id
+          WHERE ${sql.in("p.bot_id", botIds)} AND p.scope = 'bot' AND p.engine_turn_id IS NULL
+            AND t.stopped_at IS NULL AND s.lost_at IS NULL
+        )
+        SELECT DISTINCT bot_id FROM stopping
+        WHERE NOT EXISTS (
+          SELECT 1 FROM sessions s
+          WHERE s.bot_id = stopping.bot_id AND s.lost_at IS NULL
+            AND s.id NOT IN (SELECT session_id FROM stopping)
+            AND (
+              EXISTS (
+                SELECT 1 FROM turns
+                WHERE turns.session_id = s.id AND turns.engine_turn_id = s.admitted_turn_id
+                  AND turns.finished_at IS NULL
+              )
+              OR (
+                s.purpose = 'main' AND s.retired_at IS NULL
+                AND s.settings_pending > 0 AND s.settings_held = 1
+              )
+            )
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM screen_requests r JOIN entries e ON e.id = r.entry_id
+          WHERE r.ended IS NULL AND e.conversation_bot_id = stopping.bot_id
+            AND r.started_at > (
+              SELECT MAX(last.created_at) FROM stopping last WHERE last.bot_id = stopping.bot_id
+            )
+        )
+      `,
+    });
+
     const screenRuns = SqlSchema.findAll({
       Request: BotIds,
       Result: Found,
@@ -426,6 +475,7 @@ export const layer = Layer.effect(
         providers: new Map((yield* providers(botIds)).map((row) => [row.id, row.provider_id])),
         held: new Set((yield* heldSessions(botIds)).map((row) => row.bot_id)),
         ignoring: new Set((yield* ignoringSessions(botIds)).map((row) => row.bot_id)),
+        stopping: new Set((yield* unsettledStops(botIds)).map((row) => row.bot_id)),
         onScreen: new Set((yield* screenRuns(botIds)).map((row) => row.bot_id)),
         openings: byBot(yield* openingWakes(botIds)),
         lastTurns: Map.groupBy(yield* lastTurns(botIds), (row) => row.bot_id),
@@ -553,6 +603,7 @@ export const layer = Layer.effect(
           state: state._tag === "working" || out === 0 ? state : { ...state, littleOnes: out },
           settingsHeld: found.held.has(botId),
           forceStop: found.ignoring.has(botId),
+          stopping: found.stopping.has(botId),
           onScreen: found.onScreen.has(botId),
           opening: opening === undefined ? "none" : opening.started ? "started" : "to-come",
           moment: momentOf(botId, found),

@@ -8,7 +8,7 @@ import type {
   SecretsView,
 } from "@j3-bots/client-runtime";
 import { secretsFailureText } from "@j3-bots/client-runtime/wording";
-import type { Bot, EntryId, SecretAccess } from "@j3-bots/contracts";
+import type { Bot, EntryId, Secret, SecretAccess } from "@j3-bots/contracts";
 import type * as Redacted from "effect/Redacted";
 import { type ReactNode, useId } from "react";
 import { useBots, useI18n } from "../../app/context";
@@ -24,7 +24,13 @@ import { Switch } from "../ui/switch";
  * the clipboard still holds it; a browser cannot read the clipboard back to
  * tell, so there it stays until something else is copied.
  */
-export type SecretsIntents = Omit<SecretsHandle, "view"> & {
+export type SecretsIntents = Omit<SecretsHandle, "view" | "remove" | "setAccess" | "setForYou"> & {
+  /** Deletes a secret, which goes at once; one the server kept comes back, and the person is told. */
+  readonly remove: (secret: Secret) => void;
+  /** Which bots may use a secret, shown at once, as `remove`. */
+  readonly setAccess: (secret: Secret, access: SecretAccess) => void;
+  /** Whether the person's own browser fills it for them, shown at once, as `remove`. */
+  readonly setForYou: (secret: Secret, forYou: boolean) => void;
   readonly copy: (value: Redacted.Redacted<string>) => Promise<boolean>;
 };
 
@@ -163,7 +169,10 @@ export function SwitchLine({
 }) {
   const id = useId();
   return (
-    <label htmlFor={id} className="flex min-h-9 items-center gap-3 text-sm">
+    <label
+      htmlFor={id}
+      className="flex min-h-9 items-center gap-3 text-sm has-data-disabled:text-muted-foreground"
+    >
       <span className="flex-1">{label}</span>
       <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </label>
@@ -207,7 +216,7 @@ export function AccessPicker({
         <ul className="flex flex-col">
           {bots.map((bot) => (
             <li key={bot.id}>
-              <label className="flex min-h-9 items-center gap-3 text-sm pointer-coarse:min-h-11">
+              <label className="flex min-h-9 items-center gap-3 text-sm has-data-disabled:text-muted-foreground pointer-coarse:min-h-11">
                 <Checkbox
                   checked={access.botIds.includes(bot.id)}
                   disabled={disabled}

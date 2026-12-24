@@ -19,6 +19,7 @@ import * as RefusedNames from "../web/RefusedNames.ts";
 import * as TestDomain from "./domain.ts";
 import * as TestUpdates from "./update.ts";
 
+export { BotApps } from "../apps/BotApps.ts";
 export { Attachments } from "../attachments/Attachments.ts";
 export { CurrentDevice, DeviceAuth } from "../auth/DeviceAuth.ts";
 export { Bookmarks } from "../bookmarks/Bookmarks.ts";
@@ -31,6 +32,7 @@ export { Secrets } from "../secrets/Secrets.ts";
 export { Usage } from "../turns/Usage.ts";
 export { Browser } from "../browser/Browser.ts";
 export type { FakePageHost } from "@j3-bots/browser/testing";
+export { botPublishes } from "./apps.ts";
 export { botOpens, by, TestServerBrowser } from "./browser.ts";
 export { TestCloudSpeech } from "./cloudSpeech.ts";
 export { TestDiskSpace } from "./diskSpace.ts";

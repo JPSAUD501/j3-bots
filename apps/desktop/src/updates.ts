@@ -74,6 +74,8 @@ export type UpdateEvent =
   | { readonly _tag: "restart-cancelled" }
   /** The operator stays on a page of the browser with work not saved, so the restart they asked for is off. */
   | { readonly _tag: "restart-declined" }
+  /** A save began while the browser's pages were asked about the restart the operator wants. */
+  | { readonly _tag: "restart-held" }
   /** The operator chose the releases the app follows. */
   | { readonly _tag: "channel-chosen"; readonly channel: UpdateChannel }
   /** The operator turned "Update automatically" on or off. */
@@ -256,6 +258,8 @@ const decide = (current: Updates, event: UpdateEvent): Step => {
         ? go(kept, { _tag: "downloaded", version: phase.version, restart: "offered" })
         : stay(kept);
     }
+    case "restart-held":
+      return phase._tag === "installing" ? restart(current, phase.version) : stay(current);
     case "channel-chosen":
       if (event.channel === current.channel || !mayChooseChannel(current)) return stay(current);
       // What was found or downloaded on the other channel is not offered.

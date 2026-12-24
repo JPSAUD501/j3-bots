@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { AppChanges, IntentResult } from "@j3-bots/client-runtime";
+import type { BotAppChange, IntentResult } from "@j3-bots/client-runtime";
 import { useJ3Client } from "@j3-bots/client-runtime/react";
 import type { BotAppId, BotAppVersion } from "@j3-bots/contracts";
 import { useMemo } from "react";
@@ -8,7 +8,7 @@ import { useSay } from "../toast.tsx";
 
 /** What the person does to their bot apps (decision 0131); each change resolves true once the server took it. */
 export interface BotAppIntents {
-  readonly update: (appId: BotAppId, changes: AppChanges) => Promise<boolean>;
+  readonly update: (appId: BotAppId, changes: BotAppChange) => Promise<boolean>;
   readonly remove: (appId: BotAppId) => Promise<boolean>;
   /** The versions the server keeps, newest first; null when they could not be read. */
   readonly versions: (appId: BotAppId) => Promise<ReadonlyArray<BotAppVersion> | null>;
@@ -21,22 +21,28 @@ export function useBotAppIntents(): BotAppIntents {
   const { t } = useI18n();
   const say = useSay();
   return useMemo<BotAppIntents>(() => {
-    const told =
-      (appId: BotAppId, failed: "apps.changeFailed" | "apps.deleteFailed") =>
-      (result: IntentResult) => {
+    // Named as the library does when the change is made: a deleted app leaves it at once.
+    const told = (appId: BotAppId, failed: "apps.changeFailed" | "apps.deleteFailed") => {
+      const library = client.apps.library.get();
+      const name =
+        library._tag === "ready"
+          ? (library.value.apps.find((app) => app.id === appId)?.name ?? null)
+          : null;
+      return (result: IntentResult) => {
         if (result._tag === "done") return true;
-        const library = client.apps.library.get();
-        const name =
-          library._tag === "ready"
-            ? (library.value.apps.find((app) => app.id === appId)?.name ?? null)
-            : null;
         if (name !== null) say(t(failed, { name }));
         return false;
       };
+    };
     return {
-      update: (appId, changes) =>
-        client.apps.update(appId, changes).then(told(appId, "apps.changeFailed")),
-      remove: (appId) => client.apps.remove(appId).then(told(appId, "apps.deleteFailed")),
+      update: (appId, changes) => {
+        const said = told(appId, "apps.changeFailed");
+        return client.apps.update(appId, changes).then(said);
+      },
+      remove: (appId) => {
+        const said = told(appId, "apps.deleteFailed");
+        return client.apps.remove(appId).then(said);
+      },
       versions: (appId) =>
         client.apps
           .versions(appId)

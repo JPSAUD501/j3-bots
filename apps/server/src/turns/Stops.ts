@@ -472,6 +472,8 @@ export const layer = Layer.effect(
         yield* ledger.cancelWakes(caused.map((wake) => wake.id));
       }
       yield* sql.afterCommit(signals.stops.fire);
+      // The roster shows the bot stopping (`BotStates`).
+      if (scope._tag === "bot") yield* changes.touch({ _tag: "bot", botId });
       // A routine run whose attempt waited is settled now, and its side
       // session retired.
       if (pending.some((wake) => wake.kind === "routine")) {

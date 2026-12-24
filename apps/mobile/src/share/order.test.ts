@@ -23,6 +23,7 @@ const bot = (
     state: { _tag: "idle" },
     settingsHeld: false,
     forceStop: false,
+    stopping: false,
     opening: false,
     openingStarted: false,
     browser: false,

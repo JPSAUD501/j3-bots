@@ -9,7 +9,7 @@ import { useI18n } from "../i18n.ts";
 import { useBots } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
-import { CardFrame, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
+import { CardFrame, useOutcomeFocus, useSubmitting, useTold } from "./CardFrame.tsx";
 import { Icon } from "../components/Icon.tsx";
 
 type Ask = BrowserExtensionAskEntry["ask"];
@@ -61,6 +61,7 @@ export function ExtensionAskCard({ entry }: { readonly entry: BrowserExtensionAs
   const i18n = useI18n();
   const { t } = i18n;
   const client = useJ3Client();
+  const told = useTold();
   const submitting = useSubmitting(entry.id);
   const pending = entry.status === "pending";
   const { outcome, answered } = useOutcomeFocus(pending);
@@ -73,7 +74,7 @@ export function ExtensionAskCard({ entry }: { readonly entry: BrowserExtensionAs
   const answer = (yes: boolean) => {
     if (submitting) return;
     answered();
-    void client.answerCard(entry.id, yes ? { _tag: "browser-extension" } : { _tag: "dismiss" });
+    told(client.answerCard(entry.id, yes ? { _tag: "browser-extension" } : { _tag: "dismiss" }));
   };
   return (
     <CardFrame icon={Puzzle} title={t(words.title, { name })} attention={pending}>

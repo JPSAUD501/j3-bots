@@ -85,7 +85,7 @@ export const sampleThemesIntents = ({
     });
     return Promise.resolve({ _tag: "done", value: theme });
   },
-  remove: (themeId) => {
+  remove: ({ id: themeId }) => {
     const library = get();
     set({
       ...library,
@@ -93,7 +93,6 @@ export const sampleThemesIntents = ({
       defaultTheme: library.defaultTheme === themeId ? ThemeId.make("palco") : library.defaultTheme,
       ...(library.theme === themeId ? { theme: ThemeId.make("palco") } : {}),
     });
-    return Promise.resolve({ _tag: "done", value: undefined });
   },
   pickTheme: (themeId) => {
     set({ ...get(), defaultTheme: themeId, theme: themeId });

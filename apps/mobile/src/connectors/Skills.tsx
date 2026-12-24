@@ -27,6 +27,7 @@ import { useI18n } from "../i18n.ts";
 import type { Screens } from "../navigation.tsx";
 import { useBotList, usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
+import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
 import { OpenRow, PageSection } from "./parts.tsx";
 
@@ -250,24 +251,23 @@ function RemoveSkill({
 }) {
   const { t } = useI18n();
   const intents = useJ3Client().skills;
-  const [failed, setFailed] = useState(false);
+  const say = useSay();
+  if (!connected) return null;
   return (
-    <View className="items-start gap-2 border-t border-border pt-5">
-      {connected && (
-        <DeleteButton
-          label={t("skills.remove")}
-          title={t("skills.remove.title", { name: skill.name })}
-          body={t("skills.remove.body")}
-          cancel={t("skills.remove.cancel")}
-          onDelete={async () => {
-            setFailed(false);
-            const result = await intents.remove(skill.scope, skill.name);
-            if (result._tag === "done") onRemoved();
-            else setFailed(true);
-          }}
-        />
-      )}
-      <Problem>{failed ? t("skills.remove.failed") : null}</Problem>
+    <View className="items-start border-t border-border pt-5">
+      <DeleteButton
+        label={t("skills.remove")}
+        title={t("skills.remove.title", { name: skill.name })}
+        body={t("skills.remove.body")}
+        cancel={t("skills.remove.cancel")}
+        onDelete={() => {
+          // Its screen goes first, so it never shows the skill gone.
+          onRemoved();
+          void intents.remove(skill.scope, skill.name).then((result) => {
+            if (result._tag === "failed") say(t("skills.remove.failed", { name: skill.name }));
+          });
+        }}
+      />
     </View>
   );
 }

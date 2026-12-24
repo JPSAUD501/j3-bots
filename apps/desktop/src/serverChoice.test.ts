@@ -10,6 +10,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import { ExportFailed } from "./localServer/exportProcess.ts";
 import type * as Home from "./localServer/home.ts";
 import * as LocalHost from "./localServer/localHost.ts";
@@ -134,6 +135,28 @@ describe("naming the server", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
+  it.effect("answers when emptying the storage hangs, and tries again only once that ended", () =>
+    Effect.gen(function* () {
+      const { choice, page, done, settings } = yield* setUp(yield* settingsFile());
+      const ends = yield* Deferred.make<void>();
+      const slow: ServerChoice.Page = {
+        ...page,
+        clearStorage: Effect.andThen(Deferred.await(ends), page.clearStorage),
+      };
+      const first = yield* Effect.forkChild(choice.connect("192.168.1.20:3737", slow));
+      yield* TestClock.adjust("1 minute");
+      assert.deepStrictEqual(yield* Fiber.join(first), { _tag: "refused", reason: "not-saved" });
+
+      const second = yield* Effect.forkChild(choice.connect("192.168.1.20:3737", page));
+      yield* TestClock.adjust("1 second");
+      assert.deepStrictEqual(done, []);
+      yield* Deferred.succeed(ends, undefined);
+      assert.deepStrictEqual(yield* Fiber.join(second), { _tag: "connected", server: SERVER });
+      assert.deepStrictEqual(done, ["clear (server none)", "clear (server none)"]);
+      assert.strictEqual((yield* settings.get).server, SERVER);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("refuses while a server is kept, without checking or touching the page", () =>
     Effect.gen(function* () {
       const file = yield* settingsFile(
@@ -196,7 +219,7 @@ describe("running the bots on this computer", () => {
         const { choice, page, done, settings } = yield* setUp(file);
         assert.strictEqual(yield* choice.useThisComputer(page), "changed");
         assert.deepStrictEqual(done, [
-          "clear (server http://192.168.1.20:3737)",
+          "clear (server none)",
           "start local server",
           "open home (server http://127.0.0.1:3747)",
         ]);
@@ -206,6 +229,32 @@ describe("running the bots on this computer", () => {
         // Chosen again: its next sign-in, which replaces the device, needs no asking.
         assert.deepStrictEqual(now.localDevice, { id: DEVICE, current: false });
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("keeps no server while emptying the storage hangs, and asks where the bots live", () =>
+    Effect.gen(function* () {
+      const file = yield* settingsFile(JSON.stringify({ mode: "remote", server: SERVER }));
+      const { choice, page, done, settings } = yield* setUp(file);
+      const starts = yield* Deferred.make<void>();
+      const ends = yield* Deferred.make<void>();
+      const slow: ServerChoice.Page = {
+        ...page,
+        clearStorage: Deferred.succeed(starts, undefined).pipe(
+          Effect.andThen(Deferred.await(ends)),
+          Effect.andThen(page.clearStorage),
+        ),
+      };
+      const first = yield* Effect.forkChild(choice.useThisComputer(slow));
+      yield* Deferred.await(starts);
+      yield* TestClock.adjust("1 minute");
+      assert.strictEqual(yield* Fiber.join(first), "failed");
+      assert.deepStrictEqual(done, ["open home (server none)"]);
+      assert.isNull((yield* settings.get).mode);
+
+      yield* Deferred.succeed(ends, undefined);
+      assert.strictEqual(yield* choice.useThisComputer(page), "changed");
+      assert.strictEqual((yield* settings.get).server, LOCAL);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.effect(
@@ -735,7 +784,7 @@ describe("moving the bots away from this computer", () => {
         );
         const { choice, page, done, settings } = yield* setUp(file);
         assert.strictEqual(yield* choice.useThisComputer(page), "changed");
-        assert.deepStrictEqual(done, [`clear (server ${SERVER})`, `open home (server ${LOCAL})`]);
+        assert.deepStrictEqual(done, ["clear (server none)", `open home (server ${LOCAL})`]);
         assert.deepInclude(yield* settings.get, { mode: "local", server: LOCAL });
         assert.strictEqual((yield* settings.get).moved?.file, EXPORT);
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

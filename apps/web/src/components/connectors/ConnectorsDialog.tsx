@@ -4,10 +4,11 @@ import type { ConnectorsPlace } from "@j3-bots/client-runtime/presentation";
 import { grantText, lastChangeText } from "@j3-bots/client-runtime/wording";
 import type { Bot, Connector, ConnectorId, Skill } from "@j3-bots/contracts";
 import { ArrowLeftIcon, ChevronRightIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
 import { useHeldWhileClosing } from "../../lib/useHeldWhileClosing";
 import { Button } from "../ui/button";
+import { ConfirmRemoval } from "../ui/confirm";
 import { dialogBackdrop, DialogHeader, panelDialog } from "../ui/dialog";
 import { SkeletonRows } from "../ui/skeleton";
 import { ConnectorPage } from "./ConnectorPage";
@@ -28,6 +29,8 @@ interface ConnectorsDialogProps {
   readonly aside: boolean;
   /** Null until they load. */
   readonly connectors: ReadonlyArray<Connector> | null;
+  /** The connectors are as last heard, not as the server has them now: which bots may use one waits. */
+  readonly stale: boolean;
   readonly bots: ReadonlyArray<Bot>;
   /** Every bot's skills and each bot's own; null until they load. */
   readonly skills: ReadonlyArray<Skill> | null;
@@ -103,6 +106,10 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
   const place = stack.at(-1) ?? { _tag: "home" };
   const go = (next: ConnectorsPlace | SkillPlace) => setStack([...stack, next]);
   const back = () => setStack(stack.slice(0, -1));
+  const skill = place._tag === "skill" ? skillAt(props.skills, place) : null;
+  // Asked here: a skill's page goes as it is removed.
+  const [removing, setRemoving] = useState<Skill | null>(null);
+  const page = useRef<HTMLDivElement>(null);
 
   return (
     <>
@@ -124,7 +131,7 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
         closeLabel={t("connectors.close")}
         onClose={onClose}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={page} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
         {place._tag === "home" && (
           <Home
             connectors={props.connectors}
@@ -142,6 +149,7 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
               props.connectors?.find((candidate) => candidate.id === place.connectorId) ?? null
             }
             loading={props.connectors === null}
+            stale={props.stale}
             signInOnOpen={place.signIn}
             bots={props.bots}
             connected={props.connected}
@@ -152,15 +160,31 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
         {place._tag === "skill" && (
           <SkillPage
             key={`${place.scope._tag === "bot" ? place.scope.botId : "all-bots"}/${place.name}`}
-            skill={skillAt(props.skills, place)}
+            skill={skill}
             loading={props.skills === null}
             bots={props.bots}
             connected={props.connected}
             intents={props.skillsIntents}
-            onRemoved={back}
+            onRemove={() => setRemoving(skill)}
           />
         )}
       </div>
+      <ConfirmRemoval
+        about={removing}
+        question={({ name }) => ({
+          title: t("skills.remove.title", { name }),
+          body: t("skills.remove.body"),
+          cancel: t("skills.remove.cancel"),
+          confirm: t("skills.remove"),
+        })}
+        onConfirm={(removed) => {
+          // Its page goes first, so it never shows the skill gone.
+          back();
+          props.skillsIntents.remove(removed);
+        }}
+        onClose={() => setRemoving(null)}
+        focusAfter={() => page.current}
+      />
     </>
   );
 }
@@ -190,7 +214,9 @@ function Home({
   const { t } = i18n;
   return (
     <div className="flex flex-col gap-5 px-4 py-4">
-      {!connected && <p className="text-sm text-muted-foreground">{t("connectors.offline")}</p>}
+      {!connected && (
+        <p className="text-sm text-muted-foreground">{t("connection.changes.offline")}</p>
+      )}
       <Group title={t("connectors.yours")}>
         {connectors === null ? (
           <SkeletonRows />

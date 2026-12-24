@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type MentionLabel, type Revealed, retryAction } from "@j3-bots/client-runtime";
+import {
+  type IntentResult,
+  type MentionLabel,
+  type Revealed,
+  retryAction,
+} from "@j3-bots/client-runtime";
 import {
   addressed,
   arrivalCounts,
@@ -42,7 +47,12 @@ import {
   useReadable,
   useSelected,
 } from "@j3-bots/client-runtime/react";
-import { dividerTime, heldHelloText, resendLabel } from "@j3-bots/client-runtime/wording";
+import {
+  dividerTime,
+  heldHelloText,
+  resendLabel,
+  retryFailureText,
+} from "@j3-bots/client-runtime/wording";
 import type {
   Bot,
   BotAppId,
@@ -915,6 +925,17 @@ function QuietRoom({ room, bottom }: { readonly room: Room; readonly bottom: num
   );
 }
 
+/** Says in a toast that a message sent again, or a turn run again, did not take: its Retry stays. */
+const useRetried = () => {
+  const i18n = usePresentation().i18n;
+  const say = useSay();
+  return (result: Promise<IntentResult>) =>
+    void result.then((ended) => {
+      const text = retryFailureText(ended, i18n);
+      if (text !== null) say(text);
+    });
+};
+
 /** What opens the settings a notice names, or null for a notice that names none. */
 const settingsOpener = (botId: BotId | null, open: (botId: BotId) => void) =>
   botId === null ? null : () => open(botId);
@@ -959,6 +980,7 @@ export const Row = memo(function Row({
 }) {
   const ctx = usePresentation();
   const client = useJ3Client();
+  const retried = useRetried();
   // A message moves itself as it arrives; anything else settles in.
   const [settles] = useState(arriving);
   const entering = enteringWhen(settles, settleIn(springs.soft));
@@ -1011,7 +1033,7 @@ export const Row = memo(function Row({
           {entry._tag === "notice" ? (
             <NoticeLine
               entry={entry}
-              onRetry={() => void client.retryNotice(entry.id)}
+              onRetry={() => retried(client.retryNotice(entry.id))}
               onOpenConversation={() => {
                 if (entry.notice._tag === "waiting-in-conversation") {
                   onOpen({ _tag: "bot", botId: entry.notice.botId });
@@ -1222,6 +1244,7 @@ function ServerMessage({
   readonly openingHold: OpeningHold | null;
 }) {
   const client = useJ3Client();
+  const retried = useRetried();
   const bots = useBots();
   const highlighted = useHighlighted(room);
   const submitting = useSelected(
@@ -1240,7 +1263,7 @@ function ServerMessage({
       speaker={room !== null && author._tag === "bot" ? author.botId : null}
       // The server's entry keeps no names picked: what it mentions goes by its name now.
       mentionable={highlighted(message, [])}
-      onRetry={() => void client.retryMessage(message.id)}
+      onRetry={() => retried(client.retryMessage(message.id))}
       submitting={submitting}
       openingHold={openingHold}
     />

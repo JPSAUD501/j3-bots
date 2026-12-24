@@ -112,6 +112,8 @@ interface Entry {
   opening: number;
   /** The version whose writability was asked, once a newer one is out. */
   checked: number | null;
+  /** Whether it is asked if the app takes writes again, once out of the archive. */
+  reopening: boolean;
   ended: boolean;
 }
 
@@ -315,9 +317,27 @@ export function botAppLives(first: BotAppSurroundings, unstage: (appId: BotAppId
   };
 
   /**
+   * Starts an app again once the server takes its writes: a frame told that it
+   * only reads stays so. Until then it can still be read.
+   */
+  const reopen = (entry: Entry) => {
+    if (entry.reopening) return;
+    entry.reopening = true;
+    const run = entry.opening;
+    void now()
+      .client.apps.open(entry.live.app.id)
+      .then((result) => {
+        entry.reopening = false;
+        if (entry.ended || entry.opening !== run) return;
+        if (result._tag === "opened" && result.view.writable) entry.live.reload();
+      });
+  };
+
+  /**
    * Follows the library for one app: deleted, its frame goes; archived, it
-   * stops writing; a newer version out, one nobody holds is let go, and one
-   * in view asks whether the version it shows still writes.
+   * stops writing, and starts again once it is out of the archive; a newer
+   * version out, one nobody holds is let go, and one in view asks whether the
+   * version it shows still writes.
    */
   const follow = (entry: Entry) => {
     const appId = entry.live.app.id;
@@ -329,7 +349,11 @@ export function botAppLives(first: BotAppSurroundings, unstage: (appId: BotAppId
     }
     if (summary.archived) entry.host?.readOnly("archived");
     const shown = entry.state.get().version;
-    if (shown === null || summary.version <= shown) return;
+    if (shown === null) return;
+    if (summary.version <= shown) {
+      if (!summary.archived && entry.host?.status() === "read-only") reopen(entry);
+      return;
+    }
     if (entry.holds === 0) {
       end(entry, "A newer version of the app is out.");
       return;
@@ -381,6 +405,7 @@ export function botAppLives(first: BotAppSurroundings, unstage: (appId: BotAppId
       sizes: { inline: blank, fullscreen: blank, pip: blank },
       opening: 0,
       checked: null,
+      reopening: false,
       ended: false,
     };
     return entry;
