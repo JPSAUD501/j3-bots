@@ -46,7 +46,9 @@ export interface Listening {
   /** What there is to hear the person has changed: what is called or recorded from now on goes there. */
   readonly hearing: (hearing: ScreenHearing) => void;
   /** What the app says of the call, or of a recording. */
-  readonly cue: (cue: Exclude<ScreenEarsCue, { readonly _tag: "hush" }>) => void;
+  readonly cue: (cue: Exclude<ScreenEarsCue, { readonly _tag: "hush" | "unsaid" }>) => void;
+  /** Forgets what was said and nothing heard yet, and goes on listening. */
+  readonly forget: () => void;
   /**
    * Lets the microphone go at once, and resolves when nothing hears it any
    * more. What was said still counts, even what nothing heard yet, unless it
@@ -122,6 +124,22 @@ export const listen = ({
   let voiceAt = Number.NEGATIVE_INFINITY;
   let wasVoice = false;
   let silence: number | undefined;
+  /** How far behind the call was lately, in ms, and when. */
+  let behinds: ReadonlyArray<{ readonly at: number; readonly ms: number }> = [];
+
+  /** How far behind what the call hears is, in ms; nothing while that is not known. */
+  const behindNow = () => {
+    const ms = (microphone?.behind() ?? 0) * 1_000;
+    return Number.isFinite(ms) ? ms : 0;
+  };
+  const seeBehind = () => {
+    const now = performance.now();
+    behinds = [...behinds.filter(({ at }) => now - at < LAST_WORDS), { at: now, ms: behindNow() }];
+  };
+  /** The most a word that comes now was behind as it was heard: words take a while to come, and a silence is left out at once. */
+  const wordsBehind = () => Math.max(behindNow(), ...behinds.map(({ ms }) => ms));
+  /** They speak, or words of theirs are still to come. */
+  const sayVoiced = () => say({ _tag: "voiced", behind: behindNow() });
 
   const words = () => {
     window.clearTimeout(silence);
@@ -147,15 +165,18 @@ export const listen = ({
     if (at !== null) say({ _tag: "unlisten" });
     at = null;
   };
-  const send = (phrase: Float32Array | null) => {
+  /** Sends a recording that ended `behind` ms ago. */
+  const send = (phrase: Float32Array | null, behind = 0) => {
     if (phrase === null || at === null) return;
     const seconds = phrase.length / SCREEN_SPEECH_RATE;
-    say({ _tag: "phrase", id: at, seconds, wav: wavOf(phrase, SCREEN_SPEECH_RATE) });
+    say({ _tag: "phrase", id: at, seconds, behind, wav: wavOf(phrase, SCREEN_SPEECH_RATE) });
   };
 
   const stop = (dropped = false) => {
     if (dropped) {
       hears = false;
+      // A call takes a while to end, and hears nothing more of it.
+      microphone?.hold();
       letGo.resolve();
     }
     stopping ??= (async () => {
@@ -173,8 +194,9 @@ export const listen = ({
         // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- what ends the call sets it meanwhile
         while (hears && (microphone?.behind() ?? 0) > 0) {
           voiceAt = performance.now();
+          seeBehind();
           // Its words are still to come: the person has not stopped, for the bot.
-          say({ _tag: "voiced" });
+          sayVoiced();
           await Promise.race([after(CATCHING_UP), letGo.promise]);
         }
         if (hears && performance.now() - voiceAt < LAST_WORDS) {
@@ -199,7 +221,9 @@ export const listen = ({
     begin(null);
     hears = true;
     now({ by, takes: true });
-    for (const { piece, voiced } of waiting) send(phrases.take(piece, voiced));
+    for (const [nth, { piece, voiced }] of waiting.entries()) {
+      send(phrases.take(piece, voiced), (waiting.length - 1 - nth) * PIECE);
+    }
     waiting = [];
     if (stopping !== null) send(phrases.rest());
     heardAtLast.resolve();
@@ -262,7 +286,7 @@ export const listen = ({
         heard: (text) => {
           if (over || !hears) return;
           said();
-          say({ _tag: "piece", text });
+          say({ _tag: "piece", text, behind: wordsBehind() });
         },
         ended: () => dropped("unavailable"),
       });
@@ -306,10 +330,11 @@ export const listen = ({
         if (waiting.length > WAITING) waiting.shift();
       }
       if (!hears) return;
+      seeBehind();
       // Of what was said before, the words are still on their way.
       if (speaks || behind) {
         voiceAt = performance.now();
-        say({ _tag: "voiced" });
+        sayVoiced();
       }
       send(phrases?.take(piece, voiced) ?? null);
     },
@@ -359,6 +384,10 @@ export const listen = ({
       else if (cue._tag === "worded") said();
       // A recording was not written down: what the person says is lost on it.
       else if (cue._tag === "deaf") finish(cue.reason);
+    },
+    forget: () => {
+      waiting = [];
+      microphone?.drop();
     },
     stop,
   };

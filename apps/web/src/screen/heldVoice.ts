@@ -6,8 +6,8 @@
 /** The name the worklet registers its processor by, which the page creates its node with. */
 export const HELD_VOICE = "j3-held-voice";
 
-/** What the page tells the worklet: to keep the sound, or to give it, what it kept first. */
-export type HeldVoiceAsk = "hold" | "play";
+/** What the page tells the worklet: to keep the sound, to give it, what it kept first, or to forget what it kept. */
+export type HeldVoiceAsk = "hold" | "play" | "drop";
 /** What the worklet tells the page: how far what it gives is behind what is said now, in seconds. */
 export interface HeldVoiceTold {
   readonly behind: number;
@@ -68,6 +68,12 @@ export class HeldVoice {
 
   play(): void {
     this.holding = false;
+  }
+
+  drop(): void {
+    this.kept.length = 0;
+    this.given = 0;
+    this.quiet = 0;
   }
 
   /** How far what it gives is behind what is said now, in seconds. */

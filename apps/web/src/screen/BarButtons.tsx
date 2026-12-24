@@ -161,7 +161,7 @@ export function Worded({
       title={title}
       aria-disabled={disabled || undefined}
       className={cn(
-        "pressable flex h-7 shrink-0 items-center gap-1.5 rounded-pill px-3 text-[13px] font-semibold whitespace-nowrap aria-disabled:cursor-default aria-disabled:opacity-50",
+        "pressable flex h-7 max-w-full shrink-0 items-center gap-1.5 rounded-pill px-3 text-[13px] font-semibold whitespace-nowrap aria-disabled:cursor-default aria-disabled:opacity-50",
         FOCUS,
         noDrag,
         solid ? "bg-(--bar-ink) text-(--bar-fill)" : "bg-(--bar-soft)",

@@ -138,7 +138,8 @@ const openLink = Effect.fn("test.openLink")(function* (device = "dev_1") {
     });
   const request = ({ text }: { readonly text: string }, seen: ScreenPicture | null = picture) =>
     ask({ _tag: "written", text, offer: null }, seen);
-  const speak = (text: string, over: boolean) => ask({ _tag: "said", text, over }, picture);
+  const speak = (text: string, over: boolean) =>
+    ask({ _tag: "said", text, over, since: null }, picture);
   return { say, next, reply, looked, ask, request, speak, closed, serving };
 });
 
@@ -464,7 +465,13 @@ it.effect("says how much of a text was typed, when it was stopped in the middle 
       assert.deepStrictEqual(typed.command, { _tag: "type", text: "The meeting is on" });
       yield* link.looked(
         { id: reply, commands: [typed] },
-        { said: { text: "Write that the meeting is on Tuesday, no, Wednesday", over: true } },
+        {
+          said: {
+            text: "Write that the meeting is on Tuesday, no, Wednesday",
+            over: true,
+            since: null,
+          },
+        },
       );
       yield* link.reply;
       assert.include(models[0]?.turns[1]?.text, "`type : The meeting is on` ran.");
@@ -595,7 +602,10 @@ it.effect("does what the person says while they say it, and keeps all they said"
       yield* link.speak("Open the", false);
       const first = yield* link.reply;
       assert.deepStrictEqual([first.commands, first.next], [[], "words"]);
-      yield* link.looked(first, { said: { text: "Open the orders", over: false }, picture: null });
+      yield* link.looked(first, {
+        said: { text: "Open the orders", over: false, since: null },
+        picture: null,
+      });
       const second = yield* link.reply;
       assert.deepStrictEqual(
         [second.commands.map(({ tag }) => tag), second.next],
@@ -605,7 +615,7 @@ it.effect("does what the person says while they say it, and keeps all they said"
       const third = yield* link.reply;
       assert.strictEqual(third.next, "words");
       yield* link.looked(third, {
-        said: { text: "Open the orders, please", over: true },
+        said: { text: "Open the orders, please", over: true, since: null },
         picture: null,
       });
       assert.strictEqual((yield* link.reply).next, "nothing");
@@ -643,7 +653,7 @@ it.effect("cuts a reply short for what the person says next, and tells the bot w
         { id: reply, commands: [{ id }] },
         {
           outcome: { _tag: "not-done", reason: "said" },
-          said: { text: "Open the orders, no, wait", over: false },
+          said: { text: "Open the orders, no, wait", over: false, since: null },
         },
       );
       assert.strictEqual((yield* link.reply).next, "words");
@@ -673,7 +683,7 @@ it.effect("answers what was said while a reply that broke off was asked for agai
       while (models[0]?.turns.length !== 2) yield* Effect.yieldNow;
       yield* link.looked(
         { id: reply, commands: [] },
-        { said: { text: "Open the orders, no, the customers", over: true } },
+        { said: { text: "Open the orders, no, the customers", over: true, since: null } },
       );
       assert.strictEqual((yield* link.reply).commands.length, 1);
       const text = models[0]?.turns[2]?.text;
@@ -698,7 +708,10 @@ it.effect("tells the model again what one it never began to answer was to tell i
       });
       const { reply } = yield* link.next("reply");
       while (models[0]?.turns.length !== 2) yield* Effect.yieldNow;
-      yield* link.looked({ id: reply, commands: [] }, { said: { text: "Hurry", over: true } });
+      yield* link.looked(
+        { id: reply, commands: [] },
+        { said: { text: "Hurry", over: true, since: null } },
+      );
       yield* link.reply;
       const text = models[0]?.turns[2]?.text;
       assert.include(text, "the screen had changed there");
@@ -716,11 +729,11 @@ it.effect("ends minutes of talk it did nothing about as if nothing had been aske
       yield* link.speak("So, as I", false);
       let last = yield* link.reply;
       for (let looks = 1; looks < 80; looks++) {
-        yield* link.looked(last, { said: { text: `So, as I ${looks}`, over: false } });
+        yield* link.looked(last, { said: { text: `So, as I ${looks}`, over: false, since: null } });
         last = yield* link.reply;
       }
       assert.strictEqual(last.next, "words");
-      yield* link.looked(last, { said: { text: "So, as I said", over: false } });
+      yield* link.looked(last, { said: { text: "So, as I said", over: false, since: null } });
       assert.strictEqual((yield* link.next("reply-end")).next, "nothing");
       assert.deepStrictEqual(yield* runsOf(bot.id), []);
     }),
@@ -737,7 +750,9 @@ it.effect("goes on with what it was at after words that ask nothing, and ends on
         },
       ]);
       yield* link.request({ text: "Save it" });
-      yield* link.looked(yield* link.reply, { said: { text: "Hm, nice.", over: true } });
+      yield* link.looked(yield* link.reply, {
+        said: { text: "Hm, nice.", over: true, since: null },
+      });
       const idle = yield* link.reply;
       assert.strictEqual(idle.next, "look");
       yield* link.looked(idle);
@@ -808,7 +823,7 @@ it.effect(
         const question = { _tag: "question", text: "Delete it?", told: null, before: "" } as const;
         assert.deepStrictEqual(yield* heard("Go on then", question), { _tag: "yes" });
         // Nothing on the screen has that number.
-        assert.deepStrictEqual(yield* heard("Open it", free), { _tag: "other" });
+        assert.deepStrictEqual(yield* heard("Open it", free), { _tag: "unknown" });
       }),
     ),
 );

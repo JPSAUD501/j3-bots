@@ -105,6 +105,7 @@ export function ScreenBarLive({ app }: { readonly app: DesktopScreen }) {
         setLeaving(hearing);
         return;
       case "hush":
+      case "unsaid":
       case "listening":
       case "worded":
       case "deaf":

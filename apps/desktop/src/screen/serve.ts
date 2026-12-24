@@ -437,7 +437,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
                 const from = reach.systemPoint({ x: 0, y: 0 }, bounds);
                 const to = reach.systemPoint({ x: bounds.width, y: bounds.height }, bounds);
                 const on = { ...from, width: to.x - from.x, height: to.y - from.y };
-                const placed = placedOf(things, (at) => pointOn(at, on, picture));
+                const placed = placedOf(things, on, picture);
                 return { placed, whole: whole && placed.length > 0 };
               }),
               namesAt: (at) => reads.namesAt(reach.systemPoint(at, bounds)),
@@ -488,6 +488,9 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
         },
         leave: () => {
           Queue.offerUnsafe(events, { _tag: "gone" });
+        },
+        unsaid: () => {
+          runFork(windows.cue({ _tag: "unsaid" }));
         },
       });
       run = current;
@@ -659,7 +662,7 @@ export const serve = Effect.fn("desktop.screen")(function* (options: ScreenOptio
         case "voiced":
           return Effect.sync(() => run?.spoken(what));
         case "phrase":
-          run?.spoken({ _tag: "recorded", seconds: what.seconds });
+          run?.spoken({ _tag: "recorded", seconds: what.seconds, behind: what.behind });
           return say({ type: "phrase", id: what.id, wav: what.wav });
         case "again":
           return wish === null ? begin : ask(wish);

@@ -191,6 +191,9 @@ export const makeEars = ({
       if (cue._tag === "hush") {
         left = true;
         end(true);
+      } else if (cue._tag === "unsaid") {
+        void last?.stop(true);
+        current?.listening?.forget();
       } else {
         last?.cue(cue);
         current?.listening?.cue(cue);

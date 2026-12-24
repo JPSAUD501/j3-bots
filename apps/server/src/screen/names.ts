@@ -65,6 +65,8 @@ export const makeNames = Effect.fn("ScreenNames.make")(function* (
         );
       take(cutter.end());
       if (names.length > 0) yield* tell(true);
+      // The next is opened as soon as this one served, and not with its first picture.
+      yield* aside.ready(account);
     },
     Effect.catchTag("ScreenModelFailed", ({ reason, detail }) =>
       Effect.logWarning("What is on a screen was not named").pipe(

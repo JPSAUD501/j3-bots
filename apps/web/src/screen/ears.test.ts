@@ -64,6 +64,7 @@ const bench = (refused: MicrophoneFailure | null = null) => {
         hold: () => {
           microphone.held = true;
         },
+        drop: () => {},
         behind: () => microphone.behind,
         stop: () => {
           microphone.open = false;
@@ -135,8 +136,8 @@ describe("the bar's microphone", () => {
     calls[0]?.heard("Cli");
     calls[0]?.heard("ck send");
     expect(said.slice(1)).toEqual([
-      { _tag: "piece", text: "Cli" },
-      { _tag: "piece", text: "ck send" },
+      { _tag: "piece", text: "Cli", behind: 0 },
+      { _tag: "piece", text: "ck send", behind: 0 },
     ]);
   });
 
@@ -161,6 +162,20 @@ describe("the bar's microphone", () => {
     expect(microphones).toHaveLength(2);
   });
 
+  it("forgets what nothing heard yet once the bot is stopped, and listens on", async () => {
+    const { ears, cue, said, sound, wait } = bench();
+    ears.expect("en");
+    await wait();
+    await sound(0.3, 1);
+    cue({ _tag: "unsaid" });
+    ears.hearing({ live: null, phrases: "OpenAI" }, "en");
+    await sound(0.002, 2);
+    expect(said).toEqual([{ ...LISTENS, offer: null }]);
+    await sound(0.3, 1);
+    await sound(0.002, 2);
+    expect(said.filter(({ _tag }) => _tag === "phrase")).toHaveLength(1);
+  });
+
   it("goes off at once when the person says so, with their last words still heard, and stays off", async () => {
     const { ears, said, calls, microphones, sound, wait, begun } = bench();
     await begun();
@@ -175,7 +190,7 @@ describe("the bar's microphone", () => {
     await wait();
     expect(said.slice(-3)).toEqual([
       { _tag: "mute" },
-      { _tag: "piece", text: "send it" },
+      { _tag: "piece", text: "send it", behind: 0 },
       { _tag: "unlisten" },
     ]);
     // The next bot on the screen.
@@ -202,7 +217,7 @@ describe("the bar's microphone", () => {
     await wait();
     expect(said.filter(({ _tag }) => _tag !== "voiced").slice(-3)).toEqual([
       { _tag: "mute" },
-      { _tag: "piece", text: "open the orders" },
+      { _tag: "piece", text: "open the orders", behind: 0 },
       { _tag: "unlisten" },
     ]);
   });
@@ -332,7 +347,7 @@ describe("the bar's microphone", () => {
     calls[0]?.reached(false);
     expect(ears.state.get()).toMatchObject({ _tag: "on", by: null, takes: false });
     calls[0]?.heard("Click");
-    expect(said.at(-1)).toEqual({ _tag: "piece", text: "Click" });
+    expect(said.at(-1)).toEqual({ _tag: "piece", text: "Click", behind: 0 });
     calls[0]?.reached(true);
     expect(ears.state.get()).toMatchObject({ _tag: "on", by: "ChatGPT" });
   });

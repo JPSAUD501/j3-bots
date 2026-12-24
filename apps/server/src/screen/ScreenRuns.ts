@@ -311,6 +311,8 @@ export const layer = Layer.effect(
             return yield* run.looked(frame);
           case "glance":
             return yield* run.glance(frame);
+          case "hears":
+            return yield* run.hears;
           case "heard":
             return yield* run.heard(frame);
           case "answered":

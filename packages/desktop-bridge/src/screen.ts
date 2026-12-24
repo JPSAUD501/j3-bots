@@ -222,16 +222,19 @@ const Call = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_S
  *
  * - `hush`: the screen went out of the person's sight, or the bot is leaving
  *   it: it goes off.
+ * - `unsaid`: the bot was stopped. What they said until now, and nothing heard
+ *   yet, is heard no more; the microphone stays as it is.
  * - `listening`: the live voice's end of the call the page offered, and the
  *   account it is on, by its name.
  * - `worded`: there were words in a recording.
  * - `deaf`: there is no call, or it ended, or a recording was not written
  *   down.
  *
- * But for `hush`, each names the `listen` it is about by its `id`.
+ * But for the first two, each names the `listen` it is about by its `id`.
  */
 export const ScreenEarsCue = Schema.Union([
   Schema.TaggedStruct("hush", {}),
+  Schema.TaggedStruct("unsaid", {}),
   Schema.TaggedStruct("listening", { id: ScreenListenId, account: Label, answer: Call }),
   Schema.TaggedStruct("worded", { id: ScreenListenId }),
   Schema.TaggedStruct("deaf", { id: ScreenListenId, reason: ScreenRequestFailure }),
@@ -311,7 +314,8 @@ export type ScreenBarPart = typeof ScreenBarPart.Type;
  * - `piece`: the next of what the live voice heard, as it comes, often a part
  *   of a word. `phrase`: a recording of what the person just said, as a WAV
  *   file (`SCREEN_SPEECH_RATE`), with the `id` of its `listen`. `voiced`: they speak right now, which is
- *   known sooner than any word.
+ *   known sooner than any word, or have words still to come. What they said
+ *   before something heard them is heard late: each says how far `behind` that is, in ms.
  * - `answer`: to the bot's question; `did`: the step it showed is done.
  * - `stop`: the bot, not the run; `again`: the last request once more;
  *   `close`: the run.
@@ -342,12 +346,14 @@ export const ScreenBarSaid = Schema.Union([
   Schema.TaggedStruct("unlisten", {}),
   Schema.TaggedStruct("piece", {
     text: Schema.String.check(Schema.isMaxLength(MAX_SCREEN_REQUEST_LENGTH)),
+    behind: Schema.Finite,
   }),
-  Schema.TaggedStruct("voiced", {}),
+  Schema.TaggedStruct("voiced", { behind: Schema.Finite }),
   Schema.TaggedStruct("phrase", {
     id: ScreenListenId,
-    /** How long it is, up to now. */
+    /** How long it is. */
     seconds: Schema.Finite,
+    behind: Schema.Finite,
     wav: Schema.Uint8Array.check(
       Schema.isMinLength(1),
       Schema.isMaxLength(MAX_SCREEN_SPEECH_BYTES),

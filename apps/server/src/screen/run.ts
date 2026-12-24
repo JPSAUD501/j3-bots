@@ -129,6 +129,8 @@ export interface ScreenRun {
   readonly looked: (looked: Looked) => Effect.Effect<void>;
   /** Shows the model the screen while no request runs, and has what is on it named. */
   readonly glance: (glance: Glance) => Effect.Effect<void>;
+  /** The person's microphone is on. */
+  readonly hears: Effect.Effect<void>;
   /** Says what the person's words mean for what is on the screen as they say them. */
   readonly heard: (heard: Heard) => Effect.Effect<void>;
   /** Takes the person's answer to a question of the request that runs. */
@@ -267,12 +269,10 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
 
   let seat: Seat | null = null;
   // The first conversation opens with the link, so the first request finds it ready.
-  let next: Fiber.Fiber<Exit.Exit<Seat, RequestFailed>> | null = yield* prepare;
-  // Those that judge the person's words come after it, which is waited for first.
-  yield* Fiber.join(next).pipe(
-    Effect.andThen(Effect.suspend(() => judge.ready(account))),
-    Effect.forkIn(seats),
-  );
+  const opening = yield* prepare;
+  let next: typeof opening | null = opening;
+  /** Whether the person's microphone was on: only what they say aloud is judged. */
+  let hears = false;
 
   const leaveSeat = Effect.gen(function* () {
     if (seat === null) return;
@@ -320,7 +320,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
     account = to;
     left = rest;
     yield* leaveSeats;
-    yield* judge.ready(to);
+    if (hears) yield* judge.ready(to);
     yield* input.moved(to);
   });
 
@@ -618,6 +618,7 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
             ? {
                 text: said.text,
                 over: said.over,
+                since: saidMore ? said.since : null,
                 kind: wish._tag === "written" ? "during" : asking ? "begins" : "goes-on",
               }
             : null,
@@ -876,6 +877,16 @@ export const makeRun = Effect.fn("ScreenRun.make")(function* (input: RunInput) {
       if (latest === null) return;
       if (isWorking()) yield* names.of(account, latest, pictures);
       else yield* FiberHandle.run(glances, lookAhead(latest, glance.pointer));
+    }),
+    hears: Effect.suspend(() => {
+      if (hears) return Effect.void;
+      hears = true;
+      // Those that judge their words come after the first conversation, which is waited for.
+      return Fiber.join(opening).pipe(
+        Effect.andThen(Effect.suspend(() => judge.ready(account))),
+        Effect.forkIn(seats),
+        Effect.asVoid,
+      );
     }),
     heard: (heard) => Effect.suspend(() => judge.of(account, heard)),
     answered: (id, yes) => Effect.suspend(() => kept?.answered(id, yes) ?? Effect.void),

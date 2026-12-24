@@ -8,7 +8,7 @@ import {
 } from "@j3-bots/contracts";
 import type { ScreenSpot } from "@j3-bots/desktop-bridge/screen";
 import type * as Effect from "effect/Effect";
-import { contains, type Rectangle, type Size } from "./geometry.ts";
+import { areaOn, contains, pointOn, type Rectangle, type Size } from "./geometry.ts";
 import type { SystemPoint, Thing } from "./hands/hands.ts";
 import { wordsOf } from "./words.ts";
 
@@ -71,12 +71,18 @@ const holds = (outer: Rectangle, inner: Rectangle): boolean =>
   inner.x + inner.width <= outer.x + outer.width &&
   inner.y + inner.height <= outer.y + outer.height;
 
-/** `things` on the picture that `toPicture` finds their places on. */
+/**
+ * `things` on a `picture` of the screen at `on`, in the units they are placed
+ * in. One on another screen is not there: the bot was never shown that.
+ */
 export const placedOf = (
   things: ReadonlyArray<Thing>,
-  toPicture: (at: SystemPoint) => ScreenPoint | null,
+  on: Rectangle,
+  picture: Size,
 ): ReadonlyArray<Placed> => {
+  const toPicture = (at: SystemPoint) => pointOn(at, on, picture);
   const named = things
+    .filter(({ area }) => areaOn(area, on, picture) !== null)
     .map((thing) => ({ ...thing, key: keyOf(thing.name) }))
     .filter(({ key }) => key !== "");
   // A row and the link that is all there is in it are one thing: the inner of the two.

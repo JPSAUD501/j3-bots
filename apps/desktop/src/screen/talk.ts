@@ -80,16 +80,16 @@ export interface Stretch {
 export interface Talk {
   /** The microphone is on: words come `live`, as they are said, or a recording at a time. */
   readonly begin: (live: boolean) => void;
-  /** The next of what is heard live, often a part of a word. */
-  readonly piece: (text: string, now: number) => void;
+  /** The next of what is heard live, often a part of a word, that much `behind` when it was said, in ms. */
+  readonly piece: (text: string, now: number, behind: number) => void;
   /**
    * A recording, which began then, is on its way to be written down, and then
    * what it said: nothing, when it could not be.
    */
   readonly recorded: (began: number) => void;
   readonly phrase: (text: string) => void;
-  /** A voice is heard right now. */
-  readonly voiced: (now: number) => void;
+  /** A voice is heard right now, or words are still to come: `behind` is how long ago what is heard now was said, in ms. */
+  readonly voiced: (now: number, behind: number) => void;
   /** Nothing hears the microphone any more: only what was recorded is still to come. */
   readonly end: () => void;
   /** What can be pressed on the screen. */
@@ -123,10 +123,8 @@ export interface Talk {
   readonly takeBack: (to: number) => void;
   /** Whether what the bot was told was taken back since. */
   readonly takenBack: () => boolean;
-  /** Whether the bot was last told all of what was said, the person having stopped. */
-  readonly whole: () => boolean;
-  /** What to tell the bot, which then knows it; null for nothing new. */
-  readonly tell: (now: number) => ScreenSaid | null;
+  /** What to tell the bot, which then knows it; null for nothing new. `unanswered` when a question went with what they said. */
+  readonly tell: (now: number, unanswered: boolean) => ScreenSaid | null;
   /** The bot never got what it was last told: that is new to it again. */
   readonly untell: () => void;
   /** The bot is asked anew: all that was said is new to it. */
@@ -157,6 +155,8 @@ export const makeTalk = (): Talk => {
   let lastPiece = Number.NEGATIVE_INFINITY;
   let lastVoice = Number.NEGATIVE_INFINITY;
   let voiceBegan = Number.NEGATIVE_INFINITY;
+  /** How far behind what is heard was, as a voice last was. */
+  let late = 0;
   /** Recordings still being written down, and those before them whose words no longer count. */
   let unwritten = 0;
   let voided = 0;
@@ -175,15 +175,15 @@ export const makeTalk = (): Talk => {
     Math.max(
       lastPiece + PIECES_APART,
       live
-        ? Math.min(lastVoice + BREATH, Math.max(lastPiece, voiceBegan) + WORDLESS)
+        ? Math.min(lastVoice + BREATH, Math.max(lastPiece, voiceBegan) + WORDLESS + late)
         : lastVoice + BREATH,
     );
   const speaking = (now: number) => unwritten > 0 || now < restsAt();
   const fresh = () => hasWords(text.slice(told.length));
   const takenBack = () => fresh() && backTo > Math.max(servedTo, base + told.length);
-  /** Whether live words that come `now` were said before the question: they come late. */
-  const isBeforeAsked = (now: number) =>
-    now < (voiceBegan >= askedOn ? voiceBegan + WORDS_LATE - BREATH : askedOn + WORDS_LATE);
+  /** Whether live words that would come `at` that time, were nothing behind, were said before the question. */
+  const isBeforeAsked = (at: number) =>
+    at < (voiceBegan >= askedOn ? voiceBegan + WORDS_LATE - BREATH : askedOn + WORDS_LATE);
   /** Leaves only the end of what was said, from `at` on, all of it new to the bot. */
   const forget = (at: number) => {
     beforeAsked = Math.max(0, beforeAsked - at);
@@ -198,11 +198,11 @@ export const makeTalk = (): Talk => {
     begin: (asSaid) => {
       live = asSaid;
     },
-    piece: (more, now) => {
-      if (now < voidedAt + WORDS_LATE) return;
+    piece: (more, now, behind) => {
+      if (now - behind < voidedAt + WORDS_LATE) return;
       text += more;
       lastPiece = now;
-      if (isBeforeAsked(now)) beforeAsked = text.length;
+      if (isBeforeAsked(now - behind)) beforeAsked = text.length;
     },
     recorded: (began) => {
       if (began < voidedAt) voided += 1;
@@ -224,9 +224,10 @@ export const makeTalk = (): Talk => {
         beforeAsked = text.length;
       }
     },
-    voiced: (now) => {
-      if (now - lastVoice > BREATH) voiceBegan = now;
+    voiced: (now, behind) => {
+      if (now - lastVoice > BREATH) voiceBegan = now - behind;
       lastVoice = now;
+      late = behind;
     },
     end: () => {
       lastPiece = Number.NEGATIVE_INFINITY;
@@ -285,7 +286,10 @@ export const makeTalk = (): Talk => {
       if (unwritten > 0) return Number.POSITIVE_INFINITY;
       return live
         ? // A room may never be still.
-          Math.max(lastPiece + ANSWERED, Math.min(lastVoice + BREATH, lastPiece + WORDS_LATE))
+          Math.max(
+            lastPiece + ANSWERED,
+            Math.min(lastVoice + BREATH, lastPiece + WORDS_LATE + late),
+          )
         : lastVoice + BREATH;
     },
     settle: () => {
@@ -304,14 +308,14 @@ export const makeTalk = (): Talk => {
       backTo = Math.max(backTo, to);
     },
     takenBack,
-    whole: () => toldOver,
-    tell: (now) => {
+    tell: (now, unanswered) => {
       const over = !speaking(now);
       if (!hasWords(text) || (!fresh() && over === toldOver && told !== "")) return null;
       lastTold = { told, over: toldOver };
       told = text;
       toldOver = over;
-      return { text: clean(text).slice(-MAX_SCREEN_REQUEST_LENGTH).trim(), over };
+      const cut = (said: string) => clean(said).slice(-MAX_SCREEN_REQUEST_LENGTH).trim();
+      return { text: cut(text), over, since: unanswered ? cut(text.slice(beforeAsked)) : null };
     },
     untell: () => {
       ({ told, over: toldOver } = lastTold);

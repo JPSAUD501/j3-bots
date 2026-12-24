@@ -22,12 +22,12 @@ const WITHIN = Duration.seconds(2.5);
 
 type Heard = Extract<ScreenClientFrame, { readonly type: "heard" }>;
 
-/** What is answered for words the model did not judge: with none since a question showed, it still stands. */
-const unjudged = ({ said }: Heard): ScreenMeaning => ({ _tag: said === "" ? "wait" : "other" });
+/** What is answered for words the model did not judge. */
+const UNJUDGED: ScreenMeaning = { _tag: "unknown" };
 
 /** What may be answered at each moment, but for a press, which names a thing. */
 const ANSWERS: Readonly<
-  Record<ScreenMoment["_tag"], ReadonlySet<Exclude<ScreenMeaning["_tag"], "press">>>
+  Record<ScreenMoment["_tag"], ReadonlySet<Exclude<ScreenMeaning["_tag"], "press" | "unknown">>>
 > = {
   question: new Set(["yes", "no", "other", "wait"]),
   step: new Set(["yes", "no", "other", "wait"]),
@@ -79,8 +79,12 @@ export const makeJudge = Effect.fn("ScreenJudge.make")(function* (
   );
 
   const judge = Effect.fn("ScreenJudge.judge")(
-    function* (by: (typeof judges)[number], account: ScreenAccount, heard: Heard) {
-      const now = names;
+    function* (
+      by: (typeof judges)[number],
+      account: ScreenAccount,
+      heard: Heard,
+      now: ReadonlyArray<string>,
+    ) {
       let asked = false;
       const reply = yield* by.aside
         .turn(account, (isFirst) => {
@@ -110,13 +114,13 @@ export const makeJudge = Effect.fn("ScreenJudge.make")(function* (
               ),
           }),
         );
-      return meaningOf(reply, heard, now.length) ?? unjudged(heard);
+      return meaningOf(reply, heard, now.length) ?? UNJUDGED;
     },
-    (judged, _by, _account, heard) =>
+    (judged) =>
       Effect.catchTag(judged, "ScreenModelFailed", ({ reason, detail }) =>
         Effect.logWarning("What a person said at their screen was not judged").pipe(
           Effect.annotateLogs({ reason, detail }),
-          Effect.as(unjudged(heard)),
+          Effect.as(UNJUDGED),
         ),
       ),
   );
@@ -130,9 +134,9 @@ export const makeJudge = Effect.fn("ScreenJudge.make")(function* (
       if (heard.names !== null) ({ names } = heard);
       const by = judges.find(({ busy }) => !busy);
       const answer = (meaning: ScreenMeaning) => send({ type: "judged", id: heard.id, meaning });
-      if (by === undefined) return yield* answer(unjudged(heard));
+      if (by === undefined) return yield* answer(UNJUDGED);
       by.busy = true;
-      yield* judge(by, account, heard).pipe(
+      yield* judge(by, account, heard, names).pipe(
         Effect.ensuring(Effect.sync(() => (by.busy = false))),
         Effect.flatMap(answer),
         // The next is opened as soon as this one served, and not as they speak.

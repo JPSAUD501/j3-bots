@@ -65,14 +65,14 @@ const askedWith = (
   let stage: TalkStage = "idle";
   const look = (now: number) => {
     if (!talk.asks(stage, now)) return;
-    const said = talk.tell(now);
+    const said = talk.tell(now, false);
     assert.isNotNull(said);
     asked.push([now, said.text]);
     assert.strictEqual(said.over, now >= talk.restsAt());
     stage = "thinking";
   };
   for (const [at, text] of pieces) {
-    talk.piece(text, at);
+    talk.piece(text, at, 0);
     look(at);
   }
   // It said it waits for more, which it is told there is none of.
@@ -102,74 +102,90 @@ it("asks sooner with any words where no names are known", () => {
 
 it("asks at a name said from its second word on", () => {
   const talk = talkOf(["Excluir Olívia Barros", "Editar Olívia Barros", "Pedidos"]);
-  talk.piece("Vê a Olívia Barros", 0);
+  talk.piece("Vê a Olívia Barros", 0, 0);
   assert.isTrue(talk.asks("idle", 0));
 });
 
 it("has what was taken back told at once, and once", () => {
   const talk = talkOf();
-  talk.piece("Abre pedidos", 0);
-  talk.tell(0);
-  talk.piece(". Não", 100);
+  talk.piece("Abre pedidos", 0, 0);
+  talk.tell(0, false);
+  talk.piece(". Não", 100, 0);
   assert.isFalse(talk.asks("acting", 100));
   const said = talk.said("since");
   assert.strictEqual(said?.text, "Não");
   talk.takeBack(said?.to ?? 0);
   assert.isTrue(talk.asks("acting", 100));
-  talk.tell(100);
-  talk.piece(", clientes", 200);
+  talk.tell(100, false);
+  talk.piece(", clientes", 200, 0);
   assert.isFalse(talk.takenBack());
 });
 
 it("tells what answers a question from what was said before it", () => {
   const talk = talkOf();
-  talk.piece("Exclui a Olívia", 0);
-  talk.tell(0);
+  talk.piece("Exclui a Olívia", 0, 0);
+  talk.tell(0, false);
   talk.asked(5_000);
   // It was said before the question, and comes late.
-  talk.piece(" e a Tânia", 6_000);
-  talk.piece(" Pode", 8_000);
+  talk.piece(" e a Tânia", 6_000, 0);
+  talk.piece(" Pode", 8_000, 0);
   const answer = talk.answer();
   assert.strictEqual(answer?.text, "Pode");
   assert.strictEqual(answer?.before, "e a Tânia");
   talk.settle();
-  assert.strictEqual(talk.tell(20_000)?.text, "Exclui a Olívia e a Tânia");
+  assert.strictEqual(talk.tell(20_000, false)?.text, "Exclui a Olívia e a Tânia");
 });
 
 it("tells that they stopped after an answer to what was asked while they spoke", () => {
   const talk = talkOf();
-  talk.piece("Exclui a Olívia", 0);
-  assert.deepStrictEqual(talk.tell(0), { text: "Exclui a Olívia", over: false });
+  talk.piece("Exclui a Olívia", 0, 0);
+  assert.deepStrictEqual(talk.tell(0, false), {
+    text: "Exclui a Olívia",
+    over: false,
+    since: null,
+  });
   talk.asked(1_000);
-  talk.piece(" Não", 8_000);
+  talk.piece(" Não", 8_000, 0);
   talk.settle();
-  assert.deepStrictEqual(talk.tell(8_100), { text: "Exclui a Olívia", over: true });
+  assert.deepStrictEqual(talk.tell(8_100, false), {
+    text: "Exclui a Olívia",
+    over: true,
+    since: null,
+  });
   // It never got that.
   talk.untell();
-  assert.deepStrictEqual(talk.tell(8_200), { text: "Exclui a Olívia", over: true });
-  assert.isNull(talk.tell(8_300));
+  assert.deepStrictEqual(talk.tell(8_200, false), {
+    text: "Exclui a Olívia",
+    over: true,
+    since: null,
+  });
+  assert.isNull(talk.tell(8_300, false));
 });
 
 it("is over once neither words nor a voice come, and not taken in by a room that hums", () => {
   const talk = talkOf();
-  talk.piece("Abre", 0);
+  talk.piece("Abre", 0, 0);
   assert.isTrue(talk.speaking(500));
-  for (let at = 0; at <= 2_400; at += 100) talk.voiced(at);
+  for (let at = 0; at <= 2_400; at += 100) talk.voiced(at, 0);
   assert.isTrue(talk.speaking(2_450));
-  for (let at = 2_500; at <= 4_000; at += 100) talk.voiced(at);
+  for (let at = 2_500; at <= 4_000; at += 100) talk.voiced(at, 0);
   assert.isFalse(talk.speaking(4_000));
 });
 
 it("waits for a recording to be written down, and takes each for a clause", () => {
   const talk = makeTalk();
   talk.begin(false);
-  talk.voiced(0);
+  talk.voiced(0, 0);
   talk.recorded(0);
   // The microphone is off: what it recorded is still to come.
   talk.end();
   assert.isTrue(talk.speaking(60_000));
   talk.phrase("Clica em Pedidos");
-  assert.deepStrictEqual(talk.tell(60_000), { text: "Clica em Pedidos", over: true });
+  assert.deepStrictEqual(talk.tell(60_000, false), {
+    text: "Clica em Pedidos",
+    over: true,
+    since: null,
+  });
   talk.recorded(0);
   talk.phrase("não, Clientes");
   assert.strictEqual(talk.words(), "Clica em Pedidos, não, Clientes");
@@ -177,21 +193,25 @@ it("waits for a recording to be written down, and takes each for a clause", () =
 
 it("keeps for the next request what the bot was not told", () => {
   const talk = talkOf();
-  talk.piece("Clica em Clientes", 0);
-  talk.tell(0);
-  talk.piece(" e depois em Pedidos", 200);
+  talk.piece("Clica em Clientes", 0, 0);
+  talk.tell(0, false);
+  talk.piece(" e depois em Pedidos", 200, 0);
   talk.next();
-  assert.deepStrictEqual(talk.tell(10_000), { text: "e depois em Pedidos", over: true });
-  assert.isNull(talk.tell(20_000));
+  assert.deepStrictEqual(talk.tell(10_000, false), {
+    text: "e depois em Pedidos",
+    over: true,
+    since: null,
+  });
+  assert.isNull(talk.tell(20_000, false));
 });
 
 it("takes nothing said before a stop for what comes after it", () => {
   const live = talkOf();
-  live.piece("Clica em Clientes", 0);
+  live.piece("Clica em Clientes", 0, 0);
   live.void(100);
-  live.piece(" e depois em Pedidos", 1_000);
+  live.piece(" e depois em Pedidos", 1_000, 0);
   assert.isFalse(live.asks("idle", 5_000));
-  live.piece(" Abre os Relatórios", 5_000);
+  live.piece(" Abre os Relatórios", 5_000, 0);
   assert.strictEqual(live.words(), "Abre os Relatórios");
 
   const recorded = makeTalk();

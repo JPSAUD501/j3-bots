@@ -67,10 +67,11 @@ type Mode = "asking" | "over" | "field" | "line";
 /**
  * What the bar says, between the eye and the round buttons its end carries:
  * it is uncovered as these make room for it. `coming` is the room of those
- * that come out before them; null where it has none that stay.
+ * that come out before them; null where it has none that stay. The ring around
+ * a button at its end keeps its 3 px.
  */
 const uncovered = (coming: number | null): CSSProperties => {
-  const end = coming === null ? "-99px" : `calc((0 - var(--bar-end) - ${coming}) * 1px)`;
+  const end = coming === null ? "-99px" : `calc((0 - var(--bar-end) - ${coming}) * 1px - 3px)`;
   return {
     clipPath: `inset(-9px ${end} -9px calc(var(--bar-eye-at) - ${AFTER_EYE_PX - EYE / 2 - 5}px))`,
   };
@@ -393,7 +394,7 @@ export function ScreenBar({
 
   const deafAtRest = phase._tag === "ready" && deaf && !finished;
   const listens = deafAtRest && mode === "line";
-  const alone = mode === "line" && words === null;
+  const alone = mode === "line" && words === null && !working;
   // Where the bar is at a loss, the ways out of it are in sight, and nothing moves as the pointer comes.
   const lost = mode !== "over" && !written && (phase._tag === "problem" || deafAtRest);
   const stays = lost || mode === "over" || mode === "field";
@@ -443,7 +444,7 @@ export function ScreenBar({
       button: <Round icon={ArrowUpIcon} solid label={t("screenBar.send")} form={form} />,
     },
     working
-      ? { key: "stop", comes: alone, button: stop }
+      ? { key: "stop", comes: false, button: stop }
       : // Beside Send it would look as much the one to press: Escape is there.
         !sends && { key: "close", comes: !stays, button: close(true) },
   ];

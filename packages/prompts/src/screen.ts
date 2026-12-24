@@ -374,6 +374,8 @@ const requestLines = ({
         'The words are yours, not theirs: every step "Who decides" has you `ask` before, you ask before here too.',
       ];
 
+const quoted = (words: string): string => `"${defuseTags(words.trim())}"`;
+
 const SAYS = {
   begins: "A new request, aloud. Your user has said so far:",
   "goes-on": "Your user has said so far:",
@@ -383,10 +385,18 @@ const SAYS = {
 const saidLines = ({
   text,
   over,
+  since,
   kind,
 }: NonNullable<ScreenLookInput["said"]>): ReadonlyArray<string> => [
   SAYS[kind],
   `<message from="user">${defuseTags(text.trim())}</message>`,
+  ...(since === null
+    ? []
+    : [
+        since.trim() === ""
+          ? "They said all of it before your question showed: none of it answers that."
+          : `Only this of it came once your question showed: ${quoted(since)}. What they said before never answers it.`,
+      ]),
   over ? "They STOPPED." : "They are STILL SPEAKING.",
 ];
 
@@ -471,8 +481,6 @@ Else, with the numbered list of what can be pressed:
 - \`stop\`: they take back what they had asked for, or want it held off, and name nothing in its place yet. When they do name another thing, that one is what they ask for. When the assistant is about to leave: they want it to stay.
 - \`other\`: they ask for anything else.
 - \`wait\`: what they want is not clear yet, or it is not said to the assistant.`;
-
-const quoted = (words: string): string => `"${defuseTags(words.trim())}"`;
 
 const momentLines = (moment: ScreenMoment, since: string): ReadonlyArray<string> => {
   switch (moment._tag) {

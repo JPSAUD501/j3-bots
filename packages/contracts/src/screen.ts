@@ -14,7 +14,7 @@ import { ComputerSystem } from "./computer.ts";
  * The screen link's own version, apart from `PROTOCOL_VERSION`: an app and a
  * server that speak different ones close the link.
  */
-export const SCREEN_LINK_PROTOCOL_VERSION = 6;
+export const SCREEN_LINK_PROTOCOL_VERSION = 7;
 
 /** How often a screen link says it is there. */
 export const SCREEN_PING_SECONDS = 20;
@@ -263,11 +263,14 @@ export type ScreenPicture = typeof ScreenPicture.Type;
  * What the person said aloud since the request began, written down by ear:
  * whole so far, its latest words where it is longer than that. `over` once
  * they stopped; until then it ends wherever they are, and may yet be taken
- * back.
+ * back. `since` is the end of it that came once a question of the bot's
+ * showed, which it took off the screen, empty for none; null with no such
+ * question.
  */
 export const ScreenSaid = Schema.Struct({
   text: asked,
   over: Schema.Boolean,
+  since: Schema.NullOr(Schema.String.check(Schema.isMaxLength(MAX_SCREEN_REQUEST_LENGTH))),
 });
 export type ScreenSaid = typeof ScreenSaid.Type;
 
@@ -330,7 +333,8 @@ export type ScreenMoment = typeof ScreenMoment.Type;
 /**
  * What the words mean then: a `yes` or a `no` to what waits for one; one
  * `press` of the `nth` of the names, first of all; a `stop` to what they had
- * asked; anything `other`; or nothing yet, for which to `wait`.
+ * asked; anything `other`; or nothing yet, for which to `wait`. `unknown` is no
+ * judgement: the model gave none in time, and they may mean any of these.
  */
 export const ScreenMeaning = Schema.Union([
   Schema.TaggedStruct("yes", {}),
@@ -339,6 +343,7 @@ export const ScreenMeaning = Schema.Union([
   Schema.TaggedStruct("stop", {}),
   Schema.TaggedStruct("other", {}),
   Schema.TaggedStruct("wait", {}),
+  Schema.TaggedStruct("unknown", {}),
 ]);
 export type ScreenMeaning = typeof ScreenMeaning.Type;
 
@@ -383,7 +388,9 @@ const outcomes = Schema.Array(Schema.Struct({ id: ScreenCommandId, outcome: Scre
  * `listen` offers the server a live microphone's call, in the `language` the
  * app shows, and takes the place of one there is; `unlisten` ends it.
  * `phrase` is a recording of what the person just said, where nothing hears
- * live. Both name the time they are of by its `id`. `glance` is the screen while the person may speak and nothing runs:
+ * live. Both name the time they are of by its `id`. `hears` says that the
+ * microphone is on, however it is heard: the server readies what judges the
+ * words. `glance` is the screen while the person may speak and nothing runs:
  * the model sees it before there are words, and the server says its `names`.
  * `heard` asks what the words `said` mean at that `moment`: `names` are what can
  * be pressed, null when they are those of the last one, and no more than
@@ -440,6 +447,7 @@ export const ScreenClientFrame = Schema.Union([
       Schema.isMaxLength(MAX_SCREEN_SPEECH_BYTES),
     ),
   }),
+  Schema.Struct({ type: Schema.Literal("hears") }),
   Schema.Struct({ type: Schema.Literal("glance"), ...look }),
   Schema.Struct({
     type: Schema.Literal("heard"),
@@ -498,7 +506,7 @@ export type ScreenHearing = typeof ScreenHearing.Type;
  * what a recording said: one for each, in order, empty when it held no words
  * or could not be written down. `names` are the ones on the `picture` of that
  * number, counting those the app sent, all of them so far, and come again as
- * there are more. `judged` answers each `heard`, `other` when nothing could.
+ * there are more. `judged` answers each `heard`.
  *
  * `reply` starts one. `words` is the text so far of a `say` or a `done` still
  * being written, `frame` the area of a `box` whose words are, and `aim` where

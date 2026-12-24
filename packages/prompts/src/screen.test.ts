@@ -95,7 +95,7 @@ describe("the text beside a picture", () => {
     const text = renderScreenLook({
       ...look,
       picture: null,
-      said: { kind: "goes-on", text: " clica em Pedidos, não, espera", over: false },
+      said: { kind: "goes-on", text: " clica em Pedidos, não, espera", over: false, since: null },
       ran: [
         { line: "click 1,2 : Pedidos", outcome: DONE },
         { line: "click 3,4 : Novo", outcome: notDone("said") },
@@ -111,12 +111,14 @@ describe("the text beside a picture", () => {
     ]);
   });
 
-  it("has them go by what was said in place of an answer", () => {
+  it("has them go by what was said in place of an answer, and by none said before the question", () => {
     const text = renderScreenLook({
       ...look,
+      said: { kind: "goes-on", text: "Delete it, yes. Hm, wait", over: true, since: "Hm, wait" },
       ran: [{ line: "ask : Delete it?", outcome: notDone("said") }],
     });
     expect(text).toContain("it is off the screen: go by what they said");
+    expect(text).toContain('Only this of it came once your question showed: "Hm, wait".');
   });
 
   it("keeps what the person wrote inside its own tag", () => {

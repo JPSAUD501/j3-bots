@@ -18,6 +18,7 @@ import {
 } from "@j3-bots/contracts";
 import { pointer, speechShows } from "@j3-bots/design-tokens";
 import type {
+  ScreenBarSaid,
   ScreenMark,
   ScreenPart,
   ScreenProblem,
@@ -153,6 +154,8 @@ export interface RunPorts {
   readonly unfinished: (asked: Asked) => void;
   /** The person has no more for the bot here: it goes, as when they close its bar. */
   readonly leave: () => void;
+  /** What the person said until now asks for nothing, nor does what of it nothing heard yet. */
+  readonly unsaid: () => void;
 }
 
 /** What the person asked, other than aloud: in their words, or the offer of the bot's they pressed. */
@@ -165,10 +168,9 @@ export type Spoken =
       /** The words come as they are said, and not a recording at a time. */
       readonly live: boolean;
     }
-  | { readonly _tag: "piece"; readonly text: string }
-  | { readonly _tag: "voiced" }
-  /** A recording, as long as this, is on its way to the server. */
-  | { readonly _tag: "recorded"; readonly seconds: number }
+  | Extract<ScreenBarSaid, { readonly _tag: "piece" | "voiced" }>
+  /** A recording, as long as this and this many ms old, is on its way to the server. */
+  | { readonly _tag: "recorded"; readonly seconds: number; readonly behind: number }
   /** The microphone is off: only the last words said may still come, and then it `ends`. */
   | { readonly _tag: "mutes" }
   | { readonly _tag: "ends" };
@@ -237,6 +239,8 @@ interface Request {
   answered: boolean;
   /** The bot said it waits for the person to say more. */
   listens: boolean;
+  /** What they said took a question of the bot's off the screen, and the bot was not told yet. */
+  unanswered: boolean;
 }
 
 /** An act under way, which the person's own input ends, or a word of theirs that takes it back. */
@@ -833,9 +837,12 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
           fieldFree.isOpen() ? Effect.void : waitingWhile(fieldFree.await),
         );
         // Whether they said enough for it is the bot's to judge. What they said since may take it back.
-        if (!isPlain(command)) {
-          const saidTo = heardNow()?.to ?? 0;
-          while (isUnjudged(saidTo)) yield* Effect.sleep(JUDGED_AGAIN);
+        const since = isPlain(command) ? null : heardNow();
+        if (since !== null) {
+          judge();
+          while (!isJudged(since) && isUnjudged(since.to)) yield* Effect.sleep(JUDGED_AGAIN);
+          // The bot is told it, and chooses again.
+          if (!isJudged(since)) return notDone("said");
         }
         /** What the app says is there, of what is pressed by its word. */
         const expected =
@@ -1050,6 +1057,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       const untilCutIn = Effect.suspend(() => Deferred.await(cutIn)).pipe(
         Effect.map(() => {
           const { phase } = view;
+          if (phase._tag === "asking") current.unanswered = true;
           asking = null;
           theirs = null;
           if (phase._tag === "waiting" || phase._tag === "asking" || phase._tag === "yours") {
@@ -1163,7 +1171,8 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         reply = null;
         current.listens = false;
         commanded = false;
-        const said = talk.tell(now());
+        const said = talk.tell(now(), current.unanswered);
+        current.unanswered = false;
         cutIn = Deferred.makeUnsafe();
         given = { reply: answered, outcomes: takeOutcomes(), told: said !== null };
         yield* ports.say({
@@ -1221,7 +1230,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         if (typeof sight === "string") return sight;
         asked = true;
         // What they say beside what they wrote is told with the next look.
-        const said = written === null ? talk.tell(now()) : null;
+        const said = written === null ? talk.tell(now(), false) : null;
         cutIn = Deferred.makeUnsafe();
         if (written === null && said === null) return null;
         yield* ports.say({
@@ -1452,6 +1461,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       pressed: null,
       answered: false,
       listens: false,
+      unanswered: false,
     };
     request = current;
     asked = false;
@@ -1491,8 +1501,13 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
       moment: Heard["moment"],
       pointed: string | null = null,
     ): Heard => ({
-      // The mark that ends what they said often comes after it, and changes nothing unless it asks.
-      key: [moment._tag, from, pointed, text.includes("?"), ...wordsOf(text)].join(" "),
+      key: JSON.stringify([
+        moment._tag === "free" ? [moment._tag, pointed] : moment,
+        from,
+        // The mark that ends what they said often comes after it, and changes nothing unless it asks.
+        text.includes("?"),
+        wordsOf(text),
+      ]),
       from,
       to,
       said: text,
@@ -1552,6 +1567,15 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
   /** Whether something they said until `to` is still being judged. */
   const isUnjudged = (to: number) =>
     (judging.newest()?.to ?? 0) < to && judging.waits(judging.last(), now());
+  /** Whether the model said what `heard` means, or something they said since. */
+  const isJudged = (heard: Heard) => {
+    const verdict = judging.newest();
+    return (
+      verdict !== null &&
+      verdict.meaning !== "unknown" &&
+      (verdict.key === heard.key || verdict.to >= heard.to)
+    );
+  };
   /** Whether what they went on to say leaves what the app is to press unclear. */
   const pressWaits = () => meant()?.meaning === "wait";
 
@@ -1662,6 +1686,7 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
     stopping?.interruptUnsafe();
     stopping = null;
     talk.void(now());
+    ports.unsaid();
   };
   const stop = () => {
     unsay();
@@ -1795,17 +1820,18 @@ export const makeRun = Effect.fn("screen.makeRun")(function* (ports: RunPorts) {
         case "begins":
           hears = true;
           talk.begin(spoken.live);
+          runFork(ports.say({ type: "hears" }));
           glance();
           return;
         case "piece":
-          talk.piece(spoken.text, now());
+          talk.piece(spoken.text, now(), spoken.behind);
           break;
         case "voiced":
           if (!talk.speaking(now()) && now() - glancedAt > GLANCES_APART) glance(true);
-          talk.voiced(now());
+          talk.voiced(now(), spoken.behind);
           break;
         case "recorded":
-          talk.recorded(now() - spoken.seconds * 1_000);
+          talk.recorded(now() - spoken.behind - spoken.seconds * 1_000);
           break;
         case "mutes":
           unseen();

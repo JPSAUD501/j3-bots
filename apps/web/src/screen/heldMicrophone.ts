@@ -12,8 +12,10 @@ export interface HeldMicrophone {
   readonly track: MediaStreamTrack;
   /** Gives the track what was said since it was held, and then what is said now. */
   readonly play: () => void;
-  /** Keeps what is said from now on. */
+  /** Keeps what is said from now on, and gives none of it. */
   readonly hold: () => void;
+  /** Forgets what was said and not given yet. */
+  readonly drop: () => void;
   /** How far what the track gives is behind what is said now, in seconds. */
   readonly behind: () => number;
   /** Lets the microphone go: the track goes on with what was said until then. */
@@ -63,6 +65,7 @@ export const openHeldMicrophone: OpenHeld = async (listener) => {
         ask("play");
       },
       hold: () => ask("hold"),
+      drop: () => ask("drop"),
       behind: () => behind,
       stop: microphone.stop,
       close,

@@ -105,7 +105,7 @@ export function ScreenConsent({
       )}
       <div className="flex justify-end px-4 pb-3.5">
         <Worded solid disabled={!ready} onClick={() => said({ _tag: "agree" })}>
-          {t("screenBar.consent.agree", { name: bot.name })}
+          <span className="truncate">{t("screenBar.consent.agree", { name: bot.name })}</span>
         </Worded>
       </div>
     </div>

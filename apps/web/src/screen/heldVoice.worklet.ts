@@ -28,8 +28,7 @@ class HeldVoiceProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.port.onmessage = ({ data }: MessageEvent<HeldVoiceAsk>) => {
-      if (data === "hold") this.voice.hold();
-      else this.voice.play();
+      this.voice[data]();
       this.tell();
     };
   }
