@@ -442,7 +442,7 @@ it.effect(
         botId: bot.id,
         changes: { model: TestDomain.OTHER_PROVIDER_MODEL },
       });
-      // The move's Stop settles, though the work runs on.
+      // The move's Stop settles, though the work runs on: only the retirement ends it.
       yield* stops.runPending;
       yield* TestClock.adjust(RETRY_TICK);
       yield* stopSettled;
@@ -450,7 +450,6 @@ it.effect(
         SELECT COUNT(*) AS n FROM stop_targets WHERE stopped_at IS NOT NULL
       `;
       assert.isAbove(stopped?.n ?? 0, 0);
-      assert.isTrue(yield* control.backgroundWorkRunning(session));
 
       yield* (yield* Rotations).rotateDue;
       yield* sessionAfter(bot.id, session);

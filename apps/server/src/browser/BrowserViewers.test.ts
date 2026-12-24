@@ -390,6 +390,7 @@ it.effect(
       );
       const onPhone = yield* fakeLink;
       const viewing = yield* connect(phone, ref, onPhone.link);
+      yield* eventually(Effect.map(callsOf(host, "tab.screencast"), (n) => n === 1));
       yield* onPhone.say({ type: "view", width: 390, height: 700, scale: 3, touch: true });
       yield* eventually(Effect.map(front, (tabs) => tabs.includes(ref)));
 
