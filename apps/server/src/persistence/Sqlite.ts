@@ -42,7 +42,7 @@ export const layer = Layer.unwrap(
     yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
     // Before SQLite opens it, which makes it when it is missing, and closed after.
     const file = yield* Effect.acquireRelease(
-      Effect.promise(() => NodeFsPromises.open(databasePath, "a+")),
+      Effect.promise(() => NodeFsPromises.open(databasePath, "a+", 0o600)),
       (opened) => Effect.promise(() => opened.close()),
     );
     return Durability.layer(databasePath).pipe(
