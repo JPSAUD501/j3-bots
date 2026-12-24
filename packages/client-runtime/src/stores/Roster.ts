@@ -613,14 +613,20 @@ export const layer = Layer.effect(
     );
 
     /**
-     * The read marks this window sent, by `targetKey`. They go with the
-     * pairing, whose entries they name.
+     * How far this window read, by `targetKey`, and whether seeing that again
+     * is a read the server needs (`again`). They go with the pairing, whose
+     * entries they name.
      */
-    const reads = new Map<string, EntryOrder>();
+    const reads = new Map<string, { readonly through: EntryOrder; readonly again: boolean }>();
+    /** The next time the operator sees what this window read of `key`, it is read once more. */
+    const readOnceMore = (key: string) => {
+      const read = reads.get(key);
+      if (read !== undefined) reads.set(key, { ...read, again: true });
+    };
     /**
-     * What this window marked unread and has not opened since, by `targetKey`.
-     * It keeps its mark in `reads`: the conversation may still be on screen,
-     * and would read again what the operator just marked.
+     * What this window marked unread and has not opened since, by `targetKey`:
+     * the conversation may still be on screen, and would read again what the
+     * operator just marked.
      */
     const leftUnread = new Set<string>();
     yield* Effect.acquireRelease(
@@ -639,7 +645,7 @@ export const layer = Layer.effect(
     const forgetReads = (items: ReadonlyArray<RosterItem>) => {
       const forget = (target: EntryTarget) => {
         const key = targetKey(target);
-        if (!leftUnread.has(key)) reads.delete(key);
+        if (!leftUnread.has(key)) readOnceMore(key);
       };
       for (const item of items) {
         if (item.unread) forget(targetOf(item));
@@ -862,7 +868,8 @@ export const layer = Layer.effect(
     ) {
       const key = targetKey(target);
       leftUnread.delete(key);
-      reads.set(key, through);
+      const read = { through, again: false };
+      reads.set(key, read);
       const result = yield* change({
         about: [markedItem(target)],
         sets: `read ${key}`,
@@ -870,7 +877,7 @@ export const layer = Layer.effect(
         send: (client) => client["entries.markRead"]({ target, through }),
         passing: true,
       });
-      if (result._tag === "failed" && reads.get(key) === through) reads.delete(key);
+      if (result._tag === "failed" && reads.get(key) === read) readOnceMore(key);
       return result;
     });
 
@@ -879,14 +886,17 @@ export const layer = Layer.effect(
       through: EntryOrder,
     ) {
       const key = targetKey(target);
-      const sent = reads.get(key);
-      if (sent !== undefined && through <= sent) return;
+      const read = reads.get(key);
+      if (read !== undefined && !read.again && through <= read.through) return;
       yield* markRead(target, through);
     });
 
     const markUnread = Effect.fn("Roster.markUnread")((target: EntryTarget) => {
       const key = targetKey(target);
       leftUnread.add(key);
+      // A roster that still said unread may have come after this window read it.
+      const read = reads.get(key);
+      if (read !== undefined) reads.set(key, { ...read, again: false });
       return change({
         about: [markedItem(target)],
         sets: `read ${key}`,
@@ -898,7 +908,7 @@ export const layer = Layer.effect(
     const opened = Effect.fn("Roster.opened")((target: EntryTarget) =>
       Effect.sync(() => {
         const key = targetKey(target);
-        if (leftUnread.delete(key)) reads.delete(key);
+        if (leftUnread.delete(key)) readOnceMore(key);
       }),
     );
 

@@ -70,6 +70,7 @@ import type { AppsPlace, BotAppAccess } from "../components/apps/access";
 import { AppsEntry } from "../components/apps/AppsEntry";
 import { appsScreen } from "../components/apps/deferred";
 import { ConversationHeader } from "../components/ConversationHeader";
+import { onceUncovered } from "../components/keptFocus";
 import { type BotCardIntents, BotCardProvider } from "../components/BotCard";
 import { BotDetails, RoomDetails } from "../components/DetailsPanel";
 import { connectPlaceOf } from "../components/AiConnect";
@@ -455,7 +456,10 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   // Leaving a conversation for the roster, as Back does on a phone, puts focus on
   // the row of the conversation left, so the operator carries on from there. When
   // that row is gone, or a search hides it, the search takes focus, except on a
-  // touch screen, where it would raise the keyboard: there the roster does.
+  // touch screen, where it would raise the keyboard: there the roster does. A row
+  // that went as the operator deleted it leaves a question closing over the page,
+  // and the roster may keep focus on its neighbour (useKeptFocus): the search
+  // takes it after both, when nothing has it.
   // None of this happens on the first render, so loading a page never scrolls or
   // steals focus. Nor under a dialog, as the bot editor a notification click
   // leaves open over the conversation it opens: the dialog keeps focus, and the
@@ -475,14 +479,21 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       // A teammate conversation has no composer: its title takes focus.
       focus(composerRef.current ?? pairTitleRef.current);
     } else if (moved && selectionKey === null && before.selectionKey !== null) {
-      const roster = rosterRef.current;
-      const row = roster?.querySelector<HTMLElement>(
+      const row = rosterRef.current?.querySelector<HTMLElement>(
         `[data-roster-row="${CSS.escape(before.selectionKey)}"]`,
       );
-      const search = coarsePointer()
-        ? null
-        : roster?.querySelector<HTMLElement>("[data-roster-search]");
-      focus(row ?? search ?? roster);
+      if (row) {
+        focus(row);
+        return;
+      }
+      onceUncovered(() => {
+        if (shown.current.selectionKey !== null || document.activeElement !== document.body) return;
+        const roster = rosterRef.current;
+        const search = coarsePointer()
+          ? null
+          : roster?.querySelector<HTMLElement>("[data-roster-search]");
+        focus(search ?? roster);
+      });
     }
   }, [selectionKey, aside, detailsModal]);
 

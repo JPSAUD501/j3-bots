@@ -2474,6 +2474,9 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
       yield* roster.markSeen(target, said.order);
       assert.isFalse(unread());
 
+      // The roster said it was unread after this window read it, as when the app loads on it.
+      yield* (yield* Server.Entries).markUnread({ commandId: CommandId.make("elsewhere"), target });
+      yield* waitFor(roster.state, unread);
       yield* roster.markUnread(target);
       // The screen it is still on tells what it shows again, as it leaves.
       yield* roster.markSeen(target, said.order);
