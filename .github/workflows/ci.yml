@@ -217,6 +217,11 @@ jobs:
         working-directory: apps/mobile/android
         run: ./gradlew :app:compileReleaseSources --no-daemon -PreactNativeArchitectures=arm64-v8a
 
+      # The map of the bundle that step made, as the release takes it.
+      - name: Stage the symbols
+        if: steps.changes.outputs.build == 'true'
+        run: node scripts/stage-symbols.ts android
+
   desktop:
     name: Desktop smoke
     runs-on: ubuntu-24.04
@@ -344,6 +349,11 @@ jobs:
           vp run --filter @j3-bots/web build
           vp run --filter @j3-bots/chrome-link build
           vp run --filter @j3-bots/desktop build
+
+      # As the release takes them: a build that stops making one of its maps,
+      # or makes one the script cannot read, fails here and not on a tag.
+      - name: Stage the symbols
+        run: node scripts/stage-symbols.ts server web desktop
 
       # The bundled extensions' archives, kept between runs so parallel jobs
       # and reruns do not each download them from GitHub's releases. The key
