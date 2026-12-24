@@ -33,6 +33,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { WebContents } from "electron";
+import { paramsAsSent } from "./relay.ts";
 
 // The person's addresses and cards in one shared tab (decisions 0144 and
 // 0146). An isolated world of each of the page's frames tells this process,
@@ -504,7 +505,7 @@ export const watchForms = (
 
     /** Watches a session's frames: the page's own (""), or a frame of another site's. */
     const install = (session: string) =>
-      send("Page.enable", undefined, session).pipe(
+      send("Page.enable", paramsAsSent("Page.enable", {}), session).pipe(
         Effect.andThen(send("Runtime.enable", undefined, session)),
         Effect.andThen(
           send("Runtime.addBinding", { name: BINDING, executionContextName: WATCH_WORLD }, session),

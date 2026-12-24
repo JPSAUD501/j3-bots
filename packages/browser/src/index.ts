@@ -43,6 +43,7 @@ export {
   type PageCard,
   watchFormsSource,
 } from "./driver/formScripts.ts";
+export { withoutDataPayload } from "./driver/redact.ts";
 export type { OwnViewport } from "./driver/emulation.ts";
 export { fetchIconFile, type IconFetch, type IconNetwork, makeIconFetch } from "./iconFetch.ts";
 export {

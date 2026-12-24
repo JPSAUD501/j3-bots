@@ -2,9 +2,9 @@
 import { ipcRenderer } from "electron";
 import { PAGE_KEPT_CHANNEL } from "./pageSleepCalls.ts";
 
-// Gives a tab's page its `sessionStorage` back as its tab, which slept, opens
+// Gives a tab's page its `sessionStorage` back once its tab, which slept, opens
 // again (pageSleep.ts), before any script of the page reads it.
-// Runs sandboxed, in the main frame of every tab, shared and private.
+// Runs sandboxed, in the main frame of every shared tab.
 
 if (process.isMainFrame) {
   const kept: unknown = ipcRenderer.sendSync(PAGE_KEPT_CHANNEL);

@@ -16,6 +16,7 @@ import {
   makeSiteIcons,
   type PageHost,
   type SiteIcons,
+  withoutDataPayload,
 } from "@j3-bots/browser";
 import {
   BROWSER_HOST_PROTOCOL_VERSION,
@@ -74,7 +75,7 @@ import { type FieldAsked, type FormOfferShown, type TabForms, watchForms } from 
 import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
 import { serveLeaving } from "./pageDialogs.ts";
 import { type SignInLogin, type TabSignIn, watchSiteSignIn } from "./siteSignIn.ts";
-import { type DesktopTab, type TabPage, takeTab } from "./tab.ts";
+import { adoptable, type DesktopTab, type TabPage, takeTab } from "./tab.ts";
 import type { PageKept, PageSleep } from "./pageSleep.ts";
 import { everyPageOf, historyOf, shownPage, type TabHistory } from "./tabHistory.ts";
 import { makeViewerArea, type ViewerArea } from "./viewerArea.ts";
@@ -434,21 +435,6 @@ const platformOf = (): HostPlatform["os"] =>
   process.platform === "darwin" ? "darwin" : process.platform === "win32" ? "win32" : "linux";
 const archOf = (): HostPlatform["arch"] => (process.arch === "arm64" ? "arm64" : "x64");
 
-/** The `WebContents` Electron hands a pop-up to adopt, found by its id: Electron's types leave it out. */
-const adoptable = (options: object): WebContents | undefined => {
-  if (!("webContents" in options)) return undefined;
-  const given = options.webContents;
-  if (
-    typeof given !== "object" ||
-    given === null ||
-    !("id" in given) ||
-    typeof given.id !== "number"
-  ) {
-    return undefined;
-  }
-  return allWebContents.fromId(given.id);
-};
-
 /** The sessions of the browser's partitions, shared and private. */
 const browserSessions = new WeakSet<Session>();
 
@@ -553,6 +539,8 @@ interface Entry {
   readonly forms: TabForms | null;
   /** Sign-ins a site or the proxy asks for over HTTP in it (decision 0162). */
   readonly signIn: TabSignIn;
+  /** What its pages kept before it last slept, until the first of each origin has it back. */
+  readonly kept: PageKept;
   ended: boolean;
 }
 
@@ -576,8 +564,8 @@ interface Asleep {
   restoredFor: DeviceId | null;
   heardBy: DeviceId | null;
   helpWaits: boolean;
-  /** What its page kept in its `sessionStorage`, which Electron drops with the page. */
-  kept: PageKept | null;
+  /** What its pages kept in their `sessionStorage`, which Electron drops with the page. */
+  readonly kept: PageKept;
   /** Its page still goes: a wake waits for it. */
   going: Deferred.Deferred<void> | null;
   waking: {
@@ -704,7 +692,7 @@ export const makeDesktopBrowser = (options: {
   /** Told of each tab's page before it loads anything. */
   readonly pageComing?: (page: TabPage) => void;
   /** What a tab's page keeps across its sleep. Left out, no open tab is put to sleep. */
-  readonly pageSleep?: Pick<PageSleep, "read" | "give">;
+  readonly pageSleep?: Omit<PageSleep, "prepare">;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const hostScope = yield* Effect.scope;
@@ -915,6 +903,15 @@ export const makeDesktopBrowser = (options: {
       gathering ??= runFork(sendCookieChanges);
     });
 
+    /** How many times what tabs kept was forgotten: what was read before is then of no use. */
+    let forgotten = 0;
+    /** Forgets what the pages of the origins `cleared` kept, and wait to have back (`PageKept`). */
+    const forgetKept = (cleared: (origin: string) => boolean) => {
+      forgotten += 1;
+      for (const { kept } of [...entries.values(), ...sleeping.values()])
+        for (const origin of kept.keys()) if (cleared(origin)) kept.delete(origin);
+    };
+
     /**
      * A device's sign-ins, emptied once the server no longer takes it: marked
      * first in a file of its own, so an emptying that failed or was cut short
@@ -949,11 +946,15 @@ export const makeDesktopBrowser = (options: {
             ),
           );
         }
-        for (const asleep of sleeping.values()) asleep.kept = null;
-        yield* Effect.tryPromise({
-          try: () => shared.clearData(),
-          catch: (cause) => failed("page", `The sign-ins were not cleared: ${String(cause)}`),
-        });
+        forgetKept(() => true);
+        yield* Effect.ensuring(
+          Effect.tryPromise({
+            try: () => shared.clearData(),
+            catch: (cause) => failed("page", `The sign-ins were not cleared: ${String(cause)}`),
+          }),
+          // Again, for a tab that slept meanwhile.
+          Effect.sync(() => forgetKept(() => true)),
+        );
         yield* Effect.try({
           try: () => NodeFS.rmSync(forgetFile, { force: true }),
           catch: (cause) => failed("page", String(cause)),
@@ -1313,8 +1314,9 @@ export const makeDesktopBrowser = (options: {
             page: "comes",
           };
           if (asleep.muted) contents.setAudioMuted(true);
-          if (asleep.kept !== null) options.pageSleep?.give(contents, asleep.kept);
         }
+        const kept: PageKept = asleep?.kept ?? new Map();
+        if (!input.private) options.pageSleep?.follow(contents, kept);
         let current: Entry | undefined;
         const watchSignIn = (page: TabPage) =>
           watchSiteSignIn(page, {
@@ -1335,39 +1337,43 @@ export const makeDesktopBrowser = (options: {
           coming: Effect.fn("DesktopBrowser.pageComing")(function* (page) {
             options.pageComing?.(page);
             // Before its first page comes, which may open one as it loads.
-            page.contents.setWindowOpenHandler(({ url, disposition, postBody }) =>
-              pageMayGo(url) || url === ""
-                ? {
-                    action: "allow",
-                    outlivesOpener: true,
-                    // The pop-up keeps `window.opener`: Electron's own new page is adopted into a view.
-                    createWindow: (created) => {
-                      const popup = viewFor(page.contents.session, { adopted: adoptable(created) });
-                      run(
-                        adopt({
-                          ref: mintRef(),
-                          view: popup,
-                          private: page.private,
-                          reported: input.reported,
-                          adopted: true,
-                          sent: postBody != null,
-                          opener: page.ref,
-                          // In front only of the person who opened it here, and not as a tab for
-                          // later (Ctrl+click, a middle click): what a bot opened waits behind.
-                          background: disposition === "background-tab" || !page.personLed(),
-                          announce: true,
-                          // The bots on its opener are on it too, as the server lists them.
-                          automated: page.automated(),
-                          // It takes its opener's group, in the strip.
-                          group: null,
-                          history: null,
-                          wakes: null,
-                        }),
-                      );
-                      return popup.webContents;
-                    },
-                  }
-                : { action: "deny" },
+            page.contents.setWindowOpenHandler(
+              ({ url, disposition, frameName, postBody }) =>
+                options.pageSleep?.opens(frameName) ??
+                (pageMayGo(url) || url === ""
+                  ? {
+                      action: "allow",
+                      outlivesOpener: true,
+                      // The pop-up keeps `window.opener`: Electron's own new page is adopted into a view.
+                      createWindow: (created) => {
+                        const popup = viewFor(page.contents.session, {
+                          adopted: adoptable(created),
+                        });
+                        run(
+                          adopt({
+                            ref: mintRef(),
+                            view: popup,
+                            private: page.private,
+                            reported: input.reported,
+                            adopted: true,
+                            sent: postBody != null,
+                            opener: page.ref,
+                            // In front only of the person who opened it here, and not as a tab for
+                            // later (Ctrl+click, a middle click): what a bot opened waits behind.
+                            background: disposition === "background-tab" || !page.personLed(),
+                            announce: true,
+                            // The bots on its opener are on it too, as the server lists them.
+                            automated: page.automated(),
+                            // It takes its opener's group, in the strip.
+                            group: null,
+                            history: null,
+                            wakes: null,
+                          }),
+                        );
+                        return popup.webContents;
+                      },
+                    }
+                  : { action: "deny" }),
             );
             // A window draws the tab as it wakes, so its first page can ask for a sign-in; no
             // window draws a tab that opens until its first page came.
@@ -1443,6 +1449,7 @@ export const makeDesktopBrowser = (options: {
                   mintId: () => randomId(),
                 }).pipe(Scope.provide(scope)),
           signIn: asleep?.coming?.signIn ?? (yield* watchSignIn(tab).pipe(Scope.provide(scope))),
+          kept,
           ended: false,
         };
         current = entry;
@@ -1613,8 +1620,9 @@ export const makeDesktopBrowser = (options: {
     /** A sleeping tab's page as the server is told it: as it was. */
     const pageAsleep = ({ ref, url, title }: Asleep): BrowserPageState => ({
       tab: ref,
-      url,
-      title,
+      url: withoutDataPayload(url),
+      // Chromium names a page with no title of its own by its address.
+      title: url.startsWith("data:") ? withoutDataPayload(title) : title,
       loading: false,
       loadError: null,
       dialog: null,
@@ -1680,22 +1688,18 @@ export const makeDesktopBrowser = (options: {
         return Effect.as(Deferred.await(done), true);
       });
 
-    const sleep = Effect.fn("DesktopBrowser.sleep")(function* (
-      ref: BrowserTabRef,
+    /** Lets go of the page of `entry`, whose tab sleeps from now on, if `may` says so at the last moment. */
+    const fallAsleep = Effect.fn("DesktopBrowser.fallAsleep")(function* (
+      entry: Entry,
+      kept: PageKept,
       may: () => boolean,
     ) {
-      const entry = entries.get(ref);
-      if (options.pageSleep === undefined || entry === undefined || !entry.reported) return false;
       const { tab } = entry;
-      if (yield* tab.dialogs.holdsWork) return false;
-      // It was asked by a navigation, which ends after its answer: until then the page loads.
-      yield* Effect.timeoutOption(loaded(tab.contents), ASKED_MS);
-      // Read once it was asked: a page may save there as it is.
-      const kept = yield* options.pageSleep.read(tab.contents);
+      const { ref } = tab;
       if (entry.ended) return false;
       // `may` is asked last, with nothing between it and the page's end.
-      const pages = Option.isSome(kept) && may() ? everyPageOf(tab.contents) : null;
-      if (Option.isNone(kept) || pages === null) return false;
+      const pages = may() ? everyPageOf(tab.contents) : null;
+      if (pages === null) return false;
       const gone = Deferred.makeUnsafe<void>();
       const { width, height } = tab.view.getBounds();
       const asleep: Asleep = {
@@ -1714,7 +1718,7 @@ export const makeDesktopBrowser = (options: {
         restoredFor: entry.restoredFor,
         heardBy: entry.heardBy,
         helpWaits: entry.helpWaits,
-        kept: kept.value,
+        kept,
         going: gone,
         waking: null,
         coming: null,
@@ -1727,6 +1731,26 @@ export const makeDesktopBrowser = (options: {
       yield* Deferred.succeed(gone, undefined);
       return true;
     }, Effect.uninterruptible);
+
+    const sleep = Effect.fn("DesktopBrowser.sleep")(function* (
+      ref: BrowserTabRef,
+      may: () => boolean,
+    ) {
+      const { pageSleep } = options;
+      const entry = entries.get(ref);
+      if (pageSleep === undefined || entry === undefined || !entry.reported) return false;
+      const { tab } = entry;
+      if (yield* pageSleep.floats(tab.contents)) return false;
+      if (yield* tab.dialogs.holdsWork) return false;
+      // It was asked by a navigation, which ends after its answer: until then the page loads.
+      yield* Effect.timeoutOption(loaded(tab.contents), ASKED_MS);
+      const before = forgotten;
+      // Read once it was asked: a page may save there as it is.
+      const kept = yield* pageSleep.read(tab.contents);
+      if (Option.isNone(kept)) return false;
+      // Not with what was read before its site was cleared.
+      return yield* fallAsleep(entry, kept.value, () => forgotten === before && may());
+    });
 
     /**
      * Wakes `ref` for a step of the server's, which waits a while for the page to load, as it
@@ -2277,6 +2301,8 @@ export const makeDesktopBrowser = (options: {
                   }),
             catch: (cause) => failed("page", `Site data was not cleared: ${String(cause)}`),
           });
+          // A tab that wakes from now on is given none of it.
+          forgetKept(ofThem);
           for (const entry of entries.values()) {
             const { contents } = entry.tab;
             if (entry.tab.private || contents.isDestroyed()) continue;
@@ -2290,8 +2316,8 @@ export const makeDesktopBrowser = (options: {
             // What it held is cleared by now: the page's `beforeunload` does not keep it.
             entry.tab.dialogs.reload();
           }
-          for (const asleep of sleeping.values())
-            if (asleep.kept !== null && ofThem(asleep.kept.origin)) asleep.kept = null;
+          // Again, for a tab that slept before its page was cleared.
+          forgetKept(ofThem);
         }),
         storeExtensions:
           options.storeExtensions?.held ??
@@ -2426,7 +2452,7 @@ export const makeDesktopBrowser = (options: {
           restoredFor: device,
           heardBy: device,
           helpWaits: false,
-          kept: null,
+          kept: new Map(),
           going: null,
           waking: null,
           coming: null,

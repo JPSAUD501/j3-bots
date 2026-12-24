@@ -52,12 +52,23 @@ const PAGES: Readonly<Record<string, string>> = {
     addEventListener("dragover", (event) => event.preventDefault());
     addEventListener("drop", (event) => event.preventDefault());
   </script>`,
+  // As a terminal or a code editor, which takes the keys for itself.
+  "/terminal": `<textarea></textarea><script>
+    addEventListener("keydown", (event) => event.preventDefault());
+  </script>`,
+  "/watch": `<iframe src="https://films.test/film"></iframe>`,
+  "/film": `<canvas></canvas><video muted></video><script>
+    const canvas = document.querySelector("canvas");
+    canvas.getContext("2d").fillRect(0, 0, 9, 9);
+    document.querySelector("video").srcObject = canvas.captureStream();
+  </script>`,
   "/sign-in": `<form method="post" action="/code"></form>`,
   "/wide": `<script>document.title = "Loaded at " + innerWidth</script>`,
   "/news": `<script>window.open("/offer")</script>`,
   "/order": `<script>document.title = "Ordered " + confirm("Order it again?")</script>`,
 };
 
+const decodeChooser = Schema.decodeUnknownSync(Schema.Struct({ backendNodeId: Schema.Int }));
 const encodeLine = Schema.encodeSync(
   Schema.fromJsonString(Schema.Struct({ check: Schema.String, end: Schema.Unknown })),
 );
@@ -193,6 +204,37 @@ const program = Effect.gen(function* () {
       };
     }),
   );
+  /** Takes the tab `ref` from the site it is on to the cart of another: its title there. */
+  const toCart = Effect.fn("toCart")(function* (ref: BrowserTabRef, site: string) {
+    const tab = browser.tab(ref);
+    if (tab === undefined) return "no page";
+    const url = `${site}/cart`;
+    tab.go(url, () => void tab.contents.loadURL(url));
+    yield* until(() => tab.contents.getURL() === url && !tab.contents.isLoading());
+    return tab.contents.getTitle();
+  });
+  yield* check(
+    "gives back what each site it was on kept, unless it was cleared",
+    Effect.gen(function* () {
+      const host = yield* browser.hostFor(DeviceId.make("device-check"));
+      const ends: Array<string> = [];
+      for (const cleared of [false, true]) {
+        const { ref, contents } = yield* open("/cart");
+        yield* Effect.promise(() =>
+          contents.executeJavaScript(`sessionStorage.setItem("cart", "of two")`),
+        );
+        yield* toCart(ref, "https://pay.test");
+        // Twice, as what still waits to be given back is kept too.
+        for (let at = 0; at < 2; at += 1) {
+          yield* browser.sleep(ref, () => true);
+          yield* browser.wake(ref);
+        }
+        if (cleared) yield* host.clearStorage({ origins: [SITE] });
+        ends.push(yield* toCart(ref, SITE));
+      }
+      return ends;
+    }),
+  );
   yield* check(
     "a bot's step wakes it, a link's start does not",
     Effect.gen(function* () {
@@ -285,6 +327,66 @@ const program = Effect.gen(function* () {
     }),
   );
   yield* check(
+    "knows a key its page takes for itself, where one writes",
+    Effect.gen(function* () {
+      const { ref, contents, edited } = yield* open("/terminal");
+      browser.show(ref, window, area);
+      const press = Effect.promise(async () => {
+        await contents.debugger.sendCommand("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "j",
+          text: "j",
+        });
+        // The page is done with it.
+        await contents.executeJavaScript("new Promise((done) => setTimeout(done))");
+      });
+      yield* press;
+      const shortcut = edited();
+      yield* runs(contents, `document.querySelector("textarea").focus()`);
+      yield* press;
+      yield* until(edited);
+      return { shortcut };
+    }),
+  );
+  yield* check(
+    "knows what it still sends",
+    Effect.gen(function* () {
+      const { contents, sending } = yield* open("/shelf");
+      const before = unanswered.length;
+      // A page that waits for news sends nothing meanwhile.
+      yield* runs(contents, `void fetch("/hangs", { method: "POST", body: "any news?" })`);
+      yield* until(() => unanswered.length === before + 1);
+      const waits = sending();
+      yield* runs(contents, `void fetch("/hangs", { method: "POST", body: new Blob(["a film"]) })`);
+      yield* until(() => sending() && unanswered.length === before + 2);
+      unanswered.at(-1)?.(new Response("taken"));
+      yield* until(() => !sending());
+      return { waits };
+    }),
+  );
+  yield* check(
+    "stays awake with a video in picture in picture, paused, in a frame",
+    Effect.gen(function* () {
+      const { ref, contents } = yield* open("/watch");
+      browser.show(ref, window, area);
+      const inFrame = (code: string) =>
+        Effect.promise(async (): Promise<unknown> => {
+          const [frame] = contents.mainFrame.frames;
+          return frame?.executeJavaScript(code, true);
+        });
+      const paused = yield* inFrame(`(async () => {
+        const video = document.querySelector("video");
+        await video.play();
+        await video.requestPictureInPicture();
+        video.pause();
+        return video.paused;
+      })()`);
+      const floating = yield* browser.sleep(ref, () => true);
+      yield* inFrame("document.exitPictureInPicture()");
+      return { paused, floating, after: yield* browser.sleep(ref, () => true) };
+    }),
+  );
+  yield* check(
     "wakes at the size it had",
     Effect.gen(function* () {
       const { ref, contents } = yield* open("/wide");
@@ -311,6 +413,15 @@ const program = Effect.gen(function* () {
     });
     return ref;
   };
+  yield* check(
+    "tells the server no content of an address",
+    Effect.gen(function* () {
+      const ref = ofLastRun("tab-of-data", "data:text/html,<p>a letter</p>");
+      const host = yield* browser.hostFor(DeviceId.make("device-check"));
+      const { tabs } = yield* host.hello;
+      return tabs.find((each) => each.tab === ref)?.url;
+    }),
+  );
   /** A tab of the last run on `path`, with a page behind it and one ahead. */
   const between = (name: string, path: string) =>
     ofLastRun(name, `${SITE}${path}`, {
@@ -543,6 +654,36 @@ const program = Effect.gen(function* () {
       yield* Fiber.join(waking);
       yield* until(() => browser.tab(ref)?.contents.getTitle() === "The router");
       return asked?._tag;
+    }),
+  );
+  // The last: the system's own window to pick a file stays open.
+  yield* check(
+    "knows a file picked for it, in a field a frame never shows",
+    Effect.gen(function* () {
+      const { contents, edited } = yield* open("/forms");
+      const choosers: Array<{ readonly backendNodeId: number; readonly session: string }> = [];
+      contents.debugger.on("message", (_event, method, params, session) => {
+        if (method === "Page.fileChooserOpened")
+          choosers.push({ ...decodeChooser(params), session });
+      });
+      yield* Effect.promise(async () => {
+        await contents.mainFrame.frames[0]?.executeJavaScript(
+          `Object.assign(document.createElement("input"), { type: "file" }).click()`,
+          true,
+        );
+      });
+      yield* until(() => choosers.length > 0);
+      const [{ backendNodeId, session } = { backendNodeId: 0, session: "" }] = choosers;
+      const before = edited();
+      // Another file each time, as the first may come before the page is listened to.
+      for (let at = 0; !edited(); at += 1) {
+        const files = [at % 2 === 0 ? import.meta.filename : process.execPath];
+        yield* Effect.promise(() =>
+          contents.debugger.sendCommand("DOM.setFileInputFiles", { files, backendNodeId }, session),
+        );
+        yield* Effect.sleep("20 millis");
+      }
+      return { before };
     }),
   );
 }).pipe(Effect.scoped);

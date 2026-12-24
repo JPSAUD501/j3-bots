@@ -11,13 +11,18 @@ import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
-import { nativeTheme, type WebContents, type WebContentsView } from "electron";
+import {
+  nativeTheme,
+  type WebContents,
+  type WebContentsView,
+  webContents as allWebContents,
+} from "electron";
 import { makeInputHold } from "./hold.ts";
 import { asksToLeave, type PageDialogs, watchPageDialogs } from "./pageDialogs.ts";
 import { watchPageEdits } from "./pageEdits.ts";
 import { appScheme, frameMayStart } from "./policy.ts";
 import { type ProtectedVideoWatch, watchProtectedVideo } from "./protectedVideo.ts";
-import { relayPage } from "./relay.ts";
+import { paramsAsSent, relayPage } from "./relay.ts";
 import { restoreHistory, shownPage, type TabHistory } from "./tabHistory.ts";
 
 /** A protocol version the debugger of Electron 44's Chromium speaks. */
@@ -107,10 +112,12 @@ export interface TabPage {
 export interface DesktopTab extends TabPage {
   readonly view: WebContentsView;
   readonly driver: DriverPage;
-  /** Whether someone wrote in its page, or in a frame of it, since it loaded (pageEdits.ts). */
+  /** Whether someone wrote in its page, or in a frame of it, or gave it a file, since it loaded (pageEdits.ts). */
   readonly edited: () => boolean;
   /** Whether its page is the answer to a form someone sent, which no one would send again (pageEdits.ts). */
   readonly sent: () => boolean;
+  /** Whether its page, or a frame of it, is still sending something, as a file (pageEdits.ts). */
+  readonly sending: () => boolean;
   /** Whether its page's protected video failed for this build's sake (protectedVideo.ts). */
   readonly protectedVideo: ProtectedVideoWatch;
   /** Keeps the page painting, shown or hidden, for as long as the scope lives. */
@@ -188,6 +195,21 @@ const mac = process.platform === "darwin";
 
 const failed = (detail: string) =>
   new BrowserHostError({ reason: "page", detail: detail.slice(0, 500) });
+
+/** The `WebContents` Electron hands a pop-up to adopt, found by its id: Electron's types leave it out. */
+export const adoptable = (options: object): WebContents | undefined => {
+  if (!("webContents" in options)) return undefined;
+  const given = options.webContents;
+  if (
+    typeof given !== "object" ||
+    given === null ||
+    !("id" in given) ||
+    typeof given.id !== "number"
+  ) {
+    return undefined;
+  }
+  return allWebContents.fromId(given.id);
+};
 
 /** Resolves once `contents` has finished its first load, or failed it. */
 const settled = (contents: WebContents) =>
@@ -464,7 +486,7 @@ export const takeTab = (options: {
       send: (session, command) =>
         contents.debugger.sendCommand(
           command.method,
-          command.params,
+          paramsAsSent(command.method, command.params),
           session === "" ? undefined : session,
         ),
       listen: (listener) => {

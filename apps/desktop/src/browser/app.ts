@@ -913,6 +913,8 @@ export const serveBrowser = (options: {
     });
     /** The windows the extensions see: the shared ones, as a private window's tabs are none of theirs. */
     const sharedWindows = () => strip.windows().filter((id) => strip.kindOf(id) === "shared");
+    /** The tabs an extension asked to keep from sleeping. */
+    const keptAwake = new Set<BrowserTabRef>();
     /** The browser as the extensions act on it (decision 0178): the shared tabs, the windows, and the person's commands. */
     const extensionHost: ExtensionHost = {
       tabs: () =>
@@ -920,7 +922,13 @@ export const serveBrowser = (options: {
           strip.order(window).flatMap((ref): ReadonlyArray<HostTab> => {
             const at = strip.at(ref);
             if (at === undefined) return [];
-            const place = { ref, window, pinned: at.pinned, group: at.group };
+            const place = {
+              ref,
+              window,
+              pinned: at.pinned,
+              group: at.group,
+              autoDiscardable: !keptAwake.has(ref),
+            };
             const asleep = browser.asleep(ref);
             if (asleep !== undefined) {
               const { url, title, muted } = asleep;
@@ -950,6 +958,10 @@ export const serveBrowser = (options: {
         strip
           .windows()
           .flatMap((window) => strip.groups(window).map((group) => ({ group, window }))),
+      setAutoDiscardable: (ref, may) => {
+        if (may) keptAwake.delete(ref);
+        else keptAwake.add(ref);
+      },
       groupTabs: (refs, into, window) => {
         // Those of another window come over first, last of it, as in Chrome: its tab in front stays.
         const front = strip.front(window);
@@ -2956,6 +2968,7 @@ export const serveBrowser = (options: {
     /** `ref` closed, with its pages as it closed (`history`): it leaves its window. */
     const tabGone = (ref: BrowserTabRef, history: TabHistory | null) => {
       forgetPage(ref);
+      keptAwake.delete(ref);
       permissions.closed(ref);
       const left = strip.closed(ref, history);
       // The person now looks at the tab that took its place, if the window shows it.
@@ -4717,10 +4730,12 @@ export const serveBrowser = (options: {
           audible: now.audible,
           needed: pageNeeded(now, {
             edited: tab.edited(),
+            sending: tab.sending(),
             holding: permissions.holding(ref),
             watched: tab.painted() || contents.isBeingCaptured() || downloads.comingFrom(ref),
             pdf: contents.mainFrame.framesInSubtree.some((frame) => isPdfViewer(frame.url)),
             inApp: strip.appOf(id) !== null,
+            keptAwake: keptAwake.has(ref),
             helpWaits: browser.helpWaits(ref),
             sent: tab.sent(),
             opener: browser.heldByOpener(ref),

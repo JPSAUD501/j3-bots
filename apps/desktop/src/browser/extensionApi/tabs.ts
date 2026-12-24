@@ -281,7 +281,7 @@ export const makeTabsApi = (options: {
       pinned: tab.pinned,
       audible: page.audible,
       discarded: page.discarded,
-      autoDiscardable: true,
+      autoDiscardable: tab.autoDiscardable,
       frozen: false,
       mutedInfo: { muted: page.muted },
       url: page.url,
@@ -484,6 +484,8 @@ export const makeTabsApi = (options: {
         host.command({ _tag: "mute", tab: tab.ref, muted: asked.muted }, tab.window);
       if (asked.pinned !== undefined)
         host.command({ _tag: "pin", tab: tab.ref, pinned: asked.pinned }, tab.window);
+      if (asked.autoDiscardable !== undefined)
+        host.setAutoDiscardable(tab.ref, asked.autoDiscardable);
       if (asked.active === true || asked.highlighted === true || asked.selected === true)
         host.bringToFront(tab.ref);
       changed();
@@ -874,6 +876,8 @@ export const makeTabsApi = (options: {
       const change: Record<string, unknown> = {};
       if (before.tab.pinned !== each.tab.pinned) change.pinned = each.tab.pinned;
       if (before.tab.group !== each.tab.group) change.groupId = groupNumber(each.tab.group);
+      if (before.tab.autoDiscardable !== each.tab.autoDiscardable)
+        change.autoDiscardable = each.tab.autoDiscardable;
       if (Object.keys(change).length > 0) updated(detailsOf(each), change);
     }
     for (const [ref, each] of now) {

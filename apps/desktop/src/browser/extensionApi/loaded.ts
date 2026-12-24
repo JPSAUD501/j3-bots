@@ -54,6 +54,8 @@ export interface HostTab {
   readonly pinned: boolean;
   /** Its group's id, as the app knows it. */
   readonly group: TabGroupId | null;
+  /** Whether it may sleep by itself: not while an extension asked to keep it awake. */
+  readonly autoDiscardable: boolean;
 }
 
 /** The address of the page `tab` shows, or opens on once it wakes. */
@@ -124,6 +126,8 @@ export interface ExtensionHost {
    */
   readonly bringToFront: (tab: BrowserTabRef) => boolean;
   readonly closeTab: (tab: BrowserTabRef) => void;
+  /** Says whether the tab may sleep by itself, for as long as it is open. */
+  readonly setAutoDiscardable: (tab: BrowserTabRef, may: boolean) => void;
   /** The tab's page, opened again first if the tab sleeps. */
   readonly wake: (tab: BrowserTabRef) => Promise<WebContents>;
   /** Takes the tab's page to `url`, an address it may show, as the person's address bar would. */

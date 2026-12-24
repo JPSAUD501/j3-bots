@@ -20,6 +20,10 @@ it.live(
           title: "Cart of two, saved",
           everyPage: true,
         },
+        "gives back what each site it was on kept, unless it was cleared": [
+          "Cart of two, saved",
+          "Cart empty",
+        ],
         "a bot's step wakes it, a link's start does not": {
           named: true,
           resting: true,
@@ -36,7 +40,15 @@ it.live(
           before: false,
           asksFirst: true,
         },
+        "knows a key its page takes for itself, where one writes": { shortcut: false },
+        "knows what it still sends": { waits: false },
+        "stays awake with a video in picture in picture, paused, in a frame": {
+          paused: true,
+          floating: false,
+          after: true,
+        },
         "wakes at the size it had": "Loaded at 700",
+        "tells the server no content of an address": "data:text/html,…",
         "of the last run, sleeps until it is used": {
           resting: true,
           url: "https://shop.test/cart",
@@ -99,6 +111,7 @@ it.live(
         },
         "closed as it wakes, is not told as opened": ["closed"],
         "asks for a sign-in as it wakes": "site",
+        "knows a file picked for it, in a field a frame never shows": { before: false },
       });
     }),
   STEP * 8,

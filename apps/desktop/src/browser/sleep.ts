@@ -10,9 +10,10 @@ import * as Effect from "effect/Effect";
 // sleeps four hours after the person last had it in front of them, Chrome's
 // medium setting; and when the computer runs low on memory, the tabs unused
 // longest go first, one at a time, until it no longer does, none of them seen
-// in the last ten minutes. What a tab does for someone keeps it awake. Unlike
-// Chrome's, a page that plays a silent video stays awake too, as picture in
-// picture is not told apart, and a tab gone back to often sleeps as any other.
+// in the last ten minutes. What a tab does for someone keeps it awake, a video
+// in picture in picture too, asked of the page just before (`sleep` in
+// host.ts). Unlike Chrome's, a page that plays a silent video stays awake, and
+// a tab gone back to often sleeps as any other.
 
 /** How often the tabs are looked at. Counted while the computer is awake: its own sleep uses no tab up. */
 const LOOK_EVERY = Duration.minutes(1);
@@ -41,8 +42,10 @@ export interface AwakeTab {
 
 /** What the tab's page holds, beside what its window shows of it. */
 export interface PageHeld {
-  /** Someone wrote in it, or in a frame within it. */
+  /** Someone wrote in it, or in a frame within it, or gave it a file. */
   readonly edited: boolean;
+  /** It is still sending something, as a file: what is not sent yet would be lost. */
+  readonly sending: boolean;
   /** It holds a device, or captures something. */
   readonly holding: boolean;
   /** Someone watches it, a step of the server's runs on it, or its picture is taken. */
@@ -51,6 +54,8 @@ export interface PageHeld {
   readonly pdf: boolean;
   /** It is in the window of an installed app. */
   readonly inApp: boolean;
+  /** An extension asked to keep it awake. */
+  readonly keptAwake: boolean;
   /** A bot asked the person for help on it: a sign-in half done would start over. */
   readonly helpWaits: boolean;
   /** It came as the answer to a form sent: opened again, its site would be asked for something else. */
@@ -62,10 +67,12 @@ export interface PageHeld {
 /** Whether `tab`, shared, must stay awake whatever the memory. */
 export const pageNeeded = (tab: DesktopBrowserTab, held: PageHeld): boolean =>
   held.edited ||
+  held.sending ||
   held.holding ||
   held.watched ||
   held.pdf ||
   held.inApp ||
+  held.keptAwake ||
   held.helpWaits ||
   held.sent ||
   held.opener ||
