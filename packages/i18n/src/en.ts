@@ -90,6 +90,7 @@ export const en = {
   "roster.more": "More",
   "roster.openDetails": "Details",
   "roster.changeFailed": "That change didn’t save. Try again.",
+  "roster.changeFailed.named": "The change to {name} didn’t save. Try again.",
   "roster.section.empty": "No conversations",
   "roster.section.menu": "More for {section}",
   "roster.section.rename": "Rename",
@@ -3548,7 +3549,7 @@ export const en = {
     "Never in the file: memory, the conversation, files, connected accounts, credentials and anything else on this machine.",
 
   "details.loading": "Loading…",
-  "details.deleteFailed": "The bot wasn’t deleted. Try again.",
+  "details.deleteFailed": "{name} wasn’t deleted. Try again.",
   "memory.close": "Close",
   "form.discard.title": "Discard your changes?",
   "form.discard.body": "What you changed here isn’t saved yet.",

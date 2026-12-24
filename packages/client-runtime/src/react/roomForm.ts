@@ -16,7 +16,8 @@ import {
   withMember,
   withoutDeleted,
 } from "../presentation/roomForm.ts";
-import type { RoomChanges, RoomDraft } from "../stores/Details.ts";
+import type { RoomDraft } from "../stores/Details.ts";
+import type { RoomChanges } from "../stores/rosterChanges.ts";
 
 /** What the form sends: a new room, or changes to the one it edits. */
 export type RoomSubmission =

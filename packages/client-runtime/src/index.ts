@@ -162,7 +162,6 @@ export {
   freshStartAction,
   type MemoryEdit,
   memorySaveKey,
-  type RoomChanges,
   type RoomDraft,
   type RoutineRuns,
   type Save,
@@ -191,13 +190,8 @@ export {
   type SignInView,
 } from "./stores/ProviderSetup.ts";
 export { type Loaded, loadedList } from "./stores/reads.ts";
-export {
-  type BotPlacement,
-  isHidden,
-  needsOperator,
-  Roster,
-  type SectionChanges,
-} from "./stores/Roster.ts";
+export { isHidden, needsOperator, Roster } from "./stores/Roster.ts";
+export type { BotPlacement, RoomChanges, SectionChanges } from "./stores/rosterChanges.ts";
 export {
   Settings,
   type FavoriteChanges,

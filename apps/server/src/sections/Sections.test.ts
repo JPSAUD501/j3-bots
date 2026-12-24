@@ -50,8 +50,17 @@ it.effect(
       const bia = yield* createBot("Bia");
       const seen = yield* watchRoster;
 
-      const work = yield* sections.create({ commandId: command(), name: "Work", botId: ana.id });
-      const home = yield* sections.create({ commandId: command(), name: "Home" });
+      // The client shows it by this id already; a second one cannot have it too.
+      const sectionId = SectionId.make("section_shown");
+      const work = yield* sections.create({
+        commandId: command(),
+        sectionId,
+        name: "Work",
+        botId: ana.id,
+      });
+      const home = yield* sections.create({ commandId: command(), sectionId, name: "Home" });
+      assert.strictEqual(work.id, sectionId);
+      assert.notStrictEqual(home.id, sectionId);
       const later = yield* sections.create({ commandId: command(), name: "Later" });
       yield* sections.update({ commandId: command(), sectionId: later.id, before: work.id });
       yield* sections.update({ commandId: command(), sectionId: work.id, before: null });

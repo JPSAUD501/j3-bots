@@ -119,21 +119,6 @@ export interface RoomDraft {
   readonly hidden?: boolean;
 }
 
-/**
- * What `updateRoom` changes. Fields left out keep their value. An archived
- * room takes only `pinned`, `hidden` and `archived: false`, which may come
- * with members.
- */
-export interface RoomChanges {
-  readonly name?: string;
-  readonly members?: ReadonlyArray<BotId>;
-  /** A room keeps its own pin, at the top of the roster's list. */
-  readonly pinned?: boolean;
-  /** Whether it is among the hidden conversations: the operator's choice, which no bot changes. */
-  readonly hidden?: boolean;
-  readonly archived?: boolean;
-}
-
 /** What `writeMemory` writes: the file's new text, over the revision the operator read. */
 export interface MemoryEdit {
   readonly text: string;
@@ -234,14 +219,7 @@ export class Details extends Context.Service<
     /** Lets go of a failed update the operator gave up on. One under way stays. */
     readonly dismissBotSave: (botId: BotId) => void;
     readonly freshStart: (botId: BotId) => Effect.Effect<IntentResult>;
-    readonly deleteBot: (botId: BotId, deleteFiles: boolean) => Effect.Effect<IntentResult>;
     readonly createRoom: (draft: RoomDraft) => Effect.Effect<IntentResult<Room>>;
-    readonly updateRoom: (
-      roomId: RoomId,
-      changes: RoomChanges,
-    ) => Effect.Effect<IntentResult<Room>>;
-    /** Deletes the room and everything said in it. Its bots stay. */
-    readonly deleteRoom: (roomId: RoomId) => Effect.Effect<IntentResult>;
     /**
      * `room.form`: a room of these bots, called `name` (their names) until
      * they name it, whose members introduce themselves once Undo has passed.
@@ -515,37 +493,10 @@ export const layer = Layer.effect(
       );
     });
 
-    const deleteBot = Effect.fn("Details.deleteBot")(function* (
-      botId: BotId,
-      deleteFiles: boolean,
-    ) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["bot.delete"]({ commandId, botId, deleteFiles }))
-        .pipe(Effect.exit, Effect.map(intentResult));
-    });
-
     const createRoom = Effect.fn("Details.createRoom")(function* (draft: RoomDraft) {
       const commandId = yield* actions.commandId;
       return yield* connection
         .call((client) => client["room.create"]({ commandId, ...draft }))
-        .pipe(Effect.exit, Effect.map(intentResult));
-    });
-
-    const updateRoom = Effect.fn("Details.updateRoom")(function* (
-      roomId: RoomId,
-      changes: RoomChanges,
-    ) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["room.update"]({ commandId, roomId, ...changes }))
-        .pipe(Effect.exit, Effect.map(intentResult));
-    });
-
-    const deleteRoom = Effect.fn("Details.deleteRoom")(function* (roomId: RoomId) {
-      const commandId = yield* actions.commandId;
-      return yield* connection
-        .call((client) => client["room.delete"]({ commandId, roomId }))
         .pipe(Effect.exit, Effect.map(intentResult));
     });
 
@@ -591,10 +542,7 @@ export const layer = Layer.effect(
       botSaves,
       dismissBotSave: (botId) => dismissFailed(botSaves, botId),
       freshStart,
-      deleteBot,
       createRoom,
-      updateRoom,
-      deleteRoom,
       formRoom,
       joinRoom,
       undoJoin,

@@ -1,22 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { refusedWith } from "@j3-bots/client-runtime";
-import { ROOM_MEMBERS, roomStopFailed } from "@j3-bots/client-runtime/presentation";
+import { ROOM_MEMBERS, rosterKeyText, roomStopFailed } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client } from "@j3-bots/client-runtime/react";
-import type { Bot, Room } from "@j3-bots/contracts";
+import type { Bot, Room, RosterItemKey } from "@j3-bots/contracts";
 import { useNavigation } from "@react-navigation/native";
+import { useCallback } from "react";
 import { useI18n } from "../i18n.ts";
 import type { Navigation } from "../navigation.tsx";
 import { useSay } from "../toast.tsx";
 
 /**
- * Leaves for the roster once what the screen showed is deleted, unless the
- * operator moved on meanwhile.
+ * Leaves the screen of a bot or room for the roster, where nothing is open:
+ * before it is deleted, so the screen never shows it gone, and as it is marked
+ * unread. Another's screen stays, as when a bot is deleted from the roster
+ * beside the conversation of another.
  */
-const useLeaveDeleted = () => {
+export const useLeaveScreenOf = () => {
   const navigation = useNavigation<Navigation>();
-  return () => {
-    if (navigation.isFocused()) navigation.popTo("roster", { item: undefined });
-  };
+  return useCallback(
+    (item: RosterItemKey) => {
+      const { routes, index } = navigation.getState();
+      const params = routes[index]?.params;
+      const shown = params !== undefined && "item" in params ? params.item : undefined;
+      if (shown !== undefined && rosterKeyText(shown) === rosterKeyText(item)) {
+        navigation.popTo("roster", { item: undefined });
+      }
+    },
+    [navigation],
+  );
 };
 
 /** What the details do to a bot. Each says in a toast what did not happen. */
@@ -24,7 +35,7 @@ export function useBotActions() {
   const client = useJ3Client();
   const { t } = useI18n();
   const say = useSay();
-  const leaveDeleted = useLeaveDeleted();
+  const leaveScreenOf = useLeaveScreenOf();
   return {
     /** Stops the bot's work under way at once: whether the server took it. */
     stop: (bot: Bot): Promise<boolean> =>
@@ -42,12 +53,13 @@ export function useBotActions() {
               : t("details.freshStart.failed"),
           ),
         ),
-    /** Resolves once the server answered, whatever it said. */
-    remove: (bot: Bot): Promise<void> =>
-      client.deleteBot(bot.id, false).then((result) => {
-        if (result._tag === "done") leaveDeleted();
-        else say(t("details.deleteFailed"));
-      }),
+    /** The bot goes at once. Resolves once the server answered, whatever it said. */
+    remove: (bot: Bot): Promise<void> => {
+      leaveScreenOf({ _tag: "bot", botId: bot.id });
+      return client.deleteBot(bot.id, false).then((result) => {
+        if (result._tag === "failed") say(t("details.deleteFailed", { name: bot.profile.name }));
+      });
+    },
   };
 }
 
@@ -57,7 +69,7 @@ export function useRoomActions() {
   const { t } = useI18n();
   const say = useSay();
   const navigation = useNavigation<Navigation>();
-  const leaveDeleted = useLeaveDeleted();
+  const leaveScreenOf = useLeaveScreenOf();
   /** Opens the form that gives the room the members it needs. */
   const askForMembers = (room: Room) =>
     navigation.navigate("roomForm", { form: { _tag: "unarchive", roomId: room.id } });
@@ -95,11 +107,12 @@ export function useRoomActions() {
         else say(t("room.unarchiveFailed", { name: room.name }));
       });
     },
-    /** Resolves like `archive`. */
-    remove: (room: Room): Promise<void> =>
-      client.deleteRoom(room.id).then((result) => {
-        if (result._tag === "done") leaveDeleted();
-        else say(t("room.deleteFailed", { name: room.name }));
-      }),
+    /** The room goes at once. Resolves like `archive`. */
+    remove: (room: Room): Promise<void> => {
+      leaveScreenOf({ _tag: "room", roomId: room.id });
+      return client.deleteRoom(room.id).then((result) => {
+        if (result._tag === "failed") say(t("room.deleteFailed", { name: room.name }));
+      });
+    },
   };
 }

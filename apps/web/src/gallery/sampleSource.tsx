@@ -1199,7 +1199,7 @@ function sampleIntents(
         const made = { ...s, sections: [...s.sections, { id, name }] };
         return botId === null ? made : updateBot(made, botId, (bot) => ({ ...bot, sectionId: id }));
       });
-      return Promise.resolve(id);
+      return { id, made: Promise.resolve(id) };
     },
     updateSection: (sectionId, { name, before }) =>
       update((s) => {
@@ -1383,6 +1383,7 @@ function toData(state: State, secrets: SecretsView, searchMessages: SearchMessag
     engineStale: false,
     signIns: new Map(),
     roster: state.roster,
+    noneYet: state.roster.length === 0,
     sections: state.sections,
     pins: state.pins,
     apps: state.apps,

@@ -9,7 +9,6 @@ import {
   CommandId,
   DeviceId,
   EntryId,
-  type EntryOrder,
   AppTarget,
   EntryTarget,
   ClientVia,
@@ -425,13 +424,6 @@ export interface Conversation {
    * page could not be read.
    */
   readonly reveal: (entryId: EntryId) => Effect.Effect<Revealed>;
-  /**
-   * Moves the operator's read mark forward to `through`, the newest entry
-   * they have seen. A mark this conversation already sent, or one before it,
-   * is not sent again, until the server says the target is unread
-   * (`unreadOnServer`).
-   */
-  readonly markRead: (through: EntryOrder) => Effect.Effect<void>;
 }
 
 /**
@@ -516,12 +508,6 @@ export class Conversations extends Context.Service<
      * over a target open or kept in memory, which keeps its own copy.
      */
     readonly prefetch: (targets: ReadonlyArray<EntryTarget>) => Effect.Effect<void>;
-    /**
-     * The server counts something in `target` unread, as after another
-     * device marked it unread: the next read of an open conversation is sent
-     * even when this window sent the same mark before.
-     */
-    readonly unreadOnServer: (target: EntryTarget) => Effect.Effect<void>;
     /**
      * Shows the message at once and sends it, through any disconnection,
      * exactly once. Succeeds with the new entry's id when the server has it.
@@ -651,9 +637,6 @@ export const layer = Layer.effect(
     // Sent again after a reload: once accepted, their entries show where the history puts them.
     const replays = new Set<CommandId>();
 
-    // Each open conversation's way to forget the read mark it last sent, by `targetKey`.
-    const sentReads = new Map<string, () => void>();
-
     const removeOutgoing = (commandIds: ReadonlySet<CommandId>) => {
       if (!outbox.get().some((held) => commandIds.has(held.message.commandId))) return;
       outbox.update((list) => list.filter((held) => !commandIds.has(held.message.commandId)));
@@ -670,7 +653,6 @@ export const layer = Layer.effect(
         let loadingOlder = false;
         // Grows with every snapshot; a history page read before one is dropped.
         let epoch = 0;
-        let readThrough: EntryOrder | null = null;
         // Each subscription this store started is a read of the conversation,
         // numbered; `applied` is the latest whose first frame it holds.
         let reads = 0;
@@ -906,15 +888,6 @@ export const layer = Layer.effect(
           return "shown" as const;
         });
 
-        const markRead = (through: EntryOrder) =>
-          Effect.suspend(() => {
-            if (readThrough !== null && through <= readThrough) return Effect.void;
-            readThrough = through;
-            return connection
-              .call((client) => client["entries.markRead"]({ target, through }))
-              .pipe(Effect.ignore);
-          });
-
         /**
          * Notes when this store learns that the server accepted a message to
          * this conversation. One whose entry it does not hold may be on its
@@ -939,14 +912,9 @@ export const layer = Layer.effect(
         };
         const unsubscribe = outbox.subscribe(onOutbox);
         const unsubscribePairing = connection.pairing.subscribe(publish);
-        const forgetRead = () => {
-          readThrough = null;
-        };
-        sentReads.set(key, forgetRead);
         const close = () => {
           unsubscribe();
           unsubscribePairing();
-          if (sentReads.get(key) === forgetRead) sentReads.delete(key);
           // The server has these; the next open reads them with the rest.
           removeOutgoing(
             new Set(
@@ -961,7 +929,7 @@ export const layer = Layer.effect(
             ),
           );
         };
-        const conversation: Conversation = { target, state, loadOlder, reveal, markRead };
+        const conversation: Conversation = { target, state, loadOlder, reveal };
         return { value: conversation, run, close };
       });
 
@@ -2114,15 +2082,10 @@ export const layer = Layer.effect(
       }
     });
 
-    const unreadOnServer = Effect.fn("Conversations.unreadOnServer")((target: EntryTarget) =>
-      Effect.sync(() => sentReads.get(targetKey(target))?.()),
-    );
-
     return Conversations.of({
       open: stores.acquire,
       peek: (target) => stores.peek(target)?.state.get() ?? null,
       prefetch,
-      unreadOnServer,
       send,
       enqueue,
       resend,

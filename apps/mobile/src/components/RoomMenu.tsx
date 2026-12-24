@@ -26,7 +26,7 @@ export interface PressedRoom {
  * finds, offers Bring back to the list in place of Pin and Move behind the
  * scenes, as a bot there does.
  * `onLeave` hears of a row about to leave the list by the operator's hand,
- * before the server has it, so it can go smoothly.
+ * with what takes it out, so it can go smoothly.
  */
 export function RoomMenu({
   pressed,
@@ -35,7 +35,7 @@ export function RoomMenu({
 }: {
   readonly pressed: PressedRoom | null;
   readonly onClose: () => void;
-  readonly onLeave: (room: RoomItem) => void;
+  readonly onLeave: (room: RoomItem, go: () => void) => void;
 }) {
   const { t } = useI18n();
   const navigation = useNavigation<Navigation>();
@@ -55,10 +55,7 @@ export function RoomMenu({
         {
           label: t("backstage.move"),
           icon: Theater,
-          onPress: () => {
-            onLeave(item);
-            placing.moveBackstage(room);
-          },
+          onPress: () => onLeave(item, () => placing.moveBackstage(room)),
         },
       ];
   return (

@@ -776,6 +776,8 @@ export const layer = Layer.effect(
           yield* work.end(input.roomId);
           // Its entries go with it, and the files only they carried.
           const carried = yield* attachments.ofTarget({ _tag: "room", roomId: input.roomId });
+          // Out of the strip first, which tells every roster the strip's new version.
+          yield* pins.set({ _tag: "room", roomId: input.roomId }, false);
           yield* sql`DELETE FROM rooms WHERE id = ${input.roomId}`.pipe(Effect.orDie);
           yield* attachments.purge(carried);
           yield* changes.touch({ _tag: "room", roomId: input.roomId });
