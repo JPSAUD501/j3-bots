@@ -626,9 +626,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // sees it off there. On again, the ad server is blocked again.
         const { tools } = yield* Server.Browser;
         const desk = `${site}/desk`;
-        const { tab } = yield* tools.open(bot, { url: desk }).pipe(Effect.orDie);
+        const { tab } = yield* tools.open(Server.by(bot), { url: desk }).pipe(Effect.orDie);
         yield* until(inPage(app, desk, "asked()"), (answer) => answer === "blocked loaded");
-        const onForSite = tools.extensions(bot, tab).pipe(
+        const onForSite = tools.extensions(Server.by(bot), tab).pipe(
           Effect.map(
             ({ extensions }) => extensions.find(({ id }) => id === UBLOCK_ORIGIN_LITE.id)?.site,
           ),

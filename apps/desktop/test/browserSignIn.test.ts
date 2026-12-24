@@ -214,7 +214,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         assert.notInclude(yield* stateRead(main), SAVED_PASSWORD);
 
         // A bot goes to a site that asks: it sees the site's refusal, and nothing asks the person.
-        const { tab } = yield* browser.tools.open(bot.id, { url: `${bots}/` }).pipe(Effect.orDie);
+        const { tab } = yield* browser.tools
+          .open(Server.by(bot.id), { url: `${bots}/` })
+          .pipe(Effect.orDie);
         const refused = yield* tabAt(app, `${bots}/`);
         yield* Effect.promise(() =>
           refused.getByRole("heading", { name: "Not signed in" }).waitFor({ timeout: STEP }),

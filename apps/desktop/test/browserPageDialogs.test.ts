@@ -414,7 +414,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
 
         // A tab a bot opened and wrote in: the page's check comes to the bot as its dialog, and
         // to the person's window as the question, whoever answers first.
-        const { tab } = yield* tools.open(bot.id, { url: `${site}/order` }).pipe(Effect.orDie);
+        const { tab } = yield* tools
+          .open(Server.by(bot.id), { url: `${site}/order` })
+          .pipe(Effect.orDie);
         yield* tools.act(Server.by(bot.id), tab, {
           action: "type",
           locator: "#note",

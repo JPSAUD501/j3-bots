@@ -535,7 +535,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const { tools, all } = yield* Server.Browser;
         for (const name of ["flights", "hotels"])
           yield* tools
-            .open(bot.id, { url: `${site}/${name}`, background: true, group: "Lisbon trip" })
+            .open(Server.by(bot.id), {
+              url: `${site}/${name}`,
+              background: true,
+              group: "Lisbon trip",
+            })
             .pipe(Effect.orDie);
         const named = (now: DesktopBrowserState) =>
           now.windows
