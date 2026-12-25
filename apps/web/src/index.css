@@ -429,43 +429,6 @@
   }
 }
 
-/*
- * A surface made of the bot itself (`skin/`), as it becomes another bot's: its
- * colors are registered so that they pass, on the element and on all it holds.
- */
-@property --skin-fill {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --skin-ink {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --skin-soft {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@utility skin-passes {
-  transition-property: --skin-fill, --skin-ink, --skin-soft;
-  transition-duration: var(--duration-slide);
-  transition-timing-function: var(--ease-slide);
-}
-
-/* A face on a bot's color, whose edge and rim pass from one color to another. */
-@utility edge-passes {
-  & [data-part="body"] > * {
-    transition-property: stroke, fill;
-    transition-duration: var(--duration-slide);
-    transition-timing-function: var(--ease-slide);
-  }
-}
-
 /* Headings and names set in the display face: bold and tight. */
 @utility display-type {
   font-family: var(--font-display);
@@ -1886,12 +1849,6 @@
   [data-arrival="calm"] {
     animation-duration: var(--duration-state) !important;
   }
-
-  /* So does a color that passes. */
-  .skin-passes,
-  .edge-passes [data-part="body"] > * {
-    transition-duration: var(--duration-state) !important;
-  }
 }
 
 /*
@@ -1927,75 +1884,6 @@
   40% {
     opacity: 1;
     scale: 1;
-  }
-}
-
-/*
- * Quick access (the desktop app's small window, `quick/`). Its page shows
- * nothing but the card: where the window is see-through, so is everything
- * around the card, and what the page opens over itself, a dialog or an image,
- * stays inside the card's box rather than cover the see-through part. Where
- * the window is not see-through the card fills it.
- */
-html[data-quick="clear"],
-html[data-quick="clear"] body {
-  background: transparent;
-}
-
-html[data-quick="solid"],
-html[data-quick="solid"] body {
-  background: var(--surface);
-}
-
-/* The card's box in the window: the room `QuickAccess` leaves around it. */
-html[data-quick="clear"] [data-base-ui-portal] {
-  --page-width: calc(100vw - 56px);
-  position: fixed;
-  inset: 16px 28px 36px;
-  z-index: 40;
-  contain: layout paint;
-  border-radius: var(--radius-xl);
-  pointer-events: none;
-}
-
-html[data-quick="clear"] [data-base-ui-portal] > * {
-  pointer-events: auto;
-}
-
-/*
- * Whatever opens over the card takes the pointer from the head under it,
- * which the system drags the window by.
- */
-html[data-quick] [data-base-ui-portal] > * {
-  -webkit-app-region: no-drag;
-}
-
-/* While the card is out, so is whatever was open over it. */
-html[data-quick][data-quick-out] [data-base-ui-portal] {
-  visibility: hidden;
-}
-
-/* Under reduced motion it comes and goes as a whole, with no travel (`.crossfade` keeps its time). */
-@media (prefers-reduced-motion: reduce) {
-  .quick-access[data-shown="true"] {
-    animation: quick-fade-in var(--duration-state) var(--ease-out) backwards;
-  }
-
-  .quick-access[data-shown="false"] {
-    animation: quick-fade-out var(--duration-state) var(--ease-out) forwards;
-  }
-}
-
-/* Each under a name of its own: the same animation, turned round, would not start again. */
-@keyframes quick-fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes quick-fade-out {
-  to {
-    opacity: 0;
   }
 }
 

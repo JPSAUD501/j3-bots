@@ -34,6 +34,7 @@ import { BotHead } from "./BotHead";
 import { botBeside } from "./bots";
 import { BotStrip } from "./BotStrip";
 import { QuickConversation } from "./QuickConversation";
+import "./quick.css";
 import { WindowChips, type WindowChipsIntents, type WindowChipsView } from "./WindowChips";
 
 /** What quick access shows: the shell's own data, as far as one conversation needs it. */
@@ -283,7 +284,7 @@ export function QuickAccess({
     };
     if (reducedMotion()) {
       // No travel: it is in place at once, and the whole of it fades in and
-      // out (index.css), which ends its way out.
+      // out (quick.css), which ends its way out.
       leaving.current = !shown && card > 0;
       if (shown) springs.jump({ card: 1, faces: 1 });
       else putAway();

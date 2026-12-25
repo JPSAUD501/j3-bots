@@ -17,6 +17,7 @@ import { useFinished } from "../skin/finished";
 import { type EyeHandle, LensEye } from "../skin/LensEye";
 import { noDrag, skinColors } from "../skin/skin";
 import { Round } from "../skin/SkinButton";
+import "./quick.css";
 
 /** How far under the head the pointer may be for the eye to look at it, in px. */
 const NEAR = 140;
