@@ -3942,7 +3942,6 @@ const sentences = {
   "phone.ability.clipboard.hint":
     "Copiar texto para você colar. Os bots não conseguem ler o que você copia: o Android deixa só o app que você está usando ler.",
   "settings.notifications.browser.default": "Este navegador não mostra nenhuma até você permitir.",
-  "settings.notifications.browser.granted": "Este navegador mostra notificações.",
   "settings.notifications.browser.denied":
     "Este navegador bloqueia as notificações do J3 Bots. Permita nas configurações do site.",
   "settings.notifications.browser.unsupported": "Este navegador não mostra notificações.",

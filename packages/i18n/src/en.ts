@@ -3893,7 +3893,6 @@ export const en = {
   "phone.ability.clipboard.hint":
     "Copy text for you to paste. Bots can’t read what you copy: Android lets only the app you’re using read it.",
   "settings.notifications.browser.default": "This browser shows none until you allow them.",
-  "settings.notifications.browser.granted": "This browser shows notifications.",
   "settings.notifications.browser.denied":
     "This browser blocks notifications from J3 Bots. Allow them in its site settings.",
   "settings.notifications.browser.unsupported": "This browser can’t show notifications.",

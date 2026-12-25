@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  type Appearance,
   type Connector,
   type Device,
   isLoopbackHost,
   type DeviceId,
   type EngineStatus,
   type IdleCompaction,
-  type NotificationSettingsChange,
   type PairingCode,
   PairingLink,
   type ProviderStatus,
@@ -36,14 +34,6 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import { useI18n, usePresentation } from "../app/context";
-import { type KeyWith } from "@j3-bots/i18n";
-import { usePreferences } from "../preferences/preferences";
-import { usePickAppearance } from "../themes/ThemeRuntime";
-import {
-  requestNotificationAccess,
-  useNotificationAccess,
-  type NotificationAccess,
-} from "../preferences/notifications";
 import type {
   DesktopLocal,
   DesktopServer,
@@ -100,11 +90,11 @@ import { T3CodeSection } from "./T3CodeSettings";
 import { TelegramSettings } from "./telegram/TelegramSettings";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
-import { Segmented } from "./ui/segmented";
-import { ThemeSettings } from "./ThemeSettings";
 import { PrivacySection } from "./Privacy";
 import { Select } from "./ui/select";
 import { Icon } from "./ui/icon";
+import { AppearancePage } from "./settings/Appearance";
+import { NotificationsPage } from "./settings/Notifications";
 import { GeneralPage } from "./settings/General";
 import { PlaceLink } from "./settings/rows";
 import type { SettingsData, SettingsIntents, SettingsProps } from "./settings/props";
@@ -153,16 +143,9 @@ export function PlaceBody({
     case "general":
       return <GeneralPage data={data} intents={intents} />;
     case "notifications":
-      return (
-        <NotificationsSection
-          settings={data.settings}
-          save={data.settingsSaves.notifications}
-          connected={data.connected}
-          onSave={intents.updateSettings}
-        />
-      );
+      return <NotificationsPage data={data} intents={intents} />;
     case "appearance":
-      return <AppearanceSection />;
+      return <AppearancePage />;
     case "voice":
       return intents.voice === undefined ? null : (
         <VoiceSection
@@ -659,95 +642,6 @@ export function ConnectorsSection({
       <Button size="sm" className="self-start" onClick={onOpen}>
         {t("settings.connectors.open")}
       </Button>
-    </Section>
-  );
-}
-
-/** What this browser can do about notifications, in words. */
-const accessLine: Record<Exclude<NotificationAccess, "default">, KeyWith> = {
-  granted: "settings.notifications.browser.granted",
-  denied: "settings.notifications.browser.denied",
-  unsupported: "settings.notifications.browser.unsupported",
-  "home-screen": "settings.notifications.browser.homeScreen",
-  insecure: "settings.notifications.browser.insecure",
-};
-
-/**
- * Whether J3 Bots notifies the operator and how much a notification says,
- * which hold for every device, and whether this browser may show them. The
- * browser asks its permission only when the operator presses the button:
- * never on its own. A switch saves at once; offline, or while a switch's save
- * is under way, it shows the value it holds and takes no change. How a save
- * ended shows only for one this section saw under way, so reopening Settings
- * clears it.
- */
-function NotificationsSection({
-  settings,
-  save,
-  connected,
-  onSave,
-}: {
-  settings: Settings | null;
-  save: SettingsSaves["notifications"];
-  connected: boolean;
-  onSave: SettingsIntents["updateSettings"];
-}) {
-  const { t } = useI18n();
-  const access = useNotificationAccess();
-  const saving = save._tag === "saving";
-  const [watching, setWatching] = useState(saving);
-  if (settings === null) {
-    return (
-      <Section>
-        <SkeletonRows />
-      </Section>
-    );
-  }
-  const shown = { ...settings.notifications, ...(saving ? save.changes : undefined) };
-  const failed = watching && save._tag === "failed";
-  // Only the switch that changed: another device may have changed the other one.
-  const change = (changes: NotificationSettingsChange) => {
-    if (saving || !connected) return;
-    setWatching(true);
-    onSave({ section: "notifications", changes });
-  };
-  return (
-    <Section>
-      <SwitchRow
-        label={t("settings.notifications.enabled")}
-        hint={t("settings.notifications.enabled.hint")}
-        checked={shown.enabled}
-        readOnly={saving || !connected}
-        onChange={(enabled) => change({ enabled })}
-      />
-      {shown.enabled && (
-        <>
-          {access === "default" ? (
-            <div className="flex flex-col items-start gap-1.5">
-              <p className="text-xs text-muted-foreground">
-                {t("settings.notifications.browser.default")}
-              </p>
-              <Button size="sm" onClick={() => void requestNotificationAccess()}>
-                {t("settings.notifications.allow")}
-              </Button>
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">{t(accessLine[access])}</p>
-          )}
-          <SwitchRow
-            label={t("settings.notifications.previews")}
-            hint={t("settings.notifications.previews.hint")}
-            checked={shown.previews}
-            readOnly={saving || !connected}
-            onChange={(previews) => change({ previews })}
-          />
-        </>
-      )}
-      {/* Exposed while empty, so a failure that arrives later is announced. */}
-      <p role="status" className="text-xs text-blocked empty:sr-only">
-        {failed && t("settings.saveFailed")}
-      </p>
-      {!connected && <p className="text-xs text-muted-foreground">{t("settings.save.offline")}</p>}
     </Section>
   );
 }
@@ -1297,38 +1191,6 @@ function LocalServerUpdateLine({ local }: { local: DesktopLocal }) {
         </div>
       );
   }
-}
-
-/**
- * Light or dark and the theme, which every device of the person's shows
- * (decision 0149).
- */
-function AppearanceSection() {
-  const { t } = useI18n();
-  const { appearance } = usePreferences();
-  const pickAppearance = usePickAppearance();
-  const appearanceId = useId();
-  const appearances: ReadonlyArray<{ value: Appearance; label: string }> = [
-    { value: "system", label: t("settings.system.short") },
-    { value: "light", label: t("settings.light") },
-    { value: "dark", label: t("settings.dark") },
-  ];
-  return (
-    <Section>
-      <div className="flex flex-col gap-1.5">
-        <span id={appearanceId} className="text-xs">
-          {t("settings.mode")}
-        </span>
-        <Segmented
-          value={appearance}
-          options={appearances}
-          onChange={pickAppearance}
-          labelledBy={appearanceId}
-        />
-      </div>
-      <ThemeSettings />
-    </Section>
-  );
 }
 
 /**
