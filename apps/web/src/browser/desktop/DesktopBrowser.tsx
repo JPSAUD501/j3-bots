@@ -399,7 +399,8 @@ export function DesktopBrowser({
       times: (was?.times ?? 0) + 1,
     }));
   };
-  const closeZoom = useCallback(() => {
+  const closeZoom = useCallback(() => setZoomShown(null), []);
+  const leaveZoom = useCallback(() => {
     zoomLeftAt.current = performance.now();
     setZoomShown(null);
   }, []);
@@ -1186,6 +1187,7 @@ export function DesktopBrowser({
             focus={zoomFocus}
             command={command}
             onClose={closeZoom}
+            onLeave={leaveZoom}
           />
           <OtherBrowserBubble
             bridge={bridge}

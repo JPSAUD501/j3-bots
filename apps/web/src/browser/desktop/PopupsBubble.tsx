@@ -79,7 +79,7 @@ export function PopupsBubble({
       focus={bubble.focus}
       inPage={inPage}
       label={t("desktopBrowser.popups.icon")}
-      onLeave={bubble.close}
+      onLeave={bubble.leave}
       onEscape={bubble.close}
       className="flex w-80 flex-col gap-2 p-4"
     >

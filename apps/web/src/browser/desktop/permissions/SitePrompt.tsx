@@ -177,6 +177,8 @@ export function SitePrompt({
       />
     );
   }
+  // A certificate let be, the site is sent none, as Chrome's Cancel does: it holds for the site.
+  const letBe = () => answer({ _tag: ask._tag === "certificate" ? "block" : "dismiss" });
   const place: BubblePlace =
     anchor === null
       ? { at: "corner", area, align: "start" }
@@ -190,6 +192,7 @@ export function SitePrompt({
       focus={focus}
       inPage={inPage}
       label={label}
+      onEscape={letBe}
     >
       <Asking
         id={prompt.id}
@@ -198,6 +201,7 @@ export function SitePrompt({
         label={label}
         armed={armed}
         onAnswer={answer}
+        onLetBe={letBe}
       />
     </PageBubble>
   );
@@ -211,6 +215,7 @@ function Asking({
   label,
   armed,
   onAnswer: answer,
+  onLetBe,
 }: {
   readonly id: string;
   readonly ask: BubbleAsk;
@@ -218,17 +223,15 @@ function Asking({
   readonly label: string;
   readonly armed: boolean;
   readonly onAnswer: (answer: SiteAnswer) => void;
+  /** Left with no answer, as with × or Escape. */
+  readonly onLetBe: () => void;
 }) {
   const { t, locale } = useI18n();
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
   switch (ask._tag) {
     case "use": {
       return (
-        <Frame
-          icon={<Icon icon={iconOf(ask)} />}
-          sentence={sentence}
-          onDismiss={() => answer({ _tag: "dismiss" })}
-        >
+        <Frame icon={<Icon icon={iconOf(ask)} />} sentence={sentence} onDismiss={onLetBe}>
           <Button size="sm" disabled={!armed} onClick={() => answer({ _tag: "block" })}>
             {t("desktopBrowser.permissions.block")}
           </Button>
@@ -255,6 +258,7 @@ function Asking({
           kind={ask._tag}
           armed={armed}
           onAnswer={answer}
+          onLetBe={onLetBe}
         />
       );
     case "certificate":
@@ -274,8 +278,8 @@ function Asking({
           }))}
           kind="certificate"
           armed={armed}
-          // Let be, the site is sent none, as Chrome's Cancel does: it holds for the site.
-          onAnswer={(given) => answer(given._tag === "dismiss" ? { _tag: "block" } : given)}
+          onAnswer={answer}
+          onLetBe={onLetBe}
         />
       );
   }
@@ -348,15 +352,7 @@ function Frame({
 }) {
   const { t } = useI18n();
   return (
-    <div
-      className="flex w-80 flex-col gap-3 p-3"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          onDismiss();
-        }
-      }}
-    >
+    <div className="flex w-80 flex-col gap-3 p-3">
       <div className="flex items-start gap-2.5">
         <span
           aria-hidden
@@ -400,6 +396,7 @@ function Chooser({
   kind,
   armed,
   onAnswer,
+  onLetBe,
 }: {
   readonly icon: ReactNode;
   readonly label: string;
@@ -408,6 +405,7 @@ function Chooser({
   readonly kind: "screen" | "device" | "certificate";
   readonly armed: boolean;
   readonly onAnswer: (answer: SiteAnswer) => void;
+  readonly onLetBe: () => void;
 }) {
   const screen = kind === "screen";
   const { t } = useI18n();
@@ -452,7 +450,7 @@ function Chooser({
     <Frame
       icon={icon}
       sentence={sentence}
-      onDismiss={() => onAnswer({ _tag: "dismiss" })}
+      onDismiss={onLetBe}
       // Closing it sends the site no certificate, and that holds: it is Chrome's Cancel, not a "not now".
       closeLabel={kind === "certificate" ? t("desktopBrowser.permissions.cancel") : undefined}
       below={

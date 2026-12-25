@@ -81,7 +81,7 @@ export function OtherBrowserBubble({
       focus={bubble.focus}
       inPage={inPage}
       label={t("desktopBrowser.otherBrowser.icon")}
-      onLeave={bubble.close}
+      onLeave={bubble.leave}
       onEscape={bubble.close}
       className="flex w-80 flex-col gap-3 p-4"
     >

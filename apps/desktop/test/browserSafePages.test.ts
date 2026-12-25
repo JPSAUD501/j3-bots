@@ -318,9 +318,17 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
         // One that asked for a size opens as it would have: at it, with the page that opened it.
         const again = yield* bubbleOf(app, "popups");
-        yield* Effect.promise(() =>
-          again.getByRole("button", { name: `${site}/offer` }).click({ timeout: STEP }),
-        );
+        yield* Effect.promise(async () => {
+          const offer = again.getByRole("button", { name: `${site}/offer` });
+          await offer.waitFor({ timeout: STEP });
+          // Escape closes one the pointer opened, and its icon opens it again at once.
+          await again.keyboard.press("Escape");
+          const icon = (expanded: boolean) =>
+            window.getByRole("button", { name: "Pop-ups blocked", expanded });
+          await icon(false).click({ timeout: STEP });
+          await icon(true).waitFor({ timeout: STEP });
+          await offer.click({ timeout: STEP });
+        });
         const offer = yield* popupWindow(app, `${site}/offer`);
         const opened = yield* Effect.promise(async () => ({
           size: await (await app.browserWindow(offer)).evaluate((own) => own.getContentSize()),

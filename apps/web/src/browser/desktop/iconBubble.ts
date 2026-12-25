@@ -19,7 +19,10 @@ export interface IconBubble {
   readonly focus: number | null;
   /** The icon pressed, by the keyboard (`keys`) or the pointer: its bubble opens until the person clicks elsewhere, or closes. */
   readonly press: (keys: boolean) => void;
+  /** Closed by the person: with `Esc`, or by what they chose in it. */
   readonly close: () => void;
+  /** Closed as the keys it had went elsewhere, which a press on its icon does too. */
+  readonly leave: () => void;
 }
 
 /** The bubble of an icon that shows on the tab `ref` while `offered`: it goes with its icon. */
@@ -29,7 +32,8 @@ export function useIconBubble(ref: BrowserTabRef | null, offered: boolean): Icon
   const [focus, setFocus] = useState<number | null>(null);
   const leftAt = useRef(Number.NEGATIVE_INFINITY);
   if (openOn !== null && (!offered || openOn !== ref)) setOpenOn(null);
-  const close = useCallback(() => {
+  const close = useCallback(() => setOpenOn(null), []);
+  const leave = useCallback(() => {
     leftAt.current = performance.now();
     setOpenOn(null);
   }, []);
@@ -42,5 +46,5 @@ export function useIconBubble(ref: BrowserTabRef | null, offered: boolean): Icon
     setOpenOn(ref);
     setFocus((was) => (was ?? 0) + 1);
   };
-  return { openOn, anchor, setAnchor, focus, press, close };
+  return { openOn, anchor, setAnchor, focus, press, close, leave };
 }
