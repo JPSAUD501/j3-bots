@@ -793,7 +793,8 @@ function Suggestion({
     return (
       <>
         <Icon icon={GlobeIcon} className="text-muted-foreground" />
-        <span className="truncate">{suggestion.url}</span>
+        {/* A plain address may well open securely: its scheme is not the person's to read. */}
+        <span className="truncate">{suggestion.url.replace(/^http:\/\//, "")}</span>
       </>
     );
   }

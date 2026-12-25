@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addressOf, securedAddress } from "@j3-bots/browser";
+import { addressOf } from "@j3-bots/browser";
 import { searchUrl } from "@j3-bots/desktop-bridge";
 
 // What the person typed in the address bar: an address to open, or words to
@@ -8,8 +8,8 @@ import { searchUrl } from "@j3-bots/desktop-bridge";
 /** Hosts that need no dot to be an address: this machine's own. */
 const LOOPBACK = /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i;
 
-/** Hosts that may be a home's or an office's own: an address in numbers, or a name its network gives. */
-const NEARBY = /^(?:[\d.]+|\[.+\]|.+\.local)$/i;
+/** Whether the address typed in `text` says how to connect to it. */
+export const typesScheme = (text: string): boolean => /^https?:\/\//i.test(text);
 
 /** The search for `text` with the engine whose search's address is `engine`, `%s` for the words. */
 export const searchFor = (engine: string, text: string): string => searchUrl(engine, text.trim());
@@ -17,20 +17,19 @@ export const searchFor = (engine: string, text: string): string => searchUrl(eng
 /**
  * The address typed in `input`, as an ordinary browser reads it: an `http:`
  * or `https:` address as typed, and a host with a dot (or this machine's)
- * with its scheme added: `https:`, or `http:` for what a home or an office
- * has (a router at `192.168.0.1`), which seldom answers securely. Null for
- * anything else, words with spaces or a single word, which are searched for.
+ * with a plain `http:` added, which the browser asks for securely first
+ * (secureFirst.ts): a site with no secure connection says so, and opens all
+ * the same. Null for anything else, words with spaces or a single word,
+ * which are searched for.
  */
 export const addressTyped = (input: string): string | null => {
   const text = input.trim();
   const address = /\s/.test(text) ? undefined : addressOf(text);
   if (address === undefined) return null;
-  const typedScheme = /^https?:\/\//i.test(text);
-  if (typedScheme) return address;
+  if (typesScheme(text)) return address;
   const { hostname } = new URL(address);
   if (!hostname.includes(".") && !LOOPBACK.test(hostname)) return null;
-  const plain = NEARBY.test(hostname) ? URL.parse(`http://${text}`)?.href : undefined;
-  return plain !== undefined && securedAddress(plain) === null ? plain : address;
+  return URL.parse(`http://${text}`)?.href ?? address;
 };
 
 /**

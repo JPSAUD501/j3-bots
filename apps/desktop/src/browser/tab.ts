@@ -19,7 +19,7 @@ import {
 } from "electron";
 import { watchClearedSites } from "./clearedSites.ts";
 import { makeInputHold } from "./hold.ts";
-import { asksToLeave, type PageDialogs, watchPageDialogs } from "./pageDialogs.ts";
+import { asksToLeave, type Asker, type PageDialogs, watchPageDialogs } from "./pageDialogs.ts";
 import { watchPageEdits } from "./pageEdits.ts";
 import { appScheme, frameMayStart } from "./policy.ts";
 import { type ProtectedVideoWatch, watchProtectedVideo } from "./protectedVideo.ts";
@@ -199,10 +199,10 @@ export interface DesktopTab extends TabPage {
     readonly through?: Effect.Effect<void> | undefined;
   }) => Effect.Effect<boolean>;
   /**
-   * Whether the person or a bot asked for the navigation the page starts now,
-   * through the app or the bot's tools; forgets it, as one ask starts one.
+   * Who asked for the navigation the page starts now, the person or a bot, through the app or the
+   * bot's tools, or `null` for no one; forgets it, as one ask starts one.
    */
-  readonly takeNavigationAsked: () => boolean;
+  readonly takeNavigationAsked: () => Asker | null;
 }
 
 export interface DesktopTabEvents {
@@ -317,19 +317,20 @@ export const takeTab = (options: {
     /** The server's actions running on the page now. */
     let acting = 0;
     let personAt = Number.NEGATIVE_INFINITY;
-    /** A navigation the person or a bot asked for, not started yet. */
-    let navigationAsked = false;
+    /** Who asked for a navigation not started yet: the person, or a bot. */
+    let navigationAsked: Asker | null = null;
     const takeNavigationAsked = () => {
       const asked = navigationAsked;
-      navigationAsked = false;
+      navigationAsked = null;
       return asked;
     };
     const dialogs = yield* watchPageDialogs(contents, {
       changed: events.dialogs,
       opensApp: (url) => appScheme(url) !== null,
-      navigationAsked: () => {
-        navigationAsked = true;
+      askNavigation: (by) => {
+        navigationAsked = by;
       },
+      navigationAsked: () => navigationAsked,
       takeNavigationAsked,
       mintId: options.mintId,
     });
@@ -420,17 +421,26 @@ export const takeTab = (options: {
     yield* options.coming(tabPage);
 
     // A pop-up's first page comes before its debugger can be attached, which asks for a plain page
-    // securely first: such a one is held, and gone to once it is. Held, it has sent nothing
-    // (**verified** on Linux, Electron 44).
+    // securely first: such a one is held, and so is one it is sent on to, and gone to once it is.
+    // Held, it has sent nothing there (**verified** on Linux, Electron 44).
     let firstHeld: string | null = null;
-    const holdFirst = (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>) => {
-      if (event.defaultPrevented || securedAddress(event.url) === null) return;
+    /** The page held is gone to. */
+    let toHeld = false;
+    const holdFirst = (
+      event: Electron.Event<
+        Electron.WebContentsWillNavigateEventParams | Electron.WebContentsWillRedirectEventParams
+      >,
+    ) => {
+      if (event.defaultPrevented || !event.isMainFrame) return;
+      if (securedAddress(event.url) === null) return;
       if (options.unsecured(tabPage, event.url)) return;
       event.preventDefault();
       firstHeld = event.url;
     };
-    if (options.adopted && options.personsPopup && !options.sent)
+    if (options.adopted && options.personsPopup && !options.sent) {
       contents.on("will-navigate", holdFirst);
+      contents.on("will-redirect", holdFirst);
+    }
     /** Has the pop-up's page go to `url` by itself, which keeps the page that opened it. */
     const replaceWith = (url: string) =>
       contents.mainFrame
@@ -595,10 +605,11 @@ export const takeTab = (options: {
       contents,
       mainFrame: relayed.mainFrame,
       dialogs,
-      persons: tabPage.personVisits,
+      persons: () => toHeld || tabPage.personVisits(),
       allowed: (url) => options.unsecured(tabPage, url),
     });
     contents.off("will-navigate", holdFirst);
+    contents.off("will-redirect", holdFirst);
     // A pop-up's page may have failed before the driver could hear of it.
     const failedFirst = tabPage.failed();
     const driving = yield* makeDriverPage({
@@ -749,10 +760,12 @@ export const takeTab = (options: {
       if (firstHeld !== null) {
         const first = firstHeld;
         firstHeld = null;
+        toHeld = true;
         const came = yield* Effect.raceFirst(
           navigated,
           loadOver(() => void replaceWith(first)),
         );
+        toHeld = false;
         // The blank page it was held on is none of the person's to go back to.
         const { navigationHistory } = contents;
         if (
@@ -773,7 +786,10 @@ export const takeTab = (options: {
       const start = toOwn ? (restored?.toShown ?? load) : load;
       const over =
         through === undefined
-          ? loadOver(() => dialogs.go("person", to, start))
+          ? // The pages of a tab a bot is on, as it wakes, are asked for as that bot's.
+            loadOver(() =>
+              dialogs.go(!toOwn || tabPage.personVisits() ? "person" : "bot", to, start),
+            )
           : Effect.gen(function* () {
               // The bot hears what came of it first, as its tab may be let go for it.
               yield* Fiber.await(yield* Effect.forkIn(through, scope));

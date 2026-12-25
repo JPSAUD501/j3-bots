@@ -23,7 +23,8 @@ const isCertificateError = (code: number) => code <= -200 && code > -300;
  * `http:` page anywhere but this computer, and an address whose certificate
  * this browser could not trust, failed or gone past (`dangerous`, in red).
  * A site that gave no secure connection, whose page waits for the person to
- * go on, is one of the first.
+ * go on, is one of the first. Nothing is said of a page on its way: a plain
+ * address may well open securely.
  */
 export const notSecure = (tab: DesktopBrowserTab): "plain" | "dangerous" | null => {
   if (tab.failed !== null)
@@ -32,8 +33,9 @@ export const notSecure = (tab: DesktopBrowserTab): "plain" | "dangerous" | null 
       : tab.failed.unsecured
         ? "plain"
         : null;
-  if (tab.unsafe && tab.pending === null) return "dangerous";
-  const parsed = URL.parse(tab.pending ?? tab.url);
+  if (tab.pending !== null) return null;
+  if (tab.unsafe) return "dangerous";
+  const parsed = URL.parse(tab.url);
   return parsed !== null && parsed.protocol === "http:" && !LOOPBACK.test(parsed.hostname)
     ? "plain"
     : null;

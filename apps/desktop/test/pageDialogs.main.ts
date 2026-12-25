@@ -4,7 +4,12 @@ import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { app, BaseWindow, session, WebContentsView } from "electron";
-import { type PageDialogs, serveLeaving, watchPageDialogs } from "../src/browser/pageDialogs.ts";
+import {
+  type Asker,
+  type PageDialogs,
+  serveLeaving,
+  watchPageDialogs,
+} from "../src/browser/pageDialogs.ts";
 
 // What a tab's page asks before it is left (src/browser/pageDialogs.ts), alone: Electron on this
 // file, each case on a page of its own, used by a click, with the debugger attached as a tab's
@@ -80,19 +85,20 @@ const program = Effect.gen(function* () {
     window.contentView.addChildView(view);
     view.setBounds({ x: 0, y: 0, width: 600, height: 400 });
     const { webContents: contents } = view;
-    let asked = false;
+    let asked: Asker | null = null;
     let ids = 0;
     const takeNavigationAsked = () => {
       const was = asked;
-      asked = false;
+      asked = null;
       return was;
     };
     const dialogs: PageDialogs = yield* watchPageDialogs(contents, {
       changed: () => undefined,
       opensApp: () => false,
-      navigationAsked: () => {
-        asked = true;
+      askNavigation: (by) => {
+        asked = by;
       },
+      navigationAsked: () => asked,
       takeNavigationAsked,
       mintId: () => String(++ids),
     });

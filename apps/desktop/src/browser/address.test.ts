@@ -6,13 +6,12 @@ const ENGINE = "https://search.example/find?q=%s&src=bar";
 
 describe("what the address bar opens", () => {
   it("opens addresses, with the scheme added when it was left out", () => {
-    assert.strictEqual(typedAddress("example.com", ENGINE), "https://example.com/");
+    assert.strictEqual(typedAddress("example.com", ENGINE), "http://example.com/");
     assert.strictEqual(typedAddress(" http://example.com/a?b ", ENGINE), "http://example.com/a?b");
     assert.strictEqual(typedAddress("localhost:5173/x", ENGINE), "http://localhost:5173/x");
     assert.strictEqual(typedAddress("http://intranet", ENGINE), "http://intranet/");
     assert.strictEqual(typedAddress("192.168.0.1", ENGINE), "http://192.168.0.1/");
-    assert.strictEqual(typedAddress("nas.local:5000", ENGINE), "http://nas.local:5000/");
-    assert.strictEqual(typedAddress("8.8.8.8", ENGINE), "https://8.8.8.8/");
+    assert.strictEqual(typedAddress("example.com:8443/a", ENGINE), "http://example.com:8443/a");
   });
 
   it("searches for words, and for one word that is no host, with the engine given", () => {

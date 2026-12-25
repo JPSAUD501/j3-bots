@@ -123,6 +123,15 @@ type Going =
   /** The page closes its own tab. */
   | { readonly _tag: "closesItself" };
 
+/** Who asks a page to go somewhere from outside of it: the person in the app, or a bot. */
+export type Asker = "person" | "bot";
+
+/** Where the page goes, and who asked, or `null` where a page did: its own, or another's. */
+interface Way {
+  readonly to: Going;
+  readonly asked: Asker | null;
+}
+
 /** The kinds of navigation that leave the page where it is, and never check with it. */
 const WITHIN = new Set(["sameDocument", "historySameDocument"]);
 
@@ -159,10 +168,12 @@ export interface PageDialogsOptions {
   readonly changed: () => void;
   /** Whether a link to `url` opens another app, and so leaves the page where it is. */
   readonly opensApp: (url: string) => boolean;
-  /** The app or a bot is about to have the page go somewhere, again. */
-  readonly navigationAsked: () => void;
-  /** Whether the app or a bot asked for the navigation the page objected to; forgets it. */
-  readonly takeNavigationAsked: () => boolean;
+  /** The person in the app, or a bot, is about to have the page go somewhere, again. */
+  readonly askNavigation: (by: Asker) => void;
+  /** Who asked for the navigation that starts next, until it is taken; `null` for no one. */
+  readonly navigationAsked: () => Asker | null;
+  /** Who asked for the navigation the page objected to; forgets it. */
+  readonly takeNavigationAsked: () => Asker | null;
   readonly mintId: () => string;
 }
 
@@ -209,24 +220,25 @@ export interface PageDialogs {
    * most, and what holds it is stopped. Asked again meanwhile, each begins in its turn, as two
    * presses of back do.
    */
-  readonly go: (
-    by: "person" | "bot",
-    to: string | null,
-    start: () => void,
-    dropped?: () => void,
-  ) => void;
+  readonly go: (by: Asker, to: string | null, start: () => void, dropped?: () => void) => void;
   /** Where the page is made to go, from when it is asked for until it starts or the page objects. */
   readonly heading: () => { readonly to: string | null } | null;
   /** Stops the page's load, and what it was made to go to, begun or not. */
   readonly stop: () => void;
   /** Loads the page again whatever it says. */
   readonly reload: () => void;
-  /** Whether the page is on its way by a form it sent, which no one could send again. */
-  readonly sending: () => boolean;
+  /**
+   * What has the page on its way: the person or a bot who asked; the page itself, by a link or a
+   * script, which is had to go elsewhere from there as well; a form it sent; or another page, an
+   * extension or the page's own history, none of which could be had to do it again. `null` while
+   * it goes nowhere.
+   */
+  readonly led: () => Asker | "page" | "form" | "other" | null;
   /**
    * Has the page go on to `url` in place of where it is on its way to, a turn later, the same way:
    * by the page's own doing where that is what takes it, so the site hears who asked. What it has
-   * to say against being left was heard already.
+   * to say against being left was heard already. One no one asked for stays so: its address
+   * shows only once it comes.
    */
   readonly goOn: (url: string) => void;
   /** Whether an alert or a confirm of the page's now is answered no at once, shown to no one. */
@@ -259,8 +271,8 @@ export const watchPageDialogs = (
       readonly shown: DesktopPageDialog;
       readonly close: (accept: boolean) => void;
     } | null = null;
-    /** The person is asked about leaving the page, for `going`. */
-    let question: { readonly shown: DesktopPageDialog; readonly going: Going } | null = null;
+    /** The person is asked about leaving the page, for `way`. */
+    let question: { readonly shown: DesktopPageDialog; readonly way: Way } | null = null;
     let closing: Closing | null = null;
 
     // What is to happen to the page, as the debugger tells it, until its check is over.
@@ -277,9 +289,9 @@ export const watchPageDialogs = (
     /** The browser takes a frame within the page somewhere. */
     let innerBegan = false;
     /** Where the page is on its way to, past its check and not there yet. */
-    let underWay: Going | null = null;
+    let underWay: Way | null = null;
     /** The same, cut short to ask the page whether its tab may close. */
-    let cut: Going | null = null;
+    let cut: Way | null = null;
 
     /**
      * The page is made to go: once it answers ("held"), or asked to, its check running, or on
@@ -451,14 +463,14 @@ export const watchPageDialogs = (
     };
 
     /** Asks again for what the page objected to, or was cut short, which now goes on. */
-    const leave = (to: Going) => {
+    const leave = ({ to, asked }: Way) => {
       if (contents.isDestroyed()) return;
       const { navigationHistory } = contents;
       const go = (address: string | null, start: () => void) =>
-        goes(address, {
+        goes(asked === null ? null : address, {
           start: () => {
             passing = "browser";
-            options.navigationAsked();
+            if (asked !== null) options.askNavigation(asked);
             start();
           },
           dropped: unheard,
@@ -513,9 +525,9 @@ export const watchPageDialogs = (
      * Chromium drops the next.
      */
     const resume = () => {
-      const to = cut;
+      const way = cut;
       cut = null;
-      if (to !== null) setImmediate(() => leave(to));
+      if (way !== null) setImmediate(() => leave(way));
     };
     const goOn = (url: string) => {
       const way = underWay;
@@ -523,15 +535,16 @@ export const watchPageDialogs = (
       /** The history's entry it is on its way to, there still after it stops. */
       const at = navigationHistory.getActiveIndex();
       const kept =
-        way?._tag === "history" && navigationHistory.getAllEntries()[at]?.url === url
+        way?.to._tag === "history" && navigationHistory.getAllEntries()[at]?.url === url
           ? ({ _tag: "history", url, at } as const)
           : null;
       const to: Going =
-        kept ?? (way?._tag === "frame" && !way.reload ? { ...way, url } : { _tag: "load", url });
+        kept ??
+        (way?.to._tag === "frame" ? { ...way.to, url, reload: false } : { _tag: "load", url });
       setImmediate(() => {
         // The debugger, by which the page is told to go, waits for the one it is on its way to.
         if (to._tag === "frame" && !contents.isDestroyed()) contents.stop();
-        leave(to);
+        leave({ to, asked: way?.asked ?? null });
       });
     };
     /** Whether the tab may close is settled. */
@@ -551,12 +564,13 @@ export const watchPageDialogs = (
       const asked = question;
       if (asked === null) return;
       question = null;
-      if (accept) leave(asked.going);
+      if (accept) leave(asked.way);
       changed();
     };
 
-    /** Asks the person about `going`, in place of what they were asked about before. */
-    const ask = (going: Going) => {
+    /** Asks the person about `way`, in place of what they were asked about before. */
+    const ask = (way: Way) => {
+      const going = way.to;
       const reload = going._tag === "reload" || (going._tag === "frame" && going.reload);
       question = {
         shown: {
@@ -566,7 +580,7 @@ export const watchPageDialogs = (
           embedded: false,
           message: "",
         },
-        going,
+        way,
       };
       changed();
     };
@@ -592,23 +606,23 @@ export const watchPageDialogs = (
       const inner = innerBegan;
       began = null;
       innerBegan = false;
-      const asked = byBrowser !== null && options.takeNavigationAsked();
-      if (asked) ending = null;
+      const asked = byBrowser === null ? null : options.takeNavigationAsked();
+      if (asked !== null) ending = null;
       if (closing !== null) {
         // Whatever it objects to while its tab is to close, it would object to that too.
         if (question !== null) return;
         if (closing.objected === null) return closes(false);
-        ask({ _tag: "close" });
+        ask({ to: { _tag: "close" }, asked: null });
         return closing.objected();
       }
       // The page's own doing changes nothing of what the person is asked about.
-      if (question !== null && !asked) return;
+      if (question !== null && asked === null) return;
       // What the person or a bot asked for comes before what the page tries at the same time.
-      const to = asked ? byBrowser : (byPage ?? byBrowser);
+      const to = asked !== null ? byBrowser : (byPage ?? byBrowser);
       if (to === null) {
         // A frame's, which no one could take there again, or something the page was made to go
         // to; else the page closes itself.
-        if (!inner && ending === null) ask({ _tag: "closesItself" });
+        if (!inner && ending === null) ask({ to: { _tag: "closesItself" }, asked: null });
         return;
       }
       switch (to._tag) {
@@ -618,11 +632,11 @@ export const watchPageDialogs = (
         case "close":
           return;
         case "frame":
-          return options.opensApp(to.url) ? goOn() : ask(to);
+          return options.opensApp(to.url) ? goOn() : ask({ to, asked: null });
         case "load":
-          return asked ? ask(to) : undefined;
+          return asked !== null ? ask({ to, asked }) : undefined;
         default:
-          return ask(to);
+          return ask({ to, asked });
       }
     };
 
@@ -694,6 +708,7 @@ export const watchPageDialogs = (
       readonly url: string;
       readonly isMainFrame: boolean;
       readonly isSameDocument: boolean;
+      readonly initiator?: unknown;
     }) => {
       if (details.isSameDocument) return;
       if (!details.isMainFrame) {
@@ -701,7 +716,14 @@ export const watchPageDialogs = (
         return;
       }
       const { url } = details;
-      const to = own?.url === url ? own.to : (began ?? { _tag: "load", url });
+      const way: Way =
+        own?.url === url
+          ? { to: own.to, asked: null }
+          : {
+              to: began ?? { _tag: "load", url },
+              // Another page may start one just before what was asked for.
+              asked: details.initiator == null ? options.navigationAsked() : null,
+            };
       passing = null;
       began = null;
       requested = null;
@@ -711,7 +733,7 @@ export const watchPageDialogs = (
         if (question === null) closes(true);
         return;
       }
-      underWay = to;
+      underWay = way;
       if (ending === "asked") ending = "started";
     };
     /**
@@ -819,14 +841,20 @@ export const watchPageDialogs = (
 
     const mayLeave = () => !used || mayGo || contents.isDestroyed();
     /** A form is on its way, which asking the page anything would cut short, and no one could send again. */
-    const sending = () => underWay?._tag === "sent" && waiting();
+    const sending = () => underWay?.to._tag === "sent" && waiting();
+    const led = () => {
+      if (underWay === null) return null;
+      if (underWay.asked !== null) return underWay.asked;
+      const { _tag } = underWay.to;
+      return _tag === "frame" ? "page" : _tag === "sent" ? "form" : "other";
+    };
     /** Asks the page whether its tab may close, and whoever `objected` tells when it objects. */
     const check = Effect.fn("PageDialogs.check")(function* (objected: Closing["objected"]) {
       const mine: Closing = { answer: Deferred.makeUnsafe<boolean>(), objected };
       closing = mine;
       question = null;
       if (objected !== null && sending()) {
-        ask({ _tag: "close" });
+        ask({ to: { _tag: "close" }, asked: null });
         objected();
         return yield* Deferred.await(mine.answer);
       }
@@ -909,13 +937,13 @@ export const watchPageDialogs = (
         if (by === "person") closes(false);
         goes(to, {
           start: () => {
-            options.navigationAsked();
+            options.askNavigation(by);
             start();
           },
           dropped,
         });
       },
-      sending,
+      led,
       goOn,
       heading: () => (ending === "held" || ending === "asked" ? lastGo : null),
       stop: () => {

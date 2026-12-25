@@ -16,7 +16,9 @@ import { asksToLeave, type PageDialogs } from "./pageDialogs.ts";
 //
 // The tab's debugger holds the page's own request and answers it with a
 // redirect of the browser's own (`Fetch`), so the visit stays the one it was:
-// who asked for it, the page before it, its place in the history. Electron's
+// who asked for it, the page before it, its place in the history. A visit no
+// one could have begin again, as a form sent, is held whole, whatever its
+// address: a plain page it is sent on to is met in place. Electron's
 // `webRequest` would do as much, but a listener of the app's there turns the
 // ad blocker's rules off. Requests are held only while a visit that needs it
 // is on its way, as `Fetch` has all of a page's files come through the
@@ -35,9 +37,10 @@ const SECURE_ANSWER_MS = 10_000;
 /** How long a name has to say where it leads: behind a proxy, which looks names up itself, it may never. */
 const LOOKUP_MS = 1_000;
 
-/** The plain pages on their way, and the answers of the secure ones. */
+/** The plain pages on their way, and every answer. */
 const HELD = [
   { urlPattern: "http://*", resourceType: "Document" },
+  { urlPattern: "http://*", resourceType: "Document", requestStage: "Response" },
   { urlPattern: "https://*", resourceType: "Document", requestStage: "Response" },
 ];
 
@@ -45,7 +48,12 @@ const HELD = [
 const Paused = Schema.Struct({
   requestId: Schema.String,
   frameId: Schema.String,
-  request: Schema.Struct({ url: Schema.String, method: Schema.String }),
+  request: Schema.Struct({
+    url: Schema.String,
+    /** The address's `#` and what follows it, which `url` leaves out. */
+    urlFragment: Schema.optionalKey(Schema.String),
+    method: Schema.String,
+  }),
   responseStatusCode: Schema.optionalKey(Schema.Finite),
   responseErrorReason: Schema.optionalKey(Schema.String),
 });
@@ -80,8 +88,11 @@ export const watchSecureFirst = (options: {
   readonly contents: WebContents;
   /** What the debugger names the page's own frame by. */
   readonly mainFrame: string;
-  readonly dialogs: Pick<PageDialogs, "sending" | "goOn">;
-  /** Whether the visit that starts now is the person's, whose pages are asked for securely. */
+  readonly dialogs: Pick<PageDialogs, "led" | "goOn">;
+  /**
+   * Whether the visit that starts now is the person's, whose pages are asked for securely, where
+   * neither they nor a bot asked the browser for it.
+   */
   readonly persons: () => boolean;
   /** Whether the person goes on to `url`'s site as it is. */
   readonly allowed: (url: string) => boolean;
@@ -98,6 +109,8 @@ export const watchSecureFirst = (options: {
     let visit = 0;
     /** The visit on its way is one whose plain pages are asked for securely first. */
     let watched = false;
+    /** The visit on its way could not be had to begin again. */
+    let whole = false;
     /** The hosts it asked for securely. */
     let asked = new Set<string>();
     /** The plain address whose secure one it waits on. */
@@ -170,24 +183,21 @@ export const watchSecureFirst = (options: {
       if (status !== undefined) {
         stopWaiting();
         go();
-        // Its page comes: its files need not pass by here.
+        // Its page comes: what that loads need not pass by here.
         if (status < 300 || status >= 400) hold(false);
         return;
       }
-      /** It goes on as it is, and what its page loads need not pass by here. */
-      const goPlain = () => {
-        go();
-        hold(false);
-      };
-      const url = URL.parse(request.url);
-      const to = secured(request.url);
-      if (url === null || request.method !== "GET" || (fails === null && to === null))
-        return goPlain();
+      const address = `${request.url}${request.urlFragment ?? ""}`;
+      const url = URL.parse(address);
+      // A form's own request stays as sent: the page it leads to may not.
+      if (url === null || request.method !== "GET") return go();
       const refuse = (reason: string) => {
-        if (reason === UNSECURED) unsecured = request.url;
+        if (reason === UNSECURED) unsecured = address;
         send("Fetch.failRequest", { requestId, errorReason: reason });
       };
       if (fails !== null) return refuse(fails);
+      const to = secured(address);
+      if (to === null) return go();
       // Asked for securely, the site sent the page back here.
       if (asked.has(url.host)) {
         stopWaiting();
@@ -196,10 +206,10 @@ export const watchSecureFirst = (options: {
       const mine = visit;
       const addresses = await runPromise(leadsTo(url.hostname));
       if (visit !== mine) return;
-      if (inPrivateNetwork(addresses)) return goPlain();
+      if (inPrivateNetwork(addresses)) return go();
       asked.add(url.host);
       stopWaiting();
-      waits = request.url;
+      waits = address;
       runFork(
         FiberHandle.run(
           late,
@@ -235,13 +245,15 @@ export const watchSecureFirst = (options: {
       if (again === null) {
         unsecured = null;
         asked = new Set();
-        watched = options.persons();
+        const led = dialogs.led();
+        watched = led === "person" || (led !== "bot" && options.persons());
+        whole = led === "form" || led === "other";
       }
-      hold(watched && (fails !== null || secured(details.url) !== null));
+      hold(watched && (whole || fails !== null || secured(details.url) !== null));
     };
     // From a secure page, where nothing is held, to a plain one: it goes there anew, held.
     const onRedirect = (details: Electron.Event<Electron.WebContentsWillRedirectEventParams>) => {
-      if (!details.isMainFrame || !watched || holding || dialogs.sending()) return;
+      if (!details.isMainFrame || !watched || holding) return;
       if (secured(details.url) === null) return;
       details.preventDefault();
       goOn(details.url, null);

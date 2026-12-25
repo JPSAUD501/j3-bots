@@ -6,6 +6,7 @@ import * as NodeNet from "node:net";
 import { CommandId, ServerOrigin } from "@j3-bots/contracts";
 import * as Server from "@j3-bots/server/testing";
 import { assert, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -138,9 +139,12 @@ const listening = (server: NodeNet.Server) =>
 
 /**
  * A network of the test's own, behind a proxy: `secure.example.com`, which
- * answers over `https:`, and every other site, which answers over plain
- * `http:` alone, with a button that runs what `does` has for its host.
- * `inClear` has the addresses asked for with no secure connection.
+ * answers over `https:`, and at `/to/<address>` sends on to that plain
+ * address; `loop.example.net`, which over `https:` sends back to its plain
+ * address; `slow.example.net`, whose `https:` never answers (`waited`, once
+ * asked for); and every other site, which answers over plain `http:` alone.
+ * Each page has a button that runs what `does` has for its host. `inClear`
+ * has the addresses asked for with no secure connection.
  */
 const network = (does: Readonly<Record<string, string>>) =>
   Effect.gen(function* () {
@@ -150,10 +154,22 @@ const network = (does: Readonly<Record<string, string>>) =>
       fs.readFileString(Server.TEST_TLS.key),
     ]);
     const secure = yield* listening(
-      NodeHttps.createServer({ cert, key }, (_request, response) =>
-        response.writeHead(200, { "content-type": "text/html" }).end(titled("Secure Shop")),
-      ),
+      NodeHttps.createServer({ cert, key }, (request, response) => {
+        const { headers, url = "/" } = request;
+        const to =
+          headers.host === "loop.example.net"
+            ? `loop.example.net${url}`
+            : url.startsWith("/to/")
+              ? url.slice("/to/".length)
+              : null;
+        if (to !== null) response.writeHead(302, { location: `http://${to}` }).end();
+        else
+          response
+            .writeHead(200, { "content-type": "text/html" })
+            .end(titled("Secure Shop", button(does["secure.example.com"] ?? "")));
+      }),
     );
+    const waited = yield* Deferred.make<void>();
     const inClear: Array<string> = [];
     const proxy = NodeHttp.createServer((request, response) => {
       const url = request.url ?? "";
@@ -165,7 +181,11 @@ const network = (does: Readonly<Record<string, string>>) =>
     });
     proxy.on("connect", (request: NodeHttp.IncomingMessage, client: NodeNet.Socket) => {
       client.on("error", () => client.destroy());
-      if (request.url !== "secure.example.com:443") {
+      if (request.url === "slow.example.net:443") {
+        Deferred.doneUnsafe(waited, Effect.void);
+        return;
+      }
+      if (request.url !== "secure.example.com:443" && request.url !== "loop.example.net:443") {
         client.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
         return;
       }
@@ -183,7 +203,7 @@ const network = (does: Readonly<Record<string, string>>) =>
       // No name is looked up outside the test.
       "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
     ];
-    return { inClear, args };
+    return { inClear, waited, args };
   });
 
 /** The person's browser, paired with the test's server, and its window's page. */
@@ -342,7 +362,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await window.keyboard.press("Escape");
 
           // A site with no secure connection waits for the person.
-          await go("http://old.example.org/");
+          await go("old.example.org");
           await warning("old.example.org").waitFor({ timeout: STEP });
           assert.deepStrictEqual(inClear, []);
           await window.getByRole("button", { name: "Go back" }).click({ timeout: STEP });
@@ -380,6 +400,76 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // The first page of a window it opens is, too.
         yield* popupWindow(app, "https://secure.example.com/");
         assert.isFalse(inClear.some((url) => url.includes("secure.example.com")));
+      }),
+    180_000,
+  );
+
+  it.effect(
+    "asks securely for the plain page another one sends on to, whoever took the tab there",
+    () =>
+      Effect.gen(function* () {
+        const { inClear, waited, args } = yield* network({
+          "old.example.org":
+            "onmessage=()=>{shop.location='https://secure.example.com/to/slow.example.net/'};shop=window.open('https://secure.example.com/')",
+          "older.example.net": "window.open('https://secure.example.com/to/opened.example.net/')",
+          "secure.example.com": "opener.postMessage(0,'*')",
+          "loop.example.net":
+            "const form=document.createElement('form');form.method='post';form.action='https://secure.example.com/to/sent.example.net/';document.body.append(form);form.submit()",
+        });
+        const { app, window, go, tab } = yield* personBrowser("onward", args);
+        yield* trusting(app);
+        const warning = warningIn(window);
+        const goOn = async (site: string) => {
+          await warning(site).waitFor({ timeout: STEP });
+          await window.getByRole("button", { name: "Continue to site" }).click({ timeout: STEP });
+          await tab(site).waitFor({ timeout: STEP });
+        };
+
+        // Where the person goes on to keeps the place in the page the address named.
+        yield* Effect.promise(async () => {
+          await go("https://secure.example.com/to/onward.example.net/page#part");
+          await goOn("onward.example.net");
+          await go("loop.example.net/page#part");
+          await goOn("loop.example.net");
+        });
+        // Its form is sent, and the page it leads to asked for.
+        yield* clickIn(app, "http://loop.example.net/page#part");
+        yield* Effect.promise(async () => {
+          await warning("sent.example.net").waitFor({ timeout: STEP });
+          await go("older.example.net");
+          await goOn("older.example.net");
+        });
+        yield* clickIn(app, "http://older.example.net/");
+        yield* Effect.promise(async () => {
+          await warning("opened.example.net").waitFor({ timeout: STEP });
+          await go("old.example.org");
+          await goOn("old.example.org");
+        });
+        // Taken elsewhere by the page that opened it, the tab names the page it still shows.
+        yield* clickIn(app, "http://old.example.org/");
+        yield* Effect.promise(() =>
+          window
+            .getByRole("tab", { name: "Secure Shop", selected: true })
+            .waitFor({ timeout: STEP }),
+        );
+        yield* clickIn(app, "https://secure.example.com/");
+        yield* Deferred.await(waited);
+        const named = yield* Effect.promise(() =>
+          window
+            .getByRole("combobox", { name: "Search or type an address" })
+            .first()
+            .inputValue({ timeout: STEP }),
+        );
+        assert.strictEqual(named, "https://secure.example.com/");
+        assert.deepStrictEqual(
+          new Set(inClear.map((url) => URL.parse(url)?.hostname)),
+          new Set([
+            "onward.example.net",
+            "loop.example.net",
+            "older.example.net",
+            "old.example.org",
+          ]),
+        );
       }),
     180_000,
   );

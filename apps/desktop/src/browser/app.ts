@@ -3140,7 +3140,7 @@ export const serveBrowser = (options: {
           // started it; a page's own navigation shows only once it arrives, so the page cannot
           // name another site.
           const asked =
-            (browser.tab(ref)?.takeNavigationAsked() ?? false) &&
+            (browser.tab(ref)?.takeNavigationAsked() ?? null) !== null &&
             (details.initiator === null || details.initiator === undefined);
           strip.failed(ref, tab.failed());
           strip.pending(ref, asked ? details.url : null);
