@@ -98,7 +98,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
                 .click({ timeout: STEP });
               await main
                 .getByRole("navigation", { name: "Settings sections" })
-                .getByRole("button", { name: "Appearance" })
+                .getByRole("button", { name: "General" })
                 .click({ timeout: STEP });
               await main.getByLabel("Language").selectOption("pt-BR", { timeout: STEP });
               await main.getByLabel("Idioma").waitFor({ timeout: STEP });

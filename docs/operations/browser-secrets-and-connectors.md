@@ -18,17 +18,17 @@ By default, only the bot that asked may use what you save. **Let every bot use i
 
 ### Add one yourself
 
-**Settings → Secrets → Add a secret**. Choose **Login** or **Value**, and give it a name: lower-case letters, digits, `-` and `_`, such as `weather-api`. A login has the exact sites it belongs to (up to ten, each a whole origin such as `https://accounts.example.com`, which does not cover `https://example.com`), the user name, the password and an optional one-time code key. Then choose which bots may use it; none, until you pick.
+**Settings → Passwords and secrets → Add a secret**. Choose **Login** or **Value**, and give it a name: lower-case letters, digits, `-` and `_`, such as `weather-api`. A login has the exact sites it belongs to (up to ten, each a whole origin such as `https://accounts.example.com`, which does not cover `https://example.com`), the user name, the password and an optional one-time code key. Then choose which bots may use it; none, until you pick.
 
 ### See and change them
 
-**Settings → Secrets** lists them without their values: each one's name, kind, which bots may use it and when one last used it. On a secret's page you can show a value (it hides again after 30 seconds, or when you leave), copy it, see the current one-time code, change which bots may use it, edit it and delete it. Each records when and on which device a value was last shown. Copy puts the value on your system's clipboard, which other apps can read.
+**Settings → Passwords and secrets** lists them without their values: each one's name, kind, which bots may use it and when one last used it. On a secret's page you can show a value (it hides again after 30 seconds, or when you leave), copy it, see the current one-time code, change which bots may use it, edit it and delete it. Each records when and on which device a value was last shown. Copy puts the value on your system's clipboard, which other apps can read.
 
 On Android it is the same, on a screen for the list and one for each secret, and a copied value shows no preview. A one-time code key can be pasted, or read with the camera from the QR code the site shows.
 
 ### Password Checkup
 
-At the top of **Settings → Secrets**, once you have a login, **Password Checkup** says how many problems it found among your logins, as Chrome's does. Its page lists them in three groups, each login leading to its page, where you edit it:
+At the top of **Settings → Passwords and secrets**, once you have a login, **Password Checkup** says how many problems it found among your logins, as Chrome's does. Its page lists them in three groups, each login leading to its page, where you edit it:
 
 - **Compromised**: the password was found in a data breach. Change it on the site now.
 - **Reused**: the same password is used on more than one site.
@@ -127,7 +127,7 @@ A connector lets a bot use a service of yours, such as your notes, your tracker 
 
 Ask a bot: "connect my notes", "add this MCP server". It searches J3 Bots' gallery and the public registry, prefers the gallery's entry, and adds the connector under its permission mode: in Supervised, it asks you first. Its name is on the connector afterwards. A key the service needs is never typed into the conversation: the bot asks you to save it as a secret, and the connector names it as `${secret:<name>}`.
 
-**Settings → MCP and skills → Manage connectors**, or **Manage** under a bot's connectors in its details' Settings, lists the connectors your bots added and the skills they saved. It adds none itself: with nothing there yet, it says to ask a bot. J3 Bots' own skills (`j3-…`) aren't listed. See [decision 0068](../decisions/0068-settings-lists-what-the-bots-added.md).
+**Settings → Connectors and skills**, or **Manage** under a bot's connectors in its details' Settings, lists the connectors your bots added and the skills they saved. It adds none itself: with nothing there yet, it says to ask a bot. J3 Bots' own skills (`j3-…`) aren't listed. See [decision 0068](../decisions/0068-settings-lists-what-the-bots-added.md).
 
 Two kinds wait on your yes, on a card in the bot's conversation:
 
@@ -146,7 +146,7 @@ A connector a bot added connects as its service asks:
   - On the **web over plain `http:`**, the browser ends on a page that doesn't load. Copy that page's address and paste it where the screen asks. The desktop app and the Android app do this for you.
   - On **Android**, with the server at an `https:` address it knows ([`publicOrigin`](exposing.md#publicorigin)), the sign-in opens in a browser tab and returns to the server, never through the phone.
   - A service that lets J3 Bots register itself is registered on the first sign-in that finishes, and that registration is used again on every later one.
-- **Takes a key.** The connector names your secret; save the key under that name in **Settings → Secrets** and share it with the bots that use the connector. Its page can also take a new value for a field, in a masked field.
+- **Takes a key.** The connector names your secret; save the key under that name in **Settings → Passwords and secrets** and share it with the bots that use the connector. Its page can also take a new value for a field, in a masked field.
 - **Runs a command.** A bot is told to add one only from your own words, and nothing else enforces that: in Supervised you approve the add first; in Auto and Full access nothing asks, and the step in its conversation and this list show it afterwards. A package it fetches as it starts (`npx`, `uvx`) must be named at an exact version, so what runs is what the bot was given. It runs on the server as the user J3 Bots runs as, with everything that user can reach. Of the server's environment it gets only where programs are, its home, its language and its temporary folder.
   - On the web and the desktop, its page has **Change command**, with the whole command line and the name of every setting it gets. A new value for a setting is saved as it is. Anything else, the program, an argument or a setting added, removed or renamed, needs the arguments and every value typed again, and your confirmation. The old program stops, and the bots get the new one's tools as it lists them.
   - When it isn't running, its page says why: the program isn't on that computer (install it, or name it by its full path), or it stopped or couldn't start (check the command and its settings; it starts again when a bot next uses it).
@@ -155,11 +155,11 @@ Android has the same screens. It changes no command, and shows a command connect
 
 ### Your own T3 Code
 
-If you code with T3 Code, **Settings → T3 Code**, on the web or in the desktop app, connects it, so your bots can start T3 Code threads in your projects, follow them, and hear when one finishes or needs you ([decision 0116](../decisions/0116-settings-connects-the-persons-own-t3-code.md)). It needs T3 Code 0.1.12 or later.
+If you code with T3 Code, **Settings → Connectors and skills → T3 Code**, on the web or in the desktop app, connects it, so your bots can start T3 Code threads in your projects, follow them, and hear when one finishes or needs you. It needs T3 Code 0.1.12 or later.
 
 - **On the bots' computer**, the page says whether it found T3 Code there, by its name and version. Press **Connect**, then approve J3 Bots in T3 Code's page, which opens in your browser; that is where you choose how much J3 Bots may do in T3 Code (read only, Supervised, and so on). Connect is offered there only on the bots' computer itself, since the approval page opens only there.
 - **On another computer**, press **It's on another computer** and paste the MCP address T3 Code shows for it, an `https:` one through T3 Connect or Tailscale. The page says what answers there, and whether it is reached over the internet or your own network, before it offers Connect.
-- Once approved, the page shows that it is connected, how many tools it has and when you approved it. It is then a connector like any other: every bot can use it, under its permission mode. **Choose bots** opens its page under MCP and skills, which narrows it.
+- Once approved, the page shows that it is connected, how many tools it has and when you approved it. It is then a connector like any other: every bot can use it, under its permission mode. **Choose bots** opens its page as a connector, which narrows it.
 - **Every 30 days**, T3 Code asks you to approve J3 Bots again: it gives outside apps no way to renew. The page then says the approval ended, with **Reconnect**.
 - **Disconnect**, on the page, removes the connector, as on any connector's page.
 
