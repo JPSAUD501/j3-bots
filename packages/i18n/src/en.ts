@@ -4399,6 +4399,12 @@ export const en = {
   "update.installing": "Restarting…",
   "update.splash": "Updating J3 Bots…",
   "update.splash.hint": "It opens again in a moment.",
+  "desktop.broke.window": "This window stopped working again.",
+  "desktop.broke.frozen": "This window isn’t responding.",
+  "desktop.broke.app": "J3 Bots had a problem and needs to close.",
+  "desktop.broke.openAgain": "Open again",
+  "desktop.broke.wait": "Wait",
+  "desktop.broke.close": "Close window",
   "update.failed": "Couldn’t get the latest version. J3 Bots tries again later.",
   "update.installFailed":
     "Couldn’t install version {version}. This version keeps running; you can download the new one instead.",

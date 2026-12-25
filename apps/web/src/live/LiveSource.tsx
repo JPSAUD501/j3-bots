@@ -518,6 +518,11 @@ function Gate({ origin, children }: { origin: URL; children: ReactNode }) {
   const linked = use(LinkedPairingCode);
   const linkedPairing = useSyncExternalStore(linked.subscribe, linked.current);
   useEffect(() => linked.follow(connection), [linked, connection]);
+  useEffect(
+    () =>
+      preloadWhenIdle(() => import("./reports/telling").then((m) => m.startTelling(j3, desktop))),
+    [j3],
+  );
   // In the desktop app, a pairing link for this server asks whether to
   // connect, and pairs once the operator says yes. A device that holds a
   // pairing here keeps it and is told so, whether it is connected yet or

@@ -132,7 +132,7 @@ export class ClientIdentity extends Context.Service<
   {
     readonly surface: TelemetrySurface;
     readonly os: TelemetryOs;
-    /** The client's own release, the desktop app's or the phone app's; null for the web client the server serves. */
+    /** The release this client was built as; null where the platform cannot tell. */
     readonly version: Effect.Effect<string | null>;
     /** Made at random the first time it is asked for, and the same afterwards on this device. */
     readonly randomId: Effect.Effect<string>;

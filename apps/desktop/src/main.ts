@@ -28,6 +28,7 @@ import {
   CONTROLS_ROW,
   type BrowserAppId,
 } from "@j3-bots/desktop-bridge";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -53,6 +54,7 @@ import {
   session,
   type WebContents,
 } from "electron";
+import { telemetryMillis } from "@j3-bots/contracts";
 import { secretClipboard } from "@j3-bots/client-runtime/presentation";
 import { desktopIcon, renderAppIcon } from "@j3-bots/design-tokens/raster";
 import { opensApp, opensBrowser } from "./browserSwitch.ts";
@@ -74,8 +76,12 @@ import { serveChromeLink } from "./chromeLink/service.ts";
 import { commandSender } from "./commands.ts";
 import { transparencyHere } from "./compositing.ts";
 import { onWayland } from "./displayServer.ts";
+import { appIsUp, failed, notes, updateBegins, updateFailed } from "./crash/guard.ts";
+import { serveNotes } from "./crash/page.ts";
+import { keepsPage, noteEnd, watchHelpers, watchTab } from "./crash/windows.ts";
 import { electronFetch } from "./electronFetch.ts";
 import { APP_ID, userDataFolder } from "./identity.ts";
+import { startsHidden } from "./hiddenStart.ts";
 import * as LinkHandler from "./linkHandler.ts";
 import * as LocalHost from "./localServer/localHost.ts";
 import { readerHere } from "./lookingAt/index.ts";
@@ -224,8 +230,8 @@ const program = Effect.gen(function* () {
   yield* trustSystemCertificates;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  // Restarted into an update a moment ago: its windows come back as they were
-  // (`restartState.ts`). Otherwise null.
+  // Restarted a moment ago, into an update or after an error: its windows come
+  // back as they were (`restartState.ts`). Otherwise null.
   const restartFile = path.join(app.getPath("userData"), RESTART_FILE);
   const restored = yield* takeRestartState(restartFile);
   // Started by the system as the operator signed in: the app opens in the
@@ -545,12 +551,15 @@ const program = Effect.gen(function* () {
   // web, not the app. So does the print preview (`browser/printPreview.ts`),
   // whose PDF viewer draws the pages in frames of its own.
   app.on("web-contents-created", (_event, contents) => {
-    if (isBrowserSession(contents.session)) hideLocalAddress(contents);
-    else if (!isPrintPreviewSession(contents.session)) lockNavigation(contents);
+    if (isBrowserSession(contents.session)) {
+      hideLocalAddress(contents);
+      watchTab(notes, contents);
+    } else if (!isPrintPreviewSession(contents.session)) lockNavigation(contents);
   });
 
+  const placeKept = (yield* settings.get).window;
   const placed = openingBounds(
-    (yield* settings.get).window,
+    placeKept,
     screen.getAllDisplays().map((display) => display.workArea),
   );
   // Before the window: its controls and background take the appearance kept
@@ -596,33 +605,73 @@ const program = Effect.gen(function* () {
   // the unlocked keyring), is the updater's: it may be into an update.
   const language = yield* Language.serve(fromApp);
   yield* AppFields.serve({ appOrigin: APP_ORIGIN, language });
-  // Filled in once each is there: the other windows a restart into an update
-  // opens again, and what a restart would cut short: a recording, a bot on the
-  // screen, and the browser's pages with work not saved.
+  // Filled in once each is there: the other windows a restart opens again, and
+  // what it would cut short: a recording, a bot on the screen, and the
+  // browser's pages with work not saved.
   let otherWindows = (): Pick<RestartState, "browser" | "appWindows"> => ({
     browser: false,
     appWindows: [],
   });
+  let recording = () => false;
   let inUse = () => false;
   let pages: Pick<BrowserApp, "mayQuit" | "stays" | "holdsWork"> = {
     mayQuit: Effect.succeed(true),
     stays: Effect.void,
     holdsWork: Effect.succeed(false),
   };
+  /** Calls `go` unless the person stays on a page with work not saved. For a quit they ask: the system's is not held. */
+  const ifMayQuit = (go: () => void, stays?: () => void) => {
+    void runPromise(pages.mayQuit).then((may) => {
+      if (may) go();
+      else stays?.();
+    });
+  };
+  /**
+   * The windows as they are, for the app to come back with once it starts
+   * again. A recording, which starts from the main window, hides it only until
+   * it ends.
+   */
+  const windowsNow = (asked: boolean, update: RestartState["update"]): RestartState => ({
+    installStartedAt: runSync(Clock.currentTimeMillis),
+    main: window.isMinimized()
+      ? "minimized"
+      : window.isVisible() || recording()
+        ? "shown"
+        : "hidden",
+    asked,
+    page: pageToRestore(window.webContents.getURL(), APP_ORIGIN),
+    ...otherWindows(),
+    update,
+  });
+  /** The page is ready, and the window shows, or stays out of sight as the app was started. */
+  let opened = false;
+  const mainPage = keepsPage(window, {
+    i18n: language.i18n,
+    leave: {
+      label: ({ t }) => t("desktop.menu.quit"),
+      go: () =>
+        ifMayQuit(
+          () => app.quit(),
+          () => mainPage.bringBack(),
+        ),
+    },
+    awaited: () => !opened && (launchedWhileStarting || !(hidden || asBrowser)),
+    onEnd: (reason, ranFor) => {
+      // Its page is the one that would tell it: the next one does.
+      notes.tell(null);
+      noteEnd(notes, "main-window", reason, ranFor);
+    },
+  });
+  watchHelpers(notes);
+  yield* serveNotes({ notes, window, fromApp });
   // "Updating J3 Bots…" while it shows, and the windows it took the place of.
   let closeSplash: (() => void) | null = null;
   let hiddenForInstall: ReadonlyArray<BrowserWindow> = [];
   yield* Updater.serve(window, fromApp, {
     beforeInstall: Effect.fn("desktop.beforeInstall")(
       function* ({ update, asked }) {
-        yield* keepRestartState(restartFile, {
-          installStartedAt: yield* Clock.currentTimeMillis,
-          main: window.isMinimized() ? "minimized" : window.isVisible() ? "shown" : "hidden",
-          asked,
-          page: pageToRestore(window.webContents.getURL(), APP_ORIGIN),
-          ...otherWindows(),
-          update,
-        });
+        updateBegins();
+        yield* keepRestartState(restartFile, windowsNow(asked, update));
         // Shown where the operator may be looking, or asked for it.
         const inSight = BrowserWindow.getAllWindows().filter(
           (each) => !each.isDestroyed() && each.isVisible() && !each.isMinimized(),
@@ -652,6 +701,7 @@ const program = Effect.gen(function* () {
       yield* pages.stays;
       yield* dropRestartState(restartFile);
       yield* choice.whileLocal(supervisor.start);
+      updateFailed();
     }).pipe(Effect.provideService(FileSystem.FileSystem, fs)),
     // The bots of the server this computer runs, when it answers; one that
     // cannot say may have work running. Asked only right before a restart:
@@ -773,12 +823,6 @@ const program = Effect.gen(function* () {
   // too, as the browser needs its page; the app closes with the browser's
   // window once neither shows.
   let saved = false;
-  // Asked as the person quits: the system shutting down is not held.
-  const ifMayQuit = (go: () => void) => {
-    void runPromise(browserApp.mayQuit).then((may) => {
-      if (may) go();
-    });
-  };
   window.on("close", (event) => {
     if (saved) return;
     event.preventDefault();
@@ -859,6 +903,7 @@ const program = Effect.gen(function* () {
       sendCommand({ _tag: "open", target, pairing });
     },
     reader,
+    onEnd: (reason, ranFor) => noteEnd(notes, "quick-access", reason, ranFor),
   });
   const appWindows = yield* AppWindows.serve({
     appOrigin: APP_ORIGIN,
@@ -866,6 +911,7 @@ const program = Effect.gen(function* () {
     fromApp,
     fill: appearance,
     icon: windowIcon,
+    i18n: language.i18n,
   });
   const recorder = yield* Recorder.serve({
     main: window,
@@ -920,12 +966,13 @@ const program = Effect.gen(function* () {
   );
   capturesScreens = (contents) =>
     recorder.capturesScreens(contents) || botScreen.capturesScreens(contents);
-  inUse = () => recorder.recording() || onScreen.open();
+  recording = recorder.recording;
+  inUse = () => recording() || onScreen.open();
   otherWindows = () => ({
     browser: browserApp.windowOpen(),
     appWindows: appWindows.openTargets(),
   });
-  // A restart into an update opens again what was open beside the main window.
+  // A restart opens again what was open beside the main window.
   if (restored !== null) {
     if (restored.browser && !asBrowser) browserApp.openWindow();
     for (const target of restored.appWindows) appWindows.open(target);
@@ -984,8 +1031,16 @@ const program = Effect.gen(function* () {
   );
 
   window.once("ready-to-show", () => {
-    // Back from a restart into an update: as it was, and in front only when
-    // the operator asked for the restart.
+    // From here its windows are as the person has them. An error before this
+    // starts the app plainly: kept, a window not shown yet would stay hidden.
+    opened = true;
+    appIsUp({
+      i18n: language.i18n,
+      state: () => windowsNow(window.isFocused(), null),
+      moving: () => (runSync(choice.moving) ? runPromise(choice.settled) : null),
+    });
+    // Back from a restart: as it was, and in front only when the operator
+    // asked for it or was in it.
     if (restored !== null && restored.main !== "hidden" && !asBrowser && !launchedWhileStarting) {
       if (restored.asked) window.show();
       else window.showInactive();
@@ -994,6 +1049,17 @@ const program = Effect.gen(function* () {
     }
     if ((hidden || asBrowser) && !launchedWhileStarting) return;
     window.show();
+    const began = process.getCreationTime();
+    if (began !== null) {
+      notes.add({
+        event: "client.timed",
+        properties: {
+          measure: "start-app",
+          ms: telemetryMillis(runSync(Clock.currentTimeMillis) - began),
+          cold: placeKept === null,
+        },
+      });
+    }
     if (launchedWhileStarting) window.focus();
   });
   app.on("window-all-closed", () => app.quit());
@@ -1029,7 +1095,7 @@ if (app.requestSingleInstanceLock()) {
     webLinks.receive(argv);
     // The system starting the app again as the operator signs in shows nothing,
     // and a web link shows the browser's window, in front of this one.
-    if (Autostart.startsHidden(argv) || webLinksIn(argv).length > 0) return;
+    if (startsHidden(argv) || webLinksIn(argv).length > 0) return;
     // An installed app's shortcut opens a window of the app, and leaves the main one where it is.
     const asked = opensApp(argv);
     if (asked !== null) {
@@ -1053,6 +1119,12 @@ if (app.requestSingleInstanceLock()) {
         Settings.layer(`${app.getPath("userData")}/desktop.json`).pipe(
           Layer.provideMerge(NodeServices.layer),
         ),
+      ),
+      // A signal to end interrupts it, which is no failure.
+      Effect.catchCauseIf(
+        (cause) => !Cause.hasInterruptsOnly(cause),
+        (cause) =>
+          Effect.sync(() => failed(Cause.squash(cause))).pipe(Effect.andThen(Effect.never)),
       ),
     ),
   );

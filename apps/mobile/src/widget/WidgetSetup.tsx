@@ -6,6 +6,7 @@ import { motion } from "@j3-bots/design-tokens";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { Part } from "../Broke.tsx";
 import { LiveBotAvatar } from "../components/avatar/mood.tsx";
 import { ChoiceRow } from "../components/form.tsx";
 import { SheetPanel } from "../components/Sheet.tsx";
@@ -49,6 +50,7 @@ export function WidgetSetupRoot({ setup }: { readonly setup?: unknown }) {
   );
 }
 
+/** The panel and the ways out of it, which stay when what it holds breaks: Back is this setup's to hear. */
 function WidgetSetup({ setup }: { readonly setup: string }) {
   const { t } = useI18n();
   const reduced = useReducedMotion();
@@ -125,7 +127,9 @@ function WidgetSetup({ setup }: { readonly setup: string }) {
         )
       }
     >
-      {body}
+      <Part inPanel about={step._tag} leave={back}>
+        {body}
+      </Part>
     </SheetPanel>
   );
 }

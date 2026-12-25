@@ -24,6 +24,7 @@ const own = Layer.succeed(
     },
     webFiles: new Set(),
     desktopBundles: new Set(),
+    androidClasses: new Set(),
   }),
 );
 

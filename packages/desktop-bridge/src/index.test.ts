@@ -217,6 +217,7 @@ describe("the desktop bridge", () => {
       reportSaving: call,
       reportServerCurrent: call,
       takeAppUpdated: call,
+      onReport: call,
       notify: call,
       closeNotifications: call,
       takeBackNotifications: call,

@@ -37,11 +37,13 @@ import {
 import { type ReactElement, useState } from "react";
 import { useColorScheme } from "react-native";
 import { KeyboardProvider } from "react-native-keyboard-controller";
+import { Part } from "./Broke.tsx";
 import { AppScreen } from "./apps/AppScreen.tsx";
 import { AppsScreen } from "./apps/AppsScreen.tsx";
 import { ConnectorScreen } from "./connectors/ConnectorScreen.tsx";
 import { ConnectorsScreen } from "./connectors/ConnectorsScreen.tsx";
 import { SkillScreen } from "./connectors/Skills.tsx";
+import { conversationPressed } from "./reports/telling.ts";
 import { useI18n } from "./i18n.ts";
 import { useSideBySide } from "./layout.ts";
 import { PresentationProvider } from "./presentation.tsx";
@@ -226,6 +228,7 @@ export function useOpenConversation(): (item: RosterItemKey, arriving?: boolean)
   const navigation = useNavigation<Navigation>();
   const sideBySide = useSideBySide();
   return (item, arriving = false) => {
+    conversationPressed(item);
     if (sideBySide) {
       navigation.popTo("roster", { item });
       return;
@@ -343,9 +346,25 @@ const screenOptions = {
 
 const sheet = { animation: "slide_from_bottom" } as const satisfies NativeStackNavigationOptions;
 
-/** Each screen holds its own bot card, which opens from where the operator is. */
-function withBotCard({ children }: { readonly children: ReactElement }) {
-  return <BotCardProvider>{children}</BotCardProvider>;
+/**
+ * Each screen holds its own bot card, which opens from where the operator is,
+ * and breaks on its own: the ones under it stay, a step back.
+ */
+function screenLayout({
+  children,
+  navigation,
+  route,
+}: {
+  readonly children: ReactElement;
+  readonly navigation: Pick<Navigation, "goBack">;
+  readonly route: { readonly name: keyof Screens };
+}) {
+  return (
+    // The roster is under every other screen: there is nowhere to leave it for.
+    <Part {...(route.name === "roster" ? {} : { leave: navigation.goBack })}>
+      <BotCardProvider>{children}</BotCardProvider>
+    </Part>
+  );
 }
 
 /** What a paired device shows, of `server`. */
@@ -362,7 +381,7 @@ export function Main({ server }: { readonly server: URL }) {
           <PairLinksWhilePaired server={server} />
           <FileOpenerProvider>
             <NavigationContainer ref={navigation} onReady={() => setReady(true)} theme={theme}>
-              <Stack.Navigator screenOptions={screenOptions} screenLayout={withBotCard}>
+              <Stack.Navigator screenOptions={screenOptions} screenLayout={screenLayout}>
                 {/* The roster and the conversation draw their own headers, which hold more than a title. */}
                 <Stack.Screen
                   name="roster"

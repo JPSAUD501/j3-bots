@@ -50,6 +50,10 @@ export const IPC_CHANNELS = {
   serverCurrent: "j3bots:server-current",
   /** Answers the `AppUpdatedReport` of the update the app restarted into, once, or null. */
   takeAppUpdated: "j3bots:take-app-updated",
+  /** The main window's page listens for reports now. Not answered. */
+  reportsWanted: "j3bots:reports-wanted",
+  /** From the main process: a report of the app itself, a `ClientTelemetryEvent` as JSON. */
+  report: "j3bots:report",
   /** `NotificationRequest`: shows a notification on the system's screen. Not answered. */
   notify: "j3bots:notify",
   /** `CloseNotificationsRequest`: closes those a pairing that ended received. Not answered. */
@@ -411,6 +415,12 @@ export interface DesktopBridge {
   readonly reportServerCurrent: (current: boolean) => void;
   /** Answers the update the app restarted into (an `AppUpdatedReport`), once, or null. */
   readonly takeAppUpdated: () => Promise<unknown>;
+  /**
+   * Calls `listener` with each report of the app itself (a
+   * `ClientTelemetryEvent`), starting with those it holds, which it lets go;
+   * answers a function that stops it.
+   */
+  readonly onReport: (listener: (report: unknown) => void) => () => void;
   /** Shows a notification (a `NotificationRequest`) on the system's screen. */
   readonly notify: (request: unknown) => void;
   /** Closes the notifications a pairing that ended received (a `CloseNotificationsRequest`). */

@@ -103,7 +103,7 @@ const events: ReadonlyArray<SentTelemetryEvent> = [
       attachments: false,
       ...server,
       surface: "web",
-      clientVersion: null,
+      clientVersion: "0.14.0",
       clientOs: "linux",
       clientDevice: laptop,
     },

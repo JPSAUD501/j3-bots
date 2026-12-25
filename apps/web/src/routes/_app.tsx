@@ -9,7 +9,6 @@ import {
 } from "@j3-bots/contracts";
 import {
   Link,
-  Outlet,
   createFileRoute,
   useNavigate,
   useMatches,
@@ -111,90 +110,88 @@ function AppLayout() {
         ? { _tag: "list" }
         : null;
   return (
-    <>
-      <Shell
-        data={data}
-        intents={{
-          ...intents,
-          openConversation: (botId) => navigate({ to: "/bots/$botId", params: { botId } }),
-          openBrowserHelp: ({ author, tab }) =>
-            navigate({
-              to: "/bots/$botId",
-              params: { botId: author.botId },
-              search: { browser: tab },
-            }),
-        }}
-        browser={browserSource}
-        navigation={{
-          selected,
-          detailsOpen: details !== undefined && details !== false && selected !== null,
-          detailsPage: details === undefined || typeof details === "boolean" ? "main" : details,
-          select: (key) =>
-            key === null
-              ? navigate({ to: "/" })
-              : key._tag === "bot"
-                ? navigate({ to: "/bots/$botId", params: { botId: key.botId } })
-                : navigate({ to: "/rooms/$roomId", params: { roomId: key.roomId } }),
-          // The details, the browser's viewer and the Telegram history are never open together:
-          // opening one closes the others.
-          setDetailsOpen: (open) =>
-            navigate({
-              to: ".",
-              search: (prev) =>
-                open
-                  ? {
-                      details: true,
-                      ...(prev.routine === undefined ? {} : { routine: prev.routine }),
-                    }
-                  : {},
-            }),
-          // A step Back goes through: Back from a page of the details returns to the one before.
-          showDetailsPage: (page) =>
-            navigate({ to: ".", search: { details: page === "main" ? true : page } }),
-          telegramOpen: telegram === true && params.botId !== undefined,
-          setTelegramOpen: (open) => navigate({ to: ".", search: open ? { telegram: true } : {} }),
-          browser: browser ?? null,
-          setBrowser: (target) =>
-            navigate({ to: ".", search: target === null ? {} : { browser: target } }),
-          keepBrowser: (tab) => navigate({ to: ".", search: { browser: tab }, replace: true }),
-          openBrowserOf: (botId, tab) =>
-            navigate({ to: "/bots/$botId", params: { botId }, search: { browser: tab } }),
-          rowLink,
-          at: selected === null ? null : (at ?? null),
-          openMessage: (target, entryId) =>
-            target._tag === "room"
-              ? navigate({
-                  to: "/rooms/$roomId",
-                  params: { roomId: target.roomId },
-                  search: { at: entryId },
-                })
-              : navigate({
-                  to: "/bots/$botId",
-                  params: { botId: target.botId },
-                  search:
-                    target._tag === "telegram" ? { telegram: true, at: entryId } : { at: entryId },
-                }),
-          pair,
-          openPair: ([a, b], entryId) =>
-            navigate({
-              to: "/pairs/$a/$b",
-              params: { a, b },
-              search: entryId === null ? {} : { at: entryId },
-            }),
-          pairLink,
-          apps,
-          showApps: (place) =>
-            place._tag === "list"
-              ? navigate({ to: "/apps" })
-              : navigate({
-                  to: "/apps/$appId",
-                  params: { appId: place.appId },
-                  search: place.versions ? { versions: true } : {},
-                }),
-          appsLink,
-        }}
-      />
-      <Outlet />
-    </>
+    // Its routes draw nothing of their own: an address that names no conversation opens the home.
+    <Shell
+      data={data}
+      intents={{
+        ...intents,
+        openConversation: (botId) => navigate({ to: "/bots/$botId", params: { botId } }),
+        openBrowserHelp: ({ author, tab }) =>
+          navigate({
+            to: "/bots/$botId",
+            params: { botId: author.botId },
+            search: { browser: tab },
+          }),
+      }}
+      browser={browserSource}
+      navigation={{
+        selected,
+        detailsOpen: details !== undefined && details !== false && selected !== null,
+        detailsPage: details === undefined || typeof details === "boolean" ? "main" : details,
+        select: (key) =>
+          key === null
+            ? navigate({ to: "/" })
+            : key._tag === "bot"
+              ? navigate({ to: "/bots/$botId", params: { botId: key.botId } })
+              : navigate({ to: "/rooms/$roomId", params: { roomId: key.roomId } }),
+        // The details, the browser's viewer and the Telegram history are never open together:
+        // opening one closes the others.
+        setDetailsOpen: (open) =>
+          navigate({
+            to: ".",
+            search: (prev) =>
+              open
+                ? {
+                    details: true,
+                    ...(prev.routine === undefined ? {} : { routine: prev.routine }),
+                  }
+                : {},
+          }),
+        // A step Back goes through: Back from a page of the details returns to the one before.
+        showDetailsPage: (page) =>
+          navigate({ to: ".", search: { details: page === "main" ? true : page } }),
+        telegramOpen: telegram === true && params.botId !== undefined,
+        setTelegramOpen: (open) => navigate({ to: ".", search: open ? { telegram: true } : {} }),
+        browser: browser ?? null,
+        setBrowser: (target) =>
+          navigate({ to: ".", search: target === null ? {} : { browser: target } }),
+        keepBrowser: (tab) => navigate({ to: ".", search: { browser: tab }, replace: true }),
+        openBrowserOf: (botId, tab) =>
+          navigate({ to: "/bots/$botId", params: { botId }, search: { browser: tab } }),
+        rowLink,
+        at: selected === null ? null : (at ?? null),
+        openMessage: (target, entryId) =>
+          target._tag === "room"
+            ? navigate({
+                to: "/rooms/$roomId",
+                params: { roomId: target.roomId },
+                search: { at: entryId },
+              })
+            : navigate({
+                to: "/bots/$botId",
+                params: { botId: target.botId },
+                search:
+                  target._tag === "telegram" ? { telegram: true, at: entryId } : { at: entryId },
+              }),
+        pair,
+        openPair: ([a, b], entryId) =>
+          navigate({
+            to: "/pairs/$a/$b",
+            params: { a, b },
+            search: entryId === null ? {} : { at: entryId },
+          }),
+        pairLink,
+        apps,
+        showApps: (place) =>
+          place._tag === "list"
+            ? navigate({ to: "/apps" })
+            : navigate({
+                to: "/apps/$appId",
+                params: { appId: place.appId },
+                search: place.versions ? { versions: true } : {},
+              }),
+        appsLink,
+      }}
+    />
   );
 }

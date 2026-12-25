@@ -5,10 +5,12 @@ import * as NodePath from "node:path";
 import { app } from "electron";
 import { isBrowserSwitch } from "./browserSwitch.ts";
 import { RELAY_ARGUMENTS } from "./chromeLink/relaySwitch.ts";
+import { HIDDEN_SWITCH } from "./hiddenStart.ts";
 import { appOrigin, schemeOf } from "./identity.ts";
 import { webLinksIn } from "./webLinkArgs.ts";
 
-// Restarting the app: after a keyring is unlocked, and into an update.
+// Restarting the app: after a keyring is unlocked, into an update, and after an
+// error (crash/guard.ts).
 
 /** Where this process runs from: an AppImage's file, and whether its runtime unpacked it. */
 interface AppImage {
@@ -121,19 +123,28 @@ const START_ONCE_GONE = [
  * link to the app it was started to follow (`appLinks.ts`), a web link the
  * system handed it (`webLinks.ts`), or J3 Browser's or an installed app's
  * switch: a restart opens nothing by itself, and shows the main window, with
- * the browser's tabs where they were.
+ * the browser's tabs where they were. One no person `asked` for keeps the
+ * system's own switch, so an app that never left the tray comes back in it.
  */
-const restartArgs = (): Array<string> => {
+const restartArgs = (asked: boolean): Array<string> => {
   const scheme = schemeOf(appOrigin(app.isPackaged));
   return process.argv
     .slice(1)
     .filter(
       (arg) =>
         !isBrowserSwitch(arg) &&
+        !(asked && arg === HIDDEN_SWITCH) &&
         !arg.toLowerCase().startsWith(`${scheme}:`) &&
         webLinksIn([arg]).length === 0,
     );
 };
+
+interface Restart {
+  /** Whether a person asked for it: they see the window come back, though the system started the app in the tray. */
+  readonly asked: boolean;
+  /** The AppImage started in this one's place, or `null` where Electron restarts the app. */
+  readonly appImage?: string | null;
+}
 
 /**
  * Starts the app again once this process has exited, and quits. Quitting
@@ -154,8 +165,12 @@ const restartArgs = (): Array<string> => {
  * unpacked again (`APPIMAGE_EXTRACT_AND_RUN`, in this spawn's environment
  * only). Anything else is restarted by Electron.
  */
-export const restartApp = (appImage: string | null = runningAppImage): void => {
-  if (appImage === null) app.relaunch({ args: restartArgs() });
+export const restartApp = ({ asked, appImage = runningAppImage }: Restart): void => {
+  // Electron names the app's desktop entry in it as it starts, and an app that
+  // inherits it cannot start its own processes, and ends (seen without a
+  // sandbox, Electron 44).
+  delete process.env["CHROME_DESKTOP"];
+  if (appImage === null) app.relaunch({ args: restartArgs(asked) });
   else {
     NodeChildProcess.spawn(
       "bash",
@@ -166,7 +181,7 @@ export const restartApp = (appImage: string | null = runningAppImage): void => {
         "j3-bots-restart",
         String(process.pid),
         appImage,
-        ...restartArgs(),
+        ...restartArgs(asked),
       ],
       {
         detached: true,

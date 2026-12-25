@@ -153,6 +153,7 @@ import { followFill, type WindowFill } from "../appearance.ts";
 import { electronFetch, electronFetchUpTo } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import { externalUrl } from "../navigation.ts";
+import { endPages, keepsPage, type KeptPage } from "../crash/windows.ts";
 import type { Language } from "../language.ts";
 import { DesktopSettings, type Settings, type WindowState } from "../settings.ts";
 import { checkSpelling } from "../spelling.ts";
@@ -517,6 +518,8 @@ interface Pane {
   /** The window of the strip it shows. */
   readonly id: BrowserWindowId;
   readonly window: BrowserWindow;
+  /** The window's own page, which draws what its tabs ask. */
+  readonly page: KeptPage;
   placement: BrowserPlacement;
   /** The tab drawn as a still picture while the page covers it. */
   still: BrowserTabRef | null;
@@ -2319,9 +2322,18 @@ export const serveBrowser = (options: {
           },
         },
       );
+      // Shown once its page lays out its tab in front (`laidOut`); a page that cannot, as it is,
+      // and one that has not in a while all the same, so the window is never kept from sight.
+      // Before `keepsPage`, which asks only in a window in sight.
+      window.webContents.once("did-fail-load", () => reveal(opened));
+      window.webContents.once("render-process-gone", () => reveal(opened));
       const opened: Pane = {
         id,
         window,
+        page: keepsPage(window, {
+          i18n,
+          leave: { label: ({ t }) => t("desktop.broke.close"), go: () => window.close() },
+        }),
         placement: NOWHERE,
         still: null,
         coverings: 0,
@@ -2346,10 +2358,6 @@ export const serveBrowser = (options: {
       if (kind === "shared") followFill(window, options.fill);
       if (appId === null) markBrowserWindow(window, browserIcon);
       else markAppWindow(window, appId);
-      // Shown once its page lays out its tab in front (`laidOut`); a page that cannot, as it is,
-      // and one that has not in a while all the same, so the window is never kept from sight.
-      window.webContents.once("did-fail-load", () => reveal(opened));
-      window.webContents.once("render-process-gone", () => reveal(opened));
       runFork(Effect.sleep(REVEAL_WAIT).pipe(Effect.andThen(Effect.sync(() => reveal(opened)))));
       shelveWhileAway(window);
       // A page that loads again starts with nothing laid out.
@@ -2421,7 +2429,7 @@ export const serveBrowser = (options: {
             event.preventDefault();
             runFork(
               Effect.map(leaveAll(closing), (leave) => {
-                if (!leave) return;
+                if (!leave) return opened.page.bringBack();
                 // The page asked about may have opened a window that was put away: the app closes
                 // with the last of them.
                 for (const pane of closesApp ? [...panes.values()] : [opened])
@@ -2570,6 +2578,8 @@ export const serveBrowser = (options: {
       strip.put(ref);
       strip.used(id);
       const shown = openWindow(id);
+      // The person looks at this tab next: what it asks is drawn by the window's page.
+      shown.page.bringBack();
       // A window on its way shows by itself, once its page lays out this tab.
       if (shown.revealed) bringForward(shown.window);
       focusOn(ref);
@@ -3546,10 +3556,12 @@ export const serveBrowser = (options: {
     const endProcess = (pid: number) => {
       const task = tasksNow().find((each) => each.pid === pid);
       if (task === undefined || !task.endable) return;
-      const tab = browser
-        .tabs()
-        .find((each) => !each.contents.isDestroyed() && each.contents.getOSProcessId() === pid);
-      tab?.contents.forcefullyCrashRenderer();
+      endPages(
+        browser
+          .tabs()
+          .map((tab) => tab.contents)
+          .filter((contents) => !contents.isDestroyed() && contents.getOSProcessId() === pid),
+      );
     };
 
     /** Asks where to save `ref`'s page as a PDF, and saves it there. */

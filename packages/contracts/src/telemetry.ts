@@ -3,6 +3,12 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import * as Schema from "effect/Schema";
 import { NonNegativeInt } from "./base.ts";
+import {
+  COUNT_BUCKETS,
+  MAX_ERROR_CHAIN,
+  MAX_ERROR_FRAMES,
+  roundedMillis,
+} from "./telemetryLimits.ts";
 
 // Anonymous usage data (docs/decisions/0099-usage-data-is-the-servers-typed-and-on-until-turned-off.md).
 // The server sends it; clients send their few events to their server, never
@@ -45,11 +51,8 @@ export const TelemetryOs = Schema.Literals([
 export type TelemetryOs = typeof TelemetryOs.Type;
 
 /** A count in a bucket, where the exact number could tell one install from another. */
-export const CountBucket = Schema.Literals(["0", "1", "2-3", "4-10", "11+"]);
+export const CountBucket = Schema.Literals(COUNT_BUCKETS);
 export type CountBucket = typeof CountBucket.Type;
-
-export const countBucket = (count: number): CountBucket =>
-  count <= 0 ? "0" : count === 1 ? "1" : count <= 3 ? "2-3" : count <= 10 ? "4-10" : "11+";
 
 /**
  * A version as J3 Bots and its engine publish them: `0.30.0`, `0.30.0-rc.1`,
@@ -64,8 +67,9 @@ export const TelemetryVersion = Schema.String.check(
 export const TelemetryClient = Schema.Struct({
   surface: TelemetrySurface,
   /**
-   * The client's own release: the desktop app's or the Android app's. Null
-   * for the web client, which is the server's release, as every event says.
+   * The release the client was built as, which the server's may have left
+   * behind. Null when it cannot tell, and from a web client older than this,
+   * which left it to the server's.
    */
   version: Schema.NullOr(TelemetryVersion),
   os: TelemetryOs,
@@ -76,18 +80,6 @@ export type TelemetryClient = typeof TelemetryClient.Type;
 
 /** A whole number of seconds or tokens: what a measurement sends, never a fraction. */
 export const TelemetryCount = NonNegativeInt;
-
-/** The longest a measurement says something took; anything longer says this. */
-const MAX_MILLIS = 600_000;
-
-/**
- * A duration as a measurement sends it: to 10 ms below a second and to 100 ms
- * above, ten minutes at most, so it says how slow something was and no more.
- */
-const roundedMillis = (millis: number): number => {
-  const step = millis < 1_000 ? 10 : 100;
-  return Math.min(MAX_MILLIS, Math.max(0, Math.round(millis / step) * step));
-};
 
 /** Whole milliseconds, rounded as `telemetryMillis` rounds them: any other number is refused. */
 export const TelemetryMillis = NonNegativeInt.check(
@@ -126,10 +118,10 @@ export type TelemetryFeature = typeof TelemetryFeature.Type;
 // Errors
 
 /**
- * An error's type: a type of JavaScript's, the browser's or Node's own, or a
- * tag J3 Bots' source gives one; `other` for any other. The server sends one
- * only after finding it in the list its build made (`OwnCode`), as code
- * from elsewhere, a connector's app for one, can name an error anything.
+ * An error's type: a type of JavaScript's, the browser's, Node's or Android's
+ * own, or a tag J3 Bots' source gives one; `other` for any other. The server
+ * sends one only after finding it in its lists (`OwnCode`), as code from
+ * elsewhere, a connector's app for one, can name an error anything.
  */
 export const TelemetryErrorType = Schema.String.check(
   Schema.isMaxLength(64),
@@ -191,10 +183,12 @@ export type TelemetryErrorCode = typeof TelemetryErrorCode.Type;
 /**
  * A bundle J3 Bots publishes, as `scripts/symbols.ts` names it: the artifact
  * and the file's own name, never the folder it is installed in. A web chunk
- * carries the hash its build gives it.
+ * carries the hash its build gives it. Of the Android app's Kotlin, which is
+ * in no such file, a class by its own name, at line 0 and column 0: a release
+ * keeps no line of it that means anything without R8's own map.
  */
 export const TELEMETRY_BUNDLE =
-  /^(?:server\/[\w.~$-]{1,80}\.mjs|web\/[\w.~$-]{1,80}-[\w-]{8}\.js|desktop\/[\w.~$-]{1,80}\.[mc]js|android\/index\.android\.bundle)$/;
+  /^(?:server\/[\w.~$-]{1,80}\.mjs|web\/[\w.~$-]{1,80}-[\w-]{8}\.js|desktop\/[\w.~$-]{1,80}\.[mc]js|android\/(?:index\.android\.bundle|[A-Z]\w{0,79}))$/;
 
 /** Past any place in a bundle: the Android app's is one line, of tens of millions of bytes. */
 const MAX_LINE = 1_000_000;
@@ -212,10 +206,6 @@ export const TelemetryFrame = Schema.Struct({
   column: NonNegativeInt.check(Schema.isLessThanOrEqualTo(MAX_COLUMN)),
 });
 export type TelemetryFrame = typeof TelemetryFrame.Type;
-
-/** The most errors of a chain of causes one report holds, and the most frames of each. */
-export const MAX_ERROR_CHAIN = 3;
-export const MAX_ERROR_FRAMES = 30;
 
 /** An error in a chain of causes: its type, and where it was, the crash's own place first. */
 export const TelemetryError = Schema.Struct({

@@ -30,6 +30,10 @@
       "types": "./src/react/index.ts",
       "import": "./src/react/index.ts"
     },
+    "./react/boundary": {
+      "types": "./src/react/boundary.ts",
+      "import": "./src/react/boundary.ts"
+    },
     "./react/openParked": {
       "types": "./src/react/openParked.ts",
       "import": "./src/react/openParked.ts"
@@ -41,6 +45,14 @@
     "./react/settled": {
       "types": "./src/react/settled.ts",
       "import": "./src/react/settled.ts"
+    },
+    "./errorReport": {
+      "types": "./src/reports/errorReport.ts",
+      "import": "./src/reports/errorReport.ts"
+    },
+    "./telling": {
+      "types": "./src/reports/telling.ts",
+      "import": "./src/reports/telling.ts"
     },
     "./settings": {
       "types": "./src/settings/index.ts",

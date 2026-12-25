@@ -8,12 +8,15 @@ import {
   SCREEN_BAR_PATH,
   SCREEN_MARKS_PATH,
 } from "@j3-bots/desktop-bridge";
-import { RouterProvider } from "@tanstack/react-router";
+import { RouterProvider, SearchParamError } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { windowOf } from "./app/windows";
+import { reloadOnce } from "./lib/startAgain";
 import { listenForAppLinks } from "./live/appLinks";
 import { desktop } from "./live/desktop";
 import { listenForNotificationClicks } from "./live/notificationAnswers";
+import { isNotingError, listenForErrors, noteError } from "./live/reports/errors";
 import {
   LinkedPairingCode,
   linkedCode,
@@ -60,8 +63,11 @@ if (!smallWindows.includes(window.location.pathname) && !miniApp) {
 }
 
 // A build replaced while this page was open has deleted the scripts it would load
-// next; loading the page again picks up the new build.
-window.addEventListener("vite:preloadError", () => window.location.reload());
+// next; loading the page again picks up the new build. One that is still missing
+// after that breaks only the part that wanted it.
+window.addEventListener("vite:preloadError", () => {
+  if (!isNotingError()) reloadOnce();
+});
 
 // A pairing link's page (`/pair`) leaves the address bar before the router reads
 // it. The desktop app's page is its own, never a link's: the app gives it the
@@ -83,7 +89,19 @@ const linked = linkedCode(
 );
 const router = makeRouter();
 
-createRoot(root).render(
+// A Mini App and the phone's setup page have no way to tell the server of an error.
+if (!miniApp && windowOf(window.location.pathname) !== "setup") listenForErrors();
+
+createRoot(root, {
+  // What broke is behind a calm screen (components/PageBroke.tsx); the console says what it was.
+  onCaughtError: (error) => {
+    // An address that says nothing the app knows is no error of its own.
+    if (error instanceof SearchParamError) return;
+    // @effect-diagnostics-next-line globalConsole:off
+    console.error(error);
+    noteError(error);
+  },
+}).render(
   <StrictMode>
     <LinkedPairingCode value={linked}>
       <RouterProvider router={router} />

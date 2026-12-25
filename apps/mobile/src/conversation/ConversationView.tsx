@@ -88,6 +88,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -110,6 +111,7 @@ import { session } from "../platform/platform.ts";
 import { useRoomActions } from "../details/actions.ts";
 import { enteringWhen, openIn, popIn, settleIn, useReducedMotion } from "../motion.ts";
 import { useBots, usePresentation, useRooms } from "../presentation.tsx";
+import { conversationDrawn, messageSent } from "../reports/telling.ts";
 import { useSay } from "../toast.tsx";
 import { Body, Button, Centered, Title } from "../ui.tsx";
 import { Card } from "./Card.tsx";
@@ -563,10 +565,12 @@ export function ConversationView({
       ),
     [onOpen],
   );
-  const send = () =>
+  const send = () => {
+    messageSent(target);
     void client.sendDraft(target, addressing).then((result) => {
       if (result === "not-kept") say(t("composer.notKept"));
     });
+  };
 
   const goTo = (entryId: EntryId) => {
     const index = rows.findIndex((row) => row.kind === "card" && row.entry.id === entryId);
@@ -604,6 +608,11 @@ export function ConversationView({
   );
   // The message it is asked to show, once the conversation is read; the same one again when asked again.
   const ready = state?.phase === "ready";
+  const [readFirst] = useState(!ready);
+  const drawn = useEffectEvent(() => conversationDrawn(rosterKeyOf(item), readFirst));
+  useEffect(() => {
+    if (ready) drawn();
+  }, [ready]);
   const shownAt = useRef<EntryId | undefined>(undefined);
   useEffect(() => {
     if (at === undefined) {

@@ -2419,6 +2419,42 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
       }).pipe(Effect.scoped, Effect.provide(client())),
   );
 
+  it.effect("says what it is on a new socket before it tells what it held meanwhile", () =>
+    Effect.gen(function* () {
+      yield* pairAndConnect;
+      const usageData = yield* UsageData;
+      const settings = (yield* Settings).state;
+      const me = yield* usageData.client;
+      const current = (state: ReturnType<typeof settings.get>) =>
+        state._tag === "ready" && !state.stale;
+      yield* waitFor(settings, current);
+      const run = Effect.runForkWith(yield* Effect.context<never>());
+      let held = true;
+      const stop = settings.subscribe(() => {
+        if (!held || !current(settings.get())) return;
+        held = false;
+        run(usageData.record({ event: "feature.used", properties: { feature: "voice-input" } }));
+      });
+
+      yield* (yield* TestPlatform.TestNetwork).dropSockets;
+      const told = yield* Server.recordedTelemetry.pipe(
+        Effect.map((all) =>
+          all.find(
+            ({ event }) =>
+              event.event === "feature.used" && event.properties.feature === "voice-input",
+          ),
+        ),
+        Effect.repeat({
+          until: (each) => each !== undefined,
+          schedule: Schedule.spaced("10 millis"),
+        }),
+        Effect.timeout("5 seconds"),
+      );
+      stop();
+      assert.deepStrictEqual(told?.client, me);
+    }).pipe(Effect.provide(client())),
+  );
+
   it.effect("shows each section's change at once and saves it once connected again", () =>
     Effect.gen(function* () {
       yield* pairAndConnect;

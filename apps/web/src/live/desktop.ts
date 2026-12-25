@@ -247,6 +247,12 @@ export interface Desktop {
   readonly reportServerCurrent: (current: boolean) => void;
   /** The update the app restarted into, once, for the page to tell its server; null otherwise. */
   readonly takeAppUpdated: () => Promise<AppUpdatedReport | null>;
+  /**
+   * Calls `listener` with each report the app holds of itself, and each one
+   * from now on (`ClientTelemetryEvent`, as JSON): the page holds it from then
+   * on, and whoever tells it decodes it. Answers a function that stops it.
+   */
+  readonly onReport: (listener: (report: unknown) => void) => () => void;
   /** Shows a notification with the system's own notifications. */
   readonly notify: (request: NotificationRequest) => void;
   /** Closes the notifications `pairing`, which ended, received. */
@@ -764,6 +770,12 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
       bridge.reportServerCurrent(current);
     },
     takeAppUpdated: () => ask(() => bridge.takeAppUpdated(), decodeAppUpdated),
+    onReport: (listener) => {
+      const stop: unknown = bridge.onReport(listener);
+      return () => {
+        if (typeof stop === "function") stop();
+      };
+    },
     localAvailable: bridge.state.localAvailable,
     localServer: bridge.state.localServer,
     startWithSystem: bridge.state.startWithSystem,

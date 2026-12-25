@@ -1172,6 +1172,7 @@ export const HostedBridge = Schema.Struct({
   reportSaving: Callable,
   reportServerCurrent: Callable,
   takeAppUpdated: Callable,
+  onReport: Callable,
   notify: Callable,
   closeNotifications: Callable,
   takeBackNotifications: Callable,

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from "react";
 import type { DesktopLocal, DesktopServer } from "../../shell/data";
-import { LeftHere, MoveToAnotherServer, StopUsingComputer, UseThisComputer } from "../LocalMode";
+import { StopUsingComputer } from "../LocalMode";
+import { LeftHere, MoveToAnotherServer, UseThisComputer } from "../LocalSettings";
 import { ChangeServer } from "../ServerAddress";
 import { Section } from "../SettingsSection";
 import { SettingRow } from "./rows";

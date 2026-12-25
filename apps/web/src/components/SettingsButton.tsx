@@ -11,10 +11,11 @@ import { holdOwnCss } from "../themes/look";
 import type { SettingsProps } from "./settings/props";
 import { UpdatePromptEntryButton } from "./UpdatePrompt";
 import { WhatsNewButton } from "./WhatsNew";
+import { Part } from "./Part";
 import { Button } from "./ui/button";
 import { Hint } from "./ui/tooltip";
 import { cn } from "../lib/cn";
-import { dialogBackdrop, panelDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { rosterEntry } from "./rosterEntry";
 import { Icon } from "./ui/icon";
 
@@ -119,7 +120,22 @@ export function SettingsButton({
             aria-labelledby={titleId}
             className={panelDialog({ size: "xl", phone: "page", fill: true })}
           >
-            <settingsPanel.Component data={data} intents={intents} titleId={titleId} wide={wide} />
+            <Part
+              over={
+                <DialogHeader
+                  titleId={titleId}
+                  title={t("settings.title")}
+                  closeLabel={t("settings.close")}
+                />
+              }
+            >
+              <settingsPanel.Component
+                data={data}
+                intents={intents}
+                titleId={titleId}
+                wide={wide}
+              />
+            </Part>
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>

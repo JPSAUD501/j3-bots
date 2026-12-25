@@ -19,6 +19,7 @@ import {
 } from "@j3-bots/contracts";
 import { defineConfig, loadEnv, type Plugin } from "vite-plus";
 import { bundleInputs } from "../../scripts/bundle-inputs.ts";
+import serverPackage from "../server/package.json" with { type: "json" };
 import { precompress } from "./build/precompress.ts";
 import { preloadFirstLoad } from "./build/preload.ts";
 import { windowMessages } from "./i18n/plugin.ts";
@@ -132,6 +133,8 @@ export default defineConfig(({ mode }) => {
       bundleInputs("web"),
       precompress(),
     ],
+    // The release's, which every job that builds the client gives the server's package.
+    define: { "import.meta.env.J3_VERSION": JSON.stringify(serverPackage.version) },
     server: {
       port: 5833,
       strictPort: true,
