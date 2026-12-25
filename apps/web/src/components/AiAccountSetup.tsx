@@ -14,6 +14,7 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import { useAiAccountModel } from "@j3-bots/client-runtime/react";
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
+import { aiAccountName } from "@j3-bots/client-runtime/wording";
 import { type EngineStatus, type SignInHarness } from "@j3-bots/contracts";
 import { PlusIcon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
@@ -103,16 +104,14 @@ function SetUpAccountRow({
       paths
       stale={stale}
       setup={
-        stale ? null : (
-          <PlaceLink
-            to={{
-              page: "accounts",
-              sub: { _tag: "account", providerId: entry.provider.id },
-            }}
-            label={t("accounts.options", { name: entry.provider.name })}
-            onOpen={onOpen}
-          />
-        )
+        <PlaceLink
+          to={{
+            page: "accounts",
+            sub: { _tag: "account", providerId: entry.provider.id },
+          }}
+          label={t("accounts.options", { name: aiAccountName(ai.engine, entry.account) })}
+          onOpen={onOpen}
+        />
       }
     >
       {children}
@@ -120,13 +119,22 @@ function SetUpAccountRow({
   );
 }
 
-/** What the operator sets up of one account: whether bots use it, and its form. */
+/**
+ * What the operator sets up of one account: whether bots use it, and its
+ * form. While the server is out of reach it stays, with what was typed, and
+ * changes nothing (`readOnly`).
+ */
 export function AccountSetup({
   entry,
+  name,
+  readOnly = false,
   actions,
   defaultEdits = noAccountEdits,
 }: {
   readonly entry: SetUpAccount;
+  /** What the operator calls the account (`aiAccountName`). */
+  readonly name: string;
+  readonly readOnly?: boolean;
   readonly actions: ProviderActions;
   /** Edits already typed, as the gallery shows the form. */
   readonly defaultEdits?: AccountEdits;
@@ -154,7 +162,7 @@ export function AccountSetup({
         <div className="flex items-start gap-4">
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <label htmlFor={switchId} className="text-sm">
-              {t("accounts.use", { name: provider.name })}
+              {t("accounts.use", { name })}
             </label>
             <span id={hintId} className="text-2xs text-pretty text-muted-foreground">
               {t(enabled ? "accounts.on" : "accounts.off")}
@@ -163,7 +171,7 @@ export function AccountSetup({
           <Switch
             id={switchId}
             checked={enabled}
-            readOnly={asked !== null}
+            readOnly={readOnly || asked !== null}
             aria-describedby={hintId}
             onCheckedChange={toggle}
           />
@@ -172,7 +180,13 @@ export function AccountSetup({
           {failed && t("accounts.saveFailed")}
         </p>
       </div>
-      <AccountForm entry={entry} actions={actions} defaultEdits={defaultEdits} />
+      <AccountForm
+        entry={entry}
+        name={name}
+        offline={readOnly}
+        actions={actions}
+        defaultEdits={defaultEdits}
+      />
     </div>
   );
 }
@@ -185,10 +199,15 @@ export function AccountSetup({
  */
 function AccountForm({
   entry,
+  name,
+  offline,
   actions,
   defaultEdits,
 }: {
   readonly entry: SetUpAccount;
+  readonly name: string;
+  /** The server is out of reach: nothing here can be saved, or typed. */
+  readonly offline: boolean;
   readonly actions: ProviderActions;
   readonly defaultEdits: AccountEdits;
 }) {
@@ -217,6 +236,7 @@ function AccountForm({
   const [removing, setRemoving] = useState(false);
   const [removal, setRemoval] = useState<Asking>("idle");
   const patch = accountPatch(provider.name, setup, edits);
+  const readOnly = offline || saving === "asking";
   const invalid = (field: AccountField) => patch._tag === "invalid" && patch.fields.has(field);
   const edit = (change: Partial<AccountEdits>) => {
     setEdits((current) => ({ ...current, ...change }));
@@ -227,7 +247,7 @@ function AccountForm({
     "aria-describedby":
       [hint, invalid(field) ? ids.errors[field] : null].filter((id) => id !== null).join(" ") ||
       undefined,
-    readOnly: saving === "asking",
+    readOnly,
   });
   const errorText = (field: AccountField, text: string) =>
     invalid(field) ? (
@@ -236,7 +256,7 @@ function AccountForm({
       </p>
     ) : null;
   const save = () => {
-    if (patch._tag !== "changes" || saving === "asking") return;
+    if (patch._tag !== "changes" || readOnly) return;
     setSaving("asking");
     void actions.setUpAccount(provider.id, patch.changes).then((took) => {
       setSaving(took ? "idle" : "failed");
@@ -317,7 +337,7 @@ function AccountForm({
       {setup.variables !== undefined && (
         <VariablesField
           variables={edits.variables ?? keptVariables(setup)}
-          readOnly={saving === "asking"}
+          readOnly={readOnly}
           hintId={ids.variablesHint}
           error={errorText("variables", t("accounts.variables.invalid"))}
           errorId={invalid("variables") ? ids.errors.variables : null}
@@ -366,7 +386,7 @@ function AccountForm({
           <Button
             variant="destructive-outline"
             size="sm"
-            disabled={removal === "asking"}
+            disabled={offline || removal === "asking"}
             onClick={() => setRemoving(true)}
           >
             {t("accounts.remove")}
@@ -377,7 +397,7 @@ function AccountForm({
           size="sm"
           variant="primary"
           className="ms-auto"
-          aria-disabled={patch._tag !== "changes" || saving === "asking"}
+          aria-disabled={patch._tag !== "changes" || readOnly}
         >
           {saving === "asking" ? t("accounts.saving") : t("accounts.save")}
         </Button>
@@ -385,7 +405,7 @@ function AccountForm({
       <ConfirmDialog
         open={removing}
         onOpenChange={setRemoving}
-        title={t("accounts.remove.title", { name: provider.name })}
+        title={t("accounts.remove.title", { name })}
         body={t("accounts.remove.body")}
         cancel={t("ai.cancel")}
         confirm={t("accounts.remove.confirm")}

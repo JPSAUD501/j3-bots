@@ -17,7 +17,7 @@ import { Section } from "../SettingsSection";
 import { UsageDataRow } from "../UsageData";
 import { Button } from "../ui/button";
 import { type WhatsNewIntents, WhatsNewButton } from "../WhatsNew";
-import { useAsked } from "./asked";
+import { useAsked, useAskedSwitch } from "./asked";
 import type { SettingsProps } from "./props";
 import { PlaceLink, SettingChoice, SettingsGroup, SettingSwitch, useSaveProblem } from "./rows";
 
@@ -105,15 +105,20 @@ export function AppVersion({
       )}
       <AppUpdate update={update} className="items-start" />
       {local?.serverUpdate !== undefined && <LocalServerUpdateLine local={local} />}
-      {automatic !== null && (
-        <SettingSwitch
-          setting="appAutomaticUpdates"
-          checked={automatic}
-          onChange={update.setAutomatic}
-        />
-      )}
+      {automatic !== null && <AppAutomaticUpdates on={automatic} change={update.setAutomatic} />}
     </SettingsGroup>
   );
+}
+
+function AppAutomaticUpdates({
+  on,
+  change,
+}: {
+  readonly on: boolean;
+  readonly change: DesktopUpdate["setAutomatic"];
+}) {
+  const automatic = useAskedSwitch(on, change);
+  return <SettingSwitch setting="appAutomaticUpdates" {...automatic} />;
 }
 
 /**

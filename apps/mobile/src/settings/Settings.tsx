@@ -55,6 +55,7 @@ import { phoneLinkAvailable } from "../platform/phoneLink.ts";
 import { PressScale } from "../press.tsx";
 import { useTelegram } from "../telegram/telegram.ts";
 import { Text } from "../text.tsx";
+import { lastStatus, useAppUpdateState } from "../update/UpdatePanels.tsx";
 import { useWhatsNew } from "../update/whatsNew.ts";
 
 const pageIcons: Record<SettingsPage, LucideIcon> = {
@@ -96,16 +97,21 @@ export function SettingsScreen() {
   const telegram = useTelegram();
   const server = useReadable(client.server);
   const whatsNew = useWhatsNew();
+  const updateStatus = lastStatus(update);
+  const channel = updateStatus?.channel;
+  const appUpdate = useAppUpdateState();
   const context: AndroidSettingsContext = {
     settings: settings._tag === "ready" ? settings.value : null,
     engine: status._tag === "ready" ? status.value : null,
     telegram: telegram !== null,
     // A server older than dictation through it keeps no settings of it: this phone may dictate by itself.
     voice: voice !== null || phone?.state === "ready",
-    serverUpdate: { able: update._tag === "status" && update.status.canUpdate._tag === "able" },
+    serverUpdate: { able: updateStatus?.canUpdate._tag === "able" },
     diagnostics: server?.diagnostics !== undefined,
     whatsNew: whatsNew.view.versions.length > 0,
     phoneLink: phoneLinkAvailable,
+    appAutomaticUpdates: appUpdate !== null && appUpdate._tag !== "play",
+    updateChannel: channel !== undefined && channel !== "unknown",
   };
   useFocusEffect(
     useCallback(() => {

@@ -74,7 +74,10 @@ const openNotes = (url: string) => {
   if (url.startsWith("https://")) void Linking.openURL(url);
 };
 
-const lastStatus = (view: ReturnType<typeof useServerUpdate>): ReceivedUpdateStatus | null => {
+/** What the server last said of its updates; null before it said anything. */
+export const lastStatus = (
+  view: ReturnType<typeof useServerUpdate>,
+): ReceivedUpdateStatus | null => {
   switch (view._tag) {
     case "status":
       return view.status;

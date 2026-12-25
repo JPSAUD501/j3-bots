@@ -116,17 +116,18 @@ export const installDesktopUpdate = (): Promise<"current" | "failed"> => {
   });
 };
 
-/** Takes the status the app answers a choice with. */
-const answered = (answer: Promise<UpdateStatus | null>) => {
-  void answer.then((status) => {
-    if (status !== null) take(status);
-  });
+/** Takes the status the app answers a choice with, and passes it on. */
+const answered = async (answer: Promise<UpdateStatus | null>): Promise<UpdateStatus | null> => {
+  const status = await answer;
+  if (status !== null) take(status);
+  return status;
 };
 const setChannel = (channel: UpdateChannel) => {
-  answered(desktop?.setUpdateChannel(channel) ?? Promise.resolve(null));
+  void answered(desktop?.setUpdateChannel(channel) ?? Promise.resolve(null));
 };
-const setAutomatic = (on: boolean) => {
-  answered(desktop?.setAutomaticUpdates(on) ?? Promise.resolve(null));
+const setAutomatic = async (on: boolean): Promise<boolean | null> => {
+  const status = await answered(desktop?.setAutomaticUpdates(on) ?? Promise.resolve(null));
+  return status?.automatic ?? null;
 };
 
 /**

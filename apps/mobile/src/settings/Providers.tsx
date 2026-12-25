@@ -44,7 +44,7 @@ import { Button } from "../ui.tsx";
 import { SetUpAccounts } from "./Accounts.tsx";
 
 /**
- * Whether J3 Bots can run bots, and if not, why and what to do; then each AI
+ * While J3 Bots cannot run bots, why and what to do; then each AI
  * account, with the same way to connect it as the first run, and on a server
  * that lets the operator set them up, what they set up of each, any other
  * provider, and, on a server that installs its own copies of the harnesses,
@@ -70,11 +70,7 @@ export function ProvidersSection() {
   return (
     <Section>
       {stale && <Quiet>{t("settings.engine.lastKnown")}</Quiet>}
-      {problem === null ? (
-        <Text className={`text-sm ${stale ? "text-muted-foreground" : "text-foreground"}`}>
-          {t("settings.engine.ready", { version: engine.pinnedVersion })}
-        </Text>
-      ) : (
+      {problem !== null && (
         <View className="gap-1">
           {/* Starting, or downloading, is on its way rather than blocked. */}
           <Text

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  aiAccountNames,
   connectorNeedsYou,
   hubNeedsYou,
   providersNeedYou,
@@ -14,7 +15,9 @@ import {
   settingsSubPageWords,
 } from "@j3-bots/client-runtime/settings";
 import { type WebSettingId, webSettings } from "@j3-bots/client-runtime/settings/web";
+import { aiAccountName } from "@j3-bots/client-runtime/wording";
 import type { Skill } from "@j3-bots/contracts";
+import type { I18n } from "@j3-bots/i18n";
 import {
   BellIcon,
   ChevronLeftIcon,
@@ -41,6 +44,7 @@ import { cn } from "../../lib/cn";
 import { appUpdateWaiting } from "../AppUpdate";
 import { SkillRemoval } from "../connectors/SkillRemoval";
 import { skillAt } from "../connectors/Skills";
+import { savedLogins } from "../secrets/Checkup";
 import { serverUpdateOffered } from "../ServerUpdate";
 import { Button } from "../ui/button";
 import { DialogHeader } from "../ui/dialog";
@@ -104,7 +108,7 @@ const needsYou = (page: SettingsPage, { data, intents }: SettingsProps): boolean
 const placeOffered = (
   asked: SettingsPlace,
   offered: ReadonlySet<WebSettingId>,
-  { engine, connectors, skills }: SettingsData,
+  { engine, connectors, skills, secrets, passwordCheckup }: SettingsData,
 ): SettingsPlace | null => {
   const places = [...offered].map((id): SettingsPlace => webSettings[id].place);
   if (!places.some(({ page }) => page === asked.page)) return null;
@@ -120,6 +124,8 @@ const placeOffered = (
         return connectors === null || connectors.some(({ id }) => id === sub.connectorId);
       case "skill":
         return skills === null || skillAt(skills, sub) !== null;
+      case "checkup":
+        return passwordCheckup && savedLogins(secrets)?.length !== 0;
       default:
         return places.some((place) => place.page === asked.page && place.sub?._tag === sub._tag);
     }
@@ -127,26 +133,42 @@ const placeOffered = (
   return there() ? asked : { page: asked.page, sub: null };
 };
 
+/**
+ * The place one level up, which Back returns to: a sub-page's page, or T3
+ * Code's own for the connector it is, which opens from there. Null for a page.
+ */
+const placeAbove = (
+  { page, sub }: SettingsPlace,
+  { connectors }: SettingsData,
+): SettingsPlace | null => {
+  if (sub === null) return null;
+  const isT3Code =
+    sub._tag === "connector" &&
+    connectors?.some(({ id, t3Code }) => id === sub.connectorId && t3Code === true) === true;
+  return isT3Code ? { page: "connectors", sub: { _tag: "t3code" } } : { page, sub: null };
+};
+
 /** Moves focus with the place shown: into what opened, and back to the row or link that opened it. */
-function useFocusFollows(place: SettingsPlace | null, wide: boolean) {
+function useFocusFollows(place: SettingsPlace | null, above: SettingsPlace | null, wide: boolean) {
   const panel = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const last = useRef<SettingsPlace | null>(null);
+  const last = useRef<{ readonly key: string; readonly above: string | null } | null>(null);
   const follow = useEffectEvent((to: string | null) => {
     const before = last.current;
-    last.current = place;
-    if (before !== null && placeKey(before) === to) return;
-    const returned =
-      before !== null &&
-      (place === null || (before.sub !== null && place.sub === null && place.page === before.page));
+    last.current =
+      place === null
+        ? null
+        : { key: placeKey(place), above: above === null ? null : placeKey(above) };
+    if (before !== null && before.key === to) return;
+    const returned = before !== null && (place === null || before.above === to);
     if (returned) {
       const opener = panel.current?.querySelector<HTMLElement>(
-        `[data-place="${CSS.escape(placeKey(before))}"]`,
+        `[data-place="${CSS.escape(before.key)}"]`,
       );
       // What it was about may be gone, as a connector disconnected from its page.
       (opener ?? heading.current)?.focus();
-    } else if (place !== null && (!wide || place.sub !== null)) {
+    } else if (place !== null && (!wide || place.sub !== null || before?.above != null)) {
       // Beside the list, picking a page leaves focus in the list.
       (heading.current ?? pane.current)?.focus();
     }
@@ -183,20 +205,17 @@ export function SettingsPanel({
     opened ?? (wide && first !== undefined ? { page: first, sub: null } : null);
   // Asked here: a skill's page goes as it is removed.
   const [removing, setRemoving] = useState<Skill | null>(null);
-  const { panel, pane, heading } = useFocusFollows(wide ? shown : opened, wide);
+  const above = shown === null ? null : placeAbove(shown, data);
+  const { panel, pane, heading } = useFocusFollows(shown, above, wide);
 
-  /** Up one level: from a sub-page to its page, from a page to the list. */
+  /** Up one level: from a sub-page to what opened it, from a page to the list where that is a screen. */
   const back =
-    shown === null
+    shown === null || (above === null && wide)
       ? null
-      : shown.sub !== null
-        ? {
-            name: settingsPageWords(shown.page, i18n).title,
-            go: () => intents.showSettingsPlace({ page: shown.page, sub: null }),
-          }
-        : wide
-          ? null
-          : { name: null, go: () => intents.showSettingsPlace(null) };
+      : {
+          name: above === null ? null : (placeWords(above, data, i18n)?.title ?? null),
+          go: () => intents.showSettingsPlace(above),
+        };
   const backLabel =
     back === null || back.name === null
       ? t("settings.back")
@@ -282,7 +301,11 @@ export function SettingsPanel({
       </div>
       <SkillRemoval
         about={removing}
-        onConfirm={intents.skillActions.remove}
+        onConfirm={(skill) => {
+          // Its page goes first, so a skill of its name that comes back does not open by itself.
+          intents.showSettingsPlace({ page: "connectors", sub: null });
+          intents.skillActions.remove(skill);
+        }}
         onClose={() => setRemoving(null)}
         focusAfter={() => heading.current}
       />
@@ -333,16 +356,23 @@ function PageRow({
 }
 
 /** A place's name and the line under it; null where what it shows opens with its own. */
-function usePlaceWords(
+const placeWords = (
   { page, sub }: SettingsPlace,
   { engine }: SettingsData,
-): { readonly title: string; readonly description: string | null } | null {
-  const i18n = useI18n();
+  i18n: I18n,
+): { readonly title: string; readonly description: string | null } | null => {
   if (sub === null) return settingsPageWords(page, i18n);
   switch (sub._tag) {
     case "account": {
-      const account = engine?.providers.find(({ id }) => id === sub.providerId);
-      return { title: account?.name ?? settingsPageWords(page, i18n).title, description: null };
+      const entry = setUpAccounts(engine).find(({ provider }) => provider.id === sub.providerId);
+      if (entry === undefined) {
+        return { title: settingsPageWords(page, i18n).title, description: null };
+      }
+      const { name, product } = aiAccountNames[entry.account.harness];
+      return {
+        title: aiAccountName(engine, entry.account),
+        description: i18n.t("accounts.page.description", { name, product }),
+      };
     }
     case "connector":
     case "skill":
@@ -350,7 +380,7 @@ function usePlaceWords(
     default:
       return settingsSubPageWords(sub._tag, i18n);
   }
-}
+};
 
 /** A page of Settings or what opened under one: the way back, its name in the display face, its groups. */
 function PlaceView({
@@ -366,7 +396,7 @@ function PlaceView({
   back: ReactNode;
   children: ReactNode;
 }) {
-  const words = usePlaceWords(place, data);
+  const words = placeWords(place, data, useI18n());
   return (
     <div className={cn("mx-auto flex w-full max-w-xl flex-col px-5 pb-10", back ? "pt-3" : "pt-6")}>
       {back}

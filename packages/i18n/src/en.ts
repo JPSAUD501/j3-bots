@@ -1866,7 +1866,6 @@ export const en = {
   "secrets.count.one": "{count} secret",
   "secrets.count.other": "{count} secrets",
   "secrets.add": "Add a secret",
-  "secrets.checkup": "Password Checkup",
   "secrets.checkup.issues.one": "{count} issue found",
   "secrets.checkup.issues.other": "{count} issues found",
   "secrets.checkup.noIssues": "No issues found",
@@ -2583,7 +2582,6 @@ export const en = {
   "details.files": "Files",
   "details.memory": "Memory",
   "details.noMemory": "{name} hasn’t saved anything to memory yet.",
-  "details.model": "Model",
   "details.runsOn": "Runs on",
   "details.modelUnavailable": "Not available right now",
   "details.permissionMode": "Permission mode",
@@ -2789,6 +2787,9 @@ export const en = {
     "How often your accounts are checked, and when a bot’s context is compacted.",
   "settings.sub.t3code": "T3 Code",
   "settings.sub.t3code.description": "Let your bots hand coding work to your own T3 Code.",
+  "settings.sub.checkup": "Password Checkup",
+  "settings.sub.checkup.description":
+    "Which of your saved passwords were leaked, are used twice or are easy to guess.",
   "settings.sub.channel": "Update channel",
   "settings.sub.channel.description": "Which versions of J3 Bots the server and its apps get.",
   "accounts.yours": "Your accounts",
@@ -2806,7 +2807,6 @@ export const en = {
 
   "settings.themes": "Theme",
   "settings.themes.inUse": "In use",
-  "settings.themes.use": "Use {name}",
   "settings.themes.byYou": "Made by you",
   "settings.themes.byBot": "Made by {name}",
   "settings.themes.byRemovedBot": "Made by a bot",
@@ -3671,6 +3671,7 @@ export const en = {
   "accounts.add.failed": "The account wasn’t added. Try again.",
   "accounts.add.hint": "Each account signs in on its own, so bots can use more than one plan.",
   "accounts.options": "{name} options",
+  "accounts.page.description": "A {name} account, which runs on {product}.",
   "accounts.use": "Use {name}",
   "accounts.off": "Turned off. Its bots wait until you turn it back on.",
   "accounts.on": "Turning it off stops what its bots are doing right now.",
@@ -3789,7 +3790,6 @@ export const en = {
   "settings.siteSignIns.signOut.confirm": "Clear data",
   "settings.siteSignIns.signOut.done": "Cleared the data of all sites.",
   "settings.siteSignIns.signOut.failed": "The browser didn’t clear the sites’ data. Try again.",
-  "settings.engine.ready": "Running, version {version}",
   "settings.engine.lastKnown": "Last known. This device isn’t connected to J3 Bots right now.",
   "usage.engineNotRunning": "Usage shows once J3 Bots is ready.",
   "usage.noProviders": "No AI can run bots yet.",
@@ -4859,7 +4859,6 @@ export const en = {
   "connectorCard.signedIn": "Signed in.",
   "connectorCard.removed": "{name} was disconnected.",
 
-  "details.connectors": "Connectors",
   "details.noConnectors": "{name} can't use any connectors yet. Ask {name} to add one.",
   "details.connectors.manage": "Manage",
 

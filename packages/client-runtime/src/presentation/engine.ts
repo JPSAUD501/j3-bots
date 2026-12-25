@@ -8,12 +8,14 @@ import {
   type HarnessTask,
   type HarnessVersion,
   isNewerHarness,
+  type ProviderId,
   type ProviderStatus,
   SignInHarness,
   signInHarnesses,
   type UnavailableReason,
 } from "@j3-bots/contracts";
 import type * as DateTime from "effect/DateTime";
+import type { SignInAccount } from "../stores/ProviderSetup.ts";
 
 /** A provider a bot can be created on: ready, with a model to pick. */
 const canRunBots = (provider: ProviderStatus): boolean =>
@@ -331,6 +333,21 @@ export const ownHarness = ({ harness, copy }: ProviderStatus): OwnHarness | null
         task: copy.task,
         last: copy.last,
       };
+
+/**
+ * The accounts a bot on the screen can run on: every Claude and ChatGPT one
+ * that is on, and the one `chosen` even while it is off. None before the
+ * engine lists any.
+ */
+export const screenAccounts = (
+  engine: EngineStatus | null,
+  chosen: ProviderId | null,
+): ReadonlyArray<SignInAccount> =>
+  (engine?.providers ?? []).flatMap(({ id, harness, setup }) =>
+    harness !== "other" && (setup?.enabled !== false || id === chosen)
+      ? [{ harness, providerId: id }]
+      : [],
+  );
 
 /** Whether the server installs and updates its own copies of the harnesses: it says where each comes from. */
 export const installsHarnesses = (engine: EngineStatus): boolean =>

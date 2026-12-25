@@ -44,17 +44,17 @@ export function ConnectorsHome({ connectors, skills, bots, onOpen, onOpenT3Code 
   const listed =
     onOpenT3Code === undefined
       ? connectors
-      : (connectors?.filter((connector) => connector !== t3Code) ?? null);
+      : connectors?.filter((connector) => connector !== t3Code);
   return (
     <>
       <SettingsGroup setting="connectors">
-        {listed === null ? (
+        {connectors === null ? (
           <SkeletonRows />
         ) : (
           <>
-            {listed.length === 0 && <EmptyLine>{t("connectors.none")}</EmptyLine>}
+            {connectors.length === 0 && <EmptyLine>{t("connectors.none")}</EmptyLine>}
             <ul className="-mx-2 flex flex-col">
-              {listed.map((connector) => (
+              {listed?.map((connector) => (
                 <li key={connector.id}>
                   <ConnectorRow
                     connector={connector}
@@ -75,13 +75,13 @@ export function ConnectorsHome({ connectors, skills, bots, onOpen, onOpenT3Code 
                     <OpenRow place={t3CodePlace} onOpen={onOpenT3Code}>
                       <ConnectorTile name={T3_CODE_NAME} glyph={T3_CODE_GLYPH} />
                       <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-sm font-medium">{T3_CODE_NAME}</span>
+                        <span className="text-sm font-medium">{T3_CODE_NAME}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {t("settings.t3code.notConnected")}
+                        </span>
                         <span className="text-xs text-pretty text-muted-foreground">
                           {t("settings.sub.t3code.description")}
                         </span>
-                      </span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {t("settings.t3code.notConnected")}
                       </span>
                     </OpenRow>
                   ) : (

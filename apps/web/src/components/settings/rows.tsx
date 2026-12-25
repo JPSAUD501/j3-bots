@@ -281,7 +281,7 @@ export function PlaceLink({
     >
       {start}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-sm">{label}</span>
+        <span className="text-sm text-pretty wrap-break-word">{label}</span>
         {hint !== undefined && (
           <span className="text-2xs text-pretty text-muted-foreground">{hint}</span>
         )}

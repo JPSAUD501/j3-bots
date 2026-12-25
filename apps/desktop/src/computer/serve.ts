@@ -191,7 +191,6 @@ export const serve = Effect.fn("desktop.computer")(function* (options: {
   const state = Effect.gen(function* () {
     const now = yield* settings.get;
     return {
-      available: now.mode === "remote" && now.server !== null,
       on: computerLinkOn(now),
       connected: computerLinkOn(now) && (yield* SubscriptionRef.get(connected)),
     } satisfies ComputerLinkState;

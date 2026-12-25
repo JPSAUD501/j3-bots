@@ -82,7 +82,9 @@ afterEach(() => {
 const shown = (edits: AccountEdits) => {
   const [entry] = setUpAccounts(engine);
   if (entry === undefined) throw new Error("No account set up");
-  act(() => root.render(<AccountSetup entry={entry} actions={actions} defaultEdits={edits} />));
+  act(() =>
+    root.render(<AccountSetup entry={entry} name="Work" actions={actions} defaultEdits={edits} />),
+  );
 };
 
 /** Presses the button named `name`, anywhere on the page: a confirmation opens over it. */

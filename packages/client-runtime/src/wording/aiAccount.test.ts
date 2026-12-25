@@ -7,6 +7,7 @@ import type { AiAccountState, AiPlace } from "../presentation/aiAccount.ts";
 import { firstAccountOf } from "../stores/ProviderSetup.ts";
 import {
   type AiAccountContext,
+  aiAccountName,
   aiAccountText,
   aiActionLabel,
   connectStepText,
@@ -248,6 +249,13 @@ describe("the connect step", () => {
       "Another program, such as an antivirus, was using its files. Try again in a moment.",
     );
     expect(text.details).toEqual(["Claude Code, download: in-use"]);
+  });
+
+  it("calls an account as the operator does once they renamed it, the first of its harness too", () => {
+    const first = firstAccountOf("claude-code");
+    const came = claude({ _tag: "ready" });
+    expect(aiAccountName(ready(came), first)).toBe("Claude");
+    expect(aiAccountName(ready({ ...came, name: "Personal" }), first)).toBe("Personal");
   });
 
   it("says a first download J3 Bots could not switch to of the account, not of a copy before it", () => {

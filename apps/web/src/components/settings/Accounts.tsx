@@ -10,6 +10,7 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import {
+  aiAccountName,
   engineProblem,
   providerCheckChoices,
   providerCheckText,
@@ -40,7 +41,7 @@ import {
   useSaveProblem,
 } from "./rows";
 
-/** Settings → AI accounts: the engine and the accounts, then what applies to them all. */
+/** Settings → AI accounts: the accounts, then what applies to them all. */
 export function AccountsPage({ data, intents }: SettingsProps) {
   const { engine } = data;
   return (
@@ -63,7 +64,7 @@ export function AccountsPage({ data, intents }: SettingsProps) {
 }
 
 /**
- * Whether J3 Bots can run bots, and if not, why and what to do; then each AI
+ * While J3 Bots cannot run bots, why and what to do; then each AI
  * account, with the same way to connect it as the first run, where it
  * connects (`connect`), and any other provider. Disconnected, it is what the
  * server last reported, muted and said to be so.
@@ -95,11 +96,7 @@ export function EngineSection({
   return (
     <Section>
       {stale && <p className="text-xs text-muted-foreground">{t("settings.engine.lastKnown")}</p>}
-      {problem === null ? (
-        <p className={cn("text-sm", stale && "text-muted-foreground")}>
-          {t("settings.engine.ready", { version: engine.pinnedVersion })}
-        </p>
-      ) : (
+      {problem !== null && (
         <div className="flex flex-col gap-1">
           {/* Starting, or downloading, is on its way rather than blocked. */}
           <p
@@ -370,9 +367,17 @@ export function AccountPage({
       </Section>
     );
   }
-  return data.engineStale ? (
-    <p className="text-xs text-muted-foreground">{t("settings.engine.lastKnown")}</p>
-  ) : (
-    <AccountSetup entry={entry} actions={intents.providerActions} />
+  return (
+    <>
+      {data.engineStale && (
+        <p className="text-xs text-muted-foreground">{t("settings.engine.lastKnown")}</p>
+      )}
+      <AccountSetup
+        entry={entry}
+        name={aiAccountName(data.engine, entry.account)}
+        readOnly={data.engineStale}
+        actions={intents.providerActions}
+      />
+    </>
   );
 }

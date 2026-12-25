@@ -7,7 +7,8 @@ import { type SettingsPage, type SettingsPlace, settingsGroups } from "./places.
  * One setting: where it is, its words, and whether this client offers it now.
  * Its row, the list of pages and the search all read it, so a setting has one
  * name and is found exactly where it shows. A list of things, as the paired
- * devices, is one setting.
+ * devices, is one setting; what belongs to one thing in it, as the switch of
+ * one AI account, has no definition of its own.
  */
 export interface SettingDefinition<Context> {
   readonly place: SettingsPlace;

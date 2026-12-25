@@ -76,7 +76,7 @@ export function PlaceBody({
         />
       );
     case "secrets":
-      return <SecretsPage data={data} intents={intents} />;
+      return <SecretsPage sub={place.sub} data={data} intents={intents} />;
     case "telegram":
       return <TelegramSettings status={data.telegram.status} intents={intents.telegram} />;
     case "browser":

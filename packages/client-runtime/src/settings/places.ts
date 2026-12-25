@@ -33,6 +33,7 @@ interface SubPages {
         readonly signIn: boolean;
       }
     | { readonly _tag: "skill"; readonly scope: Skill["scope"]; readonly name: Skill["name"] };
+  readonly secrets: { readonly _tag: "checkup" };
   readonly about: { readonly _tag: "channel" };
 }
 

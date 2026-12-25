@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { installsHarnesses } from "../presentation/engine.ts";
+import { installsHarnesses, screenAccounts } from "../presentation/engine.ts";
 import type { SettingDefinition, SettingsContext } from "./define.ts";
 import type { SettingsPlace } from "./places.ts";
 
@@ -84,7 +84,9 @@ export const sharedSettings = {
     place: accounts,
     label: "accounts.screen",
     hint: "accounts.screen.hint",
-    offered: ({ settings }) => settings?.screenProvider !== undefined,
+    offered: ({ settings, engine }) =>
+      settings?.screenProvider !== undefined &&
+      screenAccounts(engine, settings.screenProvider).length > 0,
   },
   accountChecks: {
     place: advanced,
@@ -160,6 +162,12 @@ export const sharedSettings = {
     place: about,
     label: "whatsNew.title",
     hint: "whatsNew.description",
+    offered: (context) => context.whatsNew,
+  },
+  whatsNewAfterUpdate: {
+    place: about,
+    label: "whatsNew.openAfterUpdate",
+    hint: "whatsNew.openAfterUpdateHint",
     offered: (context) => context.whatsNew,
   },
 } as const satisfies Record<string, SettingDefinition<SettingsContext>>;

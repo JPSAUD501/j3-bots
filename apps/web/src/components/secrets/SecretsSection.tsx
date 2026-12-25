@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SecretsFailure, SecretsResult } from "@j3-bots/client-runtime";
 import { clockTime } from "@j3-bots/client-runtime/presentation";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import { activityTime, secretsStateText } from "@j3-bots/client-runtime/wording";
 import {
   ADDRESS_FIELD_MAX,
@@ -55,7 +56,14 @@ import {
   useSecretsFailureText,
 } from "./parts";
 import { countryCodes } from "./countries";
-import { CheckupEntry, CheckupPage, detectsLeaks, type LeakDetection, useCheckup } from "./Checkup";
+import {
+  CheckupEntry,
+  CheckupPage,
+  detectsLeaks,
+  type LeakDetection,
+  savedLogins,
+  useCheckup,
+} from "./Checkup";
 import { hideShownLater } from "./shown";
 import { Icon } from "../ui/icon";
 import { EmptyLine } from "../ui/empty";
@@ -84,27 +92,32 @@ function useRequest() {
 }
 
 type Screen =
-  | { readonly _tag: "list" }
+  /** What the place holds: the list, or the checkup. */
+  | { readonly _tag: "home" }
   | { readonly _tag: "add" }
-  | { readonly _tag: "checkup" }
   /** One secret, opened from the list or from the checkup, which Back returns to. */
-  | { readonly _tag: "secret"; readonly id: SecretId; readonly from: "list" | "checkup" };
+  | { readonly _tag: "secret"; readonly id: SecretId };
 
 /**
  * Settings → Passwords and secrets: what stands in the way while secrets cannot be used,
  * and otherwise every secret, with a page for each, a way to add one and, below
- * them, a way to bring in the passwords another browser exported.
+ * them, a way to bring in the passwords another browser exported; or, one
+ * level down, Password Checkup.
  * Values show only on request, for a while, and the server records each
  * time one is shown.
  */
 export function SecretsSection({
+  at = null,
   secrets,
   personLogins,
   checkup: checkupOn,
   leakDetection,
   addresses,
   cards,
+  onOpenPlace,
 }: {
+  /** What opened under the page; null for the page itself. */
+  readonly at?: Extract<SettingsPlace, { readonly page: "secrets" }>["sub"];
   readonly secrets: SecretsAccess;
   /** The server fills the person's own logins: a login can be for them. */
   readonly personLogins: boolean;
@@ -116,24 +129,19 @@ export function SecretsSection({
   readonly addresses: boolean;
   /** The server keeps cards the person fills forms with (decision 0146): one can be added. */
   readonly cards: boolean;
+  readonly onOpenPlace: (place: SettingsPlace) => void;
 }) {
   const i18n = useI18n();
   const failureText = useSecretsFailureText();
-  const [screen, setScreen] = useState<Screen>({ _tag: "list" });
+  const [screen, setScreen] = useState<Screen>({ _tag: "home" });
   const { view } = secrets;
-  const list = () => setScreen({ _tag: "list" });
+  const home = () => setScreen({ _tag: "home" });
   // Asked here: a secret's page goes as it is deleted.
   const [deleting, setDeleting] = useState<Secret | null>(null);
   const shownIn = useRef<HTMLDivElement>(null);
-  const logins =
-    view._tag === "ready" && view.secrets !== null
-      ? view.secrets.filter((secret) => secret.kind._tag === "login")
-      : [];
+  const logins = savedLogins(view) ?? [];
   const checkupShown = checkupOn && logins.length > 0;
   const checkup = useCheckup(secrets, checkupShown, detectsLeaks(leakDetection));
-
-  const leave = (from: "list" | "checkup") =>
-    setScreen(from === "checkup" ? { _tag: "checkup" } : { _tag: "list" });
 
   const body = () => {
     if (view._tag === "loading") return <SkeletonRows />;
@@ -154,23 +162,12 @@ export function SecretsSection({
           secret={null}
           addresses={addresses}
           cards={cards}
-          onDone={list}
+          onDone={home}
         />
       );
-    if (screen._tag === "checkup" && checkupShown) {
-      return (
-        <CheckupPage
-          checkup={checkup}
-          logins={logins}
-          leakDetection={leakDetection}
-          onBack={list}
-          onOpen={(id) => setScreen({ _tag: "secret", id, from: "checkup" })}
-        />
-      );
-    }
     if (screen._tag === "secret") {
       const shown = view.secrets.find((secret) => secret.id === screen.id);
-      // Deleted elsewhere: the list shows it is gone.
+      // Deleted elsewhere: what it was opened from shows it is gone.
       if (shown !== undefined) {
         return (
           <SecretPage
@@ -178,20 +175,28 @@ export function SecretsSection({
             secret={shown}
             secrets={secrets}
             personLogins={personLogins}
-            onBack={() => leave(screen.from)}
+            onBack={home}
             onDelete={() => setDeleting(shown)}
           />
         );
       }
     }
+    if (at?._tag === "checkup" && checkupShown) {
+      return (
+        <CheckupPage
+          checkup={checkup}
+          logins={logins}
+          leakDetection={leakDetection}
+          onOpen={(id) => setScreen({ _tag: "secret", id })}
+        />
+      );
+    }
     return (
       <>
-        {checkupShown && (
-          <CheckupEntry checkup={checkup} onOpen={() => setScreen({ _tag: "checkup" })} />
-        )}
+        {checkupShown && <CheckupEntry checkup={checkup} onOpen={onOpenPlace} />}
         <SecretList
           list={view.secrets}
-          onOpen={(id) => setScreen({ _tag: "secret", id, from: "list" })}
+          onOpen={(id) => setScreen({ _tag: "secret", id })}
           onAdd={() => setScreen({ _tag: "add" })}
         />
         <div className="pt-5">
@@ -216,7 +221,7 @@ export function SecretsSection({
         })}
         onConfirm={(secret) => {
           // Its page goes first, so it never shows the secret gone.
-          if (screen._tag === "secret") leave(screen.from);
+          home();
           secrets.intents.remove(secret);
         }}
         onClose={() => setDeleting(null)}

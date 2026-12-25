@@ -54,6 +54,7 @@ const can = (...abilities: ReadonlyArray<WebAbility>): WebSettingsContext["can"]
   computerForBots: abilities.includes("computerForBots"),
   tailscale: abilities.includes("tailscale"),
   appUpdate: abilities.includes("appUpdate"),
+  appAutomaticUpdates: abilities.includes("appAutomaticUpdates"),
   updateChannel: abilities.includes("updateChannel"),
   endpoint: abilities.includes("endpoint"),
   passwordCheckup: abilities.includes("passwordCheckup"),
@@ -124,7 +125,12 @@ describe("what Settings offers", () => {
   });
 
   it("on Android, has the phone's page where a computer has its own", () => {
-    const context: AndroidSettingsContext = { ...facing.current, phoneLink: true };
+    const context: AndroidSettingsContext = {
+      ...facing.current,
+      phoneLink: true,
+      appAutomaticUpdates: true,
+      updateChannel: true,
+    };
     expect(offeredPages(androidSettings, offeredSettings(androidSettings, context))).toEqual([
       ["general", "appearance", "notifications", "voice", "phone"],
       ["accounts", "usage", "connectors", "secrets", "browser"],

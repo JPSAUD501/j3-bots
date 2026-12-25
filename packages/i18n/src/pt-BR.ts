@@ -1872,7 +1872,6 @@ const sentences = {
     "Nenhum segredo ainda. Um bot pede um quando precisa, ou você mesmo pode adicionar.",
   "secrets.count.one": "{count} segredo",
   "secrets.count.other": "{count} segredos",
-  "secrets.checkup": "Verificação de senhas",
   "secrets.checkup.issues.one": "{count} problema encontrado",
   "secrets.checkup.issues.other": "{count} problemas encontrados",
   "secrets.checkup.noIssues": "Nenhum problema encontrado",
@@ -2595,7 +2594,6 @@ const sentences = {
   "details.files": "Arquivos",
   "details.memory": "Memória",
   "details.noMemory": "{name} ainda não guardou nada na memória.",
-  "details.model": "Modelo",
   "details.runsOn": "Roda em",
   "details.modelUnavailable": "Indisponível agora",
   "details.permissionMode": "Modo de permissão",
@@ -2805,6 +2803,9 @@ const sentences = {
   "settings.sub.t3code": "T3 Code",
   "settings.sub.t3code.description":
     "Deixe seus bots passarem trabalho de código para o seu próprio T3 Code.",
+  "settings.sub.checkup": "Verificação de senhas",
+  "settings.sub.checkup.description":
+    "Quais das suas senhas salvas vazaram, se repetem ou são fáceis de adivinhar.",
   "settings.sub.channel": "Canal de atualização",
   "settings.sub.channel.description": "Quais versões do J3 Bots o servidor e os apps dele recebem.",
   "accounts.yours": "Suas contas",
@@ -2822,7 +2823,6 @@ const sentences = {
 
   "settings.themes": "Tema",
   "settings.themes.inUse": "Em uso",
-  "settings.themes.use": "Usar {name}",
   "settings.themes.byYou": "Feito por você",
   "settings.themes.byBot": "Feito por {name}",
   "settings.themes.byRemovedBot": "Feito por um bot",
@@ -3712,6 +3712,7 @@ const sentences = {
   "accounts.add.failed": "A conta não foi adicionada. Tente de novo.",
   "accounts.add.hint": "Cada conta entra separada, então os bots podem usar mais de um plano.",
   "accounts.options": "Opções de {name}",
+  "accounts.page.description": "Uma conta do {name}, que roda no {product}.",
   "accounts.use": "Usar {name}",
   "accounts.off": "Desligada. Os bots dela esperam até você ligar de novo.",
   "accounts.on": "Desligar interrompe o que os bots dela estiverem fazendo agora.",
@@ -3832,7 +3833,6 @@ const sentences = {
   "settings.siteSignIns.signOut.done": "Os dados de todos os sites foram apagados.",
   "settings.siteSignIns.signOut.failed":
     "O navegador não apagou os dados dos sites. Tente de novo.",
-  "settings.engine.ready": "Rodando, versão {version}",
   "settings.engine.lastKnown":
     "Último estado conhecido. Este dispositivo não está conectado ao J3 Bots agora.",
   "usage.engineNotRunning": "O uso aparece quando o J3 Bots estiver pronto.",
@@ -4923,7 +4923,6 @@ const sentences = {
   "connectorCard.signedIn": "Você entrou.",
   "connectorCard.removed": "{name} foi desconectado.",
 
-  "details.connectors": "Conectores",
   "details.noConnectors":
     "{name} ainda não pode usar nenhum conector. Peça para {name} adicionar um.",
   "details.connectors.manage": "Gerenciar",

@@ -3,15 +3,12 @@ import * as Schema from "effect/Schema";
 
 /**
  * Whether bots may use this computer, as Settings → This computer shows it
- * (decision 0148):
+ * (decision 0148), in an app connected to a server of the person's:
  *
- * - `available`: the app is connected to a server of the person's, not
- *   running the bots itself, so the computer link can run;
  * - `on`: bots may use this computer, as they do until the person turns it off;
  * - `connected`: the link is up now.
  */
 export const ComputerLinkState = Schema.Struct({
-  available: Schema.Boolean,
   on: Schema.Boolean,
   connected: Schema.Boolean,
 });

@@ -18,6 +18,7 @@ import { useI18n, usePresentation } from "../app/context";
 import { cn } from "../lib/cn";
 import { PageLink } from "./AiConnect";
 import { T3_CODE_GLYPH, T3_CODE_NAME } from "./connectors/ConnectorsHome";
+import { placeKey } from "./settings/place";
 import { ConnectorTile, LineField, StatusBlock } from "./connectors/parts";
 import type { ConnectorsIntents } from "./connectors/screen";
 import { SignInPanel } from "./connectors/SignInPanel";
@@ -672,7 +673,15 @@ function ConnectedT3Code({
             where={where}
             light={working ? "success" : null}
             action={
-              <Button size="sm" onClick={onChooseBots}>
+              // Focus comes back to it from the connector's page.
+              <Button
+                size="sm"
+                data-place={placeKey({
+                  page: "connectors",
+                  sub: { _tag: "connector", connectorId: connector.id, signIn: false },
+                })}
+                onClick={onChooseBots}
+              >
                 {t("settings.t3code.bots")}
               </Button>
             }

@@ -866,6 +866,6 @@ export interface DesktopUpdate {
   readonly restart: () => void;
   /** Calls off a restart that waits for a save; the update stays ready. */
   readonly cancelRestart: () => void;
-  /** Turns "Update automatically" on or off. */
-  readonly setAutomatic: (on: boolean) => void;
+  /** Turns "Update automatically" on or off; answers what the app then holds, or null when it did not say. */
+  readonly setAutomatic: (on: boolean) => Promise<boolean | null>;
 }

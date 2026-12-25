@@ -221,7 +221,7 @@ export const appUpdate = (
   check: nothing,
   restart: nothing,
   cancelRestart: nothing,
-  setAutomatic: nothing,
+  setAutomatic: (on) => Promise.resolve(on),
 });
 
 /** Each state of the app's own update the gallery shows. */

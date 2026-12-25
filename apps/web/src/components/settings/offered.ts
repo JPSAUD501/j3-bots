@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { WebSettingId, WebSettingsContext } from "@j3-bots/client-runtime/settings/web";
 import { createContext, use } from "react";
+import { savedLogins } from "../secrets/Checkup";
 import type { SettingsProps } from "./props";
 
 /** What decides which settings this window offers, read from what the shell gives it. */
@@ -26,9 +27,10 @@ export const webSettingsContext = ({ data, intents }: SettingsProps): WebSetting
       computerForBots: intents.computer !== undefined,
       tailscale: intents.tailscale !== undefined,
       appUpdate: intents.update !== undefined,
+      appAutomaticUpdates: intents.update !== undefined && intents.update.status.automatic !== null,
       updateChannel: intents.updateChannel !== undefined,
       endpoint: intents.providerSetup !== undefined,
-      passwordCheckup: data.passwordCheckup,
+      passwordCheckup: data.passwordCheckup && (savedLogins(data.secrets) ?? []).length > 0,
     },
   };
 };

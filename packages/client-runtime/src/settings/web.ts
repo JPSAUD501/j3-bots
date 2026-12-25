@@ -13,9 +13,12 @@ export type WebAbility =
   | "computerForBots"
   | "tailscale"
   | "appUpdate"
+  /** This build of the app installs its updates. */
+  | "appAutomaticUpdates"
   | "updateChannel"
   /** The harnesses can be given an endpoint in place of a sign-in. */
   | "endpoint"
+  /** There are saved logins, and the server checks them. */
   | "passwordCheckup";
 
 export interface WebSettingsContext extends SettingsContext {
@@ -31,6 +34,7 @@ const can = (ability: WebAbility) => (context: WebSettingsContext) => context.ca
 
 const computer = { page: "computer", sub: null } satisfies SettingsPlace;
 const secrets = { page: "secrets", sub: null } satisfies SettingsPlace;
+const checkup = { page: "secrets", sub: { _tag: "checkup" } } satisfies SettingsPlace;
 const devices = { page: "devices", sub: null } satisfies SettingsPlace;
 const where = { page: "where", sub: null } satisfies SettingsPlace;
 const about = { page: "about", sub: null } satisfies SettingsPlace;
@@ -98,7 +102,7 @@ const desktopSettings = {
     place: about,
     label: "update.automatic",
     hint: "update.automatic.hint",
-    offered: can("appUpdate"),
+    offered: can("appAutomaticUpdates"),
   },
 } as const satisfies Record<string, SettingDefinition<WebSettingsContext>>;
 
@@ -110,12 +114,18 @@ const pageSettings = {
     hint: "settings.sub.t3code.description",
     offered: always,
   },
-  passwordCheckup: { place: secrets, label: "secrets.checkup", offered: can("passwordCheckup") },
+  passwordCheckup: {
+    place: checkup,
+    label: "settings.sub.checkup",
+    hint: "settings.sub.checkup.description",
+    offered: can("passwordCheckup"),
+  },
   leakDetection: {
-    place: secrets,
+    place: checkup,
     label: "secrets.checkup.leakDetection",
     hint: "secrets.checkup.leakDetection.hint",
-    offered: ({ settings }) => settings?.passwordLeakDetection !== undefined,
+    offered: (context) =>
+      context.can.passwordCheckup && context.settings?.passwordLeakDetection !== undefined,
   },
   passwordsFile: {
     place: secrets,
@@ -136,12 +146,6 @@ const pageSettings = {
     place: { page: "about", sub: { _tag: "channel" } },
     label: "updateChannel.shared",
     offered: can("updateChannel"),
-  },
-  whatsNewAfterUpdate: {
-    place: about,
-    label: "whatsNew.openAfterUpdate",
-    hint: "whatsNew.openAfterUpdateHint",
-    offered: (context) => context.whatsNew,
   },
 } as const satisfies Record<string, SettingDefinition<WebSettingsContext>>;
 

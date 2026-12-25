@@ -178,7 +178,7 @@ import {
   replyInApp,
 } from "@j3-bots/client-runtime/presentation";
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
-import { themeName } from "@j3-bots/client-runtime/wording";
+import { aiAccountName, themeName } from "@j3-bots/client-runtime/wording";
 import { Dialog } from "@base-ui/react/dialog";
 import {
   AiSessionProvider,
@@ -5502,6 +5502,7 @@ function AccountFrame({ label, edits }: { label: string; edits: { readonly binar
     <Frame padded label={label} width={420} height={620}>
       <AccountSetup
         entry={entry}
+        name={aiAccountName(withAccounts, entry.account)}
         actions={providerActions}
         defaultEdits={{ ...noAccountEdits, ...edits }}
       />
@@ -6647,7 +6648,7 @@ function ThisComputerFrames() {
     screen: "not-needed",
   });
   const [forBots, setForBots] = useState(true);
-  const link = (on: boolean): ComputerLinkState => ({ available: true, on, connected: on });
+  const link = (on: boolean): ComputerLinkState => ({ on, connected: on });
   const shared = {
     lookingAt,
     shortcut: galleryShortcut(DEFAULT_SHORTCUT),
@@ -6974,6 +6975,11 @@ function SecretsGallerySection() {
   return (
     <Section title="Settings: secrets">
       <div className="flex flex-wrap gap-4">
+        <SettingsFrame
+          label="Wide: Password Checkup, one level under Passwords and secrets"
+          wide
+          at={{ page: "secrets", sub: { _tag: "checkup" } }}
+        />
         <Frame
           padded
           label="Saved: two logins and a value; open one for its page"
@@ -6987,6 +6993,7 @@ function SecretsGallerySection() {
             leakDetection={leakDetection}
             addresses
             cards
+            onOpenPlace={nothing}
           />
         </Frame>
         <Frame
@@ -7002,6 +7009,7 @@ function SecretsGallerySection() {
             leakDetection={leakDetection}
             addresses
             cards
+            onOpenPlace={nothing}
           />
         </Frame>
         <Frame padded label="None saved yet; Add a secret opens the form" width={420} height={640}>
@@ -7012,6 +7020,7 @@ function SecretsGallerySection() {
             leakDetection={leakDetection}
             addresses
             cards
+            onOpenPlace={nothing}
           />
         </Frame>
         <Frame padded label="The key file is missing" width={420} height={200}>
@@ -7022,6 +7031,7 @@ function SecretsGallerySection() {
             leakDetection={leakDetection}
             addresses
             cards
+            onOpenPlace={nothing}
           />
         </Frame>
         <Frame padded label="Changed by a newer release" width={420} height={180}>
@@ -7032,6 +7042,7 @@ function SecretsGallerySection() {
             leakDetection={leakDetection}
             addresses
             cards
+            onOpenPlace={nothing}
           />
         </Frame>
       </div>

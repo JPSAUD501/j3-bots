@@ -128,7 +128,7 @@ function ForBots({ computer }: { readonly computer: DesktopComputer }) {
     return () => clearInterval(timer);
   }, [computer, on, connected]);
 
-  if (state === null || !state.available) return null;
+  if (state === null) return null;
   return (
     <Section>
       <SettingSwitch setting="computerForBots" {...link}>
