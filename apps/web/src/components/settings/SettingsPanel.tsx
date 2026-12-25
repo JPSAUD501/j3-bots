@@ -409,37 +409,37 @@ export function SettingsPanel({
               tabIndex={-1}
               className="conversation-open min-w-0 flex-1 overflow-y-auto outline-none"
             >
-            <Part>
-              <PlaceView
-                words={placeWords(shown, data, offered, i18n)}
-                heading={heading}
-                back={
-                  wide &&
-                  back !== null && (
-                    <Button
-                      variant="ghost-muted"
-                      size="sm"
-                      className="-ms-2 self-start"
-                      aria-label={backLabel}
-                      onClick={back.go}
-                    >
-                      <Icon icon={ChevronLeftIcon} size="sm" className="rtl:-scale-x-100" />
-                      {back.name}
-                    </Button>
-                  )
-                }
-              >
-                <PlaceBody
-                  place={shown}
-                  data={data}
-                  intents={intents}
-                  checkup={checkup}
-                  tailscale={tailscale}
-                  onRemoveSkill={setRemovingSkill}
-                  onRemoveSecret={setRemovingSecret}
-                />
-              </PlaceView>
-            </Part>
+              <Part>
+                <PlaceView
+                  words={placeWords(shown, data, offered, i18n)}
+                  heading={heading}
+                  back={
+                    wide &&
+                    back !== null && (
+                      <Button
+                        variant="ghost-muted"
+                        size="sm"
+                        className="-ms-2 self-start"
+                        aria-label={backLabel}
+                        onClick={back.go}
+                      >
+                        <Icon icon={ChevronLeftIcon} size="sm" className="rtl:-scale-x-100" />
+                        {back.name}
+                      </Button>
+                    )
+                  }
+                >
+                  <PlaceBody
+                    place={shown}
+                    data={data}
+                    intents={intents}
+                    checkup={checkup}
+                    tailscale={tailscale}
+                    onRemoveSkill={setRemovingSkill}
+                    onRemoveSecret={setRemovingSecret}
+                  />
+                </PlaceView>
+              </Part>
             </div>
           )}
         </div>

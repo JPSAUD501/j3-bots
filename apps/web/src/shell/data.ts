@@ -796,7 +796,7 @@ export interface DesktopLookingAt {
 }
 
 /** Bringing another browser's data into the desktop app's browser, and the app as the default. */
-export interface DesktopBrowserImportIntents {
+interface DesktopBrowserImportIntents {
   readonly bridge: DesktopBrowserImport;
   readonly defaultBrowser: DefaultBrowserHandle;
   /** Writes bookmarks brought in to the server; `null` while it keeps none. */
