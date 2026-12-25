@@ -120,7 +120,13 @@ interface ThirdParty extends Holder {
   readonly at: Set<string>;
 }
 
-const LICENSE_FILE = /^(licen[cs]e|copying|notice)([.\-_].*)?$/i;
+/**
+ * A package's own license or notice; its notices of the software it holds
+ * (`ThirdPartyNotices.txt`, `THIRD_PARTY_LICENSES.md`); or what one of its
+ * files holds, in a file named for it (`utilsBundle.js.LICENSE`).
+ */
+const LICENSE_FILE =
+  /^(licen[cs]e|copying|notice|third[-_]?party[-_]?(licen[cs]es|notices))([.\-_].*)?$|\.licen[cs]e(\.txt)?$/i;
 
 /** Each folder looked at, and the package folder that holds it. */
 const owners = new Map<string, string>();

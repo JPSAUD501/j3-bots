@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 import { RELEASE_NOTES } from "@j3-bots/i18n/release-notes/catalog";
 import { releaseText } from "@j3-bots/i18n/release-notes/markdown";
 import { defineConfig, type Plugin } from "vite-plus";
-import { bundleInputs, carriedPackages } from "../../scripts/bundle-inputs.ts";
+import { PLAYWRIGHT, bundleInputs, carriedPackages } from "../../scripts/bundle-inputs.ts";
 import { ownCode } from "../../scripts/own-code.ts";
 import { BUNDLED_CODECS, CODEC_FILES } from "./src/attachments/previews/wasm.ts";
 import { OWN_CODE_FILE } from "./src/telemetry/ownCodeFile.ts";
@@ -74,7 +74,7 @@ const OPTIONAL_NATIVE = ["bufferutil", "utf-8-validate"];
  * files (its package.json, its browser list, its injected scripts) from
  * beside its modules at run time.
  */
-const CARRIED = ["playwright-core"];
+const CARRIED = { "playwright-core": PLAYWRIGHT };
 
 export default defineConfig({
   pack: {
@@ -96,8 +96,8 @@ export default defineConfig({
     clean: true,
     deps: {
       alwaysBundle: (id) =>
-        !id.startsWith("node:") && !OPTIONAL_NATIVE.includes(id) && !CARRIED.includes(id),
-      neverBundle: [...OPTIONAL_NATIVE, ...CARRIED],
+        !id.startsWith("node:") && !OPTIONAL_NATIVE.includes(id) && !Object.hasOwn(CARRIED, id),
+      neverBundle: [...OPTIONAL_NATIVE, ...Object.keys(CARRIED)],
       onlyBundle: false,
     },
     copy: [

@@ -100,6 +100,9 @@ What no bundler or package manager records is written by hand, so it goes stale 
   `gradle/libs.versions.toml` of its package. Read it again when React Native moves. What Hermes and the
   other compiled Android libraries hold inside them is not listed: neither their POMs nor their
   archives say.
+- **What of Playwright's package a copy leaves out**: `PLAYWRIGHT` in `scripts/bundle-inputs.ts`. Its
+  files hold packages of others, and the notices take the list Playwright keeps beside each. Two parts
+  come with no list, so no copy carries them. When Playwright moves, look in its `lib/` for another.
 
 ### What verifies a release
 

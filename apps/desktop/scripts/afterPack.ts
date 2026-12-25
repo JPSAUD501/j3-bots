@@ -43,17 +43,18 @@ const sourceMapsIn = (folder: string, asar: string): ReadonlyArray<string> =>
 const ELECTRON_LICENSES = ["LICENSE.electron.txt", "LICENSES.chromium.html"];
 
 /**
- * One package known to be in each part of the app a build of its own makes or
- * copies: the main process, reader mode's script, what is copied beside them
- * and the web client. The notices name each, or a build no longer records
- * what it holds.
+ * How a line of the notices names one package known to be in each part of the
+ * app a build of its own makes or copies: the main process, reader mode's
+ * script, what is copied beside them, what Playwright's own bundles hold, and
+ * the web client. Each is there, or a build no longer records what it holds.
  */
 const KNOWN_PACKAGES = [
-  "electron-updater",
-  "@mozilla/readability",
-  "playwright-core",
-  "uiohook-napi",
-  "react-dom",
+  "electron-updater ",
+  "@mozilla/readability ",
+  "playwright-core ",
+  "uiohook-napi ",
+  "- jpeg-js@",
+  "react-dom ",
 ];
 
 const NOTICES_FOLDER = NodePath.join(import.meta.dirname, "..", "notices");
@@ -119,7 +120,7 @@ const writePackageLicenses = (context: AfterPackContext, platform: string) => {
       addedByPackaging(context.electronPlatformName),
     ],
   });
-  const missing = KNOWN_PACKAGES.filter((name) => !text.includes(`\n${name} `));
+  const missing = KNOWN_PACKAGES.filter((name) => !text.includes(`\n${name}`));
   if (missing.length > 0) {
     throw new Error(`The ${platform} package's notices do not name ${missing.join(", ")}.`);
   }

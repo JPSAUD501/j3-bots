@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { defineConfig } from "vite-plus";
-import { bundleInputs, copiedPackages } from "../../scripts/bundle-inputs.ts";
+import {
+  PLAYWRIGHT,
+  bundleInputs,
+  carriedPackages,
+  copiedPackages,
+} from "../../scripts/bundle-inputs.ts";
 
 // The main process and the preload script (`vp pack`, tsdown), as T3 Code
 // builds its own: every dependency bundled in, Electron left to the runtime.
@@ -12,9 +17,9 @@ import { bundleInputs, copiedPackages } from "../../scripts/bundle-inputs.ts";
 // (notices/uiohook); electron-builder.yml keeps them out of the asar.
 // Playwright (`playwright-core`), which drives the app's own browser
 // (decision 0110), reads its own files by path as it runs: it stays out of
-// the bundle, and the parts of its package it runs, with its license and
-// notices, are copied to `dist/node_modules/playwright-core`, where the
-// bundle's import finds it.
+// the bundle, and the parts of its package the app runs, with its license and
+// notices, go to `dist/node_modules/playwright-core`, where the bundle's
+// import finds it.
 // The bots' pointers the browser draws in its pages (decision 0110), which the
 // web client's build bundles with the client's own pointer: `dist/presence.js`.
 // Reader mode's page script, with Mozilla's Readability (Apache-2.0) in it,
@@ -30,6 +35,9 @@ import { bundleInputs, copiedPackages } from "../../scripts/bundle-inputs.ts";
 
 /** What the main process loads from outside the bundle, beside Electron. */
 const OUTSIDE = new Set(["electron", "playwright-core"]);
+
+/** The files of `uiohook-napi` copied beside the bundle. */
+const INPUT_HOOK = ["LICENSE", "prebuilds/*/uiohook-napi.node"];
 
 const shared = () => ({
   platform: "node" as const,
@@ -59,31 +67,17 @@ export default defineConfig({
       clean: true,
       plugins: [
         bundleInputs("desktop"),
-        copiedPackages("desktop", ["playwright-core", "uiohook-napi"]),
+        copiedPackages("desktop", { "uiohook-napi": { take: INPUT_HOOK } }),
+        carriedPackages("desktop", { "playwright-core": PLAYWRIGHT }),
       ],
       copy: [
-        {
-          from: "node_modules/uiohook-napi/prebuilds/*/uiohook-napi.node",
+        ...INPUT_HOOK.map((file) => ({
+          from: `node_modules/uiohook-napi/${file}`,
           to: "dist/native/uiohook",
           flatten: false,
-        },
-        { from: "node_modules/uiohook-napi/LICENSE", to: "dist/native/uiohook", flatten: false },
+        })),
         { from: "notices/uiohook/*", to: "dist/native/uiohook" },
         { from: "../web/dist-presence/presence.js", to: "dist" },
-        ...[
-          "package.json",
-          "index.js",
-          "index.mjs",
-          "browsers.json",
-          "LICENSE",
-          "NOTICE",
-          "ThirdPartyNotices.txt",
-          "lib/**",
-        ].map((file) => ({
-          from: `node_modules/playwright-core/${file}`,
-          to: "dist/node_modules",
-          flatten: false,
-        })),
       ],
     },
     {
