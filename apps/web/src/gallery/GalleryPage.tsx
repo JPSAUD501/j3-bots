@@ -8529,8 +8529,7 @@ function PhoneSetting({
 /** Every step and state of "Use your bots from anywhere", as Settings → Devices shows it. */
 function TailscaleGallerySection() {
   const origin = ServerOrigin.make("https://pc.example-tailnet.ts.net");
-  const intents: TailscaleIntents = {
-    status: () => Promise.resolve(null),
+  const intents: Pick<TailscaleIntents, "turnOn" | "turnOff"> = {
     turnOn: () => Promise.resolve(null),
     turnOff: () => Promise.resolve(null),
   };
@@ -8552,11 +8551,15 @@ function TailscaleGallerySection() {
     <div className="p-5">
       <TailscaleReach
         tailscale={intents}
+        reading={{
+          status: { system: options.system ?? "windows", state },
+          read: () => Promise.resolve(null),
+          keep: () => undefined,
+        }}
         here={options.here ?? true}
         connected
         onStartPairing={() => Promise.resolve(pairing)}
         initial={{
-          status: { system: options.system ?? "windows", state },
           ...(options.command === undefined
             ? {}
             : { awaited: { command: options.command, until: "on" } }),

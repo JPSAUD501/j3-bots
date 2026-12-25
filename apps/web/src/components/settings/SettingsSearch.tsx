@@ -207,7 +207,9 @@ export function SearchResults({
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-pretty wrap-break-word">{result.title}</span>
                 {result.within !== null && (
-                  <span className="truncate text-2xs text-muted-foreground">{result.within}</span>
+                  <span className="text-2xs text-pretty wrap-break-word text-muted-foreground">
+                    {result.within}
+                  </span>
                 )}
               </span>
               {chevron && (

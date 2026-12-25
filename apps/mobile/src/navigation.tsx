@@ -169,7 +169,7 @@ export type Screens = {
   newBot: undefined;
   settings: undefined;
   /** One page of Settings, or what opens under it; with `setting`, that one is brought into view. */
-  settingsPage: SettingsPlace & { readonly setting?: AndroidSettingId };
+  settingsPage: SettingsPagePlace & { readonly setting?: AndroidSettingId };
   /** The options of a setting that has too many for its page. */
   settingList: { readonly setting: ListedSetting };
   /** A new theme from two colors with `themeId` null; otherwise the one whose colors change. */
@@ -204,6 +204,9 @@ export type Screens = {
 type RoomFormFor =
   | { readonly _tag: "create"; readonly members?: ReadonlyArray<BotId> }
   | { readonly _tag: "edit" | "unarchive"; readonly roomId: RoomId };
+
+/** What `settingsPage` shows: every place of Settings but the two that have screens of their own (`useOpenPlace`). */
+export type SettingsPagePlace = Exclude<SettingsPlace, { readonly page: "connectors" | "secrets" }>;
 
 export type Navigation = NativeStackNavigationProp<Screens>;
 

@@ -83,52 +83,82 @@ type Pairing =
   | { readonly _tag: "starting" }
   | Awaited<ReturnType<ShellIntents["startPairing"]>>;
 
+/** Tailscale as the server last read it, kept while Settings is open. */
+export interface TailscaleReading {
+  /** Null until it is read, and where the server does not answer, as an older one does not. */
+  readonly status: TailscaleStatus | null;
+  /** Reads it; a read under way is joined. Null without an answer, which keeps what was read. */
+  readonly read: () => Promise<TailscaleStatus | null>;
+  /** What a change answered. */
+  readonly keep: (status: TailscaleStatus) => void;
+}
+
+/**
+ * Reads Tailscale as Settings opens, and again when the connection comes
+ * back: its card is then whole when Devices shows, and the search offers it
+ * only where the server has it.
+ */
+export function useTailscale(
+  ask: TailscaleIntents["status"] | undefined,
+  connected: boolean,
+): TailscaleReading {
+  const [status, keep] = useState<TailscaleStatus | null>(null);
+  const reading = useRef<Promise<TailscaleStatus | null> | null>(null);
+  const read = useCallback(() => {
+    if (ask === undefined) return Promise.resolve(null);
+    reading.current ??= ask().then((next) => {
+      reading.current = null;
+      if (next !== null) keep(next);
+      return next;
+    });
+    return reading.current;
+  }, [ask]);
+  useEffect(() => {
+    if (connected) void read();
+  }, [connected, read]);
+  return { status, read, keep };
+}
+
 export function TailscaleReach({
   tailscale,
+  reading,
   here,
   connected,
   onStartPairing,
   initial,
 }: {
-  readonly tailscale: TailscaleIntents;
+  readonly tailscale: Pick<TailscaleIntents, "turnOn" | "turnOff">;
+  readonly reading: TailscaleReading;
   /** The bots run on this computer, in the desktop app. */
   readonly here: boolean;
   readonly connected: boolean;
   readonly onStartPairing: ShellIntents["startPairing"];
-  /** What shows at first, for the gallery: read from Tailscale otherwise. */
+  /** What shows at first, for the gallery. */
   readonly initial?: {
-    readonly status: TailscaleStatus;
     readonly awaited?: Waiting;
     readonly pairing?: Pairing;
   };
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
-  // `undefined` until read; `null` when the server does not answer, as an older one does not.
-  const [status, setStatus] = useState<TailscaleStatus | null | undefined>(initial?.status);
+  const { status, read: ask, keep } = reading;
   const [busy, setBusy] = useState<Busy>(null);
   const [awaited, setAwaited] = useState<Waiting | null>(initial?.awaited ?? null);
   const [problem, setProblem] = useState<"unreachable" | { readonly detail: string } | null>(null);
   const [pairing, setPairing] = useState<Pairing>(initial?.pairing ?? { _tag: "idle" });
-  // The read under way, which a second one joins rather than ask again.
-  const reading = useRef<Promise<TailscaleStatus | null> | null>(null);
 
-  /** Reads Tailscale's state; a server that does not answer keeps what was last read on show. */
-  const askStatus = tailscale.status;
-  const read = useCallback(() => {
-    if (reading.current !== null) return reading.current;
-    const asked = askStatus().then((next) => {
-      reading.current = null;
-      setStatus((last) => (next === null && last !== undefined && last !== null ? last : next));
-      if (next !== null) {
-        setProblem(null);
-        setAwaited((now) => (now !== null && arrived(next.state, now.until) ? null : now));
-      }
-      return next;
-    });
-    reading.current = asked;
-    return asked;
-  }, [askStatus]);
+  /** Reads Tailscale again, which settles what was waited for. */
+  const read = useCallback(
+    () =>
+      ask().then((next) => {
+        if (next !== null) {
+          setProblem(null);
+          setAwaited((now) => (now !== null && arrived(next.state, now.until) ? null : now));
+        }
+        return next;
+      }),
+    [ask],
+  );
 
   /** Check again: the same read, which says so when it does not get an answer. */
   const check = () => {
@@ -142,12 +172,11 @@ export function TailscaleReach({
 
   // Read when the card opens, and again when the connection comes back.
   useEffect(() => {
-    if (initial === undefined && connected) void read();
-  }, [connected, initial, read]);
+    if (connected) void read();
+  }, [connected, read]);
 
   // Read again when the operator comes back from installing or signing in, elsewhere.
   useEffect(() => {
-    if (initial !== undefined) return;
     const back = () => {
       if (document.visibilityState === "visible") void read();
     };
@@ -157,14 +186,14 @@ export function TailscaleReach({
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", back);
     };
-  }, [initial, read]);
+  }, [read]);
 
   // Every two seconds, only while a command the operator runs is awaited.
   useEffect(() => {
-    if (awaited === null || initial !== undefined) return;
+    if (awaited === null) return;
     const timer = window.setInterval(() => void read(), POLL_MILLIS);
     return () => window.clearInterval(timer);
-  }, [awaited, initial, read]);
+  }, [awaited, read]);
 
   const turn = (on: boolean) => {
     if (busy !== null) return;
@@ -173,7 +202,7 @@ export function TailscaleReach({
     void (on ? tailscale.turnOn() : tailscale.turnOff()).then((turned) => {
       setBusy(null);
       if (turned === null) return setProblem("unreachable");
-      setStatus(turned.status);
+      keep(turned.status);
       switch (turned._tag) {
         case "done":
           return;
@@ -192,7 +221,7 @@ export function TailscaleReach({
   };
 
   // Nothing of Tailscale on a server that does not read it.
-  if (status === null || status === undefined) return null;
+  if (status === null) return null;
   const { state, system } = status;
   const step = awaited === null ? stepOf(state) : 2;
 

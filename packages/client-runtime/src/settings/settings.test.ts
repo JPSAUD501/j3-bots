@@ -35,6 +35,7 @@ const facing = {
     engine: null,
     telegram: false,
     voice: false,
+    siteList: false,
     serverUpdate: null,
     diagnostics: false,
     whatsNew: true,
@@ -44,6 +45,7 @@ const facing = {
     engine: null,
     telegram: true,
     voice: true,
+    siteList: true,
     serverUpdate: { able: true },
     diagnostics: true,
     whatsNew: true,
@@ -62,6 +64,7 @@ const noAbility = {
   endpoint: false,
   passwordCheckup: false,
   browserImport: false,
+  chromeLink: false,
   browserSearch: false,
   browserHome: false,
   browserStartup: false,
@@ -145,18 +148,33 @@ describe("what Settings offers", () => {
     expect(offered.has("notificationText")).toBe(false);
   });
 
+  const onAndroid: AndroidSettingsContext = {
+    ...facing.current,
+    phoneLink: { on: true },
+    phoneDictates: true,
+    appAutomaticUpdates: true,
+    updateChannel: true,
+  };
+
   it("on Android, has the phone's page, and the server with the devices", () => {
-    const context: AndroidSettingsContext = {
-      ...facing.current,
-      phoneLink: true,
-      appAutomaticUpdates: true,
-      updateChannel: true,
-    };
-    expect(offeredPages(offeredSettings(androidSettings, context))).toEqual([
+    expect(offeredPages(offeredSettings(androidSettings, onAndroid))).toEqual([
       ["general", "appearance", "notifications", "voice", "phone"],
       ["accounts", "usage", "connectors", "secrets", "browser"],
       ["devices", "telegram", "about"],
     ]);
+  });
+
+  it("on Android, offers of dictation and of the phone only what their pages show", () => {
+    const facingOld = offeredSettings(androidSettings, {
+      ...onAndroid,
+      ...facing.old,
+      phoneLink: { on: false },
+    });
+    const offered = offeredSettings(androidSettings, onAndroid);
+    expect(only(offered, facingOld)).toEqual(
+      expect.arrayContaining(["voiceService", "voiceWords", "phoneAbilities", "siteData"]),
+    );
+    expect(only(facingOld, offered)).toEqual(["phoneDictation"]);
   });
 });
 
@@ -195,6 +213,13 @@ describe("the search of Settings", () => {
     ["downloads", "Navegador: Downloads"],
     // The name a page had.
     ["provedores", "Contas de IA"],
+    // What the person wants to do with it, in a sentence of their own.
+    ["mudar meu nome", "Geral: Como os bots chamam você"],
+    ["como eu mudo o tema", "Aparência: Tema"],
+    // The verb counts where a setting has it.
+    ["desligar notificações", "Notificações: Receber notificações"],
+    // The English people use, which is not a slip of "você".
+    ["voice", "Voz"],
     // A letter wrong, which nothing else is named as.
     ["notifcações", "Notificações"],
     ["segruo", "Navegador › Privacidade e segurança: Usar DNS seguro"],
@@ -205,6 +230,11 @@ describe("the search of Settings", () => {
   it("looks only at how words begin", () => {
     expect(find("ia")).toContain("Contas de IA");
     expect(find("ia")).not.toContain("Aparência");
+  });
+
+  it("does not take one word for another", () => {
+    expect(find("fonte")).toEqual([]);
+    expect(find("clima")).toEqual([]);
   });
 
   it("finds a setting where this client has it, and only what it offers", () => {

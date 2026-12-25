@@ -1188,7 +1188,7 @@ function LiveShell({
   if (settingsOpen && (roster === null || noneYet)) setSettingsOpen(false);
   // Read each time Settings shows its usage, and on every socket while it does.
   const recentTurns = useRecentTurns(settingsOpen && settingsPlace?.page === "usage");
-  const browserSignIns = useSignIns(settingsOpen && settingsPlace?.page === "browser");
+  const browserSignIns = useSignIns(settingsOpen);
   // What the shell shows with nothing over it.
   const [shown, setShown] = useState<EntryTarget | null>(null);
   const botSaves = useReadable(j3.botSaves);

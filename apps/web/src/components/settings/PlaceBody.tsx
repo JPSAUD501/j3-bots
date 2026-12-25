@@ -2,6 +2,7 @@
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import type { Secret, Skill } from "@j3-bots/contracts";
 import type { Checkup } from "../secrets/Checkup";
+import type { TailscaleReading } from "../TailscaleReach";
 import { TelegramSettings } from "../telegram/TelegramSettings";
 import { UsageSection } from "../UsageSection";
 import { AboutPage, ChannelPage } from "./About";
@@ -23,6 +24,8 @@ type PlaceProps = SettingsProps & {
   readonly place: SettingsPlace;
   /** Password Checkup, which its page, the list of secrets and a login opened from either share. */
   readonly checkup: Checkup;
+  /** Tailscale, which Settings reads before Devices shows it. */
+  readonly tailscale: TailscaleReading;
   /** Each asks before it goes, from what stays once its page went with it. */
   readonly onRemoveSkill: (skill: Skill) => void;
   readonly onRemoveSecret: (secret: Secret) => void;
@@ -51,7 +54,15 @@ export function PlaceBody({ intents, ...props }: PlaceProps) {
   );
 }
 
-function Place({ place, data, intents, checkup, onRemoveSkill, onRemoveSecret }: PlaceProps) {
+function Place({
+  place,
+  data,
+  intents,
+  checkup,
+  tailscale,
+  onRemoveSkill,
+  onRemoveSecret,
+}: PlaceProps) {
   switch (place.page) {
     case "general":
       return <GeneralPage data={data} intents={intents} />;
@@ -115,7 +126,7 @@ function Place({ place, data, intents, checkup, onRemoveSkill, onRemoveSecret }:
     case "browser":
       return <BrowserPage sub={place.sub} data={data} intents={intents} />;
     case "devices":
-      return <DevicesPage data={data} intents={intents} />;
+      return <DevicesPage data={data} intents={intents} tailscale={tailscale} />;
     case "phone":
       return null;
     case "computer":

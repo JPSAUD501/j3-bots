@@ -4575,13 +4575,6 @@ export const en = {
   "signInReturn.title": "Back to J3 Bots",
   "signInReturn.body": "You can close this tab. J3 Bots finishes connecting in the app.",
 
-  "settings.connectors.none": "None yet. Ask a bot to add one.",
-  "settings.connectors.connected.one": "{count} connected",
-  "settings.connectors.connected.other": "{count} connected",
-  "settings.connectors.needsYou.one": "{count} needs you",
-  "settings.connectors.needsYou.other": "{count} need you",
-  "settings.connectors.open": "Manage connectors",
-
   // T3 Code's page in Settings: the person's own T3 Code, found and connected: settings.t3code.*
   "settings.t3code.notConnected": "Not connected",
   "settings.t3code.looking": "Looking for T3 Code…",

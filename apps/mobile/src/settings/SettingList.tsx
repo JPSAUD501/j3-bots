@@ -18,11 +18,12 @@ import { SearchField } from "../components/SearchField.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Navigation, Screens } from "../navigation.tsx";
 import { phoneTimeZone } from "../platform/timeZone.ts";
-import { timeZoneIds } from "../platform/timeZones.ts";
+import { timeZones } from "../platform/timeZones.ts";
 import { usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { useChangeSetting } from "./save.ts";
+import { zoneCities } from "./zoneCities.ts";
 
 /** A setting whose options are too many for a page: they have a screen, with a search over them. */
 export type ListedSetting = "timeZone" | "voiceLanguage";
@@ -54,7 +55,7 @@ interface ListOption {
   readonly value: string;
   readonly label: string;
   /** What the search looks in, beside the label. */
-  readonly words?: string | undefined;
+  readonly words?: string;
 }
 
 /** A time zone's id as it reads: "America/Sao Paulo". */
@@ -62,10 +63,12 @@ export const zoneLabel = (zone: string): string => zone.replaceAll("_", " ");
 
 const isTimeZone = Schema.is(TimeZone);
 
+const countries = new Map(timeZones.map(({ id, country }) => [id, country]));
+
 /**
- * What the language calls each zone, "Brasília Standard Time", to search by.
- * Asking for all of them is slow, so it is done in the moments the app has
- * nothing else to do; null until then.
+ * What the language calls each zone, "Brasília Standard Time", and its country,
+ * to search by. Asking for all of them is slow, so it is done in the moments
+ * the app has nothing else to do; null until then.
  */
 function useZoneNames(zones: ReadonlyArray<string>): ReadonlyMap<string, string> | null {
   const { i18n, now } = usePresentation();
@@ -76,13 +79,18 @@ function useZoneNames(zones: ReadonlyArray<string>): ReadonlyMap<string, string>
   } | null>(null);
   const nameOf = useEffectEvent((zone: string) => zoneName(zone, { i18n, now }));
   useEffect(() => {
+    const countryNames = new Intl.DisplayNames([locale], { type: "region" });
     const names = new Map<string, string>();
     const left = [...zones];
     const step = (idle: IdleDeadline) => {
       do {
         const zone = left.pop();
         if (zone === undefined) return setRead({ locale, names });
-        names.set(zone, nameOf(zone));
+        const country = countries.get(zone) ?? null;
+        names.set(
+          zone,
+          country === null ? nameOf(zone) : `${nameOf(zone)} ${countryNames.of(country) ?? ""}`,
+        );
       } while (idle.timeRemaining() > 0);
       next = requestIdleCallback(step);
     };
@@ -94,17 +102,22 @@ function useZoneNames(zones: ReadonlyArray<string>): ReadonlyMap<string, string>
 
 function TimeZones({ chosen }: { readonly chosen: TimeZone }) {
   const ctx = usePresentation();
-  const { t } = ctx.i18n;
+  const { t, locale } = ctx.i18n;
   const change = useChangeSetting();
   const phone = deviceZoneOffer(phoneTimeZone(), ctx)?.zone ?? null;
   const zones = useMemo(
-    () => [...new Set([...(phone === null ? [] : [phone]), chosen, ...timeZoneIds])],
+    () => [...new Set([...(phone === null ? [] : [phone]), chosen, ...countries.keys()])],
     [phone, chosen],
   );
   const names = useZoneNames(zones);
   const options = useMemo(
-    () => zones.map((zone) => ({ value: zone, label: zoneLabel(zone), words: names?.get(zone) })),
-    [zones, names],
+    () =>
+      zones.map((zone) => ({
+        value: zone,
+        label: zoneLabel(zone),
+        words: `${zoneCities(zone, locale)} ${names?.get(zone) ?? ""}`,
+      })),
+    [zones, names, locale],
   );
   return (
     <OptionList

@@ -17,7 +17,7 @@ import { PhoneAccessSetting } from "../PhoneAccess";
 import { Section } from "../SettingsSection";
 import { SetUpApps } from "../SetUpApps";
 import { SignOutDevice } from "../SignOutDevice";
-import { TailscaleReach } from "../TailscaleReach";
+import { TailscaleReach, type TailscaleReading } from "../TailscaleReach";
 import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";
 import { Select } from "../ui/select";
@@ -28,7 +28,11 @@ import type { SettingsIntents, SettingsProps } from "./props";
 import { SettingsGroup } from "./rows";
 
 /** Settings → Devices: the ways to reach the bots from another one, then the ones paired. */
-export function DevicesPage({ data, intents }: SettingsProps) {
+export function DevicesPage({
+  data,
+  intents,
+  tailscale,
+}: SettingsProps & { readonly tailscale: TailscaleReading }) {
   const { t } = useI18n();
   return (
     <>
@@ -38,6 +42,7 @@ export function DevicesPage({ data, intents }: SettingsProps) {
       {intents.tailscale !== undefined && (
         <TailscaleReach
           tailscale={intents.tailscale}
+          reading={tailscale}
           here={intents.local !== undefined}
           connected={data.connected}
           onStartPairing={intents.startPairing}

@@ -38,6 +38,7 @@ import {
 } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
+import { desktopChromeLink, useChromeLink } from "../../live/desktopChromeLink";
 import { appUpdateWaiting } from "../AppUpdate";
 import { SkillRemoval } from "../connectors/SkillRemoval";
 import { skillAt } from "../connectors/Skills";
@@ -46,6 +47,7 @@ import { savedLogins } from "../secrets/Checkup";
 import { secretKindText } from "../secrets/parts";
 import { SecretRemoval } from "../secrets/SecretRemoval";
 import { serverUpdateOffered } from "../ServerUpdate";
+import { useTailscale } from "../TailscaleReach";
 import { Button } from "../ui/button";
 import { DialogHeader } from "../ui/dialog";
 import { Icon } from "../ui/icon";
@@ -228,7 +230,18 @@ export function SettingsPanel({
 }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const offered = offeredSettings(webSettings, webSettingsContext({ data, intents }));
+  const tailscale = useTailscale(intents.tailscale?.status, data.connected);
+  const chromeLink = useChromeLink(desktopChromeLink);
+  const offered = offeredSettings(
+    webSettings,
+    webSettingsContext(
+      { data, intents },
+      {
+        tailscale: tailscale.status !== null,
+        chromeLink: chromeLink !== null && chromeLink.bundled !== null,
+      },
+    ),
+  );
   const groups = offeredPages(offered);
   const asked = data.settingsPlace;
   const opened = asked === null ? null : placeOffered(asked, offered, data);
@@ -392,6 +405,7 @@ export function SettingsPanel({
             <div
               key={placeKey(shown)}
               ref={pane}
+              data-settings-pane=""
               tabIndex={-1}
               className="conversation-open min-w-0 flex-1 overflow-y-auto outline-none"
             >
@@ -420,6 +434,7 @@ export function SettingsPanel({
                   data={data}
                   intents={intents}
                   checkup={checkup}
+                  tailscale={tailscale}
                   onRemoveSkill={setRemovingSkill}
                   onRemoveSecret={setRemovingSecret}
                 />

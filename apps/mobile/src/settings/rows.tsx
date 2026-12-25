@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { SettingDefinition, SettingsPlace } from "@j3-bots/client-runtime/settings";
+import type { SettingDefinition } from "@j3-bots/client-runtime/settings";
 import {
   androidSettings,
   type AndroidSettingId,
@@ -14,7 +14,7 @@ import { ChoiceRow, Problem, Quiet, Section, SwitchRow } from "../components/for
 import { Icon } from "../components/Icon.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { useI18n } from "../i18n.ts";
-import type { Navigation } from "../navigation.tsx";
+import type { Navigation, SettingsPagePlace } from "../navigation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { SettingAnchor } from "./found.tsx";
@@ -125,7 +125,7 @@ export function PlaceRow({
   label,
   value,
 }: {
-  readonly to: SettingsPlace;
+  readonly to: SettingsPagePlace;
   readonly label: string;
   readonly value?: string;
 }) {

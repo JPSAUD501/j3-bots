@@ -12,8 +12,8 @@ import {
 import { useConnection, useEngineStatus, useJ3Client } from "@j3-bots/client-runtime/react";
 import { aiAccountName } from "@j3-bots/client-runtime/wording";
 import type { EngineStatus, ProviderId, SignInHarness } from "@j3-bots/contracts";
-import { useNavigation } from "@react-navigation/native";
-import { useState } from "react";
+import { useIsFocused, useNavigation } from "@react-navigation/native";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { SetUpAccountRow } from "../components/AiConnect.tsx";
 import { OwnHarnessLine, ProviderUpdate } from "../components/Engine.tsx";
@@ -155,13 +155,21 @@ export function AccountSection({ providerId }: { readonly providerId: ProviderId
   const status = useEngineStatus();
   const engine = status._tag === "ready" ? status.value : null;
   const account = setUpAccounts(engine).find(({ provider }) => provider.id === providerId);
-  if (engine === null || account === undefined) {
+  const navigation = useNavigation<Navigation>();
+  // Removed, here or on another device: the page closes, once it is the one in front.
+  const inFront = useIsFocused();
+  const closes = engine !== null && account === undefined && inFront;
+  useEffect(() => {
+    if (closes) navigation.goBack();
+  }, [closes, navigation]);
+  if (engine === null) {
     return (
       <Section>
         <SkeletonRows />
       </Section>
     );
   }
+  if (account === undefined) return null;
   const name = aiAccountName(engine, account.account);
   return (
     <Section>
@@ -266,8 +274,9 @@ function AccountForm({ account, name }: { readonly account: SetUpAccount; readon
             cancel={t("editBot.cancel")}
             onDelete={() =>
               client.removeAccount(provider.id).then((result) => {
-                if (result._tag === "done") leave(navigation.goBack);
-                else setRemoveFailed(true);
+                if (result._tag !== "done") return setRemoveFailed(true);
+                // Its page may have closed already, as the accounts were read without it.
+                if (navigation.isFocused()) leave(navigation.goBack);
               })
             }
           />

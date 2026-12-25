@@ -12,6 +12,7 @@
     "test": "vp test run --config ../../vite.config.ts --dir src"
   },
   "dependencies": {
+    "@formatjs/intl-displaynames": "8.0.3",
     "@formatjs/intl-listformat": "9.1.0",
     "@formatjs/intl-pluralrules": "7.1.0",
     "@j3-bots/client-runtime": "workspace:*",

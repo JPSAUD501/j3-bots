@@ -11,6 +11,7 @@ export type WebAbility =
   | "screenShortcut"
   /** Bots on a server can use this computer. */
   | "computerForBots"
+  /** The server reads the operator's Tailscale; one older than that does not answer. */
   | "tailscale"
   | "appUpdate"
   /** This build of the app installs its updates. */
@@ -22,6 +23,8 @@ export type WebAbility =
   | "passwordCheckup"
   /** This app can be the system's web browser, and take in another browser's data. */
   | "browserImport"
+  /** This build carries J3 Link for the person's own Chrome. */
+  | "chromeLink"
   | "browserSearch"
   | "browserHome"
   | "browserStartup"
@@ -152,7 +155,7 @@ const browserSettings = {
     place: bringIn,
     label: "desktopBrowser.chromeLink.title",
     hint: "desktopBrowser.chromeLink.lead",
-    offered: can("browserImport"),
+    offered: can("chromeLink"),
   },
   siteSettings: {
     place: privacy,

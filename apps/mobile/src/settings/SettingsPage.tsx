@@ -5,7 +5,6 @@ import {
   useJ3Client,
   useRecentTurns,
 } from "@j3-bots/client-runtime/react";
-import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import {
   type RouteProp,
   useFocusEffect,
@@ -16,9 +15,7 @@ import {
 import { useCallback, useLayoutEffect } from "react";
 import { View } from "react-native";
 import { phoneLinkAvailable, usePhoneLink } from "../platform/phoneLink.ts";
-import { ConnectorsSection } from "../connectors/ConnectorsSection.tsx";
-import type { Navigation, Screens } from "../navigation.tsx";
-import { SecretsSection } from "../secrets/SecretsSection.tsx";
+import type { Navigation, Screens, SettingsPagePlace } from "../navigation.tsx";
 import { TelegramSettings } from "../telegram/TelegramSettings.tsx";
 import { Text } from "../text.tsx";
 import { ChannelSection } from "../update/UpdatePanels.tsx";
@@ -64,7 +61,7 @@ export function SettingsPageScreen() {
 }
 
 /** What one place holds. */
-function PlaceBody({ place }: { readonly place: SettingsPlace }) {
+function PlaceBody({ place }: { readonly place: SettingsPagePlace }) {
   const connected = useConnection()._tag === "connected";
   switch (place.page) {
     case "general":
@@ -96,11 +93,6 @@ function PlaceBody({ place }: { readonly place: SettingsPlace }) {
       }
     case "usage":
       return <UsagePage />;
-    // On a phone the connectors and the secrets have screens of their own.
-    case "connectors":
-      return <ConnectorsSection />;
-    case "secrets":
-      return <SecretsSection />;
     case "browser":
       return <BrowserSection connected={connected} />;
     case "telegram":

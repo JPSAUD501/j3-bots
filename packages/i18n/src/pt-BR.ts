@@ -4638,13 +4638,6 @@ const sentences = {
   "signInReturn.title": "De volta ao J3 Bots",
   "signInReturn.body": "Você pode fechar esta aba. O J3 Bots termina de conectar no app.",
 
-  "settings.connectors.none": "Nenhum ainda. Peça a um bot para adicionar um.",
-  "settings.connectors.connected.one": "{count} conectado",
-  "settings.connectors.connected.other": "{count} conectados",
-  "settings.connectors.needsYou.one": "{count} precisa de você",
-  "settings.connectors.needsYou.other": "{count} precisam de você",
-  "settings.connectors.open": "Gerenciar conectores",
-
   // T3 Code's page in Settings: the person's own T3 Code, found and connected: settings.t3code.*
   "settings.t3code.notConnected": "Não conectado",
   "settings.t3code.looking": "Procurando o T3 Code…",

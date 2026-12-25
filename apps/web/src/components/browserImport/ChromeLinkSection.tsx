@@ -74,7 +74,6 @@ function LinkedBrowsers({
         <SkeletonRows count={1} />
       </SettingsGroup>
     );
-  if (state.bundled === null) return null;
   return (
     <SettingsGroup setting="chromeLink">
       {state.unlinked.map((unlinked) => (

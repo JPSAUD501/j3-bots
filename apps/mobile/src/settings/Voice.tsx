@@ -92,8 +92,10 @@ function ThisPhoneOnly() {
   const { t } = useI18n();
   return (
     <Section>
-      <Text className="text-base text-foreground">{t("voice.place.device")}</Text>
-      <Quiet>{t("voice.place.device.description")}</Quiet>
+      <SettingAnchor setting="phoneDictation">
+        <Text className="text-base text-foreground">{t("voice.place.device")}</Text>
+        <Quiet>{t("voice.place.device.description")}</Quiet>
+      </SettingAnchor>
     </Section>
   );
 }

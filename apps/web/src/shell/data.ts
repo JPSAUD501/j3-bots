@@ -317,7 +317,8 @@ export interface ShellData {
   readonly recentTurns: RecentTurnsState;
   /**
    * The sites the person is signed in to in J3 Bots' browser, followed while
-   * Settings shows its Browser page; null until they load, and meanwhile.
+   * Settings is open, whose search offers them where the server has them;
+   * null until they load, and meanwhile.
    */
   readonly browserSignIns: SignInsState | null;
   /** A connection to the server is open now. Pairing another device needs one. */

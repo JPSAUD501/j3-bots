@@ -27,8 +27,10 @@ export interface SettingsContext {
   readonly engine: EngineStatus | null;
   /** The server has Telegram. */
   readonly telegram: boolean;
-  /** Dictation has something to set from here. */
+  /** The server dictates through a service, whose settings it keeps. */
   readonly voice: boolean;
+  /** The server lists the sites that keep data; one older than the list does not. */
+  readonly siteList: boolean;
   /** The server lets this client follow its updates, and update it by itself, as its machine allows. */
   readonly serverUpdate: { readonly able: boolean } | null;
   /** The server makes a file of diagnostics. */
