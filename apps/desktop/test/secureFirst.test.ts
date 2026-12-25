@@ -20,15 +20,27 @@ it.live(
         "a worker answers": { came: "https://worker.example.org/page", left: false },
         "typed, secure alone": "https://nas.example.com/",
         "typed, plain alone": "http://old.example.com/",
-        "typed, a certificate of its own": {
-          url: "https://own.lan/",
+        "typed, a certificate of its own": "http://own.lan/",
+        "typed, a certificate of its own alone": {
+          url: "https://vault.lan/",
+          code: -202,
+          unsecured: false,
+        },
+        "typed, a certificate of its own at a port": {
+          url: "https://own.lan:8443/",
           code: -202,
           unsecured: false,
         },
         "written plain": "http://own.lan/",
         "public, plain alone": { url: "http://plain.example.org/", code: -20, unsecured: true },
         "typed, silent": "http://silent.lan/",
-        "in clear": ["http://old.example.com/", "http://own.lan/", "http://silent.lan/"],
+        "in clear": [
+          "http://old.example.com/",
+          "http://own.lan/",
+          "http://vault.lan/",
+          "http://own.lan/",
+          "http://silent.lan/",
+        ],
       });
     }),
   STEP * 4,

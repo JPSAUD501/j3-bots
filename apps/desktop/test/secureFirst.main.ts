@@ -39,7 +39,10 @@ const SECURE = new Set([
   "behind.example.org",
   "nas.example.com",
   "own.lan",
+  "vault.lan",
 ]);
+/** Those whose certificate is their own. `vault.lan` has no plain page. */
+const OWN = new Set(["own.lan", "vault.lan"]);
 
 const encodeLine = Schema.encodeSync(
   Schema.fromJsonString(Schema.Struct({ check: Schema.String, end: Schema.Unknown })),
@@ -85,6 +88,7 @@ const program = Effect.gen(function* () {
   const plain: Array<string> = [];
   const proxy = NodeHttp.createServer(({ url = "" }, response) => {
     plain.push(url);
+    if (url === "http://vault.lan/") return void response.destroy();
     response.writeHead(200, { "content-type": "text/html" }).end("plain");
   });
   proxy.on("connect", ({ url = "", headers }: NodeHttp.IncomingMessage, client: NodeNet.Socket) => {
@@ -110,10 +114,7 @@ const program = Effect.gen(function* () {
   yield* Effect.promise(() => app.whenReady());
   const pages = session.fromPartition("secure-first-check");
   yield* Effect.promise(() => pages.setProxy({ proxyRules: `http://127.0.0.1:${port}` }));
-  // One site's certificate is its own; the others' are taken for good ones.
-  pages.setCertificateVerifyProc(({ hostname }, callback) =>
-    callback(hostname === "own.lan" ? -3 : 0),
-  );
+  pages.setCertificateVerifyProc(({ hostname }, callback) => callback(OWN.has(hostname) ? -3 : 0));
   const window = new BaseWindow({ width: 600, height: 400 });
 
   const open = Effect.gen(function* () {
@@ -247,6 +248,8 @@ const program = Effect.gen(function* () {
     ["typed, secure alone", "typed", "http://nas.example.com/"],
     ["typed, plain alone", "typed", "http://old.example.com/"],
     ["typed, a certificate of its own", "typed", "http://own.lan/"],
+    ["typed, a certificate of its own alone", "typed", "http://vault.lan/"],
+    ["typed, a certificate of its own at a port", "typed", "http://own.lan:8443/"],
     ["written plain", "person", "http://own.lan/"],
     ["public, plain alone", "typed", "http://plain.example.org/"],
   ] as const)

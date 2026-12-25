@@ -17,7 +17,9 @@ import { asksToLeave, type PageDialogs } from "./pageDialogs.ts";
 // This computer and a private network are left alone, as what they have is
 // often plain alone, but for an address typed with no scheme, which says
 // nothing of how: there too the secure one is tried, and the plain one opens
-// where it does not answer, with nothing said.
+// where it does not answer, or answers with a certificate no one vouches for,
+// as many a router's is, with nothing said. That certificate's error shows
+// only where the plain one does not answer either.
 //
 // The tab's debugger holds the page's own request and answers it with a
 // redirect of the browser's own (`Fetch`), so the visit stays the one it was:
@@ -35,10 +37,10 @@ import { asksToLeave, type PageDialogs } from "./pageDialogs.ts";
 // the browser's error page at the plain address, with nothing sent there.
 
 /**
- * How long a site has to begin its secure answer. Chrome's 3 seconds go by on a busy computer or
+ * How long a site has to begin its answer. Chrome's 3 seconds go by on a busy computer or
  * a slow network, and what comes after them here is a warning that the site has none.
  */
-const SECURE_ANSWER_MS = 10_000;
+const ANSWER_MS = 10_000;
 /** How long a name has to say where it leads: behind a proxy, which looks names up itself, it may never. */
 const LOOKUP_MS = 1_000;
 
@@ -84,18 +86,23 @@ export interface SecureFirst {
   readonly turning: () => boolean;
 }
 
-/** The secure address asked for in place of the plain one, until its site answers. */
+/** An address asked for, until its site answers, and the one the page goes on to where it does not. */
 interface Wait {
-  readonly plain: string;
-  readonly secure: string;
-  /** It is a private network's: the plain page opens where the secure one does not answer. */
+  readonly asked: string;
+  readonly otherwise: string;
+  /** They are a private network's: the other opens, with nothing said. */
   readonly own: boolean;
+  /** The certificate of `asked` cannot be trusted. */
+  readonly untrusted: boolean;
 }
 
-/** Where the page is sent on to by this, and the reason it is to fail there, if it is. */
+/** Where the page is sent on to by this. */
 interface Turn {
   readonly url: string;
+  /** The reason it is to fail there, if it is. */
   readonly fails: string | null;
+  /** The secure address to go back to, for its certificate's error, where `url` does not answer. */
+  readonly untrusted: string | null;
 }
 
 /** Asks for `contents`' plain pages securely first, from once its debugger is attached until the scope ends. */
@@ -130,12 +137,14 @@ export const watchSecureFirst = (options: {
     let asked = new Set<string>();
     /** The plain address typed with no scheme that it goes to, until it is asked for securely. */
     let typed: string | null = null;
-    /** The host of a private network that did not answer securely: it opens plain. */
+    /** The host of a private network with no secure answer to trust: it opens plain. */
     let conceded: string | null = null;
     let waits: Wait | null = null;
     let turn: Turn | null = null;
     /** The reason the visit's plain page is to fail for. */
     let fails: string | null = null;
+    /** The secure address whose certificate cannot be trusted, until the plain one is asked for. */
+    let untrusted: string | null = null;
     /** The plain address the page failed at for want of a secure connection. */
     let unsecured: string | null = null;
 
@@ -153,20 +162,33 @@ export const watchSecureFirst = (options: {
       waits = null;
       runFork(FiberHandle.clear(late));
     };
+    const waitFor = (wait: Wait) => {
+      stopWaiting();
+      waits = wait;
+      runFork(
+        FiberHandle.run(
+          late,
+          Effect.andThen(
+            Effect.sleep(ANSWER_MS),
+            Effect.sync(() => void giveUp("TimedOut")),
+          ),
+        ),
+      );
+    };
     /**
      * Its site answered, whatever comes of it: from here on the browser waits for the person, or
      * for a page that is there, and nothing that follows is for want of a secure connection.
      */
     const answered = (url: string) => {
-      if (waits !== null && originOf(url) === originOf(waits.secure)) stopWaiting();
+      if (waits !== null && originOf(url) === originOf(waits.asked)) stopWaiting();
     };
     const secured = (url: string) => {
       if (options.allowed(url) || URL.parse(url)?.host === conceded) return null;
       return securedAddress(url) ?? (url === typed ? url.replace(/^http:/, "https:") : null);
     };
-    const goOn = (url: string, reason: string | null) => {
-      turn = { url, fails: reason };
-      dialogs.goOn(url);
+    const goOn = (next: Turn) => {
+      turn = next;
+      dialogs.goOn(next.url);
     };
 
     /** The addresses `host` leads to; none when that is not known, or not in time. */
@@ -182,24 +204,31 @@ export const watchSecureFirst = (options: {
       );
 
     /**
-     * The secure address did not answer: the plain page fails in its place, or opens there for one
-     * of a private network, unless its site is never to be plain.
+     * The address did not answer: the plain page fails in place of the secure one, unless its site
+     * is never to be plain. Of a private network, the other of the two opens.
      */
     const giveUp = async (reason: string) => {
       const waited = waits;
       const mine = visit;
       if (waited === null) return false;
-      const { plain, own } = waited;
+      const { asked: gone, otherwise, own } = waited;
+      const site = URL.parse(otherwise);
       const unreached = UNREACHED.has(reason);
+      // Not of a plain address already on its way: the cache keeps the question waiting for it.
       if (
         !unreached &&
-        (await runPromise(usesHsts(contents.session, URL.parse(plain)?.hostname ?? "")))
+        site?.protocol === "http:" &&
+        (await runPromise(usesHsts(contents.session, site.hostname)))
       )
         return false;
       if (visit !== mine || waits !== waited) return false;
       stopWaiting();
-      if (own) conceded = URL.parse(plain)?.host ?? null;
-      goOn(plain, own ? null : unreached ? reason : UNSECURED);
+      if (own) conceded = site?.host ?? null;
+      goOn({
+        url: otherwise,
+        fails: own ? null : unreached ? reason : UNSECURED,
+        untrusted: waited.untrusted ? gone : null,
+      });
       return true;
     };
 
@@ -230,7 +259,12 @@ export const watchSecureFirst = (options: {
       };
       if (fails !== null) return refuse(fails);
       const to = secured(address);
-      if (to === null) return go();
+      if (to === null) {
+        if (untrusted !== null)
+          waitFor({ asked: address, otherwise: untrusted, own: true, untrusted: false });
+        untrusted = null;
+        return go();
+      }
       // Asked for securely, the site sent the page back here.
       if (asked.has(url.host)) {
         stopWaiting();
@@ -246,17 +280,7 @@ export const watchSecureFirst = (options: {
         // Sent back here by its site, it is plain.
         typed = null;
       } else asked.add(url.host);
-      stopWaiting();
-      waits = { plain: address, secure: to, own };
-      runFork(
-        FiberHandle.run(
-          late,
-          Effect.andThen(
-            Effect.sleep(SECURE_ANSWER_MS),
-            Effect.sync(() => void giveUp("TimedOut")),
-          ),
-        ),
-      );
+      waitFor({ asked: to, otherwise: address, own, untrusted: false });
       send("Fetch.fulfillRequest", {
         requestId,
         responseCode: 307,
@@ -280,6 +304,7 @@ export const watchSecureFirst = (options: {
       visit += 1;
       stopWaiting();
       fails = again?.fails ?? null;
+      untrusted = again?.untrusted ?? null;
       if (again === null) {
         unsecured = null;
         asked = new Set();
@@ -289,14 +314,16 @@ export const watchSecureFirst = (options: {
         watched = led === "person" || led === "typed" || (led !== "bot" && options.persons());
         whole = led === "form" || led === "other";
       }
-      hold(watched && (whole || fails !== null || secured(details.url) !== null));
+      hold(
+        watched && (whole || fails !== null || untrusted !== null || secured(details.url) !== null),
+      );
     };
     // From a secure page, where nothing is held, to a plain one: it goes there anew, held.
     const onRedirect = (details: Electron.Event<Electron.WebContentsWillRedirectEventParams>) => {
       if (!details.isMainFrame || !watched || holding) return;
       if (secured(details.url) === null) return;
       details.preventDefault();
-      goOn(details.url, null);
+      goOn({ url: details.url, fails: null, untrusted: null });
     };
     /** A page a service worker of its site answers with comes with no answer held (`Fetch`). */
     const onNavigate = (_event: Electron.Event, url: string) => answered(url);
@@ -319,7 +346,10 @@ export const watchSecureFirst = (options: {
      */
     const onCertificateAsked = (_event: Electron.Event, site: string) =>
       answered(`https://${site}`);
-    /** A private network's own certificate, which the person may go past, is a secure connection. */
+    /**
+     * No one vouches for a certificate of a private network's: the plain page is tried first, but
+     * where the address names a port, which speaks one way alone, and has just spoken securely.
+     */
     const onCertificateError = (
       _event: Electron.Event,
       url: string,
@@ -328,7 +358,9 @@ export const watchSecureFirst = (options: {
       _go: (trusted: boolean) => void,
       isMainFrame: boolean,
     ) => {
-      if (isMainFrame && waits?.own === true) answered(url);
+      if (!isMainFrame || waits?.own !== true || originOf(url) !== originOf(waits.asked)) return;
+      if (URL.parse(waits.otherwise)?.port === "") waits = { ...waits, untrusted: true };
+      else stopWaiting();
     };
     const onStop = () => {
       if (contents.isLoading()) return;
