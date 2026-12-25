@@ -83,7 +83,7 @@ import { SetUpApps } from "./SetUpApps";
 import { SignOutDevice } from "./SignOutDevice";
 import { SkeletonRows } from "./ui/skeleton";
 import { UsageSection } from "./UsageSection";
-import { VoiceSection } from "./VoiceSettings";
+import { VoicePage, VoiceWordsPage } from "./settings/Voice";
 import { SecretsSection } from "./secrets/SecretsSection";
 import { type LeakDetection } from "./secrets/Checkup";
 import { T3CodeSection } from "./T3CodeSettings";
@@ -146,16 +146,18 @@ export function PlaceBody({
       return <NotificationsPage data={data} intents={intents} />;
     case "appearance":
       return <AppearancePage />;
-    case "voice":
+    case "voice": {
+      const shown = {
+        settings: data.settings,
+        save: data.settingsSaves.voice,
+        connected: data.connected,
+        onSave: intents.updateSettings,
+      };
+      if (place.sub !== null) return <VoiceWordsPage {...shown} />;
       return intents.voice === undefined ? null : (
-        <VoiceSection
-          settings={data.settings}
-          save={data.settingsSaves.voice}
-          connected={data.connected}
-          onSave={intents.updateSettings}
-          voice={intents.voice}
-        />
+        <VoicePage {...shown} voice={intents.voice} onOpen={intents.showSettingsPlace} />
       );
+    }
     case "accounts":
       return (
         <EngineSection

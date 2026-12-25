@@ -7,6 +7,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
+import { Section } from "../SettingsSection";
 import { Icon } from "../ui/icon";
 import { Segmented } from "../ui/segmented";
 import { Select } from "../ui/select";
@@ -70,7 +71,8 @@ export function SettingRow({
   readonly labels?: boolean;
   /** `field` gives the control a field's width; `content` only what it needs. */
   readonly fit?: "field" | "content";
-  readonly renderControl: (ids: RowIds) => ReactNode;
+  /** Left out where the setting is the list under its name. */
+  readonly renderControl?: (ids: RowIds) => ReactNode;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -111,15 +113,37 @@ export function SettingRow({
             </span>
           )}
         </span>
-        <span className={cn("flex min-w-0", fit === "field" ? "grow basis-56" : "shrink-0")}>
-          {renderControl(ids)}
-        </span>
+        {renderControl !== undefined && (
+          <span className={cn("flex min-w-0", fit === "field" ? "grow basis-56" : "shrink-0")}>
+            {renderControl(ids)}
+          </span>
+        )}
       </div>
       {children}
       {/* Exposed while empty, so a failure that arrives later is announced. */}
       <p role="status" className="text-xs text-blocked empty:sr-only">
         {problem}
       </p>
+    </div>
+  );
+}
+
+/**
+ * A setting that is a group of its own, as a choice whose options need a line
+ * each: its name is the group's heading.
+ */
+export function SettingsGroup({ setting, problem = null, children }: Omit<RowProps, "hint">) {
+  const { t } = useI18n();
+  if (!useOffered(setting)) return null;
+  const { label, hint }: Pick<SettingDefinition<never>, "label" | "hint"> = webSettings[setting];
+  return (
+    <div data-setting={setting}>
+      <Section title={t(label)} {...(hint === undefined ? undefined : { description: t(hint) })}>
+        {children}
+        <p role="status" className="text-xs text-blocked empty:sr-only">
+          {problem}
+        </p>
+      </Section>
     </div>
   );
 }

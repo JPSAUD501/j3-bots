@@ -333,7 +333,7 @@ import { type LeakDetection } from "../components/secrets/Checkup";
 import { SecretsSection } from "../components/secrets/SecretsSection";
 import { WorkFold } from "../components/WorkFold";
 import type { DictationSource } from "../components/Dictation";
-import { VoiceSection, VoiceTest } from "../components/VoiceSettings";
+import { VoicePage, VoiceTest } from "../components/settings/Voice";
 import { sampleDictation, sampleVoice, sampleVoiceWith } from "./sampleVoice";
 import { Button } from "../components/ui/button";
 import { TelegramButton } from "../components/telegram/TelegramButton";
@@ -6635,12 +6635,13 @@ function SettingsPagesSection() {
           height={900}
         />
         <Frame padded label="Voice, not set up yet: what it needs, first" width={480} height={760}>
-          <VoiceSection
+          <VoicePage
             settings={{ ...team.settings, voice: { ...sampleVoiceSettings, provider: null } }}
             save={{ _tag: "idle" }}
             connected
             onSave={nothing}
             voice={sampleVoiceWith({ openai: false, xai: false, openrouter: false })}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6649,12 +6650,13 @@ function SettingsPagesSection() {
           width={480}
           height={760}
         >
-          <VoiceSection
+          <VoicePage
             settings={{ ...team.settings, voice: { ...sampleVoiceSettings, provider: "xai" } }}
             save={{ _tag: "idle" }}
             connected
             onSave={nothing}
             voice={sampleVoiceWith({ openai: false, xai: false, openrouter: false })}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6663,7 +6665,7 @@ function SettingsPagesSection() {
           width={480}
           height={820}
         >
-          <VoiceSection
+          <VoicePage
             settings={{
               ...team.settings,
               voice: {
@@ -6678,6 +6680,7 @@ function SettingsPagesSection() {
             connected
             onSave={nothing}
             voice={sampleVoice}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
