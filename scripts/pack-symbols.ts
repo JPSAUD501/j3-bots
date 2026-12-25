@@ -12,7 +12,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
-import { required } from "./release-layout.ts";
+import { required } from "./json.ts";
 import { ARTIFACTS, mapsIn, mergeSymbols } from "./symbols.ts";
 
 const { values, positionals: staged } = NodeUtil.parseArgs({

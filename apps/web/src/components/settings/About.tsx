@@ -32,10 +32,11 @@ import {
 
 /**
  * Settings → About: what the server and this app run and
- * updating them, which versions they get, what is new, and what leaves the
- * server about how it runs.
+ * updating them, which versions they get, what is new, what leaves the
+ * server about how it runs, and the way to the licenses.
  */
 export function AboutPage({ data, intents }: SettingsProps) {
+  const { t } = useI18n();
   const { serverUpdate, updateChannel } = intents;
   const automatic = useOffered("automaticUpdates");
   const usageData = useOffered("usageData");
@@ -56,6 +57,11 @@ export function AboutPage({ data, intents }: SettingsProps) {
       )}
       <WhatsNew whatsNew={intents.whatsNew} />
       <Privacy data={data} intents={intents} />
+      <PlaceLink
+        to={{ page: "about", sub: { _tag: "licenses" } }}
+        label={t("settings.sub.licenses")}
+        onOpen={intents.showSettingsPlace}
+      />
     </>
   );
 }

@@ -2858,6 +2858,12 @@ const sentences = {
   "settings.browser.extensions.other": "{count} ligadas",
   "settings.sub.channel": "Canal de atualização",
   "settings.sub.channel.description": "Quais versões do J3 Bots o servidor e os apps dele recebem.",
+  "settings.sub.licenses": "Licenças",
+  "settings.sub.licenses.description":
+    "A licença do J3 Bots e as dos programas usados para fazê-lo.",
+  "licenses.source": "Código-fonte do J3 Bots",
+  "licenses.none":
+    "Esta cópia do J3 Bots não tem licenças para mostrar aqui. Elas estão junto do código-fonte.",
   "accounts.yours": "Suas contas",
   "secrets.yours": "Senhas e segredos salvos",
   "providers.endpoint.title": "Um endpoint no lugar das suas contas",

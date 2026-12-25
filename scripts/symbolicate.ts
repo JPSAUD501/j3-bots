@@ -24,7 +24,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { text as textOf } from "node:stream/consumers";
 import { Visitor, parseSync } from "vite-plus";
-import { readJson, text } from "./release-layout.ts";
+import { readJson, text } from "./json.ts";
 import { ARTIFACTS, type Artifact, type FunctionMap, buildsIn, readSourceMap } from "./symbols.ts";
 
 // ---------------------------------------------------------------------------

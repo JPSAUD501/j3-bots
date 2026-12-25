@@ -82,6 +82,28 @@ curl -fsSL https://github.com/JPSAUD501/j3-bots/releases/download/v1.4.0-rc.1/in
   sh -s -- --version 1.4.0-rc.1
 ```
 
+### The licenses it carries
+
+The server's archive, each desktop package, the APK and J3 Link's zip carry `LICENSE`,
+`APP-STORE-PERMISSION` and `THIRD_PARTY_NOTICES`: at the top of the archive and the zip, beside
+Electron's own license files in a desktop package, and among the APK's assets. `scripts/notices.ts`
+makes the notices from what each bundle holds, and a package that declares no license and ships no
+license file fails the build. So does an Android library that only names a license whose text must come
+with it: put the text in `apps/mobile/notices/maven/`, in a file named for its Maven group.
+
+What no bundler or package manager records is written by hand, so it goes stale without failing:
+
+- **What electron-builder adds** to the AppImage and to the Windows installer, and two frameworks of
+  Electron's in the Mac app: `apps/desktop/notices/`. Read them again when electron-builder, its
+  AppImage toolset or Electron moves.
+- **React Native's C++ libraries**: `apps/mobile/notices/react-native/`, from the versions in
+  `gradle/libs.versions.toml` of its package. Read it again when React Native moves. What Hermes and the
+  other compiled Android libraries hold inside them is not listed: neither their POMs nor their
+  archives say.
+- **What of Playwright's package a copy leaves out**: `PLAYWRIGHT` in `scripts/bundle-inputs.ts`. Its
+  files hold packages of others, and the notices take the list Playwright keeps beside each. Two parts
+  come with no list, so no copy carries them. When Playwright moves, look in its `lib/` for another.
+
 ### What verifies a release
 
 `install.sh`, the server and the apps check the same two files in the same order: the signature over

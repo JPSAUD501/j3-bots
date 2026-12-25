@@ -14,7 +14,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { field, isRecord, readJson } from "./release-layout.ts";
+import { field, isRecord, readJson } from "./json.ts";
 
 /** Each artifact, and the folder its build leaves the maps of its bundles in. */
 const BUILT_IN = {

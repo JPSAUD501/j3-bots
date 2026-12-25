@@ -13,6 +13,7 @@ import { ComputerPage } from "./Computer";
 import { ConnectorsPage } from "./Connectors";
 import { DevicesPage } from "./Devices";
 import { GeneralPage } from "./General";
+import { LicensesPage } from "./Licenses";
 import { NotificationsPage } from "./Notifications";
 import { NotSaved, useOnceGone } from "./notSaved";
 import type { SettingsProps } from "./props";
@@ -144,9 +145,15 @@ function Place({
     case "where":
       return <WherePage server={intents.server} local={intents.local} />;
     case "about":
-      if (place.sub === null) return <AboutPage data={data} intents={intents} />;
-      return intents.updateChannel === undefined ? null : (
-        <ChannelPage setting={intents.updateChannel} />
-      );
+      switch (place.sub?._tag) {
+        case "channel":
+          return intents.updateChannel === undefined ? null : (
+            <ChannelPage setting={intents.updateChannel} />
+          );
+        case "licenses":
+          return <LicensesPage carried={intents.carriedLicenses} />;
+        case undefined:
+          return <AboutPage data={data} intents={intents} />;
+      }
   }
 }

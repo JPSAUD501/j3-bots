@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { defineConfig } from "vite-plus";
+import {
+  PLAYWRIGHT,
+  bundleInputs,
+  carriedPackages,
+  copiedPackages,
+} from "../../scripts/bundle-inputs.ts";
 
 // The main process and the preload script (`vp pack`, tsdown), as T3 Code
 // builds its own: every dependency bundled in, Electron left to the runtime.
@@ -11,26 +17,27 @@ import { defineConfig } from "vite-plus";
 // (notices/uiohook); electron-builder.yml keeps them out of the asar.
 // Playwright (`playwright-core`), which drives the app's own browser
 // (decision 0110), reads its own files by path as it runs: it stays out of
-// the bundle, and the parts of its package it runs, with its license and
-// notices, are copied to `dist/node_modules/playwright-core`, where the
-// bundle's import finds it.
-// The notices of the T3 Code the bundle carries, adapted under MIT: the
-// desktop's own browser's (NOTICE) and the driver's (packages/browser), in
-// `dist/notices`.
+// the bundle, and the parts of its package the app runs, with its license and
+// notices, go to `dist/node_modules/playwright-core`, where the bundle's
+// import finds it.
 // The bots' pointers the browser draws in its pages (decision 0110), which the
 // web client's build bundles with the client's own pointer: `dist/presence.js`.
 // Reader mode's page script, with Mozilla's Readability (Apache-2.0) in it,
-// is a script of its own that the main process runs in a page: `dist/reader.js`,
-// with Readability's license in `dist/notices/readability`.
+// is a script of its own that the main process runs in a page: `dist/reader.js`.
 // The main process's entry is src/start.ts, which starts the app (src/main.ts),
 // for a browser J3 Link's relay (src/chromeLink/relayMode.ts), or the windows
 // of a bot on the screen under Wayland (src/screen/overlay/main.ts), each a
 // chunk of its own beside it.
 // The preload scripts are CommonJS, the only form a sandboxed preload can be.
+// What each bundle holds is recorded for the third-party notices, which
+// scripts/afterPack.ts writes into the package.
 // Tests use the root configuration.
 
 /** What the main process loads from outside the bundle, beside Electron. */
 const OUTSIDE = new Set(["electron", "playwright-core"]);
+
+/** The files of `uiohook-napi` copied beside the bundle. */
+const INPUT_HOOK = ["LICENSE", "prebuilds/*/uiohook-napi.node"];
 
 const shared = () => ({
   platform: "node" as const,
@@ -39,6 +46,7 @@ const shared = () => ({
   sourcemap: "hidden" as const,
   // An application, not a library: nothing imports its types.
   dts: false,
+  plugins: [bundleInputs("desktop")],
   deps: {
     alwaysBundle: (id: string) => !OUTSIDE.has(id) && !id.startsWith("node:"),
     neverBundle: [...OUTSIDE],
@@ -57,32 +65,19 @@ export default defineConfig({
       // hold (scripts/own-code.ts). Nothing caches them: the app is replaced whole.
       outputOptions: { chunkFileNames: "[name].mjs" },
       clean: true,
+      plugins: [
+        bundleInputs("desktop"),
+        copiedPackages("desktop", { "uiohook-napi": { take: INPUT_HOOK } }),
+        carriedPackages("desktop", { "playwright-core": PLAYWRIGHT }),
+      ],
       copy: [
-        {
-          from: "node_modules/uiohook-napi/prebuilds/*/uiohook-napi.node",
+        ...INPUT_HOOK.map((file) => ({
+          from: `node_modules/uiohook-napi/${file}`,
           to: "dist/native/uiohook",
           flatten: false,
-        },
-        { from: "node_modules/uiohook-napi/LICENSE", to: "dist/native/uiohook", flatten: false },
-        { from: "notices/uiohook/*", to: "dist/native/uiohook" },
-        { from: "NOTICE", to: "dist/notices/desktop-browser" },
-        { from: "../web/dist-presence/presence.js", to: "dist" },
-        { from: "node_modules/@mozilla/readability/LICENSE.md", to: "dist/notices/readability" },
-        { from: "../../packages/browser/NOTICE", to: "dist/notices/browser" },
-        ...[
-          "package.json",
-          "index.js",
-          "index.mjs",
-          "browsers.json",
-          "LICENSE",
-          "NOTICE",
-          "ThirdPartyNotices.txt",
-          "lib/**",
-        ].map((file) => ({
-          from: `node_modules/playwright-core/${file}`,
-          to: "dist/node_modules",
-          flatten: false,
         })),
+        { from: "notices/uiohook/*", to: "dist/native/uiohook" },
+        { from: "../web/dist-presence/presence.js", to: "dist" },
       ],
     },
     {

@@ -616,6 +616,8 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   readonly whatsNew: WhatsNewIntents;
   /** The server's anonymous usage data: what it sent, and what only this window sees. */
   readonly usageData: UsageDataIntents;
+  /** The licenses this copy of the app carries, as its packaging wrote them; empty when it has none. */
+  readonly carriedLicenses: () => Promise<string>;
   /**
    * In the desktop app, bringing another browser's data into its browser,
    * and the app as the system's web browser. Absent in a browser.

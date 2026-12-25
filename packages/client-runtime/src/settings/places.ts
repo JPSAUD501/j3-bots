@@ -52,7 +52,7 @@ interface SubPages {
     | { readonly _tag: "languages" }
     | { readonly _tag: "downloads" }
     | { readonly _tag: "extensions" };
-  readonly about: { readonly _tag: "channel" };
+  readonly about: { readonly _tag: "channel" } | { readonly _tag: "licenses" };
 }
 
 type SubPageOf<Page> = Page extends keyof SubPages ? SubPages[Page] : never;

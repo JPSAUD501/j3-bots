@@ -31,6 +31,7 @@ export type SettingsIntents = Pick<
   | "diagnostics"
   | "whatsNew"
   | "usageData"
+  | "carriedLicenses"
   | "shortcut"
   | "screenShortcut"
   | "browserImport"

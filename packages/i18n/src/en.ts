@@ -2841,6 +2841,12 @@ export const en = {
   "settings.browser.extensions.other": "{count} on",
   "settings.sub.channel": "Update channel",
   "settings.sub.channel.description": "Which versions of J3 Bots the server and its apps get.",
+  "settings.sub.licenses": "Licenses",
+  "settings.sub.licenses.description":
+    "The license of J3 Bots and those of the software it is made with.",
+  "licenses.source": "J3 Bots' source code",
+  "licenses.none":
+    "This copy of J3 Bots has no licenses to show here. They are with its source code.",
   "accounts.yours": "Your accounts",
   "secrets.yours": "Saved passwords and secrets",
   "providers.endpoint.title": "An endpoint in place of your accounts",

@@ -25,28 +25,9 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { download } from "./download.ts";
+import { field, readJson, required, text } from "./json.ts";
+import { LICENSE_FILES, writeLicenses } from "./notices.ts";
 import { readZipEntries } from "./zip.ts";
-
-// ---------------------------------------------------------------------------
-// Reading JSON written by others: each value is checked before it is used.
-
-export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-export const readJson = (file: string): unknown => JSON.parse(NodeFS.readFileSync(file, "utf8"));
-
-export const field = (value: unknown, key: string): unknown =>
-  isRecord(value) ? value[key] : undefined;
-
-export const text = (value: unknown, key: string): string | undefined => {
-  const found = field(value, key);
-  return typeof found === "string" ? found : undefined;
-};
-
-export const required = (value: string | undefined, what: string): string => {
-  if (value === undefined || value === "") throw new Error(`${what} is missing.`);
-  return value;
-};
 
 // ---------------------------------------------------------------------------
 // Platforms, named as Node names them (`process.platform`-`process.arch`).
@@ -235,23 +216,16 @@ export interface ReleaseManifest {
 
 const RELEASE_MANIFEST = "release.json";
 
-/** The files of J3 Bots' own license, at the repository's root. */
-const LICENSES = ["LICENSE", "APP-STORE-PERMISSION"] as const;
-
-const NOTICES = "THIRD_PARTY_NOTICES";
-
 /**
  * Writes the folder the server runs from into `stage`, which must not exist:
  * Node, copied from where it was unpacked, the server bundle without its
- * source maps, `release.json`, J3 Bots' license files from `root`, and
- * `notices`. The archive adds its launcher and the web client to it.
+ * source maps, `release.json`, J3 Bots' license files and `notices`. The archive adds its launcher and the web client to it.
  */
 export const stageServer = (options: {
   readonly stage: string;
   readonly manifest: ReleaseManifest;
   readonly node: UnpackedNode;
   readonly serverBundle: string;
-  readonly root: string;
   readonly notices: string;
 }) => {
   const { stage, manifest } = options;
@@ -264,14 +238,11 @@ export const stageServer = (options: {
     recursive: true,
     filter: (source) => !source.endsWith(".map"),
   });
-  for (const file of LICENSES) {
-    NodeFS.copyFileSync(NodePath.join(options.root, file), NodePath.join(stage, file));
-  }
   NodeFS.writeFileSync(
     NodePath.join(stage, RELEASE_MANIFEST),
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
-  NodeFS.writeFileSync(NodePath.join(stage, NOTICES), options.notices);
+  writeLicenses(stage, options.notices);
 };
 
 /**
@@ -306,7 +277,7 @@ export const checkServerRuntime = (
     executable,
     NodePath.join(folder, "server", "bin.mjs"),
     NodePath.join(folder, "server", "bridge.mjs"),
-    ...[...LICENSES, NOTICES].map((file) => NodePath.join(folder, file)),
+    ...LICENSE_FILES.map((file) => NodePath.join(folder, file)),
   ];
   for (const file of files) {
     if (!NodeFS.existsSync(file)) problems.push(`${NodePath.relative(folder, file)} is missing`);

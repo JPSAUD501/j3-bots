@@ -174,4 +174,10 @@ export const sharedSettings = {
     hint: "whatsNew.openAfterUpdateHint",
     offered: (context) => context.whatsNew,
   },
+  licenses: {
+    place: { page: "about", sub: { _tag: "licenses" } },
+    label: "settings.sub.licenses",
+    hint: "settings.sub.licenses.description",
+    offered: always,
+  },
 } as const satisfies Record<string, SettingDefinition<SettingsContext>>;

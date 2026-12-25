@@ -8,13 +8,14 @@ import { WhatsNewSection } from "../update/WhatsNew.tsx";
 import { DiagnosticsRow } from "./Diagnostics.tsx";
 import { SettingAnchor } from "./found.tsx";
 import { SettingSection } from "./rows.tsx";
+import { LicensesRow } from "./Licenses.tsx";
 import { UsageDataRow } from "./UsageData.tsx";
 
 /**
  * The versions the server and this app run, and their updates: the server's,
  * which this phone starts and follows, then the app's own, and the way to the
- * channel both follow. Then privacy, as far as the server offers it, and
- * What's new last.
+ * channel both follow. Then privacy, as far as the server offers it, What's
+ * new, and the way to the licenses last.
  */
 export function AboutSection({ connected }: { readonly connected: boolean }) {
   return (
@@ -28,6 +29,9 @@ export function AboutSection({ connected }: { readonly connected: boolean }) {
       <ChannelRow />
       <PrivacySection connected={connected} />
       <WhatsNewSection />
+      <Section>
+        <LicensesRow />
+      </Section>
     </>
   );
 }
