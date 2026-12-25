@@ -71,6 +71,7 @@ const tab = (ref: BrowserTabRef, url: string): DesktopBrowserTab => ({
   webApp: null,
   group: null,
   otherBrowser: null,
+  blockedPopups: [],
 });
 
 const reasons = ["login", "passkey", "captcha", "two-factor", "qr-code", "other"] as const;

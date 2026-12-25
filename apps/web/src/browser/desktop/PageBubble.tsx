@@ -270,7 +270,8 @@ function boundsOf(place: BubblePlace, size: { readonly width: number; readonly h
  * out as it closes. `focus`: each new value has it take the keys, as the
  * find box does as it opens or is asked for again. `inPage`: something of
  * this page lies over the tab, so the bubble is drawn here, under it.
- * `onLeave`: the keys it had went elsewhere, as with a click on the page.
+ * `onLeave`: the keys it had went elsewhere while it was open, as with a
+ * click on the page.
  */
 export function PageBubble({
   bridge,
@@ -325,7 +326,10 @@ export function PageBubble({
 
   // The keys pressed in its own window are the browser's, as in this page; the keys leaving it
   // are the person's click elsewhere.
-  const leave = useEffectEvent(() => onLeave?.());
+  const leave = useEffectEvent(() => {
+    // Closed, it gives the keys back by itself once it has faded out.
+    if (open) onLeave?.();
+  });
   useEffect(() => {
     if (own === null || drawnHere) return;
     const target = own.window;
@@ -387,7 +391,13 @@ export function PageBubble({
       return;
     }
     const takes = open && focus !== null && focusedFor.current !== focus;
-    if (takes) focusedFor.current = focus;
+    if (takes) {
+      focusedFor.current = focus;
+      // The keys come to the bubble itself, as `Esc`, unless something in it has them.
+      const element = boxRef.current;
+      if (element !== null && !element.contains(element.ownerDocument.activeElement))
+        element.focus({ preventScroll: true });
+    }
     bridge.placeBubble({ bubble, bounds, focus: takes });
   }, [views, bridge, bubble, bounds, ready, drawnHere, focus, open]);
   useEffect(() => {
@@ -408,6 +418,7 @@ export function PageBubble({
     <div
       ref={drawBox}
       role={role}
+      tabIndex={-1}
       aria-label={label}
       aria-live={role === "status" ? "polite" : undefined}
       onKeyDown={(event) => {

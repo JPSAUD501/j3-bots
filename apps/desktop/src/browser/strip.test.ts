@@ -826,3 +826,22 @@ describe("an installed app's window", () => {
     assert.isFalse(strip.windows().includes(app));
   });
 });
+
+describe("a pop-up's window", () => {
+  it("holds its tab alone, of either kind, and what it opens goes to a window of the browser", () => {
+    for (const kind of ["shared", "private"] as const) {
+      const strip = empty();
+      const browser = strip.newWindow(kind);
+      strip.openedByPerson(one, kind, null, browser);
+      const popup = strip.openedAsPopup(two, kind);
+      strip.used(popup);
+      assert.strictEqual(strip.front(popup), two);
+      assert.strictEqual(strip.lastUsed(kind), browser);
+      strip.opened(three, kind, two);
+      assert.deepStrictEqual(names(strip.order(browser)), ["one", "three"]);
+      assert.deepStrictEqual(names(strip.order(popup)), ["two"]);
+      strip.closed(two, null);
+      assert.notInclude(strip.windows(), popup);
+    }
+  });
+});

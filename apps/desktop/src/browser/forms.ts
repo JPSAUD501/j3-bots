@@ -33,6 +33,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { WebContents } from "electron";
+import { decodeFrameTree, type FrameNode } from "./frameTree.ts";
 import { paramsAsSent } from "./relay.ts";
 
 // The person's addresses and cards in one shared tab (decisions 0144 and
@@ -123,17 +124,6 @@ const decodeProbe = Schema.decodeUnknownOption(
     }),
   }),
 );
-
-/** A frame of a page's tree, as `Page.getFrameTree` gives it. */
-interface FrameNode {
-  readonly frame: { readonly id: string; readonly securityOrigin: string };
-  readonly childFrames?: ReadonlyArray<FrameNode>;
-}
-const FrameNode: Schema.Codec<FrameNode> = Schema.Struct({
-  frame: Schema.Struct({ id: Schema.String, securityOrigin: Schema.String }),
-  childFrames: Schema.optionalKey(Schema.Array(Schema.suspend(() => FrameNode))),
-});
-const decodeFrameTree = Schema.decodeUnknownOption(Schema.Struct({ frameTree: FrameNode }));
 
 /** A field's box in its page's viewport, in the page's CSS pixels. */
 export type FieldBox = typeof Box.Type;

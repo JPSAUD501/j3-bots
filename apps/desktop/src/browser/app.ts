@@ -48,6 +48,7 @@ import {
   BrowserDownloadsRequest,
   type BrowserWindowKind,
   BrowserHistoryPage,
+  BrowserCertificate,
   BrowserTabHistory,
   BrowserHistoryRequest,
   browserShortcutOf,
@@ -164,7 +165,7 @@ import { isDefault } from "../defaultBrowser.ts";
 import { readVmpSignature } from "../vmpSignature.ts";
 import { commandSender } from "../commands.ts";
 import { opensMenuFromKeys, windowWithControls } from "../windowControls.ts";
-import { BROWSER_WINDOW_SIZE, openingBounds } from "../window.ts";
+import { BROWSER_WINDOW_SIZE, openingBounds, POPUP_WINDOW_SIZE } from "../window.ts";
 import { addressTyped, pastedText, searchFor } from "./address.ts";
 import {
   addressBarOf,
@@ -231,8 +232,9 @@ import {
 import { siteOrigin } from "./permissions.ts";
 import { makeKept } from "./kept.ts";
 import { linkToServer, type ServerLink } from "./link.ts";
-import { makePageCertificates } from "./certificates.ts";
+import { certificateOf, makePageCertificates } from "./certificates.ts";
 import { asksToLeave } from "./pageDialogs.ts";
+import { makePagePopups, type PopupPlace } from "./pagePopups.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { hostResolverOf, sameSecureDns } from "./connections.ts";
 import type { ExtensionHost, HostTab } from "./extensionApi/loaded.ts";
@@ -302,6 +304,7 @@ const encodeHistoryPage = Schema.encodeSync(BrowserHistoryPage);
 const decodeDownloadsRequest = Schema.decodeUnknownOption(BrowserDownloadsRequest);
 const encodeDownloadsPage = Schema.encodeSync(BrowserDownloadsPage);
 const encodeTabHistory = Schema.encodeSync(BrowserTabHistory);
+const encodeCertificate = Schema.encodeSync(BrowserCertificate);
 const decodePresence = Schema.decodeUnknownOption(BrowserPresence);
 const encodeState = Schema.encodeSync(DesktopBrowserState);
 const encodeExtensions = Schema.encodeSync(DesktopExtensions);
@@ -793,6 +796,14 @@ export const serveBrowser = (options: {
     /** What hears that the last of the browser's open windows has closed. */
     const windowClosed = new Set<() => void>();
 
+    /**
+     * The page's address as `ref` shows it: a pop-up's blank page is its own, which the page that
+     * opened it may have written, and any other tab's is a new tab's.
+     */
+    const pageUrl = (ref: BrowserTabRef, contents: WebContents) => {
+      const id = strip.windowOf(ref);
+      return id !== undefined && strip.isPopup(id) ? contents.getURL() : shownUrl(contents);
+    };
     /** The open window that shows `ref`'s strip, if it is open. */
     const paneOf = (ref: BrowserTabRef): Pane | undefined => {
       const id = strip.windowOf(ref);
@@ -806,12 +817,11 @@ export const serveBrowser = (options: {
       }
       return undefined;
     };
-    /** The open window of the browser the person used last, not an app's. */
+    /** The open window of the browser the person used last, not an app's or a pop-up. */
     const lastBrowserPane = (): Pane | undefined => {
       for (const id of strip.byUse()) {
         const pane = panes.get(id);
-        if (pane !== undefined && !pane.window.isDestroyed() && strip.appOf(id) === null)
-          return pane;
+        if (pane !== undefined && !pane.window.isDestroyed() && !strip.holdsOne(id)) return pane;
       }
       return undefined;
     };
@@ -862,6 +872,11 @@ export const serveBrowser = (options: {
       changed: () => changed(),
       toTab: (ref) => show(ref),
       appIcon: options.appIcon,
+    });
+    /** The windows the tabs' pages were not let open. */
+    const popups = makePagePopups({
+      allowed: (page) => permissions.allows(page, page.contents.getURL(), "popups"),
+      changed: () => changed(),
     });
     /** The certificate errors of the tabs' pages, and the ones the person went past. */
     const certificates = makePageCertificates({ changed: () => changed(), runFork });
@@ -1208,6 +1223,8 @@ export const serveBrowser = (options: {
             certificates.automation(tab, automated),
           ),
       },
+      mayOpen: popups.mayOpen,
+      unsecured: (page, url) => permissions.allows(page, url, "unsecured"),
       pagesReady: options.protectedMedia.settled,
       pageSize: (ref) => pageRoom(ref),
       // From before the page's first load, which may be of a tab that wakes.
@@ -1433,8 +1450,9 @@ export const serveBrowser = (options: {
         .toReversed()
         .filter((id) => strip.kindOf(id) === "shared")
         .flatMap((id) => {
-          // An app's window closes with its tab, and opens again from the app (decision 0175).
-          if (strip.appOf(id) !== null) return [];
+          // An app's window closes with its tab, and opens again from the app (decision 0175); a
+          // pop-up is its opener's, which is gone.
+          if (strip.holdsOne(id)) return [];
           const tabs = strip
             .order(id)
             .flatMap((ref) => {
@@ -1641,6 +1659,7 @@ export const serveBrowser = (options: {
         extensionTab: null,
         webApp: null,
         otherBrowser: null,
+        blockedPopups: [],
       } satisfies DesktopBrowserTab;
     };
     const crashedNow = (ref: BrowserTabRef, at: StripTab, crashed: Crashed): DesktopBrowserTab => ({
@@ -1690,7 +1709,7 @@ export const serveBrowser = (options: {
       if (asleep !== undefined) return asleepNow(at, asleep);
       if (tab === undefined || tab.contents.isDestroyed()) return null;
       const { contents } = tab;
-      const url = shownUrl(contents).slice(0, 8192);
+      const url = pageUrl(ref, contents).slice(0, 8192);
       // Where it is made to go shows from then on, though its page may take a moment to be left.
       const heading = tab.dialogs.heading();
       const pending = heading?.to ?? at.pending;
@@ -1715,6 +1734,7 @@ export const serveBrowser = (options: {
                 code: at.failed.code,
                 error: at.failed.error.slice(0, 256),
                 proceed: certificates.proceedOf(tab, at.failed.url),
+                unsecured: at.failed.unsecured,
               },
         unsafe: at.failed === null && certificates.unsafe(tab),
         crashed: false,
@@ -1741,6 +1761,7 @@ export const serveBrowser = (options: {
         extensionTab: extensions.tabId(contents),
         webApp: tab.private ? null : webApps.of(ref, url),
         otherBrowser: otherBrowsers.of(tab),
+        blockedPopups: popups.blocked(ref),
       };
     };
 
@@ -1774,6 +1795,7 @@ export const serveBrowser = (options: {
               ? "page"
               : "window",
         app: strip.appOf(id),
+        popup: strip.isPopup(id),
         sidePanel: extensions.panel(id),
         panels: extensions.panelChoices(id),
       } satisfies DesktopBrowserWindow;
@@ -1968,7 +1990,7 @@ export const serveBrowser = (options: {
         onScreen(pane.window) &&
         bounds !== null &&
         at.failed === null &&
-        shownUrl(tab.contents) !== "";
+        pageUrl(ref, tab.contents) !== "";
       if (shows && covered) {
         if (pane.still === ref) return;
         pane.still = ref;
@@ -2233,6 +2255,21 @@ export const serveBrowser = (options: {
       return { x: x + CASCADE, y: y + CASCADE, width, height, maximized: false };
     };
 
+    /** Where a pop-up asked to be, its page's size the one it asked for, a step from `opener`'s window where it did not say. */
+    const popupPlaceOn = (asked: PopupPlace, opener: BrowserWindowId | undefined): WindowState => {
+      const { size } = POPUP_WINDOW_SIZE;
+      const beside =
+        (opener === undefined ? undefined : panes.get(opener)?.window)?.getNormalBounds() ??
+        screen.getPrimaryDisplay().workArea;
+      return {
+        x: asked.x ?? beside.x + CASCADE,
+        y: asked.y ?? beside.y + CASCADE,
+        width: asked.width ?? size.width,
+        height: (asked.height ?? size.height) + CONTROLS_ROW.webApp,
+        maximized: false,
+      };
+    };
+
     /** Where `id`'s window is on the screen, or was as it was put away; `null` if it never showed. */
     const placeOf = (id: BrowserWindowId): WindowState | null => {
       const pane = panes.get(id);
@@ -2289,23 +2326,26 @@ export const serveBrowser = (options: {
       const open = panes.get(id);
       if (open !== undefined) return open;
       const appId = strip.appOf(id);
+      // An app's window, and a pop-up: one tab under a title bar, which closes with it.
+      const single = strip.holdsOne(id);
+      const sizes = strip.isPopup(id) ? POPUP_WINDOW_SIZE : BROWSER_WINDOW_SIZE;
       // Where it was, whole on a display there now.
       const placed = openingBounds(
         openingPlace(id),
         screen.getAllDisplays().map((display) => display.workArea),
-        BROWSER_WINDOW_SIZE,
+        sizes,
       );
       // A private window is always dark, in the stock look, whatever the person's (decision 0169).
       const kind = strip.kindOf(id) ?? "shared";
-      // Its tab strip is its top row, which its controls share; an app's, its title bar.
+      // Its tab strip is its top row, which its controls share; one for a single tab, its title bar.
       const window = windowWithControls(
-        appId === null
-          ? browserStripRow({ windows: WINDOWS, fills: placed.maximized })
-          : CONTROLS_ROW.webApp,
+        single
+          ? CONTROLS_ROW.webApp
+          : browserStripRow({ windows: WINDOWS, fills: placed.maximized }),
         {
           ...placed.bounds,
-          minWidth: BROWSER_WINDOW_SIZE.min.width,
-          minHeight: BROWSER_WINDOW_SIZE.min.height,
+          minWidth: sizes.min.width,
+          minHeight: sizes.min.height,
           show: false,
           title: appId === null ? BROWSER_NAME : (webApps.get(appId)?.name ?? BROWSER_NAME),
           backgroundColor:
@@ -2423,7 +2463,7 @@ export const serveBrowser = (options: {
         // is asked for first, and the window stays if the person stays on one. A quit under way is
         // not held.
         const closesApp = panes.size === 1 && options.closesWithBrowser();
-        if (!appQuitting && (closesApp || appId !== null || kind === "private")) {
+        if (!appQuitting && (closesApp || single || kind === "private")) {
           const closing = () => (closesApp ? everyTab() : strip.order(id));
           if (askedFirst(closing()).length > 0) {
             event.preventDefault();
@@ -2439,14 +2479,15 @@ export const serveBrowser = (options: {
             return;
           }
         }
-        if (appId !== null) {
+        if (single) {
           // An app's window closes as the app does, its tab with it, as Chrome's; where it was is
-          // kept with the app, which writes it as the app quits.
-          if (opened.revealed)
+          // kept with the app, which writes it as the app quits. A pop-up closes with its tab too.
+          if (appId !== null && opened.revealed)
             webApps.placed(appId, { ...window.getNormalBounds(), maximized: opened.maximized });
           const tabs = [...strip.order(id)];
           browser.evacuate(window);
           if (panes.get(id) === opened) panes.delete(id);
+          places.delete(id);
           for (const ref of tabs) runFork(browser.close(ref));
           strip.dropEmpty(id);
           focusOn(lookedAt());
@@ -2733,7 +2774,7 @@ export const serveBrowser = (options: {
       }
       const point = TabDrag.onScreen(source, at);
       // The windows on the screen of the tabs' kind but the one that follows the pointer, the one
-      // used last first: a window of another kind never takes them, nor an app's, which has no strip.
+      // used last first: a window of another kind never takes them, nor one that has no strip.
       const kind = strip.kindOf(drag.source.id);
       const areas = strip.byUse().flatMap((id) => {
         const pane = panes.get(id);
@@ -2744,7 +2785,7 @@ export const serveBrowser = (options: {
           !pane.revealed ||
           !onScreen(pane.window) ||
           strip.kindOf(id) !== kind ||
-          strip.appOf(id) !== null
+          strip.holdsOne(id)
           ? []
           : [areaOf(pane)];
       });
@@ -2858,7 +2899,12 @@ export const serveBrowser = (options: {
             const { tab, opener } = event;
             // It closed before this was heard, which comes next.
             if (tab.contents.isDestroyed()) return;
-            strip.opened(tab.ref, kindOfTab(tab), opener);
+            if (event.popup === null) strip.opened(tab.ref, kindOfTab(tab), opener);
+            else {
+              const from = opener === null ? undefined : strip.windowOf(opener);
+              const id = strip.openedAsPopup(tab.ref, kindOfTab(tab));
+              places.set(id, popupPlaceOn(event.popup, from));
+            }
             // A tab that crashed or slept has a page once more, under its ref.
             strip.crashed(tab.ref, null);
             cutShort.delete(tab.ref);
@@ -2868,7 +2914,8 @@ export const serveBrowser = (options: {
             watch(tab, event.visits);
             spellIn(tab.contents.session);
             // A page the person opened from their tab comes in front of them.
-            if (opener !== null && !event.background) {
+            if (event.popup !== null) show(tab.ref);
+            else if (opener !== null && !event.background) {
               strip.put(tab.ref);
               focusOn(tab.ref);
             }
@@ -2959,6 +3006,7 @@ export const serveBrowser = (options: {
     /** What the app keeps of `ref`'s page, which is gone. */
     const forgetPage = (ref: BrowserTabRef) => {
       certificates.closed(ref);
+      popups.closed(ref);
       previews.delete(ref);
       passkeys.delete(ref);
       unseen.delete(ref);
@@ -3092,7 +3140,7 @@ export const serveBrowser = (options: {
           // started it; a page's own navigation shows only once it arrives, so the page cannot
           // name another site.
           const asked =
-            (browser.tab(ref)?.takeNavigationAsked() ?? false) &&
+            (browser.tab(ref)?.takeNavigationAsked() ?? null) !== null &&
             (details.initiator === null || details.initiator === undefined);
           strip.failed(ref, tab.failed());
           strip.pending(ref, asked ? details.url : null);
@@ -3724,8 +3772,8 @@ export const serveBrowser = (options: {
     // The page's menu
 
     /**
-     * Opens `url` in a new tab of `kind`: behind the person's, beside `opener`, in its window;
-     * or in front, in `into`.
+     * Opens `url` in a new tab of `kind`: beside `opener`, in its window, behind the person's; or
+     * in front, in `into`.
      */
     const openFromPage = (
       url: string,
@@ -3738,13 +3786,13 @@ export const serveBrowser = (options: {
       runFork(
         Effect.gen(function* () {
           const tab = yield* browser.openForPerson({ private: kind === "private" });
-          if (where._tag === "behind") {
+          if (where._tag !== "front") {
             const { opener } = where;
             strip.openedByPerson(tab.ref, kind, opener, strip.windowOf(opener) ?? personWindow());
           } else strip.openedByPerson(tab.ref, kind, null, where.into);
           yield* browser.personUsed(tab.ref);
           tab.go(url, () => void tab.contents.loadURL(url, load).catch(() => undefined));
-          if (where._tag === "front") show(tab.ref);
+          if (where._tag !== "behind") show(tab.ref);
         }).pipe(Effect.catch((error) => Effect.logWarning("Opening a tab failed", error))),
       );
 
@@ -4299,11 +4347,11 @@ export const serveBrowser = (options: {
         : [tab];
       const elsewhere = strip.byUse().flatMap((other): ReadonlyArray<OtherWindow> => {
         const pane = panes.get(other);
-        // A tab goes only to a window of its own kind, and never into an app's (decision 0175).
+        // A tab goes only to a window of its own kind, and never into one that holds one tab.
         if (
           other === id ||
           strip.kindOf(other) !== strip.kindOf(id) ||
-          strip.appOf(other) !== null ||
+          strip.holdsOne(other) ||
           pane === undefined ||
           pane.window.isDestroyed()
         )
@@ -4355,12 +4403,12 @@ export const serveBrowser = (options: {
         return;
       }
       // Only shared windows of the browser are put away: a private one's tabs close with it,
-      // and an app's window opens from its app.
+      // an app's window opens from its app, and a pop-up from its page.
       const away = strip
         .byUse()
         .filter(
           (id) =>
-            strip.kindOf(id) === "shared" && strip.appOf(id) === null && strip.order(id).length > 0,
+            strip.kindOf(id) === "shared" && !strip.holdsOne(id) && strip.order(id).length > 0,
         )
         .toReversed();
       const starting = !started;
@@ -4600,6 +4648,12 @@ export const serveBrowser = (options: {
         );
       },
       forgetDownloads: downloads.forget,
+      openPopup: (tab, id) => {
+        const askAgain = popups.take(tab.ref, id);
+        if (askAgain === null) return;
+        // The person's doing, so it comes in front of them.
+        runFork(Effect.andThen(browser.personUsed(tab.ref), Effect.promise(askAgain)));
+      },
       history,
       searchEngine: () => defaultEngine(addressBar).url,
       searchEngines: {
@@ -4624,7 +4678,7 @@ export const serveBrowser = (options: {
       show,
       select,
       closeCrashed: (ref) => tabGone(ref, null),
-      revive: (ref, url) => {
+      revive: (ref, to) => {
         const at = strip.at(ref);
         const id = strip.windowOf(ref);
         if (at === undefined || at.crashed === null || id === undefined) return;
@@ -4634,8 +4688,9 @@ export const serveBrowser = (options: {
               ref,
               private: strip.kindOf(id) === "private",
               // A typed address opens alone; else its pages come back, the one it was on shown.
-              url: url ?? at.url,
-              history: url === null ? at.crashed.history : null,
+              url: to?.url ?? at.url,
+              bare: to?.bare ?? false,
+              history: to === null ? at.crashed.history : null,
             })
             .pipe(
               Effect.andThen(() =>
@@ -4747,7 +4802,7 @@ export const serveBrowser = (options: {
             holding: permissions.holding(ref),
             watched: tab.painted() || contents.isBeingCaptured() || downloads.comingFrom(ref),
             pdf: framesOf(contents).some((frame) => isPdfViewer(frame.url)),
-            inApp: strip.appOf(id) !== null,
+            alone: strip.holdsOne(id),
             keptAwake: keptAwake.has(ref),
             helpWaits: browser.helpWaits(ref),
             sent: tab.sent(),
@@ -5242,6 +5297,15 @@ export const serveBrowser = (options: {
             text === "" ? "none" : addressTyped(text) === null ? "words" : "address",
           );
         });
+        ipcMain.handle(IPC_CHANNELS.browserCertificate, async (event, raw: unknown) => {
+          const decoded = decodeRef(raw);
+          if (senderOf(event) === null || Option.isNone(decoded)) return null;
+          const contents = browser.tab(decoded.value)?.contents;
+          const certificate = contents === undefined ? null : await certificateOf(contents);
+          return certificate === null
+            ? null
+            : encodeCertificate({ tab: decoded.value, ...certificate });
+        });
         ipcMain.handle(IPC_CHANNELS.browserTabHistory, (event, raw: unknown) => {
           const decoded = decodeRef(raw);
           if (senderOf(event) === null || Option.isNone(decoded)) return null;
@@ -5359,6 +5423,7 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPrint);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPrintPlace);
           ipcMain.removeHandler(IPC_CHANNELS.browserDownloads);
+          ipcMain.removeHandler(IPC_CHANNELS.browserCertificate);
           ipcMain.removeHandler(IPC_CHANNELS.browserTabHistory);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserReaderLook);
           ipcMain.removeHandler(IPC_CHANNELS.browserReaderLookNow);

@@ -48,6 +48,9 @@ import {
 import { useOverlayLook } from "./overlayLook";
 import { ExtensionReviewDialog } from "./extensions/ExtensionReview";
 import { ExtensionSidePanel } from "./extensions/SidePanel";
+import { CLOSED_BY_PRESS_MS, useIconBubble } from "./iconBubble";
+import { PopupBar } from "./PopupBar";
+import { PopupsBubble, PopupsIcon } from "./PopupsBubble";
 import { CLOSED_FIND, FindBar, type FindBox } from "./FindBar";
 import { FullScreenNotice } from "./FullScreenNotice";
 import { ClearDataDialog } from "./internal/ClearDataDialog";
@@ -99,12 +102,6 @@ const newTabRef = () =>
       .replaceAll("/", "_")
       .replace(/=+$/, ""),
   );
-
-/**
- * How soon after a bubble at the address's end lost the keys a press on its
- * icon is the same click: the one that closed it, which does not open it again.
- */
-const CLOSED_BY_PRESS_MS = 300;
 
 /** Asked for only when a site or proxy asks for a login over HTTP, so it is fetched then. */
 const SiteSignInStrip = deferred(() =>
@@ -191,11 +188,6 @@ export function DesktopBrowser({
   const [zoomAnchor, setZoomAnchor] = useState<HTMLButtonElement | null>(null);
   const [zoomFocus, setZoomFocus] = useState<number | null>(null);
   const zoomLeftAt = useRef(Number.NEGATIVE_INFINITY);
-  // The bubble that offers another browser for protected video, the icon it hangs under, and each ask for it to take the keys.
-  const [otherOpenOn, setOtherOpenOn] = useState<BrowserTabRef | null>(null);
-  const [otherAnchor, setOtherAnchor] = useState<HTMLButtonElement | null>(null);
-  const [otherFocus, setOtherFocus] = useState<number | null>(null);
-  const otherLeftAt = useRef(Number.NEGATIVE_INFINITY);
   // What a site asks: the ask folded away under its icon, the icon, and each ask for its keys.
   const [folded, setFolded] = useState<string | null>(null);
   const [chipAnchor, setChipAnchor] = useState<HTMLButtonElement | null>(null);
@@ -342,6 +334,8 @@ export function DesktopBrowser({
   // The installed app whose window this is (decision 0175): its title bar, in place of the strip and the bar.
   const appId = state === null ? null : (windowHere(state)?.app ?? null);
   const app = appId === null ? null : (state?.apps.find((each) => each.id === appId) ?? null);
+  // A window a page opened at a size of its own: a bar to read its site on, in their place too.
+  const popup = state !== null && windowHere(state)?.popup === true;
   const hold = tab === null ? null : (presence?.hold(tab.ref) ?? null);
   const named = usePageNamer();
   // Maximized or filling the screen, its tabs reach the top edge, as Chrome's do.
@@ -405,7 +399,8 @@ export function DesktopBrowser({
       times: (was?.times ?? 0) + 1,
     }));
   };
-  const closeZoom = useCallback(() => {
+  const closeZoom = useCallback(() => setZoomShown(null), []);
+  const leaveZoom = useCallback(() => {
     zoomLeftAt.current = performance.now();
     setZoomShown(null);
   }, []);
@@ -421,23 +416,12 @@ export function DesktopBrowser({
     setZoomFocus((was) => (was ?? 0) + 1);
   };
   const zoomOpen = zoomShown !== null && zoomShown.tab === ref;
-  const closeOther = useCallback(() => {
-    otherLeftAt.current = performance.now();
-    setOtherOpenOn(null);
-  }, []);
-  /** The icon pressed: its bubble opens until the person clicks elsewhere, or closes. */
-  const pressOther = (keys: boolean) => {
-    if (ref === null) return;
-    if (
-      !keys &&
-      (otherOpenOn === ref || performance.now() - otherLeftAt.current < CLOSED_BY_PRESS_MS)
-    ) {
-      setOtherOpenOn(null);
-      return;
-    }
-    setOtherOpenOn(ref);
-    setOtherFocus((was) => (was ?? 0) + 1);
-  };
+  const otherBubble = useIconBubble(ref, tab !== null && tab.otherBrowser !== null);
+  const popupsBubble = useIconBubble(ref, tab !== null && tab.blockedPopups.length > 0);
+  const popupsIcon = (inTitle: boolean) =>
+    tab === null || tab.blockedPopups.length === 0 ? undefined : (
+      <PopupsIcon bubble={popupsBubble} tab={tab} inTitle={inTitle} />
+    );
   // What the site in front asks: a link for another app in a dialog over the page, anything else
   // in a bubble, unless folded away, or under the site's info while that is open.
   const asking = tab?.asking ?? null;
@@ -855,6 +839,27 @@ export function DesktopBrowser({
     };
   }, [bubbleWindows]);
 
+  // What stands beside the address, in the toolbar as in a pop-up's bar.
+  const loginKey =
+    tab === null || logins === undefined || fitting.length === 0 ? undefined : (
+      <LoginKey
+        tab={tab}
+        logins={logins}
+        fitting={fitting}
+        onNotice={setLoginNotice}
+        onOpen={(open) => onCover("logins", open)}
+      />
+    );
+  const chip =
+    bubbled === null ? undefined : (
+      <SitePromptChip
+        prompt={bubbled}
+        open={promptOpen}
+        anchor={setChipAnchor}
+        onPress={pressChip}
+      />
+    );
+
   return (
     // The browser's chrome moves as Chrome's, the shared menus and buttons in it too (decision 0172).
     <MotionProfileContext value="browser">
@@ -871,6 +876,21 @@ export function DesktopBrowser({
                 if (ref !== null) openFind(ref, "open");
               }}
               onPrint={() => print(tab)}
+              onCover={onCover}
+              popups={popupsIcon(true)}
+            />
+          ) : popup ? (
+            <PopupBar
+              bridge={bridge}
+              tab={tab}
+              chip={chip}
+              trailing={
+                <>
+                  {popupsIcon(true)}
+                  {loginKey}
+                </>
+              }
+              command={command}
               onCover={onCover}
             />
           ) : (
@@ -903,7 +923,7 @@ export function DesktopBrowser({
             </div>
           )}
           <div className="flex min-h-0 flex-1 flex-col bg-background">
-            {!bare && app === null && (
+            {!bare && app === null && !popup && (
               <Toolbar
                 bridge={bridge}
                 extensions={extensions}
@@ -919,17 +939,7 @@ export function DesktopBrowser({
                 homeButton={state?.homeButton ?? false}
                 mac={mac}
                 addressRef={addressRef}
-                address={
-                  tab === null || logins === undefined || fitting.length === 0 ? undefined : (
-                    <LoginKey
-                      tab={tab}
-                      logins={logins}
-                      fitting={fitting}
-                      onNotice={setLoginNotice}
-                      onOpen={(open) => onCover("logins", open)}
-                    />
-                  )
-                }
+                address={loginKey}
                 onCover={onCover}
                 downloadsOpen={downloadsOpen !== null}
                 downloadsAlone={downloadsOpen === "alone"}
@@ -986,23 +996,11 @@ export function DesktopBrowser({
                 }
                 otherBrowser={
                   tab === null || tab.otherBrowser === null ? undefined : (
-                    <OtherBrowserIcon
-                      open={otherOpenOn === tab.ref}
-                      anchor={setOtherAnchor}
-                      onPress={pressOther}
-                    />
+                    <OtherBrowserIcon bubble={otherBubble} tab={tab} />
                   )
                 }
-                chip={
-                  bubbled === null ? undefined : (
-                    <SitePromptChip
-                      prompt={bubbled}
-                      open={promptOpen}
-                      anchor={setChipAnchor}
-                      onPress={pressChip}
-                    />
-                  )
-                }
+                popups={popupsIcon(false)}
+                chip={chip}
                 readingList={
                   reading
                     ? {
@@ -1045,7 +1043,7 @@ export function DesktopBrowser({
                 command={command}
               />
             )}
-            {!bare && app === null && bar && bookmarks !== null && (
+            {!bare && app === null && !popup && bar && bookmarks !== null && (
               <BookmarksBar
                 bookmarks={bookmarks}
                 saved={barSaved}
@@ -1189,16 +1187,21 @@ export function DesktopBrowser({
             focus={zoomFocus}
             command={command}
             onClose={closeZoom}
+            onLeave={leaveZoom}
           />
           <OtherBrowserBubble
             bridge={bridge}
             tab={tab}
-            openOn={otherOpenOn}
-            anchor={otherAnchor}
+            bubble={otherBubble}
             inPage={bubblesInPage}
-            focus={otherFocus}
             command={command}
-            onClose={closeOther}
+          />
+          <PopupsBubble
+            bridge={bridge}
+            tab={tab}
+            bubble={popupsBubble}
+            inPage={bubblesInPage}
+            command={command}
           />
           {tab !== null && asking !== null && (
             <SitePrompt

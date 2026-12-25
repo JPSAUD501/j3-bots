@@ -3,7 +3,7 @@
 // apps/desktop/src/preview/DesktopBrowserHost.ts (`setFocusEmulation`, MIT License,
 // Copyright (c) 2026 T3 Tools Inc.; see apps/desktop/NOTICE), as phase 0 measured it:
 // focus emulation and background throttling off, only for as long as it is needed.
-import { type DriverPage, makeDriverPage, type PageReach } from "@j3-bots/browser";
+import { type DriverPage, makeDriverPage, type PageReach, securedAddress } from "@j3-bots/browser";
 import { BrowserHostError, type BrowserTabRef } from "@j3-bots/contracts";
 import { browserShortcutOf } from "@j3-bots/desktop-bridge/shortcuts";
 import * as Effect from "effect/Effect";
@@ -12,6 +12,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import {
+  type HandlerDetails,
   nativeTheme,
   type WebContents,
   type WebContentsView,
@@ -19,11 +20,12 @@ import {
 } from "electron";
 import { watchClearedSites } from "./clearedSites.ts";
 import { makeInputHold } from "./hold.ts";
-import { asksToLeave, type PageDialogs, watchPageDialogs } from "./pageDialogs.ts";
+import { asksToLeave, type Asker, type PageDialogs, watchPageDialogs } from "./pageDialogs.ts";
 import { watchPageEdits } from "./pageEdits.ts";
 import { appScheme, frameMayStart } from "./policy.ts";
 import { type ProtectedVideoWatch, watchProtectedVideo } from "./protectedVideo.ts";
 import { paramsAsSent, relayPage } from "./relay.ts";
+import { type SecureFirst, watchSecureFirst } from "./secureFirst.ts";
 import { restoreHistory, shownPage, type TabHistory } from "./tabHistory.ts";
 
 /** A protocol version the debugger of Electron 44's Chromium speaks. */
@@ -34,6 +36,8 @@ const DEBUGGER_PROTOCOL = "1.3";
  * theirs: a download it begins, a visit, a pop-up it opens.
  */
 const LED_WINDOW_MS = 5_000;
+
+const BLANK_URL = "about:blank";
 
 /** What Chromium draws a page with no color of its own on. */
 const PAGE_CANVAS = "#ffffff";
@@ -77,12 +81,42 @@ const decodeAttached = Schema.decodeUnknownOption(
   }),
 );
 const decodeDetached = Schema.decodeUnknownOption(Schema.Struct({ sessionId: Schema.String }));
+/** A window a frame of the page opens, as the debugger tells it, and whether Chromium counts it as someone's doing. */
+const WindowTold = Schema.Struct({
+  url: Schema.String,
+  userGesture: Schema.Boolean,
+  windowFeatures: Schema.Array(Schema.String),
+});
+type WindowTold = typeof WindowTold.Type;
+const decodeWindowTold = Schema.decodeUnknownOption(WindowTold);
+/** The address a window with none opens at: the debugger names it as the page wrote it. */
+const opensAt = (url: string) => (url === "" ? BLANK_URL : url);
 
 /** A page that did not load: the address it was going to, and Chromium's network error. */
 export interface FailedLoad {
   readonly url: string;
   readonly code: number;
   readonly error: string;
+  /** Its site gave no secure connection: it waits for the person to go on to it as it is (secureFirst.ts). */
+  readonly unsecured: boolean;
+  /** The person typed it with no scheme, and it is tried again the same way. */
+  readonly bare: boolean;
+}
+
+/** The window a page opens now, as far as the debugger tells who asked for it. */
+export interface WindowAsked {
+  /**
+   * Whether someone led it: a click or a key, the person's or a bot's, or a
+   * bot's answer to the page's dialog, each of which opens one.
+   */
+  readonly led: boolean;
+  /** What asked for it, or `null` where that is not sure. */
+  readonly by: {
+    /** The debugger's session of the asking frame's process: the page's (`""`), or a frame's of another site. */
+    readonly session: string;
+    /** Whether the window was to know nothing of what opened it, as a link's to a new tab is. */
+    readonly noopener: boolean;
+  } | null;
 }
 
 /** A tab's page from before it loads anything, for what must hear its first load. */
@@ -101,8 +135,26 @@ export interface TabPage {
    * them; a menu it asks for shows.
    */
   readonly personLed: () => boolean;
+  /**
+   * Whether what the page does now is the server's doing: an action the
+   * server asked for runs, or ran just before, and the person here has not
+   * used the tab since. The server's hands are a bot's tools and a person's
+   * input from a viewer elsewhere, never its reading of the page. A download
+   * the page begins now is the server's; a visit, the bots'.
+   */
+  readonly botLed: () => boolean;
+  /** Who led and who asked for the window the page opens now. Asked once for each window. */
+  readonly windowAsked: (asked: Pick<HandlerDetails, "url" | "disposition">) => WindowAsked;
+  /** The window the page asked for opens: a bot's action that led to it says so. */
+  readonly windowOpens: () => void;
   /** Whether the person used the page after a bot last drove it. */
   readonly personLatest: () => boolean;
+  /**
+   * Whether a visit the page begins now is the person's, not the server's: on a tab with a bot on
+   * it, only one they led; on any other, all but where the server's hand was the last on it, or
+   * woke it. Theirs is asked for securely first (secureFirst.ts).
+   */
+  readonly personVisits: () => boolean;
   /** When the person last used the page or the tab (`performance.now()`), or never (`-Infinity`). */
   readonly personUsedAt: () => number;
   /** Why its page is the browser's error page, if it is. */
@@ -136,14 +188,6 @@ export interface DesktopTab extends TabPage {
    * (verified on Linux, Electron 44): a fill uses none.
    */
   readonly holding: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
-  /**
-   * Whether what the page does now is the server's doing: an action the
-   * server asked for runs, or ran just before, and the person here has not
-   * used the tab since. The server's hands are a bot's tools and a person's
-   * input from a viewer elsewhere, never its reading of the page. A download
-   * the page begins now is the server's; a visit, the bots'.
-   */
-  readonly botLed: () => boolean;
   /** The person used the tab from the app: its address bar, back, reload. */
   readonly personUsed: () => void;
   /**
@@ -160,27 +204,35 @@ export interface DesktopTab extends TabPage {
   /**
    * Has the page go somewhere by `start`, as the person asked, once nothing of its own holds it
    * (pageDialogs.ts). Every navigation the app starts for them goes through here. `to`: the
-   * address to show meanwhile, or `null` to leave the page's own. `dropped` is told where the
-   * page goes elsewhere, or closes, before that.
+   * address to show meanwhile, or `null` to leave the page's own; `bare` where they gave it with
+   * no scheme. `dropped` is told where the page goes elsewhere, or closes, before that.
    */
-  readonly go: (to: string | null, start: () => void, dropped?: () => void) => void;
+  readonly go: (
+    to: string | null,
+    start: () => void,
+    how?: { readonly bare?: boolean; readonly dropped?: () => void },
+  ) => void;
   /**
    * Has a tab on its blank page go to its first one: the page it was given
-   * to show, or the address `url`. `through`: the bot's navigation there,
-   * which goes on for as long as the tab does; left out, the person's. Ends
+   * to show, or the address `url`, `bare` where the person gave it with no
+   * scheme. `through`: the bot's navigation there, which goes on for as long
+   * as the tab does; left out, the person's, or `forServer` where the server
+   * needs the page, for a bot or a viewer elsewhere. Ends
    * once a page came, to load in its own time, or failed. Answers `false`
    * when nothing came, as of a load stopped, a download or an address with
    * nothing to show, which leaves the tab on its blank page.
    */
   readonly toFirst: (to: {
     readonly url?: string | undefined;
+    readonly bare?: boolean | undefined;
     readonly through?: Effect.Effect<void> | undefined;
+    readonly forServer?: boolean | undefined;
   }) => Effect.Effect<boolean>;
   /**
-   * Whether the person or a bot asked for the navigation the page starts now,
-   * through the app or the bot's tools; forgets it, as one ask starts one.
+   * Who asked for the navigation the page starts now, the person or a bot, through the app or the
+   * bot's tools, or `null` for no one; forgets it, as one ask starts one.
    */
-  readonly takeNavigationAsked: () => boolean;
+  readonly takeNavigationAsked: () => Asker | null;
 }
 
 export interface DesktopTabEvents {
@@ -251,11 +303,18 @@ export const takeTab = (options: {
   /** What a view of its own waits for before its first page: protected video set up (protectedMedia.ts). */
   readonly pagesReady: Effect.Effect<void>;
   readonly coming: (page: TabPage) => Effect.Effect<void, never, Scope.Scope>;
+  /** A pop-up of the person's doing, not the server's: its first page is asked for securely first. */
+  readonly personsPopup: boolean;
+  /** Whether the person goes on to the site `page` goes to at `url` with no secure connection. */
+  readonly unsecured: (page: TabPage, url: string) => boolean;
   readonly mintId: () => string;
 }): Effect.Effect<DesktopTab, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const { view, events } = options;
     const contents = view.webContents;
+    // Each watch of the tab hears the debugger by itself: a set number of them, past the ten that
+    // Node takes for a leak.
+    contents.debugger.setMaxListeners(20);
 
     const guard = (event: {
       readonly url: string;
@@ -291,19 +350,22 @@ export const takeTab = (options: {
     /** The server's actions running on the page now. */
     let acting = 0;
     let personAt = Number.NEGATIVE_INFINITY;
-    /** A navigation the person or a bot asked for, not started yet. */
-    let navigationAsked = false;
+    /** The server has the tab, with no hand on its page yet: it woke it, or a page it led opened it. */
+    let serversOwn = options.adopted && !options.personsPopup;
+    /** Who asked for a navigation not started yet: the person, or a bot. */
+    let navigationAsked: Asker | null = null;
     const takeNavigationAsked = () => {
       const asked = navigationAsked;
-      navigationAsked = false;
+      navigationAsked = null;
       return asked;
     };
     const dialogs = yield* watchPageDialogs(contents, {
       changed: events.dialogs,
       opensApp: (url) => appScheme(url) !== null,
-      navigationAsked: () => {
-        navigationAsked = true;
+      askNavigation: (by) => {
+        navigationAsked = by;
       },
+      navigationAsked: () => navigationAsked,
       takeNavigationAsked,
       mintId: options.mintId,
     });
@@ -349,6 +411,7 @@ export const takeTab = (options: {
       if (pressesInFlight === 0 && POINTING.has(input.type)) personUsing();
     });
 
+    let secureFirst: SecureFirst | null = null;
     let failedLoad: FailedLoad | null = null;
     contents.on("did-start-navigation", (details) => {
       if (details.isMainFrame && !details.isSameDocument && !asksToLeave(details.url))
@@ -356,23 +419,135 @@ export const takeTab = (options: {
     });
     contents.on("did-fail-load", (_event, code, error, url, isMainFrame) => {
       // -3: cut short by another navigation, or stopped; not a failure to show.
-      if (isMainFrame && code !== -3 && !asksToLeave(url)) failedLoad = { url, code, error };
+      if (isMainFrame && code !== -3 && !asksToLeave(url))
+        failedLoad = {
+          url,
+          code,
+          error,
+          unsecured: secureFirst?.unsecured(url) ?? false,
+          bare: secureFirst?.bare(url) ?? false,
+        };
     });
     let automated = options.automated;
+    /** The window each of the page's processes opens now, as its session told it. */
+    const opens = new Map<
+      string,
+      {
+        readonly url: string;
+        readonly noopener: boolean;
+        /** Someone's click or key led it, and led no other window yet. */
+        led: boolean;
+      }
+    >();
+    /**
+     * Keeps the window `session` told of until it is asked about, or its process answers a command:
+     * it waits on the ask, so its answer comes after it. A frame that may open none, as an ad's in
+     * a sandbox, tells of one that is never asked about (**verified** on Linux, Electron 44), which
+     * would be taken for the next one at that address, a click's too.
+     */
+    const windowTold = (session: string, { url, userGesture, windowFeatures }: WindowTold) => {
+      const told = {
+        url: opensAt(url),
+        noopener: windowFeatures.includes("noopener"),
+        led: userGesture,
+      };
+      opens.set(session, told);
+      const over = () => {
+        if (opens.get(session) === told) opens.delete(session);
+      };
+      contents.debugger
+        .sendCommand("Runtime.getIsolateId", {}, session === "" ? undefined : session)
+        .then(over, over);
+    };
+    /**
+     * A bot answers the page's dialog, whose script goes on: a window it opens then is of the
+     * answer. Chromium counts it as no one's where the click that led to the dialog is more than
+     * 5 s old, as a bot's answer often is (**verified** on Linux, Electron 44).
+     */
+    let answering = false;
+    contents.on("did-navigate", () => {
+      answering = false;
+    });
+    /** What the driver has told of each window that opens. */
+    const windowListeners = new Set<() => void>();
+    // Not while a press of the bot's is on its way: the press, and what it opens, is the bot's.
+    const personLed = () =>
+      pressesInFlight === 0 && personAt > botAt && performance.now() - personAt <= LED_WINDOW_MS;
+    const botLed = () =>
+      botAt > personAt && (acting > 0 || performance.now() - botAt <= LED_WINDOW_MS);
     const tabPage: TabPage = {
       ref: options.ref,
       private: options.private,
       contents,
       dialogs,
       automated: () => automated,
-      // Not while a press of the bot's is on its way: the press, and what it opens, is the bot's.
-      personLed: () =>
-        pressesInFlight === 0 && personAt > botAt && performance.now() - personAt <= LED_WINDOW_MS,
+      personLed,
+      botLed,
+      windowAsked: ({ url, disposition }) => {
+        const told = [...opens].filter(([, each]) => each.url === opensAt(url));
+        const [first, another] = told;
+        // The debugger tells of it before the window is asked for (**verified** on Linux, Electron
+        // 44), but for a link opened with the middle button or Ctrl, which opens through the
+        // browser, and before it is attached, on a pop-up's first page. Such a link opens behind
+        // only while a real press of either is handled: a script's opens in front (**verified**).
+        if (first === undefined)
+          return {
+            led: disposition === "background-tab" || personLed() || botLed(),
+            by: null,
+          };
+        // One answer leads one window, as one click does.
+        const answered = answering;
+        answering = false;
+        // Two processes that open the same address at once: this window may be either's, and what
+        // one does by itself does not take the click from the other.
+        if (another !== undefined) {
+          const clicked = told.find(([, each]) => each.led)?.[1];
+          if (clicked !== undefined) clicked.led = false;
+          return { led: answered || clicked !== undefined, by: null };
+        }
+        const [session, { led, noopener }] = first;
+        opens.delete(session);
+        return { led: answered || led, by: { session, noopener } };
+      },
+      windowOpens: () => {
+        for (const listener of windowListeners) listener();
+      },
       personLatest: () => personAt > botAt,
+      personVisits: () =>
+        automated
+          ? personLed()
+          : personAt > botAt || (botAt === Number.NEGATIVE_INFINITY && !serversOwn),
       personUsedAt: () => personAt,
       failed: () => failedLoad,
     };
     yield* options.coming(tabPage);
+
+    // A pop-up's first page comes before its debugger can be attached, which asks for a plain page
+    // securely first: such a one is held, and so is one it is sent on to, and gone to once it is.
+    // Held, it has sent nothing there (**verified** on Linux, Electron 44).
+    let firstHeld: string | null = null;
+    /** The page held is gone to. */
+    let toHeld = false;
+    const holdFirst = (
+      event: Electron.Event<
+        Electron.WebContentsWillNavigateEventParams | Electron.WebContentsWillRedirectEventParams
+      >,
+    ) => {
+      if (event.defaultPrevented || !event.isMainFrame) return;
+      if (securedAddress(event.url) === null) return;
+      if (options.unsecured(tabPage, event.url)) return;
+      event.preventDefault();
+      firstHeld = event.url;
+    };
+    if (options.adopted && options.personsPopup && !options.sent) {
+      contents.on("will-navigate", holdFirst);
+      contents.on("will-redirect", holdFirst);
+    }
+    /** Has the pop-up's page go to `url` by itself, which keeps the page that opened it. */
+    const replaceWith = (url: string) =>
+      contents.mainFrame
+        .executeJavaScript(`location.replace(${JSON.stringify(url)});0`)
+        .catch(() => undefined);
 
     // A tab of its own loads its blank page first, or the pages it had; a pop-up, the address
     // its opener gave. Chromium takes a tab's pages only before it has loaded any.
@@ -381,14 +556,20 @@ export const takeTab = (options: {
     const restored = options.adopted || history === null ? null : restoreHistory(contents, history);
     if (!options.adopted && restored === null) {
       yield* Effect.tryPromise({
-        try: () => contents.loadURL("about:blank"),
+        try: () => contents.loadURL(BLANK_URL),
         catch: (cause) => failed(`The tab did not open: ${String(cause)}`),
       });
     }
     /** The tab goes to the page it was given to show. */
     let toOwn = false;
-    if (restored === null) yield* settled(contents);
-    else {
+    if (restored === null) {
+      yield* settled(contents);
+      // The driver needs a page to be there.
+      if (firstHeld !== null && contents.getURL() === "")
+        yield* Effect.all([settled(contents), Effect.promise(() => replaceWith(BLANK_URL))], {
+          concurrency: "unbounded",
+        });
+    } else {
       yield* Effect.promise(() => restored.ready);
       const arrived = () => {
         contents.off("did-navigate", arrived);
@@ -433,15 +614,20 @@ export const takeTab = (options: {
       void contents.debugger
         .sendCommand("Emulation.setAutomationOverride", { enabled: automated }, sessionId)
         .catch(() => undefined);
-    contents.debugger.on("message", (_event, method, params) => {
-      if (method === "Target.attachedToTarget") {
+    contents.debugger.on("message", (_event, method, params, sessionId) => {
+      if (method === "Page.windowOpen") {
+        const told = decodeWindowTold(params);
+        if (Option.isSome(told)) windowTold(sessionId, told.value);
+      } else if (method === "Target.attachedToTarget") {
         const attached = decodeAttached(params);
         if (Option.isNone(attached) || attached.value.targetInfo.type !== "iframe") return;
         frames.add(attached.value.sessionId);
         if (automated) tell(attached.value.sessionId);
       } else if (method === "Target.detachedFromTarget") {
         const detached = decodeDetached(params);
-        if (Option.isSome(detached)) frames.delete(detached.value.sessionId);
+        if (Option.isNone(detached)) return;
+        frames.delete(detached.value.sessionId);
+        opens.delete(detached.value.sessionId);
       }
     });
     if (automated) tell();
@@ -460,6 +646,7 @@ export const takeTab = (options: {
     const ownBindings = new Set<string>();
     const relayed = yield* relayPage(contents, {
       ownBinding: (name) => ownBindings.has(name),
+      acting: () => acting > 0,
       ownDialog: dialogs.speaksUnseen,
       through: (method, send) =>
         NAVIGATING.test(method)
@@ -520,6 +707,15 @@ export const takeTab = (options: {
         ownBindings.add(binding);
       },
     };
+    secureFirst = yield* watchSecureFirst({
+      contents,
+      mainFrame: relayed.mainFrame,
+      dialogs,
+      persons: () => toHeld || tabPage.personVisits(),
+      allowed: (url) => options.unsecured(tabPage, url),
+    });
+    contents.off("will-navigate", holdFirst);
+    contents.off("will-redirect", holdFirst);
     // A pop-up's page may have failed before the driver could hear of it.
     const failedFirst = tabPage.failed();
     const driving = yield* makeDriverPage({
@@ -529,6 +725,10 @@ export const takeTab = (options: {
       // The person at this computer answers with their key, or cancels.
       passkeys: { mode: "wait", reach },
       leaving: dialogs.leaving,
+      windowOpens: (listener) => {
+        windowListeners.add(listener);
+        return () => windowListeners.delete(listener);
+      },
       loadError:
         failedFirst === null
           ? null
@@ -588,7 +788,20 @@ export const takeTab = (options: {
               )
             : byServer(driving.navigate(to, navigation)),
         ),
-      answerDialog: (accept, promptText) => byServer(driving.answerDialog(accept, promptText)),
+      answerDialog: (accept, promptText) =>
+        byServer(
+          Effect.acquireUseRelease(
+            Effect.sync(() => {
+              // A page that is left opens none, and the one that comes was not answered.
+              answering = !dialogs.leaving.waits();
+            }),
+            () => driving.answerDialog(accept, promptText),
+            () =>
+              Effect.sync(() => {
+                answering = false;
+              }),
+          ),
+        ),
       input: (input) => using(driving.input(input)),
       fill: (request) => using(driving.fill(request)),
       fillForm: (request) => using(driving.fillForm(request)),
@@ -625,7 +838,8 @@ export const takeTab = (options: {
       Effect.callback<boolean>((resume) => {
         const gone = () => resume(Effect.succeed(false));
         const stopped = () => {
-          if (!contents.isLoading()) resume(Effect.succeed(failedLoad !== null));
+          if (!contents.isLoading() && secureFirst?.turning() !== true)
+            resume(Effect.succeed(failedLoad !== null));
         };
         contents.on("did-stop-loading", stopped);
         contents.once("render-process-gone", gone);
@@ -664,10 +878,31 @@ export const takeTab = (options: {
     });
     const toFirst: DesktopTab["toFirst"] = Effect.fn("DesktopTab.toFirst")(function* ({
       url,
+      bare = false,
       through,
+      forServer = false,
     }) {
+      if (forServer) serversOwn = true;
+      if (firstHeld !== null) {
+        const first = firstHeld;
+        firstHeld = null;
+        toHeld = true;
+        const came = yield* Effect.raceFirst(
+          navigated,
+          loadOver(() => void replaceWith(first)),
+        );
+        toHeld = false;
+        // The blank page it was held on is none of the person's to go back to.
+        const { navigationHistory } = contents;
+        if (
+          navigationHistory.length() > 1 &&
+          navigationHistory.getEntryAtIndex(0).url === BLANK_URL
+        )
+          navigationHistory.removeEntryAtIndex(0);
+        return came;
+      }
       const to = url ?? shown?.url;
-      if (to === undefined || to === "about:blank") {
+      if (to === undefined || to === BLANK_URL) {
         if (url !== undefined) restored?.staysBlank();
         return true;
       }
@@ -677,7 +912,14 @@ export const takeTab = (options: {
       const start = toOwn ? (restored?.toShown ?? load) : load;
       const over =
         through === undefined
-          ? loadOver(() => dialogs.go("person", to, start))
+          ? // The pages of a tab a bot is on, as it wakes, are asked for as that bot's.
+            loadOver(() =>
+              dialogs.go(
+                toOwn && !tabPage.personVisits() ? "bot" : bare ? "typed" : "person",
+                to,
+                start,
+              ),
+            )
           : Effect.gen(function* () {
               // The bot hears what came of it first, as its tab may be let go for it.
               yield* Fiber.await(yield* Effect.forkIn(through, scope));
@@ -706,13 +948,13 @@ export const takeTab = (options: {
       painted: () => painters > 0,
       painting,
       holding,
-      botLed: () => botAt > personAt && (acting > 0 || performance.now() - botAt <= LED_WINDOW_MS),
       personUsed: () => {
         personAt = performance.now();
       },
       personKeyTaken: personUsing,
       automation,
-      go: (to, start, dropped) => dialogs.go("person", to, start, dropped),
+      go: (to, start, how) =>
+        dialogs.go(how?.bare === true ? "typed" : "person", to, start, how?.dropped),
       takeNavigationAsked,
     };
   });

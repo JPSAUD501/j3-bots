@@ -22,11 +22,20 @@ const isCertificateError = (code: number) => code <= -200 && code > -300;
  * Whether the bar says "Not secure" for the tab, as Chromium does: a plain
  * `http:` page anywhere but this computer, and an address whose certificate
  * this browser could not trust, failed or gone past (`dangerous`, in red).
+ * A site that gave no secure connection, whose page waits for the person to
+ * go on, is one of the first. Nothing is said of a page on its way: a plain
+ * address may well open securely.
  */
 export const notSecure = (tab: DesktopBrowserTab): "plain" | "dangerous" | null => {
-  if (tab.failed !== null) return isCertificateError(tab.failed.code) ? "dangerous" : null;
-  if (tab.unsafe && tab.pending === null) return "dangerous";
-  const parsed = URL.parse(tab.pending ?? tab.url);
+  if (tab.failed !== null)
+    return isCertificateError(tab.failed.code)
+      ? "dangerous"
+      : tab.failed.unsecured
+        ? "plain"
+        : null;
+  if (tab.pending !== null) return null;
+  if (tab.unsafe) return "dangerous";
+  const parsed = URL.parse(tab.url);
   return parsed !== null && parsed.protocol === "http:" && !LOOPBACK.test(parsed.hostname)
     ? "plain"
     : null;
@@ -34,6 +43,7 @@ export const notSecure = (tab: DesktopBrowserTab): "plain" | "dangerous" | null 
 
 /** Why a page did not open, in the words the page area has for it. */
 export type FailedCause =
+  | "unsecured"
   | "certificate"
   | "notFound"
   | "refused"
@@ -43,8 +53,15 @@ export type FailedCause =
   | "insecure"
   | "other";
 
-/** The cause of Chromium's network error `code` (net/base/net_error_list.h). */
-export const failedCause = (code: number): FailedCause => {
+/**
+ * The cause of what `failed` a page, by Chromium's network error (net/base/net_error_list.h), but
+ * for a site with no secure connection, which the browser did not open by itself.
+ */
+export const failedCause = ({
+  code,
+  unsecured,
+}: NonNullable<DesktopBrowserTab["failed"]>): FailedCause => {
+  if (unsecured) return "unsecured";
   if (isCertificateError(code)) return "certificate";
   switch (code) {
     case -105: // NAME_NOT_RESOLVED

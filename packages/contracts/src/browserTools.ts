@@ -387,6 +387,11 @@ export const BrowserPageState = Schema.Struct({
   title: Schema.String,
   loading: Schema.Boolean,
   loadError: Schema.NullOr(BrowserLoadError),
+  /**
+   * The page came over plain `http:`, from another computer than the browser's: anyone on the
+   * way can read or change it. Left out by a host that does not say.
+   */
+  notSecure: Schema.optionalKey(Schema.Literal(true)),
   dialog: Schema.NullOr(BrowserDialog),
   /** The page's passkey request, from a host that watches them; a host before 0.22 never sends it. */
   passkey: Schema.optionalKey(Schema.NullOr(BrowserPasskey)),

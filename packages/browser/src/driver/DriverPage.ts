@@ -32,6 +32,7 @@ import {
   DEFAULT_BROWSER_TIMEOUT_MS,
   MAX_BROWSER_EVALUATE_RESULT_BYTES,
   MAX_BROWSER_SNAPSHOT_LENGTH,
+  loginMayGoTo,
 } from "@j3-bots/contracts";
 import type * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -91,6 +92,12 @@ import { treeChange } from "./treeChange.ts";
 import { cutLines, cutTree, treeFind, treeFrom, treeWithin } from "./treePart.ts";
 import type { PageReach } from "./pageReach.ts";
 import { type PasskeyMode, watchPasskeys } from "./passkeys.ts";
+
+/** Whether the page at `url` came over plain `http:` from another computer, for anyone on the way to read. */
+const cameInClear = (url: string) => {
+  const parsed = URL.parse(url);
+  return parsed?.protocol === "http:" && !loginMayGoTo(parsed);
+};
 
 /** What a host does with where a bot's action points. */
 export interface PointerReporter {
@@ -490,7 +497,8 @@ export interface LeavingCheck {
  * no person has the browser's own file picker, which never opens; what a bot's
  * action makes the page ask files for waits for the bot's (`filesAsked`).
  * `loadError` is why the page failed to load, for one that had before the
- * driver came.
+ * driver came. `windowOpens` tells of each window the page asks for that the
+ * host lets open; left out, the host blocks none.
  */
 export const makeDriverPage = (options: {
   readonly tab: BrowserTabRef;
@@ -501,6 +509,7 @@ export const makeDriverPage = (options: {
   readonly leaving?: LeavingCheck;
   readonly fileRequests?: boolean;
   readonly loadError?: BrowserLoadError | null;
+  readonly windowOpens?: (listener: () => void) => () => void;
 }): Effect.Effect<DriverPage, never, Scope.Scope> =>
   Effect.gen(function* () {
     const { tab, page, cdp, leaving } = options;
@@ -589,7 +598,7 @@ export const makeDriverPage = (options: {
     const onDialogClosed = () => {
       dialog = undefined;
     };
-    /** How many windows the page opened, by a link, a form or its script: each is a tab of its own. */
+    /** How many windows opened from the page, by a link, a form or its script: each is a tab of its own. */
     let windowsOpened = 0;
     const onWindowOpen = () => {
       windowsOpened++;
@@ -616,7 +625,13 @@ export const makeDriverPage = (options: {
     if (options.fileRequests === true) page.on("filechooser", onFilesAsked);
     cdp.on("Page.javascriptDialogClosed", onDialogClosed);
     cdp.on("Page.frameNavigated", onDocument);
-    cdp.on("Page.windowOpen", onWindowOpen);
+    const followWindows =
+      options.windowOpens ??
+      ((listener: () => void) => {
+        cdp.on("Page.windowOpen", listener);
+        return () => cdp.off("Page.windowOpen", listener);
+      });
+    const unfollowWindows = followWindows(onWindowOpen);
     cdp.on("Page.frameRequestedNavigation", onNavigationAsked);
     // The page's events reach this session only once it asks for them.
     yield* attempt(() => cdp.send("Page.enable")).pipe(Effect.ignore);
@@ -630,7 +645,7 @@ export const makeDriverPage = (options: {
       Effect.sync(() => {
         cdp.off("Page.javascriptDialogClosed", onDialogClosed);
         cdp.off("Page.frameNavigated", onDocument);
-        cdp.off("Page.windowOpen", onWindowOpen);
+        unfollowWindows();
         cdp.off("Page.frameRequestedNavigation", onNavigationAsked);
         for (const session of frameSessions.values())
           void session.then((opened) => opened.detach()).catch(() => undefined);
@@ -679,6 +694,7 @@ export const makeDriverPage = (options: {
         title: Option.match(document, { onNone: () => "", onSome: (read) => read.title }),
         loading: Option.match(document, { onNone: () => true, onSome: (read) => read.loading }),
         loadError,
+        ...(loadError === null && cameInClear(url) ? { notSecure: true as const } : {}),
         dialog: openDialog(),
         passkey: passkeys.current(),
         ...(filesAsked === undefined

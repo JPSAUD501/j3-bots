@@ -7,7 +7,7 @@ import {
   keywordIn,
   type SearchEngine,
 } from "@j3-bots/desktop-bridge";
-import { addressTyped, searchFor } from "./address.ts";
+import { addressTyped, searchFor, typesScheme } from "./address.ts";
 import { type History, siteOfVisit } from "./history.ts";
 
 // What the address bar suggests as the person types, as Chrome's omnibox
@@ -268,12 +268,17 @@ export const suggestionsFor = (
     title: bookmark.title,
     icon: iconOf(bookmark.url),
   });
-  const address = addressTyped(shown);
+  const address = addressMeant(shown, [...pages, ...bookmarks]);
   const first = firstFor(shown, complete, address, pages, bookmarks, iconOf);
   if (first !== null) scored.push({ score: COMPLETION, row: first });
   if (address === null) scored.push({ score: SEARCH_TYPED, row: searchWith(search.engine, shown) });
   else {
-    scored.push({ score: ADDRESS_TYPED, row: { _tag: "go", url: address } });
+    // Where neither they nor a page known says how to connect, the browser is to find out.
+    const eitherWay = !typesScheme(shown) && address.startsWith("http:");
+    scored.push({
+      score: ADDRESS_TYPED,
+      row: { _tag: "go", url: address, ...(eitherWay ? { typed: shown } : {}) },
+    });
     scored.push({ score: SEARCH_ADDRESS, row: searchWith(search.engine, shown) });
   }
   const open = from.tabs
@@ -312,6 +317,17 @@ export const suggestionsFor = (
     );
   scored.push(...suggested(search.engine));
   return ranked(scored);
+};
+
+/**
+ * The address typed in `typed`, if it is one: with no scheme, the secure one where one of `known`
+ * is there, else a plain one, which is asked for securely first.
+ */
+const addressMeant = (typed: string, known: ReadonlyArray<{ readonly url: string }>) => {
+  const address = addressTyped(typed);
+  if (address === null || typesScheme(typed)) return address;
+  const secure = address.replace(/^http:/, "https:");
+  return known.some(({ url }) => url === secure) ? secure : address;
 };
 
 /**

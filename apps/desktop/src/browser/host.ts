@@ -58,6 +58,7 @@ import {
   type ClearDataOptions,
   type ClearStorageDataOptions,
   type DownloadItem,
+  type HandlerDetails,
   type Rectangle,
   type Session,
   session as electronSession,
@@ -77,8 +78,9 @@ import { makeSignIns, type SignIns } from "./probe.ts";
 import { type FieldAsked, type FormOfferShown, type TabForms, watchForms } from "./forms.ts";
 import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
 import { serveLeaving } from "./pageDialogs.ts";
+import { type PopupPlace, popupPlace } from "./pagePopups.ts";
 import { type SignInLogin, type TabSignIn, watchSiteSignIn } from "./siteSignIn.ts";
-import { adoptable, type DesktopTab, type TabPage, takeTab } from "./tab.ts";
+import { adoptable, type DesktopTab, type TabPage, takeTab, type WindowAsked } from "./tab.ts";
 import type { PageKept, PageSleep } from "./pageSleep.ts";
 import { everyPageOf, historyOf, shownPage, type TabHistory } from "./tabHistory.ts";
 import { makeViewerArea, type ViewerArea } from "./viewerArea.ts";
@@ -99,6 +101,8 @@ export type LocalBrowserEvent =
       readonly tab: DesktopTab;
       readonly opener: BrowserTabRef | null;
       readonly background: boolean;
+      /** The window of its own its page's opener asked for, in front of the person. */
+      readonly popup: PopupPlace | null;
       /** The group of tabs the bot that opened it asked it to go in. */
       readonly group: BrowserTabGroupAsked | null;
       /** It slept, and woke on another page than the one it had: someone visits it. */
@@ -169,7 +173,10 @@ export interface SleepingTab {
  * the page at a place of its `pages`, its own as a reload has it, or an
  * address.
  */
-export type WakesTo = "page" | { readonly entry: number } | { readonly url: string };
+export type WakesTo =
+  | "page"
+  | { readonly entry: number }
+  | { readonly url: string; readonly bare?: boolean };
 
 /** The pages of a sleeping tab as Back and Forward count from: from the one it wakes on, if it goes to one. */
 export const headedPages = ({
@@ -267,6 +274,8 @@ export interface DesktopBrowser {
     readonly ref: BrowserTabRef;
     readonly private: boolean;
     readonly url: string;
+    /** The person gave `url` with no scheme. */
+    readonly bare: boolean;
     readonly history: TabHistory | null;
   }) => Effect.Effect<DesktopTab, BrowserHostError>;
   /** Closes the tab, whatever its page says: whether it may is asked of the page first (`dialogs`). */
@@ -594,8 +603,11 @@ interface Asleep {
 interface Waking {
   readonly asleep: Asleep;
   readonly to: WakesTo;
-  /** The bot's navigation that takes it `to`; none for the person's. */
-  readonly through: ((tab: DesktopTab) => Effect.Effect<void>) | null;
+  /**
+   * The bot's navigation that takes it `to`; `server` where the server needs its page, for a bot or
+   * a viewer elsewhere; none for the person's.
+   */
+  readonly through: ((tab: DesktopTab) => Effect.Effect<void>) | "server" | null;
 }
 
 /** A page's viewport, in the window's own pixels. */
@@ -694,6 +706,10 @@ export const makeDesktopBrowser = (options: {
   readonly pageSize?: (ref: BrowserTabRef) => PageSize | null;
   /** Told of each tab's page before it loads anything. */
   readonly pageComing?: (page: TabPage) => void;
+  /** Whether the window a tab's page opens now may open (pagePopups.ts). Left out, any may. */
+  readonly mayOpen?: (page: TabPage, asked: HandlerDetails, who: WindowAsked) => boolean;
+  /** Whether the person goes on to the site at `url` with no secure connection. Left out, to none. */
+  readonly unsecured?: (page: TabPage, url: string) => boolean;
   /** What a tab's page keeps across its sleep. Left out, no open tab is put to sleep. */
   readonly pageSleep?: Omit<PageSleep, "prepare">;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
@@ -1292,6 +1308,10 @@ export const makeDesktopBrowser = (options: {
       readonly sent: boolean;
       readonly opener: BrowserTabRef | null;
       readonly background: boolean;
+      /** The window of its own it was asked to open in, for a pop-up. */
+      readonly popup: PopupPlace | null;
+      /** A pop-up of the person's doing, not the server's. */
+      readonly persons: boolean;
       /** Told the server as a tab the host opened by itself. */
       readonly announce: boolean;
       /** A bot is on it from the start. */
@@ -1337,47 +1357,66 @@ export const makeDesktopBrowser = (options: {
           automated: input.automated,
           history: input.history,
           pagesReady: options.pagesReady ?? Effect.void,
+          personsPopup: input.adopted && input.persons,
+          unsecured: options.unsecured ?? (() => false),
           coming: Effect.fn("DesktopBrowser.pageComing")(function* (page) {
             options.pageComing?.(page);
             // Before its first page comes, which may open one as it loads.
-            page.contents.setWindowOpenHandler(
-              ({ url, disposition, frameName, postBody }) =>
-                options.pageSleep?.opens(frameName) ??
-                (pageMayGo(url) || url === ""
-                  ? {
-                      action: "allow",
-                      outlivesOpener: true,
-                      // The pop-up keeps `window.opener`: Electron's own new page is adopted into a view.
-                      createWindow: (created) => {
-                        const popup = viewFor(page.contents.session, {
-                          adopted: adoptable(created),
-                        });
-                        run(
-                          adopt({
-                            ref: mintRef(),
-                            view: popup,
-                            private: page.private,
-                            reported: input.reported,
-                            adopted: true,
-                            sent: postBody != null,
-                            opener: page.ref,
-                            // In front only of the person who opened it here, and not as a tab for
-                            // later (Ctrl+click, a middle click): what a bot opened waits behind.
-                            background: disposition === "background-tab" || !page.personLed(),
-                            announce: true,
-                            // The bots on its opener are on it too, as the server lists them.
-                            automated: page.automated(),
-                            // It takes its opener's group, in the strip.
-                            group: null,
-                            history: null,
-                            wakes: null,
-                          }),
-                        );
-                        return popup.webContents;
-                      },
-                    }
-                  : { action: "deny" }),
-            );
+            page.contents.setWindowOpenHandler((asked) => {
+              // First of all, as each window is told of once.
+              const who = page.windowAsked(asked);
+              const own = options.pageSleep?.opens(asked.frameName);
+              if (own != null) return own;
+              if (
+                !(pageMayGo(asked.url) || asked.url === "") ||
+                options.mayOpen?.(page, asked, who) === false
+              )
+                return { action: "deny" };
+              page.windowOpens();
+              return {
+                action: "allow",
+                outlivesOpener: true,
+                // The pop-up keeps `window.opener`: Electron's own new page is adopted into a view.
+                createWindow: (created) => {
+                  const popup = viewFor(page.contents.session, {
+                    adopted: adoptable(created),
+                  });
+                  // Their own doing, or that of a page they are looking at, whose site they
+                  // always let open windows. What a bot leads waits behind.
+                  const forPerson =
+                    page.personLed() ||
+                    (!page.automated() &&
+                      !page.botLed() &&
+                      input.view.getVisible() &&
+                      inSight(input.view));
+                  // Nor does a tab for later (Ctrl+click, a middle click) come in front.
+                  const background = asked.disposition === "background-tab" || !forPerson;
+                  run(
+                    adopt({
+                      ref: mintRef(),
+                      view: popup,
+                      private: page.private,
+                      reported: input.reported,
+                      adopted: true,
+                      sent: asked.postBody != null,
+                      opener: page.ref,
+                      background,
+                      // A window of its own would come in front.
+                      popup: background ? null : popupPlace(asked),
+                      persons: page.personVisits(),
+                      announce: true,
+                      // The bots on its opener are on it too, as the server lists them.
+                      automated: page.automated(),
+                      // It takes its opener's group, in the strip.
+                      group: null,
+                      history: null,
+                      wakes: null,
+                    }),
+                  );
+                  return popup.webContents;
+                },
+              };
+            });
             // A window draws the tab as it wakes, so its first page can ask for a sign-in; no
             // window draws a tab that opens until its first page came.
             const coming = asleep?.coming ?? null;
@@ -1470,8 +1509,12 @@ export const makeDesktopBrowser = (options: {
           // Its page comes for whoever needs it; anywhere else is the person's or a bot's doing.
           if (to !== "page" && through === null) tab.personUsed();
           coming.page = (yield* tab.toFirst({
-            ...(typeof to === "object" && "url" in to ? { url: to.url } : {}),
-            ...(through === null ? {} : { through: through(tab) }),
+            ...(typeof to === "object" && "url" in to ? { url: to.url, bare: to.bare } : {}),
+            ...(through === null
+              ? {}
+              : through === "server"
+                ? { forServer: true }
+                : { through: through(tab) }),
           }))
             ? "came"
             : "none";
@@ -1533,6 +1576,7 @@ export const makeDesktopBrowser = (options: {
           tab,
           opener: input.opener,
           background: input.background,
+          popup: input.popup,
           group: input.group,
           visits,
         });
@@ -1612,6 +1656,8 @@ export const makeDesktopBrowser = (options: {
               : (options.pageSize?.(input.ref) ?? input.wakes?.asleep.size ?? null),
         }),
         opener: null,
+        popup: null,
+        persons: false,
         adopted: false,
         sent: false,
       });
@@ -1650,7 +1696,7 @@ export const makeDesktopBrowser = (options: {
           return to !== "page" || before.to === "page"
             ? came
             : Effect.catch(came, (error) =>
-                sleeping.get(ref) === asleep ? wake(ref) : Effect.fail(error),
+                sleeping.get(ref) === asleep ? wake(ref, "page", through) : Effect.fail(error),
               );
         }
         const done = before?.done ?? Deferred.makeUnsafe<void, BrowserHostError>();
@@ -1768,7 +1814,7 @@ export const makeDesktopBrowser = (options: {
      */
     const wakeForServer = (ref: BrowserTabRef) =>
       sleeping.has(ref)
-        ? wake(ref).pipe(
+        ? wake(ref, "page", "server").pipe(
             Effect.timeoutOrElse({
               duration: WOKEN_PAGE_MS,
               orElse: () => Effect.fail(failed("timeout", "The tab's page did not come yet.")),
@@ -2065,7 +2111,7 @@ export const makeDesktopBrowser = (options: {
             yield* Deferred.await(pending);
             pending = opening.get(input.tab);
           }
-          yield* wake(input.tab);
+          yield* wake(input.tab, "page", "server");
           const existing = entries.get(input.tab);
           if (existing !== undefined) return yield* existing.tab.driver.state;
           // Taken with no yield since the checks above, so no other open slips in between.
@@ -2216,7 +2262,7 @@ export const makeDesktopBrowser = (options: {
             const asleep = sleeping.get(tab);
             if (asleep !== undefined) {
               asleep.area = view;
-              if (view !== null) run(wake(tab));
+              if (view !== null) run(wake(tab, "page", "server"));
               return asleep.coming?.entry?.viewer.asked(view) ?? Effect.void;
             }
             const entry = entries.get(tab);
@@ -2270,7 +2316,7 @@ export const makeDesktopBrowser = (options: {
               // A list of tabs is no use of one.
               if (input.still === true && sleeping.get(input.tab)?.waking === null)
                 return Stream.empty;
-              yield* wake(input.tab);
+              yield* wake(input.tab, "page", "server");
               // Painting for as long as someone watches, though the tab is hidden.
               const entry = entries.get(input.tab);
               if (entry?.reported === true) yield* entry.tab.paint;
@@ -2395,7 +2441,7 @@ export const makeDesktopBrowser = (options: {
       tab: (ref) => entries.get(ref)?.tab,
       asleep: (ref) => sleeping.get(ref),
       sleep,
-      wake,
+      wake: (ref, to) => wake(ref, to),
       stopWaking: (ref) => {
         const asleep = sleeping.get(ref);
         if (asleep === undefined || asleep.waking === null) return;
@@ -2459,7 +2505,7 @@ export const makeDesktopBrowser = (options: {
                   .loadURL(url)
                   .catch(() => undefined)
                   .then(() => resume(Effect.void)),
-              () => resume(Effect.void),
+              { dropped: () => resume(Effect.void) },
             ),
           );
         }
@@ -2503,6 +2549,7 @@ export const makeDesktopBrowser = (options: {
         ref,
         private: isPrivate,
         url,
+        bare,
         history,
       }) {
         if (taken(ref)) return yield* failed("refused", "That tab is open already.");
@@ -2518,7 +2565,7 @@ export const makeDesktopBrowser = (options: {
           history,
         });
         if (history === null && url !== "" && pageMayGo(url)) {
-          tab.go(url, () => void tab.contents.loadURL(url).catch(() => undefined));
+          tab.go(url, () => void tab.contents.loadURL(url).catch(() => undefined), { bare });
         }
         return tab;
       }),

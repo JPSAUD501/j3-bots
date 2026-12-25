@@ -86,5 +86,6 @@ export {
   serveHostOnSocket,
   serveLinkOnSocket,
 } from "./hostSocket.ts";
+export { inPrivateNetwork, securedAddress } from "./secured.ts";
 export { registrableSiteOf, siteOfHost } from "./sites.ts";
 export { UnzipFailed, unzip } from "./unzip.ts";

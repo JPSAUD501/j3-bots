@@ -42,6 +42,12 @@ export const APP_WINDOW_SIZE: WindowSizes = {
   min: { width: 320, height: 320 },
 };
 
+/** A pop-up's sizes, where its page did not say: room for a sign-in. */
+export const POPUP_WINDOW_SIZE: WindowSizes = {
+  size: { width: 500, height: 640 },
+  min: { width: 240, height: 160 },
+};
+
 /** How much of `a` lies on `b`, in square pixels. */
 const overlap = (a: Area, b: Area) =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *

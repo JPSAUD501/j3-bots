@@ -84,7 +84,7 @@ const bookmarksHolding = (
  * quieter; or, when the person asked for it (`full`), all of it, as Chrome's
  * "Always show full URLs" shows it, the scheme quieter too.
  */
-function ShownAddress({ url, full }: { readonly url: string; readonly full: boolean }) {
+export function ShownAddress({ url, full }: { readonly url: string; readonly full: boolean }) {
   const host = hostOf(url);
   if (host === "") return <span className="truncate">{url}</span>;
   const parsed = new URL(url);
@@ -109,7 +109,7 @@ function ShownAddress({ url, full }: { readonly url: string; readonly full: bool
 }
 
 /** How safe the way to the page is, where the site's icon would be: a plain mark, or "Not secure". */
-function Security({
+export function Security({
   tab,
   led,
 }: {
@@ -355,7 +355,7 @@ export function AddressBar({
       // Before its list arrives, a search by shortcut goes to that engine, or with no words to its site.
       const input =
         suggestion !== undefined
-          ? suggestion.url
+          ? ((suggestion._tag === "go" ? suggestion.typed : undefined) ?? suggestion.url)
           : searching === null
             ? text
             : words === ""
@@ -793,7 +793,8 @@ function Suggestion({
     return (
       <>
         <Icon icon={GlobeIcon} className="text-muted-foreground" />
-        <span className="truncate">{suggestion.url}</span>
+        {/* A plain address may well open securely: its scheme is not the person's to read. */}
+        <span className="truncate">{suggestion.url.replace(/^http:\/\//, "")}</span>
       </>
     );
   }

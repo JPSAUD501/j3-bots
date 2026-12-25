@@ -24,6 +24,7 @@ import type { DesktopExtensionsBridge } from "../../live/desktopExtensions";
 import { BOOKMARKS_BAR } from "@j3-bots/contracts";
 import { childrenOf, type DesktopBookmarks } from "./bookmarks/library";
 import { InternalPage } from "./internal/InternalPage";
+import { useArmed } from "./permissions/arming";
 import { type FailedCause, failedCause, hostOf } from "./loading";
 import { cn } from "../../lib/cn";
 import { droppedInput, opensDropped } from "./drop";
@@ -428,6 +429,7 @@ function NewTab({
 
 /** What each cause says: its title names the site, but for a computer with no internet. */
 const FAILED_TITLE: Record<Exclude<FailedCause, "offline">, KeyWith<"site">> = {
+  unsecured: "desktopBrowser.loading.unsecured.title",
   certificate: "desktopBrowser.loading.certificate.title",
   notFound: "desktopBrowser.loading.notFound.title",
   refused: "desktopBrowser.loading.refused.title",
@@ -438,6 +440,7 @@ const FAILED_TITLE: Record<Exclude<FailedCause, "offline">, KeyWith<"site">> = {
 };
 
 const FAILED_BODY: Record<FailedCause, KeyWith> = {
+  unsecured: "desktopBrowser.loading.unsecured.body",
   certificate: "desktopBrowser.loading.certificate.body",
   notFound: "desktopBrowser.loading.notFound.body",
   refused: "desktopBrowser.loading.refused.body",
@@ -493,14 +496,31 @@ function Failed({
 }) {
   const { t } = useI18n();
   const [advanced, setAdvanced] = useState(false);
-  const cause = failedCause(failed.code);
+  const cause = failedCause(failed);
   const site = hostOf(failed.url) || failed.url;
+  // The page before it chose when this came, and may have the person's next click ready for it.
+  const armed = useArmed(`${tab.ref} ${failed.url}`);
   const error = (
     <p className="font-mono break-all">
       {failed.error} ({failed.code})
       <br />
       {failed.url}
     </p>
+  );
+  const leave = (
+    <Button
+      variant="primary"
+      onClick={() =>
+        // A tab opened at the site has nowhere to go back to: it closes.
+        command(tab.canGoBack ? { _tag: "back", tab: tab.ref } : { _tag: "close", tab: tab.ref })
+      }
+    >
+      {t(
+        cause === "unsecured"
+          ? "desktopBrowser.loading.unsecured.back"
+          : "desktopBrowser.loading.backToSafety",
+      )}
+    </Button>
   );
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
@@ -510,7 +530,27 @@ function Failed({
           : t(FAILED_TITLE[cause], { site })}
       </h2>
       <p className="max-w-sm text-sm text-pretty text-muted-foreground">{t(FAILED_BODY[cause])}</p>
-      {cause === "certificate" ? (
+      {cause === "unsecured" ? (
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button
+            variant="ghost-muted"
+            disabled={!armed}
+            onClick={() => {
+              command({
+                _tag: "decideSite",
+                origin: new URL(failed.url).origin,
+                permission: "unsecured",
+                decision: "allow",
+                tab: tab.ref,
+              });
+              command({ _tag: "reload", tab: tab.ref });
+            }}
+          >
+            {t("desktopBrowser.loading.unsecured.continue")}
+          </Button>
+          {leave}
+        </div>
+      ) : cause === "certificate" ? (
         <>
           <div className="flex flex-wrap justify-center gap-2">
             <Button variant="ghost-muted" onClick={() => setAdvanced((open) => !open)}>
@@ -518,17 +558,7 @@ function Failed({
                 ? t("desktopBrowser.loading.certificate.hideAdvanced")
                 : t("desktopBrowser.loading.certificate.advanced")}
             </Button>
-            <Button
-              variant="primary"
-              onClick={() =>
-                // A tab opened at the site has nowhere to go back to: it closes.
-                command(
-                  tab.canGoBack ? { _tag: "back", tab: tab.ref } : { _tag: "close", tab: tab.ref },
-                )
-              }
-            >
-              {t("desktopBrowser.loading.backToSafety")}
-            </Button>
+            {leave}
           </div>
           {advanced && (
             <div className="mt-2 flex max-w-sm flex-col gap-2 text-left text-xs text-muted-foreground">

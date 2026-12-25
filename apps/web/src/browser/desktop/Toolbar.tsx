@@ -35,7 +35,7 @@ import { ExtensionButtons } from "./extensions/ExtensionButtons";
 import { MediaButton } from "./MediaButton";
 import { barKeyDown } from "./panes";
 import { PrivateWindows } from "./PrivateWindows";
-import { SiteInfo } from "./permissions/SiteInfo";
+import { hasSiteInfo, TabSiteInfo } from "./permissions/SiteInfo";
 import { Icon } from "../../components/ui/icon";
 
 // The browser's top bar, left to right as the design has it: back, forward,
@@ -112,6 +112,8 @@ interface ToolbarProps {
   readonly hold?: ReactNode;
   /** Protected video this computer cannot play, and opening the page in another browser, at the end of the address. */
   readonly otherBrowser?: ReactNode;
+  /** The pop-ups the page was not let open, at the end of the address. */
+  readonly popups?: ReactNode;
   /** What the site asks while it waits, its icon after the site's info at the address's start. */
   readonly chip?: ReactNode;
   /** Something of the bar lies over the page, or no longer does. */
@@ -155,20 +157,9 @@ export function Toolbar(props: ToolbarProps) {
   const on = (asked: (ref: BrowserTabRef) => DesktopBrowserCommand) => () => {
     if (tab !== null) command(asked(tab.ref));
   };
-  // A site's page, not a new tab or one of the app's: its permissions, zoom and data.
-  const site = tab !== null && tab.internal === null && tab.url !== "" ? tab.site : null;
-  // The site info is open for the tab it was opened on, while that tab shows a site:
-  // a shortcut that changes the tab closes it, and it does not open again by itself.
-  const [siteInfoOf, setSiteInfoOf] = useState<BrowserTabRef | null>(null);
-  const siteInfo = tab !== null && site !== null && siteInfoOf === tab.ref;
-  if (siteInfoOf !== null && !siteInfo) setSiteInfoOf(null);
   const { onCover } = props;
   const onBackList = useCallback((open: boolean) => onCover("backList", open), [onCover]);
   const onForwardList = useCallback((open: boolean) => onCover("forwardList", open), [onCover]);
-  useEffect(() => {
-    onCover("siteInfo", siteInfo);
-    return () => onCover("siteInfo", false);
-  }, [onCover, siteInfo]);
   // The bar, which the QR code's panel hangs under.
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   // What was just copied or saved, said for a moment: each anew.
@@ -327,6 +318,7 @@ export function Toolbar(props: ToolbarProps) {
         trailing={
           props.hold === undefined &&
           props.otherBrowser === undefined &&
+          props.popups === undefined &&
           reader === null &&
           appButton === null &&
           props.address === undefined &&
@@ -334,6 +326,7 @@ export function Toolbar(props: ToolbarProps) {
             <>
               {props.hold}
               {props.otherBrowser}
+              {props.popups}
               {reader}
               {appButton}
               {props.address}
@@ -342,16 +335,15 @@ export function Toolbar(props: ToolbarProps) {
           )
         }
         leading={
-          (tab !== null && site !== null) || props.chip !== undefined ? (
+          (tab !== null && hasSiteInfo(tab)) || props.chip !== undefined ? (
             <>
-              {tab !== null && site !== null && (
-                <SiteInfo
+              {tab !== null && (
+                <TabSiteInfo
                   key={tab.ref}
+                  bridge={props.bridge}
                   tab={tab}
-                  site={site}
                   command={command}
-                  open={siteInfo}
-                  onOpen={(open) => setSiteInfoOf(open ? tab.ref : null)}
+                  onCover={onCover}
                 />
               )}
               {props.chip}

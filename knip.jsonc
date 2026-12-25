@@ -41,6 +41,7 @@
         "test/botAppControls.main.ts",
         "test/pageDialogs.main.ts",
         "test/pageSleep.main.ts",
+        "test/secureFirst.main.ts",
       ],
       // The input hook's prebuilt binary, which the build copies out of the
       // package by path (vite.config.ts) and the app loads itself: nothing

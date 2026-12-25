@@ -8,22 +8,35 @@ import { searchUrl } from "@j3-bots/desktop-bridge";
 /** Hosts that need no dot to be an address: this machine's own. */
 const LOOPBACK = /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i;
 
+/** Whether the address typed in `text` says how to connect to it. */
+export const typesScheme = (text: string): boolean => /^https?:\/\//i.test(text);
+
+/** The address a tab opens for what the person gave. */
+export interface GivenAddress {
+  readonly url: string;
+  /** Given with no scheme: a private network's, too, is asked for securely first (secureFirst.ts). */
+  readonly bare: boolean;
+}
+
 /** The search for `text` with the engine whose search's address is `engine`, `%s` for the words. */
 export const searchFor = (engine: string, text: string): string => searchUrl(engine, text.trim());
 
 /**
  * The address typed in `input`, as an ordinary browser reads it: an `http:`
  * or `https:` address as typed, and a host with a dot (or this machine's)
- * with its scheme added. Null for anything else, words with spaces or a
- * single word, which are searched for.
+ * with a plain `http:` added, which the browser asks for securely first
+ * (secureFirst.ts): a site with no secure connection says so, and opens all
+ * the same. Null for anything else, words with spaces or a single word,
+ * which are searched for.
  */
 export const addressTyped = (input: string): string | null => {
   const text = input.trim();
   const address = /\s/.test(text) ? undefined : addressOf(text);
   if (address === undefined) return null;
-  const typedScheme = /^https?:\/\//i.test(text);
+  if (typesScheme(text)) return address;
   const { hostname } = new URL(address);
-  return typedScheme || hostname.includes(".") || LOOPBACK.test(hostname) ? address : null;
+  if (!hostname.includes(".") && !LOOPBACK.test(hostname)) return null;
+  return URL.parse(`http://${text}`)?.href ?? address;
 };
 
 /**
@@ -44,8 +57,11 @@ export const pastedText = (text: string): string => {
 };
 
 /** The address a tab opens for `input`: the address typed, or the search for it with `engine`. */
-export const typedAddress = (input: string, engine: string): string =>
-  addressTyped(input) ?? searchFor(engine, input);
+export const typedAddress = (input: string, engine: string): GivenAddress => {
+  const url = addressTyped(input);
+  if (url === null) return { url: searchFor(engine, input), bare: false };
+  return { url, bare: !typesScheme(input.trim()) && !LOOPBACK.test(new URL(url).hostname) };
+};
 
 /**
  * A link's address as the foot of the page shows it, as Chrome's status

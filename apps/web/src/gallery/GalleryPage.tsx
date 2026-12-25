@@ -10022,16 +10022,19 @@ const desktopBrowserAt = (
     front = tabs[0]?.ref ?? null,
     kind = "shared",
     groups = [],
+    popup = false,
     ...rest
   }: Partial<Omit<DesktopBrowserState, "tabs" | "windows" | "here">> & {
     readonly front?: BrowserTabRef | null;
     readonly kind?: BrowserWindowKind;
     /** The window's groups of tabs. */
     readonly groups?: ReadonlyArray<DesktopTabGroup>;
+    /** The window is one a page opened at a size of its own. */
+    readonly popup?: boolean;
   } = {},
 ): DesktopBrowserState => {
   const state = sampleBrowserState(tabs, front, rest, kind);
-  return { ...state, windows: state.windows.map((window) => ({ ...window, groups })) };
+  return { ...state, windows: state.windows.map((window) => ({ ...window, groups, popup })) };
 };
 
 /** A group of tabs in the gallery's window. */
@@ -10317,6 +10320,66 @@ function DesktopBrowserSection() {
             ])}
           />
         </Frame>
+        <Frame
+          label="Pop-ups the page was not let open: the icon that lists them, at the end of the address"
+          width={1100}
+          height={640}
+        >
+          <DesktopBrowserFrame
+            state={desktopBrowserAt([
+              sampleDesktopTab("deals", {
+                url: "https://deals.example/today",
+                title: "Today’s deals",
+                site: {
+                  origin: "https://deals.example",
+                  site: "deals.example",
+                  rules: [],
+                  apps: [],
+                },
+                blockedPopups: [
+                  { id: "popup_1", url: "https://prize.example/you-won?from=deals" },
+                  { id: "popup_2", url: "https://deals.example/newsletter" },
+                ],
+              }),
+            ])}
+          />
+        </Frame>
+        <Frame
+          label="A window a page opened at a size of its own, as a sign-in: its site and address, with no tabs"
+          width={500}
+          height={560}
+        >
+          <DesktopBrowserFrame
+            state={desktopBrowserAt(
+              [
+                sampleDesktopTab("signin", {
+                  url: "https://accounts.example/sign-in?for=bakery",
+                  title: "Sign in",
+                  canGoBack: false,
+                }),
+              ],
+              { popup: true },
+            )}
+          />
+        </Frame>
+        <Frame
+          label="A narrow window a page opened, at a site with no secure connection: the mark alone, for the address to have the room"
+          width={240}
+          height={320}
+        >
+          <DesktopBrowserFrame
+            state={desktopBrowserAt(
+              [
+                sampleDesktopTab("signin", {
+                  url: "http://old-accounts.example/sign-in",
+                  title: "Sign in",
+                  canGoBack: false,
+                }),
+              ],
+              { popup: true },
+            )}
+          />
+        </Frame>
         <Frame label="Tabs at the top, the page zoomed to 125 %" width={1100} height={640}>
           <DesktopBrowserFrame
             state={desktopBrowserAt(
@@ -10478,6 +10541,27 @@ function DesktopBrowserSection() {
                     code: -105,
                     error: "ERR_NAME_NOT_RESOLVED",
                     proceed: null,
+                    unsecured: false,
+                  },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
+            label="A site with no secure connection: what that means, the way back, and the way on, kept for the site"
+            width={480}
+            height={520}
+          >
+            <DesktopBrowserFrame
+              state={desktopBrowserAt([
+                sampleDesktopTab("unsecured", {
+                  url: "http://oldclub.example/",
+                  failed: {
+                    url: "http://oldclub.example/",
+                    code: -20,
+                    error: "ERR_BLOCKED_BY_CLIENT",
+                    proceed: null,
+                    unsecured: true,
                   },
                 }),
               ])}
@@ -10497,6 +10581,7 @@ function DesktopBrowserSection() {
                     code: -202,
                     error: "ERR_CERT_AUTHORITY_INVALID",
                     proceed: "offered",
+                    unsecured: false,
                   },
                 }),
               ])}

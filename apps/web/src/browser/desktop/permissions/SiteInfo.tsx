@@ -6,12 +6,14 @@ import type {
   SiteSettings,
 } from "@j3-bots/desktop-bridge";
 import { BotIcon, SlidersHorizontalIcon, TriangleAlertIcon } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { Switch } from "../../../components/ui/switch";
 import { cn } from "../../../lib/cn";
+import type { DesktopBrowserBridge } from "../../../live/desktop";
 import { popup } from "../controls";
 import { AskFirst } from "./AskFirst";
+import { SiteConnection } from "./SiteConnection";
 import { ClearSiteData } from "./ClearSiteData";
 import { hostOf, PERMISSIONS, usePermissionWords } from "./words";
 import { Icon } from "../../../components/ui/icon";
@@ -20,13 +22,54 @@ import { Icon } from "../../../components/ui/icon";
 // address bar: each permission they allowed or blocked, its zoom, clearing
 // what it keeps, and every site's settings.
 
-export function SiteInfo({
+/** The site `tab` shows: none on a new tab, or on one of the app's own pages. */
+const siteShown = (tab: DesktopBrowserTab) =>
+  tab.internal === null && tab.url !== "" ? tab.site : null;
+
+/** Whether `tab` has a site to say something about. */
+export const hasSiteInfo = (tab: DesktopBrowserTab) => siteShown(tab) !== null;
+
+/** The info of the site `tab` shows, open until the tab shows none. Keyed by the tab, it closes with it. */
+export function TabSiteInfo({
+  bridge,
+  tab,
+  command,
+  onCover,
+}: {
+  readonly bridge: DesktopBrowserBridge;
+  readonly tab: DesktopBrowserTab;
+  readonly command: (command: DesktopBrowserCommand) => void;
+  /** It opens or closes, over the page. */
+  readonly onCover: (what: string, covers: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const site = siteShown(tab);
+  if (open && site === null) setOpen(false);
+  useEffect(() => {
+    onCover("siteInfo", open);
+    return () => onCover("siteInfo", false);
+  }, [onCover, open]);
+  return site === null ? null : (
+    <SiteInfo
+      bridge={bridge}
+      tab={tab}
+      site={site}
+      command={command}
+      open={open}
+      onOpen={setOpen}
+    />
+  );
+}
+
+function SiteInfo({
+  bridge,
   tab,
   site,
   command,
   open,
   onOpen,
 }: {
+  readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab;
   readonly site: SiteSettings;
   readonly command: (command: DesktopBrowserCommand) => void;
@@ -61,6 +104,7 @@ export function SiteInfo({
             <Popover.Title className="truncate px-2.5 pt-1.5 pb-1 font-medium">
               {hostOf(site.origin)}
             </Popover.Title>
+            <SiteConnection key={tab.url} bridge={bridge} tab={tab} />
             {tab.unsafe && (
               <div className="flex flex-col items-start gap-1 px-2.5 py-1.5">
                 <p className="flex items-center gap-1.5 font-medium text-destructive">

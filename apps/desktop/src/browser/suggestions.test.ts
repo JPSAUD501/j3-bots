@@ -130,7 +130,7 @@ describe("what Enter in the address bar goes to", () => {
   it("completes with no page only bots went to", () => {
     const history = historyOf({ url: "https://code.example/org/repo/issues/5", at: 1, by: ROSA });
     assert.deepStrictEqual(suggest("code.example/org", history), [
-      "go:https://code.example/org",
+      "go:http://code.example/org",
       "search:code.example/org",
       "visited:https://code.example/org/repo/issues/5",
     ]);
@@ -139,8 +139,8 @@ describe("what Enter in the address bar goes to", () => {
   it("completes past a page's www. but not past one typed, and keeps the case of its path", () => {
     const history = historyOf({ url: "https://example.com/Shop", at: 1 });
     assert.strictEqual(suggest("example.com/S", history)[0], "visited:https://example.com/Shop");
-    assert.strictEqual(suggest("www.example.com/S", history)[0], "go:https://www.example.com/S");
-    assert.strictEqual(suggest("example.com/s", history)[0], "go:https://example.com/s");
+    assert.strictEqual(suggest("www.example.com/S", history)[0], "go:http://www.example.com/S");
+    assert.strictEqual(suggest("example.com/s", history)[0], "go:http://example.com/s");
   });
 
   it("searches for what is no address, and lists the pages that hold it after", () => {
@@ -154,7 +154,7 @@ describe("what Enter in the address bar goes to", () => {
   it("completes nothing once the person deleted some of what they typed", () => {
     const history = historyOf({ url: "https://shop.example/basket", at: 1 });
     assert.deepStrictEqual(suggest("shop.example/b", history, false), [
-      "go:https://shop.example/b",
+      "go:http://shop.example/b",
       "search:shop.example/b",
       "visited:https://shop.example/basket",
     ]);

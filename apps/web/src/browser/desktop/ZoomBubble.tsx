@@ -71,6 +71,7 @@ export function ZoomBubble({
   focus,
   command,
   onClose,
+  onLeave,
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab | null;
@@ -84,6 +85,8 @@ export function ZoomBubble({
   readonly focus: number | null;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly onClose: () => void;
+  /** One kept open lost the keys, as with a click elsewhere: it closes. */
+  readonly onLeave: () => void;
 }) {
   const { t } = useI18n();
   const [over, setOver] = useState(false);
@@ -115,7 +118,7 @@ export function ZoomBubble({
         inPage={inPage}
         label={t("desktopBrowser.menu.zoom")}
         onLeave={() => {
-          if (shown?.kept === true) onClose();
+          if (shown?.kept === true) onLeave();
         }}
         onEscape={onClose}
         onPointer={setOver}
