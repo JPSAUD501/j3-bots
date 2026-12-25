@@ -206,6 +206,41 @@ const network = (does: Readonly<Record<string, string>>) =>
     return { inClear, waited, args };
   });
 
+/**
+ * A shop with a payment frame and an ad's, each of another site, and a bank that keeps the person
+ * signed in with a cookie for its own pages alone. The ad, with no click, sends the bank a form
+ * and opens the bank's offer under the name of the payment frame. `asked` has what the bank was
+ * asked for and the cookies that came with it.
+ */
+const shopWithAd = Effect.gen(function* () {
+  const asked: Array<string> = [];
+  const port = yield* listening(
+    NodeHttp.createServer((request, response) => {
+      const { headers, method = "", url = "/" } = request;
+      const at = `localhost:${headers.host?.split(":")[1] ?? ""}`;
+      const site = headers.host?.split(".")[0] ?? "";
+      response.setHeader("content-type", "text/html");
+      if (site === "bank" && url !== "/favicon.ico") {
+        asked.push(`${method} ${url} ${headers.cookie ?? "no cookie"}`);
+        response.setHeader("set-cookie", "signed=in; SameSite=Strict");
+      }
+      const frame = (name: string) =>
+        `<iframe name="${name}" src="http://${name}.${at}/"></iframe>`;
+      const bodies: Readonly<Record<string, string>> = {
+        shop: `${frame("payment")}<script>addEventListener("load", () => {
+          document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(frame("ad"))});
+        })</script>`,
+        ad: `<form method="post" target="_blank" action="http://bank.${at}/transfer"></form><script>
+          document.forms[0].submit();
+          setTimeout(() => open("http://bank.${at}/offer", "payment", "width=420,height=380"), 200);
+        </script>`,
+      };
+      response.end(titled(site, bodies[site] ?? ""));
+    }),
+  );
+  return { asked, at: (site: string) => `http://${site}.localhost:${port}` };
+});
+
 /** The person's browser, paired with the test's server, and its window's page. */
 const personBrowser = (name: string, args: ReadonlyArray<string> = []) =>
   Effect.gen(function* () {
@@ -330,6 +365,54 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await tab("Signed in").waitFor({ timeout: STEP });
           if (!popup.isClosed()) await popup.waitForEvent("close", { timeout: STEP });
         });
+      }),
+    180_000,
+  );
+
+  it.effect(
+    "opens a blocked window as the frame that asked for it, never as the page or the browser",
+    () =>
+      Effect.gen(function* () {
+        const { asked, at } = yield* shopWithAd;
+        const { app, window, go, tab } = yield* personBrowser("popup-asker");
+        yield* Effect.promise(async () => {
+          await go(`${at("bank")}/`);
+          await tab("bank").waitFor({ timeout: STEP });
+          await go(`${at("shop")}/`);
+          await window.getByRole("button", { name: "Pop-ups blocked" }).click({ timeout: STEP });
+        });
+        const bubble = yield* bubbleOf(app, "popups");
+        yield* Effect.promise(async () => {
+          const offer = bubble.getByRole("button", { name: `${at("bank")}/offer` });
+          await offer.waitFor({ timeout: STEP });
+          // Sent by the browser, the form would come with the person's cookies.
+          assert.strictEqual(
+            await bubble.getByRole("button", { name: `${at("bank")}/transfer` }).count(),
+            0,
+          );
+          asked.length = 0;
+          await offer.click({ timeout: STEP });
+        });
+        yield* popupWindow(app, `${at("bank")}/offer`);
+        const opened = yield* Effect.promise(() =>
+          app.evaluate(
+            ({ webContents }, [shop, offer]) => {
+              const pages = webContents.getAllWebContents();
+              return {
+                frames: pages
+                  .find((each) => each.getURL() === shop)
+                  ?.mainFrame.frames.map((frame) => frame.url),
+                opener: pages.find((each) => each.getURL() === offer)?.opener?.url,
+              };
+            },
+            [`${at("shop")}/`, `${at("bank")}/offer`] as const,
+          ),
+        );
+        assert.deepStrictEqual(opened, {
+          frames: [`${at("payment")}/`, `${at("ad")}/`],
+          opener: `${at("ad")}/`,
+        });
+        assert.deepStrictEqual(asked, ["GET /offer no cookie"]);
       }),
     180_000,
   );

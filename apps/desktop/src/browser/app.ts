@@ -234,7 +234,7 @@ import { makeKept } from "./kept.ts";
 import { linkToServer, type ServerLink } from "./link.ts";
 import { certificateOf, makePageCertificates } from "./certificates.ts";
 import { asksToLeave } from "./pageDialogs.ts";
-import { makePagePopups, openingScript, type PopupPlace } from "./pagePopups.ts";
+import { makePagePopups, type PopupPlace } from "./pagePopups.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { hostResolverOf, sameSecureDns } from "./connections.ts";
 import type { ExtensionHost, HostTab } from "./extensionApi/loaded.ts";
@@ -3772,15 +3772,14 @@ export const serveBrowser = (options: {
     // The page's menu
 
     /**
-     * Opens `url` in a new tab of `kind`: beside `opener`, in its window, behind the person's or
-     * in front; or in front, in `into`.
+     * Opens `url` in a new tab of `kind`: beside `opener`, in its window, behind the person's; or
+     * in front, in `into`.
      */
     const openFromPage = (
       url: string,
       kind: BrowserWindowKind,
       where:
         | { readonly _tag: "behind"; readonly opener: BrowserTabRef }
-        | { readonly _tag: "beside"; readonly opener: BrowserTabRef }
         | { readonly _tag: "front"; readonly into: BrowserWindowId },
       load: LoadURLOptions = {},
     ) =>
@@ -4650,23 +4649,10 @@ export const serveBrowser = (options: {
       },
       forgetDownloads: downloads.forget,
       openPopup: (tab, id) => {
-        const popup = popups.take(tab.ref, id);
-        if (popup === null) return;
-        const inTab = () =>
-          openFromPage(popup.to, kindOfTab(tab), { _tag: "beside", opener: tab.ref }, popup.load);
-        if (popup.window === null) return inTab();
-        // A window of its own is its page's to open, at its size and with the page to answer to.
-        const code = openingScript(popup.to, popup.window);
-        runFork(
-          Effect.andThen(
-            browser.personUsed(tab.ref),
-            Effect.promise(() =>
-              tab.contents
-                .executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.popups, [{ code }], true)
-                .catch(inTab),
-            ),
-          ),
-        );
+        const askAgain = popups.take(tab.ref, id);
+        if (askAgain === null) return;
+        // The person's doing, so it comes in front of them.
+        runFork(Effect.andThen(browser.personUsed(tab.ref), Effect.promise(askAgain)));
       },
       history,
       searchEngine: () => defaultEngine(addressBar).url,

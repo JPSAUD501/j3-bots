@@ -492,7 +492,10 @@ export type DevToolsSize = typeof DevToolsSize.Type;
 /** How many blocked pop-ups a tab lists, as Chromium's `PopupBlockerTabHelper`: more are blocked unlisted. */
 export const MAX_BLOCKED_POPUPS = 25;
 
-/** A pop-up a page was not let open: `url` is empty for one it meant to write into itself. */
+/**
+ * A pop-up a page was not let open: `url` is empty for one that cannot be opened after all, as one
+ * the page meant to write into itself, or one it sends a form to.
+ */
 export const BlockedPopup = Schema.Struct({ id: Text(64), url: Address });
 export type BlockedPopup = typeof BlockedPopup.Type;
 

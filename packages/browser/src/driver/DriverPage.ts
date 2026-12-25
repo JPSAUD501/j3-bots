@@ -497,7 +497,8 @@ export interface LeavingCheck {
  * no person has the browser's own file picker, which never opens; what a bot's
  * action makes the page ask files for waits for the bot's (`filesAsked`).
  * `loadError` is why the page failed to load, for one that had before the
- * driver came.
+ * driver came. `windowOpens` tells of each window the page asks for that the
+ * host lets open; left out, the host blocks none.
  */
 export const makeDriverPage = (options: {
   readonly tab: BrowserTabRef;
@@ -508,6 +509,7 @@ export const makeDriverPage = (options: {
   readonly leaving?: LeavingCheck;
   readonly fileRequests?: boolean;
   readonly loadError?: BrowserLoadError | null;
+  readonly windowOpens?: (listener: () => void) => () => void;
 }): Effect.Effect<DriverPage, never, Scope.Scope> =>
   Effect.gen(function* () {
     const { tab, page, cdp, leaving } = options;
@@ -596,7 +598,7 @@ export const makeDriverPage = (options: {
     const onDialogClosed = () => {
       dialog = undefined;
     };
-    /** How many windows the page opened, by a link, a form or its script: each is a tab of its own. */
+    /** How many windows opened from the page, by a link, a form or its script: each is a tab of its own. */
     let windowsOpened = 0;
     const onWindowOpen = () => {
       windowsOpened++;
@@ -623,7 +625,13 @@ export const makeDriverPage = (options: {
     if (options.fileRequests === true) page.on("filechooser", onFilesAsked);
     cdp.on("Page.javascriptDialogClosed", onDialogClosed);
     cdp.on("Page.frameNavigated", onDocument);
-    cdp.on("Page.windowOpen", onWindowOpen);
+    const followWindows =
+      options.windowOpens ??
+      ((listener: () => void) => {
+        cdp.on("Page.windowOpen", listener);
+        return () => cdp.off("Page.windowOpen", listener);
+      });
+    const unfollowWindows = followWindows(onWindowOpen);
     cdp.on("Page.frameRequestedNavigation", onNavigationAsked);
     // The page's events reach this session only once it asks for them.
     yield* attempt(() => cdp.send("Page.enable")).pipe(Effect.ignore);
@@ -637,7 +645,7 @@ export const makeDriverPage = (options: {
       Effect.sync(() => {
         cdp.off("Page.javascriptDialogClosed", onDialogClosed);
         cdp.off("Page.frameNavigated", onDocument);
-        cdp.off("Page.windowOpen", onWindowOpen);
+        unfollowWindows();
         cdp.off("Page.frameRequestedNavigation", onNavigationAsked);
         for (const session of frameSessions.values())
           void session.then((opened) => opened.detach()).catch(() => undefined);

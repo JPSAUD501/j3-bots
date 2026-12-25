@@ -25,6 +25,4 @@ export const ISOLATED_WORLD = {
   sleep: 1_717,
   /** The text selected in the page, which the find box starts from (`app.ts`). */
   find: 1_715,
-  /** A blocked pop-up its page opens after all (`app.ts`). */
-  popups: 1_718,
 } as const;

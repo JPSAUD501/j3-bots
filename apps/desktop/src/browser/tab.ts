@@ -12,6 +12,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import {
+  type HandlerDetails,
   nativeTheme,
   type WebContents,
   type WebContentsView,
@@ -81,9 +82,12 @@ const decodeAttached = Schema.decodeUnknownOption(
 );
 const decodeDetached = Schema.decodeUnknownOption(Schema.Struct({ sessionId: Schema.String }));
 /** A window a frame of the page opens, as the debugger tells it, and whether Chromium counts it as someone's doing. */
-const decodeOpens = Schema.decodeUnknownOption(
-  Schema.Struct({ url: Schema.String, userGesture: Schema.Boolean }),
-);
+const Opens = Schema.Struct({
+  url: Schema.String,
+  userGesture: Schema.Boolean,
+  windowFeatures: Schema.Array(Schema.String),
+});
+const decodeOpens = Schema.decodeUnknownOption(Opens);
 /** The address a window with none opens at: the debugger names it as the page wrote it. */
 const opensAt = (url: string) => (url === "" ? BLANK_URL : url);
 
@@ -94,6 +98,22 @@ export interface FailedLoad {
   readonly error: string;
   /** Its site gave no secure connection: it waits for the person to go on to it as it is (secureFirst.ts). */
   readonly unsecured: boolean;
+}
+
+/** The window a page opens now, as far as the debugger tells who asked for it. */
+export interface WindowAsked {
+  /**
+   * Whether someone led it: a click or a key, the person's or a bot's, or a
+   * bot's answer to the page's dialog, each of which opens one.
+   */
+  readonly led: boolean;
+  /** What asked for it, or `null` where that is not sure. */
+  readonly by: {
+    /** The debugger's session of the asking frame's process: the page's (`""`), or a frame's of another site. */
+    readonly session: string;
+    /** Whether the window was to know nothing of what opened it, as a link's to a new tab is. */
+    readonly noopener: boolean;
+  } | null;
 }
 
 /** A tab's page from before it loads anything, for what must hear its first load. */
@@ -120,12 +140,10 @@ export interface TabPage {
    * the page begins now is the server's; a visit, the bots'.
    */
   readonly botLed: () => boolean;
-  /**
-   * Whether someone led the window the page opens now, at `url`: a click or
-   * a key, the person's or a bot's, each of which opens one, as Chromium
-   * counts them. Asked once for each window.
-   */
-  readonly opensLed: (url: string) => boolean;
+  /** Who led and who asked for the window the page opens now. Asked once for each window. */
+  readonly windowAsked: (asked: Pick<HandlerDetails, "url" | "disposition">) => WindowAsked;
+  /** The window the page asked for opens: a bot's action that led to it says so. */
+  readonly windowOpens: () => void;
   /** Whether the person used the page after a bot last drove it. */
   readonly personLatest: () => boolean;
   /**
@@ -282,6 +300,9 @@ export const takeTab = (options: {
   Effect.gen(function* () {
     const { view, events } = options;
     const contents = view.webContents;
+    // Each watch of the tab hears the debugger by itself: a set number of them, past the ten that
+    // Node takes for a leak.
+    contents.debugger.setMaxListeners(20);
 
     const guard = (event: {
       readonly url: string;
@@ -388,8 +409,19 @@ export const takeTab = (options: {
         failedLoad = { url, code, error, unsecured: secureFirst?.unsecured(url) ?? false };
     });
     let automated = options.automated;
-    /** The window a frame of the page opens now, as the debugger told it, until it is asked about. */
-    let opens: { readonly url: string; readonly userGesture: boolean } | null = null;
+    /** The window each of the page's processes opens now, as its session told it, until it is asked about. */
+    const opens = new Map<string, typeof Opens.Type>();
+    /**
+     * A bot answers the page's dialog, whose script goes on: a window it opens then is of the
+     * answer. Chromium counts it as no one's where the click that led to the dialog is more than
+     * 5 s old, as a bot's answer often is (**verified** on Linux, Electron 44).
+     */
+    let answering = false;
+    contents.on("did-navigate", () => {
+      answering = false;
+    });
+    /** What the driver has told of each window that opens. */
+    const windowListeners = new Set<() => void>();
     // Not while a press of the bot's is on its way: the press, and what it opens, is the bot's.
     const personLed = () =>
       pressesInFlight === 0 && personAt > botAt && performance.now() - personAt <= LED_WINDOW_MS;
@@ -403,15 +435,30 @@ export const takeTab = (options: {
       automated: () => automated,
       personLed,
       botLed,
-      opensLed: (url) => {
-        const told = opens;
-        opens = null;
+      windowAsked: ({ url, disposition }) => {
+        const told = [...opens].filter(([, each]) => opensAt(each.url) === opensAt(url));
+        const [first, another] = told;
         // The debugger tells of it before the window is asked for (**verified** on Linux, Electron
         // 44), but for a link opened with the middle button or Ctrl, which opens through the
-        // browser, and before it is attached, on a pop-up's first page.
-        return told !== null && opensAt(told.url) === opensAt(url)
-          ? told.userGesture
-          : personLed() || botLed();
+        // browser, and before it is attached, on a pop-up's first page. Such a link opens behind
+        // only while a real press of either is handled: a script's opens in front (**verified**).
+        if (first === undefined)
+          return {
+            led: disposition === "background-tab" || personLed() || botLed(),
+            by: null,
+          };
+        // One answer leads one window, as one click does.
+        const answered = answering;
+        answering = false;
+        const led = answered || told.every(([, each]) => each.userGesture);
+        // Two processes that open the same address at once: this window may be either's.
+        if (another !== undefined) return { led, by: null };
+        const [session, { windowFeatures }] = first;
+        opens.delete(session);
+        return { led, by: { session, noopener: windowFeatures.includes("noopener") } };
+      },
+      windowOpens: () => {
+        for (const listener of windowListeners) listener();
       },
       personLatest: () => personAt > botAt,
       personVisits: () => (automated ? personLed() : !botLed()),
@@ -512,16 +559,20 @@ export const takeTab = (options: {
       void contents.debugger
         .sendCommand("Emulation.setAutomationOverride", { enabled: automated }, sessionId)
         .catch(() => undefined);
-    contents.debugger.on("message", (_event, method, params) => {
-      if (method === "Page.windowOpen") opens = Option.getOrNull(decodeOpens(params));
-      else if (method === "Target.attachedToTarget") {
+    contents.debugger.on("message", (_event, method, params, sessionId) => {
+      if (method === "Page.windowOpen") {
+        const told = decodeOpens(params);
+        if (Option.isSome(told)) opens.set(sessionId, told.value);
+      } else if (method === "Target.attachedToTarget") {
         const attached = decodeAttached(params);
         if (Option.isNone(attached) || attached.value.targetInfo.type !== "iframe") return;
         frames.add(attached.value.sessionId);
         if (automated) tell(attached.value.sessionId);
       } else if (method === "Target.detachedFromTarget") {
         const detached = decodeDetached(params);
-        if (Option.isSome(detached)) frames.delete(detached.value.sessionId);
+        if (Option.isNone(detached)) return;
+        frames.delete(detached.value.sessionId);
+        opens.delete(detached.value.sessionId);
       }
     });
     if (automated) tell();
@@ -619,6 +670,10 @@ export const takeTab = (options: {
       // The person at this computer answers with their key, or cancels.
       passkeys: { mode: "wait", reach },
       leaving: dialogs.leaving,
+      windowOpens: (listener) => {
+        windowListeners.add(listener);
+        return () => windowListeners.delete(listener);
+      },
       loadError:
         failedFirst === null
           ? null
@@ -678,7 +733,20 @@ export const takeTab = (options: {
               )
             : byServer(driving.navigate(to, navigation)),
         ),
-      answerDialog: (accept, promptText) => byServer(driving.answerDialog(accept, promptText)),
+      answerDialog: (accept, promptText) =>
+        byServer(
+          Effect.acquireUseRelease(
+            Effect.sync(() => {
+              // A page that is left opens none, and the one that comes was not answered.
+              answering = !dialogs.leaving.waits();
+            }),
+            () => driving.answerDialog(accept, promptText),
+            () =>
+              Effect.sync(() => {
+                answering = false;
+              }),
+          ),
+        ),
       input: (input) => using(driving.input(input)),
       fill: (request) => using(driving.fill(request)),
       fillForm: (request) => using(driving.fillForm(request)),

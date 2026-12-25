@@ -86,7 +86,7 @@ export function PopupsBubble({
       <p className="text-sm font-medium text-foreground">{t("desktopBrowser.popups.title")}</p>
       <ul className="-mx-2 flex max-h-40 flex-col overflow-y-auto">
         {popups
-          // One the page meant to write into itself has nothing to open on its own.
+          // One with no address cannot be opened from here.
           .filter(({ url }) => url !== "")
           .map(({ id, url }) => (
             <li key={id}>

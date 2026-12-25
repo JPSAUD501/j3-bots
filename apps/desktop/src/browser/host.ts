@@ -80,7 +80,7 @@ import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
 import { serveLeaving } from "./pageDialogs.ts";
 import { type PopupPlace, popupPlace } from "./pagePopups.ts";
 import { type SignInLogin, type TabSignIn, watchSiteSignIn } from "./siteSignIn.ts";
-import { adoptable, type DesktopTab, type TabPage, takeTab } from "./tab.ts";
+import { adoptable, type DesktopTab, type TabPage, takeTab, type WindowAsked } from "./tab.ts";
 import type { PageKept, PageSleep } from "./pageSleep.ts";
 import { everyPageOf, historyOf, shownPage, type TabHistory } from "./tabHistory.ts";
 import { makeViewerArea, type ViewerArea } from "./viewerArea.ts";
@@ -699,7 +699,7 @@ export const makeDesktopBrowser = (options: {
   /** Told of each tab's page before it loads anything. */
   readonly pageComing?: (page: TabPage) => void;
   /** Whether the window a tab's page opens now may open (pagePopups.ts). Left out, any may. */
-  readonly mayOpen?: (page: TabPage, asked: HandlerDetails) => boolean;
+  readonly mayOpen?: (page: TabPage, asked: HandlerDetails, who: WindowAsked) => boolean;
   /** Whether the person goes on to the site at `url` with no secure connection. Left out, to none. */
   readonly unsecured?: (page: TabPage, url: string) => boolean;
   /** What a tab's page keeps across its sleep. Left out, no open tab is put to sleep. */
@@ -1354,56 +1354,61 @@ export const makeDesktopBrowser = (options: {
           coming: Effect.fn("DesktopBrowser.pageComing")(function* (page) {
             options.pageComing?.(page);
             // Before its first page comes, which may open one as it loads.
-            page.contents.setWindowOpenHandler(
-              (asked) =>
-                options.pageSleep?.opens(asked.frameName) ??
-                ((pageMayGo(asked.url) || asked.url === "") &&
-                (options.mayOpen?.(page, asked) ?? true)
-                  ? {
-                      action: "allow",
-                      outlivesOpener: true,
-                      // The pop-up keeps `window.opener`: Electron's own new page is adopted into a view.
-                      createWindow: (created) => {
-                        const popup = viewFor(page.contents.session, {
-                          adopted: adoptable(created),
-                        });
-                        // Their own doing, or that of a page they are looking at, whose site they
-                        // always let open windows. What a bot leads waits behind.
-                        const forPerson =
-                          page.personLed() ||
-                          (!page.automated() &&
-                            !page.botLed() &&
-                            input.view.getVisible() &&
-                            inSight(input.view));
-                        // Nor does a tab for later (Ctrl+click, a middle click) come in front.
-                        const background = asked.disposition === "background-tab" || !forPerson;
-                        run(
-                          adopt({
-                            ref: mintRef(),
-                            view: popup,
-                            private: page.private,
-                            reported: input.reported,
-                            adopted: true,
-                            sent: asked.postBody != null,
-                            opener: page.ref,
-                            background,
-                            // A window of its own would come in front.
-                            popup: background ? null : popupPlace(asked),
-                            persons: page.personVisits(),
-                            announce: true,
-                            // The bots on its opener are on it too, as the server lists them.
-                            automated: page.automated(),
-                            // It takes its opener's group, in the strip.
-                            group: null,
-                            history: null,
-                            wakes: null,
-                          }),
-                        );
-                        return popup.webContents;
-                      },
-                    }
-                  : { action: "deny" }),
-            );
+            page.contents.setWindowOpenHandler((asked) => {
+              // First of all, as each window is told of once.
+              const who = page.windowAsked(asked);
+              const own = options.pageSleep?.opens(asked.frameName);
+              if (own != null) return own;
+              if (
+                !(pageMayGo(asked.url) || asked.url === "") ||
+                options.mayOpen?.(page, asked, who) === false
+              )
+                return { action: "deny" };
+              page.windowOpens();
+              return {
+                action: "allow",
+                outlivesOpener: true,
+                // The pop-up keeps `window.opener`: Electron's own new page is adopted into a view.
+                createWindow: (created) => {
+                  const popup = viewFor(page.contents.session, {
+                    adopted: adoptable(created),
+                  });
+                  // Their own doing, or that of a page they are looking at, whose site they
+                  // always let open windows. What a bot leads waits behind.
+                  const forPerson =
+                    page.personLed() ||
+                    (!page.automated() &&
+                      !page.botLed() &&
+                      input.view.getVisible() &&
+                      inSight(input.view));
+                  // Nor does a tab for later (Ctrl+click, a middle click) come in front.
+                  const background = asked.disposition === "background-tab" || !forPerson;
+                  run(
+                    adopt({
+                      ref: mintRef(),
+                      view: popup,
+                      private: page.private,
+                      reported: input.reported,
+                      adopted: true,
+                      sent: asked.postBody != null,
+                      opener: page.ref,
+                      background,
+                      // A window of its own would come in front.
+                      popup: background ? null : popupPlace(asked),
+                      persons: page.personVisits(),
+                      announce: true,
+                      // The bots on its opener are on it too, as the server lists them.
+                      automated: page.automated(),
+                      // It takes its opener's group, in the strip.
+                      group: null,
+                      history: null,
+                      wakes: null,
+                    }),
+                  );
+                  return popup.webContents;
+                },
+              };
+            });
             // A window draws the tab as it wakes, so its first page can ask for a sign-in; no
             // window draws a tab that opens until its first page came.
             const coming = asleep?.coming ?? null;
