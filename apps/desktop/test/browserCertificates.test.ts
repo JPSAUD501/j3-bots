@@ -28,15 +28,22 @@ import {
 // A site that asks for a certificate of the person's, as the person meets it:
 // the picker hangs from a chip at the start of the address, over the page,
 // names the site and lists the certificates that fit, the one sent holds for
-// that site alone, and a prompt on a tab a bot comes on stays for the person,
-// whose Cancel sends none and holds too. The sites are the test's own, and
-// ask in a real handshake: how Electron names one is part of what is checked.
+// that site alone, a site that opens in a new tab sends nothing unasked, and a
+// prompt on a tab a bot comes on stays for the person, whose Cancel sends none
+// and holds too. The sites are the test's own, and ask in a real handshake:
+// how Electron names one is part of what is checked.
 // The certificates, made as it runs, go in the store of a home of the check's
 // own, which Electron can fill on Linux alone. Needs OpenSSL 3, the web client
 // built and a display (`xvfb-run`), as the smoke does.
 
-const PAGE = `<!doctype html><html><head><title>Fake Intranet</title></head>
-<body><h1>Fake Intranet</h1></body></html>`;
+/** The page the person starts from, with a link to a site at `port` that opens in a new tab. */
+const startPage = (port: number) => `<!doctype html><html><head><title>Fake Intranet</title></head>
+<body><h1>Fake Intranet</h1>
+<p><a href="https://files.test:${port}/" target="_blank">Files</a></p></body></html>`;
+
+/** A page of a site that asks, named by its host. */
+const sitePage = (host: string) =>
+  `<!doctype html><html><head><title>${host}</title><link rel="icon" href="data:,"></head><body><h1>${host}</h1></body></html>`;
 
 /**
  * Sites on the loopback, whatever their name, that ask for a certificate as
@@ -57,7 +64,11 @@ const askingSites = Effect.gen(function* () {
             socket instanceof NodeTls.TLSSocket ? socket.getPeerCertificate().subject?.CN : null;
           sent.push(`${headers.host ?? ""}: ${name ?? "none"}`);
           // The next request makes a connection of its own, which asks again.
-          response.writeHead(204, { connection: "close" }).end();
+          if (headers["sec-fetch-dest"] !== "document")
+            return void response.writeHead(204, { connection: "close" }).end();
+          response
+            .writeHead(200, { connection: "close", "content-type": "text/html" })
+            .end(sitePage(headers.host ?? ""));
         },
       ),
     ),
@@ -128,21 +139,27 @@ const giveCertificates = (app: ElectronApplication, certificates: ReadonlyArray<
     }, certificates),
   );
 
-/** Has the page that shows `site` ask `url` for something, as for a picture of it, and goes on. */
-const asks = (app: ElectronApplication, site: string, url: string) =>
+/** Runs `script` in the page that shows `site`, as if a click of the person's led to it. */
+const runIn = (app: ElectronApplication, site: string, script: string) =>
   Effect.promise(() =>
     app.evaluate(
-      ({ webContents }, { site, url }) => {
+      ({ webContents }, { site, script }) => {
         const page = webContents
           .getAllWebContents()
           .find((contents) => contents.getURL().startsWith(site));
         if (page === undefined) throw new Error("no tab shows the site");
-        return page.executeJavaScript(
-          `void fetch(${JSON.stringify(url)}, { mode: "no-cors", credentials: "include", cache: "no-store" }).catch(() => undefined)`,
-        );
+        return page.executeJavaScript(`${script};0`, true);
       },
-      { site, url },
+      { site, script },
     ),
+  );
+
+/** Has the page that shows `site` ask `url` for `count` things at once, as for its pictures, and go on. */
+const asks = (app: ElectronApplication, site: string, url: string, count = 1) =>
+  runIn(
+    app,
+    site,
+    `for (let nth = 0; nth < ${count}; nth++) fetch(${JSON.stringify(url)} + nth, { mode: "no-cors", credentials: "include", cache: "no-store" }).catch(() => undefined)`,
   );
 
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
@@ -161,8 +178,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const fs = yield* FileSystem.FileSystem;
         const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-certificates-" });
         const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
-        const site = yield* fakeSite(PAGE);
         const asking = yield* askingSites;
+        const site = yield* fakeSite(startPage(asking.port));
         const browser = yield* Server.Browser;
 
         const app = yield* launch(
@@ -199,12 +216,14 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
 
         // The picker lists each certificate with its issuer, the first chosen, as Chrome's does.
-        yield* asks(app, site, "https://staff.test/");
+        // The page makes three connections to the site at once: one answer does for them all.
+        yield* asks(app, site, "https://staff.test/", 3);
         const bubble = yield* bubbleOf(app, "site");
         const promptOf = (host: string) =>
           bubble.getByRole("dialog", { name: `${host} asks for a certificate to identify you` });
-        yield* Effect.promise(async () => {
-          const prompt = promptOf("staff.test");
+        /** Sends the certificate that is not the first, once the prompt names `host`. */
+        const sendsLabs = async (host: string) => {
+          const prompt = promptOf(host);
           await prompt.waitFor({ timeout: STEP });
           const first = prompt.getByRole("radio", { name: /^Ana Souza/ });
           await first.waitFor({ timeout: STEP });
@@ -213,12 +232,24 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await prompt.getByRole("radio", { name: /^Ana at the lab/ }).click({ timeout: STEP });
           await prompt.getByRole("button", { name: "Send" }).click({ timeout: STEP });
           await prompt.waitFor({ state: "hidden", timeout: STEP });
-        });
-        assert.deepStrictEqual(yield* sent(1), ["staff.test: Ana at the lab"]);
+        };
+        yield* Effect.promise(() => sendsLabs("staff.test"));
+        const toStaff = "staff.test: Ana at the lab";
+        assert.deepStrictEqual(yield* sent(3), [toStaff, toStaff, toStaff]);
 
         // The same site asks again: what the person sent goes, with nothing asked.
         yield* asks(app, site, "https://staff.test/");
-        assert.strictEqual((yield* sent(2))[1], "staff.test: Ana at the lab");
+        assert.strictEqual((yield* sent(4))[3], toStaff);
+
+        // A site a link opens in a new tab asks before the tab is there: in the tab of the link.
+        const files = `files.test:${asking.port}`;
+        yield* runIn(app, site, `document.querySelector("a").click()`);
+        yield* Effect.promise(async () => {
+          await sendsLabs(files);
+          await page.getByRole("tab", { name: files }).waitFor({ timeout: STEP });
+          await page.getByRole("tab", { name: "Fake Intranet" }).click({ timeout: STEP });
+        });
+        assert.strictEqual((yield* sent(5))[4], `${files}: Ana at the lab`);
 
         // Another site asks: nothing goes before the person answers for it, and as a bot comes
         // on the tab the prompt stays for them.
@@ -239,16 +270,16 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         yield* browser.tools.act(Server.by(bot.id), tab.ref, { action: "click", locator: "h1" });
         assert.isTrue(yield* Effect.promise(() => prompt.isVisible()));
-        assert.strictEqual(asking.sent.length, 2);
+        assert.strictEqual(asking.sent.length, 5);
 
         // Cancel sends none, and that holds for the site too.
         yield* Effect.promise(async () => {
           await prompt.getByRole("button", { name: "Cancel" }).click({ timeout: STEP });
           await prompt.waitFor({ state: "hidden", timeout: STEP });
         });
-        assert.strictEqual((yield* sent(3))[2], `${vpn}: none`);
+        assert.strictEqual((yield* sent(6))[5], `${vpn}: none`);
         yield* asks(app, site, `https://${vpn}/`);
-        assert.strictEqual((yield* sent(4))[3], `${vpn}: none`);
+        assert.strictEqual((yield* sent(7))[6], `${vpn}: none`);
       }),
     { timeout: 180_000 },
   );

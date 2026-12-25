@@ -879,6 +879,7 @@ export const serveBrowser = (options: {
     const permissions = makePagePermissions({
       shared: yield* makeSiteBook(path.join(userData, "browser-sites.json")),
       tabOf: (contents) => browser.tabOf(contents),
+      askedIn: (ref) => browser.askedIn(ref),
       inSight,
       changed: () => changed(),
       toTab: (ref) => show(ref),
@@ -1233,6 +1234,7 @@ export const serveBrowser = (options: {
             permissions.automation(tab, automated),
             certificates.automation(tab, automated),
           ),
+        asking: permissions.asking,
       },
       mayOpen: popups.mayOpen,
       unsecured: (page, url) => permissions.allows(page, url, "unsecured"),
@@ -1244,8 +1246,6 @@ export const serveBrowser = (options: {
         // A site asks for a certificate of the person's: they choose, as Chrome asks, where
         // Electron would send the first one there is.
         page.contents.on("select-client-certificate", (asked, hostAndPort, offered, send) => {
-          // No window draws the tab yet, for them to choose.
-          if (browser.tab(page.ref) === undefined && browser.asleep(page.ref) === undefined) return;
           asked.preventDefault();
           const site = certificateAsker(hostAndPort);
           permissions.chooseCertificate(page, site, offered, (certificate) => {

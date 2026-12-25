@@ -50,6 +50,7 @@ const program = Effect.gen(function* () {
   const permissions = makePagePermissions({
     shared: makeMemoryBook(),
     tabOf: (contents) => browser.tabOf(contents),
+    askedIn: (ref) => browser.askedIn(ref),
     inSight: () => false,
     changed: () => undefined,
     toTab: () => undefined,
