@@ -4,13 +4,14 @@ import {
   DEFAULT_SCREEN_SHORTCUT,
   DEFAULT_SHORTCUT,
 } from "@j3-bots/desktop-bridge";
-import { type KeyboardEvent, useId, useState } from "react";
-import { useI18n } from "../app/context";
-import { pressedShortcut, shortcutLabel } from "../lib/accelerator";
-import type { DesktopShortcut } from "../shell/data";
-import { isMac } from "../shell/shortcuts";
-import { Button } from "./ui/button";
-import { Kbd } from "./ui/kbd";
+import { type KeyboardEvent, useState } from "react";
+import { useI18n } from "../../app/context";
+import { pressedShortcut, shortcutLabel } from "../../lib/accelerator";
+import type { DesktopShortcut } from "../../shell/data";
+import { isMac } from "../../shell/shortcuts";
+import { Button } from "../ui/button";
+import { Kbd } from "../ui/kbd";
+import { SettingRow } from "./rows";
 
 /** What the last change, or the last key pressed while choosing, ended in. */
 type Outcome =
@@ -22,13 +23,13 @@ type Outcome =
 const shortcuts = {
   "quick-access": {
     preset: DEFAULT_SHORTCUT,
-    title: "settings.shortcut",
+    setting: "quickAccessShortcut",
     registered: "settings.shortcut.registered",
     unavailable: "settings.shortcut.unavailable",
   },
   screen: {
     preset: DEFAULT_SCREEN_SHORTCUT,
-    title: "settings.screenShortcut",
+    setting: "screenShortcut",
     registered: "settings.screenShortcut.registered",
     unavailable: "settings.screenShortcut.unavailable",
   },
@@ -46,10 +47,9 @@ export function ShortcutSetting({
   readonly opens: keyof typeof shortcuts;
   readonly shortcut: DesktopShortcut;
 }) {
-  const { preset, ...words } = shortcuts[opens];
+  const { preset, setting, ...words } = shortcuts[opens];
   const { t } = useI18n();
   const mac = isMac();
-  const labelId = useId();
   const [recording, setRecording] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [changing, setChanging] = useState(false);
@@ -103,44 +103,45 @@ export function ShortcutSetting({
   })();
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <p id={labelId} className="text-xs">
-        {t(words.title)}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Kbd aria-labelledby={labelId} className="h-7 px-2 text-sm text-foreground">
-          {current}
-        </Kbd>
-        <Button
-          size="sm"
-          aria-pressed={recording}
-          aria-disabled={changing || undefined}
-          onClick={() => {
-            if (changing) return;
-            setOutcome(null);
-            setRecording((on) => !on);
-          }}
-          onKeyDown={recording ? onKeyDown : undefined}
-          onBlur={() => setRecording(false)}
-        >
-          {t("settings.shortcut.change")}
-        </Button>
-        {accelerator !== preset && !recording && (
+    <SettingRow
+      setting={setting}
+      renderControl={(ids) => (
+        <span className="flex flex-1 flex-wrap items-center justify-end gap-2">
+          <Kbd aria-labelledby={ids.label} className="h-7 px-2 text-sm text-foreground">
+            {current}
+          </Kbd>
           <Button
             size="sm"
-            variant="ghost"
+            aria-pressed={recording}
             aria-disabled={changing || undefined}
             onClick={() => {
-              if (!changing) change(preset);
+              if (changing) return;
+              setOutcome(null);
+              setRecording((on) => !on);
             }}
+            onKeyDown={recording ? onKeyDown : undefined}
+            onBlur={() => setRecording(false)}
           >
-            {t("settings.shortcut.reset", { shortcut: shortcutLabel(preset, mac) })}
+            {t("settings.shortcut.change")}
           </Button>
-        )}
-      </div>
+          {accelerator !== preset && !recording && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-disabled={changing || undefined}
+              onClick={() => {
+                if (!changing) change(preset);
+              }}
+            >
+              {t("settings.shortcut.reset", { shortcut: shortcutLabel(preset, mac) })}
+            </Button>
+          )}
+        </span>
+      )}
+    >
       <p role="status" className="text-xs text-muted-foreground">
         {line}
       </p>
-    </div>
+    </SettingRow>
   );
 }

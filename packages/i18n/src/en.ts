@@ -3847,7 +3847,6 @@ export const en = {
     "Every bot runs commands and uses files here as you, with everything your account can do, anywhere on this computer.",
   "computer.status.connected": "Connected",
   "computer.status.connecting": "Connecting…",
-  "computer.failed": "That change didn’t save. Try again.",
   "phone.link.switch": "Stay connected",
   "phone.link.switch.hint":
     "Keeps a quiet connection to your own server, shown as an ongoing notification. Nothing goes through anyone else’s servers.",
@@ -3965,7 +3964,6 @@ export const en = {
   "settings.startWithSystem": "Start with the system",
   "settings.startWithSystem.hint":
     "Opens in the tray when you sign in to this computer, so your bots are back without opening the app.",
-  "settings.startWithSystem.failed": "That couldn’t be changed. Try again.",
   "settings.phone": "Use from your phone",
   "settings.phone.hint": "Your phone reaches the bots on this computer over the same network.",
   "settings.phone.trust":
@@ -4013,8 +4011,6 @@ export const en = {
     "Too many wrong codes were tried, so pairing is locked until {time}.",
   "settings.phone.pair.unlock": "Unlock and get a code",
   "settings.phone.pair.failed": "No code was made. Try again.",
-  "settings.browser": "This browser",
-  "settings.thisDevice": "This device",
   "settings.thisDevice.unencrypted":
     "This device’s sign-in is stored without encryption, since this computer had no keyring J3 Bots could use. Anyone who can read your files here can use it. Unlock your keyring, then pair again to fix it.",
   "settings.shortcut": "Shortcut for quick access",

@@ -18,7 +18,6 @@ import { Button } from "./ui/button";
 import { Confirm, ConfirmDialog } from "./ui/confirm";
 import { alertPanel, dialogBackdrop, dialogTitle } from "./ui/dialog";
 import { lineField } from "./ui/field";
-import { Switch } from "./ui/switch";
 
 // Where the bots live, in the desktop app: on this computer, which runs its
 // own server, or on a server elsewhere. The first screen asks; Settings
@@ -365,53 +364,6 @@ export function UseThisComputer({
         ) : state === "unavailable" ? (
           t("where.thisComputer.unavailable")
         ) : null}
-      </p>
-    </div>
-  );
-}
-
-/** Starting the app with the system: what it does, beside the switch. */
-export function StartWithSystem({
-  on,
-  onChange,
-}: {
-  readonly on: boolean;
-  /** Resolves with what holds once the app answered. */
-  readonly onChange: (on: boolean) => Promise<boolean>;
-}) {
-  const { t } = useI18n();
-  const switchId = useId();
-  const hintId = useId();
-  const [shown, setShown] = useState(on);
-  const [state, setState] = useState<"idle" | "pending" | "failed">("idle");
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-start gap-3">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <label htmlFor={switchId} className="text-sm">
-            {t("settings.startWithSystem")}
-          </label>
-          <span id={hintId} className="text-2xs text-muted-foreground">
-            {t("settings.startWithSystem.hint")}
-          </span>
-        </span>
-        <Switch
-          id={switchId}
-          checked={shown}
-          readOnly={state === "pending"}
-          aria-describedby={hintId}
-          onCheckedChange={(next) => {
-            setShown(next);
-            setState("pending");
-            void onChange(next).then((held) => {
-              setShown(held);
-              setState(held === next ? "idle" : "failed");
-            });
-          }}
-        />
-      </div>
-      <p role="alert" className="text-xs text-blocked empty:hidden">
-        {state === "failed" && t("settings.startWithSystem.failed")}
       </p>
     </div>
   );

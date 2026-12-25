@@ -37,8 +37,6 @@ import { useI18n, usePresentation } from "../app/context";
 import type {
   DesktopLocal,
   DesktopServer,
-  DesktopLookingAt,
-  DesktopShortcut,
   DesktopUpdate,
   RemoteServerUpdate,
   UpdateChannelSetting,
@@ -58,7 +56,6 @@ import { updateHasDetails } from "./ConnectionBanner";
 import { ServerUpdateRow } from "./ServerUpdate";
 import { UpdateChannelChoice } from "./UpdateChannelChoice";
 import { WhatsNewSection } from "./WhatsNew";
-import { ShortcutSetting } from "./ShortcutSetting";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { AiAccountList, type ConnectPlace, connectPlaceOf, useWebAiConnect } from "./AiConnect";
 import { SetUpAccountList } from "./AiAccountSetup";
@@ -67,16 +64,10 @@ import { ProviderRow } from "./EmptyStates";
 import { OwnHarnessLine, type ProviderActions } from "./ProviderFix";
 import { ProviderUpdate } from "./ProviderUpdate";
 import { ChangeServer } from "./ServerAddress";
-import {
-  LeftHere,
-  MoveToAnotherServer,
-  StartWithSystem,
-  StopUsingComputer,
-  UseThisComputer,
-} from "./LocalMode";
+import { LeftHere, MoveToAnotherServer, StopUsingComputer, UseThisComputer } from "./LocalMode";
 import { PairingQr } from "./PairingQr";
 import { TailscaleReach } from "./TailscaleReach";
-import { ComputerSettings } from "./ComputerSettings";
+import { ComputerPage } from "./settings/Computer";
 import { PhoneAccessSetting } from "./PhoneAccess";
 import { Section, SwitchRow } from "./SettingsSection";
 import { SetUpApps } from "./SetUpApps";
@@ -251,13 +242,9 @@ export function PlaceBody({
     case "devices":
       return (
         <>
-          <ThisDeviceSection
-            desktop={intents.server !== undefined || intents.local !== undefined}
-            unencrypted={data.signInUnencrypted}
-            shortcut={intents.shortcut}
-            screenShortcut={intents.screenShortcut}
-            lookingAt={intents.lookingAt}
-          />
+          {data.signInUnencrypted && (
+            <p className="text-xs text-muted-foreground">{t("settings.thisDevice.unencrypted")}</p>
+          )}
           {intents.tailscale !== undefined && (
             <TailscaleReach
               tailscale={intents.tailscale}
@@ -285,9 +272,7 @@ export function PlaceBody({
     case "phone":
       return null;
     case "computer":
-      return intents.computer === undefined ? null : (
-        <ComputerSettings computer={intents.computer} />
-      );
+      return <ComputerPage intents={intents} />;
     case "where":
       return <WhereSection server={intents.server} local={intents.local} />;
     case "about":
@@ -1002,7 +987,6 @@ export function WhereSection({
             <p className="text-sm">{t("settings.where.local")}</p>
             <p className="text-2xs text-muted-foreground">{t("where.thisComputer.hint")}</p>
           </div>
-          <StartWithSystem on={local.startWithSystem} onChange={local.setStartWithSystem} />
           <PhoneAccessSetting phone={local.phone} />
         </Section>
         {/* Moving and stopping take the bots off this computer: ruled off from the rest. */}
@@ -1193,96 +1177,6 @@ function LocalServerUpdateLine({ local }: { local: DesktopLocal }) {
         </div>
       );
   }
-}
-
-/**
- * What quick access reads of the app the operator was in as they opened it:
- * the window's title, on until they turn it off, and a picture of it on
- * every message, off until they turn it on. On macOS both need Screen
- * Recording, which a line here asks for until it is allowed; a desktop that
- * gives no app another's window says so instead.
- */
-export function LookingAtSetting({ lookingAt }: { lookingAt: DesktopLookingAt }) {
-  const { t } = useI18n();
-  const [changing, setChanging] = useState(false);
-  const { settings } = lookingAt;
-  const change = (asked: Promise<unknown>) => {
-    setChanging(true);
-    void asked.finally(() => setChanging(false));
-  };
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="text-xs">{t("settings.lookingAt")}</p>
-      {settings.reach === "none" ? (
-        <p className="text-xs text-pretty text-muted-foreground">{t("settings.lookingAt.none")}</p>
-      ) : (
-        <>
-          <SwitchRow
-            label={t("settings.lookingAt.title")}
-            hint={t("settings.lookingAt.title.hint")}
-            checked={settings.title}
-            readOnly={changing}
-            onChange={(title) => change(lookingAt.change({ title }))}
-          />
-          <SwitchRow
-            label={t("settings.lookingAt.picture")}
-            hint={t("settings.lookingAt.picture.hint")}
-            checked={settings.pictureByDefault}
-            readOnly={changing}
-            onChange={(pictureByDefault) => change(lookingAt.change({ pictureByDefault }))}
-          />
-          {settings.screen === "needed" && (
-            <div className="flex flex-col items-start gap-2">
-              <p className="text-xs text-pretty text-muted-foreground">
-                {t("settings.lookingAt.screen")}
-              </p>
-              <Button
-                size="sm"
-                aria-disabled={changing}
-                onClick={() => {
-                  if (!changing) change(lookingAt.askScreenAccess());
-                }}
-              >
-                {t("quickAccess.screen.allow")}
-              </Button>
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-/**
- * What holds for this device alone, in the `desktop` app: its global
- * shortcuts, and that its sign-in is stored `unencrypted` when it is, as
- * that is less safe than the operator would expect. Nothing in a browser.
- */
-function ThisDeviceSection({
-  desktop,
-  unencrypted,
-  shortcut,
-  screenShortcut,
-  lookingAt,
-}: {
-  desktop: boolean;
-  unencrypted: boolean;
-  shortcut: DesktopShortcut | undefined;
-  screenShortcut: DesktopShortcut | undefined;
-  lookingAt: DesktopLookingAt | undefined;
-}) {
-  const { t } = useI18n();
-  if (shortcut === undefined && screenShortcut === undefined && !unencrypted) return null;
-  return (
-    <Section title={t(desktop ? "settings.thisDevice" : "settings.browser")}>
-      {shortcut !== undefined && <ShortcutSetting opens="quick-access" shortcut={shortcut} />}
-      {lookingAt !== undefined && <LookingAtSetting lookingAt={lookingAt} />}
-      {screenShortcut !== undefined && <ShortcutSetting opens="screen" shortcut={screenShortcut} />}
-      {unencrypted && (
-        <p className="text-xs text-muted-foreground">{t("settings.thisDevice.unencrypted")}</p>
-      )}
-    </Section>
-  );
 }
 
 /**

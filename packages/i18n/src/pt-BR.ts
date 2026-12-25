@@ -3894,7 +3894,6 @@ const sentences = {
     "Todos os bots rodam comandos e usam arquivos aqui como você, com tudo o que a sua conta pode fazer, em qualquer lugar deste computador.",
   "computer.status.connected": "Conectado",
   "computer.status.connecting": "Conectando…",
-  "computer.failed": "Essa alteração não foi salva. Tente de novo.",
   "phone.link.switch": "Ficar conectado",
   "phone.link.switch.hint":
     "Mantém uma conexão discreta com o seu próprio servidor, mostrada numa notificação fixa. Nada passa por servidores de terceiros.",
@@ -4015,7 +4014,6 @@ const sentences = {
   "settings.startWithSystem": "Iniciar com o sistema",
   "settings.startWithSystem.hint":
     "Abre na bandeja quando você entra neste computador, e os bots voltam sem você abrir o app.",
-  "settings.startWithSystem.failed": "Não foi possível mudar isso. Tente de novo.",
   "settings.phone": "Usar pelo celular",
   "settings.phone.hint": "O celular acessa os bots deste computador pela mesma rede.",
   "settings.phone.trust":
@@ -4064,8 +4062,6 @@ const sentences = {
     "Muitos códigos errados foram tentados, então o pareamento está bloqueado até {time}.",
   "settings.phone.pair.unlock": "Desbloquear e gerar código",
   "settings.phone.pair.failed": "Nenhum código foi gerado. Tente de novo.",
-  "settings.browser": "Este navegador",
-  "settings.thisDevice": "Este dispositivo",
   "settings.thisDevice.unencrypted":
     "O acesso deste dispositivo fica guardado sem criptografia, porque este computador não tinha um chaveiro que o J3 Bots pudesse usar. Quem puder ler seus arquivos aqui pode usá-lo. Desbloqueie o chaveiro e pareie de novo para resolver.",
   "settings.shortcut": "Atalho do acesso rápido",

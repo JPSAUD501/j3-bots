@@ -238,8 +238,9 @@ import type {
   TailscaleIntents,
 } from "../shell/data";
 import { SettingsButton } from "../components/SettingsButton";
+import { WindowReading } from "../components/settings/Computer";
 import { SettingsPanel } from "../components/settings/SettingsPanel";
-import { LookingAtSetting, UpdatesSection, WhereSection } from "../components/SettingsDialog";
+import { UpdatesSection, WhereSection } from "../components/SettingsDialog";
 import {
   type Pairing as PhonePairing,
   PairPhone,
@@ -421,7 +422,7 @@ import {
   screenBotOf,
   screenProblems,
 } from "./sampleScreen";
-import { ShortcutSetting } from "../components/ShortcutSetting";
+import { ShortcutSetting } from "../components/settings/ShortcutSetting";
 import type { EarsState } from "../screen/ears";
 import { ScreenBar, type ScreenBarProps } from "../screen/ScreenBar";
 import { ScreenMarks } from "../screen/ScreenMarks";
@@ -9025,7 +9026,7 @@ function LookingAtFrame({ label, initial }: { label: string; initial: LookingAtS
   return (
     <Frame label={label} width={420} height={300}>
       <div className="p-4">
-        <LookingAtSetting
+        <WindowReading
           lookingAt={{
             settings,
             change: (change) => answer({ ...settings, ...change }),
