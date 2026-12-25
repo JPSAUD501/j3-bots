@@ -3,7 +3,8 @@
 //
 // What J3 Bots' server may name in an error report beside its own files
 // (apps/server/src/telemetry/OwnCode.ts): the tags the source gives errors,
-// and the desktop app's bundles, which another build makes. They are read
+// the desktop app's bundles, which another build makes, and the classes of the
+// Android app's Kotlin. They are read
 // from the source at build time, so no list is kept by hand, and a tag made
 // from anything but a literal is never one of them.
 import * as NodeFS from "node:fs";
@@ -71,11 +72,33 @@ const desktopBundles = (root: string, files: ReadonlyArray<string>): ReadonlyArr
   return [...new Set(names)].sort();
 };
 
+/** A class at the top of a Kotlin file, which nothing is written before on its line but modifiers. */
+const KOTLIN_CLASS = /^(?:[a-z]+ )*(?:class|interface|object) (\w+)/gm;
+
+/**
+ * The classes the Android app's own Kotlin compiles to (apps/mobile/modules):
+ * those each file declares, and the one that holds what it declares outside any.
+ */
+const androidClasses = (root: string): ReadonlyArray<string> => {
+  const modules = NodePath.join(root, "apps", "mobile", "modules");
+  const names = NodeFS.readdirSync(modules, { recursive: true, encoding: "utf8" }).flatMap(
+    (file) => {
+      if (!file.endsWith(".kt")) return [];
+      const code = NodeFS.readFileSync(NodePath.join(modules, file), "utf8");
+      return [
+        `${NodePath.basename(file, ".kt")}Kt`,
+        ...Array.from(code.matchAll(KOTLIN_CLASS), ([, name = ""]) => name),
+      ];
+    },
+  );
+  return [...new Set(names)].sort();
+};
+
 /**
  * Writes `fileName` beside the bundle: every tag of an error in the
  * workspace, whose clients report theirs to the server too, and in the
- * dependencies this bundle holds, which are Effect's; and the names of the
- * desktop app's bundles.
+ * dependencies this bundle holds, which are Effect's; the names of the desktop
+ * app's bundles; and the classes of the Android app's Kotlin.
  */
 export const ownCode = (root: string, fileName: string): Plugin => {
   const tags = new Set<string>();
@@ -100,6 +123,7 @@ export const ownCode = (root: string, fileName: string): Plugin => {
         source: `${JSON.stringify({
           errorTypes: [...tags].sort(),
           desktopBundles: desktopBundles(root, files),
+          androidClasses: androidClasses(root),
         })}\n`,
       });
     },

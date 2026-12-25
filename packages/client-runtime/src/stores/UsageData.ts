@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  type ClientTelemetryEvent,
+  ClientTelemetryEvent,
   isClientDiagnostics,
   type Settings as SettingsValue,
   type TelemetryClient,
@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 import { Connection, type J3RpcClient } from "../connection/Connection.ts";
 import { intentResult, type IntentResult } from "../intents/Actions.ts";
 import { ClientIdentity } from "../ports.ts";
-import { waitFor } from "../Store.ts";
+import { Cell, waitFor } from "../Store.ts";
 import { Settings } from "./Settings.ts";
 
 // Usage data is the server's: a client loads no analytics
@@ -50,6 +50,12 @@ export class UsageData extends Context.Service<
 /** How long an event waits for a socket before it is dropped. */
 export const RECORD_WAIT = "10 seconds";
 
+const decodeEvent = Schema.decodeUnknownOption(ClientTelemetryEvent);
+
+/** The event `report`, as JSON, holds; null when it is none a client tells. */
+export const usageEvent = (report: unknown): ClientTelemetryEvent | null =>
+  Option.getOrNull(decodeEvent(report));
+
 const decodeVersion = Schema.decodeUnknownOption(TelemetryVersion);
 
 export const layer = Layer.effect(
@@ -71,14 +77,21 @@ export const layer = Layer.effect(
       }),
     );
     const told = yield* client;
+    /** The socket whose server heard what this client is, or could not take it. */
+    const greeted = new Cell<J3RpcClient | null>(null);
 
     const record = Effect.fn("UsageData.record")(function* (event: ClientTelemetryEvent) {
       const now = settings.state.get();
       if (now._tag !== "ready" || !usageDataOn(now.value)) return;
       if (isClientDiagnostics(event) && !takesDiagnostics(now.value)) return;
       // Not worth holding long for a socket: a moment's usage is dropped after a while.
+      // Told before the hello, it would name neither this client nor its release.
       yield* connection
-        .call((rpc) => rpc["telemetry.record"]({ event }))
+        .call((rpc) =>
+          waitFor(greeted, (each) => each === rpc).pipe(
+            Effect.andThen(rpc["telemetry.record"]({ event })),
+          ),
+        )
         .pipe(Effect.timeout(RECORD_WAIT), Effect.ignoreCause);
     });
 
@@ -104,6 +117,7 @@ export const layer = Layer.effect(
             : Effect.void,
         ),
         Effect.ignoreCause,
+        Effect.andThen(Effect.sync(() => greeted.set(rpc))),
       );
     yield* connection.eachSession(hello).pipe(Effect.forkScoped);
 

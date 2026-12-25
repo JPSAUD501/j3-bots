@@ -40,6 +40,13 @@ app.setPath("userData", `${userDataFolder(app.getPath("appData"), app.isPackaged
 // found that closed already. There is nothing here to save.
 process.on("disconnect", () => app.exit());
 process.on("error", () => app.exit());
+// Electron would stop on an error with a box of its own, over whatever the
+// person does. The app sees this process end, and starts another when it needs one.
+process.on("uncaughtException", (error) => {
+  // @effect-diagnostics-next-line globalConsole:off
+  console.error(error);
+  app.exit(1);
+});
 // Between two runs it shows no window.
 app.on("window-all-closed", () => {});
 

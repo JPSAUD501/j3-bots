@@ -12,6 +12,7 @@ import "../global.css";
 import { I18nContext, useI18n } from "./i18n.ts";
 import { fingerWatch } from "./components/avatar/finger.ts";
 import { AvatarConnection } from "./components/avatar/mood.tsx";
+import { Part } from "./Broke.tsx";
 import { Confirmations } from "./confirm.tsx";
 import { ForgetSignIn } from "./Leave.tsx";
 import { LineProbe } from "./lines.tsx";
@@ -170,7 +171,7 @@ function Root() {
  * keyboard opening or the screen turning never shows another color, and the
  * splash screen goes once the first screen has been laid out in the theme.
  */
-export function App() {
+function Look() {
   const { language } = usePreferences();
   useAppUpdateFollowing();
   useEffect(listenForPairLinks, []);
@@ -191,5 +192,14 @@ export function App() {
         </View>
       </SafeAreaProvider>
     </I18nContext>
+  );
+}
+
+/** The app, behind the last of its boundaries: nothing that breaks leaves the screen empty. */
+export function App() {
+  return (
+    <Part>
+      <Look />
+    </Part>
   );
 }

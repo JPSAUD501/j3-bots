@@ -47,6 +47,15 @@ const bridge: DesktopBridge = {
   reportSaving: (saving) => ipcRenderer.send(IPC_CHANNELS.saving, { saving }),
   reportServerCurrent: (current) => ipcRenderer.send(IPC_CHANNELS.serverCurrent, { current }),
   takeAppUpdated: () => ipcRenderer.invoke(IPC_CHANNELS.takeAppUpdated),
+  onReport: (listener) => {
+    const forward = (_event: unknown, report: unknown) => listener(report);
+    ipcRenderer.on(IPC_CHANNELS.report, forward);
+    // Listening now: the main process sends the reports it holds.
+    ipcRenderer.send(IPC_CHANNELS.reportsWanted);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.report, forward);
+    };
+  },
   notify: (request) => ipcRenderer.send(IPC_CHANNELS.notify, request),
   closeNotifications: (request) => ipcRenderer.send(IPC_CHANNELS.closeNotifications, request),
   takeBackNotifications: (request) => ipcRenderer.send(IPC_CHANNELS.takeBackNotifications, request),

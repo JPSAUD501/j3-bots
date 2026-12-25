@@ -311,7 +311,9 @@ import { TabGridList } from "../browser/live/TabGrid";
 import { BrowserEntry } from "../browser/BrowserEntry";
 import { DesktopBrowser } from "../browser/desktop/DesktopBrowser";
 import type { BrowserLogins } from "../browser/desktop/logins";
+import { Broke } from "../components/Broke";
 import { BrowserHelpCard } from "../components/BrowserHelpCard";
+import { RailBroke } from "../components/Part";
 import { PointerStage } from "./PointerStage";
 import { Moments, Moods, Night, RoomLooks, Temperaments, Works } from "./personality";
 import type { BarPresence, TabFace } from "../browser/desktop/presence/bar";
@@ -7853,6 +7855,15 @@ function ConnectionSection() {
         </div>
       </Labeled>
       <div className="flex flex-wrap gap-4">
+        <Frame label="A part of the app that broke" width={390} height={420}>
+          <Broke again={nothing} />
+        </Frame>
+        <Frame label="What broke, in a window as low as a line" width={390} height={56}>
+          <Broke again={nothing} room="line" />
+        </Frame>
+        <Frame label="The list of bots, folded, that broke" width={72} height={420}>
+          <RailBroke again={nothing} />
+        </Frame>
         <Frame
           label="Pairing: a new device (any code is refused as wrong)"
           width={390}

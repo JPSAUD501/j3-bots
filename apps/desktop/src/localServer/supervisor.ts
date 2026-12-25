@@ -13,6 +13,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { AdminChannel } from "./adminChannel.ts";
+import { KILLED_WITHIN, STOP_DEADLINE } from "./stopping.ts";
 
 // Keeps the server on this computer running while the app wants it: starts
 // it, sees it answer, starts it again with a growing pause when it stops on
@@ -61,8 +62,6 @@ export const START_REFUSED = 78;
 const READY_DEADLINE = Duration.minutes(5);
 /** How long a server must have answered for its next stop to count as its first. */
 export const HEALTHY_AFTER = Duration.seconds(60);
-/** How long a graceful stop may take before the server is killed. */
-export const STOP_DEADLINE = Duration.seconds(30);
 const LONGEST_PAUSE = Duration.seconds(30);
 
 /**
@@ -185,7 +184,7 @@ export const stopServer = Effect.fn("Supervisor.stopServer")(function* (server: 
   if (!stopped) {
     yield* Effect.logWarning("The local server did not stop when asked, so it was killed");
     yield* server.kill;
-    yield* server.exited.pipe(Effect.timeoutOption(Duration.seconds(5)));
+    yield* server.exited.pipe(Effect.timeoutOption(KILLED_WITHIN));
   }
 });
 

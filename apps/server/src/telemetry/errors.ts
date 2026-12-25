@@ -15,7 +15,7 @@ import {
 } from "@j3-bots/contracts";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import type { OwnCode } from "./OwnCode.ts";
+import { ANDROID_ERROR_TYPES, type OwnCode } from "./OwnCode.ts";
 
 // What an error becomes before anything keeps or sends it: its type, a code
 // from a closed list, and the positions of its stack in this copy's own
@@ -155,7 +155,7 @@ export const errorCaughtOf = (
   }
 };
 
-/** Whether `file` is one of the bundles a client's `process` runs. */
+/** Whether `file` is one of the bundles a client's `process` runs, or of its classes. */
 const isClientBundle = (own: Own, process: ErrorCaught["properties"]["process"], file: string) => {
   switch (process) {
     // A window of a desktop app of another release runs that one's files, which this server has not.
@@ -166,11 +166,23 @@ const isClientBundle = (own: Own, process: ErrorCaught["properties"]["process"],
       return own.desktopBundles.has(name) || own.desktopBundles.has(name + digit);
     }
     case "android-js":
-    case "android-native":
       return file === "android/index.android.bundle";
+    case "android-native":
+      return file.startsWith("android/") && own.androidClasses.has(file.slice("android/".length));
     case "server":
       return false;
   }
+};
+
+/** The type a client's `process` gives an error, when it is one this copy knows. */
+const clientErrorType = (
+  own: Own,
+  process: ErrorCaught["properties"]["process"],
+  type: TelemetryErrorType,
+): TelemetryErrorType => {
+  const known =
+    process === "android-native" ? ANDROID_ERROR_TYPES.has(type) : own.errorTypes.has(type);
+  return known ? type : OTHER;
 };
 
 /** The desktop's build ends the name of a bundle that is not the first of it in a digit. */
@@ -200,7 +212,7 @@ export const checkedReport = (
   const errors = report.errors.map(({ type, frames }): TelemetryError => {
     const known = frames.filter(({ file }) => isClientBundle(own, report.process, file));
     dropped += frames.length - known.length;
-    return { type: knownErrorType(own, type) ?? OTHER, frames: known };
+    return { type: clientErrorType(own, report.process, type), frames: known };
   });
   return {
     ...report,

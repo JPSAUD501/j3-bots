@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // First, so every module after it finds what the shared packages use.
 import "./src/polyfills.ts";
+// Then this one, so an error of any other is noted.
+import "./src/reports/watch.ts";
 import { registerRootComponent } from "expo";
 import { AppRegistry } from "react-native";
 import * as SplashScreen from "expo-splash-screen";
@@ -9,6 +11,7 @@ import { session } from "./src/platform/platform.ts";
 import { keepPhoneLink } from "./src/platform/phoneLink.ts";
 import { applyAppearance } from "./src/preferences.ts";
 import { applyKeptLook } from "./src/themes/look.ts";
+import { keepTelling } from "./src/reports/telling.ts";
 import { ShareRoot } from "./src/share/ShareSheet.tsx";
 import { keepShareTargets } from "./src/share/shortcuts.ts";
 import { keepServerChannel } from "./src/update/serverChannel.ts";
@@ -27,6 +30,7 @@ keepPhoneLink(session);
 keepShareTargets(session);
 keepWidgetsFed(session);
 keepServerChannel(session);
+keepTelling(session);
 receiveViewedTemplates();
 registerRootComponent(App);
 // What Android opens over other apps, in windows of their own that share this

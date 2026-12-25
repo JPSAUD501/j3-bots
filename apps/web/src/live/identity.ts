@@ -47,22 +47,15 @@ const osOf = (userAgent: string): TelemetryOs => {
 };
 
 /**
- * A browser tab is the web client, which is the server's own release. In
- * the desktop app, its main window or quick access, with the app's release.
+ * A browser tab is the web client; in the desktop app, its main window or
+ * quick access. The release is the one this page was built as, which is the
+ * app's too: a tab stays on it when its server updates, until it is loaded
+ * again.
  */
 export const identityLayer = (desktop: Desktop | null) =>
   Layer.succeed(ClientIdentity, {
     surface: placeOf(desktop),
     os: osOf(navigator.userAgent),
-    version:
-      desktop === null
-        ? Effect.succeed(null)
-        : Effect.promise(() =>
-            // An app that cannot say leaves the version out; the rest is still told.
-            desktop.updateStatus().then(
-              (status) => status?.current ?? null,
-              () => null,
-            ),
-          ),
+    version: Effect.succeed(import.meta.env.J3_VERSION),
     randomId,
   });

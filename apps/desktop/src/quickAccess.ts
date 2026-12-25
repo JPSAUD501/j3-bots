@@ -41,6 +41,7 @@ import type { Appearance } from "./appearance.ts";
 import { commandSender } from "./commands.ts";
 import type { FrontWindow, WindowReader } from "./lookingAt/index.ts";
 import { contains } from "./screen/geometry.ts";
+import { comingBack, endReason, type EndReason } from "./crash/windows.ts";
 import { DesktopSettings } from "./settings.ts";
 
 // Quick access: a small window on the conversation of one of the person's bots,
@@ -100,6 +101,8 @@ interface Options {
   readonly reader: WindowReader;
   /** The colors the app's windows fill with, its card's among them. */
   readonly appearance: Appearance;
+  /** Called as its page's process ends by itself, `ranFor` ms after it began. */
+  readonly onEnd: (reason: EndReason, ranFor: number) => void;
 }
 
 /** What opens quick access: the global shortcut, or the tray's menu. */
@@ -148,6 +151,7 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
   openInMain,
   reader,
   appearance,
+  onEnd,
 }: Options) {
   const settings = yield* DesktopSettings;
   const context = yield* Effect.context<never>();
@@ -401,17 +405,31 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
 
       // Its page is loaded once the app's page is, and again whenever that one
       // is replaced, as after the server it runs on changed: what the page
-      // held then was the other server's.
+      // held then was the other server's. That page coming back after its
+      // process ended is on the same server: this one stays, as the person may
+      // be in it.
+      let loadedAt = performance.now();
       const load = () => {
         if (window.isDestroyed()) return;
         available = false;
         hide();
+        loadedAt = performance.now();
         window.loadURL(url).catch((error: unknown) => {
           // Until it loads, the shortcut shows the main window.
           void runPromise(Effect.logWarning("Loading quick access failed", error));
         });
       };
-      main.webContents.on("did-finish-load", load);
+      let mainEnded = false;
+      const mainGone = () => {
+        mainEnded = true;
+      };
+      const mainLoaded = () => {
+        const cameBack = mainEnded;
+        mainEnded = false;
+        if (!cameBack || !available) load();
+      };
+      main.webContents.on("render-process-gone", mainGone);
+      main.webContents.on("did-finish-load", mainLoaded);
       // A page that went away, as when its process crashed or it was loaded
       // again from the menu, has nothing to show: a window left up over it
       // would be an unseen thing that takes the clicks meant for what is behind.
@@ -419,7 +437,17 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
         available = false;
         hide();
       };
-      window.webContents.on("render-process-gone", pageGone);
+      const back = comingBack(window, load);
+      window.webContents.on("render-process-gone", (_event, details) => {
+        pageGone();
+        const reason = endReason(details.reason);
+        if (gone || reason === null) return;
+        onEnd(reason, performance.now() - loadedAt);
+        // Until its page is back, the shortcut shows the main window.
+        const wait = back.wait();
+        if (wait === 0) setImmediate(back.now);
+        else back.later(wait);
+      });
       window.webContents.on("did-start-navigation", (details) => {
         if (details.isMainFrame && !details.isSameDocument) pageGone();
       });
@@ -575,7 +603,8 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
           screen.off("display-removed", displaysChanged);
           if (!main.isDestroyed()) {
             main.off("closed", mainClosed);
-            main.webContents.off("did-finish-load", load);
+            main.webContents.off("render-process-gone", mainGone);
+            main.webContents.off("did-finish-load", mainLoaded);
           }
           if (!window.isDestroyed()) window.destroy();
         },

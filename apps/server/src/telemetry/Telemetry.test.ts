@@ -73,6 +73,7 @@ const OWN = OwnCode.of({
   },
   webFiles: new Set(["index-B1x2C3d4.js"]),
   desktopBundles: new Set(["main"]),
+  androidClasses: new Set(["PhoneLinkService"]),
 });
 
 class Capture extends Context.Service<
@@ -442,13 +443,14 @@ it.layer(layer, { excludeTestServices: true })("usage data", (it) => {
   );
 
   it.effect(
-    "sends of a client's error only the places in files it knows as that client's, and counts the rest",
+    "sends of a client's error only the types and the places it knows as that client's, and counts the rest",
     () =>
       Effect.gen(function* () {
         const { telemetry, stop } = yield* start({ timing: AT_STOP });
         const reported = (
           process: ErrorCaught["properties"]["process"],
           files: ReadonlyArray<string>,
+          type = "MarinaSilva",
         ): ErrorCaught => ({
           event: "error.caught",
           properties: {
@@ -459,7 +461,7 @@ it.layer(layer, { excludeTestServices: true })("usage data", (it) => {
             repeats: "0",
             errors: [
               {
-                type: TelemetryErrorType.make("MarinaSilva"),
+                type: TelemetryErrorType.make(type),
                 frames: files.map((file) => ({ file, line: 1, column: 7 })),
               },
             ],
@@ -475,6 +477,13 @@ it.layer(layer, { excludeTestServices: true })("usage data", (it) => {
           PHONE,
         );
         yield* telemetry.record(reported("android-js", ["android/index.android.bundle", web]));
+        yield* telemetry.record(
+          reported(
+            "android-native",
+            ["android/PhoneLinkService", "android/MarinaSilva"],
+            "NullPointerException",
+          ),
+        );
         yield* stop;
         const { batch } = yield* next;
         assert.deepStrictEqual(
@@ -493,6 +502,7 @@ it.layer(layer, { excludeTestServices: true })("usage data", (it) => {
             { foreign: "2-3", errors: [["other", web]] },
             { foreign: "2-3", errors: [["other", "desktop/main2.mjs", "desktop/main.mjs"]] },
             { foreign: "2-3", errors: [["other", "android/index.android.bundle"]] },
+            { foreign: "2-3", errors: [["NullPointerException", "android/PhoneLinkService"]] },
           ],
         );
       }),

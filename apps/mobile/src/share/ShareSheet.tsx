@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, ToastAndroid, View } from "react-native";
 import { KeyboardProvider, KeyboardStickyView } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { Part } from "../Broke.tsx";
 import { LiveBotAvatar } from "../components/avatar/mood.tsx";
 import { TextField } from "../components/form.tsx";
 import { SheetPanel } from "../components/Sheet.tsx";
@@ -89,9 +90,25 @@ export function ShareRoot({ sheet }: { readonly sheet?: unknown }) {
   );
 }
 
+/** The panel and the ways out of it, which stay when what it holds breaks: Back is this sheet's to hear. */
 function ShareSheet({ sheet }: { readonly sheet: string }) {
   const { t } = useI18n();
   const { open, close } = useClosing(sheet);
+  // Back in this sheet, and no other window's: the runtime is the app's.
+  useEffect(() => shareSheet?.onBack(sheet, close), [sheet, close]);
+  return (
+    <KeyboardStickyView className="flex-1">
+      <SheetPanel open={open} title={t("share.title")} onClose={close}>
+        <Part inPanel leave={close}>
+          <WhatIsShared sheet={sheet} close={close} />
+        </Part>
+      </SheetPanel>
+    </KeyboardStickyView>
+  );
+}
+
+function WhatIsShared({ sheet, close }: { readonly sheet: string; readonly close: () => void }) {
+  const { t } = useI18n();
   const [taken, setTaken] = useState<Taken>({ _tag: "reading" });
   const state = useReadable(session.state);
 
@@ -119,42 +136,29 @@ function ShareSheet({ sheet }: { readonly sheet: string }) {
     };
   }, [sheet]);
 
-  // Back in this sheet, and no other window's: the runtime is the app's.
-  useEffect(() => shareSheet?.onBack(sheet, close), [sheet, close]);
-
-  const body = (() => {
-    if (taken._tag === "reading" || state._tag === "starting") return <Waiting />;
-    if (taken._tag === "unreadable") {
-      return (
-        <Notice
-          text={t("share.unreadable")}
-          leftBehind={taken.leftBehind}
-          action={{ label: t("share.cancel"), onPress: close }}
-        />
-      );
-    }
-    if (state._tag !== "open") return <NotPaired sheet={sheet} />;
+  if (taken._tag === "reading" || state._tag === "starting") return <Waiting />;
+  if (taken._tag === "unreadable") {
     return (
-      <J3ClientProvider client={state.client}>
-        <Sending
-          sheet={sheet}
-          client={state.client}
-          shared={taken.shared}
-          through={taken.botId}
-          leftBehind={taken.leftBehind}
-          beyond={taken.beyond}
-          close={close}
-        />
-      </J3ClientProvider>
+      <Notice
+        text={t("share.unreadable")}
+        leftBehind={taken.leftBehind}
+        action={{ label: t("share.cancel"), onPress: close }}
+      />
     );
-  })();
-
+  }
+  if (state._tag !== "open") return <NotPaired sheet={sheet} />;
   return (
-    <KeyboardStickyView className="flex-1">
-      <SheetPanel open={open} title={t("share.title")} onClose={close}>
-        {body}
-      </SheetPanel>
-    </KeyboardStickyView>
+    <J3ClientProvider client={state.client}>
+      <Sending
+        sheet={sheet}
+        client={state.client}
+        shared={taken.shared}
+        through={taken.botId}
+        leftBehind={taken.leftBehind}
+        beyond={taken.beyond}
+        close={close}
+      />
+    </J3ClientProvider>
   );
 }
 

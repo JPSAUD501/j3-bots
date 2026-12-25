@@ -39,9 +39,11 @@ import {
   Users,
   X,
 } from "lucide-react-native";
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentRef, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { FlatList, type FlatListProps, useWindowDimensions, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
+import { Part } from "../Broke.tsx";
+import { rosterDrawn } from "../reports/telling.ts";
 import { displaySpacing, Text, TextInput } from "../text.tsx";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AvatarHold, AvatarRow, BotAvatar, rowsOnScreen } from "../components/avatar/BotAvatar.tsx";
@@ -162,25 +164,29 @@ export function RosterScreen({ navigation, route }: Props) {
     );
   }
   if (!sideBySide) return <RosterList selected={null} />;
+  const closePane = () => navigation.setParams({ item: undefined });
   return (
     <View className="flex-1 flex-row bg-background">
       <View className="border-e border-border" style={{ width: layout.rosterWidth }}>
-        <RosterList selected={selected} />
+        <Part>
+          <RosterList selected={selected} />
+        </Part>
       </View>
       <View className="flex-1">
         {selected === null ? (
           <NoSelection />
         ) : (
-          <Pane
-            key={rosterKeyText(selected)}
-            item={selected}
-            onOpenDetails={() => navigation.navigate("details", { item: selected })}
-            onClose={() => navigation.setParams({ item: undefined })}
-            compose={route.params?.compose === true}
-            onComposed={() => navigation.setParams({ compose: undefined })}
-            at={route.params?.at}
-            onShown={() => navigation.setParams({ at: undefined })}
-          />
+          <Part key={rosterKeyText(selected)} leave={closePane}>
+            <Pane
+              item={selected}
+              onOpenDetails={() => navigation.navigate("details", { item: selected })}
+              onClose={closePane}
+              compose={route.params?.compose === true}
+              onComposed={() => navigation.setParams({ compose: undefined })}
+              at={route.params?.at}
+              onShown={() => navigation.setParams({ at: undefined })}
+            />
+          </Part>
         )}
       </View>
     </View>
@@ -340,6 +346,11 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
   const [pressedRoom, setPressedRoom] = useState<PressedRoom | null>(null);
   const [pressedApp, setPressedApp] = useState<PressedApp | null>(null);
   const { leaving, leave } = useLeavingRows(new Set(entries?.map((entry) => entry.key)));
+  const listed = entries !== null;
+  const listedKept = useEffectEvent(() => roster._tag === "ready" && roster.stale);
+  useEffect(() => {
+    if (listed) rosterDrawn(!listedKept());
+  }, [listed]);
   if (entries === null) return <Connecting />;
   const openTile = (tile: PinnedTile) => {
     switch (tile._tag) {

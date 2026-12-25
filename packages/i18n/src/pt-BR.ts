@@ -4460,6 +4460,12 @@ const sentences = {
   "update.installing": "Reiniciando…",
   "update.splash": "Atualizando o J3 Bots…",
   "update.splash.hint": "Ele abre de novo em instantes.",
+  "desktop.broke.window": "Esta janela parou de funcionar de novo.",
+  "desktop.broke.frozen": "Esta janela não está respondendo.",
+  "desktop.broke.app": "O J3 Bots teve um problema e precisa fechar.",
+  "desktop.broke.openAgain": "Abrir de novo",
+  "desktop.broke.wait": "Esperar",
+  "desktop.broke.close": "Fechar janela",
   "update.failed": "Não deu para obter a versão mais recente. O J3 Bots tenta de novo mais tarde.",
   "update.installFailed":
     "Não deu para instalar a versão {version}. Esta versão continua em uso; você pode baixar a nova.",

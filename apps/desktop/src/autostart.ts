@@ -14,6 +14,7 @@ import { app, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from "electr
 import { AutostartNotChanged, removeEntry, writeEntry } from "./autostartFile.ts";
 import { renderAutostartEntry } from "./desktopEntry.ts";
 import { appOrigin, schemeOf } from "./identity.ts";
+import { HIDDEN_SWITCH, startsHidden } from "./hiddenStart.ts";
 import { launchCommand } from "./restart.ts";
 import { DesktopSettings } from "./settings.ts";
 
@@ -23,15 +24,9 @@ import { DesktopSettings } from "./settings.ts";
 // Linux, where Electron has none, starts what the user's autostart folder
 // lists (the XDG Autostart Specification).
 
-/** The argument the system's start gives the app: it opens in the tray only. */
-const HIDDEN_ARG = "--hidden";
-
-/** Whether a launch with `argv` is the system's, as the operator signed in. */
-export const startsHidden = (argv: ReadonlyArray<string>): boolean => argv.includes(HIDDEN_ARG);
-
 /**
  * Whether this process is the system's launch, as the operator signed in:
- * started with `HIDDEN_ARG`, or on macOS, whose login items take no
+ * started with `HIDDEN_SWITCH`, or on macOS, whose login items take no
  * arguments, opened as a login item. Asked once the app is ready.
  */
 export const launchedHidden = (): boolean =>
@@ -59,7 +54,7 @@ const apply = Effect.fn("Autostart.apply")(function* (on: boolean) {
     if (!on) return yield* removeEntry(file);
     const entry = renderAutostartEntry({
       name: app.isPackaged ? "J3 Bots" : "J3 Bots Development",
-      command: [...command, HIDDEN_ARG],
+      command: [...command, HIDDEN_SWITCH],
     });
     return yield* writeEntry(file, entry);
   }
@@ -72,7 +67,7 @@ const apply = Effect.fn("Autostart.apply")(function* (on: boolean) {
       app.setLoginItemSettings({
         openAtLogin: on,
         path: executable,
-        args: [...args, HIDDEN_ARG],
+        args: [...args, HIDDEN_SWITCH],
       }),
     catch: (cause) => new AutostartNotChanged({ cause }),
   });

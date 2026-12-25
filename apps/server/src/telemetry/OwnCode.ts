@@ -14,6 +14,8 @@ const OwnCodeFile = Schema.Struct({
   errorTypes: Schema.Array(Schema.String),
   /** The names the desktop app's bundles can have, which name the module each begins with. */
   desktopBundles: Schema.Array(Schema.String),
+  /** The classes of the Android app's own Kotlin. */
+  androidClasses: Schema.Array(Schema.String),
 });
 
 /** The types JavaScript, the browser and Node themselves give errors, by their `name`. */
@@ -56,6 +58,114 @@ const BUILT_IN_ERROR_TYPES = [
   "VersionError",
 ] as const;
 
+/**
+ * The types Android gives the errors that end an app, by their class's name.
+ * The app tells one of its own, or of a library, by the nearest of Android's
+ * it is a kind of (its CrashNotes.kt).
+ */
+export const ANDROID_ERROR_TYPES: ReadonlySet<string> = new Set([
+  "Throwable",
+  "Exception",
+  "RuntimeException",
+  "ArithmeticException",
+  "ArrayIndexOutOfBoundsException",
+  "ArrayStoreException",
+  "CancellationException",
+  "ClassCastException",
+  "ClassNotFoundException",
+  "CompletionException",
+  "ConcurrentModificationException",
+  "DateTimeException",
+  "ExecutionException",
+  "IllegalArgumentException",
+  "IllegalMonitorStateException",
+  "IllegalStateException",
+  "IllegalThreadStateException",
+  "IndexOutOfBoundsException",
+  "InterruptedException",
+  "InvocationTargetException",
+  "JSONException",
+  "NegativeArraySizeException",
+  "NoSuchElementException",
+  "NoSuchFieldException",
+  "NoSuchMethodException",
+  "NullPointerException",
+  "NumberFormatException",
+  "RejectedExecutionException",
+  "SecurityException",
+  "StringIndexOutOfBoundsException",
+  "TimeoutException",
+  "UnsupportedOperationException",
+  // Files, the network and keys.
+  "ConnectException",
+  "EOFException",
+  "ErrnoException",
+  "FileNotFoundException",
+  "GeneralSecurityException",
+  "IOException",
+  "InterruptedIOException",
+  "KeyPermanentlyInvalidatedException",
+  "KeyStoreException",
+  "MalformedURLException",
+  "SSLException",
+  "SocketException",
+  "SocketTimeoutException",
+  "URISyntaxException",
+  "UncheckedIOException",
+  "UnknownHostException",
+  // What the runtime cannot go on from.
+  "Error",
+  "AbstractMethodError",
+  "AssertionError",
+  "ExceptionInInitializerError",
+  "IncompatibleClassChangeError",
+  "InternalError",
+  "LinkageError",
+  "NoClassDefFoundError",
+  "NoSuchFieldError",
+  "NoSuchMethodError",
+  "OutOfMemoryError",
+  "StackOverflowError",
+  "UnsatisfiedLinkError",
+  "VerifyError",
+  // The system's own.
+  "ActivityNotFoundException",
+  "AndroidRuntimeException",
+  "BackgroundServiceStartNotAllowedException",
+  "BadForegroundServiceNotificationException",
+  "BadParcelableException",
+  "BadTokenException",
+  "CalledFromWrongThreadException",
+  "CannotDeliverBroadcastException",
+  "CannotPostForegroundServiceNotificationException",
+  "CursorWindowAllocationException",
+  "DeadObjectException",
+  "DeadSystemException",
+  "DeadSystemRuntimeException",
+  "ForegroundServiceDidNotStartInTimeException",
+  "ForegroundServiceDidNotStopInTimeException",
+  "ForegroundServiceStartNotAllowedException",
+  "InflateException",
+  "InvalidDisplayException",
+  "InvalidForegroundServiceTypeException",
+  "MissingForegroundServiceTypeException",
+  "NameNotFoundException",
+  "NetworkOnMainThreadException",
+  "NotFoundException",
+  "ReceiverCallNotAllowedException",
+  "RemoteException",
+  "RemoteServiceException",
+  "SQLiteCantOpenDatabaseException",
+  "SQLiteDatabaseCorruptException",
+  "SQLiteDatabaseLockedException",
+  "SQLiteDiskIOException",
+  "SQLiteException",
+  "SQLiteFullException",
+  "StartForegroundCalledOnStoppedServiceException",
+  "SuperNotCalledException",
+  "TransactionTooLargeException",
+]);
+
 /** What an error report may name: nothing else in an error is J3 Bots' own. */
 export class OwnCode extends Context.Service<
   OwnCode,
@@ -68,6 +178,8 @@ export class OwnCode extends Context.Service<
     readonly webFiles: ReadonlySet<string>;
     /** The names of the desktop app's bundles, without what follows them (`checkedReport`). */
     readonly desktopBundles: ReadonlySet<string>;
+    /** The classes of the Android app's own Kotlin. */
+    readonly androidClasses: ReadonlySet<string>;
   }
 >()("@j3-bots/server/telemetry/OwnCode") {}
 
@@ -93,12 +205,13 @@ const read = Effect.fn("OwnCode.read")(function* (moduleUrl: URL) {
     bundles: null,
     webFiles,
     desktopBundles: new Set(),
+    androidClasses: new Set(),
   });
   if (moduleUrl.pathname.endsWith(".ts")) return unread;
   return yield* Effect.gen(function* () {
     const folder = path.dirname(yield* path.fromFileUrl(moduleUrl));
     const files = (yield* fs.readDirectory(folder)).filter((name) => name.endsWith(".mjs"));
-    const { errorTypes, desktopBundles } = yield* fs
+    const { errorTypes, desktopBundles, androidClasses } = yield* fs
       .readFileString(path.join(folder, OWN_CODE_FILE))
       .pipe(Effect.flatMap(decodeFile));
     return OwnCode.of({
@@ -106,6 +219,7 @@ const read = Effect.fn("OwnCode.read")(function* (moduleUrl: URL) {
       bundles: { folder, files: new Set(files) },
       webFiles,
       desktopBundles: new Set(desktopBundles),
+      androidClasses: new Set(androidClasses),
     });
   }).pipe(
     Effect.catch((cause) =>

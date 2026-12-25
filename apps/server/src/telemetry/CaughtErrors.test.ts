@@ -14,6 +14,7 @@ const own = Layer.succeed(
     bundles: null,
     webFiles: new Set(),
     desktopBundles: new Set(),
+    androidClasses: new Set(),
   }),
 );
 

@@ -12,6 +12,7 @@ import { useReadable } from "@j3-bots/client-runtime/react";
 import { useI18n } from "../app/context";
 import type { ShellData, ShellIntents } from "../shell/data";
 import { desktop } from "./desktop";
+import { note } from "../lib/moments";
 import { useDictationSource } from "./dictation";
 import { openMicrophone } from "./microphone";
 
@@ -97,12 +98,14 @@ export function useComposerSource(
     app: desktop === null ? "browser" : "desktop",
     setUp: openVoiceSettings,
   });
-  const send: ComposerSource["send"] = (target, addressing, context) =>
-    j3.sendDraft(target, addressing, context).then((result) => {
+  const send: ComposerSource["send"] = (target, addressing, context) => {
+    note({ _tag: "sent", target });
+    return j3.sendDraft(target, addressing, context).then((result) => {
       if (result === "not-kept") say(t("composer.notKept"));
       if (result === "picture-failed") say(t("quickAccess.picture.notSent"));
       return result;
     });
+  };
   return {
     data: {
       draft: (asked) => drafts.get(targetKey(asked)) ?? blankDraft,

@@ -217,6 +217,60 @@ const leaveClosing = (page: Page) =>
     await leave.click({ timeout: STEP, noWaitAfter: true }).catch(() => undefined);
   });
 
+/**
+ * Has the window's page `id` crash, and again soon after it came back, and the person choose
+ * "Close window" as they are asked. Playwright answers no more for a page that crashed once,
+ * so such a window is reached through the main process.
+ */
+const crashAndClose = (app: ElectronApplication, id: number) =>
+  Effect.promise(() =>
+    app.evaluate(async ({ dialog, webContents }, id) => {
+      const page = webContents.fromId(id);
+      if (page === undefined) throw new Error("The window is gone.");
+      const back = new Promise<void>((resolve) => page.once("did-finish-load", () => resolve()));
+      page.forcefullyCrashRenderer();
+      await back;
+      const asked = new Promise<void>((resolve) => {
+        Object.assign(dialog, {
+          showMessageBox: (_window: unknown, { buttons }: { buttons: ReadonlyArray<string> }) => {
+            resolve();
+            const response = buttons.indexOf("Close window");
+            return Promise.resolve({ response, checkboxChecked: false });
+          },
+        });
+      });
+      page.forcefullyCrashRenderer();
+      await asked;
+    }, id),
+  ).pipe(Effect.timeout(STEP));
+
+/** Presses the button `answer` of the dialog `title` in the window's page `id`, once it shows. */
+const answerCrashed = (app: ElectronApplication, id: number, title: string, answer: string) =>
+  until(
+    Effect.promise(() =>
+      app.evaluate(
+        ({ webContents }, { id, press }) => {
+          const page = webContents.fromId(id);
+          if (page === undefined || page.isCrashed() || page.isLoading()) return false;
+          return page.executeJavaScript(press).then(Boolean);
+        },
+        {
+          id,
+          press: `(() => {
+            const dialog = [...document.querySelectorAll('[role="alertdialog"]')]
+              .find((each) => each.textContent.includes(${JSON.stringify(title)}));
+            const button = [...(dialog?.querySelectorAll("button") ?? [])]
+              .find((each) => each.textContent === ${JSON.stringify(answer)});
+            // Pressed once this has answered: the window may close at that.
+            setTimeout(() => button?.click());
+            return button !== undefined;
+          })()`,
+        },
+      ),
+    ),
+    (pressed) => pressed,
+  );
+
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("what a page of the desktop browser asks", (it) => {
@@ -352,7 +406,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   );
 
   it.effect(
-    "keeps a private window open while the person stays on one of its pages",
+    "keeps a private window open while the person stays on one of its pages, and asks though the window's own page crashed",
     () =>
       Effect.gen(function* () {
         const { app, page, site } = yield* begin("private");
@@ -373,14 +427,23 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           return window;
         });
         yield* write(app, secret, "plan");
-        const close = closeWindow(app, window);
-        yield* close;
+        yield* closeWindow(app, window);
         yield* answer(window, "Leave site?", "Cancel");
         assert.isFalse(window.isClosed());
         assert.strictEqual(yield* written(app, secret), "plan");
-        yield* close;
-        yield* leaveClosing(window);
-        yield* closed(window);
+
+        // The window's own page draws the question: it is back for that when it crashed for good.
+        const id = yield* Effect.promise(async () =>
+          (await app.browserWindow(window)).evaluate((shown) => shown.webContents.id),
+        );
+        yield* crashAndClose(app, id);
+        yield* answerCrashed(app, id, "Leave site?", "Leave");
+        yield* until(
+          Effect.promise(() =>
+            app.evaluate(({ webContents }, id) => webContents.fromId(id) === undefined, id),
+          ),
+          (gone) => gone,
+        );
       }),
     { timeout: 180_000 },
   );

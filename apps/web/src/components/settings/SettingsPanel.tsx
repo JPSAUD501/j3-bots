@@ -44,6 +44,7 @@ import { cn } from "../../lib/cn";
 import { appUpdateWaiting } from "../AppUpdate";
 import { SkillRemoval } from "../connectors/SkillRemoval";
 import { skillAt } from "../connectors/Skills";
+import { Part } from "../Part";
 import { savedLogins } from "../secrets/Checkup";
 import { secretKindText } from "../secrets/parts";
 import { SecretRemoval } from "../secrets/SecretRemoval";
@@ -309,35 +310,37 @@ export function SettingsPanel({
             tabIndex={-1}
             className="conversation-open min-w-0 flex-1 overflow-y-auto outline-none"
           >
-            <PlaceView
-              place={shown}
-              data={data}
-              heading={heading}
-              back={
-                wide &&
-                back !== null && (
-                  <Button
-                    variant="ghost-muted"
-                    size="sm"
-                    className="-ms-2 self-start"
-                    aria-label={backLabel}
-                    onClick={back.go}
-                  >
-                    <Icon icon={ChevronLeftIcon} size="sm" className="rtl:-scale-x-100" />
-                    {back.name}
-                  </Button>
-                )
-              }
-            >
-              <PlaceBody
+            <Part>
+              <PlaceView
                 place={shown}
                 data={data}
-                intents={intents}
-                checkup={checkup}
-                onRemoveSkill={setRemovingSkill}
-                onRemoveSecret={setRemovingSecret}
-              />
-            </PlaceView>
+                heading={heading}
+                back={
+                  wide &&
+                  back !== null && (
+                    <Button
+                      variant="ghost-muted"
+                      size="sm"
+                      className="-ms-2 self-start"
+                      aria-label={backLabel}
+                      onClick={back.go}
+                    >
+                      <Icon icon={ChevronLeftIcon} size="sm" className="rtl:-scale-x-100" />
+                      {back.name}
+                    </Button>
+                  )
+                }
+              >
+                <PlaceBody
+                  place={shown}
+                  data={data}
+                  intents={intents}
+                  checkup={checkup}
+                  onRemoveSkill={setRemovingSkill}
+                  onRemoveSecret={setRemovingSecret}
+                />
+              </PlaceView>
+            </Part>
           </div>
         )}
       </div>

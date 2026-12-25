@@ -7,8 +7,13 @@ import { OVERLAY_SWITCH } from "./screen/overlay/start.ts";
 // process the app shows a bot's bar and marks with on Wayland
 // (screen/overlay/main.ts), before the app holds its single instance, opens
 // its profile or shows a window; otherwise it is the app (main.ts). Electron
-// waits for this module, the import included, before it is ready.
+// waits for this module, the import included, before it is ready. The app's
+// errors are watched from before its own code is read (crash/guard.ts).
 
 if (process.argv.includes(RELAY_SWITCH)) await import("./chromeLink/relayMode.ts");
 else if (process.argv.includes(OVERLAY_SWITCH)) await import("./screen/overlay/main.ts");
-else await import("./main.ts");
+else {
+  const { failed, guard } = await import("./crash/guard.ts");
+  guard();
+  await import("./main.ts").catch(failed);
+}

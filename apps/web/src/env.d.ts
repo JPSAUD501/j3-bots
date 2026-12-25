@@ -7,6 +7,8 @@ interface ImportMetaEnv {
    * instead of the sample team.
    */
   readonly VITE_J3_SERVER?: string;
+  /** The release this build is of (vite.config.ts). */
+  readonly J3_VERSION: string;
 }
 
 /** One window's sentences in one language (i18n/plugin.ts): `virtual:j3-bots/messages/<window>/<language>`. */

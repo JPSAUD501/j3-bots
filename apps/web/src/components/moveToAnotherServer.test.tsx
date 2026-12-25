@@ -7,7 +7,8 @@ import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { createTestRoot } from "../app/testRoot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { MovedAwayScreen, MoveToAnotherServer } from "./LocalMode";
+import { MovedAwayScreen } from "./LocalMode";
+import { MoveToAnotherServer } from "./LocalSettings";
 
 vi.mock("../preferences/preferences", () => ({
   usePreferences: () => ({ appearance: "system", language: "en", theme: "light" }),

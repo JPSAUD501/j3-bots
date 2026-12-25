@@ -9,7 +9,8 @@ import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { POWERSHELL, powerShellLiteral, system32 } from "@j3-bots/processes";
 import type { AdminChannel } from "./adminChannel.ts";
 import * as Probe from "./probe.ts";
-import { STOP_DEADLINE, type RunningServer, type ServerExit } from "./supervisor.ts";
+import { STOP_DEADLINE } from "./stopping.ts";
+import type { RunningServer, ServerExit } from "./supervisor.ts";
 
 // A server an earlier run of the app left running, found as the app starts.
 // The lifeline makes one rare: a server stops when the app that started it

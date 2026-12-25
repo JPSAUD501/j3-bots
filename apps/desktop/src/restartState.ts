@@ -7,11 +7,11 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { isAppUrl } from "./navigation.ts";
 
-// What a restart into an update brings back (decision 0158): the main
-// window as it was (shown, minimized or out of sight), the page it showed,
-// and the other windows that were open. The window's place and size are the
-// settings' own, kept as it closes. It is written right before the app quits
-// to install, read and deleted as the new version starts, and taken only
+// What a restart into an update, or after an error (crash/guard.ts), brings
+// back: the main window as it was (shown, minimized or out of sight), the
+// page it showed, and the other windows that were open. The window's place
+// and size are the settings' own, kept as it closes. It is written right
+// before the app quits, read and deleted as it starts again, and taken only
 // when it is recent: an install that failed and a launch days later start as
 // any launch does.
 
@@ -47,16 +47,16 @@ export const InstalledUpdate = AppUpdatedReport.mapFields(
 export type InstalledUpdate = typeof InstalledUpdate.Type;
 
 export const RestartState = Schema.Struct({
-  /** When the install began, in ms since the epoch. */
+  /** When the install, or the restart after an error, began, in ms since the epoch. */
   installStartedAt: Schema.Int,
   main: MainWindowShown,
-  /** Whether the operator asked for the restart: the windows come back in front, focused. */
+  /** Whether the operator asked for the restart, or was in the window: it comes back in front, focused. */
   asked: Schema.Boolean,
   /** The main window's page, as `pageToRestore` gave it. */
   page: Schema.String.check(Schema.isMaxLength(2048)),
   browser: Schema.Boolean,
   appWindows: Schema.Array(AppWindowTarget).check(Schema.isMaxLength(32)),
-  /** The update installed; null when its versions are not releases', as in a development build. */
+  /** The update installed; null for none, or when its versions are not releases', as in a development build. */
   update: Schema.NullOr(InstalledUpdate),
 });
 export type RestartState = typeof RestartState.Type;
@@ -87,13 +87,14 @@ export const RESTART_FILE = "restart.json";
 
 const RestartStateJson = Schema.fromJsonString(RestartState);
 const decodeState = Schema.decodeUnknownOption(RestartStateJson);
-const encodeState = Schema.encodeSync(RestartStateJson);
+/** `state` as the file holds it. */
+export const restartStateText = Schema.encodeSync(RestartStateJson);
 
 /** Keeps `state` at `file` for the version the app restarts into; one that cannot be written is logged. */
 export const keepRestartState = Effect.fn("keepRestartState")(
   function* (file: string, state: RestartState) {
     const fs = yield* FileSystem.FileSystem;
-    yield* fs.writeFileString(file, encodeState(state));
+    yield* fs.writeFileString(file, restartStateText(state));
   },
   Effect.catch((error) => Effect.logWarning("Keeping what the restart brings back failed", error)),
 );

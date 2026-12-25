@@ -354,7 +354,7 @@ The scale has five steps for text and four for headings, and each step has two s
 
 Icons are [Lucide](https://lucide.dev) (ISC): `lucide-react` on the web and desktop, `lucide-react-native` on Android, at the same version, so a name draws the same lines on both. Each icon is its own module, imported by name, never through a barrel. The bot faces, the app icon and the J3 Browser's globe are ours and are not icons.
 
-**One component per platform.** `Icon` (`apps/web/src/components/ui/icon.tsx`, `apps/mobile/src/components/Icon.tsx`) is the only way an icon is drawn. It takes the drawing and a step of the icon scale, never a number, and a CSS rule never resizes the icon inside a control. On the web it is hidden from screen readers unless it says something alone, as a step's done mark, when it takes a `label`; on Android it is always hidden, and the control around it carries the name.
+**One component per platform.** `Icon` (`apps/web/src/components/ui/icon.tsx`, `apps/mobile/src/components/Icon.tsx`) is the only way an icon is drawn. It takes the drawing and a step of the icon scale, never a number, and a CSS rule never resizes the icon inside a control. On the web it is hidden from screen readers unless it says something alone, as a step's done mark, when it takes a `label`; on Android it is always hidden, and the control around it carries the name. What a broken page shows on the web is the one exception (`components/Broke.tsx`): it draws its mark itself, to need no other code.
 
 **The scale.** `iconSizes` and `iconStrokes` in `packages/design-tokens/src/icons.ts`, in px on a pointer screen and dp on a touch screen. An icon takes the step of the text it stands beside:
 

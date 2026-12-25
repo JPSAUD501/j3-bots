@@ -1052,6 +1052,8 @@ export interface J3Client {
   readonly signOutBrowser: () => Promise<Actions.IntentResult>;
   /** See `UsageData.record`: something only this client sees, told while usage data is on. */
   readonly recordUsage: (event: ClientTelemetryEvent) => void;
+  /** The event a report kept as JSON holds; null when it is none a client tells. */
+  readonly usageEvent: (report: unknown) => ClientTelemetryEvent | null;
   /** See `UsageData.sent`: the newest events the server sent, each as the JSON text that left. */
   readonly usageDataSent: () => Promise<Actions.IntentResult<ReadonlyArray<string>>>;
   /** Has the engine check the provider again now, as after its harness was installed or fixed. */
@@ -1649,6 +1651,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     signOutSite: (site) => run.promise(services.settings.signOutSite(site)),
     signOutBrowser: () => run.promise(services.settings.signOutBrowser),
     recordUsage: (event) => fire(services.usageData.record(event)),
+    usageEvent: UsageData.usageEvent,
     usageDataSent: () => run.promise(services.usageData.sent),
     recheckProvider: (providerId) => run.promise(services.engine.recheck(providerId)),
     updateProvider: (providerId) => run.promise(services.engine.update(providerId)),

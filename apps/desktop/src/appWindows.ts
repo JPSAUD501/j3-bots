@@ -6,6 +6,7 @@ import {
   CONTROLS_ROW,
   IPC_CHANNELS,
 } from "@j3-bots/desktop-bridge";
+import type { I18n } from "@j3-bots/i18n";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -19,6 +20,7 @@ import {
 } from "electron";
 import { followFill, type WindowFill } from "./appearance.ts";
 import { keptPlaces, oneEach, placeOf } from "./appWindowPlace.ts";
+import { keepsPage } from "./crash/windows.ts";
 import { DesktopSettings, type WindowState } from "./settings.ts";
 import { APP_WINDOW_SIZE, openingBounds } from "./window.ts";
 import { windowWithControls } from "./windowControls.ts";
@@ -39,6 +41,8 @@ interface Options {
   readonly fill: WindowFill;
   /** The icon Linux shows a window with; the other systems take the app's own. */
   readonly icon: NativeImage | null;
+  /** The app's words, in the language now. */
+  readonly i18n: () => I18n;
 }
 
 /** Puts `window` in front of the person, restored if it was minimized. */
@@ -103,7 +107,14 @@ export const serve = Effect.fn("desktop.appWindows.serve")(function* (options: O
       },
     });
     followFill(window, options.fill);
+    let shown = false;
+    keepsPage(window, {
+      i18n: options.i18n,
+      leave: { label: ({ t }) => t("desktop.broke.close"), go: () => window.close() },
+      awaited: () => !shown,
+    });
     window.once("ready-to-show", () => {
+      shown = true;
       if (placed.maximized) window.maximize();
       window.show();
     });

@@ -14,6 +14,7 @@ import { useArrivals, useConversationEnd } from "@j3-bots/client-runtime/react";
 import { holdAvatars } from "../components/avatar/ticker";
 import type { Earlier } from "../components/EarlierEntries";
 import { scrollToEnd, useScrollFollow } from "../components/ToLatest";
+import { noteDrawn } from "../lib/moments";
 import { useCardPlace } from "../lib/useCardPlace";
 import { useSeenEntries } from "../lib/useSeenEntries";
 import type { ConversationView } from "./data";
@@ -145,6 +146,8 @@ export function useConversationView({
 function useStillWhileOpening(selectionKey: string | null, drawn: boolean) {
   // The conversation that last finished opening, so reading it again later holds nothing.
   const opened = useRef<string | null>(null);
+  // The conversation that had to be read before anything of it could be drawn.
+  const awaited = useRef<string | null>(null);
   useEffect(() => {
     if (selectionKey === null) {
       opened.current = null;
@@ -152,7 +155,12 @@ function useStillWhileOpening(selectionKey: string | null, drawn: boolean) {
     }
     if (opened.current === selectionKey) return;
     const release = holdAvatars();
-    if (!drawn) return release;
+    if (!drawn) {
+      awaited.current = selectionKey;
+      return release;
+    }
+    const cold = awaited.current === selectionKey;
+    noteDrawn((at) => ({ _tag: "conversation", key: selectionKey, at, cold }));
     const done = () => {
       opened.current = selectionKey;
       release();

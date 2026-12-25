@@ -69,6 +69,7 @@ import { AppStageProvider } from "../components/AppStage";
 import type { AppsPlace, BotAppAccess } from "../components/apps/access";
 import { AppsEntry } from "../components/apps/AppsEntry";
 import { appsScreen } from "../components/apps/deferred";
+import { LeaveBar, Part } from "../components/Part";
 import { ConversationHeader } from "../components/ConversationHeader";
 import { onceUncovered } from "../components/keptFocus";
 import { type BotCardIntents, BotCardProvider } from "../components/BotCard";
@@ -108,6 +109,7 @@ import type { ShellData, ShellIntents } from "./data";
 import { cn } from "../lib/cn";
 import { coarsePointer } from "../lib/coarsePointer";
 import { preloadWhenIdle } from "../lib/deferred";
+import { noteDrawn } from "../lib/moments";
 import { isCovered, useCovered } from "../lib/covered";
 import { botModelName } from "@j3-bots/client-runtime/wording";
 import { useConversationView } from "./conversationView";
@@ -225,6 +227,13 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     },
     [layoutRef],
   );
+  const listed = data.roster !== null;
+  const listedKept = useEffectEvent(() => data.rosterStale);
+  useEffect(() => {
+    if (!listed) return;
+    const cold = !listedKept();
+    noteDrawn((at) => ({ _tag: "roster", at, cold }));
+  }, [listed]);
   // What the operator opens most once the app is up, fetched when the page is idle.
   useEffect(() => preloadWhenIdle(settingsPanel.preload), []);
   // The bot's browser for this width, so it opens at once from the header or a bot's card.
@@ -388,6 +397,21 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       : pair !== null
         ? pairKeyText(pair.botIds)
         : null;
+
+  // What the conversation's place and the details' show now: what broke there is drawn afresh
+  // once they show another. Home and every page of Apps have a place, but nothing selected.
+  const placeKey =
+    selectionKey ??
+    (appsPlace === null
+      ? "home"
+      : appsPlace._tag === "list"
+        ? "apps"
+        : `app:${appsPlace.appId}:${appsPlace.versions}`);
+  const asideKey = [
+    selectionKey,
+    aside,
+    aside === "details" ? navigation.detailsPage : aside === "browser" ? browserTarget : null,
+  ].join(" ");
 
   // The roster beside the conversation folds to a rail of faces as the person left it. A phone
   // shows the roster alone, whole.
@@ -704,6 +728,17 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   };
   const selectedApp = appsPlace?._tag === "app" ? appsPlace.appId : null;
   const appLink = (appId: BotAppId) => navigation.appsLink({ _tag: "app", appId, versions: false });
+  const sidebarToggle = (collapsed: boolean) => (
+    <SidebarToggle
+      collapsed={collapsed}
+      onToggle={() => toggleSidebar("button")}
+      focused={sidebarFocus === "toggle"}
+      onFocused={() => setSidebarFocus(null)}
+    />
+  );
+  // Over the conversation from the rail, it keeps the roster unfolded.
+  const collapse = layout === "phone" ? undefined : sidebarToggle(peeking);
+  const expand = sidebarToggle(true);
   const roster = (
     <Roster
       items={data.roster}
@@ -728,17 +763,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       folded={folded}
       searchMessages={data.searchMessages}
       onOpenMessage={navigation.openMessage}
-      collapse={
-        layout === "phone" ? undefined : (
-          // Over the conversation from the rail, it keeps the roster unfolded.
-          <SidebarToggle
-            collapsed={peeking}
-            onToggle={() => toggleSidebar("button")}
-            focused={sidebarFocus === "toggle"}
-            onFocused={() => setSidebarFocus(null)}
-          />
-        )
-      }
+      collapse={collapse}
       searchFirst={peeking}
       ref={rosterRef}
     />
@@ -762,14 +787,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       onNewBot={intents.newBot}
       onNewFromTemplate={intents.newBotFromTemplate}
       onNewRoom={intents.newRoom}
-      expand={
-        <SidebarToggle
-          collapsed
-          onToggle={() => toggleSidebar("button")}
-          focused={sidebarFocus === "toggle"}
-          onFocused={() => setSidebarFocus(null)}
-        />
-      }
+      expand={expand}
       ref={rosterRef}
     />
   ) : null;
@@ -892,145 +910,149 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             }))
           }
         />
-        {view.phase === "not-found" ? (
-          <ConversationGone onBack={() => navigation.select(null)} />
-        ) : view.phase === "ready" &&
-          view.items.length === 0 &&
-          item._tag === "bot" &&
-          !firstMessage.writing ? (
-          <QuietConversation
-            bot={item.bot}
-            engine={data.engine}
-            actions={intents.providerActions}
-            connect={connectPlaceOf(
-              intents.providerSetup === undefined
-                ? undefined
-                : { ...intents.providerSetup, signIns: data.signIns },
-              intents.serverUpdate?.view,
-            )}
-          />
-        ) : view.phase === "ready" &&
-          view.items.length === 0 &&
-          item._tag === "room" &&
-          item.room.status === "active" ? (
-          <QuietRoom room={item.room} />
-        ) : (
-          // Reversed, so the view stays pinned to the newest entry as entries arrive. One per
-          // conversation, so each opens at its own end rather than where the last one was left,
-          // and settles in as it opens. It scrolls up and down only: nothing in it is laid out
-          // past its sides, and something that came to would not make it scroll sideways.
-          <div ref={setAppArea} className="relative flex min-h-0 flex-1 flex-col">
-            <div
-              key={`timeline:${rosterKeyText(key)}`}
-              ref={setTimeline}
-              className="conversation-open flex min-h-0 flex-1 flex-col-reverse overflow-x-hidden overflow-y-auto [overflow-anchor:auto]"
-            >
-              <div
-                className={cn(
-                  "mx-auto flex w-full max-w-(--layout-text-column) flex-col px-3 py-4 @tablet:px-6",
-                  // The bot fills what the entries leave of the view, over them.
-                  item._tag === "bot" && earlier === null && "grow",
-                  toCard && "pb-14",
-                )}
-              >
-                {/* Where the conversation begins, the bot it is with, as before anything was said. */}
-                {item._tag === "bot" && view.phase === "ready" && earlier === null && (
-                  <ConversationStart bot={item.bot} lastEntry={item.lastEntry} />
-                )}
-                {earlier !== null && <EarlierEntries scroller={timeline} earlier={earlier} />}
-                <AppStageProvider
-                  key={rosterKeyText(key)}
-                  area={appArea}
-                  scroller={timeline}
-                  rows={rows}
-                  onShown={(displayMode) =>
-                    intents.usageData.record({
-                      event: "connector-app.shown",
-                      properties: { displayMode },
-                    })
-                  }
-                >
-                  <Timeline
-                    rows={drawnRows}
-                    room={item._tag === "room" ? item.room : null}
-                    workSteps={data.workSteps}
-                    submitting={data.submitting}
-                    freeAnswers={data.freeAnswers}
-                    openingHold={item._tag === "bot" ? openingHeld(item.bot, data.engine) : null}
-                    intents={timelineIntents}
-                    secrets={{ view: data.secrets, intents: intents.secrets }}
-                    arrived={arrived}
-                    flyFrom={composerRef}
-                    turnBot={
-                      item._tag === "bot" ? { bot: item.bot, lastEntry: item.lastEntry } : null
-                    }
-                    onOpenPair={navigation.openPair}
-                    onOpenRoom={(roomId) => navigation.select({ _tag: "room", roomId })}
-                    onOpenBot={(botId) => navigation.select({ _tag: "bot", botId })}
-                    quotes={{ reveal, drafting }}
-                    recordScreen={writes ? recordScreenIn(intents.recordScreen, target) : null}
-                    openScreen={writes ? openScreenWith(intents.openScreen) : null}
-                    openAt={!telegramOpen && view.phase === "ready" ? navigation.at : null}
-                  />
-                </AppStageProvider>
-              </div>
-            </div>
-            <ToLatest
-              end={end}
-              onPress={() => scrollToEnd(timeline)}
-              waiting={
-                waitingOn === null
-                  ? null
-                  : { place: waitingPlace, onPress: () => goToEntry(waitingOn) }
-              }
+        <Part about={rosterKeyText(key)}>
+          {view.phase === "not-found" ? (
+            <ConversationGone onBack={() => navigation.select(null)} />
+          ) : view.phase === "ready" &&
+            view.items.length === 0 &&
+            item._tag === "bot" &&
+            !firstMessage.writing ? (
+            <QuietConversation
+              bot={item.bot}
+              engine={data.engine}
+              actions={intents.providerActions}
+              connect={connectPlaceOf(
+                intents.providerSetup === undefined
+                  ? undefined
+                  : { ...intents.providerSetup, signIns: data.signIns },
+                intents.serverUpdate?.view,
+              )}
             />
-          </div>
-        )}
+          ) : view.phase === "ready" &&
+            view.items.length === 0 &&
+            item._tag === "room" &&
+            item.room.status === "active" ? (
+            <QuietRoom room={item.room} />
+          ) : (
+            // Reversed, so the view stays pinned to the newest entry as entries arrive. One per
+            // conversation, so each opens at its own end rather than where the last one was left,
+            // and settles in as it opens. It scrolls up and down only: nothing in it is laid out
+            // past its sides, and something that came to would not make it scroll sideways.
+            <div ref={setAppArea} className="relative flex min-h-0 flex-1 flex-col">
+              <div
+                key={`timeline:${rosterKeyText(key)}`}
+                ref={setTimeline}
+                className="conversation-open flex min-h-0 flex-1 flex-col-reverse overflow-x-hidden overflow-y-auto [overflow-anchor:auto]"
+              >
+                <div
+                  className={cn(
+                    "mx-auto flex w-full max-w-(--layout-text-column) flex-col px-3 py-4 @tablet:px-6",
+                    // The bot fills what the entries leave of the view, over them.
+                    item._tag === "bot" && earlier === null && "grow",
+                    toCard && "pb-14",
+                  )}
+                >
+                  {/* Where the conversation begins, the bot it is with, as before anything was said. */}
+                  {item._tag === "bot" && view.phase === "ready" && earlier === null && (
+                    <ConversationStart bot={item.bot} lastEntry={item.lastEntry} />
+                  )}
+                  {earlier !== null && <EarlierEntries scroller={timeline} earlier={earlier} />}
+                  <AppStageProvider
+                    key={rosterKeyText(key)}
+                    area={appArea}
+                    scroller={timeline}
+                    rows={rows}
+                    onShown={(displayMode) =>
+                      intents.usageData.record({
+                        event: "connector-app.shown",
+                        properties: { displayMode },
+                      })
+                    }
+                  >
+                    <Timeline
+                      rows={drawnRows}
+                      room={item._tag === "room" ? item.room : null}
+                      workSteps={data.workSteps}
+                      submitting={data.submitting}
+                      freeAnswers={data.freeAnswers}
+                      openingHold={item._tag === "bot" ? openingHeld(item.bot, data.engine) : null}
+                      intents={timelineIntents}
+                      secrets={{ view: data.secrets, intents: intents.secrets }}
+                      arrived={arrived}
+                      flyFrom={composerRef}
+                      turnBot={
+                        item._tag === "bot" ? { bot: item.bot, lastEntry: item.lastEntry } : null
+                      }
+                      onOpenPair={navigation.openPair}
+                      onOpenRoom={(roomId) => navigation.select({ _tag: "room", roomId })}
+                      onOpenBot={(botId) => navigation.select({ _tag: "bot", botId })}
+                      quotes={{ reveal, drafting }}
+                      recordScreen={writes ? recordScreenIn(intents.recordScreen, target) : null}
+                      openScreen={writes ? openScreenWith(intents.openScreen) : null}
+                      openAt={!telegramOpen && view.phase === "ready" ? navigation.at : null}
+                    />
+                  </AppStageProvider>
+                </div>
+              </div>
+              <ToLatest
+                end={end}
+                onPress={() => scrollToEnd(timeline)}
+                waiting={
+                  waitingOn === null
+                    ? null
+                    : { place: waitingPlace, onPress: () => goToEntry(waitingOn) }
+                }
+              />
+            </div>
+          )}
+        </Part>
         <div
           className={cn(
             "mx-auto w-full max-w-(--layout-text-column) px-3 pt-1 pb-[max(--spacing(3),env(safe-area-inset-bottom))] @tablet:px-6",
             tintOf(item._tag === "bot" ? item.bot.profile.avatar : null),
           )}
         >
-          {item._tag === "bot" && (
-            <BotAccountNotice
-              bot={item.bot}
-              engine={data.engine}
-              onChoose={
-                editProfile === undefined ? undefined : () => editProfile(item.bot.id, "model")
-              }
-            />
-          )}
-          {archivedRoom === null && botsOnly ? (
-            <ReadOnlyMark label={t("room.readOnly")} />
-          ) : archivedRoom === null ? (
-            <DraftComposer
-              target={target}
-              recipient={recipient}
-              data={data}
-              intents={intents}
-              addressing={addressing}
-              mentionable={mentionable}
-              suggestion={offeredReply(item, view)}
-              paused={firstMessage.paused}
-              inputRef={composerRef}
-            />
-          ) : (
-            <div className="flex flex-wrap items-center justify-center gap-x-2 py-2 text-center text-xs text-muted-foreground">
-              <p>{t("room.composerArchived", { name: archivedRoom.name })}</p>
-              {unarchivable(archivedRoom) ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void intents.unarchiveRoom(archivedRoom.id)}
-                >
-                  {t("room.unarchive", { name: archivedRoom.name })}
-                </Button>
-              ) : (
-                <p>{t("room.staysArchived")}</p>
-              )}
-            </div>
-          )}
+          <Part about={rosterKeyText(key)} room="line">
+            {item._tag === "bot" && (
+              <BotAccountNotice
+                bot={item.bot}
+                engine={data.engine}
+                onChoose={
+                  editProfile === undefined ? undefined : () => editProfile(item.bot.id, "model")
+                }
+              />
+            )}
+            {archivedRoom === null && botsOnly ? (
+              <ReadOnlyMark label={t("room.readOnly")} />
+            ) : archivedRoom === null ? (
+              <DraftComposer
+                target={target}
+                recipient={recipient}
+                data={data}
+                intents={intents}
+                addressing={addressing}
+                mentionable={mentionable}
+                suggestion={offeredReply(item, view)}
+                paused={firstMessage.paused}
+                inputRef={composerRef}
+              />
+            ) : (
+              <div className="flex flex-wrap items-center justify-center gap-x-2 py-2 text-center text-xs text-muted-foreground">
+                <p>{t("room.composerArchived", { name: archivedRoom.name })}</p>
+                {unarchivable(archivedRoom) ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void intents.unarchiveRoom(archivedRoom.id)}
+                  >
+                    {t("room.unarchive", { name: archivedRoom.name })}
+                  </Button>
+                ) : (
+                  <p>{t("room.staysArchived")}</p>
+                )}
+              </div>
+            )}
+          </Part>
         </div>
       </>
     );
@@ -1222,8 +1244,35 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
               <LittleOneOpenerContext value={openLittleOne}>
                 <TeamDrag items={data.roster} intents={intents.teams}>
                   <AppShell
-                    roster={roster}
-                    rail={rail}
+                    roster={
+                      <Part
+                        key="roster"
+                        over={
+                          collapse && (
+                            <div className="window-row flex h-14 shrink-0 items-center justify-end window-px-2">
+                              {collapse}
+                            </div>
+                          )
+                        }
+                      >
+                        {roster}
+                      </Part>
+                    }
+                    rail={
+                      rail && (
+                        <Part
+                          key="rail"
+                          room="rail"
+                          over={
+                            <div className="window-row flex justify-center pt-[max(--spacing(3),var(--controls-height))]">
+                              {expand}
+                            </div>
+                          }
+                        >
+                          {rail}
+                        </Part>
+                      )
+                    }
                     peeking={peeking}
                     onPeekEnd={(returnFocus) => {
                       setPeek(null);
@@ -1262,8 +1311,36 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                         }
                       />
                     }
-                    conversation={conversation}
-                    details={details}
+                    conversation={
+                      <Part
+                        about={placeKey}
+                        over={
+                          <LeaveBar
+                            back
+                            label={t("conversation.back")}
+                            onLeave={() => navigation.select(null)}
+                          />
+                        }
+                      >
+                        {conversation}
+                      </Part>
+                    }
+                    details={
+                      details && (
+                        <Part
+                          about={asideKey}
+                          id={detailsHeadingId}
+                          over={
+                            <LeaveBar
+                              label={t(aside === "details" ? "details.close" : "browser.close")}
+                              onLeave={closeAside}
+                            />
+                          }
+                        >
+                          {details}
+                        </Part>
+                      )
+                    }
                     asideKind={aside === "browser" ? "browser" : "details"}
                     detailsHeadingId={detailsHeadingId}
                     detailsHeadingRef={detailsHeadingRef}

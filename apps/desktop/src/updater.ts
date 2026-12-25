@@ -359,7 +359,7 @@ export const serve = Effect.fn("desktop.updates")(function* (
           case "follow-channel":
             return check();
           case "relaunch":
-            return ifMayRestart(() => restartApp());
+            return ifMayRestart(() => restartApp({ asked: true }));
           case "stay":
             return void runFork(steps.stays);
         }
@@ -444,7 +444,9 @@ export const serve = Effect.fn("desktop.updates")(function* (
             if (runningAppImage === null) autoUpdater.quitAndInstall(!shown, true);
             else {
               appImageRun(() => autoUpdater.quitAndInstall(true, false));
-              if (state.phase._tag === "installing") restartApp(installedTo ?? runningAppImage);
+              if (state.phase._tag === "installing") {
+                restartApp({ asked: reason === "asked", appImage: installedTo ?? runningAppImage });
+              }
             }
             if (state.phase._tag === "failed") void runPromise(steps.installFailed);
           },
