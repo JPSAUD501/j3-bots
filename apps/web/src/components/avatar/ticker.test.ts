@@ -94,6 +94,22 @@ it("moves one that was asked to do something before the larger ones that only id
   for (const each of [...large, family]) each.stop();
 });
 
+it("counts a frame asked for long ago as one frame to what set off since", async () => {
+  vi.stubGlobal("performance", { now: () => now });
+  vi.resetModules();
+  const { drive } = await import("./ticker");
+  // It was on its way as the page went out of sight, which leaves its frame waiting.
+  drive(() => true)();
+  now += 60_000;
+  const steps: Array<number> = [];
+  const stop = drive((seconds) => steps.push(seconds) < 2);
+  nextFrame();
+  nextFrame();
+  expect(steps[0]).toBeLessThan(0.02);
+  expect(steps[1]).toBeCloseTo(0.016, 6);
+  stop();
+});
+
 it("lands what travels at the next frame that finds motion reduced, though the change is never told", async () => {
   // The query is the loop's own, taken as it loads: loaded again here, over one that never tells.
   const reduced = { matches: false, addEventListener: () => {}, removeEventListener: () => {} };

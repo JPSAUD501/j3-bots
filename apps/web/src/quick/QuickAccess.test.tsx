@@ -286,6 +286,26 @@ describe("quick access", () => {
     expect(told.left).toHaveLength(1);
   });
 
+  it.each(["before", "after"])(
+    "has left at once where the window goes out of sight %s the page hears it is to leave",
+    (order) => {
+      let hidden = false;
+      const visibility = vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+      const hide = () =>
+        act(() => {
+          hidden = true;
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+      show(true, 1);
+      if (order === "before") hide();
+      expect(told.left).toHaveLength(0);
+      show(false, 1);
+      if (order === "after") hide();
+      expect(told.left).toHaveLength(1);
+      visibility.mockRestore();
+    },
+  );
+
   it("attaches a file dropped on the card or pasted on it, to the bot's conversation", () => {
     show(true, 1);
     const card = container.querySelector("header");

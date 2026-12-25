@@ -95,6 +95,12 @@ const POINTER_HOLD = 3500;
 const RECTS_KEPT = 500;
 /** The longest a frame counts for, in seconds: a tab that slept does not fast-forward. */
 const LONGEST_FRAME = 0.1;
+/**
+ * The longest the first step of what sets off counts for, in seconds: the
+ * frame that takes it may have been asked for long before, as by a page that
+ * was out of sight since, and it was not on its way then.
+ */
+const FIRST_STEP = 1 / 60;
 
 interface Entry {
   readonly avatar: Animated;
@@ -119,8 +125,8 @@ interface Entry {
 const entries = new Set<Entry>();
 /** The entries whose element the observer watches, by that element. */
 const observed = new Map<Element, Entry>();
-/** What else the loop steps: each returns whether it still moves. */
-const drivers = new Set<(dt: number) => boolean>();
+/** What else the loop steps, each returning whether it still moves, and whether it has yet. */
+const drivers = new Map<(dt: number) => boolean, boolean>();
 let frame = 0;
 let raf = 0;
 let last = 0;
@@ -254,8 +260,9 @@ function loop(now: number) {
 
   // Then writes: what travels on its springs, then the avatars.
   let driving = false;
-  for (const step of drivers) {
-    if (step(dt)) driving = true;
+  for (const [step, stepped] of drivers) {
+    drivers.set(step, true);
+    if (step(stepped ? dt : Math.min(FIRST_STEP, dt))) driving = true;
     else drivers.delete(step);
   }
   // What travelled may have carried an avatar with it.
@@ -300,7 +307,7 @@ function loop(now: number) {
  * what travelled would wait for a frame that never comes.
  */
 function land() {
-  const travelling = [...drivers];
+  const travelling = [...drivers.keys()];
   drivers.clear();
   for (const step of travelling) step(Number.POSITIVE_INFINITY);
 }
@@ -368,7 +375,7 @@ export function drive(step: (dt: number) => boolean): () => void {
     return () => {};
   }
   listen();
-  drivers.add(step);
+  drivers.set(step, false);
   wake();
   return () => {
     drivers.delete(step);

@@ -208,7 +208,7 @@ import { ConnectorAskCard } from "../components/connectors/ConnectorAskCard";
 import { ConnectorInputCard } from "../components/connectors/ConnectorInputCard";
 import { ConnectorsScreen } from "../components/connectors/ConnectorsDialog";
 import { AvatarPicker } from "../components/avatar/AvatarPicker";
-import { type AvatarHandle, BotAvatar } from "../components/avatar/BotAvatar";
+import { type AvatarHandle, AvatarsAsleep, BotAvatar } from "../components/avatar/BotAvatar";
 import { RoomAvatar } from "../components/avatar/RoomAvatar";
 import {
   Composer,
@@ -8942,6 +8942,7 @@ const moreBots = (bots: ReadonlyArray<BotItem>): ReadonlyArray<BotItem> =>
 function BotHeadsFrame({ label }: { label: string }) {
   const source = useSampleSource();
   const [writing, setWriting] = useState(false);
+  const [offline, setOffline] = useState(false);
   const nowhere = useRef<HTMLDivElement>(null);
   const leaving = useRef(false);
   const listed = listedBots(source.data.roster ?? [], null, null);
@@ -8954,38 +8955,45 @@ function BotHeadsFrame({ label }: { label: string }) {
   if (only.frame !== null && only.frame !== label) return null;
   return (
     <div className="flex flex-col items-start gap-2">
-      <Frame label={label} width={808} height={760}>
-        <div className="grid grid-cols-2 gap-4 p-4">
-          {bots.map((item, index) => (
-            <div key={item.bot.id} className={cn("overflow-hidden", floats)}>
-              <BotHead
-                item={item}
-                shown
-                leaving={leaving}
-                writing={writing}
-                onOpenConversation={nothing}
-                onClose={nothing}
-              >
-                <div className="flex px-2 pb-2">
-                  <BotStrip
-                    bots={[...bots.slice(index), ...bots.slice(0, index)].slice(0, 9)}
-                    roster={[]}
-                    chosen={item.bot.id}
-                    onChoose={nothing}
-                    shown
-                    within={nowhere}
-                    controls=""
-                    composer={nowhere}
-                  />
-                </div>
-              </BotHead>
-            </div>
-          ))}
-        </div>
+      <Frame label={label} width={414} height={1360}>
+        <AvatarsAsleep value={offline}>
+          <div className="grid gap-4 p-4">
+            {bots.map((item, index) => (
+              <div key={item.bot.id} className={cn("overflow-hidden", floats)}>
+                <BotHead
+                  item={item}
+                  shown
+                  leaving={leaving}
+                  writing={writing}
+                  onOpenConversation={nothing}
+                  onClose={nothing}
+                >
+                  <div className="flex px-2 pb-2">
+                    <BotStrip
+                      bots={[...bots.slice(index), ...bots.slice(0, index)].slice(0, 9)}
+                      roster={[]}
+                      chosen={item.bot.id}
+                      onChoose={nothing}
+                      shown
+                      within={nowhere}
+                      controls=""
+                      composer={nowhere}
+                    />
+                  </div>
+                </BotHead>
+              </div>
+            ))}
+          </div>
+        </AvatarsAsleep>
       </Frame>
-      <Button size="sm" variant="ghost" onClick={() => setWriting(!writing)}>
-        Write to it
-      </Button>
+      <div className="flex gap-2">
+        <Button size="sm" variant="ghost" onClick={() => setWriting(!writing)}>
+          Write to it
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setOffline(!offline)}>
+          Out of reach
+        </Button>
+      </div>
     </div>
   );
 }

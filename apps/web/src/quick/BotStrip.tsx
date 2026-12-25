@@ -176,14 +176,15 @@ function StripFace({ item, chosen, controls, ...props }: StripFaceProps) {
     >
       {/*
        * Always the light face: it lies on a bot's color, which has no theme.
-       * White parts every bot's color from every other.
+       * White parts every bot's color from every other, and asleep it is as
+       * opaque: seen through, every face would take the head's color.
        */}
       <span
         className={cn(
           "light edge-passes relative inline-flex",
           chosen
             ? "[--avatar-cutout:var(--skin-soft)] [--avatar-rim:var(--skin-soft)]"
-            : "[--avatar-cutout:#fff]",
+            : "[--avatar-asleep:saturate(0.35)] [--avatar-cutout:#fff]",
         )}
       >
         <BotFace item={item} size={FACE} oneMark bare={chosen} cutout />

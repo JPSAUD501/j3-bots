@@ -3,6 +3,7 @@ import type { BotItem } from "@j3-bots/client-runtime/presentation";
 import { presenceLine } from "@j3-bots/client-runtime/wording";
 import type { Bot } from "@j3-bots/contracts";
 import { botSkin, resolveAvatar } from "@j3-bots/design-tokens";
+import * as DateTime from "effect/DateTime";
 import { ArrowUpRightIcon, XIcon } from "lucide-react";
 import { type ReactNode, type Ref, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useI18n, usePresentation } from "../app/context";
@@ -37,10 +38,6 @@ const moodOf = ({ state }: Bot, finished: boolean, writing: boolean): Mood => {
       return writing ? "telling" : "listening";
   }
 };
-
-/** Whether the bot is at something, as `useFinished` follows it: each bot by itself. */
-const busyOf = ({ id, state }: Bot): string =>
-  `${id} ${state._tag === "thinking" || state._tag === "working" ? "busy" : state._tag}`;
 
 /** The bot's one eye, on the page's one frame loop until quick access has left. */
 function HeadEye({
@@ -99,12 +96,17 @@ function HeadEye({
     };
   }, [face, leaving]);
   useLayoutEffect(() => {
+    if (shown && !showing.current && !leaving.current) {
+      // It had left, and the page may have drawn no frame since, which would have put it so.
+      face.feel("opening");
+      eye.current?.draw(face.still(0));
+    }
     if (shown && showing.current && lastBot.current !== bot.id) face.become(mood);
     else face.feel(mood);
     lastBot.current = bot.id;
     showing.current = shown;
     running.current?.restate();
-  }, [face, bot.id, mood, shown]);
+  }, [face, bot.id, leaving, mood, shown]);
   return (
     <span ref={box} {...cardFace} {...card.hover} className={cn("shrink-0", noDrag)}>
       <LensEye ref={eye} />
@@ -188,7 +190,13 @@ export function BotHead({
   const { t } = useI18n();
   const { bot } = item;
   const offline = useOffline();
-  const finished = useFinished(busyOf(bot), `${bot.id} busy`, `${bot.id} idle`);
+  // A turn stopped or failed leaves it as free as one that ended well: the server says which it was.
+  const did = bot.moment?.finished ?? null;
+  const finished = useFinished({
+    botId: bot.id,
+    busy: bot.state._tag !== "idle",
+    did: did === null ? null : DateTime.toEpochMillis(did.at),
+  });
   const doing = offline ? null : presenceLine(bot, ctx);
   // The page's own color scheme changes nothing here, so neither does its theme.
   const skin = botSkin(resolveAvatar(bot.profile.avatar).color);

@@ -428,6 +428,20 @@ function placedSection(
 }
 
 const setState = (botState: BotState) => (bot: Bot) => ({ ...bot, state: botState });
+/** The bot at rest, its answer to the operator given. */
+const answered = (bot: Bot): Bot => ({
+  ...bot,
+  state: { _tag: "idle" },
+  moment: {
+    finished: {
+      at: now(),
+      asked: true,
+      worked: 0,
+      count: bot.moment?.finished?.count ?? 0,
+    },
+    recovered: null,
+  },
+});
 
 /** The bot waiting on a card, if any. */
 const waitingOn = (state: State, entryId: EntryId) =>
@@ -528,7 +542,7 @@ function sampleIntents(
         updateBot(
           withEntries(s, key, (es) => appended(es, message({ _tag: "bot", botId }, text))),
           botId,
-          setState({ _tag: "idle" }),
+          answered,
         ),
       );
     }, 1600);

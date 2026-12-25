@@ -234,13 +234,17 @@ export function QuickAccess({
       const whole = wholeRef.current;
       const head = headRef.current;
       if (whole === null || head === null) return;
-      const down = (1 - between(card)) * way.current;
+      // Whole pixels of the screen: between two of them, the clip and the head are drawn on
+      // different ones, and a line of the conversation shows over the head. At a scale such as
+      // 150% whole ones may still part, so the clip's edge falls one inside the head.
+      const pixels = Math.round((1 - between(card)) * way.current * devicePixelRatio);
+      const down = pixels / devicePixelRatio;
       whole.style.opacity = String(between(card * 5));
-      const clip = `inset(${down.toFixed(2)}px 0 0 round var(--quick-corner))`;
+      const clip = `inset(${down}px 0 0 round var(--quick-corner))`;
       for (const { current } of [shapeRef, cardRef]) {
         if (current !== null) current.style.clipPath = clip;
       }
-      head.style.translate = `0 ${down.toFixed(2)}px`;
+      head.style.translate = `0 ${Math.max(0, pixels - 1) / devicePixelRatio}px`;
       head.toggleAttribute("data-in-place", down === 0);
       if (facesRef.current !== null) {
         facesRef.current.style.opacity = String(between(faces * 1.6));
@@ -264,6 +268,15 @@ export function QuickAccess({
     const springs = motion.current;
     if (springs === null) return;
     const { card } = springs.now();
+    // The app hides the window at once for what it opens elsewhere, before or after the page
+    // hears of it, and a page out of sight draws no way out: it is out, and opens anew.
+    const putAway = () => {
+      if (!document.hidden) return;
+      springs.stop();
+      springs.jump({ card: 0, faces: 0 });
+    };
+    if (!shown) document.addEventListener("visibilitychange", putAway);
+    const seen = () => document.removeEventListener("visibilitychange", putAway);
     /** Only with the card at either end of its way, where another length moves nothing. */
     const measureWay = () => {
       way.current = Math.max(0, tall(cardRef) - tall(headRef) - tall(footRef));
@@ -273,7 +286,8 @@ export function QuickAccess({
       // out (index.css), which ends its way out.
       leaving.current = !shown && card > 0;
       if (shown) springs.jump({ card: 1, faces: 1 });
-      return;
+      else putAway();
+      return seen;
     }
     leaving.current = !shown;
     if (shown) {
@@ -285,7 +299,9 @@ export function QuickAccess({
       if (card > 0.98) measureWay();
       springs.to({ faces: 0 }, { spring: "slide" });
       springs.to({ card: 0 }, { spring: "slide", delay: FACES_AFTER / 2 });
+      putAway();
     }
+    return seen;
   }, [shown]);
 
   // Each time it is asked for, and at each bot, the cursor is in the composer.

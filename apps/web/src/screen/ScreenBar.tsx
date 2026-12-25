@@ -220,7 +220,12 @@ export function ScreenBar({
   // With nobody to hear them, turning it on would do nothing: there is the field.
   const deaf = !hears && canHear && (why === null ? heard : why !== "nobody");
 
-  const finished = useFinished(phase._tag, "working", "ready");
+  // From `working`, the app shows `ready` only once the request ended well.
+  const finished = useFinished({
+    botId: bot.id,
+    busy: phase._tag === "working",
+    did: phase._tag === "ready" ? "request" : null,
+  });
   // Writing is all they can do: the field is what the bar is at rest, and nothing is behind it.
   const fieldRests = phase._tag === "ready" && !hears && !deaf;
   const mode = modeOf(bar, writing, fieldRests && !finished);
