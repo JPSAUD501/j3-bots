@@ -58,7 +58,7 @@ Its header shows its members and its name. `@Name` in a message speaks to that m
 A list of pages, each saying in a line what it holds. A page shows only where there is something to set in it:
 
 - **General:** what the bots call your user, the time zone routines follow, the language of this device, and "Suggest what to say next".
-- **Appearance:** light, dark or the system's; the theme, as live previews of the eight built-in themes and those saved, marking those a bot made, which can be deleted; "Create from colors", from a canvas and an accent; and the theme new devices start with. The appearance and theme are this device's only. A theme's custom styles show only on a computer, in the browser or the desktop app; a phone or a tablet shows its colors.
+- **Appearance:** light, dark or the system's; the theme, as live previews of the eight built-in themes and those saved, marking those a bot made, which can be deleted; and "Create from colors", from a canvas and an accent. The appearance and the theme are your user's, and every device shows them. A theme's custom styles show only on a computer, in the browser or the desktop app; a phone or a tablet shows its colors.
 - **Notifications:** "Notify me", and "Show what the bot wrote" in each notification; and allowing notifications on this browser or phone.
 - **Voice:** the service that writes down what your user says, its key and language, and "Words and corrections".
 - **This computer:** in the desktop app, starting with the system, the shortcuts of quick access and Helping Hand, what quick access reads of the window in front, and whether bots on a server may use this computer.
