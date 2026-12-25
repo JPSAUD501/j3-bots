@@ -77,6 +77,12 @@ const decodeAttached = Schema.decodeUnknownOption(
   }),
 );
 const decodeDetached = Schema.decodeUnknownOption(Schema.Struct({ sessionId: Schema.String }));
+/** A window a frame of the page opens, as the debugger tells it, and whether Chromium counts it as someone's doing. */
+const decodeOpens = Schema.decodeUnknownOption(
+  Schema.Struct({ url: Schema.String, userGesture: Schema.Boolean }),
+);
+/** The address a window with none opens at: the debugger names it as the page wrote it. */
+const opensAt = (url: string) => (url === "" ? "about:blank" : url);
 
 /** A page that did not load: the address it was going to, and Chromium's network error. */
 export interface FailedLoad {
@@ -101,6 +107,20 @@ export interface TabPage {
    * them; a menu it asks for shows.
    */
   readonly personLed: () => boolean;
+  /**
+   * Whether what the page does now is the server's doing: an action the
+   * server asked for runs, or ran just before, and the person here has not
+   * used the tab since. The server's hands are a bot's tools and a person's
+   * input from a viewer elsewhere, never its reading of the page. A download
+   * the page begins now is the server's; a visit, the bots'.
+   */
+  readonly botLed: () => boolean;
+  /**
+   * Whether someone led the window the page opens now, at `url`: a click or
+   * a key, the person's or a bot's, each of which opens one, as Chromium
+   * counts them. Asked once for each window.
+   */
+  readonly opensLed: (url: string) => boolean;
   /** Whether the person used the page after a bot last drove it. */
   readonly personLatest: () => boolean;
   /** When the person last used the page or the tab (`performance.now()`), or never (`-Infinity`). */
@@ -136,14 +156,6 @@ export interface DesktopTab extends TabPage {
    * (verified on Linux, Electron 44): a fill uses none.
    */
   readonly holding: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
-  /**
-   * Whether what the page does now is the server's doing: an action the
-   * server asked for runs, or ran just before, and the person here has not
-   * used the tab since. The server's hands are a bot's tools and a person's
-   * input from a viewer elsewhere, never its reading of the page. A download
-   * the page begins now is the server's; a visit, the bots'.
-   */
-  readonly botLed: () => boolean;
   /** The person used the tab from the app: its address bar, back, reload. */
   readonly personUsed: () => void;
   /**
@@ -359,15 +371,31 @@ export const takeTab = (options: {
       if (isMainFrame && code !== -3 && !asksToLeave(url)) failedLoad = { url, code, error };
     });
     let automated = options.automated;
+    /** The window a frame of the page opens now, as the debugger told it, until it is asked about. */
+    let opens: { readonly url: string; readonly userGesture: boolean } | null = null;
+    // Not while a press of the bot's is on its way: the press, and what it opens, is the bot's.
+    const personLed = () =>
+      pressesInFlight === 0 && personAt > botAt && performance.now() - personAt <= LED_WINDOW_MS;
+    const botLed = () =>
+      botAt > personAt && (acting > 0 || performance.now() - botAt <= LED_WINDOW_MS);
     const tabPage: TabPage = {
       ref: options.ref,
       private: options.private,
       contents,
       dialogs,
       automated: () => automated,
-      // Not while a press of the bot's is on its way: the press, and what it opens, is the bot's.
-      personLed: () =>
-        pressesInFlight === 0 && personAt > botAt && performance.now() - personAt <= LED_WINDOW_MS,
+      personLed,
+      botLed,
+      opensLed: (url) => {
+        const told = opens;
+        opens = null;
+        // The debugger tells of it before the window is asked for (**verified** on Linux, Electron
+        // 44), but for a link opened with the middle button or Ctrl, which opens through the
+        // browser, and before it is attached, on a pop-up's first page.
+        return told !== null && opensAt(told.url) === opensAt(url)
+          ? told.userGesture
+          : personLed() || botLed();
+      },
       personLatest: () => personAt > botAt,
       personUsedAt: () => personAt,
       failed: () => failedLoad,
@@ -434,7 +462,8 @@ export const takeTab = (options: {
         .sendCommand("Emulation.setAutomationOverride", { enabled: automated }, sessionId)
         .catch(() => undefined);
     contents.debugger.on("message", (_event, method, params) => {
-      if (method === "Target.attachedToTarget") {
+      if (method === "Page.windowOpen") opens = Option.getOrNull(decodeOpens(params));
+      else if (method === "Target.attachedToTarget") {
         const attached = decodeAttached(params);
         if (Option.isNone(attached) || attached.value.targetInfo.type !== "iframe") return;
         frames.add(attached.value.sessionId);
@@ -460,6 +489,7 @@ export const takeTab = (options: {
     const ownBindings = new Set<string>();
     const relayed = yield* relayPage(contents, {
       ownBinding: (name) => ownBindings.has(name),
+      acting: () => acting > 0,
       ownDialog: dialogs.speaksUnseen,
       through: (method, send) =>
         NAVIGATING.test(method)
@@ -706,7 +736,6 @@ export const takeTab = (options: {
       painted: () => painters > 0,
       painting,
       holding,
-      botLed: () => botAt > personAt && (acting > 0 || performance.now() - botAt <= LED_WINDOW_MS),
       personUsed: () => {
         personAt = performance.now();
       },

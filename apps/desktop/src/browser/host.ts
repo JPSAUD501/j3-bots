@@ -58,6 +58,7 @@ import {
   type ClearDataOptions,
   type ClearStorageDataOptions,
   type DownloadItem,
+  type HandlerDetails,
   type Rectangle,
   type Session,
   session as electronSession,
@@ -77,6 +78,7 @@ import { makeSignIns, type SignIns } from "./probe.ts";
 import { type FieldAsked, type FormOfferShown, type TabForms, watchForms } from "./forms.ts";
 import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
 import { serveLeaving } from "./pageDialogs.ts";
+import { type PopupPlace, popupPlace } from "./pagePopups.ts";
 import { type SignInLogin, type TabSignIn, watchSiteSignIn } from "./siteSignIn.ts";
 import { adoptable, type DesktopTab, type TabPage, takeTab } from "./tab.ts";
 import type { PageKept, PageSleep } from "./pageSleep.ts";
@@ -99,6 +101,8 @@ export type LocalBrowserEvent =
       readonly tab: DesktopTab;
       readonly opener: BrowserTabRef | null;
       readonly background: boolean;
+      /** The window of its own its page's opener asked for, in front of the person. */
+      readonly popup: PopupPlace | null;
       /** The group of tabs the bot that opened it asked it to go in. */
       readonly group: BrowserTabGroupAsked | null;
       /** It slept, and woke on another page than the one it had: someone visits it. */
@@ -694,6 +698,8 @@ export const makeDesktopBrowser = (options: {
   readonly pageSize?: (ref: BrowserTabRef) => PageSize | null;
   /** Told of each tab's page before it loads anything. */
   readonly pageComing?: (page: TabPage) => void;
+  /** Whether the window a tab's page opens now may open (pagePopups.ts). Left out, any may. */
+  readonly mayOpen?: (page: TabPage, asked: HandlerDetails) => boolean;
   /** What a tab's page keeps across its sleep. Left out, no open tab is put to sleep. */
   readonly pageSleep?: Omit<PageSleep, "prepare">;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
@@ -1292,6 +1298,8 @@ export const makeDesktopBrowser = (options: {
       readonly sent: boolean;
       readonly opener: BrowserTabRef | null;
       readonly background: boolean;
+      /** The window of its own it was asked to open in, for a pop-up. */
+      readonly popup: PopupPlace | null;
       /** Told the server as a tab the host opened by itself. */
       readonly announce: boolean;
       /** A bot is on it from the start. */
@@ -1341,9 +1349,10 @@ export const makeDesktopBrowser = (options: {
             options.pageComing?.(page);
             // Before its first page comes, which may open one as it loads.
             page.contents.setWindowOpenHandler(
-              ({ url, disposition, frameName, postBody }) =>
-                options.pageSleep?.opens(frameName) ??
-                (pageMayGo(url) || url === ""
+              (asked) =>
+                options.pageSleep?.opens(asked.frameName) ??
+                ((pageMayGo(asked.url) || asked.url === "") &&
+                (options.mayOpen?.(page, asked) ?? true)
                   ? {
                       action: "allow",
                       outlivesOpener: true,
@@ -1359,11 +1368,12 @@ export const makeDesktopBrowser = (options: {
                             private: page.private,
                             reported: input.reported,
                             adopted: true,
-                            sent: postBody != null,
+                            sent: asked.postBody != null,
                             opener: page.ref,
                             // In front only of the person who opened it here, and not as a tab for
                             // later (Ctrl+click, a middle click): what a bot opened waits behind.
-                            background: disposition === "background-tab" || !page.personLed(),
+                            background: asked.disposition === "background-tab" || !page.personLed(),
+                            popup: popupPlace(asked),
                             announce: true,
                             // The bots on its opener are on it too, as the server lists them.
                             automated: page.automated(),
@@ -1533,6 +1543,7 @@ export const makeDesktopBrowser = (options: {
           tab,
           opener: input.opener,
           background: input.background,
+          popup: input.popup,
           group: input.group,
           visits,
         });
@@ -1612,6 +1623,7 @@ export const makeDesktopBrowser = (options: {
               : (options.pageSize?.(input.ref) ?? input.wakes?.asleep.size ?? null),
         }),
         opener: null,
+        popup: null,
         adopted: false,
         sent: false,
       });

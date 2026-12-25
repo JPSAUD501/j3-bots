@@ -4,6 +4,7 @@
 // Copyright (c) 2026 T3 Tools Inc.; see apps/desktop/NOTICE). Changed here: what T3 Code
 // asks the person about is decided by the rules below.
 import {
+  type AskedPermission,
   type SiteDecision,
   type SiteDevice,
   type SitePermission,
@@ -22,7 +23,7 @@ export type PageAsk =
   /** Granted without asking: full screen and pointer lock in its view, writing to the clipboard. */
   | { readonly _tag: "page" }
   /** Some of what the person decides for the site. */
-  | { readonly _tag: "site"; readonly permissions: ReadonlyArray<SitePermission> }
+  | { readonly _tag: "site"; readonly permissions: ReadonlyArray<AskedPermission> }
   /** Never granted: what the browser does not offer a page. */
   | { readonly _tag: "never" };
 
@@ -46,7 +47,7 @@ const PAGE = new Set([
  * fonts are not among them: Electron only checks `local-fonts`, never asks
  * for it, so a site would have no moment to be asked in, and has none.
  */
-const SITE: Readonly<Record<string, SitePermission>> = {
+const SITE: Readonly<Record<string, AskedPermission>> = {
   geolocation: "location",
   notifications: "notifications",
   "clipboard-read": "clipboard",
@@ -67,7 +68,7 @@ export const askOf = (
   if (PAGE.has(permission)) return { _tag: "page" };
   if (permission === "media") {
     const types = new Set(mediaTypes ?? []);
-    const permissions: Array<SitePermission> = [];
+    const permissions: Array<AskedPermission> = [];
     if (types.has("video")) permissions.push("camera");
     if (types.has("audio")) permissions.push("microphone");
     // A request for neither, or for something else besides, is none the person can answer.
@@ -84,7 +85,7 @@ export const deviceOf = (permission: string): SiteDevice | null =>
   permission === "hid" || permission === "usb" || permission === "serial" ? permission : null;
 
 /** Whatever a page may use that the person answers for: decided for the site, or chosen each time. */
-export type Use = SitePermission | "screen" | SiteDevice;
+export type Use = AskedPermission | "screen" | SiteDevice;
 
 /**
  * What a page never has while a bot drives its tab, whatever the person

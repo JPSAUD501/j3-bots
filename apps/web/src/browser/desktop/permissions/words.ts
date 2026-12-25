@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserCapture, SitePermission } from "@j3-bots/desktop-bridge";
+import type { AskedPermission, BrowserCapture, SitePermission } from "@j3-bots/desktop-bridge";
 import { listFormat } from "@j3-bots/client-runtime/presentation";
 import type { KeyWith } from "@j3-bots/i18n";
 import { useI18n } from "../../../app/context";
@@ -17,6 +17,7 @@ export const PERMISSIONS: ReadonlyArray<SitePermission> = [
   "midi",
   "windows",
   "idle",
+  "popups",
 ];
 
 const NAMES: Readonly<Record<SitePermission, KeyWith>> = {
@@ -28,9 +29,10 @@ const NAMES: Readonly<Record<SitePermission, KeyWith>> = {
   midi: "desktopBrowser.permissions.midi",
   windows: "desktopBrowser.permissions.windows",
   idle: "desktopBrowser.permissions.idle",
+  popups: "desktopBrowser.permissions.popups",
 };
 
-const IN_A_SENTENCE: Readonly<Record<SitePermission | BrowserCapture, KeyWith>> = {
+const IN_A_SENTENCE: Readonly<Record<AskedPermission | BrowserCapture, KeyWith>> = {
   camera: "desktopBrowser.permissions.use.camera",
   microphone: "desktopBrowser.permissions.use.microphone",
   location: "desktopBrowser.permissions.use.location",
@@ -52,7 +54,7 @@ export function usePermissionWords() {
     /** A permission's name, as a setting shows it. */
     name: (permission: SitePermission) => t(NAMES[permission]),
     /** What a site uses, in a sentence: "your camera and your microphone". */
-    words: (uses: ReadonlyArray<SitePermission | BrowserCapture>) =>
+    words: (uses: ReadonlyArray<AskedPermission | BrowserCapture>) =>
       list.format(uses.map((use) => t(IN_A_SENTENCE[use]))),
   };
 }

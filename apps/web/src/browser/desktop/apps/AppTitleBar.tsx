@@ -8,7 +8,7 @@ import {
   type DesktopWebApp,
 } from "@j3-bots/desktop-bridge";
 import { ArrowLeftIcon, EllipsisVerticalIcon, RotateCwIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { ConfirmDialog } from "../../../components/ui/confirm";
 import { Icon } from "../../../components/ui/icon";
@@ -55,6 +55,7 @@ export function AppTitleBar({
   onFind,
   onPrint,
   onCover,
+  popups,
 }: {
   readonly app: DesktopWebApp;
   readonly tab: DesktopBrowserTab | null;
@@ -67,6 +68,8 @@ export function AppTitleBar({
   readonly onPrint: () => void;
   /** Its menu, or the question before uninstalling, opens or closes over the page. */
   readonly onCover: (what: string, covers: boolean) => void;
+  /** The icon of the pop-ups the app's page was not let open. */
+  readonly popups: ReactNode;
 }) {
   const { t } = useI18n();
   useUnderControls(CONTROLS_ROW.webApp);
@@ -109,6 +112,7 @@ export function AppTitleBar({
         <span className="truncate">{title}</span>
         {away && <span className="truncate text-xs opacity-70">{siteOf(tab.url)}</span>}
       </span>
+      {popups}
       <button
         type="button"
         className={button}

@@ -30,6 +30,13 @@ export interface RelayHooks {
   readonly sending: (method: string, params: Readonly<Record<string, unknown>>) => () => void;
   /** Sends the command `method` by `send`, now or once the page can take it. */
   readonly through: (method: string, send: () => Promise<unknown>) => Promise<unknown>;
+  /**
+   * Whether the server's hand is on the page now. Playwright evaluates every
+   * script as someone's gesture, the driver's own reading of the page too,
+   * which would let the page open a window no one led (**verified** on Linux,
+   * Electron 44): one that is no one's hand goes without it.
+   */
+  readonly acting: () => boolean;
   /** Whether a binding on the page is the host's own, whose calls Playwright never hears. */
   readonly ownBinding: (name: string) => boolean;
   /**
@@ -126,7 +133,11 @@ export const relayPage = (
       used = true;
       const relay = createCdpRelayConnection(
         {
-          send: (method, params, sessionId, owner) => {
+          send: (method, asked, sessionId, owner) => {
+            const params =
+              asked.userGesture === true && !hooks.acting()
+                ? { ...asked, userGesture: false }
+                : asked;
             if (sessionId === undefined && method === "Page.startScreencast")
               screencasts.add(owner);
             if (sessionId === undefined && method === "Page.stopScreencast") {

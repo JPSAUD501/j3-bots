@@ -37,7 +37,8 @@ import type { TabHistory } from "./tabHistory.ts";
 //
 // A window of an installed app (decision 0175) holds the one tab it was made
 // for: a tab opened from it, or from nowhere in particular, goes to the
-// window of the browser used last, and no tab is moved into it.
+// window of the browser used last, and no tab is moved into it. So does the
+// window a page opened at a size of its own, a pop-up of either kind.
 
 /** How many closed things can be opened again, as Chromium's `TabRestoreService` keeps. */
 export const CLOSED_KEPT = 25;
@@ -137,7 +138,12 @@ interface Window {
   /** The tab a Shift click selects from: the last one clicked alone or with Ctrl. */
   anchor: BrowserTabRef | null;
   readonly app: BrowserAppId | null;
+  /** A page opened it at a size of its own, for the one tab it holds. */
+  readonly popup: boolean;
 }
+
+/** Whether `window` holds one tab, with no strip: an app's, or a pop-up. */
+const single = (window: Window) => window.app !== null || window.popup;
 
 export interface Strip {
   /** Every window, in the order they were made. */
@@ -164,7 +170,7 @@ export interface Strip {
   readonly byUse: () => ReadonlyArray<BrowserWindowId>;
   /**
    * The window of `kind` the person used last, where a tab of that kind from
-   * nowhere in particular goes; `null` with none. Never an app's.
+   * nowhere in particular goes; `null` with none. Never an app's, nor a pop-up.
    */
   readonly lastUsed: (kind: BrowserWindowKind) => BrowserWindowId | null;
   /** A new window of `kind` with no tab yet, the one used last; it is gone if it gets none. */
@@ -173,6 +179,10 @@ export interface Strip {
   readonly newAppWindow: (app: BrowserAppId) => BrowserWindowId;
   /** The installed app whose window `window` is; `null` for a window of the browser. */
   readonly appOf: (window: BrowserWindowId) => BrowserAppId | null;
+  /** Whether a page opened `window` at a size of its own, for one tab. */
+  readonly isPopup: (window: BrowserWindowId) => boolean;
+  /** Whether `window` holds one tab and has no strip: an installed app's, or a pop-up. */
+  readonly holdsOne: (window: BrowserWindowId) => boolean;
   /** The person used `window`: it is the one used last. */
   readonly used: (window: BrowserWindowId) => void;
   /** Forgets `window` if it holds no tab, as one whose first tab never came. */
@@ -201,6 +211,8 @@ export interface Strip {
     opener: BrowserTabRef | null,
     into: BrowserWindowId,
   ) => void;
+  /** A tab of `kind` a page opened at a size of its own: alone, in a new window for it. Answers the window. */
+  readonly openedAsPopup: (ref: BrowserTabRef, kind: BrowserWindowKind) => BrowserWindowId;
   /** Puts `ref` in front of its window: a collapsed group it is in opens. */
   readonly put: (ref: BrowserTabRef) => void;
   /**
@@ -213,8 +225,8 @@ export interface Strip {
    * Moves `ref` to `window`, or to a new window of its kind (`null`), at
    * `index` there or last, out of its group, where it comes in front. The
    * window it leaves shows its neighbour, as when it closes, and is gone if it
-   * held no other tab. A window of another kind does not take it, nor an app's
-   * window that holds a tab already.
+   * held no other tab. A window of another kind does not take it, nor one that
+   * holds one tab (`holdsOne`) and has it already.
    */
   readonly moveTo: (
     ref: BrowserTabRef,
@@ -227,7 +239,7 @@ export interface Strip {
    * `moveTo` moves one: out of their groups, each on its side of the pinned
    * tabs, all of them selected and `front` in front. Answers the window they
    * went to, or `null` where they could not go: to another kind of window, or
-   * to an app's, which holds one tab.
+   * to one that holds one tab (`holdsOne`).
    */
   readonly moveTabs: (
     refs: ReadonlyArray<BrowserTabRef>,
@@ -247,7 +259,7 @@ export interface Strip {
    * group, or last; to a new window for `null`. In another window, its tab in
    * front there, else its first, comes in front, and the window it leaves
    * shows its neighbour, and is gone if it held nothing else. A window of
-   * another kind does not take it, nor an app's. Answers that tab, or `null` when the group
+   * another kind does not take it, nor one that holds one tab. Answers that tab, or `null` when the group
    * stayed in its window, or is not there.
    */
   readonly moveGroup: (
@@ -388,7 +400,10 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     return undefined;
   };
 
-  const makeWindow = (kind: BrowserWindowKind, app: BrowserAppId | null = null) => {
+  const makeWindow = (
+    kind: BrowserWindowKind,
+    { app = null, popup = false }: Partial<Pick<Window, "app" | "popup">> = {},
+  ) => {
     const id = windowId();
     windows.set(id, {
       kind,
@@ -398,22 +413,23 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       selected: new Set(),
       anchor: null,
       app,
+      popup,
     });
     recent.unshift(id);
     return id;
   };
 
-  /** The window of `kind` used last, of the browser: never an app's. */
+  /** The window of `kind` used last, of the browser: never one that holds one tab. */
   const lastOf = (kind: BrowserWindowKind) =>
     recent.find((id) => {
       const window = windows.get(id);
-      return window?.kind === kind && window.app === null;
+      return window?.kind === kind && !single(window);
     }) ?? null;
 
-  /** Whether `id` takes a tab: a window of the browser, or an app's that holds none yet. */
+  /** Whether `id` takes a tab: a window of the browser, or one for one tab that holds none yet. */
   const takes = (id: BrowserWindowId) => {
     const window = windows.get(id);
-    return window !== undefined && (window.app === null || window.order.length === 0);
+    return window !== undefined && (!single(window) || window.order.length === 0);
   };
 
   const forget = (id: BrowserWindowId) => {
@@ -659,7 +675,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     if (
       window === undefined ||
       (arriving.length > 0 && !takes(id)) ||
-      (window.app !== null && tabs.length > 1)
+      (single(window) && tabs.length > 1)
     )
       return null;
     const from = new Set(tabs.map(({ at }) => at.window));
@@ -728,8 +744,13 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     byUse: () => [...recent],
     lastUsed: lastOf,
     newWindow: (kind) => makeWindow(kind),
-    newAppWindow: (app) => makeWindow("shared", app),
+    newAppWindow: (app) => makeWindow("shared", { app }),
     appOf: (id) => windows.get(id)?.app ?? null,
+    isPopup: (id) => windows.get(id)?.popup === true,
+    holdsOne: (id) => {
+      const window = windows.get(id);
+      return window !== undefined && single(window);
+    },
     used,
     dropEmpty: (id) => {
       dropIfEmpty(id);
@@ -746,7 +767,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       // The person's own, already placed where they asked.
       if (known !== undefined) return;
       const near = opener === null ? undefined : held.get(opener);
-      // A page an app's opens goes to the browser, as in Chrome.
+      // A page opened from an app's or a pop-up goes to the browser, as in Chrome.
       const beside = near?.kind === kind && takes(near.window) ? near.window : undefined;
       const id = beside ?? lastOf(kind) ?? makeWindow(kind);
       add(ref, kind, id);
@@ -758,7 +779,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     },
     openedByPerson: (ref, kind, opener, asked) => {
       // A window closed while the tab opened leaves it to the one of its kind used last.
-      // An app's window that holds its tab already leaves it to the browser's.
+      // A window that holds one tab, and has it already, leaves it to the browser's.
       const into =
         windows.get(asked)?.kind === kind && takes(asked)
           ? asked
@@ -776,6 +797,15 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       insert(ref, into, besideOpener(into, opener));
       const window = windows.get(into);
       if (window !== undefined && window.front === null) toFront(window, ref);
+    },
+    openedAsPopup: (ref, kind) => {
+      const id = makeWindow(kind, { popup: true });
+      add(ref, kind, id);
+      insert(ref, id, 0);
+      const window = windows.get(id);
+      if (window !== undefined) toFront(window, ref);
+      changed();
+      return id;
     },
     put: (ref) => {
       const at = held.get(ref);
@@ -890,12 +920,12 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       const refs = source.order.filter((ref) => groupOf(ref) === id);
       const target = to ?? makeWindow(source.kind);
       const window = windows.get(target);
-      // A group goes only to a window of its own kind, as a tab does, and an app's window
-      // holds its one tab: no group moves into it.
+      // A group goes only to a window of its own kind, as a tab does, and none moves into a
+      // window that holds one tab.
       if (
         window === undefined ||
         window.kind !== source.kind ||
-        (target !== from && window.app !== null)
+        (target !== from && single(window))
       )
         return null;
       /** `refs` placed at `index` of `order`'s other tabs, after its pinned ones and past a group. */

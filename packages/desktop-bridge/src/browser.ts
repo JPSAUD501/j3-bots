@@ -124,13 +124,13 @@ export const BrowserWindowKind = Schema.Literals(["shared", "private"]);
 export type BrowserWindowKind = typeof BrowserWindowKind.Type;
 
 /**
- * What a site may be allowed to use, and the person decides once for it:
- * the camera, the microphone, where the computer is, notifications, what
- * the clipboard holds, MIDI devices, windows on all the person's displays,
- * and whether the person is using the computer. A screen and a device are
- * chosen each time instead (`SitePrompt`).
+ * What a site asks to use, and the person decides once for it: the camera,
+ * the microphone, where the computer is, notifications, what the clipboard
+ * holds, MIDI devices, windows on all the person's displays, and whether the
+ * person is using the computer. A screen and a device are chosen each time
+ * instead (`SitePrompt`).
  */
-export const SitePermission = Schema.Literals([
+export const AskedPermission = Schema.Literals([
   "camera",
   "microphone",
   "location",
@@ -140,6 +140,14 @@ export const SitePermission = Schema.Literals([
   "windows",
   "idle",
 ]);
+export type AskedPermission = typeof AskedPermission.Type;
+
+/**
+ * What a site may be allowed: what it asks for, and `popups`, the windows no
+ * one's click led, which it never asks about: they are blocked until the
+ * person allows them.
+ */
+export const SitePermission = Schema.Literals([...AskedPermission.literals, "popups"]);
 export type SitePermission = typeof SitePermission.Type;
 
 /** The person's decision for a site: it may, or it may not. A site with none asks. */
@@ -201,7 +209,7 @@ export type CertificateChoice = typeof CertificateChoice.Type;
 
 /**
  * What the site in a tab asks of the person, under the toolbar: to use some
- * of `SitePermission`, to see a screen or a window they choose, to connect
+ * of `AskedPermission`, to see a screen or a window they choose, to connect
  * to a device they choose, or to be sent a certificate of theirs that
  * identifies them; or, over the page, to open a link in another app (`app`:
  * the app's name, and whether the site may be told to open such links
@@ -214,8 +222,8 @@ export const SitePrompt = Schema.Struct({
   origin: Address,
   ask: Schema.Union([
     Schema.TaggedStruct("use", {
-      permissions: Schema.NonEmptyArray(SitePermission).check(
-        Schema.isMaxLength(SitePermission.literals.length),
+      permissions: Schema.NonEmptyArray(AskedPermission).check(
+        Schema.isMaxLength(AskedPermission.literals.length),
       ),
     }),
     Schema.TaggedStruct("screen", {
@@ -480,6 +488,13 @@ export const DevToolsSize = Schema.Struct({
 });
 export type DevToolsSize = typeof DevToolsSize.Type;
 
+/** How many blocked pop-ups a tab lists, as Chromium's `PopupBlockerTabHelper`: more are blocked unlisted. */
+export const MAX_BLOCKED_POPUPS = 25;
+
+/** A pop-up a page was not let open: `url` is empty for one it meant to write into itself. */
+export const BlockedPopup = Schema.Struct({ id: Text(64), url: Address });
+export type BlockedPopup = typeof BlockedPopup.Type;
+
 export const DesktopBrowserTab = Schema.Struct({
   ref: BrowserTabRef,
   /** Empty for a new tab that has not loaded a page. */
@@ -614,6 +629,10 @@ export const DesktopBrowserTab = Schema.Struct({
   otherBrowser: Schema.NullOr(OtherBrowser).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
+  /** The pop-ups its page was not let open, the first blocked first. An app before it sends none. */
+  blockedPopups: Schema.Array(BlockedPopup)
+    .check(Schema.isMaxLength(MAX_BLOCKED_POPUPS))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 });
 export type DesktopBrowserTab = typeof DesktopBrowserTab.Type;
 
@@ -714,6 +733,12 @@ export const DesktopBrowserWindow = Schema.Struct({
    * app's own title bar, with no tab strip; `null` for a window of the browser.
    */
   app: Schema.NullOr(BrowserAppId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /**
+   * A window a page opened at a size of its own, as a site's sign-in does:
+   * one tab, under a bar that says its site, with no tab strip. An app before
+   * it sends none.
+   */
+  popup: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   /**
    * The extension whose side panel shows beside the tab in front
    * (`chrome.sidePanel`), or none; `panels`: those whose panel may show on
@@ -1243,6 +1268,8 @@ export const DesktopBrowserCommand = Schema.Union([
     decision: SiteDecision,
     tab: Schema.NullOr(BrowserTabRef),
   }),
+  /** Opens the pop-up `popup` the tab's page was not let open, in front, beside the tab. */
+  Schema.TaggedStruct("openPopup", { ...OnTab, popup: Text(64) }),
   /** Forgets every decision for `origin`, and its links: it asks again. `tab` as for `decideSite`. */
   Schema.TaggedStruct("resetSite", { origin: Address, tab: Schema.NullOr(BrowserTabRef) }),
   // The address bar's search engines.
@@ -1388,10 +1415,18 @@ export type BrowserPlacement = typeof BrowserPlacement.Type;
 /**
  * The bubbles a browser's window draws over its tab, each in a view of its
  * own laid over the page, as Chrome's are: finding in the page, the zoom, what
- * the site asks, the line about leaving full screen, and the offer of another
- * browser for protected video. The page under them stays live.
+ * the site asks, the line about leaving full screen, the offer of another
+ * browser for protected video, and the pop-ups blocked. The page under them
+ * stays live.
  */
-export const BROWSER_BUBBLES = ["find", "zoom", "site", "fullScreen", "otherBrowser"] as const;
+export const BROWSER_BUBBLES = [
+  "find",
+  "zoom",
+  "site",
+  "fullScreen",
+  "otherBrowser",
+  "popups",
+] as const;
 export const BrowserBubble = Schema.Literals(BROWSER_BUBBLES);
 export type BrowserBubble = typeof BrowserBubble.Type;
 

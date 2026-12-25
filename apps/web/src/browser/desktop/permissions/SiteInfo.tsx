@@ -6,7 +6,7 @@ import type {
   SiteSettings,
 } from "@j3-bots/desktop-bridge";
 import { BotIcon, SlidersHorizontalIcon, TriangleAlertIcon } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { Switch } from "../../../components/ui/switch";
 import { cn } from "../../../lib/cn";
@@ -20,7 +20,37 @@ import { Icon } from "../../../components/ui/icon";
 // address bar: each permission they allowed or blocked, its zoom, clearing
 // what it keeps, and every site's settings.
 
-export function SiteInfo({
+/** The site `tab` shows: none on a new tab, or on one of the app's own pages. */
+const siteShown = (tab: DesktopBrowserTab) =>
+  tab.internal === null && tab.url !== "" ? tab.site : null;
+
+/** Whether `tab` has a site to say something about. */
+export const hasSiteInfo = (tab: DesktopBrowserTab) => siteShown(tab) !== null;
+
+/** The info of the site `tab` shows, open until the tab shows none. Keyed by the tab, it closes with it. */
+export function TabSiteInfo({
+  tab,
+  command,
+  onCover,
+}: {
+  readonly tab: DesktopBrowserTab;
+  readonly command: (command: DesktopBrowserCommand) => void;
+  /** It opens or closes, over the page. */
+  readonly onCover: (what: string, covers: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const site = siteShown(tab);
+  if (open && site === null) setOpen(false);
+  useEffect(() => {
+    onCover("siteInfo", open);
+    return () => onCover("siteInfo", false);
+  }, [onCover, open]);
+  return site === null ? null : (
+    <SiteInfo tab={tab} site={site} command={command} open={open} onOpen={setOpen} />
+  );
+}
+
+function SiteInfo({
   tab,
   site,
   command,

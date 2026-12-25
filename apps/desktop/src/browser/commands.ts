@@ -84,6 +84,8 @@ export const makeCommand = (options: {
   readonly strip: Strip;
   /** Carries out a command on the downloads, from `from`'s window. */
   readonly downloads: (asked: DownloadCommand, from: Sender) => void;
+  /** Opens the pop-up `popup` that `tab`'s page was not let open, in front, beside it. */
+  readonly openPopup: (tab: DesktopTab, popup: string) => void;
   /** Forgets the downloads that ended and began since `since` (`null`: all of them). */
   readonly forgetDownloads: (since: number | null) => void;
   readonly history: HistoryStore;
@@ -210,10 +212,16 @@ export const makeCommand = (options: {
   const { browser, permissions, strip, show, runFork } = options;
   /**
    * The window a tab asked for from `from` goes to: that window, or for the
-   * main window's page and an app's window the browser's shared one used last.
+   * main window's page and an app's window the browser's shared one used last, and
+   * for a pop-up the one of its kind.
    */
-  const windowFor = (from: Sender) =>
-    from === "main" || strip.appOf(from) !== null ? options.personWindow() : from;
+  const windowFor = (from: Sender) => {
+    if (from === "main") return options.personWindow();
+    if (!strip.holdsOne(from)) return from;
+    return strip.kindOf(from) === "private"
+      ? (strip.lastUsed("private") ?? strip.newWindow("private"))
+      : options.personWindow();
+  };
   /** The kind of the window `id`; a window gone is taken for a shared one, as the main window's page asks. */
   const kindIn = (id: BrowserWindowId): BrowserWindowKind => strip.kindOf(id) ?? "shared";
   /** The app's page `ref` shows now, if any. */
@@ -847,6 +855,7 @@ export const makeCommand = (options: {
         case "mediaSeek":
         case "stopFinding":
         case "endPasskey":
+        case "openPopup":
         case "proceedUnsafe":
         case "certificateWarnings":
           return;
@@ -1043,6 +1052,9 @@ export const makeCommand = (options: {
         if (!options.certificates.warnAgain(tab)) return;
         used(asked.tab);
         tab.go(null, () => contents.reload());
+        return;
+      case "openPopup":
+        options.openPopup(tab, asked.popup);
         return;
       case "answerSite":
         permissions.answer(asked.tab, asked.prompt, asked.answer);

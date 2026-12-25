@@ -87,6 +87,7 @@ export const sampleBrowserState = (
       fills: false,
       fullScreen: "no",
       app: null,
+      popup: false,
       sidePanel: null,
       panels: [],
     },
@@ -173,6 +174,7 @@ export const sampleDesktopTab = (
   extensionTab: null,
   webApp: null,
   otherBrowser: null,
+  blockedPopups: [],
   ...change,
 });
 

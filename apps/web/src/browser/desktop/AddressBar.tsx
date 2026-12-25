@@ -84,7 +84,7 @@ const bookmarksHolding = (
  * quieter; or, when the person asked for it (`full`), all of it, as Chrome's
  * "Always show full URLs" shows it, the scheme quieter too.
  */
-function ShownAddress({ url, full }: { readonly url: string; readonly full: boolean }) {
+export function ShownAddress({ url, full }: { readonly url: string; readonly full: boolean }) {
   const host = hostOf(url);
   if (host === "") return <span className="truncate">{url}</span>;
   const parsed = new URL(url);
@@ -109,7 +109,7 @@ function ShownAddress({ url, full }: { readonly url: string; readonly full: bool
 }
 
 /** How safe the way to the page is, where the site's icon would be: a plain mark, or "Not secure". */
-function Security({
+export function Security({
   tab,
   led,
 }: {

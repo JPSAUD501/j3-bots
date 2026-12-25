@@ -52,8 +52,8 @@ export interface PageHeld {
   readonly watched: boolean;
   /** It shows a PDF: the place in it would be lost. */
   readonly pdf: boolean;
-  /** It is in the window of an installed app. */
-  readonly inApp: boolean;
+  /** It is in a window of its own, with no strip: an installed app's, or a pop-up. */
+  readonly alone: boolean;
   /** An extension asked to keep it awake. */
   readonly keptAwake: boolean;
   /** A bot asked the person for help on it: a sign-in half done would start over. */
@@ -71,7 +71,7 @@ export const pageNeeded = (tab: DesktopBrowserTab, held: PageHeld): boolean =>
   held.holding ||
   held.watched ||
   held.pdf ||
-  held.inApp ||
+  held.alone ||
   held.keptAwake ||
   held.helpWaits ||
   held.sent ||
