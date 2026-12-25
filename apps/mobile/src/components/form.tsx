@@ -8,15 +8,8 @@ import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboa
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useConfirm } from "../confirm.tsx";
 import { useI18n } from "../i18n.ts";
-import Animated, {
-  cancelAnimation,
-  FadeIn,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated";
-import { useReducedMotion } from "../motion.ts";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useBreathing } from "../motion.ts";
 import { useColor } from "../theme.ts";
 import { PressScale } from "../press.tsx";
 import { Button, Switch } from "../ui.tsx";
@@ -69,17 +62,7 @@ export function Quiet(props: { readonly children: ReactNode }) {
  */
 export function SkeletonRows(props: { readonly count?: number }) {
   const { t } = useI18n();
-  const reduced = useReducedMotion();
-  const opacity = useSharedValue(1);
-  useEffect(() => {
-    if (reduced) {
-      opacity.set(1);
-      return;
-    }
-    opacity.set(withRepeat(withTiming(0.5, { duration: 1400 }), -1, true));
-    return () => cancelAnimation(opacity);
-  }, [reduced, opacity]);
-  const breathing = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  const breathing = useBreathing();
   return (
     // The fade in and the breathing each own a view, so neither overrides the other's opacity.
     <Animated.View

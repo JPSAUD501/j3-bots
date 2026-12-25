@@ -11,7 +11,7 @@ import type {
   MessageQuote,
 } from "@j3-bots/contracts";
 import { Linking, View } from "react-native";
-import { useBots, useRooms } from "../presentation.tsx";
+import { useBotProfiles, usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { InlineFile } from "./FileCard.tsx";
 import { type ChipInk, InlinePage, InlineQuote } from "./InlineChips.tsx";
@@ -57,11 +57,11 @@ export function MessageText({
   readonly chips?: PlacedChips;
   readonly selectable?: boolean;
 }) {
-  const bots = useBots();
-  const rooms = useRooms();
+  const bots = useBotProfiles();
+  const { roomName } = usePresentation();
   // A mention is a chip while what it names is there; `@everyone` and a deleted one's stay text.
   const there = (of: ConversationMention | null) =>
-    of !== null && (of._tag === "bot" ? bots.has(of.botId) : rooms.has(of.roomId));
+    of !== null && (of._tag === "bot" ? bots.has(of.botId) : roomName(of.roomId) !== null);
   const chipped = (inline: Inline) =>
     inline.kind === "file" ||
     inline.kind === "quote" ||

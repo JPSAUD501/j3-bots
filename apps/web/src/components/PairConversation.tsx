@@ -29,6 +29,7 @@ import { ReadOnlyMark } from "./ReadOnlyMark";
 import { type PairIntents, PairHeader } from "./PairHeader";
 import { SpeakerFace, SpeakerName, speakerGutter } from "./Speaker";
 import { TimeDivider } from "./TimeDivider";
+import { TimelineScroller } from "./TimelineScroller";
 import { Button } from "./ui/button";
 
 /** A teammate conversation as the shell shows it. */
@@ -121,13 +122,16 @@ export function PairConversation({
           <Heading title={pairTitle(botIds, ctx)} body={t("pairs.empty")} />
         </Centered>
       ) : (
-        // Reversed, so the view opens at the newest message; one per pair, so each opens at its own end.
-        <div
-          key={`pair:${pairKeyText(botIds)}`}
-          ref={scroller}
-          className="conversation-open flex min-h-0 flex-1 flex-col-reverse overflow-x-hidden overflow-y-auto [overflow-anchor:auto]"
-        >
-          <div className="mx-auto w-full max-w-(--layout-text-column) px-3 py-4 @tablet:px-6">
+        // One per pair, so each opens at its own end.
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <TimelineScroller
+            key={`pair:${pairKeyText(botIds)}`}
+            ref={scroller}
+            read={ready}
+            rows={items.length}
+            voices="pair"
+            column="mx-auto max-w-(--layout-text-column) px-3 py-4 @tablet:px-6"
+          >
             {view.hasOlder && (
               <div className="flex justify-center pb-2">
                 <Button
@@ -156,7 +160,7 @@ export function PairConversation({
                 ),
               )}
             </div>
-          </div>
+          </TimelineScroller>
         </div>
       )}
       <div className="px-3 pt-1 pb-[max(--spacing(3),env(safe-area-inset-bottom))]">

@@ -16,7 +16,7 @@ import { useBotAppIntents } from "../apps/intents.ts";
 import { BotAvatar } from "../components/avatar/BotAvatar.tsx";
 import { useI18n } from "../i18n.ts";
 import { settleIn } from "../motion.ts";
-import { useApps, useBots } from "../presentation.tsx";
+import { useApps, useBotProfiles, useBots } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { OVERLAY_ELEVATION } from "../theme.ts";
 import { Button } from "../ui.tsx";
@@ -424,7 +424,7 @@ function NewVersionBar({
 }) {
   const { t } = useI18n();
   const maker = useMakerName(summary.madeBy);
-  const bot = useBots().get(summary.madeBy);
+  const bot = useBotProfiles().get(summary.madeBy);
   return (
     <View
       accessibilityLiveRegion="polite"

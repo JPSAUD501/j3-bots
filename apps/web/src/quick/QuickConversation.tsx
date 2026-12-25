@@ -10,8 +10,8 @@ import { EarlierEntries } from "../components/EarlierEntries";
 import { recordScreenIn } from "../components/RecordOffer";
 import { openScreenWith } from "../components/ScreenOffer";
 import { Timeline } from "../components/Timeline";
+import { TimelineScroller } from "../components/TimelineScroller";
 import { scrollToEnd, ToLatest } from "../components/ToLatest";
-import { cn } from "../lib/cn";
 import { useConversationView } from "../shell/conversationView";
 import type { QuickAccessData, QuickAccessIntents } from "./QuickAccess";
 
@@ -72,8 +72,7 @@ export function QuickConversation({
   }, [askedFor]);
   const held = openingHeld(bot, data.engine);
 
-  if (view.items.length === 0 && !writingFirst) {
-    if (view.phase !== "ready") return <LoadingMessages />;
+  if (view.phase === "ready" && view.items.length === 0 && !writingFirst) {
     return (
       <p className="flex flex-1 items-center justify-center px-6 text-center text-sm text-pretty text-muted-foreground">
         {held === null ? t("empty.quiet.body", { name }) : heldHelloText(name, held, ctx)}
@@ -81,47 +80,49 @@ export function QuickConversation({
     );
   }
   return (
-    // Reversed, so the view stays pinned to the newest entry as entries arrive.
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div
+      <TimelineScroller
         ref={setTimeline}
-        className="flex min-h-0 flex-1 flex-col-reverse overflow-x-hidden overflow-y-auto [overflow-anchor:auto]"
+        read={view.phase === "ready"}
+        rows={drawnRows.length}
+        voices="bot"
+        column="p-3"
+        className={toCard ? "pb-14" : undefined}
+        still
       >
-        <div className={cn("w-full px-3 py-3", toCard && "pb-14")}>
-          {earlier !== null && <EarlierEntries scroller={timeline} earlier={earlier} />}
-          <Timeline
-            rows={drawnRows}
-            room={null}
-            workSteps={data.workSteps}
-            submitting={data.submitting}
-            freeAnswers={data.freeAnswers}
-            openingHold={held}
-            intents={intents}
-            secrets={{ view: data.secrets, intents: intents.secrets }}
-            arrived={arrived}
-            flyFrom={composer}
-            turnBot={{ bot, lastEntry }}
-            onOpenPair={onOpenPair}
-            onOpenRoom={onOpenRoom}
-            onOpenBot={onOpenBot}
-            quotes={{
-              reveal,
-              drafting: data.quotes
-                ? {
-                    drafted: data.draft(target).quotes,
-                    quote: (quote) =>
-                      quoteInComposer(composer.current, quote, data.draft(target).quotes, (at) =>
-                        intents.quoteInDraft(target, quote, at),
-                      ),
-                    comments: data.quoteComments,
-                  }
-                : null,
-            }}
-            recordScreen={recordScreenIn(intents.recordScreen, target)}
-            openScreen={openScreenWith(intents.openScreen)}
-          />
-        </div>
-      </div>
+        {earlier !== null && <EarlierEntries scroller={timeline} earlier={earlier} />}
+        <Timeline
+          rows={drawnRows}
+          room={null}
+          workSteps={data.workSteps}
+          submitting={data.submitting}
+          freeAnswers={data.freeAnswers}
+          openingHold={held}
+          intents={intents}
+          secrets={{ view: data.secrets, intents: intents.secrets }}
+          arrived={arrived}
+          flyFrom={composer}
+          turnBot={{ bot, lastEntry }}
+          onOpenPair={onOpenPair}
+          onOpenRoom={onOpenRoom}
+          onOpenBot={onOpenBot}
+          quotes={{
+            reveal,
+            drafting: data.quotes
+              ? {
+                  drafted: data.draft(target).quotes,
+                  quote: (quote) =>
+                    quoteInComposer(composer.current, quote, data.draft(target).quotes, (at) =>
+                      intents.quoteInDraft(target, quote, at),
+                    ),
+                  comments: data.quoteComments,
+                }
+              : null,
+          }}
+          recordScreen={recordScreenIn(intents.recordScreen, target)}
+          openScreen={openScreenWith(intents.openScreen)}
+        />
+      </TimelineScroller>
       <ToLatest
         end={end}
         onPress={() => scrollToEnd(timeline)}
@@ -134,22 +135,6 @@ export function QuickConversation({
               }
         }
       />
-    </div>
-  );
-}
-
-/** The shape of messages still loading, at the end they will be at, shown only after a moment (`skeleton`). */
-function LoadingMessages() {
-  const { t } = useI18n();
-  return (
-    <div
-      role="status"
-      className="flex min-h-0 flex-1 flex-col justify-end gap-3 overflow-hidden p-3"
-    >
-      <span className="sr-only">{t("details.loading")}</span>
-      <span aria-hidden className="skeleton h-14 w-3/5" />
-      <span aria-hidden className="skeleton h-9 w-2/5 self-end" />
-      <span aria-hidden className="skeleton h-20 w-4/5" />
     </div>
   );
 }

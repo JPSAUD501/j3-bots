@@ -10,7 +10,7 @@ import { Icon } from "../components/Icon.tsx";
 import { Problem, SwitchRow, TextField } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
 import { PressScale } from "../press.tsx";
-import { useBots } from "../presentation.tsx";
+import { useBotProfiles } from "../presentation.tsx";
 import { askAccess, askDraft, askedValues, secretNameOf } from "../secrets/drafts.ts";
 import {
   readySecrets,
@@ -35,7 +35,7 @@ export function SecretAskCard({ entry }: { readonly entry: SecretAskEntry }) {
   const client = useJ3Client();
   const told = useTold();
   const view = useReadable(client.secrets.view);
-  const bots = useBots();
+  const bots = useBotProfiles();
   const submitting = useSubmitting(entry.id);
   const pending = entry.status._tag === "pending";
   const { outcome, answered } = useOutcomeFocus(pending);

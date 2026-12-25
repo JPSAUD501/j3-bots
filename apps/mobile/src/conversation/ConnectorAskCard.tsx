@@ -16,7 +16,7 @@ import { Problem, TextField } from "../components/form.tsx";
 import { useConnectorsIntents } from "../connectors/intents.ts";
 import { CommandLine, ConnectorTile, PageSection } from "../connectors/parts.tsx";
 import { useI18n } from "../i18n.ts";
-import { useBots } from "../presentation.tsx";
+import { useBotProfiles } from "../presentation.tsx";
 import { SecretField } from "../secrets/SecretsForms.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
@@ -53,7 +53,7 @@ export function ConnectorAskCard({ entry }: { readonly entry: ConnectorAskEntry 
   const { t } = useI18n();
   const client = useJ3Client();
   const told = useTold();
-  const bots = useBots();
+  const bots = useBotProfiles();
   const submitting = useSubmitting(entry.id);
   const pending = entry.status._tag === "pending";
   const { outcome, answered } = useOutcomeFocus(pending);

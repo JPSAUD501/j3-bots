@@ -120,6 +120,7 @@ import * as Struct from "effect/Struct";
 import { ChevronLeftIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { ReleaseNotesPage } from "../components/ReleaseNotesPage";
 import {
+  type ComponentProps,
   type CSSProperties,
   useEffect,
   useEffectEvent,
@@ -335,6 +336,7 @@ import {
   TemplateForm,
 } from "../components/TemplateDialogs";
 import { type QuoteDrafting, Timeline, type TimelineIntents } from "../components/Timeline";
+import { TimelineScroller } from "../components/TimelineScroller";
 import { EngineSection } from "../components/settings/Accounts";
 import { ConnectionsSection } from "../components/ConnectionsSection";
 import type { LocalProviderSetup } from "../components/ProviderSetup";
@@ -546,6 +548,7 @@ export default function GalleryPage() {
                   <BotCardSection />
                   <RosterOrganizeSection />
                   <BubblesSection />
+                  <OpeningSection />
                   <ReactionsSection />
                   <QuotesSection />
                   <RecordOfferSection />
@@ -1985,6 +1988,73 @@ function BubblesSection() {
           />
         </div>
       </Labeled>
+    </Section>
+  );
+}
+
+/** A conversation of the sample team as it opens: read after `after` ms, or never when null. */
+function OpeningConversation({
+  voices,
+  after,
+}: {
+  voices: ComponentProps<typeof TimelineScroller>["voices"];
+  after: number | null;
+}) {
+  const [read, setRead] = useState(after === 0);
+  useEffect(() => {
+    if (after === null) return;
+    const timer = window.setTimeout(() => setRead(true), after);
+    return () => window.clearTimeout(timer);
+  }, [after]);
+  const secrets = useSampleSecrets({ state: "ready", now: () => SAMPLE_NOW });
+  const entries =
+    team.entries[voices === "room" ? `room:${ids.newsletter}` : `bot:${ids.scout}`] ?? [];
+  const rows = read ? buildTimeline(entries) : [];
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <TimelineScroller read={read} rows={rows.length} voices={voices} column="px-3 py-4">
+        <Timeline
+          rows={rows}
+          room={voices === "room" ? team.room : null}
+          workSteps={workSteps}
+          submitting={notSubmitting}
+          intents={timelineIntents}
+          secrets={secrets}
+          onOpenPair={nothing}
+          onOpenRoom={nothing}
+          onOpenBot={nothing}
+          quotes={{ reveal: revealIn(entries), drafting: null }}
+          recordScreen={null}
+          openScreen={null}
+        />
+      </TimelineScroller>
+    </div>
+  );
+}
+
+function OpeningSection() {
+  return (
+    <Section title="Opening a conversation">
+      <Frame label="Still being read, a bot's" width={420} height={480}>
+        <OpeningConversation voices="bot" after={null} />
+      </Frame>
+      <Frame label="Still being read, a room's" width={420} height={480}>
+        <OpeningConversation voices="room" after={null} />
+      </Frame>
+      <Frame label="Still being read, two bots'" width={420} height={400}>
+        <OpeningConversation voices="pair" after={null} />
+      </Frame>
+      <Frame label="Read at once: its rows settle in" width={420} height={480} replay>
+        <OpeningConversation voices="bot" after={0} />
+      </Frame>
+      <Frame
+        label="Read after a second: its shape gives way to its rows"
+        width={420}
+        height={480}
+        replay
+      >
+        <OpeningConversation voices="room" after={1000} />
+      </Frame>
     </Section>
   );
 }

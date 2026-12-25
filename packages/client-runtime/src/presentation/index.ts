@@ -581,6 +581,8 @@ export {
   type TimelineMessage,
   turnKey,
 } from "./timeline.ts";
+export { sameRow } from "./sameRow.ts";
+export { type OpeningBubble, openingShape, type OpeningVoices } from "./openingShape.ts";
 export { foldOfTurn, liveTurn, type LiveTurn, withLiveTurn } from "./turn.ts";
 export {
   type LittleOneState,

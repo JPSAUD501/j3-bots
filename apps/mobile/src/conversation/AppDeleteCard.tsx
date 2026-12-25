@@ -6,7 +6,7 @@ import { Trash2 } from "lucide-react-native";
 import { View } from "react-native";
 import { AppTile } from "../apps/parts.tsx";
 import { useI18n } from "../i18n.ts";
-import { useApps, useBots } from "../presentation.tsx";
+import { useApps, useBotProfiles } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
 import { CardFrame, useOutcomeFocus, useSubmitting, useTold } from "./CardFrame.tsx";
@@ -32,7 +32,7 @@ export function AppDeleteCard({ entry }: { readonly entry: BotAppDeleteEntry }) 
   const submitting = useSubmitting(entry.id);
   const pending = entry.status === "pending";
   const { outcome, answered } = useOutcomeFocus(pending);
-  const bot = useBots().get(entry.author.botId)?.profile.name ?? t("bot.unknown");
+  const bot = useBotProfiles().get(entry.author.botId)?.profile.name ?? t("bot.unknown");
   const { name } = entry.app;
   // Drawn in its maker's color while the library has it; a bot asks only of the apps it made.
   const madeBy = useApps()?.get(entry.app.appId)?.madeBy ?? entry.author.botId;

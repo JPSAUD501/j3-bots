@@ -43,7 +43,7 @@ const WidgetSummaryCard = deferred(() =>
 
 // On the speaker's side, the bottom corner tightens, pointing at who spoke, and so does the top
 // corner where a bubble meets the one above it in a group.
-const operatorCorners: Record<GroupPosition, string> = {
+export const operatorCorners: Record<GroupPosition, string> = {
   single: "rounded-br-sm",
   first: "rounded-br-sm",
   middle: "rounded-r-sm",
@@ -57,7 +57,7 @@ export const botCorners: Record<GroupPosition, string> = {
 };
 
 /** A message's bubble, whoever wrote it: its room and its words' size. */
-const bubbleClass =
+export const bubbleClass =
   "rounded-bubble px-3 py-1.5 text-base pointer-coarse:py-2 pointer-coarse:text-lg";
 
 // A bot's text shows from the top down, a soft edge sweeping over it, at a reading pace: the

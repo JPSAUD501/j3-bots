@@ -6,7 +6,7 @@ import type { KeyWith } from "@j3-bots/i18n";
 import { Puzzle } from "lucide-react-native";
 import { Image, View } from "react-native";
 import { useI18n } from "../i18n.ts";
-import { useBots } from "../presentation.tsx";
+import { useBotProfiles } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
 import { CardFrame, useOutcomeFocus, useSubmitting, useTold } from "./CardFrame.tsx";
@@ -65,7 +65,7 @@ export function ExtensionAskCard({ entry }: { readonly entry: BrowserExtensionAs
   const submitting = useSubmitting(entry.id);
   const pending = entry.status === "pending";
   const { outcome, answered } = useOutcomeFocus(pending);
-  const bot = useBots().get(entry.author.botId)?.profile.name ?? t("bot.unknown");
+  const bot = useBotProfiles().get(entry.author.botId)?.profile.name ?? t("bot.unknown");
   const { extension } = entry;
   const { name, description } = extensionCardText(extension, i18n.locale);
   const words = WORDS[entry.ask];

@@ -35,6 +35,7 @@ import {
 } from "@j3-bots/client-runtime/wording";
 import type {
   Bot,
+  BotId,
   EntryPreview,
   Plan,
   WorkFoldEntry,
@@ -74,7 +75,7 @@ import { Working } from "../components/States.tsx";
 import { toneClass } from "../components/RosterRow.tsx";
 import { SwapText } from "../components/SwapText.tsx";
 import { enteringWhen, settleIn } from "../motion.ts";
-import { useBots, usePresentation } from "../presentation.tsx";
+import { useBotProfiles, useBots, usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { useImage } from "../platform/images.ts";
 import { AnimatedView } from "./animated.ts";
@@ -141,18 +142,17 @@ export function WorkFold({
   const toggle = () => setOpen((was) => !was);
   // The turn's plan and little ones, and the bot whose they are: the one at work, or the fold's author.
   const face = useRef<AvatarHandle>(null);
-  const bots = useBots();
+  const profiles = useBotProfiles();
   const author =
-    live?.bot ?? (fold?.author._tag === "bot" ? bots.get(fold.author.botId) : undefined);
+    live?.bot ?? (fold?.author._tag === "bot" ? profiles.get(fold.author.botId) : undefined);
   const work = fold?.work ?? null;
   const plan = shownPlan(work);
   return (
     <View className={`${row.shape === "folded" ? "mt-0.5" : "mt-2"} px-4`}>
       {row.shape !== "folded" && author !== undefined ? (
         <FaceLine
-          bot={author}
-          lastEntry={live?.lastEntry ?? null}
-          running={live !== null}
+          botId={author.id}
+          live={live}
           hasSteps={fold !== null && fold.stepCount > 0}
           plan={work?.plan ?? null}
           open={open}
@@ -275,20 +275,17 @@ function EndLine({
  * aloud.
  */
 function FaceLine({
-  bot,
-  lastEntry,
-  running,
+  botId,
+  live,
   hasSteps,
   plan,
   open,
   onToggle,
   face,
 }: {
-  readonly bot: Bot;
-  /** The bot's latest entry, so its avatar speaks while a message of its own arrives. */
-  readonly lastEntry: EntryPreview | null;
-  /** Whether its turn runs, so the line says what the bot does now. */
-  readonly running: boolean;
+  readonly botId: BotId;
+  /** While its turn runs, the bot, so the line says what it does now. */
+  readonly live: TurnBot | null;
   readonly hasSteps: boolean;
   /** The turn's plan, whose step under way is what the line says. */
   readonly plan: Plan | null;
@@ -300,12 +297,17 @@ function FaceLine({
   const ctx = usePresentation();
   const { t } = ctx.i18n;
   const offline = useOffline();
-  const line: StatusLine = running
-    ? turnLine(bot, offline, ctx, plan)
-    : { text: t("presence.working"), tone: "default" };
+  // Read here, not by the row, so a folded one does not draw again with each step of its bot.
+  const inRoster = useBots().get(botId);
+  const bot = live?.bot ?? inRoster;
+  if (bot === undefined) return null;
+  const line: StatusLine =
+    live !== null
+      ? turnLine(bot, offline, ctx, plan)
+      : { text: t("presence.working"), tone: "default" };
   const words = (
     <>
-      <LiveBotAvatar bot={bot} lastEntry={lastEntry} size={24} ref={face} />
+      <LiveBotAvatar bot={bot} lastEntry={live?.lastEntry ?? null} size={24} ref={face} />
       <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
         <View className="min-w-0 shrink">
           <SwapText text={line.text} className={`text-xs ${toneClass[line.tone]}`} />

@@ -54,7 +54,7 @@ import {
 import { View } from "react-native";
 import { useBotInk } from "../conversation/tint.ts";
 import { useI18n } from "../i18n.ts";
-import { useBots } from "../presentation.tsx";
+import { useBotProfiles } from "../presentation.tsx";
 
 // What every place that shows a bot app draws it with (decision 0131): its
 // mark in the color of the bot that made it, and that bot's name.
@@ -117,7 +117,7 @@ const appIcons: Record<BotAppIcon, LucideIcon> = {
  */
 export function useMakerName(madeBy: BotId): string {
   const { t } = useI18n();
-  return useBots().get(madeBy)?.profile.name ?? t("eventLine.deletedBot");
+  return useBotProfiles().get(madeBy)?.profile.name ?? t("eventLine.deletedBot");
 }
 
 /**
@@ -131,7 +131,7 @@ export function AppTile({
   readonly app: Pick<BotAppSummary, "icon" | "madeBy">;
   readonly size: number;
 }) {
-  const maker = useBots().get(app.madeBy) ?? null;
+  const maker = useBotProfiles().get(app.madeBy) ?? null;
   const ink = useBotInk(maker?.profile.avatar ?? null);
   const Glyph = appIcons[app.icon];
   return (

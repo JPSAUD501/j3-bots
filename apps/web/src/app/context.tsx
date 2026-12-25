@@ -10,7 +10,12 @@ import type {
   RosterItem,
 } from "@j3-bots/contracts";
 import { aiNameOf } from "@j3-bots/client-runtime/presentation";
-import { sameNames, useSettled } from "@j3-bots/client-runtime/react/settled";
+import {
+  type BotProfileOf,
+  sameNames,
+  useSettled,
+  useSettledProfiles,
+} from "@j3-bots/client-runtime/react/settled";
 import { createContext, use, useMemo, type ReactNode } from "react";
 import type { I18n } from "@j3-bots/i18n";
 import type { PresentationContext } from "@j3-bots/client-runtime/wording";
@@ -80,16 +85,7 @@ export function RosterProvider({
   // The roster changes with every entry of every conversation, and a bot with each step of its
   // work; what names and draws one changes far less. Kept apart, what only names or draws a bot,
   // as every message does, does not draw again with each.
-  const profiles = useSettled(
-    useMemo(
-      () =>
-        new Map<BotId, BotProfileOf>(
-          [...bots.values()].map((bot) => [bot.id, { id: bot.id, profile: bot.profile }] as const),
-        ),
-      [bots],
-    ),
-    sameProfiles,
-  );
+  const profiles = useSettledProfiles(bots);
   const roomNames = useSettled(
     useMemo(
       () =>
@@ -113,25 +109,6 @@ export function RosterProvider({
   );
 }
 
-const sameProfiles = (
-  kept: ReadonlyMap<BotId, BotProfileOf>,
-  next: ReadonlyMap<BotId, BotProfileOf>,
-): boolean => {
-  if (kept.size !== next.size) return false;
-  for (const [id, { profile }] of next) {
-    const before = kept.get(id)?.profile;
-    if (
-      before === undefined ||
-      before.name !== profile.name ||
-      before.title !== profile.title ||
-      before.avatar.shape !== profile.avatar.shape ||
-      before.avatar.color !== profile.avatar.color
-    )
-      return false;
-  }
-  return true;
-};
-
 export const useBot = (id: BotId): Bot | null => use(BotsContext).get(id) ?? null;
 export const useBots = (): ReadonlyMap<BotId, Bot> => use(BotsContext);
 
@@ -139,12 +116,6 @@ export const useBots = (): ReadonlyMap<BotId, Bot> => use(BotsContext);
 export interface BotFace {
   readonly id: BotId;
   readonly profile: Pick<Bot["profile"], "name" | "avatar">;
-}
-
-/** What names and draws a bot beside what it said: its face, its name and its title. */
-export interface BotProfileOf {
-  readonly id: BotId;
-  readonly profile: Pick<Bot["profile"], "name" | "title" | "avatar">;
 }
 
 /**

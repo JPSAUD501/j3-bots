@@ -63,7 +63,9 @@ export function useConversationView({
     );
     if (order !== null) markRead(target, order);
   });
-  const turn = useMemo(() => (bot === null ? null : liveTurn(bot)), [bot]);
+  const loading = view?.phase === "loading";
+  // Alone, a turn under way would stand where the conversation it ends is still to be read.
+  const turn = useMemo(() => (bot === null || loading ? null : liveTurn(bot)), [bot, loading]);
   const rows = useMemo(() => withLiveTurn(buildTimeline(items ?? []), turn), [items, turn]);
   const folds = useMemo(
     () => (items ?? []).flatMap((entry) => (entry._tag === "work-fold" ? [entry] : [])),
@@ -88,11 +90,13 @@ export function useConversationView({
   useScrollMemory(timeline, selectionKey, view?.phase === "ready" && rows.length > 0, drawn.edge);
   const hasOlder = view?.hasOlder === true;
   const loadingOlder = view?.loadingOlder === true;
+  // Sent before the conversation is read, a message shows alone, under a line that the rest is coming.
+  const unread = loading && rows.length > 0;
   const earlier: Earlier | null =
-    drawn.earlier || hasOlder
+    drawn.earlier || hasOlder || unread
       ? {
           edge: drawn.edge,
-          loading: !drawn.earlier && loadingOlder,
+          loading: unread || (!drawn.earlier && loadingOlder),
           show: () => {
             if (drawn.earlier) drawn.drawEarlier();
             else if (target !== null && !loadingOlder) loadOlder(target);

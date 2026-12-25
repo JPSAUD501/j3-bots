@@ -14,13 +14,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AvatarStack } from "../components/avatar/BotAvatar.tsx";
-import { openIn } from "../motion.ts";
-import { useBots, usePresentation } from "../presentation.tsx";
+import { useBotProfiles, usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { EmptyState } from "../components/States.tsx";
-import { AnimatedView } from "./animated.ts";
 import { markTone } from "./markTone.ts";
 import { MessageText } from "./MessageText.tsx";
+import { OpeningTimeline } from "./OpeningTimeline.tsx";
 import { ReadOnlyMark } from "./ReadOnlyMark.tsx";
 import { Speaker, speakerGutter } from "./Speaker.tsx";
 import { useTint } from "./tint.ts";
@@ -59,7 +58,7 @@ export function PairView({
   const [column, setColumn] = useState(0);
   const [footer, setFooter] = useState(0);
   const ready = state?.phase === "ready";
-  const bots = useBots();
+  const bots = useBotProfiles();
   // Both bots, in the order the title names them, over an empty conversation.
   const faces = pairOrder(botIds, ctx).flatMap((id) => {
     const bot = bots.get(id);
@@ -91,49 +90,50 @@ export function PairView({
 
   const bubbleWidth = Math.min(layout.entryWidth.bubbleMax, column * layout.entryWidth.bubbleShare);
   return (
-    <AnimatedView
-      entering={openIn()}
+    <View
       className="flex-1"
       onLayout={(event) => setColumn(Math.min(event.nativeEvent.layout.width, layout.textColumn))}
     >
-      {ready && rows.length === 0 ? (
-        <View className="flex-1" style={{ paddingBottom: footer }}>
-          <EmptyState
-            picture={<AvatarStack members={faces} size={96} />}
-            title={pairTitle(botIds, ctx)}
-            body={t("pairs.empty")}
+      <OpeningTimeline read={ready} rows={rows.length} voices="pair" bottom={footer + 8}>
+        {ready && rows.length === 0 ? (
+          <View className="flex-1" style={{ paddingBottom: footer }}>
+            <EmptyState
+              picture={<AvatarStack members={faces} size={96} />}
+              title={pairTitle(botIds, ctx)}
+              body={t("pairs.empty")}
+            />
+          </View>
+        ) : (
+          <LegendList
+            ref={list}
+            data={rows}
+            keyExtractor={(row) => row.key}
+            getItemType={(row) => row.kind}
+            estimatedItemSize={64}
+            renderItem={({ item: row }) => (
+              <View className="w-full self-center" style={{ maxWidth: layout.textColumn }}>
+                <PairRow row={row} bubbleWidth={bubbleWidth} />
+              </View>
+            )}
+            extraData={bubbleWidth}
+            alignItemsAtEnd
+            initialScrollAtEnd
+            maintainScrollAtEnd
+            maintainVisibleContentPosition
+            onStartReached={() => {
+              if (state?.hasOlder === true && !state.loadingOlder) loadOlder();
+            }}
+            ListHeaderComponent={
+              state?.loadingOlder === true ? (
+                <Text className="py-3 text-center text-xs text-muted-foreground">
+                  {t("timeline.loadingOlder")}
+                </Text>
+              ) : null
+            }
+            contentContainerStyle={{ paddingTop: 4, paddingBottom: footer + 8 }}
           />
-        </View>
-      ) : (
-        <LegendList
-          ref={list}
-          data={rows}
-          keyExtractor={(row) => row.key}
-          getItemType={(row) => row.kind}
-          estimatedItemSize={64}
-          renderItem={({ item: row }) => (
-            <View className="w-full self-center" style={{ maxWidth: layout.textColumn }}>
-              <PairRow row={row} bubbleWidth={bubbleWidth} />
-            </View>
-          )}
-          extraData={bubbleWidth}
-          alignItemsAtEnd
-          initialScrollAtEnd
-          maintainScrollAtEnd
-          maintainVisibleContentPosition
-          onStartReached={() => {
-            if (state?.hasOlder === true && !state.loadingOlder) loadOlder();
-          }}
-          ListHeaderComponent={
-            state?.loadingOlder === true ? (
-              <Text className="py-3 text-center text-xs text-muted-foreground">
-                {t("timeline.loadingOlder")}
-              </Text>
-            ) : null
-          }
-          contentContainerStyle={{ paddingTop: 4, paddingBottom: footer + 8 }}
-        />
-      )}
+        )}
+      </OpeningTimeline>
       <View
         onLayout={(event) => setFooter(event.nativeEvent.layout.height)}
         pointerEvents="none"
@@ -145,7 +145,7 @@ export function PairView({
           spoken={`${t("pairs.readOnly")}. ${t("pairs.readOnlyHint")}`}
         />
       </View>
-    </AnimatedView>
+    </View>
   );
 }
 
@@ -188,7 +188,7 @@ function PairMessage({
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
-  const sender = useBots().get(message.from);
+  const sender = useBotProfiles().get(message.from);
   const name = sender?.profile.name ?? t("bot.unknown");
   const bubble = useTint(sender?.profile.avatar ?? null).bubble;
   const marks = handoffMarks(message, ctx.i18n);

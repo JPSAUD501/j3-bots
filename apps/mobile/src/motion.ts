@@ -3,8 +3,12 @@ import { motion, reanimatedSpring, type Spring, springs } from "@j3-bots/design-
 import { type ComponentProps, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo } from "react-native";
 import Animated, {
+  cancelAnimation,
   type EntryExitAnimationFunction,
   FadeInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
   withSpring,
   withTiming,
   ZoomIn,
@@ -33,6 +37,24 @@ export function useReducedMotionSetting(): boolean | null {
     };
   }, []);
   return reduced;
+}
+
+/**
+ * The slow breathing of the shape of what is still loading, as the style of
+ * a view of its own; still under reduced motion.
+ */
+export function useBreathing() {
+  const reduced = useReducedMotion();
+  const opacity = useSharedValue(1);
+  useEffect(() => {
+    if (reduced) {
+      opacity.set(1);
+      return;
+    }
+    opacity.set(withRepeat(withTiming(0.5, { duration: 1400 }), -1, true));
+    return () => cancelAnimation(opacity);
+  }, [reduced, opacity]);
+  return useAnimatedStyle(() => ({ opacity: opacity.get() }));
 }
 
 interface Ticker {
@@ -102,16 +124,6 @@ export const settleIn = (spring: Spring) => {
     .stiffness(stiffness)
     .damping(damping)
     .withInitialValues({ opacity: 0, transform: [{ translateY: 12 }] });
-};
-
-/** How a conversation opens: its entries fade up a few px into place, on the `soft` spring. */
-export const openIn = () => {
-  const { mass, stiffness, damping } = reanimatedSpring(springs.soft);
-  return FadeInDown.springify()
-    .mass(mass)
-    .stiffness(stiffness)
-    .damping(damping)
-    .withInitialValues({ opacity: 0, transform: [{ translateY: 6 }] });
 };
 
 /** A small mark, a check, that pops into place on the `pop` spring, after `delay` ms. */

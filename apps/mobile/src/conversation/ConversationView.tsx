@@ -29,6 +29,7 @@ import {
   rosterKeyText,
   rosterTarget,
   rowOrder,
+  sameRow,
   saidDuring,
   type TeammateRunPair,
   type TimelineItem,
@@ -109,8 +110,8 @@ import { StateMark } from "../components/States.tsx";
 import type { Navigation } from "../navigation.tsx";
 import { session } from "../platform/platform.ts";
 import { useRoomActions } from "../details/actions.ts";
-import { enteringWhen, openIn, popIn, settleIn, useReducedMotion } from "../motion.ts";
-import { useBots, usePresentation, useRooms } from "../presentation.tsx";
+import { enteringWhen, popIn, settleIn, useReducedMotion } from "../motion.ts";
+import { useBotProfiles, useBots, usePresentation, useRooms } from "../presentation.tsx";
 import { conversationDrawn, messageSent } from "../reports/telling.ts";
 import { useSay } from "../toast.tsx";
 import { Body, Button, Centered, Title } from "../ui.tsx";
@@ -129,6 +130,7 @@ import { AnsweringLine } from "./AnsweringLine.tsx";
 import { RoomWork } from "./RoomWork.tsx";
 import { EventLine } from "./EventLine.tsx";
 import { NeedsUpdateLine, NoticeLine } from "./NoticeLine.tsx";
+import { OpeningTimeline } from "./OpeningTimeline.tsx";
 import { createHighlights, Quotes } from "./Quotes.tsx";
 import { Reactions } from "./Reactions.tsx";
 import { ReadOnlyMark } from "./ReadOnlyMark.tsx";
@@ -174,8 +176,6 @@ const SEEN_PERCENT = 50;
 
 /** The room the pill over the conversation's end takes: its 44 dp and the 8 dp under it. */
 const PILL_ROOM = 52;
-/** A row that is no turn's work, or a turn whose bot said nothing during it. */
-const NOTHING_SAID: ReadonlyArray<number> = [];
 
 /**
  * Marks read through the latest entry the operator can see, and tells the server the
@@ -449,9 +449,11 @@ export function ConversationView({
   // Telegram shows in its Telegram conversation.
   const bot = item._tag === "bot" ? item.bot : null;
   const inTelegram = item._tag === "bot" && item.telegram?.live === true;
+  // Alone, it would stand where the conversation it ends is still to be read.
+  const read = state !== null && state.phase !== "loading";
   const turn = useMemo(
-    () => (bot === null || inTelegram ? null : liveTurn(bot)),
-    [bot, inTelegram],
+    () => (bot === null || inTelegram || !read ? null : liveTurn(bot)),
+    [bot, inTelegram, read],
   );
   const rows = useMemo(
     () => withLiveTurn(buildTimeline(state?.items ?? []), turn),
@@ -501,6 +503,8 @@ export function ConversationView({
   const widths = useEntryWidths(column);
 
   const room = item._tag === "room" ? item.room : null;
+  const inRoom = room?.id ?? null;
+  const botId = bot?.id ?? null;
   const engine = useEngineStatus();
   const engineNow = engine._tag === "ready" ? engine.value : null;
   // Kept while the hold reads the same, so the list redraws its rows only when it changes.
@@ -514,12 +518,13 @@ export function ConversationView({
     ({ item: row, index }: { readonly item: TimelineItem; readonly index: number }) => (
       <View className="w-full self-center" style={{ maxWidth: layout.textColumn }}>
         <Row
-          row={row}
-          saidAt={row.kind === "work" ? saidDuring(rows, index) : NOTHING_SAID}
-          room={room}
-          turnBot={turnBot}
+          item={row}
+          {...(row.kind === "work" ? { saidAt: saidDuring(rows, index) } : {})}
+          inRoom={inRoom}
+          botId={botId}
+          live={row.kind === "work" && row.live ? turnBot : null}
           arriving={arrived.has(row.key)}
-          openingHold={openingHold}
+          openingHold={row.kind === "message" ? openingHold : null}
           onOpen={rowActs.open}
           onOpenRoutine={rowActs.openRoutine}
           onOpenBrowser={rowActs.openBrowser}
@@ -529,11 +534,11 @@ export function ConversationView({
         />
       </View>
     ),
-    [rows, room, turnBot, arrived, openingHold, rowActs],
+    [rows, inRoom, botId, turnBot, arrived, openingHold, rowActs],
   );
   const rowsShow = useMemo(
-    () => ({ room, widths, arrived, openingHold, turnBot }),
-    [room, widths, arrived, openingHold, turnBot],
+    () => ({ widths, arrived, openingHold, turnBot }),
+    [widths, arrived, openingHold, turnBot],
   );
   // A new bot's first message: the conversation shows the bot writing it, and the composer waits.
   const writingFirst =
@@ -560,10 +565,10 @@ export function ConversationView({
   // A mention's chip opens what it names: a bot's conversation, or a room.
   const openMention = useCallback(
     (of: ConversationMention) =>
-      onOpen(
+      rowActs.open(
         of._tag === "bot" ? { _tag: "bot", botId: of.botId } : { _tag: "room", roomId: of.roomId },
       ),
-    [onOpen],
+    [rowActs],
   );
   const send = () => {
     messageSent(target);
@@ -575,7 +580,7 @@ export function ConversationView({
   const goTo = (entryId: EntryId) => {
     const index = rows.findIndex((row) => row.kind === "card" && row.entry.id === entryId);
     if (index !== -1)
-      void list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+      void list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !reduced });
   };
 
   const themes = useShownThemes();
@@ -649,8 +654,7 @@ export function ConversationView({
       {state?.phase === "not-found" ? (
         <Gone onBack={onGone} />
       ) : (
-        <AnimatedView
-          entering={openIn()}
+        <View
           className="flex-1"
           onLayout={(event) =>
             setColumn(Math.min(event.nativeEvent.layout.width, layout.textColumn))
@@ -672,75 +676,84 @@ export function ConversationView({
                     highlights={lit}
                   >
                     <Reactions offered={!botsOnly}>
-                      {quiet ? (
-                        item._tag === "bot" ? (
-                          <Quiet bot={item.bot} bottom={composerHeight} />
+                      <OpeningTimeline
+                        read={ready}
+                        rows={rows.length}
+                        voices={item._tag}
+                        bottom={composerHeight + 8}
+                      >
+                        {quiet ? (
+                          item._tag === "bot" ? (
+                            <Quiet bot={item.bot} bottom={composerHeight} />
+                          ) : (
+                            <QuietRoom room={item.room} bottom={composerHeight} />
+                          )
                         ) : (
-                          <QuietRoom room={item.room} bottom={composerHeight} />
-                        )
-                      ) : (
-                        <KeyboardAwareLegendList
-                          ref={list}
-                          data={rows}
-                          keyExtractor={(row) => row.key}
-                          getItemType={(row) => row.kind}
-                          estimatedItemSize={64}
-                          // Rows keep state of their own, such as an open fold: a row is never reused for another.
-                          recycleItems={false}
-                          renderItem={renderRow}
-                          extraData={rowsShow}
-                          onScroll={({
-                            nativeEvent: { contentOffset, contentSize, layoutMeasurement },
-                          }) => {
-                            visuals.scrolled();
-                            end.follow(
-                              contentSize.height - layoutMeasurement.height - contentOffset.y,
-                              layoutMeasurement.height,
-                            );
-                          }}
-                          scrollEventThrottle={64}
-                          alignItemsAtEnd
-                          initialScrollAtEnd
-                          maintainScrollAtEnd
-                          maintainVisibleContentPosition
-                          onStartReached={() => {
-                            if (state?.hasOlder === true && !state.loadingOlder) loadOlder();
-                          }}
-                          // In a room, who is answering now, after everything said there.
-                          ListFooterComponent={
-                            room === null ? null : (
-                              <View
-                                className="w-full self-center"
-                                style={{ maxWidth: layout.textColumn }}
-                              >
-                                <RoomWork room={room} />
-                                <AnsweringLine room={room} />
-                              </View>
-                            )
-                          }
-                          ListHeaderComponent={
-                            state?.loadingOlder === true ? (
-                              <Text className="py-3 text-center text-xs text-muted-foreground">
-                                {t("timeline.loadingOlder")}
-                              </Text>
-                            ) : bot !== null && state?.phase === "ready" && !state.hasOlder ? (
-                              // Where the conversation begins, the bot it is with, as before anything was said.
-                              <View className="items-center gap-4 px-6 pt-10 pb-6">
-                                <BotHead bot={bot} lastEntry={lastEntry} />
-                              </View>
-                            ) : null
-                          }
-                          viewabilityConfigCallbackPairs={pairs}
-                          contentInsetEndAdjustment={contentInsetEndAdjustment}
-                          keyboardOffset={insets.bottom}
-                          keyboardDismissMode="interactive"
-                          keyboardShouldPersistTaps="handled"
-                          contentContainerStyle={{
-                            paddingTop: 4,
-                            paddingBottom: toCard ? 8 + PILL_ROOM : 8,
-                          }}
-                        />
-                      )}
+                          <KeyboardAwareLegendList
+                            ref={list}
+                            data={rows}
+                            keyExtractor={(row) => row.key}
+                            getItemType={(row) => row.kind}
+                            estimatedItemSize={64}
+                            // Rows keep state of their own, such as an open fold: a row is never reused for another.
+                            recycleItems={false}
+                            renderItem={renderRow}
+                            extraData={rowsShow}
+                            onScroll={({
+                              nativeEvent: { contentOffset, contentSize, layoutMeasurement },
+                            }) => {
+                              visuals.scrolled();
+                              end.follow(
+                                contentSize.height - layoutMeasurement.height - contentOffset.y,
+                                layoutMeasurement.height,
+                              );
+                            }}
+                            scrollEventThrottle={64}
+                            alignItemsAtEnd
+                            initialScrollAtEnd
+                            maintainScrollAtEnd
+                            maintainVisibleContentPosition
+                            onStartReached={() => {
+                              if (state?.hasOlder === true && !state.loadingOlder) loadOlder();
+                            }}
+                            // In a room, who is answering now, after everything said there.
+                            ListFooterComponent={
+                              room === null ? null : (
+                                <View
+                                  className="w-full self-center"
+                                  style={{ maxWidth: layout.textColumn }}
+                                >
+                                  <RoomWork room={room} />
+                                  <AnsweringLine room={room} />
+                                </View>
+                              )
+                            }
+                            ListHeaderComponent={
+                              // Sent before the conversation is read, a message shows alone, under
+                              // a line that the rest is coming.
+                              state?.loadingOlder === true || (!read && rows.length > 0) ? (
+                                <Text className="py-3 text-center text-xs text-muted-foreground">
+                                  {t("timeline.loadingOlder")}
+                                </Text>
+                              ) : bot !== null && state?.phase === "ready" && !state.hasOlder ? (
+                                // Where the conversation begins, the bot it is with, as before anything was said.
+                                <View className="items-center gap-4 px-6 pt-10 pb-6">
+                                  <BotHead bot={bot} lastEntry={lastEntry} />
+                                </View>
+                              ) : null
+                            }
+                            viewabilityConfigCallbackPairs={pairs}
+                            contentInsetEndAdjustment={contentInsetEndAdjustment}
+                            keyboardOffset={insets.bottom}
+                            keyboardDismissMode="interactive"
+                            keyboardShouldPersistTaps="handled"
+                            contentContainerStyle={{
+                              paddingTop: 4,
+                              paddingBottom: toCard ? 8 + PILL_ROOM : 8,
+                            }}
+                          />
+                        )}
+                      </OpeningTimeline>
                     </Reactions>
                   </Quotes>
                 </EntryWidths>
@@ -809,7 +822,7 @@ export function ConversationView({
               </View>
             </View>
           </KeyboardStickyView>
-        </AnimatedView>
+        </View>
       )}
     </View>
   );
@@ -948,32 +961,16 @@ const useRetried = () => {
 const settingsOpener = (botId: BotId | null, open: (botId: BotId) => void) =>
   botId === null ? null : () => open(botId);
 
-/**
- * One row of the conversation: a time, a message, a card, a fold or a
- * notice, or a line for one of a kind this version does not know. It draws
- * again only when what it is given changes.
- */
-export const Row = memo(function Row({
-  row,
-  saidAt,
-  room,
-  turnBot,
-  arriving,
-  openingHold,
-  onOpen,
-  onOpenRoutine,
-  onOpenBrowser,
-  onOpenPair,
-  onOpenAppVersions,
-  onOpenSettings,
-}: {
-  readonly row: TimelineItem;
+interface RowProps {
+  readonly item: TimelineItem;
   /** For a turn's work, when its bot said something during the turn (`saidDuring`). */
-  readonly saidAt: ReadonlyArray<number>;
-  /** In a room, the room, with its members now; null in a bot's conversation. */
-  readonly room: Pick<Room, "id" | "members"> | null;
-  /** In a bot's conversation, the bot: the row of its turn under way says what it is doing. */
-  readonly turnBot: TurnBot | null;
+  readonly saidAt?: ReadonlyArray<number>;
+  /** In a room, the room; null in a bot's conversation. */
+  readonly inRoom: RoomId | null;
+  /** In a bot's conversation, the bot, whose settings a notice may name; null elsewhere. */
+  readonly botId: BotId | null;
+  /** On the row of the turn under way, its bot, so it says what the bot is doing; null on any other. */
+  readonly live: TurnBot | null;
   /** It just arrived at the end: it settles into place as it mounts. */
   readonly arriving: boolean;
   /** What holds the bot's hello back, which the operator's messages behind it wait for (`openingHeld`). */
@@ -985,7 +982,47 @@ export const Row = memo(function Row({
   readonly onOpenAppVersions: (appId: BotAppId) => void;
   /** Opens a bot's details at its settings, which a notice names (`noticeSettingsBot`). */
   readonly onOpenSettings: (botId: BotId) => void;
-}) {
+}
+
+const sameConversationRow = sameRow<RowProps>()([
+  "item",
+  "saidAt",
+  "inRoom",
+  "botId",
+  "live",
+  "arriving",
+  "openingHold",
+  "onOpen",
+  "onOpenRoutine",
+  "onOpenBrowser",
+  "onOpenPair",
+  "onOpenAppVersions",
+  "onOpenSettings",
+]);
+
+/** A turn whose bot said nothing during it. */
+const NOTHING_SAID: ReadonlyArray<number> = [];
+
+/**
+ * One row of the conversation: a time, a message, a card, a fold or a
+ * notice, or a line for one of a kind this version does not know. It is drawn
+ * again only when what it shows changed, as on the web (`sameRow`).
+ */
+export const Row = memo(function Row({
+  item: row,
+  saidAt = NOTHING_SAID,
+  inRoom,
+  botId,
+  live,
+  arriving,
+  openingHold,
+  onOpen,
+  onOpenRoutine,
+  onOpenBrowser,
+  onOpenPair,
+  onOpenAppVersions,
+  onOpenSettings,
+}: RowProps) {
   const ctx = usePresentation();
   const client = useJ3Client();
   const retried = useRetried();
@@ -1004,12 +1041,12 @@ export const Row = memo(function Row({
     case "message": {
       const { message } = row;
       return message._tag === "outgoing" ? (
-        <OutgoingMessage row={row} message={message} room={room} arriving={arriving} />
+        <OutgoingMessage row={row} message={message} inRoom={inRoom} arriving={arriving} />
       ) : (
         <ServerMessage
           row={row}
           message={message}
-          room={room}
+          inRoom={inRoom !== null}
           arriving={arriving}
           openingHold={openingHold}
         />
@@ -1019,7 +1056,7 @@ export const Row = memo(function Row({
       // A turn's row comes in on `pop` as the turn starts.
       return (
         <AnimatedView {...enteringWhen(settles, settleIn(springs.pop))}>
-          <WorkFold fold={row.fold} live={row.live ? turnBot : null} saidAt={saidAt} />
+          <WorkFold fold={row.fold} live={live} saidAt={saidAt} />
         </AnimatedView>
       );
     case "app":
@@ -1048,7 +1085,7 @@ export const Row = memo(function Row({
                 }
               }}
               onOpenSettings={settingsOpener(
-                noticeSettingsBot(entry.notice, turnBot?.bot.id ?? null),
+                noticeSettingsBot(entry.notice, botId),
                 onOpenSettings,
               )}
             />
@@ -1063,7 +1100,7 @@ export const Row = memo(function Row({
         <AnimatedView {...entering}>
           <EventLine
             line={row.line}
-            room={room?.id ?? null}
+            room={inRoom}
             onOpenRoutine={onOpenRoutine}
             onOpenPair={onOpenPair}
             onOpenRoom={(roomId) => onOpen({ _tag: "room", roomId })}
@@ -1078,7 +1115,7 @@ export const Row = memo(function Row({
         </AnimatedView>
       );
   }
-});
+}, sameConversationRow);
 
 type MessageRow = Extract<TimelineItem, { readonly kind: "message" }>;
 
@@ -1087,10 +1124,9 @@ type MessageRow = Extract<TimelineItem, { readonly kind: "message" }>;
  * bot's conversation, the bots and rooms it mentions. Each by the name it was
  * picked by when the message keeps it (`labels`), else by its name now.
  */
-function useHighlighted(room: Pick<Room, "members"> | null) {
-  const bots = useBots();
-  const rooms = useRooms();
-  const botName = (botId: BotId) => bots.get(botId)?.profile.name;
+function useHighlighted(inRoom: boolean) {
+  const ctx = usePresentation();
+  const botName = (botId: BotId) => ctx.botName(botId) ?? undefined;
   return (
     message: {
       readonly mentions: Mentions | null;
@@ -1098,11 +1134,11 @@ function useHighlighted(room: Pick<Room, "members"> | null) {
     },
     labels: ReadonlyArray<MentionLabel>,
   ) =>
-    room === null
-      ? conversationMentionNames(message.conversationMentions, labels, (of) =>
-          of._tag === "bot" ? botName(of.botId) : rooms.get(of.roomId)?.name,
-        )
-      : mentionedNames(message.mentions, labels, botName);
+    inRoom
+      ? mentionedNames(message.mentions, labels, botName)
+      : conversationMentionNames(message.conversationMentions, labels, (of) =>
+          of._tag === "bot" ? botName(of.botId) : (ctx.roomName(of.roomId) ?? undefined),
+        );
 }
 
 /**
@@ -1162,12 +1198,12 @@ function mentionChoicesOf(
 function OutgoingMessage({
   row,
   message,
-  room,
+  inRoom,
   arriving,
 }: {
   readonly row: MessageRow;
   readonly message: Extract<MessageRow["message"], { readonly _tag: "outgoing" }>;
-  readonly room: Pick<Room, "members"> | null;
+  readonly inRoom: RoomId | null;
   readonly arriving: boolean;
 }) {
   const ctx = usePresentation();
@@ -1176,11 +1212,12 @@ function OutgoingMessage({
   const say = useSay();
   const bots = useBots();
   const rooms = useRooms();
-  const highlighted = useHighlighted(room);
+  const room = inRoom === null ? undefined : rooms.get(inRoom);
+  const highlighted = useHighlighted(inRoom !== null);
   const nameOf = (botId: BotId) => bots.get(botId)?.profile.name;
   const { status, target } = message;
   const left =
-    room === null || status._tag !== "not-sent"
+    room === undefined || status._tag !== "not-sent"
       ? null
       : mentionedWhoLeft(status.failure, message.mentions, room.members);
   const noLonger =
@@ -1200,7 +1237,7 @@ function OutgoingMessage({
     <MessageBubble
       message={message}
       position={row.position}
-      inRoom={room !== null}
+      inRoom={inRoom !== null}
       arriving={arriving}
       mentionable={highlighted(message, message.labels)}
       onRetry={() =>
@@ -1215,7 +1252,7 @@ function OutgoingMessage({
           if (!discarded) say(t("message.changeNotKept"));
         })
       }
-      {...(left !== null && room !== null
+      {...(left !== null
         ? {
             refusedMentions: { _tag: "left-room", names: left.left.map(labelOf) },
             retryLabel: resendLabel(left.without, nameOf, ctx.i18n),
@@ -1241,20 +1278,20 @@ function OutgoingMessage({
 function ServerMessage({
   row,
   message,
-  room,
+  inRoom,
   arriving,
   openingHold,
 }: {
   readonly row: MessageRow;
   readonly message: MessageEntry;
-  readonly room: Pick<Room, "members"> | null;
+  readonly inRoom: boolean;
   readonly arriving: boolean;
   readonly openingHold: OpeningHold | null;
 }) {
   const client = useJ3Client();
   const retried = useRetried();
-  const bots = useBots();
-  const highlighted = useHighlighted(room);
+  const bots = useBotProfiles();
+  const highlighted = useHighlighted(inRoom);
   const submitting = useSelected(
     client.actions,
     (actions) => actions.get(retryAction(message.id))?._tag === "submitting",
@@ -1265,10 +1302,10 @@ function ServerMessage({
     <MessageBubble
       message={message}
       position={row.position}
-      inRoom={room !== null}
+      inRoom={inRoom}
       arriving={arriving}
       tint={sender?.profile.avatar ?? null}
-      speaker={room !== null && author._tag === "bot" ? author.botId : null}
+      speaker={inRoom && author._tag === "bot" ? author.botId : null}
       // The server's entry keeps no names picked: what it mentions goes by its name now.
       mentionable={highlighted(message, [])}
       onRetry={() => retried(client.retryMessage(message.id))}
