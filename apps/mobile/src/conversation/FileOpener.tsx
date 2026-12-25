@@ -3,13 +3,14 @@ import { documentKind } from "@j3-bots/client-runtime/documents";
 import { showsImage } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client } from "@j3-bots/client-runtime/react";
 import type { Attachment, WorkImageId } from "@j3-bots/contracts";
-import { reanimatedSpring, springs } from "@j3-bots/design-tokens";
+import { motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import { Share2, X } from "lucide-react-native";
-import { createContext, type ReactNode, use, useState } from "react";
-import { Image, Modal, PanResponder, Pressable, StatusBar, View } from "react-native";
+import { createContext, type ReactNode, use, useEffect, useState } from "react";
+import { Image, Modal, PanResponder, Pressable, StatusBar, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useI18n } from "../i18n.ts";
+import { useReducedMotion } from "../motion.ts";
 import { drawsPdfs } from "../platform/documents.ts";
 import { type OpenedImage, useImage } from "../platform/images.ts";
 import { openAttachment } from "../platform/openFile.ts";
@@ -151,7 +152,9 @@ const spread = (one: Touch, other: Touch) =>
 
 /**
  * An image over everything, on black, zoomed by pinching or a double tap and
- * moved by a drag: a file's, which can be shared, or one a bot looked at.
+ * moved by a drag: a file's, which can be shared, or one a bot looked at. A
+ * file's starts as its preview, which its bubble has drawn already, and
+ * crosses to the whole of it in the same frame.
  */
 function ImageViewer({
   source,
@@ -166,6 +169,21 @@ function ImageViewer({
   const client = useJ3Client();
   const insets = useSafeAreaInsets();
   const image = useImage(client, source);
+  // One a bot looked at has no preview: this is the image itself, drawn once.
+  const small = useImage(
+    client,
+    source._tag === "file" ? { _tag: "preview", attachment: source.attachment } : source,
+  );
+  const reduced = useReducedMotion();
+  // It goes once the image has faded in over it: it would show through one that is transparent.
+  const [drawn, setDrawn] = useState(false);
+  const [covered, setCovered] = useState(false);
+  useEffect(() => {
+    if (!drawn) return;
+    const timer = setTimeout(() => setCovered(true), reduced ? 0 : motion.state);
+    return () => clearTimeout(timer);
+  }, [drawn, reduced]);
+  const preview = source._tag === "file" && small._tag === "shown" && !covered ? small.uri : null;
   const name = source._tag === "file" ? source.attachment.name : t("work.image.title");
   const ripple = { color: useColor("accent-viewer-pressed"), borderless: true, radius: 24 };
   const scale = useSharedValue(1);
@@ -276,7 +294,7 @@ function ImageViewer({
         )}
       </View>
       <View className="flex-1 overflow-hidden" {...responder.panHandlers}>
-        {image._tag !== "shown" ? (
+        {image._tag === "failed" || (image._tag === "loading" && preview === null) ? (
           <View className="flex-1 items-center justify-center px-6">
             <Text
               accessibilityLiveRegion="polite"
@@ -291,12 +309,26 @@ function ImageViewer({
           </View>
         ) : (
           <Animated.View style={[{ flex: 1 }, zoomed]}>
-            <Image
-              source={{ uri: image.uri }}
-              accessibilityLabel={name}
-              resizeMode="contain"
-              style={{ flex: 1 }}
-            />
+            {preview !== null && (
+              <Image
+                source={{ uri: preview }}
+                accessibilityLabel={image._tag === "loading" ? t("file.opening") : undefined}
+                importantForAccessibility={image._tag === "loading" ? "yes" : "no"}
+                resizeMode="contain"
+                fadeDuration={0}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+            {image._tag === "shown" && (
+              <Image
+                source={{ uri: image.uri }}
+                accessibilityLabel={name}
+                onLoad={() => setDrawn(true)}
+                resizeMode="contain"
+                fadeDuration={reduced ? 0 : motion.state}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
           </Animated.View>
         )}
       </View>

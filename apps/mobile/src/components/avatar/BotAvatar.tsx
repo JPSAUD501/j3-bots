@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { memberStack } from "@j3-bots/client-runtime/presentation";
-import type { Avatar, Bot, BotId, Room } from "@j3-bots/contracts";
+import type { BotProfileOf } from "@j3-bots/client-runtime/react/settled";
+import type { Avatar, BotId, Room } from "@j3-bots/contracts";
 import {
   AVATAR_EYE,
   avatarBlush,
@@ -1087,7 +1088,7 @@ function ThoughtDot({
 /** The room's members as its avatar draws them, leaving out any bot not known yet. */
 export function roomAvatarMembers(
   room: Room,
-  bots: ReadonlyMap<BotId, Bot>,
+  bots: ReadonlyMap<BotId, BotProfileOf>,
 ): ReadonlyArray<{ readonly id: string; readonly avatar: Avatar }> {
   return room.members.flatMap((id) => {
     const bot = bots.get(id);

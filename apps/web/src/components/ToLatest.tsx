@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import type { CardPlace } from "@j3-bots/client-runtime/presentation";
-import type { ConversationEnd } from "@j3-bots/client-runtime/react";
+import { type ConversationEnd, useEndPill } from "@j3-bots/client-runtime/react";
 import { useEffect } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
@@ -47,9 +47,10 @@ export function ToLatest({
   readonly waiting: { readonly place: CardPlace | null; readonly onPress: () => void } | null;
 }) {
   const { t } = useI18n();
-  const toCard = waiting !== null && (waiting.place === "above" || waiting.place === "below");
-  const fresh = !toCard && end.unseen > 0;
-  const shown = toCard || (!end.atEnd && (fresh || end.away));
+  // As it leaves it keeps what it said, so its words do not change under the motion.
+  const { shown, face } = useEndPill(end, waiting?.place ?? null);
+  const toCard = face === "card-above" || face === "card-below";
+  const fresh = face === "new";
   const worded = toCard || fresh;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
@@ -61,7 +62,7 @@ export function ToLatest({
           type="button"
           inert={!shown}
           aria-hidden={!shown}
-          onClick={toCard ? waiting.onPress : onPress}
+          onClick={toCard ? waiting?.onPress : onPress}
           aria-label={toCard ? t("timeline.toWaiting") : fresh ? undefined : t("timeline.toLatest")}
           className={cn(
             "pressable flex h-10 items-center justify-center gap-1.5 rounded-pill border border-border bg-surface text-sm font-medium shadow-overlay",
@@ -72,7 +73,7 @@ export function ToLatest({
         >
           {toCard && <span>{t("presence.waiting")}</span>}
           {fresh && <span>{t("timeline.newMessages")}</span>}
-          {toCard && waiting.place === "above" ? (
+          {face === "card-above" ? (
             <Icon icon={ArrowUpIcon} size="lg" />
           ) : (
             <Icon icon={ArrowDownIcon} size="lg" />

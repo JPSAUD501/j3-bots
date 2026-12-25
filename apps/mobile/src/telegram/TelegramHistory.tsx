@@ -6,6 +6,7 @@ import {
   type QuotableMessage,
   replyInApp,
   saidDuring,
+  type TeammateRunPair,
   telegramChatUrl,
   withLiveTurn,
 } from "@j3-bots/client-runtime/presentation";
@@ -17,10 +18,14 @@ import {
 } from "@j3-bots/client-runtime/react";
 import type {
   Bot,
+  BotAppId,
   BotId,
+  BrowserHelpEntry,
   ConversationMention,
   EntryId,
   EntryTarget,
+  RosterItemKey,
+  RoutineId,
   TelegramSummary,
 } from "@j3-bots/contracts";
 import { layout } from "@j3-bots/design-tokens";
@@ -37,12 +42,11 @@ import {
   Reply,
   Unlink,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BotAvatar } from "../components/avatar/BotAvatar.tsx";
 import { Icon } from "../components/Icon.tsx";
-import { AnimatedView } from "../conversation/animated.ts";
 import { AppStage } from "../conversation/AppStage.tsx";
 import { StagedApp } from "../conversation/StagedApp.tsx";
 import {
@@ -54,13 +58,14 @@ import {
   useShowMessage,
 } from "../conversation/ConversationView.tsx";
 import { OpenMention } from "../conversation/MentionChip.tsx";
+import { OpeningTimeline } from "../conversation/OpeningTimeline.tsx";
 import { type MessageActions, MessageActionsContext } from "../conversation/messageActions.ts";
 import { QuoteSources } from "../conversation/Quotes.tsx";
 import { type MessageAction, Reactions } from "../conversation/Reactions.tsx";
 import { ToLatest } from "../conversation/ToLatest.tsx";
 import { conversationVisuals, ConversationVisualsContext } from "../conversation/visuals.ts";
 import { EntryWidths } from "../conversation/widths.ts";
-import { openIn, useReducedMotion } from "../motion.ts";
+import { useReducedMotion } from "../motion.ts";
 import { type Navigation, useComposeIn, useOpenConversation } from "../navigation.tsx";
 import { usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
@@ -71,9 +76,6 @@ import { Banner, BannerAction } from "../components/Banner.tsx";
 import { EmptyState } from "../components/States.tsx";
 import { historyActions, notReached, type Stopped, stoppedBy, waitsForAnswer } from "./history.ts";
 import { openInTelegram, useTelegram } from "./telegram.ts";
-
-/** A row that is no turn's work, or a turn whose bot said nothing during it. */
-const NOTHING_SAID: ReadonlyArray<number> = [];
 
 /**
  * A bot's Telegram conversation, which the app reads and never writes in: the
@@ -109,10 +111,36 @@ export function TelegramHistory({
   const username = summary?.username ?? null;
   const chat = username === null ? null : telegramChatUrl(username);
   // Mounted per bot: the target stays the one it opened with.
-  const [target] = useState<EntryTarget>(() => ({ _tag: "telegram", botId: bot.id }));
+  const [target] = useState(() => ({ _tag: "telegram", botId: bot.id }) satisfies EntryTarget);
   const { state, loadOlder, reveal, markRead } = useConversation(target);
-  // The bot's turn shows here while it answers in Telegram.
-  const turn = useMemo(() => (summary?.live === true ? liveTurn(bot) : null), [summary, bot]);
+  // What a row does reads the screen as it was last drawn, when it does it: the same functions
+  // from one draw to the next, so the list draws again only the rows that changed.
+  const latest = useRef({ navigation, openConversation });
+  useLayoutEffect(() => {
+    latest.current = { navigation, openConversation };
+  }, [navigation, openConversation]);
+  const [rowActs] = useState(() => ({
+    open: (key: RosterItemKey) => latest.current.openConversation(key),
+    openRoutine: (routineId: RoutineId) =>
+      latest.current.navigation.navigate("routineRuns", { botId: target.botId, routineId }),
+    openBrowser: (card: BrowserHelpEntry) =>
+      latest.current.navigation.push("browser", { botId: card.author.botId, ref: card.tab }),
+    openPair: (pair: TeammateRunPair) =>
+      latest.current.navigation.push("pair", { botIds: pair.botIds, at: pair.first }),
+    openAppVersions: (appId: BotAppId) =>
+      latest.current.navigation.push("app", { appId, versions: true }),
+    openSettings: (botId: BotId) =>
+      latest.current.navigation.push("details", {
+        item: { _tag: "bot", botId },
+        page: "settings",
+      }),
+  }));
+  const read = state !== null && state.phase !== "loading";
+  // The bot's turn shows here while it answers in Telegram, once what it follows is read.
+  const turn = useMemo(
+    () => (read && summary?.live === true ? liveTurn(bot) : null),
+    [read, summary, bot],
+  );
   const rows = useMemo(
     () => withLiveTurn(buildTimeline(state?.items ?? []), turn),
     [state?.items, turn],
@@ -125,11 +153,7 @@ export function TelegramHistory({
   const inView = useInView();
   const pairs = useReadMark(target, rows, markRead, inView);
   const [scope] = useState(() => `telegram:${bot.id}`);
-  const arrived = useArrivals(
-    scope,
-    rows.map((row) => row.key),
-    ready,
-  );
+  const arrived = useArrivals(scope, rows, ready);
   const list = useRef<LegendListRef>(null);
   const reduced = useReducedMotion();
   const toEnd = useCallback(
@@ -159,10 +183,10 @@ export function TelegramHistory({
 
   const openMention = useCallback(
     (of: ConversationMention) =>
-      openConversation(
+      rowActs.open(
         of._tag === "bot" ? { _tag: "bot", botId: of.botId } : { _tag: "room", roomId: of.roomId },
       ),
-    [openConversation],
+    [rowActs],
   );
 
   // What a long press offers here, and no swipe: a swipe replies where the conversation takes one.
@@ -208,8 +232,7 @@ export function TelegramHistory({
 
   const empty = ready && rows.length === 0;
   return (
-    <AnimatedView
-      entering={openIn()}
+    <View
       className="flex-1"
       onLayout={(event) => setColumn(Math.min(event.nativeEvent.layout.width, layout.textColumn))}
     >
@@ -221,115 +244,104 @@ export function TelegramHistory({
               <QuoteSources goTo={goToQuoted} highlights={highlights}>
                 <MessageActionsContext value={actions}>
                   <Reactions offered={false}>
-                    {empty ? (
-                      <View className="flex-1" style={{ paddingBottom: footer }}>
-                        <EmptyState
-                          picture={
-                            <BotAvatar
-                              avatar={bot.profile.avatar}
-                              seed={bot.id}
-                              state="idle"
-                              size={96}
-                            />
-                          }
-                          title={t("telegram.history.empty")}
-                          body={t("telegram.history.opening", { name })}
-                          action={
-                            chat === null ? undefined : (
-                              <Button
-                                variant="outline"
-                                label={t("telegram.history.openInTelegram")}
-                                onPress={() => openInTelegram(chat)}
+                    <OpeningTimeline read={read} voices="bot" bottom={footer + 8}>
+                      {empty ? (
+                        <View className="flex-1" style={{ paddingBottom: footer }}>
+                          <EmptyState
+                            picture={
+                              <BotAvatar
+                                avatar={bot.profile.avatar}
+                                seed={bot.id}
+                                state="idle"
+                                size={96}
                               />
-                            )
-                          }
-                        />
-                      </View>
-                    ) : (
-                      <KeyboardAwareLegendList
-                        ref={list}
-                        data={rows}
-                        keyExtractor={(row) => row.key}
-                        getItemType={(row) => row.kind}
-                        estimatedItemSize={64}
-                        // Rows keep state of their own, such as an open fold: a row is never reused for another.
-                        recycleItems={false}
-                        renderItem={({ item: row, index }) => (
-                          <View
-                            className="w-full self-center"
-                            style={{ maxWidth: layout.textColumn }}
-                          >
-                            <Row
-                              row={row}
-                              saidAt={row.kind === "work" ? saidDuring(rows, index) : NOTHING_SAID}
-                              room={null}
-                              turnBot={turnBot}
-                              arriving={arrived.has(row.key)}
-                              openingHold={null}
-                              onOpen={openConversation}
-                              onOpenRoutine={(routineId) =>
-                                navigation.navigate("routineRuns", { botId: bot.id, routineId })
-                              }
-                              onOpenBrowser={(card) =>
-                                navigation.push("browser", {
-                                  botId: card.author.botId,
-                                  ref: card.tab,
-                                })
-                              }
-                              onOpenPair={(pair) =>
-                                navigation.push("pair", { botIds: pair.botIds, at: pair.first })
-                              }
-                              onOpenAppVersions={(appId) =>
-                                navigation.push("app", { appId, versions: true })
-                              }
-                              onOpenSettings={(botId) =>
-                                navigation.push("details", {
-                                  item: { _tag: "bot", botId },
-                                  page: "settings",
-                                })
-                              }
-                            />
-                            {waitsForAnswer(row) && (
-                              <Text className="px-4 pt-1 text-2xs text-muted-foreground">
-                                {t("telegram.history.cardBoth")}
+                            }
+                            title={t("telegram.history.empty")}
+                            body={t("telegram.history.opening", { name })}
+                            action={
+                              chat === null ? undefined : (
+                                <Button
+                                  variant="outline"
+                                  label={t("telegram.history.openInTelegram")}
+                                  onPress={() => openInTelegram(chat)}
+                                />
+                              )
+                            }
+                          />
+                        </View>
+                      ) : (
+                        <KeyboardAwareLegendList
+                          ref={list}
+                          data={rows}
+                          keyExtractor={(row) => row.key}
+                          getItemType={(row) => row.kind}
+                          estimatedItemSize={64}
+                          // Rows keep state of their own, such as an open fold: a row is never reused for another.
+                          recycleItems={false}
+                          renderItem={({ item: row, index }) => (
+                            <View
+                              className="w-full self-center"
+                              style={{ maxWidth: layout.textColumn }}
+                            >
+                              <Row
+                                item={row}
+                                {...(row.kind === "work"
+                                  ? { saidAt: saidDuring(rows, index) }
+                                  : {})}
+                                inRoom={null}
+                                botId={null}
+                                live={row.kind === "work" && row.live ? turnBot : null}
+                                arriving={arrived.has(row.key)}
+                                openingHold={null}
+                                onOpen={rowActs.open}
+                                onOpenRoutine={rowActs.openRoutine}
+                                onOpenBrowser={rowActs.openBrowser}
+                                onOpenPair={rowActs.openPair}
+                                onOpenAppVersions={rowActs.openAppVersions}
+                                onOpenSettings={rowActs.openSettings}
+                              />
+                              {waitsForAnswer(row) && (
+                                <Text className="px-4 pt-1 text-2xs text-muted-foreground">
+                                  {t("telegram.history.cardBoth")}
+                                </Text>
+                              )}
+                              <NotReached botId={bot.id} entryId={notReached(row, summary)} />
+                            </View>
+                          )}
+                          extraData={{ widths, arrived, turnBot, summary }}
+                          onScroll={({
+                            nativeEvent: { contentOffset, contentSize, layoutMeasurement },
+                          }) => {
+                            visuals.scrolled();
+                            end.follow(
+                              contentSize.height - layoutMeasurement.height - contentOffset.y,
+                              layoutMeasurement.height,
+                            );
+                          }}
+                          scrollEventThrottle={64}
+                          alignItemsAtEnd
+                          initialScrollAtEnd
+                          maintainScrollAtEnd
+                          maintainVisibleContentPosition
+                          onStartReached={() => {
+                            if (state?.hasOlder === true && !state.loadingOlder) loadOlder();
+                          }}
+                          ListHeaderComponent={
+                            state?.loadingOlder === true ? (
+                              <Text className="py-3 text-center text-xs text-muted-foreground">
+                                {t("timeline.loadingOlder")}
                               </Text>
-                            )}
-                            <NotReached botId={bot.id} entryId={notReached(row, summary)} />
-                          </View>
-                        )}
-                        extraData={{ widths, arrived, turnBot, summary }}
-                        onScroll={({
-                          nativeEvent: { contentOffset, contentSize, layoutMeasurement },
-                        }) => {
-                          visuals.scrolled();
-                          end.follow(
-                            contentSize.height - layoutMeasurement.height - contentOffset.y,
-                            layoutMeasurement.height,
-                          );
-                        }}
-                        scrollEventThrottle={64}
-                        alignItemsAtEnd
-                        initialScrollAtEnd
-                        maintainScrollAtEnd
-                        maintainVisibleContentPosition
-                        onStartReached={() => {
-                          if (state?.hasOlder === true && !state.loadingOlder) loadOlder();
-                        }}
-                        ListHeaderComponent={
-                          state?.loadingOlder === true ? (
-                            <Text className="py-3 text-center text-xs text-muted-foreground">
-                              {t("timeline.loadingOlder")}
-                            </Text>
-                          ) : ready && !state.hasOlder ? (
-                            <Opening bot={bot} />
-                          ) : null
-                        }
-                        viewabilityConfigCallbackPairs={pairs}
-                        keyboardDismissMode="interactive"
-                        keyboardShouldPersistTaps="handled"
-                        contentContainerStyle={{ paddingTop: 4, paddingBottom: footer + 8 }}
-                      />
-                    )}
+                            ) : ready && !state.hasOlder ? (
+                              <Opening bot={bot} />
+                            ) : null
+                          }
+                          viewabilityConfigCallbackPairs={pairs}
+                          keyboardDismissMode="interactive"
+                          keyboardShouldPersistTaps="handled"
+                          contentContainerStyle={{ paddingTop: 4, paddingBottom: footer + 8 }}
+                        />
+                      )}
+                    </OpeningTimeline>
                   </Reactions>
                 </MessageActionsContext>
               </QuoteSources>
@@ -369,7 +381,7 @@ export function TelegramHistory({
           )}
         </View>
       </View>
-    </AnimatedView>
+    </View>
   );
 }
 

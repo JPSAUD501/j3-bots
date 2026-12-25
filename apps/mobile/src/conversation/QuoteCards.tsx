@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type IndexedQuote, quoteText } from "@j3-bots/client-runtime/presentation";
+import type { BotProfileOf } from "@j3-bots/client-runtime/react/settled";
 import {
-  type Bot,
   type ElsewhereReply,
   MAX_QUOTE_COMMENT_LENGTH,
   type MessageQuote,
@@ -12,7 +12,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { BotAvatar } from "../components/avatar/BotAvatar.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { Sheet } from "../components/Sheet.tsx";
-import { useBots, usePresentation } from "../presentation.tsx";
+import { useBotProfiles, usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text, TextInput } from "../text.tsx";
 import { useColor } from "../theme.ts";
@@ -34,13 +34,13 @@ const FACE = 16;
  */
 export function useQuoteAuthor() {
   const { t } = usePresentation().i18n;
-  const bots = useBots();
+  const bots = useBotProfiles();
   return (
     quote: MessageQuote,
   ): {
     readonly name: string;
     readonly who: string;
-    readonly bot: Bot | null;
+    readonly bot: BotProfileOf | null;
     readonly telegram: boolean;
   } => {
     const bot = quote.author._tag === "operator" ? null : (bots.get(quote.author.botId) ?? null);
@@ -59,7 +59,7 @@ function AuthorLine({
   className,
 }: {
   readonly name: string;
-  readonly bot: Bot | null;
+  readonly bot: BotProfileOf | null;
   readonly quoteIsBot: boolean;
   /** The name's text color. */
   readonly className: string;

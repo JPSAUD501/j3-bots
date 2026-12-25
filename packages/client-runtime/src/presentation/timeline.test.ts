@@ -533,6 +533,11 @@ describe("arrivedRows", () => {
     expect(arrivedRows(["a", "b"], ["a", "c"])).toEqual(new Set(["c"]));
   });
 
+  it("finds what the bot says before the row of its turn under way", () => {
+    expect(arrivedRows(["a", "turn"], ["a", "b", "turn"], "turn")).toEqual(new Set(["b"]));
+    expect(arrivedRows(["a"], ["a", "turn"], "turn")).toEqual(new Set(["turn"]));
+  });
+
   it("finds nothing when none of the rows shown before are left", () => {
     expect(arrivedRows(["a"], ["x", "y"])).toEqual(new Set());
   });

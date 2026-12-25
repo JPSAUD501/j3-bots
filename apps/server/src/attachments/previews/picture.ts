@@ -4,8 +4,10 @@
 // has before it is decoded, the size of its preview, and the averaging that
 // takes it there.
 
-/** The longest edge of a preview, in pixels. */
-export const PREVIEW_EDGE = 480;
+import type { ATTACHMENT_PREVIEW_EDGE } from "@j3-bots/contracts";
+
+/** The clients' own, by its type alone: the worker that makes previews loads none of the contracts. */
+export const PREVIEW_EDGE: typeof ATTACHMENT_PREVIEW_EDGE = 480;
 
 /**
  * The most pixels an image may have for the server to decode it, about a

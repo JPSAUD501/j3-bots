@@ -35,7 +35,7 @@ import { View } from "react-native";
 import { BotAvatar } from "../components/avatar/BotAvatar.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { Sheet } from "../components/Sheet.tsx";
-import { useBots, usePresentation } from "../presentation.tsx";
+import { useBotProfiles, usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { markTone } from "./markTone.ts";
@@ -202,7 +202,7 @@ function Sentence({ words }: { readonly words: EventLineWords }) {
 
 /** A teammate's face, still: the words name it, so its face says nothing more. */
 function Face({ botId, size }: { readonly botId: BotId; readonly size: number }) {
-  const bot = useBots().get(botId);
+  const bot = useBotProfiles().get(botId);
   return bot === undefined ? null : (
     <BotAvatar avatar={bot.profile.avatar} seed={bot.id} state="idle" size={size} still />
   );
@@ -221,7 +221,7 @@ function Teammates({
   readonly onOpenPair: (pair: TeammateRunPair) => void;
 }) {
   const ctx = usePresentation();
-  const bots = useBots();
+  const bots = useBotProfiles();
   return (
     <View className="-mx-2">
       {pairs.map((pair) => {

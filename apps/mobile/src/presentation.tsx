@@ -6,7 +6,12 @@ import {
   useReadable,
   useSettings,
 } from "@j3-bots/client-runtime/react";
-import { sameNames, useSettled } from "@j3-bots/client-runtime/react/settled";
+import {
+  type BotProfileOf,
+  sameNames,
+  useSettled,
+  useSettledProfiles,
+} from "@j3-bots/client-runtime/react/settled";
 import type { PresentationContext } from "@j3-bots/client-runtime/wording";
 import type { J3Client, Synced } from "@j3-bots/client-runtime";
 import type {
@@ -40,6 +45,7 @@ function useNow(): DateTime.Utc {
 
 const PresentationContextValue = createContext<PresentationContext | null>(null);
 const BotsContext = createContext<ReadonlyMap<BotId, Bot>>(new Map());
+const ProfilesContext = createContext<ReadonlyMap<BotId, BotProfileOf>>(new Map());
 const RoomsContext = createContext<ReadonlyMap<RoomId, Room>>(new Map());
 const AppsContext = createContext<ReadonlyMap<BotAppId, BotAppSummary> | null>(null);
 
@@ -148,6 +154,7 @@ export function PresentationProvider({ children }: { readonly children: ReactNod
     useMemo(() => botNamesOf(bots), [bots]),
     sameNames,
   );
+  const profiles = useSettledProfiles(bots);
   const roomNames = useSettled(
     useMemo(() => roomNamesOf(rooms), [rooms]),
     sameNames,
@@ -159,9 +166,11 @@ export function PresentationProvider({ children }: { readonly children: ReactNod
   return (
     <PresentationContextValue value={context}>
       <BotsContext value={bots}>
-        <RoomsContext value={rooms}>
-          <AppsContext value={apps}>{children}</AppsContext>
-        </RoomsContext>
+        <ProfilesContext value={profiles}>
+          <RoomsContext value={rooms}>
+            <AppsContext value={apps}>{children}</AppsContext>
+          </RoomsContext>
+        </ProfilesContext>
       </BotsContext>
     </PresentationContextValue>
   );
@@ -175,6 +184,13 @@ export const usePresentation = (): PresentationContext => {
 
 /** Every bot the operator has, by id, those behind the scenes included. */
 export const useBots = (): ReadonlyMap<BotId, Bot> => use(BotsContext);
+
+/**
+ * Every bot as its messages name and draw it. It changes only when one of
+ * them is renamed, retitled or drawn anew, or comes or goes, not with what a
+ * bot does: for a row that shows no more of a bot, which so draws no more often.
+ */
+export const useBotProfiles = (): ReadonlyMap<BotId, BotProfileOf> => use(ProfilesContext);
 
 /** Every room the operator has, by id, archived ones and those behind the scenes included. */
 export const useRooms = (): ReadonlyMap<RoomId, Room> => use(RoomsContext);

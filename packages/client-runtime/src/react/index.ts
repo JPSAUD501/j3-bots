@@ -318,7 +318,13 @@ export const useRecentTurns = (
   };
 };
 
-export { type ConversationEnd, useArrivals, useConversationEnd, useRestored } from "./arrivals.ts";
+export {
+  type ConversationEnd,
+  useArrivals,
+  useConversationEnd,
+  useEndPill,
+  useRestored,
+} from "./arrivals.ts";
 export {
   type AiAccountModel,
   type AiConnectInput,
@@ -349,6 +355,7 @@ export {
   useRoomLooks,
 } from "./avatar.ts";
 export { useFirstMessageWait } from "./opening.ts";
+export { SHAPE_HOLD, useTimelineOpening } from "./timelineOpening.ts";
 export {
   type LittleRows,
   type TurnRow,

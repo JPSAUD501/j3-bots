@@ -13,6 +13,7 @@ import {
   MAX_INLINE_IMAGE_SIZE,
   MAX_THEME_BACKGROUND_SIZE,
   NotAuthenticated,
+  PHOTO_EDGE_HEADER,
   RECORDING_CHUNK_SIZE,
   RecordingOffset,
   RecordingUpload,
@@ -94,7 +95,13 @@ export class AttachmentUnavailable extends Schema.TaggedError<AttachmentUnavaila
 export interface Download {
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly mediaType: string;
+  /** Of a photo's preview: the longest edge of the photo itself, in pixels, once the server says it. */
+  readonly photoEdge?: number;
 }
+
+const decodePhotoEdge = Schema.decodeUnknownOption(
+  Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThan(0)),
+);
 
 /** What a failed upload means for the file in the composer. */
 export const uploadProblem = (error: UploadRefused | NotPaired): FileProblem =>
@@ -498,7 +505,13 @@ export const layer = Layer.effect(
           case 200: {
             const bytes = new Uint8Array(yield* response.arrayBuffer);
             const mediaType = response.headers["content-type"] ?? "application/octet-stream";
-            return { bytes, mediaType };
+            const photoEdge = decodePhotoEdge(response.headers[PHOTO_EDGE_HEADER]);
+            const download: Download = {
+              bytes,
+              mediaType,
+              ...(Option.isSome(photoEdge) ? { photoEdge: photoEdge.value } : {}),
+            };
+            return download;
           }
           case 401:
             return yield* isNotAuthenticated(yield* response.text) ? new NotPaired() : unreachable;

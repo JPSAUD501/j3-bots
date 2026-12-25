@@ -8,6 +8,7 @@ import {
   HTTP_PATHS,
   MAX_ATTACHMENT_SIZE,
   MAX_RECORDING_SIZE,
+  PHOTO_EDGE_HEADER,
   RECORDING_CHUNK_SIZE,
   RecordingOffset,
   RecordingUpload,
@@ -176,6 +177,7 @@ it.layer(server)("attachments", (it) => {
         assert.strictEqual(served.headers["content-type"], "image/webp");
         assert.strictEqual(served.headers["cache-control"], "private, max-age=31536000, immutable");
         assert.strictEqual(served.headers["x-content-type-options"], "nosniff");
+        assert.strictEqual(served.headers[PHOTO_EDGE_HEADER], "1200");
         assert.deepStrictEqual([pixels.width, pixels.height], [240, 480]);
         assert.strictEqual((yield* previewOf(text.id)).status, 404);
         assert.strictEqual(

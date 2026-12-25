@@ -38,7 +38,7 @@ import type { MenuAnchor } from "../components/Menu.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { useReducedMotion } from "../motion.ts";
 import { feelLongPress } from "../platform/haptics.ts";
-import { useBots, usePresentation } from "../presentation.tsx";
+import { useBotProfiles, usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { OVERLAY_ELEVATION } from "../theme.ts";
@@ -540,7 +540,7 @@ function Picker({
 /** Who reacted with one emoji, in the order they did. */
 function Who({ by }: { readonly by: ReadonlyArray<Reactor> }) {
   const { t } = usePresentation().i18n;
-  const bots = useBots();
+  const bots = useBotProfiles();
   return (
     <View>
       {by.map((reactor) => (

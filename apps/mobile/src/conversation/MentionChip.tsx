@@ -10,7 +10,7 @@ import {
 } from "../components/avatar/BotAvatar.tsx";
 import { useBotCardPress } from "../components/BotCard.tsx";
 import { useI18n } from "../i18n.ts";
-import { useBots, useRooms } from "../presentation.tsx";
+import { useBotProfiles, useRooms } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { inlineChip } from "./inlineChip.ts";
@@ -129,21 +129,42 @@ export function TextMention({
   readonly name: string;
   readonly of: ConversationMention | null;
 }) {
-  const bots = useBots();
-  const rooms = useRooms();
-  const plain = <Text className="font-semibold">@{name}</Text>;
-  if (of === null) return plain;
-  if (of._tag === "bot") {
-    const bot = bots.get(of.botId);
-    if (bot === undefined) return plain;
-    return (
-      <InlineMention named={of} name={bot.profile.name}>
-        <MentionChip avatar={bot.profile.avatar} seed={bot.id} name={name} />
-      </InlineMention>
-    );
-  }
-  const room = rooms.get(of.roomId);
-  if (room === undefined) return plain;
+  if (of?._tag === "bot") return <BotMention name={name} of={of} />;
+  if (of?._tag === "room") return <RoomMention name={name} of={of} />;
+  return <PlainMention name={name} />;
+}
+
+function PlainMention({ name }: { readonly name: string }) {
+  return <Text className="font-semibold">@{name}</Text>;
+}
+
+function BotMention({
+  name,
+  of,
+}: {
+  readonly name: string;
+  readonly of: Extract<ConversationMention, { readonly _tag: "bot" }>;
+}) {
+  const bot = useBotProfiles().get(of.botId);
+  if (bot === undefined) return <PlainMention name={name} />;
+  return (
+    <InlineMention named={of} name={bot.profile.name}>
+      <MentionChip avatar={bot.profile.avatar} seed={bot.id} name={name} />
+    </InlineMention>
+  );
+}
+
+/** Apart from a bot's, since it alone follows the rooms, which change as their bots answer. */
+function RoomMention({
+  name,
+  of,
+}: {
+  readonly name: string;
+  readonly of: Extract<ConversationMention, { readonly _tag: "room" }>;
+}) {
+  const bots = useBotProfiles();
+  const room = useRooms().get(of.roomId);
+  if (room === undefined) return <PlainMention name={name} />;
   return (
     <InlineMention named={of} name={room.name}>
       <RoomMentionChip members={roomAvatarMembers(room, bots)} name={name} />

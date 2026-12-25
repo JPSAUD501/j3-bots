@@ -32,6 +32,7 @@ import type { SecretsAccess } from "../secrets/parts";
 import { Timeline, type TimelineIntents } from "../Timeline";
 import { EarlierEntries } from "../EarlierEntries";
 import { scrollToEnd, ToLatest } from "../ToLatest";
+import { TimelineScroller } from "../TimelineScroller";
 import { Button } from "../ui/button";
 import { Hint } from "../ui/tooltip";
 import { CopyButton, TelegramLinkButton } from "./parts";
@@ -205,64 +206,64 @@ export function TelegramHistory({
           {stopped.text}
         </Banner>
       )}
-      {empty ? (
-        <EmptyState
-          picture={
-            <span className="[--avatar-cutout:var(--background)]">
-              <LiveBotAvatar bot={bot} size={96} />
-            </span>
-          }
-          title={t("telegram.history.empty")}
-          body={t("telegram.history.opening", { name })}
-          action={
-            chat === null ? undefined : (
-              <TelegramLinkButton href={chat} variant="outline">
-                {t("telegram.history.openInTelegram")}
-              </TelegramLinkButton>
-            )
-          }
-        />
-      ) : (
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <div
-            ref={setTimeline}
-            className="conversation-open flex min-h-0 flex-1 flex-col-reverse overflow-x-hidden overflow-y-auto [overflow-anchor:auto]"
-          >
-            <div className="flex w-full flex-col px-3 py-4 @tablet:px-4">
-              {view.phase === "ready" && earlier === null && (
-                <div className="flex flex-col items-center gap-1 px-4 pt-2 pb-4 text-center [--avatar-cutout:var(--background)]">
-                  <LiveBotAvatar bot={bot} size={40} />
-                  <p className="mt-1 text-sm font-medium">
-                    {t("telegram.history.title", { name })}
-                  </p>
-                  <p className="max-w-xs text-xs text-pretty text-muted-foreground">
-                    {t("telegram.history.opening", { name })}
-                  </p>
-                </div>
-              )}
-              {earlier !== null && <EarlierEntries scroller={timeline} earlier={earlier} />}
-              <Timeline
-                rows={drawnRows}
-                room={null}
-                workSteps={workSteps}
-                submitting={submitting}
-                intents={intents}
-                secrets={secrets}
-                arrived={arrived}
-                onOpenPair={onOpenPair}
-                onOpenRoom={onOpenRoom}
-                onOpenBot={onOpenBot}
-                quotes={{ reveal, drafting: null }}
-                recordScreen={null}
-                openScreen={null}
-                readOnly={{ actions, cardNote: t("telegram.history.cardBoth"), under }}
-                openAt={openAt}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <TimelineScroller
+          ref={setTimeline}
+          read={view.phase !== "loading"}
+          rows={drawnRows.length}
+          voices="bot"
+          empty={
+            empty ? (
+              <EmptyState
+                picture={
+                  <span className="[--avatar-cutout:var(--background)]">
+                    <LiveBotAvatar bot={bot} size={96} />
+                  </span>
+                }
+                title={t("telegram.history.empty")}
+                body={t("telegram.history.opening", { name })}
+                action={
+                  chat === null ? undefined : (
+                    <TelegramLinkButton href={chat} variant="outline">
+                      {t("telegram.history.openInTelegram")}
+                    </TelegramLinkButton>
+                  )
+                }
               />
+            ) : null
+          }
+          column="px-3 py-4 @tablet:px-4"
+        >
+          {view.phase === "ready" && earlier === null && (
+            <div className="flex flex-col items-center gap-1 px-4 pt-2 pb-4 text-center [--avatar-cutout:var(--background)]">
+              <LiveBotAvatar bot={bot} size={40} />
+              <p className="mt-1 text-sm font-medium">{t("telegram.history.title", { name })}</p>
+              <p className="max-w-xs text-xs text-pretty text-muted-foreground">
+                {t("telegram.history.opening", { name })}
+              </p>
             </div>
-          </div>
-          <ToLatest end={end} onPress={() => scrollToEnd(timeline)} waiting={null} />
-        </div>
-      )}
+          )}
+          {earlier !== null && <EarlierEntries scroller={timeline} earlier={earlier} />}
+          <Timeline
+            rows={drawnRows}
+            room={null}
+            workSteps={workSteps}
+            submitting={submitting}
+            intents={intents}
+            secrets={secrets}
+            arrived={arrived}
+            onOpenPair={onOpenPair}
+            onOpenRoom={onOpenRoom}
+            onOpenBot={onOpenBot}
+            quotes={{ reveal, drafting: null }}
+            recordScreen={null}
+            openScreen={null}
+            readOnly={{ actions, cardNote: t("telegram.history.cardBoth"), under }}
+            openAt={openAt}
+          />
+        </TimelineScroller>
+        {!empty && <ToLatest end={end} onPress={() => scrollToEnd(timeline)} waiting={null} />}
+      </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border px-4 pt-2.5 pb-[max(--spacing(2.5),env(safe-area-inset-bottom))]">
         <p className="text-xs text-muted-foreground">{t("telegram.history.readOnly", { name })}</p>
         {chat !== null && !empty && (

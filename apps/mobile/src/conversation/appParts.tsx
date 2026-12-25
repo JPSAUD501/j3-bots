@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon.tsx";
 import { useI18n } from "../i18n.ts";
 import { settleIn } from "../motion.ts";
-import { useBots } from "../presentation.tsx";
+import { useBotProfiles } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { OVERLAY_ELEVATION } from "../theme.ts";
 import { Button } from "../ui.tsx";
@@ -77,7 +77,7 @@ export function AskLine({
  */
 export function ReplySheet({ replies }: { readonly replies: ReadonlyArray<MessageEntry> }) {
   const { t } = useI18n();
-  const bots = useBots();
+  const bots = useBotProfiles();
   const insets = useSafeAreaInsets();
   const latest = replies.at(-1) ?? null;
   const [hidden, setHidden] = useState<string | null>(null);

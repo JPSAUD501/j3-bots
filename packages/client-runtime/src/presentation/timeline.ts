@@ -328,12 +328,19 @@ export function readThrough(seen: Iterable<EntryOrder | null>): EntryOrder | nul
  * rows loaded above, and a row that keeps its key as it changes (a message
  * the server took over from this device), did not arrive. Nothing arrives on
  * the first render, `before` null, so opening a conversation plays nothing.
+ * `underWay` is the row of the turn under way when it ends the conversation:
+ * what the bot says meanwhile comes in before it, and arrived all the same.
  */
 export function arrivedRows(
   before: ReadonlyArray<string> | null,
   after: ReadonlyArray<string>,
+  underWay: string | null = null,
 ): ReadonlySet<string> {
   if (before === null) return new Set();
+  if (underWay !== null && before.includes(underWay)) {
+    const others = (keys: ReadonlyArray<string>) => keys.filter((key) => key !== underWay);
+    return arrivedRows(others(before), others(after));
+  }
   const known = new Set(before);
   // The newest row shown before that is still there; rows past it arrived.
   let start = after.length;

@@ -23,7 +23,6 @@ import type {
   WorkStep,
 } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
-import * as DateTime from "effect/DateTime";
 import { InfoIcon } from "lucide-react";
 import {
   memo,
@@ -46,7 +45,6 @@ import {
 import {
   type CardEntry,
   conversationMentionables,
-  type EventLine as LineOfEvents,
   isQuotable,
   type QuotableMessage,
   takesReply,
@@ -62,6 +60,7 @@ import {
   type OwnAppClient,
   type OwnAppSetup,
   saidDuring,
+  sameRow,
   type SecretRequestValues,
   type TimelineItem,
   trackTrigger,
@@ -583,6 +582,29 @@ interface RowProps {
   readonly live?: TurnBot | null;
 }
 
+const sameTimelineRow = sameRow<RowProps>()([
+  "item",
+  "arriving",
+  "act",
+  "inRoom",
+  "reacts",
+  "readOnly",
+  "flyFrom",
+  "submitting",
+  "freeAnswers",
+  "replyFull",
+  "openingHold",
+  "recordScreen",
+  "openScreen",
+  "refusal",
+  "secrets",
+  "connectorApp",
+  "botApps",
+  "saidAt",
+  "steps",
+  "live",
+]);
+
 /**
  * One row of a timeline. It is drawn again only when what it shows changed:
  * its entry, its place in a group, or what the timeline offers on it.
@@ -779,95 +801,7 @@ const TimelineRow = memo(function TimelineRow({
       );
     }
   }
-}, sameRowProps);
-
-/** `keys`, which must name every key of `T`: a key left out fails to type. */
-const everyKey =
-  <T,>() =>
-  <const K extends ReadonlyArray<keyof T>>(
-    keys: K & ([Exclude<keyof T, K[number]>] extends [never] ? unknown : never),
-  ): K =>
-    keys;
-
-/** Every prop of a row, which `sameRowProps` compares. */
-const ROW_PROPS = everyKey<RowProps>()([
-  "item",
-  "arriving",
-  "act",
-  "inRoom",
-  "reacts",
-  "readOnly",
-  "flyFrom",
-  "submitting",
-  "freeAnswers",
-  "replyFull",
-  "openingHold",
-  "recordScreen",
-  "openScreen",
-  "refusal",
-  "secrets",
-  "connectorApp",
-  "botApps",
-  "saidAt",
-  "steps",
-  "live",
-]);
-
-/** Whether a row would draw the same: the same entries in the same place, offered the same. */
-function sameRowProps(before: RowProps, after: RowProps): boolean {
-  for (const key of ROW_PROPS) {
-    if (key === "item") {
-      if (!sameItem(before.item, after.item)) return false;
-    } else if (key === "saidAt") {
-      if (!sameNumbers(before.saidAt ?? [], after.saidAt ?? [])) return false;
-    } else if (!Object.is(before[key], after[key])) return false;
-  }
-  return true;
-}
-
-const sameNumbers = (a: ReadonlyArray<number>, b: ReadonlyArray<number>) =>
-  a.length === b.length && a.every((n, i) => n === b[i]);
-
-/**
- * Whether two rows show the same: each row is made afresh whenever the
- * conversation's rows are, but what it holds comes from entries the
- * conversation keeps until they change.
- */
-function sameItem(a: TimelineItem, b: TimelineItem): boolean {
-  if (a === b) return true;
-  if (a.key !== b.key) return false;
-  switch (a.kind) {
-    case "divider":
-      return b.kind === "divider" && DateTime.toEpochMillis(a.at) === DateTime.toEpochMillis(b.at);
-    case "message":
-      return b.kind === "message" && a.message === b.message && a.position === b.position;
-    case "card":
-      return b.kind === "card" && a.entry === b.entry;
-    case "event":
-      return b.kind === "event" && sameLine(a.line, b.line);
-    case "work":
-      return b.kind === "work" && a.fold === b.fold && a.live === b.live;
-    case "app":
-      return b.kind === "app" && a.app === b.app && a.id === b.id && a.order === b.order;
-    case "bot-app":
-      return b.kind === "bot-app" && a.entry === b.entry;
-    case "unknown":
-      return b.kind === "unknown" && a.id === b.id && a.order === b.order;
-  }
-}
-
-const sameEntries = <T,>(a: ReadonlyArray<T>, b: ReadonlyArray<T>) =>
-  a.length === b.length && a.every((entry, i) => entry === b[i]);
-
-/** Whether two lines tell the same entries: a joined line is made afresh each time. */
-function sameLine(a: LineOfEvents, b: LineOfEvents): boolean {
-  if (a === b) return true;
-  if (a._tag === "teammates")
-    return b._tag === "teammates" && sameEntries(a.run.entries, b.run.entries);
-  if (a._tag === "routines") return b._tag === "routines" && sameEntries(a.changes, b.changes);
-  if (a._tag === "screen-runs") return b._tag === "screen-runs" && sameEntries(a.runs, b.runs);
-  return b._tag === a._tag && "entry" in b && a.entry === b.entry;
-}
+}, sameTimelineRow);
 
 /** What opens the settings a notice names, or null for a notice that names none. */
 const settingsOpener = (botId: BotId | null, act: () => TimelineIntents) =>

@@ -58,7 +58,7 @@ export const HTTP_PATHS = {
    * decode). 404 for a file that is not an image that shows inline (a GIF,
    * JPEG, PNG or WebP of at most `MAX_INLINE_IMAGE_SIZE` bytes) and for
    * another version. Both answers never change, as the bytes they come from
-   * never do.
+   * never do. `PHOTO_EDGE_HEADER` tells the photo's own size.
    */
   attachments: "/attachments",
   /**
@@ -271,6 +271,17 @@ export type ServerInfo = typeof ServerInfo.Type;
  * device never keeps one made the old way under the new one's name.
  */
 export const ATTACHMENT_PREVIEW_VERSION = 1;
+
+/** The longest edge of a preview, in pixels: a photo no larger is its own size there. */
+export const ATTACHMENT_PREVIEW_EDGE = 480;
+
+/**
+ * On a preview's answer, the longest edge of the photo itself, in pixels, so
+ * a client can draw the preview as large as the photo will be before it has
+ * the photo. Absent when the photo's first bytes do not say, from an older
+ * server, and from an answer a device kept from one.
+ */
+export const PHOTO_EDGE_HEADER = "x-j3-photo-edge";
 
 export const PairRequest = Schema.Struct({
   code: PairingCode,

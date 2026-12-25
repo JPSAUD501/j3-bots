@@ -69,7 +69,7 @@ import { SwapText } from "../components/SwapText.tsx";
 import { useI18n } from "../i18n.ts";
 import { enteringWhen, popIn, settleIn, useReducedMotion, useStep } from "../motion.ts";
 import { PressScale } from "../press.tsx";
-import { useBots, usePresentation } from "../presentation.tsx";
+import { useBotProfiles, usePresentation } from "../presentation.tsx";
 import { Text, TextInput } from "../text.tsx";
 import { useColor } from "../theme.ts";
 import { useSay } from "../toast.tsx";
@@ -434,7 +434,7 @@ interface Mark {
 
 /** The light's color at a station: its bot's own, the waiting color at the stop, ink at the trigger. */
 function useLightColor(station: Station | undefined): string {
-  const bots = useBots();
+  const bots = useBotProfiles();
   const bot = station?._tag === "bot" ? bots.get(station.botId) : undefined;
   const ink = useBotInk(bot?.profile.avatar ?? null);
   const waiting = useColor("accent-waiting");
@@ -652,7 +652,7 @@ interface StationRowProps {
 function StationRow(props: StationRowProps) {
   const { station, onPlaced } = props;
   const ctx = usePresentation();
-  const bots = useBots();
+  const bots = useBotProfiles();
   const bot = station._tag === "bot" ? bots.get(station.botId) : undefined;
   const botLit = useTrackLit(bot?.profile.avatar ?? null);
   const waiting = useColor("accent-waiting-surface");
@@ -739,7 +739,7 @@ const faceState = (station: StationOf<"bot">): AvatarState =>
  * its step starts, smiles as it ends, and sulks when it fails.
  */
 function BotFace({ station }: { readonly station: StationOf<"bot"> }) {
-  const bot = useBots().get(station.botId);
+  const bot = useBotProfiles().get(station.botId);
   const handle = useRef<AvatarHandle>(null);
   const previous = useRef(station.state);
   const [doneAtFirst] = useState(station.state === "done");
@@ -1091,7 +1091,7 @@ function MiniDot({
   readonly x: number;
   readonly mark: "done" | "open" | "failed";
 }) {
-  const bot = useBots().get(botId);
+  const bot = useBotProfiles().get(botId);
   const ink = useBotInk(bot?.profile.avatar ?? null);
   return <MiniCircle x={x} mark={mark} color={ink} />;
 }

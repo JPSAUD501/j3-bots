@@ -1647,11 +1647,11 @@ export function SampleSourceProvider({ children }: { children: ReactNode }) {
     <ClockProvider now={SAMPLE_NOW}>
       <ShellSourceProvider source={{ ...source, intents }}>
         <AttachmentImagesProvider
-          fetch={(image) =>
-            image._tag !== "work"
-              ? Promise.resolve(attached.get(image.attachment.id) ?? null)
-              : galleryImage(image)
-          }
+          fetch={(image) => {
+            if (image._tag === "work") return galleryImage(image);
+            const blob = attached.get(image.attachment.id);
+            return Promise.resolve(blob === undefined ? null : { blob, photoEdge: null });
+          }}
         >
           <DocumentsProvider key={locale} fetch={documentBytes} locale={locale}>
             {children}

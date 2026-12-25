@@ -16,12 +16,20 @@ export const useSay = () => {
  * itself, as a page that is not the whole window's does.
  */
 export function useNotice(): { readonly say: (text: string) => void; readonly toast: ReactNode } {
-  const [notice, setNotice] = useState<Notice | null>(null);
+  // The count outlives each notice: the last one is still leaving when the next takes its number.
+  const [{ notice }, setSaid] = useState<{
+    readonly count: number;
+    readonly notice: Notice | null;
+  }>({ count: 0, notice: null });
   const say = useCallback(
-    (text: string) => setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, text })),
+    (text: string) =>
+      setSaid(({ count }) => ({ count: count + 1, notice: { id: count + 1, text } })),
     [],
   );
-  return { say, toast: <Toast notice={notice} onDone={() => setNotice(null)} /> };
+  return {
+    say,
+    toast: <Toast notice={notice} onDone={() => setSaid((said) => ({ ...said, notice: null }))} />,
+  };
 }
 
 /**

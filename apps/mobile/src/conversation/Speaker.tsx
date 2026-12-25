@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { BotAvatar } from "../components/avatar/BotAvatar.tsx";
 import { useBotCardPress } from "../components/BotCard.tsx";
-import { useBots, usePresentation } from "../presentation.tsx";
+import { useBotProfiles, usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 
 /** A speaker's face, beside the last bubble of its group. */
@@ -35,7 +35,7 @@ export function Speaker({
   readonly children: ReactNode;
 }) {
   const { t } = usePresentation().i18n;
-  const bot = useBots().get(botId);
+  const bot = useBotProfiles().get(botId);
   const card = useBotCardPress(bot === undefined ? null : botId, bot?.profile.name ?? "");
   const startsGroup = position === "single" || position === "first";
   const endsGroup = position === "single" || position === "last";

@@ -25,7 +25,7 @@ let container: HTMLDivElement;
 const fetched: Array<DrawnImage> = [];
 const fetch = (image: DrawnImage) => {
   fetched.push(image);
-  return Promise.resolve(new Blob([], { type: "image/webp" }));
+  return Promise.resolve({ blob: new Blob([], { type: "image/webp" }), photoEdge: null });
 };
 
 beforeEach(() => {
@@ -63,5 +63,22 @@ describe("a photo in a conversation", () => {
       { _tag: "preview", attachment: photo },
       { _tag: "file", attachment: photo },
     ]);
+  });
+
+  it("says that it cannot be shown when its bytes are no image", async () => {
+    await act(async () =>
+      root.render(
+        <AttachmentImagesProvider fetch={fetch}>
+          <ImageViewer
+            image={{ _tag: "file", attachment: photo }}
+            onClose={() => {}}
+            onSave={() => {}}
+          />
+        </AttachmentImagesProvider>,
+      ),
+    );
+    const whole = document.querySelector(`img[alt="${photo.name}"]`);
+    act(() => void whole?.dispatchEvent(new Event("error")));
+    expect(document.querySelector("[role=status]")?.className).not.toContain("sr-only");
   });
 });
