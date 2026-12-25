@@ -20,6 +20,6 @@
   }
 
   .avatar[data-asleep="true"] {
-    filter: saturate(0.12) opacity(0.5);
+    filter: var(--avatar-asleep, saturate(0.12) opacity(0.5));
   }
 }

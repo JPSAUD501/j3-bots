@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { MAX_SCREEN_REQUEST_LENGTH } from "@j3-bots/contracts";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { noDrag } from "./barLook";
+import { noDrag } from "../skin/skin";
 
 /**
  * Where the person writes. It says whether they do, while which the bot

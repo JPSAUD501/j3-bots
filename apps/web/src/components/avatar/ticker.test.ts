@@ -24,11 +24,12 @@ function nextFrame() {
 }
 
 /** An avatar that always may move, and records each time it is drawn and in which state. */
-function avatar(size: number, urgent = false) {
+function avatar(size: number, { urgent = false, throughHolds = false } = {}) {
   const avatar = { state: "idle", drawn: [] as Array<string> };
   const running: Running = animate({
     size,
     urgent: () => urgent,
+    throughHolds,
     moving: () => true,
     measure: null,
     step: () => avatar.drawn.push(`moving ${avatar.state}`),
@@ -53,8 +54,9 @@ it("draws the new state of an avatar it holds over its cap, once", () => {
   for (const each of [...large, held]) each.stop();
 });
 
-it("holds every avatar in its still form until each hold lets go, and draws a new state meanwhile", () => {
+it("holds the avatars in their still form until each hold lets go, and draws a new state meanwhile", () => {
   const face = avatar(96);
+  const through = avatar(96, { throughHolds: true });
   nextFrame();
   expect(face.drawn).toEqual(["still idle", "moving idle"]);
 
@@ -62,6 +64,7 @@ it("holds every avatar in its still form until each hold lets go, and draws a ne
   const second = holdAvatars();
   nextFrame();
   expect(face.drawn.at(-1)).toBe("still idle");
+  expect(through.drawn.at(-1)).toBe("moving idle");
   face.state = "working";
   face.restate();
   nextFrame();
@@ -76,11 +79,12 @@ it("holds every avatar in its still form until each hold lets go, and draws a ne
   expect(face.drawn.at(-1)).toBe("moving working");
 
   face.stop();
+  through.stop();
 });
 
 it("moves one that was asked to do something before the larger ones that only idle", () => {
   const large = Array.from({ length: 24 }, () => avatar(96));
-  const family = avatar(18, true);
+  const family = avatar(18, { urgent: true });
   // Two frames: one this small steps on every other.
   nextFrame();
   nextFrame();
@@ -88,6 +92,22 @@ it("moves one that was asked to do something before the larger ones that only id
   expect(large.filter(({ drawn }) => drawn.at(-1) === "moving idle")).toHaveLength(23);
 
   for (const each of [...large, family]) each.stop();
+});
+
+it("counts a frame asked for long ago as one frame to what set off since", async () => {
+  vi.stubGlobal("performance", { now: () => now });
+  vi.resetModules();
+  const { drive } = await import("./ticker");
+  // It was on its way as the page went out of sight, which leaves its frame waiting.
+  drive(() => true)();
+  now += 60_000;
+  const steps: Array<number> = [];
+  const stop = drive((seconds) => steps.push(seconds) < 2);
+  nextFrame();
+  nextFrame();
+  expect(steps[0]).toBeLessThan(0.02);
+  expect(steps[1]).toBeCloseTo(0.016, 6);
+  stop();
 });
 
 it("lands what travels at the next frame that finds motion reduced, though the change is never told", async () => {

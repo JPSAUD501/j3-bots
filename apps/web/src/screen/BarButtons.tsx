@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { CSSProperties, ReactNode } from "react";
-import { Icon, type IconGlyph } from "../components/ui/icon";
 import { cn } from "../lib/cn";
 import { useSeen } from "./arming";
 import { EYE_AT } from "./BarBody";
-import { AFTER_EYE_PX, noDrag } from "./barLook";
+import { AFTER_EYE_PX } from "./barLook";
 
 /** The side of a round button, the space between two, and that after the last, in px. */
 const ROUND = 26;
@@ -12,8 +11,6 @@ const APART = 4;
 const AFTER = 8;
 /** From one round button to the next. */
 export const STEP = ROUND + APART;
-
-const FOCUS = "outline-(--bar-ink) focus-visible:outline-2 focus-visible:outline-offset-1";
 
 /** One of the bar's round buttons, `comes` where it comes out only with the pointer or the keys. */
 export interface BarButton {
@@ -93,84 +90,5 @@ export function Buttons({
         );
       })}
     </span>
-  );
-}
-
-/** A round button on the bar. The solid one is the one thing to press. */
-export function Round({
-  icon,
-  label,
-  title = label,
-  solid = false,
-  filled = false,
-  ...button
-}: {
-  readonly icon: IconGlyph;
-  readonly label: string;
-  readonly title?: string;
-  readonly solid?: boolean;
-  /** The icon is a shape, not lines. */
-  readonly filled?: boolean;
-} & (
-  | { readonly pressed?: boolean; readonly onClick: () => void }
-  /** Submits this form. */
-  | { readonly form: string }
-)) {
-  return (
-    <button
-      {...("form" in button
-        ? { type: "submit" as const, form: button.form }
-        : { type: "button" as const, "aria-pressed": button.pressed, onClick: button.onClick })}
-      aria-label={label}
-      title={title}
-      className={cn(
-        "pressable pressable-round flex size-6.5 shrink-0 items-center justify-center rounded-pill",
-        FOCUS,
-        noDrag,
-        solid
-          ? "bg-(--bar-ink) text-(--bar-fill)"
-          : "hover:bg-(--bar-soft) aria-pressed:bg-(--bar-soft)",
-      )}
-    >
-      <Icon
-        icon={icon}
-        size={filled ? "xs" : "sm"}
-        {...(filled && { className: "fill-current" })}
-      />
-    </button>
-  );
-}
-
-/** A button of the bar that says what it does. */
-export function Worded({
-  solid = false,
-  title,
-  disabled = false,
-  onClick,
-  children,
-}: {
-  readonly solid?: boolean;
-  readonly title?: string;
-  readonly disabled?: boolean;
-  readonly onClick: () => void;
-  readonly children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-disabled={disabled || undefined}
-      className={cn(
-        "pressable flex h-7 max-w-full shrink-0 items-center gap-1.5 rounded-pill px-3 text-[13px] font-semibold whitespace-nowrap aria-disabled:cursor-default aria-disabled:opacity-50",
-        FOCUS,
-        noDrag,
-        solid ? "bg-(--bar-ink) text-(--bar-fill)" : "bg-(--bar-soft)",
-      )}
-      onClick={() => {
-        if (!disabled) onClick();
-      }}
-    >
-      {children}
-    </button>
   );
 }

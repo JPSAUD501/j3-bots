@@ -21,13 +21,16 @@ import { microphoneFailureWords } from "../components/microphoneFailure";
 import { SwapText } from "../components/SwapText";
 import { Icon } from "../components/ui/icon";
 import { cn } from "../lib/cn";
+import { EYE, type Mood } from "../skin/eye";
+import { useFinished } from "../skin/finished";
+import { noDrag } from "../skin/skin";
+import { Round, Worded } from "../skin/SkinButton";
 import { useAnswer, useArmed, useSeen } from "./arming";
 import { Balloon } from "./Balloon";
 import { BarBody, type BarSize, EYE_AT } from "./BarBody";
-import { type BarButton, Buttons, Round, STEP, Worded } from "./BarButtons";
-import { EYE, type Mood } from "./barEye";
+import { type BarButton, Buttons, STEP } from "./BarButtons";
 import { BarField } from "./BarField";
-import { AFTER_EYE, AFTER_EYE_PX, noDrag } from "./barLook";
+import { AFTER_EYE, AFTER_EYE_PX } from "./barLook";
 import type { Pointed } from "./barPointer";
 import { screenConsent } from "./consent";
 import type { Deafness, EarsState } from "./ears";
@@ -59,8 +62,6 @@ export interface ScreenBarProps {
 const STILL_LOOKING = 3000;
 /** How long the microphone may take to open before the bar says that it does, in ms. */
 const OPENS_WITHIN = 600;
-/** How long the bot smiles once it is done, in ms. */
-const SMILES = 1700;
 /** The longest problem that leaves room for its button beside it, in characters. */
 const SHORT = 30;
 
@@ -130,21 +131,6 @@ const moodOf = (
     case "waiting":
       return "listening";
   }
-};
-
-/** Whether the bot has just done what it was asked, for as long as it is glad of it. */
-const useFinished = ({ phase }: ScreenBarState): boolean => {
-  const [was, setWas] = useState({ tag: phase._tag, finished: false });
-  if (was.tag !== phase._tag) {
-    setWas({ tag: phase._tag, finished: was.tag === "working" && phase._tag === "ready" });
-  }
-  const { finished } = was;
-  useEffect(() => {
-    if (!finished) return;
-    const timer = window.setTimeout(() => setWas((now) => ({ ...now, finished: false })), SMILES);
-    return () => window.clearTimeout(timer);
-  }, [finished]);
-  return finished;
 };
 
 /** Whether `is` has been so for `after` ms. */
@@ -234,7 +220,12 @@ export function ScreenBar({
   // With nobody to hear them, turning it on would do nothing: there is the field.
   const deaf = !hears && canHear && (why === null ? heard : why !== "nobody");
 
-  const finished = useFinished(bar);
+  // From `working`, the app shows `ready` only once the request ended well.
+  const finished = useFinished({
+    botId: bot.id,
+    busy: phase._tag === "working",
+    did: phase._tag === "ready" ? "request" : null,
+  });
   // Writing is all they can do: the field is what the bar is at rest, and nothing is behind it.
   const fieldRests = phase._tag === "ready" && !hears && !deaf;
   const mode = modeOf(bar, writing, fieldRests && !finished);

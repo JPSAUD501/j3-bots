@@ -6,7 +6,7 @@ import { type ReactNode, useId } from "react";
 import { useI18n } from "../app/context";
 import { Icon, type IconGlyph } from "../components/ui/icon";
 import { cn } from "../lib/cn";
-import { Worded } from "./BarButtons";
+import { Worded } from "../skin/SkinButton";
 import { AFTER_EYE } from "./barLook";
 
 const WIDTH = 380;
@@ -89,7 +89,7 @@ export function ScreenConsent({
       {!ready && (
         <ul
           aria-label={t("recordSheet.access")}
-          className="mx-4 flex flex-col gap-2 border-t border-(--bar-soft) py-3"
+          className="mx-4 flex flex-col gap-2 border-t border-(--skin-soft) py-3"
         >
           {needs.map((permission) => (
             <li key={permission} className="flex items-center gap-3">

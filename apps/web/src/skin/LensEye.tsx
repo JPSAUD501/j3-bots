@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { avatarEye, type BotSkin } from "@j3-bots/design-tokens";
+import { avatarEye } from "@j3-bots/design-tokens";
 import { type Ref, useId, useImperativeHandle, useRef } from "react";
-import { EYE, type EyeLook, type Gaze, LENS } from "./barEye";
+import { EYE, type EyeLook, type Gaze, LENS } from "./eye";
 
 /** How far the pupil goes from the middle of the lens, and where its glint is, in px. */
 const REACH = { x: 4.4, y: 4 } as const;
@@ -25,8 +25,11 @@ const attributes = (element: Element | null, values: Readonly<Record<string, num
   }
 };
 
-/** The bar's eye, drawn from outside React: the lens of the bot's avatar, with a lid of its color. */
-export function LensEye({ skin, ref }: { readonly skin: BotSkin; readonly ref: Ref<EyeHandle> }) {
+/**
+ * The eye, drawn from outside React: the lens of the bot's avatar, with a lid
+ * of the color around it (`skinColors`).
+ */
+export function LensEye({ ref }: { readonly ref: Ref<EyeHandle> }) {
   const svg = useRef<SVGSVGElement>(null);
   const lens = useRef<SVGGElement>(null);
   const pupil = useRef<SVGCircleElement>(null);
@@ -80,12 +83,12 @@ export function LensEye({ skin, ref }: { readonly skin: BotSkin; readonly ref: R
         <circle ref={glint} r={GLINT.radius} fill={avatarEye.lens} />
       </g>
       {/* Not clipped to the lens, whose rim would show through where the two are blended. */}
-      <rect ref={lid} x={-LID / 2} width={LID} height={LID} fill={skin.fill} />
+      <rect ref={lid} x={-LID / 2} width={LID} height={LID} fill="var(--skin-fill)" />
       <path
         ref={smile}
         d={SMILE}
         fill="none"
-        stroke={skin.ink}
+        stroke="var(--skin-ink)"
         strokeWidth={3.2}
         strokeLinecap="round"
       />

@@ -131,6 +131,7 @@
   --elevation-raised: 0 1px 2px oklch(0 0 0 / 0.04);
   --elevation-overlay: 0 12px 32px -8px oklch(0 0 0 / 0.18), 0 2px 6px oklch(0 0 0 / 0.06);
   --elevation-lift: 0px 6px 16px -6px rgba(0, 0, 0, 0.22), 0px 1px 3px 0px rgba(0, 0, 0, 0.08);
+  --elevation-floating: 0 0 1.4px rgb(0 0 0 / 0.45), 0 4px 14px rgb(0 0 0 / 0.26);
   --elevation-thumb: 0 1px 3px oklch(0 0 0 / 0.2), 0 0 0 0.5px oklch(0 0 0 / 0.06);
 }
 
@@ -224,6 +225,7 @@
   --elevation-raised: none;
   --elevation-overlay: 0 12px 32px -8px oklch(0 0 0 / 0.8), 0 0 0 1px oklch(1 0 0 / 0.07);
   --elevation-lift: 0px 6px 16px -6px rgba(0, 0, 0, 0.9), 0px 0px 0px 1px rgba(255, 255, 255, 0.09);
+  --elevation-floating: 0 0 1.4px rgb(0 0 0 / 0.45), 0 4px 14px rgb(0 0 0 / 0.26);
   --elevation-thumb: 0 1px 3px oklch(0 0 0 / 0.5);
 }
 
@@ -421,5 +423,6 @@
   --shadow-raised: var(--elevation-raised);
   --shadow-overlay: var(--elevation-overlay);
   --shadow-lift: var(--elevation-lift);
+  --shadow-floating: var(--elevation-floating);
   --shadow-thumb: var(--elevation-thumb);
 }

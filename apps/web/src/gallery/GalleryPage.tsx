@@ -187,7 +187,9 @@ import {
   useProfileEdits,
 } from "@j3-bots/client-runtime/react";
 import { ClockProvider, OperatorTimeZone } from "../app/clock";
+import { BotHead } from "../quick/BotHead";
 import { listedBots } from "../quick/bots";
+import { BotStrip } from "../quick/BotStrip";
 import { QuickAccess } from "../quick/QuickAccess";
 import type { Level } from "../record/level";
 import { Pill, type PillProps } from "../record/Pill";
@@ -206,7 +208,7 @@ import { ConnectorAskCard } from "../components/connectors/ConnectorAskCard";
 import { ConnectorInputCard } from "../components/connectors/ConnectorInputCard";
 import { ConnectorsScreen } from "../components/connectors/ConnectorsDialog";
 import { AvatarPicker } from "../components/avatar/AvatarPicker";
-import { type AvatarHandle, BotAvatar } from "../components/avatar/BotAvatar";
+import { type AvatarHandle, AvatarsAsleep, BotAvatar } from "../components/avatar/BotAvatar";
 import { RoomAvatar } from "../components/avatar/RoomAvatar";
 import {
   Composer,
@@ -362,6 +364,7 @@ import type {
 } from "../shell/data";
 import { PrivacySection } from "../components/Privacy";
 import { DiagnosticsSheet, type DiagnosticsSheetState } from "../components/Diagnostics";
+import { floats } from "../skin/skin";
 import { rosterIntents } from "../shell/rosterIntents";
 import { Shell } from "../shell/Shell";
 import { shellShortcuts } from "../shell/shortcuts";
@@ -2135,8 +2138,8 @@ function SheetFrame({
 function PillFrame({ label, ...props }: { label: string } & Partial<PillProps>) {
   const { scout } = team.bots;
   return (
-    <Frame label={label} width={232} height={52}>
-      <div className="p-1.5">
+    <Frame label={label} width={244} height={68}>
+      <div className="px-3.5 pt-2.5">
         <Pill
           face={{ avatar: scout.profile.avatar, seed: scout.id }}
           phase="recording"
@@ -7112,6 +7115,12 @@ function UsageGallerySection() {
   );
 }
 
+/** A bot whose AI the person has to sign in to again. */
+const signedOut = {
+  ...team.bots.ledger,
+  state: { _tag: "blocked", failure: "permission-error", retryAt: null },
+} satisfies Bot;
+
 /** A bot just created: its first turn has started and nothing is in its conversation yet. */
 const speakingFirst = {
   ...team.bots.moss,
@@ -8813,8 +8822,8 @@ function QuickAccessFrame({
   botId: BotId;
   /** That bot as the frame shows it, in place of the sample's. */
   bot?: Bot;
-  /** With no other bot in the team, as many as the sample has, or with more beside them. */
-  team?: "alone" | "sample" | "many";
+  /** With no other bot in the team, with one other, as many as the sample has, or with more beside them. */
+  team?: "alone" | "pair" | "sample" | "many";
   /**
    * How it stands with the server: `loading` while a bot's conversation was
    * never read, `incompatible` when it runs another version.
@@ -8837,9 +8846,11 @@ function QuickAccessFrame({
   const bots =
     size === "alone"
       ? listed.filter((item) => item.bot.id === botId)
-      : size === "many"
-        ? [...listed, ...moreBots(listed)]
-        : listed;
+      : size === "pair"
+        ? listed.filter((item) => item.bot.id === botId || item.bot.id === ids.wren)
+        : size === "many"
+          ? [...listed, ...moreBots(listed)]
+          : listed;
   const chosen = bots.find((item) => item.bot.id === chosenId);
   if (only.frame !== null && only.frame !== label) return null;
   return (
@@ -8927,6 +8938,66 @@ const moreBots = (bots: ReadonlyArray<BotItem>): ReadonlyArray<BotItem> =>
     },
   }));
 
+/** Quick access's head in each of the bots' colors, with the faces of others on it. */
+function BotHeadsFrame({ label }: { label: string }) {
+  const source = useSampleSource();
+  const [writing, setWriting] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const nowhere = useRef<HTMLDivElement>(null);
+  const leaving = useRef(false);
+  const listed = listedBots(source.data.roster ?? [], null, null);
+  const bots = botColors.flatMap((color, index): ReadonlyArray<BotItem> => {
+    const item = listed[index % listed.length];
+    if (item === undefined) return [];
+    const profile = { ...item.bot.profile, avatar: { ...item.bot.profile.avatar, color } };
+    return [{ ...item, bot: { ...item.bot, id: BotId.make(`head-${color}`), profile } }];
+  });
+  if (only.frame !== null && only.frame !== label) return null;
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Frame label={label} width={414} height={1360}>
+        <AvatarsAsleep value={offline}>
+          <div className="grid gap-4 p-4">
+            {bots.map((item, index) => (
+              <div key={item.bot.id} className={cn("overflow-hidden", floats)}>
+                <BotHead
+                  item={item}
+                  shown
+                  leaving={leaving}
+                  writing={writing}
+                  onOpenConversation={nothing}
+                  onClose={nothing}
+                >
+                  <div className="flex px-2 pb-2">
+                    <BotStrip
+                      bots={[...bots.slice(index), ...bots.slice(0, index)].slice(0, 9)}
+                      roster={[]}
+                      chosen={item.bot.id}
+                      onChoose={nothing}
+                      shown
+                      within={nowhere}
+                      controls=""
+                      composer={nowhere}
+                    />
+                  </div>
+                </BotHead>
+              </div>
+            ))}
+          </div>
+        </AvatarsAsleep>
+      </Frame>
+      <div className="flex gap-2">
+        <Button size="sm" variant="ghost" onClick={() => setWriting(!writing)}>
+          Write to it
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setOffline(!offline)}>
+          Out of reach
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** What quick access reads, as the settings show it, changed in place as the app would. */
 function LookingAtFrame({ label, initial }: { label: string; initial: LookingAtSettings }) {
   const [settings, setSettings] = useState(initial);
@@ -8963,10 +9034,11 @@ function QuickAccessSection() {
           team="many"
         />
         <QuickAccessFrame
-          label="One bot alone: its face beside its name"
+          label="One bot alone: nobody else to turn to"
           botId={ids.scout}
           team="alone"
         />
+        <QuickAccessFrame label="Two bots" botId={ids.scout} team="pair" />
         <QuickAccessFrame
           label="A conversation this device has nothing of yet: its shape, after a moment"
           botId={ids.wren}
@@ -8985,6 +9057,11 @@ function QuickAccessSection() {
         <QuickAccessFrame
           label="A bot waiting on an approval: the card is the conversation's own"
           botId={ids.atlas}
+        />
+        <QuickAccessFrame
+          label="A bot stopped by what only the person can fix: its head says it whole"
+          botId={ids.ledger}
+          bot={signedOut}
         />
         <QuickAccessFrame label="A bot at rest, with nothing said yet" botId={ids.moss} />
         <QuickAccessFrame
@@ -9034,6 +9111,7 @@ function QuickAccessSection() {
           botId={ids.scout}
           solid
         />
+        <BotHeadsFrame label="The head in every bot's color, with the others on it" />
       </div>
       <div className="mt-6 flex flex-wrap gap-4">
         <LookingAtFrame

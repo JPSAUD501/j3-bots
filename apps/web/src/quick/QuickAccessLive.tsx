@@ -50,7 +50,7 @@ import { useDesktopBrowserHere } from "../browser/desktop/state";
  * Marks the page as quick access's for as long as it is one: its background
  * is the window's see-through part, or the card's color where the window is
  * not see-through, and what the page opens over the card shows only while
- * the card does (index.css).
+ * the card does (quick.css).
  */
 function useQuickPage(solid: boolean, shown: boolean) {
   useLayoutEffect(() => {
