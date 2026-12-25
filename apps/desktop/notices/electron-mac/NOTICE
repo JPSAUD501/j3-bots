@@ -1,0 +1,11 @@
+Electron's macOS app brings two frameworks its own license files do not name,
+in Contents/Frameworks, as Electron built them. Its updater, Squirrel, uses
+them.
+
+Mantle (Mantle.framework)
+  License: MIT, in mantle.txt.
+  Source: https://github.com/Mantle/Mantle
+
+ReactiveObjC (ReactiveObjC.framework)
+  License: MIT, in reactiveobjc.txt.
+  Source: https://github.com/ReactiveCocoa/ReactiveObjC

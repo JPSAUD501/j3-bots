@@ -58,6 +58,7 @@ import { PairScreen } from "./screens/Pair.tsx";
 import { TelegramScreen } from "./screens/Telegram.tsx";
 import { RoomFormScreen } from "./screens/RoomForm.tsx";
 import { RoutineRunsScreen } from "./screens/RoutineRuns.tsx";
+import { LicensesScreen } from "./settings/Licenses.tsx";
 import { SettingsScreen } from "./settings/Settings.tsx";
 import { type ListedSetting, SettingListScreen } from "./settings/SettingList.tsx";
 import { SettingsPageScreen } from "./settings/SettingsPage.tsx";
@@ -176,6 +177,7 @@ export type Screens = {
   themeForm: { readonly themeId: ThemeId | null };
   whatsNew: undefined;
   usageDataSent: undefined;
+  licenses: undefined;
   backstage: undefined;
   secrets: AtSetting;
   secret: { readonly id: SecretId };
@@ -462,6 +464,11 @@ export function Main({ server }: { readonly server: URL }) {
                   name="usageDataSent"
                   component={UsageDataSentScreen}
                   options={{ title: t("usageData.sent.title") }}
+                />
+                <Stack.Screen
+                  name="licenses"
+                  component={LicensesScreen}
+                  options={{ title: t("settings.sub.licenses") }}
                 />
                 {/* The secrets' screens set their own titles. */}
                 <Stack.Screen name="secrets" component={SecretsScreen} />

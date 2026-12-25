@@ -5,11 +5,11 @@ import * as NodePath from "node:path";
 import type { Plugin } from "vite-plus";
 
 /**
- * The folder a build writes its inputs to, when set. `scripts/build-release.ts`
- * sets it to collect the third-party notices of what each bundle holds; other
- * builds write nothing.
+ * Where each build writes what went into it, as `<name>-<n>.json`, one file
+ * per output written, beside no output, so nothing that ships holds one. The
+ * third-party notices are made from it (scripts/notices.ts).
  */
-export const BUNDLE_INPUTS_FOLDER = "J3_BUNDLE_INPUTS";
+const BUNDLE_INPUTS = NodePath.resolve(import.meta.dirname, "../dist/bundle-inputs");
 
 /** One output of one build: what went into it, as the bundler names it. */
 interface BundleInputs {
@@ -21,29 +21,40 @@ interface BundleInputs {
   readonly assets: ReadonlyArray<string>;
 }
 
-/**
- * Records every module and asset that reached the output, after the bundler
- * has shaken out what nothing uses, into `<BUNDLE_INPUTS_FOLDER>/<name>-<n>.json`,
- * one file per output written, a worker's build among them. Works in Vite and
- * in tsdown, both on Rolldown.
- */
 // How many outputs each name has written, across every instance of the
 // plugin: a web worker's build has its own, and its outputs count on.
 const written = new Map<string, number>();
 
-/** Writes `inputs` as the next output of `name`, when a release build asks for them. */
+/** Writes `inputs` as the next output of `name`. The first of a build replaces those of the build before. */
 const record = (name: string, inputs: BundleInputs) => {
-  const folder = process.env[BUNDLE_INPUTS_FOLDER];
-  if (folder === undefined || folder === "") return;
   const outputs = (written.get(name) ?? 0) + 1;
   written.set(name, outputs);
-  NodeFS.mkdirSync(folder, { recursive: true });
+  NodeFS.mkdirSync(BUNDLE_INPUTS, { recursive: true });
+  if (outputs === 1) {
+    for (const file of recordsOf(name)) NodeFS.rmSync(file);
+  }
   NodeFS.writeFileSync(
-    NodePath.join(folder, `${name}-${outputs}.json`),
+    NodePath.join(BUNDLE_INPUTS, `${name}-${outputs}.json`),
     `${JSON.stringify(inputs, null, 2)}\n`,
   );
 };
 
+/** The files the last build of `name` wrote. */
+export const recordsOf = (name: string): ReadonlyArray<string> =>
+  NodeFS.existsSync(BUNDLE_INPUTS)
+    ? NodeFS.readdirSync(BUNDLE_INPUTS)
+        .filter(
+          (file) => file.startsWith(`${name}-`) && /^\d+\.json$/.test(file.slice(name.length + 1)),
+        )
+        .sort()
+        .map((file) => NodePath.join(BUNDLE_INPUTS, file))
+    : [];
+
+/**
+ * Records every module and asset that reached the output, after the bundler
+ * has shaken out what nothing uses. Works in Vite and in tsdown, both on
+ * Rolldown.
+ */
 export function bundleInputs(name: string): Plugin {
   return {
     name: "j3-bots:bundle-inputs",
@@ -74,6 +85,26 @@ export const installedFrom = (folder: string, name: string): string => {
   }
 };
 
+/**
+ * Records `packages`, which a build carries beside its bundle by a copy of its
+ * own, as inputs of `name`, so the notices hold them.
+ */
+export function copiedPackages(name: string, packages: ReadonlyArray<string>): Plugin {
+  return {
+    name: "j3-bots:copied-packages",
+    generateBundle() {
+      const root = process.cwd();
+      record(name, {
+        root,
+        modules: [],
+        assets: packages
+          .map((each) => NodePath.join(installedFrom(root, each), "package.json"))
+          .sort(),
+      });
+    },
+  };
+}
+
 /** Whether a package's manifest names packages it needs at run time. */
 const needsPackages = (manifest: unknown) =>
   typeof manifest === "object" &&
@@ -90,7 +121,7 @@ const needsPackages = (manifest: unknown) =>
  * finds it from the bundle. For a package that reads its own files at run
  * time, from beside its modules, which a bundle would leave behind. Each must
  * need no package of its own. Each is recorded as an input of `name`, so the
- * release's third-party notices hold it.
+ * third-party notices hold it.
  */
 export function carriedPackages(name: string, packages: ReadonlyArray<string>): Plugin {
   return {

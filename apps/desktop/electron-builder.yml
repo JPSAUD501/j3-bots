@@ -69,7 +69,8 @@ npmRebuild: false
 # there. The version is the installed package's.
 electronDownload:
   mirror: https://github.com/castlabs/electron-releases/releases/download/
-# Writes Electron's switches built into the binary, the set castlabs' VMP
+# Writes the package's licenses beside Electron's own (scripts/notices.ts at the
+# root), then Electron's switches built into the binary, the set castlabs' VMP
 # signing accepts (scripts/vmp.ts), and on macOS signs for VMP before the app
 # is code-signed; fails a package that lacks the server runtime its platform
 # needs, carries one where local mode does not run, or carries a source map.

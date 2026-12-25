@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Writes the release's license files as assets of the APK, on every release
+// build (plugins/licenses.js). What Gradle alone knows, each library the
+// release links and what its POM and its archive say of its license, goes to
+// scripts/android-licenses.ts as JSON; the script adds what Metro bundled, from the
+// bundle's source map, and fails the build for a library with no license.
+import groovy.json.JsonOutput
+import groovy.xml.XmlSlurper
+import java.util.zip.ZipInputStream
+import javax.inject.Inject
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+import org.gradle.process.ExecOperations
+
+abstract class ReleaseLicenses extends DefaultTask {
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @Inject
+    abstract ExecOperations getExec()
+
+    ReleaseLicenses() {
+        // The POMs are read as it runs, so no input says when they change.
+        outputs.upToDateWhen { false }
+    }
+
+    /**
+     * The license and notice files in an archive, and in the classes.jar an AAR
+     * holds. AndroidX keeps its own a folder deeper, one Apache License in each
+     * library, which the notices hold once.
+     */
+    static void licenseFiles(InputStream archive, Map<String, String> into) {
+        def zip = new ZipInputStream(archive)
+        for (def entry = zip.nextEntry; entry != null; entry = zip.nextEntry) {
+            if (entry.name == "classes.jar") licenseFiles(new ByteArrayInputStream(zip.readAllBytes()), into)
+            else if (entry.name ==~ /(?i)(META-INF\/)?(licen[cs]e|copying|notice)([.\-_][^\/]*)?/)
+                into.putIfAbsent(entry.name, new String(zip.readAllBytes(), "UTF-8"))
+        }
+    }
+
+    Object pomOf(String group, String name, String version) {
+        def result = project.dependencies.createArtifactResolutionQuery()
+            .forModule(group, name, version)
+            .withArtifacts(MavenModule, MavenPomArtifact)
+            .execute()
+        def file = result.resolvedComponents*.getArtifacts(MavenPomArtifact).flatten().findResult {
+            it.hasProperty("file") ? it.file : null
+        }
+        return file == null ? null : new XmlSlurper(false, false).parse(file)
+    }
+
+    /** What a library's POM says of its license, or the nearest of its parents that says. */
+    List<Map<String, String>> declared(String group, String name, String version) {
+        for (def pom = pomOf(group, name, version); pom != null;) {
+            def licenses = pom.licenses.license.collect {
+                [name: it.name.text().trim(), url: it.url.text().trim()]
+            }
+            if (!licenses.isEmpty()) return licenses
+            if (pom.parent.isEmpty()) return []
+            pom = pomOf(pom.parent.groupId.text().trim(), pom.parent.artifactId.text().trim(), pom.parent.version.text().trim())
+        }
+        return []
+    }
+
+    @TaskAction
+    void write() {
+        def incoming = project.configurations.getByName("releaseRuntimeClasspath").incoming
+        def archives = incoming.artifactView {
+            componentFilter { it instanceof ModuleComponentIdentifier }
+        }.artifacts.artifacts.groupBy { it.id.componentIdentifier }
+        def ids = incoming.resolutionResult.allComponents*.id
+        // A module that only names others, as a BOM does, puts nothing in the APK.
+        def libraries = ids.findAll { archives.containsKey(it) }.collect { id ->
+            def files = new TreeMap<String, String>()
+            archives[id].each { archive -> archive.file.withInputStream { licenseFiles(it, files) } }
+            [
+                name: "${id.group}:${id.module}".toString(),
+                version: id.version,
+                licenses: declared(id.group, id.module, id.version),
+                files: files,
+            ]
+        }
+        def projects = ids.findAll { it instanceof ProjectComponentIdentifier && it.projectPath != project.path }
+            .collect { project.rootProject.project(it.projectPath).projectDir.path }
+        def found = new File(temporaryDir, "libraries.json")
+        found.setText(JsonOutput.toJson([libraries: libraries, projects: projects]), "UTF-8")
+        exec.exec {
+            workingDir = new File(project.rootProject.projectDir, "../../..").canonicalFile
+            commandLine(
+                "node",
+                "scripts/android-licenses.ts",
+                project.layout.buildDirectory.file("generated/sourcemaps/react/release/index.android.bundle.map").get().asFile.path,
+                found.path,
+                outputDir.get().asFile.path,
+            )
+        }
+    }
+}
+
+def releaseLicenses = tasks.register("releaseLicenses", ReleaseLicenses) {
+    // Its map names every module in the bundle.
+    dependsOn("createBundleReleaseJsAndAssets")
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(releaseLicenses) { it.outputDir }
+}

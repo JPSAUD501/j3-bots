@@ -24,4 +24,4 @@ A character outside the subset, as in a bot's name in another script, is drawn i
 
 ## In a release
 
-`package.json` here is not a workspace package. It names the fonts and their license, so the release's third-party notices (`scripts/build-release.ts`) list them with the license files beside them, as they list any package a bundle holds.
+`package.json` here is not a workspace package. It names the fonts and their license, so the third-party notices (`scripts/notices.ts`) list them with the license files beside them, as they list any package a bundle holds.

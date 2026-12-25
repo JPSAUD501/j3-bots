@@ -2,8 +2,7 @@
 import { isProbablyReaderable, Readability } from "@mozilla/readability";
 
 // Reader mode, in the page (docs/architecture/browser.md, "Reader mode"):
-// built on its own (`dist/reader.js`, with Mozilla's Readability, Apache-2.0,
-// whose license the app carries in `dist/notices/readability`), and run by
+// built on its own (`dist/reader.js`, with Mozilla's Readability), and run by
 // the main process in a world of the page's own, apart from the page's
 // scripts (`reader.ts`). It says whether the page reads as an article, and
 // shows that article over the page, in a closed shadow root the page's

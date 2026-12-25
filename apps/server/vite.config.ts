@@ -106,7 +106,7 @@ export default defineConfig({
       ...codecFiles(),
     ],
     banner: { js: "#!/usr/bin/env node" },
-    // What the release's third-party notices are made from (scripts/build-release.ts),
+    // What the third-party notices are made from (scripts/notices.ts),
     // the release the j3-app skill describes, and what an error report may name.
     plugins: [
       bundleInputs("server"),

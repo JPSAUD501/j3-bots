@@ -129,7 +129,7 @@ export default defineConfig(({ mode }) => {
       pwa(),
       visualFrame(),
       releaseMedia(),
-      // What the release's third-party notices are made from (scripts/build-release.ts).
+      // What the third-party notices are made from (scripts/notices.ts).
       bundleInputs("web"),
       precompress(),
     ],

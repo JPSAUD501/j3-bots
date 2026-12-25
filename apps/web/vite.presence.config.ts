@@ -2,6 +2,7 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite-plus";
+import { bundleInputs } from "../../scripts/bundle-inputs.ts";
 
 /** The root size the client's stylesheet is written for: a page's own root size says nothing of the pointer's. */
 const ROOT_PIXELS = 16;
@@ -27,7 +28,7 @@ const pixels = (): Plugin => ({
 // one script, with its stylesheet inside, that the desktop app carries and runs in a world
 // of its own in the page. Apart from the client's build, which the server serves.
 export default defineConfig({
-  plugins: [react({ compiler: true }), tailwindcss(), pixels()],
+  plugins: [react({ compiler: true }), tailwindcss(), pixels(), bundleInputs("presence")],
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   // The client's own files (public/) are the server's to serve, not the page's.
   publicDir: false,

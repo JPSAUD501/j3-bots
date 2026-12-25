@@ -91,6 +91,7 @@ import { sampleBotApps, sampleBotAppServer } from "./sampleBotApps";
 import { ShellSourceProvider, type ShellSource } from "../shell/source";
 import { ordered, rowOf, type DraftEntry } from "./entries";
 import { ids, SAMPLE_NOW, sampleTeam, type SampleTeam } from "./sample";
+import { sampleLicenses } from "./sampleLicenses";
 import { sampleSentEvents } from "./usageData";
 import { sampleBrowser } from "./sampleBrowser";
 import { sampleSecrets, sampleSecretsIntents } from "./sampleSecrets";
@@ -1308,6 +1309,7 @@ function sampleIntents(
     signOutSite: () => Promise.resolve(true),
     signOutBrowser: () => Promise.resolve(true),
     usageData: { sent: () => Promise.resolve(sampleSentEvents), record: () => {} },
+    carriedLicenses: () => Promise.resolve(sampleLicenses),
     providerActions: sampleProviderActions,
     whatsNew: {
       view: whatsNewViews.opened,

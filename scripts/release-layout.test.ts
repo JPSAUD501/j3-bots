@@ -7,13 +7,13 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeZlib from "node:zlib";
 import { afterEach, describe, expect, it } from "vite-plus/test";
+import { readJson } from "./json.ts";
 import {
   PLATFORMS,
   type Platform,
   checkServerRuntime,
   nodePin,
   platformBuild,
-  readJson,
   stageServer,
   unpackNode,
 } from "./release-layout.ts";
@@ -139,7 +139,6 @@ const buildRuntime = (platform: Platform, version = "1.4.0") => {
     manifest: { version, platform, node: node.version, engine: "0.1.11" },
     node,
     serverBundle: serverBundle(),
-    root: ROOT,
     notices: "notices",
   });
   return stage;

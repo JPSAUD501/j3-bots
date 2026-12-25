@@ -1,0 +1,36 @@
+electron-builder makes the installer, and the uninstaller it leaves beside the
+app, with NSIS 3.0.4.1, and adds the plugins below, which run while it
+installs, updates or removes the app, and resources/elevate.exe, which an
+update uses to ask for an administrator's permission. All are unmodified.
+
+NSIS 3.0.4.1
+  License: zlib/libpng, with the bzip2 license and the Common Public License
+  1.0 for two of its compression modules, in nsis.txt.
+  Source: https://nsis.sourceforge.io
+UAC
+  License: zlib/libpng, in uac.txt.
+  Source: https://nsis.sourceforge.io/UAC_plug-in
+StdUtils 1.14
+  Copyright (C) 2004-2018 LoRd_MuldeR
+  License: GNU Lesser General Public License, version 2.1 or later, in
+  LGPL-2.1.txt, with its author's clarification in stdutils-clarification.txt.
+  It holds code of RHash (stdutils-rhash.txt) and BLAKE2
+  (stdutils-blake2.txt).
+  Source: https://github.com/lordmulder/stdutils
+Nsis7z 19.00
+  Copyright (c) 1999-2016 Igor Pavlov, Nik Medved, Marek Mizanin, Stuart Welch
+  License: it is built from 7-Zip's code, under the GNU Lesser General Public
+  License, version 2.1 or later, in LGPL-2.1.txt. Its own license file says
+  the LZMA SDK, whose code it also uses, is in the public domain.
+  Source: https://nsis.sourceforge.io/Nsis7z_plug-in and https://7-zip.org
+nsProcess, by Shengalts Aleksander, SpiderBanner and WinShell
+  Their authors publish them on the NSIS site with no license file. They are
+  built against NSIS's plugin interface, under the zlib/libpng license in
+  nsis.txt.
+  Source: https://nsis.sourceforge.io/NsProcess_plugin,
+  https://nsis.sourceforge.io/SpiderBanner_plug-in and
+  https://nsis.sourceforge.io/WinShell_plug-in
+elevate
+  Copyright (C) 2007 Johannes Passing
+  License: MIT, in elevate.txt.
+  Source: https://github.com/jpassing/elevate

@@ -5,13 +5,23 @@ import * as NodePath from "node:path";
 import { listPackage } from "@electron/asar";
 import { BUNDLED_EXTENSIONS } from "@j3-bots/browser/extensions";
 import { type AfterPackContext, Arch } from "electron-builder";
+import {
+  LICENSE_FILES,
+  READABLE_LICENSES,
+  bundled,
+  notices,
+  noticesIn,
+  writeLicenses,
+} from "../../../scripts/notices.ts";
 import { checkServerRuntime, isPlatform, platformBuild } from "../../../scripts/release-layout.ts";
 import { fuses, signForVmp } from "./vmp.ts";
 
 // electron-builder runs this for each package once its files are laid out,
 // before it signs and packs them (electron-builder.yml, `afterPack`). It
-// writes Electron's fuses, then on macOS signs for VMP, which must come
-// before the app is code-signed (scripts/vmp.ts).
+// writes J3 Bots' license and the third-party notices of what the package
+// holds (scripts/notices.ts), beside Electron's own. It then writes Electron's
+// fuses, and on macOS signs for VMP, which must come before the app is
+// code-signed (scripts/vmp.ts).
 // electron-builder only warns when a folder `extraResources` names is
 // missing, so this is what fails a build whose package would lack the input
 // hook screen recordings need, or local mode:
@@ -29,8 +39,99 @@ const sourceMapsIn = (folder: string, asar: string): ReadonlyArray<string> =>
     ...listPackage(asar, { isPack: false }).map((file) => `app.asar${file}`),
   ].filter((file) => file.endsWith(".map"));
 
+/** Electron's license and Chromium's, which electron-builder leaves in each package. */
+const ELECTRON_LICENSES = ["LICENSE.electron.txt", "LICENSES.chromium.html"];
+
+/**
+ * One package known to be in each part of the app a build of its own makes or
+ * copies: the main process, reader mode's script, what is copied beside them
+ * and the web client. The notices name each, or a build no longer records
+ * what it holds.
+ */
+const KNOWN_PACKAGES = [
+  "electron-updater",
+  "@mozilla/readability",
+  "playwright-core",
+  "uiohook-napi",
+  "react-dom",
+];
+
+const NOTICES_FOLDER = NodePath.join(import.meta.dirname, "..", "notices");
+
+/** What the packaging adds to the app for a platform, after this hook or from Electron's archive. */
+const addedByPackaging = (platform: string) => {
+  switch (platform) {
+    case "linux":
+      return noticesIn("The AppImage's own parts", NodePath.join(NOTICES_FOLDER, "appimage"));
+    case "win32":
+      return noticesIn("The installer's own parts", NodePath.join(NOTICES_FOLDER, "installer"));
+    default:
+      return noticesIn("Electron's updater", NodePath.join(NOTICES_FOLDER, "electron-mac"));
+  }
+};
+
+/**
+ * Writes the package's licenses where Electron's are: beside the executable,
+ * or among a macOS app's resources. The Licenses page reads the same from the
+ * web client's folder.
+ */
+const writePackageLicenses = (context: AfterPackContext, platform: string) => {
+  const resources = context.packager.getResourcesDir(context.appOutDir);
+  const mac = context.electronPlatformName === "darwin";
+  const folder = mac ? resources : context.appOutDir;
+  for (const file of ELECTRON_LICENSES) {
+    if (!NodeFS.existsSync(NodePath.join(folder, file))) {
+      throw new Error(`The ${platform} package lacks Electron's ${file}.`);
+    }
+  }
+  const inside = mac ? "" : "resources/";
+  const carriesServer = isPlatform(platform) && platformBuild(platform).serverRuntime;
+  const { packages, readable, text } = notices({
+    named: `J3 Bots ${context.packager.appInfo.version} for ${platform}, the desktop app`,
+    holder: "app",
+    inputs: [
+      ...bundled("desktop", `${inside}app.asar`),
+      ...bundled("presence", `${inside}app.asar`),
+      ...bundled("web", `${inside}web/dist`),
+    ],
+    others: [
+      {
+        title: "Electron and Chromium",
+        text: `Their licenses are in ${ELECTRON_LICENSES.join(" and ")}, beside these notices.`,
+      },
+      ...(carriesServer
+        ? [
+            {
+              title: "J3 Bots' server, with Node.js",
+              text: `The server the app runs on this computer has notices of its own, in ${inside}server-runtime/THIRD_PARTY_NOTICES.`,
+            },
+          ]
+        : []),
+      {
+        title: BUNDLED_EXTENSIONS.map(({ name }) => name).join(" and "),
+        text: `The extensions that come with J3 Browser, each with its license, are in ${inside}bundled-extensions, where NOTICE says what they are.`,
+      },
+      {
+        title: "J3 Link for Chrome",
+        text: `The extension has notices of its own, in ${inside}chrome-link/dist/THIRD_PARTY_NOTICES.`,
+      },
+      noticesIn("The input hook", NodePath.join(NOTICES_FOLDER, "uiohook")),
+      addedByPackaging(context.electronPlatformName),
+    ],
+  });
+  const missing = KNOWN_PACKAGES.filter((name) => !text.includes(`\n${name} `));
+  if (missing.length > 0) {
+    throw new Error(`The ${platform} package's notices do not name ${missing.join(", ")}.`);
+  }
+  writeLicenses(folder, text);
+  NodeFS.writeFileSync(NodePath.join(resources, "web", "dist", READABLE_LICENSES), readable);
+  console.log(`  • licenses        ${packages} third-party packages`);
+};
+
 export default async function afterPack(context: AfterPackContext): Promise<void> {
   const platform = `${context.electronPlatformName}-${Arch[context.arch]}`;
+  // Before anything is signed: on macOS the signatures cover the resources.
+  writePackageLicenses(context, platform);
   // Writing the fuses breaks the ad hoc signature an Apple Silicon binary needs to run at all.
   await context.packager.addElectronFuses(
     context,
@@ -86,13 +187,13 @@ export default async function afterPack(context: AfterPackContext): Promise<void
     }
     console.log(`  • extension       ${extension.name} ${extension.version}`);
   }
-  // J3 Link for Chrome (decision 0141), with its manifest and its license.
+  // J3 Link for Chrome (decision 0141), with its manifest and its licenses.
   const chromeLink = NodePath.join(
     context.packager.getResourcesDir(context.appOutDir),
     "chrome-link",
     "dist",
   );
-  for (const file of ["manifest.json", "background.js", "LICENSE"]) {
+  for (const file of ["manifest.json", "background.js", ...LICENSE_FILES]) {
     if (!NodeFS.existsSync(NodePath.join(chromeLink, file))) {
       throw new Error(`The ${platform} package lacks J3 Link for Chrome's ${file}.`);
     }

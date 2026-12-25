@@ -189,7 +189,7 @@ jobs:
             echo "build=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          touched=$(git diff --name-only "$base" HEAD | grep -E '^(apps/mobile/|packages/(client-runtime|contracts|design-tokens|i18n|release)/|patches/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/actions/android-native/|\.github/workflows/ci\.yml$)' || true)
+          touched=$(git diff --name-only "$base" HEAD | grep -E '^(apps/mobile/|packages/(client-runtime|contracts|design-tokens|i18n|release)/|patches/|scripts/(android-licenses|bundle-inputs|json|notices)\.ts$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/actions/android-native/|\.github/workflows/ci\.yml$)' || true)
           if [[ -n "$touched" ]]; then
             printf 'Building for:\n%s\n' "$touched"
             echo "build=true" >> "$GITHUB_OUTPUT"
@@ -212,10 +212,12 @@ jobs:
         with:
           gradle-cache: "true"
 
+      # With the release's assets, its licenses among them: a library with none
+      # fails here, not in the release.
       - name: Compile
         if: steps.changes.outputs.build == 'true'
         working-directory: apps/mobile/android
-        run: ./gradlew :app:compileReleaseSources --no-daemon -PreactNativeArchitectures=arm64-v8a
+        run: ./gradlew :app:compileReleaseSources :app:mergeReleaseAssets --no-daemon -PreactNativeArchitectures=arm64-v8a
 
       # The map of the bundle that step made, as the release takes it.
       - name: Stage the symbols

@@ -2,23 +2,15 @@
 import type { SettingsSaves } from "@j3-bots/client-runtime";
 import { USAGE_DATA_DOCS, type UsageDataSwitch } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, useReadable, useSaveFailed } from "@j3-bots/client-runtime/react";
-import { type SentEventLine, sentEventLines } from "@j3-bots/client-runtime/wording";
-import { layout, reanimatedSpring, springs } from "@j3-bots/design-tokens";
+import { sentEventLines } from "@j3-bots/client-runtime/wording";
+import { layout } from "@j3-bots/design-tokens";
 import { useNavigation } from "@react-navigation/native";
-import { ChevronRight, ExternalLink } from "lucide-react-native";
+import { ExternalLink } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
-import {
-  FadeIn,
-  FadeOut,
-  LinearTransition,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon.tsx";
-import { AnimatedView } from "../conversation/animated.ts";
+import { FoldedText } from "../components/FoldedText.tsx";
 import { Problem, Quiet, SkeletonRows } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Navigation } from "../navigation.tsx";
@@ -153,54 +145,8 @@ function SentEvents({ events }: { readonly events: ReadonlyArray<string> }) {
   return (
     <View>
       {sentEventLines(events, time).map((line) => (
-        <SentEvent key={line.id} line={line} />
+        <FoldedText key={line.id} title={line.title} note={line.time} text={line.json} />
       ))}
     </View>
-  );
-}
-
-/** What was sent fades in as its line opens and out as it closes; at once under reduced motion. */
-const opening = FadeIn.duration(180);
-const closing = FadeOut.duration(140);
-const slide = reanimatedSpring(springs.slide);
-/** The lines under it make room, and close up, on a spring. */
-const making = LinearTransition.springify()
-  .mass(slide.mass)
-  .stiffness(slide.stiffness)
-  .damping(slide.damping);
-const pop = reanimatedSpring(springs.pop);
-
-function SentEvent({ line }: { readonly line: SentEventLine }) {
-  const [open, setOpen] = useState(false);
-  const turn = useSharedValue(0);
-  useEffect(() => {
-    turn.set(withSpring(open ? 1 : 0, pop));
-  }, [open, turn]);
-  const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 90}deg` }] }));
-  return (
-    <AnimatedView layout={making}>
-      <PressScale
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((was) => !was)}
-        className="min-h-12 flex-row items-center gap-2"
-      >
-        <AnimatedView style={chevron}>
-          <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
-        </AnimatedView>
-        <Text className="min-w-0 flex-1 text-sm text-foreground">{line.title}</Text>
-        {line.time !== null && <Text className="text-xs text-muted-foreground">{line.time}</Text>}
-      </PressScale>
-      {open && (
-        <AnimatedView entering={opening} exiting={closing}>
-          <Text
-            selectable
-            className="mb-2 rounded-md bg-muted p-3 font-mono text-xs text-foreground"
-          >
-            {line.json}
-          </Text>
-        </AnimatedView>
-      )}
-    </AnimatedView>
   );
 }

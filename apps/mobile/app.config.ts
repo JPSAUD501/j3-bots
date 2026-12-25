@@ -236,6 +236,7 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
       "./plugins/accentColor.js",
       "./plugins/cleartextToPrivateHosts.js",
       "./plugins/foldInPlace.js",
+      "./plugins/licenses.js",
       "./plugins/notificationIcon.js",
       // Other apps' share sheets list J3 Bots on Android through the share
       // sheet's own activity (modules/share-sheet), with the bots as Direct

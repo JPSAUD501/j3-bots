@@ -10,7 +10,7 @@ J3 Bots is licensed under the GNU Affero General Public License, version 3 or la
 
 **The permission is not new legal text.** Its wording is taken from wger Flutter, an app under AGPL-3.0-or-later that ships through the App Store, with only the program's name changed. The file names the source.
 
-**A distribution carries its notices.** A release archive carries `LICENSE`, `APP-STORE-PERMISSION` and `THIRD_PARTY_NOTICES`, the license of everything in it that J3 Bots did not write, made from what its bundles hold ([decision 0015](0015-a-release-is-a-self-contained-archive.md)). Any other build that is given to people, such as a desktop or mobile package, carries the same before it is published.
+**A distribution carries its notices.** The server's archive, the desktop packages, the Android app and J3 Link for Chrome each carry `LICENSE`, `APP-STORE-PERMISSION` and `THIRD_PARTY_NOTICES`, the license of everything in it that J3 Bots did not write, made from what it holds ([Releasing](../operations/releasing.md#the-licenses-it-carries)). The apps show them in Settings, About, Licenses. Any other build that is given to people carries the same before it is published.
 
 ## Why
 
@@ -26,7 +26,6 @@ T3 Code, which J3 Bots runs but does not include or modify, is MIT licensed. Run
 
 - Companies that avoid AGPL software will not adopt or contribute to J3 Bots. Accepted.
 - Every first-party source file carries an SPDX identifier, and the lint step checks it.
-- The desktop packages the release workflow builds carry no third-party notices yet. No release has published them, and none may until they do.
 - A third-party dependency whose license does not allow app-store distribution cannot go into a store build, whatever J3 Bots' own permission says.
 - Commits made before the sign-off rule carry no sign-off. CI checks only the commits a pull request adds.
 - The project must not use T3 Code's or any other product's name or marks as its own. The names J3 Bots uses are listed in [Concepts: Names](../product/concepts.md#names).

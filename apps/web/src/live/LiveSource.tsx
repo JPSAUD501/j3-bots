@@ -176,6 +176,7 @@ import { useWorkFolds } from "./workFolds";
 import { readTemplate, useTemplateDrop } from "./templateFiles";
 import { updatable, useDesktopUpdate, useReportSaving } from "./appUpdate";
 import { useDiagnostics } from "./diagnostics";
+import { carriedLicenses } from "./licenses";
 import { channelSetting, useRemoteServerUpdate } from "./serverUpdate";
 import { useUpdatePrompt } from "./updatePrompt";
 import { useWhatsNew } from "./whatsNew";
@@ -2087,6 +2088,7 @@ function LiveShell({
         j3.usageDataSent().then((result) => (result._tag === "done" ? result.value : null)),
       record: j3.recordUsage,
     },
+    carriedLicenses,
     providerActions: providerActionsOf(j3),
     secrets: secretsIntents(j3, say, i18n, copySecret),
     telegram: j3.telegram,
