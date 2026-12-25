@@ -2,7 +2,7 @@
 import { reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import { ArrowDown, ArrowUp } from "lucide-react-native";
 import type { CardPlace } from "@j3-bots/client-runtime/presentation";
-import type { ConversationEnd } from "@j3-bots/client-runtime/react";
+import { type ConversationEnd, useEndPill } from "@j3-bots/client-runtime/react";
 import { useEffect } from "react";
 import { View } from "react-native";
 import { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -31,9 +31,10 @@ export function ToLatest({
   readonly waiting: { readonly place: CardPlace | null; readonly onPress: () => void } | null;
 }) {
   const { t } = useI18n();
-  const toCard = waiting !== null && (waiting.place === "above" || waiting.place === "below");
-  const fresh = !toCard && end.unseen > 0;
-  const shown = toCard || (!end.atEnd && (fresh || end.away));
+  // As it leaves it keeps what it said, so its words do not change under the motion.
+  const { shown, face } = useEndPill(end, waiting?.place ?? null);
+  const toCard = face === "card-above" || face === "card-below";
+  const fresh = face === "new";
   const worded = toCard || fresh;
   const progress = useSharedValue(0);
   useEffect(() => {
@@ -61,7 +62,7 @@ export function ToLatest({
                 ? t("timeline.newMessages")
                 : t("timeline.toLatest")
           }
-          onPress={toCard ? waiting.onPress : onPress}
+          onPress={toCard ? waiting?.onPress : onPress}
           className={`h-11 flex-row items-center justify-center gap-1.5 rounded-pill border border-border bg-surface ${worded ? "ps-4 pe-3.5" : "w-11"}`}
         >
           {worded && (
@@ -70,7 +71,7 @@ export function ToLatest({
             </Text>
           )}
           <Icon
-            icon={toCard && waiting.place === "above" ? ArrowUp : ArrowDown}
+            icon={face === "card-above" ? ArrowUp : ArrowDown}
             color={toCard ? "accent-waiting" : "accent-foreground"}
           />
         </PressScale>

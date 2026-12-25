@@ -3,7 +3,7 @@ import type { J3Client } from "@j3-bots/client-runtime";
 import { documentKind } from "@j3-bots/client-runtime/documents";
 import { showsImage } from "@j3-bots/client-runtime/presentation";
 import { type Attachment, INLINE_IMAGE_MEDIA_TYPES, type WorkImageId } from "@j3-bots/contracts";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useI18n } from "../app/context";
 import {
   AttachmentImagesProvider,
@@ -11,9 +11,15 @@ import {
   type ImageSource,
 } from "../components/attachmentImages";
 import { DocumentsProvider } from "../components/documents/documents";
-import { ImageViewer } from "../components/ImageViewer";
-import { deferred } from "../lib/deferred";
+import { deferred, preloadWhenIdle } from "../lib/deferred";
 import { deliverFile, reserveWindow } from "./openFile";
+
+/** Not part of the app's first load, but fetched soon after it, so a photo opens at once. */
+const imageViewer = deferred(
+  () => import("../components/ImageViewer").then((viewer) => viewer.ImageViewer),
+  (props) => props.image !== null,
+);
+const ImageViewer = imageViewer.Component;
 
 /** Opens only when the operator reads a document: not part of the app's first load. */
 const DocumentViewer = deferred(
@@ -42,6 +48,7 @@ export interface Attachments {
 /** Opens a conversation's files and images with `j3`, saying through `say` when one cannot be. */
 export function useAttachments(j3: J3Client, say: (text: string) => void): Attachments {
   const { t, locale } = useI18n();
+  useEffect(() => preloadWhenIdle(imageViewer.preload), []);
   // The image or document that shows over everything, opened from a conversation.
   const [viewing, setViewing] = useState<ImageSource | null>(null);
   const [reading, setReading] = useState<Attachment | null>(null);

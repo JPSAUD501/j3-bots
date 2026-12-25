@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Dialog } from "@base-ui/react/dialog";
-import type { Attachment } from "@j3-bots/contracts";
+import { type Attachment, ATTACHMENT_PREVIEW_EDGE } from "@j3-bots/contracts";
 import { DownloadIcon, XIcon } from "lucide-react";
+import { useState } from "react";
 import { useI18n } from "../app/context";
+import { cn } from "../lib/cn";
 import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
 import { type ImageSource, useImage } from "./attachmentImages";
 import { Button } from "./ui/button";
@@ -11,7 +13,9 @@ import { Icon } from "./ui/icon";
 /**
  * An image, over everything, as large as the window lets it be without
  * cropping: a file's, or one a bot looked at while it worked. Escape, a click
- * beside it or Close puts it away; a file's Save keeps a copy of it.
+ * beside it or Close puts it away; a file's Save keeps a copy of it. A photo
+ * starts as its preview, which its bubble has drawn already, and crosses to
+ * the whole of it.
  */
 export function ImageViewer({
   image,
@@ -57,6 +61,11 @@ function Shown({
 }) {
   const { t } = useI18n();
   const image = useImage(source);
+  const preview = useImage(
+    source._tag === "file" ? { _tag: "preview", attachment: source.attachment } : null,
+  );
+  const [drawn, setDrawn] = useState(false);
+  const failed = image?._tag === "failed";
   const name = source._tag === "file" ? source.attachment.name : t("work.image.title");
   return (
     <>
@@ -88,20 +97,32 @@ function Shown({
       </div>
       {/* A click beside the image closes it; one on the image does not. */}
       <div
-        className="flex min-h-0 flex-1 items-center justify-center p-4 pt-0"
+        className="grid [container-type:size] min-h-0 flex-1 grid-cols-1 grid-rows-1 place-items-center p-4 pt-0 *:[grid-area:1/1]"
         onClick={(event) => {
           if (event.target === event.currentTarget) onClose();
         }}
       >
+        {preview?._tag === "shown" && !failed && <Preview url={preview.url} leaving={drawn} />}
         {image?._tag === "shown" ? (
           <img
             src={image.url}
             alt={name}
-            className="max-h-full max-w-full rounded-md object-contain shadow-overlay"
+            onLoad={() => setDrawn(true)}
+            className={cn(
+              "max-h-full max-w-full rounded-md object-contain shadow-overlay transition-opacity duration-(--duration-state) ease-out",
+              !drawn && "opacity-0",
+            )}
           />
         ) : (
-          <p role="status" className="text-sm text-viewer-muted-foreground">
-            {image?._tag === "failed"
+          <p
+            role="status"
+            className={
+              preview?._tag === "shown" && !failed
+                ? "sr-only"
+                : "text-sm text-viewer-muted-foreground"
+            }
+          >
+            {failed
               ? source._tag === "file"
                 ? t("file.unreachable", { name })
                 : t("work.image.unavailable")
@@ -110,5 +131,41 @@ function Shown({
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * A photo's preview in the frame the photo itself will have, until that is
+ * drawn over it: as large as the window lets it be once the preview is a
+ * smaller copy, and its own size when the photo was no larger.
+ */
+function Preview({ url, leaving }: { url: string; leaving: boolean }) {
+  const [size, setSize] = useState<{ readonly width: number; readonly height: number } | null>(
+    null,
+  );
+  const scaled =
+    size !== null && Math.max(size.width, size.height) === ATTACHMENT_PREVIEW_EDGE
+      ? size.width / size.height
+      : null;
+  return (
+    <img
+      src={url}
+      alt=""
+      aria-hidden
+      onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
+        setSize({ width, height })
+      }
+      style={
+        scaled === null
+          ? undefined
+          : { width: `min(100cqw, 100cqh * ${scaled})`, aspectRatio: scaled }
+      }
+      className={cn(
+        "max-h-full max-w-full rounded-md transition-opacity duration-(--duration-state) ease-out",
+        size === null && "invisible",
+        // It goes once the photo has faded in over it, so the two never thin out together.
+        leaving && "opacity-0 delay-(--duration-state)",
+      )}
+    />
   );
 }

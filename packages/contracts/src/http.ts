@@ -272,6 +272,9 @@ export type ServerInfo = typeof ServerInfo.Type;
  */
 export const ATTACHMENT_PREVIEW_VERSION = 1;
 
+/** The longest edge of a preview, in pixels: a photo no larger is its own size there. */
+export const ATTACHMENT_PREVIEW_EDGE = 480;
+
 export const PairRequest = Schema.Struct({
   code: PairingCode,
   /**

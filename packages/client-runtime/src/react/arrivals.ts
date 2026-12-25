@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
-import { type ArrivalCounts, arrivedRows } from "../presentation/timeline.ts";
+import { type ArrivalCounts, arrivedRows, type CardPlace } from "../presentation/timeline.ts";
 
 const nothing: ReadonlySet<string> = new Set();
 
@@ -136,4 +136,34 @@ export function useConversationEnd(
     );
   }, []);
   return { atEnd: next.atEnd, away: next.away, unseen: next.unseen, follow };
+}
+
+/** What the pill over a conversation's end says: the card its bot waits on, what is new, or the way back. */
+type EndPillFace = "card-above" | "card-below" | "new" | "latest";
+
+/**
+ * The pill over the end of a conversation: whether it shows, and what it says.
+ * A card out of view that the bot waits on, at `card`, comes first; then,
+ * scrolled up, what others wrote since; then, well away from the end, the way
+ * back. What it said stays on it as it leaves, though it no longer holds.
+ */
+export function useEndPill(
+  end: ConversationEnd,
+  card: CardPlace | null,
+): { readonly shown: boolean; readonly face: EndPillFace } {
+  const now: EndPillFace | null =
+    card === "above"
+      ? "card-above"
+      : card === "below"
+        ? "card-below"
+        : end.atEnd
+          ? null
+          : end.unseen > 0
+            ? "new"
+            : end.away
+              ? "latest"
+              : null;
+  const [face, setFace] = useState<EndPillFace>("latest");
+  if (now !== null && now !== face) setFace(now);
+  return { shown: now !== null, face: now ?? face };
 }

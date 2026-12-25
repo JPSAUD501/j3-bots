@@ -322,6 +322,7 @@ export {
   type ConversationEnd,
   useArrivals,
   useConversationEnd,
+  useEndPill,
   useRestored,
 } from "./arrivals.ts";
 export {

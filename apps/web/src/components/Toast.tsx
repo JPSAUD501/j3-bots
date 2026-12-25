@@ -17,9 +17,13 @@ export interface Notice {
  * and asks nothing of the operator: what they can act on stays where they
  * act, until they do. The region is always there, so each new notice is
  * announced once. It sits at the top, clear of the composer however tall that
- * grows, drops in on `pop` and lifts away on the quicker `out` ease.
+ * grows, drops in on `pop` and lifts away on the quicker `out` ease, as the
+ * next one drops in when there is one.
  */
 export function Toast({ notice, onDone }: { notice: Notice | null; onDone: () => void }) {
+  // The one shown, last, and any before it still on their way out.
+  const [drawn, setDrawn] = useState<ReadonlyArray<Notice>>([]);
+  if (notice !== null && drawn.at(-1)?.id !== notice.id) setDrawn([...drawn, notice]);
   return (
     // `aria-live` keeps the region heard while a modal hides the rest of the
     // page from assistive tech: Base UI leaves out every `[aria-live]` element.
@@ -27,32 +31,47 @@ export function Toast({ notice, onDone }: { notice: Notice | null; onDone: () =>
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      className="pointer-events-none fixed inset-x-4 top-[calc(max(var(--inset-top),var(--controls-height))+--spacing(3))] z-50 flex justify-center"
+      className="pointer-events-none fixed inset-x-4 top-[calc(max(var(--inset-top),var(--controls-height))+--spacing(3))] z-50 grid items-start justify-items-center"
     >
-      {notice && <Shown key={notice.id} notice={notice} onDone={onDone} />}
+      {drawn.map(({ id, text }) => (
+        <Shown
+          key={id}
+          text={text}
+          leaving={id !== notice?.id}
+          onDone={onDone}
+          onGone={() => setDrawn((kept) => kept.filter((one) => one.id !== id))}
+        />
+      ))}
     </div>
   );
 }
 
-function Shown({ notice, onDone }: { notice: Notice; onDone: () => void }) {
-  // The notice keeps its time, however often `onDone` is a new function.
-  const done = useEffectEvent(onDone);
-  const [leaving, setLeaving] = useState(false);
+function Shown({
+  text,
+  leaving,
+  onDone,
+  onGone,
+}: {
+  text: string;
+  leaving: boolean;
+  /** It has been shown for long enough. */
+  onDone: () => void;
+  /** It has left, and is no longer drawn. */
+  onGone: () => void;
+}) {
+  // The notice keeps its time, however often these are new functions.
+  const next = useEffectEvent(leaving ? onGone : onDone);
   useEffect(() => {
-    const timer = window.setTimeout(() => setLeaving(true), SHOWN_FOR);
-    return () => window.clearTimeout(timer);
-  }, []);
-  useEffect(() => {
-    if (!leaving) return;
-    const timer = window.setTimeout(done, motion.state);
+    const timer = window.setTimeout(next, leaving ? motion.state : SHOWN_FOR);
     return () => window.clearTimeout(timer);
   }, [leaving]);
   return (
     <p
+      aria-hidden={leaving}
       data-leaving={leaving ? "" : undefined}
-      className="max-w-sm animate-[toast-in_var(--duration-pop)_var(--ease-pop)] rounded-lg bg-foreground px-4 py-2.5 text-sm text-background shadow-overlay data-leaving:animate-[toast-out_var(--duration-state)_var(--ease-out)_forwards]"
+      className="max-w-sm rounded-lg bg-foreground px-4 py-2.5 text-sm text-background shadow-overlay transition-[opacity,translate,scale] duration-(--duration-pop) ease-pop [grid-area:1/1] data-leaving:-translate-y-2 data-leaving:scale-98 data-leaving:opacity-0 data-leaving:duration-(--duration-state) data-leaving:ease-out starting:-translate-y-3 starting:scale-96 starting:opacity-0"
     >
-      {notice.text}
+      {text}
     </p>
   );
 }
