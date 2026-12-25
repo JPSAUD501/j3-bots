@@ -1047,7 +1047,7 @@ function sampleIntents(
         ...s,
         roster: s.roster.filter((item) => !(item._tag === "bot" && item.bot.id === botId)),
       })),
-    updateSettings: (change) =>
+    updateSettings: (change) => {
       update((s): State => {
         switch (change.section) {
           case "profile":
@@ -1136,7 +1136,10 @@ function sampleIntents(
               },
             };
         }
-      }),
+      });
+      return Promise.resolve(true);
+    },
+    settingNotSaved: () => undefined,
     setSettingsOpen: (open) => update((s) => ({ ...s, settingsOpen: open })),
     showSettingsPlace: (settingsPlace) => update((s) => ({ ...s, settingsPlace })),
     startPairing: () =>

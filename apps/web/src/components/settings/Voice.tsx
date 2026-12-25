@@ -30,7 +30,7 @@ import {
   MicIcon,
   XIcon,
 } from "lucide-react";
-import { type RefObject, useEffect, useId, useRef, useState } from "react";
+import { type RefObject, use, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { useLoadedHandle } from "../../lib/useLoadedHandle";
@@ -44,6 +44,7 @@ import { lineField } from "../ui/field";
 import { Select } from "../ui/select";
 import { SkeletonRows } from "../ui/skeleton";
 import { Icon } from "../ui/icon";
+import { NotSaved } from "./notSaved";
 import {
   OfflineLine,
   PlaceLink,
@@ -383,6 +384,7 @@ function CloudKey({
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<"save" | "remove" | null>(null);
+  const notSaved = use(NotSaved);
   const name = CLOUD_PROVIDER_NAMES[provider];
   const set = (value: Redacted.Redacted<string> | null) => {
     if (busy || !connected) return;
@@ -390,8 +392,10 @@ function CloudKey({
     setFailure(null);
     void onSet(provider, value).then((result) => {
       setBusy(false);
-      if (result._tag === "failed") setFailure(value === null ? "remove" : "save");
-      else if (value !== null) setKey("");
+      if (result._tag === "failed") {
+        setFailure(value === null ? "remove" : "save");
+        notSaved();
+      } else if (value !== null) setKey("");
     });
   };
   if (saved === null) return <SkeletonRows count={1} />;

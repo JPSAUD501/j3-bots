@@ -3877,6 +3877,8 @@ const sentences = {
   "settings.save": "Salvar",
   "settings.saved": "Salvo",
   "settings.saveFailed": "Não foi salvo. Tente de novo.",
+  "settings.changeFailed":
+    "Uma alteração que você fez nas Configurações não foi salva. Faça de novo por lá.",
   "settings.save.offline":
     "Salvar fica disponível quando este dispositivo voltar a se conectar ao J3 Bots.",
   "settings.notifications.enabled": "Receber notificações",
@@ -4927,6 +4929,7 @@ const sentences = {
     "{name} ainda não pode usar nenhum conector. Peça para {name} adicionar um.",
   "details.connectors.manage": "Gerenciar",
 
+  "change.last": "Última alteração",
   "change.by": "{who} · {when}",
   "change.byYou": "Você",
   "change.byRemovedBot": "Um bot removido",
@@ -4954,7 +4957,6 @@ const sentences = {
   "skills.save": "Salvar",
   "skills.saving": "Salvando…",
   "skills.saved": "Salva.",
-  "skills.lastChange": "Última alteração",
   "skills.loadFailed": "Não foi possível ler a skill.",
   "skills.remove": "Remover",
   "skills.remove.title": "Remover {name}?",

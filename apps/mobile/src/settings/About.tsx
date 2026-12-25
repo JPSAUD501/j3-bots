@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { usageDataSwitch } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, useReadable, useSettings } from "@j3-bots/client-runtime/react";
-import { Section } from "../components/form.tsx";
+import { Quiet, Section } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
 import { PhoneUpdatePanel, ServerUpdatePanel } from "../update/UpdatePanels.tsx";
 import { WhatsNewSection } from "../update/WhatsNew.tsx";
@@ -45,6 +45,7 @@ function PrivacySection({ connected }: { readonly connected: boolean }) {
   return (
     <Section title={t("about.privacy")}>
       {usageData !== null && <UsageDataRow view={usageData} connected={connected} />}
+      {usageData !== null && !connected && <Quiet>{t("settings.save.offline")}</Quiet>}
       {diagnostics && <DiagnosticsRow />}
     </Section>
   );

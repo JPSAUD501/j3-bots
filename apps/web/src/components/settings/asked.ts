@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from "react";
+import { use, useState } from "react";
 import { useI18n } from "../../app/context";
+import { NotSaved } from "./notSaved";
 
 /**
  * A setting kept by what answers `change` with what now holds, or null when
@@ -12,6 +13,7 @@ export function useAsked<Value extends string | boolean>(
   change: (value: Value) => Promise<Value | null>,
 ) {
   const { t } = useI18n();
+  const notSaved = use(NotSaved);
   const [asked, setAsked] = useState<Value | null>(null);
   const [failed, setFailed] = useState(false);
   const ask = (value: Value) => {
@@ -21,6 +23,7 @@ export function useAsked<Value extends string | boolean>(
     void change(value).then((now) => {
       setAsked(null);
       setFailed(now !== value);
+      if (now !== value) notSaved();
     });
   };
   return {

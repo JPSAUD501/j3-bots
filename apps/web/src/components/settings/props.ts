@@ -5,6 +5,7 @@ import type { ShellData, ShellIntents } from "../../shell/data";
 export type SettingsIntents = Pick<
   ShellIntents,
   | "updateSettings"
+  | "settingNotSaved"
   | "setSettingsOpen"
   | "showSettingsPlace"
   | "connectorActions"

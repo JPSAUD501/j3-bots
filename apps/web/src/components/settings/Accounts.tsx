@@ -322,7 +322,7 @@ export function AccountsAdvancedPage({ data, intents }: SettingsProps) {
         {compaction !== undefined && (
           <SettingSelect
             setting="idleCompaction"
-            hint={t(`accounts.compaction.${compaction}.hint`)}
+            hint={(shown) => t(`accounts.compaction.${shown}.hint`)}
             value={compaction}
             options={idleCompactions.map((each) => ({
               value: each,

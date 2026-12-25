@@ -1267,7 +1267,7 @@ function LiveShell({
   // or room, whose newest entry is what the notification was about, if the
   // window still follows the pairing that received it and the roster still
   // lists what it is about. Settings, the details and the dialogs over it
-  // close, and the profile form in Settings keeps what the operator typed.
+  // close, and what the operator typed in Settings is saved as it closes.
   // New bot holding a name, and the bot editor or the memory viewer holding
   // an edit, stay open, with the conversation opened under them: the click
   // never throws typing away, and closing the dialog lands on what the
@@ -2040,7 +2040,10 @@ function LiveShell({
         if (result._tag === "failed" && stillPaired()) say(t("details.deleteFailed", { name }));
       });
     },
-    updateSettings: (change) => void j3.updateSettings(change),
+    updateSettings: (change) => j3.updateSettings(change).then((result) => result._tag === "done"),
+    settingNotSaved: () => {
+      if (stillPaired()) say(t("settings.changeFailed"));
+    },
     setSettingsOpen,
     showSettingsPlace: setSettingsPlace,
     startPairing: () =>
@@ -2166,7 +2169,9 @@ function LiveShell({
     );
   }
 
-  const modelStars = modelStarsOf(data.settings, intents.updateSettings);
+  const modelStars = modelStarsOf(data.settings, (change) =>
+    orSay(j3.updateSettings(change), t("roster.changeFailed")),
+  );
   return (
     <ShellSourceProvider source={{ data, intents, browser: j3 }}>
       {attachments.host(children)}

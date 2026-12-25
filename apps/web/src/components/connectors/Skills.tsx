@@ -152,7 +152,7 @@ export function SkillPage({
         <dd>{skillScopeText(skill.scope, bots, i18n)}</dd>
         {changed !== null && (
           <>
-            <dt className="text-muted-foreground">{t("skills.lastChange")}</dt>
+            <dt className="text-muted-foreground">{t("change.last")}</dt>
             <dd>{changed}</dd>
           </>
         )}

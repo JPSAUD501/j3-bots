@@ -1894,7 +1894,7 @@ export const tools = {
     "list_secrets",
     [
       "List the secrets your user lets you use: each one's reference, whether it is a login, a single value, an address or a payment card, and for a login the exact origins (scheme, host and port) it is for. Never a value.",
-      "Returns `unavailable` while their secrets cannot be read: tell them to open Secrets in their app, and go on with what does not need one.",
+      "Returns `unavailable` while their secrets cannot be read: tell them to open Settings → Passwords and secrets in their app, and go on with what does not need one.",
     ],
     NoInput,
   ),
@@ -2216,7 +2216,7 @@ export const FILL_NOTES: Readonly<
   listed:
     "Use a secret only by its reference. Fill a login only into a page of one of its origins.",
   "secrets-unavailable":
-    "Your user's secrets cannot be read right now. Tell them to open Secrets in their app.",
+    "Your user's secrets cannot be read right now. Tell them to open Settings → Passwords and secrets in their app.",
   "no-access":
     "Your browser is off, so nothing was typed. Your user can turn it on in your details, under Settings.",
   "unknown-login":

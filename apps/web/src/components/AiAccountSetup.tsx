@@ -17,10 +17,12 @@ import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import { aiAccountName } from "@j3-bots/client-runtime/wording";
 import { type EngineStatus, type SignInHarness } from "@j3-bots/contracts";
 import { PlusIcon, XIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, use, useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { AiAccountRow, type WebAiConnect } from "./AiConnect";
 import type { ProviderActions } from "./ProviderFix";
+import { useAskedSwitch } from "./settings/asked";
+import { NotSaved } from "./settings/notSaved";
 import { PlaceLink } from "./settings/rows";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm";
@@ -69,6 +71,7 @@ export function SetUpAccountList({
             key={entry.provider.id}
             ai={ai}
             entry={entry}
+            actions={actions}
             stale={stale}
             onOpen={onOpen}
           >
@@ -81,22 +84,33 @@ export function SetUpAccountList({
   );
 }
 
-/** One account the operator set up: its sign-in row, and under it the way to what they set up of it. */
+/**
+ * One account the operator set up: its sign-in row, and under it the way to
+ * what they set up of it. One that is off is turned on right here, where the
+ * words about a bot that waits for it send them; the switch then stays until
+ * they leave, as the way back.
+ */
 function SetUpAccountRow({
   ai,
   entry,
+  actions,
   stale,
   onOpen,
   children,
 }: {
   readonly ai: WebAiConnect;
   readonly entry: SetUpAccount;
+  readonly actions: ProviderActions;
   readonly stale: boolean;
   readonly onOpen: (place: SettingsPlace) => void;
   readonly children?: ReactNode;
 }) {
   const { t } = useI18n();
   const model = useAiAccountModel(entry.account, ai.input);
+  const name = aiAccountName(ai.engine, entry.account);
+  const off = !entry.setup.enabled;
+  const [wasOff, setWasOff] = useState(off);
+  if (off && !wasOff) setWasOff(true);
   return (
     <AiAccountRow
       ai={ai}
@@ -104,14 +118,17 @@ function SetUpAccountRow({
       paths
       stale={stale}
       setup={
-        <PlaceLink
-          to={{
-            page: "accounts",
-            sub: { _tag: "account", providerId: entry.provider.id },
-          }}
-          label={t("accounts.options", { name: aiAccountName(ai.engine, entry.account) })}
-          onOpen={onOpen}
-        />
+        <>
+          {wasOff && <AccountSwitch entry={entry} name={name} readOnly={stale} actions={actions} />}
+          <PlaceLink
+            to={{
+              page: "accounts",
+              sub: { _tag: "account", providerId: entry.provider.id },
+            }}
+            label={t("accounts.options", { name })}
+            onOpen={onOpen}
+          />
+        </>
       }
     >
       {children}
@@ -139,47 +156,9 @@ export function AccountSetup({
   /** Edits already typed, as the gallery shows the form. */
   readonly defaultEdits?: AccountEdits;
 }) {
-  const { t } = useI18n();
-  const { provider, setup } = entry;
-  const switchId = useId();
-  const hintId = useId();
-  /** What was asked, shown until the account says it holds or the server refuses it. */
-  const [asked, setAsked] = useState<{ readonly on: boolean; readonly took: boolean } | null>(null);
-  const [failed, setFailed] = useState(false);
-  if (asked !== null && asked.took && asked.on === setup.enabled) setAsked(null);
-  const enabled = asked?.on ?? setup.enabled;
-  const toggle = (on: boolean) => {
-    setAsked({ on, took: false });
-    setFailed(false);
-    void actions.setUpAccount(provider.id, { enabled: on }).then((took) => {
-      setAsked(took ? { on, took } : null);
-      setFailed(!took);
-    });
-  };
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-start gap-4">
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <label htmlFor={switchId} className="text-sm">
-              {t("accounts.use", { name })}
-            </label>
-            <span id={hintId} className="text-2xs text-pretty text-muted-foreground">
-              {t(enabled ? "accounts.on" : "accounts.off")}
-            </span>
-          </span>
-          <Switch
-            id={switchId}
-            checked={enabled}
-            readOnly={readOnly || asked !== null}
-            aria-describedby={hintId}
-            onCheckedChange={toggle}
-          />
-        </div>
-        <p role="status" className="text-xs text-blocked empty:sr-only">
-          {failed && t("accounts.saveFailed")}
-        </p>
-      </div>
+      <AccountSwitch entry={entry} name={name} readOnly={readOnly} actions={actions} />
       <AccountForm
         entry={entry}
         name={name}
@@ -187,6 +166,50 @@ export function AccountSetup({
         actions={actions}
         defaultEdits={defaultEdits}
       />
+    </div>
+  );
+}
+
+/** Whether bots use the account, and what turning it off does, or did. */
+function AccountSwitch({
+  entry: { provider, setup },
+  name,
+  readOnly,
+  actions,
+}: {
+  readonly entry: SetUpAccount;
+  readonly name: string;
+  readonly readOnly: boolean;
+  readonly actions: ProviderActions;
+}) {
+  const { t } = useI18n();
+  const switchId = useId();
+  const hintId = useId();
+  const use = useAskedSwitch(setup.enabled, (enabled) =>
+    actions.setUpAccount(provider.id, { enabled }).then((took) => (took ? enabled : null)),
+  );
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-start gap-4">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <label htmlFor={switchId} className="text-sm">
+            {t("accounts.use", { name })}
+          </label>
+          <span id={hintId} className="text-2xs text-pretty text-muted-foreground">
+            {t(use.checked ? "accounts.on" : "accounts.off")}
+          </span>
+        </span>
+        <Switch
+          id={switchId}
+          checked={use.checked}
+          readOnly={readOnly || use.readOnly}
+          aria-describedby={hintId}
+          onCheckedChange={use.onChange}
+        />
+      </div>
+      <p role="status" className="text-xs text-blocked empty:sr-only">
+        {use.problem}
+      </p>
     </div>
   );
 }
@@ -212,6 +235,7 @@ function AccountForm({
   readonly defaultEdits: AccountEdits;
 }) {
   const { t } = useI18n();
+  const notSaved = use(NotSaved);
   const { provider, setup } = entry;
   const ids = {
     name: useId(),
@@ -261,6 +285,7 @@ function AccountForm({
     void actions.setUpAccount(provider.id, patch.changes).then((took) => {
       setSaving(took ? "idle" : "failed");
       if (took) setEdits(noAccountEdits);
+      else notSaved();
     });
   };
   return (
@@ -411,9 +436,10 @@ function AccountForm({
         confirm={t("accounts.remove.confirm")}
         onConfirm={() => {
           setRemoval("asking");
-          void actions
-            .removeAccount(provider.id)
-            .then((took) => setRemoval(took ? "idle" : "failed"));
+          void actions.removeAccount(provider.id).then((took) => {
+            setRemoval(took ? "idle" : "failed");
+            if (!took) notSaved();
+          });
         }}
       />
     </form>

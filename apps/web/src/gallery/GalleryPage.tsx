@@ -338,11 +338,9 @@ import { ConnectionsSection } from "../components/ConnectionsSection";
 import type { LocalProviderSetup } from "../components/ProviderSetup";
 import { UsageSection } from "../components/UsageSection";
 import { SecretAskCard } from "../components/SecretAskCard";
-import { askAccessOf } from "../components/secrets/parts";
+import { askAccessOf, type SecretsAccess } from "../components/secrets/parts";
 import { MiniAppPanel } from "../miniApp/MiniAppPanel";
 import type { MiniAppCardIntents } from "../miniApp/WaitingCard";
-import { type LeakDetection } from "../components/secrets/Checkup";
-import { SecretsSection } from "../components/secrets/SecretsSection";
 import { WorkFold } from "../components/WorkFold";
 import type { DictationSource } from "../components/Dictation";
 import { VoicePage, VoiceTest } from "../components/settings/Voice";
@@ -459,6 +457,8 @@ const team = sampleTeam(SAMPLE_NOW);
 const variants = galleryVariants(SAMPLE_NOW);
 const bots = team.roster.flatMap((item) => (item._tag === "bot" ? [item.bot] : []));
 const nothing = () => {};
+/** A changed setting, as if the server had kept it. */
+const settingSaved = () => Promise.resolve(true);
 /** A room with no work under way: it offers no Stop. */
 const restingRoom: Room = {
   ...team.room,
@@ -6417,12 +6417,15 @@ function SettingsFrame({
   wide,
   at = null,
   height = 640,
+  secrets,
   app,
 }: {
   label: string;
   wide: boolean;
   at?: SettingsPlace | null;
   height?: number;
+  /** In place of the sample's own. */
+  secrets?: SecretsAccess;
   /** What only the desktop app gives Settings. */
   app?: Pick<
     ShellIntents,
@@ -6436,9 +6439,14 @@ function SettingsFrame({
       <Dialog.Root>
         <div className="flex h-full flex-col bg-surface">
           <SettingsPanel
-            data={{ ...source.data, settingsPlace: shown }}
+            data={{
+              ...source.data,
+              secrets: secrets?.view ?? source.data.secrets,
+              settingsPlace: shown,
+            }}
             intents={{
               ...source.intents,
+              secrets: secrets?.intents ?? source.intents.secrets,
               showSettingsPlace: setShown,
               serverUpdate: serverUpdate(said(serverStatuses.available)),
               ...app,
@@ -6715,7 +6723,7 @@ function SettingsPagesSection() {
             settings={{ ...team.settings, voice: { ...sampleVoiceSettings, provider: null } }}
             save={{ _tag: "idle" }}
             connected
-            onSave={nothing}
+            onSave={settingSaved}
             voice={sampleVoiceWith({ openai: false, xai: false, openrouter: false })}
             onOpen={nothing}
           />
@@ -6730,7 +6738,7 @@ function SettingsPagesSection() {
             settings={{ ...team.settings, voice: { ...sampleVoiceSettings, provider: "xai" } }}
             save={{ _tag: "idle" }}
             connected
-            onSave={nothing}
+            onSave={settingSaved}
             voice={sampleVoiceWith({ openai: false, xai: false, openrouter: false })}
             onOpen={nothing}
           />
@@ -6754,7 +6762,7 @@ function SettingsPagesSection() {
             }}
             save={{ _tag: "idle" }}
             connected
-            onSave={nothing}
+            onSave={settingSaved}
             voice={sampleVoice}
             onOpen={nothing}
           />
@@ -6963,15 +6971,7 @@ function SecretsGallerySection() {
   const empty = useSampleSecrets({ state: "ready", now });
   const unreadable = useSampleSecrets({ state: "unreadable", now });
   const newer = useSampleSecrets({ state: "newer", now });
-  // The checkup's switch for leak checks, which saves at once.
-  const [detecting, setDetecting] = useState(true);
-  const leakDetection: LeakDetection = {
-    on: detecting,
-    saved: true,
-    readOnly: false,
-    problem: null,
-    onChange: setDetecting,
-  };
+  const at: SettingsPlace = { page: "secrets", sub: null };
   return (
     <Section title="Settings: secrets">
       <div className="flex flex-wrap gap-4">
@@ -6980,71 +6980,41 @@ function SecretsGallerySection() {
           wide
           at={{ page: "secrets", sub: { _tag: "checkup" } }}
         />
-        <Frame
-          padded
+        <SettingsFrame
           label="Saved: two logins and a value; open one for its page"
-          width={420}
+          wide={false}
+          at={at}
           height={520}
-        >
-          <SecretsSection
-            secrets={saved}
-            personLogins
-            checkup
-            leakDetection={leakDetection}
-            addresses
-            cards
-            onOpenPlace={nothing}
-          />
-        </Frame>
-        <Frame
-          padded
+          secrets={saved}
+        />
+        <SettingsFrame
           label="Out of reach: a secret's page says why who may use it, and Delete, wait"
-          width={420}
+          wide={false}
+          at={at}
           height={520}
-        >
-          <SecretsSection
-            secrets={offline}
-            personLogins
-            checkup
-            leakDetection={leakDetection}
-            addresses
-            cards
-            onOpenPlace={nothing}
-          />
-        </Frame>
-        <Frame padded label="None saved yet; Add a secret opens the form" width={420} height={640}>
-          <SecretsSection
-            secrets={empty}
-            personLogins
-            checkup
-            leakDetection={leakDetection}
-            addresses
-            cards
-            onOpenPlace={nothing}
-          />
-        </Frame>
-        <Frame padded label="The key file is missing" width={420} height={200}>
-          <SecretsSection
-            secrets={unreadable}
-            personLogins
-            checkup
-            leakDetection={leakDetection}
-            addresses
-            cards
-            onOpenPlace={nothing}
-          />
-        </Frame>
-        <Frame padded label="Changed by a newer release" width={420} height={180}>
-          <SecretsSection
-            secrets={newer}
-            personLogins
-            checkup
-            leakDetection={leakDetection}
-            addresses
-            cards
-            onOpenPlace={nothing}
-          />
-        </Frame>
+          secrets={offline}
+        />
+        <SettingsFrame
+          label="None saved yet; Add a secret opens the form"
+          wide={false}
+          at={at}
+          height={640}
+          secrets={empty}
+        />
+        <SettingsFrame
+          label="The key file is missing"
+          wide={false}
+          at={at}
+          height={240}
+          secrets={unreadable}
+        />
+        <SettingsFrame
+          label="Changed by a newer release"
+          wide={false}
+          at={at}
+          height={240}
+          secrets={newer}
+        />
       </div>
     </Section>
   );
@@ -7067,7 +7037,7 @@ function PrivacyFrame({
       <Privacy
         data={{ ...data, connected: true, settings: { ...team.settings, telemetry: setting } }}
         intents={{
-          updateSettings: nothing,
+          updateSettings: settingSaved,
           usageData: { sent: () => Promise.resolve(sampleSentEvents), record: nothing },
           diagnostics: sampleDiagnostics,
         }}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { ConnectorId, ProviderId, Skill } from "@j3-bots/contracts";
+import type { ConnectorId, ProviderId, SecretId, Skill } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
 
 /**
@@ -33,7 +33,15 @@ interface SubPages {
         readonly signIn: boolean;
       }
     | { readonly _tag: "skill"; readonly scope: Skill["scope"]; readonly name: Skill["name"] };
-  readonly secrets: { readonly _tag: "checkup" };
+  readonly secrets:
+    | { readonly _tag: "checkup" }
+    | { readonly _tag: "add" }
+    | {
+        readonly _tag: "secret";
+        readonly secretId: SecretId;
+        /** What listed it, which Back returns to. */
+        readonly from: "page" | "checkup";
+      };
   readonly about: { readonly _tag: "channel" };
 }
 
@@ -46,8 +54,11 @@ export type SettingsPlace = {
 
 export type SettingsSubPage = NonNullable<SettingsPlace["sub"]>;
 
-/** A sub-page with a name of its own; the others are named by what they are about. */
-export type NamedSubPage = Exclude<SettingsSubPage["_tag"], "account" | "connector" | "skill">;
+/** A sub-page with a name of its own; the others are named by what they are about, or by the button that opens them. */
+export type NamedSubPage = Exclude<
+  SettingsSubPage["_tag"],
+  "account" | "connector" | "skill" | "secret" | "add"
+>;
 
 interface PlaceWords {
   readonly title: string;

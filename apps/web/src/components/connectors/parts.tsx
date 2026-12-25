@@ -15,7 +15,7 @@ import {
   type PairInput,
   withBot,
 } from "@j3-bots/client-runtime/presentation";
-import { connectorStatusText, serverText } from "@j3-bots/client-runtime/wording";
+import { connectorStatusText } from "@j3-bots/client-runtime/wording";
 import {
   CONNECTOR_GLYPHS,
   type IconSize,
@@ -112,20 +112,6 @@ export function StatusWord({ connector }: { connector: Connector }) {
     <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-xs", toneText[tone])}>
       <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", toneDot[tone])} />
       {label}
-    </span>
-  );
-}
-
-/** A connector's status, then what its server speaks and offers once it was reached: for its row in the list. */
-export function ServerLine({ connector }: { connector: Connector }) {
-  const { i18n } = usePresentation();
-  const server = serverText(connector, i18n);
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <StatusWord connector={connector} />
-      {server !== null && (
-        <span className="truncate text-xs text-muted-foreground">· {server}</span>
-      )}
     </span>
   );
 }

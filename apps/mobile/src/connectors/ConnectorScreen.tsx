@@ -10,6 +10,7 @@ import {
   connectFailureText,
   secretRefusalText,
   grantText,
+  lastChangeText,
   publisherText,
   serverText,
   signedInText,
@@ -123,6 +124,7 @@ export function ConnectorScreen({ navigation, route }: Props) {
     connector.account === null ? null : t("connector.signedInAs", { account: connector.account });
   const signedIn = signedInText(connector, ctx);
   const server = serverText(connector, ctx.i18n);
+  const changed = lastChangeText(connector.lastChange, bots, ctx);
 
   return (
     <Page>
@@ -168,6 +170,11 @@ export function ConnectorScreen({ navigation, route }: Props) {
 
       {(account !== null || signedIn !== null) && (
         <Quiet>{[account, signedIn].filter((part) => part !== null).join(" · ")}</Quiet>
+      )}
+      {changed !== null && (
+        <Quiet>
+          {t("change.last")}: {changed}
+        </Quiet>
       )}
 
       <PageSection

@@ -18,8 +18,16 @@ import { UsageDataRow } from "../UsageData";
 import { Button } from "../ui/button";
 import { type WhatsNewIntents, WhatsNewButton } from "../WhatsNew";
 import { useAsked, useAskedSwitch } from "./asked";
+import { useOffered } from "./offered";
 import type { SettingsProps } from "./props";
-import { PlaceLink, SettingChoice, SettingsGroup, SettingSwitch, useSaveProblem } from "./rows";
+import {
+  OfflineLine,
+  PlaceLink,
+  SettingChoice,
+  SettingsGroup,
+  SettingSwitch,
+  useSaveProblem,
+} from "./rows";
 
 /**
  * Settings → About: what the server and this app run and
@@ -28,8 +36,11 @@ import { PlaceLink, SettingChoice, SettingsGroup, SettingSwitch, useSaveProblem 
  */
 export function AboutPage({ data, intents }: SettingsProps) {
   const { serverUpdate, updateChannel } = intents;
+  const automatic = useOffered("automaticUpdates");
+  const usageData = useOffered("usageData");
   return (
     <>
+      {(automatic || usageData) && <OfflineLine connected={data.connected} />}
       {serverUpdate !== undefined && (
         <ServerVersion
           update={serverUpdate}

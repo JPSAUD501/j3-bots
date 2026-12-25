@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type ConnectorsPlace, skillGroups } from "@j3-bots/client-runtime/presentation";
-import { grantText, lastChangeText, skillScopeText } from "@j3-bots/client-runtime/wording";
+import { grantText, skillScopeText } from "@j3-bots/client-runtime/wording";
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import { type Bot, type Connector, ConnectorGlyph, type Skill } from "@j3-bots/contracts";
 import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { useI18n, usePresentation } from "../../app/context";
+import { useI18n } from "../../app/context";
 import { placeKey } from "../settings/place";
 import { SettingsGroup } from "../settings/rows";
 import { EmptyLine } from "../ui/empty";
 import { Icon } from "../ui/icon";
 import { SkeletonRows } from "../ui/skeleton";
-import { ConnectorTile, ServerLine } from "./parts";
+import { ConnectorTile, StatusWord } from "./parts";
 import { scopeKey, type SkillPlace } from "./Skills";
 
 /** What a row of the list opens: one connector or one skill. */
@@ -33,13 +33,13 @@ interface HomeProps {
 }
 
 /**
- * The operator's connectors, each with its status, its bots and who changed
- * it last, then the skills: every bot's, then each bot's own. Bots add both
- * in conversation; with none yet, each says so in one line.
+ * The operator's connectors, each with its status and which bots may use it,
+ * then the skills: every bot's, then each bot's own. Bots add both in
+ * conversation; with none yet, each says so in one line. What a connector's
+ * server offers, and who changed either last, is on its own page.
  */
 export function ConnectorsHome({ connectors, skills, bots, onOpen, onOpenT3Code }: HomeProps) {
-  const ctx = usePresentation();
-  const { t } = ctx.i18n;
+  const { t } = useI18n();
   const t3Code = connectors?.find((connector) => connector.t3Code === true) ?? null;
   const listed =
     onOpenT3Code === undefined
@@ -116,27 +116,24 @@ function ConnectorRow({
   readonly place: SettingsPlace;
   readonly onOpen: () => void;
 }) {
-  const ctx = usePresentation();
+  const i18n = useI18n();
   return (
     <OpenRow place={place} onOpen={onOpen}>
       <ConnectorTile name={connector.name} glyph={connector.glyph} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{connector.name}</span>
-        <ServerLine connector={connector} />
+        <StatusWord connector={connector} />
       </span>
-      <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground">
-        <span>{grantText(connector.grant, bots, ctx.i18n)}</span>
-        {connector.lastChange !== null && (
-          <span>{lastChangeText(connector.lastChange, bots, ctx)}</span>
-        )}
+      <span className="shrink-0 text-xs text-muted-foreground">
+        {grantText(connector.grant, bots, i18n)}
       </span>
     </OpenRow>
   );
 }
 
 function SkillsGroup({ skills, bots, onOpen }: Pick<HomeProps, "skills" | "bots" | "onOpen">) {
-  const ctx = usePresentation();
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const groups = skills === null ? null : skillGroups(skills, bots);
   return (
     <SettingsGroup setting="skills">
@@ -148,7 +145,7 @@ function SkillsGroup({ skills, bots, onOpen }: Pick<HomeProps, "skills" | "bots"
         groups.map((group) => (
           <div key={scopeKey(group.scope)}>
             <h4 className="pt-1 text-xs text-muted-foreground">
-              {skillScopeText(group.scope, bots, ctx.i18n)}
+              {skillScopeText(group.scope, bots, i18n)}
             </h4>
             <ul className="-mx-2 flex flex-col">
               {group.skills.map((skill) => {
@@ -164,9 +161,6 @@ function SkillsGroup({ skills, bots, onOpen }: Pick<HomeProps, "skills" | "bots"
                         <span className="line-clamp-2 text-sm text-muted-foreground">
                           {skill.description}
                         </span>
-                      </span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {lastChangeText(skill.lastChange, bots, ctx)}
                       </span>
                     </OpenRow>
                   </li>

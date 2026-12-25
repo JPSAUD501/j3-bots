@@ -7,7 +7,8 @@ import * as DateTime from "effect/DateTime";
 import { ChevronRightIcon, ShieldAlertIcon, ShieldCheckIcon, ShieldOffIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
-import { PlaceLink, SettingSwitch } from "../settings/rows";
+import { placeKey } from "../settings/place";
+import { OfflineLine, PlaceLink, SettingSwitch } from "../settings/rows";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { SkeletonRows } from "../ui/skeleton";
@@ -40,7 +41,7 @@ export interface LeakDetection {
 }
 
 /** Whether the server checks passwords for leaks now, which one without the switch always does. */
-export const detectsLeaks = (leakDetection: LeakDetection | null): boolean =>
+export const detectsLeaks = (leakDetection: Pick<LeakDetection, "on" | "saved"> | null): boolean =>
   leakDetection === null || (leakDetection.on && leakDetection.saved);
 
 /** Password Checkup as this screen keeps it: the last report, and a check under way. */
@@ -61,7 +62,8 @@ export interface Checkup {
 
 /**
  * The checkup, read while `on` and again each time the secrets change, as a
- * check after a save does. Nothing is checked over the network until `run`.
+ * check after a save does. What holds it outlives its page, so a login opened
+ * from it leads back to the same list, and a check under way goes on. Nothing is checked over the network until `run`.
  * While leak checks are off (`detecting`), no login shows a leak result, as
  * the server answers once it knows.
  */
@@ -178,7 +180,7 @@ export function CheckupPage({
   readonly logins: ReadonlyArray<Secret>;
   /** The switch for leak checks; null from a server that has none, where they are always on. */
   readonly leakDetection: LeakDetection | null;
-  readonly onOpen: (id: SecretId) => void;
+  readonly onOpen: (place: SettingsPlace) => void;
 }) {
   const ctx = usePresentation();
   const { t, plural } = ctx.i18n;
@@ -266,7 +268,8 @@ export function CheckupPage({
         </>
       )}
       {leakDetection !== null && (
-        <div className="border-t border-border pt-4">
+        <div className="flex flex-col gap-3 border-t border-border pt-4">
+          <OfflineLine connected={!leakDetection.readOnly} />
           <SettingSwitch
             setting="leakDetection"
             checked={leakDetection.on}
@@ -300,7 +303,7 @@ function CheckupGroup({
   readonly off?: boolean;
   readonly logins: ReadonlyArray<LoginCheckup>;
   readonly secretOf: (id: SecretId) => Secret | undefined;
-  readonly onOpen: (id: SecretId) => void;
+  readonly onOpen: (place: SettingsPlace) => void;
 }) {
   const found = logins.length > 0;
   return (
@@ -323,11 +326,16 @@ function CheckupGroup({
           {logins.map((login) => {
             const secret = secretOf(login.id);
             if (secret === undefined || secret.kind._tag !== "login") return null;
+            const place: SettingsPlace = {
+              page: "secrets",
+              sub: { _tag: "secret", secretId: login.id, from: "checkup" },
+            };
             return (
               <li key={login.id}>
                 <button
                   type="button"
-                  onClick={() => onOpen(login.id)}
+                  data-place={placeKey(place)}
+                  onClick={() => onOpen(place)}
                   className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <span className="flex min-w-0 flex-1 flex-col">

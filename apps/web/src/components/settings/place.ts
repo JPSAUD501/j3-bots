@@ -14,6 +14,9 @@ export const placeKey = ({ page, sub }: SettingsPlace): string => {
       return `${page}/connector/${sub.connectorId}`;
     case "skill":
       return `${page}/skill/${sub.scope._tag === "bot" ? sub.scope.botId : "all-bots"}/${sub.name}`;
+    // Whichever list it was opened from: its row there takes focus back.
+    case "secret":
+      return `${page}/secret/${sub.secretId}`;
     default:
       return `${page}/${sub._tag}`;
   }

@@ -20,14 +20,13 @@ import {
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Redacted from "effect/Redacted";
-import { ChevronLeftIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useBots, useI18n, usePresentation } from "../../app/context";
 import { cn } from "../../lib/cn";
+import { placeKey } from "../settings/place";
 import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";
 import { PasswordsFile } from "../browserImport/PasswordsFile";
-import { ConfirmRemoval } from "../ui/confirm";
 import { textField } from "../ui/field";
 import { Select } from "../ui/select";
 import { Segmented } from "../ui/segmented";
@@ -49,6 +48,7 @@ import {
   MAX_LENGTH,
   Problem,
   SecretField,
+  secretKindText,
   type SecretsAccess,
   Sentence,
   SwitchLine,
@@ -57,15 +57,13 @@ import {
 } from "./parts";
 import { countryCodes } from "./countries";
 import {
+  type Checkup,
   CheckupEntry,
   CheckupPage,
-  detectsLeaks,
   type LeakDetection,
   savedLogins,
-  useCheckup,
 } from "./Checkup";
 import { hideShownLater } from "./shown";
-import { Icon } from "../ui/icon";
 import { EmptyLine } from "../ui/empty";
 
 /** Runs one request at a time, saying how its last run failed. */
@@ -91,38 +89,35 @@ function useRequest() {
   return { busy, failure, run };
 }
 
-type Screen =
-  /** What the place holds: the list, or the checkup. */
-  | { readonly _tag: "home" }
-  | { readonly _tag: "add" }
-  /** One secret, opened from the list or from the checkup, which Back returns to. */
-  | { readonly _tag: "secret"; readonly id: SecretId };
+const page = { page: "secrets", sub: null } satisfies SettingsPlace;
+const add = { page: "secrets", sub: { _tag: "add" } } satisfies SettingsPlace;
 
 /**
  * Settings → Passwords and secrets: what stands in the way while secrets cannot be used,
- * and otherwise every secret, with a page for each, a way to add one and, below
- * them, a way to bring in the passwords another browser exported; or, one
- * level down, Password Checkup.
+ * and otherwise every secret, a way to add one and, below them, a way to
+ * bring in the passwords another browser exported; or what opened one level
+ * down: one secret, the form for a new one, or Password Checkup.
  * Values show only on request, for a while, and the server records each
  * time one is shown.
  */
 export function SecretsSection({
-  at = null,
+  sub,
   secrets,
   personLogins,
-  checkup: checkupOn,
+  checkup,
   leakDetection,
   addresses,
   cards,
   onOpenPlace,
+  onRemove,
 }: {
   /** What opened under the page; null for the page itself. */
-  readonly at?: Extract<SettingsPlace, { readonly page: "secrets" }>["sub"];
+  readonly sub: Extract<SettingsPlace, { readonly page: "secrets" }>["sub"];
   readonly secrets: SecretsAccess;
   /** The server fills the person's own logins: a login can be for them. */
   readonly personLogins: boolean;
-  /** The server runs Password Checkup over the logins (decision 0176). */
-  readonly checkup: boolean;
+  /** Password Checkup over the logins (decision 0176); null with none, or from a server that does not run it. */
+  readonly checkup: Checkup | null;
   /** The switch for its leak checks; null from a server that has none. */
   readonly leakDetection: LeakDetection | null;
   /** The server keeps addresses the person fills forms with (decision 0144): one can be added. */
@@ -130,122 +125,65 @@ export function SecretsSection({
   /** The server keeps cards the person fills forms with (decision 0146): one can be added. */
   readonly cards: boolean;
   readonly onOpenPlace: (place: SettingsPlace) => void;
+  /** Asks before a secret goes, from what stays once its page went with it. */
+  readonly onRemove: (secret: Secret) => void;
 }) {
   const i18n = useI18n();
   const failureText = useSecretsFailureText();
-  const [screen, setScreen] = useState<Screen>({ _tag: "home" });
   const { view } = secrets;
-  const home = () => setScreen({ _tag: "home" });
-  // Asked here: a secret's page goes as it is deleted.
-  const [deleting, setDeleting] = useState<Secret | null>(null);
-  const shownIn = useRef<HTMLDivElement>(null);
-  const logins = savedLogins(view) ?? [];
-  const checkupShown = checkupOn && logins.length > 0;
-  const checkup = useCheckup(secrets, checkupShown, detectsLeaks(leakDetection));
-
-  const body = () => {
-    if (view._tag === "loading") return <SkeletonRows />;
-    const blocked = secretsStateText(view.status, i18n);
-    if (blocked !== null) return <p className="text-sm text-muted-foreground">{blocked}</p>;
-    if (view.listFailure !== null) {
-      return (
-        <p role="alert" className="text-xs text-blocked">
-          {failureText(view.listFailure)}
-        </p>
-      );
-    }
-    if (view.secrets === null) return <SkeletonRows />;
-    if (screen._tag === "add")
+  if (view._tag === "loading") return <SkeletonRows />;
+  const blocked = secretsStateText(view.status, i18n);
+  if (blocked !== null) return <p className="text-sm text-muted-foreground">{blocked}</p>;
+  if (view.listFailure !== null) {
+    return (
+      <p role="alert" className="text-xs text-blocked">
+        {failureText(view.listFailure)}
+      </p>
+    );
+  }
+  if (view.secrets === null) return <SkeletonRows />;
+  switch (sub?._tag) {
+    case "add":
       return (
         <SecretEditor
           secrets={secrets}
           secret={null}
           addresses={addresses}
           cards={cards}
-          onDone={home}
+          onDone={() => onOpenPlace(page)}
         />
       );
-    if (screen._tag === "secret") {
-      const shown = view.secrets.find((secret) => secret.id === screen.id);
-      // Deleted elsewhere: what it was opened from shows it is gone.
-      if (shown !== undefined) {
-        return (
-          <SecretPage
-            key={shown.id}
-            secret={shown}
-            secrets={secrets}
-            personLogins={personLogins}
-            onBack={home}
-            onDelete={() => setDeleting(shown)}
-          />
-        );
-      }
+    case "secret": {
+      const secret = view.secrets.find(({ id }) => id === sub.secretId);
+      return secret === undefined ? null : (
+        <SecretPage
+          secret={secret}
+          secrets={secrets}
+          personLogins={personLogins}
+          onDelete={() => onRemove(secret)}
+        />
+      );
     }
-    if (at?._tag === "checkup" && checkupShown) {
-      return (
+    case "checkup":
+      return checkup === null ? null : (
         <CheckupPage
           checkup={checkup}
-          logins={logins}
+          logins={savedLogins(view) ?? []}
           leakDetection={leakDetection}
-          onOpen={(id) => setScreen({ _tag: "secret", id })}
+          onOpen={onOpenPlace}
         />
       );
-    }
-    return (
-      <>
-        {checkupShown && <CheckupEntry checkup={checkup} onOpen={onOpenPlace} />}
-        <SecretList
-          list={view.secrets}
-          onOpen={(id) => setScreen({ _tag: "secret", id })}
-          onAdd={() => setScreen({ _tag: "add" })}
-        />
-        <div className="pt-5">
-          <PasswordsFile secrets={secrets} />
-        </div>
-      </>
-    );
-  };
-
-  return (
-    <Section>
-      <div ref={shownIn} tabIndex={-1} className="flex flex-col gap-3 outline-none">
-        {body()}
-      </div>
-      <ConfirmRemoval
-        about={deleting}
-        question={({ name }) => ({
-          title: i18n.t("secrets.deleteTitle", { name }),
-          body: i18n.t("secrets.deleteBody"),
-          cancel: i18n.t("secrets.cancel"),
-          confirm: i18n.t("secrets.delete"),
-        })}
-        onConfirm={(secret) => {
-          // Its page goes first, so it never shows the secret gone.
-          home();
-          secrets.intents.remove(secret);
-        }}
-        onClose={() => setDeleting(null)}
-        focusAfter={() => shownIn.current}
-      />
-    </Section>
-  );
-}
-
-/** What a secret is, in a line: "Value", "Address", "Card", or "Login" and its sites. */
-function useKindText(): (secret: Secret) => string {
-  const { t } = useI18n();
-  return ({ kind }) => {
-    switch (kind._tag) {
-      case "value":
-        return t("secrets.kind.value");
-      case "address":
-        return t("secrets.kind.address");
-      case "card":
-        return t("secrets.kind.card");
-      case "login":
-        return `${t("secrets.kind.login")} · ${kind.origins.join(", ")}`;
-    }
-  };
+    case undefined:
+      return (
+        <Section>
+          {checkup !== null && <CheckupEntry checkup={checkup} onOpen={onOpenPlace} />}
+          <SecretList list={view.secrets} onOpen={onOpenPlace} />
+          <div className="pt-5">
+            <PasswordsFile secrets={secrets} />
+          </div>
+        </Section>
+      );
+  }
 }
 
 /** When a bot last used the secret, and which one while it is still here. */
@@ -266,14 +204,12 @@ function useLastUsedText(): (secret: Secret) => string {
 function SecretList({
   list,
   onOpen,
-  onAdd,
 }: {
   readonly list: ReadonlyArray<Secret>;
-  readonly onOpen: (id: SecretId) => void;
-  readonly onAdd: () => void;
+  readonly onOpen: (place: SettingsPlace) => void;
 }) {
-  const { t, plural } = useI18n();
-  const kindText = useKindText();
+  const i18n = useI18n();
+  const { t, plural } = i18n;
   const accessText = useAccessText();
   const lastUsedText = useLastUsedText();
   return (
@@ -284,28 +220,35 @@ function SecretList({
         <>
           <p className="text-xs text-muted-foreground">{plural("secrets.count", list.length)}</p>
           <ul className="-mx-2 flex flex-col">
-            {list.map((secret) => (
-              <li key={secret.id}>
-                <button
-                  type="button"
-                  onClick={() => onOpen(secret.id)}
-                  className="flex w-full min-w-0 flex-col items-start rounded-lg px-2 py-2 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <span className="font-mono text-sm font-medium break-all">{secret.name}</span>
-                  <span className="text-xs break-all text-muted-foreground">
-                    {kindText(secret)}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {accessText(secret.access)} · {lastUsedText(secret)}
-                  </span>
-                </button>
-              </li>
-            ))}
+            {list.map((secret) => {
+              const place: SettingsPlace = {
+                page: "secrets",
+                sub: { _tag: "secret", secretId: secret.id, from: "page" },
+              };
+              return (
+                <li key={secret.id}>
+                  <button
+                    type="button"
+                    data-place={placeKey(place)}
+                    onClick={() => onOpen(place)}
+                    className="flex w-full min-w-0 flex-col items-start rounded-lg px-2 py-2 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <span className="font-mono text-sm font-medium break-all">{secret.name}</span>
+                    <span className="text-xs break-all text-muted-foreground">
+                      {secretKindText(secret, i18n)}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {accessText(secret.access)} · {lastUsedText(secret)}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
       <div>
-        <Button size="sm" onClick={onAdd}>
+        <Button size="sm" data-place={placeKey(add)} onClick={() => onOpen(add)}>
           {t("secrets.add")}
         </Button>
       </div>
@@ -318,18 +261,15 @@ function SecretPage({
   secret,
   secrets,
   personLogins,
-  onBack,
   onDelete,
 }: {
   readonly secret: Secret;
   readonly secrets: SecretsAccess;
   readonly personLogins: boolean;
-  readonly onBack: () => void;
   readonly onDelete: () => void;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
-  const kindText = useKindText();
   const lastUsedText = useLastUsedText();
   const failureText = useSecretsFailureText();
   const [editing, setEditing] = useState(false);
@@ -376,21 +316,13 @@ function SecretPage({
   };
   return (
     <div className="flex flex-col gap-3">
-      <Button size="sm" variant="ghost-muted" className="self-start" onClick={onBack}>
-        <Icon icon={ChevronLeftIcon} size="sm" />
-        {t("secrets.back")}
-      </Button>
-      <div className="flex min-w-0 flex-col">
-        <h4 className="font-mono text-sm font-medium break-all">{secret.name}</h4>
-        <span className="text-xs break-all text-muted-foreground">{kindText(secret)}</span>
-        <span className="text-xs text-muted-foreground">
-          <Sentence
-            parts={ctx.i18n.parts("secrets.reference", {
-              reference: asCode(secretReference(secret.name)),
-            })}
-          />
-        </span>
-      </div>
+      <p className="text-xs text-muted-foreground">
+        <Sentence
+          parts={ctx.i18n.parts("secrets.reference", {
+            reference: asCode(secretReference(secret.name)),
+          })}
+        />
+      </p>
       {editing ? (
         <SecretEditor
           secrets={secrets}
@@ -404,7 +336,7 @@ function SecretPage({
       ) : (
         <>
           <div className="flex flex-col gap-1.5">
-            <h5 className="text-xs font-medium text-muted-foreground">{t("secrets.values")}</h5>
+            <h3 className="text-xs font-medium text-muted-foreground">{t("secrets.values")}</h3>
             {fields.map((field) => (
               <ShownValue key={field} id={secret.id} field={field} secrets={secrets} />
             ))}
@@ -776,9 +708,9 @@ function AllowedBots({
   const titleId = useId();
   return (
     <div role="group" aria-labelledby={titleId} className="flex flex-col gap-1">
-      <h5 id={titleId} className="text-xs font-medium text-muted-foreground">
+      <h3 id={titleId} className="text-xs font-medium text-muted-foreground">
         {t("secrets.bots")}
-      </h5>
+      </h3>
       <AccessPicker
         bots={bots}
         access={secret.access}
@@ -1060,7 +992,7 @@ function SecretEditor({
 
   return (
     <form
-      className="flex flex-col gap-3 rounded-lg bg-surface p-3"
+      className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -1068,7 +1000,8 @@ function SecretEditor({
     >
       {secret === null ? (
         <div className="flex flex-col gap-1">
-          <span id={kindId} className="text-xs font-medium">
+          {/* The page's own name says it to who sees it. */}
+          <span id={kindId} className="sr-only">
             {t("secrets.add")}
           </span>
           <Segmented
@@ -1087,7 +1020,7 @@ function SecretEditor({
           <p className="text-xs text-muted-foreground">{t(kindHint[kind])}</p>
         </div>
       ) : (
-        <h5 className="text-sm font-medium">{t("secrets.editTitle", { name: secret.name })}</h5>
+        <h3 className="text-sm font-medium">{t("secrets.editTitle", { name: secret.name })}</h3>
       )}
       <SecretField
         label={t("secrets.name")}

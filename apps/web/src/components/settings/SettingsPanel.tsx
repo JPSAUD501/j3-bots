@@ -16,7 +16,7 @@ import {
 } from "@j3-bots/client-runtime/settings";
 import { type WebSettingId, webSettings } from "@j3-bots/client-runtime/settings/web";
 import { aiAccountName } from "@j3-bots/client-runtime/wording";
-import type { Skill } from "@j3-bots/contracts";
+import type { Secret, SecretId, Skill } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
 import {
   BellIcon,
@@ -45,6 +45,8 @@ import { appUpdateWaiting } from "../AppUpdate";
 import { SkillRemoval } from "../connectors/SkillRemoval";
 import { skillAt } from "../connectors/Skills";
 import { savedLogins } from "../secrets/Checkup";
+import { secretKindText } from "../secrets/parts";
+import { SecretRemoval } from "../secrets/SecretRemoval";
 import { serverUpdateOffered } from "../ServerUpdate";
 import { Button } from "../ui/button";
 import { DialogHeader } from "../ui/dialog";
@@ -53,6 +55,7 @@ import { OfferedSettings, webSettingsContext } from "./offered";
 import { placeKey } from "./place";
 import { PlaceBody } from "./PlaceBody";
 import type { SettingsData, SettingsIntents, SettingsProps } from "./props";
+import { usePasswordCheckup } from "./Secrets";
 
 const pageIcons: Record<SettingsPage, LucideIcon> = {
   general: UserRoundIcon,
@@ -100,16 +103,29 @@ const needsYou = (page: SettingsPage, { data, intents }: SettingsProps): boolean
   }
 };
 
+/** The secret `id` names; null once it is gone, undefined while the secrets are not read. */
+const secretAt = ({ secrets }: SettingsData, id: SecretId): Secret | null | undefined =>
+  secrets._tag === "ready" && secrets.secrets !== null
+    ? (secrets.secrets.find((secret) => secret.id === id) ?? null)
+    : undefined;
+
+/** What listed a secret: Password Checkup, or the page. */
+const secretsFrom = (from: "page" | "checkup"): SettingsPlace => ({
+  page: "secrets",
+  sub: from === "checkup" ? { _tag: "checkup" } : null,
+});
+
 /**
  * Where Settings can be of what was asked: null where the page is not
- * offered, and the page itself where what was to open under it is not, or is
- * gone, as an account just removed.
+ * offered, and what is above it where what was to open is not, or is gone, as
+ * an account just removed.
  */
 const placeOffered = (
   asked: SettingsPlace,
   offered: ReadonlySet<WebSettingId>,
-  { engine, connectors, skills, secrets, passwordCheckup }: SettingsData,
+  data: SettingsData,
 ): SettingsPlace | null => {
+  const { engine, connectors, skills, secrets, passwordCheckup } = data;
   const places = [...offered].map((id): SettingsPlace => webSettings[id].place);
   if (!places.some(({ page }) => page === asked.page)) return null;
   const { sub } = asked;
@@ -126,31 +142,44 @@ const placeOffered = (
         return skills === null || skillAt(skills, sub) !== null;
       case "checkup":
         return passwordCheckup && savedLogins(secrets)?.length !== 0;
+      case "secret":
+        return secretAt(data, sub.secretId) !== null;
+      case "add":
+        return true;
       default:
         return places.some((place) => place.page === asked.page && place.sub?._tag === sub._tag);
     }
   };
-  return there() ? asked : { page: asked.page, sub: null };
+  if (there()) return asked;
+  return sub._tag === "secret"
+    ? placeOffered(secretsFrom(sub.from), offered, data)
+    : { page: asked.page, sub: null };
 };
 
 /**
- * The place one level up, which Back returns to: a sub-page's page, or T3
- * Code's own for the connector it is, which opens from there. Null for a page.
+ * The place one level up, which Back returns to: a sub-page's page, or what
+ * opened it one level down, as Password Checkup a login, and T3 Code's own
+ * page the connector it is. Null for a page.
  */
 const placeAbove = (
   { page, sub }: SettingsPlace,
   { connectors }: SettingsData,
 ): SettingsPlace | null => {
   if (sub === null) return null;
+  if (sub._tag === "secret") return secretsFrom(sub.from);
   const isT3Code =
     sub._tag === "connector" &&
     connectors?.some(({ id, t3Code }) => id === sub.connectorId && t3Code === true) === true;
   return isT3Code ? { page: "connectors", sub: { _tag: "t3code" } } : { page, sub: null };
 };
 
-/** Moves focus with the place shown: into what opened, and back to the row or link that opened it. */
+/**
+ * Moves focus with the place shown: into what opened, and back to the row or
+ * link that opened it. A page picked in the list beside it leaves focus there.
+ */
 function useFocusFollows(place: SettingsPlace | null, above: SettingsPlace | null, wide: boolean) {
   const panel = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const last = useRef<{ readonly key: string; readonly above: string | null } | null>(null);
@@ -161,6 +190,7 @@ function useFocusFollows(place: SettingsPlace | null, above: SettingsPlace | nul
         ? null
         : { key: placeKey(place), above: above === null ? null : placeKey(above) };
     if (before !== null && before.key === to) return;
+    if (wide && place?.sub === null && list.current?.contains(document.activeElement)) return;
     const returned = before !== null && (place === null || before.above === to);
     if (returned) {
       const opener = panel.current?.querySelector<HTMLElement>(
@@ -169,13 +199,12 @@ function useFocusFollows(place: SettingsPlace | null, above: SettingsPlace | nul
       // What it was about may be gone, as a connector disconnected from its page.
       (opener ?? heading.current)?.focus();
     } else if (place !== null && (!wide || place.sub !== null || before?.above != null)) {
-      // Beside the list, picking a page leaves focus in the list.
       (heading.current ?? pane.current)?.focus();
     }
   });
   const key = place === null ? null : placeKey(place);
   useEffect(() => follow(key), [key]);
-  return { panel, pane, heading };
+  return { panel, list, pane, heading };
 }
 
 /**
@@ -203,10 +232,15 @@ export function SettingsPanel({
   const first = groups[0]?.[0];
   const shown: SettingsPlace | null =
     opened ?? (wide && first !== undefined ? { page: first, sub: null } : null);
-  // Asked here: a skill's page goes as it is removed.
-  const [removing, setRemoving] = useState<Skill | null>(null);
+  // Asked here: the page of a skill, or of a secret, goes as it is removed.
+  const [removingSkill, setRemovingSkill] = useState<Skill | null>(null);
+  const [removingSecret, setRemovingSecret] = useState<Secret | null>(null);
+  const checkup = usePasswordCheckup(
+    { data, intents },
+    shown?.page === "secrets" && offered.has("passwordCheckup"),
+  );
   const above = shown === null ? null : placeAbove(shown, data);
-  const { panel, pane, heading } = useFocusFollows(shown, above, wide);
+  const { panel, list, pane, heading } = useFocusFollows(shown, above, wide);
 
   /** Up one level: from a sub-page to what opened it, from a page to the list where that is a screen. */
   const back =
@@ -239,6 +273,7 @@ export function SettingsPanel({
       <div ref={panel} className="flex min-h-0 flex-1">
         {(wide || shown === null) && (
           <nav
+            ref={list}
             aria-label={t("settings.sections")}
             className={cn(
               "flex flex-col gap-4 overflow-y-auto p-2",
@@ -294,19 +329,36 @@ export function SettingsPanel({
                 )
               }
             >
-              <PlaceBody place={shown} data={data} intents={intents} onRemoveSkill={setRemoving} />
+              <PlaceBody
+                place={shown}
+                data={data}
+                intents={intents}
+                checkup={checkup}
+                onRemoveSkill={setRemovingSkill}
+                onRemoveSecret={setRemovingSecret}
+              />
             </PlaceView>
           </div>
         )}
       </div>
       <SkillRemoval
-        about={removing}
+        about={removingSkill}
         onConfirm={(skill) => {
           // Its page goes first, so a skill of its name that comes back does not open by itself.
           intents.showSettingsPlace({ page: "connectors", sub: null });
           intents.skillActions.remove(skill);
         }}
-        onClose={() => setRemoving(null)}
+        onClose={() => setRemovingSkill(null)}
+        focusAfter={() => heading.current}
+      />
+      <SecretRemoval
+        about={removingSecret}
+        onConfirm={(secret) => {
+          // Its page goes first, so it never shows the secret gone.
+          if (shown?.sub?._tag === "secret") intents.showSettingsPlace(above);
+          intents.secrets.remove(secret);
+        }}
+        onClose={() => setRemovingSecret(null)}
         focusAfter={() => heading.current}
       />
     </OfferedSettings>
@@ -358,12 +410,13 @@ function PageRow({
 /** A place's name and the line under it; null where what it shows opens with its own. */
 const placeWords = (
   { page, sub }: SettingsPlace,
-  { engine }: SettingsData,
+  data: SettingsData,
   i18n: I18n,
 ): { readonly title: string; readonly description: string | null } | null => {
   if (sub === null) return settingsPageWords(page, i18n);
   switch (sub._tag) {
     case "account": {
+      const { engine } = data;
       const entry = setUpAccounts(engine).find(({ provider }) => provider.id === sub.providerId);
       if (entry === undefined) {
         return { title: settingsPageWords(page, i18n).title, description: null };
@@ -374,6 +427,14 @@ const placeWords = (
         description: i18n.t("accounts.page.description", { name, product }),
       };
     }
+    case "secret": {
+      const secret = secretAt(data, sub.secretId);
+      return secret == null
+        ? { title: settingsPageWords(page, i18n).title, description: null }
+        : { title: secret.name, description: secretKindText(secret, i18n) };
+    }
+    case "add":
+      return { title: i18n.t("secrets.add"), description: null };
     case "connector":
     case "skill":
       return null;
@@ -403,11 +464,15 @@ function PlaceView({
       <div className={cn("flex flex-col gap-8", back && "pt-2")}>
         {words !== null && (
           <header className="flex flex-col gap-1">
-            <h2 ref={heading} tabIndex={-1} className="display-type text-xl outline-none">
+            <h2
+              ref={heading}
+              tabIndex={-1}
+              className="display-type text-xl wrap-anywhere outline-none"
+            >
               {words.title}
             </h2>
             {words.description !== null && (
-              <p className="text-sm text-muted-foreground">{words.description}</p>
+              <p className="text-sm wrap-anywhere text-muted-foreground">{words.description}</p>
             )}
           </header>
         )}

@@ -545,8 +545,10 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   readonly freshStart: (botId: BotId, name: string) => void;
   readonly deleteBot: (botId: BotId) => void;
 
-  /** Saves the change; the save of its section in `settingsSaves` follows it. */
-  readonly updateSettings: (change: SettingsChange) => void;
+  /** Saves the change, and resolves with whether it was saved; the save of its section in `settingsSaves` follows it. */
+  readonly updateSettings: (change: SettingsChange) => Promise<boolean>;
+  /** Says that a change made in Settings was not saved, once the page it was made on is gone. */
+  readonly settingNotSaved: () => void;
   readonly setSettingsOpen: (open: boolean) => void;
   readonly showSettingsPlace: (place: SettingsPlace | null) => void;
   /** Opens the connectors screen, closing Settings if it is open. */

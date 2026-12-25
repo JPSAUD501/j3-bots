@@ -10,7 +10,7 @@ import {
   type ServerOrigin,
 } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
-import { useId, useState } from "react";
+import { use, useId, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
 import { PairingQr } from "../PairingQr";
 import { PhoneAccessSetting } from "../PhoneAccess";
@@ -22,6 +22,7 @@ import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";
 import { Select } from "../ui/select";
 import { SkeletonRows } from "../ui/skeleton";
+import { NotSaved } from "./notSaved";
 import type { SettingsIntents, SettingsProps } from "./props";
 import { SettingsGroup } from "./rows";
 
@@ -93,16 +94,18 @@ function PairedDevices({
   // Revocations under way or not confirmed. One the server confirms leaves the list with its
   // device; for the others the list is read again, and shows whether the device is still there.
   const [revoking, setRevoking] = useState<ReadonlyMap<DeviceId, "pending" | "failed">>(new Map());
+  const notSaved = use(NotSaved);
   const revoke = (deviceId: DeviceId) => {
     setRevoking((held) => new Map(held).set(deviceId, "pending"));
-    onRevoke(deviceId).then((done) =>
+    onRevoke(deviceId).then((done) => {
       setRevoking((held) => {
         const next = new Map(held);
         if (done) next.delete(deviceId);
         else next.set(deviceId, "failed");
         return next;
-      }),
-    );
+      });
+      if (!done) notSaved();
+    });
   };
   return (
     <SettingsGroup setting="pairedDevices">

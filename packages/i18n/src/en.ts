@@ -3831,6 +3831,7 @@ export const en = {
   "settings.save": "Save",
   "settings.saved": "Saved",
   "settings.saveFailed": "Not saved. Try again.",
+  "settings.changeFailed": "A change you made in Settings wasn’t saved. Make it again there.",
   "settings.save.offline": "Saving is available once this device is connected to J3 Bots again.",
   "settings.notifications.enabled": "Notify me",
   "settings.notifications.enabled.hint":
@@ -4862,6 +4863,7 @@ export const en = {
   "details.noConnectors": "{name} can't use any connectors yet. Ask {name} to add one.",
   "details.connectors.manage": "Manage",
 
+  "change.last": "Last changed",
   "change.by": "{who} · {when}",
   "change.byYou": "You",
   "change.byRemovedBot": "A removed bot",
@@ -4890,7 +4892,6 @@ export const en = {
   "skills.save": "Save",
   "skills.saving": "Saving…",
   "skills.saved": "Saved.",
-  "skills.lastChange": "Last changed",
   "skills.loadFailed": "The skill couldn't be read.",
   "skills.remove": "Remove",
   "skills.remove.title": "Remove {name}?",

@@ -74,7 +74,6 @@ interface ProfileProps {
 function Profile({ settings, save, connected, onSave }: ProfileProps) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
-  const nameProblem = useSaveProblem(save, "operatorName");
   const zoneProblem = useSaveProblem(save, "timeZone");
   const zone = settings.timeZone;
   const computerZone = deviceZoneOffer(systemTimeZone(), ctx);
@@ -83,22 +82,15 @@ function Profile({ settings, save, connected, onSave }: ProfileProps) {
   };
   return (
     <>
-      <SettingRow
-        setting="name"
-        labels
-        problem={nameProblem}
-        renderControl={(ids) => (
-          <NameField
-            id={ids.control}
-            saved={settings.operatorName ?? ""}
-            readOnly={!connected}
-            onSave={(name) => onSave({ operatorName: name === "" ? null : name })}
-          />
-        )}
+      <NameRow
+        saved={settings.operatorName ?? ""}
+        save={save}
+        readOnly={!connected}
+        onSave={(name) => onSave({ operatorName: name === "" ? null : name })}
       />
       <SettingSelect
         setting="timeZone"
-        hint={timeZoneHint(zone, ctx)}
+        hint={(shown) => timeZoneHint(shown, ctx)}
         value={zone}
         options={timeZones(zone).map((value) => ({ value, label: value.replaceAll("_", " ") }))}
         readOnly={!connected}
@@ -109,7 +101,7 @@ function Profile({ settings, save, connected, onSave }: ProfileProps) {
           <Button
             variant="outline"
             size="sm"
-            className="self-start"
+            className="h-auto min-h-8 max-w-full self-start py-1 text-start whitespace-normal"
             onClick={() => saveZone(computerZone.zone)}
           >
             {t("settings.timeZone.useComputer", { zone: computerZone.name })}
@@ -120,44 +112,77 @@ function Profile({ settings, save, connected, onSave }: ProfileProps) {
   );
 }
 
-/** The name, saved as the operator leaves the field, presses Enter or closes Settings. */
-function NameField({
-  id,
+/** The name a save sent and the server did not take, "" where it cleared it; null while there is none. */
+const refusedName = (save: ProfileProps["save"]): string | null =>
+  save._tag === "failed" && save.changes.operatorName !== undefined
+    ? (save.changes.operatorName ?? "")
+    : null;
+
+/**
+ * The name, saved as the operator leaves the field, presses Enter or closes
+ * Settings. One that was not saved stays in the field, or is there again as
+ * Settings opens, and goes again only once it is changed or with Enter: left
+ * alone, it never takes the place of a name set since.
+ */
+function NameRow({
   saved,
+  save,
   readOnly,
   onSave,
 }: {
-  readonly id: string;
   readonly saved: string;
+  readonly save: ProfileProps["save"];
   readonly readOnly: boolean;
   readonly onSave: (name: string) => void;
 }) {
   const { t } = useI18n();
-  /** What is typed and not saved yet; null while the field shows the saved name. */
-  const [typed, setTyped] = useState<string | null>(null);
+  const refused = refusedName(save);
+  /** What the field holds in place of the saved name; null while it shows that one. */
+  const [held, setHeld] = useState<{ readonly text: string; readonly typed: boolean } | null>(
+    refused === null ? null : { text: refused, typed: false },
+  );
+  const [lastSave, setLastSave] = useState(save);
+  if (lastSave !== save) {
+    setLastSave(save);
+    // What is being typed meanwhile is newer than what failed.
+    if (refused !== null && held === null) setHeld({ text: refused, typed: false });
+  }
   const commit = () => {
-    if (typed === null) return;
-    const name = typed.trim();
-    setTyped(null);
-    if (name !== saved) onSave(name);
+    if (held === null) return;
+    // A tab or a line break pasted with it is a space: a name is one line.
+    const name = held.text.replace(/\s+/gu, " ").trim();
+    setHeld(null);
+    // The name as it was, sent over one that was refused, gives that one up.
+    if (name !== saved || refused !== null) onSave(name);
   };
   // Settings can close with the field still in focus, which leaves it without a blur.
-  const commitOnLeaving = useEffectEvent(commit);
+  const commitOnLeaving = useEffectEvent(() => {
+    if (held?.typed === true) commit();
+  });
   useEffect(() => () => commitOnLeaving(), []);
   return (
-    <input
-      id={id}
-      value={typed ?? saved}
-      maxLength={NAME_LENGTH}
-      autoComplete="name"
-      placeholder={t("settings.name.placeholder")}
-      readOnly={readOnly}
-      onChange={(event) => setTyped(event.currentTarget.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.nativeEvent.isComposing) commit();
-      }}
-      className={lineField}
+    <SettingRow
+      setting="name"
+      labels
+      problem={held?.typed === false ? t("settings.saveFailed") : null}
+      renderControl={(ids) => (
+        <input
+          id={ids.control}
+          value={held?.text ?? saved}
+          maxLength={NAME_LENGTH}
+          autoComplete="name"
+          placeholder={t("settings.name.placeholder")}
+          readOnly={readOnly}
+          onChange={(event) => setHeld({ text: event.currentTarget.value, typed: true })}
+          onBlur={() => {
+            if (held?.typed === true) commit();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) commit();
+          }}
+          className={lineField}
+        />
+      )}
     />
   );
 }

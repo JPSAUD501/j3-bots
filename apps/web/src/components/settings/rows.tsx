@@ -4,7 +4,15 @@ import { useSaveFailed } from "@j3-bots/client-runtime/react";
 import type { SettingDefinition, SettingsPlace } from "@j3-bots/client-runtime/settings";
 import { type WebSettingId, webSettings } from "@j3-bots/client-runtime/settings/web";
 import { ChevronRightIcon } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { Section } from "../SettingsSection";
@@ -184,32 +192,72 @@ export interface SettingOption<Value> {
   readonly label: string;
 }
 
-/** A choice from a list. */
+/** Whether a key moves a closed list to another option: an arrow, or a letter of the option's name. */
+const steps = ({ key, altKey, ctrlKey, metaKey }: KeyboardEvent): boolean =>
+  !altKey &&
+  !ctrlKey &&
+  !metaKey &&
+  (/^(Arrow(Up|Down|Left|Right)|Home|End|Page(Up|Down))$/.test(key) ||
+    (key.length === 1 && key !== " "));
+
+/**
+ * A choice from a list. One picked from the open list is made at once. A
+ * closed list changes under the keyboard at each option it passes on the way
+ * to another, so there the choice is made as the person leaves it, presses
+ * Enter or closes Settings.
+ */
 export function SettingSelect<Value extends string | number>({
   value,
   options,
+  hint,
   readOnly = false,
   onChange,
   ...row
-}: RowProps & {
+}: Omit<RowProps, "hint"> & {
   readonly value: Value;
   readonly options: ReadonlyArray<SettingOption<Value>>;
+  /** In place of the definition's own, for the option the list shows. */
+  readonly hint?: (shown: Value) => string;
   readonly readOnly?: boolean;
   readonly onChange: (value: Value) => void;
 }) {
+  /** The option the keyboard is at, not chosen yet; null while the list shows the one that holds. */
+  const [passing, setPassing] = useState<Value | null>(null);
+  const stepping = useRef(false);
+  const settle = () => {
+    if (passing === null) return;
+    setPassing(null);
+    if (passing !== value) onChange(passing);
+  };
+  // Settings can close with the list still in focus, which leaves it without a blur.
+  const settleOnLeaving = useEffectEvent(settle);
+  useEffect(() => () => settleOnLeaving(), []);
+  const shown = passing ?? value;
   return (
     <SettingRow
       {...row}
+      hint={hint?.(shown)}
       labels
       renderControl={(ids) => (
         <Select
           id={ids.control}
-          value={value}
+          value={shown}
           aria-readonly={readOnly}
           aria-describedby={ids.hint}
+          onKeyDown={(event) => {
+            stepping.current = steps(event);
+            if (event.key === "Enter") settle();
+          }}
+          onKeyUp={() => {
+            stepping.current = false;
+          }}
+          onBlur={settle}
           onChange={(event) => {
             const picked = options.find((each) => String(each.value) === event.currentTarget.value);
-            if (picked !== undefined && !readOnly) onChange(picked.value);
+            if (picked === undefined || readOnly) return;
+            if (stepping.current) return setPassing(picked.value);
+            setPassing(null);
+            onChange(picked.value);
           }}
         >
           {options.map((each) => (
