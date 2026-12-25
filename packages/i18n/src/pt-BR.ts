@@ -4612,6 +4612,7 @@ const sentences = {
   "settings.connectors.open": "Gerenciar conectores",
 
   // Settings → T3 Code: the person's own T3 Code, found and connected: settings.t3code.*
+  "settings.t3code.notConnected": "Não conectado",
   "settings.t3code.looking": "Procurando o T3 Code…",
   "settings.t3code.version": "T3 Code {version}",
   "settings.t3code.where.here": "Neste computador",

@@ -1168,6 +1168,7 @@ function LiveShell({
   };
   const connectorsState = useConnectors();
   const connectors = connectorsState._tag === "ready" ? connectorsState.value : null;
+  const connectorsStale = connectorsState._tag === "ready" && connectorsState.stale;
   const skillsState = useSkills();
   const skills = skillsState._tag === "ready" ? skillsState.value : null;
   // Where the shell shows no roster, Settings has no button and closes without saying so.
@@ -1670,6 +1671,8 @@ function LiveShell({
     files: (botId) => (botId === detailsBotId ? loadedList(files) : null),
     memory: (botId) => (botId === detailsBotId ? loadedList(memory) : null),
     connectors,
+    connectorsStale,
+    skills,
     settings: settings._tag === "ready" ? settings.value : null,
     themes,
     settingsSaves: {
@@ -1906,6 +1909,7 @@ function LiveShell({
       openConnectors({ _tag: "connector", connectorId: entry.connectorId, signIn: true }),
     openConnectors,
     connectorActions: connectorsIntents,
+    skillActions: skillsIntents,
     ...composer.intents,
     setRoutineEnabled: ({ id, name }, enabled) =>
       void j3.setRoutineEnabled(id, enabled).then((result) => {
@@ -2237,7 +2241,7 @@ function LiveShell({
         opening={connectorsOpening}
         aside={settingsOpen}
         connectors={connectors}
-        stale={connectorsState._tag === "ready" && connectorsState.stale}
+        stale={connectorsStale}
         bots={bots}
         skills={skills}
         connected={data.connected}

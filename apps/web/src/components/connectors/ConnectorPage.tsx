@@ -93,14 +93,10 @@ export function ConnectorPage({
   }, [signInOnOpen, connectorId]);
 
   if (connector === null) {
-    return (
-      <div className="px-4 py-5">
-        {loading ? (
-          <SkeletonRows count={3} />
-        ) : (
-          <p className="text-sm text-muted-foreground">{t("connector.gone")}</p>
-        )}
-      </div>
+    return loading ? (
+      <SkeletonRows count={3} />
+    ) : (
+      <p className="text-sm text-muted-foreground">{t("connector.gone")}</p>
     );
   }
 
@@ -123,7 +119,7 @@ export function ConnectorPage({
   const server = serverText(connector, ctx.i18n);
 
   return (
-    <div className="flex flex-col gap-6 px-4 py-5">
+    <div className="flex flex-col gap-6">
       <div className="flex items-center gap-3">
         <ConnectorTile name={connector.name} glyph={connector.glyph} size="lg" />
         <div className="flex min-w-0 flex-col">

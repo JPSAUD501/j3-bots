@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  type Connector,
   type Device,
-  isLoopbackHost,
   type DeviceId,
   type PairingCode,
   PairingLink,
   type ServerOrigin,
   type Settings,
+  type Skill,
 } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 import { useId, useState } from "react";
 import { type PairingOffer, qrOrigin, type SettingsSaves } from "@j3-bots/client-runtime";
-import { clockTime, connectorNeedsYou, connectorTone } from "@j3-bots/client-runtime/presentation";
+import { clockTime } from "@j3-bots/client-runtime/presentation";
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import { useI18n, usePresentation } from "../app/context";
 import type {
@@ -41,9 +40,8 @@ import { SignOutDevice } from "./SignOutDevice";
 import { SkeletonRows } from "./ui/skeleton";
 import { UsageSection } from "./UsageSection";
 import { VoicePage, VoiceWordsPage } from "./settings/Voice";
-import { SecretsSection } from "./secrets/SecretsSection";
 import { type LeakDetection } from "./secrets/Checkup";
-import { T3CodeSection } from "./T3CodeSettings";
+import { SecretsSection } from "./secrets/SecretsSection";
 import { TelegramSettings } from "./telegram/TelegramSettings";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
@@ -52,17 +50,9 @@ import { Select } from "./ui/select";
 import { AppearancePage } from "./settings/Appearance";
 import { NotificationsPage } from "./settings/Notifications";
 import { AccountPage, AccountsAdvancedPage, AccountsPage } from "./settings/Accounts";
+import { ConnectorsPage } from "./settings/Connectors";
 import { GeneralPage } from "./settings/General";
-import { PlaceLink } from "./settings/rows";
 import type { SettingsData, SettingsIntents, SettingsProps } from "./settings/props";
-
-/**
- * Whether this window is on the computer the bots run on: the desktop app
- * running them, or a page opened at a loopback address. A T3 Code found
- * there is approved in a page at a loopback address, which opens only there.
- */
-const onBotsComputer = (intents: SettingsIntents): boolean =>
-  intents.local !== undefined || isLoopbackHost(new URL(window.location.href));
 
 /**
  * The switch for Password Checkup's leak checks (`Settings.passwordLeakDetection`),
@@ -94,7 +84,11 @@ export function PlaceBody({
   place,
   data,
   intents,
-}: SettingsProps & { readonly place: SettingsPlace }) {
+  onRemoveSkill,
+}: SettingsProps & {
+  readonly place: SettingsPlace;
+  readonly onRemoveSkill: (skill: Skill) => void;
+}) {
   const { t } = useI18n();
   switch (place.page) {
     case "general":
@@ -136,29 +130,13 @@ export function PlaceBody({
         />
       );
     case "connectors":
-      return place.sub?._tag === "t3code" ? (
-        <T3CodeSection
-          connectors={data.connectors}
-          connected={data.connected}
-          onBotsComputer={onBotsComputer(intents)}
-          intents={intents.connectorActions}
-          onChooseBots={(connector) =>
-            intents.openConnectors({ _tag: "connector", connectorId: connector.id, signIn: false })
-          }
+      return (
+        <ConnectorsPage
+          sub={place.sub}
+          data={data}
+          intents={intents}
+          onRemoveSkill={onRemoveSkill}
         />
-      ) : (
-        <>
-          <ConnectorsSection
-            connectors={data.connectors}
-            onOpen={() => intents.openConnectors({ _tag: "home" })}
-          />
-          <PlaceLink
-            to={{ page: "connectors", sub: { _tag: "t3code" } }}
-            label={t("settings.sub.t3code")}
-            hint={t("settings.sub.t3code.description")}
-            onOpen={intents.showSettingsPlace}
-          />
-        </>
       );
     case "secrets":
       return (
@@ -257,45 +235,6 @@ export function PlaceBody({
         </>
       );
   }
-}
-
-/**
- * The services bots can use: how many work and how many wait on the
- * operator, and the screen that manages them.
- */
-export function ConnectorsSection({
-  connectors,
-  onOpen,
-}: {
-  connectors: ReadonlyArray<Connector> | null;
-  onOpen: () => void;
-}) {
-  const { t, plural } = useI18n();
-  const working =
-    connectors?.filter((connector) => connectorTone(connector) === "connected").length ?? 0;
-  const needYou = connectors?.filter(connectorNeedsYou).length ?? 0;
-  return (
-    <Section>
-      {connectors === null ? (
-        <SkeletonRows count={1} />
-      ) : connectors.length === 0 ? (
-        <p className="text-sm">{t("settings.connectors.none")}</p>
-      ) : (
-        <p className="text-sm">
-          {plural("settings.connectors.connected", working)}
-          {needYou > 0 && (
-            <span className="text-waiting">
-              {" "}
-              · {plural("settings.connectors.needsYou", needYou)}
-            </span>
-          )}
-        </p>
-      )}
-      <Button size="sm" className="self-start" onClick={onOpen}>
-        {t("settings.connectors.open")}
-      </Button>
-    </Section>
-  );
 }
 
 const shownCode = (code: PairingCode) => `${code.slice(0, 5)}-${code.slice(5)}`;

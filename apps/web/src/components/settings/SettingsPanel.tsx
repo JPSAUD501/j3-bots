@@ -14,6 +14,7 @@ import {
   settingsSubPageWords,
 } from "@j3-bots/client-runtime/settings";
 import { type WebSettingId, webSettings } from "@j3-bots/client-runtime/settings/web";
+import type { Skill } from "@j3-bots/contracts";
 import {
   BellIcon,
   ChevronLeftIcon,
@@ -34,10 +35,12 @@ import {
   SmartphoneIcon,
   UserRoundIcon,
 } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { appUpdateWaiting } from "../AppUpdate";
+import { SkillRemoval } from "../connectors/SkillRemoval";
+import { skillAt } from "../connectors/Skills";
 import { serverUpdateOffered } from "../ServerUpdate";
 import { PlaceBody } from "../SettingsDialog";
 import { Button } from "../ui/button";
@@ -101,7 +104,7 @@ const needsYou = (page: SettingsPage, { data, intents }: SettingsProps): boolean
 const placeOffered = (
   asked: SettingsPlace,
   offered: ReadonlySet<WebSettingId>,
-  { engine }: SettingsData,
+  { engine, connectors, skills }: SettingsData,
 ): SettingsPlace | null => {
   const places = [...offered].map((id): SettingsPlace => webSettings[id].place);
   if (!places.some(({ page }) => page === asked.page)) return null;
@@ -114,8 +117,9 @@ const placeOffered = (
           engine === null || setUpAccounts(engine).some((e) => e.provider.id === sub.providerId)
         );
       case "connector":
+        return connectors === null || connectors.some(({ id }) => id === sub.connectorId);
       case "skill":
-        return true;
+        return skills === null || skillAt(skills, sub) !== null;
       default:
         return places.some((place) => place.page === asked.page && place.sub?._tag === sub._tag);
     }
@@ -177,6 +181,8 @@ export function SettingsPanel({
   const first = groups[0]?.[0];
   const shown: SettingsPlace | null =
     opened ?? (wide && first !== undefined ? { page: first, sub: null } : null);
+  // Asked here: a skill's page goes as it is removed.
+  const [removing, setRemoving] = useState<Skill | null>(null);
   const { panel, pane, heading } = useFocusFollows(wide ? shown : opened, wide);
 
   /** Up one level: from a sub-page to its page, from a page to the list. */
@@ -269,11 +275,17 @@ export function SettingsPanel({
                 )
               }
             >
-              <PlaceBody place={shown} data={data} intents={intents} />
+              <PlaceBody place={shown} data={data} intents={intents} onRemoveSkill={setRemoving} />
             </PlaceView>
           </div>
         )}
       </div>
+      <SkillRemoval
+        about={removing}
+        onConfirm={intents.skillActions.remove}
+        onClose={() => setRemoving(null)}
+        focusAfter={() => heading.current}
+      />
     </OfferedSettings>
   );
 }

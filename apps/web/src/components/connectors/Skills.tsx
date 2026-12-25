@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SkillsClient } from "@j3-bots/client-runtime";
-import { sameScope, skillDraft, skillGroups } from "@j3-bots/client-runtime/presentation";
+import { sameScope, skillDraft } from "@j3-bots/client-runtime/presentation";
 import {
   lastChangeText,
   skillFailureText,
@@ -8,9 +8,9 @@ import {
   skillSourceText,
 } from "@j3-bots/client-runtime/wording";
 import type { Bot, Skill, SkillScope } from "@j3-bots/contracts";
-import { BookOpenIcon, ChevronRightIcon } from "lucide-react";
+import { BookOpenIcon } from "lucide-react";
 import { useAnswer } from "@j3-bots/client-runtime/react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
@@ -19,7 +19,6 @@ import { SkeletonRows } from "../ui/skeleton";
 import { FieldFrame, PageSection } from "./parts";
 import { Failed } from "./screen";
 import { Icon } from "../ui/icon";
-import { EmptyLine } from "../ui/empty";
 
 /** What the skills pages ask of the client runtime. */
 export type SkillsIntents = Omit<SkillsClient, "state" | "remove"> & {
@@ -28,82 +27,14 @@ export type SkillsIntents = Omit<SkillsClient, "state" | "remove"> & {
 };
 
 /** A scope as a key: every bot's, or one bot's. */
-const scopeKey = (scope: SkillScope) => (scope._tag === "all-bots" ? "all-bots" : scope.botId);
+export const scopeKey = (scope: SkillScope) =>
+  scope._tag === "all-bots" ? "all-bots" : scope.botId;
 
-/** A skills page of the connectors screen: one skill. */
+/** The page of one skill. */
 export interface SkillPlace {
   readonly _tag: "skill";
   readonly scope: SkillScope;
   readonly name: Skill["name"];
-}
-
-/**
- * The skills on the screen's first page that the operator or a bot added:
- * every bot's, then each bot's own, each with who changed it last and when.
- * With none, one line says to ask a bot for one.
- */
-export function SkillsGroup({
-  skills,
-  bots,
-  onOpen,
-}: {
-  skills: ReadonlyArray<Skill> | null;
-  bots: ReadonlyArray<Bot>;
-  onOpen: (skill: Skill) => void;
-}) {
-  const ctx = usePresentation();
-  const { t } = ctx.i18n;
-  const groups = skills === null ? null : skillGroups(skills, bots);
-  return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-xs font-medium text-muted-foreground">{t("skills.title")}</h3>
-      <p className="text-sm text-muted-foreground">{t("skills.hint")}</p>
-      {groups === null ? (
-        <SkeletonRows count={2} />
-      ) : groups.length === 0 ? (
-        <EmptyLine>{t("skills.none")}</EmptyLine>
-      ) : (
-        groups.map((group) => (
-          <div key={scopeKey(group.scope)}>
-            <h4 className="pt-1 text-xs text-muted-foreground">
-              {skillScopeText(group.scope, bots, ctx.i18n)}
-            </h4>
-            <ul className="-mx-2 flex flex-col">
-              {group.skills.map((skill) => (
-                <li key={skill.name}>
-                  <Row onClick={() => onOpen(skill)}>
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate font-mono text-sm">{skill.name}</span>
-                      <span className="line-clamp-2 text-sm text-muted-foreground">
-                        {skill.description}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {lastChangeText(skill.lastChange, bots, ctx)}
-                    </span>
-                  </Row>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))
-      )}
-    </section>
-  );
-}
-
-/** A row that opens a page, as the connectors' rows do. */
-function Row({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="pressable pressable-row flex w-full min-w-0 items-start gap-3 rounded-md px-2 py-2 text-start hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-    >
-      {children}
-      <Icon icon={ChevronRightIcon} className="mt-1 text-muted-foreground rtl:-scale-x-100" />
-    </button>
-  );
 }
 
 /** A skill's `SKILL.md`, as a text area. */
@@ -172,11 +103,9 @@ export function SkillPage({
 
   if (skill === null) {
     return loading ? (
-      <div className="px-4 py-5">
-        <SkeletonRows />
-      </div>
+      <SkeletonRows />
     ) : (
-      <p className="px-4 py-5 text-sm text-muted-foreground">{t("skills.loadFailed")}</p>
+      <p className="text-sm text-muted-foreground">{t("skills.loadFailed")}</p>
     );
   }
 
@@ -205,7 +134,7 @@ export function SkillPage({
   };
 
   return (
-    <div className="flex flex-col gap-5 px-4 py-5">
+    <div className="flex flex-col gap-5">
       <div className="flex items-start gap-3">
         <span
           aria-hidden

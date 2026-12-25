@@ -4,7 +4,6 @@ import { type ConnectorSignIn, useConnectorSignIn } from "@j3-bots/client-runtim
 import { connectFailureText, timeInSentence } from "@j3-bots/client-runtime/wording";
 import {
   type Connector,
-  ConnectorGlyph,
   type ConnectorOrigin,
   isLoopbackHost,
   MIN_T3_CODE_VERSION,
@@ -18,6 +17,7 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "rea
 import { useI18n, usePresentation } from "../app/context";
 import { cn } from "../lib/cn";
 import { PageLink } from "./AiConnect";
+import { T3_CODE_GLYPH, T3_CODE_NAME } from "./connectors/ConnectorsHome";
 import { ConnectorTile, LineField, StatusBlock } from "./connectors/parts";
 import type { ConnectorsIntents } from "./connectors/screen";
 import { SignInPanel } from "./connectors/SignInPanel";
@@ -25,13 +25,10 @@ import { Section } from "./SettingsSection";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 
-// Settings → T3 Code (decision 0116): whether the person's own T3 Code was
+// Settings → Connectors and skills → T3 Code: whether the person's own T3 Code was
 // found, one Connect, its approval in T3 Code's own page, then the
 // connector's status, its 30-day approval, and Disconnect. It is an ordinary
-// connector once added: its page under MCP and skills chooses its bots.
-
-const TERMINAL = ConnectorGlyph.make("terminal");
-const NAME = "T3 Code";
+// connector once added: its own page chooses its bots.
 
 /** What looking for T3 Code on the bots' computer has come to. */
 export type T3CodeFinding =
@@ -325,7 +322,7 @@ function Looking() {
   const { t } = useI18n();
   return (
     <p role="status" className="flex items-center gap-3 text-sm text-muted-foreground">
-      <ConnectorTile name={NAME} glyph={TERMINAL} />
+      <ConnectorTile name={T3_CODE_NAME} glyph={T3_CODE_GLYPH} />
       <span className="animate-pulse">{t("settings.t3code.looking")}</span>
     </p>
   );
@@ -345,7 +342,7 @@ function T3CodeRow({
 }) {
   return (
     <div className="flex items-center gap-3">
-      <ConnectorTile name={NAME} glyph={TERMINAL} />
+      <ConnectorTile name={T3_CODE_NAME} glyph={T3_CODE_GLYPH} />
       <div className="flex min-w-0 flex-1 flex-col">
         <p className="text-sm font-medium break-words">{title}</p>
         {where !== undefined && (
@@ -671,7 +668,7 @@ function ConnectedT3Code({
         )}
         <div className="flex flex-col gap-3 rounded-md border border-border px-3 py-2">
           <T3CodeRow
-            title={NAME}
+            title={T3_CODE_NAME}
             where={where}
             light={working ? "success" : null}
             action={
@@ -720,7 +717,7 @@ function ConnectedT3Code({
         <div className="flex flex-col items-start gap-2">
           <Confirm
             trigger={<Button variant="destructive-outline" aria-disabled={pending || !connected} />}
-            title={t("connector.disconnect.title", { name: NAME })}
+            title={t("connector.disconnect.title", { name: T3_CODE_NAME })}
             body={t("settings.t3code.disconnect.body")}
             cancel={t("connector.disconnect.cancel")}
             confirm={t("connector.disconnect")}

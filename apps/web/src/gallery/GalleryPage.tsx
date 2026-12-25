@@ -321,7 +321,6 @@ import {
   TemplateForm,
 } from "../components/TemplateDialogs";
 import { type QuoteDrafting, Timeline, type TimelineIntents } from "../components/Timeline";
-import { ConnectorsSection } from "../components/SettingsDialog";
 import { EngineSection } from "../components/settings/Accounts";
 import { ConnectionsSection } from "../components/ConnectionsSection";
 import type { LocalProviderSetup } from "../components/ProviderSetup";
@@ -5648,14 +5647,21 @@ const shippedSkills = sampleSkills.filter((skill) => skill.shipped);
 
 function ConnectorsGallerySection() {
   return (
-    <Section title="MCP and skills">
-      <Labeled label="Settings: the connectors, how many work and how many need you">
-        <ConnectorsSection connectors={sampleConnectors} onOpen={nothing} />
-      </Labeled>
-      <Labeled label="Settings: none yet">
-        <ConnectorsSection connectors={[]} onOpen={nothing} />
-      </Labeled>
+    <Section title="Connectors and skills">
       <div className="flex flex-wrap gap-4">
+        <SettingsFrame
+          label="Settings: the connectors, T3 Code's row and the skills"
+          wide
+          at={{ page: "connectors", sub: null }}
+        />
+        <SettingsFrame
+          label="Settings, on a phone: one connector"
+          wide={false}
+          at={{
+            page: "connectors",
+            sub: { _tag: "connector", connectorId: sampleConnectorId(0), signIn: false },
+          }}
+        />
         <ConnectorsVariant label="What the bots added" at={{ _tag: "home" }} />
         <ConnectorsVariant
           label="None yet: ask a bot"
@@ -6451,7 +6457,7 @@ const heldSignIn = (phase: SignInPhase): ConnectorSignIn => ({
 
 const sampleT3CodeAddress = T3CodeAddress.make("https://laptop.example.net/mcp");
 
-/** Settings → T3 Code at one moment: `finding` and `connector` as given, the rest as left alone. */
+/** T3 Code's page in Settings at one moment: `finding` and `connector` as given, the rest as left alone. */
 function T3CodeFrame({
   label,
   finding = { _tag: "answered", here: { _tag: "found", version: "0.1.14", label: "Studio" } },

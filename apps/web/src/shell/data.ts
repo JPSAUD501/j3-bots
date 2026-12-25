@@ -66,6 +66,7 @@ import type {
   Section,
   SectionId,
   Settings,
+  Skill,
   Language,
   TailscaleStatus,
   TailscaleTurned,
@@ -111,6 +112,7 @@ import type { DesktopExtensionsBridge } from "../live/desktopExtensions";
 import type { DesktopBrowserImport } from "../live/desktopImport";
 import type { DesktopComputer } from "../live/desktopComputer";
 import type { ConnectorsIntents } from "../components/connectors/screen";
+import type { SkillsIntents } from "../components/connectors/Skills";
 import type { BotAppServer } from "../components/apps/access";
 
 /**
@@ -280,6 +282,10 @@ export interface ShellData {
   readonly files: (botId: BotId) => ReadonlyArray<BotFile> | null;
   /** Every connector the operator added; null until they load. */
   readonly connectors: ReadonlyArray<Connector> | null;
+  /** They are as last heard, not as the server has them now. */
+  readonly connectorsStale: boolean;
+  /** Every bot's skills and each bot's own; null until they load. */
+  readonly skills: ReadonlyArray<Skill> | null;
   /** Null while they load. */
   readonly memory: (botId: BotId) => ReadonlyArray<MemoryFile> | null;
   /** The server's settings; null until they load. */
@@ -547,6 +553,8 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   readonly openConnectors: (opening: ConnectorsPlace) => void;
   /** The connectors' requests and sign-ins, for Settings → Connectors and skills. */
   readonly connectorActions: ConnectorsIntents;
+  /** The skills' requests, for the same page. */
+  readonly skillActions: SkillsIntents;
   readonly startPairing: () => Promise<PairingStart>;
   /** Absent where no server is reached, as in a sample. */
   readonly tailscale?: TailscaleIntents;

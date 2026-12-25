@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Dialog } from "@base-ui/react/dialog";
 import type { ConnectorsPlace } from "@j3-bots/client-runtime/presentation";
-import { grantText, lastChangeText } from "@j3-bots/client-runtime/wording";
-import type { Bot, Connector, ConnectorId, Skill } from "@j3-bots/contracts";
-import { ArrowLeftIcon, ChevronRightIcon } from "lucide-react";
-import { type ReactNode, useId, useRef, useState } from "react";
-import { useI18n, usePresentation } from "../../app/context";
+import type { Bot, Connector, Skill } from "@j3-bots/contracts";
+import { ArrowLeftIcon } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { useI18n } from "../../app/context";
 import { useHeldWhileClosing } from "../../lib/useHeldWhileClosing";
 import { Button } from "../ui/button";
-import { ConfirmRemoval } from "../ui/confirm";
 import { dialogBackdrop, DialogHeader, panelDialog } from "../ui/dialog";
-import { SkeletonRows } from "../ui/skeleton";
 import { ConnectorPage } from "./ConnectorPage";
-import { ConnectorTile, ServerLine } from "./parts";
+import { ConnectorsHome } from "./ConnectorsHome";
 import type { ConnectorsIntents } from "./screen";
-import { skillAt, type SkillPlace, SkillPage, SkillsGroup, type SkillsIntents } from "./Skills";
+import { SkillRemoval } from "./SkillRemoval";
+import { skillAt, type SkillPlace, SkillPage, type SkillsIntents } from "./Skills";
 import { Icon } from "../ui/icon";
-import { EmptyLine } from "../ui/empty";
 
 interface ConnectorsDialogProps {
   /** Where it opens; null while it is closed. */
@@ -131,16 +128,23 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
         closeLabel={t("connectors.close")}
         onClose={onClose}
       />
-      <div ref={page} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
+      <div
+        ref={page}
+        tabIndex={-1}
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-5 outline-none"
+      >
         {place._tag === "home" && (
-          <Home
-            connectors={props.connectors}
-            bots={props.bots}
-            connected={props.connected}
-            onOpenConnector={(connectorId) => go({ _tag: "connector", connectorId, signIn: false })}
-            skills={props.skills}
-            onOpenSkill={(skill) => go({ _tag: "skill", scope: skill.scope, name: skill.name })}
-          />
+          <div className="flex flex-col gap-8">
+            {!props.connected && (
+              <p className="text-sm text-muted-foreground">{t("connection.changes.offline")}</p>
+            )}
+            <ConnectorsHome
+              connectors={props.connectors}
+              skills={props.skills}
+              bots={props.bots}
+              onOpen={go}
+            />
+          </div>
         )}
         {place._tag === "connector" && (
           <ConnectorPage
@@ -169,14 +173,8 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
           />
         )}
       </div>
-      <ConfirmRemoval
+      <SkillRemoval
         about={removing}
-        question={({ name }) => ({
-          title: t("skills.remove.title", { name }),
-          body: t("skills.remove.body"),
-          cancel: t("skills.remove.cancel"),
-          confirm: t("skills.remove"),
-        })}
         onConfirm={(removed) => {
           // Its page goes first, so it never shows the skill gone.
           back();
@@ -186,88 +184,5 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
         focusAfter={() => page.current}
       />
     </>
-  );
-}
-
-/**
- * The screen's first page: the operator's connectors, each with its status,
- * its bots and who changed it last, then the skills. Bots add both in
- * conversation; with none yet, each says so in one line.
- */
-function Home({
-  connectors,
-  bots,
-  connected,
-  onOpenConnector,
-  skills,
-  onOpenSkill,
-}: {
-  connectors: ReadonlyArray<Connector> | null;
-  bots: ReadonlyArray<Bot>;
-  connected: boolean;
-  onOpenConnector: (connectorId: ConnectorId) => void;
-  skills: ReadonlyArray<Skill> | null;
-  onOpenSkill: (skill: Skill) => void;
-}) {
-  const ctx = usePresentation();
-  const i18n = ctx.i18n;
-  const { t } = i18n;
-  return (
-    <div className="flex flex-col gap-5 px-4 py-4">
-      {!connected && (
-        <p className="text-sm text-muted-foreground">{t("connection.changes.offline")}</p>
-      )}
-      <Group title={t("connectors.yours")}>
-        {connectors === null ? (
-          <SkeletonRows />
-        ) : connectors.length === 0 ? (
-          <EmptyLine>{t("connectors.none")}</EmptyLine>
-        ) : (
-          <ul className="-mx-2 flex flex-col">
-            {connectors.map((connector) => (
-              <li key={connector.id}>
-                <Row onClick={() => onOpenConnector(connector.id)}>
-                  <ConnectorTile name={connector.name} glyph={connector.glyph} />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm font-medium">{connector.name}</span>
-                    <ServerLine connector={connector} />
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground">
-                    <span>{grantText(connector.grant, bots, i18n)}</span>
-                    {connector.lastChange !== null && (
-                      <span>{lastChangeText(connector.lastChange, bots, ctx)}</span>
-                    )}
-                  </span>
-                </Row>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Group>
-      <SkillsGroup skills={skills} bots={bots} onOpen={onOpenSkill} />
-    </div>
-  );
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-/** A row that opens a page: it fills on hover and takes the row's press. */
-function Row({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="pressable pressable-row flex w-full min-w-0 items-start gap-3 rounded-md px-2 py-2 text-start hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-    >
-      {children}
-      <Icon icon={ChevronRightIcon} className="mt-2.5 text-muted-foreground rtl:-scale-x-100" />
-    </button>
   );
 }

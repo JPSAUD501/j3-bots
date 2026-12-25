@@ -521,7 +521,7 @@ const withoutBots = (state: State): State => ({
 function sampleIntents(
   { get, update }: Store,
   secrets: SecretsHandle,
-): Omit<ShellIntents, "connectorActions"> {
+): Omit<ShellIntents, "connectorActions" | "skillActions"> {
   /** The bot thinks for a moment, then says `text` in `key`. */
   const replyLater = (botId: BotId, key: string, text: string) => {
     update((s) =>
@@ -1439,6 +1439,8 @@ function toData(state: State, secrets: SecretsView, searchMessages: SearchMessag
     files: (botId) => state.files[botId] ?? [],
     memory: (botId) => state.memory[botId] ?? [],
     connectors: state.connectors,
+    connectorsStale: false,
+    skills: state.skills,
     settings: state.settings,
     themes: { supported: true, library: state.themes, known: true, look: sampleLook(state.themes) },
     settingsSaves: state.settingsSaves,
@@ -1569,10 +1571,6 @@ export function useSampleSource({
     }),
     [store],
   );
-  const intents: ShellIntents = useMemo(
-    () => ({ ...sampleIntents(store, secrets), connectorActions: connectorsIntents }),
-    [store, secrets, connectorsIntents],
-  );
   const skillsIntents = useMemo(
     () =>
       sampleSkillsIntents({
@@ -1580,6 +1578,14 @@ export function useSampleSource({
         set: (skills) => store.update((s) => ({ ...s, skills })),
       }),
     [store],
+  );
+  const intents: ShellIntents = useMemo(
+    () => ({
+      ...sampleIntents(store, secrets),
+      connectorActions: connectorsIntents,
+      skillActions: skillsIntents,
+    }),
+    [store, secrets, connectorsIntents, skillsIntents],
   );
   // Scout shops in its browser.
   const [browser] = useState(() =>

@@ -4551,6 +4551,7 @@ export const en = {
   "settings.connectors.open": "Manage connectors",
 
   // Settings → T3 Code: the person's own T3 Code, found and connected: settings.t3code.*
+  "settings.t3code.notConnected": "Not connected",
   "settings.t3code.looking": "Looking for T3 Code…",
   "settings.t3code.version": "T3 Code {version}",
   "settings.t3code.where.here": "On this computer",

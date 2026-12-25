@@ -7,8 +7,8 @@ export type SettingsIntents = Pick<
   | "updateSettings"
   | "setSettingsOpen"
   | "showSettingsPlace"
-  | "openConnectors"
   | "connectorActions"
+  | "skillActions"
   | "startPairing"
   | "tailscale"
   | "revokeDevice"
@@ -71,6 +71,8 @@ export type SettingsData = Pick<
   | "addresses"
   | "cards"
   | "connectors"
+  | "connectorsStale"
+  | "skills"
   | "telegram"
 >;
 
