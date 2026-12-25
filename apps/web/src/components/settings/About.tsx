@@ -22,7 +22,7 @@ import type { SettingsProps } from "./props";
 import { PlaceLink, SettingChoice, SettingsGroup, SettingSwitch, useSaveProblem } from "./rows";
 
 /**
- * Settings → About and updates: what the server and this app run and
+ * Settings → About: what the server and this app run and
  * updating them, which versions they get, what is new, and what leaves the
  * server about how it runs.
  */
@@ -184,7 +184,7 @@ function ChannelLink({
 }
 
 /**
- * Settings → About and updates → Update channel: stable releases, or nightly
+ * Settings → About → Update channel: stable releases, or nightly
  * builds too, for the server and its apps, with what the one chosen means and,
  * on the stable channel while a nightly build still runs, that it stays until
  * a stable release is newer. Only an update forward is ever installed.

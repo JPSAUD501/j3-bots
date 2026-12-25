@@ -133,7 +133,7 @@ export function ServerLine({ connector }: { connector: Connector }) {
 /**
  * A connector's status on its page: the word and its light, why bots cannot
  * use it and since when, and the one thing that fixes it, when the operator
- * can: sign in again (`onReconnect`), or open Settings → Secrets (`onOpenSecrets`),
+ * can: sign in again (`onReconnect`), or open the secrets in Settings (`onOpenSecrets`),
  * where the secrets are unlocked, or the one its settings name is saved or shared.
  */
 export function StatusBlock({

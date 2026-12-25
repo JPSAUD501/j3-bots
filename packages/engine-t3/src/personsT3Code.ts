@@ -10,8 +10,8 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-// The person's own T3 Code, which J3 Bots connects as an MCP connector
-// (decision 0116): a separate T3 Code from the engine, which J3 Bots never
+// The person's own T3 Code, which J3 Bots connects as an MCP connector:
+// a separate T3 Code from the engine, which J3 Bots never
 // offers as theirs. This module is the only place that knows where a T3 Code
 // says it listens, how it describes itself, and where it serves MCP. It reads
 // nothing else of T3 Code's home: never its secrets, its database or its

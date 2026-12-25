@@ -367,7 +367,7 @@ export const renderPhoneAnswer = (
 /** Why a phone did nothing, or may not have, as the bot reads it. */
 export const PHONE_NOTES = {
   notAllowed:
-    "No phone of your user's is linked: the J3 Bots app on their Android phone links it while Stay connected is on there, in Settings, Phone.",
+    "No phone of your user's is linked: the J3 Bots app on their Android phone links it while Stay connected is on there, in Settings, This phone.",
   which: (phones: ReadonlyArray<{ readonly id: string; readonly name: string }>) =>
     `Name the phone with \`phone\`, by its id: your user's phones are ${phones.map(({ id, name }) => `${name} (${id})`).join(", ")}.`,
   outOfReach: (name: string, since: string) =>
@@ -376,7 +376,7 @@ export const PHONE_NOTES = {
     "The phone did not answer in time, or its link dropped first. A change may or may not have been made: look before you make it again.",
   failed: {
     permission:
-      "Android does not let J3 Bots use this on the phone now, so nothing was done: your user allows it on the phone, in Settings, Phone.",
+      "Android does not let J3 Bots use this on the phone now, so nothing was done: your user allows it on the phone, in Settings, This phone.",
     "not-found": "The phone has no such item: look it up again.",
     unavailable: "The phone cannot do this now.",
     failed: "The phone could not do it.",

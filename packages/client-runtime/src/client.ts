@@ -462,11 +462,11 @@ export interface ConnectorsClient {
       context: ConnectorAppContext,
     ) => Promise<Actions.IntentResult<ConnectorAppContextOutcome>>;
   };
-  /** Settings → T3 Code; see `Connectors.T3CodeCalls`. */
+  /** T3 Code's page in Settings; see `Connectors.T3CodeCalls`. */
   readonly t3Code: T3CodeClient;
 }
 
-/** Settings → T3 Code's requests, as promises; see `Connectors.T3CodeCalls`. */
+/** T3 Code's page in Settings: its requests, as promises; see `Connectors.T3CodeCalls`. */
 export interface T3CodeClient {
   readonly find: () => Promise<Actions.IntentResult<T3CodeHere>>;
   readonly check: (address: T3CodeAddress) => Promise<Actions.IntentResult<T3CodeThere>>;

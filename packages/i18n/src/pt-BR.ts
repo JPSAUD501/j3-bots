@@ -4608,7 +4608,7 @@ const sentences = {
   "settings.connectors.needsYou.other": "{count} precisam de você",
   "settings.connectors.open": "Gerenciar conectores",
 
-  // Settings → T3 Code: the person's own T3 Code, found and connected: settings.t3code.*
+  // T3 Code's page in Settings: the person's own T3 Code, found and connected: settings.t3code.*
   "settings.t3code.notConnected": "Não conectado",
   "settings.t3code.looking": "Procurando o T3 Code…",
   "settings.t3code.version": "T3 Code {version}",

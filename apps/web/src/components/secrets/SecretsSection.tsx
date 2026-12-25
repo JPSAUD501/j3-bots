@@ -91,7 +91,7 @@ type Screen =
   | { readonly _tag: "secret"; readonly id: SecretId; readonly from: "list" | "checkup" };
 
 /**
- * Settings' Secrets page: what stands in the way while secrets cannot be used,
+ * Settings → Passwords and secrets: what stands in the way while secrets cannot be used,
  * and otherwise every secret, with a page for each, a way to add one and, below
  * them, a way to bring in the passwords another browser exported.
  * Values show only on request, for a while, and the server records each

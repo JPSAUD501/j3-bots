@@ -8,7 +8,7 @@ import { Connector, MAX_CONNECTOR_URL_LENGTH } from "./connector.ts";
 import { ConnectorCommandError } from "./errors.ts";
 
 // ---------------------------------------------------------------------------
-// The person's own T3 Code, as a connector (decision 0116). Settings → T3 Code
+// The person's own T3 Code, as a connector. Its page in Settings
 // finds one on the server's machine, or checks the address the person pastes
 // for one on another machine, and connects it: an ordinary remote connector,
 // which then signs in with T3 Code's own approval page. Only the server knows
@@ -111,7 +111,7 @@ export const T3CodeConnected = Schema.Union([
 export type T3CodeConnected = typeof T3CodeConnected.Type;
 
 /**
- * Settings → T3 Code. Each request is the person's own, from a paired client:
+ * T3 Code's page in Settings. Each request is the person's own, from a paired client:
  * no bot reaches these. They are new in 0.17.0, and a client calls them only
  * from that page; against an older server, which has none of them, a call
  * fails, and the page says it couldn't look for T3 Code, with Try again.

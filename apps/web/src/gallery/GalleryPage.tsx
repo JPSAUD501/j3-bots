@@ -8599,7 +8599,7 @@ function UpdatesGallerySection() {
           />
         </div>
       </Labeled>
-      <Labeled label="Settings → About and updates: What's new is always there, with whether it opens by itself after an update">
+      <Labeled label="Settings → About: What's new is always there, with whether it opens by itself after an update">
         <div className="max-w-xl">
           <WhatsNew
             whatsNew={{

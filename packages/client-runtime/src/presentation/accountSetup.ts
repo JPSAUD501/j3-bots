@@ -21,7 +21,7 @@ import type { AccountChanges } from "../stores/EngineStatus.ts";
 import type { SignInAccount } from "../stores/ProviderSetup.ts";
 import type { AiAccount } from "./aiAccount.ts";
 
-// Settings → Providers on a server that lets the operator set each AI account up
+// Settings → AI accounts on a server that lets the operator set each AI account up
 // (decisions 0108 and 0122): every Claude Code and Codex account, its switch,
 // its name, and under Advanced the executable, the launch arguments, the
 // folder it keeps the sign-in in, the environment variables its harness runs

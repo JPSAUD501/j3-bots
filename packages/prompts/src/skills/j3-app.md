@@ -55,18 +55,23 @@ Its header shows its members and its name. `@Name` in a message speaks to that m
 
 ## Settings
 
-Ten pages, each saying in one line what it holds:
+A list of pages, each saying in a line what it holds. A page shows only where there is something to set in it:
 
-- **You:** what the bots call your user, and the time zone routines follow.
+- **General:** what the bots call your user, the time zone routines follow, the language of this device, and "Suggest what to say next".
+- **Appearance:** light, dark or the system's; the theme, as live previews of the eight built-in themes and those saved, marking those a bot made, which can be deleted; "Create from colors", from a canvas and an accent; and the theme new devices start with. The appearance and theme are this device's only. A theme's custom styles show only on a computer, in the browser or the desktop app; a phone or a tablet shows its colors.
 - **Notifications:** "Notify me", and "Show what the bot wrote" in each notification; and allowing notifications on this browser or phone.
-- **Appearance:** light, dark or the system's; the theme, as live previews of the eight built-in themes and those saved, marking those a bot made, which can be deleted; "Create from colors", from a canvas and an accent; the theme new devices start with; and the language. The appearance, theme and language are this device's only. A theme's custom styles show only on a computer, in the browser or the desktop app; a phone or a tablet shows its colors.
-- **Providers:** the engine and each provider's status, why one cannot run, and updates to the coding tools behind the bots.
-- **Usage:** how close each provider is to its limit, and which bots and routines used it.
-- **MCP and skills:** the connectors the bots added, who may use each, and the skills bots saved, every bot's or one bot's. A connector's page signs in again, changes who uses it, or disconnects it. Nothing there adds a connector or a skill: your user asks a bot. J3 Bots' own skills (`j3-…`) aren't listed there.
-- **Secrets:** saved logins and values, which bots may use each, and the bots' browser with its sign-ins.
-- **Devices:** this device, every paired one, pairing another, and signing out.
+- **Voice:** the service that writes down what your user says, its key and language, and "Words and corrections".
+- **This computer:** in the desktop app, starting with the system, the shortcuts of quick access and Helping Hand, what quick access reads of the window in front, and whether bots on a server may use this computer.
+- **This phone:** in the Android app, "Stay connected", and what bots may do on the phone.
+- **AI accounts:** the Claude and ChatGPT accounts the bots think with, why one cannot run, adding one, updates to the coding tools behind them, and the account Helping Hand uses. An account opens a page with its own options, and "Advanced" holds what is technical.
+- **Usage:** how close each AI account is to its limit, and which bots and routines used it.
+- **Connectors and skills:** the connectors the bots added, who may use each, and the skills bots saved, every bot's or one bot's. A connector's page signs in again, changes who uses it, or disconnects it. Nothing there adds a connector or a skill: your user asks a bot. The one exception is your user's own T3 Code, which they connect there, on the web or the desktop app. J3 Bots' own skills (`j3-…`) aren't listed there.
+- **Passwords and secrets:** saved logins and values, and which bots may use each; on the web and the desktop app, also passwords brought in from another browser's file.
+- **Browser:** the sites that keep data in the bots' browser, and signing out of them; in the desktop app, also how J3 Bots' own browser works.
+- **Devices:** every paired one, pairing another, reaching the bots from a phone, and signing out.
+- **Telegram:** talking to the bots in Telegram.
 - **Where your bots live:** in the desktop app, on this computer or on a server; in the Android app, the server it uses, and "Change server". A browser has no such page. Bots run on a computer, never on the phone.
-- **About and updates:** the versions running, the Stable or Nightly channel, and "Update now"; in the desktop app and on Android, "Update automatically"; and "What's new", what each release lets people do. While a release's news is unread, a "New in" row also shows at the foot of the list of bots on a computer, and a line over it on Android.
+- **About:** the versions running, and "Update now"; the Stable or Nightly channel; in the desktop app and on Android, "Update automatically"; "What's new", what each release lets people do; and usage data. While a release's news is unread, a "New in" row also shows at the foot of the list of bots on a computer, and a line over it on Android.
 
 When a release is out, every paired app opens a dialog with what is new, "Update now" and "Later". "Update now" updates the server first, then that app.
 

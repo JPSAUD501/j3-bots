@@ -101,7 +101,7 @@ export const isLoopbackHost = (url: URL): boolean =>
 /**
  * Whether `url` is plain HTTP to the server's own machine, as the person's
  * own T3 Code is when it runs beside J3 Bots: the only plain HTTP a connector
- * is ever reached at, and only one added from Settings → T3 Code.
+ * is ever reached at, and only one added in Settings.
  */
 export const isLoopbackHttp = (url: URL): boolean =>
   url.protocol === "http:" && isLoopbackHost(url);
@@ -538,8 +538,8 @@ export const Connector = Schema.Struct({
   /** Who last added, changed or granted it, and when: null for one changed before 0.9.0 kept it. */
   lastChange: OptionalLastChange,
   /**
-   * It is the person's own T3 Code, connected from Settings → T3 Code
-   * (decision 0116), which shows it there. Absent for any other connector,
+   * It is the person's own T3 Code, connected in Settings,
+   * which shows it there. Absent for any other connector,
    * and from a server before 0.17.0.
    */
   t3Code: Schema.optionalKey(Schema.Literal(true)),

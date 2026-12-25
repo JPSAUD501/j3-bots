@@ -2,9 +2,9 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-// The person's own T3 Code as a connector (decision 0116). `loopback` says
+// The person's own T3 Code as a connector. `loopback` says
 // the person confirmed an address on the server's own machine, which only
-// Settings → T3 Code adds; `t3_code_environment` is the environment of the
+// Settings adds; `t3_code_environment` is the environment of the
 // T3 Code a connector reaches, set only for one added there, so the page
 // finds it and a second Connect adds no other. A removal keeps what such a
 // connector's sign-in reached of its own address, so its revocation at T3

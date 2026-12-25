@@ -303,7 +303,7 @@ export class ToolNotOffered extends Schema.TaggedError<ToolNotOffered>()("ToolNo
   }
 }
 
-/** The person's own T3 Code, as Settings → T3 Code adds it (decision 0116). */
+/** The person's own T3 Code, as Settings adds it. */
 interface T3CodeAdd {
   readonly id: ConnectorId;
   readonly url: URL;
@@ -463,7 +463,7 @@ export class Connectors extends Context.Service<
     readonly subscribe: (options: {
       readonly withLoopback: boolean;
     }) => Stream.Stream<ConnectorsEvent>;
-    /** Adds the person's own T3 Code from Settings → T3 Code, or answers the one already added for its environment. */
+    /** Adds the person's own T3 Code, as they connect it in Settings, or answers the one already added for its environment. */
     readonly addT3Code: (input: T3CodeAdd) => Effect.Effect<Connector, ConnectorCommandError>;
     /** Every connector, as clients see it, with the prefix its tools are named under (`<prefix>__<tool>`). */
     readonly listed: Effect.Effect<ReadonlyArray<ListedConnector>>;
@@ -822,7 +822,7 @@ interface Prepared {
   readonly privateNetwork: boolean;
   /** The person's yes to an address on this machine: their own T3 Code only. */
   readonly loopback: boolean;
-  /** The environment of the person's T3 Code it reaches, for one added from Settings → T3 Code. */
+  /** The environment of the person's T3 Code it reaches, for one added in Settings. */
   readonly t3CodeEnvironment: string | null;
   readonly signIn: (
     probe: Result.Result<ReadonlyArray<CatalogTool>, ConnectorFailure>,
@@ -3106,10 +3106,9 @@ export const layer = Layer.effect(
       );
 
     /**
-     * Adds the person's own T3 Code, as they connected it from Settings →
-     * T3 Code (decision 0116): a remote connector at its MCP address, which
-     * signs in with T3 Code's own approval page, for every bot. Their press
-     * is their yes to `loopback` or `privateNetwork`. A T3 Code already
+     * Adds the person's own T3 Code, as they connected it in Settings: a
+     * remote connector at its MCP address, which signs in with T3 Code's own
+     * approval page, for every bot. Their press is their yes to `loopback` or `privateNetwork`. A T3 Code already
      * connected, by its environment, is answered as it is.
      */
     const addT3Code = (input: T3CodeAdd) =>
