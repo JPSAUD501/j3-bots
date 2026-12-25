@@ -1280,6 +1280,7 @@ export const HostedBridge = Schema.Struct({
   browserPreview: Callable,
   browserLastBot: Callable,
   onBrowserAsk: Callable,
+  onBrowserAsked: Callable,
   browserSpelling: Callable,
   browserTasks: Callable,
   browserClipboard: Callable,

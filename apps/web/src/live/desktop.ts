@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type {
-  AppTarget,
-  BrowserTabRef,
-  DeviceId,
-  Language,
-  UpdateChannel,
+import {
+  type AppTarget,
+  BotId,
+  type BrowserTabRef,
+  type DeviceId,
+  type Language,
+  type UpdateChannel,
 } from "@j3-bots/contracts";
 import {
   type Appearance,
@@ -162,6 +163,8 @@ export interface DesktopBrowserBridge {
   readonly lastBot: (bot: BrowserLastBot) => void;
   /** Calls `listener` with what the person asks a bot about from a page; answers a function that stops it. */
   readonly onAsk: (listener: (ask: BrowserAsk) => void) => () => void;
+  /** Calls `listener` with the bot of each ask quick access took; answers a function that stops it. */
+  readonly onAsked: (listener: (bot: BotId) => void) => () => void;
   /** What the clipboard holds, as the address bar's menu names its paste; none when the app gave no answer. */
   readonly clipboard: () => Promise<BrowserClipboard>;
   /** The languages the browser checks spelling in; `null` when the app gave no answer. */
@@ -542,6 +545,7 @@ const encodeCommand = Schema.encodeSync(DesktopBrowserCommand);
 const encodePresence = Schema.encodeSync(BrowserPresence);
 const encodeLastBot = Schema.encodeSync(BrowserLastBot);
 const decodeAsk = Schema.decodeUnknownOption(BrowserAsk);
+const decodeAsked = Schema.decodeUnknownOption(BotId);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
 const decodeClipboard = Schema.decodeUnknownOption(BrowserClipboard);
 const encodeSpelling = Schema.encodeSync(BrowserSpelling);
@@ -646,6 +650,7 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         bridge.browserLastBot(encodeLastBot(bot));
       },
       onAsk: following((listener) => bridge.onBrowserAsk(listener), decodeAsk),
+      onAsked: following((listener) => bridge.onBrowserAsked(listener), decodeAsked),
       clipboard: () =>
         ask(() => bridge.browserClipboard(), decodeClipboard).then((held) => held ?? "none"),
       spelling: () => ask(() => bridge.browserSpelling(), decodeSpelling),

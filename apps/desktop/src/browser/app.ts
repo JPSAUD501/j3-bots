@@ -545,6 +545,11 @@ interface Pane {
   readonly bubbles: WindowBubbles;
   /** Where its page lays out its side panel (`chrome.sidePanel`), as it last said. */
   panel: ExtensionPanelPlacement | null;
+  /**
+   * The tab whose page gets the keys as the person comes back to the window:
+   * its menu had them as they left to ask a bot about it.
+   */
+  returnsTo: BrowserTabRef | null;
 }
 
 /** Tabs dragged out of a window's strip, until the pointer goes up (decision 0142). */
@@ -1422,7 +1427,7 @@ export const serveBrowser = (options: {
       Effect.forkScoped,
     );
 
-    /** Who is on each tab, as the main window's page last said, and the bot it showed last, or one asked since. */
+    /** What the main window's page last said: who is on each tab, and the bot it showed last, or one asked since. */
     let presence: BrowserPresence = [];
     let lastBot: BrowserLastBot = null;
     /** The bot a page's menu offers to ask: the one on the tab, most recent first, else the last one shown or asked. */
@@ -2389,6 +2394,7 @@ export const serveBrowser = (options: {
         maximized: placed.maximized,
         bubbles: makeWindowBubbles(window),
         panel: null,
+        returnsTo: null,
       };
       // Its page opens its bubbles as windows of its own, which lie over its tabs; anything else
       // it opens goes out to the system, as the app's other pages' links do.
@@ -2418,6 +2424,9 @@ export const serveBrowser = (options: {
       window.on("focus", () => {
         strip.used(id);
         focusOn(lookedAt());
+        const { returnsTo } = opened;
+        opened.returnsTo = null;
+        if (returnsTo !== null && strip.front(id) === returnsTo) focusPage(returnsTo);
         changed();
       });
       window.on("blur", changed);
@@ -3857,12 +3866,14 @@ export const serveBrowser = (options: {
           about: within(about, file),
         });
         const { main } = options;
-        if (Option.isNone(asked)) return;
+        if (Option.isNone(asked) || main.isDestroyed()) return;
+        const pane = paneOf(ref);
+        if (pane !== undefined) pane.returnsTo = ref;
         if (options.takeAsk(asked.value, windowOf(ref))) {
-          lastBot = bot;
+          // Its page follows the roster, so it says which bot the next menu offers.
+          main.webContents.send(IPC_CHANNELS.browserAsked, bot.id);
           return;
         }
-        if (main.isDestroyed()) return;
         main.webContents.send(IPC_CHANNELS.browserAsk, encodeAsk(asked.value));
         if (main.isMinimized()) main.restore();
         main.show();
@@ -4149,10 +4160,11 @@ export const serveBrowser = (options: {
       );
       const extensionRows = extensions.menuRows(tab.contents, params);
       /**
-       * The rows after which the page does not take the keys back: an ask, which takes the
-       * person to their conversation, the translation row, whose popup, extensions page or
-       * new tab takes them, and which gives them back itself when none can come, and the
-       * system's emoji picker, which types into the field once the page has them.
+       * The rows after which the page does not take the keys back at once: an ask, which takes
+       * the person to their conversation until they come back to the window, the translation
+       * row, whose popup, extensions page or new tab takes them, and which gives them back
+       * itself when none can come, and the system's emoji picker, which types into the field
+       * once the page has them.
        */
       const away = new Set<MenuEntry>();
       const entryOf = (item: PageMenuLeaf): DrawnMenuLeaf => {

@@ -423,24 +423,32 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
               await quick.keyboard.insertText("Half a thought");
               await quick.keyboard.press("Escape");
             });
-            // Escape puts it away, and the keys go back to the page's window.
+            // Escape puts it away, and the keys go back to the page itself, not to its window's
+            // toolbar.
             yield* quickAccessTo(app, false);
-            const browserHasKeys = Effect.promise(() =>
+            const pageHasKeys = Effect.promise(() =>
               app.evaluate(
-                ({ BrowserWindow }) =>
-                  URL.parse(BrowserWindow.getFocusedWindow()?.webContents.getURL() ?? "")
-                    ?.pathname === "/browser",
+                ({ webContents }, site) =>
+                  webContents.getFocusedWebContents()?.getURL().startsWith(site) === true,
+                site,
               ),
-            );
-            yield* browserHasKeys.pipe(
+            ).pipe(
               Effect.repeat({ until: (has) => has, schedule: Schedule.spaced("100 millis") }),
               Effect.timeout(STEP),
             );
+            yield* pageHasKeys;
             yield* Server.turnFinishes(bot.id);
 
             // Asked about again, what was being written stays, and going back to the page's
-            // window puts it away.
+            // window puts it away. The main window shows another bot meanwhile, so only the ask
+            // says which one the menus after it offer.
             yield* rightClick(app, page, site, "#link");
+            yield* Effect.promise(async () => {
+              await main.getByText(first.profile.name).first().click({ timeout: STEP });
+              await main.waitForURL((url) => url.pathname === `/bots/${first.id}`, {
+                timeout: STEP,
+              });
+            });
             yield* choose(page, "Ask Garden Bot about this link");
             yield* quickAccessTo(app, true);
             yield* Effect.promise(() =>
@@ -454,6 +462,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
               await window.evaluate((browser) => browser.focus());
             });
             yield* quickAccessTo(app, false);
+            yield* pageHasKeys;
 
             // An image's menu, and the page's own where nothing is under the pointer.
             assert.include(yield* rightClick(app, page, site, "#picture"), "Copy image address");
@@ -461,6 +470,28 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
               [...(yield* rightClick(app, page, site, "body", 320))],
               ["Back", "Reload", "Save as PDF…", "Ask Garden Bot about this page"],
             );
+            // The bot asked last is named as it is now, and once it is gone the menu offers the
+            // one the main window shows.
+            const menuComesToOffer = (name: string) =>
+              rightClick(app, page, site, "body", 320).pipe(
+                Effect.repeat({
+                  until: (rows) => rows.includes(`Ask ${name} about this page`),
+                  schedule: Schedule.spaced("100 millis"),
+                }),
+                Effect.timeout(STEP),
+              );
+            yield* bots.update({
+              commandId: CommandId.make("in-page-rename"),
+              botId: bot.id,
+              changes: { profile: { name: "Orchard Bot" } },
+            });
+            yield* menuComesToOffer("Orchard Bot");
+            yield* bots.remove({
+              commandId: CommandId.make("in-page-remove"),
+              botId: bot.id,
+              deleteFiles: false,
+            });
+            yield* menuComesToOffer(first.profile.name);
             yield* closeMenu(app, page, site);
 
             // The page's full screen, from the person's click on its button, fills the window;
@@ -745,7 +776,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           Effect.gen(function* () {
             const app = yield* launch(profile);
             const main = yield* mainWindow(app);
-            yield* browseTo(app, main, bot.profile.name, `${site}/`, "Garden");
+            yield* browseTo(app, main, first.profile.name, `${site}/`, "Garden");
             const zoom = yield* zoomOf(app, `${site}/`).pipe(
               Effect.repeat({
                 until: (now) => now === 125,

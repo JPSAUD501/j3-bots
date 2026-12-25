@@ -329,6 +329,8 @@ export const IPC_CHANNELS = {
   browserLastBot: "j3bots:browser-last-bot",
   /** From the main process, to the main window's page: `BrowserAsk`, from a page's menu, when quick access did not take it. */
   browserAsk: "j3bots:browser-ask",
+  /** From the main process, to the main window's page: the `BotId` whose `BrowserAsk` quick access took. */
+  browserAsked: "j3bots:browser-asked",
   /** Answers `BrowserHome`. */
   browserHome: "j3bots:browser-home",
   /** `BrowserHome`, answered with the `BrowserHome` after it. */
@@ -631,6 +633,8 @@ export interface DesktopBridge {
   readonly browserLastBot: (bot: unknown) => void;
   /** Calls `listener` with each `BrowserAsk`; answers a function that stops it. */
   readonly onBrowserAsk: (listener: (ask: unknown) => void) => () => void;
+  /** Calls `listener` with the `BotId` of each ask quick access took; answers a function that stops it. */
+  readonly onBrowserAsked: (listener: (bot: unknown) => void) => () => void;
   /** The browser's home button and page (a `BrowserHome`). */
   readonly browserHome: () => Promise<unknown>;
   /** Sets the browser's home button and page (a `BrowserHome`). */

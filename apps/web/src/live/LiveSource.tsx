@@ -85,7 +85,6 @@ import {
   type AppLink,
   type BrowserAsk,
   type ConnectRefusal,
-  type BrowserAskable,
   type BrowserSettingsAt,
   CONTROLS_ROW,
   type Destination,
@@ -1545,18 +1544,20 @@ function LiveShell({
     });
   });
   useEffect(() => desktop?.browser.onAsk(onAsk), []);
-  // The bot a page's menu offers on a tab no bot is on: the one whose conversation showed last.
-  // A bot the roster no longer lists is none.
-  const shownBot = botId === null ? undefined : bots.find((each) => each.id === botId);
-  const [lastBot, setLastBot] = useState<BrowserAskable | null>(null);
-  if (shownBot !== undefined) {
-    if (lastBot?.id !== shownBot.id || lastBot.name !== shownBot.profile.name) {
-      setLastBot({ id: shownBot.id, name: shownBot.profile.name });
-    }
-  } else if (lastBot !== null && !bots.some((each) => each.id === lastBot.id)) {
-    setLastBot(null);
-  }
-  useEffect(() => desktop?.browser.lastBot(lastBot), [lastBot]);
+  // The bot a page's menu offers on a tab no bot is on: the one whose conversation showed last,
+  // or the one asked in quick access since. One the roster no longer lists gives way to the one
+  // that shows, and its name is the roster's.
+  const [last, setLast] = useState({ shown: botId, bot: botId });
+  if (last.shown !== botId) setLast({ shown: botId, bot: botId ?? last.bot });
+  useEffect(() => desktop?.browser.onAsked((bot) => setLast((now) => ({ ...now, bot }))), []);
+  const lastBot =
+    bots.find((each) => each.id === last.bot) ?? bots.find((each) => each.id === botId);
+  const lastId = lastBot?.id ?? null;
+  const lastName = lastBot?.profile.name ?? "";
+  useEffect(
+    () => desktop?.browser.lastBot(lastId === null ? null : { id: lastId, name: lastName }),
+    [lastId, lastName],
+  );
 
   // Another window sent or changed a draft under this one, and this one shows
   // it as stored. Text of this window's that the device never kept is offered

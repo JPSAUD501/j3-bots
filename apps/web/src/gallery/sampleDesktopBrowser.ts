@@ -503,6 +503,7 @@ export function sampleDesktopBrowser(
     // Nor a page's menu, from which a bot is asked.
     lastBot: () => {},
     onAsk: () => () => {},
+    onAsked: () => () => {},
     clipboard: () => Promise.resolve("address"),
     spelling: () => Promise.resolve({ chosen: null }),
     setSpelling: (spelling) => Promise.resolve(spelling),

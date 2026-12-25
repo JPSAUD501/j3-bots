@@ -150,10 +150,12 @@ interface Leaving {
   readonly givesKeysBack: boolean;
 }
 
-/** A showing an ask about a page opened. */
+/** The page the person asked about in a showing. */
 interface OverPage {
-  /** The window that shows the page, which gets the keys back; none once it has closed. */
+  /** The window that shows the page, which gets the keys back; none once they left it for another app. */
   readonly window: BrowserWindow | null;
+  /** The ask opened the showing: going back to one of the app's windows puts it away. */
+  readonly opened: boolean;
   /**
    * Quick access has had the keys in it: another window of the app that takes
    * them from then on is one the person went to.
@@ -247,7 +249,7 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
         cue({ _tag: "open", opening, ...(ask === undefined ? {} : { ask }) });
         return opening;
       };
-      /** What the person asked about, while quick access shows because they did. */
+      /** What the person asked about last, while quick access shows since. */
       let overPage: OverPage | null = null;
       /** The window read as the latest showing opened, while it shows: what its picture is of. */
       let seen: { readonly opening: number; readonly front: FrontWindow } | null = null;
@@ -276,7 +278,8 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
       const hide = () => {
         if (window.isDestroyed() || !window.isVisible()) return leavingOver();
         const givesKeysBack = window.isFocused() && leaving?.givesKeysBack !== false;
-        const page = overPage?.window ?? null;
+        const over = overPage?.window ?? null;
+        const page = over === null || over.isDestroyed() || !over.isVisible() ? null : over;
         overPage = null;
         seen = null;
         window.hide();
@@ -284,7 +287,7 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
         // However it was put away, its page goes out with it, and comes in afresh next time.
         cue({ _tag: "leave" });
         if (page !== null) {
-          if (givesKeysBack && !page.isDestroyed() && page.isVisible()) page.focus();
+          if (givesKeysBack) page.focus();
           return;
         }
         // macOS leaves the app in front with no window: hiding the app gives
@@ -586,6 +589,10 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
           case "open":
             return showOver(from, () => open());
           case "return":
+            // Pressed over another app, that is where the person returns to.
+            if (overPage !== null && BrowserWindow.getFocusedWindow() === null) {
+              overPage = { ...overPage, window: null };
+            }
             return showOver(from, () => comeBack());
           case "leave":
             leave(true);
@@ -595,8 +602,12 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
       const ask = (asked: BrowserAsk, over: BrowserWindow | null) => {
         if (window.isDestroyed() || !available) return false;
         const shows = window.isVisible();
-        // One that is already there, and staying, was put there for more than this page.
-        if (!shows || leaving !== null) overPage = { window: over, hadKeys: window.isFocused() };
+        overPage = {
+          window: over,
+          // One that is already there, and staying, was put there for more than this page.
+          opened: !shows || leaving !== null || overPage?.opened === true,
+          hadKeys: window.isFocused(),
+        };
         if (shows) comeBack(asked);
         else open(asked);
         return true;
@@ -605,7 +616,7 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
         if (overPage !== null) overPage.hadKeys = true;
       });
       const windowFocused = (_event: Electron.Event, focused: BrowserWindow) => {
-        if (focused !== window && overPage?.hadKeys === true) leave(false);
+        if (focused !== window && overPage?.opened === true && overPage.hadKeys) leave(false);
       };
       app.on("browser-window-focus", windowFocused);
 
