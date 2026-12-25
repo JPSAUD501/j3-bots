@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { EngineStatus, Settings } from "@j3-bots/contracts";
+import type { KeyWith } from "@j3-bots/i18n";
+import { type SettingsPage, type SettingsPlace, settingsGroups } from "./places.ts";
+
+/**
+ * One setting: where it is, its words, and whether this client offers it now.
+ * Its row, the list of pages and the search all read it, so a setting has one
+ * name and is found exactly where it shows. A list of things, as the paired
+ * devices, is one setting.
+ */
+export interface SettingDefinition<Context> {
+  readonly place: SettingsPlace;
+  readonly label: KeyWith;
+  /** What it does, in a line; left out where the label says it, or where it depends on the choice. */
+  readonly hint?: KeyWith;
+  readonly offered: (context: Context) => boolean;
+}
+
+/** What decides whether a setting is offered, on any client. */
+export interface SettingsContext {
+  /** The server's settings; null until they are read. */
+  readonly settings: Settings | null;
+  /** What the server last said of its engine; null until it did. */
+  readonly engine: EngineStatus | null;
+  /** The server has Telegram. */
+  readonly telegram: boolean;
+  /** Dictation has something to set from here. */
+  readonly voice: boolean;
+  /** The server lets this client follow its updates, and update it by itself, as its machine allows. */
+  readonly serverUpdate: { readonly able: boolean } | null;
+  /** The server makes a file of diagnostics. */
+  readonly diagnostics: boolean;
+  /** What's new has a version to tell about. */
+  readonly whatsNew: boolean;
+}
+
+/** The settings of `definitions` this client offers now. */
+export const offeredSettings = <Id extends string, Context>(
+  definitions: Readonly<Record<Id, SettingDefinition<Context>>>,
+  context: Context,
+): ReadonlySet<Id> => {
+  const offered = new Set<Id>();
+  for (const id in definitions) if (definitions[id].offered(context)) offered.add(id);
+  return offered;
+};
+
+/** Settings' groups with only the pages something is offered on, and no empty group. */
+export const offeredPages = <Id extends string>(
+  definitions: Readonly<Record<Id, Pick<SettingDefinition<never>, "place">>>,
+  offered: ReadonlySet<Id>,
+): ReadonlyArray<ReadonlyArray<SettingsPage>> => {
+  const pages = new Set<SettingsPage>();
+  for (const id of offered) pages.add(definitions[id].place.page);
+  return settingsGroups
+    .map((group) => group.filter((page) => pages.has(page)))
+    .filter((group) => group.length > 0);
+};

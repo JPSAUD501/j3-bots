@@ -17,12 +17,8 @@ import type {
   SkillScope,
   ThemeId,
 } from "@j3-bots/contracts";
-import {
-  type BotDetailsPlace,
-  rosterKeyText,
-  type SettingsPage,
-} from "@j3-bots/client-runtime/presentation";
-import { settingsPageWords } from "@j3-bots/client-runtime/wording";
+import { type BotDetailsPlace, rosterKeyText } from "@j3-bots/client-runtime/presentation";
+import { type SettingsPage, settingsPageWords } from "@j3-bots/client-runtime/settings";
 import {
   CommonActions,
   DarkTheme,

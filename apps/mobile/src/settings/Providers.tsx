@@ -48,9 +48,9 @@ import { SetUpAccounts } from "./Accounts.tsx";
  * account, with the same way to connect it as the first run, and on a server
  * that lets the operator set them up, what they set up of each, any other
  * provider, and, on a server that installs its own copies of the harnesses,
- * whether it keeps them up to date by itself; then whether the harnesses
- * suggest the operator's next message, and, folded under Advanced, how often
- * the accounts are checked and when a waiting bot's context is compacted.
+ * whether it keeps them up to date by itself; and, folded under Advanced,
+ * how often the accounts are checked and when a waiting bot's context is
+ * compacted.
  * Disconnected, it is what the server last reported, muted and said to be so.
  */
 export function ProvidersSection() {
@@ -102,10 +102,7 @@ export function ProvidersSection() {
         .map((provider) => (
           <ProviderRow key={provider.id} provider={provider} stale={stale} />
         ))}
-      {installsHarnesses(engine) && (
-        <HarnessSwitch setting="autoUpdateHarnesses" connected={connected} />
-      )}
-      <HarnessSwitch setting="suggestReplies" connected={connected} />
+      {installsHarnesses(engine) && <HarnessUpdates connected={connected} />}
       <ScreenAccount engine={engine} connected={connected} />
       <AccountsAdvanced connected={connected} />
     </Section>
@@ -169,51 +166,30 @@ function AccountsChecked(props: { readonly engine: EngineStatus }) {
   );
 }
 
-/** The harness settings Providers offers as switches, and the words of each. */
-const harnessSwitches = {
-  autoUpdateHarnesses: {
-    label: "settings.engine.autoUpdate",
-    hint: "settings.engine.autoUpdate.body",
-  },
-  suggestReplies: {
-    label: "settings.engine.suggestReplies",
-    hint: "settings.engine.suggestReplies.body",
-  },
-} as const;
-
 /**
- * One of what the harnesses do on their own: whether the server keeps its
- * own copies of Claude Code and Codex up to date, or whether they guess the
- * operator's next message. Saves at once, as the notification switches do;
- * a server that predates the setting shows nothing.
+ * Whether the server keeps its own copies of Claude Code and Codex up to
+ * date. Saves at once; a server that predates the setting shows nothing.
  */
-function HarnessSwitch(props: {
-  readonly setting: keyof typeof harnessSwitches;
-  readonly connected: boolean;
-}) {
+function HarnessUpdates(props: { readonly connected: boolean }) {
   const { t } = useI18n();
   const client = useJ3Client();
   const settings = useSettings();
   const save: SettingsSaves["harnesses"] = useReadable(client.settingsSaves.harnesses);
-  const failed = useSaveFailed(save, props.setting);
+  const failed = useSaveFailed(save, "autoUpdateHarnesses");
   if (settings._tag !== "ready") return null;
-  const current = settings.value[props.setting];
-  if (current === null) return null;
   const readOnly = !props.connected;
-  const words = harnessSwitches[props.setting];
   return (
     <View className="gap-1">
       <SwitchRow
-        label={t(words.label)}
-        hint={t(words.hint)}
-        value={current}
+        label={t("settings.engine.autoUpdate")}
+        hint={t("settings.engine.autoUpdate.body")}
+        value={settings.value.autoUpdateHarnesses}
         readOnly={readOnly}
-        onChange={(on) => {
+        onChange={(autoUpdateHarnesses) => {
           if (readOnly) return;
-          void client.updateSettings({ section: "harnesses", changes: { [props.setting]: on } });
+          void client.updateSettings({ section: "harnesses", changes: { autoUpdateHarnesses } });
         }}
       />
-      {/* Only under the switch whose save failed: the two share one save. */}
       <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
     </View>
   );

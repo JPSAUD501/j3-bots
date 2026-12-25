@@ -11,7 +11,7 @@ import { Text } from "../text.tsx";
 import { readySecrets, SecretsGate } from "./SecretsForms.tsx";
 
 /**
- * Settings' Secrets page: the way to the secrets, with how many there are;
+ * Settings' page of passwords and secrets: the way to the secrets, with how many there are;
  * while they cannot be used, why.
  */
 export function SecretsSection() {
@@ -28,14 +28,14 @@ export function SecretsSection() {
         <PressScale
           depth="row"
           accessibilityRole="button"
-          accessibilityLabel={t("secrets.title")}
+          accessibilityLabel={t("settings.page.secrets")}
           accessibilityHint={count === null ? undefined : plural("secrets.count", count)}
           onPress={() => navigation.navigate("secrets")}
           className="-mx-2 min-h-11 flex-row items-center gap-3 rounded-md px-2 active:bg-muted"
         >
           <Icon icon={KeyRound} color="accent-muted-foreground" />
           <Text numberOfLines={1} className="min-w-0 flex-1 text-base text-foreground">
-            {t("secrets.title")}
+            {t("settings.page.secrets")}
           </Text>
           {count !== null && (
             <Text className="text-xs text-muted-foreground">{plural("secrets.count", count)}</Text>

@@ -34,21 +34,16 @@ export function ServerSection() {
 
 /**
  * Light or dark and the theme, which every device of the person's shows
- * (decision 0149), and the language, this phone's own.
+ * (decision 0149).
  */
 export function AppearanceSection() {
   const { t } = useI18n();
-  const { appearance, language } = usePreferences();
+  const { appearance } = usePreferences();
   const pickAppearance = usePickAppearance();
   const appearances: ReadonlyArray<{ readonly value: Appearance; readonly label: string }> = [
     { value: "system", label: t("settings.system.short") },
     { value: "light", label: t("settings.light") },
     { value: "dark", label: t("settings.dark") },
-  ];
-  // Each language is named in itself, so it can be found from any other.
-  const languages: ReadonlyArray<{ readonly value: LanguageChoice; readonly label: string }> = [
-    { value: "system", label: t("settings.system") },
-    ...LANGUAGES.map((language) => ({ value: language, label: LANGUAGE_NAMES[language] })),
   ];
   return (
     <>
@@ -61,20 +56,33 @@ export function AppearanceSection() {
         />
       </Section>
       <ThemesSection />
-      <Section title={t("settings.language")}>
-        <View accessibilityRole="radiogroup" className="gap-1">
-          {languages.map(({ value, label }) => (
-            <ChoiceRow
-              key={value}
-              kind="one"
-              label={label}
-              selected={language === value}
-              onPress={() => setLanguage(value)}
-            />
-          ))}
-        </View>
-      </Section>
     </>
+  );
+}
+
+/** The language of the interface, this phone's own. */
+export function LanguageSection() {
+  const { t } = useI18n();
+  const { language } = usePreferences();
+  // Each language is named in itself, so it can be found from any other.
+  const languages: ReadonlyArray<{ readonly value: LanguageChoice; readonly label: string }> = [
+    { value: "system", label: t("settings.system") },
+    ...LANGUAGES.map((language) => ({ value: language, label: LANGUAGE_NAMES[language] })),
+  ];
+  return (
+    <Section title={t("settings.language")}>
+      <View accessibilityRole="radiogroup" className="gap-1">
+        {languages.map(({ value, label }) => (
+          <ChoiceRow
+            key={value}
+            kind="one"
+            label={label}
+            selected={language === value}
+            onPress={() => setLanguage(value)}
+          />
+        ))}
+      </View>
+    </Section>
   );
 }
 

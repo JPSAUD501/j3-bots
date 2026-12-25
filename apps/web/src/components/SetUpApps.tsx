@@ -18,7 +18,7 @@ import {
   type SetupSystem,
   setupSystem,
 } from "../live/appSetup";
-import type { SettingsIntents } from "./SettingsDialog";
+import type { SettingsIntents } from "./settings/props";
 import { AndroidSteps } from "./AndroidSteps";
 import { PairingQr } from "./PairingQr";
 import { Section } from "./SettingsSection";

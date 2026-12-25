@@ -135,7 +135,7 @@ export {
 } from "./schedule.ts";
 export { screenAccountChoices } from "./screenRun.ts";
 export { secretChangeFailureText, secretsFailureText, secretsStateText } from "./secrets.ts";
-export { providerCheckChoices, providerCheckText, settingsPageWords } from "./settings.ts";
+export { providerCheckChoices, providerCheckText } from "./settings.ts";
 export {
   CLOUD_PROVIDER_KEY_PAGES,
   dictationBlockWords,

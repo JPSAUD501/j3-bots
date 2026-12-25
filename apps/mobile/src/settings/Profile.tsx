@@ -110,6 +110,35 @@ function YouForm(props: { readonly settings: Settings; readonly connected: boole
   );
 }
 
+/**
+ * Whether the harnesses guess the operator's next message. Saves at once; a
+ * server that predates the setting shows nothing.
+ */
+export function SuggestedReplies({ connected }: { readonly connected: boolean }) {
+  const { t } = useI18n();
+  const client = useJ3Client();
+  const settings = useSettings();
+  const save: SettingsSaves["harnesses"] = useReadable(client.settingsSaves.harnesses);
+  const failed = useSaveFailed(save, "suggestReplies");
+  const on = settings._tag === "ready" ? settings.value.suggestReplies : null;
+  if (on === null) return null;
+  return (
+    <Section>
+      <SwitchRow
+        label={t("settings.suggestReplies")}
+        hint={t("settings.suggestReplies.hint")}
+        value={on}
+        readOnly={!connected}
+        onChange={(suggestReplies) => {
+          if (!connected) return;
+          void client.updateSettings({ section: "harnesses", changes: { suggestReplies } });
+        }}
+      />
+      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
+    </Section>
+  );
+}
+
 /** Whether this phone stays connected, which brings it notifications, and the way to its page. */
 export interface ThisPhone {
   readonly linked: boolean;

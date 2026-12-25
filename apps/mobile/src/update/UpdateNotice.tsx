@@ -38,7 +38,7 @@ export function UpdateNotice() {
   // Over Settings' list, so Back from the updates goes to the rest of Settings.
   const openUpdates = () => {
     navigation.navigate("settings");
-    navigation.push("settingsPage", { page: "updates" });
+    navigation.push("settingsPage", { page: "about" });
   };
 
   if (entry !== null) {

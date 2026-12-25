@@ -29,11 +29,8 @@ import type {
   UpdateResult,
   VoiceClient,
 } from "@j3-bots/client-runtime";
-import type {
-  ConnectorsPlace,
-  SettingsPage,
-  ThemeChoice,
-} from "@j3-bots/client-runtime/presentation";
+import type { ConnectorsPlace, ThemeChoice } from "@j3-bots/client-runtime/presentation";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import type {
   AppTarget,
   BotAppSummary,
@@ -293,10 +290,10 @@ export interface ShellData {
   /** Settings is open. */
   readonly settingsOpen: boolean;
   /**
-   * The page Settings shows; null for its list of pages on a narrow screen,
-   * and its first page on a wide one.
+   * Where Settings is, a page or what opened under it; null for its list of
+   * pages on a narrow screen, and its first page on a wide one.
    */
-  readonly settingsPage: SettingsPage | null;
+  readonly settingsPlace: SettingsPlace | null;
   /** The operator's secrets: their state, and the saved ones while they can be used. */
   readonly secrets: SecretsView;
   readonly telegram: TelegramView;
@@ -545,10 +542,10 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   /** Saves the change; the save of its section in `settingsSaves` follows it. */
   readonly updateSettings: (change: SettingsChange) => void;
   readonly setSettingsOpen: (open: boolean) => void;
-  readonly showSettingsPage: (page: SettingsPage | null) => void;
+  readonly showSettingsPlace: (place: SettingsPlace | null) => void;
   /** Opens the connectors screen, closing Settings if it is open. */
   readonly openConnectors: (opening: ConnectorsPlace) => void;
-  /** The connectors' requests and sign-ins, for Settings → T3 Code. */
+  /** The connectors' requests and sign-ins, for Settings → Connectors and skills. */
   readonly connectorActions: ConnectorsIntents;
   readonly startPairing: () => Promise<PairingStart>;
   /** Absent where no server is reached, as in a sample. */

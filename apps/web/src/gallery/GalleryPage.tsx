@@ -158,7 +158,6 @@ import {
   rowOrder,
   sameModel,
   type ModelSetting,
-  type SettingsPage,
   noAccountEdits,
   setUpAccounts,
   type ThemeChoice,
@@ -178,13 +177,13 @@ import {
   isQuotable,
   replyInApp,
 } from "@j3-bots/client-runtime/presentation";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import { themeName } from "@j3-bots/client-runtime/wording";
 import { Dialog } from "@base-ui/react/dialog";
 import {
   AiSessionProvider,
   type QuickMessageState,
   type SignInRoute,
-  useProfileEdits,
 } from "@j3-bots/client-runtime/react";
 import { ClockProvider, OperatorTimeZone } from "../app/clock";
 import { BotHead } from "../quick/BotHead";
@@ -239,12 +238,8 @@ import type {
   TailscaleIntents,
 } from "../shell/data";
 import { SettingsButton } from "../components/SettingsButton";
-import {
-  LookingAtSetting,
-  SettingsPanel,
-  UpdatesSection,
-  WhereSection,
-} from "../components/SettingsDialog";
+import { SettingsPanel } from "../components/settings/SettingsPanel";
+import { LookingAtSetting, UpdatesSection, WhereSection } from "../components/SettingsDialog";
 import {
   type Pairing as PhonePairing,
   PairPhone,
@@ -6406,29 +6401,27 @@ function ThemesSection() {
 function SettingsFrame({
   label,
   wide,
-  page = null,
+  at = null,
   height = 640,
 }: {
   label: string;
   wide: boolean;
-  page?: SettingsPage | null;
+  at?: SettingsPlace | null;
   height?: number;
 }) {
   const source = useSampleSource();
-  const [shown, setShown] = useState<SettingsPage | null>(page);
-  const profile = useProfileEdits(source.data.settingsSaves.profile);
+  const [shown, setShown] = useState(at);
   return (
     <Frame label={label} width={wide ? 768 : 390} height={height}>
       <Dialog.Root>
         <div className="flex h-full flex-col bg-surface">
           <SettingsPanel
-            data={{ ...source.data, settingsPage: shown }}
+            data={{ ...source.data, settingsPlace: shown }}
             intents={{
               ...source.intents,
-              showSettingsPage: setShown,
+              showSettingsPlace: setShown,
               serverUpdate: serverUpdate(said(serverStatuses.available)),
             }}
-            profile={profile}
             titleId={`settings-${label}`}
             wide={wide}
           />
@@ -6517,8 +6510,16 @@ function T3CodeGallerySection() {
   return (
     <Section title="Settings: T3 Code">
       <div className="flex flex-wrap gap-4">
-        <SettingsFrame label="Wide: T3 Code, found on this computer" wide page="t3code" />
-        <SettingsFrame label="Phone: T3 Code" wide={false} page="t3code" />
+        <SettingsFrame
+          label="Wide: T3 Code, found on this computer"
+          wide
+          at={{ page: "connectors", sub: { _tag: "t3code" } }}
+        />
+        <SettingsFrame
+          label="Phone: T3 Code"
+          wide={false}
+          at={{ page: "connectors", sub: { _tag: "t3code" } }}
+        />
         <T3CodeFrame label="Looking for it" finding={{ _tag: "looking" }} />
         <T3CodeFrame label="Found: one Connect" />
         <T3CodeFrame
@@ -6616,10 +6617,23 @@ function SettingsPagesSection() {
     <Section title="Settings: its pages">
       <div className="flex flex-wrap gap-4">
         <SettingsFrame label="Wide: the list beside the first page" wide />
-        <SettingsFrame label="Wide: devices, with signing out ruled off" wide page="devices" />
+        <SettingsFrame
+          label="Wide: devices, with signing out ruled off"
+          wide
+          at={{ page: "devices", sub: null }}
+        />
         <SettingsFrame label="Phone: the list, an update waiting" wide={false} />
-        <SettingsFrame label="Phone: a page, with Back" wide={false} page="appearance" />
-        <SettingsFrame label="Wide: voice, dictation's settings" wide page="voice" height={900} />
+        <SettingsFrame
+          label="Phone: a page, with Back"
+          wide={false}
+          at={{ page: "appearance", sub: null }}
+        />
+        <SettingsFrame
+          label="Wide: voice, dictation's settings"
+          wide
+          at={{ page: "voice", sub: null }}
+          height={900}
+        />
         <Frame padded label="Voice, not set up yet: what it needs, first" width={480} height={760}>
           <VoiceSection
             settings={{ ...team.settings, voice: { ...sampleVoiceSettings, provider: null } }}
@@ -9384,11 +9398,16 @@ function TelegramSection() {
             summary={{ ...quiet, blocked: true }}
           />
         </div>
-        <SettingsFrame label="Settings → Telegram" wide page="telegram" height={760} />
+        <SettingsFrame
+          label="Settings → Telegram"
+          wide
+          at={{ page: "telegram", sub: null }}
+          height={760}
+        />
         <SettingsFrame
           label="Settings → Telegram on a phone"
           wide={false}
-          page="telegram"
+          at={{ page: "telegram", sub: null }}
           height={760}
         />
       </Section>

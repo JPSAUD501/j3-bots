@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { WebSettingId, WebSettingsContext } from "@j3-bots/client-runtime/settings/web";
+import { createContext, use } from "react";
+import type { SettingsProps } from "./props";
+
+/** What decides which settings this window offers, read from what the shell gives it. */
+export const webSettingsContext = ({ data, intents }: SettingsProps): WebSettingsContext => {
+  const { serverUpdate, lookingAt } = intents;
+  const view = serverUpdate?.view;
+  const status =
+    view?._tag === "status" ? view.status : view?._tag === "unread" ? null : view?.last;
+  return {
+    settings: data.settings,
+    engine: data.engine,
+    telegram: data.telegram.supported,
+    // A browser has no recognizer of its own: without a server that dictates, nothing to set.
+    voice: intents.voice !== undefined && data.settings?.voice?.provider !== undefined,
+    serverUpdate: serverUpdate === undefined ? null : { able: status?.canUpdate._tag === "able" },
+    diagnostics: intents.diagnostics !== undefined,
+    whatsNew: intents.whatsNew.view.versions.length > 0,
+    desktop: intents.local !== undefined ? "here" : intents.server !== undefined ? "server" : null,
+    can: {
+      quickAccessShortcut: intents.shortcut !== undefined,
+      windowReading: lookingAt !== undefined && lookingAt.settings.reach !== "none",
+      screenShortcut: intents.screenShortcut !== undefined,
+      computerForBots: intents.computer !== undefined,
+      tailscale: intents.tailscale !== undefined,
+      appUpdate: intents.update !== undefined,
+      updateChannel: intents.updateChannel !== undefined,
+      endpoint: intents.providerSetup !== undefined,
+      passwordCheckup: data.passwordCheckup,
+    },
+  };
+};
+
+/** The settings the open panel offers; null outside one, where a row shows as it is given. */
+export const OfferedSettings = createContext<ReadonlySet<WebSettingId> | null>(null);
+
+export const useOffered = (setting: WebSettingId): boolean =>
+  use(OfferedSettings)?.has(setting) ?? true;

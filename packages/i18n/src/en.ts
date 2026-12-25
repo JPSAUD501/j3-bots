@@ -1,5 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
+ * The names of Settings’ pages, written once: a sentence that sends someone to
+ * a page names it from here, so the name it says is the one they find.
+ */
+const PAGE = {
+  general: "General",
+  appearance: "Appearance",
+  notifications: "Notifications",
+  voice: "Voice",
+  computer: "This computer",
+  phone: "This phone",
+  accounts: "AI accounts",
+  usage: "Usage",
+  connectors: "Connectors and skills",
+  secrets: "Passwords and secrets",
+  browser: "Browser",
+  devices: "Devices",
+  telegram: "Telegram",
+  where: "Where your bots live",
+  about: "About",
+} as const;
+
+/**
  * Every sentence of the interface, in English, the source language. A sentence
  * is translated whole: never build one from fragments. `{name}` marks a value
  * filled in at runtime; keys ending in `.one` and `.other` are a plural pair.
@@ -457,8 +479,7 @@ export const en = {
 
   "file.open": "Open {name}",
   "file.voice.transcribed": "Voice message · transcribed",
-  "file.voice.notSetUp":
-    "Voice message · not transcribed: no dictation service in Settings → Voice",
+  "file.voice.notSetUp": `Voice message · not transcribed: no dictation service in Settings → ${PAGE.voice}`,
   "file.voice.failed": "Voice message · the dictation service gave no words",
   "file.opening": "Opening…",
   "file.save": "Save {name}",
@@ -926,7 +947,7 @@ export const en = {
   "desktopBrowser.logins.offer.update": "Update the saved password?",
   "desktopBrowser.logins.offer.updateSave": "Update",
   "desktopBrowser.logins.offer.notNow": "Not now",
-  "desktopBrowser.logins.saved": "Login saved. Find it in Settings → Secrets.",
+  "desktopBrowser.logins.saved": `Login saved. Find it in Settings → ${PAGE.secrets}.`,
   "desktopBrowser.logins.updated": "Password updated.",
   "desktopBrowser.logins.unchanged": "This login was already saved.",
   "desktopBrowser.logins.offerGone": "This login can’t be saved anymore. Sign in again to save it.",
@@ -960,7 +981,7 @@ export const en = {
   "desktopBrowser.addresses.offer": "Save this address?",
   "desktopBrowser.addresses.offer.save": "Save",
   "desktopBrowser.addresses.offer.notNow": "Not now",
-  "desktopBrowser.addresses.saved": "Address saved. Find it in Settings → Secrets.",
+  "desktopBrowser.addresses.saved": `Address saved. Find it in Settings → ${PAGE.secrets}.`,
   "desktopBrowser.addresses.unchanged": "This address was already saved.",
   "desktopBrowser.addresses.offerGone":
     "This address can’t be saved anymore. Send the form again to save it.",
@@ -982,7 +1003,7 @@ export const en = {
   "desktopBrowser.cards.offer.label": "Save card",
   "desktopBrowser.cards.offer": "Save this card?",
   "desktopBrowser.cards.offer.hint": "Its security code isn’t saved.",
-  "desktopBrowser.cards.saved": "Card saved. Find it in Settings → Secrets.",
+  "desktopBrowser.cards.saved": `Card saved. Find it in Settings → ${PAGE.secrets}.`,
   "desktopBrowser.cards.unchanged": "This card was already saved.",
   "desktopBrowser.cards.offerGone":
     "This card can’t be saved anymore. Send the form again to save it.",
@@ -1682,16 +1703,13 @@ export const en = {
   "desktopBrowser.import.botsSearch": "Your bots can search your bookmarks, these too.",
   "desktopBrowser.import.addresses.one": "Addresses: {count} address",
   "desktopBrowser.import.addresses.other": "Addresses: {count} addresses",
-  "desktopBrowser.import.addressesForYou":
-    "They’re saved in Secrets for you to fill forms with. No bot can use them until you allow it.",
+  "desktopBrowser.import.addressesForYou": `They’re saved in ${PAGE.secrets} for you to fill forms with. No bot can use them until you allow it.`,
   "desktopBrowser.import.cards.one": "Cards: {count} card",
   "desktopBrowser.import.cards.other": "Cards: {count} cards",
-  "desktopBrowser.import.cardsForYou":
-    "They’re saved in Secrets for you to fill forms with, without their security codes. No bot can use them until you allow it.",
+  "desktopBrowser.import.cardsForYou": `They’re saved in ${PAGE.secrets} for you to fill forms with, without their security codes. No bot can use them until you allow it.`,
   "desktopBrowser.import.cardsAsk":
     "Your system may ask you first whether J3 Bots may read {browser}’s cards. Allow it this once: on a Mac, choose Allow, not Always Allow.",
-  "desktopBrowser.import.cardsProtected":
-    "{browser} keeps its cards on Windows where only it can read them, so they can’t be brought in. Add them in Settings → Secrets.",
+  "desktopBrowser.import.cardsProtected": `{browser} keeps its cards on Windows where only it can read them, so they can’t be brought in. Add them in Settings → ${PAGE.secrets}.`,
   "desktopBrowser.import.cardsNoTool":
     "To bring in cards, install secret-tool (the libsecret-tools package), then try again.",
   "desktopBrowser.import.folder.import": "Imported from {browser}",
@@ -1730,11 +1748,11 @@ export const en = {
     "Nothing new to bring in: J3 Bots’ browser already had all of it.",
   "desktopBrowser.import.done.bookmarksFailed":
     "Not every bookmark was added. The ones that were are in their folder on the bookmarks bar.",
-  "desktopBrowser.import.done.addresses.one": "Saved {count} address in Secrets.",
-  "desktopBrowser.import.done.addresses.other": "Saved {count} addresses in Secrets.",
+  "desktopBrowser.import.done.addresses.one": `Saved {count} address in ${PAGE.secrets}.`,
+  "desktopBrowser.import.done.addresses.other": `Saved {count} addresses in ${PAGE.secrets}.`,
   "desktopBrowser.import.done.addressesFailed": "The addresses weren’t saved. Try again.",
-  "desktopBrowser.import.done.cards.one": "Saved {count} card in Secrets.",
-  "desktopBrowser.import.done.cards.other": "Saved {count} cards in Secrets.",
+  "desktopBrowser.import.done.cards.one": `Saved {count} card in ${PAGE.secrets}.`,
+  "desktopBrowser.import.done.cards.other": `Saved {count} cards in ${PAGE.secrets}.`,
   "desktopBrowser.import.done.cardsFailed": "The cards weren’t saved. Try again.",
   "desktopBrowser.import.done.cardsKept":
     "Your system didn’t hand over {browser}’s key, so no cards were read.",
@@ -1754,8 +1772,7 @@ export const en = {
     "{count} row left out: an app’s login, a repeat, or a row without a web address or password.",
   "desktopBrowser.import.passwords.skipped.other":
     "{count} rows left out: apps’ logins, repeats, or rows without a web address or password.",
-  "desktopBrowser.import.passwords.noBot":
-    "No bot can use these logins until you allow it, login by login, in Secrets.",
+  "desktopBrowser.import.passwords.noBot": `No bot can use these logins until you allow it, login by login, in ${PAGE.secrets}.`,
   "desktopBrowser.import.passwords.noUser": "No user name",
   "desktopBrowser.import.passwords.checking": "Checking which are saved already…",
   "desktopBrowser.import.passwords.already.one": "{count} login is in your secrets already.",
@@ -1766,8 +1783,7 @@ export const en = {
   "desktopBrowser.import.passwords.unchecked":
     "Couldn’t check which of these are saved already: any you saved before is saved again.",
   "desktopBrowser.import.passwords.tooLong": "Too long to save",
-  "desktopBrowser.import.passwords.notReady":
-    "Secrets can’t be saved right now. Open Secrets to see why.",
+  "desktopBrowser.import.passwords.notReady": `Secrets can’t be saved right now. Open ${PAGE.secrets} to see why.`,
   "desktopBrowser.import.passwords.save.one": "Save {count} login",
   "desktopBrowser.import.passwords.save.other": "Save {count} logins",
   "desktopBrowser.import.passwords.saving": "Saving {done} of {count}…",
@@ -1826,22 +1842,17 @@ export const en = {
   "ask.saved": "Saved as {secret}. {name} was told.",
   "ask.saved.values": "Saved. {name} was told.",
   "ask.declined": "Declined. {name} was told.",
-  "ask.expired":
-    "It waited too long, and {name} was told. Add it in Settings → Secrets if you still want to.",
+  "ask.expired": `It waited too long, and {name} was told. Add it in Settings → ${PAGE.secrets} if you still want to.`,
   "ask.failed": "Could not save it. Try again.",
-  "ask.nameTaken":
-    "Another secret is already named {secret}. Rename that one in Settings → Secrets, then save this.",
-  "ask.nameTaken.values":
-    "Another secret already has one of these names. Rename that one in Settings → Secrets, then save these.",
-  "ask.unavailable": "Your secrets can’t be used right now. Open Settings → Secrets to see why.",
+  "ask.nameTaken": `Another secret is already named {secret}. Rename that one in Settings → ${PAGE.secrets}, then save this.`,
+  "ask.nameTaken.values": `Another secret already has one of these names. Rename that one in Settings → ${PAGE.secrets}, then save these.`,
+  "ask.unavailable": `Your secrets can’t be used right now. Open Settings → ${PAGE.secrets} to see why.`,
   "ask.passwordRequired": "Type its password.",
   "ask.valueRequired": "Type the value.",
   "ask.valuesRequired": "Type every value.",
   "ask.totpInvalid": "That is not a one-time code key.",
-  "secrets.title": "Secrets",
   "secrets.intro": "Logins and keys your bots use without ever seeing them.",
-  "secrets.oldVault":
-    "Your secrets wait for the password of an old vault. Type it in Settings → Secrets, in J3 Bots in a browser.",
+  "secrets.oldVault": `Your secrets wait for the password of an old vault. Type it in Settings → ${PAGE.secrets}, in J3 Bots in a browser.`,
   "secrets.unreadable":
     "Your secrets can’t be opened: their key is missing. Restore it from a backup, or start over as the operating guide says.",
   "secrets.newer":
@@ -2732,28 +2743,61 @@ export const en = {
 
   "settings.title": "Settings",
   "settings.back": "All settings",
+  "settings.back.page": "Back to {page}",
   "settings.sections": "Settings sections",
-  "settings.you.description": "What your bots call you, and the time zone your routines follow.",
-  "settings.notifications.description":
+  "settings.page.general": PAGE.general,
+  "settings.page.general.description": "What your bots call you, your time zone and your language.",
+  "settings.page.appearance": PAGE.appearance,
+  "settings.page.appearance.description": "How J3 Bots looks, on all your devices.",
+  "settings.page.notifications": PAGE.notifications,
+  "settings.page.notifications.description":
     "When J3 Bots tells you a bot needs you, and how much it says.",
-  "settings.appearance.description":
-    "How J3 Bots looks on all your devices, and the language on this one.",
-  "settings.providers": "Providers",
-  "settings.providers.description": "The AI accounts your bots think with.",
-  "settings.usage.description":
+  "settings.page.voice": PAGE.voice,
+  "settings.page.voice.description": "Dictation: the service that writes down what you say.",
+  "settings.page.computer": PAGE.computer,
+  "settings.page.computer.description":
+    "How J3 Bots opens here, and what it may see and do on this computer.",
+  "settings.page.phone": PAGE.phone,
+  "settings.page.phone.description":
+    "This phone’s connection to J3 Bots, which brings your bots’ notifications while the app is closed.",
+  "settings.page.accounts": PAGE.accounts,
+  "settings.page.accounts.description": "The AI accounts your bots think with.",
+  "settings.page.usage": PAGE.usage,
+  "settings.page.usage.description":
     "How close each AI account is to its limit, and which bots used it.",
-  "settings.connectors.description":
+  "settings.page.connectors": PAGE.connectors,
+  "settings.page.connectors.description":
     "Services your bots can use, such as Notion or GitHub, and the skills they know.",
-  "settings.secrets.description": "The logins and keys your bots use without seeing them.",
-  "settings.siteSignIns.description":
+  "settings.page.secrets": PAGE.secrets,
+  "settings.page.secrets.description": "The logins and keys your bots use without seeing them.",
+  "settings.page.browser": PAGE.browser,
+  "settings.page.browser.description":
     "The sites whose cookies and site data J3 Bots carries between your browsers. Where you signed in, you and your bots stay signed in.",
-  "settings.devices.description": "This device, and every other one paired with your bots.",
+  "settings.page.devices": PAGE.devices,
+  "settings.page.devices.description": "This device, and every other one paired with your bots.",
+  "settings.page.telegram": PAGE.telegram,
+  "settings.page.telegram.description":
+    "Talk to your bots in Telegram, each in a chat of its own. Nothing goes through anyone else’s server: J3 Bots talks to Telegram with bots you make.",
+  "settings.page.where": PAGE.where,
+  "settings.page.where.description": "Where your bots run, and moving them.",
+  "settings.page.about": PAGE.about,
+  "settings.page.about.description": "The versions you run, updating them, and usage data.",
+  "settings.sub.words": "Words and corrections",
+  "settings.sub.words.description":
+    "How dictation writes your names and terms, and what it leaves out.",
+  "settings.sub.advanced": "Advanced",
+  "settings.sub.advanced.description":
+    "How often your accounts are checked, and when a bot’s context is compacted.",
+  "settings.sub.t3code": "T3 Code",
+  "settings.sub.t3code.description": "Let your bots hand coding work to your own T3 Code.",
+  "settings.sub.channel": "Update channel",
+  "settings.sub.channel.description": "Which versions of J3 Bots the server and its apps get.",
+  "accounts.yours": "Your accounts",
+  "secrets.yours": "Saved passwords and secrets",
+  "providers.endpoint.title": "An endpoint in place of your accounts",
   "settings.devices.paired": "Paired devices",
   "settings.thisPhone": "This phone",
-  "settings.where.description": "Where your bots run, and moving them.",
-  "settings.about.description": "The versions you run, updating them, and usage data.",
   "settings.needsYou": "Needs you",
-  "settings.appearance": "Appearance",
   "settings.language": "Language",
   "settings.system": "Same as the system",
   "settings.system.short": "System",
@@ -2878,8 +2922,8 @@ export const en = {
   "settings.engine.autoUpdate": "Update Claude Code and Codex automatically",
   "settings.engine.autoUpdate.body":
     "J3 Bots keeps the copies it installed up to date. An update waits until the bots using it finish what they’re doing.",
-  "settings.engine.suggestReplies": "Suggest what to say next",
-  "settings.engine.suggestReplies.body":
+  "settings.suggestReplies": "Suggest what to say next",
+  "settings.suggestReplies.hint":
     "After a bot answers, a reply you might send shows faintly in the message box. Suggestions use a little of your AI plan.",
   "firstRun.create.name": "Bot name",
   "firstRun.create.placeholder": "A name, such as Maya",
@@ -3117,19 +3161,17 @@ export const en = {
   "dictation.dismiss": "Dismiss",
   "dictation.failed.unavailable":
     "Dictation is set to stay on your phone, so computers can’t dictate.",
-  "dictation.failed.cloudKey": "Dictation needs a key. Add it in Settings → Voice.",
-  "dictation.failed.cloudRefused":
-    "The dictation service didn’t accept your key. Check it in Settings → Voice.",
+  "dictation.failed.cloudKey": `Dictation needs a key. Add it in Settings → ${PAGE.voice}.`,
+  "dictation.failed.cloudRefused": `The dictation service didn’t accept your key. Check it in Settings → ${PAGE.voice}.`,
   "dictation.failed.cloudLimit": "The dictation service’s usage limit was reached.",
-  "dictation.failed.cloudModel": "Choose a model in Settings → Voice.",
+  "dictation.failed.cloudModel": `Choose a model in Settings → ${PAGE.voice}.`,
   "dictation.failed.cloudUnavailable": "The dictation service didn’t answer. Try again.",
   "dictation.failed.tooLong": "Dictation stops after five minutes.",
   "dictation.failed.unreachable": "Your server can’t be reached right now.",
   "dictation.failed.other": "Dictation stopped. Try again.",
   "dictation.blocked.insecurePage":
     "The microphone only works on an https address. Use the desktop or Android app, or open J3 Bots at an https address.",
-  "dictation.blocked.noDeviceRecognizer":
-    "This device can’t write down speech by itself. In Settings → Voice, let a dictation service do it.",
+  "dictation.blocked.noDeviceRecognizer": `This device can’t write down speech by itself. In Settings → ${PAGE.voice}, let a dictation service do it.`,
   "dictation.blocked.setup": "To dictate, choose a dictation service and add its key.",
   "dictation.denied.browser":
     "Dictation needs the microphone. Allow it for this site in the browser’s site settings, then try again.",
@@ -3141,8 +3183,6 @@ export const en = {
   "dictation.microphoneFailed":
     "The microphone couldn’t start. Close any other app using it, then try again.",
 
-  "settings.voice": "Voice",
-  "settings.voice.description": "Dictation: the service that writes down what you say.",
   "voice.service": "Dictation service",
   "voice.service.description":
     "When you stop speaking, your server sends the recording to this service with your key.",
@@ -3150,7 +3190,7 @@ export const en = {
   "voice.service.none.description": "Computers don’t dictate. Phones use their own.",
   "voice.cloud.key": "{provider} key",
   "voice.cloud.key.get": "Get a key",
-  "voice.cloud.key.saved": "Key saved in Secrets",
+  "voice.cloud.key.saved": `Key saved in ${PAGE.secrets}`,
   "voice.cloud.key.placeholder": "Paste the key",
   "voice.cloud.key.save": "Save",
   "voice.cloud.key.remove": "Remove",
@@ -3302,8 +3342,7 @@ export const en = {
   "server.change.pending": "Changing…",
   "server.change.failed": "This app couldn’t forget the server. Try again.",
   "server.change.title": "Change server?",
-  "server.change.body":
-    "This app forgets {address} and this device’s sign-in there, with its drafts and unsent messages. The device may still show under Devices on that server, and another device can remove it there.",
+  "server.change.body": `This app forgets {address} and this device’s sign-in there, with its drafts and unsent messages. The device may still show under ${PAGE.devices} on that server, and another device can remove it there.`,
   "server.change.cancel": "Keep this server",
 
   "where.title": "Where will your bots live?",
@@ -3423,8 +3462,7 @@ export const en = {
   "links.connect.connecting": "Connecting…",
   "links.connect.cancel": "Not now",
   "links.expired": "This link has expired or was already used. Make a new one where you got it.",
-  "links.unreadable":
-    "That link to J3 Bots can’t be opened. Make a new one in Settings → Devices and open it again.",
+  "links.unreadable": `That link to J3 Bots can’t be opened. Make a new one in Settings → ${PAGE.devices} and open it again.`,
   "links.nameServerFirst":
     "Connect to your server and pair this device first, then open that link again.",
   "links.pairFirst": "Pair this device first. The link opens once it’s paired.",
@@ -3466,8 +3504,7 @@ export const en = {
   "gate.forget.pending": "Forgetting…",
   "gate.forget.failed": "This app couldn’t forget the sign-in. Try again.",
   "gate.forget.title": "Forget this sign-in?",
-  "gate.forget.body":
-    "This app forgets this device’s sign-in, with its drafts and unsent messages, and asks for a server to pair with. The device may still show under Devices on its server, and another device can remove it there.",
+  "gate.forget.body": `This app forgets this device’s sign-in, with its drafts and unsent messages, and asks for a server to pair with. The device may still show under ${PAGE.devices} on its server, and another device can remove it there.`,
   "gate.forget.cancel": "Keep this sign-in",
   "gate.reload": "Reload",
   "gate.retry": "Try again",
@@ -3614,10 +3651,10 @@ export const en = {
   "picker.noMatch": "No model matches “{query}”.",
   "picker.noModels": "This account lists no model yet.",
   "picker.account.limited": "At its plan’s limit for now. Bots on it wait until it resets.",
-  "picker.account.signedOut": "Not connected. Connect it in Settings → Providers to use it.",
-  "picker.account.off": "Turned off. Turn it on in Settings → Providers to use it.",
+  "picker.account.signedOut": `Not connected. Connect it in Settings → ${PAGE.accounts} to use it.`,
+  "picker.account.off": `Turned off. Turn it on in Settings → ${PAGE.accounts} to use it.`,
   "picker.account.checking": "Checking this account…",
-  "picker.account.unavailable": "Can’t be used right now. Settings → Providers says why.",
+  "picker.account.unavailable": `Can’t be used right now. Settings → ${PAGE.accounts} says why.`,
   "picker.speed": "Speed",
   "picker.speed.standard": "Standard",
   "picker.speed.fast": "Fast",
@@ -3625,8 +3662,7 @@ export const en = {
   "picker.done": "Done",
   "botAccount.gone":
     "The AI account {name} ran on was removed. Choose another so {name} can work again.",
-  "botAccount.off":
-    "{account} is turned off, so {name} waits. Turn it on in Settings → Providers, or choose another AI.",
+  "botAccount.off": `{account} is turned off, so {name} waits. Turn it on in Settings → ${PAGE.accounts}, or choose another AI.`,
   "botAccount.choose": "Choose another AI",
   "accounts.add": "Add account",
   "accounts.add.claude-code": "Another Claude account",
@@ -3735,14 +3771,12 @@ export const en = {
   "memory.failedClosed": "Your edit to {file} wasn’t saved. Open it to see why.",
 
   "settings.close": "Close settings",
-  "settings.siteSignIns": "Browser",
   "settings.siteSignIns.sites": "Sites that keep data",
   "settings.siteSignIns.none":
     "No site keeps data yet. Open one in a browser tab and sign in if it asks: your bots can use it too.",
   "settings.siteSignIns.unreadable":
     "The data the browser keeps for sites can’t be opened, so it isn’t carried between browsers. If the secrets’ key changed or the file was damaged, clear the data of all sites to start over.",
-  "settings.siteSignIns.locked":
-    "The data the browser keeps for sites stays locked until J3 Bots can read your secrets again, so it isn’t carried between browsers. Secrets says what’s wrong.",
+  "settings.siteSignIns.locked": `The data the browser keeps for sites stays locked until J3 Bots can read your secrets again, so it isn’t carried between browsers. ${PAGE.secrets} says what’s wrong.`,
   "settings.siteSignIns.tooBig": "Too big to carry between browsers",
   "settings.siteSignIns.signOutSite": "Clear data",
   "settings.siteSignIns.signOutSite.label": "Clear the data of {site}",
@@ -3757,7 +3791,6 @@ export const en = {
   "settings.siteSignIns.signOut.failed": "The browser didn’t clear the sites’ data. Try again.",
   "settings.engine.ready": "Running, version {version}",
   "settings.engine.lastKnown": "Last known. This device isn’t connected to J3 Bots right now.",
-  "settings.usage": "Usage",
   "usage.engineNotRunning": "Usage shows once J3 Bots is ready.",
   "usage.noProviders": "No AI can run bots yet.",
   "usage.noWindows": "No usage limits reported.",
@@ -3786,7 +3819,6 @@ export const en = {
   "usage.read.capped": "Latest {count} tasks, the most shown, read {when}; the oldest {oldest}.",
   "usage.readFailed": "The tasks couldn’t be read.",
   "usage.retry": "Try again",
-  "settings.you": "You",
   "settings.name": "What bots call you",
   "settings.name.placeholder": "Your name",
   "settings.timeZone": "Time zone",
@@ -3800,7 +3832,6 @@ export const en = {
   "settings.saved": "Saved",
   "settings.saveFailed": "Not saved. Try again.",
   "settings.save.offline": "Saving is available once this device is connected to J3 Bots again.",
-  "settings.notifications": "Notifications",
   "settings.notifications.enabled": "Notify me",
   "settings.notifications.enabled.hint":
     "When a bot writes or needs you and no device has that conversation in view. Applies to every device.",
@@ -3811,12 +3842,6 @@ export const en = {
   "settings.notifications.phone.linked": "This phone gets them while it stays connected.",
   "settings.notifications.phone.unlinked": "This phone gets none until it stays connected.",
   "settings.notifications.openPhone": "Phone settings",
-  "settings.phoneLink": "Phone",
-  "settings.phoneLink.description":
-    "This phone’s connection to J3 Bots, which brings your bots’ notifications while the app is closed.",
-  "settings.computer": "This computer",
-  "settings.computer.description":
-    "Let bots on your server run commands and work with files on this computer.",
   "computer.switch": "Let bots use this computer",
   "computer.warning":
     "Every bot runs commands and uses files here as you, with everything your account can do, anywhere on this computer.",
@@ -3876,7 +3901,6 @@ export const en = {
     "On iPhone and iPad, notifications work once J3 Bots is added to the Home Screen.",
   "settings.notifications.browser.insecure":
     "Notifications need HTTPS. Open J3 Bots over HTTPS to get them here.",
-  "settings.devices": "Devices",
   "settings.device.current": "This device",
   "settings.device.neverSeen": "Not connected yet",
   "settings.device.lastSeen": "Last seen {when}",
@@ -3932,10 +3956,8 @@ export const en = {
     "The apps can’t connect at this address: over plain HTTP they reach only a private address. Open J3 Bots over HTTPS or at a private address, then try again.",
   "setupAndroid.title": "J3 Bots on this phone",
   "setupAndroid.body": "Install the app, then connect it to your bots at {address}.",
-  "setupAndroid.noCode":
-    "This page has no code to connect with. On your computer, open Settings → Devices → Android app again.",
+  "setupAndroid.noCode": `This page has no code to connect with. On your computer, open Settings → ${PAGE.devices} → Android app again.`,
   "setupAndroid.notAndroid": "The app is for Android phones. Open this page on one.",
-  "settings.where": "Where your bots live",
   "settings.where.local": "On this computer",
   "settings.where.server": "On a server",
   "settings.where.useThisComputer.title": "Use this computer?",
@@ -4114,7 +4136,6 @@ export const en = {
     "J3 Link in {browser} asks to share sites with J3 Bots on {server}. Each site you share there stays signed in both in {browser} and in J3 Bots, and your bots browse it signed in as you.",
   "chromeLink.ask.link": "Link",
   "chromeLink.ask.dontLink": "Don’t link",
-  "settings.about": "About and updates",
 
   "diagnostics.hint": "A file that says how the server runs, for whoever helps you with a problem.",
   "diagnostics.download": "Download diagnostics",
@@ -4359,7 +4380,7 @@ export const en = {
   "updatePrompt.serverFailed.hint":
     "Nothing else was changed: this app stays on the version it runs.",
   "updatePrompt.appFailed.title": "The server runs {version}, but this app didn’t update",
-  "updatePrompt.appFailed.hint": "Try again, or update it from Settings → About and updates.",
+  "updatePrompt.appFailed.hint": `Try again, or update it from Settings → ${PAGE.about}.`,
   "updatePrompt.done.title": "Your bots run {version}",
   "updatePrompt.done.body": "This app was already up to date.",
   "updatePrompt.retry": "Try again",
@@ -4407,8 +4428,7 @@ export const en = {
   "settings.signOut.failed": "Sign-out didn’t finish. Try again.",
   "settings.signOut.pairedAnew":
     "Another tab paired this browser again, so it stays signed in. Its old access ended.",
-  "settings.signOut.pairedAnewStillListed":
-    "Another tab paired this browser again, so it stays signed in. Its old access may still show under Devices.",
+  "settings.signOut.pairedAnewStillListed": `Another tab paired this browser again, so it stays signed in. Its old access may still show under ${PAGE.devices}.`,
   "settings.signOut.title": "Sign out this device?",
   "settings.signOut.body":
     "This browser loses access, and pairing it again takes a new code. Drafts and unsent messages are discarded. Your bots and conversations stay on the server.",
@@ -4527,7 +4547,6 @@ export const en = {
   "signInReturn.title": "Back to J3 Bots",
   "signInReturn.body": "You can close this tab. J3 Bots finishes connecting in the app.",
 
-  "settings.connectors": "MCP and skills",
   "settings.connectors.none": "None yet. Ask a bot to add one.",
   "settings.connectors.connected.one": "{count} connected",
   "settings.connectors.connected.other": "{count} connected",
@@ -4536,8 +4555,6 @@ export const en = {
   "settings.connectors.open": "Manage connectors",
 
   // Settings → T3 Code: the person's own T3 Code, found and connected: settings.t3code.*
-  "settings.t3code.title": "T3 Code",
-  "settings.t3code.description": "Let your bots hand coding work to your own T3 Code.",
   "settings.t3code.looking": "Looking for T3 Code…",
   "settings.t3code.version": "T3 Code {version}",
   "settings.t3code.where.here": "On this computer",
@@ -4599,7 +4616,7 @@ export const en = {
   "settings.t3code.disconnect.body":
     "Your bots stop using it, and J3 Bots forgets its approval. To end the approval in T3 Code too, revoke it there: Settings → Sharing & access.",
 
-  "connectors.title": "MCP and skills",
+  "connectors.title": PAGE.connectors,
   "connectors.close": "Close connectors",
   "connectors.back": "Back",
   "connectors.yours": "Your connectors",
@@ -4618,12 +4635,10 @@ export const en = {
   "connector.status.failing": "Can't reach",
   "connector.status.secretsUnavailable": "Secrets unavailable",
   "connector.status.needsSecret": "Needs a secret",
-  "connector.status.secretMissing":
-    "Its settings use the secret {secret}, and you have no secret of that name. Bots can’t use it until you save one in Secrets.",
+  "connector.status.secretMissing": `Its settings use the secret {secret}, and you have no secret of that name. Bots can’t use it until you save one in ${PAGE.secrets}.`,
   "connector.status.secretNoValue":
     "Its settings use a value the secret {secret} doesn’t have. Bots can’t use it until you change them.",
-  "connector.status.secretNotShared":
-    "Not every bot that uses it may use the secret {secret}. Share the secret with them in Secrets, or choose fewer bots here.",
+  "connector.status.secretNotShared": `Not every bot that uses it may use the secret {secret}. Share the secret with them in ${PAGE.secrets}, or choose fewer bots here.`,
   "connector.status.secretOther": "Its settings use the secret {secret}, which it can’t use now.",
   "connector.status.secretRefused":
     "The service refused the credentials in the secret {secret}. Bots can’t use it until they’re given new ones.",
@@ -4657,10 +4672,9 @@ export const en = {
     "If the service really moved its sign-in, remove it and ask a bot to add it again.",
   "connector.status.signInUnsupported": "It asks for a kind of sign-in J3 Bots can’t do.",
   "connector.status.since": "It started {when}.",
-  "connector.status.secretsUnavailableDetail":
-    "Its sign-in is in your secrets, which can’t be read right now. Open Settings → Secrets to see why.",
+  "connector.status.secretsUnavailableDetail": `Its sign-in is in your secrets, which can’t be read right now. Open Settings → ${PAGE.secrets} to see why.`,
   "connector.reconnect": "Reconnect",
-  "connector.openSecrets": "Open Secrets",
+  "connector.openSecrets": `Open ${PAGE.secrets}`,
   "connector.tools": "What bots can do",
   "connector.tools.none": "It offers no tools.",
   "connector.skills": "Skills it offers bots",
@@ -4717,20 +4731,17 @@ export const en = {
   "connect.failed.fields": "One of the fields is missing or doesn't fit. Check them and try again.",
   "connect.failed.unpinned":
     "This command runs a package with no exact version. Name it at one, such as @scope/server@1.2.3 or server==1.2.3.",
-  "connect.failed.secretsUnavailable":
-    "Connectors keep their sign-in in your secrets, which can’t be read right now. Open Secrets to see why.",
-  "connect.failed.secretMissing":
-    "You have no secret named {secret}. Save it in Secrets, then try again.",
+  "connect.failed.secretsUnavailable": `Connectors keep their sign-in in your secrets, which can’t be read right now. Open ${PAGE.secrets} to see why.`,
+  "connect.failed.secretMissing": `You have no secret named {secret}. Save it in ${PAGE.secrets}, then try again.`,
   "connect.failed.secretNoValue":
     "The secret {secret} doesn’t have that value: a single value has no user name.",
-  "connect.failed.secretNotShared":
-    "Not every bot you chose may use the secret {secret}. Share it with them in Secrets, or choose fewer bots.",
+  "connect.failed.secretNotShared": `Not every bot you chose may use the secret {secret}. Share it with them in ${PAGE.secrets}, or choose fewer bots.`,
   "connect.failed.secretNotYours": "The bot making this change may not use the secret {secret}.",
   "connect.failed.secretDestination":
     "This server sends the secret {secret}, so only you can change where it sends it: its address, headers, command, arguments and other variables.",
   "connect.failed.secretInAddress":
     "A secret goes in a header or a variable, not in the address, where J3 Bots doesn’t fill it in.",
-  "connect.openSecrets": "Open Secrets",
+  "connect.openSecrets": `Open ${PAGE.secrets}`,
 
   "signIn.starting": "Opening the sign-in…",
   "signIn.waiting": "Finish signing in in your browser.",
@@ -4756,8 +4767,7 @@ export const en = {
   "signIn.failed.unreachable": "The service didn't answer. Try again in a moment.",
   "signIn.failed.refused": "The service refused the sign-in. Try again.",
   "signIn.failed.expired": "The sign-in expired. Start it again.",
-  "signIn.failed.secretsUnavailable":
-    "Your secrets can’t be read right now. Open Settings → Secrets, then sign in.",
+  "signIn.failed.secretsUnavailable": `Your secrets can’t be read right now. Open Settings → ${PAGE.secrets}, then sign in.`,
   "signIn.failed.notPaired": "This device isn't paired any more.",
   "signIn.retry": "Try again",
 
@@ -5019,8 +5029,7 @@ export const en = {
   // What J3 Bots writes in Telegram itself, in the linked account's language.
   "telegram.linked":
     "Linked. Each bot you put on Telegram writes to you in a chat of its own, and you answer it there.",
-  "telegram.linkExpired":
-    "This link no longer works. Make a new one in J3 Bots: Settings → Telegram.",
+  "telegram.linkExpired": `This link no longer works. Make a new one in J3 Bots: Settings → ${PAGE.telegram}.`,
   "telegram.hubOnly": "This is how J3 Bots reaches you. Talk to each bot in its own chat.",
   "telegram.botReady": "{name} is on Telegram now: @{username}",
   "telegram.command.stop": "Stop what it’s doing",
@@ -5149,9 +5158,6 @@ export const en = {
     "{name} stops answering on Telegram, and @{username}’s token stops working. Its Telegram conversation stays here. J3 Bots can’t delete @{username}: Telegram lets only you do that, with /deletebot in @BotFather.",
   "telegram.details.removeConfirmOwn":
     "{name} stops answering on Telegram, and J3 Bots forgets @{username}’s token. Its Telegram conversation stays here. To delete @{username}, or stop its token working, send /deletebot or /revoke to @BotFather.",
-  "telegram.settings.title": "Telegram",
-  "telegram.settings.description":
-    "Talk to your bots in Telegram, each in a chat of its own. Nothing goes through anyone else’s server: J3 Bots talks to Telegram with bots you make.",
   "telegram.settings.hub": "Your hub",
   "telegram.settings.hubHelp":
     "Make another bot with /newbot in @BotFather and paste its token here. J3 Bots turns on its Bot Management.",

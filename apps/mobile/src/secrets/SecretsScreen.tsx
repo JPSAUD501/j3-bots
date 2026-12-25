@@ -34,7 +34,7 @@ export function SecretsScreen({ navigation }: Props) {
   const secrets = useJ3Client().secrets;
   const view = useReadable(secrets.view);
   const failureText = useSecretsFailureText();
-  const title = t("secrets.title");
+  const title = t("settings.page.secrets");
   useLayoutEffect(() => {
     navigation.setOptions({ title });
   }, [navigation, title]);

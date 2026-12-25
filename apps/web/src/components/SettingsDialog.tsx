@@ -7,7 +7,6 @@ import {
   type DeviceId,
   type EngineStatus,
   type IdleCompaction,
-  LANGUAGES,
   type NotificationSettingsChange,
   type PairingCode,
   PairingLink,
@@ -16,28 +15,8 @@ import {
   type Settings,
 } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
-import {
-  BellIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  CpuIcon,
-  GaugeIcon,
-  GlobeIcon,
-  KeyRoundIcon,
-  LaptopIcon,
-  type LucideIcon,
-  MicIcon,
-  MonitorSmartphoneIcon,
-  PaletteIcon,
-  PlugIcon,
-  RefreshCwIcon,
-  MessagesSquareIcon,
-  ServerIcon,
-  SmartphoneIcon,
-  SquareTerminalIcon,
-  UserRoundIcon,
-} from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { ChevronRightIcon } from "lucide-react";
+import { useId, useState } from "react";
 import {
   type HarnessSettingsChanges,
   type PairingOffer,
@@ -53,15 +32,12 @@ import {
   connectorTone,
   installsHarnesses,
   ownHarness,
-  providersNeedYou,
   setUpAccounts,
-  type SettingsPage,
-  settingsGroups,
 } from "@j3-bots/client-runtime/presentation";
-import { type ProfileEdits, useProfileForm } from "@j3-bots/client-runtime/react";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import { useI18n, usePresentation } from "../app/context";
-import { type KeyWith, LANGUAGE_NAMES } from "@j3-bots/i18n";
-import { setLanguage, usePreferences, type LanguageChoice } from "../preferences/preferences";
+import { type KeyWith } from "@j3-bots/i18n";
+import { usePreferences } from "../preferences/preferences";
 import { usePickAppearance } from "../themes/ThemeRuntime";
 import {
   requestNotificationAccess,
@@ -75,27 +51,21 @@ import type {
   DesktopShortcut,
   DesktopUpdate,
   RemoteServerUpdate,
-  ShellData,
-  ShellIntents,
   UpdateChannelSetting,
 } from "../shell/data";
 import { cn } from "../lib/cn";
-import { systemTimeZone } from "../lib/timeZone";
 import {
   activityTime,
-  deviceZoneOffer,
   engineProblem,
   providerCheckChoices,
   providerCheckText,
   screenAccountChoices,
-  settingsPageWords,
   timeInSentence,
-  timeZoneHint,
 } from "@j3-bots/client-runtime/wording";
-import { AppUpdate, appUpdateWaiting } from "./AppUpdate";
+import { AppUpdate } from "./AppUpdate";
 import { BrowserSection } from "./BrowserSettings";
 import { updateHasDetails } from "./ConnectionBanner";
-import { ServerUpdateRow, serverUpdateOffered } from "./ServerUpdate";
+import { ServerUpdateRow } from "./ServerUpdate";
 import { UpdateChannelChoice } from "./UpdateChannelChoice";
 import { WhatsNewSection } from "./WhatsNew";
 import { ShortcutSetting } from "./ShortcutSetting";
@@ -129,118 +99,15 @@ import { type LeakDetection } from "./secrets/Checkup";
 import { T3CodeSection } from "./T3CodeSettings";
 import { TelegramSettings } from "./telegram/TelegramSettings";
 import { Button } from "./ui/button";
-import { DialogHeader } from "./ui/dialog";
 import { Confirm } from "./ui/confirm";
 import { Segmented } from "./ui/segmented";
 import { ThemeSettings } from "./ThemeSettings";
 import { PrivacySection } from "./Privacy";
-import { lineField } from "./ui/field";
 import { Select } from "./ui/select";
 import { Icon } from "./ui/icon";
-
-export type SettingsIntents = Pick<
-  ShellIntents,
-  | "updateSettings"
-  | "setSettingsOpen"
-  | "showSettingsPage"
-  | "openConnectors"
-  | "connectorActions"
-  | "startPairing"
-  | "tailscale"
-  | "revokeDevice"
-  | "refreshSettings"
-  | "refreshDevices"
-  | "loadMoreTurns"
-  | "retryTurns"
-  | "signOut"
-  | "signOutSite"
-  | "signOutBrowser"
-  | "providerActions"
-  | "server"
-  | "computer"
-  | "local"
-  | "update"
-  | "serverUpdate"
-  | "updateChannel"
-  | "updatePrompt"
-  | "diagnostics"
-  | "whatsNew"
-  | "usageData"
-  | "shortcut"
-  | "screenShortcut"
-  | "browserImport"
-  | "lookingAt"
-  | "spelling"
-  | "connections"
-  | "home"
-  | "startup"
-  | "openSiteSettings"
-  | "browserSearch"
-  | "browserExtensions"
-  | "browserDownloads"
-  | "providerSetup"
-  | "secrets"
-  | "telegram"
-  | "voice"
->;
-
-export type SettingsData = Pick<
-  ShellData,
-  | "engine"
-  | "engineStale"
-  | "signIns"
-  | "settings"
-  | "settingsSaves"
-  | "settingsOpen"
-  | "settingsPage"
-  | "devices"
-  | "connected"
-  | "roster"
-  | "recentTurns"
-  | "browserSignIns"
-  | "signInUnencrypted"
-  | "serverVersion"
-  | "secrets"
-  | "personLogins"
-  | "passwordCheckup"
-  | "addresses"
-  | "cards"
-  | "connectors"
-  | "telegram"
->;
-
-export interface SettingsButtonProps {
-  readonly data: SettingsData;
-  readonly intents: SettingsIntents;
-}
-
-/**
- * Whether an update waits for the operator: the server's, on offer to a
- * device that can start it, or the app's, downloaded and ready, or out for
- * a build that does not install it itself.
- */
-const updateWaiting = ({ serverUpdate, update }: SettingsIntents): boolean =>
-  (serverUpdate !== undefined && serverUpdateOffered(serverUpdate)) ||
-  (update !== undefined && appUpdateWaiting(update));
-
-const pageIcons: Record<SettingsPage, LucideIcon> = {
-  you: UserRoundIcon,
-  notifications: BellIcon,
-  phone: SmartphoneIcon,
-  computer: LaptopIcon,
-  appearance: PaletteIcon,
-  voice: MicIcon,
-  providers: CpuIcon,
-  usage: GaugeIcon,
-  connectors: PlugIcon,
-  t3code: SquareTerminalIcon,
-  secrets: KeyRoundIcon,
-  browser: GlobeIcon,
-  devices: MonitorSmartphoneIcon,
-  telegram: MessagesSquareIcon,
-  where: ServerIcon,
-  updates: RefreshCwIcon,
-};
+import { GeneralPage } from "./settings/General";
+import { PlaceLink } from "./settings/rows";
+import type { SettingsData, SettingsIntents, SettingsProps } from "./settings/props";
 
 /**
  * Whether this window is on the computer the bots run on: the desktop app
@@ -250,235 +117,6 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
 const onBotsComputer = (intents: SettingsIntents): boolean =>
   intents.local !== undefined || isLoopbackHost(new URL(window.location.href));
 
-/**
- * Settings' pages this window has something for: where the bots live only in
- * the desktop app, this computer only there and facing a server that has it, Telegram only from a server that has it, About only where an update can be followed from here, the
- * server offers its usage data switch or its diagnostics, or What's new has
- * anything to show, and voice only from a server that dictates, since this
- * window has no recognizer of its own.
- */
-const pagesFor = (
-  intents: SettingsIntents,
-  data: SettingsData,
-): ReadonlyArray<ReadonlyArray<SettingsPage>> =>
-  settingsGroups
-    .map((group) =>
-      group.filter((page) => {
-        switch (page) {
-          case "voice":
-            return intents.voice !== undefined && data.settings?.voice?.provider !== undefined;
-          // An Android phone's own link: the phone app's page alone.
-          case "phone":
-            return false;
-          // The desktop app connected to a server that has it: bots there may use this computer.
-          case "computer":
-            return intents.computer !== undefined;
-          case "telegram":
-            return data.telegram.supported;
-          case "where":
-            return intents.server !== undefined || intents.local !== undefined;
-          case "updates":
-            return (
-              intents.serverUpdate !== undefined ||
-              intents.update !== undefined ||
-              intents.diagnostics !== undefined ||
-              data.settings?.telemetry !== undefined ||
-              intents.whatsNew.view.versions.length > 0
-            );
-          default:
-            return true;
-        }
-      }),
-    )
-    .filter((group) => group.length > 0);
-
-/**
- * Settings' pages, listed by name. At the tablet layout and up (`wide`) the
- * list stays beside the page it shows, the first one until the operator picks
- * another; narrower, the list is a screen of its own, a page replaces it, and
- * Back returns to it. Moving between them there, focus goes to the page's
- * title, and back to the row it came from.
- */
-export function SettingsPanel({
-  data,
-  intents,
-  profile,
-  titleId,
-  wide,
-}: SettingsButtonProps & {
-  readonly profile: ProfileEdits;
-  /** Labels the dialog the panel fills. */
-  readonly titleId: string;
-  readonly wide: boolean;
-}) {
-  const { t } = useI18n();
-  const groups = pagesFor(intents, data);
-  const page =
-    data.settingsPage !== null && groups.some((group) => group.includes(data.settingsPage!))
-      ? data.settingsPage
-      : null;
-  const shown: SettingsPage | null = page ?? (wide ? (groups[0]?.[0] ?? null) : null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const list = useRef<HTMLElement>(null);
-  // The page the narrow list was left for, whose row takes focus as the list comes back.
-  const left = useRef<SettingsPage | null>(null);
-  useEffect(() => {
-    if (wide) return;
-    if (page !== null) heading.current?.focus();
-    else if (left.current !== null) {
-      list.current?.querySelector<HTMLElement>(`[data-page="${left.current}"]`)?.focus();
-      left.current = null;
-    }
-  }, [page, wide]);
-  const needsYou = (item: SettingsPage): boolean => {
-    switch (item) {
-      case "providers":
-        return !data.engineStale && providersNeedYou(data.engine);
-      case "connectors":
-        return data.connectors?.some(connectorNeedsYou) ?? false;
-      case "devices":
-        // Stored unencrypted until it pairs again, which the operator can do.
-        return data.signInUnencrypted;
-      case "updates":
-        return updateWaiting(intents);
-      default:
-        return false;
-    }
-  };
-  return (
-    <>
-      <DialogHeader
-        titleId={titleId}
-        title={t("settings.title")}
-        start={
-          !wide &&
-          page !== null && (
-            <Button
-              variant="ghost-muted"
-              size="icon"
-              aria-label={t("settings.back")}
-              onClick={() => {
-                left.current = page;
-                intents.showSettingsPage(null);
-              }}
-            >
-              <Icon icon={ChevronLeftIcon} className="rtl:-scale-x-100" />
-            </Button>
-          )
-        }
-        closeLabel={t("settings.close")}
-      />
-      <div className="flex min-h-0 flex-1">
-        {(wide || shown === null) && (
-          <nav
-            ref={list}
-            aria-label={t("settings.sections")}
-            className={cn(
-              "flex flex-col gap-4 overflow-y-auto p-2",
-              wide ? "w-56 shrink-0 border-e border-border" : "w-full",
-            )}
-          >
-            {groups.map((group) => (
-              <ul key={group[0]} className="flex flex-col gap-0.5">
-                {group.map((item) => (
-                  <li key={item}>
-                    <PageRow
-                      page={item}
-                      current={item === shown}
-                      needsYou={needsYou(item)}
-                      chevron={!wide}
-                      onPick={() => {
-                        // Read again each time it shows: a phone may have paired
-                        // elsewhere since, as with a code from "Use from your phone".
-                        if (item === "devices") intents.refreshDevices();
-                        intents.showSettingsPage(item);
-                      }}
-                    />
-                  </li>
-                ))}
-              </ul>
-            ))}
-          </nav>
-        )}
-        {shown !== null && (
-          <div key={shown} className="conversation-open min-w-0 flex-1 overflow-y-auto">
-            <PageView page={shown} heading={heading}>
-              <PageBody page={shown} data={data} intents={intents} profile={profile} />
-            </PageView>
-          </div>
-        )}
-      </div>
-    </>
-  );
-}
-
-/** A page's row in Settings' list: its icon and name, a dot while it waits on the operator. */
-function PageRow({
-  page,
-  current,
-  needsYou,
-  chevron,
-  onPick,
-}: {
-  page: SettingsPage;
-  current: boolean;
-  needsYou: boolean;
-  /** On a narrow screen, where the row leads to a page of its own. */
-  chevron: boolean;
-  onPick: () => void;
-}) {
-  const i18n = useI18n();
-  return (
-    <button
-      type="button"
-      data-page={page}
-      aria-current={current ? "page" : undefined}
-      onClick={onPick}
-      className={cn(
-        "flex w-full items-center gap-3 rounded-lg px-3 text-start text-sm transition-colors duration-(--duration-state) outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
-        chevron ? "min-h-11" : "min-h-9",
-        current ? "bg-muted font-medium text-foreground" : "text-foreground",
-      )}
-    >
-      <Icon icon={pageIcons[page]} className="text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate">{settingsPageWords(page, i18n).title}</span>
-      {needsYou && (
-        <span className="size-1.5 shrink-0 rounded-full bg-accent">
-          <span className="sr-only">{i18n.t("settings.needsYou")}</span>
-        </span>
-      )}
-      {chevron && (
-        <Icon icon={ChevronRightIcon} className="text-muted-foreground rtl:-scale-x-100" />
-      )}
-    </button>
-  );
-}
-
-/** A page of Settings: its name in the display face, the line that says what it holds, its groups. */
-function PageView({
-  page,
-  heading,
-  children,
-}: {
-  page: SettingsPage;
-  heading: RefObject<HTMLHeadingElement | null>;
-  children: ReactNode;
-}) {
-  const words = settingsPageWords(page, useI18n());
-  return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-8 px-5 pt-6 pb-10">
-      <header className="flex flex-col gap-1">
-        <h2 ref={heading} tabIndex={-1} className="display-type text-xl outline-none">
-          {words.title}
-        </h2>
-        <p className="text-sm text-muted-foreground">{words.description}</p>
-      </header>
-      {children}
-    </div>
-  );
-}
-
-/** What one page of Settings holds. */
 /**
  * The switch for Password Checkup's leak checks (`Settings.passwordLeakDetection`),
  * saved at once; null from a server whose settings do not carry it.
@@ -504,23 +142,16 @@ const leakDetectionOf = (
   };
 };
 
-function PageBody({
-  page,
+/** What one place of Settings holds. */
+export function PlaceBody({
+  place,
   data,
   intents,
-  profile,
-}: SettingsButtonProps & { readonly page: SettingsPage; readonly profile: ProfileEdits }) {
-  switch (page) {
-    case "you":
-      return (
-        <YouSection
-          settings={data.settings}
-          save={data.settingsSaves.profile}
-          profile={profile}
-          connected={data.connected}
-          onSave={intents.updateSettings}
-        />
-      );
+}: SettingsProps & { readonly place: SettingsPlace }) {
+  const { t } = useI18n();
+  switch (place.page) {
+    case "general":
+      return <GeneralPage data={data} intents={intents} />;
     case "notifications":
       return (
         <NotificationsSection
@@ -542,7 +173,7 @@ function PageBody({
           voice={intents.voice}
         />
       );
-    case "providers":
+    case "accounts":
       return (
         <EngineSection
           engine={data.engine}
@@ -574,14 +205,7 @@ function PageBody({
         />
       );
     case "connectors":
-      return (
-        <ConnectorsSection
-          connectors={data.connectors}
-          onOpen={() => intents.openConnectors({ _tag: "home" })}
-        />
-      );
-    case "t3code":
-      return (
+      return place.sub?._tag === "t3code" ? (
         <T3CodeSection
           connectors={data.connectors}
           connected={data.connected}
@@ -591,6 +215,19 @@ function PageBody({
             intents.openConnectors({ _tag: "connector", connectorId: connector.id, signIn: false })
           }
         />
+      ) : (
+        <>
+          <ConnectorsSection
+            connectors={data.connectors}
+            onOpen={() => intents.openConnectors({ _tag: "home" })}
+          />
+          <PlaceLink
+            to={{ page: "connectors", sub: { _tag: "t3code" } }}
+            label={t("settings.sub.t3code")}
+            hint={t("settings.sub.t3code.description")}
+            onOpen={intents.showSettingsPlace}
+          />
+        </>
       );
     case "secrets":
       return (
@@ -668,7 +305,7 @@ function PageBody({
       );
     case "where":
       return <WhereSection server={intents.server} local={intents.local} />;
-    case "updates":
+    case "about":
       return (
         <>
           <UpdatesSection
@@ -769,9 +406,6 @@ export function EngineSection({
       )}
       {harnessSettings !== undefined && installsHarnesses(engine) && (
         <HarnessSwitch setting="autoUpdateHarnesses" {...harnessSettings} />
-      )}
-      {harnessSettings !== undefined && (
-        <HarnessSwitch setting="suggestReplies" {...harnessSettings} />
       )}
       {harnessSettings !== undefined && <ScreenAccount engine={engine} {...harnessSettings} />}
       {!stale && <AccountsAdvanced harnessSettings={harnessSettings} connect={connect} />}
@@ -1029,128 +663,6 @@ export function ConnectorsSection({
   );
 }
 
-const timeZones = (current: string): ReadonlyArray<string> => {
-  const known = Intl.supportedValuesOf("timeZone");
-  return known.includes(current) ? known : [current, ...known];
-};
-
-/** What bots call the operator, and the time zone routines and times follow. */
-function YouSection({
-  settings,
-  ...form
-}: Omit<YouFormProps, "settings"> & { settings: Settings | null }) {
-  return (
-    <Section>
-      {settings === null ? <SkeletonRows /> : <YouForm settings={settings} {...form} />}
-    </Section>
-  );
-}
-
-interface YouFormProps {
-  readonly settings: Settings;
-  readonly save: SettingsSaves["profile"];
-  /** What the operator changed and has not saved, held by `SettingsButton`. */
-  readonly profile: ProfileEdits;
-  readonly connected: boolean;
-  readonly onSave: SettingsIntents["updateSettings"];
-}
-
-/**
- * Saving needs the server: offline, Save says why it is unavailable. A save
- * sends only the fields the operator changed. While the form's save is under
- * way, even one started before Settings last closed, the form shows what it
- * sends and takes no edit. A field the operator left alone shows the saved
- * value as it arrives; one they changed keeps their edit until the form saves
- * it. This computer's own zone is one press away.
- */
-function YouForm({ settings, save, profile, connected, onSave }: YouFormProps) {
-  const ctx = usePresentation();
-  const { t } = ctx.i18n;
-  const nameId = useId();
-  const zoneId = useId();
-  const offlineId = useId();
-  const form = useProfileForm({ settings, save, profile, connected });
-  const computerZone = deviceZoneOffer(systemTimeZone(), ctx);
-  return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        form.submit((changes) => onSave({ section: "profile", changes }));
-      }}
-    >
-      <div className="flex flex-col gap-1">
-        <label htmlFor={nameId} className="text-xs">
-          {t("settings.name")}
-        </label>
-        <input
-          id={nameId}
-          value={form.name}
-          maxLength={200}
-          autoComplete="name"
-          placeholder={t("settings.name.placeholder")}
-          readOnly={form.saving}
-          onChange={(event) => form.editName(event.currentTarget.value)}
-          className={lineField}
-        />
-      </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor={zoneId} className="text-xs">
-          {t("settings.timeZone")}
-        </label>
-        <Select
-          id={zoneId}
-          value={form.zone}
-          aria-readonly={form.saving}
-          onChange={(event) => form.editZone(event.currentTarget.value)}
-        >
-          {timeZones(form.zone).map((value) => (
-            <option key={value} value={value}>
-              {value.replaceAll("_", " ")}
-            </option>
-          ))}
-        </Select>
-        <p className="text-2xs text-muted-foreground">{timeZoneHint(form.zone, ctx)}</p>
-        {computerZone !== null && computerZone.zone !== form.zone && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="mt-1 self-start"
-            aria-disabled={form.saving}
-            onClick={() => {
-              if (!form.saving) form.editZone(computerZone.zone);
-            }}
-          >
-            {t("settings.timeZone.useComputer", { zone: computerZone.name })}
-          </Button>
-        )}
-      </div>
-      <div className="flex items-center gap-3">
-        <Button
-          type="submit"
-          size="sm"
-          aria-disabled={!form.canSave}
-          aria-describedby={connected ? undefined : offlineId}
-        >
-          {t("settings.save")}
-        </Button>
-        <p role="status" className="text-xs text-muted-foreground">
-          {form.status === "saved" && t("settings.saved")}
-          {form.status === "failed" && (
-            <span className="text-blocked">{t("settings.saveFailed")}</span>
-          )}
-        </p>
-      </div>
-      {!connected && (
-        <p id={offlineId} className="text-xs text-muted-foreground">
-          {t("settings.save.offline")}
-        </p>
-      )}
-    </form>
-  );
-}
-
 /** What this browser can do about notifications, in words. */
 const accessLine: Record<Exclude<NotificationAccess, "default">, KeyWith> = {
   granted: "settings.notifications.browser.granted",
@@ -1252,10 +764,6 @@ const harnessSwitches = {
   autoUpdateHarnesses: {
     label: "settings.engine.autoUpdate",
     hint: "settings.engine.autoUpdate.body",
-  },
-  suggestReplies: {
-    label: "settings.engine.suggestReplies",
-    hint: "settings.engine.suggestReplies.body",
   },
 } as const;
 
@@ -1793,23 +1301,17 @@ function LocalServerUpdateLine({ local }: { local: DesktopLocal }) {
 
 /**
  * Light or dark and the theme, which every device of the person's shows
- * (decision 0149), and the language, this device's own.
+ * (decision 0149).
  */
 function AppearanceSection() {
   const { t } = useI18n();
-  const { appearance, language } = usePreferences();
+  const { appearance } = usePreferences();
   const pickAppearance = usePickAppearance();
   const appearanceId = useId();
-  const languageId = useId();
   const appearances: ReadonlyArray<{ value: Appearance; label: string }> = [
     { value: "system", label: t("settings.system.short") },
     { value: "light", label: t("settings.light") },
     { value: "dark", label: t("settings.dark") },
-  ];
-  // Each language is named in itself, so it can be found from any other.
-  const languages: ReadonlyArray<{ value: LanguageChoice; label: string }> = [
-    { value: "system", label: t("settings.system") },
-    ...LANGUAGES.map((language) => ({ value: language, label: LANGUAGE_NAMES[language] })),
   ];
   return (
     <Section>
@@ -1825,25 +1327,6 @@ function AppearanceSection() {
         />
       </div>
       <ThemeSettings />
-      <div className="flex flex-col gap-1">
-        <label htmlFor={languageId} className="text-xs">
-          {t("settings.language")}
-        </label>
-        <Select
-          id={languageId}
-          value={language}
-          onChange={(event) => {
-            const picked = languages.find((l) => l.value === event.currentTarget.value);
-            if (picked) setLanguage(picked.value);
-          }}
-        >
-          {languages.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </Select>
-      </div>
     </Section>
   );
 }

@@ -27,12 +27,12 @@ import {
   rewrittenQuotes,
   ROOM_MEMBERS,
   sentQuotes,
-  type SettingsPage,
   showsImage,
   unpagedAt,
   unquotedAt,
   withoutMarks,
 } from "@j3-bots/client-runtime/presentation";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import {
   type AppTarget,
   type Attachment,
@@ -117,7 +117,7 @@ interface State extends Omit<SampleTeam, "bots" | "room" | "attachments"> {
   readonly repliesAside: Readonly<Record<string, EntryId>>;
   readonly settingsSaves: SettingsSaves;
   readonly settingsOpen: boolean;
-  readonly settingsPage: SettingsPage | null;
+  readonly settingsPlace: SettingsPlace | null;
   readonly connectors: ReadonlyArray<Connector>;
   readonly skills: ReadonlyArray<Skill>;
   /** The connectors screen, and what opened it; null while it is closed. */
@@ -1138,7 +1138,7 @@ function sampleIntents(
         }
       }),
     setSettingsOpen: (open) => update((s) => ({ ...s, settingsOpen: open })),
-    showSettingsPage: (page) => update((s) => ({ ...s, settingsPage: page })),
+    showSettingsPlace: (settingsPlace) => update((s) => ({ ...s, settingsPlace })),
     startPairing: () =>
       Promise.resolve({
         _tag: "started",
@@ -1443,7 +1443,7 @@ function toData(state: State, secrets: SecretsView, searchMessages: SearchMessag
     themes: { supported: true, library: state.themes, known: true, look: sampleLook(state.themes) },
     settingsSaves: state.settingsSaves,
     settingsOpen: state.settingsOpen,
-    settingsPage: state.settingsPage,
+    settingsPlace: state.settingsPlace,
     devices: state.devices,
     recentTurns: {
       read: { _tag: "ready", value: state.recentTurns, stale: false },
@@ -1521,7 +1521,7 @@ export function useSampleSource({
         "leak-detection": { _tag: "idle" },
       },
       settingsOpen: false,
-      settingsPage: null,
+      settingsPlace: null,
       connectors: sampleConnectors,
       skills: sampleSkills,
       connectorsOpening: null,
@@ -1561,7 +1561,11 @@ export function useSampleSource({
       }),
       // As the live source: Settings opens over the connectors, which wait as they were.
       openSecrets: () =>
-        store.update((s) => ({ ...s, settingsOpen: true, settingsPage: "secrets" })),
+        store.update((s) => ({
+          ...s,
+          settingsOpen: true,
+          settingsPlace: { page: "secrets", sub: null },
+        })),
     }),
     [store],
   );

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { SettingsPage } from "@j3-bots/client-runtime/presentation";
 import {
   useConnection,
   useEngineStatus,
   useJ3Client,
   useRecentTurns,
 } from "@j3-bots/client-runtime/react";
-import { settingsPageWords } from "@j3-bots/client-runtime/wording";
+import { type SettingsPage, settingsPageWords } from "@j3-bots/client-runtime/settings";
 import { layout } from "@j3-bots/design-tokens";
 import {
   type RouteProp,
@@ -29,9 +28,9 @@ import { AboutSection } from "./About.tsx";
 import { BrowserSection } from "./BrowserSettings.tsx";
 import { DevicesSection } from "./Devices.tsx";
 import { PhoneLinkSection } from "./PhoneLink.tsx";
-import { NotificationsSection, YouSection } from "./Profile.tsx";
+import { NotificationsSection, SuggestedReplies, YouSection } from "./Profile.tsx";
 import { ProvidersSection } from "./Providers.tsx";
-import { AppearanceSection, ServerSection, SignOutSection } from "./ThisPhone.tsx";
+import { AppearanceSection, LanguageSection, ServerSection, SignOutSection } from "./ThisPhone.tsx";
 import { UsageSection } from "./Usage.tsx";
 import { VoiceSection } from "./Voice.tsx";
 
@@ -75,27 +74,31 @@ export function SettingsPageScreen() {
 function PageBody({ page }: { readonly page: SettingsPage }) {
   const connected = useConnection()._tag === "connected";
   switch (page) {
-    case "you":
-      return <YouSection connected={connected} />;
+    case "general":
+      return (
+        <>
+          <YouSection connected={connected} />
+          <LanguageSection />
+          <SuggestedReplies connected={connected} />
+        </>
+      );
     case "notifications":
       return <NotificationsPage connected={connected} />;
     case "phone":
       return <PhoneLinkSection />;
     case "computer":
+      // A computer's own page, in its desktop app: never listed here.
       return null;
     case "appearance":
       return <AppearanceSection />;
     case "voice":
       return <VoiceSection connected={connected} />;
-    case "providers":
+    case "accounts":
       return <ProvidersSection />;
     case "usage":
       return <UsagePage />;
     case "connectors":
       return <ConnectorsSection />;
-    case "t3code":
-      // Not listed here (`SettingsScreen`): T3 Code is connected from the web and desktop apps.
-      return null;
     case "secrets":
       return <SecretsSection />;
     case "browser":
@@ -111,7 +114,7 @@ function PageBody({ page }: { readonly page: SettingsPage }) {
       );
     case "where":
       return <ServerSection />;
-    case "updates":
+    case "about":
       return <AboutSection connected={connected} />;
   }
 }

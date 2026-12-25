@@ -78,10 +78,10 @@ import {
   ROOM_MEMBERS,
   type RoomFormMode,
   roomStopFailed,
-  type SettingsPage,
   templateFileName,
   type TemplateRead,
 } from "@j3-bots/client-runtime/presentation";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import {
   type AppLink,
   type BrowserAsk,
@@ -1158,7 +1158,7 @@ function LiveShell({
   const [memoryEditing, setMemoryEditing] = useState(false);
   const [roomFormUnsaved, setRoomFormUnsaved] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null);
+  const [settingsPlace, setSettingsPlace] = useState<SettingsPlace | null>(null);
   // The connectors screen, and what opened it; null while it is closed.
   const [connectorsOpening, setConnectorsOpening] = useState<ConnectorsPlace | null>(null);
   const openConnectors = (opening: ConnectorsPlace) => {
@@ -1173,8 +1173,8 @@ function LiveShell({
   // Where the shell shows no roster, Settings has no button and closes without saying so.
   if (settingsOpen && (roster === null || noneYet)) setSettingsOpen(false);
   // Read each time Settings shows its usage, and on every socket while it does.
-  const recentTurns = useRecentTurns(settingsOpen && settingsPage === "usage");
-  const browserSignIns = useSignIns(settingsOpen && settingsPage === "browser");
+  const recentTurns = useRecentTurns(settingsOpen && settingsPlace?.page === "usage");
+  const browserSignIns = useSignIns(settingsOpen && settingsPlace?.page === "browser");
   // What the shell shows with nothing over it.
   const [shown, setShown] = useState<EntryTarget | null>(null);
   const botSaves = useReadable(j3.botSaves);
@@ -1231,7 +1231,7 @@ function LiveShell({
   const sectionName = (sectionId: SectionId) => sections?.find(({ id }) => id === sectionId)?.name;
   const attachments = useAttachments(j3, say);
   const composer = useComposerSource(j3, say, () => {
-    setSettingsPage("voice");
+    setSettingsPlace({ page: "voice", sub: null });
     setSettingsOpen(true);
   });
   const cardSubmitting = useCardSubmitting();
@@ -1626,7 +1626,7 @@ function LiveShell({
     },
     // Secrets are on their page of Settings, over the connectors, which wait as they were.
     openSecrets: () => {
-      setSettingsPage("secrets");
+      setSettingsPlace({ page: "secrets", sub: null });
       setSettingsOpen(true);
     },
   };
@@ -1683,7 +1683,7 @@ function LiveShell({
       "leak-detection": leakDetectionSave,
     },
     settingsOpen,
-    settingsPage,
+    settingsPlace,
     devices: devices._tag === "ready" ? devices.value : null,
     recentTurns: recentTurns.state,
     browserSignIns,
@@ -2038,7 +2038,7 @@ function LiveShell({
     },
     updateSettings: (change) => void j3.updateSettings(change),
     setSettingsOpen,
-    showSettingsPage: setSettingsPage,
+    showSettingsPlace: setSettingsPlace,
     startPairing: () =>
       j3
         .startPairing()
