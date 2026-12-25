@@ -4,13 +4,13 @@ import type { SettingsTerms } from "../search.ts";
 /** With the English words people use as they are, as "dark mode" and "api key". */
 export const ptBR: SettingsTerms = {
   joining:
-    "o a os as um uma de do da dos das e ou em no na nos nas para pra por pelo pela com meu minha meus minhas seu sua seus suas próprio própria você vocês tudo todo toda outro outra sempre nunca só muito muita mais tem ta estou vai porque recebo não funciona funcionar fazer ao aos à como quanto quantos já eu me que o qual quais quero queria preciso faço posso onde fica ficam é está este esta esse essa quando j3 bot bots",
+    "o a os as um uma de do da dos das e ou em no na nos nas para pra por pelo pela com meu minha meus minhas seu sua seus suas próprio própria você vocês tudo todo toda outro outra sempre nunca só muito muita mais tem ta estou vai porque recebo não funciona funcionar fazer ao aos à como quanto quantos já eu me que o qual quais quero queria preciso faço posso onde fica ficam é está este esta esse essa quando j3 bot bots configuração configurações ajuste ajustes opção opções são",
   asking:
-    "mudar mudo trocar troco alterar altero definir escolher ativar ativo desativar desativo ligar ligo desligar desligo tirar tiro botar colocar pôr deixar adicionar novo nova apagar excluir remover limpar usar usando ver mostrar editar achar abrir parar começar salvar permitir conectar conecto instalar atualizar configurar procurar verificar criar entrar sair saio desconectar app aplicativo configuração ajuste opção",
+    "mudar mudo trocar troco alterar altero definir escolher ativar ativo desativar desativo ligar ligo desligar desligo tirar tiro botar colocar pôr deixar adicionar novo nova apagar excluir remover limpar usar usando ver mostrar editar achar abrir parar começar salvar permitir conectar conecto instalar atualizar configurar procurar verificar criar entrar sair saio desconectar vendo vejo acessar falar contato errado errada app aplicativo",
   pages: {
     general: "você perfil básico pessoal eu general profile",
     appearance: "visual estilo cores design tela appearance",
-    notifications: "notificação avisos alertas celular push sons notifications sounds",
+    notifications: "notificação avisos alertas push sons notifications sounds",
     voice: "ditado fala microfone falar transcrever áudio voice dictation microphone",
     computer: "pc desktop aplicativo mac windows linux sistema computer",
     phone: "telefone android smartphone bateria segundo plano phone",
@@ -18,7 +18,7 @@ export const ptBR: SettingsTerms = {
       "provedores motor claude chatgpt codex openai anthropic assinatura login modelos accounts account providers",
     usage: "limites cota consumo gasto custo tokens usage limits",
     connectors:
-      "conector integração integrações mcp apps serviços ferramentas plugins notion github connectors skills",
+      "conector integração integrações mcp serviços ferramentas plugins notion github connectors skills",
     secrets: "cofre chaves credenciais logins password secrets passwords",
     browser: "web internet chrome sites cookies browser",
     devices:
@@ -52,24 +52,24 @@ export const ptBR: SettingsTerms = {
     theme:
       "cores cor visual aparência css personalizar papel de parede fundo theme colors background",
     notifications:
-      "avisos alertas desligar silenciar mudo não perturbe push notifications notificação",
+      "avisos alertas ligar desligar ativar desativar silenciar mudo não perturbe push notifications notificação celular telefone",
     notificationText: "prévia esconder texto privado tela de bloqueio conteúdo",
     voiceService: "openai xai grok openrouter transcrição provedor whisper dictation",
     voiceLanguage: "ditado língua falada falar",
     voiceOnPhone: "celular telefone ditado teclado",
     phoneDictation: "serviço língua idioma teclado",
-    voiceWords: "dicionário vocabulário nomes correção",
+    voiceWords: "dicionário vocabulário nomes correção errada",
     voiceFillers: "é hum né hesitação vícios de linguagem limpar",
     accounts:
       "claude chatgpt codex openai anthropic entrar conectar login assinatura plano provedores adicionar conta account accounts sign in remover modelo",
     harnessUpdates: "claude code codex versão atualização automática",
-    screenAccount: "mãozinha tela controlar computador conta helping hand",
+    screenAccount: "mãozinha ver tela controlar computador conta helping hand",
     accountChecks: "intervalo frequência verificar limites",
     idleCompaction: "contexto memória cache tokens economizar compactar resumo",
     backgroundCompaction: "contexto memória cache tokens economizar compactar resumo",
     usage: "usei usado restante sobra falta limite renovar",
     connectors:
-      "integração integrações servidor mcp notion github google drive slack adicionar conectar connectors",
+      "integração integrações servidor mcp apps notion github google drive slack adicionar conectar connectors",
     skills: "habilidades instruções ensinar",
     secrets:
       "chave api key token site credenciais logins salvos cartões endereços preencher secrets password passwords",
@@ -79,7 +79,7 @@ export const ptBR: SettingsTerms = {
       "aparelhos adicionar trocar celular conectar usar novo qr code remover desconectar revogar perdi perdido roubado devices",
     telegram: "chat mensageiro token",
     serverVersion: "atualizar atualização nova versão update atualizações updates",
-    automaticUpdates: "atualização auto update updates",
+    automaticUpdates: "atualização automática auto update updates",
     usageData:
       "telemetria estatísticas análise rastreamento privacidade enviar coletar coletam telemetry",
     diagnostics: "logs suporte travou travando quebrou problema erro bug relatório enviar ajuda",
@@ -89,19 +89,19 @@ export const ptBR: SettingsTerms = {
       "iniciar com o pc ligar computador boot inicialização autostart windows abrir sozinho startup",
     quickAccessShortcut: "tecla teclado combinação hotkey abrir rápido shortcut keyboard",
     windowTitle: "o que estou vendo contexto aplicativo",
-    windowPicture: "print captura de tela foto screenshot contexto",
+    windowPicture: "print ver captura de tela foto screenshot contexto",
     screenShortcut: "tecla teclado combinação hotkey shortcut keyboard helping hand",
     computerForBots: "permitir controlar arquivos comandos terminal acesso",
     endpoint: "proxy api url gateway",
-    phoneAccess: "wifi wi-fi rede local telefone",
+    phoneAccess: "acessar wifi wi-fi rede local telefone",
     botsHere: "local servidor",
-    moveBots: "migrar transferir mudar trocar servidor",
+    moveBots: "migrar transferir mudar trocar conectar servidor",
     stopUsingComputer:
       "app aplicativo desinstalar remover apagar local sair saio da conta desconectar deslogar logout",
     botsOnServer: "endereço url remoto server",
     changeServer: "endereço url mudar outro conectar server onde os bots ficam servidor lugar",
     appVersion: "atualizar atualização nova versão update aplicativo atualizações updates",
-    appAutomaticUpdates: "atualização auto update updates",
+    appAutomaticUpdates: "atualização automática auto update updates",
     defaultBrowser: "principal sistema default browser",
     conversationLinks: "clicar url abrir",
     importBrowser: "importar migrar senhas cookies",
@@ -112,10 +112,10 @@ export const ptBR: SettingsTerms = {
     searchEngine: "google bing duckduckgo buscador busca",
     searchSuggestions: "autocompletar sugestões digitar",
     startupPages:
-      "inicialização continuar abas anteriores últimas última vez restaurar reabrir sessão",
+      "inicialização continuar abas guias anteriores últimas última vez restaurar reabrir sessão",
     homeButton: "home início página homepage",
     spelling: "corretor ortográfico erros de digitação spelling",
-    downloadFolder: "pasta diretório onde ficam arquivos",
+    downloadFolder: "pasta diretório onde ficam arquivos salvos",
     askWhereToSave: "escolher pasta",
     extensions: "complementos add-ons bloqueador de anúncios ublock extensions addons adblock",
     t3code: "programação código programar",
@@ -123,7 +123,7 @@ export const ptBR: SettingsTerms = {
     leakDetection: "senha vazada vazamento roubada hackeada avisar",
     passwordsFile: "importar exportar csv 1password bitwarden lastpass",
     tailscale: "vpn remoto qualquer lugar fora de casa tailscale",
-    apps: "baixar instalar android windows mac linux aplicativos apk",
+    apps: "baixar instalar android windows mac linux aplicativos apk celular telefone",
     signOut:
       "app aplicativo saio logout desconectar deslogar encerrar sessão conta aparelho sign out log out",
     updateChannel: "beta nightly teste estável versões",

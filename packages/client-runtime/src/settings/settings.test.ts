@@ -229,6 +229,10 @@ describe("the search of Settings", () => {
     ["desligar o som", "Notificações"],
     // The app is all of these: the word does not choose the one that mentions it.
     ["idioma do app", "Geral: Idioma"],
+    // What anything here is says nothing of which one, though one setting is named with it.
+    ["configurações de notificações", "Notificações"],
+    // The very name of a page before a setting whose name only ends another way.
+    ["idiomas", "Navegador: Idiomas"],
     // One part of it is what people call the page, the other the setting's own name.
     ["língua do ditado", "Voz: Idioma"],
     // What it asks to do begins a word elsewhere, as "versão".
@@ -237,6 +241,11 @@ describe("the search of Settings", () => {
     ["guardar senha", "Senhas e segredos"],
   ])("finds what %j is about first", (query, first) => {
     expect(find(query)[0]).toBe(first);
+  });
+
+  it("puts a word as it was typed before one that ends another way", () => {
+    // The accounts have the "log" of "log in".
+    expect(find("logs", inApp, "en")[0]).toBe("About: Download diagnostics");
   });
 
   it("looks only at how words begin", () => {

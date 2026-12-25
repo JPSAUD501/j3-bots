@@ -22,7 +22,10 @@ export interface SettingsTerms {
   readonly pages: Readonly<Record<SettingsPage, string>>;
   readonly subPages: Readonly<Record<NamedSubPage, string>>;
   readonly settings: Readonly<Record<WebSettingId | AndroidSettingId, string>>;
-  /** Words that only join the others, as "the" and "of", which a query is read without. */
+  /**
+   * Words a query is read without: those that only join the others, as "the"
+   * and "of", and what anything here is, as "settings".
+   */
   readonly joining: string;
   /**
    * What people ask to do with a setting, and what they call any of them:
@@ -168,6 +171,8 @@ const endings = [
   ["l", "is"],
   ["o", "a"],
   ["os", "as"],
+  ["o", "as"],
+  ["a", "os"],
 ] as const;
 
 /** Whether two words are one, but for such an ending. */
@@ -232,7 +237,7 @@ interface Query {
   readonly telling: ReadonlyArray<string>;
   /** What it asks to do with that. */
   readonly asking: ReadonlyArray<string>;
-  /** All of it, and what tells of it: a setting named one of these is what was typed. */
+  /** All of it, and what tells of it: an entry named one of these is what was typed. */
   readonly names: ReadonlyArray<string>;
   readonly joining: ReadonlySet<string>;
 }
@@ -256,6 +261,12 @@ const queryOf = (words: ReadonlyArray<string>, terms: SearchTerms): Query => {
 const missing = (words: ReadonlyArray<string>, others: ReadonlyArray<string>): number =>
   words.filter((word) => !others.some((other) => isSameWord(word, other))).length;
 
+/** Whether `name` is one of `names`: 0 as it is, 1 but for an ending, 2 when it is not. */
+const farFromNames = (names: ReadonlyArray<string>, name: string): number => {
+  if (names.includes(name)) return 0;
+  return names.some((typed) => isSameWord(typed, name)) ? 1 : 2;
+};
+
 /** How an entry answers a query. */
 interface Answer<Id extends string> {
   readonly entry: SettingsEntry<Id>;
@@ -274,6 +285,7 @@ const answerOf = <Id extends string>(
   // It holds none of them, or only its place does.
   if (held.every((at) => at === HELD.around)) return null;
   const { title, terms } = entry.words;
+  const own = [...title, ...terms];
   const name = title.join(" ");
   const nameTells = title.filter((word) => !joining.has(word));
   return {
@@ -282,10 +294,12 @@ const answerOf = <Id extends string>(
     order: [
       // By the word it holds least.
       Math.max(...held),
-      missing(asking, [...title, ...terms]),
-      names.some((typed) => isSameWord(typed, name)) ? 0 : 1,
+      missing(asking, own),
+      farFromNames(names, name),
       // A page before what is on it.
       entry.within === null ? 0 : 1,
+      // A word as it was typed before one that ends another way: "logs" is not the "log" of "log in".
+      telling.filter((word) => !own.includes(word)).length,
       // How far its name is from what was typed.
       missing(telling, title) + missing(nameTells, telling),
     ],
