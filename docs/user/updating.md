@@ -69,6 +69,9 @@ j3-bots update --rollback --abandon
 
 ## Good to know
 
+- Coming from before 0.9 with a vault that had a master password: update to 0.12 first, type the
+  password where it asks, then update again. A newer release does not start on a vault that was
+  never opened, and its log says so.
 - The two newest copies are kept, in `~/.j3-bots/backups/`. Leave that folder on the same disk as
   `~/.j3-bots`, never as a link to a USB drive: updates and rollbacks refuse to run otherwise.
 - They undo an update. They are not a backup: they leave out the bots' files and your secrets, and
