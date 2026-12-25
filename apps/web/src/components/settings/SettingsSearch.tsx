@@ -59,6 +59,7 @@ export function SearchField({
   query,
   results,
   active,
+  className,
   onQuery,
   onActive,
   onPick,
@@ -69,6 +70,8 @@ export function SearchField({
   /** Null while there is nothing typed, and the pages show. */
   readonly results: ReadonlyArray<Result> | null;
   readonly active: number;
+  /** How it stands over the list. */
+  readonly className: string;
   readonly onQuery: (query: string) => void;
   readonly onActive: (index: number) => void;
   readonly onPick: (result: Result) => void;
@@ -105,7 +108,7 @@ export function SearchField({
     }
   };
   return (
-    <div className="p-2 pb-0">
+    <div className={cn("p-2", className)}>
       <label className="flex h-9 items-center gap-2 rounded-md bg-muted px-3 text-muted-foreground transition-colors duration-(--duration-fast) ease-out focus-within:outline-2 focus-within:outline-accent hover:bg-muted-strong focus-within:hover:bg-muted pointer-coarse:h-(--layout-touch-target)">
         <Icon icon={SearchIcon} />
         <input
@@ -141,6 +144,9 @@ export function SearchField({
     </div>
   );
 }
+
+/** A row a narrow screen scrolls under the field, which stays over it: brought into view, it stops short of it. */
+export const underField = "min-h-11 scroll-mt-16";
 
 /** Keeps the active result in view as the keys move it, and as Back returns to the results. */
 const follow = (row: HTMLLIElement | null) => row?.scrollIntoView({ block: "nearest" });
@@ -199,7 +205,7 @@ export function SearchResults({
               onClick={() => onPick(result)}
               className={cn(
                 "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 text-sm transition-colors duration-(--duration-state)",
-                chevron ? "min-h-11" : "min-h-9",
+                chevron ? underField : "min-h-9",
                 index === active && "bg-muted",
               )}
             >

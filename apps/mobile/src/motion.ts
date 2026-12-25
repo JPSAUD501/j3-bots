@@ -6,6 +6,7 @@ import Animated, {
   cancelAnimation,
   type EntryExitAnimationFunction,
   FadeInDown,
+  LinearTransition,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -133,6 +134,13 @@ export const popIn = (delay = 0) => {
 };
 
 const popSpring = reanimatedSpring(springs.pop);
+const slideSpring = reanimatedSpring(springs.slide);
+
+/** How what stays in a list moves to its new place as others come and go, on `slide`. */
+export const closing = LinearTransition.springify()
+  .mass(slideSpring.mass)
+  .stiffness(slideSpring.stiffness)
+  .damping(slideSpring.damping);
 
 /**
  * Something that arrives in place of nothing, such as an empty state's mark:

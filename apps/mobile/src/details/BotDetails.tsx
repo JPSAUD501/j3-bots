@@ -70,6 +70,7 @@ import { BotAvatar } from "../components/avatar/BotAvatar.tsx";
 import { LiveBotAvatar } from "../components/avatar/mood.tsx";
 import { DocsLink } from "../components/DocsLink.tsx";
 import { DeleteButton, Quiet, Section, SkeletonRows } from "../components/form.tsx";
+import { AfterRows, Rows } from "../components/Rows.tsx";
 import { useConfirm } from "../confirm.tsx";
 import { PressScale } from "../press.tsx";
 import { Apart, Profile, ProfileLine } from "./Profile.tsx";
@@ -91,6 +92,7 @@ import { useOpenConnectors } from "../connectors/intents.ts";
 import { ConnectorTile, OpenRow, StatusWord } from "../connectors/parts.tsx";
 import { StopRow, useFocusAfterStop } from "./StopRow.tsx";
 import { TelegramSection } from "../telegram/TelegramSection.tsx";
+import { useTelegram } from "../telegram/telegram.ts";
 
 /** What each list of the first page says on its See all, and to a screen reader. */
 const seeAllWords = {
@@ -143,10 +145,19 @@ export function BotDetails({
     of: BotDetailsList,
     sectionTitle: string,
     items: ReadonlyArray<T> | null,
-    rows: (shown: ReadonlyArray<T>) => ReactNode,
+    keyOf: (item: T) => string,
+    row: (item: T) => ReactNode,
   ) => {
     if (items === null || items.length === 0) return null;
-    if (whole) return <Section>{rows(items)}</Section>;
+    if (whole) {
+      return (
+        <Section>
+          <Rows items={items} keyOf={keyOf}>
+            {row}
+          </Rows>
+        </Section>
+      );
+    }
     const { rows: shown, all } = shortlist(items);
     const [label, aria] = seeAllWords[of];
     return (
@@ -165,7 +176,9 @@ export function BotDetails({
           )
         }
       >
-        {rows(shown)}
+        <Rows items={shown} keyOf={keyOf}>
+          {row}
+        </Rows>
       </Section>
     );
   };
@@ -174,33 +187,41 @@ export function BotDetails({
       "routines",
       t("details.routines"),
       routines === null ? null : routinesInDetails(routines),
-      (shown) =>
-        shown.map((routine) => (
-          <RoutineRow
-            key={routine.id}
-            routine={routine}
-            onOpen={() =>
-              navigation.navigate("routineRuns", { botId: bot.id, routineId: routine.id })
-            }
-          />
-        )),
+      (routine) => routine.id,
+      (routine) => (
+        <RoutineRow
+          routine={routine}
+          onOpen={() =>
+            navigation.navigate("routineRuns", { botId: bot.id, routineId: routine.id })
+          }
+        />
+      ),
     ),
-    apps: list("apps", t("details.apps"), appsInDetails(apps), (shown) =>
-      shown.map((app) => (
-        <AppRow key={app.id} app={app} onOpen={() => navigation.push("app", { appId: app.id })} />
-      )),
+    apps: list(
+      "apps",
+      t("details.apps"),
+      appsInDetails(apps),
+      (app) => app.id,
+      (app) => <AppRow app={app} onOpen={() => navigation.push("app", { appId: app.id })} />,
     ),
-    teammates: list("teammates", t("pairs.teammates"), teammates, (shown) =>
-      shown.map((teammate) => (
+    teammates: list(
+      "teammates",
+      t("pairs.teammates"),
+      teammates,
+      (teammate) => teammate.peer,
+      (teammate) => (
         <TeammateRow
-          key={teammate.peer}
           teammate={teammate}
           onOpen={() => navigation.navigate("pair", { botIds: teammate.pair.botIds })}
         />
-      )),
+      ),
     ),
-    files: list("files", t("details.files"), files, (shown) =>
-      shown.map((file) => <FileRow key={file.attachment.id} file={file} />),
+    files: list(
+      "files",
+      t("details.files"),
+      files,
+      (file) => file.attachment.id,
+      (file) => <FileRow file={file} />,
     ),
   };
 
@@ -272,20 +293,26 @@ export function BotDetails({
               <BackstageNotice name={name} onBringBack={() => placing.bringBack(bot)} />
             )}
 
-            {lists.routines}
-            {lists.apps}
-            {lists.teammates}
-            {lists.files}
+            <Rows
+              items={(["routines", "apps", "teammates", "files"] as const).filter(
+                (of) => lists[of] !== null,
+              )}
+              keyOf={(of) => of}
+            >
+              {(of) => lists[of]}
+            </Rows>
 
             {/* Everything else about the bot, one press away, after what it does. */}
-            <View className="mx-5 mt-8 border-t border-border pt-3">
-              <OpenRow label={t("details.settingsOf", { name })} onPress={() => open("settings")}>
-                <Icon icon={Settings2} color="accent-muted-foreground" />
-                <Text className="min-w-0 flex-1 text-base font-medium text-foreground">
-                  {t("details.settings")}
-                </Text>
-              </OpenRow>
-            </View>
+            <AfterRows>
+              <View className="mx-5 mt-8 border-t border-border pt-3">
+                <OpenRow label={t("details.settingsOf", { name })} onPress={() => open("settings")}>
+                  <Icon icon={Settings2} color="accent-muted-foreground" />
+                  <Text className="min-w-0 flex-1 text-base font-medium text-foreground">
+                    {t("details.settings")}
+                  </Text>
+                </OpenRow>
+              </View>
+            </AfterRows>
           </>
         );
     }
@@ -370,6 +397,8 @@ function BotSettings({
   const engine = useEngineStatus();
   const memory = loadedList(useMemory({ _tag: "bot", botId: bot.id }));
   const connectors = useConnectors();
+  const connectorsRead = connectors._tag !== "loading";
+  const telegramRead = useTelegram()?._tag !== "loading";
   const { name } = bot.profile;
   const mode = permissionModeText(bot.permissionMode, ctx.i18n);
   const modelName = botModelName(engine._tag === "ready" ? engine.value : null, bot);
@@ -407,55 +436,64 @@ function BotSettings({
       </Section>
 
       {/* On a server with Telegram, always: where the bot stands there, and the step that moves it on. */}
-      <TelegramSection bot={bot} />
+      <AfterRows read={connectorsRead}>
+        <TelegramSection bot={bot} />
 
-      <Section title={t("details.memory")}>
-        {memory === null ? (
-          <SkeletonRows count={1} />
-        ) : memory.length === 0 ? (
-          <Quiet>{t("details.noMemory", { name })}</Quiet>
-        ) : (
-          memory.map((file) => (
-            <MemoryRow
-              key={file.path}
-              file={file}
-              onOpen={() => navigation.navigate("memoryFile", { botId: bot.id, path: file.path })}
+        <Section title={t("details.memory")}>
+          {memory === null ? (
+            <SkeletonRows count={1} />
+          ) : (
+            <Rows
+              items={memory}
+              keyOf={(file) => file.path}
+              empty={<Quiet>{t("details.noMemory", { name })}</Quiet>}
+            >
+              {(file) => (
+                <MemoryRow
+                  file={file}
+                  onOpen={() =>
+                    navigation.navigate("memoryFile", { botId: bot.id, path: file.path })
+                  }
+                />
+              )}
+            </Rows>
+          )}
+        </Section>
+      </AfterRows>
+
+      <AfterRows read={connectorsRead && telegramRead && memory !== null}>
+        <Section title={t("details.workingContext")} apart>
+          <Quiet>
+            {t("details.freshStartHint", { name })} {t("details.freshStartStops", { name })}
+          </Quiet>
+          <View className="items-start">
+            <Button
+              variant="secondary"
+              label={t("details.freshStart")}
+              onPress={() =>
+                confirm({
+                  title: t("details.freshStart.title", { name }),
+                  body: t("details.freshStart.body", { name }),
+                  cancel: t("details.freshStart.cancel"),
+                  confirm: t("details.freshStart"),
+                  onConfirm: () => actions.freshStart(bot),
+                })
+              }
             />
-          ))
-        )}
-      </Section>
+          </View>
+        </Section>
 
-      <Section title={t("details.workingContext")} apart>
-        <Quiet>
-          {t("details.freshStartHint", { name })} {t("details.freshStartStops", { name })}
-        </Quiet>
-        <View className="items-start">
-          <Button
-            variant="secondary"
-            label={t("details.freshStart")}
-            onPress={() =>
-              confirm({
-                title: t("details.freshStart.title", { name }),
-                body: t("details.freshStart.body", { name }),
-                cancel: t("details.freshStart.cancel"),
-                confirm: t("details.freshStart"),
-                onConfirm: () => actions.freshStart(bot),
-              })
-            }
+        {/* Last and on its own, so the one action that cannot be undone is never next to another. */}
+        <Apart>
+          <DeleteButton
+            label={t("details.delete", { name })}
+            title={t("details.delete.title", { name })}
+            body={deleteBotText({ bot, telegram }, ctx.i18n)}
+            cancel={t("details.delete.cancel", { name })}
+            onDelete={() => actions.remove(bot)}
           />
-        </View>
-      </Section>
-
-      {/* Last and on its own, so the one action that cannot be undone is never next to another. */}
-      <Apart>
-        <DeleteButton
-          label={t("details.delete", { name })}
-          title={t("details.delete.title", { name })}
-          body={deleteBotText({ bot, telegram }, ctx.i18n)}
-          cancel={t("details.delete.cancel", { name })}
-          onDelete={() => actions.remove(bot)}
-        />
-      </Apart>
+        </Apart>
+      </AfterRows>
     </>
   );
 }
@@ -803,12 +841,13 @@ function BotConnectors({
   const open = useOpenConnectors();
   return (
     <>
-      {connectors.length === 0 ? (
-        <Quiet>{t("details.noConnectors", { name: bot.profile.name })}</Quiet>
-      ) : (
-        connectors.map((connector) => (
+      <Rows
+        items={connectors}
+        keyOf={(connector) => connector.id}
+        empty={<Quiet>{t("details.noConnectors", { name: bot.profile.name })}</Quiet>}
+      >
+        {(connector) => (
           <PressScale
-            key={connector.id}
             depth="row"
             accessibilityRole="button"
             accessibilityLabel={connector.name}
@@ -824,15 +863,17 @@ function BotConnectors({
             </View>
             <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
           </PressScale>
-        ))
-      )}
-      <View className="items-start">
-        <Button
-          variant="secondary"
-          label={t("details.connectors.manage")}
-          onPress={() => open({ _tag: "home" })}
-        />
-      </View>
+        )}
+      </Rows>
+      <AfterRows>
+        <View className="items-start">
+          <Button
+            variant="secondary"
+            label={t("details.connectors.manage")}
+            onPress={() => open({ _tag: "home" })}
+          />
+        </View>
+      </AfterRows>
     </>
   );
 }

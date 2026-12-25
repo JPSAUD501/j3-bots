@@ -29,6 +29,7 @@ import { useConversationView } from "../../shell/conversationView";
 import type { ConversationView, ShellIntents } from "../../shell/data";
 import { LiveBotAvatar } from "../avatar/mood";
 import type { SecretsAccess } from "../secrets/parts";
+import { useShownPage } from "../PageStack";
 import { Timeline, type TimelineIntents } from "../Timeline";
 import { EarlierEntries } from "../EarlierEntries";
 import { scrollToEnd, ToLatest } from "../ToLatest";
@@ -171,7 +172,12 @@ export function TelegramHistory({
           <Icon icon={ChevronLeftIcon} className="rtl:-scale-x-100" />
         </Button>
         <div className="flex min-w-0 flex-col px-2">
-          <h2 ref={headingRef} id={headingId} tabIndex={-1} className={paneTitle}>
+          <h2
+            ref={useShownPage(headingRef)}
+            id={useShownPage(headingId)}
+            tabIndex={-1}
+            className={paneTitle}
+          >
             {t("telegram.history.title", { name })}
           </h2>
           {summary !== undefined && <span className={paneSubtitle}>@{summary.username}</span>}

@@ -43,6 +43,7 @@ import { desktopChromeLink, useChromeLink } from "../../live/desktopChromeLink";
 import { appUpdateWaiting } from "../AppUpdate";
 import { SkillRemoval } from "../connectors/SkillRemoval";
 import { skillAt } from "../connectors/Skills";
+import { PageStack, useShownPage } from "../PageStack";
 import { Part } from "../Part";
 import { savedLogins } from "../secrets/Checkup";
 import { secretKindText } from "../secrets/parts";
@@ -59,7 +60,7 @@ import { placeKey, type SettingsAsked } from "./place";
 import { PlaceBody } from "./PlaceBody";
 import type { SettingsData, SettingsIntents, SettingsProps } from "./props";
 import { usePasswordCheckup } from "./Secrets";
-import { SearchField, SearchResults, useSearchKeys } from "./SettingsSearch";
+import { SearchField, SearchResults, underField, useSearchKeys } from "./SettingsSearch";
 
 /**
  * Whether an update waits for the operator: the server's, on offer to a
@@ -160,9 +161,14 @@ const placeAbove = (
   return isT3Code ? { page: "connectors", sub: { _tag: "t3code" } } : { page, sub: null };
 };
 
+/** The places from Settings' page down to `place`, by their keys: the way Back goes. */
+const pathTo = (place: SettingsPlace | null, data: SettingsData): ReadonlyArray<string> =>
+  place === null ? [] : [...pathTo(placeAbove(place, data), data), placeKey(place)];
+
 /**
  * Moves focus with the place shown: into what opened, and back to the row or
  * link that opened it. A page picked in the list beside it leaves focus there.
+ * `pane` holds what shows: on a narrow screen, the list too.
  */
 function useFocusFollows(place: SettingsPlace | null, above: SettingsPlace | null, wide: boolean) {
   const panel = useRef<HTMLDivElement>(null);
@@ -179,18 +185,18 @@ function useFocusFollows(place: SettingsPlace | null, above: SettingsPlace | nul
     if (before !== null && before.key === to) return;
     const active = document.activeElement;
     // The setting asked for took it, or the search field did as its list came back.
-    if (pane.current?.contains(active) || (!wide && list.current?.contains(active))) return;
+    if (pane.current?.contains(active)) return;
     if (wide && place?.sub === null && list.current?.contains(active)) return;
     const returned = before !== null && (place === null || before.above === to);
     if (returned) {
-      const opener = panel.current?.querySelector<HTMLElement>(
+      const opener = pane.current?.querySelector<HTMLElement>(
         `[data-place="${CSS.escape(before.key)}"]`,
       );
       // What it was about may be gone, as a connector disconnected from its page.
       // On a narrow screen what the search found is in no row that takes focus.
       (opener ?? heading.current ?? list.current)?.focus();
     } else if (place !== null && (!wide || place.sub !== null || before?.above != null)) {
-      (heading.current ?? pane.current)?.focus();
+      (heading.current ?? pane.current)?.focus({ preventScroll: true });
     }
   });
   const key = place === null ? null : placeKey(place);
@@ -323,6 +329,95 @@ export function SettingsPanel({
       ? t("settings.back.page", { page: back.name })
       : t(results === null ? "settings.back" : "settings.search.results");
 
+  const pages = (
+    <PagesNav
+      navRef={list}
+      wide={wide}
+      // Back returned here, to results that take no focus of their own.
+      onArrow={() => field.current?.focus()}
+    >
+      <SearchField
+        field={field}
+        query={query}
+        results={results}
+        active={at}
+        className={wide ? "pb-0" : "sticky top-0 z-10 bg-background"}
+        onQuery={(next) => {
+          setQuery(next);
+          setActive(0);
+        }}
+        onActive={setActive}
+        onPick={pick}
+        onLeave={() => list.current?.querySelector<HTMLElement>("button[data-place]")?.focus()}
+      />
+      <div
+        className={cn("flex flex-col gap-4 p-2", wide ? "min-h-0 flex-1 overflow-y-auto" : "pt-0")}
+        onKeyDown={(event) => movePages(event, field.current)}
+      >
+        {results !== null ? (
+          <SearchResults
+            query={query}
+            results={results}
+            active={at}
+            chevron={!wide}
+            onActive={setActive}
+            onPick={pick}
+          />
+        ) : (
+          groups.map((group) => (
+            <ul key={group[0]} className="flex flex-col gap-0.5">
+              {group.map((page) => (
+                <li key={page}>
+                  <PageRow
+                    page={page}
+                    current={page === shown?.page}
+                    needsYou={needsYou(page, { data, intents })}
+                    chevron={!wide}
+                    onPick={() => open({ page, sub: null })}
+                  />
+                </li>
+              ))}
+            </ul>
+          ))
+        )}
+      </div>
+    </PagesNav>
+  );
+  const place = (at: SettingsAsked) => (
+    <Part>
+      <PlaceView
+        words={placeWords(at, known, offered, i18n)}
+        heading={heading}
+        back={
+          wide &&
+          back !== null && (
+            <Button
+              variant="ghost-muted"
+              size="sm"
+              className="-ms-2 self-start"
+              aria-label={backLabel}
+              onClick={back.go}
+            >
+              <Icon icon={ChevronLeftIcon} size="sm" className="rtl:-scale-x-100" />
+              {back.name}
+            </Button>
+          )
+        }
+      >
+        <PlaceBody
+          place={at}
+          data={data}
+          intents={intents}
+          listedEngine={known.engine}
+          checkup={checkup}
+          tailscale={tailscale}
+          onRemoveSkill={setRemovingSkill}
+          onRemoveSecret={setRemovingSecret}
+        />
+      </PlaceView>
+    </Part>
+  );
+
   return (
     <OfferedSettings value={offered}>
       {/* Asked for at a place that is not offered, it is not brought into view. */}
@@ -341,111 +436,16 @@ export function SettingsPanel({
           closeLabel={t("settings.close")}
         />
         <div ref={panel} className="flex min-h-0 flex-1">
-          {listed && (
-            <nav
-              ref={list}
-              aria-label={t("settings.sections")}
-              tabIndex={-1}
-              className={cn(
-                "flex flex-col outline-none",
-                wide ? "w-60 shrink-0 border-e border-border" : "w-full",
-              )}
-              onKeyDown={(event) => {
-                // Back returned here, to results that take no focus of their own.
-                if (event.target !== event.currentTarget || !event.key.startsWith("Arrow")) return;
-                event.preventDefault();
-                field.current?.focus();
-              }}
+          {wide && pages}
+          {(!wide || shown !== null) && (
+            <PageStack
+              path={[...(wide ? [] : ["list"]), ...pathTo(shown, data)]}
+              pageRef={pane}
+              focusable
+              className="overflow-y-auto"
             >
-              <SearchField
-                field={field}
-                query={query}
-                results={results}
-                active={at}
-                onQuery={(next) => {
-                  setQuery(next);
-                  setActive(0);
-                }}
-                onActive={setActive}
-                onPick={pick}
-                onLeave={() =>
-                  list.current?.querySelector<HTMLElement>("button[data-place]")?.focus()
-                }
-              />
-              <div
-                className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2"
-                onKeyDown={(event) => movePages(event, field.current)}
-              >
-                {results !== null ? (
-                  <SearchResults
-                    query={query}
-                    results={results}
-                    active={at}
-                    chevron={!wide}
-                    onActive={setActive}
-                    onPick={pick}
-                  />
-                ) : (
-                  groups.map((group) => (
-                    <ul key={group[0]} className="flex flex-col gap-0.5">
-                      {group.map((page) => (
-                        <li key={page}>
-                          <PageRow
-                            page={page}
-                            current={page === shown?.page}
-                            needsYou={needsYou(page, { data, intents })}
-                            chevron={!wide}
-                            onPick={() => open({ page, sub: null })}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  ))
-                )}
-              </div>
-            </nav>
-          )}
-          {shown !== null && (
-            <div
-              key={placeKey(shown)}
-              ref={pane}
-              data-settings-pane=""
-              tabIndex={-1}
-              className="conversation-open min-w-0 flex-1 overflow-y-auto outline-none"
-            >
-              <Part>
-                <PlaceView
-                  words={placeWords(shown, known, offered, i18n)}
-                  heading={heading}
-                  back={
-                    wide &&
-                    back !== null && (
-                      <Button
-                        variant="ghost-muted"
-                        size="sm"
-                        className="-ms-2 self-start"
-                        aria-label={backLabel}
-                        onClick={back.go}
-                      >
-                        <Icon icon={ChevronLeftIcon} size="sm" className="rtl:-scale-x-100" />
-                        {back.name}
-                      </Button>
-                    )
-                  }
-                >
-                  <PlaceBody
-                    place={shown}
-                    data={data}
-                    intents={intents}
-                    listedEngine={known.engine}
-                    checkup={checkup}
-                    tailscale={tailscale}
-                    onRemoveSkill={setRemovingSkill}
-                    onRemoveSecret={setRemovingSecret}
-                  />
-                </PlaceView>
-              </Part>
-            </div>
+              {shown === null ? pages : place(shown)}
+            </PageStack>
           )}
         </div>
       </Found>
@@ -473,6 +473,44 @@ export function SettingsPanel({
   );
 }
 
+/**
+ * Settings' list of pages with the search over it: beside the page shown,
+ * where the list scrolls under the search, or a screen of its own, which
+ * scrolls as any other page does, for Back to find it where it was left.
+ */
+function PagesNav({
+  navRef,
+  wide,
+  onArrow,
+  children,
+}: {
+  readonly navRef: RefObject<HTMLElement | null>;
+  readonly wide: boolean;
+  /** An arrow key pressed while the list itself has focus. */
+  readonly onArrow: () => void;
+  readonly children: ReactNode;
+}) {
+  const { t } = useI18n();
+  return (
+    <nav
+      ref={useShownPage(navRef)}
+      aria-label={t("settings.sections")}
+      tabIndex={-1}
+      className={cn(
+        "flex flex-col outline-none",
+        wide ? "w-60 shrink-0 border-e border-border" : "min-h-full",
+      )}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || !event.key.startsWith("Arrow")) return;
+        event.preventDefault();
+        onArrow();
+      }}
+    >
+      {children}
+    </nav>
+  );
+}
+
 /** A page's row in Settings' list: its icon and name, a dot while it waits on the operator. */
 function PageRow({
   page,
@@ -497,7 +535,7 @@ function PageRow({
       onClick={onPick}
       className={cn(
         "flex w-full items-center gap-3 rounded-lg px-3 text-start text-sm transition-colors duration-(--duration-state) outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
-        chevron ? "min-h-11" : "min-h-9",
+        chevron ? underField : "min-h-9",
         current ? "bg-muted font-medium text-foreground" : "text-foreground",
       )}
     >
@@ -570,6 +608,7 @@ function PlaceView({
   back: ReactNode;
   children: ReactNode;
 }) {
+  const title = useShownPage(heading);
   return (
     <div className={cn("mx-auto flex w-full max-w-xl flex-col px-5 pb-10", back ? "pt-3" : "pt-6")}>
       {back}
@@ -577,7 +616,7 @@ function PlaceView({
         {words !== null && (
           <header className="flex flex-col gap-1">
             <h2
-              ref={heading}
+              ref={title}
               tabIndex={-1}
               className="display-type text-xl wrap-anywhere outline-none"
             >

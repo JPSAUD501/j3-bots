@@ -4,7 +4,9 @@ import { act, useRef } from "react";
 import type { Root } from "react-dom/client";
 import { createTestRoot } from "../app/testRoot";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { useFocusAfterStop } from "./focusAfterStop";
+import { Fold } from "./Fold";
+import { useFocusAfterLeaving } from "./focusAfterLeaving";
+import { RowList } from "./RowList";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -13,17 +15,19 @@ declare global {
 /** A pane's heading, a Stop while there is work, and another control. */
 function Pane({ working }: { readonly working: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const stopRef = useFocusAfterStop(heading);
+  const stopRef = useFocusAfterLeaving(heading, working);
   return (
     <section>
       <h2 ref={heading} tabIndex={-1}>
         Details
       </h2>
-      {working && (
-        <button ref={stopRef} type="button">
-          Stop
-        </button>
-      )}
+      <Fold>
+        {working && (
+          <button ref={stopRef} type="button">
+            Stop
+          </button>
+        )}
+      </Fold>
       <button type="button">Edit</button>
     </section>
   );
@@ -68,5 +72,29 @@ describe("the focus once the work a Stop ends is over", () => {
     act(() => root.render(<Pane working={false} />));
 
     expect(document.activeElement).toBe(button("Edit"));
+  });
+});
+
+describe("the focus once the row it is on goes", () => {
+  it("moves to the row that takes its place, and after the last one to what follows the list", () => {
+    const show = (names: ReadonlyArray<string>) =>
+      act(() =>
+        root.render(
+          <>
+            <RowList items={names} keyOf={(name) => name}>
+              {(name) => <button type="button">Remove {name}</button>}
+            </RowList>
+            <button type="button">Add</button>
+          </>,
+        ),
+      );
+    show(["Laptop", "Phone", "Tablet"]);
+    act(() => button("Remove Phone").focus());
+
+    show(["Laptop", "Tablet"]);
+    expect(document.activeElement).toBe(button("Remove Tablet"));
+
+    show([]);
+    expect(document.activeElement).toBe(button("Add"));
   });
 });

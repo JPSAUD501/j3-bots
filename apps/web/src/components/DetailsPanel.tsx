@@ -21,16 +21,9 @@ import {
   ArchiveRestoreIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  CpuIcon,
-  FileTextIcon,
-  GlobeIcon,
-  NotebookTextIcon,
   PencilIcon,
-  type LucideIcon,
-  RotateCcwIcon,
   Settings2Icon,
   Share2Icon,
-  ShieldCheckIcon,
   SquareIcon,
   Trash2Icon,
   XIcon,
@@ -46,10 +39,8 @@ import {
 } from "react";
 import {
   appsInDetails,
-  BROWSER_SETUP_DOCS,
   type BotDetailsPage,
   botStop,
-  connectorsOf,
   roomStop,
   routinesInDetails,
   shortlist,
@@ -58,32 +49,32 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import { useBots, useI18n, usePresentation } from "../app/context";
 import { cn } from "../lib/cn";
-import { ConnectorTile, StatusWord } from "./connectors/parts";
-import { useFocusAfterStop } from "./focusAfterStop";
-import {
-  activityTime,
-  deleteBotText,
-  fileSize,
-  memoryFileName,
-  pairLine,
-  permissionModeText,
-} from "@j3-bots/client-runtime/wording";
+import { deferred } from "../lib/deferred";
+import { useFocusAfterLeaving } from "./focusAfterLeaving";
+import { Fold } from "./Fold";
+import { Apart, DetailsSection, Quiet, rowButton } from "./detailsParts";
+import { PageStack, useFocusOnPage, useShownPage } from "./PageStack";
+import { RowList } from "./RowList";
+import { activityTime, pairLine } from "@j3-bots/client-runtime/wording";
 import { RoomAvatar } from "./avatar/RoomAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
 import { FaceOf } from "./avatar/FaceOf";
 import { AppTile } from "./apps/parts";
-import { DocsLink } from "./DocsLink";
 import { FileKindIcon } from "./FileCard";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { RoutineRow } from "./RoutineRow";
 import { Button } from "./ui/button";
-import { SkeletonRows } from "./ui/skeleton";
 import { Confirm } from "./ui/confirm";
 import { Kbd } from "./ui/kbd";
-import { Switch } from "./ui/switch";
 import { BackstageNotice } from "./Visibility";
 import { paneBar, paneTitle } from "./ui/paneBar";
 import { Icon } from "./ui/icon";
+
+/** A bot's settings, fetched once the app is up (`preloadWhenIdle` in the shell), or as they open. */
+export const botSettings = deferred(() =>
+  import("./settings/pages").then((pages) => pages.BotSettings),
+);
+const BotSettings = botSettings.Component;
 
 interface PanelFrameProps {
   readonly title: string;
@@ -93,8 +84,8 @@ interface PanelFrameProps {
   readonly headingRef?: RefObject<HTMLHeadingElement | null> | undefined;
   /** Names the pane for assistive technology. */
   readonly headingId?: string | undefined;
-  /** What scrolls, by the page it shows: a new page starts at its top. */
-  readonly page?: string | undefined;
+  /** The page it shows, by name: `main` for the first. */
+  readonly page: string;
   readonly children: ReactNode;
 }
 
@@ -113,6 +104,8 @@ function PanelFrame({
   children,
 }: PanelFrameProps) {
   const { t } = useI18n();
+  const body = useRef<HTMLDivElement>(null);
+  useFocusOnPage(page, body, () => headingRef?.current);
   return (
     <div data-slot="details" className="flex h-full min-h-0 flex-col">
       <header className={paneBar}>
@@ -131,7 +124,12 @@ function PanelFrame({
             <Icon icon={ChevronLeftIcon} />
           </Button>
         )}
-        <h2 ref={headingRef} id={headingId} tabIndex={-1} className={cn(paneTitle, "px-2")}>
+        <h2
+          ref={useShownPage(headingRef)}
+          id={useShownPage(headingId)}
+          tabIndex={-1}
+          className={cn(paneTitle, "px-2")}
+        >
           {title}
         </h2>
         <Button
@@ -144,9 +142,13 @@ function PanelFrame({
           <Icon icon={XIcon} />
         </Button>
       </header>
-      <div key={page} className="min-h-0 flex-1 overflow-y-auto pb-6">
+      <PageStack
+        path={page === "main" ? [page] : ["main", page]}
+        pageRef={body}
+        className="overflow-y-auto pb-6"
+      >
         {children}
-      </div>
+      </PageStack>
     </div>
   );
 }
@@ -239,53 +241,23 @@ function Badge({ children }: { children: ReactNode }) {
   );
 }
 
-function DetailsSection({
-  title,
-  action,
-  children,
-}: {
-  /** None for the one list of a page its bar names. */
-  title?: string | undefined;
-  /** Beside the title, at its end: a list's See all. */
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="px-5 pt-5">
-      {title !== undefined && (
-        <div className="mb-2 flex min-h-5 items-center justify-between gap-2">
-          <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
-          {action}
-        </div>
-      )}
-      {children}
-    </section>
-  );
-}
-
-/** A row of the details that opens something: it fills on hover and takes the row's press. */
-const rowButton =
-  "pressable pressable-row flex w-full min-w-0 items-start gap-3 rounded-md px-2 py-2 text-start hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
-
-/** A quiet sentence where a list would be. */
-function Quiet({ children }: { children: ReactNode }) {
-  return <p className="appear text-sm text-muted-foreground">{children}</p>;
-}
-
-/** What the danger zone holds: last and on its own, below a hairline. */
-function Apart({ children }: { children: ReactNode }) {
-  return (
-    <section className="mx-5 mt-6 flex flex-col items-start gap-3 border-t border-border pt-5">
-      {children}
-    </section>
-  );
-}
-
 /** A list's See all, beside its title: the whole list on a page of its own. */
-function SeeAll({ label, aria, onOpen }: { label: string; aria: string; onOpen: () => void }) {
+function SeeAll({
+  label,
+  aria,
+  page,
+  onOpen,
+}: {
+  label: string;
+  aria: string;
+  /** The page it opens, which gives it the focus back. */
+  page: string;
+  onOpen: () => void;
+}) {
   return (
     <button
       type="button"
+      data-place={page}
       onClick={onOpen}
       aria-label={aria}
       className="-my-1 rounded-sm px-1 py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
@@ -300,29 +272,51 @@ function SeeAll({ label, aria, onOpen }: { label: string; aria: string; onOpen: 
  * first rows (`shortlist`), and See all beside its title when it holds more.
  * On the list's own page, every row, under the page's bar.
  */
-function ListSection<T>(props: {
-  title: string;
-  items: ReadonlyArray<T> | null;
+function ListSection<T>({
+  title,
+  items,
+  page,
+  whole,
+  seeAll,
+  onSeeAll,
+  keyOf,
+  inset = false,
+  children,
+}: {
+  readonly title: string;
+  readonly items: ReadonlyArray<T> | null;
   /** The list's own page, which shows it all under the page's bar. */
-  whole: boolean;
-  seeAll: (count: number) => { readonly label: string; readonly aria: string };
-  onSeeAll: () => void;
-  children: (rows: ReadonlyArray<T>) => ReactNode;
-}): ReactNode {
-  const { items } = props;
-  if (items === null || items.length === 0) return null;
-  if (props.whole) return <DetailsSection>{props.children(items)}</DetailsSection>;
-  const { rows, all } = shortlist(items);
-  const more = all === null ? null : props.seeAll(all);
+  readonly page: string;
+  /** That page is the one shown. */
+  readonly whole: boolean;
+  readonly seeAll: (count: number) => { readonly label: string; readonly aria: string };
+  readonly onSeeAll: () => void;
+  readonly keyOf: (item: T) => string;
+  /** Its rows only tell, so none has a fill that reaches past the title. */
+  readonly inset?: boolean;
+  /** A row. */
+  readonly children: (item: T) => ReactNode;
+}) {
+  const { rows, all } =
+    whole || items === null ? { rows: items ?? [], all: null } : shortlist(items);
+  const more = all === null ? null : seeAll(all);
   return (
-    <DetailsSection
-      title={props.title}
-      action={
-        more !== null && <SeeAll label={more.label} aria={more.aria} onOpen={props.onSeeAll} />
-      }
-    >
-      {props.children(rows)}
-    </DetailsSection>
+    <Fold>
+      {rows.length > 0 && (
+        <DetailsSection
+          title={whole ? undefined : title}
+          action={
+            more !== null && (
+              <SeeAll label={more.label} aria={more.aria} page={page} onOpen={onSeeAll} />
+            )
+          }
+        >
+          <RowList items={rows} keyOf={keyOf} className={inset ? undefined : "-mx-2"}>
+            {children}
+          </RowList>
+        </DetailsSection>
+      )}
+    </Fold>
   );
 }
 
@@ -349,22 +343,28 @@ function StopRowContent({ label, why, end }: { label: string; why?: string; end?
   );
 }
 
-/** Where the Stop sits: just under the profile, before anything the pane lists. */
+/** Where the Stop sits, while there is one: just under the profile, before anything the pane lists. */
 function StopPlace({ children }: { children: ReactNode }) {
-  return <section className="appear px-3 pb-1">{children}</section>;
+  return <Fold>{children && <section className="px-3 pb-1">{children}</section>}</Fold>;
 }
 
-/** Moves focus to the pane's heading when its page changes, as a new screen takes it. */
-function useFocusOnPage(
-  page: string,
-  headingRef: RefObject<HTMLHeadingElement | null> | undefined,
-) {
-  const shown = useRef(page);
+/** How long the lists wait for one another, in ms: under what is noticed as a wait. */
+const GATHERING = 150;
+
+/**
+ * Whether what follows the profile shows: once every list there is `known`, so
+ * they come together, or after a moment without one, which then opens in its
+ * place when it arrives.
+ */
+function useGathered(known: boolean): boolean {
+  const [gathered, setGathered] = useState(known);
+  if (known && !gathered) setGathered(true);
   useEffect(() => {
-    if (shown.current === page) return;
-    shown.current = page;
-    headingRef?.current?.focus();
-  }, [page, headingRef]);
+    if (gathered) return;
+    const waited = window.setTimeout(() => setGathered(true), GATHERING);
+    return () => window.clearTimeout(waited);
+  }, [gathered]);
+  return gathered;
 }
 
 export interface BotDetailsIntents {
@@ -462,9 +462,10 @@ export function BotDetails({
   const i18n = useI18n();
   const { t } = i18n;
   const { name, title, job } = bot.profile;
-  const stopRef = useFocusAfterStop(headingRef);
   const stop = botStop(bot);
-  useFocusOnPage(page, headingRef);
+  const stopRef = useFocusAfterLeaving(headingRef, stop !== "hidden");
+  const bringBackRef = useFocusAfterLeaving(headingRef, bot.hidden);
+  const gathered = useGathered(routines !== null && files !== null);
   const frame = (pageTitle: string, children: ReactNode) => (
     <PanelFrame
       title={pageTitle}
@@ -482,24 +483,21 @@ export function BotDetails({
       <ListSection
         title={t("details.routines")}
         items={routines === null ? null : routinesInDetails(routines)}
+        page="routines"
         whole={page === "routines"}
         seeAll={(count) => ({
           label: t("details.routines.all", { count }),
           aria: t("details.routines.allLabel", { count }),
         })}
         onSeeAll={() => onPage("routines")}
+        keyOf={(routine) => routine.id}
       >
-        {(rows) => (
-          <ul className="appear -mx-2 flex flex-col">
-            {rows.map((routine) => (
-              <RoutineRow
-                key={routine.id}
-                routine={routine}
-                onToggle={(enabled) => intents.setRoutineEnabled(routine, enabled)}
-                onOpen={() => intents.openRoutine(routine.id)}
-              />
-            ))}
-          </ul>
+        {(routine) => (
+          <RoutineRow
+            routine={routine}
+            onToggle={(enabled) => intents.setRoutineEnabled(routine, enabled)}
+            onOpen={() => intents.openRoutine(routine.id)}
+          />
         )}
       </ListSection>
     ),
@@ -507,43 +505,33 @@ export function BotDetails({
       <ListSection
         title={t("details.apps")}
         items={appsInDetails(apps)}
+        page="apps"
         whole={page === "apps"}
         seeAll={(count) => ({
           label: t("details.apps.all", { count }),
           aria: t("details.apps.allLabel", { count }),
         })}
         onSeeAll={() => onPage("apps")}
+        keyOf={(app) => app.id}
       >
-        {(rows) => (
-          <ul className="appear -mx-2 flex flex-col">
-            {rows.map((app) => (
-              <AppRow key={app.id} app={app} onOpen={() => intents.openApp(app.id)} />
-            ))}
-          </ul>
-        )}
+        {(app) => <AppRow app={app} onOpen={() => intents.openApp(app.id)} />}
       </ListSection>
     ),
     teammates: (
       <ListSection
         title={t("pairs.teammates")}
         items={teammates}
+        page="teammates"
         whole={page === "teammates"}
         seeAll={(count) => ({
           label: t("details.teammates.all", { count }),
           aria: t("details.teammates.allLabel", { count }),
         })}
         onSeeAll={() => onPage("teammates")}
+        keyOf={(teammate) => teammate.peer}
       >
-        {(rows) => (
-          <ul className="appear -mx-2 flex flex-col [--avatar-cutout:var(--background)]">
-            {rows.map((teammate) => (
-              <TeammateRow
-                key={teammate.peer}
-                teammate={teammate}
-                onOpen={() => intents.openPair(teammate.pair.botIds)}
-              />
-            ))}
-          </ul>
+        {(teammate) => (
+          <TeammateRow teammate={teammate} onOpen={() => intents.openPair(teammate.pair.botIds)} />
         )}
       </ListSection>
     ),
@@ -551,24 +539,16 @@ export function BotDetails({
       <ListSection
         title={t("details.files")}
         items={files}
+        page="files"
         whole={page === "files"}
         seeAll={(count) => ({
           label: t("details.files.all", { count }),
           aria: t("details.files.allLabel", { count }),
         })}
         onSeeAll={() => onPage("files")}
+        keyOf={(file) => file.attachment.id}
       >
-        {(rows) => (
-          <ul className="appear -mx-2 flex flex-col">
-            {rows.map((file) => (
-              <FileRow
-                key={file.attachment.id}
-                file={file}
-                onOpen={() => intents.openAttachment(file.attachment)}
-              />
-            ))}
-          </ul>
-        )}
+        {(file) => <FileRow file={file} onOpen={() => intents.openAttachment(file.attachment)} />}
       </ListSection>
     ),
   };
@@ -595,7 +575,9 @@ export function BotDetails({
         t("details.routines"),
         routines !== null && routines.length === 0 ? (
           <DetailsSection>
-            <Quiet>{t("details.noRoutines", { name })}</Quiet>
+            <div className="-mx-2">
+              <Quiet>{t("details.noRoutines", { name })}</Quiet>
+            </div>
           </DetailsSection>
         ) : (
           lists.routines
@@ -649,8 +631,8 @@ export function BotDetails({
             }
           />
 
-          {stop !== "hidden" && (
-            <StopPlace>
+          <StopPlace>
+            {stop !== "hidden" && (
               <button
                 ref={stopRef}
                 type="button"
@@ -680,225 +662,62 @@ export function BotDetails({
                   }
                 />
               </button>
-            </StopPlace>
+            )}
+          </StopPlace>
+          <Fold>
+            {bot.hidden && (
+              <BackstageNotice name={name} onBringBack={intents.show} buttonRef={bringBackRef} />
+            )}
+          </Fold>
+
+          {gathered && (
+            <>
+              {lists.routines}
+              {lists.apps}
+              {lists.teammates}
+              {lists.files}
+
+              {/* Everything else about the bot, one press away, after what it does. */}
+              <section className="mx-5 mt-6 border-t border-border pt-3">
+                <div className="-mx-2">
+                  <button
+                    type="button"
+                    data-place="settings"
+                    onClick={() => onPage("settings")}
+                    aria-label={t("details.settingsOf", { name })}
+                    className={cn(rowButton, "items-center")}
+                  >
+                    <Icon icon={Settings2Icon} className="text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                      {t("details.settings")}
+                    </span>
+                    <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
+                  </button>
+                </div>
+              </section>
+            </>
           )}
-          {bot.hidden && <BackstageNotice name={name} onBringBack={intents.show} />}
-
-          {lists.routines}
-          {lists.apps}
-          {lists.teammates}
-          {lists.files}
-
-          {/* Everything else about the bot, one press away, after what it does. */}
-          <section className="mx-5 mt-6 border-t border-border pt-3">
-            <div className="-mx-2">
-              <button
-                type="button"
-                onClick={() => onPage("settings")}
-                aria-label={t("details.settingsOf", { name })}
-                className={cn(rowButton, "items-center")}
-              >
-                <Icon icon={Settings2Icon} className="text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                  {t("details.settings")}
-                </span>
-                <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
-              </button>
-            </div>
-          </section>
         </>,
       );
   }
-}
-
-/**
- * A bot's settings, a page of its details: its AI, what it may use (the
- * browser, its connectors, Telegram), its memory, and, apart at the end, a
- * fresh start and Delete.
- */
-function BotSettings({
-  bot,
-  memory,
-  connectors,
-  modelName,
-  browserHost,
-  intents,
-  stale,
-  telegram,
-  telegramSummary,
-}: {
-  bot: Bot;
-  memory: ReadonlyArray<MemoryFile> | null;
-  connectors: ReadonlyArray<Connector> | null;
-  modelName: string | null;
-  browserHost: BrowserHostStatus | null;
-  intents: BotDetailsIntents;
-  stale: boolean;
-  telegram: ReactNode;
-  telegramSummary: TelegramSummary | undefined;
-}) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const { name } = bot.profile;
-  const mode = permissionModeText(bot.permissionMode, i18n);
-  const stop = botStop(bot);
-  const { editProfile } = intents;
-  // Both change in the bot's form, which opens at its model.
-  const openAi = editProfile === undefined ? undefined : () => editProfile("model");
-  return (
-    <>
-      <DetailsSection title={t("details.ai")}>
-        <dl className="-mx-2 flex flex-col">
-          <SettingRow icon={CpuIcon} term={t("details.runsOn")} onOpen={openAi}>
-            <dd className="text-sm">{modelName ?? t("details.modelUnavailable")}</dd>
-          </SettingRow>
-          <SettingRow icon={ShieldCheckIcon} term={t("details.permissionMode")} onOpen={openAi}>
-            <dd className="text-sm">{mode.name}</dd>
-            <dd className="text-xs text-muted-foreground">{mode.description}</dd>
-          </SettingRow>
-        </dl>
-      </DetailsSection>
-
-      <DetailsSection title={t("details.canUse")}>
-        <div className="flex flex-col gap-4">
-          <div className="flex items-start gap-3">
-            <Icon icon={GlobeIcon} className="mt-0.5 text-muted-foreground" />
-            <div className="min-w-0 flex-1">
-              <label htmlFor={`${bot.id}-browser`} className="block text-sm">
-                {t("details.browser.use")}
-              </label>
-              <p className="text-xs text-muted-foreground">{t("details.browser.hint", { name })}</p>
-              {bot.browser && stop !== "hidden" && (
-                <p className="text-xs text-muted-foreground">
-                  {t("details.browser.offStops", { name })}
-                </p>
-              )}
-              {bot.browser && browserHost?._tag === "setup-required" && (
-                <p className="mt-1 text-xs text-blocked">
-                  {t("details.browser.setup")}{" "}
-                  <DocsLink href={BROWSER_SETUP_DOCS}>{t("details.browser.howToFix")}</DocsLink>
-                </p>
-              )}
-            </div>
-            <Switch
-              id={`${bot.id}-browser`}
-              checked={bot.browser}
-              disabled={stale}
-              onCheckedChange={intents.setBrowser}
-            />
-          </div>
-          {connectors === null ? (
-            <SkeletonRows count={1} />
-          ) : (
-            <BotConnectors
-              connectors={connectorsOf(connectors, bot.id)}
-              name={name}
-              onOpen={intents.openConnectors}
-            />
-          )}
-        </div>
-      </DetailsSection>
-
-      {telegram !== undefined && (
-        <DetailsSection title={t("telegram.name")}>{telegram}</DetailsSection>
-      )}
-
-      <DetailsSection title={t("details.memory")}>
-        {memory === null ? (
-          <SkeletonRows count={1} />
-        ) : (
-          <MemoryList
-            files={memory}
-            onOpen={intents.openMemoryFile}
-            empty={t("details.noMemory", { name })}
-          />
-        )}
-      </DetailsSection>
-
-      <Apart>
-        <h3 className="text-xs font-medium text-muted-foreground">{t("details.workingContext")}</h3>
-        <p className="text-xs text-muted-foreground">
-          {t("details.freshStartHint", { name })} {t("details.freshStartStops", { name })}
-        </p>
-        <Confirm
-          trigger={<Button size="sm" />}
-          title={t("details.freshStart.title", { name })}
-          body={t("details.freshStart.body", { name })}
-          cancel={t("details.freshStart.cancel")}
-          confirm={t("details.freshStart")}
-          onConfirm={intents.freshStart}
-        >
-          <Icon icon={RotateCcwIcon} size="sm" />
-          {t("details.freshStart")}
-        </Confirm>
-      </Apart>
-
-      {/* Last and on its own, so the one action that cannot be undone is never next to another. */}
-      <Apart>
-        <DeleteBot
-          name={name}
-          body={deleteBotText({ bot, telegram: telegramSummary }, i18n)}
-          onDelete={intents.deleteBot}
-        />
-      </Apart>
-    </>
-  );
-}
-
-/**
- * One of a bot's settings: its icon, what it is (for a screen reader) and its
- * value; a row that opens where it changes, where it can be changed here.
- */
-function SettingRow({
-  icon,
-  term,
-  onOpen,
-  children,
-}: {
-  icon: LucideIcon;
-  term: string;
-  onOpen: (() => void) | undefined;
-  children: ReactNode;
-}) {
-  const body = (
-    <>
-      <Icon icon={icon} className="mt-0.5 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <dt className="sr-only">{term}</dt>
-        {children}
-      </div>
-    </>
-  );
-  return onOpen === undefined ? (
-    <div className="flex items-start gap-3 px-2 py-2">{body}</div>
-  ) : (
-    <div>
-      <button type="button" onClick={onOpen} className={cn(rowButton, "items-start")}>
-        {body}
-        <Icon icon={ChevronRightIcon} className="mt-0.5 text-muted-foreground" />
-      </button>
-    </div>
-  );
 }
 
 /** One of the apps a bot made: its tile, its name, its version, and whether it is archived. */
 function AppRow({ app, onOpen }: { app: BotAppSummary; onOpen: () => void }) {
   const { t } = useI18n();
   return (
-    <li>
-      <button type="button" onClick={onOpen} className={cn(rowButton, "items-center")}>
-        <AppTile app={app} size={32} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-medium">{app.name}</span>
-          <span className="truncate text-xs text-muted-foreground">
-            {app.archived
-              ? `${t("apps.version", { version: app.version })} · ${t("apps.archivedGroup")}`
-              : t("apps.version", { version: app.version })}
-          </span>
+    <button type="button" onClick={onOpen} className={cn(rowButton, "items-center")}>
+      <AppTile app={app} size={32} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm font-medium">{app.name}</span>
+        <span className="truncate text-xs text-muted-foreground">
+          {app.archived
+            ? `${t("apps.version", { version: app.version })} · ${t("apps.archivedGroup")}`
+            : t("apps.version", { version: app.version })}
         </span>
-        <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
-      </button>
-    </li>
+      </span>
+      <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
+    </button>
   );
 }
 
@@ -907,83 +726,20 @@ function FileRow({ file, onOpen }: { file: BotFile; onOpen: () => void }) {
   const ctx = usePresentation();
   const { attachment } = file;
   return (
-    <li>
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={ctx.i18n.t("file.open", { name: attachment.name })}
-        className={cn(rowButton, "items-center")}
-      >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-          <FileKindIcon mediaType={attachment.mediaType} />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-sm">{attachment.name}</span>
-        <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-          {activityTime(file.createdAt, ctx)}
-        </span>
-      </button>
-    </li>
-  );
-}
-
-/**
- * The connectors the bot may use, each with its status, opening its page;
- * then the connectors screen, where the operator looks after them.
- */
-function BotConnectors({
-  connectors,
-  name,
-  onOpen,
-}: {
-  connectors: ReadonlyArray<Connector>;
-  name: string;
-  onOpen: (connectorId: ConnectorId | null) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <div className="appear flex flex-col gap-2">
-      {connectors.length === 0 ? (
-        <Quiet>{t("details.noConnectors", { name })}</Quiet>
-      ) : (
-        <ul className="-mx-2 flex flex-col">
-          {connectors.map((connector) => (
-            <li key={connector.id}>
-              <button type="button" className={rowButton} onClick={() => onOpen(connector.id)}>
-                <ConnectorTile name={connector.name} glyph={connector.glyph} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm font-medium">{connector.name}</span>
-                  <StatusWord connector={connector} />
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Button size="sm" className="self-start" onClick={() => onOpen(null)}>
-        {t("details.connectors.manage")}
-      </Button>
-    </div>
-  );
-}
-
-/**
- * Deleting a bot asks first, naming what goes and what stays; the intent is
- * emitted only once the operator confirms. Cancel is where focus starts.
- */
-function DeleteBot({ name, body, onDelete }: { name: string; body: string; onDelete: () => void }) {
-  const { t } = useI18n();
-  return (
-    <Confirm
-      trigger={<Button size="sm" variant="destructive-outline" />}
-      title={t("details.delete.title", { name })}
-      body={body}
-      cancel={t("details.delete.cancel", { name })}
-      confirm={t("details.delete", { name })}
-      onConfirm={onDelete}
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={ctx.i18n.t("file.open", { name: attachment.name })}
+      className={cn(rowButton, "items-center")}
     >
-      <Icon icon={Trash2Icon} size="sm" />
-      {t("details.delete", { name })}
-    </Confirm>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+        <FileKindIcon mediaType={attachment.mediaType} />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm">{attachment.name}</span>
+      <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
+        {activityTime(file.createdAt, ctx)}
+      </span>
+    </button>
   );
 }
 
@@ -991,7 +747,10 @@ function DeleteBot({ name, body, onDelete }: { name: string; body: string; onDel
 function MemberRow({ bot }: { bot: Bot }) {
   const card = useBotCard(bot.id);
   return (
-    <li {...cardRegion} className="flex min-h-12 items-center gap-3 py-1.5">
+    <div
+      {...cardRegion}
+      className="flex min-h-12 items-center gap-3 py-1.5 [--avatar-cutout:var(--background)]"
+    >
       <span {...card.hover} {...cardFace} className="flex">
         <LiveBotAvatar bot={bot} size={32} />
       </span>
@@ -1003,7 +762,7 @@ function MemberRow({ bot }: { bot: Bot }) {
           <span className="truncate text-xs text-muted-foreground">{bot.profile.title}</span>
         )}
       </span>
-    </li>
+    </div>
   );
 }
 
@@ -1018,76 +777,32 @@ function TeammateRow({ teammate, onOpen }: { teammate: Teammate; onOpen: () => v
   // A teammate deleted since has no card.
   const card = useBotCard(peer === undefined ? null : peer.id);
   return (
-    <li>
-      <button
-        {...card.focus}
-        type="button"
-        {...cardRegion}
-        onClick={onOpen}
-        className={cn(rowButton, "items-center")}
-      >
-        <span {...card.hover} {...cardFace} className="flex">
-          <FaceOf botId={teammate.peer} size={32} />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex items-baseline gap-2">
-            <span {...card.hover} className="truncate text-sm font-medium">
-              {peer?.profile.name ?? ctx.i18n.t("bot.unknown")}
-            </span>
-            <span className="ms-auto shrink-0 text-2xs text-muted-foreground tabular-nums">
-              {activityTime(pair.lastMessage.createdAt, ctx)}
-            </span>
+    <button
+      {...card.focus}
+      type="button"
+      {...cardRegion}
+      onClick={onOpen}
+      className={cn(rowButton, "items-center [--avatar-cutout:var(--background)]")}
+    >
+      <span {...card.hover} {...cardFace} className="flex">
+        <FaceOf botId={teammate.peer} size={32} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex items-baseline gap-2">
+          <span {...card.hover} className="truncate text-sm font-medium">
+            {peer?.profile.name ?? ctx.i18n.t("bot.unknown")}
           </span>
-          {peer !== undefined && peer.profile.title !== "" && (
-            <span className="line-clamp-2 text-xs text-muted-foreground">{peer.profile.title}</span>
-          )}
-          <span className="truncate text-xs text-muted-foreground">{pairLine(pair, ctx)}</span>
+          <span className="ms-auto shrink-0 text-2xs text-muted-foreground tabular-nums">
+            {activityTime(pair.lastMessage.createdAt, ctx)}
+          </span>
         </span>
-        <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
-      </button>
-    </li>
-  );
-}
-
-function MemoryList({
-  files,
-  onOpen,
-  empty,
-}: {
-  files: ReadonlyArray<MemoryFile>;
-  onOpen: (path: MemoryPath) => void;
-  empty: string;
-}) {
-  const ctx = usePresentation();
-  if (files.length === 0) return <Quiet>{empty}</Quiet>;
-  return (
-    <ul className="appear -mx-2 flex flex-col">
-      {files.map((file) => (
-        <li key={file.path}>
-          <button
-            type="button"
-            onClick={() => onOpen(file.path)}
-            className={cn(rowButton, "items-center")}
-          >
-            {file.path === "profile.md" ? (
-              <Icon icon={NotebookTextIcon} className="text-muted-foreground" />
-            ) : (
-              <Icon icon={FileTextIcon} className="text-muted-foreground" />
-            )}
-            <span className="min-w-0 flex-1 truncate text-sm">
-              {memoryFileName(file.path, ctx.i18n)}
-            </span>
-            <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-              {ctx.i18n.t("memory.sizeAndDate", {
-                size: fileSize(file.size, ctx.i18n.locale),
-                time: activityTime(file.updatedAt, ctx),
-              })}
-            </span>
-            <Icon icon={ChevronRightIcon} size="sm" className="text-muted-foreground" />
-          </button>
-        </li>
-      ))}
-    </ul>
+        {peer !== undefined && peer.profile.title !== "" && (
+          <span className="line-clamp-2 text-xs text-muted-foreground">{peer.profile.title}</span>
+        )}
+        <span className="truncate text-xs text-muted-foreground">{pairLine(pair, ctx)}</span>
+      </span>
+      <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
+    </button>
   );
 }
 
@@ -1135,147 +850,145 @@ export function RoomDetails({
     return bot ? [bot] : [];
   });
   const stopping = roomStop(room);
-  const stopRef = useFocusAfterStop(headingRef);
+  const stopRef = useFocusAfterLeaving(headingRef, stopping !== "hidden");
+  const bringBackRef = useFocusAfterLeaving(headingRef, room.hidden);
   // Its members in full, with Back, once they are more than its first page lists.
   const [page, setPage] = useState<"main" | "members">("main");
-  useFocusOnPage(page, headingRef);
   const membersList = (
     <ListSection
       title={t("room.membersTitle")}
       items={members}
+      page="members"
       whole={page === "members"}
       seeAll={(count) => ({
         label: t("room.members.all", { count }),
         aria: t("room.members.allLabel", { count }),
       })}
       onSeeAll={() => setPage("members")}
+      keyOf={(bot) => bot.id}
+      inset
     >
-      {(rows) => (
-        <ul className="appear flex flex-col [--avatar-cutout:var(--background)]">
-          {rows.map((bot) => (
-            <MemberRow key={bot.id} bot={bot} />
-          ))}
-        </ul>
-      )}
+      {(bot) => <MemberRow bot={bot} />}
     </ListSection>
   );
-  if (page === "members") {
-    return (
-      <PanelFrame
-        title={t("room.membersTitle")}
-        onClose={onClose}
-        onBack={() => setPage("main")}
-        headingRef={headingRef}
-        headingId={headingId}
-        page={page}
-      >
-        {membersList}
-      </PanelFrame>
-    );
-  }
   return (
     <PanelFrame
-      title={t("conversation.details")}
+      title={page === "members" ? t("room.membersTitle") : t("conversation.details")}
       onClose={onClose}
+      onBack={page === "members" ? () => setPage("main") : undefined}
       headingRef={headingRef}
       headingId={headingId}
       page={page}
     >
-      <Profile
-        picture={
-          <RoomAvatar
-            members={members.map((bot) => ({ id: bot.id, avatar: bot.profile.avatar }))}
-            size={96}
-          />
-        }
-        name={name}
-        badge={archived ? <Badge>{t("room.archivedBadge")}</Badge> : undefined}
-        lines={
-          archived ? (
-            <span>{t("room.archivedLine")}</span>
-          ) : (
-            <span>
-              {room.botsOnly === true
-                ? t("room.botsOnlyLine", { count: plural("room.memberCount", members.length) })
-                : plural("room.memberCount", members.length)}
-            </span>
-          )
-        }
-        // Its bots chose who talks in a room of bots only: the operator reads it.
-        actions={
-          archived || room.botsOnly === true ? undefined : (
-            <Button size="sm" onClick={intents.editRoom} aria-label={t("room.edit", { name })}>
-              <Icon icon={PencilIcon} size="sm" />
-              {t("details.edit")}
-            </Button>
-          )
-        }
-      />
-      {stopping === "force" && (
-        <StopPlace>
-          {/* The operator confirmed the Stop already: Force stop goes at once. */}
-          <button ref={stopRef} type="button" onClick={intents.forceStop} className={stopRow}>
-            <StopRowContent label={t("room.forceStop")} why={t("room.forceStop.why", { name })} />
-          </button>
-        </StopPlace>
-      )}
-      {(stopping === "offered" || stopping === "stopping") && (
-        <StopPlace>
-          {/* One button through the whole Stop, so focus stays on it once the question closes. */}
-          <Confirm
-            trigger={
-              <button
-                ref={stopRef}
-                type="button"
-                aria-disabled={stopping === "stopping"}
-                className={stopRow}
+      {page === "members" ? (
+        membersList
+      ) : (
+        <>
+          <Profile
+            picture={
+              <RoomAvatar
+                members={members.map((bot) => ({ id: bot.id, avatar: bot.profile.avatar }))}
+                size={96}
               />
             }
-            title={t("room.stop.title", { name })}
-            body={t("room.stop.body", { name })}
-            cancel={t("room.stop.cancel")}
-            confirm={t("room.stop")}
-            onConfirm={intents.stop}
-            busy={stopping === "stopping"}
-          >
-            <StopRowContent label={stopping === "stopping" ? t("room.stopping") : t("room.stop")} />
-          </Confirm>
-        </StopPlace>
+            name={name}
+            badge={archived ? <Badge>{t("room.archivedBadge")}</Badge> : undefined}
+            lines={
+              archived ? (
+                <span>{t("room.archivedLine")}</span>
+              ) : (
+                <span>
+                  {room.botsOnly === true
+                    ? t("room.botsOnlyLine", { count: plural("room.memberCount", members.length) })
+                    : plural("room.memberCount", members.length)}
+                </span>
+              )
+            }
+            // Its bots chose who talks in a room of bots only: the operator reads it.
+            actions={
+              archived || room.botsOnly === true ? undefined : (
+                <Button size="sm" onClick={intents.editRoom} aria-label={t("room.edit", { name })}>
+                  <Icon icon={PencilIcon} size="sm" />
+                  {t("details.edit")}
+                </Button>
+              )
+            }
+          />
+          <StopPlace>
+            {stopping === "force" ? (
+              // The operator confirmed the Stop already: Force stop goes at once.
+              <button ref={stopRef} type="button" onClick={intents.forceStop} className={stopRow}>
+                <StopRowContent
+                  label={t("room.forceStop")}
+                  why={t("room.forceStop.why", { name })}
+                />
+              </button>
+            ) : (
+              (stopping === "offered" || stopping === "stopping") && (
+                // One button through the whole Stop, so focus stays on it once the question closes.
+                <Confirm
+                  trigger={
+                    <button
+                      ref={stopRef}
+                      type="button"
+                      aria-disabled={stopping === "stopping"}
+                      className={stopRow}
+                    />
+                  }
+                  title={t("room.stop.title", { name })}
+                  body={t("room.stop.body", { name })}
+                  cancel={t("room.stop.cancel")}
+                  confirm={t("room.stop")}
+                  onConfirm={intents.stop}
+                  busy={stopping === "stopping"}
+                >
+                  <StopRowContent
+                    label={stopping === "stopping" ? t("room.stopping") : t("room.stop")}
+                  />
+                </Confirm>
+              )
+            )}
+          </StopPlace>
+          <Fold>
+            {room.hidden && (
+              <BackstageNotice name={name} onBringBack={intents.show} buttonRef={bringBackRef} />
+            )}
+          </Fold>
+          {membersList}
+          <DetailsSection title={t("room.archiveSection")}>
+            {archived && !unarchivable(room) ? (
+              <p className="text-xs text-muted-foreground">{t("room.staysArchived")}</p>
+            ) : archived ? (
+              <PendingButton onPress={intents.unarchiveRoom}>
+                <Icon icon={ArchiveRestoreIcon} size="sm" />
+                {t("room.unarchive", { name })}
+              </PendingButton>
+            ) : (
+              <div className="flex flex-col items-start gap-3">
+                <p className="text-xs text-muted-foreground">{t("room.archive.hint")}</p>
+                <PendingButton onPress={intents.archiveRoom}>
+                  <Icon icon={ArchiveIcon} size="sm" />
+                  {t("room.archive", { name })}
+                </PendingButton>
+              </div>
+            )}
+          </DetailsSection>
+          {/* Last and on its own, so the one action that cannot be undone is never next to another. */}
+          <Apart>
+            <Confirm
+              trigger={<Button size="sm" variant="destructive-outline" />}
+              title={t("room.delete.title", { name })}
+              body={t("room.delete.body", { name })}
+              cancel={t("room.delete.cancel", { name })}
+              confirm={t("room.delete", { name })}
+              onConfirm={intents.deleteRoom}
+            >
+              <Icon icon={Trash2Icon} size="sm" />
+              {t("room.delete", { name })}
+            </Confirm>
+          </Apart>
+        </>
       )}
-      {room.hidden && <BackstageNotice name={name} onBringBack={intents.show} />}
-      {membersList}
-      <DetailsSection title={t("room.archiveSection")}>
-        {archived && !unarchivable(room) ? (
-          <p className="text-xs text-muted-foreground">{t("room.staysArchived")}</p>
-        ) : archived ? (
-          <PendingButton onPress={intents.unarchiveRoom}>
-            <Icon icon={ArchiveRestoreIcon} size="sm" />
-            {t("room.unarchive", { name })}
-          </PendingButton>
-        ) : (
-          <div className="flex flex-col items-start gap-3">
-            <p className="text-xs text-muted-foreground">{t("room.archive.hint")}</p>
-            <PendingButton onPress={intents.archiveRoom}>
-              <Icon icon={ArchiveIcon} size="sm" />
-              {t("room.archive", { name })}
-            </PendingButton>
-          </div>
-        )}
-      </DetailsSection>
-      {/* Last and on its own, so the one action that cannot be undone is never next to another. */}
-      <Apart>
-        <Confirm
-          trigger={<Button size="sm" variant="destructive-outline" />}
-          title={t("room.delete.title", { name })}
-          body={t("room.delete.body", { name })}
-          cancel={t("room.delete.cancel", { name })}
-          confirm={t("room.delete", { name })}
-          onConfirm={intents.deleteRoom}
-        >
-          <Icon icon={Trash2Icon} size="sm" />
-          {t("room.delete", { name })}
-        </Confirm>
-      </Apart>
     </PanelFrame>
   );
 }

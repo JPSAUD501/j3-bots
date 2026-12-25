@@ -7,6 +7,7 @@ import { useLayoutEffect } from "react";
 import { View } from "react-native";
 import { Icon } from "../components/Icon.tsx";
 import { Problem, Quiet, Section, SkeletonRows } from "../components/form.tsx";
+import { AfterRows, Rows } from "../components/Rows.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Screens } from "../navigation.tsx";
 import { PressScale } from "../press.tsx";
@@ -55,24 +56,29 @@ export function SecretsScreen({ navigation, route }: Props) {
               <Problem>{failureText(ready.listFailure)}</Problem>
             ) : ready.secrets === null ? (
               <SkeletonRows />
-            ) : ready.secrets.length === 0 ? (
-              <Quiet>{t("secrets.empty")}</Quiet>
             ) : (
-              ready.secrets.map((secret) => (
-                <SecretRow
-                  key={secret.id}
-                  secret={secret}
-                  onOpen={() => navigation.navigate("secret", { id: secret.id })}
-                />
-              ))
+              <Rows
+                items={ready.secrets}
+                keyOf={(secret) => secret.id}
+                empty={<Quiet>{t("secrets.empty")}</Quiet>}
+              >
+                {(secret) => (
+                  <SecretRow
+                    secret={secret}
+                    onOpen={() => navigation.navigate("secret", { id: secret.id })}
+                  />
+                )}
+              </Rows>
             )}
-            <View className="flex-row">
-              <Button
-                variant="secondary"
-                label={t("secrets.add")}
-                onPress={() => navigation.navigate("secretForm", { id: null })}
-              />
-            </View>
+            <AfterRows read={ready.secrets !== null}>
+              <View className="flex-row">
+                <Button
+                  variant="secondary"
+                  label={t("secrets.add")}
+                  onPress={() => navigation.navigate("secretForm", { id: null })}
+                />
+              </View>
+            </AfterRows>
           </Section>
         </SettingAnchor>
       )}

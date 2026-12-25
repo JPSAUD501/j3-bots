@@ -53,6 +53,7 @@ import { coarsePointer } from "../lib/coarsePointer";
 import type { PairIntents } from "./PairHeader";
 import { onceUncovered, useKeptFocus } from "./keptFocus";
 import { MessageHits } from "./MessageHits";
+import { PageStack, useFocusOnPage } from "./PageStack";
 import { BetweenBots } from "./PairRow";
 import { ReorderList, ReorderRow } from "./ReorderList";
 import {
@@ -243,6 +244,15 @@ export function Roster({
   useKeptFocus(scroller, withoutRows);
 
   const searching = query.trim() !== "";
+  // A search from behind the scenes finds in every list, so it is neither under nor over them.
+  const page = !showBackstage ? "list" : searching ? "found" : "backstage";
+  useFocusOnPage(
+    showBackstage ? "backstage" : "list",
+    scroller,
+    () =>
+      scroller.current?.querySelector<HTMLElement>("[data-roster-back]") ??
+      scroller.current?.closest("nav"),
+  );
   const messages = useMessageSearch(searchMessages, query);
   const ordered = orderRoster(items);
   const arranged = arrangeRoster(ordered, sections ?? [], strip);
@@ -297,8 +307,7 @@ export function Roster({
   const list = (rows: ReadonlyArray<RosterItem>, view: string) => (
     <ReorderList
       view={{ keys: rows.map((item) => rosterKeyText(rosterKeyOf(item))), query: view }}
-      scroller={scroller}
-      onRise={(key) => faces.hop(key)}
+      roster={{ scroller, onRise: (key) => faces.hop(key) }}
     >
       {rows.map(row)}
     </ReorderList>
@@ -459,15 +468,18 @@ export function Roster({
         {collapse}
       </div>
       {/* The lists keep their own place as rows move (`ReorderList`), so the browser's anchoring stays out. */}
-      <div
-        ref={scroller}
-        data-roster-scroll=""
-        className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 [overflow-anchor:none]"
-        // A bot's row picked up and dropped on another puts them together (`TeamDrag`).
-        data-team-drag={teams === null ? undefined : ""}
+      <PageStack
+        path={page === "backstage" ? ["list", page] : [page]}
+        pageRef={scroller}
+        className="overflow-y-auto px-2 pb-2 [overflow-anchor:none]"
+        attributes={{
+          "data-roster-scroll": "",
+          // A bot's row picked up and dropped on another puts them together (`TeamDrag`).
+          "data-team-drag": teams === null ? undefined : "",
+        }}
       >
         {body}
-      </div>
+      </PageStack>
       <RosterQuestionDialog
         question={question}
         onClose={() => setQuestion(null)}

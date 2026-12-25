@@ -6,6 +6,7 @@ import { type Bot, type Connector, ConnectorGlyph, type Skill } from "@j3-bots/c
 import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useI18n } from "../../app/context";
+import { RowList } from "../RowList";
 import { placeKey } from "../settings/place";
 import { SettingsGroup } from "../settings/rows";
 import { EmptyLine } from "../ui/empty";
@@ -41,61 +42,63 @@ interface HomeProps {
 export function ConnectorsHome({ connectors, skills, bots, onOpen, onOpenT3Code }: HomeProps) {
   const { t } = useI18n();
   const t3Code = connectors?.find((connector) => connector.t3Code === true) ?? null;
-  const listed =
-    onOpenT3Code === undefined
-      ? connectors
-      : connectors?.filter((connector) => connector !== t3Code);
+  /** Its own row, after the others. */
+  const hasRow = (connector: Connector) => onOpenT3Code !== undefined && connector === t3Code;
   return (
     <>
       <SettingsGroup setting="connectors">
         {connectors === null ? (
           <SkeletonRows />
         ) : (
-          <>
-            {connectors.length === 0 && <EmptyLine>{t("connectors.none")}</EmptyLine>}
-            <ul className="-mx-2 flex flex-col">
-              {listed?.map((connector) => (
-                <li key={connector.id}>
-                  <ConnectorRow
-                    connector={connector}
-                    bots={bots}
-                    place={{
-                      page: "connectors",
-                      sub: { _tag: "connector", connectorId: connector.id, signIn: false },
-                    }}
-                    onOpen={() =>
-                      onOpen({ _tag: "connector", connectorId: connector.id, signIn: false })
-                    }
-                  />
-                </li>
-              ))}
-              {onOpenT3Code !== undefined && (
-                <li>
-                  {t3Code === null ? (
-                    <OpenRow place={t3CodePlace} onOpen={onOpenT3Code}>
-                      <ConnectorTile name={T3_CODE_NAME} glyph={T3_CODE_GLYPH} />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="text-sm font-medium">{T3_CODE_NAME}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {t("settings.t3code.notConnected")}
-                        </span>
-                        <span className="text-xs text-pretty text-muted-foreground">
-                          {t("settings.sub.t3code.description")}
-                        </span>
-                      </span>
-                    </OpenRow>
-                  ) : (
-                    <ConnectorRow
-                      connector={t3Code}
-                      bots={bots}
-                      place={t3CodePlace}
-                      onOpen={onOpenT3Code}
-                    />
-                  )}
-                </li>
+          <div className="-mx-2">
+            <RowList
+              items={connectors.filter((connector) => !hasRow(connector))}
+              keyOf={(connector) => connector.id}
+              empty={
+                connectors.length === 0 && (
+                  <div className="px-2">
+                    <EmptyLine>{t("connectors.none")}</EmptyLine>
+                  </div>
+                )
+              }
+            >
+              {(connector) => (
+                <ConnectorRow
+                  connector={connector}
+                  bots={bots}
+                  place={{
+                    page: "connectors",
+                    sub: { _tag: "connector", connectorId: connector.id, signIn: false },
+                  }}
+                  onOpen={() =>
+                    onOpen({ _tag: "connector", connectorId: connector.id, signIn: false })
+                  }
+                />
               )}
-            </ul>
-          </>
+            </RowList>
+            {onOpenT3Code !== undefined &&
+              (t3Code === null ? (
+                <OpenRow place={t3CodePlace} onOpen={onOpenT3Code}>
+                  <ConnectorTile name={T3_CODE_NAME} glyph={T3_CODE_GLYPH} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-sm font-medium">{T3_CODE_NAME}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {t("settings.t3code.notConnected")}
+                    </span>
+                    <span className="text-xs text-pretty text-muted-foreground">
+                      {t("settings.sub.t3code.description")}
+                    </span>
+                  </span>
+                </OpenRow>
+              ) : (
+                <ConnectorRow
+                  connector={t3Code}
+                  bots={bots}
+                  place={t3CodePlace}
+                  onOpen={onOpenT3Code}
+                />
+              ))}
+          </div>
         )}
       </SettingsGroup>
       <SkillsGroup skills={skills} bots={bots} onOpen={onOpen} />
@@ -139,19 +142,25 @@ function SkillsGroup({ skills, bots, onOpen }: Pick<HomeProps, "skills" | "bots"
     <SettingsGroup setting="skills">
       {groups === null ? (
         <SkeletonRows count={2} />
-      ) : groups.length === 0 ? (
-        <EmptyLine>{t("skills.none")}</EmptyLine>
       ) : (
-        groups.map((group) => (
-          <div key={scopeKey(group.scope)}>
-            <h4 className="pt-1 text-xs text-muted-foreground">
-              {skillScopeText(group.scope, bots, i18n)}
-            </h4>
-            <ul className="-mx-2 flex flex-col">
-              {group.skills.map((skill) => {
-                const opened: SkillPlace = { _tag: "skill", scope: skill.scope, name: skill.name };
-                return (
-                  <li key={skill.name}>
+        <RowList
+          items={groups}
+          keyOf={(group) => scopeKey(group.scope)}
+          empty={<EmptyLine>{t("skills.none")}</EmptyLine>}
+        >
+          {(group) => (
+            <div className={group === groups[0] ? undefined : "pt-3"}>
+              <h4 className="pt-1 text-xs text-muted-foreground">
+                {skillScopeText(group.scope, bots, i18n)}
+              </h4>
+              <RowList items={group.skills} keyOf={(skill) => skill.name} className="-mx-2">
+                {(skill) => {
+                  const opened: SkillPlace = {
+                    _tag: "skill",
+                    scope: skill.scope,
+                    name: skill.name,
+                  };
+                  return (
                     <OpenRow
                       place={{ page: "connectors", sub: opened }}
                       onOpen={() => onOpen(opened)}
@@ -163,12 +172,12 @@ function SkillsGroup({ skills, bots, onOpen }: Pick<HomeProps, "skills" | "bots"
                         </span>
                       </span>
                     </OpenRow>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))
+                  );
+                }}
+              </RowList>
+            </div>
+          )}
+        </RowList>
       )}
     </SettingsGroup>
   );

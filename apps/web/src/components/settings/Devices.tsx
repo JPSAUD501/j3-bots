@@ -14,6 +14,7 @@ import { use, useId, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
 import { PairingQr } from "../PairingQr";
 import { PhoneAccessSetting } from "../PhoneAccess";
+import { RowList } from "../RowList";
 import { Section } from "../SettingsSection";
 import { SetUpApps } from "../SetUpApps";
 import { SignOutDevice } from "../SignOutDevice";
@@ -120,14 +121,11 @@ function PairedDevices({
       {devices === null ? (
         <SkeletonRows />
       ) : (
-        <ul className="flex flex-col gap-2">
-          {devices.map((device) => {
+        <RowList items={devices} keyOf={(device) => device.id} className="-mb-2">
+          {(device) => {
             const state = revoking.get(device.id);
             return (
-              <li
-                key={device.id}
-                className="flex items-center gap-3 rounded-md border border-border px-3 py-2"
-              >
+              <div className="mb-2 flex items-center gap-3 rounded-md border border-border px-3 py-2">
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm">{device.name}</span>
                   <span className="text-2xs text-muted-foreground">
@@ -179,10 +177,10 @@ function PairedDevices({
                     </Confirm>
                   )
                 )}
-              </li>
+              </div>
             );
-          })}
-        </ul>
+          }}
+        </RowList>
       )}
       <div className="flex flex-col items-start gap-2">
         <Button

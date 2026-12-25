@@ -56,6 +56,7 @@ import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { PLACE } from "./keptFocus";
 import { type RosterMenuContext, RosterItemRows, SectionRowsOf, WithMenu } from "./RosterMenu";
 import { RosterRow } from "./RosterRow";
+import { RowList } from "./RowList";
 import { useArrivingFaces, useTeamDrag } from "./teamDrag/TeamDrag";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
@@ -592,6 +593,7 @@ export function BackstageRow({
   return (
     <button
       type="button"
+      data-place="backstage"
       onClick={onOpen}
       className="pressable mt-2 flex h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-start text-sm text-muted-foreground hover:bg-row-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent pointer-coarse:h-(--layout-touch-target)"
     >
@@ -633,7 +635,7 @@ export function Backstage({
   const { t } = useI18n();
   const bots = useBots();
   return (
-    <section aria-labelledby="roster-backstage-title" className="appear">
+    <section aria-labelledby="roster-backstage-title">
       <div className="flex items-center gap-1 pb-1">
         <Button
           variant="ghost-muted"
@@ -648,17 +650,19 @@ export function Backstage({
           {t("backstage.title")}
         </h2>
       </div>
-      {items.length === 0 && between === null ? (
-        <div className="px-5 py-2">
-          <EmptyLine>{t("backstage.empty")}</EmptyLine>
-        </div>
-      ) : (
-        items.map((item) => (
-          <div
-            key={rosterKeyText(rosterKeyOf(item))}
-            {...{ [PLACE]: "" }}
-            className="flex items-center gap-1"
-          >
+      <RowList
+        items={items}
+        keyOf={(item) => rosterKeyText(rosterKeyOf(item))}
+        empty={
+          between === null && (
+            <div className="px-5 py-2">
+              <EmptyLine>{t("backstage.empty")}</EmptyLine>
+            </div>
+          )
+        }
+      >
+        {(item) => (
+          <div {...{ [PLACE]: "" }} className="flex items-center gap-1">
             <div className="min-w-0 flex-1">
               <RosterRow
                 item={item}
@@ -678,8 +682,8 @@ export function Backstage({
               {t("backstage.bringBack")}
             </Button>
           </div>
-        ))
-      )}
+        )}
+      </RowList>
       {between}
     </section>
   );

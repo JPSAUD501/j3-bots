@@ -69,11 +69,12 @@ import { AppStageProvider } from "../components/AppStage";
 import type { AppsPlace, BotAppAccess } from "../components/apps/access";
 import { AppsEntry } from "../components/apps/AppsEntry";
 import { appsScreen } from "../components/apps/deferred";
+import { PageStack } from "../components/PageStack";
 import { LeaveBar, Part } from "../components/Part";
 import { ConversationHeader } from "../components/ConversationHeader";
 import { onceUncovered } from "../components/keptFocus";
 import { type BotCardIntents, BotCardProvider } from "../components/BotCard";
-import { BotDetails, RoomDetails } from "../components/DetailsPanel";
+import { BotDetails, botSettings, RoomDetails } from "../components/DetailsPanel";
 import { connectPlaceOf } from "../components/AiConnect";
 import {
   Connecting,
@@ -123,7 +124,7 @@ import { setSidebarCollapsed, useSidebarChoice } from "./sidebar";
 
 // Not part of the app's first load: the first run, and a bot's Telegram
 // section in its details and its Telegram history, fetched ahead on a server
-// that has Telegram. The details are: the shell moves focus into them as they
+// that has Telegram. The details are, but for a bot's settings: the shell moves focus into them as they
 // open, and as a sheet they take Escape at once.
 const Onboarding = onboarding.Component;
 const AppsScreen = appsScreen.Component;
@@ -209,6 +210,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   const pairTitleRef = useRef<HTMLHeadingElement>(null);
   const detailsHeadingRef = useRef<HTMLHeadingElement>(null);
   const detailsHeadingId = useId();
+  const sidePageRef = useRef<HTMLDivElement>(null);
   // State, not a ref: each conversation mounts its own timeline, and what watches it follows.
   const [timeline, setTimeline] = useState<HTMLDivElement | null>(null);
   // Between the header and the composer: a connector's app full screen covers it.
@@ -236,7 +238,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     noteDrawn((at) => ({ _tag: "roster", at, cold }));
   }, [listed]);
   // What the operator opens most once the app is up, fetched when the page is idle.
-  useEffect(() => preloadWhenIdle(settingsPanel.preload), []);
+  useEffect(() => preloadWhenIdle(settingsPanel.preload, botSettings.preload), []);
   // The bot's browser for this width, so it opens at once from the header or a bot's card.
   const browserCode =
     layout === null ? null : layout === "wide" ? preloadBrowserViewer : preloadLiveView;
@@ -494,12 +496,24 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     const before = shown.current;
     shown.current = { selectionKey, aside };
     const moved = before.selectionKey !== selectionKey;
-    const focus = (element: HTMLElement | null | undefined) => {
-      if (element && !isCovered(element)) element.focus();
+    const focus = (element: HTMLElement | null | undefined, options?: FocusOptions) => {
+      if (element && !isCovered(element)) element.focus(options);
     };
     if (before.aside !== aside && (aside !== null || !moved)) {
-      if (detailsModal) return;
-      focus(aside !== null ? detailsHeadingRef.current : titleRef.current);
+      // A dialog moves focus as it opens and closes; what else it shows takes it here.
+      const sides = [before.aside, aside];
+      if (detailsModal && (sides.includes(null) || sides.includes("browser"))) return;
+      if (aside === null) {
+        focus(titleRef.current);
+        return;
+      }
+      // Back from what was opened in the pane, what opened it takes it, marked as in any `PageStack`.
+      const opener = sidePageRef.current?.querySelector<HTMLElement>(
+        `[data-place="${before.aside}"]`,
+      );
+      // The title is not scrolled to: it is in view once the pane, still on its way, is there.
+      if (opener) focus(opener);
+      else focus(detailsHeadingRef.current, { preventScroll: true });
     } else if (moved && selectionKey !== null && !coarsePointer()) {
       // A teammate conversation has no composer: its title takes focus.
       focus(composerRef.current ?? pairTitleRef.current);
@@ -1214,6 +1228,21 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     }
   }
 
+  const sidePane = details && (
+    <Part
+      about={asideKey}
+      id={detailsHeadingId}
+      over={
+        <LeaveBar
+          label={t(aside === "details" ? "details.close" : "browser.close")}
+          onLeave={closeAside}
+        />
+      }
+    >
+      {details}
+    </Part>
+  );
+
   /** Opens a bot's conversation with its details, at their first page or at `page`. */
   const openBotDetails = (botId: BotId, page: BotDetailsPage = "main") => {
     navigation.select({ _tag: "bot", botId });
@@ -1323,19 +1352,18 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                       </Part>
                     }
                     details={
-                      details && (
-                        <Part
-                          about={asideKey}
-                          id={detailsHeadingId}
-                          over={
-                            <LeaveBar
-                              label={t(aside === "details" ? "details.close" : "browser.close")}
-                              onLeave={closeAside}
-                            />
-                          }
+                      sidePane !== null && aside !== null && aside !== "browser" ? (
+                        <PageStack
+                          // Another conversation's are its own, not a level away.
+                          key={selectionKey}
+                          path={sidePath[aside]}
+                          pageRef={sidePageRef}
+                          className="flex flex-col"
                         >
-                          {details}
-                        </Part>
+                          {sidePane}
+                        </PageStack>
+                      ) : (
+                        sidePane
                       )
                     }
                     asideKind={aside === "browser" ? "browser" : "details"}
@@ -1368,6 +1396,13 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
 
 /** How long the screen waits on the server before it offers a way out. */
 const WAY_OUT_AFTER = 8000;
+
+/** What the side pane shows, each over what closing it goes back to. */
+const sidePath = {
+  details: ["details"],
+  telegram: ["details", "telegram"],
+  "little-one": ["details", "telegram", "little-one"],
+} as const;
 
 /**
  * The way out while the server has yet to answer: signing out, and in the

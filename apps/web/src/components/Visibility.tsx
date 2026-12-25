@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { TheaterIcon } from "lucide-react";
-import { useId } from "react";
+import { type Ref, useId } from "react";
 import { useI18n } from "../app/context";
 import { Button } from "./ui/button";
 import { Switch } from "./ui/switch";
@@ -48,17 +48,20 @@ export function BackstageSwitch({
 export function BackstageNotice({
   name,
   onBringBack,
+  buttonRef,
 }: {
   /** The bot's or room's name, which the button is named for to screen readers. */
   readonly name: string;
   readonly onBringBack: () => void;
+  readonly buttonRef?: Ref<HTMLButtonElement>;
 }) {
   const { t } = useI18n();
   return (
-    <section className="appear flex items-center gap-2 ps-5 pe-3 pb-1 text-xs text-muted-foreground">
+    <section className="flex items-center gap-2 ps-5 pe-3 pb-1 text-xs text-muted-foreground">
       <Icon icon={TheaterIcon} size="sm" />
       <p className="min-w-0 flex-1">{t("backstage.notice")}</p>
       <Button
+        ref={buttonRef}
         variant="ghost"
         size="sm"
         aria-label={t("backstage.bringBackName", { name })}

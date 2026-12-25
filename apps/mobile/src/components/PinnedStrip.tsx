@@ -13,13 +13,9 @@ import { type BotAppSummary, pinKeyText } from "@j3-bots/contracts";
 import { motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import { type ComponentRef, type Ref, useRef, useState } from "react";
 import { type GestureResponderEvent, View } from "react-native";
-import Animated, {
-  LayoutAnimationConfig,
-  LinearTransition,
-  ZoomIn,
-  ZoomOut,
-} from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig, ZoomIn, ZoomOut } from "react-native-reanimated";
 import { useI18n } from "../i18n.ts";
+import { closing } from "../motion.ts";
 import { feelLongPress } from "../platform/haptics.ts";
 import { AppTile } from "../apps/parts.tsx";
 import { useBots, usePresentation } from "../presentation.tsx";
@@ -32,7 +28,6 @@ import type { MenuAnchor } from "./Menu.tsx";
 import { DropPlace, useArrivingFaces } from "./teamDrag/TeamDrag.tsx";
 
 const pop = reanimatedSpring(springs.pop);
-const slide = reanimatedSpring(springs.slide);
 
 /** A tile pinned now pops in; one unpinned shrinks away; the others make room on `slide`. */
 const arriving = ZoomIn.springify()
@@ -41,10 +36,6 @@ const arriving = ZoomIn.springify()
   .damping(pop.damping)
   .withInitialValues({ transform: [{ scale: 0.6 }] });
 const leaving = ZoomOut.duration(motion.state);
-const making = LinearTransition.springify()
-  .mass(slide.mass)
-  .stiffness(slide.stiffness)
-  .damping(slide.damping);
 
 /**
  * The Pinned strip: the bots, rooms and apps the person keeps at hand, in
@@ -93,7 +84,7 @@ export function PinnedStrip({
         rowGap: PIN_BAND.rowGap,
       }}
     >
-      <LayoutAnimationConfig skipEntering skipExiting>
+      <LayoutAnimationConfig skipEntering>
         {tiles.map((tile) => {
           const key = pinKeyText(pinKeyOf(tile));
           return (
@@ -101,7 +92,7 @@ export function PinnedStrip({
               key={key}
               entering={arriving}
               exiting={leaving}
-              layout={making}
+              layout={closing}
               style={{ width: cellWidth, height: cell }}
             >
               <PinnedPlace

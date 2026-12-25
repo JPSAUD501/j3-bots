@@ -2,6 +2,7 @@
 import { botAccountState } from "@j3-bots/client-runtime/presentation";
 import type { Bot, EngineStatus } from "@j3-bots/contracts";
 import { useI18n } from "../app/context";
+import { Fold } from "./Fold";
 import { Banner } from "./ui/banner";
 import { Button } from "./ui/button";
 
@@ -22,25 +23,32 @@ export function BotAccountNotice({
 }) {
   const { t } = useI18n();
   const state = botAccountState(engine, bot.model);
-  if (state === "ok") return null;
   const { name } = bot.profile;
   const account =
     engine?.providers.find((provider) => provider.id === bot.model.providerId)?.name ??
     bot.model.providerId;
   return (
-    <div role="status" className="mb-2">
-      <Banner
-        place="inset"
-        actions={
-          onChoose === undefined ? undefined : (
-            <Button size="sm" onClick={onChoose}>
-              {t("botAccount.choose")}
-            </Button>
-          )
-        }
-      >
-        {state === "gone" ? t("botAccount.gone", { name }) : t("botAccount.off", { account, name })}
-      </Banner>
+    <div role="status">
+      <Fold key={bot.id}>
+        {state !== "ok" && (
+          <div className="pb-2">
+            <Banner
+              place="inset"
+              actions={
+                onChoose === undefined ? undefined : (
+                  <Button size="sm" onClick={onChoose}>
+                    {t("botAccount.choose")}
+                  </Button>
+                )
+              }
+            >
+              {state === "gone"
+                ? t("botAccount.gone", { name })
+                : t("botAccount.off", { account, name })}
+            </Banner>
+          </div>
+        )}
+      </Fold>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useLayoutEffect } from "react";
 import { View } from "react-native";
 import { Quiet, Section, SkeletonRows } from "../components/form.tsx";
+import { AfterRows, Rows } from "../components/Rows.tsx";
 import type { Screens } from "../navigation.tsx";
 import { useBotList, usePresentation } from "../presentation.tsx";
 import { SettingAnchor, SettingsScroll } from "../settings/found.tsx";
@@ -46,28 +47,33 @@ export function ConnectorsScreen({ navigation, route }: Props) {
         <Section title={t("connectors.yours")}>
           {connectors === null ? (
             <SkeletonRows count={1} />
-          ) : connectors.length === 0 ? (
-            <Quiet>{t("connectors.none")}</Quiet>
           ) : (
-            connectors.map((connector) => (
-              <YourRow
-                key={connector.id}
-                connector={connector}
-                bots={grantText(connector.grant, bots, i18n)}
-                onPress={() =>
-                  open({ _tag: "connector", connectorId: connector.id, signIn: false })
-                }
-              />
-            ))
+            <Rows
+              items={connectors}
+              keyOf={(connector) => connector.id}
+              empty={<Quiet>{t("connectors.none")}</Quiet>}
+            >
+              {(connector) => (
+                <YourRow
+                  connector={connector}
+                  bots={grantText(connector.grant, bots, i18n)}
+                  onPress={() =>
+                    open({ _tag: "connector", connectorId: connector.id, signIn: false })
+                  }
+                />
+              )}
+            </Rows>
           )}
         </Section>
       </SettingAnchor>
-      <SettingAnchor setting="skills" section>
-        <SkillsSection
-          bots={bots}
-          onOpen={(skill) => navigation.push("skill", { scope: skill.scope, name: skill.name })}
-        />
-      </SettingAnchor>
+      <AfterRows read={connectors !== null}>
+        <SettingAnchor setting="skills" section>
+          <SkillsSection
+            bots={bots}
+            onOpen={(skill) => navigation.push("skill", { scope: skill.scope, name: skill.name })}
+          />
+        </SettingAnchor>
+      </AfterRows>
     </SettingsScroll>
   );
 }

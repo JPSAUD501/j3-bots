@@ -24,6 +24,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useBots, useI18n, usePresentation } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { SettingAnchor } from "../settings/found";
+import { Fold } from "../Fold";
+import { RowList } from "../RowList";
 import { placeKey } from "../settings/place";
 import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";
@@ -215,39 +217,48 @@ function SecretList({
   const lastUsedText = useLastUsedText();
   return (
     <SettingAnchor setting="secrets" className="flex flex-col gap-3">
-      {list.length === 0 ? (
-        <EmptyLine>{t("secrets.empty")}</EmptyLine>
-      ) : (
-        <>
-          <p className="text-xs text-muted-foreground">{plural("secrets.count", list.length)}</p>
-          <ul className="-mx-2 flex flex-col">
-            {list.map((secret) => {
-              const place: SettingsPlace = {
-                page: "secrets",
-                sub: { _tag: "secret", secretId: secret.id, from: "page" },
-              };
-              return (
-                <li key={secret.id}>
-                  <button
-                    type="button"
-                    data-place={placeKey(place)}
-                    onClick={() => onOpen(place)}
-                    className="flex w-full min-w-0 flex-col items-start rounded-lg px-2 py-2 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    <span className="font-mono text-sm font-medium break-all">{secret.name}</span>
-                    <span className="text-xs break-all text-muted-foreground">
-                      {secretKindText(secret, i18n)}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {accessText(secret.access)} · {lastUsedText(secret)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
+      <div>
+        <Fold>
+          {list.length > 0 && (
+            <p className="pb-3 text-xs text-muted-foreground">
+              {plural("secrets.count", list.length)}
+            </p>
+          )}
+        </Fold>
+        <RowList
+          items={list}
+          keyOf={(secret) => secret.id}
+          className="-mx-2"
+          empty={
+            <div className="px-2">
+              <EmptyLine>{t("secrets.empty")}</EmptyLine>
+            </div>
+          }
+        >
+          {(secret) => {
+            const place: SettingsPlace = {
+              page: "secrets",
+              sub: { _tag: "secret", secretId: secret.id, from: "page" },
+            };
+            return (
+              <button
+                type="button"
+                data-place={placeKey(place)}
+                onClick={() => onOpen(place)}
+                className="flex w-full min-w-0 flex-col items-start rounded-lg px-2 py-2 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <span className="font-mono text-sm font-medium break-all">{secret.name}</span>
+                <span className="text-xs break-all text-muted-foreground">
+                  {secretKindText(secret, i18n)}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {accessText(secret.access)} · {lastUsedText(secret)}
+                </span>
+              </button>
+            );
+          }}
+        </RowList>
+      </div>
       <div>
         <Button size="sm" data-place={placeKey(add)} onClick={() => onOpen(add)}>
           {t("secrets.add")}

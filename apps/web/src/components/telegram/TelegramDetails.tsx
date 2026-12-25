@@ -158,7 +158,8 @@ function OnTelegram({
   const reconnect = useTelegramAction();
   const remove = useTelegramAction();
   const see = (
-    <Button size="sm" onClick={onSee}>
+    // Marked for the way back from the conversation, which gives it the focus again.
+    <Button size="sm" data-place="telegram" onClick={onSee}>
       {t("telegram.details.see")}
     </Button>
   );

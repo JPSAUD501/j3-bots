@@ -50,7 +50,7 @@ export function RoutineRow({
           ? EyeIcon
           : CalendarClockIcon;
   return (
-    <li className="flex items-center gap-1">
+    <div className="flex items-center gap-1">
       <Opens onOpen={onOpen} title={t("routine.runs.hint")}>
         <Icon
           icon={glyph}
@@ -110,7 +110,7 @@ export function RoutineRow({
       <span className="shrink-0 pe-2">
         <Switch checked={routine.enabled} onCheckedChange={onToggle} aria-label={routine.name} />
       </span>
-    </li>
+    </div>
   );
 }
 

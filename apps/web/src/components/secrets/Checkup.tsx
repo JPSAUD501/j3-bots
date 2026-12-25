@@ -7,6 +7,7 @@ import * as DateTime from "effect/DateTime";
 import { ChevronRightIcon, ShieldAlertIcon, ShieldCheckIcon, ShieldOffIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
+import { RowList } from "../RowList";
 import { placeKey } from "../settings/place";
 import { OfflineLine, PlaceLink, SettingSwitch } from "../settings/rows";
 import { Button } from "../ui/button";
@@ -321,38 +322,39 @@ function CheckupGroup({
           <span className="text-xs text-muted-foreground">{found ? hint : none}</span>
         </div>
       </div>
-      {found && (
-        <ul className="-mx-2 flex flex-col ps-6">
-          {logins.map((login) => {
-            const secret = secretOf(login.id);
-            if (secret === undefined || secret.kind._tag !== "login") return null;
-            const place: SettingsPlace = {
-              page: "secrets",
-              sub: { _tag: "secret", secretId: login.id, from: "checkup" },
-            };
-            return (
-              <li key={login.id}>
-                <button
-                  type="button"
-                  data-place={placeKey(place)}
-                  onClick={() => onOpen(place)}
-                  className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="font-mono text-sm break-all">{secret.name}</span>
-                    <span className="text-xs break-all text-muted-foreground">
-                      {secret.kind.origins
-                        .map((origin) => URL.parse(origin)?.host ?? origin)
-                        .join(", ")}
-                    </span>
-                  </span>
-                  <Icon icon={ChevronRightIcon} size="sm" className="text-muted-foreground" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <RowList
+        items={logins.flatMap(({ id }) => {
+          const secret = secretOf(id);
+          return secret?.kind._tag === "login"
+            ? [{ id, name: secret.name, origins: secret.kind.origins }]
+            : [];
+        })}
+        keyOf={(login) => login.id}
+        className="-mx-2 ps-6"
+      >
+        {({ id, name, origins }) => {
+          const place: SettingsPlace = {
+            page: "secrets",
+            sub: { _tag: "secret", secretId: id, from: "checkup" },
+          };
+          return (
+            <button
+              type="button"
+              data-place={placeKey(place)}
+              onClick={() => onOpen(place)}
+              className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="font-mono text-sm break-all">{name}</span>
+                <span className="text-xs break-all text-muted-foreground">
+                  {origins.map((origin) => URL.parse(origin)?.host ?? origin).join(", ")}
+                </span>
+              </span>
+              <Icon icon={ChevronRightIcon} size="sm" className="text-muted-foreground" />
+            </button>
+          );
+        }}
+      </RowList>
     </section>
   );
 }
