@@ -184,15 +184,6 @@ export const siteOrigin = (url: string): string | null => {
     : null;
 };
 
-/**
- * The address of a site that asks for a certificate of the person's. Electron
- * names it by its host and port alone, `site.example:443`, though its typings
- * say a URL (**verified** on Linux, Electron 44.11.6): parsed as it comes, a
- * host is taken for a scheme, and every site for the same one, of no host.
- * Only a secure connection asks for a certificate.
- */
-export const certificateAsker = (hostAndPort: string) => `https://${hostAndPort}`;
-
 // ---------------------------------------------------------------------------
 // A link for another app (decision 0166)
 

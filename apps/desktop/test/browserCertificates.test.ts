@@ -13,7 +13,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { ElectronApplication } from "playwright-core";
+import type { ElectronApplication, Page } from "playwright-core";
 import {
   bubbleOf,
   fakeSite,
@@ -29,17 +29,23 @@ import {
 // the picker hangs from a chip at the start of the address, over the page,
 // names the site and lists the certificates that fit, the one sent holds for
 // that site alone, a site that opens in a new tab, or that a worker asks, is
-// sent nothing unasked, and a prompt on a tab a bot comes on stays for the
-// person, whose Cancel sends none and holds too. The sites are the test's own,
-// and ask in a real handshake: how Electron names one is part of what is checked.
+// sent nothing unasked, a file saved from a link asks in the link's tab, the
+// app's own windows send none, and a prompt on a tab a bot comes on stays for
+// the person, whose Cancel sends none and holds too. The sites are the test's
+// own, and ask in a real handshake: how Electron names one is part of what is
+// checked.
 // The certificates, made as it runs, go in the store of a home of the check's
 // own, which Electron can fill on Linux alone. Needs OpenSSL 3, the web client
 // built and a display (`xvfb-run`), as the smoke does.
 
-/** The page the person starts from, with a link to a site at `port` that opens in a new tab. */
+/**
+ * The page the person starts from, with a link to a site at `port` that opens
+ * in a new tab, and one to a file that another site sends on to a third.
+ */
 const startPage = (port: number) => `<!doctype html><html><head><title>Fake Intranet</title></head>
 <body><h1>Fake Intranet</h1>
-<p><a href="https://files.test:${port}/" target="_blank">Files</a></p></body></html>`;
+<p><a href="https://files.test:${port}/" target="_blank">Files</a></p>
+<a style="position: fixed; left: 0; top: 200px" href="https://staff.test/report">Report</a></body></html>`;
 
 /** A page of a site that asks, named by its host. */
 const sitePage = (host: string) =>
@@ -59,10 +65,15 @@ const askingSites = Effect.gen(function* () {
     Effect.sync(() =>
       NodeHttps.createServer(
         { cert, key, requestCert: true, rejectUnauthorized: false },
-        ({ headers, socket }, response) => {
+        ({ headers, socket, url }, response) => {
           const name =
             socket instanceof NodeTls.TLSSocket ? socket.getPeerCertificate().subject?.CN : null;
           sent.push(`${headers.host ?? ""}: ${name ?? "none"}`);
+          if (url === "/report" && headers.host === "staff.test")
+            return void response
+              .writeHead(302, { connection: "close", location: `https://docs.test:${port}/report` })
+              .end();
+          if (url === "/report") return void response.end("The report");
           // The next request makes a connection of its own, which asks again.
           if (headers["sec-fetch-dest"] !== "document")
             return void response.writeHead(204, { connection: "close" }).end();
@@ -78,7 +89,7 @@ const askingSites = Effect.gen(function* () {
         server.close(() => resume(Effect.void));
       }),
   );
-  const port = yield* Effect.callback<number>((resume) => {
+  const port: number = yield* Effect.callback<number>((resume) => {
     server.once("error", (cause) => resume(Effect.die(cause)));
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
@@ -152,6 +163,36 @@ const runIn = (app: ElectronApplication, site: string, script: string) =>
       },
       { site, script },
     ),
+  );
+
+/** The person picks Save link as… on the report's link in the page that shows `site`, and `file` in the dialog. */
+const savesReport = (app: ElectronApplication, page: Page, site: string, file: string) =>
+  Effect.promise(async () => {
+    await app.evaluate(
+      ({ session, webContents }, { site, file }) => {
+        session
+          .fromPartition("persist:j3-browser")
+          .once("will-download", (_event, item) => item.setSavePath(file));
+        const contents = webContents
+          .getAllWebContents()
+          .find((each) => each.getURL().startsWith(site));
+        for (const type of ["mouseDown", "mouseUp"] as const)
+          contents?.sendInputEvent({ type, x: 10, y: 210, button: "right", clickCount: 1 });
+      },
+      { site, file },
+    );
+    await page.getByRole("menuitem", { name: "Save link as…" }).click({ timeout: STEP });
+  });
+
+/** Has a window of the app's own, as those that reach its server, open `url`. */
+const opensInApp = (app: ElectronApplication, url: string) =>
+  Effect.promise(() =>
+    app.evaluate(async ({ BrowserWindow, session }, url) => {
+      session.defaultSession.setCertificateVerifyProc((_request, callback) => callback(0));
+      const window = new BrowserWindow({ show: false });
+      await window.loadURL(url);
+      window.destroy();
+    }, url),
   );
 
 /** Has the page that shows `site` ask `url` for `count` things at once, as for its pictures, and go on. */
@@ -262,6 +303,23 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
         assert.strictEqual((yield* sent(5))[4], `${files}: Ana at the lab`);
 
+        // A link's file, saved from the page's menu, is sent on to a site that asks: the person
+        // is asked in the link's tab, and nothing is asked for the site they answered.
+        const docs = `docs.test:${asking.port}`;
+        const report = `${profile}/report.txt`;
+        yield* savesReport(app, page, site, report);
+        yield* Effect.promise(() => sendsLabs(docs));
+        assert.deepStrictEqual((yield* sent(7)).slice(5), [toStaff, `${docs}: Ana at the lab`]);
+        const saved = yield* fs
+          .readFileString(report)
+          .pipe(Effect.retry(Schedule.spaced("100 millis")), Effect.timeout(STEP));
+        assert.strictEqual(saved, "The report");
+
+        // A window of the app's own has no one to ask, and reaches a site that can do without.
+        const own = `own.test:${asking.port}`;
+        yield* opensInApp(app, `https://${own}/`);
+        assert.strictEqual((yield* sent(8))[7], `${own}: none`);
+
         // Another site asks, a worker first: nothing goes before the person answers for it, the
         // worker's request leaves it theirs to answer, and as a bot comes on the tab the prompt
         // stays for them.
@@ -282,16 +340,16 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         yield* browser.tools.act(Server.by(bot.id), tab.ref, { action: "click", locator: "h1" });
         assert.isTrue(yield* Effect.promise(() => prompt.isVisible()));
-        assert.strictEqual(asking.sent.length, 5);
+        assert.strictEqual(asking.sent.length, 8);
 
         // Cancel sends none, and that holds for the site too.
         yield* Effect.promise(async () => {
           await prompt.getByRole("button", { name: "Cancel" }).click({ timeout: STEP });
           await prompt.waitFor({ state: "hidden", timeout: STEP });
         });
-        assert.strictEqual((yield* sent(6))[5], `${vpn}: none`);
+        assert.strictEqual((yield* sent(9))[8], `${vpn}: none`);
         yield* asks(app, site, `https://${vpn}/`);
-        assert.strictEqual((yield* sent(7))[6], `${vpn}: none`);
+        assert.strictEqual((yield* sent(10))[9], `${vpn}: none`);
       }),
     { timeout: 180_000 },
   );

@@ -27,6 +27,7 @@ import {
   webContents as allWebContents,
   type WebFrameMain,
 } from "electron";
+import type { CertificateReply } from "../clientCertificates.ts";
 import { framesOf } from "./frames.ts";
 import type { PageDialogs } from "./pageDialogs.ts";
 import { appScheme } from "./policy.ts";
@@ -110,7 +111,7 @@ export interface PagePermissions {
   /**
    * The site at `url` asks `tab`'s page for a certificate of the person's
    * among `certificates`: the one they chose for the site this run, or the
-   * one they choose now, or none (`null`).
+   * one they choose now, or none. Its request is cancelled where they never answer.
    */
   readonly chooseCertificate: (
     tab: PermissionTab,
@@ -118,6 +119,8 @@ export interface PagePermissions {
     certificates: ReadonlyArray<Certificate>,
     answer: CertificateAnswer,
   ) => void;
+  /** Whether the person chose what the site at `url` is sent this run, in `tab`'s partition. */
+  readonly certificateChosen: (tab: PermissionTab, url: string) => boolean;
   /** `origin` asks again before it opens a link of `scheme` in its app, in `tab`'s partition or the shared one. */
   readonly askApp: (tab: PermissionTab | null, origin: string, scheme: string) => void;
 }
@@ -252,8 +255,8 @@ const notificationsOf = async (contents: WebContents) =>
 
 // ---------------------------------------------------------------------------
 
-/** Sends a site the certificate the person chose for it, or none. */
-type CertificateAnswer = (certificate: Certificate | null) => void;
+/** Sends a site what the person chose for it, or cancels its request, unanswered. */
+type CertificateAnswer = (reply: CertificateReply) => void;
 
 /** A prompt waiting for the person, with what its answer does. */
 interface Pending {
@@ -945,7 +948,7 @@ export const makePagePermissions = (options: {
     },
     chooseCertificate: (tab, url, offered, answer) => {
       const origin = siteOrigin(url);
-      if (origin === null || offered.length === 0) return answer(null);
+      if (origin === null || offered.length === 0) return answer("none");
       const { session } = tab.contents;
       const kept = certificates.get(session) ?? new Map<string, string | null>();
       certificates.set(session, kept);
@@ -956,7 +959,7 @@ export const makePagePermissions = (options: {
         return typeof id === "string" ? byId(id) : id;
       };
       const already = chosen();
-      if (already !== undefined) return answer(already);
+      if (already !== undefined) return answer(already ?? "none");
       // The pop-up is on its way from a tab that closed: nowhere to ask, and none is sent unasked.
       if (options.askedIn(tab.ref) === null) return tab.contents.close();
       const entry = follow(tab);
@@ -965,8 +968,8 @@ export const makePagePermissions = (options: {
       const same = entry.pending.find((pending) => pending.asks === asks);
       if (same?.joinCertificate !== undefined) return same.joinCertificate(answer);
       const waiting = [answer];
-      const settle = (certificate: Certificate | null) => {
-        for (const each of waiting.splice(0)) each(certificate);
+      const settle = (reply: CertificateReply) => {
+        for (const each of waiting.splice(0)) each(reply);
       };
       const queued = queue(entry, {
         prompt: {
@@ -987,21 +990,26 @@ export const makePagePermissions = (options: {
         forPerson: true,
         settle: (given) => {
           const picked = given._tag === "choose" ? (byId(given.choice) ?? null) : null;
-          settle(picked);
+          // Not answered, nothing is kept for the site, here or by Chromium.
+          if (picked === null && given._tag !== "block") return settle("cancel");
+          settle(picked ?? "none");
           // Chosen or turned down by the person, it holds for the site until the app quits, and
           // answers what the site asks on the other tabs.
-          if (picked === null && given._tag !== "block") return;
           kept.set(origin, picked?.fingerprint ?? null);
           recheck(origin);
         },
         recheck: () => {
           const now = chosen();
           if (now === undefined) return false;
-          settle(now);
+          settle(now ?? "none");
           return true;
         },
       });
-      if (!queued) answer(null);
+      if (!queued) answer("cancel");
+    },
+    certificateChosen: (tab, url) => {
+      const origin = siteOrigin(url);
+      return origin !== null && certificates.get(tab.contents.session)?.has(origin) === true;
     },
     forget: (tab, origin) => {
       if (siteOrigin(origin) !== origin) return;

@@ -152,6 +152,7 @@ import {
   WebContentsView,
 } from "electron";
 import { followFill, type WindowFill } from "../appearance.ts";
+import { answerPageless, certificateAsker, replyWith } from "../clientCertificates.ts";
 import { electronFetch, electronFetchUpTo } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import { externalUrl } from "../navigation.ts";
@@ -230,7 +231,7 @@ import {
   makeDesktopBrowser,
   type SleepingTab,
 } from "./host.ts";
-import { certificateAsker, siteOrigin } from "./permissions.ts";
+import { siteOrigin } from "./permissions.ts";
 import { makeKept } from "./kept.ts";
 import { linkToServer, type ServerLink } from "./link.ts";
 import { certificateOf, makePageCertificates } from "./certificates.ts";
@@ -1248,12 +1249,7 @@ export const serveBrowser = (options: {
         page.contents.on("select-client-certificate", (asked, hostAndPort, offered, send) => {
           asked.preventDefault();
           const site = certificateAsker(hostAndPort);
-          permissions.chooseCertificate(page, site, offered, (certificate) => {
-            if (certificate !== null) send(certificate);
-            // Electron's typings ask for a certificate; called with none, it sends none
-            // (**Read** in Electron 44's `electron_api_app.cc`, `OnClientCertificateSelected`).
-            else Reflect.apply(send, undefined, []);
-          });
+          permissions.chooseCertificate(page, site, offered, (reply) => replyWith(send, reply));
         });
       },
       pageSleep,
@@ -1325,6 +1321,22 @@ export const serveBrowser = (options: {
         privateEnded: downloads.forgetPrivate,
       },
     }).pipe(Effect.orDie);
+    // Electron ties a download the app begins, as Save link as… does, to no page: its site asks
+    // the person in the tab they began it in.
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        answerPageless((site, offered, reply) => {
+          const ref = downloads.askedIn(site);
+          const tab = ref === null ? undefined : browser.tab(ref);
+          // Chromium sends what was chosen in the tab's partition with no event: with one, the
+          // request is another partition's, as a private window's worker.
+          if (tab === undefined || permissions.certificateChosen(tab, site)) return false;
+          permissions.chooseCertificate(tab, site, offered, reply);
+          return true;
+        }),
+      ),
+      (stop) => Effect.sync(stop),
+    );
 
     const zooms = yield* makeZoomStore(path.join(userData, "browser-zoom.json"));
 
@@ -3960,7 +3972,7 @@ export const serveBrowser = (options: {
         case "saveAs":
           // The person's, which asks where to save it.
           runFork(browser.personUsed(ref));
-          downloads.saveAs(action.url);
+          downloads.saveAs(action.url, ref);
           return contents.downloadURL(action.url);
         case "copyImage":
           return contents.copyImageAt(params.x, params.y);
@@ -4668,11 +4680,9 @@ export const serveBrowser = (options: {
       downloads: (asked, from) => {
         const kind = kindOfSender(from);
         if (kind === null) return;
-        downloads.command(
-          asked,
-          kind,
-          from === "main" ? options.main : (panes.get(from)?.window ?? null),
-        );
+        const window = from === "main" ? options.main : panes.get(from)?.window;
+        const tab = from === "main" ? null : strip.front(from);
+        downloads.command(asked, kind, window === undefined ? null : { window, tab });
       },
       forgetDownloads: downloads.forget,
       openPopup: (tab, id) => {

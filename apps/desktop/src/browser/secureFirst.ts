@@ -6,9 +6,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { WebContents } from "electron";
+import { certificateAsker } from "../clientCertificates.ts";
 import { usesHsts } from "./certificates.ts";
 import { asksToLeave, type PageDialogs } from "./pageDialogs.ts";
-import { certificateAsker } from "./permissions.ts";
 
 // A page the person types or follows to at a plain `http:` address is asked
 // for over `https:` first, as Chrome's HTTPS-First mode asks. A site with no
