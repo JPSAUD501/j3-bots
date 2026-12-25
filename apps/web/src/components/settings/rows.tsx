@@ -250,11 +250,6 @@ export function SettingChoice<Value extends string>({
   );
 }
 
-/** Something to do rather than to choose: its button stands where a control would. */
-export function SettingAction({ action, ...row }: RowProps & { readonly action: ReactNode }) {
-  return <SettingRow {...row} fit="content" renderControl={() => action} />;
-}
-
 /**
  * The way to a place one level down: its name, how it stands, and the chevron
  * that says it opens. Focus comes back to it with the page.

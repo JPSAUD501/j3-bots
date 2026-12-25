@@ -15,7 +15,7 @@ import { ConnectorTile, ServerLine } from "./parts";
 import { scopeKey, type SkillPlace } from "./Skills";
 
 /** What a row of the list opens: one connector or one skill. */
-export type ConnectorsOpened = Exclude<ConnectorsPlace, { readonly _tag: "home" }> | SkillPlace;
+type ConnectorsOpened = Exclude<ConnectorsPlace, { readonly _tag: "home" }> | SkillPlace;
 
 /** T3 Code as every list of connectors draws it. */
 export const T3_CODE_GLYPH = ConnectorGlyph.make("terminal");
