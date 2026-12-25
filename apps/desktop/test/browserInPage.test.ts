@@ -486,6 +486,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
                 .getByRole("navigation", { name: "Settings sections" })
                 .getByRole("button", { name: "Browser" })
                 .click({ timeout: STEP });
+              await main.getByRole("button", { name: "Languages" }).click({ timeout: STEP });
               await main.getByRole("switch", { name: "Check spelling" }).click({ timeout: STEP });
               const language = (name: string) => main.getByRole("checkbox", { name });
               await language("Português (Brasil)").click({ timeout: STEP });

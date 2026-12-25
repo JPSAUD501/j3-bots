@@ -111,7 +111,7 @@ The sign-ins are kept on the server, sealed under the secrets' key ([Server: sig
 
 ### Your own Chrome
 
-With the J3 Bots app on your computer, **J3 Link for Chrome** links your own Chrome, Edge or Brave ([decision 0141](../decisions/0141-the-persons-own-chrome-shares-chosen-sites-through-an-extension-the-desktop-relays.md)). **Settings → Browser** sets it up and lists each browser you linked, under the name you give its profile in the extension ("Chrome · Work").
+With the J3 Bots app on your computer, **J3 Link for Chrome** links your own Chrome, Edge or Brave ([decision 0141](../decisions/0141-the-persons-own-chrome-shares-chosen-sites-through-an-extension-the-desktop-relays.md)). **Settings → Browser → Bring in from another browser** sets it up and lists each browser you linked, under the name you give its profile in the extension ("Chrome · Work").
 
 - **Sites.** Share a site from the extension's button, and you and your bots stay signed in to it there and in J3 Bots.
 - **Bookmarks.** Turn them on, in the extension or in Settings, and your bookmarks bar and other bookmarks are the same in that browser and in J3 Bots, both ways, as you change them on either side ([decision 0171](../decisions/0171-the-persons-own-chrome-keeps-its-bookmarks-and-history-in-step-through-j3-link.md)). The first time, what both have in the same folder is kept once. Bots can search them, as every bookmark. On one computer, one profile's bookmarks are kept in step at a time: turning them on in another profile turns them off in the first.

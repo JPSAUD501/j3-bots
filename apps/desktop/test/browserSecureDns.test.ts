@@ -15,7 +15,7 @@ import type { ElectronApplication } from "playwright-core";
 import { launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
 
 // Secure DNS in the desktop app (decision 0161), as the person sets it in
-// Settings → Browser → Security: a service picked from the list is the one
+// Settings → Browser → Privacy and security: a service picked from the list is the one
 // Electron's resolver asks, and is kept for the computer; an address that is
 // not https: is refused, and changes nothing; turned off, the computer's
 // resolver alone is asked. What the app hands `app.configureHostResolver` is
@@ -88,6 +88,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             .getByRole("navigation", { name: "Settings sections" })
             .getByRole("button", { name: "Browser" })
             .click({ timeout: STEP });
+          await main.getByRole("button", { name: "Privacy and security" }).click({ timeout: STEP });
           await main
             .getByRole("combobox", { name: "Look up with" })
             .selectOption({ label: "Quad9 (9.9.9.9)" }, { timeout: STEP });

@@ -27,14 +27,14 @@ const en: Strings = {
   state: {
     connecting: "Reaching J3 Bots…",
     noHost:
-      "J3 Bots hasn't set up this browser yet. In J3 Bots, open Settings → Browser and follow the steps for Chrome, Edge and Brave.",
+      "J3 Bots hasn't set up this browser yet. In J3 Bots, open Settings → Browser → Bring in from another browser and follow the steps for Chrome, Edge and Brave.",
     appClosed: "J3 Bots isn't running on this computer. Open it to keep your sites in step.",
     asking: "Confirm in J3 Bots to link this browser.",
     linked: "Linked with J3 Bots.",
     waiting: "Linked. J3 Bots isn't connected to its server right now.",
     declined: "J3 Bots didn't link this browser.",
     otherProtocol:
-      "This J3 Link doesn't match your J3 Bots. Update it from J3 Bots → Settings → Browser.",
+      "This J3 Link doesn't match your J3 Bots. Update it from J3 Bots → Settings → Browser → Bring in from another browser.",
     unlinked: "Not linked.",
   },
   shared: "Shared sites",
@@ -58,14 +58,14 @@ const ptBR: Strings = {
   state: {
     connecting: "Procurando o J3 Bots…",
     noHost:
-      "O J3 Bots ainda não preparou este navegador. No J3 Bots, abra Configurações → Navegador e siga os passos para Chrome, Edge e Brave.",
+      "O J3 Bots ainda não preparou este navegador. No J3 Bots, abra Configurações → Navegador → Trazer de outro navegador e siga os passos para Chrome, Edge e Brave.",
     appClosed: "O J3 Bots não está aberto neste computador. Abra-o para manter seus sites em dia.",
     asking: "Confirme no J3 Bots para vincular este navegador.",
     linked: "Vinculado ao J3 Bots.",
     waiting: "Vinculado. O J3 Bots não está conectado ao servidor agora.",
     declined: "O J3 Bots não vinculou este navegador.",
     otherProtocol:
-      "Este J3 Link não combina com o seu J3 Bots. Atualize-o em J3 Bots → Configurações → Navegador.",
+      "Este J3 Link não combina com o seu J3 Bots. Atualize-o em J3 Bots → Configurações → Navegador → Trazer de outro navegador.",
     unlinked: "Não vinculado.",
   },
   shared: "Sites compartilhados",

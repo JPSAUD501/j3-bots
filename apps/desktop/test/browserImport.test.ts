@@ -212,6 +212,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             .getByRole("navigation", { name: "Settings sections" })
             .getByRole("button", { name: "Browser" })
             .click({ timeout: STEP });
+          await page
+            .getByRole("button", { name: "Bring in from another browser" })
+            .click({ timeout: STEP });
           await page.getByRole("radio", { name: "Google Chrome · Ana" }).click({ timeout: STEP });
           await page.getByText("History: 3 pages").waitFor({ timeout: STEP });
           await page.getByText("Bookmarks: 2 bookmarks").waitFor({ timeout: STEP });
