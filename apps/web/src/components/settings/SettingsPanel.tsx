@@ -3,15 +3,14 @@ import {
   connectorNeedsYou,
   hubNeedsYou,
   providersNeedYou,
+  setUpAccounts,
 } from "@j3-bots/client-runtime/presentation";
 import {
-  type NamedSubPage,
   offeredPages,
   offeredSettings,
   type SettingsPage,
   type SettingsPlace,
   settingsPageWords,
-  type SettingsSubPage,
   settingsSubPageWords,
 } from "@j3-bots/client-runtime/settings";
 import { type WebSettingId, webSettings } from "@j3-bots/client-runtime/settings/web";
@@ -94,17 +93,34 @@ const needsYou = (page: SettingsPage, { data, intents }: SettingsProps): boolean
   }
 };
 
-const isNamed = (sub: SettingsSubPage["_tag"]): sub is NamedSubPage =>
-  sub !== "account" && sub !== "connector" && sub !== "skill";
-
-/** Whether `place` can be shown: its page is offered, and for a sub-page of settings, one of them. */
-const isOffered = (place: SettingsPlace, offered: ReadonlySet<WebSettingId>): boolean => {
-  const sub = place.sub?._tag;
-  const named = sub !== undefined && isNamed(sub) ? sub : null;
-  return [...offered].some((id) => {
-    const at: SettingsPlace = webSettings[id].place;
-    return at.page === place.page && (named === null || at.sub?._tag === named);
-  });
+/**
+ * Where Settings can be of what was asked: null where the page is not
+ * offered, and the page itself where what was to open under it is not, or is
+ * gone, as an account just removed.
+ */
+const placeOffered = (
+  asked: SettingsPlace,
+  offered: ReadonlySet<WebSettingId>,
+  { engine }: SettingsData,
+): SettingsPlace | null => {
+  const places = [...offered].map((id): SettingsPlace => webSettings[id].place);
+  if (!places.some(({ page }) => page === asked.page)) return null;
+  const { sub } = asked;
+  if (sub === null) return asked;
+  const there = () => {
+    switch (sub._tag) {
+      case "account":
+        return (
+          engine === null || setUpAccounts(engine).some((e) => e.provider.id === sub.providerId)
+        );
+      case "connector":
+      case "skill":
+        return true;
+      default:
+        return places.some((place) => place.page === asked.page && place.sub?._tag === sub._tag);
+    }
+  };
+  return there() ? asked : { page: asked.page, sub: null };
 };
 
 /** Moves focus with the place shown: into what opened, and back to the row or link that opened it. */
@@ -157,7 +173,7 @@ export function SettingsPanel({
   const offered = offeredSettings(webSettings, webSettingsContext({ data, intents }));
   const groups = offeredPages(webSettings, offered);
   const asked = data.settingsPlace;
-  const opened = asked !== null && isOffered(asked, offered) ? asked : null;
+  const opened = asked === null ? null : placeOffered(asked, offered, data);
   const first = groups[0]?.[0];
   const shown: SettingsPlace | null =
     opened ?? (wide && first !== undefined ? { page: first, sub: null } : null);

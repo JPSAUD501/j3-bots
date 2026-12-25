@@ -4,34 +4,15 @@ import {
   type Device,
   isLoopbackHost,
   type DeviceId,
-  type EngineStatus,
-  type IdleCompaction,
   type PairingCode,
   PairingLink,
-  type ProviderStatus,
   type ServerOrigin,
   type Settings,
 } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
-import { ChevronRightIcon } from "lucide-react";
 import { useId, useState } from "react";
-import {
-  type HarnessSettingsChanges,
-  type PairingOffer,
-  qrOrigin,
-  type SettingsSaves,
-} from "@j3-bots/client-runtime";
-import {
-  accountsCheckedAt,
-  aiAccountProvider,
-  canSetUpAccounts,
-  clockTime,
-  connectorNeedsYou,
-  connectorTone,
-  installsHarnesses,
-  ownHarness,
-  setUpAccounts,
-} from "@j3-bots/client-runtime/presentation";
+import { type PairingOffer, qrOrigin, type SettingsSaves } from "@j3-bots/client-runtime";
+import { clockTime, connectorNeedsYou, connectorTone } from "@j3-bots/client-runtime/presentation";
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import { useI18n, usePresentation } from "../app/context";
 import type {
@@ -41,28 +22,13 @@ import type {
   RemoteServerUpdate,
   UpdateChannelSetting,
 } from "../shell/data";
-import { cn } from "../lib/cn";
-import {
-  activityTime,
-  engineProblem,
-  providerCheckChoices,
-  providerCheckText,
-  screenAccountChoices,
-  timeInSentence,
-} from "@j3-bots/client-runtime/wording";
+import { activityTime } from "@j3-bots/client-runtime/wording";
 import { AppUpdate } from "./AppUpdate";
 import { BrowserSection } from "./BrowserSettings";
 import { updateHasDetails } from "./ConnectionBanner";
 import { ServerUpdateRow } from "./ServerUpdate";
 import { UpdateChannelChoice } from "./UpdateChannelChoice";
 import { WhatsNewSection } from "./WhatsNew";
-import { Collapsible } from "@base-ui/react/collapsible";
-import { AiAccountList, type ConnectPlace, connectPlaceOf, useWebAiConnect } from "./AiConnect";
-import { SetUpAccountList } from "./AiAccountSetup";
-import { EndpointForm } from "./ProviderSetup";
-import { ProviderRow } from "./EmptyStates";
-import { OwnHarnessLine, type ProviderActions } from "./ProviderFix";
-import { ProviderUpdate } from "./ProviderUpdate";
 import { ChangeServer } from "./ServerAddress";
 import { LeftHere, MoveToAnotherServer, StopUsingComputer, UseThisComputer } from "./LocalMode";
 import { PairingQr } from "./PairingQr";
@@ -83,9 +49,9 @@ import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 import { PrivacySection } from "./Privacy";
 import { Select } from "./ui/select";
-import { Icon } from "./ui/icon";
 import { AppearancePage } from "./settings/Appearance";
 import { NotificationsPage } from "./settings/Notifications";
+import { AccountPage, AccountsAdvancedPage, AccountsPage } from "./settings/Accounts";
 import { GeneralPage } from "./settings/General";
 import { PlaceLink } from "./settings/rows";
 import type { SettingsData, SettingsIntents, SettingsProps } from "./settings/props";
@@ -150,25 +116,14 @@ export function PlaceBody({
       );
     }
     case "accounts":
-      return (
-        <EngineSection
-          engine={data.engine}
-          stale={data.engineStale}
-          actions={intents.providerActions}
-          harnessSettings={{
-            settings: data.settings,
-            save: data.settingsSaves.harnesses,
-            connected: data.connected,
-            onSave: intents.updateSettings,
-          }}
-          connect={connectPlaceOf(
-            intents.providerSetup === undefined
-              ? undefined
-              : { ...intents.providerSetup, signIns: data.signIns },
-            intents.serverUpdate?.view,
-          )}
-        />
-      );
+      switch (place.sub?._tag) {
+        case "advanced":
+          return <AccountsAdvancedPage data={data} intents={intents} />;
+        case "account":
+          return <AccountPage providerId={place.sub.providerId} data={data} intents={intents} />;
+        case undefined:
+          return <AccountsPage data={data} intents={intents} />;
+      }
     case "usage":
       return (
         <UsageSection
@@ -305,296 +260,6 @@ export function PlaceBody({
 }
 
 /**
- * Whether J3 Bots can run bots, and if not, why and what to do; then each AI
- * account, with the same way to connect it as the first run, where it
- * connects (`connect`), and any other provider. Disconnected, it is what the
- * server last reported, muted and said to be so.
- */
-export function EngineSection({
-  engine,
-  stale,
-  actions,
-  harnessSettings,
-  connect = { _tag: "server" },
-}: {
-  engine: EngineStatus | null;
-  stale: boolean;
-  actions: ProviderActions;
-  harnessSettings?: HarnessSettingsProps;
-  connect?: ConnectPlace;
-}) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  if (engine === null) {
-    return (
-      <Section>
-        <SkeletonRows />
-      </Section>
-    );
-  }
-  const problem = engineProblem(engine, i18n);
-  const others = engine.providers.filter((provider) => provider.harness === "other");
-  return (
-    <Section>
-      {stale && <p className="text-xs text-muted-foreground">{t("settings.engine.lastKnown")}</p>}
-      {problem === null ? (
-        <p className={cn("text-sm", stale && "text-muted-foreground")}>
-          {t("settings.engine.ready", { version: engine.pinnedVersion })}
-        </p>
-      ) : (
-        <div className="flex flex-col gap-1">
-          {/* Starting, or downloading, is on its way rather than blocked. */}
-          <p
-            className={cn(
-              "text-sm font-medium tabular-nums",
-              stale
-                ? "text-muted-foreground"
-                : engine.state._tag === "starting"
-                  ? "text-foreground"
-                  : "text-blocked",
-            )}
-          >
-            {problem.title}
-          </p>
-          <p className="text-sm text-muted-foreground">{problem.body}</p>
-        </div>
-      )}
-      {problem === null && !stale && <AccountsChecked engine={engine} actions={actions} />}
-      <AiAccounts engine={engine} stale={stale} actions={actions} connect={connect} />
-      {others.length > 0 && (
-        <ul className="flex flex-col gap-1.5 text-sm">
-          {others.map((provider) => (
-            <ProviderRow
-              key={provider.id}
-              provider={provider}
-              place={connect._tag === "here" ? "this-computer" : "server"}
-              actions={actions}
-              stale={stale}
-            />
-          ))}
-        </ul>
-      )}
-      {harnessSettings !== undefined && installsHarnesses(engine) && (
-        <HarnessSwitch setting="autoUpdateHarnesses" {...harnessSettings} />
-      )}
-      {harnessSettings !== undefined && <ScreenAccount engine={engine} {...harnessSettings} />}
-      {!stale && <AccountsAdvanced harnessSettings={harnessSettings} connect={connect} />}
-    </Section>
-  );
-}
-
-/**
- * When the engine last checked the accounts, and Check again, which checks
- * every account that is on now. From a server that says when it checked.
- */
-function AccountsChecked({
-  engine,
-  actions,
-}: {
-  readonly engine: EngineStatus;
-  readonly actions: ProviderActions;
-}) {
-  const ctx = usePresentation();
-  const { t } = ctx.i18n;
-  const [asking, setAsking] = useState<"idle" | "asking" | "failed">("idle");
-  const checkedAt = accountsCheckedAt(engine);
-  if (checkedAt === null) return null;
-  const checkAll = () => {
-    setAsking("asking");
-    const on = setUpAccounts(engine).filter(({ setup }) => setup.enabled);
-    void Promise.all(on.map(({ provider }) => actions.recheck(provider.id))).then((took) =>
-      setAsking(took.every(Boolean) ? "idle" : "failed"),
-    );
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <p role="status" className="text-xs text-muted-foreground">
-        {asking === "asking"
-          ? t("accounts.checking")
-          : asking === "failed"
-            ? t("accounts.checkFailed")
-            : t("accounts.checked", { when: timeInSentence(checkedAt, ctx) })}
-      </p>
-      <Button variant="ghost-muted" size="sm" disabled={asking === "asking"} onClick={checkAll}>
-        {t("accounts.checkAgain")}
-      </Button>
-    </div>
-  );
-}
-
-const idleCompactions: ReadonlyArray<IdleCompaction> = ["before-cache-expires", "on-return", "off"];
-
-/**
- * What applies to every account, folded under one Advanced at the foot of
- * the page: how often they are checked, when a waiting bot's context is
- * compacted and whether it compacts in the background, each saved as it is
- * chosen, from a server that offers them; and, in the app on the server's
- * own computer, an endpoint instead of the accounts' sign-ins.
- */
-function AccountsAdvanced({
-  harnessSettings,
-  connect,
-}: {
-  readonly harnessSettings: HarnessSettingsProps | undefined;
-  readonly connect: ConnectPlace;
-}) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const checksId = useId();
-  const compactionId = useId();
-  const settings = harnessSettings?.settings ?? null;
-  const minutes = settings?.providerCheckMinutes;
-  const compaction = settings?.idleCompaction;
-  const background = settings?.backgroundCompaction;
-  const offered =
-    harnessSettings !== undefined && minutes !== undefined && compaction !== undefined;
-  if (!offered && connect._tag !== "here") return null;
-  const { save, connected, onSave } = harnessSettings ?? {};
-  const saving = save?._tag === "saving";
-  const readOnly = saving || connected !== true;
-  const shownMinutes = (saving ? save.changes.providerCheckMinutes : undefined) ?? minutes;
-  const shownCompaction = (saving ? save.changes.idleCompaction : undefined) ?? compaction;
-  const shownBackground = (saving ? save.changes.backgroundCompaction : undefined) ?? background;
-  const choose = (changes: HarnessSettingsChanges) => {
-    if (!readOnly) onSave?.({ section: "harnesses", changes });
-  };
-  return (
-    <Collapsible.Root className="w-full text-start">
-      <Collapsible.Trigger className="pressable group -ms-2 flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-        <Icon
-          icon={ChevronRightIcon}
-          size="sm"
-          className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
-        />
-        {t("providers.endpoint.open")}
-      </Collapsible.Trigger>
-      <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-opacity">
-        <div className="flex flex-col gap-4 pt-2 pb-1">
-          {offered && shownMinutes !== undefined && shownCompaction !== undefined && (
-            <>
-              <div className="flex flex-col gap-1">
-                <label htmlFor={checksId} className="text-xs">
-                  {t("accounts.checks")}
-                </label>
-                <Select
-                  id={checksId}
-                  value={shownMinutes}
-                  aria-readonly={readOnly}
-                  onChange={(event) =>
-                    choose({ providerCheckMinutes: Number(event.currentTarget.value) })
-                  }
-                >
-                  {providerCheckChoices(shownMinutes).map((each) => (
-                    <option key={each} value={each}>
-                      {providerCheckText(each, i18n)}
-                    </option>
-                  ))}
-                </Select>
-                <p className="text-2xs text-pretty text-muted-foreground">
-                  {t("accounts.checks.hint")}
-                </p>
-              </div>
-              <div className="flex flex-col gap-1">
-                <label htmlFor={compactionId} className="text-xs">
-                  {t("accounts.compaction")}
-                </label>
-                <Select
-                  id={compactionId}
-                  value={shownCompaction}
-                  aria-readonly={readOnly}
-                  onChange={(event) => {
-                    const chosen = idleCompactions.find(
-                      (each) => each === event.currentTarget.value,
-                    );
-                    if (chosen !== undefined) choose({ idleCompaction: chosen });
-                  }}
-                >
-                  {idleCompactions.map((each) => (
-                    <option key={each} value={each}>
-                      {t(`accounts.compaction.${each}`)}
-                    </option>
-                  ))}
-                </Select>
-                <p className="text-2xs text-pretty text-muted-foreground">
-                  {t(`accounts.compaction.${shownCompaction}.hint`)}
-                </p>
-              </div>
-              {shownBackground !== undefined && (
-                <SwitchRow
-                  label={t("accounts.backgroundCompaction")}
-                  hint={t("accounts.backgroundCompaction.hint")}
-                  checked={shownBackground}
-                  readOnly={readOnly}
-                  onChange={(on) => choose({ backgroundCompaction: on })}
-                />
-              )}
-              {save?._tag === "failed" &&
-                (save.changes.providerCheckMinutes !== undefined ||
-                  save.changes.idleCompaction !== undefined ||
-                  save.changes.backgroundCompaction !== undefined) && (
-                  <p role="alert" className="text-xs text-blocked">
-                    {t("settings.saveFailed")}
-                  </p>
-                )}
-            </>
-          )}
-          {connect._tag === "here" && <EndpointForm onConnect={connect.setup.connectEndpoint} />}
-        </div>
-      </Collapsible.Panel>
-    </Collapsible.Root>
-  );
-}
-
-/**
- * Each AI account, one row each: where it stands with its one button beside
- * it, and once it is connected, the version it runs, with Update when a
- * newer one is out; and, in the app on the server's own computer, an
- * endpoint instead, folded away.
- */
-function AiAccounts({
-  engine,
-  stale,
-  actions,
-  connect,
-}: {
-  engine: EngineStatus;
-  stale: boolean;
-  actions: ProviderActions;
-  connect: ConnectPlace;
-}) {
-  const ai = useWebAiConnect({ engine, connect, actions });
-  const version = (provider: ProviderStatus | undefined) => {
-    if (provider === undefined) return null;
-    const own = ownHarness(provider);
-    return own === null ? (
-      <ProviderUpdate provider={provider} onUpdate={actions.update} />
-    ) : (
-      <OwnHarnessLine own={own} actions={actions} />
-    );
-  };
-  return (
-    <>
-      {canSetUpAccounts(engine) ? (
-        <SetUpAccountList
-          ai={ai}
-          engine={engine}
-          actions={actions}
-          stale={stale}
-          version={(entry) => version(entry.provider)}
-        />
-      ) : (
-        <AiAccountList
-          ai={ai}
-          paths
-          stale={stale}
-          extra={(account) => version(aiAccountProvider(engine, account))}
-        />
-      )}
-    </>
-  );
-}
-
-/**
  * The services bots can use: how many work and how many wait on the
  * operator, and the screen that manages them.
  */
@@ -630,122 +295,6 @@ export function ConnectorsSection({
         {t("settings.connectors.open")}
       </Button>
     </Section>
-  );
-}
-
-interface HarnessSettingsProps {
-  readonly settings: Settings | null;
-  readonly save: SettingsSaves["harnesses"];
-  readonly connected: boolean;
-  readonly onSave: SettingsIntents["updateSettings"];
-}
-
-/** The harness settings the AI page offers as switches, and the words of each. */
-const harnessSwitches = {
-  autoUpdateHarnesses: {
-    label: "settings.engine.autoUpdate",
-    hint: "settings.engine.autoUpdate.body",
-  },
-} as const;
-
-/**
- * One of what the harnesses do on their own: whether the server keeps its
- * own copies of Claude Code and Codex up to date, or whether they guess the
- * operator's next message. Saves at once, as the notification switches do; a
- * server that predates the setting shows nothing.
- */
-function HarnessSwitch({
-  setting,
-  settings,
-  save,
-  connected,
-  onSave,
-}: HarnessSettingsProps & { readonly setting: keyof typeof harnessSwitches }) {
-  const { t } = useI18n();
-  const saving = save._tag === "saving";
-  // A save under way when Settings opened is followed by the switch it changes.
-  const [watching, setWatching] = useState(saving && save.changes[setting] !== undefined);
-  const current = settings === null ? null : settings[setting];
-  if (current === null) return null;
-  const words = harnessSwitches[setting];
-  return (
-    <div className="flex flex-col gap-1">
-      <SwitchRow
-        label={t(words.label)}
-        hint={t(words.hint)}
-        checked={(saving ? save.changes[setting] : undefined) ?? current}
-        readOnly={saving || !connected}
-        onChange={(on) => {
-          if (saving || !connected) return;
-          setWatching(true);
-          onSave({ section: "harnesses", changes: { [setting]: on } });
-        }}
-      />
-      <p role="status" className="text-xs text-blocked empty:sr-only">
-        {/* Only under the switch whose save failed: the two share one save. */}
-        {watching &&
-          save._tag === "failed" &&
-          save.changes[setting] !== undefined &&
-          t("settings.saveFailed")}
-      </p>
-    </div>
-  );
-}
-
-/**
- * The account a bot on the person's screen runs on (decision 0192). Saves as
- * it is chosen; a server that predates it shows nothing.
- */
-function ScreenAccount({
-  engine,
-  settings,
-  save,
-  connected,
-  onSave,
-}: HarnessSettingsProps & { readonly engine: EngineStatus }) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const id = useId();
-  const saving = save._tag === "saving";
-  // A save under way when Settings opened is followed by the choice it changes.
-  const [watching, setWatching] = useState(saving && save.changes.screenProvider !== undefined);
-  const current = settings?.screenProvider;
-  if (current === undefined) return null;
-  const chosen =
-    saving && save.changes.screenProvider !== undefined ? save.changes.screenProvider : current;
-  const choices = screenAccountChoices(engine, chosen, i18n);
-  if (choices.length === 0) return null;
-  const readOnly = saving || !connected;
-  return (
-    <div className="flex w-full flex-col gap-1">
-      <label htmlFor={id} className="text-xs">
-        {t("accounts.screen")}
-      </label>
-      <Select
-        id={id}
-        value={chosen ?? ""}
-        aria-readonly={readOnly}
-        onChange={(event) => {
-          const choice = choices.find((one) => (one.id ?? "") === event.currentTarget.value);
-          if (readOnly || choice === undefined) return;
-          setWatching(true);
-          onSave({ section: "harnesses", changes: { screenProvider: choice.id } });
-        }}
-      >
-        {choices.map((choice) => (
-          <option key={choice.id ?? ""} value={choice.id ?? ""}>
-            {choice.name}
-          </option>
-        ))}
-      </Select>
-      <p className="text-2xs text-pretty text-muted-foreground">{t("accounts.screen.hint")}</p>
-      <p role="status" className="text-xs text-blocked empty:sr-only">
-        {watching &&
-          save._tag === "failed" &&
-          save.changes.screenProvider !== undefined &&
-          t("settings.saveFailed")}
-      </p>
-    </div>
   );
 }
 

@@ -252,8 +252,7 @@ import { NewBotForm } from "../components/NewBotForm";
 import { ModelPickerPanel } from "../components/ModelPicker";
 import type { ModelStars } from "../components/modelStars";
 import { BotAccountNotice } from "../components/BotAccountNotice";
-import { SetUpAccountRow } from "../components/AiAccountSetup";
-import { useWebAiConnect } from "../components/AiConnect";
+import { AccountSetup } from "../components/AiAccountSetup";
 import { dialogTitle } from "../components/ui/dialog";
 import { NoSelection, QuietConversation, QuietRoom } from "../components/EmptyStates";
 import { Onboarding } from "../onboarding/Onboarding";
@@ -322,7 +321,8 @@ import {
   TemplateForm,
 } from "../components/TemplateDialogs";
 import { type QuoteDrafting, Timeline, type TimelineIntents } from "../components/Timeline";
-import { ConnectorsSection, EngineSection } from "../components/SettingsDialog";
+import { ConnectorsSection } from "../components/SettingsDialog";
+import { EngineSection } from "../components/settings/Accounts";
 import { ConnectionsSection } from "../components/ConnectionsSection";
 import type { LocalProviderSetup } from "../components/ProviderSetup";
 import { UsageSection } from "../components/UsageSection";
@@ -5485,26 +5485,17 @@ function PickerFrame({
   );
 }
 
-/** The Work account in Settings → Providers, its Advanced open with `edits` typed. */
+/** What Settings holds of the Work account, with `edits` typed. */
 function AccountFrame({ label, edits }: { label: string; edits: { readonly binaryPath: string } }) {
-  const ai = useWebAiConnect({
-    engine: withAccounts,
-    connect: { _tag: "server" },
-    actions: providerActions,
-  });
   const entry = setUpAccounts(withAccounts).find(({ provider }) => provider.id === claudeWork);
   if (entry === undefined) return null;
   return (
     <Frame padded label={label} width={420} height={620}>
-      <ul className="flex flex-col gap-2">
-        <SetUpAccountRow
-          ai={ai}
-          entry={entry}
-          actions={providerActions}
-          stale={false}
-          defaultEdits={{ ...noAccountEdits, ...edits }}
-        />
-      </ul>
+      <AccountSetup
+        entry={entry}
+        actions={providerActions}
+        defaultEdits={{ ...noAccountEdits, ...edits }}
+      />
     </Frame>
   );
 }
@@ -5546,18 +5537,23 @@ function ChoosingAiSection() {
         />
         <Frame
           padded
-          label="Settings, Providers: each account set up, Work turned off, and Add account; open Advanced to see an account's program and sign-in folder"
+          label="Settings, AI accounts: each account set up, Work turned off, and Add account"
           width={420}
           height={760}
         >
-          <EngineSection engine={withAccounts} stale={false} actions={providerActions} />
+          <EngineSection
+            engine={withAccounts}
+            stale={false}
+            actions={providerActions}
+            onOpen={nothing}
+          />
         </Frame>
         <AccountFrame
-          label="Settings, Providers: Advanced, a program path that is not a full path"
+          label="Settings, AI accounts: one account, a program path that is not a full path"
           edits={{ binaryPath: "claude" }}
         />
         <AccountFrame
-          label="Settings, Providers: Advanced, another program, which restarts the account; press Remove account to see it asked first"
+          label="Settings, AI accounts: one account, another program, which restarts the account; press Remove account to see it asked first"
           edits={{ binaryPath: "/opt/claude-work/bin/claude" }}
         />
         <Labeled label="Conversation: a bot whose account is turned off, and one whose account was removed">
@@ -6630,6 +6626,11 @@ function SettingsPagesSection() {
           at={{ page: "appearance", sub: null }}
         />
         <SettingsFrame
+          label="Wide: AI accounts, one level down"
+          wide
+          at={{ page: "accounts", sub: { _tag: "advanced" } }}
+        />
+        <SettingsFrame
           label="Wide: voice, dictation's settings"
           wide
           at={{ page: "voice", sub: null }}
@@ -6736,23 +6737,35 @@ function EngineSettingsSection() {
     <Section title="Settings: the engine">
       <div className="flex flex-wrap gap-4">
         <Frame padded label="Downloading, on the first start" width={420} height={320}>
-          <EngineSection engine={engines.downloading} stale={false} actions={providerActions} />
+          <EngineSection
+            engine={engines.downloading}
+            stale={false}
+            actions={providerActions}
+            onOpen={nothing}
+          />
         </Frame>
         <Frame padded label="Downloading, with no size known" width={420} height={320}>
           <EngineSection
             engine={engines.downloadingNoTotal}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
           />
         </Frame>
         <Frame padded label="Starting, once downloaded" width={420} height={320}>
-          <EngineSection engine={engines.engineStarting} stale={false} actions={providerActions} />
+          <EngineSection
+            engine={engines.engineStarting}
+            stale={false}
+            actions={providerActions}
+            onOpen={nothing}
+          />
         </Frame>
         <Frame padded label="The download failed" width={420} height={320}>
           <EngineSection
             engine={{ ...engines.installFailed, providers: [] }}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6765,6 +6778,7 @@ function EngineSettingsSection() {
             engine={{ ...engines.installFailedInUse, providers: [] }}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6777,6 +6791,7 @@ function EngineSettingsSection() {
             engine={engines.failed}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
             connect={{ _tag: "here", setup: localSetup(harnessesFound.claudeOnly) }}
           />
         </Frame>
@@ -6788,6 +6803,7 @@ function EngineSettingsSection() {
             })}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6803,20 +6819,36 @@ function EngineSettingsSection() {
             )}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
           />
         </Frame>
         <Frame padded label="Accounts turned off on the server" width={420} height={260}>
-          <EngineSection engine={engines.disabled} stale={false} actions={providerActions} />
+          <EngineSection
+            engine={engines.disabled}
+            stale={false}
+            actions={providerActions}
+            onOpen={nothing}
+          />
         </Frame>
         <Frame padded label="On a server: each account with its command" width={420} height={560}>
-          <EngineSection engine={engines.connect} stale={false} actions={providerActions} />
+          <EngineSection
+            engine={engines.connect}
+            stale={false}
+            actions={providerActions}
+            onOpen={nothing}
+          />
         </Frame>
         <Frame padded label="Offline: what the server last said, muted" width={420} height={260}>
-          <EngineSection engine={engines.connect} stale actions={providerActions} />
+          <EngineSection
+            engine={engines.connect}
+            stale
+            actions={providerActions}
+            onOpen={nothing}
+          />
         </Frame>
         <Frame
           padded
-          label="The server's own copies: one with a newer version out, one downloading; then the switches to keep them up to date and to suggest replies"
+          label="The server's own copies: one with a newer version out, one downloading"
           width={420}
           height={480}
         >
@@ -6824,12 +6856,7 @@ function EngineSettingsSection() {
             engine={engines.ownCopies}
             stale={false}
             actions={providerActions}
-            harnessSettings={{
-              settings: team.settings,
-              save: { _tag: "idle" },
-              connected: true,
-              onSave: () => undefined,
-            }}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6842,6 +6869,7 @@ function EngineSettingsSection() {
             engine={engines.copyWaitingAndFailed}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
           />
         </Frame>
       </div>
@@ -7589,16 +7617,12 @@ function LocalFirstRunSection() {
             providerSetup={localSetup(harnessesFound.claudeOnly)}
           />
         </Frame>
-        <Frame
-          padded
-          label="Settings: both accounts to sign in, an endpoint folded away"
-          width={420}
-          height={560}
-        >
+        <Frame padded label="Settings: both accounts to sign in" width={420} height={560}>
           <EngineSection
             engine={engines.connect}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
             connect={{ _tag: "here", setup: localSetup(harnessesFound.claudeOnly) }}
           />
         </Frame>
@@ -7612,6 +7636,7 @@ function LocalFirstRunSection() {
             engine={engines.connect}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
             connect={{
               _tag: "here",
               setup: localSetup(harnessesFound.both, [
@@ -7630,6 +7655,7 @@ function LocalFirstRunSection() {
             engine={engines.connect}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
             connect={{
               _tag: "here",
               setup: localSetup(harnessesFound.both, [
@@ -7648,6 +7674,7 @@ function LocalFirstRunSection() {
             engine={engines.connect}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
             connect={{ _tag: "server" }}
           />
         </Frame>
@@ -7661,6 +7688,7 @@ function LocalFirstRunSection() {
             engine={team.engine}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
             connect={{
               _tag: "here",
               setup: localSetup(harnessesFound.both, [

@@ -134,13 +134,12 @@ export function EndpointForm({
   const answer = phase._tag === "answered" ? endpointAnswer(phase.result, i18n) : null;
   return (
     <form
-      className="flex flex-col gap-3 pt-2 pb-1"
+      className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         send(false);
       }}
     >
-      <p className="text-sm text-pretty text-muted-foreground">{t("providers.endpoint.body")}</p>
       <div className="flex flex-col gap-1">
         <label htmlFor={urlId} className="text-xs">
           {t("providers.endpoint.url")}

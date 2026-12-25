@@ -412,7 +412,12 @@ function AdvancedEndpoint({ ai }: { ai: WebAiConnect }) {
         {t("providers.endpoint.open")}
       </Collapsible.Trigger>
       <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
-        <EndpointForm onConnect={ai.setup.connectEndpoint} />
+        <div className="flex flex-col gap-3 pt-2 pb-1">
+          <p className="text-sm text-pretty text-muted-foreground">
+            {t("providers.endpoint.body")}
+          </p>
+          <EndpointForm onConnect={ai.setup.connectEndpoint} />
+        </div>
       </Collapsible.Panel>
     </Collapsible.Root>
   );

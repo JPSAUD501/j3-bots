@@ -3671,6 +3671,7 @@ export const en = {
   "accounts.add.name.codex": "ChatGPT",
   "accounts.add.failed": "The account wasn’t added. Try again.",
   "accounts.add.hint": "Each account signs in on its own, so bots can use more than one plan.",
+  "accounts.options": "{name} options",
   "accounts.use": "Use {name}",
   "accounts.off": "Turned off. Its bots wait until you turn it back on.",
   "accounts.on": "Turning it off stops what its bots are doing right now.",

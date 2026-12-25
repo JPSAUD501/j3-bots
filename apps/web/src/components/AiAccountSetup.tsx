@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Collapsible } from "@base-ui/react/collapsible";
 import {
   type AccountEdits,
   type AccountField,
@@ -14,12 +13,14 @@ import {
   type VariableEdit,
 } from "@j3-bots/client-runtime/presentation";
 import { useAiAccountModel } from "@j3-bots/client-runtime/react";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import { type EngineStatus, type SignInHarness } from "@j3-bots/contracts";
-import { ChevronRightIcon, PlusIcon, XIcon } from "lucide-react";
+import { PlusIcon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { AiAccountRow, type WebAiConnect } from "./AiConnect";
 import type { ProviderActions } from "./ProviderFix";
+import { PlaceLink } from "./settings/rows";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm";
 import { lineField, textField } from "./ui/field";
@@ -27,12 +28,12 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 import { Switch } from "./ui/switch";
 import { Icon } from "./ui/icon";
 
-// Settings → Providers on a server that lets the operator set each AI account up
-// (decisions 0108 and 0122): every Claude Code and Codex account, one row
-// each, with the sign-in that row has always had, its switch, and under
-// Advanced its name, the program it runs, its launch options, where it keeps
-// its sign-in, the environment variables it runs with and the models added
-// to it by id; Remove for an account the operator added; and Add account.
+// The AI accounts of a server that lets the operator set each one up: every Claude Code and Codex account, one row
+// each, with the sign-in that row has always had, and Add account. A page of
+// its own holds what they set up of one: whether bots use it, its name, the
+// program it runs, its launch options, where it keeps its sign-in, the
+// environment variables it runs with and the models added to it by id; and
+// Remove, for an account the operator added.
 
 type Asking = "idle" | "asking" | "failed";
 
@@ -49,12 +50,14 @@ export function SetUpAccountList({
   actions,
   stale,
   version,
+  onOpen,
 }: {
   readonly ai: WebAiConnect;
   readonly engine: EngineStatus;
   readonly actions: ProviderActions;
   readonly stale: boolean;
   readonly version: (entry: SetUpAccount) => ReactNode;
+  readonly onOpen: (place: SettingsPlace) => void;
 }) {
   const { t } = useI18n();
   return (
@@ -65,8 +68,8 @@ export function SetUpAccountList({
             key={entry.provider.id}
             ai={ai}
             entry={entry}
-            actions={actions}
             stale={stale}
+            onOpen={onOpen}
           >
             {version(entry)}
           </SetUpAccountRow>
@@ -77,23 +80,21 @@ export function SetUpAccountList({
   );
 }
 
-/** One account the operator set up: its sign-in row, with what they set up of it under it. */
-export function SetUpAccountRow({
+/** One account the operator set up: its sign-in row, and under it the way to what they set up of it. */
+function SetUpAccountRow({
   ai,
   entry,
-  actions,
   stale,
+  onOpen,
   children,
-  defaultEdits,
 }: {
   readonly ai: WebAiConnect;
   readonly entry: SetUpAccount;
-  readonly actions: ProviderActions;
   readonly stale: boolean;
+  readonly onOpen: (place: SettingsPlace) => void;
   readonly children?: ReactNode;
-  /** Opens Advanced with these edits typed, as the gallery shows it. */
-  readonly defaultEdits?: AccountEdits;
 }) {
+  const { t } = useI18n();
   const model = useAiAccountModel(entry.account, ai.input);
   return (
     <AiAccountRow
@@ -102,7 +103,16 @@ export function SetUpAccountRow({
       paths
       stale={stale}
       setup={
-        stale ? null : <AccountSetup entry={entry} actions={actions} defaultEdits={defaultEdits} />
+        stale ? null : (
+          <PlaceLink
+            to={{
+              page: "accounts",
+              sub: { _tag: "account", providerId: entry.provider.id },
+            }}
+            label={t("accounts.options", { name: entry.provider.name })}
+            onOpen={onOpen}
+          />
+        )
       }
     >
       {children}
@@ -110,64 +120,59 @@ export function SetUpAccountRow({
   );
 }
 
-/** The switch, and Advanced folded under it. */
-function AccountSetup({
+/** What the operator sets up of one account: whether bots use it, and its form. */
+export function AccountSetup({
   entry,
   actions,
-  defaultEdits,
+  defaultEdits = noAccountEdits,
 }: {
   readonly entry: SetUpAccount;
   readonly actions: ProviderActions;
-  readonly defaultEdits: AccountEdits | undefined;
+  /** Edits already typed, as the gallery shows the form. */
+  readonly defaultEdits?: AccountEdits;
 }) {
   const { t } = useI18n();
   const { provider, setup } = entry;
   const switchId = useId();
-  const [switching, setSwitching] = useState<Asking>("idle");
-  const toggle = (enabled: boolean) => {
-    setSwitching("asking");
-    void actions
-      .setUpAccount(provider.id, { enabled })
-      .then((took) => setSwitching(took ? "idle" : "failed"));
+  const hintId = useId();
+  /** What was asked, shown until the account says it holds or the server refuses it. */
+  const [asked, setAsked] = useState<{ readonly on: boolean; readonly took: boolean } | null>(null);
+  const [failed, setFailed] = useState(false);
+  if (asked !== null && asked.took && asked.on === setup.enabled) setAsked(null);
+  const enabled = asked?.on ?? setup.enabled;
+  const toggle = (on: boolean) => {
+    setAsked({ on, took: false });
+    setFailed(false);
+    void actions.setUpAccount(provider.id, { enabled: on }).then((took) => {
+      setAsked(took ? { on, took } : null);
+      setFailed(!took);
+    });
   };
   return (
-    <div className="flex flex-col gap-2 border-t border-border pt-2">
-      <div className="flex min-h-9 items-center gap-3">
-        <label htmlFor={switchId} className="min-w-0 flex-1 text-sm">
-          {t("accounts.use", { name: provider.name })}
-        </label>
-        <Switch
-          id={switchId}
-          checked={setup.enabled}
-          disabled={switching === "asking"}
-          onCheckedChange={toggle}
-        />
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {t(setup.enabled ? "accounts.on" : "accounts.off")}
-      </p>
-      {switching === "failed" && (
-        <p role="alert" className="text-xs text-blocked">
-          {t("accounts.saveFailed")}
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-start gap-4">
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <label htmlFor={switchId} className="text-sm">
+              {t("accounts.use", { name: provider.name })}
+            </label>
+            <span id={hintId} className="text-2xs text-pretty text-muted-foreground">
+              {t(enabled ? "accounts.on" : "accounts.off")}
+            </span>
+          </span>
+          <Switch
+            id={switchId}
+            checked={enabled}
+            readOnly={asked !== null}
+            aria-describedby={hintId}
+            onCheckedChange={toggle}
+          />
+        </div>
+        <p role="status" className="text-xs text-blocked empty:sr-only">
+          {failed && t("accounts.saveFailed")}
         </p>
-      )}
-      <Collapsible.Root className="w-full text-start" defaultOpen={defaultEdits !== undefined}>
-        <Collapsible.Trigger className="pressable group -ms-2 flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-          <Icon
-            icon={ChevronRightIcon}
-            size="sm"
-            className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
-          />
-          {t("accounts.advanced")}
-        </Collapsible.Trigger>
-        <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-opacity">
-          <AccountForm
-            entry={entry}
-            actions={actions}
-            defaultEdits={defaultEdits ?? noAccountEdits}
-          />
-        </Collapsible.Panel>
-      </Collapsible.Root>
+      </div>
+      <AccountForm entry={entry} actions={actions} defaultEdits={defaultEdits} />
     </div>
   );
 }
@@ -240,7 +245,7 @@ function AccountForm({
   };
   return (
     <form
-      className="flex flex-col gap-3 pt-2 pb-1"
+      className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         save();

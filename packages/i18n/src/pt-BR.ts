@@ -3712,6 +3712,7 @@ const sentences = {
   "accounts.add.name.codex": "ChatGPT",
   "accounts.add.failed": "A conta não foi adicionada. Tente de novo.",
   "accounts.add.hint": "Cada conta entra separada, então os bots podem usar mais de um plano.",
+  "accounts.options": "Opções de {name}",
   "accounts.use": "Usar {name}",
   "accounts.off": "Desligada. Os bots dela esperam até você ligar de novo.",
   "accounts.on": "Desligar interrompe o que os bots dela estiverem fazendo agora.",
