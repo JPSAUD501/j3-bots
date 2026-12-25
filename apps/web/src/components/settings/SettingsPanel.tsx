@@ -223,7 +223,7 @@ export function SettingsPanel({
             aria-label={t("settings.sections")}
             className={cn(
               "flex flex-col gap-4 overflow-y-auto p-2",
-              wide ? "w-56 shrink-0 border-e border-border" : "w-full",
+              wide ? "w-60 shrink-0 border-e border-border" : "w-full",
             )}
           >
             {groups.map((group) => (

@@ -76,7 +76,9 @@ import {
   SiteOrigin,
 } from "@j3-bots/contracts";
 import {
+  type Accelerator,
   DEFAULT_SCREEN_SHORTCUT,
+  DEFAULT_SHORTCUT,
   type BrowserContextMenu,
   type BrowserWindowKind,
   type DesktopBrowserState,
@@ -231,10 +233,14 @@ import {
 import { ServerAddress } from "../components/ServerAddress";
 import type {
   ConversationView,
+  DesktopLookingAt,
   DesktopPhone,
+  DesktopShortcut,
   DesktopSystem,
+  ShellIntents,
   TailscaleIntents,
 } from "../shell/data";
+import type { ComputerLinkState } from "@j3-bots/desktop-bridge/computer";
 import { SettingsButton } from "../components/SettingsButton";
 import { WindowReading } from "../components/settings/Computer";
 import { SettingsPanel } from "../components/settings/SettingsPanel";
@@ -6410,11 +6416,17 @@ function SettingsFrame({
   wide,
   at = null,
   height = 640,
+  app,
 }: {
   label: string;
   wide: boolean;
   at?: SettingsPlace | null;
   height?: number;
+  /** What only the desktop app gives Settings. */
+  app?: Pick<
+    ShellIntents,
+    "local" | "server" | "shortcut" | "screenShortcut" | "lookingAt" | "computer"
+  >;
 }) {
   const source = useSampleSource();
   const [shown, setShown] = useState(at);
@@ -6428,6 +6440,7 @@ function SettingsFrame({
               ...source.intents,
               showSettingsPlace: setShown,
               serverUpdate: serverUpdate(said(serverStatuses.available)),
+              ...app,
             }}
             titleId={`settings-${label}`}
             wide={wide}
@@ -6619,6 +6632,55 @@ function T3CodeGallerySection() {
   );
 }
 
+const galleryShortcut = (accelerator: Accelerator): DesktopShortcut => ({
+  status: { accelerator, state: "registered" },
+  change: () => Promise.resolve(null),
+});
+
+/** Settings in the desktop app, at This computer: with the bots here, and facing a server. */
+function ThisComputerFrames() {
+  const local = useGalleryLocal();
+  const lookingAt = useGalleryLookingAt({
+    title: true,
+    pictureByDefault: false,
+    reach: "window",
+    screen: "not-needed",
+  });
+  const [forBots, setForBots] = useState(true);
+  const link = (on: boolean): ComputerLinkState => ({ available: true, on, connected: on });
+  const shared = {
+    lookingAt,
+    shortcut: galleryShortcut(DEFAULT_SHORTCUT),
+    screenShortcut: galleryShortcut(DEFAULT_SCREEN_SHORTCUT),
+  };
+  return (
+    <>
+      <SettingsFrame
+        label="Wide, the desktop app: this computer, where the bots live"
+        wide
+        at={{ page: "computer", sub: null }}
+        app={{ ...shared, local }}
+      />
+      <SettingsFrame
+        label="Wide, the desktop app facing a server: this computer, which bots may use"
+        wide
+        at={{ page: "computer", sub: null }}
+        app={{
+          ...shared,
+          server: { address: "https://j3.example.test", forget: () => Promise.resolve(false) },
+          computer: {
+            state: () => Promise.resolve(link(forBots)),
+            setOn: (on) => {
+              setForBots(on);
+              return Promise.resolve(link(on));
+            },
+          },
+        }}
+      />
+    </>
+  );
+}
+
 function SettingsPagesSection() {
   return (
     <Section title="Settings: its pages">
@@ -6629,6 +6691,7 @@ function SettingsPagesSection() {
           wide
           at={{ page: "devices", sub: null }}
         />
+        <ThisComputerFrames />
         <SettingsFrame label="Phone: the list, an update waiting" wide={false} />
         <SettingsFrame
           label="Phone: a page, with Back"
@@ -7984,13 +8047,32 @@ const movedAway = {
   },
 } as const;
 
+/** The bots on this computer, as the desktop app that runs them gives Settings. */
+function useGalleryLocal(): DesktopLocal {
+  const [startWithSystem, setStartWithSystem] = useState(false);
+  return {
+    stopUsing: () => Promise.resolve(false),
+    moveAway: () =>
+      Promise.resolve({ _tag: "failed", reason: "There is no room left on the disk." }),
+    serverUpdate: undefined,
+    retryServerUpdate: nothing,
+    showUpdateDetails: nothing,
+    startWithSystem,
+    setStartWithSystem: (on) => {
+      setStartWithSystem(on);
+      return Promise.resolve(on);
+    },
+    phone: galleryPhone(PHONE_OFF, "linux"),
+  };
+}
+
 /**
  * Settings' section for where the bots live, alone: the rest of Settings is
  * in the shell's. `leftHere`: on a server, with the data of bots that moved
  * from this computer still here.
  */
 function WhereSettings({ local, leftHere = false }: { local: boolean; leftHere?: boolean }) {
-  const [startWithSystem, setStartWithSystem] = useState(false);
+  const here = useGalleryLocal();
   return (
     <div className="flex flex-col gap-4 p-4">
       <WherePage
@@ -8006,24 +8088,7 @@ function WhereSettings({ local, leftHere = false }: { local: boolean; leftHere?:
                   : {}),
               }
         }
-        local={
-          local
-            ? {
-                stopUsing: () => Promise.resolve(false),
-                moveAway: () =>
-                  Promise.resolve({ _tag: "failed", reason: "There is no room left on the disk." }),
-                serverUpdate: undefined,
-                retryServerUpdate: nothing,
-                showUpdateDetails: nothing,
-                startWithSystem,
-                setStartWithSystem: (on) => {
-                  setStartWithSystem(on);
-                  return Promise.resolve(on);
-                },
-                phone: galleryPhone(PHONE_OFF, "linux"),
-              }
-            : undefined
-        }
+        local={local ? here : undefined}
       />
     </div>
   );
@@ -9060,23 +9125,26 @@ function BotHeadsFrame({ label }: { label: string }) {
   );
 }
 
-/** What quick access reads, as the settings show it, changed in place as the app would. */
-function LookingAtFrame({ label, initial }: { label: string; initial: LookingAtSettings }) {
+/** What quick access reads, changed in place as the app would. */
+function useGalleryLookingAt(initial: LookingAtSettings): DesktopLookingAt {
   const [settings, setSettings] = useState(initial);
   const answer = (next: LookingAtSettings) => {
     setSettings(next);
     return Promise.resolve(next);
   };
+  return {
+    settings,
+    change: (change) => answer({ ...settings, ...change }),
+    askScreenAccess: () => answer({ ...settings, screen: "granted" }),
+  };
+}
+
+function LookingAtFrame({ label, initial }: { label: string; initial: LookingAtSettings }) {
+  const lookingAt = useGalleryLookingAt(initial);
   return (
     <Frame label={label} width={420} height={300}>
       <div className="p-4">
-        <WindowReading
-          lookingAt={{
-            settings,
-            change: (change) => answer({ ...settings, ...change }),
-            askScreenAccess: () => answer({ ...settings, screen: "granted" }),
-          }}
-        />
+        <WindowReading lookingAt={lookingAt} />
       </div>
     </Frame>
   );

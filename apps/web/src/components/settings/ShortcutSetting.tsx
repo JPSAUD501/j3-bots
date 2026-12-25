@@ -105,8 +105,9 @@ export function ShortcutSetting({
   return (
     <SettingRow
       setting={setting}
+      fit="content"
       renderControl={(ids) => (
-        <span className="flex flex-1 flex-wrap items-center justify-end gap-2">
+        <span className="flex items-center gap-2">
           <Kbd aria-labelledby={ids.label} className="h-7 px-2 text-sm text-foreground">
             {current}
           </Kbd>
@@ -124,24 +125,25 @@ export function ShortcutSetting({
           >
             {t("settings.shortcut.change")}
           </Button>
-          {accelerator !== preset && !recording && (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-disabled={changing || undefined}
-              onClick={() => {
-                if (!changing) change(preset);
-              }}
-            >
-              {t("settings.shortcut.reset", { shortcut: shortcutLabel(preset, mac) })}
-            </Button>
-          )}
         </span>
       )}
     >
-      <p role="status" className="text-xs text-muted-foreground">
+      <p role="status" className="text-2xs text-pretty text-muted-foreground">
         {line}
       </p>
+      {accelerator !== preset && !recording && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ms-3 self-start"
+          aria-disabled={changing || undefined}
+          onClick={() => {
+            if (!changing) change(preset);
+          }}
+        >
+          {t("settings.shortcut.reset", { shortcut: shortcutLabel(preset, mac) })}
+        </Button>
+      )}
     </SettingRow>
   );
 }

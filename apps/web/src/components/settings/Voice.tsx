@@ -237,7 +237,9 @@ function VoiceForm({
             onChange={(openRouterModel) => onChange({ openRouterModel })}
           />
         )}
-        {ready === true && <VoiceTest key={provider} voice={voice} connected={connected} />}
+        {ready === true && (
+          <VoiceTest key={`${provider}-test`} voice={voice} connected={connected} />
+        )}
       </SettingsGroup>
       <SettingSelect
         setting="voiceLanguage"

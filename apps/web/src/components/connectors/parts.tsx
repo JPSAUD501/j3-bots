@@ -109,7 +109,7 @@ export function StatusWord({ connector }: { connector: Connector }) {
   const tone = connectorTone(connector);
   const { label } = connectorStatusText(connector.status, ctx);
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-xs", toneText[tone])}>
+    <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-xs", toneText[tone])}>
       <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", toneDot[tone])} />
       {label}
     </span>

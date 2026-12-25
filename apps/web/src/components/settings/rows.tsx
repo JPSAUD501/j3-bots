@@ -86,11 +86,13 @@ export function SettingRow({
   };
   const Label = labels ? "label" : "span";
   return (
-    <div data-setting={setting} className="flex flex-col gap-1.5">
+    <div data-setting={setting} className="flex flex-col gap-1.5 py-1">
       <div
         className={cn(
           "flex gap-x-4 gap-y-2",
-          fit === "field" ? "flex-wrap items-center" : "items-start",
+          fit === "field" && "flex-wrap",
+          // A switch stands beside the name, not halfway down what the setting does.
+          fit === "field" || hint === undefined ? "items-center" : "items-start",
         )}
       >
         <span
