@@ -9,6 +9,7 @@ import { RoomAvatar } from "../components/avatar/BotAvatar.tsx";
 import { LiveBotAvatar } from "../components/avatar/mood.tsx";
 import { useBotCardPress } from "../components/BotCard.tsx";
 import { DeleteButton, PendingButton, Quiet, Section } from "../components/form.tsx";
+import { AfterRows, Rows } from "../components/Rows.tsx";
 import { useConfirm } from "../confirm.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Navigation } from "../navigation.tsx";
@@ -57,9 +58,9 @@ export function RoomDetails({
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
       >
         <Section>
-          {members.map((bot) => (
-            <MemberRow key={bot.id} bot={bot} />
-          ))}
+          <Rows items={members} keyOf={(bot) => bot.id}>
+            {(bot) => <MemberRow bot={bot} />}
+          </Rows>
         </Section>
       </ScrollView>
     );
@@ -154,43 +155,45 @@ export function RoomDetails({
             )
           }
         >
-          {rows.map((bot) => (
-            <MemberRow key={bot.id} bot={bot} />
-          ))}
+          <Rows items={rows} keyOf={(bot) => bot.id}>
+            {(bot) => <MemberRow bot={bot} />}
+          </Rows>
         </Section>
       )}
 
-      <Section title={t("room.archiveSection")}>
-        <View className="items-start gap-3">
-          {archived && !unarchivable(room) ? (
-            <Quiet>{t("room.staysArchived")}</Quiet>
-          ) : archived ? (
-            <PendingButton
-              label={t("room.unarchive", { name })}
-              onPress={() => actions.unarchive(room)}
-            />
-          ) : (
-            <>
-              <Quiet>{t("room.archive.hint")}</Quiet>
+      <AfterRows>
+        <Section title={t("room.archiveSection")}>
+          <View className="items-start gap-3">
+            {archived && !unarchivable(room) ? (
+              <Quiet>{t("room.staysArchived")}</Quiet>
+            ) : archived ? (
               <PendingButton
-                label={t("room.archive", { name })}
-                onPress={() => actions.archive(room)}
+                label={t("room.unarchive", { name })}
+                onPress={() => actions.unarchive(room)}
               />
-            </>
-          )}
-        </View>
-      </Section>
+            ) : (
+              <>
+                <Quiet>{t("room.archive.hint")}</Quiet>
+                <PendingButton
+                  label={t("room.archive", { name })}
+                  onPress={() => actions.archive(room)}
+                />
+              </>
+            )}
+          </View>
+        </Section>
 
-      {/* Last and on its own, so the one action that cannot be undone is never next to another. */}
-      <Apart>
-        <DeleteButton
-          label={t("room.delete", { name })}
-          title={t("room.delete.title", { name })}
-          body={t("room.delete.body", { name })}
-          cancel={t("room.delete.cancel", { name })}
-          onDelete={() => actions.remove(room)}
-        />
-      </Apart>
+        {/* Last and on its own, so the one action that cannot be undone is never next to another. */}
+        <Apart>
+          <DeleteButton
+            label={t("room.delete", { name })}
+            title={t("room.delete.title", { name })}
+            body={t("room.delete.body", { name })}
+            cancel={t("room.delete.cancel", { name })}
+            onDelete={() => actions.remove(room)}
+          />
+        </Apart>
+      </AfterRows>
     </ScrollView>
   );
 }

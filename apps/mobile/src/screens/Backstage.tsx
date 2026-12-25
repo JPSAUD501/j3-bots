@@ -7,17 +7,12 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, usePairs, useReadable } from "@j3-bots/client-runtime/react";
 import type { RosterItem } from "@j3-bots/contracts";
-import { layout, motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
+import { layout, motion } from "@j3-bots/design-tokens";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Theater } from "lucide-react-native";
 import { useLayoutEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
-import Animated, {
-  FadeIn,
-  FadeOut,
-  LayoutAnimationConfig,
-  LinearTransition,
-} from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RoomAvatar, roomAvatarMembers } from "../components/avatar/BotAvatar.tsx";
 import { LiveBotAvatar } from "../components/avatar/mood.tsx";
@@ -28,6 +23,7 @@ import { BetweenHeader } from "../components/SectionHeader.tsx";
 import { EmptyState } from "../components/States.tsx";
 import { useI18n } from "../i18n.ts";
 import { useTextLines } from "../lines.tsx";
+import { closing } from "../motion.ts";
 import { type Screens, useOpenConversation } from "../navigation.tsx";
 import { useBots } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
@@ -36,12 +32,6 @@ import { Button } from "../ui.tsx";
 import { useBotPlacing, useRoomPlacing } from "./placing.ts";
 import { rosterSizes } from "./rosterEntries.ts";
 import { backstageItems, itemName } from "./rosterItem.ts";
-
-const slide = reanimatedSpring(springs.slide);
-const closing = LinearTransition.springify()
-  .mass(slide.mass)
-  .stiffness(slide.stiffness)
-  .damping(slide.damping);
 
 /**
  * The bots and rooms behind the scenes, by name, a bot over its title, each

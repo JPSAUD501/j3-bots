@@ -19,6 +19,7 @@ import { Text } from "../text.tsx";
 import Svg, { Path, Rect } from "react-native-svg";
 import { useConfirm } from "../confirm.tsx";
 import { ChoiceRow, Problem, Quiet, SkeletonRows } from "../components/form.tsx";
+import { AfterRows, Rows } from "../components/Rows.tsx";
 import { usePresentation } from "../presentation.tsx";
 import { Button } from "../ui.tsx";
 import { SettingSection } from "./rows.tsx";
@@ -74,27 +75,30 @@ export function DevicesSection(props: { readonly connected: boolean }) {
       {devices._tag !== "ready" ? (
         <SkeletonRows />
       ) : (
-        devices.value.map((device) => (
-          <DeviceRow
-            key={device.id}
-            device={device}
-            state={revoking.get(device.id)}
-            onRevoke={() => revoke(device.id)}
-          />
-        ))
+        <Rows items={devices.value} keyOf={(device) => device.id}>
+          {(device) => (
+            <DeviceRow
+              device={device}
+              state={revoking.get(device.id)}
+              onRevoke={() => revoke(device.id)}
+            />
+          )}
+        </Rows>
       )}
-      <View className="items-start gap-2">
-        <Button
-          label={pairing._tag === "started" ? t("settings.pair.again") : t("settings.pair")}
-          disabled={!props.connected || pairing._tag === "starting"}
-          onPress={startPairing}
-        />
-        {!props.connected && <Quiet>{t("settings.pair.offline")}</Quiet>}
-        {pairing._tag === "started" && (
-          <PairingCodeShown offer={pairing} picked={picked} onPick={setPicked} />
-        )}
-        <Problem>{pairing._tag === "failed" ? t("settings.pair.failed") : null}</Problem>
-      </View>
+      <AfterRows>
+        <View className="items-start gap-2">
+          <Button
+            label={pairing._tag === "started" ? t("settings.pair.again") : t("settings.pair")}
+            disabled={!props.connected || pairing._tag === "starting"}
+            onPress={startPairing}
+          />
+          {!props.connected && <Quiet>{t("settings.pair.offline")}</Quiet>}
+          {pairing._tag === "started" && (
+            <PairingCodeShown offer={pairing} picked={picked} onPick={setPicked} />
+          )}
+          <Problem>{pairing._tag === "failed" ? t("settings.pair.failed") : null}</Problem>
+        </View>
+      </AfterRows>
     </SettingSection>
   );
 }

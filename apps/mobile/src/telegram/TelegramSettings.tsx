@@ -7,6 +7,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { BotAvatar } from "../components/avatar/BotAvatar.tsx";
 import { Quiet, Section, SkeletonRows } from "../components/form.tsx";
+import { AfterRows, Rows } from "../components/Rows.tsx";
 import { useConfirm } from "../confirm.tsx";
 import { useBots, usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
@@ -45,7 +46,11 @@ export function TelegramSettings() {
         <SetupSection hub={hub} />
       )}
       {(setUp || bots.length > 0) && <BotsSection bots={bots} miniApps={miniApps} />}
-      {isSetUp(telegram.value) && <TurnOffSection />}
+      {isSetUp(telegram.value) && (
+        <AfterRows>
+          <TurnOffSection />
+        </AfterRows>
+      )}
     </>
   );
 }
@@ -166,12 +171,16 @@ function BotsSection({
   const { t } = usePresentation().i18n;
   return (
     <Section title={t("telegram.settings.bots")}>
-      {bots.length === 0 ? (
-        <Quiet>{t("telegram.settings.noBots")}</Quiet>
-      ) : (
-        bots.map((bot) => <BotRow key={bot.botId} telegram={bot} />)
-      )}
-      <Quiet>{t(miniApps ? "telegram.settings.miniApps" : "telegram.settings.noMiniApps")}</Quiet>
+      <Rows
+        items={bots}
+        keyOf={(bot) => bot.botId}
+        empty={<Quiet>{t("telegram.settings.noBots")}</Quiet>}
+      >
+        {(bot) => <BotRow telegram={bot} />}
+      </Rows>
+      <AfterRows>
+        <Quiet>{t(miniApps ? "telegram.settings.miniApps" : "telegram.settings.noMiniApps")}</Quiet>
+      </AfterRows>
     </Section>
   );
 }

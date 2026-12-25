@@ -22,6 +22,7 @@ import { ChannelSection } from "../update/UpdatePanels.tsx";
 import { AboutSection } from "./About.tsx";
 import { AccountSection } from "./Accounts.tsx";
 import { BrowserSection } from "./BrowserSettings.tsx";
+import { AfterRows } from "../components/Rows.tsx";
 import { DevicesSection } from "./Devices.tsx";
 import { SettingsScroll } from "./found.tsx";
 import { PhoneLinkSection } from "./PhoneLink.tsx";
@@ -101,8 +102,10 @@ function PlaceBody({ place }: { readonly place: SettingsPagePlace }) {
       return (
         <>
           <DevicesSection connected={connected} />
-          <ServerSection />
-          <SignOutSection />
+          <AfterRows>
+            <ServerSection />
+            <SignOutSection />
+          </AfterRows>
         </>
       );
     case "about":

@@ -22,6 +22,7 @@ import {
   TextField,
   useDiscardGuard,
 } from "../components/form.tsx";
+import { Rows } from "../components/Rows.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Screens } from "../navigation.tsx";
@@ -55,31 +56,37 @@ export function SkillsSection({
       <Quiet>{t("skills.hint")}</Quiet>
       {groups === null ? (
         <SkeletonRows count={2} />
-      ) : groups.length === 0 ? (
-        <Quiet>{t("skills.none")}</Quiet>
       ) : (
-        groups.map((group) => (
-          <View key={scopeKey(group.scope)} className="gap-1">
-            <Text
-              accessibilityRole="header"
-              className="pt-1 text-xs font-medium text-muted-foreground"
-            >
-              {skillScopeText(group.scope, bots, ctx.i18n)}
-            </Text>
-            {group.skills.map((skill) => (
-              <OpenRow key={skill.name} label={skill.name} onPress={() => onOpen(skill)}>
-                <View className="min-w-0 flex-1 gap-0.5">
-                  <Text numberOfLines={1} className="font-mono text-base text-foreground">
-                    {skill.name}
-                  </Text>
-                  <Text numberOfLines={2} className="text-sm text-muted-foreground">
-                    {skill.description}
-                  </Text>
-                </View>
-              </OpenRow>
-            ))}
-          </View>
-        ))
+        <Rows
+          items={groups}
+          keyOf={(group) => scopeKey(group.scope)}
+          empty={<Quiet>{t("skills.none")}</Quiet>}
+        >
+          {(group) => (
+            <View className="gap-1">
+              <Text
+                accessibilityRole="header"
+                className="pt-1 text-xs font-medium text-muted-foreground"
+              >
+                {skillScopeText(group.scope, bots, ctx.i18n)}
+              </Text>
+              <Rows items={group.skills} keyOf={(skill) => skill.name}>
+                {(skill) => (
+                  <OpenRow label={skill.name} onPress={() => onOpen(skill)}>
+                    <View className="min-w-0 flex-1 gap-0.5">
+                      <Text numberOfLines={1} className="font-mono text-base text-foreground">
+                        {skill.name}
+                      </Text>
+                      <Text numberOfLines={2} className="text-sm text-muted-foreground">
+                        {skill.description}
+                      </Text>
+                    </View>
+                  </OpenRow>
+                )}
+              </Rows>
+            </View>
+          )}
+        </Rows>
       )}
     </Section>
   );
