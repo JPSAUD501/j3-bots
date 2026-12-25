@@ -5,7 +5,6 @@ import { SparklesIcon } from "lucide-react";
 import { type ReactElement, useEffect, useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { deferred } from "../lib/deferred";
-import { Section, SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
 import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { rosterEntry } from "./rosterEntry";
@@ -163,23 +162,4 @@ export function WhatsNewAfterUpdate({
     };
   }, [opensItself, waiting, markOpened]);
   return <WhatsNewDialog whatsNew={whatsNew} open={open} onOpenChange={setOpen} />;
-}
-
-/** What's new on Settings' About page, while the server has anything to show, and whether it opens by itself. */
-export function WhatsNewSection({ whatsNew }: { readonly whatsNew: WhatsNewIntents }) {
-  const { t } = useI18n();
-  if (whatsNew.view.versions.length === 0) return null;
-  return (
-    <Section title={t("whatsNew.title")}>
-      <p className="text-xs text-muted-foreground">{t("whatsNew.description")}</p>
-      <WhatsNewButton whatsNew={whatsNew} place="about" />
-      <SwitchRow
-        label={t("whatsNew.openAfterUpdate")}
-        hint={t("whatsNew.openAfterUpdateHint")}
-        checked={whatsNew.view.openAfterUpdate}
-        readOnly={false}
-        onChange={whatsNew.setOpenAfterUpdate}
-      />
-    </Section>
-  );
 }

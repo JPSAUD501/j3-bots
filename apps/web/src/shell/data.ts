@@ -811,8 +811,8 @@ export interface DesktopShortcut {
 /** The one release channel, as Settings shows it: the server's, which its apps follow. */
 export interface UpdateChannelSetting {
   readonly channel: UpdateChannel;
-  /** Sets the server's channel; the apps follow it. */
-  readonly setChannel: (channel: UpdateChannel) => void;
+  /** Sets the server's channel, which the apps follow; answers with it once it holds. */
+  readonly setChannel: (channel: UpdateChannel) => Promise<UpdateChannel | null>;
   /** While the server updates, or before it answered, the channel stays as it is. */
   readonly disabled: boolean;
   /** A nightly version the server or this app runs while it waits for a newer stable one, or null. */
@@ -833,7 +833,7 @@ export interface RemoteServerUpdate {
   /** Has the server check its release feed now; settles once the check has ended. */
   readonly check: () => Promise<void>;
   /** Sets the server's channel; the view follows. */
-  readonly setChannel: (channel: UpdateChannel) => void;
+  readonly setChannel: (channel: UpdateChannel) => Promise<UpdateChannel | null>;
   /** Starts the update to `version`, stopping the bots' running work only with `stopWork`. */
   readonly start: (version: ReleaseVersion, stopWork: boolean) => Promise<ServerUpdateStart>;
 }

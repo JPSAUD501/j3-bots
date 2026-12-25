@@ -4246,7 +4246,6 @@ const sentences = {
   "usageData.event.clientTimed": "A rapidez de um app",
   "usageData.event.other": "Algo que este app ainda não conhece",
 
-  "serverUpdate.title": "O servidor",
   "serverUpdate.runs": "J3 Bots {version}",
   "serverUpdate.available": "O J3 Bots {version} está disponível.",
   "serverUpdate.available.hint":
@@ -4469,7 +4468,6 @@ const sentences = {
   "update.verifying": "Conferindo a assinatura da versão {version}…",
   "update.verifyFailed":
     "O download não bateu com a assinatura da versão, então não foi instalado. Esta versão continua em uso.",
-  "updates.app.heading": "Este app",
   "updates.app.local": "Atualizar o app também atualiza os bots deste computador.",
   "updates.copyCommand": "Copiar o comando",
   "updates.server.reading": "Lendo a versão do servidor…",

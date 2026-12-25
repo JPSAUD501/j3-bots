@@ -42,12 +42,12 @@ import { appUpdateWaiting } from "../AppUpdate";
 import { SkillRemoval } from "../connectors/SkillRemoval";
 import { skillAt } from "../connectors/Skills";
 import { serverUpdateOffered } from "../ServerUpdate";
-import { PlaceBody } from "../SettingsDialog";
 import { Button } from "../ui/button";
 import { DialogHeader } from "../ui/dialog";
 import { Icon } from "../ui/icon";
 import { OfferedSettings, webSettingsContext } from "./offered";
 import { placeKey } from "./place";
+import { PlaceBody } from "./PlaceBody";
 import type { SettingsData, SettingsIntents, SettingsProps } from "./props";
 
 const pageIcons: Record<SettingsPage, LucideIcon> = {

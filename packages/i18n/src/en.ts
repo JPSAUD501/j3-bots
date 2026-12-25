@@ -4191,7 +4191,6 @@ export const en = {
   "usageData.event.clientTimed": "How fast an app was",
   "usageData.event.other": "Something this app doesn’t know yet",
 
-  "serverUpdate.title": "The server",
   "serverUpdate.runs": "J3 Bots {version}",
   "serverUpdate.available": "J3 Bots {version} is available.",
   "serverUpdate.available.hint":
@@ -4409,7 +4408,6 @@ export const en = {
   "update.verifying": "Checking version {version} against the release’s signature…",
   "update.verifyFailed":
     "The download didn’t match the release’s signature, so it wasn’t installed. This version keeps running.",
-  "updates.app.heading": "This app",
   "updates.app.local": "Updating the app also updates the bots on this computer.",
   "updates.copyCommand": "Copy the command",
   "updates.server.reading": "Reading the server’s version…",

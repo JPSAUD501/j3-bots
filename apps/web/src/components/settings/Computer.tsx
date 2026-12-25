@@ -6,6 +6,7 @@ import type { DesktopComputer } from "../../live/desktopComputer";
 import type { DesktopLocal, DesktopLookingAt } from "../../shell/data";
 import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";
+import { useAskedSwitch } from "./asked";
 import type { SettingsProps } from "./props";
 import { SettingSwitch } from "./rows";
 import { ShortcutSetting } from "./ShortcutSetting";
@@ -32,31 +33,8 @@ export function ComputerPage({ intents }: Pick<SettingsProps, "intents">) {
   );
 }
 
-/**
- * A switch this app keeps: it shows what was asked at once, and goes back,
- * saying so, unless the app answers that it holds.
- */
-function useAppSwitch(held: boolean, change: (on: boolean) => Promise<boolean | null>) {
-  const { t } = useI18n();
-  const [asked, setAsked] = useState<boolean | null>(null);
-  const [failed, setFailed] = useState(false);
-  return {
-    checked: asked ?? held,
-    readOnly: asked !== null,
-    problem: failed ? t("settings.saveFailed") : null,
-    onChange: (on: boolean) => {
-      setAsked(on);
-      setFailed(false);
-      void change(on).then((now) => {
-        setAsked(null);
-        setFailed(now !== on);
-      });
-    },
-  };
-}
-
 function StartWithSystem({ local }: { readonly local: DesktopLocal }) {
-  const start = useAppSwitch(local.startWithSystem, local.setStartWithSystem);
+  const start = useAskedSwitch(local.startWithSystem, local.setStartWithSystem);
   return <SettingSwitch setting="startWithSystem" {...start} />;
 }
 
@@ -71,10 +49,10 @@ export function WindowReading({ lookingAt }: { readonly lookingAt: DesktopLookin
   const { t } = useI18n();
   const { settings } = lookingAt;
   const [asking, setAsking] = useState(false);
-  const title = useAppSwitch(settings.title, (on) =>
+  const title = useAskedSwitch(settings.title, (on) =>
     lookingAt.change({ title: on }).then((now) => now?.title ?? null),
   );
-  const picture = useAppSwitch(settings.pictureByDefault, (on) =>
+  const picture = useAskedSwitch(settings.pictureByDefault, (on) =>
     lookingAt.change({ pictureByDefault: on }).then((now) => now?.pictureByDefault ?? null),
   );
   return (
@@ -122,7 +100,7 @@ function ForBots({ computer }: { readonly computer: DesktopComputer }) {
   const [state, setState] = useState<ComputerLinkState | null>(null);
   const on = state?.on === true;
   const connected = state?.connected === true;
-  const link = useAppSwitch(on, (next) =>
+  const link = useAskedSwitch(on, (next) =>
     computer.setOn(next).then((now) => {
       if (now !== null) setState(now);
       return now?.on ?? null;

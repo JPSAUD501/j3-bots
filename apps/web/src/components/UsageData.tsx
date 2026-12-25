@@ -4,13 +4,12 @@ import { Dialog } from "@base-ui/react/dialog";
 import type { SettingsSaves } from "@j3-bots/client-runtime";
 import { USAGE_DATA_DOCS, type UsageDataSwitch } from "@j3-bots/client-runtime/presentation";
 import { sentEventLines } from "@j3-bots/client-runtime/wording";
-import { useSaveFailed } from "@j3-bots/client-runtime/react";
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useI18n, usePresentation } from "../app/context";
 import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
 import type { ShellIntents } from "../shell/data";
-import { SwitchRow } from "./SettingsSection";
+import { SettingSwitch, useSaveProblem } from "./settings/rows";
 import { Button } from "./ui/button";
 import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { SkeletonRows } from "./ui/skeleton";
@@ -41,8 +40,7 @@ export function UsageDataRow({
 }) {
   const { t } = useI18n();
   const [sent, setSent] = useState<SentRead | null>(null);
-  const failed = useSaveFailed(save);
-  const readOnly = view.heldOff || !connected;
+  const problem = useSaveProblem(save);
   const read = () => {
     setSent({ _tag: "reading" });
     void intents.usageData
@@ -51,21 +49,16 @@ export function UsageDataRow({
   };
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-1">
-        <SwitchRow
-          label={t("usageData.switch")}
-          hint={view.heldOff ? t("usageData.heldOff") : t("usageData.body")}
-          checked={view.checked}
-          readOnly={readOnly}
-          onChange={(enabled) => {
-            if (readOnly) return;
-            intents.updateSettings({ section: "usage-data", changes: { enabled } });
-          }}
-        />
-        <p role="status" className="text-xs text-blocked empty:sr-only">
-          {failed && t("settings.saveFailed")}
-        </p>
-      </div>
+      <SettingSwitch
+        setting="usageData"
+        hint={view.heldOff ? t("usageData.heldOff") : undefined}
+        checked={view.checked}
+        readOnly={view.heldOff || !connected}
+        problem={problem}
+        onChange={(enabled) =>
+          intents.updateSettings({ section: "usage-data", changes: { enabled } })
+        }
+      />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <a
           href={USAGE_DATA_DOCS}

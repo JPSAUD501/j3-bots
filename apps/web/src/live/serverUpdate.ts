@@ -22,7 +22,8 @@ export function useRemoteServerUpdate(): RemoteServerUpdate {
       dismissEnded: serverUpdate.dismissEnded,
       refresh: serverUpdate.refresh,
       check: () => serverUpdate.check().then(() => undefined),
-      setChannel: (channel) => void serverUpdate.setChannel(channel),
+      setChannel: (channel) =>
+        serverUpdate.setChannel(channel).then((answer) => (answer === "done" ? channel : null)),
       start: serverUpdate.start,
     }),
     [serverUpdate, view, ended],

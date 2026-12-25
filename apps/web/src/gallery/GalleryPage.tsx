@@ -117,7 +117,6 @@ import * as DateTime from "effect/DateTime";
 import * as Struct from "effect/Struct";
 import { ChevronLeftIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { ReleaseNotesPage } from "../components/ReleaseNotesPage";
-import { WhatsNewSection } from "../components/WhatsNew";
 import {
   type CSSProperties,
   useEffect,
@@ -139,7 +138,6 @@ import {
   type RecentTurnsState,
   type Revealed,
   type RoutineCardCommand,
-  type SettingsSaves,
   type SignInView,
 } from "@j3-bots/client-runtime";
 import {
@@ -240,8 +238,15 @@ import type {
 import { SettingsButton } from "../components/SettingsButton";
 import { WindowReading } from "../components/settings/Computer";
 import { SettingsPanel } from "../components/settings/SettingsPanel";
-import { UpdatesSection } from "../components/SettingsDialog";
+import {
+  AppVersion,
+  ChannelPage,
+  Privacy,
+  ServerVersion,
+  WhatsNew,
+} from "../components/settings/About";
 import { WherePage } from "../components/settings/Where";
+import type { UpdateChannel } from "@j3-bots/contracts";
 import {
   type Pairing as PhonePairing,
   PairPhone,
@@ -356,9 +361,7 @@ import type {
   DiagnosticsIntents,
   RemoteServerUpdate,
   ShellData,
-  UpdateChannelSetting,
 } from "../shell/data";
-import { PrivacySection } from "../components/Privacy";
 import { DiagnosticsSheet, type DiagnosticsSheetState } from "../components/Diagnostics";
 import { floats } from "../skin/skin";
 import { rosterIntents } from "../shell/rosterIntents";
@@ -6976,32 +6979,24 @@ function SecretsGallerySection() {
 /** A diagnostics zip that never arrives: the gallery has no server to make one. */
 const sampleDiagnostics: DiagnosticsIntents = { save: () => Promise.resolve(false) };
 
-/**
- * The About page's privacy area, on a server whose `telemetry` is `setting`,
- * with `save`, and which makes a diagnostics zip.
- */
+/** Settings' privacy group, on a server whose `telemetry` is `setting` and which makes a diagnostics zip. */
 function PrivacyFrame({
   label,
   setting,
-  save = { _tag: "idle" },
-  connected = true,
 }: {
   label: string;
   setting: { readonly enabled: boolean; readonly heldOff: boolean };
-  save?: SettingsSaves["usage-data"];
-  connected?: boolean;
 }) {
+  const { data } = useSampleSource();
   return (
     <Frame label={label} width={390} height={340} padded>
-      <PrivacySection
-        settings={{ ...team.settings, telemetry: setting }}
-        save={save}
-        connected={connected}
+      <Privacy
+        data={{ ...data, connected: true, settings: { ...team.settings, telemetry: setting } }}
         intents={{
           updateSettings: nothing,
           usageData: { sent: () => Promise.resolve(sampleSentEvents), record: nothing },
+          diagnostics: sampleDiagnostics,
         }}
-        diagnostics={sampleDiagnostics}
       />
     </Frame>
   );
@@ -7034,16 +7029,6 @@ function PrivacyGallerySection() {
           setting={{ enabled: true, heldOff: false }}
         />
         <PrivacyFrame label="Usage data turned off" setting={{ enabled: false, heldOff: false }} />
-        <PrivacyFrame
-          label="Turning off: the switch shows the save under way"
-          setting={{ enabled: true, heldOff: false }}
-          save={{ _tag: "saving", changes: { enabled: false } }}
-        />
-        <PrivacyFrame
-          label="The save failed"
-          setting={{ enabled: true, heldOff: false }}
-          save={{ _tag: "failed", changes: { enabled: false } }}
-        />
         <PrivacyFrame
           label="Held off on the server's computer (DO_NOT_TRACK, CI, or J3_TELEMETRY_ENABLED)"
           setting={{ enabled: true, heldOff: true }}
@@ -8465,7 +8450,7 @@ const rowKey = (item: RosterItem): RosterItemKey =>
 /** In a frame there is no router: a roster row is a button that selects. */
 const rowButton = (onClick: () => void) => <button type="button" onClick={onClick} />;
 
-/** Settings' updates section alone, on a phone's width: the rest of Settings is in the shell's. */
+/** What Settings says of the server's version, or the app's, alone on a phone's width. */
 function UpdatesFrame({
   label,
   server,
@@ -8479,21 +8464,40 @@ function UpdatesFrame({
   local?: DesktopLocal;
   height?: number;
 }) {
-  // The one channel, on the server's word: stable in these samples, as by default.
-  const channel: UpdateChannelSetting = {
-    channel: "stable",
-    setChannel: nothing,
-    disabled: false,
-    waitingForStable: null,
-  };
+  const { data, intents } = useSampleSource();
   return (
     <Frame label={label} width={390} height={height} padded>
-      <UpdatesSection
-        server={server}
-        app={app}
-        local={local}
-        channel={channel}
-        onUpdate={nothing}
+      <div className="flex flex-col gap-8">
+        {server !== undefined && (
+          <ServerVersion update={server} onUpdate={nothing} data={data} intents={intents} />
+        )}
+        {app !== undefined && <AppVersion update={app} local={local} />}
+      </div>
+    </Frame>
+  );
+}
+
+/** The update channel's page in Settings; `waitingForStable`, a nightly build still running on the stable channel. */
+function ChannelFrame({
+  label,
+  waitingForStable = null,
+}: {
+  label: string;
+  waitingForStable?: string | null;
+}) {
+  const [channel, setChannel] = useState<UpdateChannel>("stable");
+  return (
+    <Frame label={label} width={390} height={200} padded>
+      <ChannelPage
+        setting={{
+          channel,
+          setChannel: (next) => {
+            setChannel(next);
+            return Promise.resolve(next);
+          },
+          disabled: false,
+          waitingForStable,
+        }}
       />
     </Frame>
   );
@@ -8597,7 +8601,7 @@ function UpdatesGallerySection() {
       </Labeled>
       <Labeled label="Settings → About and updates: What's new is always there, with whether it opens by itself after an update">
         <div className="max-w-xl">
-          <WhatsNewSection
+          <WhatsNew
             whatsNew={{
               view: whatsNewViews.opened,
               open: nothing,
@@ -8677,6 +8681,11 @@ function UpdatesGallerySection() {
         <UpdatesFrame
           label="Moved to stable, waiting for a newer stable"
           server={serverUpdate(said(s.waitingForStable))}
+        />
+        <ChannelFrame label="Update channel" />
+        <ChannelFrame
+          label="Update channel: on stable while a nightly build still runs"
+          waitingForStable={SAMPLE_NIGHTLY}
         />
         <UpdatesFrame
           label="A release whose signature failed"
