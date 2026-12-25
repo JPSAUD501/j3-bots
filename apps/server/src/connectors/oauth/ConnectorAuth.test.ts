@@ -271,29 +271,25 @@ it.effect("reads the resource metadata the challenge names, and nothing before i
   );
 });
 
-it.effect("refuses a server without PKCE S256, another issuer or another resource", () =>
-  Effect.gen(function* () {
-    const cases: ReadonlyArray<readonly [Partial<FakeAuthorizationServer["options"]>, string]> = [
-      [{ s256: false }, "pkce-unsupported"],
-      [{ claimedIssuer: "https://elsewhere.example.test" }, "issuer-mismatch"],
-      [{ resource: "https://other.example.test/mcp" }, "resource-mismatch"],
-      [{ registration: false }, "registration-unsupported"],
-    ];
-    for (const [options, reason] of cases) {
-      const fake = new FakeAuthorizationServer(options);
-      const exit = yield* run(
-        fake,
-        Effect.exit(
-          Effect.flatMap(auth, (service) =>
-            service.begin({ connectorId: NOTION, deviceId: LAPTOP, redirect: { _tag: "paste" } }),
-          ),
-        ),
+it.effect.each<{ options: Partial<FakeAuthorizationServer["options"]>; reason: string }>([
+  { options: { s256: false }, reason: "pkce-unsupported" },
+  { options: { claimedIssuer: "https://elsewhere.example.test" }, reason: "issuer-mismatch" },
+  { options: { resource: "https://other.example.test/mcp" }, reason: "resource-mismatch" },
+  { options: { registration: false }, reason: "registration-unsupported" },
+])("refuses a server it cannot sign in to safely: $reason", ({ options, reason }) => {
+  const fake = new FakeAuthorizationServer(options);
+  return run(
+    fake,
+    Effect.gen(function* () {
+      const service = yield* auth;
+      const exit = yield* Effect.exit(
+        service.begin({ connectorId: NOTION, deviceId: LAPTOP, redirect: { _tag: "paste" } }),
       );
       assert.strictEqual(refusal(exit), reason);
       assert.isFalse(fake.received.some(({ url }) => url === `${AS_ORIGIN}/token`));
-    }
-  }),
-);
+    }),
+  );
+});
 
 it.effect("states the addresses an operator's app registers as the ones sign-ins return to", () =>
   Effect.gen(function* () {
