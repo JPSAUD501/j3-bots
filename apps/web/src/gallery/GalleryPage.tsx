@@ -1996,9 +1996,12 @@ function BubblesSection() {
 function OpeningConversation({
   voices,
   after,
+  holds = "entries",
 }: {
   voices: ComponentProps<typeof TimelineScroller>["voices"];
   after: number | null;
+  /** What it turns out to hold: a message sent while it is read shows from the start. */
+  holds?: "entries" | "nothing" | "entries-and-sent";
 }) {
   const [read, setRead] = useState(after === 0);
   useEffect(() => {
@@ -2008,11 +2011,22 @@ function OpeningConversation({
   }, [after]);
   const secrets = useSampleSecrets({ state: "ready", now: () => SAMPLE_NOW });
   const entries =
-    team.entries[voices === "room" ? `room:${ids.newsletter}` : `bot:${ids.scout}`] ?? [];
-  const rows = read ? buildTimeline(entries) : [];
+    holds === "nothing"
+      ? []
+      : (team.entries[voices === "room" ? `room:${ids.newsletter}` : `bot:${ids.scout}`] ?? []);
+  const rows = buildTimeline([
+    ...(read ? entries : []),
+    ...(holds === "entries-and-sent" ? [variants.bubbles.sending] : []),
+  ]);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <TimelineScroller read={read} rows={rows.length} voices={voices} column="px-3 py-4">
+      <TimelineScroller
+        read={read}
+        rows={rows.length}
+        voices={voices}
+        column="px-3 py-4"
+        empty={read && rows.length === 0 ? <QuietRoom room={team.room} /> : null}
+      >
         <Timeline
           rows={rows}
           room={voices === "room" ? team.room : null}
@@ -2054,6 +2068,22 @@ function OpeningSection() {
         replay
       >
         <OpeningConversation voices="room" after={1000} />
+      </Frame>
+      <Frame
+        label="A message sent while it is read: it stays as the rest settles in over it"
+        width={420}
+        height={480}
+        replay
+      >
+        <OpeningConversation voices="bot" after={1000} holds="entries-and-sent" />
+      </Frame>
+      <Frame
+        label="Read after a second, with nothing in it: its shape gives way to that"
+        width={420}
+        height={480}
+        replay
+      >
+        <OpeningConversation voices="room" after={1000} holds="nothing" />
       </Frame>
     </Section>
   );

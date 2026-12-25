@@ -25,7 +25,7 @@ let container: HTMLDivElement;
 const fetched: Array<DrawnImage> = [];
 const fetch = (image: DrawnImage) => {
   fetched.push(image);
-  return Promise.resolve(new Blob([], { type: "image/webp" }));
+  return Promise.resolve({ blob: new Blob([], { type: "image/webp" }), photoEdge: null });
 };
 
 beforeEach(() => {

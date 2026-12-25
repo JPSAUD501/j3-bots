@@ -81,7 +81,10 @@ export function useAttachments(j3: J3Client, say: (text: string) => void): Attac
       if (result._tag !== "done") return null;
       const type = source._tag === "file" ? source.attachment.mediaType : result.value.mediaType;
       return INLINE_IMAGE_MEDIA_TYPES.includes(type)
-        ? new Blob([result.value.bytes], { type })
+        ? {
+            blob: new Blob([result.value.bytes], { type }),
+            photoEdge: result.value.photoEdge ?? null,
+          }
         : null;
     });
   // A document's bytes, which the page reads itself (components/documents).

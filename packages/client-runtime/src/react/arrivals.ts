@@ -1,32 +1,42 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
-import { type ArrivalCounts, arrivedRows, type CardPlace } from "../presentation/timeline.ts";
+import {
+  type ArrivalCounts,
+  arrivedRows,
+  type CardPlace,
+  type TimelineItem,
+} from "../presentation/timeline.ts";
 
 const nothing: ReadonlySet<string> = new Set();
 
 /**
  * The rows that arrived at the end of the conversation `scope` names with
- * its last change, by key. Rows count only once the conversation is `ready`:
- * what a loading conversation fills in is what it already had, and moving to
- * another conversation plays nothing.
+ * its last change, by key. What the conversation turns out to hold once it is
+ * read, `ready`, was there already, and moving to another conversation plays
+ * nothing: before it is read, only what the operator sends arrives.
  */
 export function useArrivals(
   scope: string | null,
-  keys: ReadonlyArray<string>,
+  rows: ReadonlyArray<TimelineItem>,
   ready: boolean,
 ): ReadonlySet<string> {
   const [shown, setShown] = useState<{
     readonly scope: string | null;
+    readonly ready: boolean;
     readonly signature: string | null;
     readonly keys: ReadonlyArray<string> | null;
     readonly arrived: ReadonlySet<string>;
-  }>({ scope, signature: null, keys: null, arrived: nothing });
+  }>({ scope, ready, signature: null, keys: null, arrived: nothing });
+  const keys = rows.map((row) => row.key);
   const signature = keys.join("\n");
   // Derived during render, as React allows, so the rows that mount with the change know.
   if (shown.scope !== scope) {
-    setShown({ scope, signature: null, keys: null, arrived: nothing });
-  } else if (ready && shown.signature !== signature) {
-    setShown({ scope, signature, keys, arrived: arrivedRows(shown.keys, keys) });
+    setShown({ scope, ready, signature: null, keys: null, arrived: nothing });
+  } else if (shown.ready !== ready || shown.signature !== signature) {
+    const last = rows.at(-1);
+    const underWay = last?.kind === "work" && last.live ? last.key : null;
+    const arrived = shown.ready === ready ? arrivedRows(shown.keys, keys, underWay) : nothing;
+    setShown({ scope, ready, signature, keys, arrived });
   }
   return shown.scope === scope ? shown.arrived : nothing;
 }

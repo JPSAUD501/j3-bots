@@ -880,6 +880,26 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     const telegramSummary =
       item._tag === "bot" && data.telegram.supported ? (item.telegram ?? null) : null;
     const browserBot = item._tag === "bot" ? item.bot : null;
+    // What stands where the conversation's rows would, once it is known to have none.
+    const nothingSaid = view.phase === "ready" && view.items.length === 0;
+    const empty =
+      view.phase === "not-found" ? (
+        <ConversationGone onBack={() => navigation.select(null)} />
+      ) : nothingSaid && item._tag === "bot" && !firstMessage.writing ? (
+        <QuietConversation
+          bot={item.bot}
+          engine={data.engine}
+          actions={intents.providerActions}
+          connect={connectPlaceOf(
+            intents.providerSetup === undefined
+              ? undefined
+              : { ...intents.providerSetup, signIns: data.signIns },
+            intents.serverUpdate?.view,
+          )}
+        />
+      ) : nothingSaid && item._tag === "room" && item.room.status === "active" ? (
+        <QuietRoom room={item.room} />
+      ) : null;
     conversation = (
       <>
         <ConversationHeader
@@ -912,86 +932,65 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
           }
         />
         <Part about={rosterKeyText(key)}>
-          {view.phase === "not-found" ? (
-            <ConversationGone onBack={() => navigation.select(null)} />
-          ) : view.phase === "ready" &&
-            view.items.length === 0 &&
-            item._tag === "bot" &&
-            !firstMessage.writing ? (
-            <QuietConversation
-              bot={item.bot}
-              engine={data.engine}
-              actions={intents.providerActions}
-              connect={connectPlaceOf(
-                intents.providerSetup === undefined
-                  ? undefined
-                  : { ...intents.providerSetup, signIns: data.signIns },
-                intents.serverUpdate?.view,
+          {/* One per conversation, so each opens at its own end rather than where the last one was
+              left, and settles in as it opens. */}
+          <div ref={setAppArea} className="relative flex min-h-0 flex-1 flex-col">
+            <TimelineScroller
+              key={`timeline:${rosterKeyText(key)}`}
+              ref={setTimeline}
+              read={view.phase !== "loading"}
+              rows={rows.length}
+              empty={empty}
+              voices={item._tag}
+              column="mx-auto max-w-(--layout-text-column) px-3 py-4 @tablet:px-6"
+              className={cn(
+                // The bot fills what the entries leave of the view, over them.
+                item._tag === "bot" && view.phase === "ready" && earlier === null && "grow",
+                toCard && "pb-14",
               )}
-            />
-          ) : view.phase === "ready" &&
-            view.items.length === 0 &&
-            item._tag === "room" &&
-            item.room.status === "active" ? (
-            <QuietRoom room={item.room} />
-          ) : (
-            // One per conversation, so each opens at its own end rather than where the last one was
-            // left, and settles in as it opens.
-            <div ref={setAppArea} className="relative flex min-h-0 flex-1 flex-col">
-              <TimelineScroller
-                key={`timeline:${rosterKeyText(key)}`}
-                ref={setTimeline}
-                read={view.phase === "ready"}
-                rows={rows.length}
-                voices={item._tag}
-                column="mx-auto max-w-(--layout-text-column) px-3 py-4 @tablet:px-6"
-                className={cn(
-                  // The bot fills what the entries leave of the view, over them.
-                  item._tag === "bot" && earlier === null && "grow",
-                  toCard && "pb-14",
-                )}
+            >
+              {/* Where the conversation begins, the bot it is with, as before anything was said. */}
+              {item._tag === "bot" && view.phase === "ready" && earlier === null && (
+                <ConversationStart bot={item.bot} lastEntry={item.lastEntry} />
+              )}
+              {earlier !== null && <EarlierEntries scroller={timeline} earlier={earlier} />}
+              <AppStageProvider
+                key={rosterKeyText(key)}
+                area={appArea}
+                scroller={timeline}
+                rows={rows}
+                onShown={(displayMode) =>
+                  intents.usageData.record({
+                    event: "connector-app.shown",
+                    properties: { displayMode },
+                  })
+                }
               >
-                {/* Where the conversation begins, the bot it is with, as before anything was said. */}
-                {item._tag === "bot" && view.phase === "ready" && earlier === null && (
-                  <ConversationStart bot={item.bot} lastEntry={item.lastEntry} />
-                )}
-                {earlier !== null && <EarlierEntries scroller={timeline} earlier={earlier} />}
-                <AppStageProvider
-                  key={rosterKeyText(key)}
-                  area={appArea}
-                  scroller={timeline}
-                  rows={rows}
-                  onShown={(displayMode) =>
-                    intents.usageData.record({
-                      event: "connector-app.shown",
-                      properties: { displayMode },
-                    })
+                <Timeline
+                  rows={drawnRows}
+                  room={item._tag === "room" ? item.room : null}
+                  workSteps={data.workSteps}
+                  submitting={data.submitting}
+                  freeAnswers={data.freeAnswers}
+                  openingHold={item._tag === "bot" ? openingHeld(item.bot, data.engine) : null}
+                  intents={timelineIntents}
+                  secrets={{ view: data.secrets, intents: intents.secrets }}
+                  arrived={arrived}
+                  flyFrom={composerRef}
+                  turnBot={
+                    item._tag === "bot" ? { bot: item.bot, lastEntry: item.lastEntry } : null
                   }
-                >
-                  <Timeline
-                    rows={drawnRows}
-                    room={item._tag === "room" ? item.room : null}
-                    workSteps={data.workSteps}
-                    submitting={data.submitting}
-                    freeAnswers={data.freeAnswers}
-                    openingHold={item._tag === "bot" ? openingHeld(item.bot, data.engine) : null}
-                    intents={timelineIntents}
-                    secrets={{ view: data.secrets, intents: intents.secrets }}
-                    arrived={arrived}
-                    flyFrom={composerRef}
-                    turnBot={
-                      item._tag === "bot" ? { bot: item.bot, lastEntry: item.lastEntry } : null
-                    }
-                    onOpenPair={navigation.openPair}
-                    onOpenRoom={(roomId) => navigation.select({ _tag: "room", roomId })}
-                    onOpenBot={(botId) => navigation.select({ _tag: "bot", botId })}
-                    quotes={{ reveal, drafting }}
-                    recordScreen={writes ? recordScreenIn(intents.recordScreen, target) : null}
-                    openScreen={writes ? openScreenWith(intents.openScreen) : null}
-                    openAt={!telegramOpen && view.phase === "ready" ? navigation.at : null}
-                  />
-                </AppStageProvider>
-              </TimelineScroller>
+                  onOpenPair={navigation.openPair}
+                  onOpenRoom={(roomId) => navigation.select({ _tag: "room", roomId })}
+                  onOpenBot={(botId) => navigation.select({ _tag: "bot", botId })}
+                  quotes={{ reveal, drafting }}
+                  recordScreen={writes ? recordScreenIn(intents.recordScreen, target) : null}
+                  openScreen={writes ? openScreenWith(intents.openScreen) : null}
+                  openAt={!telegramOpen && view.phase === "ready" ? navigation.at : null}
+                />
+              </AppStageProvider>
+            </TimelineScroller>
+            {empty === null && (
               <ToLatest
                 end={end}
                 onPress={() => scrollToEnd(timeline)}
@@ -1001,8 +1000,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                     : { place: waitingPlace, onPress: () => goToEntry(waitingOn) }
                 }
               />
-            </div>
-          )}
+            )}
+          </div>
         </Part>
         <div
           className={cn(

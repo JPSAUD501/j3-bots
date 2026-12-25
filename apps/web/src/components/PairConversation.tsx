@@ -114,55 +114,56 @@ export function PairConversation({
   return (
     <>
       <PairHeader botIds={botIds} intents={intents} onBack={onBack} titleRef={titleRef} />
-      {ready && view.messages.length === 0 ? (
-        <Centered>
-          <span className="pop-in">
-            <PairAvatar botIds={botIds} size={96} />
-          </span>
-          <Heading title={pairTitle(botIds, ctx)} body={t("pairs.empty")} />
-        </Centered>
-      ) : (
-        // One per pair, so each opens at its own end.
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <TimelineScroller
-            key={`pair:${pairKeyText(botIds)}`}
-            ref={scroller}
-            read={ready}
-            rows={items.length}
-            voices="pair"
-            column="mx-auto max-w-(--layout-text-column) px-3 py-4 @tablet:px-6"
-          >
-            {view.hasOlder && (
-              <div className="flex justify-center pb-2">
-                <Button
-                  variant="ghost-muted"
-                  size="sm"
-                  aria-disabled={view.loadingOlder}
-                  onClick={() => {
-                    if (!view.loadingOlder) onLoadOlder();
-                  }}
-                >
-                  {view.loadingOlder ? t("timeline.loadingOlder") : t("timeline.loadOlder")}
-                </Button>
-              </div>
-            )}
-            <div className="flex flex-col">
-              {items.map((item) =>
-                item.kind === "divider" ? (
-                  <TimeDivider key={item.key} at={item.at} />
-                ) : (
-                  <PairMessage
-                    key={item.key}
-                    rowKey={item.key}
-                    message={item.message}
-                    position={item.position}
-                  />
-                ),
-              )}
+      {/* One per pair, so each opens at its own end. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <TimelineScroller
+          key={`pair:${pairKeyText(botIds)}`}
+          ref={scroller}
+          read={ready}
+          rows={items.length}
+          voices="pair"
+          empty={
+            ready && view.messages.length === 0 ? (
+              <Centered>
+                <span className="pop-in">
+                  <PairAvatar botIds={botIds} size={96} />
+                </span>
+                <Heading title={pairTitle(botIds, ctx)} body={t("pairs.empty")} />
+              </Centered>
+            ) : null
+          }
+          column="mx-auto max-w-(--layout-text-column) px-3 py-4 @tablet:px-6"
+        >
+          {view.hasOlder && (
+            <div className="flex justify-center pb-2">
+              <Button
+                variant="ghost-muted"
+                size="sm"
+                aria-disabled={view.loadingOlder}
+                onClick={() => {
+                  if (!view.loadingOlder) onLoadOlder();
+                }}
+              >
+                {view.loadingOlder ? t("timeline.loadingOlder") : t("timeline.loadOlder")}
+              </Button>
             </div>
-          </TimelineScroller>
-        </div>
-      )}
+          )}
+          <div className="flex flex-col">
+            {items.map((item) =>
+              item.kind === "divider" ? (
+                <TimeDivider key={item.key} at={item.at} />
+              ) : (
+                <PairMessage
+                  key={item.key}
+                  rowKey={item.key}
+                  message={item.message}
+                  position={item.position}
+                />
+              ),
+            )}
+          </div>
+        </TimelineScroller>
+      </div>
       <div className="px-3 pt-1 pb-[max(--spacing(3),env(safe-area-inset-bottom))]">
         <ReadOnlyMark label={t("pairs.readOnly")} />
       </div>

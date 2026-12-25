@@ -40,6 +40,7 @@ import { json, Time, timeText } from "../persistence/columns.ts";
 import { Durability } from "../persistence/Durability.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { Previews } from "./previews/Previews.ts";
+import { readHeader } from "./previews/picture.ts";
 
 const AttachmentRow = Schema.Struct({
   id: AttachmentId,
@@ -79,7 +80,12 @@ export interface StoredPreview {
   readonly path: string;
   readonly mediaType: string;
   readonly lasting: boolean;
+  /** The longest edge of the photo itself, in pixels; null when its first bytes do not say. */
+  readonly photoEdge: number | null;
 }
+
+/** Enough of a photo to read its size from: a JPEG says it after its metadata. */
+const HEADER_BYTES = 256 * 1024;
 
 /** Whether a file shows as an image a preview is made of: one that shows inline. */
 const isPhoto = (file: { readonly mediaType: string; readonly size: number }) =>
@@ -512,11 +518,17 @@ export const layer = Layer.effect(
       if (!isPhoto({ mediaType, size })) return Option.none<StoredPreview>();
       const made = yield* makePreview({ sha256, storagePath, mediaType });
       const original = path.join(layout.attachments, storagePath);
-      return Option.some<StoredPreview>(
-        made === "preview"
-          ? { path: previewOf(storagePath), mediaType: "image/webp", lasting: true }
-          : { path: original, mediaType, lasting: made === "original" },
+      const header = yield* fs.stream(original, { bytesToRead: HEADER_BYTES }).pipe(
+        Stream.mkUint8Array,
+        Effect.map((bytes) => readHeader(bytes, mediaType)),
+        Effect.orElseSucceed(() => null),
       );
+      return Option.some<StoredPreview>({
+        ...(made === "preview"
+          ? { path: previewOf(storagePath), mediaType: "image/webp", lasting: true }
+          : { path: original, mediaType, lasting: made === "original" }),
+        photoEdge: header === null ? null : Math.max(header.width, header.height),
+      });
     });
 
     const setTranscript = Effect.fn("Attachments.setTranscript")(function* (

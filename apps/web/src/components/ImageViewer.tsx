@@ -2,7 +2,8 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { type Attachment, ATTACHMENT_PREVIEW_EDGE } from "@j3-bots/contracts";
 import { DownloadIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { motion } from "@j3-bots/design-tokens";
+import { useEffect, useState } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
@@ -65,7 +66,9 @@ function Shown({
     source._tag === "file" ? { _tag: "preview", attachment: source.attachment } : null,
   );
   const [drawn, setDrawn] = useState(false);
+  const [unsized, setUnsized] = useState(false);
   const failed = image?._tag === "failed";
+  const standIn = preview?._tag === "shown" && !failed && !unsized ? preview : null;
   const name = source._tag === "file" ? source.attachment.name : t("work.image.title");
   return (
     <>
@@ -102,7 +105,14 @@ function Shown({
           if (event.target === event.currentTarget) onClose();
         }}
       >
-        {preview?._tag === "shown" && !failed && <Preview url={preview.url} leaving={drawn} />}
+        {standIn !== null && (
+          <Preview
+            url={standIn.url}
+            photoEdge={standIn.photoEdge}
+            leaving={drawn}
+            onUnsized={() => setUnsized(true)}
+          />
+        )}
         {image?._tag === "shown" ? (
           <img
             src={image.url}
@@ -116,11 +126,7 @@ function Shown({
         ) : (
           <p
             role="status"
-            className={
-              preview?._tag === "shown" && !failed
-                ? "sr-only"
-                : "text-sm text-viewer-muted-foreground"
-            }
+            className={standIn !== null ? "sr-only" : "text-sm text-viewer-muted-foreground"}
           >
             {failed
               ? source._tag === "file"
@@ -135,36 +141,59 @@ function Shown({
 }
 
 /**
- * A photo's preview in the frame the photo itself will have, until that is
- * drawn over it: as large as the window lets it be once the preview is a
- * smaller copy, and its own size when the photo was no larger.
+ * A photo's preview in the very frame the photo itself will have: as large as
+ * the photo, and no larger than the window lets it be. It holds while the
+ * photo fades in over it, then goes, so the two never thin out together.
  */
-function Preview({ url, leaving }: { url: string; leaving: boolean }) {
-  const [size, setSize] = useState<{ readonly width: number; readonly height: number } | null>(
+function Preview({
+  url,
+  photoEdge,
+  leaving,
+  onUnsized,
+}: {
+  url: string;
+  /** The longest edge of the photo itself, in pixels; null when it is not known. */
+  photoEdge: number | null;
+  /** The photo itself is drawn. */
+  leaving: boolean;
+  /** How large the photo will be is not known, so its preview does not show. */
+  onUnsized: () => void;
+}) {
+  const [frame, setFrame] = useState<{ readonly width: number; readonly ratio: number } | null>(
     null,
   );
-  const scaled =
-    size !== null && Math.max(size.width, size.height) === ATTACHMENT_PREVIEW_EDGE
-      ? size.width / size.height
-      : null;
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (!leaving) return;
+    // The photo's fade in, then its own out.
+    const timer = window.setTimeout(() => setGone(true), 2 * motion.state);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+  if (gone) return null;
   return (
     <img
       src={url}
       alt=""
       aria-hidden
-      onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
-        setSize({ width, height })
-      }
+      onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => {
+        const longest = Math.max(width, height);
+        // Smaller than a preview gets, it is as large as the photo; else it may be a smaller copy.
+        const edge = photoEdge ?? (longest === ATTACHMENT_PREVIEW_EDGE ? null : longest);
+        if (edge === null) onUnsized();
+        else setFrame({ width: (edge * width) / longest, ratio: width / height });
+      }}
       style={
-        scaled === null
+        frame === null
           ? undefined
-          : { width: `min(100cqw, 100cqh * ${scaled})`, aspectRatio: scaled }
+          : {
+              width: `min(${frame.width}px, 100cqw, 100cqh * ${frame.ratio})`,
+              aspectRatio: frame.ratio,
+            }
       }
       className={cn(
-        "max-h-full max-w-full rounded-md transition-opacity duration-(--duration-state) ease-out",
-        size === null && "invisible",
-        // It goes once the photo has faded in over it, so the two never thin out together.
-        leaving && "opacity-0 delay-(--duration-state)",
+        "max-w-none rounded-md transition-opacity duration-(--duration-state) ease-out",
+        frame === null && "invisible",
+        leaving && "opacity-0 delay-(--duration-state) motion-reduce:delay-0",
       )}
     />
   );

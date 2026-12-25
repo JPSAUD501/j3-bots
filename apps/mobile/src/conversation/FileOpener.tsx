@@ -5,7 +5,7 @@ import { useJ3Client } from "@j3-bots/client-runtime/react";
 import type { Attachment, WorkImageId } from "@j3-bots/contracts";
 import { motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import { Share2, X } from "lucide-react-native";
-import { createContext, type ReactNode, use, useState } from "react";
+import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { Image, Modal, PanResponder, Pressable, StatusBar, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -174,8 +174,16 @@ function ImageViewer({
     client,
     source._tag === "file" ? { _tag: "preview", attachment: source.attachment } : source,
   );
-  const preview = source._tag === "file" && small._tag === "shown" ? small.uri : null;
   const reduced = useReducedMotion();
+  // It goes once the image has faded in over it: it would show through one that is transparent.
+  const [drawn, setDrawn] = useState(false);
+  const [covered, setCovered] = useState(false);
+  useEffect(() => {
+    if (!drawn) return;
+    const timer = setTimeout(() => setCovered(true), reduced ? 0 : motion.state);
+    return () => clearTimeout(timer);
+  }, [drawn, reduced]);
+  const preview = source._tag === "file" && small._tag === "shown" && !covered ? small.uri : null;
   const name = source._tag === "file" ? source.attachment.name : t("work.image.title");
   const ripple = { color: useColor("accent-viewer-pressed"), borderless: true, radius: 24 };
   const scale = useSharedValue(1);
@@ -315,6 +323,7 @@ function ImageViewer({
               <Image
                 source={{ uri: image.uri }}
                 accessibilityLabel={name}
+                onLoad={() => setDrawn(true)}
                 resizeMode="contain"
                 fadeDuration={reduced ? 0 : motion.state}
                 style={StyleSheet.absoluteFill}

@@ -3,12 +3,22 @@ import {
   type OpeningBubble,
   openingShape,
   type OpeningVoices,
+  type TimelineItem,
 } from "@j3-bots/client-runtime/presentation";
-import { useTimelineOpening } from "@j3-bots/client-runtime/react";
+import { SHAPE_HOLD, useTimelineOpening } from "@j3-bots/client-runtime/react";
 import { layout, motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
-import { type ReactNode, useEffect } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
-import { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
+import {
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useI18n } from "../i18n.ts";
 import { useBreathing } from "../motion.ts";
 import { Text } from "../text.tsx";
@@ -18,29 +28,43 @@ import { speakerGutter } from "./Speaker.tsx";
 const FACE = layout.speakerFace.touch;
 const soft = reanimatedSpring(springs.soft);
 
+/** The shape makes room for a message sent under it. */
+const rising = LinearTransition.springify()
+  .mass(soft.mass)
+  .stiffness(soft.stiffness)
+  .damping(soft.damping);
+
+/** Messages sent before the conversation is read, and what draws one. */
+interface SentMeanwhile {
+  readonly rows: ReadonlyArray<TimelineItem>;
+  readonly draw: (row: { readonly item: TimelineItem; readonly index: number }) => ReactNode;
+}
+
 /**
  * How a conversation opens (`useTimelineOpening`): what it holds, `children`,
- * fades up a few px into place as its rows are drawn, and one that takes a
- * moment to read shows the shape of its bubbles until then, at the end where
- * its rows will be. What holds the rows stays mounted all along, and what
- * stands under them, as the composer does, is no part of it. Mount one per
- * conversation.
+ * fades up a few px into place as it is drawn, and one that takes a moment to
+ * read shows the shape of its bubbles until then, at the end where its rows
+ * will be. A message `sent` meanwhile stands under the shape, and goes with it
+ * once the same message shows in its place among the rows. What holds the rows
+ * stays mounted all along, and what stands under them, as the composer does,
+ * is no part of it. Mount one per conversation.
  */
 export function OpeningTimeline({
   read,
-  rows,
   voices,
   bottom,
+  sent,
   children,
 }: {
   readonly read: boolean;
-  readonly rows: number;
   readonly voices: OpeningVoices;
   /** What stands over its end, such as the composer, which the last bubble keeps clear of. */
   readonly bottom: number;
+  /** The conversation's rows, which are what was sent until it is read. Left out where nothing is. */
+  readonly sent?: SentMeanwhile;
   readonly children: ReactNode;
 }) {
-  const opening = useTimelineOpening({ read, rows });
+  const opening = useTimelineOpening(read);
   const opened = opening === "giving-way" || opening === "open";
   // Reanimated settles both at once where the system asks for reduced motion.
   const settled = useSharedValue(0);
@@ -51,47 +75,95 @@ export function OpeningTimeline({
     opacity: Math.min(1, settled.get()),
     transform: [{ translateY: 6 * (1 - settled.get()) }],
   }));
+  // What was sent, as it stood when the conversation was read.
+  const [meanwhile, setMeanwhile] = useState(sent?.rows);
+  if (!read && meanwhile !== sent?.rows) setMeanwhile(sent?.rows);
   return (
     <>
       <AnimatedView style={style} className="flex-1">
         {children}
       </AnimatedView>
-      {(opening === "shape" || opening === "giving-way") && (
-        <Shape voices={voices} bottom={bottom} leaving={opening === "giving-way"} />
+      {opening !== "open" && (
+        <Unread leaving={opening === "giving-way"} bottom={bottom}>
+          {opening !== "blank" && <Shape voices={voices} spoken={opening === "shape"} />}
+          {meanwhile?.map((item, index) => (
+            <Fragment key={item.key}>{sent?.draw({ item, index })}</Fragment>
+          ))}
+        </Unread>
       )}
     </>
   );
 }
 
-/** The shape of a conversation's last bubbles, over the end where they will be. */
+/**
+ * What shows until the conversation is read, over the end where its rows will
+ * be. It rides on the keyboard, as that end does.
+ */
+function Unread({
+  leaving,
+  bottom,
+  children,
+}: {
+  readonly leaving: boolean;
+  readonly bottom: number;
+  readonly children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  const shown = useSharedValue(1);
+  useEffect(() => {
+    if (leaving) shown.set(withDelay(SHAPE_HOLD, withTiming(0, { duration: motion.state })));
+  }, [leaving, shown]);
+  const fading = useAnimatedStyle(() => ({ opacity: shown.get() }));
+  return (
+    <AnimatedView
+      pointerEvents={leaving ? "none" : "box-none"}
+      importantForAccessibility={leaving ? "no-hide-descendants" : "auto"}
+      style={fading}
+      // Its own bounds, so what the keyboard moves up goes under the header, not over it.
+      className="absolute inset-0 overflow-hidden"
+    >
+      <KeyboardStickyView
+        offset={{ closed: 0, opened: insets.bottom }}
+        pointerEvents="box-none"
+        style={{
+          position: "absolute",
+          top: 0,
+          start: 0,
+          end: 0,
+          bottom,
+          justifyContent: "flex-end",
+        }}
+      >
+        {children}
+      </KeyboardStickyView>
+    </AnimatedView>
+  );
+}
+
+/** The shape of a conversation's last bubbles. */
 function Shape({
   voices,
-  bottom,
-  leaving,
+  spoken,
 }: {
   readonly voices: OpeningVoices;
-  readonly bottom: number;
-  readonly leaving: boolean;
+  /** A screen reader is told that it is loading. */
+  readonly spoken: boolean;
 }) {
   const { t } = useI18n();
   const shown = useSharedValue(0);
   useEffect(() => {
-    shown.set(withTiming(leaving ? 0 : 1, { duration: motion.state }));
-  }, [leaving, shown]);
+    shown.set(withTiming(1, { duration: motion.state }));
+  }, [shown]);
   const fading = useAnimatedStyle(() => ({ opacity: shown.get() }));
   const breathing = useBreathing();
   return (
-    // The fades and the breathing each own a view, so neither overrides the other's opacity.
+    // The fade and the breathing each own a view, so neither overrides the other's opacity.
     <AnimatedView
-      accessible={!leaving}
+      layout={rising}
+      accessible={spoken}
       accessibilityLabel={t("details.loading")}
-      importantForAccessibility={leaving ? "no-hide-descendants" : "yes"}
       pointerEvents="none"
-      style={[
-        { position: "absolute", top: 0, start: 0, end: 0, bottom, justifyContent: "flex-end" },
-        fading,
-      ]}
-      className="overflow-hidden"
+      style={fading}
     >
       <AnimatedView
         style={[{ maxWidth: layout.textColumn }, breathing]}

@@ -94,7 +94,7 @@ export function PairView({
       className="flex-1"
       onLayout={(event) => setColumn(Math.min(event.nativeEvent.layout.width, layout.textColumn))}
     >
-      <OpeningTimeline read={ready} rows={rows.length} voices="pair" bottom={footer + 8}>
+      <OpeningTimeline read={ready} voices="pair" bottom={footer + 8}>
         {ready && rows.length === 0 ? (
           <View className="flex-1" style={{ paddingBottom: footer }}>
             <EmptyState

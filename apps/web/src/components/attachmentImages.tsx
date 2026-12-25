@@ -3,10 +3,22 @@ import type { Attachment, WorkImageId } from "@j3-bots/contracts";
 import { showsImage } from "@j3-bots/client-runtime/presentation";
 import { createContext, type ReactNode, use, useEffect, useEffectEvent, useState } from "react";
 
+/** An image's bytes as they were fetched. */
+export interface FetchedImage {
+  readonly blob: Blob;
+  /** Of a preview: the longest edge of the photo itself, in pixels; null when it is not known. */
+  readonly photoEdge: number | null;
+}
+
+/** An image the page holds: its address in this page, and what was said of it as it was fetched. */
+interface Kept extends Pick<FetchedImage, "photoEdge"> {
+  readonly url: string;
+}
+
 /** A file's image, as the page draws it: an address of its bytes in this page, or why there is none. */
 export type ImageState =
   | { readonly _tag: "loading" }
-  | { readonly _tag: "shown"; readonly url: string }
+  | ({ readonly _tag: "shown" } & Kept)
   | { readonly _tag: "failed" };
 
 /**
@@ -31,31 +43,31 @@ const keyOf = (source: DrawnImage) =>
 
 /** Each image the page has drawn, by its source. */
 interface ImageCache {
-  readonly peek: (source: DrawnImage) => string | undefined;
-  readonly load: (source: DrawnImage) => Promise<string | null>;
+  readonly peek: (source: DrawnImage) => Kept | undefined;
+  readonly load: (source: DrawnImage) => Promise<Kept | null>;
 }
 
 // The most images the page keeps in hand; the oldest one drawn goes first.
 const KEPT = 64;
 
-function imageCache(fetch: (source: DrawnImage) => Promise<Blob | null>): ImageCache {
-  const shown = new Map<string, string>();
-  const loading = new Map<string, Promise<string | null>>();
-  const keep = (key: string, url: string) => {
+function imageCache(fetch: (source: DrawnImage) => Promise<FetchedImage | null>): ImageCache {
+  const shown = new Map<string, Kept>();
+  const loading = new Map<string, Promise<Kept | null>>();
+  const keep = (key: string, image: Kept) => {
     shown.delete(key);
-    shown.set(key, url);
-    for (const [old, oldUrl] of shown) {
+    shown.set(key, image);
+    for (const [old, { url }] of shown) {
       if (shown.size <= KEPT) break;
       shown.delete(old);
-      URL.revokeObjectURL(oldUrl);
+      URL.revokeObjectURL(url);
     }
   };
   return {
     peek: (source) => {
       const key = keyOf(source);
-      const url = shown.get(key);
-      if (url !== undefined) keep(key, url);
-      return url;
+      const image = shown.get(key);
+      if (image !== undefined) keep(key, image);
+      return image;
     },
     load: (source) => {
       const key = keyOf(source);
@@ -64,12 +76,15 @@ function imageCache(fetch: (source: DrawnImage) => Promise<Blob | null>): ImageC
       const pending = loading.get(key);
       if (pending !== undefined) return pending;
       const next = fetch(source).then(
-        (blob) => {
+        (fetched) => {
           loading.delete(key);
-          if (blob === null) return null;
-          const url = URL.createObjectURL(blob);
-          keep(key, url);
-          return url;
+          if (fetched === null) return null;
+          const image = {
+            url: URL.createObjectURL(fetched.blob),
+            photoEdge: fetched.photoEdge,
+          };
+          keep(key, image);
+          return image;
         },
         () => {
           loading.delete(key);
@@ -93,7 +108,7 @@ export function AttachmentImagesProvider({
   fetch,
   children,
 }: {
-  fetch: (source: DrawnImage) => Promise<Blob | null>;
+  fetch: (source: DrawnImage) => Promise<FetchedImage | null>;
   children: ReactNode;
 }) {
   const [cache] = useState(() => imageCache(fetch));
@@ -110,8 +125,8 @@ export function useImage(source: DrawnImage | null): ImageState | null {
     readonly key: string | null;
     readonly image: ImageState;
   }>(() => {
-    const url = shows && source !== null ? cache.peek(source) : undefined;
-    return { key, image: url === undefined ? { _tag: "loading" } : { _tag: "shown", url } };
+    const kept = shows && source !== null ? cache.peek(source) : undefined;
+    return { key, image: kept === undefined ? { _tag: "loading" } : { _tag: "shown", ...kept } };
   });
   // A new source object with the same key is the same image: only a new key asks again.
   const sourceNow = useEffectEvent(() => source);
@@ -119,11 +134,11 @@ export function useImage(source: DrawnImage | null): ImageState | null {
     const asked = sourceNow();
     if (!shows || asked === null) return;
     let current = true;
-    void cache.load(asked).then((url) => {
+    void cache.load(asked).then((kept) => {
       if (current) {
         setState({
           key,
-          image: url === null ? { _tag: "failed" } : { _tag: "shown", url },
+          image: kept === null ? { _tag: "failed" } : { _tag: "shown", ...kept },
         });
       }
     });

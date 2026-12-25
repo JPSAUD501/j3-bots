@@ -2,6 +2,7 @@
 import {
   type AppTarget,
   ATTACHMENT_PREVIEW_VERSION,
+  PHOTO_EDGE_HEADER,
   Attachment,
   AttachmentId,
   BotId,
@@ -250,6 +251,9 @@ const preview = HttpRouter.add(
         "cache-control": found.value.lasting
           ? "private, max-age=31536000, immutable"
           : "private, no-store",
+        ...(found.value.photoEdge === null
+          ? {}
+          : { [PHOTO_EDGE_HEADER]: String(found.value.photoEdge) }),
       },
     }).pipe(Effect.orDie);
   }),
@@ -531,6 +535,7 @@ const cors = HttpMiddleware.cors({
   allowedMethods: ["GET", "POST", "PUT", "DELETE"],
   // Effect's HTTP client, which clients use, adds the trace context headers.
   allowedHeaders: ["authorization", "content-type", "traceparent", "b3"],
+  exposedHeaders: [PHOTO_EDGE_HEADER],
   maxAge: 600,
 });
 

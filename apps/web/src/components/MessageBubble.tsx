@@ -251,6 +251,8 @@ export function MessageBubble({
   useLayoutEffect(() => {
     const row = target.current;
     if (!arrival.current || row === null) return;
+    // Once: the server's entry takes the message over without what it flew from.
+    arrival.current = false;
     const bubble = bubbleRef.current;
     const from = fromOperator ? (flyFrom?.current ?? null) : null;
     if (bubble !== null && from !== null) {

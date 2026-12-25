@@ -145,6 +145,8 @@ import { ConnectorAppBlock } from "./ConnectorAppCard.tsx";
 import { StagedApp } from "./StagedApp.tsx";
 import { type TurnBot, WorkFold } from "./WorkFold.tsx";
 
+const unread: ReadonlyArray<TimelineItem> = [];
+
 /** Whether the app is in the foreground. */
 function useAppActive(): boolean {
   const [active, setActive] = useState(AppState.currentState === "active");
@@ -477,11 +479,7 @@ export function ConversationView({
   const pairs = useMemo(() => [...readPairs, ...waiting.pairs], [readPairs, waiting.pairs]);
   // What arrives at the end settles in, and is counted while the operator reads above it.
   const [scope] = useState(() => rosterKeyText(rosterKeyOf(item)));
-  const arrived = useArrivals(
-    scope,
-    rows.map((row) => row.key),
-    state?.phase === "ready",
-  );
+  const arrived = useArrivals(scope, rows, state?.phase === "ready");
 
   const list = useRef<LegendListRef>(null);
   const reduced = useReducedMotion();
@@ -635,6 +633,7 @@ export function ConversationView({
     composerView.current?.focus();
     onComposed?.();
   }, [compose, inView, onComposed]);
+  const gone = state?.phase === "not-found";
   const quiet = state?.phase === "ready" && state.items.length === 0 && !writingFirst;
 
   return (
@@ -651,136 +650,131 @@ export function ConversationView({
           />
         </View>
       )}
-      {state?.phase === "not-found" ? (
-        <Gone onBack={onGone} />
-      ) : (
-        <View
-          className="flex-1"
-          onLayout={(event) =>
-            setColumn(Math.min(event.nativeEvent.layout.width, layout.textColumn))
-          }
-        >
-          {/* The theme's picture, behind the timeline. */}
-          <ThemeBackdrop choice={themes?.shown ?? null} />
-          <OpenMention value={openMention}>
-            <AppStage value={stage}>
-              <ConversationVisualsContext value={visuals}>
-                <EntryWidths value={widths}>
-                  {/* What quoting and reacting to the conversation's messages open: one passage sheet, and
+      <View
+        className="flex-1"
+        onLayout={(event) => setColumn(Math.min(event.nativeEvent.layout.width, layout.textColumn))}
+      >
+        {/* The theme's picture, behind the timeline. */}
+        <ThemeBackdrop choice={themes?.shown ?? null} />
+        <OpenMention value={openMention}>
+          <AppStage value={stage}>
+            <ConversationVisualsContext value={visuals}>
+              <EntryWidths value={widths}>
+                {/* What quoting and reacting to the conversation's messages open: one passage sheet, and
                   one quick bar, picker and list of who reacted. */}
-                  <Quotes
-                    target={target}
-                    offered={quotesTaken && !archived && !botsOnly}
-                    quoteIn={quoteInComposer}
-                    goTo={goToQuoted}
-                    highlights={lit}
-                  >
-                    <Reactions offered={!botsOnly}>
-                      <OpeningTimeline
-                        read={ready}
-                        rows={rows.length}
-                        voices={item._tag}
-                        bottom={composerHeight + 8}
-                      >
-                        {quiet ? (
-                          item._tag === "bot" ? (
-                            <Quiet bot={item.bot} bottom={composerHeight} />
-                          ) : (
-                            <QuietRoom room={item.room} bottom={composerHeight} />
-                          )
+                <Quotes
+                  target={target}
+                  offered={quotesTaken && !archived && !botsOnly}
+                  quoteIn={quoteInComposer}
+                  goTo={goToQuoted}
+                  highlights={lit}
+                >
+                  <Reactions offered={!botsOnly}>
+                    <OpeningTimeline
+                      read={read}
+                      voices={item._tag}
+                      bottom={composerHeight + 8}
+                      sent={{ rows, draw: renderRow }}
+                    >
+                      {gone ? (
+                        <Gone onBack={onGone} />
+                      ) : quiet ? (
+                        item._tag === "bot" ? (
+                          <Quiet bot={item.bot} bottom={composerHeight} />
                         ) : (
-                          <KeyboardAwareLegendList
-                            ref={list}
-                            data={rows}
-                            keyExtractor={(row) => row.key}
-                            getItemType={(row) => row.kind}
-                            estimatedItemSize={64}
-                            // Rows keep state of their own, such as an open fold: a row is never reused for another.
-                            recycleItems={false}
-                            renderItem={renderRow}
-                            extraData={rowsShow}
-                            onScroll={({
-                              nativeEvent: { contentOffset, contentSize, layoutMeasurement },
-                            }) => {
-                              visuals.scrolled();
-                              end.follow(
-                                contentSize.height - layoutMeasurement.height - contentOffset.y,
-                                layoutMeasurement.height,
-                              );
-                            }}
-                            scrollEventThrottle={64}
-                            alignItemsAtEnd
-                            initialScrollAtEnd
-                            maintainScrollAtEnd
-                            maintainVisibleContentPosition
-                            onStartReached={() => {
-                              if (state?.hasOlder === true && !state.loadingOlder) loadOlder();
-                            }}
-                            // In a room, who is answering now, after everything said there.
-                            ListFooterComponent={
-                              room === null ? null : (
-                                <View
-                                  className="w-full self-center"
-                                  style={{ maxWidth: layout.textColumn }}
-                                >
-                                  <RoomWork room={room} />
-                                  <AnsweringLine room={room} />
-                                </View>
-                              )
-                            }
-                            ListHeaderComponent={
-                              // Sent before the conversation is read, a message shows alone, under
-                              // a line that the rest is coming.
-                              state?.loadingOlder === true || (!read && rows.length > 0) ? (
-                                <Text className="py-3 text-center text-xs text-muted-foreground">
-                                  {t("timeline.loadingOlder")}
-                                </Text>
-                              ) : bot !== null && state?.phase === "ready" && !state.hasOlder ? (
-                                // Where the conversation begins, the bot it is with, as before anything was said.
-                                <View className="items-center gap-4 px-6 pt-10 pb-6">
-                                  <BotHead bot={bot} lastEntry={lastEntry} />
-                                </View>
-                              ) : null
-                            }
-                            viewabilityConfigCallbackPairs={pairs}
-                            contentInsetEndAdjustment={contentInsetEndAdjustment}
-                            keyboardOffset={insets.bottom}
-                            keyboardDismissMode="interactive"
-                            keyboardShouldPersistTaps="handled"
-                            contentContainerStyle={{
-                              paddingTop: 4,
-                              paddingBottom: toCard ? 8 + PILL_ROOM : 8,
-                            }}
-                          />
-                        )}
-                      </OpeningTimeline>
-                    </Reactions>
-                  </Quotes>
-                </EntryWidths>
-              </ConversationVisualsContext>
-              {/* An app shown full screen or pinned, over the list and under the composer. */}
-              <StagedApp bottom={composerHeight} />
-            </AppStage>
-          </OpenMention>
-          {/* Over the composer, riding on the keyboard with it. */}
-          {!quiet && !fullscreen && (
-            <KeyboardStickyView
-              offset={{ closed: 0, opened: insets.bottom }}
-              style={{ position: "absolute", start: 0, end: 0, bottom: composerHeight + 8 }}
-              pointerEvents="box-none"
-            >
-              <ToLatest
-                end={end}
-                onPress={toEnd}
-                waiting={
-                  waitingOn === null
-                    ? null
-                    : { place: waiting.place, onPress: () => goTo(waitingOn) }
-                }
-              />
-            </KeyboardStickyView>
-          )}
-          {/* Over the conversation's end, riding on the keyboard: the list keeps its last entry above it. */}
+                          <QuietRoom room={item.room} bottom={composerHeight} />
+                        )
+                      ) : (
+                        <KeyboardAwareLegendList
+                          ref={list}
+                          // Until it is read, what was sent meanwhile stands over it.
+                          data={read ? rows : unread}
+                          keyExtractor={(row) => row.key}
+                          getItemType={(row) => row.kind}
+                          estimatedItemSize={64}
+                          // Rows keep state of their own, such as an open fold: a row is never reused for another.
+                          recycleItems={false}
+                          renderItem={renderRow}
+                          extraData={rowsShow}
+                          onScroll={({
+                            nativeEvent: { contentOffset, contentSize, layoutMeasurement },
+                          }) => {
+                            visuals.scrolled();
+                            end.follow(
+                              contentSize.height - layoutMeasurement.height - contentOffset.y,
+                              layoutMeasurement.height,
+                            );
+                          }}
+                          scrollEventThrottle={64}
+                          alignItemsAtEnd
+                          initialScrollAtEnd
+                          maintainScrollAtEnd
+                          maintainVisibleContentPosition
+                          onStartReached={() => {
+                            if (state?.hasOlder === true && !state.loadingOlder) loadOlder();
+                          }}
+                          // In a room, who is answering now, after everything said there.
+                          ListFooterComponent={
+                            room === null ? null : (
+                              <View
+                                className="w-full self-center"
+                                style={{ maxWidth: layout.textColumn }}
+                              >
+                                <RoomWork room={room} />
+                                <AnsweringLine room={room} />
+                              </View>
+                            )
+                          }
+                          ListHeaderComponent={
+                            state?.loadingOlder === true ? (
+                              <Text className="py-3 text-center text-xs text-muted-foreground">
+                                {t("timeline.loadingOlder")}
+                              </Text>
+                            ) : bot !== null && state?.phase === "ready" && !state.hasOlder ? (
+                              // Where the conversation begins, the bot it is with, as before anything was said.
+                              <View className="items-center gap-4 px-6 pt-10 pb-6">
+                                <BotHead bot={bot} lastEntry={lastEntry} />
+                              </View>
+                            ) : null
+                          }
+                          viewabilityConfigCallbackPairs={pairs}
+                          contentInsetEndAdjustment={contentInsetEndAdjustment}
+                          keyboardOffset={insets.bottom}
+                          keyboardDismissMode="interactive"
+                          keyboardShouldPersistTaps="handled"
+                          contentContainerStyle={{
+                            paddingTop: 4,
+                            paddingBottom: toCard ? 8 + PILL_ROOM : 8,
+                          }}
+                        />
+                      )}
+                    </OpeningTimeline>
+                  </Reactions>
+                </Quotes>
+              </EntryWidths>
+            </ConversationVisualsContext>
+            {/* An app shown full screen or pinned, over the list and under the composer. */}
+            <StagedApp bottom={composerHeight} />
+          </AppStage>
+        </OpenMention>
+        {/* Over the composer, riding on the keyboard with it. */}
+        {!quiet && !gone && !fullscreen && (
+          <KeyboardStickyView
+            offset={{ closed: 0, opened: insets.bottom }}
+            style={{ position: "absolute", start: 0, end: 0, bottom: composerHeight + 8 }}
+            pointerEvents="box-none"
+          >
+            <ToLatest
+              end={end}
+              onPress={toEnd}
+              waiting={
+                waitingOn === null ? null : { place: waiting.place, onPress: () => goTo(waitingOn) }
+              }
+            />
+          </KeyboardStickyView>
+        )}
+        {/* Over the conversation's end, riding on the keyboard: the list keeps its last entry above it. */}
+        {!gone && (
           <KeyboardStickyView
             offset={{ closed: 0, opened: insets.bottom }}
             style={{ position: "absolute", start: 0, end: 0, bottom: 0 }}
@@ -822,8 +816,8 @@ export function ConversationView({
               </View>
             </View>
           </KeyboardStickyView>
-        </View>
-      )}
+        )}
+      </View>
     </View>
   );
 }

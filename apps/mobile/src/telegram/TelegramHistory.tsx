@@ -153,11 +153,7 @@ export function TelegramHistory({
   const inView = useInView();
   const pairs = useReadMark(target, rows, markRead, inView);
   const [scope] = useState(() => `telegram:${bot.id}`);
-  const arrived = useArrivals(
-    scope,
-    rows.map((row) => row.key),
-    ready,
-  );
+  const arrived = useArrivals(scope, rows, ready);
   const list = useRef<LegendListRef>(null);
   const reduced = useReducedMotion();
   const toEnd = useCallback(
@@ -248,12 +244,7 @@ export function TelegramHistory({
               <QuoteSources goTo={goToQuoted} highlights={highlights}>
                 <MessageActionsContext value={actions}>
                   <Reactions offered={false}>
-                    <OpeningTimeline
-                      read={ready}
-                      rows={rows.length}
-                      voices="bot"
-                      bottom={footer + 8}
-                    >
+                    <OpeningTimeline read={read} voices="bot" bottom={footer + 8}>
                       {empty ? (
                         <View className="flex-1" style={{ paddingBottom: footer }}>
                           <EmptyState
@@ -336,7 +327,7 @@ export function TelegramHistory({
                             if (state?.hasOlder === true && !state.loadingOlder) loadOlder();
                           }}
                           ListHeaderComponent={
-                            state?.loadingOlder === true || (!read && rows.length > 0) ? (
+                            state?.loadingOlder === true ? (
                               <Text className="py-3 text-center text-xs text-muted-foreground">
                                 {t("timeline.loadingOlder")}
                               </Text>

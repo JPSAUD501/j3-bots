@@ -71,32 +71,27 @@ export function useConversationView({
     () => (items ?? []).flatMap((entry) => (entry._tag === "work-fold" ? [entry] : [])),
     [items],
   );
-  const arrived = useArrivals(
-    selectionKey,
-    rows.map((row) => row.key),
-    view?.phase === "ready",
-  );
+  const arrived = useArrivals(selectionKey, rows, view?.phase === "ready");
   const end = useConversationEnd(selectionKey, arrived, arrivalCounts(rows, arrived), () =>
     scrollToEnd(timeline),
   );
   useScrollFollow(timeline, end.follow);
   // Back in a conversation left a moment ago, the operator reads where they left it: drawn from
-  // where it was then, and scrolled there.
+  // where it was then, and scrolled there. Until
+  // it is read, what was sent meanwhile is all there is, and not where the drawing begins.
   const drawn = useDrawnRows(
-    selectionKey,
+    loading ? null : selectionKey,
     rows,
     selectionKey === null ? null : rememberedFrom(selectionKey),
   );
   useScrollMemory(timeline, selectionKey, view?.phase === "ready" && rows.length > 0, drawn.edge);
   const hasOlder = view?.hasOlder === true;
   const loadingOlder = view?.loadingOlder === true;
-  // Sent before the conversation is read, a message shows alone, under a line that the rest is coming.
-  const unread = loading && rows.length > 0;
   const earlier: Earlier | null =
-    drawn.earlier || hasOlder || unread
+    drawn.earlier || hasOlder
       ? {
           edge: drawn.edge,
-          loading: unread || (!drawn.earlier && loadingOlder),
+          loading: !drawn.earlier && loadingOlder,
           show: () => {
             if (drawn.earlier) drawn.drawEarlier();
             else if (target !== null && !loadingOlder) loadOlder(target);

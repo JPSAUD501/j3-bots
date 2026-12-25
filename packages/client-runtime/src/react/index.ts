@@ -355,7 +355,7 @@ export {
   useRoomLooks,
 } from "./avatar.ts";
 export { useFirstMessageWait } from "./opening.ts";
-export { useTimelineOpening } from "./timelineOpening.ts";
+export { SHAPE_HOLD, useTimelineOpening } from "./timelineOpening.ts";
 export {
   type LittleRows,
   type TurnRow,

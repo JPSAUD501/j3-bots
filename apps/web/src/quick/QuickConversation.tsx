@@ -72,23 +72,24 @@ export function QuickConversation({
   }, [askedFor]);
   const held = openingHeld(bot, data.engine);
 
-  if (view.phase === "ready" && view.items.length === 0 && !writingFirst) {
-    return (
-      <p className="flex flex-1 items-center justify-center px-6 text-center text-sm text-pretty text-muted-foreground">
-        {held === null ? t("empty.quiet.body", { name }) : heldHelloText(name, held, ctx)}
-      </p>
-    );
-  }
+  const empty = view.phase === "ready" && view.items.length === 0 && !writingFirst;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <TimelineScroller
         ref={setTimeline}
-        read={view.phase === "ready"}
+        read={view.phase !== "loading"}
         rows={drawnRows.length}
         voices="bot"
         column="p-3"
         className={toCard ? "pb-14" : undefined}
         still
+        empty={
+          empty ? (
+            <p className="flex flex-1 items-center justify-center px-6 text-center text-sm text-pretty text-muted-foreground">
+              {held === null ? t("empty.quiet.body", { name }) : heldHelloText(name, held, ctx)}
+            </p>
+          ) : null
+        }
       >
         {earlier !== null && <EarlierEntries scroller={timeline} earlier={earlier} />}
         <Timeline
@@ -123,18 +124,20 @@ export function QuickConversation({
           openScreen={openScreenWith(intents.openScreen)}
         />
       </TimelineScroller>
-      <ToLatest
-        end={end}
-        onPress={() => scrollToEnd(timeline)}
-        waiting={
-          waitingOn === null
-            ? null
-            : {
-                place: waitingPlace,
-                onPress: () => goToEntry(waitingOn),
-              }
-        }
-      />
+      {!empty && (
+        <ToLatest
+          end={end}
+          onPress={() => scrollToEnd(timeline)}
+          waiting={
+            waitingOn === null
+              ? null
+              : {
+                  place: waitingPlace,
+                  onPress: () => goToEntry(waitingOn),
+                }
+          }
+        />
+      )}
     </div>
   );
 }
