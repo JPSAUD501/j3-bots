@@ -22,11 +22,14 @@ export interface SettingsTerms {
   readonly pages: Readonly<Record<SettingsPage, string>>;
   readonly subPages: Readonly<Record<NamedSubPage, string>>;
   readonly settings: Readonly<Record<WebSettingId | AndroidSettingId, string>>;
-  /**
-   * Words that find nothing beside others: those that join them, as "the" and
-   * "of", and what people ask to do with any setting, as "change" and "turn on".
-   */
+  /** Words that only join the others, as "the" and "of", which a query is read without. */
   readonly joining: string;
+  /**
+   * What people ask to do with a setting, and what they call any of them:
+   * "change", "add", "app". Beside a word that tells which one, they only
+   * choose among what that word finds.
+   */
+  readonly asking: string;
 }
 
 /** What the search can find: a setting, or a page of Settings itself. */
@@ -37,8 +40,10 @@ export interface SettingsEntry<Id extends string> {
   readonly title: string;
   /** Where it is, in words; null for a page, which is in the list. */
   readonly within: string | null;
-  /** What each word of a query is looked for in, the most telling first. */
-  readonly words: Readonly<Record<"title" | "terms" | "within" | "hint", ReadonlyArray<string>>>;
+  /** What each word of a query is looked for in. */
+  readonly words: Readonly<
+    Record<"title" | "terms" | "within" | "hint" | "around", ReadonlyArray<string>>
+  >;
 }
 
 /** Text as the search compares it: case and accents set aside. */
@@ -65,7 +70,7 @@ export const settingsEntries = <Id extends WebSettingId | AndroidSettingId>(
   const entries: Array<SettingsEntry<Id>> = [];
   const all = [...offered];
 
-  const add = (place: SettingsPlace, within: string | null) => {
+  const add = (place: SettingsPlace, within: string | null, around: ReadonlyArray<string>) => {
     const named = place.sub !== null && isNamedSubPage(place.sub) ? place.sub._tag : null;
     const { title, description } =
       named === null ? settingsPageWords(place.page, i18n) : settingsSubPageWords(named, i18n);
@@ -73,6 +78,12 @@ export const settingsEntries = <Id extends WebSettingId | AndroidSettingId>(
       ([, at]) => at.page === place.page && at.sub?._tag === place.sub?._tag,
     );
     const itself = settings.filter(([id]) => t(definitions[id].label) === title);
+    const called = wordsOf(
+      [
+        named === null ? terms.pages[place.page] : terms.subPages[named],
+        ...itself.map(([id]) => terms.settings[id]),
+      ].join(" "),
+    );
     entries.push({
       place,
       setting: null,
@@ -80,14 +91,10 @@ export const settingsEntries = <Id extends WebSettingId | AndroidSettingId>(
       within,
       words: {
         title: wordsOf(title),
-        terms: wordsOf(
-          [
-            named === null ? terms.pages[place.page] : terms.subPages[named],
-            ...itself.map(([id]) => terms.settings[id]),
-          ].join(" "),
-        ),
+        terms: called,
         within: wordsOf(within ?? ""),
         hint: wordsOf(description),
+        around,
       },
     });
     const inside =
@@ -107,20 +114,21 @@ export const settingsEntries = <Id extends WebSettingId | AndroidSettingId>(
           terms: wordsOf(terms.settings[id]),
           within: wordsOf(inside),
           hint: wordsOf(hint === undefined ? "" : t(hint)),
+          around: [...around, ...called],
         },
       });
     }
-    return title;
+    return { title, called };
   };
 
   for (const page of settingsGroups.flat()) {
     const places = all.map(([, place]) => place).filter((place) => place.page === page);
     if (places.length === 0) continue;
-    const title = add({ page, sub: null }, null);
+    const { title, called } = add({ page, sub: null }, null, []);
     const subPages = new Map(
       places.flatMap((place) => (place.sub === null ? [] : [[place.sub._tag, place] as const])),
     );
-    for (const place of subPages.values()) add(place, title);
+    for (const place of subPages.values()) add(place, title, called);
   }
   return entries;
 };
@@ -151,74 +159,168 @@ const nearlyBegins = (word: string, typed: string): boolean => {
 export const beginEach = (words: ReadonlyArray<string>, typed: ReadonlyArray<string>): boolean =>
   typed.every((each) => words.some((word) => word.startsWith(each)));
 
-/** What was typed: the whole of it, and the words of it that tell what it is about. */
-interface Query {
-  readonly words: ReadonlyArray<string>;
-  readonly telling: ReadonlyArray<string>;
-}
+/** How words end for one and for more, and in Portuguese for "o" and "a": "som" and "sons", "escuro" and "escura". */
+const endings = [
+  ["", "s"],
+  ["", "es"],
+  ["ao", "oes"],
+  ["m", "ns"],
+  ["l", "is"],
+  ["o", "a"],
+  ["os", "as"],
+] as const;
 
-/** The parts of an entry a word is looked for in, the most telling first. */
-const partsOf = ({ words }: SettingsEntry<string>) => [
-  words.title,
-  words.terms,
-  words.within,
-  words.hint,
-];
+/** Whether two words are one, but for such an ending. */
+const isSameWord = (one: string, other: string): boolean =>
+  one === other ||
+  (one[0] === other[0] &&
+    endings.some(([a, b]) => {
+      const turns = (from: string, to: string) =>
+        from.endsWith(a) && to === from.slice(0, from.length - a.length) + b;
+      return turns(one, other) || turns(other, one);
+    }));
 
-/**
- * How well `entry` answers what was typed, the lowest the best; null when a
- * telling word is found nowhere. One with every word typed, "desligar"
- * included, comes before one with only the telling ones.
- */
-const rankOf = (entry: SettingsEntry<string>, { words, telling }: Query): number | null => {
-  const title = entry.words.title.join(" ");
-  const typed = words.join(" ");
-  if (title === typed) return 0;
-  if (title.startsWith(typed)) return 1;
-  const parts = partsOf(entry);
-  let furthest = 0;
-  for (const word of telling) {
-    const found = parts.findIndex((part) => beginEach(part, [word]));
-    if (found === -1) return null;
-    furthest = Math.max(furthest, found);
-  }
-  const whole = beginEach(parts.flat(), words);
-  return 2 + furthest + (whole ? 0 : parts.length);
+/** How an entry holds a word, the most telling first. */
+const HELD = {
+  /** The word itself, in its name or in what people call it. */
+  whole: 0,
+  /** The beginning of a word there. */
+  begun: 1,
+  /** In the name of the place it is on. */
+  within: 2,
+  /** In the line that says what it does. */
+  hint: 3,
+  /** In what people call that place: it says where, and only beside a word of the entry's own. */
+  around: 4,
+  /** In its name or in what people call it, but for a letter wrong. */
+  mistyped: 5,
+} as const;
+
+type Held = (typeof HELD)[keyof typeof HELD];
+
+/** How `entry` holds a word as it was typed; null when it does not. */
+const heldAsTyped = ({ words }: SettingsEntry<string>, typed: string): Held | null => {
+  const begins = (word: string) => word.startsWith(typed);
+  const own = [...words.title, ...words.terms];
+  if (own.some((word) => isSameWord(word, typed))) return HELD.whole;
+  if (own.some(begins)) return HELD.begun;
+  if (words.within.some(begins)) return HELD.within;
+  if (words.hint.some(begins)) return HELD.hint;
+  return words.around.some((word) => isSameWord(word, typed)) ? HELD.around : null;
 };
 
-/** The same with a mistake in a longer word, looked for only in a name and in what people call it. */
-const mistypedRankOf = ({ words }: SettingsEntry<string>, { telling }: Query): number | null =>
-  telling.every((typed) =>
-    [...words.title, ...words.terms].some(
-      (word) => word.startsWith(typed) || nearlyBegins(word, typed),
-    ),
-  )
-    ? 0
-    : null;
+/** The same by what an entry is called: not by what it says of itself, nor by a few letters that begin a word. */
+const heldByName: typeof heldAsTyped = (entry, typed) => {
+  const held = heldAsTyped(entry, typed);
+  if (held === HELD.hint) return null;
+  const begins = held === HELD.begun || held === HELD.within;
+  return begins && typed.length < MIN_MISTYPED ? null : held;
+};
+
+/** The same with a mistake in a longer word. */
+const heldMistyped: typeof heldAsTyped = (entry, typed) =>
+  heldByName(entry, typed) ??
+  ([...entry.words.title, ...entry.words.terms].some((word) => nearlyBegins(word, typed))
+    ? HELD.mistyped
+    : null);
+
+type SearchTerms = Pick<SettingsTerms, "joining" | "asking">;
+
+/** What was typed, without the words that only join the others. */
+interface Query {
+  /** The words that tell what it is about. */
+  readonly telling: ReadonlyArray<string>;
+  /** What it asks to do with that. */
+  readonly asking: ReadonlyArray<string>;
+  /** All of it, and what tells of it: a setting named one of these is what was typed. */
+  readonly names: ReadonlyArray<string>;
+  readonly joining: ReadonlySet<string>;
+}
+
+const queryOf = (words: ReadonlyArray<string>, terms: SearchTerms): Query => {
+  const joining = new Set(wordsOf(terms.joining));
+  const asks = new Set(wordsOf(terms.asking));
+  const said = words.filter((word) => !joining.has(word));
+  const told = said.filter((word) => !asks.has(word));
+  // "Update the app" has no other word to tell what it is about, and "the" none but itself.
+  const telling = told.length > 0 ? told : said.length > 0 ? said : words;
+  return {
+    telling,
+    asking: said.filter((word) => !telling.includes(word)),
+    names: [words.join(" "), telling.join(" ")],
+    joining,
+  };
+};
+
+/** How many of `words` are in none of `others`. */
+const missing = (words: ReadonlyArray<string>, others: ReadonlyArray<string>): number =>
+  words.filter((word) => !others.some((other) => isSameWord(word, other))).length;
+
+/** How an entry answers a query. */
+interface Answer<Id extends string> {
+  readonly entry: SettingsEntry<Id>;
+  /** How many telling words it holds. */
+  readonly holds: number;
+  /** The lowest the best, the first number that differs deciding. */
+  readonly order: ReadonlyArray<number>;
+}
+
+const answerOf = <Id extends string>(
+  entry: SettingsEntry<Id>,
+  { telling, asking, names, joining }: Query,
+  heldBy: typeof heldAsTyped,
+): Answer<Id> | null => {
+  const held = telling.flatMap((word) => heldBy(entry, word) ?? []);
+  // It holds none of them, or only its place does.
+  if (held.every((at) => at === HELD.around)) return null;
+  const { title, terms } = entry.words;
+  const name = title.join(" ");
+  const nameTells = title.filter((word) => !joining.has(word));
+  return {
+    entry,
+    holds: held.length,
+    order: [
+      // By the word it holds least.
+      Math.max(...held),
+      missing(asking, [...title, ...terms]),
+      names.some((typed) => isSameWord(typed, name)) ? 0 : 1,
+      // A page before what is on it.
+      entry.within === null ? 0 : 1,
+      // How far its name is from what was typed.
+      missing(telling, title) + missing(nameTells, telling),
+    ],
+  };
+};
+
+const compareAnswers = (a: Answer<string>, b: Answer<string>): number =>
+  a.order.map((at, index) => at - (b.order[index] ?? 0)).find((by) => by !== 0) ?? 0;
 
 /**
  * The entries `query` finds, the best first and equals in their own order.
  * Each telling word typed begins a word of the entry, so "ia" does not find
- * "aparência". Only when that finds nothing may a longer word have a mistake.
+ * "aparência". When nothing holds them all, a longer word may have a mistake.
+ * When still nothing does, some word is one nobody listed, as a rare verb:
+ * the answers are then what holds the most of them, and at least half.
  */
 export const searchSettings = <Id extends string>(
   entries: ReadonlyArray<SettingsEntry<Id>>,
   query: string,
-  terms: Pick<SettingsTerms, "joining">,
+  terms: SearchTerms,
 ): ReadonlyArray<SettingsEntry<Id>> => {
-  const joining = new Set(wordsOf(terms.joining));
   const words = wordsOf(query);
   if (words.length === 0) return [];
-  const told = words.filter((word) => !joining.has(word));
-  const typed = { words, telling: told.length === 0 ? words : told };
-  const found = (rank: typeof rankOf) =>
-    entries
-      .flatMap((entry) => {
-        const at = rank(entry, typed);
-        return at === null ? [] : [{ entry, at }];
-      })
-      .toSorted((a, b) => a.at - b.at)
+  const asked = queryOf(words, terms);
+  const every = asked.telling.length;
+  const answers = (heldBy: typeof heldAsTyped, least: number) => {
+    const found = entries.flatMap((entry) => answerOf(entry, asked, heldBy) ?? []);
+    const most = Math.max(least, ...found.map(({ holds }) => holds));
+    return found
+      .filter(({ holds }) => holds >= most)
+      .toSorted(compareAnswers)
       .map(({ entry }) => entry);
-  const exact = found(rankOf);
-  return exact.length > 0 ? exact : found(mistypedRankOf);
+  };
+  const typed = answers(heldAsTyped, every);
+  if (typed.length > 0) return typed;
+  const mistyped = answers(heldMistyped, every);
+  return mistyped.length > 0 ? mistyped : answers(heldByName, every / 2);
 };

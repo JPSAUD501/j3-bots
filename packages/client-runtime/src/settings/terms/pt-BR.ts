@@ -4,11 +4,13 @@ import type { SettingsTerms } from "../search.ts";
 /** With the English words people use as they are, as "dark mode" and "api key". */
 export const ptBR: SettingsTerms = {
   joining:
-    "o a os as um uma de do da dos das e em no na nos nas para pra por com meu minha meus minhas seu sua ao como eu que quero onde fica mudar mudo trocar alterar definir escolher ativar desativar ligar desligar tirar conectar procurar verificar",
+    "o a os as um uma de do da dos das e ou em no na nos nas para pra por pelo pela com meu minha meus minhas seu sua seus suas próprio própria você vocês tudo todo toda outro outra sempre nunca só muito muita mais tem ta estou vai porque recebo não funciona funcionar fazer ao aos à como quanto quantos já eu me que o qual quais quero queria preciso faço posso onde fica ficam é está este esta esse essa quando j3 bot bots",
+  asking:
+    "mudar mudo trocar troco alterar altero definir escolher ativar ativo desativar desativo ligar ligo desligar desligo tirar tiro botar colocar pôr deixar adicionar novo nova apagar excluir remover limpar usar usando ver mostrar editar achar abrir parar começar salvar permitir conectar conecto instalar atualizar configurar procurar verificar criar entrar sair saio desconectar app aplicativo configuração ajuste opção",
   pages: {
     general: "você perfil básico pessoal eu general profile",
     appearance: "visual estilo cores design tela appearance",
-    notifications: "notificação avisos alertas push sons notifications sounds",
+    notifications: "notificação avisos alertas celular push sons notifications sounds",
     voice: "ditado fala microfone falar transcrever áudio voice dictation microphone",
     computer: "pc desktop aplicativo mac windows linux sistema computer",
     phone: "telefone android smartphone bateria segundo plano phone",
@@ -23,7 +25,7 @@ export const ptBR: SettingsTerms = {
       "dispositivo aparelhos celular computador tablet parear qr code sessões devices device",
     telegram: "chat mensageiro token",
     where: "servidor local endereço lugar server servers",
-    about: "versão atualização ajuda privacidade about updates atualizações versões",
+    about: "versão atualização ajuda about updates atualizações versões",
   },
   subPages: {
     words: "dicionário vocabulário ortografia nomes",
@@ -38,7 +40,7 @@ export const ptBR: SettingsTerms = {
     languages: "ortografia corretor dicionário língua languages spelling",
     downloads: "arquivos salvar pasta baixar baixados",
     extensions:
-      "extensão complementos add-ons plugins bloqueador de anúncios ublock extensions addons adblock",
+      "extensão complementos add-ons plugins bloqueador de anúncios propaganda propagandas ublock extensions addons adblock",
     channel: "beta nightly teste estável versões",
   },
   settings: {
@@ -48,12 +50,12 @@ export const ptBR: SettingsTerms = {
     suggestReplies: "sugestão sugestões respostas rápidas prontas autocompletar",
     mode: "modo tema escuro claro noturno noite preto branco brilho dark mode light mode theme",
     theme:
-      "cores cor visual aparência css personalizar papel de parede escuro claro fundo theme colors background",
+      "cores cor visual aparência css personalizar papel de parede fundo theme colors background",
     notifications:
       "avisos alertas desligar silenciar mudo não perturbe push notifications notificação",
     notificationText: "prévia esconder texto privado tela de bloqueio conteúdo",
     voiceService: "openai xai grok openrouter transcrição provedor whisper dictation",
-    voiceLanguage: "língua falada falar",
+    voiceLanguage: "ditado língua falada falar",
     voiceOnPhone: "celular telefone ditado teclado",
     phoneDictation: "serviço língua idioma teclado",
     voiceWords: "dicionário vocabulário nomes correção",
@@ -65,24 +67,26 @@ export const ptBR: SettingsTerms = {
     accountChecks: "intervalo frequência verificar limites",
     idleCompaction: "contexto memória cache tokens economizar compactar resumo",
     backgroundCompaction: "contexto memória cache tokens economizar compactar resumo",
-    usage: "restante sobra limite renovar",
+    usage: "usei usado restante sobra falta limite renovar",
     connectors:
       "integração integrações servidor mcp notion github google drive slack adicionar conectar connectors",
     skills: "habilidades instruções ensinar",
     secrets:
-      "chave api key token credenciais logins salvos cartões endereços preencher secrets password passwords",
-    siteData: "cookies contas conectadas sair sites armazenamento",
+      "chave api key token site credenciais logins salvos cartões endereços preencher secrets password passwords",
+    siteData: "cookies contas conectadas logado sites armazenamento",
     clearSiteData: "limpar excluir remover cookies cache sair de todos",
-    pairedDevices: "aparelhos adicionar celular conectar novo qr code remover revogar devices",
+    pairedDevices:
+      "aparelhos adicionar trocar celular conectar usar novo qr code remover desconectar revogar perdi perdido roubado devices",
     telegram: "chat mensageiro token",
     serverVersion: "atualizar atualização nova versão update atualizações updates",
     automaticUpdates: "atualização auto update updates",
-    usageData: "telemetria estatísticas análise rastreamento privacidade telemetry",
-    diagnostics: "logs suporte problema erro bug relatório ajuda",
-    whatsNew: "notas da versão mudanças changelog o que há de novo",
+    usageData:
+      "telemetria estatísticas análise rastreamento privacidade enviar coletar coletam telemetry",
+    diagnostics: "logs suporte travou travando quebrou problema erro bug relatório enviar ajuda",
+    whatsNew: "notas da versão última atualização mudanças mudou changelog o que há de novo",
     whatsNewAfterUpdate: "notas da versão mudanças changelog",
     startWithSystem:
-      "iniciar com o pc ligar computador boot inicialização autostart windows abrir startup",
+      "iniciar com o pc ligar computador boot inicialização autostart windows abrir sozinho startup",
     quickAccessShortcut: "tecla teclado combinação hotkey abrir rápido shortcut keyboard",
     windowTitle: "o que estou vendo contexto aplicativo",
     windowPicture: "print captura de tela foto screenshot contexto",
@@ -91,8 +95,9 @@ export const ptBR: SettingsTerms = {
     endpoint: "proxy api url gateway",
     phoneAccess: "wifi wi-fi rede local telefone",
     botsHere: "local servidor",
-    moveBots: "migrar transferir servidor",
-    stopUsingComputer: "desinstalar remover apagar local sair da conta desconectar logout",
+    moveBots: "migrar transferir mudar trocar servidor",
+    stopUsingComputer:
+      "app aplicativo desinstalar remover apagar local sair saio da conta desconectar deslogar logout",
     botsOnServer: "endereço url remoto server",
     changeServer: "endereço url mudar outro conectar server onde os bots ficam servidor lugar",
     appVersion: "atualizar atualização nova versão update aplicativo atualizações updates",
@@ -106,7 +111,8 @@ export const ptBR: SettingsTerms = {
     secureDns: "doh cloudflare criptografado privado",
     searchEngine: "google bing duckduckgo buscador busca",
     searchSuggestions: "autocompletar sugestões digitar",
-    startupPages: "inicialização continuar abas anteriores restaurar reabrir sessão",
+    startupPages:
+      "inicialização continuar abas anteriores últimas última vez restaurar reabrir sessão",
     homeButton: "home início página homepage",
     spelling: "corretor ortográfico erros de digitação spelling",
     downloadFolder: "pasta diretório onde ficam arquivos",
@@ -118,7 +124,8 @@ export const ptBR: SettingsTerms = {
     passwordsFile: "importar exportar csv 1password bitwarden lastpass",
     tailscale: "vpn remoto qualquer lugar fora de casa tailscale",
     apps: "baixar instalar android windows mac linux aplicativos apk",
-    signOut: "logout desconectar deslogar encerrar sessão conta aparelho sign out log out",
+    signOut:
+      "app aplicativo saio logout desconectar deslogar encerrar sessão conta aparelho sign out log out",
     updateChannel: "beta nightly teste estável versões",
     stayConnected:
       "segundo plano bateria conexão sempre permissão permissões câmera localização agenda contatos fotos",

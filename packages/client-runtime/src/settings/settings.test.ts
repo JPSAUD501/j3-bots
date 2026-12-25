@@ -190,6 +190,7 @@ describe("the search of Settings", () => {
       "browserStartup",
       "browserHome",
       "browserDownloads",
+      "browserSpelling",
       "siteSettings",
       "secureDns",
     ),
@@ -223,6 +224,17 @@ describe("the search of Settings", () => {
     // A letter wrong, which nothing else is named as.
     ["notifcações", "Notificações"],
     ["segruo", "Navegador › Privacidade e segurança: Usar DNS seguro"],
+    // A word itself before one it begins, as "correções", and one that ends another way.
+    ["mudar a cor", "Aparência"],
+    ["desligar o som", "Notificações"],
+    // The app is all of these: the word does not choose the one that mentions it.
+    ["idioma do app", "Geral: Idioma"],
+    // One part of it is what people call the page, the other the setting's own name.
+    ["língua do ditado", "Voz: Idioma"],
+    // What it asks to do begins a word elsewhere, as "versão".
+    ["ver uso", "Uso"],
+    // A verb nobody listed.
+    ["guardar senha", "Senhas e segredos"],
   ])("finds what %j is about first", (query, first) => {
     expect(find(query)[0]).toBe(first);
   });
@@ -235,6 +247,9 @@ describe("the search of Settings", () => {
   it("does not take one word for another", () => {
     expect(find("fonte")).toEqual([]);
     expect(find("clima")).toEqual([]);
+    // Nor finds something for one word in three, or for a guess at both of two.
+    expect(find("previsão do tempo no navegador")).toEqual([]);
+    expect(find("tocar música")).toEqual([]);
   });
 
   it("finds a setting where this client has it, and only what it offers", () => {
