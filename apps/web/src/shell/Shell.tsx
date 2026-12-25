@@ -69,6 +69,7 @@ import { AppStageProvider } from "../components/AppStage";
 import type { AppsPlace, BotAppAccess } from "../components/apps/access";
 import { AppsEntry } from "../components/apps/AppsEntry";
 import { appsScreen } from "../components/apps/deferred";
+import { PageStack } from "../components/PageStack";
 import { LeaveBar, Part } from "../components/Part";
 import { ConversationHeader } from "../components/ConversationHeader";
 import { onceUncovered } from "../components/keptFocus";
@@ -498,7 +499,9 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       if (element && !isCovered(element)) element.focus();
     };
     if (before.aside !== aside && (aside !== null || !moved)) {
-      if (detailsModal) return;
+      // A dialog moves focus as it opens and closes; what else it shows takes it here.
+      const sides = [before.aside, aside];
+      if (detailsModal && (sides.includes(null) || sides.includes("browser"))) return;
       focus(aside !== null ? detailsHeadingRef.current : titleRef.current);
     } else if (moved && selectionKey !== null && !coarsePointer()) {
       // A teammate conversation has no composer: its title takes focus.
@@ -1214,6 +1217,21 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     }
   }
 
+  const sidePane = details && (
+    <Part
+      about={asideKey}
+      id={detailsHeadingId}
+      over={
+        <LeaveBar
+          label={t(aside === "details" ? "details.close" : "browser.close")}
+          onLeave={closeAside}
+        />
+      }
+    >
+      {details}
+    </Part>
+  );
+
   /** Opens a bot's conversation with its details, at their first page or at `page`. */
   const openBotDetails = (botId: BotId, page: BotDetailsPage = "main") => {
     navigation.select({ _tag: "bot", botId });
@@ -1323,19 +1341,17 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                       </Part>
                     }
                     details={
-                      details && (
-                        <Part
-                          about={asideKey}
-                          id={detailsHeadingId}
-                          over={
-                            <LeaveBar
-                              label={t(aside === "details" ? "details.close" : "browser.close")}
-                              onLeave={closeAside}
-                            />
-                          }
+                      sidePane !== null && aside !== null && aside !== "browser" ? (
+                        <PageStack
+                          // Another conversation's are its own, not a level away.
+                          key={selectionKey}
+                          path={sidePath[aside]}
+                          className="flex flex-col"
                         >
-                          {details}
-                        </Part>
+                          {sidePane}
+                        </PageStack>
+                      ) : (
+                        sidePane
                       )
                     }
                     asideKind={aside === "browser" ? "browser" : "details"}
@@ -1368,6 +1384,13 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
 
 /** How long the screen waits on the server before it offers a way out. */
 const WAY_OUT_AFTER = 8000;
+
+/** What the side pane shows, each over what closing it goes back to. */
+const sidePath = {
+  details: ["details"],
+  telegram: ["details", "telegram"],
+  "little-one": ["details", "telegram", "little-one"],
+} as const;
 
 /**
  * The way out while the server has yet to answer: signing out, and in the

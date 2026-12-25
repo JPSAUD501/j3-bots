@@ -1,0 +1,57 @@
+/*
+ * A page of a panel giving way to the one a level deeper, or to the one it came from
+ * (components/PageStack.tsx). Both move the same short way together: in from the end going
+ * deeper, out to it, quicker, on the way back. They are transitions, so a page sent back
+ * mid-way turns from where it is drawn.
+ */
+@layer components {
+  /* Not `hidden`, which focus moving to a page still on its way could scroll sideways. */
+  .page-stack {
+    overflow: clip;
+  }
+
+  .stacked-page {
+    /* Never past the room a panel keeps at its sides, so nothing in the page is out of view as it arrives. */
+    --page-shift: 1rem;
+    transition:
+      translate var(--duration-slide) var(--ease-slide),
+      opacity var(--duration-state) var(--ease-out);
+  }
+
+  .stacked-page:dir(rtl) {
+    --page-shift: -1rem;
+  }
+
+  .stacked-page:is([data-from="start"], [data-to="end"]) {
+    transition-duration: var(--duration-state);
+    transition-timing-function: var(--ease-out);
+  }
+
+  /* Gone before the other is half in, so their words are never read one through the other. */
+  .stacked-page[data-to] {
+    transition-duration: var(--duration-state), var(--duration-fast);
+    opacity: 0;
+  }
+
+  .stacked-page[data-to="end"] {
+    translate: var(--page-shift);
+  }
+
+  .stacked-page[data-to="start"] {
+    translate: calc(-1 * var(--page-shift));
+  }
+
+  @starting-style {
+    .stacked-page:is([data-from="start"], [data-from="end"]) {
+      opacity: 0;
+    }
+
+    .stacked-page[data-from="end"] {
+      translate: var(--page-shift);
+    }
+
+    .stacked-page[data-from="start"] {
+      translate: calc(-1 * var(--page-shift));
+    }
+  }
+}

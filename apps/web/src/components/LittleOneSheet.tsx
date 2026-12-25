@@ -14,6 +14,7 @@ import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef } fro
 import { useI18n } from "../app/context";
 import { LiveMark } from "./LiveMark";
 import { LittleOneRow, StillLittle } from "./LittleOneRow";
+import { PageStack, useFocusOnPage, useShownPage } from "./PageStack";
 import { Button } from "./ui/button";
 import { SkeletonRows } from "./ui/skeleton";
 import { WorkStepRows } from "./WorkFold";
@@ -73,14 +74,10 @@ export function LittleOneSheet({
   const one = state?.history?.one ?? pressed;
   // Focus follows the little one shown as another opens or the way back is taken; the shell
   // gives it to the heading as the sheet first opens.
-  const shownId = pressed?.id;
-  const opened = useRef(shownId);
-  const focusHeading = useEffectEvent((id: LittleOneId | undefined) => {
-    if (opened.current === id) return;
-    opened.current = id;
-    headingRef?.current?.focus();
-  });
-  useEffect(() => focusHeading(shownId), [shownId]);
+  const page = useRef<HTMLDivElement>(null);
+  useFocusOnPage(pressed?.id ?? "", page, () => headingRef?.current);
+  const shownHeading = useShownPage(headingRef);
+  const shownHeadingId = useShownPage(headingId);
   if (one === undefined) return null;
   const label = littleOneText(one, i18n);
   const standing = littleOneState(one);
@@ -104,8 +101,8 @@ export function LittleOneSheet({
           <StillLittle avatar={avatar} failed={standing === "failed"} size={20} />
           <div className="flex min-w-0 flex-col">
             <h2
-              ref={headingRef}
-              id={headingId}
+              ref={shownHeading}
+              id={shownHeadingId}
               tabIndex={-1}
               className="truncate text-sm font-medium outline-none"
             >
@@ -132,10 +129,10 @@ export function LittleOneSheet({
           <Icon icon={XIcon} />
         </Button>
       </header>
-      {/* One per little one shown, so each opens at its top. */}
-      <div
-        key={one.id}
-        className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pt-4 pb-[max(--spacing(4),env(safe-area-inset-bottom))]"
+      <PageStack
+        path={stack.map(({ id }) => id)}
+        pageRef={page}
+        className="flex flex-col gap-6 overflow-y-auto px-4 pt-4 pb-[max(--spacing(4),env(safe-area-inset-bottom))]"
       >
         {state?.stale === true && state.phase !== "loading" && (
           <p role="status" className="text-xs text-muted-foreground">
@@ -155,7 +152,7 @@ export function LittleOneSheet({
             onOpenImage={onOpenImage}
           />
         )}
-      </div>
+      </PageStack>
     </div>
   );
 }

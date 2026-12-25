@@ -28,6 +28,7 @@ import { useI18n } from "../app/context";
 import { shellShortcuts } from "../shell/shortcuts";
 import { selectInField } from "./ChipField";
 import { type MicrophoneFailure, microphoneFailureWords } from "./microphoneFailure";
+import { Fold } from "./Fold";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
 
@@ -597,35 +598,37 @@ export function DictationNotice({ dictation }: { dictation: DictationView }) {
   const { t } = useI18n();
   const { problem } = dictation;
   return (
-    <div role="alert" className="empty:hidden">
-      {problem !== null && (
-        <div className="appear flex items-start gap-2 ps-2.5 pe-1 pt-1 text-xs">
-          <Icon icon={CircleAlertIcon} size="sm" className="mt-1.5 text-blocked" />
-          <p className="me-auto py-1 text-foreground">{problem.text}</p>
-          {problem.setUp && (
+    <div role="alert">
+      <Fold>
+        {problem !== null && (
+          <div className="flex items-start gap-2 ps-2.5 pe-1 pt-1 text-xs">
+            <Icon icon={CircleAlertIcon} size="sm" className="mt-1.5 text-blocked" />
+            <p className="me-auto py-1 text-foreground">{problem.text}</p>
+            {problem.setUp && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={dictation.setUp}
+                className="h-7 shrink-0"
+              >
+                {t("dictation.setUp")}
+              </Button>
+            )}
             <Button
-              variant="secondary"
-              size="sm"
+              variant="ghost-muted"
+              size="icon-sm"
               onPointerDown={(event) => event.preventDefault()}
-              onClick={dictation.setUp}
-              className="h-7 shrink-0"
+              onClick={dictation.dismiss}
+              aria-label={t("dictation.dismiss")}
+              title={t("dictation.dismiss")}
+              className="size-7 shrink-0"
             >
-              {t("dictation.setUp")}
+              <Icon icon={XIcon} />
             </Button>
-          )}
-          <Button
-            variant="ghost-muted"
-            size="icon-sm"
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={dictation.dismiss}
-            aria-label={t("dictation.dismiss")}
-            title={t("dictation.dismiss")}
-            className="size-7 shrink-0"
-          >
-            <Icon icon={XIcon} />
-          </Button>
-        </div>
-      )}
+          </div>
+        )}
+      </Fold>
     </div>
   );
 }

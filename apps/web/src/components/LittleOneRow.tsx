@@ -94,6 +94,7 @@ export function LittleOneRow({
       {onOpen !== null && one.opens === true ? (
         <button
           type="button"
+          data-place={one.id}
           aria-label={i18n.t("littleOne.open", { label })}
           onClick={() => onOpen(one)}
           className={cn(

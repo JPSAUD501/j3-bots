@@ -14,6 +14,7 @@ import { cn } from "../../lib/cn";
 import type { TelegramIntents } from "../../shell/data";
 import { FaceOf } from "../avatar/FaceOf";
 import { Section } from "../SettingsSection";
+import { RowList } from "../RowList";
 import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";
 import { SkeletonRows } from "../ui/skeleton";
@@ -66,15 +67,18 @@ export function TelegramSettings({
       )}
       {(setUp || bots.length > 0) && (
         <Section title={t("telegram.settings.bots")}>
-          {bots.length === 0 ? (
-            <EmptyLine>{t("telegram.settings.noBots")}</EmptyLine>
-          ) : (
-            <ul className="-mx-2 flex flex-col">
-              {bots.map((bot) => (
-                <BotRow key={bot.botId} bot={bot} />
-              ))}
-            </ul>
-          )}
+          <RowList
+            items={bots}
+            keyOf={(bot) => bot.botId}
+            className="-mx-2"
+            empty={
+              <div className="px-2">
+                <EmptyLine>{t("telegram.settings.noBots")}</EmptyLine>
+              </div>
+            }
+          >
+            {(bot) => <BotRow bot={bot} />}
+          </RowList>
           <p className="mt-2 text-xs text-pretty text-muted-foreground">
             {t(miniApps ? "telegram.settings.miniApps" : "telegram.settings.noMiniApps")}
           </p>
@@ -189,7 +193,7 @@ function BotRow({ bot }: { readonly bot: TelegramBot }) {
   const name = useBots().get(bot.botId)?.profile.name ?? t("bot.unknown");
   const stopped = bot.blocked || bot.state !== "active";
   return (
-    <li className="flex items-center gap-3 rounded-md px-2 py-2 [--avatar-cutout:var(--background)]">
+    <div className="flex items-center gap-3 rounded-md px-2 py-2 [--avatar-cutout:var(--background)]">
       <FaceOf botId={bot.botId} size={28} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{name}</span>
@@ -205,7 +209,7 @@ function BotRow({ bot }: { readonly bot: TelegramBot }) {
       <span className={cn("shrink-0 text-xs", stopped ? "text-blocked" : "text-muted-foreground")}>
         {bot.blocked ? t("telegram.state.blocked") : t(states[bot.state])}
       </span>
-    </li>
+    </div>
   );
 }
 

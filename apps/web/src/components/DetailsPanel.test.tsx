@@ -2,7 +2,7 @@
 // @vitest-environment happy-dom
 import type { BotDetailsPage } from "@j3-bots/client-runtime/presentation";
 import { AttachmentId, type BotFile, EntryId } from "@j3-bots/contracts";
-import { act } from "react";
+import { act, createRef } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { RosterProvider } from "../app/context";
@@ -68,7 +68,7 @@ afterEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = undefined;
 });
 
-const show = (page: BotDetailsPage) =>
+const show = (page: BotDetailsPage, heading = createRef<HTMLHeadingElement>()) =>
   act(() =>
     root.render(
       <RosterProvider roster={team.roster} engine={team.engine}>
@@ -88,6 +88,7 @@ const show = (page: BotDetailsPage) =>
           stale={false}
           stopShortcut={{ label: "Ctrl .", aria: "Control+Period" }}
           onClose={nothing}
+          headingRef={heading}
         />
       </RosterProvider>,
     ),
@@ -118,6 +119,19 @@ describe("a bot's details", () => {
     expect(fileRows()).toHaveLength(5);
     act(() => button("Back to the details").click());
     expect(pages).toEqual(["files", "main"]);
+  });
+
+  it("give the focus to the page opened, and back to what opened it", () => {
+    const heading = createRef<HTMLHeadingElement>();
+    show("main", heading);
+    act(() => button("See all 5 files").focus());
+
+    show("files", heading);
+    expect(document.activeElement).toBe(heading.current);
+    expect(heading.current?.textContent).toBe("Files");
+
+    show("main", heading);
+    expect(document.activeElement).toBe(button("See all 5 files"));
   });
 
   it("open their settings from the row at the end of the first page", () => {

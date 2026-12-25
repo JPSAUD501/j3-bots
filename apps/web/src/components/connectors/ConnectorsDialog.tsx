@@ -6,6 +6,8 @@ import { ArrowLeftIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import { useHeldWhileClosing } from "../../lib/useHeldWhileClosing";
+import { PageStack, useFocusOnPage } from "../PageStack";
+import { placeKey } from "../settings/place";
 import { Button } from "../ui/button";
 import { dialogBackdrop, DialogHeader, panelDialog } from "../ui/dialog";
 import { ConnectorPage } from "./ConnectorPage";
@@ -84,6 +86,10 @@ export type ConnectorsScreenProps = Omit<ConnectorsDialogProps, "opening" | "asi
   readonly opening: ConnectorsPlace;
 };
 
+/** A page's key, which the row that opens it carries too. */
+const keyOfPage = (place: ConnectorsPlace | SkillPlace) =>
+  placeKey({ page: "connectors", sub: place._tag === "home" ? null : place });
+
 /**
  * What the connectors dialog holds: its pages, as a stack. The last is shown,
  * and Back takes it off.
@@ -107,6 +113,8 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
   // Asked here: a skill's page goes as it is removed.
   const [removing, setRemoving] = useState<Skill | null>(null);
   const page = useRef<HTMLDivElement>(null);
+  const path = stack.map((each) => keyOfPage(each));
+  useFocusOnPage(path.at(-1) ?? "", page, () => null);
 
   return (
     <>
@@ -128,11 +136,7 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
         closeLabel={t("connectors.close")}
         onClose={onClose}
       />
-      <div
-        ref={page}
-        tabIndex={-1}
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-5 outline-none"
-      >
+      <PageStack path={path} pageRef={page} className="overflow-y-auto px-4 py-5">
         {place._tag === "home" && (
           <div className="flex flex-col gap-8">
             {!props.connected && (
@@ -172,7 +176,7 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
             onRemove={() => setRemoving(skill)}
           />
         )}
-      </div>
+      </PageStack>
       <SkillRemoval
         about={removing}
         onConfirm={(removed) => {

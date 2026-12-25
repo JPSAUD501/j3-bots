@@ -70,6 +70,7 @@ import { type FieldInput, followFieldInput } from "../lib/fieldEdit";
 import { useAttachmentImage } from "./attachmentImages";
 import { BotAvatar } from "./avatar/BotAvatar";
 import { RoomAvatar, type RoomAvatarMember } from "./avatar/RoomAvatar";
+import { Fold } from "./Fold";
 import { DictationControl, DictationNotice, type DictationSource, useDictation } from "./Dictation";
 import {
   ChipField,
@@ -807,40 +808,46 @@ export function Composer({
       }}
     >
       {/* Drafts that load say nothing: it takes a moment. Drafts that could not be read say so until read. */}
-      {unread && !loading && (
-        <div className="flex flex-wrap items-center justify-end gap-x-2 ps-3 pe-1 text-xs text-muted-foreground">
-          <p key={failedReads} role="alert" className="me-auto py-1">
-            {t("composer.unread")}
-          </p>
-          <Button variant="ghost" size="sm" onClick={() => retryRead(unread.onRetry)}>
-            {t("composer.unread.retry")}
-          </Button>
-        </div>
-      )}
-      {replaced && (
-        <div className="flex flex-wrap items-center justify-end gap-x-2 ps-3 pe-1 text-xs text-muted-foreground">
-          <p className="me-auto py-1">{t("composer.replaced")}</p>
-          <div className="flex gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                if (!frozen) answerReplaced(replaced.onRestore);
-              }}
-              aria-disabled={frozen}
-            >
-              {t("composer.restore")}
-            </Button>
-            <Button
-              variant="ghost-muted"
-              size="sm"
-              onClick={() => answerReplaced(replaced.onDismiss)}
-            >
-              {t("composer.dismiss")}
-            </Button>
-          </div>
-        </div>
-      )}
+      <div key={draftKey} className="-mb-1.5">
+        <Fold>
+          {unread && !loading && (
+            <div className="flex flex-wrap items-center justify-end gap-x-2 ps-3 pe-1 pb-1.5 text-xs text-muted-foreground">
+              <p key={failedReads} role="alert" className="me-auto py-1">
+                {t("composer.unread")}
+              </p>
+              <Button variant="ghost" size="sm" onClick={() => retryRead(unread.onRetry)}>
+                {t("composer.unread.retry")}
+              </Button>
+            </div>
+          )}
+        </Fold>
+        <Fold>
+          {replaced && (
+            <div className="flex flex-wrap items-center justify-end gap-x-2 ps-3 pe-1 pb-1.5 text-xs text-muted-foreground">
+              <p className="me-auto py-1">{t("composer.replaced")}</p>
+              <div className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    if (!frozen) answerReplaced(replaced.onRestore);
+                  }}
+                  aria-disabled={frozen}
+                >
+                  {t("composer.restore")}
+                </Button>
+                <Button
+                  variant="ghost-muted"
+                  size="sm"
+                  onClick={() => answerReplaced(replaced.onDismiss)}
+                >
+                  {t("composer.dismiss")}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Fold>
+      </div>
       {/* Replaced text is announced each time newer text is replaced: a new node, though the words are the same. */}
       <p role="status" className="sr-only">
         {replaced && <span key={replaced.revision}>{t("composer.replaced")}</span>}
@@ -890,22 +897,24 @@ export function Composer({
         className="flex min-w-0 flex-col rounded-composer border border-input bg-surface p-1 shadow-raised transition-[border-color,box-shadow,background-color,color] duration-(--duration-state) focus-within:border-(--tint) focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--tint)_22%,transparent)] data-paused:border-transparent data-paused:bg-muted data-paused:text-muted-foreground data-paused:shadow-none"
       >
         {/* What the composer says about the draft: inside it, over the text, never under it. */}
-        {notes.length > 0 && (
-          <ul aria-hidden className="flex flex-col px-2 pt-1 text-xs">
-            {notes.map((note) => (
-              <li
-                key={note.key}
-                title={note.text}
-                className={cn(
-                  "truncate tabular-nums",
-                  note.tone === "blocked" ? "text-blocked" : "text-muted-foreground",
-                )}
-              >
-                {note.text}
-              </li>
-            ))}
-          </ul>
-        )}
+        <Fold key={draftKey}>
+          {notes.length > 0 && (
+            <ul aria-hidden className="flex flex-col px-2 pt-1 text-xs">
+              {notes.map((note) => (
+                <li
+                  key={note.key}
+                  title={note.text}
+                  className={cn(
+                    "truncate tabular-nums",
+                    note.tone === "blocked" ? "text-blocked" : "text-muted-foreground",
+                  )}
+                >
+                  {note.text}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Fold>
         {dictation.offered && <DictationNotice dictation={dictation} />}
         {onUnquote !== undefined && (
           <DraftQuoteChips

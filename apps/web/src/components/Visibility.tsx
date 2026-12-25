@@ -55,7 +55,7 @@ export function BackstageNotice({
 }) {
   const { t } = useI18n();
   return (
-    <section className="appear flex items-center gap-2 ps-5 pe-3 pb-1 text-xs text-muted-foreground">
+    <section className="flex items-center gap-2 ps-5 pe-3 pb-1 text-xs text-muted-foreground">
       <Icon icon={TheaterIcon} size="sm" />
       <p className="min-w-0 flex-1">{t("backstage.notice")}</p>
       <Button

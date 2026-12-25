@@ -37,7 +37,7 @@ export const foundSetting = (setting: WebSettingId): FoundSetting => {
   return {
     setting,
     show: (row) => {
-      const page = row.closest("[data-settings-pane]");
+      const page = row.closest("[data-page]");
       const content = page?.firstElementChild ?? null;
       if (tookOver || page === null || content === null) return () => undefined;
       const bring = () =>

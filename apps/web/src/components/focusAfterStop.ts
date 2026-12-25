@@ -1,25 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type RefObject, useCallback, useLayoutEffect, useRef } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 
 /**
  * Gives the pane's heading the focus once the Stop that held it goes, as it
- * does when the work it ends is over. Answers the ref for the Stop.
+ * does when the work it ends is over: as it starts to close, while it is not
+ * `offered` but still drawn. Answers the ref for the Stop.
  */
-export function useFocusAfterStop(heading: RefObject<HTMLHeadingElement | null> | undefined) {
-  const left = useRef(false);
-  const stopRef = useCallback((element: HTMLButtonElement | null) => {
+export function useFocusAfterStop(
+  heading: RefObject<HTMLHeadingElement | null> | undefined,
+  offered: boolean,
+) {
+  const drawn = useRef<HTMLButtonElement | null>(null);
+  const stopRef = (element: HTMLButtonElement | null) => {
     if (element === null) return;
-    // React runs this before it takes the button out of the page, while focus is still on it.
+    drawn.current = element;
+    // React runs this before it takes the button out of the page, as another kind of Stop takes
+    // its place, while focus is still on it.
     return () => {
-      if (element === document.activeElement) left.current = true;
+      drawn.current = null;
+      if (element !== document.activeElement) return;
+      queueMicrotask(() => {
+        const active = document.activeElement;
+        if (active === null || active === document.body) heading?.current?.focus();
+      });
     };
-  }, []);
+  };
   useLayoutEffect(() => {
-    if (!left.current) return;
-    left.current = false;
-    const active = document.activeElement;
-    if (active !== null && active !== document.body) return;
-    heading?.current?.focus();
-  });
+    if (!offered && drawn.current !== null && drawn.current === document.activeElement) {
+      heading?.current?.focus();
+    }
+  }, [offered, heading]);
   return stopRef;
 }

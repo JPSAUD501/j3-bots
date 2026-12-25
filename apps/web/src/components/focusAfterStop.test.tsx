@@ -4,6 +4,7 @@ import { act, useRef } from "react";
 import type { Root } from "react-dom/client";
 import { createTestRoot } from "../app/testRoot";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { Fold } from "./Fold";
 import { useFocusAfterStop } from "./focusAfterStop";
 
 declare global {
@@ -13,17 +14,19 @@ declare global {
 /** A pane's heading, a Stop while there is work, and another control. */
 function Pane({ working }: { readonly working: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const stopRef = useFocusAfterStop(heading);
+  const stopRef = useFocusAfterStop(heading, working);
   return (
     <section>
       <h2 ref={heading} tabIndex={-1}>
         Details
       </h2>
-      {working && (
-        <button ref={stopRef} type="button">
-          Stop
-        </button>
-      )}
+      <Fold>
+        {working && (
+          <button ref={stopRef} type="button">
+            Stop
+          </button>
+        )}
+      </Fold>
       <button type="button">Edit</button>
     </section>
   );

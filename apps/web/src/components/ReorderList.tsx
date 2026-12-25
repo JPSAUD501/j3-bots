@@ -15,10 +15,13 @@ import { PLACE } from "./keptFocus";
 interface ReorderListProps {
   /** The rows' keys in order, and the search that listed them. */
   readonly view: RosterView;
-  /** What the list scrolls in, whose place on the list is kept when rows move above it. */
-  readonly scroller: RefObject<HTMLElement | null>;
-  /** A row set off rising: its bot answers with a hop. */
-  readonly onRise: (key: string) => void;
+  /** What the roster has over a list that only comes and goes (`RowList`), where no row lifts. */
+  readonly roster?: {
+    /** What the list scrolls in, whose place on the list is kept when rows move above it. */
+    readonly scroller: RefObject<HTMLElement | null>;
+    /** A row set off rising: its bot answers with a hop. */
+    readonly onRise: (key: string) => void;
+  };
   /** The rows: one `ReorderRow` each, keyed as in `view`. */
   readonly children: ReactNode;
 }
@@ -29,9 +32,8 @@ interface Snapshot {
   readonly drawn: ReadonlyMap<string, number>;
   /** Each row's place in the list's layout, in px from the list's top. */
   readonly placed: ReadonlyMap<string, number>;
-  readonly scrollTop: number;
-  /** The list's top in the scroller's content, in px. */
-  readonly listTop: number;
+  /** Where its scroller was, and the list's top in the scroller's content, in px. */
+  readonly scrolled: { readonly scrollTop: number; readonly listTop: number } | null;
   /** What had focus inside the list, which moving it in the document takes away. */
   readonly focused: HTMLElement | null;
   /** A copy of each row about to leave, with where it stood in the list, in px. */
@@ -51,6 +53,9 @@ const KEY = "reorderKey";
 const LIFTED = "data-lifted";
 /** Marks a row that comes in with its own entrance (`ReorderRow`), which the list does not fade in. */
 const ENTERING = "data-entering";
+
+/** Every row steps to its place. */
+const NO_MOVES: ReadonlyMap<string, RowMove> = new Map();
 
 /** One row on its way: how far it is drawn from its place, in px, on a spring. */
 type Flight = Sprung<"y">;
@@ -98,10 +103,10 @@ export class ReorderList extends Component<ReorderListProps> {
   override getSnapshotBeforeUpdate(previous: Readonly<ReorderListProps>): Snapshot | null {
     const { view } = this.props;
     const list = this.list.current;
-    const scroller = this.props.scroller.current;
-    if (list === null || scroller === null) return null;
+    if (list === null) return null;
     if (previous.view.query === view.query && sameKeys(previous.view.keys, view.keys)) return null;
     const rows = this.rows();
+    const scroller = this.props.roster?.scroller.current ?? null;
     const active = document.activeElement;
     const stays = new Set(view.keys);
     // Copied now: once React has taken a row out, there is nothing left to show leaving.
@@ -117,11 +122,13 @@ export class ReorderList extends Component<ReorderListProps> {
       leaving,
       drawn: new Map([...rows].map(([key, row]) => [key, middle(row)])),
       placed: new Map([...rows].map(([key, row]) => [key, row.offsetTop])),
-      scrollTop: scroller.scrollTop,
-      listTop:
-        list.getBoundingClientRect().top -
-        scroller.getBoundingClientRect().top +
-        scroller.scrollTop,
+      scrolled: scroller && {
+        scrollTop: scroller.scrollTop,
+        listTop:
+          list.getBoundingClientRect().top -
+          scroller.getBoundingClientRect().top +
+          scroller.scrollTop,
+      },
       focused: active instanceof HTMLElement && list.contains(active) ? active : null,
     };
   }
@@ -140,7 +147,8 @@ export class ReorderList extends Component<ReorderListProps> {
     ) {
       focused.focus({ preventScroll: true });
     }
-    const moves = rosterMotion(previous.view, this.props.view);
+    const { roster } = this.props;
+    const moves = roster === undefined ? NO_MOVES : rosterMotion(previous.view, this.props.view);
     const rows = this.rows();
     for (const key of this.flights.keys()) {
       // A row that left has nothing more to travel.
@@ -192,10 +200,11 @@ export class ReorderList extends Component<ReorderListProps> {
     before: ReadonlyArray<string>,
     moves: ReadonlyMap<string, RowMove>,
     rows: ReadonlyMap<string, HTMLElement>,
-    { placed, scrollTop, listTop }: Snapshot,
+    { placed, scrolled }: Snapshot,
   ): void {
-    const scroller = this.props.scroller.current;
-    if (scroller === null || scrollTop <= 0) return;
+    const scroller = this.props.roster?.scroller.current ?? null;
+    if (scroller === null || scrolled === null || scrolled.scrollTop <= 0) return;
+    const { scrollTop, listTop } = scrolled;
     const anchor = before.find((key) => {
       const top = placed.get(key);
       const row = rows.get(key);
@@ -269,7 +278,7 @@ export class ReorderList extends Component<ReorderListProps> {
       }
       if (move !== undefined && lifts(move)) {
         // Lifted once for its whole way: a row a burst moves again stays up and does not hop again.
-        if (move === "rise" && !row.hasAttribute(LIFTED)) this.props.onRise(key);
+        if (move === "rise" && !row.hasAttribute(LIFTED)) this.props.roster?.onRise(key);
         row.setAttribute(LIFTED, "now");
       }
     });

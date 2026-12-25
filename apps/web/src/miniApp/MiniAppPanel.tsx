@@ -109,11 +109,12 @@ export function MiniAppPanel({
         ) : (
           <ul className="-mx-2 flex flex-col">
             {routines.map((routine) => (
-              <RoutineRow
-                key={routine.id}
-                routine={routine}
-                onToggle={(enabled) => intents.setRoutine(routine.id, enabled)}
-              />
+              <li key={routine.id}>
+                <RoutineRow
+                  routine={routine}
+                  onToggle={(enabled) => intents.setRoutine(routine.id, enabled)}
+                />
+              </li>
             ))}
           </ul>
         )}
