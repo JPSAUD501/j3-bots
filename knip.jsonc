@@ -8,7 +8,7 @@
   // System tools: one a test runs, since Node cannot make a FIFO itself, the
   // encoder the release media recipe runs, and Windows' registry tool, which
   // the browser asks where a native messaging host is, as Chrome reads it.
-  "ignoreBinaries": ["mkfifo", "ffmpeg", "ffprobe", "reg.exe"],
+  "ignoreBinaries": ["mkfifo", "ffmpeg", "ffprobe", "openssl", "reg.exe"],
   "workspaces": {
     ".": {
       // The release media recipe (docs/operations/release-media.md), which a
