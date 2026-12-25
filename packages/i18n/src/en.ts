@@ -1783,7 +1783,6 @@ export const en = {
   "desktopBrowser.import.passwords.unchecked":
     "Couldn’t check which of these are saved already: any you saved before is saved again.",
   "desktopBrowser.import.passwords.tooLong": "Too long to save",
-  "desktopBrowser.import.passwords.notReady": `Secrets can’t be saved right now. Open ${PAGE.secrets} to see why.`,
   "desktopBrowser.import.passwords.save.one": "Save {count} login",
   "desktopBrowser.import.passwords.save.other": "Save {count} logins",
   "desktopBrowser.import.passwords.saving": "Saving {done} of {count}…",

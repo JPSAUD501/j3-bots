@@ -6899,9 +6899,9 @@ function SecretsGallerySection() {
   const [detecting, setDetecting] = useState(true);
   const leakDetection: LeakDetection = {
     on: detecting,
-    switched: detecting,
+    saved: true,
     readOnly: false,
-    failed: false,
+    problem: null,
     onChange: setDetecting,
   };
   return (

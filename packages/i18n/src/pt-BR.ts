@@ -1790,7 +1790,6 @@ const sentences = {
   "desktopBrowser.import.passwords.unchecked":
     "Não deu para ver quais destes já estão salvos: os que você salvou antes são salvos de novo.",
   "desktopBrowser.import.passwords.tooLong": "Longo demais para salvar",
-  "desktopBrowser.import.passwords.notReady": `Não dá para salvar segredos agora. Abra ${PAGE.secrets} para ver por quê.`,
   "desktopBrowser.import.passwords.save.one": "Salvar {count} login",
   "desktopBrowser.import.passwords.save.other": "Salvar {count} logins",
   "desktopBrowser.import.passwords.saving": "Salvando {done} de {count}…",

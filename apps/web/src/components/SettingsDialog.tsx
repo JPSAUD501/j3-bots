@@ -40,8 +40,6 @@ import { SignOutDevice } from "./SignOutDevice";
 import { SkeletonRows } from "./ui/skeleton";
 import { UsageSection } from "./UsageSection";
 import { VoicePage, VoiceWordsPage } from "./settings/Voice";
-import { type LeakDetection } from "./secrets/Checkup";
-import { SecretsSection } from "./secrets/SecretsSection";
 import { TelegramSettings } from "./telegram/TelegramSettings";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
@@ -51,33 +49,9 @@ import { AppearancePage } from "./settings/Appearance";
 import { NotificationsPage } from "./settings/Notifications";
 import { AccountPage, AccountsAdvancedPage, AccountsPage } from "./settings/Accounts";
 import { ConnectorsPage } from "./settings/Connectors";
+import { SecretsPage } from "./settings/Secrets";
 import { GeneralPage } from "./settings/General";
-import type { SettingsData, SettingsIntents, SettingsProps } from "./settings/props";
-
-/**
- * The switch for Password Checkup's leak checks (`Settings.passwordLeakDetection`),
- * saved at once; null from a server whose settings do not carry it.
- */
-const leakDetectionOf = (
-  data: SettingsData,
-  onSave: SettingsIntents["updateSettings"],
-): LeakDetection | null => {
-  const on = data.settings?.passwordLeakDetection;
-  if (on === undefined) return null;
-  const save = data.settingsSaves["leak-detection"];
-  const saving = save._tag === "saving";
-  const readOnly = saving || !data.connected;
-  return {
-    on,
-    switched: saving ? save.changes.passwordLeakDetection : on,
-    readOnly,
-    failed: save._tag === "failed",
-    onChange: (next) => {
-      if (readOnly) return;
-      onSave({ section: "leak-detection", changes: { passwordLeakDetection: next } });
-    },
-  };
-};
+import type { SettingsIntents, SettingsProps } from "./settings/props";
 
 /** What one place of Settings holds. */
 export function PlaceBody({
@@ -139,16 +113,7 @@ export function PlaceBody({
         />
       );
     case "secrets":
-      return (
-        <SecretsSection
-          secrets={{ view: data.secrets, intents: intents.secrets }}
-          personLogins={data.personLogins}
-          checkup={data.passwordCheckup}
-          leakDetection={leakDetectionOf(data, intents.updateSettings)}
-          addresses={data.addresses}
-          cards={data.cards}
-        />
-      );
+      return <SecretsPage data={data} intents={intents} />;
     case "telegram":
       return <TelegramSettings status={data.telegram.status} intents={intents.telegram} />;
     case "browser":

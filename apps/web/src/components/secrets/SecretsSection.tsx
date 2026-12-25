@@ -25,6 +25,7 @@ import { useBots, useI18n, usePresentation } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";
+import { PasswordsFile } from "../browserImport/PasswordsFile";
 import { ConfirmRemoval } from "../ui/confirm";
 import { textField } from "../ui/field";
 import { Select } from "../ui/select";
@@ -54,7 +55,7 @@ import {
   useSecretsFailureText,
 } from "./parts";
 import { countryCodes } from "./countries";
-import { CheckupEntry, CheckupPage, type LeakDetection, useCheckup } from "./Checkup";
+import { CheckupEntry, CheckupPage, detectsLeaks, type LeakDetection, useCheckup } from "./Checkup";
 import { hideShownLater } from "./shown";
 import { Icon } from "../ui/icon";
 import { EmptyLine } from "../ui/empty";
@@ -91,7 +92,8 @@ type Screen =
 
 /**
  * Settings' Secrets page: what stands in the way while secrets cannot be used,
- * and otherwise every secret, with a page for each and a way to add one.
+ * and otherwise every secret, with a page for each, a way to add one and, below
+ * them, a way to bring in the passwords another browser exported.
  * Values show only on request, for a while, and the server records each
  * time one is shown.
  */
@@ -128,7 +130,7 @@ export function SecretsSection({
       ? view.secrets.filter((secret) => secret.kind._tag === "login")
       : [];
   const checkupShown = checkupOn && logins.length > 0;
-  const checkup = useCheckup(secrets, checkupShown, leakDetection?.on ?? true);
+  const checkup = useCheckup(secrets, checkupShown, detectsLeaks(leakDetection));
 
   const leave = (from: "list" | "checkup") =>
     setScreen(from === "checkup" ? { _tag: "checkup" } : { _tag: "list" });
@@ -192,6 +194,9 @@ export function SecretsSection({
           onOpen={(id) => setScreen({ _tag: "secret", id, from: "list" })}
           onAdd={() => setScreen({ _tag: "add" })}
         />
+        <div className="pt-5">
+          <PasswordsFile secrets={secrets} />
+        </div>
       </>
     );
   };

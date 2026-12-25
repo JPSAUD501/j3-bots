@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
-import { SwitchRow } from "../SettingsSection";
+import { SettingSwitch } from "../settings/rows";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { SkeletonRows } from "../ui/skeleton";
@@ -27,16 +27,20 @@ import { Problem, type SecretsAccess, useSecretsFailureText } from "./parts";
 
 /** The person's switch for leak checks (`Settings.passwordLeakDetection`). */
 export interface LeakDetection {
-  /** Whether the server checks passwords for leaks now. */
+  /** What the switch shows: what was last asked, from the moment it is. */
   readonly on: boolean;
-  /** What the switch shows: what is being saved, while it is. */
-  readonly switched: boolean;
-  /** The switch cannot move now: a save is under way, or the server is not reachable. */
+  /** The server has it: until then it may still answer as it did before. */
+  readonly saved: boolean;
+  /** The server cannot be told of a change now. */
   readonly readOnly: boolean;
-  /** The last save of it failed. */
-  readonly failed: boolean;
+  /** Why the last change went back; null while there is nothing to say. */
+  readonly problem: string | null;
   readonly onChange: (on: boolean) => void;
 }
+
+/** Whether the server checks passwords for leaks now, which one without the switch always does. */
+export const detectsLeaks = (leakDetection: LeakDetection | null): boolean =>
+  leakDetection === null || (leakDetection.on && leakDetection.saved);
 
 /** Password Checkup as this screen keeps it: the last report, and a check under way. */
 export interface Checkup {
@@ -184,7 +188,7 @@ export function CheckupPage({
   const { t, plural } = ctx.i18n;
   const failureText = useSecretsFailureText();
   const { report, running, unchecked, failure, run } = checkup;
-  const detecting = leakDetection?.on ?? true;
+  const detecting = detectsLeaks(leakDetection);
   // Opened, or turned on, with logins never checked for leaks, it checks them, once.
   const started = useRef(false);
   useEffect(() => {
@@ -281,17 +285,14 @@ export function CheckupPage({
         </>
       )}
       {leakDetection !== null && (
-        <div className="flex flex-col gap-1 border-t border-border pt-4">
-          <SwitchRow
-            label={t("secrets.checkup.leakDetection")}
-            hint={t("secrets.checkup.leakDetection.hint")}
-            checked={leakDetection.switched}
+        <div className="border-t border-border pt-4">
+          <SettingSwitch
+            setting="leakDetection"
+            checked={leakDetection.on}
             readOnly={leakDetection.readOnly}
+            problem={leakDetection.problem}
             onChange={leakDetection.onChange}
           />
-          <p role="status" className="text-xs text-blocked empty:sr-only">
-            {leakDetection.failed && t("settings.saveFailed")}
-          </p>
         </div>
       )}
     </div>
