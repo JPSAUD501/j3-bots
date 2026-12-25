@@ -26,6 +26,7 @@ import {
 import { releaseTag } from "@j3-bots/release";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import { BrowserSettingsAt } from "./browser.ts";
 
 // What the desktop app's preload script and main process exchange with the web
 // client they host. This is not wire between the server and its clients, so it
@@ -844,7 +845,8 @@ export type Destination = typeof Destination.Type;
  * Something the app asks the page to do, from its menus, its tray or quick
  * access. `focus`: the composer of the open conversation, or the roster.
  * `composer`, `next`, `previous`, `stop`, `closeDetails`, `sidebar` and `settings`:
- * the shell's keyboard shortcuts, by name. `open`: a place the operator chose in the
+ * the shell's keyboard shortcuts, by name; `settings` with `at`, from J3 Browser,
+ * opens them there. `open`: a place the operator chose in the
  * tray or in quick access, under the pairing whose roster listed it.
  * `record`: the sheet that starts a screen recording, on that conversation
  * or room, asked for from quick access or a bot's offer (`RecordingOpen`).
@@ -857,7 +859,7 @@ export const ShellCommand = Schema.Union([
   Schema.TaggedStruct("stop", {}),
   Schema.TaggedStruct("closeDetails", {}),
   Schema.TaggedStruct("sidebar", {}),
-  Schema.TaggedStruct("settings", {}),
+  Schema.TaggedStruct("settings", { at: Schema.optionalKey(BrowserSettingsAt) }),
   Schema.TaggedStruct("open", { target: Destination, pairing: DeviceId }),
   Schema.TaggedStruct("record", { target: AppTarget, pairing: DeviceId }),
 ]);

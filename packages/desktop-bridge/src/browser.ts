@@ -892,6 +892,13 @@ export const OverlayLook = Schema.Struct({
 export type OverlayLook = typeof OverlayLook.Type;
 
 /**
+ * Where in J3 Browser's settings the person asked to be: their first page,
+ * the sites that keep data, or the languages spelling is checked in.
+ */
+export const BrowserSettingsAt = Schema.Literals(["browser", "sites", "languages"]);
+export type BrowserSettingsAt = typeof BrowserSettingsAt.Type;
+
+/**
  * What the person asks of the browser: from its window's controls, and from
  * the main window's page, as its globe and a bot's tab do. Every command
  * that shows a tab opens the browser's window, or brings it forward.
@@ -1133,8 +1140,8 @@ export const DesktopBrowserCommand = Schema.Union([
    * one in front still in front, or a new window on a new tab when there is none.
    */
   Schema.TaggedStruct("openWindow", {}),
-  /** The person asks for the browser's sign-ins: Settings opens in the main window, at its list. */
-  Schema.TaggedStruct("signIns", {}),
+  /** Settings opens in the main window, at the browser's own. */
+  Schema.TaggedStruct("settings", { at: BrowserSettingsAt }),
   // The tab strip's.
   /**
    * Puts the tab at `index` in the strip, in `group` or in none. A pinned tab

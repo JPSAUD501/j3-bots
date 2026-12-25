@@ -10,6 +10,8 @@ import { useI18n } from "../i18n.ts";
 import { Text } from "../text.tsx";
 import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
+import { SettingAnchor } from "./found.tsx";
+import { SettingSection } from "./rows.tsx";
 
 /**
  * Settings' Browser page: the sites that keep data in J3 Bots' browser,
@@ -61,7 +63,7 @@ function SitesSection({
     );
   };
   return (
-    <Section title={t("settings.siteSignIns.sites")}>
+    <SettingSection setting="siteData">
       {signIns === null ? (
         <SkeletonRows />
       ) : signIns.status !== "ready" ? (
@@ -109,7 +111,7 @@ function SitesSection({
           );
         })
       )}
-    </Section>
+    </SettingSection>
   );
 }
 
@@ -128,23 +130,25 @@ function SignOutAll({ connected }: { readonly connected: boolean }) {
   };
   return (
     <Section apart>
-      <View className="items-start gap-1">
-        <Button
-          variant="destructive"
-          label={t("settings.siteSignIns.signOut")}
-          disabled={!connected || state === "pending"}
-          onPress={() =>
-            confirm({
-              title: t("settings.siteSignIns.signOut.title"),
-              body: t("settings.siteSignIns.signOut.body"),
-              cancel: t("settings.siteSignIns.signOut.cancel"),
-              confirm: t("settings.siteSignIns.signOut.confirm"),
-              onConfirm: signOut,
-            })
-          }
-        />
-        <Problem>{state === "failed" ? t("settings.siteSignIns.signOut.failed") : null}</Problem>
-      </View>
+      <SettingAnchor setting="clearSiteData">
+        <View className="items-start gap-1">
+          <Button
+            variant="destructive"
+            label={t("settings.siteSignIns.signOut")}
+            disabled={!connected || state === "pending"}
+            onPress={() =>
+              confirm({
+                title: t("settings.siteSignIns.signOut.title"),
+                body: t("settings.siteSignIns.signOut.body"),
+                cancel: t("settings.siteSignIns.signOut.cancel"),
+                confirm: t("settings.siteSignIns.signOut.confirm"),
+                onConfirm: signOut,
+              })
+            }
+          />
+          <Problem>{state === "failed" ? t("settings.siteSignIns.signOut.failed") : null}</Problem>
+        </View>
+      </SettingAnchor>
     </Section>
   );
 }

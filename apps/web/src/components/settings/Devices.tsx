@@ -22,6 +22,7 @@ import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";
 import { Select } from "../ui/select";
 import { SkeletonRows } from "../ui/skeleton";
+import { SettingAnchor } from "./found";
 import { NotSaved } from "./notSaved";
 import type { SettingsIntents, SettingsProps } from "./props";
 import { SettingsGroup } from "./rows";
@@ -43,12 +44,14 @@ export function DevicesPage({ data, intents }: SettingsProps) {
         />
       )}
       {intents.local !== undefined && <PhoneAccessSetting phone={intents.local.phone} />}
-      <SetUpApps
-        connected={data.connected}
-        onStartPairing={intents.startPairing}
-        serverVersion={data.serverVersion}
-        inDesktopApp={intents.server !== undefined || intents.local !== undefined}
-      />
+      <SettingAnchor setting="apps">
+        <SetUpApps
+          connected={data.connected}
+          onStartPairing={intents.startPairing}
+          serverVersion={data.serverVersion}
+          inDesktopApp={intents.server !== undefined || intents.local !== undefined}
+        />
+      </SettingAnchor>
       <PairedDevices
         devices={data.devices}
         connected={data.connected}
@@ -287,8 +290,10 @@ function SignOut({ onSignOut }: { onSignOut: SettingsIntents["signOut"] }) {
   const { t } = useI18n();
   return (
     <Section apart>
-      <p className="text-xs text-muted-foreground">{t("settings.signOut.hint")}</p>
-      <SignOutDevice onSignOut={onSignOut} />
+      <SettingAnchor setting="signOut" className="flex flex-col gap-3">
+        <p className="text-xs text-muted-foreground">{t("settings.signOut.hint")}</p>
+        <SignOutDevice onSignOut={onSignOut} />
+      </SettingAnchor>
     </Section>
   );
 }

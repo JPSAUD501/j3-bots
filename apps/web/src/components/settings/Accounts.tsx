@@ -30,6 +30,7 @@ import { ProviderUpdate } from "../ProviderUpdate";
 import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";
 import { SkeletonRows } from "../ui/skeleton";
+import { SettingAnchor } from "./found";
 import { useOffered } from "./offered";
 import type { SettingsProps } from "./props";
 import {
@@ -115,13 +116,15 @@ export function EngineSection({
         </div>
       )}
       {problem === null && !stale && <AccountsChecked engine={engine} actions={actions} />}
-      <AiAccounts
-        engine={engine}
-        stale={stale}
-        actions={actions}
-        connect={connect}
-        onOpen={onOpen}
-      />
+      <SettingAnchor setting="accounts">
+        <AiAccounts
+          engine={engine}
+          stale={stale}
+          actions={actions}
+          connect={connect}
+          onOpen={onOpen}
+        />
+      </SettingAnchor>
       {others.length > 0 && (
         <ul className="flex flex-col gap-1.5 text-sm">
           {others.map((provider) => (

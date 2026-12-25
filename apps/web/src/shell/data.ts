@@ -30,7 +30,7 @@ import type {
   VoiceClient,
 } from "@j3-bots/client-runtime";
 import type { ConnectorsPlace, ThemeChoice } from "@j3-bots/client-runtime/presentation";
-import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
+import type { SettingsAsked } from "../components/settings/place";
 import type {
   AppTarget,
   BotAppSummary,
@@ -299,7 +299,7 @@ export interface ShellData {
    * Where Settings is, a page or what opened under it; null for its list of
    * pages on a narrow screen, and its first page on a wide one.
    */
-  readonly settingsPlace: SettingsPlace | null;
+  readonly settingsPlace: SettingsAsked | null;
   /** The operator's secrets: their state, and the saved ones while they can be used. */
   readonly secrets: SecretsView;
   readonly telegram: TelegramView;
@@ -550,7 +550,7 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   /** Says that a change made in Settings was not saved, once the page it was made on is gone. */
   readonly settingNotSaved: () => void;
   readonly setSettingsOpen: (open: boolean) => void;
-  readonly showSettingsPlace: (place: SettingsPlace | null) => void;
+  readonly showSettingsPlace: (place: SettingsAsked | null) => void;
   /** Opens the connectors screen, closing Settings if it is open. */
   readonly openConnectors: (opening: ConnectorsPlace) => void;
   /** The connectors' requests and sign-ins, for Settings → Connectors and skills. */

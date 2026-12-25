@@ -4,6 +4,7 @@ import type {
   OverlayLook,
   BrowserAppId,
   BrowserInternalPage,
+  BrowserSettingsAt,
   BrowserWindowId,
   BrowserWindowKind,
   DesktopBrowserCommand,
@@ -147,8 +148,8 @@ export const makeCommand = (options: {
     asked: Extract<DesktopBrowserCommand, { readonly _tag: "dragTab" }>,
     from: BrowserWindowId,
   ) => void;
-  /** Settings opens in the main window, at the list of its pages, which comes forward. */
-  readonly signIns: () => void;
+  /** Settings opens at the browser's own in the main window, which comes forward. */
+  readonly openSettings: (at: BrowserSettingsAt) => void;
   /** Keeps the zoom the person gave `ref`'s page for its site. */
   readonly zoomed: (ref: BrowserTabRef, contents: WebContents) => void;
   /** Asks where to save `ref`'s page, as a web page with its files or as one file, and saves it there. */
@@ -596,8 +597,8 @@ export const makeCommand = (options: {
       case "setSearchSuggest":
         options.searchEngines.suggest(asked.on);
         return;
-      case "signIns":
-        options.signIns();
+      case "settings":
+        options.openSettings(asked.at);
         return;
       case "readMedia":
         options.readMedia();

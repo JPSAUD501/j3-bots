@@ -5,6 +5,7 @@ import { StopUsingComputer } from "../LocalMode";
 import { LeftHere, MoveToAnotherServer, UseThisComputer } from "../LocalSettings";
 import { ChangeServer } from "../ServerAddress";
 import { Section } from "../SettingsSection";
+import { SettingAnchor } from "./found";
 import { SettingRow } from "./rows";
 
 /**
@@ -27,8 +28,12 @@ export function WherePage({
         {/* Moving and stopping take the bots off this computer: ruled off from the rest. */}
         <Section apart>
           <div className="flex flex-wrap items-start gap-2">
-            <MoveToAnotherServer onMove={local.moveAway} />
-            <StopUsingComputer onStop={local.stopUsing} />
+            <SettingAnchor setting="moveBots">
+              <MoveToAnotherServer onMove={local.moveAway} />
+            </SettingAnchor>
+            <SettingAnchor setting="stopUsingComputer">
+              <StopUsingComputer onStop={local.stopUsing} />
+            </SettingAnchor>
           </div>
         </Section>
       </>
@@ -44,12 +49,14 @@ export function WherePage({
         {server.chooseThisComputer !== undefined && (
           <UseThisComputer address={server.address} onUse={server.chooseThisComputer} />
         )}
-        <ChangeServer
-          address={server.address}
-          onChange={server.forget}
-          paired
-          className="items-start"
-        />
+        <SettingAnchor setting="changeServer">
+          <ChangeServer
+            address={server.address}
+            onChange={server.forget}
+            paired
+            className="items-start"
+          />
+        </SettingAnchor>
       </div>
       {server.leftHere !== undefined && !leftHereDeleted && (
         <LeftHere

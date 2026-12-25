@@ -34,6 +34,8 @@ import { useReducedMotionSetting } from "../motion.ts";
 import type { Navigation } from "../navigation.tsx";
 import { PressScale } from "../press.tsx";
 import { displaySpacing, Text } from "../text.tsx";
+import { SettingAnchor } from "../settings/found.tsx";
+import { SettingSwitch } from "../settings/rows.tsx";
 import { useUpdatePromptOpen } from "./UpdatePrompt.tsx";
 import { NoticeRow } from "./UpdateNotice.tsx";
 import { useWhatsNew } from "./whatsNew.ts";
@@ -537,31 +539,32 @@ export function WhatsNewSection() {
   const marked = mark === null ? null : t("whatsNew.mark", { version: releaseName(mark) });
   return (
     <Section title={t("whatsNew.title")}>
-      <PressScale
-        depth="row"
-        accessibilityRole="button"
-        accessibilityLabel={marked === null ? title : `${title}, ${marked}`}
-        onPress={() => {
-          recordUse();
-          navigation.push("whatsNew");
-        }}
-        className="min-h-12 flex-row items-center gap-3 rounded-lg px-3 active:bg-muted"
-      >
-        <Icon icon={Sparkles} size="lg" color="accent-muted-foreground" />
-        <Text numberOfLines={1} className="min-w-0 flex-1 text-base text-foreground">
-          {title}
-        </Text>
-        {marked !== null && (
-          <View className="flex-row items-center gap-1.5">
-            <View className="size-1.5 rounded-pill bg-accent" />
-            <Text className="text-xs font-medium text-accent">{marked}</Text>
-          </View>
-        )}
-        <Icon icon={ChevronRight} color="accent-muted-foreground" />
-      </PressScale>
-      <SwitchRow
-        label={t("whatsNew.openAfterUpdate")}
-        hint={t("whatsNew.openAfterUpdateHint")}
+      <SettingAnchor setting="whatsNew">
+        <PressScale
+          depth="row"
+          accessibilityRole="button"
+          accessibilityLabel={marked === null ? title : `${title}, ${marked}`}
+          onPress={() => {
+            recordUse();
+            navigation.push("whatsNew");
+          }}
+          className="min-h-12 flex-row items-center gap-3 rounded-lg px-3 active:bg-muted"
+        >
+          <Icon icon={Sparkles} size="lg" color="accent-muted-foreground" />
+          <Text numberOfLines={1} className="min-w-0 flex-1 text-base text-foreground">
+            {title}
+          </Text>
+          {marked !== null && (
+            <View className="flex-row items-center gap-1.5">
+              <View className="size-1.5 rounded-pill bg-accent" />
+              <Text className="text-xs font-medium text-accent">{marked}</Text>
+            </View>
+          )}
+          <Icon icon={ChevronRight} color="accent-muted-foreground" />
+        </PressScale>
+      </SettingAnchor>
+      <SettingSwitch
+        setting="whatsNewAfterUpdate"
         value={view.openAfterUpdate}
         onChange={setOpenAfterUpdate}
       />

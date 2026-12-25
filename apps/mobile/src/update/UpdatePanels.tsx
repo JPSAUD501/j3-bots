@@ -27,9 +27,11 @@ import Constants from "expo-constants";
 import { useEffect, useRef, useState } from "react";
 import { AppState, Linking, View } from "react-native";
 import { ConnectCommand } from "../components/Engine.tsx";
-import { Problem, Quiet, Segmented, SwitchRow } from "../components/form.tsx";
+import { Problem, Quiet, Section, Segmented, SkeletonRows } from "../components/form.tsx";
 import { useConfirm } from "../confirm.tsx";
 import { useI18n } from "../i18n.ts";
+import { PlaceRow, SettingSection, SettingSwitch } from "../settings/rows.tsx";
+import { useChangeSetting, useNotSaved } from "../settings/save.ts";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
 import { type AppUpdateState, appUpdate, updateInHand } from "./appUpdate.ts";
@@ -152,8 +154,8 @@ function useStartServerUpdate() {
 /**
  * The server's updates: what it runs, what it is offered and the one tap
  * that takes it, how an update under way goes, and how the last one ended.
- * Opening it reads the status again. In Settings it also has the channel the
- * server and this app follow, and a check of its feed now. On the screen
+ * Opening it reads the status again. In Settings it also has a check of its
+ * feed now. On the screen
  * that says the server is behind this app, it has the server check its feed
  * once instead: the server looks only every few hours, so it may not have
  * seen the release this app came from, and the screen says there is none
@@ -192,7 +194,6 @@ export function ServerUpdatePanel(props: { readonly place: "settings" | "behind"
     props.place === "behind" ? serverBehindLine(view, checked, i18n) : serverUpdateLine(view, i18n);
   const result = resultToShow(ended, status);
   const resultLine = result === null ? null : updateResultLine(result, i18n);
-  const channel = status?.channel;
 
   const request = async (send: () => Promise<string>) => {
     setRequesting(true);
@@ -247,12 +248,6 @@ export function ServerUpdatePanel(props: { readonly place: "settings" | "behind"
       )}
       <Problem>{problem}</Problem>
       {controls && status?.canUpdate._tag === "able" && <ServerAutomaticSwitch />}
-      {controls && channel !== undefined && channel !== "unknown" && (
-        <ChannelChoice
-          value={channel}
-          onChange={(next) => void request(() => client.serverUpdate.setChannel(next))}
-        />
-      )}
       {controls && (
         <View className="items-start">
           <Button
@@ -268,62 +263,107 @@ export function ServerUpdatePanel(props: { readonly place: "settings" | "behind"
 }
 
 /**
- * "Update the server automatically" (decision 0158): whether the server takes
- * a verified release by itself once no bot is at work, for every device.
+ * "Update the server automatically": whether the server takes a verified
+ * release by itself once no bot is at work, for every device.
  * Saves at once; only from a server whose settings carry it.
  */
 function ServerAutomaticSwitch() {
-  const { t } = useI18n();
   const client = useJ3Client();
   const settings = useSettings();
   const save: SettingsSaves["server-updates"] = useReadable(client.settingsSaves["server-updates"]);
   const failed = useSaveFailed(save);
   const connected = useConnection()._tag === "connected";
+  const change = useChangeSetting();
   const current = settings._tag === "ready" ? settings.value.automaticUpdates : undefined;
   if (current === undefined) return null;
   return (
-    <View className="gap-1">
-      <SwitchRow
-        label={t("serverUpdate.automatic")}
-        hint={t("serverUpdate.automatic.hint")}
-        value={current}
-        readOnly={!connected}
-        onChange={(on) => {
-          if (!connected) return;
-          void client.updateSettings({
-            section: "server-updates",
-            changes: { automaticUpdates: on },
-          });
-        }}
+    <SettingSwitch
+      setting="automaticUpdates"
+      value={current}
+      readOnly={!connected}
+      failed={failed}
+      onChange={(automaticUpdates) =>
+        change({ section: "server-updates", changes: { automaticUpdates } })
+      }
+    />
+  );
+}
+
+const channelNames = {
+  stable: "updateChannel.stable",
+  nightly: "updateChannel.nightly",
+} as const satisfies Record<UpdateChannel, string>;
+
+/** The channel the server and its apps follow, as it last said; null while it says none. */
+const channelOf = (status: ReceivedUpdateStatus | null): UpdateChannel | null => {
+  const channel = status?.channel;
+  return channel === undefined || channel === "unknown" ? null : channel;
+};
+
+/** The way to the channel, with the one followed now. */
+export function ChannelRow() {
+  const { t } = useI18n();
+  const channel = channelOf(lastStatus(useServerUpdate()));
+  if (channel === null) return null;
+  return (
+    <Section>
+      <PlaceRow
+        to={{ page: "about", sub: { _tag: "channel" } }}
+        label={t("settings.sub.channel")}
+        value={t(channelNames[channel])}
       />
-      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
-    </View>
+    </Section>
   );
 }
 
 /**
- * Stable or nightly for the server and every app paired with it, this one
- * included (`followServerChannel`), and what nightly means once it is chosen.
+ * Settings → About → Update channel: stable or nightly for the server and
+ * every app paired with it, this one included (`followServerChannel`), with
+ * what the one chosen means.
  */
-function ChannelChoice(props: {
-  readonly value: UpdateChannel;
-  readonly onChange: (channel: UpdateChannel) => void;
-}) {
+export function ChannelSection() {
   const { t } = useI18n();
+  const client = useJ3Client();
+  const channel = channelOf(lastStatus(useServerUpdate()));
+  const notSaved = useNotSaved();
+  const [asked, setAsked] = useState<UpdateChannel | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    client.serverUpdate.refresh();
+  }, [client]);
+  if (channel === null) {
+    return (
+      <Section>
+        <SkeletonRows count={1} />
+      </Section>
+    );
+  }
+  const value = asked ?? channel;
+  const ask = (next: UpdateChannel) => {
+    if (asked !== null || next === channel) return;
+    setAsked(next);
+    setFailed(false);
+    void client.serverUpdate.setChannel(next).then((answer) => {
+      setAsked(null);
+      if (answer === "done") return;
+      setFailed(true);
+      notSaved();
+    });
+  };
   return (
-    <View className="gap-2">
-      <Text className="text-sm text-foreground">{t("updateChannel.shared")}</Text>
+    <SettingSection setting="updateChannel">
       <Segmented
         label={t("updateChannel.shared")}
-        value={props.value}
+        value={value}
         options={[
-          { value: "stable", label: t("updateChannel.stable") },
-          { value: "nightly", label: t("updateChannel.nightly") },
+          { value: "stable", label: t(channelNames.stable) },
+          { value: "nightly", label: t(channelNames.nightly) },
         ]}
-        onChange={props.onChange}
+        onChange={ask}
       />
-      {props.value === "nightly" && <Quiet>{t("updateChannel.nightly.hint")}</Quiet>}
-    </View>
+      <Quiet>{t(`updateChannel.${value}.hint`)}</Quiet>
+      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
+    </SettingSection>
   );
 }
 
@@ -447,9 +487,8 @@ export function PhoneUpdatePanel(props: { readonly place: "settings" | "behind" 
       {state._tag !== "play" && (
         <>
           {props.place === "settings" && (
-            <SwitchRow
-              label={t("phoneUpdate.automatic")}
-              hint={t("phoneUpdate.automatic.hint")}
+            <SettingSwitch
+              setting="appAutomaticUpdates"
               value={automatic}
               onChange={update.setAutomatic}
             />

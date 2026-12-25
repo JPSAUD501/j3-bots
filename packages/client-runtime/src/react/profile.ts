@@ -1,114 +1,70 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Settings } from "@j3-bots/contracts";
-import { useState } from "react";
-import {
-  editsAfterFailedSave,
-  noEdits,
-  type SettingsEdits,
-  settingsPatch,
-} from "../presentation/settings.ts";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { ProfileChanges, SettingsSaves } from "../stores/Settings.ts";
 
-type ProfileSave = SettingsSaves["profile"];
-
-/** What the operator changed in the profile form and has not saved. */
-export interface ProfileEdits {
-  readonly edits: SettingsEdits;
-  readonly edit: (change: Partial<SettingsEdits>) => void;
-  /** Lets go of the edits, keeping only what a failed save sent. */
-  readonly discard: () => void;
+/** The name's field, in Settings of every client. */
+export interface NameField {
+  readonly text: string;
+  /** The name shown is one the server did not take. */
+  readonly refused: boolean;
+  readonly type: (text: string) => void;
+  /** The operator left the field. */
+  readonly leave: () => void;
+  /** The operator pressed Enter. */
+  readonly commit: () => void;
 }
 
+/** The name a save sent and the server did not take, "" where it cleared it; null while there is none. */
+const refusedName = (save: SettingsSaves["profile"]): string | null =>
+  save._tag === "failed" && save.changes.operatorName !== undefined
+    ? (save.changes.operatorName ?? "")
+    : null;
+
 /**
- * The profile form's unsaved edits, for a client whose form has a Save. A save
- * that ends saved leaves nothing unsaved; one that failed leaves what it sent,
- * so the operator's text is never lost.
+ * The name, saved as the operator leaves the field, presses Enter or closes
+ * Settings. One that was not saved stays in the field, or is there again as
+ * Settings opens, and goes again only once it is changed or with Enter: left
+ * alone, it never takes the place of a name set since.
  */
-export function useProfileEdits(save: ProfileSave): ProfileEdits {
-  const kept = () =>
-    save._tag === "failed" ? editsAfterFailedSave(noEdits, save.changes) : noEdits;
-  const [edits, setEdits] = useState(kept);
+export function useNameField({
+  saved,
+  save,
+  onSave,
+}: {
+  readonly saved: string;
+  readonly save: SettingsSaves["profile"];
+  readonly onSave: (changes: ProfileChanges) => void;
+}): NameField {
+  const refused = refusedName(save);
+  /** What the field holds in place of the saved name; null while it shows that one. */
+  const [held, setHeld] = useState<{ readonly text: string; readonly typed: boolean } | null>(
+    refused === null ? null : { text: refused, typed: false },
+  );
   const [lastSave, setLastSave] = useState(save);
   if (lastSave !== save) {
     setLastSave(save);
-    if (save._tag === "saved") setEdits(noEdits);
-    if (save._tag === "failed") setEdits((current) => editsAfterFailedSave(current, save.changes));
+    // What is being typed meanwhile is newer than what failed.
+    if (refused !== null && held === null) setHeld({ text: refused, typed: false });
   }
-  return {
-    edits,
-    edit: (change) => setEdits((current) => ({ ...current, ...change })),
-    discard: () => setEdits(kept()),
+  const commit = () => {
+    if (held === null) return;
+    // A tab or a line break pasted with it is a space: a name is one line.
+    const name = held.text.replace(/\s+/gu, " ").trim();
+    setHeld(null);
+    // The name as it was, sent over one that was refused, gives that one up.
+    if (name !== saved || refused !== null) onSave({ operatorName: name === "" ? null : name });
   };
-}
-
-export interface ProfileForm {
-  /** What each field shows: the operator's edit, else what is being saved, else the saved value. */
-  readonly name: string;
-  readonly zone: string;
-  /** A save is under way; the form then shows what it sends and takes no edit. */
-  readonly saving: boolean;
-  /** How the save this form started ended, until the next edit. */
-  readonly status: "saved" | "failed" | null;
-  /** The zone is not one this device knows, said once the operator left the field or pressed Save. */
-  readonly zoneUnknown: boolean;
-  /** Whether Save does anything now: it sends the changes, or says what is wrong with them. */
-  readonly canSave: boolean;
-  readonly editName: (value: string) => void;
-  readonly editZone: (value: string) => void;
-  /** The operator left the zone's field. */
-  readonly checkZone: () => void;
-  readonly submit: (send: (changes: ProfileChanges) => void) => void;
-}
-
-/**
- * The profile form: what bots call the operator, and the time zone. A save
- * sends only the fields the operator changed. A field the operator left
- * alone shows the saved value as it arrives; one they changed keeps their
- * edit until the form saves it. How a save ended shows only for one this
- * form saw under way.
- */
-export function useProfileForm(options: {
-  readonly settings: Settings;
-  readonly save: ProfileSave;
-  readonly profile: ProfileEdits;
-  /** Saving takes a connection to the server. */
-  readonly connected: boolean;
-}): ProfileForm {
-  const { settings, save, profile, connected } = options;
-  const { edits } = profile;
-  const [watching, setWatching] = useState(save._tag === "saving");
-  // A zone being typed is not wrong yet: it is checked once the operator leaves it or saves.
-  const [zoneChecked, setZoneChecked] = useState(false);
-  const saving = save._tag === "saving";
-  const sending = saving ? save.changes : null;
-  const patch = settingsPatch(settings, edits);
-  const edit = (change: Partial<SettingsEdits>) => {
-    if (saving) return;
-    profile.edit(change);
-    setWatching(false);
+  const leave = () => {
+    if (held?.typed === true) commit();
   };
+  // Settings can close with the field still in focus, which leaves it without a blur.
+  const commitOnLeaving = useEffectEvent(leave);
+  useEffect(() => () => commitOnLeaving(), []);
   return {
-    name:
-      edits.name ??
-      (sending?.operatorName === undefined ? settings.operatorName : sending.operatorName) ??
-      "",
-    zone: edits.zone ?? sending?.timeZone ?? settings.timeZone,
-    saving,
-    status: watching && (save._tag === "saved" || save._tag === "failed") ? save._tag : null,
-    zoneUnknown: zoneChecked && patch._tag === "invalid" && patch.field === "zone",
-    canSave: patch._tag !== "unchanged" && !saving && connected,
-    editName: (value) => edit({ name: value }),
-    editZone: (value) => {
-      setZoneChecked(false);
-      edit({ zone: value });
-    },
-    checkZone: () => setZoneChecked(true),
-    submit: (send) => {
-      if (saving || !connected) return;
-      setZoneChecked(true);
-      if (patch._tag !== "changes") return;
-      setWatching(true);
-      send(patch.changes);
-    },
+    text: held?.text ?? saved,
+    refused: held?.typed === false,
+    type: (text) => setHeld({ text, typed: true }),
+    leave,
+    commit,
   };
 }

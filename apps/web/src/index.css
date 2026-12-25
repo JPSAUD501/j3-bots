@@ -564,6 +564,35 @@
         quote-source-out 900ms var(--ease-out) 1.4s forwards !important;
     }
   }
+
+  /*
+   * The setting the search of Settings went to (settings/found.tsx): a quiet
+   * fill behind its row, there at once, that fades. Reduced motion keeps the
+   * fill, which goes without fading.
+   */
+  [data-found] {
+    position: relative;
+    isolation: isolate;
+    outline: none;
+  }
+
+  [data-found]::before {
+    content: "";
+    position: absolute;
+    inset: -4px -8px;
+    z-index: -1;
+    border-radius: var(--radius-md);
+    background: var(--muted);
+    opacity: 0;
+    pointer-events: none;
+    animation: quote-source-out 900ms var(--ease-out) 600ms backwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-found]::before {
+      animation: quote-source-out 1.5s step-end !important;
+    }
+  }
 }
 
 @keyframes quote-source-in {

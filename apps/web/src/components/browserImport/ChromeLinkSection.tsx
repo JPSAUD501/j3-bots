@@ -13,7 +13,8 @@ import {
   useChromeLink,
 } from "../../live/desktopChromeLink";
 import { CommandLine } from "../CommandLine";
-import { Section, SwitchRow } from "../SettingsSection";
+import { SettingsGroup } from "../settings/rows";
+import { SwitchRow } from "../SettingsSection";
 import { Button } from "../ui/button";
 import { SkeletonRows } from "../ui/skeleton";
 
@@ -32,7 +33,7 @@ const linkedName = (browser: ChromeLinkBrowser) =>
     : `${BROWSER_NAMES[browser.browser]} · ${browser.name}`;
 
 /**
- * In the desktop app, J3 Link for Chrome (decision 0141): the person's own
+ * In the desktop app, J3 Link for Chrome: the person's own
  * Chrome, Edge or Brave, signed in to the sites they share there as J3 Bots
  * is. Until it is set up, what it does and the button that sets it up; then
  * the steps to load it, which stay at hand under the browsers once one is
@@ -67,16 +68,15 @@ function LinkedBrowsers({
     setSettingUp(true);
     void bridge.ask({ _tag: "setUp" }).finally(() => setSettingUp(false));
   };
-  const title = t("desktopBrowser.chromeLink.title");
   if (state === null)
     return (
-      <Section title={title}>
+      <SettingsGroup setting="chromeLink">
         <SkeletonRows count={1} />
-      </Section>
+      </SettingsGroup>
     );
   if (state.bundled === null) return null;
   return (
-    <Section title={title}>
+    <SettingsGroup setting="chromeLink">
       {state.unlinked.map((unlinked) => (
         <UnlinkedCard
           key={unlinked.id}
@@ -88,7 +88,6 @@ function LinkedBrowsers({
       ))}
       {!state.setUp ? (
         <div className="flex flex-col items-start gap-2">
-          <p className="text-sm">{t("desktopBrowser.chromeLink.lead")}</p>
           <p className="text-2xs text-muted-foreground">{t("desktopBrowser.chromeLink.bots")}</p>
           <Button size="sm" aria-disabled={settingUp} onClick={setUp}>
             {t("desktopBrowser.chromeLink.setUp")}
@@ -125,7 +124,7 @@ function LinkedBrowsers({
           )}
         </>
       )}
-    </Section>
+    </SettingsGroup>
   );
 }
 

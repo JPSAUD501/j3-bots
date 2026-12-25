@@ -119,7 +119,15 @@ function SetUpAccountRow({
       stale={stale}
       setup={
         <>
-          {wasOff && <AccountSwitch entry={entry} name={name} readOnly={stale} actions={actions} />}
+          {wasOff && (
+            <AccountSwitch
+              entry={entry}
+              name={name}
+              readOnly={stale}
+              actions={actions}
+              underStatus
+            />
+          )}
           <PlaceLink
             to={{
               page: "accounts",
@@ -170,17 +178,22 @@ export function AccountSetup({
   );
 }
 
-/** Whether bots use the account, and what turning it off does, or did. */
+/**
+ * Whether bots use the account, and what turning it off does, or did.
+ * `underStatus`: under the account's own line, which says when it is off.
+ */
 function AccountSwitch({
   entry: { provider, setup },
   name,
   readOnly,
   actions,
+  underStatus = false,
 }: {
   readonly entry: SetUpAccount;
   readonly name: string;
   readonly readOnly: boolean;
   readonly actions: ProviderActions;
+  readonly underStatus?: boolean;
 }) {
   const { t } = useI18n();
   const switchId = useId();
@@ -195,9 +208,11 @@ function AccountSwitch({
           <label htmlFor={switchId} className="text-sm">
             {t("accounts.use", { name })}
           </label>
-          <span id={hintId} className="text-2xs text-pretty text-muted-foreground">
-            {t(use.checked ? "accounts.on" : "accounts.off")}
-          </span>
+          {(use.checked || !underStatus) && (
+            <span id={hintId} className="text-2xs text-pretty text-muted-foreground">
+              {t(use.checked ? "accounts.on" : "accounts.off")}
+            </span>
+          )}
         </span>
         <Switch
           id={switchId}

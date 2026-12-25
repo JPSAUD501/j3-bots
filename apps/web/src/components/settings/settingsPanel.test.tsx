@@ -9,6 +9,7 @@ import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createTestRoot } from "../../app/testRoot";
 import { useSampleSource } from "../../gallery/sampleSource";
+import type { SettingsAsked } from "./place";
 import { SettingsPanel } from "./SettingsPanel";
 
 declare global {
@@ -44,9 +45,15 @@ afterEach(() => {
 });
 
 /** The sample's Settings, opened at `at` as a phone shows it. */
-function Panel({ at, profile }: { at: SettingsPlace; profile?: SettingsSave<ProfileChanges> }) {
+function Panel({
+  at,
+  profile,
+}: {
+  at: SettingsPlace | null;
+  profile?: SettingsSave<ProfileChanges>;
+}) {
   const { data, intents } = useSampleSource();
-  const [place, setPlace] = useState<SettingsPlace | null>(at);
+  const [place, setPlace] = useState<SettingsAsked | null>(at);
   return (
     <AiSessionProvider>
       <Dialog.Root>
@@ -74,7 +81,7 @@ function Panel({ at, profile }: { at: SettingsPlace; profile?: SettingsSave<Prof
   );
 }
 
-const show = (at: SettingsPlace, profile?: SettingsSave<ProfileChanges>) =>
+const show = (at: SettingsPlace | null, profile?: SettingsSave<ProfileChanges>) =>
   act(async () =>
     root.render(<Panel at={at} {...(profile === undefined ? undefined : { profile })} />),
   );
@@ -91,6 +98,13 @@ const control = <E extends HTMLElement>(setting: string, tag: string) =>
 const click = (element: HTMLElement) => act(async () => element.click());
 const press = (on: HTMLElement, type: "keydown" | "keyup", key: string) =>
   on.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
+
+/** Types `text` in `field` as the person would, which React hears as a change. */
+const type = (field: HTMLInputElement, text: string) =>
+  act(async () => {
+    Reflect.set(HTMLInputElement.prototype, "value", text, field);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 
 const general: SettingsPlace = { page: "general", sub: null };
 
@@ -171,5 +185,23 @@ describe("a change that is not saved", () => {
     await click(found('[aria-label="All settings"]'));
     await act(async () => refuse(false));
     expect(notSaved).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a setting found by the search", () => {
+  it("opens on its page with the keyboard on its control, and Back returns to what was found", async () => {
+    await show(null);
+    const field = found<HTMLInputElement>('input[type="search"]');
+    field.focus();
+    await type(field, "filler");
+    await act(async () => {
+      press(field, "keydown", "Enter");
+    });
+    expect(heading().textContent).toBe("Words and corrections");
+    expect(document.activeElement).toBe(control("voiceFillers", '[role="switch"]'));
+
+    await click(found('[aria-label="Search results"]'));
+    expect(found<HTMLInputElement>('input[type="search"]').value).toBe("filler");
+    expect(found('[role="option"]').textContent).toContain("Remove filler words");
   });
 });

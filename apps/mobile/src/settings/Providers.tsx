@@ -29,28 +29,21 @@ import { useState } from "react";
 import { View } from "react-native";
 import { AiAccountList, useMobileAiConnect } from "../components/AiConnect.tsx";
 import { OwnHarnessLine, ProviderRow, ProviderUpdate } from "../components/Engine.tsx";
-import {
-  ChoiceRow,
-  Problem,
-  Quiet,
-  Section,
-  SkeletonRows,
-  SwitchRow,
-} from "../components/form.tsx";
+import { Quiet, Section, SkeletonRows } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
 import { usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
 import { SetUpAccounts } from "./Accounts.tsx";
+import { SettingAnchor } from "./found.tsx";
+import { PlaceRow, SettingChoice, SettingSwitch } from "./rows.tsx";
+import { useChangeSetting } from "./save.ts";
 
 /**
  * While J3 Bots cannot run bots, why and what to do; then each AI
  * account, with the same way to connect it as the first run, and on a server
  * that lets the operator set them up, what they set up of each, any other
- * provider, and, on a server that installs its own copies of the harnesses,
- * whether it keeps them up to date by itself; and, folded under Advanced,
- * how often the accounts are checked and when a waiting bot's context is
- * compacted.
+ * provider; and what applies to them all.
  * Disconnected, it is what the server last reported, muted and said to be so.
  */
 export function ProvidersSection() {
@@ -68,40 +61,42 @@ export function ProvidersSection() {
   const { value: engine, stale } = status;
   const problem = engineProblem(engine, i18n);
   return (
-    <Section>
-      {stale && <Quiet>{t("settings.engine.lastKnown")}</Quiet>}
-      {problem !== null && (
-        <View className="gap-1">
-          {/* Starting, or downloading, is on its way rather than blocked. */}
-          <Text
-            className={`text-sm font-medium tabular-nums ${
-              stale
-                ? "text-muted-foreground"
-                : engine.state._tag === "starting"
-                  ? "text-foreground"
-                  : "text-blocked"
-            }`}
-          >
-            {problem.title}
-          </Text>
-          <Quiet>{problem.body}</Quiet>
-        </View>
-      )}
-      {problem === null && !stale && connected && <AccountsChecked engine={engine} />}
-      {canSetUpAccounts(engine) ? (
-        <SetUpAccounts engine={engine} stale={stale} />
-      ) : (
-        <AiAccounts engine={engine} stale={stale} />
-      )}
-      {engine.providers
-        .filter((provider) => provider.harness === "other")
-        .map((provider) => (
-          <ProviderRow key={provider.id} provider={provider} stale={stale} />
-        ))}
-      {installsHarnesses(engine) && <HarnessUpdates connected={connected} />}
-      <ScreenAccount engine={engine} connected={connected} />
-      <AccountsAdvanced connected={connected} />
-    </Section>
+    <>
+      <Section>
+        {stale && <Quiet>{t("settings.engine.lastKnown")}</Quiet>}
+        {problem !== null && (
+          <View className="gap-1">
+            {/* Starting, or downloading, is on its way rather than blocked. */}
+            <Text
+              className={`text-sm font-medium tabular-nums ${
+                stale
+                  ? "text-muted-foreground"
+                  : engine.state._tag === "starting"
+                    ? "text-foreground"
+                    : "text-blocked"
+              }`}
+            >
+              {problem.title}
+            </Text>
+            <Quiet>{problem.body}</Quiet>
+          </View>
+        )}
+        {problem === null && !stale && connected && <AccountsChecked engine={engine} />}
+        <SettingAnchor setting="accounts">
+          {canSetUpAccounts(engine) ? (
+            <SetUpAccounts engine={engine} stale={stale} />
+          ) : (
+            <AiAccounts engine={engine} stale={stale} />
+          )}
+        </SettingAnchor>
+        {engine.providers
+          .filter((provider) => provider.harness === "other")
+          .map((provider) => (
+            <ProviderRow key={provider.id} provider={provider} stale={stale} />
+          ))}
+      </Section>
+      <ForEveryAccount engine={engine} connected={connected} />
+    </>
   );
 }
 
@@ -163,177 +158,138 @@ function AccountsChecked(props: { readonly engine: EngineStatus }) {
 }
 
 /**
- * Whether the server keeps its own copies of Claude Code and Codex up to
- * date. Saves at once; a server that predates the setting shows nothing.
+ * What applies to every account: whether the server keeps its own copies of
+ * Claude Code and Codex up to date, the account Helping Hand works with, and
+ * the way to what is technical. A server that predates one shows nothing of it.
  */
-function HarnessUpdates(props: { readonly connected: boolean }) {
-  const { t } = useI18n();
-  const client = useJ3Client();
-  const settings = useSettings();
-  const save: SettingsSaves["harnesses"] = useReadable(client.settingsSaves.harnesses);
-  const failed = useSaveFailed(save, "autoUpdateHarnesses");
-  if (settings._tag !== "ready") return null;
-  const readOnly = !props.connected;
-  return (
-    <View className="gap-1">
-      <SwitchRow
-        label={t("settings.engine.autoUpdate")}
-        hint={t("settings.engine.autoUpdate.body")}
-        value={settings.value.autoUpdateHarnesses}
-        readOnly={readOnly}
-        onChange={(autoUpdateHarnesses) => {
-          if (readOnly) return;
-          void client.updateSettings({ section: "harnesses", changes: { autoUpdateHarnesses } });
-        }}
-      />
-      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
-    </View>
-  );
-}
-
-/**
- * The account a bot on the person's computer's screen runs on (decision
- * 0192). Saves as it is chosen; a server that predates it shows nothing.
- */
-function ScreenAccount(props: { readonly engine: EngineStatus; readonly connected: boolean }) {
+function ForEveryAccount({
+  engine,
+  connected,
+}: {
+  readonly engine: EngineStatus;
+  readonly connected: boolean;
+}) {
   const i18n = useI18n();
   const { t } = i18n;
   const client = useJ3Client();
   const settings = useSettings();
   const save: SettingsSaves["harnesses"] = useReadable(client.settingsSaves.harnesses);
-  const failed = useSaveFailed(save, "screenProvider");
+  const updatesFailed = useSaveFailed(save, "autoUpdateHarnesses");
+  const screenFailed = useSaveFailed(save, "screenProvider");
+  const change = useChangeSetting();
   if (settings._tag !== "ready") return null;
-  const chosen = settings.value.screenProvider;
-  if (chosen === undefined) return null;
-  const choices = screenAccountChoices(props.engine, chosen, i18n);
-  if (choices.length === 0) return null;
-  const readOnly = !props.connected;
+  const { autoUpdateHarnesses, screenProvider, providerCheckMinutes } = settings.value;
+  const screenChoices =
+    screenProvider === undefined ? [] : screenAccountChoices(engine, screenProvider, i18n);
   return (
-    <View
-      accessibilityRole="radiogroup"
-      accessibilityLabel={t("accounts.screen")}
-      className="gap-1"
-    >
-      <Text className="text-xs font-medium text-muted-foreground">{t("accounts.screen")}</Text>
-      {choices.map((choice) => (
-        <ChoiceRow
-          key={choice.id ?? ""}
-          kind="one"
-          label={choice.name}
-          selected={choice.id === chosen}
-          unavailable={readOnly}
-          onPress={() => {
-            if (readOnly) return;
-            void client.updateSettings({
-              section: "harnesses",
-              changes: { screenProvider: choice.id },
-            });
-          }}
-        />
-      ))}
-      <Quiet>{t("accounts.screen.hint")}</Quiet>
-      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
-    </View>
+    <Section>
+      <View className="gap-4">
+        {!connected && <Quiet>{t("settings.save.offline")}</Quiet>}
+        {installsHarnesses(engine) && (
+          <SettingSwitch
+            setting="harnessUpdates"
+            value={autoUpdateHarnesses}
+            readOnly={!connected}
+            failed={updatesFailed}
+            onChange={(on) =>
+              change({ section: "harnesses", changes: { autoUpdateHarnesses: on } })
+            }
+          />
+        )}
+        {screenProvider !== undefined && screenChoices.length > 0 && (
+          <SettingChoice
+            setting="screenAccount"
+            value={screenProvider}
+            options={screenChoices.map(({ id, name }) => ({ value: id, label: name }))}
+            readOnly={!connected}
+            failed={screenFailed}
+            onChange={(picked) =>
+              change({ section: "harnesses", changes: { screenProvider: picked } })
+            }
+          />
+        )}
+        {providerCheckMinutes !== undefined && (
+          <PlaceRow
+            to={{ page: "accounts", sub: { _tag: "advanced" } }}
+            label={t("settings.sub.advanced")}
+          />
+        )}
+      </View>
+    </Section>
   );
 }
 
 const idleCompactions: ReadonlyArray<IdleCompaction> = ["before-cache-expires", "on-return", "off"];
 
 /**
- * What applies to every account, folded under Advanced: how often they are
- * checked, when a waiting bot's context is compacted, and whether it
- * compacts in the background. Each is saved as it is chosen; a server that
- * predates them shows nothing.
+ * Settings → AI accounts → Advanced: how often the accounts are checked, when
+ * a waiting bot's context is compacted, and whether it compacts in the
+ * background. A server that predates them shows nothing.
  */
-function AccountsAdvanced(props: { readonly connected: boolean }) {
+export function AccountsAdvanced({ connected }: { readonly connected: boolean }) {
   const i18n = useI18n();
   const { t } = i18n;
   const client = useJ3Client();
   const settings = useSettings();
   const save: SettingsSaves["harnesses"] = useReadable(client.settingsSaves.harnesses);
-  const [open, setOpen] = useState(false);
-  const failed = useSaveFailed(
-    save,
-    "providerCheckMinutes",
-    "idleCompaction",
-    "backgroundCompaction",
-  );
-  if (settings._tag !== "ready") return null;
+  const checksFailed = useSaveFailed(save, "providerCheckMinutes");
+  const compactionFailed = useSaveFailed(save, "idleCompaction");
+  const backgroundFailed = useSaveFailed(save, "backgroundCompaction");
+  const send = useChangeSetting();
+  if (settings._tag !== "ready") {
+    return (
+      <Section>
+        <SkeletonRows />
+      </Section>
+    );
+  }
   const {
     providerCheckMinutes: minutes,
     idleCompaction: compaction,
     backgroundCompaction: background,
   } = settings.value;
-  if (minutes === undefined || compaction === undefined) return null;
-  const readOnly = !props.connected;
-  const choose = (changes: HarnessSettingsChanges) => {
-    if (readOnly) return;
-    void client.updateSettings({ section: "harnesses", changes });
-  };
+  const change = (changes: HarnessSettingsChanges) => send({ section: "harnesses", changes });
   return (
-    <View className="gap-3">
-      <View className="items-start">
-        <Button
-          variant="quiet"
-          label={t("providers.endpoint.open")}
-          expanded={open}
-          onPress={() => setOpen(!open)}
-        />
+    <Section>
+      <View className="gap-4">
+        {!connected && <Quiet>{t("settings.save.offline")}</Quiet>}
+        {minutes !== undefined && (
+          <SettingChoice
+            setting="accountChecks"
+            value={minutes}
+            options={providerCheckChoices(minutes).map((each) => ({
+              value: each,
+              label: providerCheckText(each, i18n),
+            }))}
+            readOnly={!connected}
+            failed={checksFailed}
+            onChange={(providerCheckMinutes) => change({ providerCheckMinutes })}
+          />
+        )}
+        {compaction !== undefined && (
+          <SettingChoice
+            setting="idleCompaction"
+            value={compaction}
+            options={idleCompactions.map((each) => ({
+              value: each,
+              label: t(`accounts.compaction.${each}`),
+              description: t(`accounts.compaction.${each}.hint`),
+            }))}
+            readOnly={!connected}
+            failed={compactionFailed}
+            onChange={(idleCompaction) => change({ idleCompaction })}
+          />
+        )}
+        {background !== undefined && (
+          <SettingSwitch
+            setting="backgroundCompaction"
+            value={background}
+            readOnly={!connected}
+            failed={backgroundFailed}
+            onChange={(backgroundCompaction) => change({ backgroundCompaction })}
+          />
+        )}
       </View>
-      {open && (
-        <>
-          <View
-            accessibilityRole="radiogroup"
-            accessibilityLabel={t("accounts.checks")}
-            className="gap-1"
-          >
-            <Text className="text-xs font-medium text-muted-foreground">
-              {t("accounts.checks")}
-            </Text>
-            {providerCheckChoices(minutes).map((each) => (
-              <ChoiceRow
-                key={each}
-                kind="one"
-                label={providerCheckText(each, i18n)}
-                selected={each === minutes}
-                unavailable={readOnly}
-                onPress={() => choose({ providerCheckMinutes: each })}
-              />
-            ))}
-            <Quiet>{t("accounts.checks.hint")}</Quiet>
-          </View>
-          <View
-            accessibilityRole="radiogroup"
-            accessibilityLabel={t("accounts.compaction")}
-            className="gap-1"
-          >
-            <Text className="text-xs font-medium text-muted-foreground">
-              {t("accounts.compaction")}
-            </Text>
-            {idleCompactions.map((each) => (
-              <ChoiceRow
-                key={each}
-                kind="one"
-                label={t(`accounts.compaction.${each}`)}
-                description={t(`accounts.compaction.${each}.hint`)}
-                selected={each === compaction}
-                unavailable={readOnly}
-                onPress={() => choose({ idleCompaction: each })}
-              />
-            ))}
-          </View>
-          {background !== undefined && (
-            <SwitchRow
-              label={t("accounts.backgroundCompaction")}
-              hint={t("accounts.backgroundCompaction.hint")}
-              value={background}
-              readOnly={readOnly}
-              onChange={(on) => choose({ backgroundCompaction: on })}
-            />
-          )}
-          <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
-        </>
-      )}
-    </View>
+    </Section>
   );
 }

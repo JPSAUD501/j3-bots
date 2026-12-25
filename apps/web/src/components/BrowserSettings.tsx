@@ -1,248 +1,103 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { SignInsState } from "@j3-bots/client-runtime";
+import { Radio } from "@base-ui/react/radio";
+import { RadioGroup } from "@base-ui/react/radio-group";
 import {
   type BrowserSignIns,
   type BrowserSite,
   LANGUAGES,
   type Language,
-  SavedAddress,
-  SavedCard,
 } from "@j3-bots/contracts";
-import { Radio } from "@base-ui/react/radio";
-import { RadioGroup } from "@base-ui/react/radio-group";
 import {
   type BrowserHome,
   type BrowserStartup,
   MAX_STARTUP_PAGES,
   StartupPage,
 } from "@j3-bots/desktop-bridge";
-import { XIcon } from "lucide-react";
-import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import { LANGUAGE_NAMES } from "@j3-bots/i18n";
+import * as Schema from "effect/Schema";
+import { XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useI18n } from "../app/context";
-import { useDesktopBrowser } from "../browser/desktop/state";
+import { useDesktopBrowser, useDesktopBrowserHere } from "../browser/desktop/state";
 import { cn } from "../lib/cn";
-import { deferred } from "../lib/deferred";
 import type { DesktopBrowserBridge } from "../live/desktop";
 import { useDesktopExtensions } from "../live/desktopExtensions";
-import { useDesktopBrowserHere } from "../browser/desktop/state";
-import {
-  type DesktopProtectedMedia,
-  desktopProtectedMedia,
-  useProtectedMedia,
-} from "../live/desktopProtectedMedia";
+import { type DesktopProtectedMedia, useProtectedMedia } from "../live/desktopProtectedMedia";
 import type {
   DesktopBrowserExtensions,
-  DesktopBrowserImportIntents,
-  DesktopConnections,
   DesktopHome,
   DesktopSpelling,
   DesktopStartup,
 } from "../shell/data";
-import { ConnectionsSection } from "./ConnectionsSection";
-import { DefaultBrowserSection } from "./browserImport/DefaultBrowserSection";
-import {
-  type AddressesWriter,
-  type CardsWriter,
-  ImportSection,
-} from "./browserImport/ImportSection";
-import { type SecretsAccess, secretsReady } from "./secrets/parts";
+import { SettingAnchor } from "./settings/found";
+import { SettingRow, SettingSelect, SettingsGroup, SettingSwitch } from "./settings/rows";
 import { Section, SwitchRow } from "./SettingsSection";
+import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { ChoiceIndicator, choiceRow } from "./ui/choice";
+import { Confirm } from "./ui/confirm";
 import { lineField } from "./ui/field";
 import { Icon } from "./ui/icon";
-import { Button } from "./ui/button";
-import { Confirm } from "./ui/confirm";
-import { Select } from "./ui/select";
 import { Segmented } from "./ui/segmented";
 import { SkeletonRows } from "./ui/skeleton";
 
-/** J3 Link for Chrome's section, fetched as Settings → Browser first opens in the desktop app. */
-const ChromeLink = deferred(() =>
-  import("./browserImport/ChromeLinkSection").then((section) => section.ChromeLinkSection),
-);
+// What Settings → Browser is made of (settings/Browser.tsx): each part of J3
+// Browser's settings, and the sites that keep data in it.
 
-/**
- * Settings' Browser page. In the desktop app, first the app as the system's web browser,
- * its Home button, the engine its address bar searches with and
- * the way to its search engines, what the browser shows as the app starts, the
- * spelling its pages check, the way to its Site
- * settings, what each site may use, how it connects to sites, and
- * the extensions that come with it, each to
- * turn on or off, with the way to every extension's page, and where the
- * person's downloads are saved, or whether each asks; while protected video is
- * being set up, or could not be, why. Then the sites that keep data in J3
- * Bots' browser, which is how the person and their bots stay signed in, each
- * with its own Clear data; in the desktop app, bringing in another browser's
- * history and sign-ins, and J3 Link for Chrome, which keeps the person's own
- * Chrome, Edge or Brave signed in to the sites they share; and last signing out of every site, which asks first since it
- * ends every one at once. A server older than the list
- * shows none, only signing out of all; sign-ins locked with the secrets can
- * be signed out of only once the secrets can be read.
- */
-export function BrowserSection({
-  signIns,
-  connected,
-  onSignOutSite,
-  onSignOut,
-  spelling,
-  connections,
-  home,
-  startup,
-  openSiteSettings,
-  search,
-  extensions,
-  downloads,
-  secrets,
-  addresses,
-  cards,
-  desktop,
-}: {
-  signIns: SignInsState | null;
-  connected: boolean;
-  onSignOutSite: (site: BrowserSite) => Promise<boolean>;
-  onSignOut: () => Promise<boolean>;
-  spelling?: DesktopSpelling | undefined;
-  connections?: DesktopConnections | undefined;
-  home?: DesktopHome | undefined;
-  startup?: DesktopStartup | undefined;
-  openSiteSettings?: (() => void) | undefined;
-  /** The desktop app's browser, whose address bar's search engine the page chooses. */
-  search?: DesktopBrowserBridge | undefined;
-  extensions?: DesktopBrowserExtensions | undefined;
-  downloads?: DesktopBrowserBridge | undefined;
-  secrets: SecretsAccess;
-  /** The server keeps addresses the person fills forms with (decision 0144). */
-  addresses: boolean;
-  /** The server keeps cards the person fills forms with (decision 0146). */
-  cards: boolean;
-  desktop: DesktopBrowserImportIntents | null;
-}) {
-  const writeAddresses: AddressesWriter | null =
-    addresses && secretsReady(secrets.view)
-      ? (found) =>
-          secrets.intents
-            .importAddresses(
-              found.flatMap((fields) => Option.toArray(decodeAddress(Redacted.make(fields)))),
-            )
-            .then((result) => (result._tag === "done" ? result.value : null))
-      : null;
-  const writeCards: CardsWriter | null =
-    cards && secretsReady(secrets.view)
-      ? (found) =>
-          secrets.intents
-            .importCards(
-              found.flatMap((fields) => Option.toArray(decodeCard(Redacted.make(fields)))),
-            )
-            .then((result) => (result._tag === "done" ? result.value : null))
-      : null;
+/** One of J3 Browser's pages, which it opens in a tab of its own window. */
+function OpenPageButton({ onOpen, children }: { onOpen: () => void; children: string }) {
   return (
-    <>
-      {desktop !== null && <DefaultBrowserSection handle={desktop.defaultBrowser} />}
-      {search !== undefined && <SearchSection browser={search} />}
-      {home !== undefined && <HomeSection home={home} />}
-      {startup !== undefined && <StartupSection startup={startup} />}
-      {spelling !== undefined && <SpellingSection spelling={spelling} />}
-      {openSiteSettings !== undefined && <SiteSettingsSection open={openSiteSettings} />}
-      {connections !== undefined && <ConnectionsSection connections={connections} />}
-      {extensions !== undefined && <ExtensionsSection {...extensions} />}
-      {downloads !== undefined && <DownloadsSection browser={downloads} />}
-      {desktopProtectedMedia !== null && <ProtectedMediaSection bridge={desktopProtectedMedia} />}
-      {signIns?._tag !== "unsupported" && (
-        <SitesSection
-          signIns={signIns?._tag === "ready" ? signIns.value : null}
-          connected={connected}
-          onSignOutSite={onSignOutSite}
-        />
-      )}
-      {desktop !== null && (
-        <ImportSection
-          bridge={desktop.bridge}
-          bookmarks={desktop.bookmarks}
-          addresses={writeAddresses}
-          cards={writeCards}
-        />
-      )}
-      {desktop !== null && (
-        <ChromeLink.Component connected={connected} onSignOutSite={onSignOutSite} />
-      )}
-      <SignOutAll
-        connected={connected && !(signIns?._tag === "ready" && signIns.value.status === "locked")}
-        onSignOut={onSignOut}
-      />
-    </>
+    <div>
+      <Button size="sm" onClick={onOpen}>
+        {children}
+      </Button>
+    </div>
   );
 }
 
-const decodeAddress = Schema.decodeUnknownOption(SavedAddress);
-const decodeCard = Schema.decodeUnknownOption(SavedCard);
-
 /**
- * The engine the address bar searches with, picked from every engine, the
- * way to the page that lists them, where the person adds their own, and
- * whether what is typed there goes to the engine for its suggestions.
+ * The engine the address bar searches with, picked from every engine,
+ * whether what is typed there goes to it for its suggestions, and the way to
+ * the page that lists the engines, where the person adds their own.
  */
-function SearchSection({ browser }: { browser: DesktopBrowserBridge }) {
+export function SearchSection({ browser }: { browser: DesktopBrowserBridge }) {
   const { t } = useI18n();
-  const id = useId();
   const state = useDesktopBrowser(browser);
-  if (state === null) return null;
+  if (state === null) return <SkeletonRows count={2} />;
   const { engines, engine } = state.addressBar;
   return (
-    <Section title={t("desktopBrowser.search.setting")}>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={id} className="text-sm">
-          {t("desktopBrowser.search.setting.label")}
-        </label>
-        <Select
-          id={id}
-          value={engine}
-          onChange={(event) => {
-            const picked = engines.find((each) => each.id === event.currentTarget.value);
-            if (picked !== undefined)
-              browser.command({ _tag: "setSearchEngine", engine: picked.id });
-          }}
-          className="max-w-xs"
-        >
-          {engines.map((each) => (
-            <option key={each.id} value={each.id}>
-              {each.name}
-            </option>
-          ))}
-        </Select>
-      </div>
-      <div>
-        <Button size="sm" onClick={() => browser.command({ _tag: "openPage", page: "search" })}>
-          {t("desktopBrowser.search.manage")}
-        </Button>
-      </div>
-      <SwitchRow
-        label={t("desktopBrowser.search.suggest")}
-        hint={t("desktopBrowser.search.suggest.hint")}
+    <Section>
+      <SettingSelect
+        setting="searchEngine"
+        value={engine}
+        options={engines.map(({ id, name }) => ({ value: id, label: name }))}
+        onChange={(picked) => browser.command({ _tag: "setSearchEngine", engine: picked })}
+      />
+      <SettingSwitch
+        setting="searchSuggestions"
         checked={state.addressBar.suggest}
-        readOnly={false}
         onChange={(on) => browser.command({ _tag: "setSearchSuggest", on })}
       />
+      <OpenPageButton onOpen={() => browser.command({ _tag: "openPage", page: "search" })}>
+        {t("desktopBrowser.search.manage")}
+      </OpenPageButton>
     </Section>
   );
 }
 
 /** The way to the browser's Site settings, which it keeps in a page of its own. */
-function SiteSettingsSection({ open }: { open: () => void }) {
+export function SiteSettingsRow({ open }: { open: () => void }) {
   const { t } = useI18n();
   return (
-    <Section title={t("desktopBrowser.permissions.settings")}>
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-sm">{t("desktopBrowser.permissions.settings.hint")}</p>
+    <SettingRow
+      setting="siteSettings"
+      fit="content"
+      renderControl={() => (
         <Button size="sm" onClick={open}>
           {t("desktopBrowser.permissions.settings.open")}
         </Button>
-      </div>
-    </Section>
+      )}
+    />
   );
 }
 
@@ -250,14 +105,14 @@ function SiteSettingsSection({ open }: { open: () => void }) {
  * The extensions that come with the browser, each on until the person turns
  * it off here or on the extensions page, and the way to that page.
  */
-function ExtensionsSection({ extensions, browser }: DesktopBrowserExtensions) {
+export function ExtensionsSection({ extensions, browser }: DesktopBrowserExtensions) {
   const { t } = useI18n();
   const state = useDesktopExtensions(extensions);
-  if (state === null) return null;
+  if (state === null) return <SkeletonRows count={1} />;
   const { unavailable } = state;
   const bundled = state.extensions.filter((extension) => extension.source._tag === "bundled");
   return (
-    <Section title={t("desktopBrowser.extensions")}>
+    <Section>
       {unavailable === "no-sandbox" ? (
         <p className="text-sm">{t("desktopBrowser.extensions.noSandbox")}</p>
       ) : (
@@ -274,11 +129,9 @@ function ExtensionsSection({ extensions, browser }: DesktopBrowserExtensions) {
           />
         ))
       )}
-      <div>
-        <Button size="sm" onClick={() => browser.command({ _tag: "openPage", page: "extensions" })}>
-          {t("desktopBrowser.extensions.manage")}
-        </Button>
-      </div>
+      <OpenPageButton onOpen={() => browser.command({ _tag: "openPage", page: "extensions" })}>
+        {t("desktopBrowser.extensions.manage")}
+      </OpenPageButton>
     </Section>
   );
 }
@@ -302,7 +155,7 @@ const startupPageOf = (typed: string): string | null => {
  * windows it had, a new tab, or pages the person lists, which they add by
  * address, remove, or take from the tabs open now.
  */
-function StartupSection({ startup }: { startup: DesktopStartup }) {
+export function StartupSection({ startup }: { startup: DesktopStartup }) {
   const { t } = useI18n();
   const [changing, setChanging] = useState(false);
   /** The pages listed, kept while another choice is picked, as Chrome keeps them. */
@@ -318,9 +171,9 @@ function StartupSection({ startup }: { startup: DesktopStartup }) {
     change({ _tag: "pages", pages: next });
   };
   return (
-    <Section title={t("desktopBrowser.startup")}>
+    <Section>
       <RadioGroup
-        aria-label={t("desktopBrowser.startup")}
+        aria-label={t("settings.sub.startup")}
         value={startup.chosen._tag}
         readOnly={changing}
         onValueChange={(picked: unknown) => {
@@ -460,28 +313,25 @@ function StartupPages({
  * Where the person's downloads are saved, chosen with the system's folder
  * picker, and whether each download asks where instead, as Chrome's settings do.
  */
-function DownloadsSection({ browser }: { browser: DesktopBrowserBridge }) {
+export function DownloadsSection({ browser }: { browser: DesktopBrowserBridge }) {
   const { t } = useI18n();
   const settings = useDesktopBrowserHere(browser)?.downloadSettings ?? null;
-  if (settings === null) return null;
+  if (settings === null) return <SkeletonRows count={2} />;
   return (
-    <Section title={t("desktopBrowser.downloads")}>
-      <div className="flex items-start gap-3">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-sm">{t("desktopBrowser.downloads.location")}</span>
-          <span className="truncate text-2xs text-muted-foreground" title={settings.folder}>
-            {settings.folder}
-          </span>
-        </span>
-        <Button size="sm" onClick={() => browser.command({ _tag: "chooseDownloadFolder" })}>
-          {t("desktopBrowser.downloads.change")}
-        </Button>
-      </div>
-      <SwitchRow
-        label={t("desktopBrowser.downloads.ask")}
-        hint={t("desktopBrowser.downloads.askHint")}
+    <Section>
+      <SettingRow
+        setting="downloadFolder"
+        hint={settings.folder}
+        fit="content"
+        renderControl={() => (
+          <Button size="sm" onClick={() => browser.command({ _tag: "chooseDownloadFolder" })}>
+            {t("desktopBrowser.downloads.change")}
+          </Button>
+        )}
+      />
+      <SettingSwitch
+        setting="askWhereToSave"
         checked={settings.ask}
-        readOnly={false}
         onChange={(ask) => browser.command({ _tag: "askWhereToSave", ask })}
       />
     </Section>
@@ -493,7 +343,7 @@ function DownloadsSection({ browser }: { browser: DesktopBrowserBridge }) {
  * and the page it goes to: a new tab's, or an address they type. The address
  * is kept as they leave the field or press Enter.
  */
-function HomeSection({ home }: { home: DesktopHome }) {
+export function HomeSection({ home }: { home: DesktopHome }) {
   const { t } = useI18n();
   const labelId = useId();
   const [changing, setChanging] = useState(false);
@@ -508,14 +358,12 @@ function HomeSection({ home }: { home: DesktopHome }) {
     if (page !== "" && page !== home.home.page) change({ ...home.home, page });
   };
   return (
-    <Section>
-      <SwitchRow
-        label={t("desktopBrowser.home.setting")}
-        hint={t("desktopBrowser.home.setting.hint")}
-        checked={home.home.button}
-        readOnly={changing}
-        onChange={(button) => change({ ...home.home, button })}
-      />
+    <SettingSwitch
+      setting="homeButton"
+      checked={home.home.button}
+      readOnly={changing}
+      onChange={(button) => change({ ...home.home, button })}
+    >
       {home.home.button && (
         <div className="flex flex-col gap-1.5">
           <span id={labelId} className="text-xs">
@@ -559,17 +407,17 @@ function HomeSection({ home }: { home: DesktopHome }) {
           )}
         </div>
       )}
-    </Section>
+    </SettingSwitch>
   );
 }
 
 /**
  * Protected video, such as streaming services' films, which the browser plays
- * once it has set up what decrypts it (decision 0177): said only while that
+ * once it has set up what decrypts it: said only while that
  * is under way, or when it failed, and why. Once it plays, there is nothing
  * to say.
  */
-function ProtectedMediaSection({ bridge }: { bridge: DesktopProtectedMedia }) {
+export function ProtectedMediaLine({ bridge }: { bridge: DesktopProtectedMedia }) {
   const { t } = useI18n();
   const state = useProtectedMedia(bridge);
   if (state === null || state._tag === "ready") return null;
@@ -590,7 +438,7 @@ function ProtectedMediaSection({ bridge }: { bridge: DesktopProtectedMedia }) {
  * Checking spelling in the browser's pages: on, it follows the app's
  * language until the person picks the languages themselves.
  */
-function SpellingSection({ spelling }: { spelling: DesktopSpelling }) {
+export function SpellingSection({ spelling }: { spelling: DesktopSpelling }) {
   const { t, locale } = useI18n();
   const [changing, setChanging] = useState(false);
   const checked: ReadonlyArray<Language> = spelling.chosen ?? [locale];
@@ -599,14 +447,12 @@ function SpellingSection({ spelling }: { spelling: DesktopSpelling }) {
     void spelling.change(chosen).finally(() => setChanging(false));
   };
   return (
-    <Section>
-      <SwitchRow
-        label={t("desktopBrowser.inPage.spelling")}
-        hint={t("desktopBrowser.inPage.spelling.hint")}
-        checked={checked.length > 0}
-        readOnly={changing}
-        onChange={(on) => change(on ? null : [])}
-      />
+    <SettingSwitch
+      setting="spelling"
+      checked={checked.length > 0}
+      readOnly={changing}
+      onChange={(on) => change(on ? null : [])}
+    >
       {checked.length > 0 && (
         <fieldset className="flex flex-col">
           <legend className="mb-1 text-xs text-muted-foreground">
@@ -631,11 +477,12 @@ function SpellingSection({ spelling }: { spelling: DesktopSpelling }) {
           ))}
         </fieldset>
       )}
-    </Section>
+    </SettingSwitch>
   );
 }
 
-function SitesSection({
+/** The sites that keep data in J3 Bots' browser, which is how the person and their bots stay signed in. */
+export function SitesSection({
   signIns,
   connected,
   onSignOutSite,
@@ -661,7 +508,7 @@ function SitesSection({
     );
   };
   return (
-    <Section title={t("settings.siteSignIns.sites")}>
+    <SettingsGroup setting="siteData">
       {signIns === null ? (
         <SkeletonRows />
       ) : signIns.status !== "ready" ? (
@@ -709,11 +556,12 @@ function SitesSection({
           })}
         </ul>
       )}
-    </Section>
+    </SettingsGroup>
   );
 }
 
-function SignOutAll({
+/** Clearing the data of every site at once, ruled off at the end: it asks first. */
+export function SignOutAll({
   connected,
   onSignOut,
 }: {
@@ -724,7 +572,7 @@ function SignOutAll({
   const [signOut, setSignOut] = useState<"idle" | "pending" | "done" | "failed">("idle");
   return (
     <Section apart>
-      <div className="flex flex-col items-start gap-1.5">
+      <SettingAnchor setting="clearSiteData" className="flex flex-col items-start gap-1.5">
         <Confirm
           trigger={
             <Button
@@ -756,7 +604,7 @@ function SignOutAll({
           {signOut === "done" && t("settings.siteSignIns.signOut.done")}
           {signOut === "failed" && t("settings.siteSignIns.signOut.failed")}
         </p>
-      </div>
+      </SettingAnchor>
     </Section>
   );
 }

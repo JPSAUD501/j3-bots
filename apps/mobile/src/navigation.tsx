@@ -18,7 +18,8 @@ import type {
   ThemeId,
 } from "@j3-bots/contracts";
 import { type BotDetailsPlace, rosterKeyText } from "@j3-bots/client-runtime/presentation";
-import { type SettingsPage, settingsPageWords } from "@j3-bots/client-runtime/settings";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
+import type { AndroidSettingId } from "@j3-bots/client-runtime/settings/android";
 import {
   CommonActions,
   DarkTheme,
@@ -58,6 +59,7 @@ import { TelegramScreen } from "./screens/Telegram.tsx";
 import { RoomFormScreen } from "./screens/RoomForm.tsx";
 import { RoutineRunsScreen } from "./screens/RoutineRuns.tsx";
 import { SettingsScreen } from "./settings/Settings.tsx";
+import { type ListedSetting, SettingListScreen } from "./settings/SettingList.tsx";
 import { SettingsPageScreen } from "./settings/SettingsPage.tsx";
 import { ThemeFormScreen } from "./settings/Themes.tsx";
 import { UsageDataSentScreen } from "./settings/UsageData.tsx";
@@ -166,7 +168,10 @@ export type Screens = {
   roomForm: { readonly form: RoomFormFor };
   newBot: undefined;
   settings: undefined;
-  settingsPage: { readonly page: SettingsPage };
+  /** One page of Settings, or what opens under it; with `setting`, that one is brought into view. */
+  settingsPage: SettingsPlace & { readonly setting?: AndroidSettingId };
+  /** The options of a setting that has too many for its page. */
+  settingList: { readonly setting: ListedSetting };
   /** A new theme from two colors with `themeId` null; otherwise the one whose colors change. */
   themeForm: { readonly themeId: ThemeId | null };
   whatsNew: undefined;
@@ -369,8 +374,7 @@ function screenLayout({
 
 /** What a paired device shows, of `server`. */
 export function Main({ server }: { readonly server: URL }) {
-  const i18n = useI18n();
-  const { t } = i18n;
+  const { t } = useI18n();
   const theme = useNavigationTheme();
   const navigation = useNavigationContainerRef<Screens>();
   const [ready, setReady] = useState(false);
@@ -440,13 +444,9 @@ export function Main({ server }: { readonly server: URL }) {
                   component={SettingsScreen}
                   options={{ ...sheet, title: t("settings.title") }}
                 />
-                <Stack.Screen
-                  name="settingsPage"
-                  component={SettingsPageScreen}
-                  options={({ route }) => ({
-                    title: settingsPageWords(route.params.page, i18n).title,
-                  })}
-                />
+                {/* A page of Settings, or what opens under one, and a list each set their own titles. */}
+                <Stack.Screen name="settingsPage" component={SettingsPageScreen} />
+                <Stack.Screen name="settingList" component={SettingListScreen} />
                 <Stack.Screen
                   name="whatsNew"
                   component={WhatsNewScreen}

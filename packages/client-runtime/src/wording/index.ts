@@ -133,6 +133,7 @@ export {
   timeZoneHint,
   triggerInWords,
 } from "./schedule.ts";
+export { zoneName } from "../presentation/schedule.ts";
 export { screenAccountChoices } from "./screenRun.ts";
 export { secretChangeFailureText, secretsFailureText, secretsStateText } from "./secrets.ts";
 export { providerCheckChoices, providerCheckText } from "./settings.ts";

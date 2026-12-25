@@ -8,6 +8,7 @@ import { useI18n } from "../i18n.ts";
 import type { Navigation } from "../navigation.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
+import { SettingAnchor } from "../settings/found.tsx";
 
 /**
  * The services bots can use, in Settings: how many work and how many wait on
@@ -24,29 +25,31 @@ export function ConnectorsSection() {
   // "0 connected" says nothing beside what needs the operator.
   const showWorking = working > 0 || needYou === 0;
   return (
-    <Section>
-      {connectors === null ? (
-        <SkeletonRows count={1} />
-      ) : connectors.length === 0 ? (
-        <Text className="text-base text-foreground">{t("settings.connectors.none")}</Text>
-      ) : (
-        <Text className="text-base text-foreground">
-          {showWorking && plural("settings.connectors.connected", working)}
-          {needYou > 0 && (
-            <Text className="text-waiting">
-              {showWorking && " · "}
-              {plural("settings.connectors.needsYou", needYou)}
-            </Text>
-          )}
-        </Text>
-      )}
-      <View className="items-start">
-        <Button
-          variant="secondary"
-          label={t("settings.connectors.open")}
-          onPress={() => navigation.push("connectors")}
-        />
-      </View>
-    </Section>
+    <SettingAnchor setting={["connectors", "skills"]} section>
+      <Section>
+        {connectors === null ? (
+          <SkeletonRows count={1} />
+        ) : connectors.length === 0 ? (
+          <Text className="text-base text-foreground">{t("settings.connectors.none")}</Text>
+        ) : (
+          <Text className="text-base text-foreground">
+            {showWorking && plural("settings.connectors.connected", working)}
+            {needYou > 0 && (
+              <Text className="text-waiting">
+                {showWorking && " · "}
+                {plural("settings.connectors.needsYou", needYou)}
+              </Text>
+            )}
+          </Text>
+        )}
+        <View className="items-start">
+          <Button
+            variant="secondary"
+            label={t("settings.connectors.open")}
+            onPress={() => navigation.push("connectors")}
+          />
+        </View>
+      </Section>
+    </SettingAnchor>
   );
 }

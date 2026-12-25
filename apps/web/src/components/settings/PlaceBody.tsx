@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import type { Secret, Skill } from "@j3-bots/contracts";
-import { BrowserSection } from "../BrowserSettings";
 import type { Checkup } from "../secrets/Checkup";
 import { TelegramSettings } from "../telegram/TelegramSettings";
 import { UsageSection } from "../UsageSection";
 import { AboutPage, ChannelPage } from "./About";
 import { AccountPage, AccountsAdvancedPage, AccountsPage } from "./Accounts";
 import { AppearancePage } from "./Appearance";
+import { BrowserPage } from "./Browser";
 import { ComputerPage } from "./Computer";
 import { ConnectorsPage } from "./Connectors";
 import { DevicesPage } from "./Devices";
@@ -113,26 +113,7 @@ function Place({ place, data, intents, checkup, onRemoveSkill, onRemoveSecret }:
     case "telegram":
       return <TelegramSettings status={data.telegram.status} intents={intents.telegram} />;
     case "browser":
-      return (
-        <BrowserSection
-          signIns={data.browserSignIns}
-          connected={data.connected}
-          onSignOutSite={intents.signOutSite}
-          onSignOut={intents.signOutBrowser}
-          spelling={intents.spelling}
-          connections={intents.connections}
-          home={intents.home}
-          startup={intents.startup}
-          openSiteSettings={intents.openSiteSettings}
-          search={intents.browserSearch}
-          extensions={intents.browserExtensions}
-          downloads={intents.browserDownloads}
-          secrets={{ view: data.secrets, intents: intents.secrets }}
-          addresses={data.addresses}
-          cards={data.cards}
-          desktop={intents.browserImport ?? null}
-        />
-      );
+      return <BrowserPage sub={place.sub} data={data} intents={intents} />;
     case "devices":
       return <DevicesPage data={data} intents={intents} />;
     case "phone":

@@ -926,7 +926,6 @@ const sentences = {
   "desktopBrowser.search.problem.keyword": "Digite um atalho sem espaços.",
   "desktopBrowser.search.problem.keywordTaken": "Outro mecanismo de pesquisa já usa esse atalho.",
   "desktopBrowser.search.problem.url": "Digite um endereço da web com %s onde vai a pesquisa.",
-  "desktopBrowser.search.setting": "Mecanismo de pesquisa",
   "desktopBrowser.search.setting.label": "Mecanismo de pesquisa usado na barra de endereço",
   "desktopBrowser.search.manage": "Gerenciar mecanismos de pesquisa e pesquisa em sites",
   "desktopBrowser.search.suggest": "Preenchimento automático de pesquisas e URLs",
@@ -1217,7 +1216,6 @@ const sentences = {
   "desktopBrowser.nameWindow.title": "Dar um nome a esta janela",
   "desktopBrowser.nameWindow.cancel": "Cancelar",
   "desktopBrowser.nameWindow.save": "Salvar",
-  "desktopBrowser.startup": "Ao iniciar",
   "desktopBrowser.startup.continue": "Continuar de onde parei",
   "desktopBrowser.startup.newTab": "Abrir uma nova aba",
   "desktopBrowser.startup.pages": "Abrir uma página específica ou um conjunto de páginas",
@@ -1230,7 +1228,6 @@ const sentences = {
   "desktopBrowser.inPage.spelling.hint":
     "Marca as palavras com erro enquanto você digita numa página. Segue o idioma do app até você escolher outros.",
   "desktopBrowser.inPage.spelling.languages": "Idiomas a verificar",
-  "desktopBrowser.connections": "Segurança",
   "desktopBrowser.connections.secureDns": "Usar DNS seguro",
   "desktopBrowser.connections.secureDns.hint":
     "Consulta os sites que você visita por uma conexão criptografada. Vale para o app inteiro.",
@@ -1643,7 +1640,6 @@ const sentences = {
   // Site icons and the viewers' screens: desktopBrowser.icons.*
 
   // Bringing in another browser's data, and the default browser: desktopBrowser.import.*
-  "desktopBrowser.import.default.title": "Navegador padrão",
   "desktopBrowser.import.default.is":
     "O J3 Bots é o seu navegador padrão. Os links que você abre em outros apps abrem aqui, numa aba nova que os seus bots veem, como veem toda aba fora das janelas privadas.",
   "desktopBrowser.import.default.isNot":
@@ -1694,9 +1690,8 @@ const sentences = {
   "desktopBrowser.chromeLink.signOut": "Sair deles",
   "desktopBrowser.chromeLink.signOutFailed":
     "Não foi possível sair de alguns deles. Tente de novo.",
-  "desktopBrowser.import.title": "Trazer de outro navegador",
   "desktopBrowser.import.intro":
-    "Traga os favoritos, o histórico e os logins de outro navegador deste computador para o navegador do J3 Bots. O J3 Bots só lê os arquivos desse navegador quando você faz isso.",
+    "O J3 Bots só lê os arquivos do outro navegador quando você traz alguma coisa.",
   "desktopBrowser.import.none": "Nenhum outro navegador encontrado neste computador.",
   "desktopBrowser.import.from": "Trazer de",
   "desktopBrowser.import.unreadable":
@@ -2755,6 +2750,13 @@ const sentences = {
   "settings.back": "Todas as configurações",
   "settings.back.page": "Voltar para {page}",
   "settings.sections": "Seções das configurações",
+  "settings.search": "Buscar nas configurações",
+  "settings.search.results": "Resultados da busca",
+  "settings.search.count.one": "{count} resultado",
+  "settings.search.count.other": "{count} resultados",
+  "settings.search.none": "Nenhuma configuração corresponde a “{query}”.",
+  "settings.search.within": "{page} › {sub}",
+  "settings.list.none": "Nada corresponde a “{query}”.",
   "settings.page.general": PAGE.general,
   "settings.page.general.description": "Como seus bots chamam você, seu fuso horário e seu idioma.",
   "settings.page.appearance": PAGE.appearance,
@@ -2806,6 +2808,38 @@ const sentences = {
   "settings.sub.checkup": "Verificação de senhas",
   "settings.sub.checkup.description":
     "Quais das suas senhas salvas vazaram, se repetem ou são fáceis de adivinhar.",
+  "settings.sub.defaultBrowser": "Navegador padrão",
+  "settings.sub.defaultBrowser.description":
+    "Qual navegador abre os links que você segue, nas suas conversas e em outros apps.",
+  "settings.sub.import": "Trazer de outro navegador",
+  "settings.sub.import.description":
+    "Traga os favoritos, o histórico e os logins de outro navegador deste computador.",
+  "settings.sub.privacy": "Privacidade e segurança",
+  "settings.sub.privacy.description":
+    "O que os sites podem usar, os dados que eles guardam, e como o navegador se conecta a eles.",
+  "settings.sub.searchEngine": "Mecanismo de pesquisa",
+  "settings.sub.searchEngine.description": "Com o que a barra de endereço pesquisa.",
+  "settings.sub.startup": "Ao iniciar",
+  "settings.sub.startup.description": "Com o que o navegador abre, e o botão Página inicial.",
+  "settings.sub.languages": "Idiomas",
+  "settings.sub.languages.description": "Em quais idiomas o navegador verifica a sua ortografia.",
+  "settings.sub.downloads": "Downloads",
+  "settings.sub.downloads.description": "Onde ficam os arquivos que você baixa.",
+  "settings.sub.extensions": "Extensões",
+  "settings.sub.extensions.description":
+    "O que acrescenta algo ao navegador, como um bloqueador de anúncios.",
+  "settings.browser.description":
+    "Com o que o J3 Browser abre, o que ele guarda e o que você acrescenta a ele.",
+  "settings.browser.default.yes": "J3 Bots",
+  "settings.browser.default.no": "Outro navegador",
+  "settings.browser.sites.none": "Nenhum site guarda dados",
+  "settings.browser.sites.one": "{count} site guarda dados",
+  "settings.browser.sites.other": "{count} sites guardam dados",
+  "settings.browser.spelling.off": "A ortografia não é verificada",
+  "settings.browser.downloads.ask": "Pergunta onde salvar cada arquivo",
+  "settings.browser.extensions.none": "Nenhuma ligada",
+  "settings.browser.extensions.one": "{count} ligada",
+  "settings.browser.extensions.other": "{count} ligadas",
   "settings.sub.channel": "Canal de atualização",
   "settings.sub.channel.description": "Quais versões do J3 Bots o servidor e os apps dele recebem.",
   "accounts.yours": "Suas contas",
@@ -3239,7 +3273,7 @@ const sentences = {
   "voice.test.heard": "Ouviu: “{text}”",
   "voice.test.nothing": "Nada foi ouvido. Fale um pouco mais alto e tente de novo.",
   "voice.language": "Idioma",
-  "voice.language.more": "Outros idiomas",
+  "voice.language.search": "Buscar idioma",
   "voice.language.auto": "Automático",
   "voice.phone": "No celular",
   "voice.place.automatic": "O do próprio celular, quando ele sabe seu idioma",
@@ -3248,7 +3282,6 @@ const sentences = {
   "voice.place.device.description": "Sua voz fica no celular. Computadores não ditam.",
   "voice.place.service": "Sempre o serviço de ditado",
   "voice.place.service.description": "Igual nos seus computadores.",
-  "voice.more": "Mais",
   "voice.words": "Palavras para escrever sempre certo",
   "voice.words.description": "Nomes e termos que o ditado deve escrever exatamente assim.",
   "voice.words.placeholder": "Adicione uma palavra ou um nome",
@@ -3718,7 +3751,6 @@ const sentences = {
   "accounts.on": "Desligar interrompe o que os bots dela estiverem fazendo agora.",
   "accounts.name": "Nome",
   "accounts.name.invalid": "Dê um nome curto.",
-  "accounts.advanced": "Avançado",
   "accounts.binaryPath": "Programa",
   "accounts.binaryPath.placeholder": "A cópia que o J3 Bots mantém atualizada",
   "accounts.binaryPath.hint": "Deixe vazio para usar a cópia que o J3 Bots mantém atualizada.",
@@ -3871,11 +3903,8 @@ const sentences = {
   "settings.timeZone.named":
     "{zone}. As rotinas seguem este relógio, e os bots dizem as horas por ele.",
   "settings.timeZone.useComputer": "Usar o fuso horário deste computador ({zone})",
-  "settings.timeZone.usePhone": "Usar o fuso horário deste celular ({zone})",
-  "settings.timeZone.invalid":
-    "O J3 Bots não conhece esse fuso horário. Escreva como Região/Cidade, por exemplo America/Sao_Paulo.",
-  "settings.save": "Salvar",
-  "settings.saved": "Salvo",
+  "settings.timeZone.search": "Buscar fuso horário",
+  "settings.timeZone.phone": "Este celular · {zone}",
   "settings.saveFailed": "Não foi salvo. Tente de novo.",
   "settings.changeFailed":
     "Uma alteração que você fez nas Configurações não foi salva. Faça de novo por lá.",

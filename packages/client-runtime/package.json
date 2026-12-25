@@ -58,6 +58,14 @@
       "types": "./src/settings/index.ts",
       "import": "./src/settings/index.ts"
     },
+    "./settings/search": {
+      "types": "./src/settings/search.ts",
+      "import": "./src/settings/search.ts"
+    },
+    "./settings/terms": {
+      "types": "./src/settings/terms/index.ts",
+      "import": "./src/settings/terms/index.ts"
+    },
     "./settings/web": {
       "types": "./src/settings/web.ts",
       "import": "./src/settings/web.ts"

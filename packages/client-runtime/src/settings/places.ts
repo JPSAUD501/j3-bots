@@ -42,6 +42,16 @@ interface SubPages {
         /** What listed it, which Back returns to. */
         readonly from: "page" | "checkup";
       };
+  /** J3 Browser's own, in the order Chrome's settings have them. */
+  readonly browser:
+    | { readonly _tag: "defaultBrowser" }
+    | { readonly _tag: "import" }
+    | { readonly _tag: "privacy" }
+    | { readonly _tag: "searchEngine" }
+    | { readonly _tag: "startup" }
+    | { readonly _tag: "languages" }
+    | { readonly _tag: "downloads" }
+    | { readonly _tag: "extensions" };
   readonly about: { readonly _tag: "channel" };
 }
 
@@ -64,6 +74,16 @@ interface PlaceWords {
   readonly title: string;
   readonly description: string;
 }
+
+/** Whether a sub-page has a name of its own, rather than that of what it is about. */
+export const isNamedSubPage = (
+  sub: SettingsSubPage,
+): sub is SettingsSubPage & { readonly _tag: NamedSubPage } =>
+  sub._tag !== "account" &&
+  sub._tag !== "connector" &&
+  sub._tag !== "skill" &&
+  sub._tag !== "secret" &&
+  sub._tag !== "add";
 
 /** A page's name, in the list and over it, and the line under that name. */
 export const settingsPageWords = (page: SettingsPage, { t }: I18n): PlaceWords => ({

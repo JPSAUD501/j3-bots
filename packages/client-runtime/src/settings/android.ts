@@ -15,6 +15,7 @@ export interface AndroidSettingsContext extends SettingsContext {
 const always = () => true;
 const linked = (context: AndroidSettingsContext) => context.phoneLink;
 const about = { page: "about", sub: null } satisfies SettingsPlace;
+const devices = { page: "devices", sub: null } satisfies SettingsPlace;
 const phone = { page: "phone", sub: null } satisfies SettingsPlace;
 
 /** Every setting of the phone app. */
@@ -32,15 +33,12 @@ export const androidSettings = {
     hint: "phone.abilities.hint",
     offered: linked,
   },
+  // On a phone where the bots live is an address: it is with the devices they answer.
+  changeServer: { place: devices, label: "server.change", offered: always },
   signOut: {
-    place: { page: "devices", sub: null },
+    place: devices,
     label: "settings.signOut",
     hint: "settings.signOut.hint",
-    offered: always,
-  },
-  changeServer: {
-    place: { page: "where", sub: null },
-    label: "server.change",
     offered: always,
   },
   appVersion: { place: about, label: "about.thisApp", offered: always },
@@ -51,8 +49,10 @@ export const androidSettings = {
     offered: (context) => context.appAutomaticUpdates,
   },
   updateChannel: {
-    place: about,
+    place: { page: "about", sub: { _tag: "channel" } },
     label: "updateChannel.shared",
     offered: (context) => context.updateChannel,
   },
 } as const satisfies Record<string, SettingDefinition<AndroidSettingsContext>>;
+
+export type AndroidSettingId = keyof typeof androidSettings;

@@ -11,7 +11,8 @@ import { type SettingsPage, type SettingsPlace, settingsGroups } from "./places.
  * one AI account, has no definition of its own.
  */
 export interface SettingDefinition<Context> {
-  readonly place: SettingsPlace;
+  /** Where its row is, which may depend on where the client runs. */
+  readonly place: SettingsPlace | ((context: Context) => SettingsPlace);
   readonly label: KeyWith;
   /** What it does, in a line; left out where the label says it, or where it depends on the choice. */
   readonly hint?: KeyWith;
@@ -36,23 +37,28 @@ export interface SettingsContext {
   readonly whatsNew: boolean;
 }
 
+/** The settings a client offers now, in the order they are defined, each with its place. */
+export type OfferedSettings<Id extends string> = ReadonlyMap<Id, SettingsPlace>;
+
 /** The settings of `definitions` this client offers now. */
 export const offeredSettings = <Id extends string, Context>(
   definitions: Readonly<Record<Id, SettingDefinition<Context>>>,
   context: Context,
-): ReadonlySet<Id> => {
-  const offered = new Set<Id>();
-  for (const id in definitions) if (definitions[id].offered(context)) offered.add(id);
+): OfferedSettings<Id> => {
+  const offered = new Map<Id, SettingsPlace>();
+  for (const id in definitions) {
+    const { place, offered: isOffered } = definitions[id];
+    if (isOffered(context)) offered.set(id, typeof place === "function" ? place(context) : place);
+  }
   return offered;
 };
 
 /** Settings' groups with only the pages something is offered on, and no empty group. */
-export const offeredPages = <Id extends string>(
-  definitions: Readonly<Record<Id, Pick<SettingDefinition<never>, "place">>>,
-  offered: ReadonlySet<Id>,
+export const offeredPages = (
+  offered: OfferedSettings<string>,
 ): ReadonlyArray<ReadonlyArray<SettingsPage>> => {
   const pages = new Set<SettingsPage>();
-  for (const id of offered) pages.add(definitions[id].place.page);
+  for (const { page } of offered.values()) pages.add(page);
   return settingsGroups
     .map((group) => group.filter((page) => pages.has(page)))
     .filter((group) => group.length > 0);

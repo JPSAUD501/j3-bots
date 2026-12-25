@@ -21,8 +21,15 @@ import {
 } from "@j3-bots/client-runtime/settings";
 import {
   androidSettings,
+  type AndroidSettingId,
   type AndroidSettingsContext,
 } from "@j3-bots/client-runtime/settings/android";
+import {
+  searchSettings,
+  settingsEntries,
+  type SettingsEntry,
+} from "@j3-bots/client-runtime/settings/search";
+import { settingsTerms } from "@j3-bots/client-runtime/settings/terms";
 import { layout } from "@j3-bots/design-tokens";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import {
@@ -44,10 +51,12 @@ import {
   Smartphone,
   UserRound,
 } from "lucide-react-native";
-import { useCallback } from "react";
-import { ScrollView, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { AccessibilityInfo, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Quiet } from "../components/form.tsx";
 import { Icon } from "../components/Icon.tsx";
+import { SearchField } from "../components/SearchField.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Navigation } from "../navigation.tsx";
 import { usePhoneRecognizer } from "../platform/dictation.ts";
@@ -83,11 +92,15 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
  * a dot: the engine or no provider able to run a bot, a connector that needs
  * them, a Telegram hub to give a token again, or a server update on offer.
  * A page is listed while it has a setting to offer here (`androidSettings`).
- * On a wide screen the list keeps to the conversation's text column.
+ * What is typed in the field over the list puts what it finds in the list's
+ * place, and Back from a setting found returns to it. On a wide screen the
+ * list keeps to the conversation's text column.
  */
 export function SettingsScreen() {
   const client = useJ3Client();
+  const i18n = useI18n();
   const insets = useSafeAreaInsets();
+  const [query, setQuery] = useState("");
   const status = useEngineStatus();
   const connectors = useConnectors();
   const update = useServerUpdate();
@@ -113,6 +126,12 @@ export function SettingsScreen() {
     appAutomaticUpdates: appUpdate !== null && appUpdate._tag !== "play",
     updateChannel: channel !== undefined && channel !== "unknown",
   };
+  const offered = offeredSettings(androidSettings, context);
+  const terms = settingsTerms[i18n.locale];
+  const results =
+    query.trim() === ""
+      ? null
+      : searchSettings(settingsEntries(androidSettings, offered, terms, i18n), query, terms);
   useFocusEffect(
     useCallback(() => {
       client.refreshSettings();
@@ -139,26 +158,98 @@ export function SettingsScreen() {
     }
   };
   return (
-    <ScrollView
-      className="flex-1 bg-background"
-      contentContainerStyle={{
-        width: "100%",
-        maxWidth: layout.textColumn,
-        alignSelf: "center",
-        gap: 24,
-        paddingHorizontal: 8,
-        paddingTop: 12,
-        paddingBottom: insets.bottom + 16,
-      }}
-    >
-      {offeredPages(androidSettings, offeredSettings(androidSettings, context)).map((group) => (
-        <View key={group[0]} className="gap-0.5">
-          {group.map((page) => (
-            <PageRow key={page} page={page} needsYou={needsYou(page)} />
-          ))}
-        </View>
+    <View className="flex-1 bg-background">
+      <View className="w-full self-center pt-3" style={{ maxWidth: layout.textColumn }}>
+        <SearchField label={i18n.t("settings.search")} value={query} onChange={setQuery} />
+      </View>
+      <ScrollView
+        // What was found starts at its top, whatever the pages were scrolled to.
+        key={results === null ? "pages" : "results"}
+        className="flex-1"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          width: "100%",
+          maxWidth: layout.textColumn,
+          alignSelf: "center",
+          gap: 24,
+          paddingHorizontal: 8,
+          paddingTop: 12,
+          paddingBottom: insets.bottom + 16,
+        }}
+      >
+        {results === null ? (
+          offeredPages(offered).map((group) => (
+            <View key={group[0]} className="gap-0.5">
+              {group.map((page) => (
+                <PageRow key={page} page={page} needsYou={needsYou(page)} />
+              ))}
+            </View>
+          ))
+        ) : (
+          <Results query={query} results={results} />
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+type Result = SettingsEntry<AndroidSettingId>;
+
+/** What the search found, as rows of the list it stands in for, each with where it is. */
+function Results({
+  query,
+  results,
+}: {
+  readonly query: string;
+  readonly results: ReadonlyArray<Result>;
+}) {
+  const { t, plural } = useI18n();
+  const count = results.length;
+  const said =
+    count === 0
+      ? t("settings.search.none", { query: query.trim() })
+      : plural("settings.search.count", count);
+  useEffect(() => AccessibilityInfo.announceForAccessibility(said), [said]);
+  return count === 0 ? (
+    <View className="px-3 py-2">
+      <Quiet>{said}</Quiet>
+    </View>
+  ) : (
+    <View className="gap-0.5">
+      {results.map((result) => (
+        <ResultRow
+          key={`${result.place.page}/${result.place.sub?._tag ?? ""}/${result.setting ?? ""}`}
+          result={result}
+        />
       ))}
-    </ScrollView>
+    </View>
+  );
+}
+
+function ResultRow({ result }: { readonly result: Result }) {
+  const navigation = useNavigation<Navigation>();
+  const { place, setting, title, within } = result;
+  return (
+    <PressScale
+      depth="row"
+      accessibilityRole="button"
+      accessibilityLabel={within === null ? title : `${title}, ${within}`}
+      onPress={() =>
+        navigation.push("settingsPage", setting === null ? place : { ...place, setting })
+      }
+      className="min-h-12 flex-row items-center gap-3 rounded-lg px-3 py-1.5 active:bg-muted"
+    >
+      <Icon icon={pageIcons[place.page]} size="lg" color="accent-muted-foreground" />
+      <View className="min-w-0 flex-1">
+        <Text className="text-base text-foreground">{title}</Text>
+        {within !== null && (
+          <Text numberOfLines={1} className="text-xs text-muted-foreground">
+            {within}
+          </Text>
+        )}
+      </View>
+      <Icon icon={ChevronRight} color="accent-muted-foreground" />
+    </PressScale>
   );
 }
 
@@ -172,7 +263,7 @@ function PageRow({ page, needsYou }: { readonly page: SettingsPage; readonly nee
       depth="row"
       accessibilityRole="button"
       accessibilityLabel={needsYou ? `${title}, ${i18n.t("settings.needsYou")}` : title}
-      onPress={() => navigation.push("settingsPage", { page })}
+      onPress={() => navigation.push("settingsPage", { page, sub: null })}
       className="min-h-12 flex-row items-center gap-3 rounded-lg px-3 active:bg-muted"
     >
       <Icon icon={pageIcons[page]} size="lg" color="accent-muted-foreground" />

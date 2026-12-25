@@ -95,7 +95,7 @@ export function ImportSection({
     };
   }, [bridge]);
   return (
-    <Section title={t("desktopBrowser.import.title")}>
+    <Section>
       <p className="text-2xs text-muted-foreground">{t("desktopBrowser.import.intro")}</p>
       {sources === null ? (
         <SkeletonRows />

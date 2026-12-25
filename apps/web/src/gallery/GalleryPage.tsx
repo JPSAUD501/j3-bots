@@ -76,6 +76,9 @@ import {
   SiteOrigin,
 } from "@j3-bots/contracts";
 import {
+  type BrowserConnections,
+  type BrowserHome,
+  type BrowserStartup,
   type Accelerator,
   DEFAULT_SCREEN_SHORTCUT,
   DEFAULT_SHORTCUT,
@@ -93,6 +96,7 @@ import {
   TabGroupId,
   type UseThisComputerResult,
 } from "@j3-bots/desktop-bridge";
+import { ImportSourceId } from "@j3-bots/desktop-bridge/browserImport";
 import type { DesktopExtension, DesktopExtensions } from "@j3-bots/desktop-bridge/extensions";
 import {
   avatarCast,
@@ -252,6 +256,7 @@ import {
   ServerVersion,
   WhatsNew,
 } from "../components/settings/About";
+import type { SettingsAsked } from "../components/settings/place";
 import { WherePage } from "../components/settings/Where";
 import type { UpdateChannel } from "@j3-bots/contracts";
 import {
@@ -6519,23 +6524,40 @@ function SettingsFrame({
   wide,
   at = null,
   height = 640,
+  query,
   secrets,
   app,
 }: {
   label: string;
   wide: boolean;
   at?: SettingsPlace | null;
+  /** What the person typed in the search over the list. */
+  query?: string;
   height?: number;
   /** In place of the sample's own. */
   secrets?: SecretsAccess;
   /** What only the desktop app gives Settings. */
   app?: Pick<
     ShellIntents,
-    "local" | "server" | "shortcut" | "screenShortcut" | "lookingAt" | "computer"
+    | "local"
+    | "server"
+    | "shortcut"
+    | "screenShortcut"
+    | "lookingAt"
+    | "computer"
+    | "browserImport"
+    | "browserSearch"
+    | "browserDownloads"
+    | "browserExtensions"
+    | "home"
+    | "startup"
+    | "spelling"
+    | "connections"
+    | "openSiteSettings"
   >;
 }) {
   const source = useSampleSource();
-  const [shown, setShown] = useState(at);
+  const [shown, setShown] = useState<SettingsAsked | null>(at);
   return (
     <Frame label={label} width={wide ? 768 : 390} height={height}>
       <Dialog.Root>
@@ -6555,6 +6577,7 @@ function SettingsFrame({
             }}
             titleId={`settings-${label}`}
             wide={wide}
+            {...(query === undefined ? undefined : { initialQuery: query })}
           />
         </div>
       </Dialog.Root>
@@ -6792,6 +6815,120 @@ function ThisComputerFrames() {
   );
 }
 
+/** A choice the app keeps, which answers with what was chosen. */
+function useKept<A extends object>(initial: A) {
+  const [value, setValue] = useState<A>(() => initial);
+  return {
+    value,
+    change: (next: A) => {
+      setValue(() => next);
+      return Promise.resolve(next);
+    },
+  };
+}
+
+/** J3 Browser's page in the desktop app, a level down from each of its rows, and searched. */
+function BrowserSettingsFrames() {
+  const [browser] = useState(() => sampleDesktopBrowser(sampleBrowserState([], null)));
+  const [extensions] = useState(() => sampleDesktopExtensions());
+  const [openLinks, setOpenLinks] = useState(true);
+  const startup = useKept<BrowserStartup>({ _tag: "continue" });
+  const home = useKept<BrowserHome>({ button: false, page: null });
+  const [spelling, setSpelling] = useState<ReadonlyArray<Language> | null>(null);
+  const connections = useKept<BrowserConnections>({
+    secureDns: { _tag: "automatic" },
+  });
+  const defaultBrowser = (links: boolean) =>
+    ({ isDefault: "no", how: "system-settings", openLinks: links }) as const;
+  const app = {
+    server: { address: "https://j3.example.test", forget: () => Promise.resolve(false) },
+    browserImport: {
+      bridge: {
+        sources: () =>
+          Promise.resolve([
+            { id: ImportSourceId.make("chrome"), browser: "chrome", profile: "Ana" } as const,
+            { id: ImportSourceId.make("firefox"), browser: "firefox", profile: "" } as const,
+          ]),
+        preview: () =>
+          Promise.resolve({
+            _tag: "read",
+            bookmarks: 128,
+            history: 4210,
+            signIns: "ask",
+            addresses: 2,
+            cards: 1,
+            cardsReach: "ask",
+          } as const),
+        signIns: () => Promise.resolve(null),
+        run: () => Promise.resolve(null),
+      },
+      defaultBrowser: {
+        state: defaultBrowser(openLinks),
+        refresh: nothing,
+        make: () => Promise.resolve(defaultBrowser(openLinks)),
+        setOpenLinks: (on: boolean) => {
+          setOpenLinks(on);
+          return Promise.resolve(defaultBrowser(on));
+        },
+      },
+      bookmarks: null,
+    },
+    browserSearch: browser,
+    browserDownloads: browser,
+    browserExtensions: { extensions, browser },
+    home: { home: home.value, change: home.change },
+    startup: {
+      chosen: startup.value,
+      change: startup.change,
+      currentPages: () => Promise.resolve(["https://bakery.example/orders"]),
+    },
+    spelling: {
+      chosen: spelling,
+      change: (chosen: ReadonlyArray<Language> | null) => {
+        setSpelling(chosen);
+        return Promise.resolve({ chosen });
+      },
+    },
+    connections: { chosen: connections.value, change: connections.change },
+    openSiteSettings: nothing,
+  };
+  const subPages = [
+    "defaultBrowser",
+    "import",
+    "privacy",
+    "searchEngine",
+    "startup",
+    "languages",
+    "downloads",
+    "extensions",
+  ] as const;
+  return (
+    <>
+      <SettingsFrame
+        label="Wide, the desktop app: J3 Browser, a row for each part with how it stands"
+        wide
+        at={{ page: "browser", sub: null }}
+        app={app}
+      />
+      {subPages.map((sub) => (
+        <SettingsFrame
+          key={sub}
+          label={`Wide, the desktop app: J3 Browser, ${sub}`}
+          wide
+          at={{ page: "browser", sub: { _tag: sub } }}
+          app={app}
+        />
+      ))}
+      <SettingsFrame
+        label="Wide, the desktop app: searching, by a word on none of the pages"
+        wide
+        query="cookies"
+        app={app}
+      />
+    </>
+  );
+}
+
 function SettingsPagesSection() {
   return (
     <Section title="Settings: its pages">
@@ -6803,6 +6940,10 @@ function SettingsPagesSection() {
           at={{ page: "devices", sub: null }}
         />
         <ThisComputerFrames />
+        <BrowserSettingsFrames />
+        <SettingsFrame label="Wide: searching" wide query="dark" />
+        <SettingsFrame label="Wide: nothing found" wide query="kitchen sink" />
+        <SettingsFrame label="Phone: searching" wide={false} query="voice" />
         <SettingsFrame label="Phone: the list, an update waiting" wide={false} />
         <SettingsFrame
           label="Phone: a page, with Back"

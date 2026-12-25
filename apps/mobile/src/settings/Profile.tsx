@@ -2,140 +2,110 @@
 import type { SettingsSaves } from "@j3-bots/client-runtime";
 import {
   useJ3Client,
-  useProfileEdits,
-  useProfileForm,
+  useNameField,
   useReadable,
   useSaveFailed,
   useSettings,
 } from "@j3-bots/client-runtime/react";
-import { deviceZoneOffer, timeZoneHint } from "@j3-bots/client-runtime/wording";
+import { timeZoneHint } from "@j3-bots/client-runtime/wording";
 import type { NotificationSettingsChange, Settings } from "@j3-bots/contracts";
+import { useNavigation } from "@react-navigation/native";
 import { View } from "react-native";
-import { Text } from "../text.tsx";
-import {
-  Problem,
-  Quiet,
-  Section,
-  SkeletonRows,
-  SwitchRow,
-  TextField,
-} from "../components/form.tsx";
+import { Problem, Quiet, Section, SkeletonRows, TextField } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
-import { phoneTimeZone } from "../platform/timeZone.ts";
+import type { Navigation } from "../navigation.tsx";
 import { usePresentation } from "../presentation.tsx";
 import { Button } from "../ui.tsx";
+import { SettingAnchor } from "./found.tsx";
+import { OpenRow, SettingSwitch } from "./rows.tsx";
+import { useChangeSetting } from "./save.ts";
+import { zoneLabel } from "./SettingList.tsx";
+import { LanguageSection } from "./ThisPhone.tsx";
 
-/** What bots call the operator, and the time zone routines and times follow. */
-export function YouSection(props: { readonly connected: boolean }) {
-  const settings = useSettings();
-  return (
-    <Section>
-      {settings._tag !== "ready" ? (
-        <SkeletonRows />
-      ) : (
-        <YouForm settings={settings.value} connected={props.connected} />
-      )}
-    </Section>
-  );
-}
-
-/**
- * Saving needs the server: offline, Save says why it is unavailable. A save
- * sends only the fields the operator changed. While the form's save is under
- * way the form shows what it sends and takes no edit. A field the operator
- * left alone shows the saved value as it arrives; one they changed keeps
- * their edit until the form saves it. The zone is typed as the system names
- * it, in any case, and checked once the operator leaves the field or saves;
- * this phone's own is one press away.
- */
-function YouForm(props: { readonly settings: Settings; readonly connected: boolean }) {
-  const ctx = usePresentation();
-  const { t } = ctx.i18n;
-  const client = useJ3Client();
-  const save: SettingsSaves["profile"] = useReadable(client.settingsSaves.profile);
-  const { settings, connected } = props;
-  const profile = useProfileEdits(save);
-  const form = useProfileForm({ settings, save, profile, connected });
-  const phoneZone = deviceZoneOffer(phoneTimeZone(), ctx);
-  return (
-    <View className="gap-4">
-      <TextField
-        label={t("settings.name")}
-        value={form.name}
-        maxLength={200}
-        placeholder={t("settings.name.placeholder")}
-        readOnly={form.saving}
-        autoCapitalize="words"
-        onChange={form.editName}
-      />
-      <View className="gap-2">
-        <TextField
-          label={t("settings.timeZone")}
-          value={form.zone}
-          readOnly={form.saving}
-          autoCapitalize="none"
-          hint={timeZoneHint(form.zone, ctx)}
-          error={form.zoneUnknown ? t("settings.timeZone.invalid") : null}
-          onChange={form.editZone}
-          onBlur={form.checkZone}
-        />
-        {phoneZone !== null && phoneZone.zone !== form.zone && (
-          <View className="items-start">
-            <Button
-              label={t("settings.timeZone.usePhone", { zone: phoneZone.name })}
-              disabled={form.saving}
-              onPress={() => form.editZone(phoneZone.zone)}
-            />
-          </View>
-        )}
-      </View>
-      <View className="flex-row flex-wrap items-center gap-3">
-        <Button
-          variant="primary"
-          label={t("settings.save")}
-          disabled={!form.canSave}
-          onPress={() =>
-            form.submit((changes) => void client.updateSettings({ section: "profile", changes }))
-          }
-        />
-        {form.status === "saved" && (
-          <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
-            {t("settings.saved")}
-          </Text>
-        )}
-        <Problem>{form.status === "failed" ? t("settings.saveFailed") : null}</Problem>
-      </View>
-      {!connected && <Quiet>{t("settings.save.offline")}</Quiet>}
-    </View>
-  );
-}
-
-/**
- * Whether the harnesses guess the operator's next message. Saves at once; a
- * server that predates the setting shows nothing.
- */
-export function SuggestedReplies({ connected }: { readonly connected: boolean }) {
+/** What bots call the operator, the clock they follow, this phone's language, and suggested replies. */
+export function GeneralSection({ connected }: { readonly connected: boolean }) {
   const { t } = useI18n();
   const client = useJ3Client();
   const settings = useSettings();
   const save: SettingsSaves["harnesses"] = useReadable(client.settingsSaves.harnesses);
   const failed = useSaveFailed(save, "suggestReplies");
-  const on = settings._tag === "ready" ? settings.value.suggestReplies : null;
-  if (on === null) return null;
+  const change = useChangeSetting();
+  const value = settings._tag === "ready" ? settings.value : null;
   return (
-    <Section>
-      <SwitchRow
-        label={t("settings.suggestReplies")}
-        hint={t("settings.suggestReplies.hint")}
-        value={on}
-        readOnly={!connected}
-        onChange={(suggestReplies) => {
-          if (!connected) return;
-          void client.updateSettings({ section: "harnesses", changes: { suggestReplies } });
-        }}
-      />
-      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
-    </Section>
+    <>
+      <Section>
+        {!connected && <Quiet>{t("settings.save.offline")}</Quiet>}
+        {value === null ? <SkeletonRows /> : <You settings={value} connected={connected} />}
+      </Section>
+      <LanguageSection />
+      {value !== null && value.suggestReplies !== null && (
+        <Section>
+          <SettingSwitch
+            setting="suggestReplies"
+            value={value.suggestReplies}
+            readOnly={!connected}
+            failed={failed}
+            onChange={(suggestReplies) =>
+              change({ section: "harnesses", changes: { suggestReplies } })
+            }
+          />
+        </Section>
+      )}
+    </>
+  );
+}
+
+const NAME_LENGTH = 200;
+
+/** The name, saved as the operator leaves its field, and the time zone, picked from the list of them. */
+function You({
+  settings,
+  connected,
+}: {
+  readonly settings: Settings;
+  readonly connected: boolean;
+}) {
+  const ctx = usePresentation();
+  const { t } = ctx.i18n;
+  const client = useJ3Client();
+  const navigation = useNavigation<Navigation>();
+  const save: SettingsSaves["profile"] = useReadable(client.settingsSaves.profile);
+  const zoneFailed = useSaveFailed(save, "timeZone");
+  const change = useChangeSetting();
+  const name = useNameField({
+    saved: settings.operatorName ?? "",
+    save,
+    onSave: (changes) => change({ section: "profile", changes }),
+  });
+  return (
+    <View className="gap-4">
+      <SettingAnchor setting="name">
+        <TextField
+          label={t("settings.name")}
+          value={name.text}
+          maxLength={NAME_LENGTH}
+          placeholder={t("settings.name.placeholder")}
+          readOnly={!connected}
+          autoCapitalize="words"
+          error={name.refused ? t("settings.saveFailed") : null}
+          onChange={name.type}
+          onBlur={name.leave}
+          onSubmit={name.commit}
+        />
+      </SettingAnchor>
+      <SettingAnchor setting="timeZone">
+        <View className="gap-1">
+          <OpenRow
+            label={t("settings.timeZone")}
+            value={zoneLabel(settings.timeZone)}
+            disabled={!connected}
+            onPress={() => navigation.push("settingList", { setting: "timeZone" })}
+          />
+          <Quiet>{timeZoneHint(settings.timeZone, ctx)}</Quiet>
+          <Problem>{zoneFailed ? t("settings.saveFailed") : null}</Problem>
+        </View>
+      </SettingAnchor>
+    </View>
   );
 }
 
@@ -157,6 +127,7 @@ export function NotificationsSection(props: {
 }) {
   const { t } = useI18n();
   const client = useJ3Client();
+  const send = useChangeSetting();
   const settings = useSettings();
   const save: SettingsSaves["notifications"] = useReadable(client.settingsSaves.notifications);
   const failed = useSaveFailed(save);
@@ -172,13 +143,12 @@ export function NotificationsSection(props: {
   // Only the switch that changed: another device may have changed the other one.
   const change = (changes: NotificationSettingsChange) => {
     if (readOnly) return;
-    void client.updateSettings({ section: "notifications", changes });
+    send({ section: "notifications", changes });
   };
   return (
     <Section>
-      <SwitchRow
-        label={t("settings.notifications.enabled")}
-        hint={t("settings.notifications.enabled.hint")}
+      <SettingSwitch
+        setting="notifications"
         value={shown.enabled}
         readOnly={readOnly}
         onChange={(enabled) => change({ enabled })}
@@ -200,9 +170,8 @@ export function NotificationsSection(props: {
               />
             </View>
           )}
-          <SwitchRow
-            label={t("settings.notifications.previews")}
-            hint={t("settings.notifications.previews.hint")}
+          <SettingSwitch
+            setting="notificationText"
             value={shown.previews}
             readOnly={readOnly}
             onChange={(previews) => change({ previews })}

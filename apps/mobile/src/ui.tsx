@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, use, useEffect } from "react";
 import { I18nManager, Pressable, View } from "react-native";
 import Animated, {
   interpolateColor,
@@ -9,6 +9,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { FocusTarget } from "./components/focusTarget.ts";
 import { useReducedMotion } from "./motion.ts";
 import { PressScale } from "./press.tsx";
 import { Text, displaySpacing } from "./text.tsx";
@@ -78,11 +79,13 @@ export function Button(props: {
   /** Whether what it shows and hides is shown, for a button that does that. */
   readonly expanded?: boolean;
 }) {
+  const target = use(FocusTarget);
   const look = buttonLook[props.variant ?? "plain"];
   const disabled = props.disabled === true;
   const held = props.held === true;
   return (
     <PressScale
+      ref={target}
       frame={props.grow === true ? { flexGrow: 1 } : undefined}
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
@@ -118,6 +121,7 @@ export function Switch(props: {
   /** Shows the value it holds and takes no change. */
   readonly disabled?: boolean;
 }) {
+  const target = use(FocusTarget);
   const reduced = useReducedMotion();
   const on = useColor("accent-control-on");
   const off = useColor("accent-control-off");
@@ -139,6 +143,7 @@ export function Switch(props: {
   const disabled = props.disabled === true;
   return (
     <Pressable
+      ref={target}
       accessibilityRole="switch"
       accessibilityLabel={props.accessibilityLabel}
       accessibilityHint={props.accessibilityHint}

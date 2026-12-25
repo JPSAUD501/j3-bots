@@ -18,9 +18,10 @@ import { View } from "react-native";
 import { Text } from "../text.tsx";
 import Svg, { Path, Rect } from "react-native-svg";
 import { useConfirm } from "../confirm.tsx";
-import { ChoiceRow, Problem, Quiet, Section, SkeletonRows } from "../components/form.tsx";
+import { ChoiceRow, Problem, Quiet, SkeletonRows } from "../components/form.tsx";
 import { usePresentation } from "../presentation.tsx";
 import { Button } from "../ui.tsx";
+import { SettingSection } from "./rows.tsx";
 
 const shownCode = (code: PairingCode) => `${code.slice(0, 5)}-${code.slice(5)}`;
 
@@ -69,7 +70,7 @@ export function DevicesSection(props: { readonly connected: boolean }) {
       );
   };
   return (
-    <Section title={t("settings.devices.paired")}>
+    <SettingSection setting="pairedDevices">
       {devices._tag !== "ready" ? (
         <SkeletonRows />
       ) : (
@@ -94,7 +95,7 @@ export function DevicesSection(props: { readonly connected: boolean }) {
         )}
         <Problem>{pairing._tag === "failed" ? t("settings.pair.failed") : null}</Problem>
       </View>
-    </Section>
+    </SettingSection>
   );
 }
 

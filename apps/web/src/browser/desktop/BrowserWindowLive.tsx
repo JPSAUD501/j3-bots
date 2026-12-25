@@ -92,7 +92,7 @@ function WindowBrowser({
       logins={logins}
       forms={forms}
       // The person's sign-ins are kept in the main window's settings.
-      onSignIns={() => app.browser.command({ _tag: "signIns" })}
+      onSignIns={() => app.browser.command({ _tag: "settings", at: "sites" })}
     />
   );
 }

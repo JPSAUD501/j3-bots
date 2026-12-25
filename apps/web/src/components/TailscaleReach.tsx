@@ -19,6 +19,7 @@ import { cn } from "../lib/cn";
 import type { ShellIntents, TailscaleIntents } from "../shell/data";
 import { CommandLine } from "./CommandLine";
 import { PairingQr } from "./PairingQr";
+import { SettingAnchor } from "./settings/found";
 import { Section } from "./SettingsSection";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
@@ -196,53 +197,55 @@ export function TailscaleReach({
   const step = awaited === null ? stepOf(state) : 2;
 
   return (
-    <Section title={t("tailscale.title")}>
-      <div className="flex flex-col gap-3 rounded-md border border-border p-4">
-        {state._tag !== "on" && (
-          <p className="text-xs text-pretty text-muted-foreground">
-            {t(here ? "tailscale.what.here" : "tailscale.what.there")}
-          </p>
-        )}
-        {step !== null && <StepRail current={step} />}
-        <div
-          key={awaited === null ? state._tag : "awaited"}
-          className="swap-in flex flex-col gap-3"
-        >
-          {awaited === null ? (
-            <StateBody
-              state={state}
-              system={system}
-              here={here}
-              busy={busy}
-              pairing={pairing}
-              onCheck={check}
-              onTurn={turn}
-              onPair={pair}
-            />
-          ) : (
-            <AwaitedCommand
-              awaited={awaited}
-              system={system}
-              here={here}
-              onCancel={() => setAwaited(null)}
-            />
+    <SettingAnchor setting="tailscale">
+      <Section title={t("tailscale.title")}>
+        <div className="flex flex-col gap-3 rounded-md border border-border p-4">
+          {state._tag !== "on" && (
+            <p className="text-xs text-pretty text-muted-foreground">
+              {t(here ? "tailscale.what.here" : "tailscale.what.there")}
+            </p>
           )}
+          {step !== null && <StepRail current={step} />}
+          <div
+            key={awaited === null ? state._tag : "awaited"}
+            className="swap-in flex flex-col gap-3"
+          >
+            {awaited === null ? (
+              <StateBody
+                state={state}
+                system={system}
+                here={here}
+                busy={busy}
+                pairing={pairing}
+                onCheck={check}
+                onTurn={turn}
+                onPair={pair}
+              />
+            ) : (
+              <AwaitedCommand
+                awaited={awaited}
+                system={system}
+                here={here}
+                onCancel={() => setAwaited(null)}
+              />
+            )}
+          </div>
+          <div role="status" className="flex flex-col gap-1 empty:hidden">
+            {problem === "unreachable" && (
+              <p className="text-xs text-blocked">{t("tailscale.unreachable")}</p>
+            )}
+            {problem !== null && problem !== "unreachable" && (
+              <>
+                <p className="text-xs text-blocked">{t("tailscale.changeFailed")}</p>
+                <p className="font-mono text-2xs break-words text-muted-foreground">
+                  {problem.detail}
+                </p>
+              </>
+            )}
+          </div>
         </div>
-        <div role="status" className="flex flex-col gap-1 empty:hidden">
-          {problem === "unreachable" && (
-            <p className="text-xs text-blocked">{t("tailscale.unreachable")}</p>
-          )}
-          {problem !== null && problem !== "unreachable" && (
-            <>
-              <p className="text-xs text-blocked">{t("tailscale.changeFailed")}</p>
-              <p className="font-mono text-2xs break-words text-muted-foreground">
-                {problem.detail}
-              </p>
-            </>
-          )}
-        </div>
-      </div>
-    </Section>
+      </Section>
+    </SettingAnchor>
   );
 }
 

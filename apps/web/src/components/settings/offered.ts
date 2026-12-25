@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { OfferedSettings as Offered, SettingsPlace } from "@j3-bots/client-runtime/settings";
 import type { WebSettingId, WebSettingsContext } from "@j3-bots/client-runtime/settings/web";
 import { createContext, use } from "react";
 import { savedLogins } from "../secrets/Checkup";
@@ -31,12 +32,25 @@ export const webSettingsContext = ({ data, intents }: SettingsProps): WebSetting
       updateChannel: intents.updateChannel !== undefined,
       endpoint: intents.providerSetup !== undefined,
       passwordCheckup: data.passwordCheckup && (savedLogins(data.secrets) ?? []).length > 0,
+      browserImport: intents.browserImport !== undefined,
+      browserSearch: intents.browserSearch !== undefined,
+      browserHome: intents.home !== undefined,
+      browserStartup: intents.startup !== undefined,
+      browserSpelling: intents.spelling !== undefined,
+      browserDownloads: intents.browserDownloads !== undefined,
+      browserExtensions: intents.browserExtensions !== undefined,
+      siteSettings: intents.openSiteSettings !== undefined,
+      secureDns: intents.connections !== undefined,
     },
   };
 };
 
 /** The settings the open panel offers; null outside one, where a row shows as it is given. */
-export const OfferedSettings = createContext<ReadonlySet<WebSettingId> | null>(null);
+export const OfferedSettings = createContext<Offered<WebSettingId> | null>(null);
 
 export const useOffered = (setting: WebSettingId): boolean =>
   use(OfferedSettings)?.has(setting) ?? true;
+
+/** Where `setting` is in this window; null where it is not offered. */
+export const useSettingPlace = (setting: WebSettingId): SettingsPlace | null =>
+  use(OfferedSettings)?.get(setting) ?? null;

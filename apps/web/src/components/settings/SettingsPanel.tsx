@@ -9,36 +9,33 @@ import {
 import {
   offeredPages,
   offeredSettings,
+  type OfferedSettings as Offered,
   type SettingsPage,
   type SettingsPlace,
   settingsPageWords,
   settingsSubPageWords,
 } from "@j3-bots/client-runtime/settings";
+import {
+  searchSettings,
+  settingsEntries,
+  type SettingsEntry,
+} from "@j3-bots/client-runtime/settings/search";
+import { settingsTerms } from "@j3-bots/client-runtime/settings/terms";
 import { type WebSettingId, webSettings } from "@j3-bots/client-runtime/settings/web";
 import { aiAccountName } from "@j3-bots/client-runtime/wording";
 import type { Secret, SecretId, Skill } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import {
-  BellIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  CpuIcon,
-  GaugeIcon,
-  GlobeIcon,
-  InfoIcon,
-  KeyRoundIcon,
-  LaptopIcon,
-  type LucideIcon,
-  MessagesSquareIcon,
-  MicIcon,
-  MonitorSmartphoneIcon,
-  PaletteIcon,
-  PlugIcon,
-  ServerIcon,
-  SmartphoneIcon,
-  UserRoundIcon,
-} from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { appUpdateWaiting } from "../AppUpdate";
@@ -52,29 +49,14 @@ import { serverUpdateOffered } from "../ServerUpdate";
 import { Button } from "../ui/button";
 import { DialogHeader } from "../ui/dialog";
 import { Icon } from "../ui/icon";
+import { Found, foundSetting } from "./found";
 import { OfferedSettings, webSettingsContext } from "./offered";
-import { placeKey } from "./place";
+import { pageIcons } from "./pageIcons";
+import { placeKey, type SettingsAsked } from "./place";
 import { PlaceBody } from "./PlaceBody";
 import type { SettingsData, SettingsIntents, SettingsProps } from "./props";
 import { usePasswordCheckup } from "./Secrets";
-
-const pageIcons: Record<SettingsPage, LucideIcon> = {
-  general: UserRoundIcon,
-  appearance: PaletteIcon,
-  notifications: BellIcon,
-  voice: MicIcon,
-  computer: LaptopIcon,
-  phone: SmartphoneIcon,
-  accounts: CpuIcon,
-  usage: GaugeIcon,
-  connectors: PlugIcon,
-  secrets: KeyRoundIcon,
-  browser: GlobeIcon,
-  devices: MonitorSmartphoneIcon,
-  telegram: MessagesSquareIcon,
-  where: ServerIcon,
-  about: InfoIcon,
-};
+import { SearchField, SearchResults, useSearchKeys } from "./SettingsSearch";
 
 /**
  * Whether an update waits for the operator: the server's, on offer to a
@@ -122,12 +104,12 @@ const secretsFrom = (from: "page" | "checkup"): SettingsPlace => ({
  * an account just removed.
  */
 const placeOffered = (
-  asked: SettingsPlace,
-  offered: ReadonlySet<WebSettingId>,
+  asked: SettingsAsked,
+  offered: Offered<WebSettingId>,
   data: SettingsData,
-): SettingsPlace | null => {
+): SettingsAsked | null => {
   const { engine, connectors, skills, secrets, passwordCheckup } = data;
-  const places = [...offered].map((id): SettingsPlace => webSettings[id].place);
+  const places = [...offered.values()];
   if (!places.some(({ page }) => page === asked.page)) return null;
   const { sub } = asked;
   if (sub === null) return asked;
@@ -191,14 +173,18 @@ function useFocusFollows(place: SettingsPlace | null, above: SettingsPlace | nul
         ? null
         : { key: placeKey(place), above: above === null ? null : placeKey(above) };
     if (before !== null && before.key === to) return;
-    if (wide && place?.sub === null && list.current?.contains(document.activeElement)) return;
+    const active = document.activeElement;
+    // The setting asked for took it, or the search field did as its list came back.
+    if (pane.current?.contains(active) || (!wide && list.current?.contains(active))) return;
+    if (wide && place?.sub === null && list.current?.contains(active)) return;
     const returned = before !== null && (place === null || before.above === to);
     if (returned) {
       const opener = panel.current?.querySelector<HTMLElement>(
         `[data-place="${CSS.escape(before.key)}"]`,
       );
       // What it was about may be gone, as a connector disconnected from its page.
-      (opener ?? heading.current)?.focus();
+      // On a narrow screen what the search found is in no row that takes focus.
+      (opener ?? heading.current ?? list.current)?.focus();
     } else if (place !== null && (!wide || place.sub !== null || before?.above != null)) {
       (heading.current ?? pane.current)?.focus();
     }
@@ -208,30 +194,53 @@ function useFocusFollows(place: SettingsPlace | null, above: SettingsPlace | nul
   return { panel, list, pane, heading };
 }
 
+/** Moves focus along the list of pages; up from the first, to the search field over it. */
+const movePages = (event: KeyboardEvent<HTMLElement>, field: HTMLElement | null) => {
+  const pages = [...event.currentTarget.querySelectorAll<HTMLElement>("button[data-place]")];
+  const at = pages.findIndex((page) => page === event.target);
+  if (at === -1) return;
+  const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: pages.length - 1 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  (next < 0 ? field : pages[next])?.focus();
+};
+
 /**
  * Settings' pages, listed by name. At the tablet layout and up (`wide`) the
  * list stays beside the page it shows, the first one until the operator picks
  * another; narrower, the list is a screen of its own, a page replaces it, and
- * Back returns to it. A sub-page takes its page's place in both.
+ * Back returns to it. A sub-page takes its page's place in both. What the
+ * search over the list finds stands in for the list, and stays as it was
+ * until the person clears it.
  */
 export function SettingsPanel({
   data,
   intents,
   titleId,
   wide,
+  initialQuery = "",
 }: SettingsProps & {
   /** Labels the dialog the panel fills. */
   readonly titleId: string;
   readonly wide: boolean;
+  /** What is in the search field as it opens, for the gallery's frames. */
+  readonly initialQuery?: string;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
   const offered = offeredSettings(webSettings, webSettingsContext({ data, intents }));
-  const groups = offeredPages(webSettings, offered);
+  const groups = offeredPages(offered);
   const asked = data.settingsPlace;
   const opened = asked === null ? null : placeOffered(asked, offered, data);
+  // Asked for at a place that is not offered, it is not brought into view.
+  const setting = asked !== null && opened === asked ? asked.setting : undefined;
+  const found = useMemo(
+    // The same setting asked for again is another place asked for.
+    () => (asked === null || setting === undefined ? null : foundSetting(setting)),
+    [asked, setting],
+  );
   const first = groups[0]?.[0];
-  const shown: SettingsPlace | null =
+  const shown: SettingsAsked | null =
     opened ?? (wide && first !== undefined ? { page: first, sub: null } : null);
   // Asked here: the page of a skill, or of a secret, goes as it is removed.
   const [removingSkill, setRemovingSkill] = useState<Skill | null>(null);
@@ -240,80 +249,155 @@ export function SettingsPanel({
     { data, intents },
     shown?.page === "secrets" && offered.has("passwordCheckup"),
   );
-  const above = shown === null ? null : placeAbove(shown, data);
+  const [query, setQuery] = useState(initialQuery);
+  const [active, setActive] = useState(0);
+  const terms = settingsTerms[i18n.locale];
+  const results =
+    query.trim() === ""
+      ? null
+      : searchSettings(settingsEntries(webSettings, offered, terms, i18n), query, terms);
+  // What is offered can change under the results.
+  const at = Math.min(active, Math.max(0, (results?.length ?? 0) - 1));
+  /** What the person picked from the results, which on a narrow screen Back returns to. */
+  const [picked, setPicked] = useState<SettingsAsked | null>(null);
+  const toResults = !wide && results !== null && picked !== null && asked === picked;
+  const above = shown === null || toResults ? null : placeAbove(shown, data);
   const { panel, list, pane, heading } = useFocusFollows(shown, above, wide);
+  const field = useRef<HTMLInputElement>(null);
+  /** The field was asked for while a narrow screen showed a page: it takes the cursor as the list comes back. */
+  const wanted = useRef(false);
+  const listed = wide || shown === null;
+  useEffect(() => {
+    if (!listed || !wanted.current) return;
+    wanted.current = false;
+    field.current?.focus();
+  }, [listed]);
+  useSearchKeys(panel, () => {
+    if (listed) {
+      field.current?.focus();
+      field.current?.select();
+      return;
+    }
+    wanted.current = true;
+    intents.showSettingsPlace(null);
+  });
+  const open = (place: SettingsAsked) => {
+    // Read again each time it shows: a phone may have paired
+    // elsewhere since, as with a code from "Use from your phone".
+    if (place.page === "devices") intents.refreshDevices();
+    intents.showSettingsPlace(place);
+  };
+  const pick = (result: SettingsEntry<WebSettingId>) => {
+    const place: SettingsAsked =
+      result.setting === null ? { ...result.place } : { ...result.place, setting: result.setting };
+    setPicked(place);
+    open(place);
+  };
 
   /** Up one level: from a sub-page to what opened it, from a page to the list where that is a screen. */
   const back =
     shown === null || (above === null && wide)
       ? null
       : {
-          name: above === null ? null : (placeWords(above, data, i18n)?.title ?? null),
+          name: above === null ? null : (placeWords(above, data, offered, i18n)?.title ?? null),
           go: () => intents.showSettingsPlace(above),
         };
   const backLabel =
-    back === null || back.name === null
-      ? t("settings.back")
-      : t("settings.back.page", { page: back.name });
+    back !== null && back.name !== null
+      ? t("settings.back.page", { page: back.name })
+      : t(results === null ? "settings.back" : "settings.search.results");
 
   return (
     <OfferedSettings value={offered}>
-      <DialogHeader
-        titleId={titleId}
-        title={t("settings.title")}
-        start={
-          !wide &&
-          back !== null && (
-            <Button variant="ghost-muted" size="icon" aria-label={backLabel} onClick={back.go}>
-              <Icon icon={ChevronLeftIcon} className="rtl:-scale-x-100" />
-            </Button>
-          )
-        }
-        closeLabel={t("settings.close")}
-      />
-      <div ref={panel} className="flex min-h-0 flex-1">
-        {(wide || shown === null) && (
-          <nav
-            ref={list}
-            aria-label={t("settings.sections")}
-            className={cn(
-              "flex flex-col gap-4 overflow-y-auto p-2",
-              wide ? "w-60 shrink-0 border-e border-border" : "w-full",
-            )}
-          >
-            {groups.map((group) => (
-              <ul key={group[0]} className="flex flex-col gap-0.5">
-                {group.map((page) => (
-                  <li key={page}>
-                    <PageRow
-                      page={page}
-                      current={page === shown?.page}
-                      needsYou={needsYou(page, { data, intents })}
-                      chevron={!wide}
-                      onPick={() => {
-                        // Read again each time it shows: a phone may have paired
-                        // elsewhere since, as with a code from "Use from your phone".
-                        if (page === "devices") intents.refreshDevices();
-                        intents.showSettingsPlace({ page, sub: null });
-                      }}
-                    />
-                  </li>
-                ))}
-              </ul>
-            ))}
-          </nav>
-        )}
-        {shown !== null && (
-          <div
-            key={placeKey(shown)}
-            ref={pane}
-            tabIndex={-1}
-            className="conversation-open min-w-0 flex-1 overflow-y-auto outline-none"
-          >
+      <Found value={found}>
+        <DialogHeader
+          titleId={titleId}
+          title={t("settings.title")}
+          start={
+            !wide &&
+            back !== null && (
+              <Button variant="ghost-muted" size="icon" aria-label={backLabel} onClick={back.go}>
+                <Icon icon={ChevronLeftIcon} className="rtl:-scale-x-100" />
+              </Button>
+            )
+          }
+          closeLabel={t("settings.close")}
+        />
+        <div ref={panel} className="flex min-h-0 flex-1">
+          {listed && (
+            <nav
+              ref={list}
+              aria-label={t("settings.sections")}
+              tabIndex={-1}
+              className={cn(
+                "flex flex-col outline-none",
+                wide ? "w-60 shrink-0 border-e border-border" : "w-full",
+              )}
+              onKeyDown={(event) => {
+                // Back returned here, to results that take no focus of their own.
+                if (event.target !== event.currentTarget || !event.key.startsWith("Arrow")) return;
+                event.preventDefault();
+                field.current?.focus();
+              }}
+            >
+              <SearchField
+                field={field}
+                query={query}
+                results={results}
+                active={at}
+                onQuery={(next) => {
+                  setQuery(next);
+                  setActive(0);
+                }}
+                onActive={setActive}
+                onPick={pick}
+                onLeave={() =>
+                  list.current?.querySelector<HTMLElement>("button[data-place]")?.focus()
+                }
+              />
+              <div
+                className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2"
+                onKeyDown={(event) => movePages(event, field.current)}
+              >
+                {results !== null ? (
+                  <SearchResults
+                    query={query}
+                    results={results}
+                    active={at}
+                    chevron={!wide}
+                    onActive={setActive}
+                    onPick={pick}
+                  />
+                ) : (
+                  groups.map((group) => (
+                    <ul key={group[0]} className="flex flex-col gap-0.5">
+                      {group.map((page) => (
+                        <li key={page}>
+                          <PageRow
+                            page={page}
+                            current={page === shown?.page}
+                            needsYou={needsYou(page, { data, intents })}
+                            chevron={!wide}
+                            onPick={() => open({ page, sub: null })}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  ))
+                )}
+              </div>
+            </nav>
+          )}
+          {shown !== null && (
+            <div
+              key={placeKey(shown)}
+              ref={pane}
+              tabIndex={-1}
+              className="conversation-open min-w-0 flex-1 overflow-y-auto outline-none"
+            >
             <Part>
               <PlaceView
-                place={shown}
-                data={data}
+                words={placeWords(shown, data, offered, i18n)}
                 heading={heading}
                 back={
                   wide &&
@@ -341,9 +425,10 @@ export function SettingsPanel({
                 />
               </PlaceView>
             </Part>
-          </div>
-        )}
-      </div>
+            </div>
+          )}
+        </div>
+      </Found>
       <SkillRemoval
         about={removingSkill}
         onConfirm={(skill) => {
@@ -414,9 +499,15 @@ function PageRow({
 const placeWords = (
   { page, sub }: SettingsPlace,
   data: SettingsData,
+  offered: Offered<WebSettingId>,
   i18n: I18n,
 ): { readonly title: string; readonly description: string | null } | null => {
-  if (sub === null) return settingsPageWords(page, i18n);
+  if (sub === null) {
+    const words = settingsPageWords(page, i18n);
+    // The page is J3 Browser's own where the sites are only a part of it.
+    const own = page === "browser" && offered.get("siteData")?.sub !== null;
+    return own ? { ...words, description: i18n.t("settings.browser.description") } : words;
+  }
   switch (sub._tag) {
     case "account": {
       const { engine } = data;
@@ -448,19 +539,17 @@ const placeWords = (
 
 /** A page of Settings or what opened under one: the way back, its name in the display face, its groups. */
 function PlaceView({
-  place,
-  data,
+  words,
   heading,
   back,
   children,
 }: {
-  place: SettingsPlace;
-  data: SettingsData;
+  /** Null where what it holds opens with its own. */
+  words: ReturnType<typeof placeWords>;
   heading: RefObject<HTMLHeadingElement | null>;
   back: ReactNode;
   children: ReactNode;
 }) {
-  const words = placeWords(place, data, useI18n());
   return (
     <div className={cn("mx-auto flex w-full max-w-xl flex-col px-5 pb-10", back ? "pt-3" : "pt-6")}>
       {back}

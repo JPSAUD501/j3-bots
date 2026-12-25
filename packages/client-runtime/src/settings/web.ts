@@ -19,7 +19,17 @@ export type WebAbility =
   /** The harnesses can be given an endpoint in place of a sign-in. */
   | "endpoint"
   /** There are saved logins, and the server checks them. */
-  | "passwordCheckup";
+  | "passwordCheckup"
+  /** This app can be the system's web browser, and take in another browser's data. */
+  | "browserImport"
+  | "browserSearch"
+  | "browserHome"
+  | "browserStartup"
+  | "browserSpelling"
+  | "browserDownloads"
+  | "browserExtensions"
+  | "siteSettings"
+  | "secureDns";
 
 export interface WebSettingsContext extends SettingsContext {
   /** Where the desktop app's bots run: on this computer, or on a server. Null in a browser. */
@@ -38,6 +48,20 @@ const checkup = { page: "secrets", sub: { _tag: "checkup" } } satisfies Settings
 const devices = { page: "devices", sub: null } satisfies SettingsPlace;
 const where = { page: "where", sub: null } satisfies SettingsPlace;
 const about = { page: "about", sub: null } satisfies SettingsPlace;
+
+const bringIn = { page: "browser", sub: { _tag: "import" } } satisfies SettingsPlace;
+const defaultBrowser = {
+  page: "browser",
+  sub: { _tag: "defaultBrowser" },
+} satisfies SettingsPlace;
+const privacy = { page: "browser", sub: { _tag: "privacy" } } satisfies SettingsPlace;
+const searchEngine = { page: "browser", sub: { _tag: "searchEngine" } } satisfies SettingsPlace;
+const startup = { page: "browser", sub: { _tag: "startup" } } satisfies SettingsPlace;
+const downloads = { page: "browser", sub: { _tag: "downloads" } } satisfies SettingsPlace;
+
+/** The sites' data: beside J3 Browser's own privacy settings, and the whole page where there is no J3 Browser. */
+const sites = ({ desktop }: WebSettingsContext): SettingsPlace =>
+  desktop === null ? { page: "browser", sub: null } : privacy;
 
 /** What the desktop app alone offers. */
 const desktopSettings = {
@@ -106,6 +130,90 @@ const desktopSettings = {
   },
 } as const satisfies Record<string, SettingDefinition<WebSettingsContext>>;
 
+/** J3 Browser's, in the order its page lists them. */
+const browserSettings = {
+  defaultBrowser: {
+    place: defaultBrowser,
+    label: "settings.sub.defaultBrowser",
+    offered: can("browserImport"),
+  },
+  conversationLinks: {
+    place: defaultBrowser,
+    label: "desktopBrowser.import.links",
+    hint: "desktopBrowser.import.links.hint",
+    offered: can("browserImport"),
+  },
+  importBrowser: {
+    place: bringIn,
+    label: "settings.sub.import",
+    offered: can("browserImport"),
+  },
+  chromeLink: {
+    place: bringIn,
+    label: "desktopBrowser.chromeLink.title",
+    hint: "desktopBrowser.chromeLink.lead",
+    offered: can("browserImport"),
+  },
+  siteSettings: {
+    place: privacy,
+    label: "desktopBrowser.permissions.settings",
+    hint: "desktopBrowser.permissions.settings.hint",
+    offered: can("siteSettings"),
+  },
+  secureDns: {
+    place: privacy,
+    label: "desktopBrowser.connections.secureDns",
+    hint: "desktopBrowser.connections.secureDns.hint",
+    offered: can("secureDns"),
+  },
+  siteData: { ...sharedSettings.siteData, place: sites },
+  clearSiteData: { ...sharedSettings.clearSiteData, place: sites },
+  searchEngine: {
+    place: searchEngine,
+    label: "desktopBrowser.search.setting.label",
+    offered: can("browserSearch"),
+  },
+  searchSuggestions: {
+    place: searchEngine,
+    label: "desktopBrowser.search.suggest",
+    hint: "desktopBrowser.search.suggest.hint",
+    offered: can("browserSearch"),
+  },
+  startupPages: {
+    place: startup,
+    label: "settings.sub.startup",
+    offered: can("browserStartup"),
+  },
+  homeButton: {
+    place: startup,
+    label: "desktopBrowser.home.setting",
+    hint: "desktopBrowser.home.setting.hint",
+    offered: can("browserHome"),
+  },
+  spelling: {
+    place: { page: "browser", sub: { _tag: "languages" } },
+    label: "desktopBrowser.inPage.spelling",
+    hint: "desktopBrowser.inPage.spelling.hint",
+    offered: can("browserSpelling"),
+  },
+  downloadFolder: {
+    place: downloads,
+    label: "desktopBrowser.downloads.location",
+    offered: can("browserDownloads"),
+  },
+  askWhereToSave: {
+    place: downloads,
+    label: "desktopBrowser.downloads.ask",
+    hint: "desktopBrowser.downloads.askHint",
+    offered: can("browserDownloads"),
+  },
+  extensions: {
+    place: { page: "browser", sub: { _tag: "extensions" } },
+    label: "settings.sub.extensions",
+    offered: can("browserExtensions"),
+  },
+} as const satisfies Record<string, SettingDefinition<WebSettingsContext>>;
+
 /** What the web page and the desktop app, which shows it, have in common and the phone app does not. */
 const pageSettings = {
   t3code: {
@@ -150,6 +258,11 @@ const pageSettings = {
 } as const satisfies Record<string, SettingDefinition<WebSettingsContext>>;
 
 /** Every setting of the web page and the desktop app. */
-export const webSettings = { ...sharedSettings, ...desktopSettings, ...pageSettings };
+export const webSettings = {
+  ...sharedSettings,
+  ...desktopSettings,
+  ...browserSettings,
+  ...pageSettings,
+};
 
 export type WebSettingId = keyof typeof webSettings;
