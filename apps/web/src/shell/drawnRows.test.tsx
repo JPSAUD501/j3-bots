@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
 import type { TimelineItem } from "@j3-bots/client-runtime/presentation";
-import { EntryId, EntryOrder } from "@j3-bots/contracts";
+import { BotId, CommandId, EntryId, EntryOrder } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { SAMPLE_NOW, sampleTeam } from "../gallery/sample";
+import { useConversationView } from "./conversationView";
+import type { ConversationView } from "./data";
 import { FIRST_DRAWN, MORE_DRAWN, useDrawnRows } from "./drawnRows";
 
 declare global {
@@ -52,6 +55,59 @@ function Probe({
         ))}
       </ol>
     </>
+  );
+}
+
+type Item = ConversationView["items"][number];
+
+const message = ((): Item => {
+  const found = Object.values(sampleTeam(SAMPLE_NOW).entries)
+    .flat()
+    .find((entry) => entry._tag === "message");
+  if (found === undefined) throw new Error("The sample has no message");
+  return { ...found, commandId: null };
+})();
+/** A hundred messages of a conversation, `e0` to `e99`. */
+const history: ReadonlyArray<Item> = Array.from({ length: 100 }, (_, at) => ({
+  ...message,
+  id: EntryId.make(`e${at}`),
+  order: EntryOrder.make(at),
+}));
+/** A message that waits to be sent. */
+const waiting: Item = {
+  _tag: "outgoing",
+  commandId: CommandId.make("waiting"),
+  target: { _tag: "conversation", botId: BotId.make("scout") },
+  text: "On my way",
+  attachments: [],
+  mentions: null,
+  labels: [],
+  createdAt: SAMPLE_NOW,
+  status: { _tag: "sending" },
+};
+
+/** A conversation in its timeline, as the shell shows it. */
+function Conversation({ phase, items }: Pick<ConversationView, "phase" | "items">) {
+  const [timeline, setTimeline] = useState<HTMLElement | null>(null);
+  const { drawnRows, earlier } = useConversationView({
+    selectionKey: "bot:scout",
+    target: null,
+    view: { phase, items, answered: true, stale: false, hasOlder: false, loadingOlder: false },
+    bot: null,
+    timeline,
+    markRead: () => {},
+    loadOlder: () => {},
+    revealEntry: () => Promise.resolve("missing"),
+  });
+  return (
+    <div ref={setTimeline} data-timeline>
+      <button type="button" data-more onClick={earlier?.show} />
+      <ol>
+        {drawnRows.map((row) => (
+          <li key={row.key}>{row.key}</li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -140,5 +196,34 @@ describe("what a conversation's timeline draws", () => {
     act(() => root.render(<Probe id="bot:scout" rows={span(0, 100)} resumeFrom="e20" />));
     expect(drawnKeys()[0]).toBe("e20");
     expect(earlier()).toBe(true);
+  });
+
+  it("goes back to where it was read after it is read again, unless a message is sent meanwhile", async () => {
+    const timeline = () => container.querySelector<HTMLElement>("[data-timeline]");
+    const open = (phase: ConversationView["phase"], items: ReadonlyArray<Item>) =>
+      act(() => root.render(<Conversation phase={phase} items={items} />));
+    const leave = () => act(() => root.render(null));
+
+    open("ready", history);
+    await press("more");
+    const from = drawnKeys()[0];
+    act(() => {
+      timeline()?.scrollTo({ top: -900 });
+      timeline()?.dispatchEvent(new Event("scroll"));
+    });
+    leave();
+
+    open("loading", [waiting]);
+    expect(drawnKeys().at(-1)).toBe("waiting");
+    open("ready", [...history, waiting]);
+    expect(drawnKeys()[0]).toBe(from);
+    expect(timeline()?.scrollTop).toBe(-900);
+    leave();
+
+    open("loading", []);
+    open("loading", [waiting]);
+    open("ready", [...history, waiting]);
+    expect(drawnKeys()).toHaveLength(FIRST_DRAWN);
+    expect(timeline()?.scrollTop).toBe(0);
   });
 });

@@ -145,8 +145,6 @@ import { ConnectorAppBlock } from "./ConnectorAppCard.tsx";
 import { StagedApp } from "./StagedApp.tsx";
 import { type TurnBot, WorkFold } from "./WorkFold.tsx";
 
-const unread: ReadonlyArray<TimelineItem> = [];
-
 /** Whether the app is in the foreground. */
 function useAppActive(): boolean {
   const [active, setActive] = useState(AppState.currentState === "active");
@@ -510,11 +508,26 @@ export function ConversationView({
     () => (item._tag === "bot" ? openingHeld(item.bot, engineNow) : null),
     [item, engineNow],
   );
+  // Before the conversation is read, its rows are what was sent meanwhile, and its shape stands
+  // over them: how tall each is, by its key.
+  const [sentHeights, setSentHeights] = useState<ReadonlyMap<string, number>>(new Map());
+  const sentHeight = read
+    ? 0
+    : rows.reduce((height, row) => height + (sentHeights.get(row.key) ?? 0), 0);
   // The same from one draw to the next while what rows show is: the list draws its rows again
   // when either changes, and the screen draws again with each letter of the draft.
   const renderRow = useCallback(
     ({ item: row, index }: { readonly item: TimelineItem; readonly index: number }) => (
-      <View className="w-full self-center" style={{ maxWidth: layout.textColumn }}>
+      <View
+        className="w-full self-center"
+        style={{ maxWidth: layout.textColumn }}
+        onLayout={
+          read
+            ? undefined
+            : ({ nativeEvent }) =>
+                setSentHeights((kept) => new Map(kept).set(row.key, nativeEvent.layout.height))
+        }
+      >
         <Row
           item={row}
           {...(row.kind === "work" ? { saidAt: saidDuring(rows, index) } : {})}
@@ -532,7 +545,7 @@ export function ConversationView({
         />
       </View>
     ),
-    [rows, inRoom, botId, turnBot, arrived, openingHold, rowActs],
+    [read, rows, inRoom, botId, turnBot, arrived, openingHold, rowActs],
   );
   const rowsShow = useMemo(
     () => ({ widths, arrived, openingHold, turnBot }),
@@ -674,7 +687,7 @@ export function ConversationView({
                       read={read}
                       voices={item._tag}
                       bottom={composerHeight + 8}
-                      sent={{ rows, draw: renderRow }}
+                      sent={sentHeight}
                     >
                       {gone ? (
                         <Gone onBack={onGone} />
@@ -687,8 +700,7 @@ export function ConversationView({
                       ) : (
                         <KeyboardAwareLegendList
                           ref={list}
-                          // Until it is read, what was sent meanwhile stands over it.
-                          data={read ? rows : unread}
+                          data={rows}
                           keyExtractor={(row) => row.key}
                           getItemType={(row) => row.kind}
                           estimatedItemSize={64}
@@ -713,9 +725,9 @@ export function ConversationView({
                           onStartReached={() => {
                             if (state?.hasOlder === true && !state.loadingOlder) loadOlder();
                           }}
-                          // In a room, who is answering now, after everything said there.
+                          // In a room, who is answering now, after everything said there, once that is read.
                           ListFooterComponent={
-                            room === null ? null : (
+                            room === null || !read ? null : (
                               <View
                                 className="w-full self-center"
                                 style={{ maxWidth: layout.textColumn }}

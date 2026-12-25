@@ -3,15 +3,13 @@ import {
   type OpeningBubble,
   openingShape,
   type OpeningVoices,
-  type TimelineItem,
 } from "@j3-bots/client-runtime/presentation";
 import { SHAPE_HOLD, useTimelineOpening } from "@j3-bots/client-runtime/react";
 import { layout, motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import { View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import {
-  LinearTransition,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -28,67 +26,52 @@ import { speakerGutter } from "./Speaker.tsx";
 const FACE = layout.speakerFace.touch;
 const soft = reanimatedSpring(springs.soft);
 
-/** The shape makes room for a message sent under it. */
-const rising = LinearTransition.springify()
-  .mass(soft.mass)
-  .stiffness(soft.stiffness)
-  .damping(soft.damping);
-
-/** Messages sent before the conversation is read, and what draws one. */
-interface SentMeanwhile {
-  readonly rows: ReadonlyArray<TimelineItem>;
-  readonly draw: (row: { readonly item: TimelineItem; readonly index: number }) => ReactNode;
-}
-
 /**
  * How a conversation opens (`useTimelineOpening`): what it holds, `children`,
  * fades up a few px into place as it is drawn, and one that takes a moment to
  * read shows the shape of its bubbles until then, at the end where its rows
- * will be. A message `sent` meanwhile stands under the shape, and goes with it
- * once the same message shows in its place among the rows. What holds the rows
- * stays mounted all along, and what stands under them, as the composer does,
- * is no part of it. Mount one per conversation.
+ * will be. A message sent meanwhile is one of those rows already, so it shows
+ * at once, with the shape over it. What is read then takes its place around it
+ * as the shape fades out, without the motion, which would move that message
+ * too. What holds the rows stays mounted all along, and what stands under
+ * them, as the composer does, is no part of it. Mount one per conversation.
  */
 export function OpeningTimeline({
   read,
   voices,
   bottom,
-  sent,
+  sent = 0,
   children,
 }: {
   readonly read: boolean;
   readonly voices: OpeningVoices;
   /** What stands over its end, such as the composer, which the last bubble keeps clear of. */
   readonly bottom: number;
-  /** The conversation's rows, which are what was sent until it is read. Left out where nothing is. */
-  readonly sent?: SentMeanwhile;
+  /** How tall what was sent before it is read is, which `children` show; 0 for nothing. */
+  readonly sent?: number;
   readonly children: ReactNode;
 }) {
   const opening = useTimelineOpening(read);
   const opened = opening === "giving-way" || opening === "open";
   // Reanimated settles both at once where the system asks for reduced motion.
   const settled = useSharedValue(0);
+  const holdsSent = sent > 0;
   useEffect(() => {
     if (opened) settled.set(withSpring(1, soft));
-  }, [opened, settled]);
+    else settled.set(holdsSent ? 1 : 0);
+  }, [opened, holdsSent, settled]);
   const style = useAnimatedStyle(() => ({
     opacity: Math.min(1, settled.get()),
     transform: [{ translateY: 6 * (1 - settled.get()) }],
   }));
-  // What was sent, as it stood when the conversation was read.
-  const [meanwhile, setMeanwhile] = useState(sent?.rows);
-  if (!read && meanwhile !== sent?.rows) setMeanwhile(sent?.rows);
   return (
     <>
       <AnimatedView style={style} className="flex-1">
         {children}
       </AnimatedView>
       {opening !== "open" && (
-        <Unread leaving={opening === "giving-way"} bottom={bottom}>
+        <Unread leaving={opening === "giving-way"} bottom={bottom} sent={sent}>
           {opening !== "blank" && <Shape voices={voices} spoken={opening === "shape"} />}
-          {meanwhile?.map((item, index) => (
-            <Fragment key={item.key}>{sent?.draw({ item, index })}</Fragment>
-          ))}
         </Unread>
       )}
     </>
@@ -97,15 +80,18 @@ export function OpeningTimeline({
 
 /**
  * What shows until the conversation is read, over the end where its rows will
- * be. It rides on the keyboard, as that end does.
+ * be, and over those sent meanwhile. It rides on the keyboard, as that end
+ * does. Nothing in it takes a touch, so the rows sent scroll and answer under it.
  */
 function Unread({
   leaving,
   bottom,
+  sent,
   children,
 }: {
   readonly leaving: boolean;
   readonly bottom: number;
+  readonly sent: number;
   readonly children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -114,9 +100,15 @@ function Unread({
     if (leaving) shown.set(withDelay(SHAPE_HOLD, withTiming(0, { duration: motion.state })));
   }, [leaving, shown]);
   const fading = useAnimatedStyle(() => ({ opacity: shown.get() }));
+  // It rises to make room for each message sent, and stays there as it leaves.
+  const lift = useSharedValue(sent);
+  useEffect(() => {
+    if (!leaving) lift.set(withSpring(sent, soft));
+  }, [leaving, sent, lift]);
+  const lifted = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.get() }] }));
   return (
     <AnimatedView
-      pointerEvents={leaving ? "none" : "box-none"}
+      pointerEvents="none"
       importantForAccessibility={leaving ? "no-hide-descendants" : "auto"}
       style={fading}
       // Its own bounds, so what the keyboard moves up goes under the header, not over it.
@@ -124,7 +116,6 @@ function Unread({
     >
       <KeyboardStickyView
         offset={{ closed: 0, opened: insets.bottom }}
-        pointerEvents="box-none"
         style={{
           position: "absolute",
           top: 0,
@@ -134,7 +125,7 @@ function Unread({
           justifyContent: "flex-end",
         }}
       >
-        {children}
+        <AnimatedView style={lifted}>{children}</AnimatedView>
       </KeyboardStickyView>
     </AnimatedView>
   );
@@ -158,13 +149,7 @@ function Shape({
   const breathing = useBreathing();
   return (
     // The fade and the breathing each own a view, so neither overrides the other's opacity.
-    <AnimatedView
-      layout={rising}
-      accessible={spoken}
-      accessibilityLabel={t("details.loading")}
-      pointerEvents="none"
-      style={fading}
-    >
+    <AnimatedView accessible={spoken} accessibilityLabel={t("details.loading")} style={fading}>
       <AnimatedView
         style={[{ maxWidth: layout.textColumn }, breathing]}
         className="w-full self-center px-4"

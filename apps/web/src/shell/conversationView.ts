@@ -19,7 +19,7 @@ import { useCardPlace } from "../lib/useCardPlace";
 import { useSeenEntries } from "../lib/useSeenEntries";
 import type { ConversationView } from "./data";
 import { holdsEntry, useDrawnRows } from "./drawnRows";
-import { rememberedFrom, useScrollMemory } from "./scrollMemory";
+import { forgetPlace, rememberedFrom, useScrollMemory } from "./scrollMemory";
 
 /**
  * A conversation as its timeline shows it, wherever that is: its rows, with
@@ -72,13 +72,14 @@ export function useConversationView({
     [items],
   );
   const arrived = useArrivals(selectionKey, rows, view?.phase === "ready");
-  const end = useConversationEnd(selectionKey, arrived, arrivalCounts(rows, arrived), () =>
-    scrollToEnd(timeline),
-  );
+  const end = useConversationEnd(selectionKey, arrived, arrivalCounts(rows, arrived), () => {
+    if (selectionKey !== null) forgetPlace(selectionKey);
+    scrollToEnd(timeline);
+  });
   useScrollFollow(timeline, end.follow);
   // Back in a conversation left a moment ago, the operator reads where they left it: drawn from
-  // where it was then, and scrolled there. Until
-  // it is read, what was sent meanwhile is all there is, and not where the drawing begins.
+  // where it was then, and scrolled there. Until it is read, what was sent meanwhile is all there
+  // is, and not where the drawing begins.
   const drawn = useDrawnRows(
     loading ? null : selectionKey,
     rows,

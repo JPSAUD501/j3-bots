@@ -67,7 +67,9 @@ function Shown({
   );
   const [drawn, setDrawn] = useState(false);
   const [unsized, setUnsized] = useState(false);
-  const failed = image?._tag === "failed";
+  // Bytes named as an image that do not decode as one.
+  const [undrawable, setUndrawable] = useState(false);
+  const failed = image?._tag === "failed" || undrawable;
   const standIn = preview?._tag === "shown" && !failed && !unsized ? preview : null;
   const name = source._tag === "file" ? source.attachment.name : t("work.image.title");
   return (
@@ -113,11 +115,12 @@ function Shown({
             onUnsized={() => setUnsized(true)}
           />
         )}
-        {image?._tag === "shown" ? (
+        {image?._tag === "shown" && !undrawable ? (
           <img
             src={image.url}
             alt={name}
             onLoad={() => setDrawn(true)}
+            onError={() => setUndrawable(true)}
             className={cn(
               "max-h-full max-w-full rounded-md object-contain shadow-overlay transition-opacity duration-(--duration-state) ease-out",
               !drawn && "opacity-0",
@@ -130,7 +133,7 @@ function Shown({
           >
             {failed
               ? source._tag === "file"
-                ? t("file.unreachable", { name })
+                ? t(undrawable ? "file.cannotOpen" : "file.unreachable", { name })
                 : t("work.image.unavailable")
               : t("file.opening")}
           </p>

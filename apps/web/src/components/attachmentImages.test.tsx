@@ -64,4 +64,21 @@ describe("a photo in a conversation", () => {
       { _tag: "file", attachment: photo },
     ]);
   });
+
+  it("says that it cannot be shown when its bytes are no image", async () => {
+    await act(async () =>
+      root.render(
+        <AttachmentImagesProvider fetch={fetch}>
+          <ImageViewer
+            image={{ _tag: "file", attachment: photo }}
+            onClose={() => {}}
+            onSave={() => {}}
+          />
+        </AttachmentImagesProvider>,
+      ),
+    );
+    const whole = document.querySelector(`img[alt="${photo.name}"]`);
+    act(() => void whole?.dispatchEvent(new Event("error")));
+    expect(document.querySelector("[role=status]")?.className).not.toContain("sr-only");
+  });
 });
