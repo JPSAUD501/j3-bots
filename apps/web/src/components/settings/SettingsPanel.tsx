@@ -525,7 +525,7 @@ const placeWords = (
   if (sub === null) {
     const words = settingsPageWords(page, i18n);
     // The page is J3 Browser's own where the sites are only a part of it.
-    const own = page === "browser" && offered.get("siteData")?.sub !== null;
+    const own = page === "browser" && offered.get("clearSiteData")?.sub !== null;
     return own ? { ...words, description: i18n.t("settings.browser.description") } : words;
   }
   switch (sub._tag) {

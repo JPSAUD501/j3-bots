@@ -65,7 +65,7 @@ export function BrowserPage({
 }: SettingsProps & {
   readonly sub: BrowserSub;
 }) {
-  const onlySites = useSettingPlace("siteData")?.sub === null;
+  const onlySites = useSettingPlace("clearSiteData")?.sub === null;
   switch (sub?._tag) {
     case undefined:
       return onlySites ? (
