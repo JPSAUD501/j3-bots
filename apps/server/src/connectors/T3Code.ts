@@ -40,7 +40,7 @@ import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config.ts";
 import { Connectors } from "./Connectors.ts";
 
-// Settings → T3 Code (decision 0116): the person's own T3 Code, found on this
+// T3 Code's page in Settings: the person's own T3 Code, found on this
 // machine or checked at the address they paste, and connected as an ordinary
 // remote connector. How a T3 Code is found and read is `engine-t3`'s; what
 // may be reached, and with whose yes, is decided here.

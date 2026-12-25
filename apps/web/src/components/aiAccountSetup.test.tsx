@@ -6,15 +6,13 @@ import {
   noAccountEdits,
   setUpAccounts,
 } from "@j3-bots/client-runtime/presentation";
-import { AiSessionProvider } from "@j3-bots/client-runtime/react";
 import { type EngineStatus, ModelId, ProviderId } from "@j3-bots/contracts";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createTestRoot } from "../app/testRoot";
 import { sampleProviderActions } from "../gallery/sampleSource";
-import { SetUpAccountRow } from "./AiAccountSetup";
-import { useWebAiConnect } from "./AiConnect";
+import { AccountSetup } from "./AiAccountSetup";
 import type { ProviderActions } from "./ProviderFix";
 
 vi.mock("../preferences/preferences", () => ({
@@ -64,17 +62,6 @@ const actions: ProviderActions = {
   },
 };
 
-function Row({ edits }: { readonly edits: AccountEdits }) {
-  const ai = useWebAiConnect({ engine, connect: { _tag: "server" }, actions });
-  const [entry] = setUpAccounts(engine);
-  if (entry === undefined) throw new Error("No account set up");
-  return (
-    <ul>
-      <SetUpAccountRow ai={ai} entry={entry} actions={actions} stale={false} defaultEdits={edits} />
-    </ul>
-  );
-}
-
 let root: Root;
 let container: HTMLElement;
 
@@ -92,14 +79,13 @@ afterEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = undefined;
 });
 
-const shown = (edits: AccountEdits) =>
+const shown = (edits: AccountEdits) => {
+  const [entry] = setUpAccounts(engine);
+  if (entry === undefined) throw new Error("No account set up");
   act(() =>
-    root.render(
-      <AiSessionProvider>
-        <Row edits={edits} />
-      </AiSessionProvider>,
-    ),
+    root.render(<AccountSetup entry={entry} name="Work" actions={actions} defaultEdits={edits} />),
   );
+};
 
 /** Presses the button named `name`, anywhere on the page: a confirmation opens over it. */
 const press = async (name: string) => {
@@ -111,7 +97,7 @@ const press = async (name: string) => {
   });
 };
 
-describe("an account's Advanced settings", () => {
+describe("an account's page", () => {
   it("saves only what changed, saying first that it restarts the account", async () => {
     shown({ ...noAccountEdits, binaryPath: " /opt/work/bin/claude " });
     expect(document.body.textContent).toContain("Saving restarts this account");

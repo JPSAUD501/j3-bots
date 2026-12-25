@@ -173,7 +173,7 @@ export const serverUpdate = (
   dismissEnded: nothing,
   refresh: nothing,
   check: () => (checkEnds ? Promise.resolve() : new Promise<void>(nothing)),
-  setChannel: nothing,
+  setChannel: (channel) => Promise.resolve(channel),
   start: () => Promise.resolve({ _tag: "refused", reason: "busy", runningBots: null }),
 });
 
@@ -221,7 +221,7 @@ export const appUpdate = (
   check: nothing,
   restart: nothing,
   cancelRestart: nothing,
-  setAutomatic: nothing,
+  setAutomatic: (on) => Promise.resolve(on),
 });
 
 /** Each state of the app's own update the gallery shows. */

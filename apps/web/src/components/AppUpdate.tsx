@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { numberFormat } from "@j3-bots/client-runtime/presentation";
 import { releasePage } from "@j3-bots/desktop-bridge";
-import { useId } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import type { DesktopUpdate } from "../shell/data";
 import { Button } from "./ui/button";
-import { Switch } from "./ui/switch";
 
 /**
  * Whether a newer version of the app waits for the operator: downloaded and
@@ -70,20 +68,9 @@ export function useUpdateLine(update: DesktopUpdate | undefined): string | null 
  * otherwise. Where updates install by themselves, a version that is ready
  * installs as the app quits, and the restart only brings it sooner. A build
  * that does not install updates says a newer version is out and links to its
- * release, as an install that failed does. With `automatic`, whether it
- * updates by itself, which the operator can change. The channel it follows
- * is its server's, which Settings shows once for both.
+ * release, as an install that failed does.
  */
-export function AppUpdate({
-  update,
-  automatic = false,
-  className,
-}: {
-  update: DesktopUpdate;
-  /** Shows whether the app updates by itself, and lets the operator choose. */
-  automatic?: boolean;
-  className?: string;
-}) {
+export function AppUpdate({ update, className }: { update: DesktopUpdate; className?: string }) {
   const { t } = useI18n();
   const { current, phase } = update.status;
   const line = useUpdateLine(update);
@@ -119,29 +106,6 @@ export function AppUpdate({
           </Button>
         )}
       </div>
-      {automatic && update.status.automatic !== null && (
-        <AutomaticUpdates on={update.status.automatic} onChange={update.setAutomatic} />
-      )}
-    </div>
-  );
-}
-
-/** "Update automatically": whether a verified version installs as the app quits. */
-function AutomaticUpdates({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-  const { t } = useI18n();
-  const switchId = useId();
-  const hintId = useId();
-  return (
-    <div className="flex items-start gap-3 self-stretch text-start">
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <label htmlFor={switchId} className="text-sm">
-          {t("update.automatic")}
-        </label>
-        <span id={hintId} className="text-2xs text-muted-foreground">
-          {t("update.automatic.hint")}
-        </span>
-      </span>
-      <Switch id={switchId} checked={on} aria-describedby={hintId} onCheckedChange={onChange} />
     </div>
   );
 }

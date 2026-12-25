@@ -3,6 +3,7 @@ import { knownCommand, refillValues, withoutSecrets } from "@j3-bots/client-runt
 import { useConnectorSignIn } from "@j3-bots/client-runtime/react";
 import {
   connectFailureText,
+  lastChangeText,
   publisherText,
   serverText,
   signedInText,
@@ -37,7 +38,7 @@ type Outcome =
 
 /**
  * A connector the operator or a bot added: whether bots can use it now, and the one
- * thing that fixes it when they cannot; the bots that may use it, changed in place; who it is signed in as, where
+ * thing that fixes it when they cannot; the bots that may use it, changed in place; who it is signed in as and who changed it last, where
  * it is reached, what it lets bots do; and Disconnect.
  */
 export function ConnectorPage({
@@ -93,14 +94,10 @@ export function ConnectorPage({
   }, [signInOnOpen, connectorId]);
 
   if (connector === null) {
-    return (
-      <div className="px-4 py-5">
-        {loading ? (
-          <SkeletonRows count={3} />
-        ) : (
-          <p className="text-sm text-muted-foreground">{t("connector.gone")}</p>
-        )}
-      </div>
+    return loading ? (
+      <SkeletonRows count={3} />
+    ) : (
+      <p className="text-sm text-muted-foreground">{t("connector.gone")}</p>
     );
   }
 
@@ -121,9 +118,10 @@ export function ConnectorPage({
   const command = knownCommand(connector);
   const signedIn = signedInText(connector, ctx);
   const server = serverText(connector, ctx.i18n);
+  const changed = lastChangeText(connector.lastChange, bots, ctx);
 
   return (
-    <div className="flex flex-col gap-6 px-4 py-5">
+    <div className="flex flex-col gap-6">
       <div className="flex items-center gap-3">
         <ConnectorTile name={connector.name} glyph={connector.glyph} size="lg" />
         <div className="flex min-w-0 flex-col">
@@ -164,10 +162,17 @@ export function ConnectorPage({
         <GrantEditor connector={connector} bots={bots} stale={stale} intents={intents} />
       </PageSection>
 
-      {(account !== null || signedIn !== null) && (
-        <p className="text-sm text-muted-foreground">
-          {[account, signedIn].filter((part) => part !== null).join(" · ")}
-        </p>
+      {(account !== null || signedIn !== null || changed !== null) && (
+        <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+          {(account !== null || signedIn !== null) && (
+            <p>{[account, signedIn].filter((part) => part !== null).join(" · ")}</p>
+          )}
+          {changed !== null && (
+            <p>
+              {t("change.last")}: {changed}
+            </p>
+          )}
+        </div>
       )}
 
       <PageSection

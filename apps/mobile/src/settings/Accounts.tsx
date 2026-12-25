@@ -10,6 +10,7 @@ import {
   setUpAccounts,
 } from "@j3-bots/client-runtime/presentation";
 import { useConnection, useJ3Client } from "@j3-bots/client-runtime/react";
+import { aiAccountName } from "@j3-bots/client-runtime/wording";
 import type { EngineStatus, SignInHarness } from "@j3-bots/contracts";
 import { ChevronDown, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
@@ -68,7 +69,7 @@ function AccountRow(props: {
       engine={props.engine}
       account={props.account.account}
       stale={props.stale}
-      settings={props.stale ? null : <AccountSettings account={props.account} />}
+      settings={<AccountSettings engine={props.engine} account={props.account} />}
     >
       {own === null ? <ProviderUpdate provider={provider} /> : <OwnHarnessLine own={own} />}
     </SetUpAccountRow>
@@ -83,18 +84,24 @@ type Asking = "idle" | "asking" | "failed";
  * program and launch options, saved together, the folder its sign-in is kept
  * in, and Remove for one the operator added.
  */
-function AccountSettings({ account }: { readonly account: SetUpAccount }) {
+function AccountSettings({
+  engine,
+  account,
+}: {
+  readonly engine: EngineStatus;
+  readonly account: SetUpAccount;
+}) {
   const { t } = useI18n();
   const client = useJ3Client();
   const connected = useConnection()._tag === "connected";
   const { provider, setup } = account;
-  const name = provider.name;
+  const name = aiAccountName(engine, account.account);
   const [switching, setSwitching] = useState<Asking>("idle");
   const [open, setOpen] = useState(false);
   const [edits, setEdits] = useState<AccountEdits>(noAccountEdits);
   const [saving, setSaving] = useState<Asking>("idle");
   const [removeFailed, setRemoveFailed] = useState(false);
-  const patch = accountPatch(name, setup, edits);
+  const patch = accountPatch(provider.name, setup, edits);
   const readOnly = !connected || saving === "asking";
   const fieldError = (field: AccountField, words: string) =>
     patch._tag === "invalid" && patch.fields.has(field) ? words : null;
@@ -131,7 +138,7 @@ function AccountSettings({ account }: { readonly account: SetUpAccount }) {
         <View className="gap-4">
           <TextField
             label={t("accounts.name")}
-            value={edits.name ?? name}
+            value={edits.name ?? provider.name}
             readOnly={readOnly}
             autoCapitalize="words"
             onChange={(value) => edit({ name: value })}

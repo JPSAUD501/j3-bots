@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { isRunning, type Readable, type UpdateResult } from "@j3-bots/client-runtime";
+import {
+  isRunning,
+  type Readable,
+  type SettingsSaves,
+  type UpdateResult,
+} from "@j3-bots/client-runtime";
 import {
   useConnection,
   useJ3Client,
   useReadable,
+  useSaveFailed,
   useServerUpdate,
   useServerUpdateEnded,
   useSettings,
@@ -68,7 +74,10 @@ const openNotes = (url: string) => {
   if (url.startsWith("https://")) void Linking.openURL(url);
 };
 
-const lastStatus = (view: ReturnType<typeof useServerUpdate>): ReceivedUpdateStatus | null => {
+/** What the server last said of its updates; null before it said anything. */
+export const lastStatus = (
+  view: ReturnType<typeof useServerUpdate>,
+): ReceivedUpdateStatus | null => {
   switch (view._tag) {
     case "status":
       return view.status;
@@ -267,28 +276,27 @@ function ServerAutomaticSwitch() {
   const { t } = useI18n();
   const client = useJ3Client();
   const settings = useSettings();
-  const save = useReadable(client.settingsSaves["server-updates"]);
+  const save: SettingsSaves["server-updates"] = useReadable(client.settingsSaves["server-updates"]);
+  const failed = useSaveFailed(save);
   const connected = useConnection()._tag === "connected";
   const current = settings._tag === "ready" ? settings.value.automaticUpdates : undefined;
   if (current === undefined) return null;
-  const saving = save._tag === "saving";
-  const readOnly = saving || !connected;
   return (
     <View className="gap-1">
       <SwitchRow
         label={t("serverUpdate.automatic")}
         hint={t("serverUpdate.automatic.hint")}
-        value={(saving ? save.changes.automaticUpdates : undefined) ?? current}
-        readOnly={readOnly}
+        value={current}
+        readOnly={!connected}
         onChange={(on) => {
-          if (readOnly) return;
+          if (!connected) return;
           void client.updateSettings({
             section: "server-updates",
             changes: { automaticUpdates: on },
           });
         }}
       />
-      <Problem>{save._tag === "failed" ? t("settings.saveFailed") : null}</Problem>
+      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
     </View>
   );
 }

@@ -4,16 +4,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { savesUnderWay } from "./savesUnderWay";
 
 const idle: Parameters<typeof savesUnderWay>[0] = {
-  settings: {
-    profile: { _tag: "idle" },
-    notifications: { _tag: "idle" },
-    harnesses: { _tag: "idle" },
-    voice: { _tag: "idle" },
-    "usage-data": { _tag: "idle" },
-    favorites: { _tag: "idle" },
-    "server-updates": { _tag: "idle" },
-    "leak-detection": { _tag: "idle" },
-  },
   bots: new Map(),
   memory: new Map(),
   actions: new Map(),
@@ -35,23 +25,16 @@ const draft = (change: Partial<Draft>): Draft => ({
 describe("a save under way, which a restart into an update waits for", () => {
   it("is none when nothing is waiting for the server or the device", () => {
     expect(savesUnderWay(idle)).toBe(false);
-    // A draft the device kept, and a settings save that ended, are done.
+    // A draft the device kept is done.
     expect(
       savesUnderWay({
         ...idle,
-        settings: { ...idle.settings, profile: { _tag: "saved", changes: {} } },
         drafts: new Map([["bot:b1", draft({})]]),
       }),
     ).toBe(false);
   });
 
   it("is a write the server has not answered", () => {
-    expect(
-      savesUnderWay({
-        ...idle,
-        settings: { ...idle.settings, notifications: { _tag: "saving", changes: {} } },
-      }),
-    ).toBe(true);
     expect(
       savesUnderWay({ ...idle, memory: new Map([["m", { _tag: "saving", changes: {} }]]) }),
     ).toBe(true);

@@ -42,6 +42,18 @@
       "types": "./src/react/settled.ts",
       "import": "./src/react/settled.ts"
     },
+    "./settings": {
+      "types": "./src/settings/index.ts",
+      "import": "./src/settings/index.ts"
+    },
+    "./settings/web": {
+      "types": "./src/settings/web.ts",
+      "import": "./src/settings/web.ts"
+    },
+    "./settings/android": {
+      "types": "./src/settings/android.ts",
+      "import": "./src/settings/android.ts"
+    },
     "./testing": {
       "types": "./test/fixtures.ts",
       "import": "./test/fixtures.ts"

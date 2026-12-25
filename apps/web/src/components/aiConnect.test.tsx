@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
-import type { AiAccount } from "@j3-bots/client-runtime/presentation";
+import { type AiAccount, aiAccountNames } from "@j3-bots/client-runtime/presentation";
 import { type AiIntents, AiSessionProvider, useAiConnect } from "@j3-bots/client-runtime/react";
 import {
   type EngineStatus,
@@ -34,7 +34,7 @@ const provider = (
   copy?: HarnessCopy,
 ): ProviderStatus => ({
   id: ProviderId.make(account),
-  name: account,
+  name: aiAccountNames[account].product,
   harness: account,
   status,
   models: [{ id: ModelId.make("model"), name: "Model", efforts: [] }],

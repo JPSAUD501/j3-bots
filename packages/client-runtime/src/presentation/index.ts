@@ -48,7 +48,6 @@ export {
   type PickerModel,
   pickedModel,
   searchModels,
-  shownFavorites,
   starChange,
   withModel,
   withStar,
@@ -284,6 +283,7 @@ export {
   providerFix,
   type ProviderFix,
   providerGate,
+  screenAccounts,
 } from "./engine.ts";
 export { draftFileName, draftReadiness, type DraftReadiness } from "./draft.ts";
 export { draftTakesReply, offeredReply, takesSuggestion } from "./suggestedReply.ts";
@@ -508,7 +508,7 @@ export {
 export { shownSaveProblem } from "./saves.ts";
 export { type Shared, type SharedFile, type SharedMessage, sharedMessage } from "./share.ts";
 export { editsAfterFailedSave, noEdits, type SettingsEdits, settingsPatch } from "./settings.ts";
-export { providersNeedYou, type SettingsPage, settingsGroups } from "./settingsPages.ts";
+export { hubNeedsYou, providersNeedYou } from "./needsYou.ts";
 export { USAGE_DATA_DOCS, type UsageDataSwitch, usageDataSwitch } from "./usageData.ts";
 export {
   type DeviceRecognizer,

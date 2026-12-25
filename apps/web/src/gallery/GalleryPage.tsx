@@ -76,7 +76,9 @@ import {
   SiteOrigin,
 } from "@j3-bots/contracts";
 import {
+  type Accelerator,
   DEFAULT_SCREEN_SHORTCUT,
+  DEFAULT_SHORTCUT,
   type BrowserContextMenu,
   type BrowserWindowKind,
   type DesktopBrowserState,
@@ -117,7 +119,6 @@ import * as DateTime from "effect/DateTime";
 import * as Struct from "effect/Struct";
 import { ChevronLeftIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { ReleaseNotesPage } from "../components/ReleaseNotesPage";
-import { WhatsNewSection } from "../components/WhatsNew";
 import {
   type CSSProperties,
   useEffect,
@@ -139,7 +140,6 @@ import {
   type RecentTurnsState,
   type Revealed,
   type RoutineCardCommand,
-  type SettingsSaves,
   type SignInView,
 } from "@j3-bots/client-runtime";
 import {
@@ -158,7 +158,6 @@ import {
   rowOrder,
   sameModel,
   type ModelSetting,
-  type SettingsPage,
   noAccountEdits,
   setUpAccounts,
   type ThemeChoice,
@@ -178,13 +177,13 @@ import {
   isQuotable,
   replyInApp,
 } from "@j3-bots/client-runtime/presentation";
-import { themeName } from "@j3-bots/client-runtime/wording";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
+import { aiAccountName, themeName } from "@j3-bots/client-runtime/wording";
 import { Dialog } from "@base-ui/react/dialog";
 import {
   AiSessionProvider,
   type QuickMessageState,
   type SignInRoute,
-  useProfileEdits,
 } from "@j3-bots/client-runtime/react";
 import { ClockProvider, OperatorTimeZone } from "../app/clock";
 import { BotHead } from "../quick/BotHead";
@@ -234,17 +233,26 @@ import {
 import { ServerAddress } from "../components/ServerAddress";
 import type {
   ConversationView,
+  DesktopLookingAt,
   DesktopPhone,
+  DesktopShortcut,
   DesktopSystem,
+  ShellIntents,
   TailscaleIntents,
 } from "../shell/data";
+import type { ComputerLinkState } from "@j3-bots/desktop-bridge/computer";
 import { SettingsButton } from "../components/SettingsButton";
+import { WindowReading } from "../components/settings/Computer";
+import { SettingsPanel } from "../components/settings/SettingsPanel";
 import {
-  LookingAtSetting,
-  SettingsPanel,
-  UpdatesSection,
-  WhereSection,
-} from "../components/SettingsDialog";
+  AppVersion,
+  ChannelPage,
+  Privacy,
+  ServerVersion,
+  WhatsNew,
+} from "../components/settings/About";
+import { WherePage } from "../components/settings/Where";
+import type { UpdateChannel } from "@j3-bots/contracts";
 import {
   type Pairing as PhonePairing,
   PairPhone,
@@ -256,8 +264,7 @@ import { NewBotForm } from "../components/NewBotForm";
 import { ModelPickerPanel } from "../components/ModelPicker";
 import type { ModelStars } from "../components/modelStars";
 import { BotAccountNotice } from "../components/BotAccountNotice";
-import { SetUpAccountRow } from "../components/AiAccountSetup";
-import { useWebAiConnect } from "../components/AiConnect";
+import { AccountSetup } from "../components/AiAccountSetup";
 import { dialogTitle } from "../components/ui/dialog";
 import { NoSelection, QuietConversation, QuietRoom } from "../components/EmptyStates";
 import { Onboarding } from "../onboarding/Onboarding";
@@ -326,19 +333,17 @@ import {
   TemplateForm,
 } from "../components/TemplateDialogs";
 import { type QuoteDrafting, Timeline, type TimelineIntents } from "../components/Timeline";
-import { ConnectorsSection, EngineSection } from "../components/SettingsDialog";
+import { EngineSection } from "../components/settings/Accounts";
 import { ConnectionsSection } from "../components/ConnectionsSection";
 import type { LocalProviderSetup } from "../components/ProviderSetup";
 import { UsageSection } from "../components/UsageSection";
 import { SecretAskCard } from "../components/SecretAskCard";
-import { askAccessOf } from "../components/secrets/parts";
+import { askAccessOf, type SecretsAccess } from "../components/secrets/parts";
 import { MiniAppPanel } from "../miniApp/MiniAppPanel";
 import type { MiniAppCardIntents } from "../miniApp/WaitingCard";
-import { type LeakDetection } from "../components/secrets/Checkup";
-import { SecretsSection } from "../components/secrets/SecretsSection";
 import { WorkFold } from "../components/WorkFold";
 import type { DictationSource } from "../components/Dictation";
-import { VoiceSection, VoiceTest } from "../components/VoiceSettings";
+import { VoicePage, VoiceTest } from "../components/settings/Voice";
 import { sampleDictation, sampleVoice, sampleVoiceWith } from "./sampleVoice";
 import { Button } from "../components/ui/button";
 import { TelegramButton } from "../components/telegram/TelegramButton";
@@ -360,9 +365,7 @@ import type {
   DiagnosticsIntents,
   RemoteServerUpdate,
   ShellData,
-  UpdateChannelSetting,
 } from "../shell/data";
-import { PrivacySection } from "../components/Privacy";
 import { DiagnosticsSheet, type DiagnosticsSheetState } from "../components/Diagnostics";
 import { floats } from "../skin/skin";
 import { rosterIntents } from "../shell/rosterIntents";
@@ -426,7 +429,7 @@ import {
   screenBotOf,
   screenProblems,
 } from "./sampleScreen";
-import { ShortcutSetting } from "../components/ShortcutSetting";
+import { ShortcutSetting } from "../components/settings/ShortcutSetting";
 import type { EarsState } from "../screen/ears";
 import { ScreenBar, type ScreenBarProps } from "../screen/ScreenBar";
 import { ScreenMarks } from "../screen/ScreenMarks";
@@ -454,6 +457,8 @@ const team = sampleTeam(SAMPLE_NOW);
 const variants = galleryVariants(SAMPLE_NOW);
 const bots = team.roster.flatMap((item) => (item._tag === "bot" ? [item.bot] : []));
 const nothing = () => {};
+/** A changed setting, as if the server had kept it. */
+const settingSaved = () => Promise.resolve(true);
 /** A room with no work under way: it offers no Stop. */
 const restingRoom: Room = {
   ...team.room,
@@ -5489,26 +5494,18 @@ function PickerFrame({
   );
 }
 
-/** The Work account in Settings → Providers, its Advanced open with `edits` typed. */
+/** What Settings holds of the Work account, with `edits` typed. */
 function AccountFrame({ label, edits }: { label: string; edits: { readonly binaryPath: string } }) {
-  const ai = useWebAiConnect({
-    engine: withAccounts,
-    connect: { _tag: "server" },
-    actions: providerActions,
-  });
   const entry = setUpAccounts(withAccounts).find(({ provider }) => provider.id === claudeWork);
   if (entry === undefined) return null;
   return (
     <Frame padded label={label} width={420} height={620}>
-      <ul className="flex flex-col gap-2">
-        <SetUpAccountRow
-          ai={ai}
-          entry={entry}
-          actions={providerActions}
-          stale={false}
-          defaultEdits={{ ...noAccountEdits, ...edits }}
-        />
-      </ul>
+      <AccountSetup
+        entry={entry}
+        name={aiAccountName(withAccounts, entry.account)}
+        actions={providerActions}
+        defaultEdits={{ ...noAccountEdits, ...edits }}
+      />
     </Frame>
   );
 }
@@ -5550,18 +5547,23 @@ function ChoosingAiSection() {
         />
         <Frame
           padded
-          label="Settings, Providers: each account set up, Work turned off, and Add account; open Advanced to see an account's program and sign-in folder"
+          label="Settings, AI accounts: each account set up, Work turned off, and Add account"
           width={420}
           height={760}
         >
-          <EngineSection engine={withAccounts} stale={false} actions={providerActions} />
+          <EngineSection
+            engine={withAccounts}
+            stale={false}
+            actions={providerActions}
+            onOpen={nothing}
+          />
         </Frame>
         <AccountFrame
-          label="Settings, Providers: Advanced, a program path that is not a full path"
+          label="Settings, AI accounts: one account, a program path that is not a full path"
           edits={{ binaryPath: "claude" }}
         />
         <AccountFrame
-          label="Settings, Providers: Advanced, another program, which restarts the account; press Remove account to see it asked first"
+          label="Settings, AI accounts: one account, another program, which restarts the account; press Remove account to see it asked first"
           edits={{ binaryPath: "/opt/claude-work/bin/claude" }}
         />
         <Labeled label="Conversation: a bot whose account is turned off, and one whose account was removed">
@@ -5656,14 +5658,21 @@ const shippedSkills = sampleSkills.filter((skill) => skill.shipped);
 
 function ConnectorsGallerySection() {
   return (
-    <Section title="MCP and skills">
-      <Labeled label="Settings: the connectors, how many work and how many need you">
-        <ConnectorsSection connectors={sampleConnectors} onOpen={nothing} />
-      </Labeled>
-      <Labeled label="Settings: none yet">
-        <ConnectorsSection connectors={[]} onOpen={nothing} />
-      </Labeled>
+    <Section title="Connectors and skills">
       <div className="flex flex-wrap gap-4">
+        <SettingsFrame
+          label="Settings: the connectors, T3 Code's row and the skills"
+          wide
+          at={{ page: "connectors", sub: null }}
+        />
+        <SettingsFrame
+          label="Settings, on a phone: one connector"
+          wide={false}
+          at={{
+            page: "connectors",
+            sub: { _tag: "connector", connectorId: sampleConnectorId(0), signIn: false },
+          }}
+        />
         <ConnectorsVariant label="What the bots added" at={{ _tag: "home" }} />
         <ConnectorsVariant
           label="None yet: ask a bot"
@@ -6406,29 +6415,42 @@ function ThemesSection() {
 function SettingsFrame({
   label,
   wide,
-  page = null,
+  at = null,
   height = 640,
+  secrets,
+  app,
 }: {
   label: string;
   wide: boolean;
-  page?: SettingsPage | null;
+  at?: SettingsPlace | null;
   height?: number;
+  /** In place of the sample's own. */
+  secrets?: SecretsAccess;
+  /** What only the desktop app gives Settings. */
+  app?: Pick<
+    ShellIntents,
+    "local" | "server" | "shortcut" | "screenShortcut" | "lookingAt" | "computer"
+  >;
 }) {
   const source = useSampleSource();
-  const [shown, setShown] = useState<SettingsPage | null>(page);
-  const profile = useProfileEdits(source.data.settingsSaves.profile);
+  const [shown, setShown] = useState(at);
   return (
     <Frame label={label} width={wide ? 768 : 390} height={height}>
       <Dialog.Root>
         <div className="flex h-full flex-col bg-surface">
           <SettingsPanel
-            data={{ ...source.data, settingsPage: shown }}
+            data={{
+              ...source.data,
+              secrets: secrets?.view ?? source.data.secrets,
+              settingsPlace: shown,
+            }}
             intents={{
               ...source.intents,
-              showSettingsPage: setShown,
+              secrets: secrets?.intents ?? source.intents.secrets,
+              showSettingsPlace: setShown,
               serverUpdate: serverUpdate(said(serverStatuses.available)),
+              ...app,
             }}
-            profile={profile}
             titleId={`settings-${label}`}
             wide={wide}
           />
@@ -6461,7 +6483,7 @@ const heldSignIn = (phase: SignInPhase): ConnectorSignIn => ({
 
 const sampleT3CodeAddress = T3CodeAddress.make("https://laptop.example.net/mcp");
 
-/** Settings → T3 Code at one moment: `finding` and `connector` as given, the rest as left alone. */
+/** T3 Code's page in Settings at one moment: `finding` and `connector` as given, the rest as left alone. */
 function T3CodeFrame({
   label,
   finding = { _tag: "answered", here: { _tag: "found", version: "0.1.14", label: "Studio" } },
@@ -6517,8 +6539,16 @@ function T3CodeGallerySection() {
   return (
     <Section title="Settings: T3 Code">
       <div className="flex flex-wrap gap-4">
-        <SettingsFrame label="Wide: T3 Code, found on this computer" wide page="t3code" />
-        <SettingsFrame label="Phone: T3 Code" wide={false} page="t3code" />
+        <SettingsFrame
+          label="Wide: T3 Code, found on this computer"
+          wide
+          at={{ page: "connectors", sub: { _tag: "t3code" } }}
+        />
+        <SettingsFrame
+          label="Phone: T3 Code"
+          wide={false}
+          at={{ page: "connectors", sub: { _tag: "t3code" } }}
+        />
         <T3CodeFrame label="Looking for it" finding={{ _tag: "looking" }} />
         <T3CodeFrame label="Found: one Connect" />
         <T3CodeFrame
@@ -6611,22 +6641,91 @@ function T3CodeGallerySection() {
   );
 }
 
+const galleryShortcut = (accelerator: Accelerator): DesktopShortcut => ({
+  status: { accelerator, state: "registered" },
+  change: () => Promise.resolve(null),
+});
+
+/** Settings in the desktop app, at This computer: with the bots here, and facing a server. */
+function ThisComputerFrames() {
+  const local = useGalleryLocal();
+  const lookingAt = useGalleryLookingAt({
+    title: true,
+    pictureByDefault: false,
+    reach: "window",
+    screen: "not-needed",
+  });
+  const [forBots, setForBots] = useState(true);
+  const link = (on: boolean): ComputerLinkState => ({ on, connected: on });
+  const shared = {
+    lookingAt,
+    shortcut: galleryShortcut(DEFAULT_SHORTCUT),
+    screenShortcut: galleryShortcut(DEFAULT_SCREEN_SHORTCUT),
+  };
+  return (
+    <>
+      <SettingsFrame
+        label="Wide, the desktop app: this computer, where the bots live"
+        wide
+        at={{ page: "computer", sub: null }}
+        app={{ ...shared, local }}
+      />
+      <SettingsFrame
+        label="Wide, the desktop app facing a server: this computer, which bots may use"
+        wide
+        at={{ page: "computer", sub: null }}
+        app={{
+          ...shared,
+          server: { address: "https://j3.example.test", forget: () => Promise.resolve(false) },
+          computer: {
+            state: () => Promise.resolve(link(forBots)),
+            setOn: (on) => {
+              setForBots(on);
+              return Promise.resolve(link(on));
+            },
+          },
+        }}
+      />
+    </>
+  );
+}
+
 function SettingsPagesSection() {
   return (
     <Section title="Settings: its pages">
       <div className="flex flex-wrap gap-4">
         <SettingsFrame label="Wide: the list beside the first page" wide />
-        <SettingsFrame label="Wide: devices, with signing out ruled off" wide page="devices" />
+        <SettingsFrame
+          label="Wide: devices, with signing out ruled off"
+          wide
+          at={{ page: "devices", sub: null }}
+        />
+        <ThisComputerFrames />
         <SettingsFrame label="Phone: the list, an update waiting" wide={false} />
-        <SettingsFrame label="Phone: a page, with Back" wide={false} page="appearance" />
-        <SettingsFrame label="Wide: voice, dictation's settings" wide page="voice" height={900} />
+        <SettingsFrame
+          label="Phone: a page, with Back"
+          wide={false}
+          at={{ page: "appearance", sub: null }}
+        />
+        <SettingsFrame
+          label="Wide: AI accounts, one level down"
+          wide
+          at={{ page: "accounts", sub: { _tag: "advanced" } }}
+        />
+        <SettingsFrame
+          label="Wide: voice, dictation's settings"
+          wide
+          at={{ page: "voice", sub: null }}
+          height={900}
+        />
         <Frame padded label="Voice, not set up yet: what it needs, first" width={480} height={760}>
-          <VoiceSection
+          <VoicePage
             settings={{ ...team.settings, voice: { ...sampleVoiceSettings, provider: null } }}
             save={{ _tag: "idle" }}
             connected
-            onSave={nothing}
+            onSave={settingSaved}
             voice={sampleVoiceWith({ openai: false, xai: false, openrouter: false })}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6635,12 +6734,13 @@ function SettingsPagesSection() {
           width={480}
           height={760}
         >
-          <VoiceSection
+          <VoicePage
             settings={{ ...team.settings, voice: { ...sampleVoiceSettings, provider: "xai" } }}
             save={{ _tag: "idle" }}
             connected
-            onSave={nothing}
+            onSave={settingSaved}
             voice={sampleVoiceWith({ openai: false, xai: false, openrouter: false })}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6649,7 +6749,7 @@ function SettingsPagesSection() {
           width={480}
           height={820}
         >
-          <VoiceSection
+          <VoicePage
             settings={{
               ...team.settings,
               voice: {
@@ -6662,8 +6762,9 @@ function SettingsPagesSection() {
             }}
             save={{ _tag: "idle" }}
             connected
-            onSave={nothing}
+            onSave={settingSaved}
             voice={sampleVoice}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6718,23 +6819,35 @@ function EngineSettingsSection() {
     <Section title="Settings: the engine">
       <div className="flex flex-wrap gap-4">
         <Frame padded label="Downloading, on the first start" width={420} height={320}>
-          <EngineSection engine={engines.downloading} stale={false} actions={providerActions} />
+          <EngineSection
+            engine={engines.downloading}
+            stale={false}
+            actions={providerActions}
+            onOpen={nothing}
+          />
         </Frame>
         <Frame padded label="Downloading, with no size known" width={420} height={320}>
           <EngineSection
             engine={engines.downloadingNoTotal}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
           />
         </Frame>
         <Frame padded label="Starting, once downloaded" width={420} height={320}>
-          <EngineSection engine={engines.engineStarting} stale={false} actions={providerActions} />
+          <EngineSection
+            engine={engines.engineStarting}
+            stale={false}
+            actions={providerActions}
+            onOpen={nothing}
+          />
         </Frame>
         <Frame padded label="The download failed" width={420} height={320}>
           <EngineSection
             engine={{ ...engines.installFailed, providers: [] }}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6747,6 +6860,7 @@ function EngineSettingsSection() {
             engine={{ ...engines.installFailedInUse, providers: [] }}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6759,6 +6873,7 @@ function EngineSettingsSection() {
             engine={engines.failed}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
             connect={{ _tag: "here", setup: localSetup(harnessesFound.claudeOnly) }}
           />
         </Frame>
@@ -6770,6 +6885,7 @@ function EngineSettingsSection() {
             })}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6785,20 +6901,36 @@ function EngineSettingsSection() {
             )}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
           />
         </Frame>
         <Frame padded label="Accounts turned off on the server" width={420} height={260}>
-          <EngineSection engine={engines.disabled} stale={false} actions={providerActions} />
+          <EngineSection
+            engine={engines.disabled}
+            stale={false}
+            actions={providerActions}
+            onOpen={nothing}
+          />
         </Frame>
         <Frame padded label="On a server: each account with its command" width={420} height={560}>
-          <EngineSection engine={engines.connect} stale={false} actions={providerActions} />
+          <EngineSection
+            engine={engines.connect}
+            stale={false}
+            actions={providerActions}
+            onOpen={nothing}
+          />
         </Frame>
         <Frame padded label="Offline: what the server last said, muted" width={420} height={260}>
-          <EngineSection engine={engines.connect} stale actions={providerActions} />
+          <EngineSection
+            engine={engines.connect}
+            stale
+            actions={providerActions}
+            onOpen={nothing}
+          />
         </Frame>
         <Frame
           padded
-          label="The server's own copies: one with a newer version out, one downloading; then the switches to keep them up to date and to suggest replies"
+          label="The server's own copies: one with a newer version out, one downloading"
           width={420}
           height={480}
         >
@@ -6806,12 +6938,7 @@ function EngineSettingsSection() {
             engine={engines.ownCopies}
             stale={false}
             actions={providerActions}
-            harnessSettings={{
-              settings: team.settings,
-              save: { _tag: "idle" },
-              connected: true,
-              onSave: () => undefined,
-            }}
+            onOpen={nothing}
           />
         </Frame>
         <Frame
@@ -6824,6 +6951,7 @@ function EngineSettingsSection() {
             engine={engines.copyWaitingAndFailed}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
           />
         </Frame>
       </div>
@@ -6843,78 +6971,50 @@ function SecretsGallerySection() {
   const empty = useSampleSecrets({ state: "ready", now });
   const unreadable = useSampleSecrets({ state: "unreadable", now });
   const newer = useSampleSecrets({ state: "newer", now });
-  // The checkup's switch for leak checks, which saves at once.
-  const [detecting, setDetecting] = useState(true);
-  const leakDetection: LeakDetection = {
-    on: detecting,
-    switched: detecting,
-    readOnly: false,
-    failed: false,
-    onChange: setDetecting,
-  };
+  const at: SettingsPlace = { page: "secrets", sub: null };
   return (
     <Section title="Settings: secrets">
       <div className="flex flex-wrap gap-4">
-        <Frame
-          padded
+        <SettingsFrame
+          label="Wide: Password Checkup, one level under Passwords and secrets"
+          wide
+          at={{ page: "secrets", sub: { _tag: "checkup" } }}
+        />
+        <SettingsFrame
           label="Saved: two logins and a value; open one for its page"
-          width={420}
+          wide={false}
+          at={at}
           height={520}
-        >
-          <SecretsSection
-            secrets={saved}
-            personLogins
-            checkup
-            leakDetection={leakDetection}
-            addresses
-            cards
-          />
-        </Frame>
-        <Frame
-          padded
+          secrets={saved}
+        />
+        <SettingsFrame
           label="Out of reach: a secret's page says why who may use it, and Delete, wait"
-          width={420}
+          wide={false}
+          at={at}
           height={520}
-        >
-          <SecretsSection
-            secrets={offline}
-            personLogins
-            checkup
-            leakDetection={leakDetection}
-            addresses
-            cards
-          />
-        </Frame>
-        <Frame padded label="None saved yet; Add a secret opens the form" width={420} height={640}>
-          <SecretsSection
-            secrets={empty}
-            personLogins
-            checkup
-            leakDetection={leakDetection}
-            addresses
-            cards
-          />
-        </Frame>
-        <Frame padded label="The key file is missing" width={420} height={200}>
-          <SecretsSection
-            secrets={unreadable}
-            personLogins
-            checkup
-            leakDetection={leakDetection}
-            addresses
-            cards
-          />
-        </Frame>
-        <Frame padded label="Changed by a newer release" width={420} height={180}>
-          <SecretsSection
-            secrets={newer}
-            personLogins
-            checkup
-            leakDetection={leakDetection}
-            addresses
-            cards
-          />
-        </Frame>
+          secrets={offline}
+        />
+        <SettingsFrame
+          label="None saved yet; Add a secret opens the form"
+          wide={false}
+          at={at}
+          height={640}
+          secrets={empty}
+        />
+        <SettingsFrame
+          label="The key file is missing"
+          wide={false}
+          at={at}
+          height={240}
+          secrets={unreadable}
+        />
+        <SettingsFrame
+          label="Changed by a newer release"
+          wide={false}
+          at={at}
+          height={240}
+          secrets={newer}
+        />
       </div>
     </Section>
   );
@@ -6923,32 +7023,24 @@ function SecretsGallerySection() {
 /** A diagnostics zip that never arrives: the gallery has no server to make one. */
 const sampleDiagnostics: DiagnosticsIntents = { save: () => Promise.resolve(false) };
 
-/**
- * The About page's privacy area, on a server whose `telemetry` is `setting`,
- * with `save`, and which makes a diagnostics zip.
- */
+/** Settings' privacy group, on a server whose `telemetry` is `setting` and which makes a diagnostics zip. */
 function PrivacyFrame({
   label,
   setting,
-  save = { _tag: "idle" },
-  connected = true,
 }: {
   label: string;
   setting: { readonly enabled: boolean; readonly heldOff: boolean };
-  save?: SettingsSaves["usage-data"];
-  connected?: boolean;
 }) {
+  const { data } = useSampleSource();
   return (
     <Frame label={label} width={390} height={340} padded>
-      <PrivacySection
-        settings={{ ...team.settings, telemetry: setting }}
-        save={save}
-        connected={connected}
+      <Privacy
+        data={{ ...data, connected: true, settings: { ...team.settings, telemetry: setting } }}
         intents={{
-          updateSettings: nothing,
+          updateSettings: settingSaved,
           usageData: { sent: () => Promise.resolve(sampleSentEvents), record: nothing },
+          diagnostics: sampleDiagnostics,
         }}
-        diagnostics={sampleDiagnostics}
       />
     </Frame>
   );
@@ -6981,16 +7073,6 @@ function PrivacyGallerySection() {
           setting={{ enabled: true, heldOff: false }}
         />
         <PrivacyFrame label="Usage data turned off" setting={{ enabled: false, heldOff: false }} />
-        <PrivacyFrame
-          label="Turning off: the switch shows the save under way"
-          setting={{ enabled: true, heldOff: false }}
-          save={{ _tag: "saving", changes: { enabled: false } }}
-        />
-        <PrivacyFrame
-          label="The save failed"
-          setting={{ enabled: true, heldOff: false }}
-          save={{ _tag: "failed", changes: { enabled: false } }}
-        />
         <PrivacyFrame
           label="Held off on the server's computer (DO_NOT_TRACK, CI, or J3_TELEMETRY_ENABLED)"
           setting={{ enabled: true, heldOff: true }}
@@ -7571,16 +7653,12 @@ function LocalFirstRunSection() {
             providerSetup={localSetup(harnessesFound.claudeOnly)}
           />
         </Frame>
-        <Frame
-          padded
-          label="Settings: both accounts to sign in, an endpoint folded away"
-          width={420}
-          height={560}
-        >
+        <Frame padded label="Settings: both accounts to sign in" width={420} height={560}>
           <EngineSection
             engine={engines.connect}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
             connect={{ _tag: "here", setup: localSetup(harnessesFound.claudeOnly) }}
           />
         </Frame>
@@ -7594,6 +7672,7 @@ function LocalFirstRunSection() {
             engine={engines.connect}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
             connect={{
               _tag: "here",
               setup: localSetup(harnessesFound.both, [
@@ -7612,6 +7691,7 @@ function LocalFirstRunSection() {
             engine={engines.connect}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
             connect={{
               _tag: "here",
               setup: localSetup(harnessesFound.both, [
@@ -7630,6 +7710,7 @@ function LocalFirstRunSection() {
             engine={engines.connect}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
             connect={{ _tag: "server" }}
           />
         </Frame>
@@ -7643,6 +7724,7 @@ function LocalFirstRunSection() {
             engine={team.engine}
             stale={false}
             actions={providerActions}
+            onOpen={nothing}
             connect={{
               _tag: "here",
               setup: localSetup(harnessesFound.both, [
@@ -7946,16 +8028,35 @@ const movedAway = {
   },
 } as const;
 
+/** The bots on this computer, as the desktop app that runs them gives Settings. */
+function useGalleryLocal(): DesktopLocal {
+  const [startWithSystem, setStartWithSystem] = useState(false);
+  return {
+    stopUsing: () => Promise.resolve(false),
+    moveAway: () =>
+      Promise.resolve({ _tag: "failed", reason: "There is no room left on the disk." }),
+    serverUpdate: undefined,
+    retryServerUpdate: nothing,
+    showUpdateDetails: nothing,
+    startWithSystem,
+    setStartWithSystem: (on) => {
+      setStartWithSystem(on);
+      return Promise.resolve(on);
+    },
+    phone: galleryPhone(PHONE_OFF, "linux"),
+  };
+}
+
 /**
  * Settings' section for where the bots live, alone: the rest of Settings is
  * in the shell's. `leftHere`: on a server, with the data of bots that moved
  * from this computer still here.
  */
 function WhereSettings({ local, leftHere = false }: { local: boolean; leftHere?: boolean }) {
-  const [startWithSystem, setStartWithSystem] = useState(false);
+  const here = useGalleryLocal();
   return (
     <div className="flex flex-col gap-4 p-4">
-      <WhereSection
+      <WherePage
         server={
           local
             ? undefined
@@ -7968,24 +8069,7 @@ function WhereSettings({ local, leftHere = false }: { local: boolean; leftHere?:
                   : {}),
               }
         }
-        local={
-          local
-            ? {
-                stopUsing: () => Promise.resolve(false),
-                moveAway: () =>
-                  Promise.resolve({ _tag: "failed", reason: "There is no room left on the disk." }),
-                serverUpdate: undefined,
-                retryServerUpdate: nothing,
-                showUpdateDetails: nothing,
-                startWithSystem,
-                setStartWithSystem: (on) => {
-                  setStartWithSystem(on);
-                  return Promise.resolve(on);
-                },
-                phone: galleryPhone(PHONE_OFF, "linux"),
-              }
-            : undefined
-        }
+        local={local ? here : undefined}
       />
     </div>
   );
@@ -8412,7 +8496,7 @@ const rowKey = (item: RosterItem): RosterItemKey =>
 /** In a frame there is no router: a roster row is a button that selects. */
 const rowButton = (onClick: () => void) => <button type="button" onClick={onClick} />;
 
-/** Settings' updates section alone, on a phone's width: the rest of Settings is in the shell's. */
+/** What Settings says of the server's version, or the app's, alone on a phone's width. */
 function UpdatesFrame({
   label,
   server,
@@ -8426,21 +8510,40 @@ function UpdatesFrame({
   local?: DesktopLocal;
   height?: number;
 }) {
-  // The one channel, on the server's word: stable in these samples, as by default.
-  const channel: UpdateChannelSetting = {
-    channel: "stable",
-    setChannel: nothing,
-    disabled: false,
-    waitingForStable: null,
-  };
+  const { data, intents } = useSampleSource();
   return (
     <Frame label={label} width={390} height={height} padded>
-      <UpdatesSection
-        server={server}
-        app={app}
-        local={local}
-        channel={channel}
-        onUpdate={nothing}
+      <div className="flex flex-col gap-8">
+        {server !== undefined && (
+          <ServerVersion update={server} onUpdate={nothing} data={data} intents={intents} />
+        )}
+        {app !== undefined && <AppVersion update={app} local={local} />}
+      </div>
+    </Frame>
+  );
+}
+
+/** The update channel's page in Settings; `waitingForStable`, a nightly build still running on the stable channel. */
+function ChannelFrame({
+  label,
+  waitingForStable = null,
+}: {
+  label: string;
+  waitingForStable?: string | null;
+}) {
+  const [channel, setChannel] = useState<UpdateChannel>("stable");
+  return (
+    <Frame label={label} width={390} height={200} padded>
+      <ChannelPage
+        setting={{
+          channel,
+          setChannel: (next) => {
+            setChannel(next);
+            return Promise.resolve(next);
+          },
+          disabled: false,
+          waitingForStable,
+        }}
       />
     </Frame>
   );
@@ -8542,9 +8645,9 @@ function UpdatesGallerySection() {
           />
         </div>
       </Labeled>
-      <Labeled label="Settings → About and updates: What's new is always there, with whether it opens by itself after an update">
+      <Labeled label="Settings → About: What's new is always there, with whether it opens by itself after an update">
         <div className="max-w-xl">
-          <WhatsNewSection
+          <WhatsNew
             whatsNew={{
               view: whatsNewViews.opened,
               open: nothing,
@@ -8624,6 +8727,11 @@ function UpdatesGallerySection() {
         <UpdatesFrame
           label="Moved to stable, waiting for a newer stable"
           server={serverUpdate(said(s.waitingForStable))}
+        />
+        <ChannelFrame label="Update channel" />
+        <ChannelFrame
+          label="Update channel: on stable while a nightly build still runs"
+          waitingForStable={SAMPLE_NIGHTLY}
         />
         <UpdatesFrame
           label="A release whose signature failed"
@@ -8998,23 +9106,26 @@ function BotHeadsFrame({ label }: { label: string }) {
   );
 }
 
-/** What quick access reads, as the settings show it, changed in place as the app would. */
-function LookingAtFrame({ label, initial }: { label: string; initial: LookingAtSettings }) {
+/** What quick access reads, changed in place as the app would. */
+function useGalleryLookingAt(initial: LookingAtSettings): DesktopLookingAt {
   const [settings, setSettings] = useState(initial);
   const answer = (next: LookingAtSettings) => {
     setSettings(next);
     return Promise.resolve(next);
   };
+  return {
+    settings,
+    change: (change) => answer({ ...settings, ...change }),
+    askScreenAccess: () => answer({ ...settings, screen: "granted" }),
+  };
+}
+
+function LookingAtFrame({ label, initial }: { label: string; initial: LookingAtSettings }) {
+  const lookingAt = useGalleryLookingAt(initial);
   return (
     <Frame label={label} width={420} height={300}>
       <div className="p-4">
-        <LookingAtSetting
-          lookingAt={{
-            settings,
-            change: (change) => answer({ ...settings, ...change }),
-            askScreenAccess: () => answer({ ...settings, screen: "granted" }),
-          }}
-        />
+        <WindowReading lookingAt={lookingAt} />
       </div>
     </Frame>
   );
@@ -9384,11 +9495,16 @@ function TelegramSection() {
             summary={{ ...quiet, blocked: true }}
           />
         </div>
-        <SettingsFrame label="Settings → Telegram" wide page="telegram" height={760} />
+        <SettingsFrame
+          label="Settings → Telegram"
+          wide
+          at={{ page: "telegram", sub: null }}
+          height={760}
+        />
         <SettingsFrame
           label="Settings → Telegram on a phone"
           wide={false}
-          page="telegram"
+          at={{ page: "telegram", sub: null }}
           height={760}
         />
       </Section>

@@ -5,7 +5,12 @@ import {
   type SettingsSaves,
 } from "@j3-bots/client-runtime";
 import { dictationPath } from "@j3-bots/client-runtime/presentation";
-import { useJ3Client, useReadable, useSettings } from "@j3-bots/client-runtime/react";
+import {
+  useJ3Client,
+  useReadable,
+  useSaveFailed,
+  useSettings,
+} from "@j3-bots/client-runtime/react";
 import {
   CLOUD_PROVIDER_KEY_PAGES,
   dictationBlockWords,
@@ -97,9 +102,8 @@ function ThisPhoneOnly() {
  * One page, as on a computer: what dictation still needs, while it needs it;
  * the dictation service and its key, a test, the language, and where this
  * phone dictates; under More, the words to always spell right and the
- * filler words. Each choice saves at once, as the notifications do: offline,
- * or while a save is under way, the page shows what it holds and takes no
- * change. A key is saved in the server's Secrets and never shown back.
+ * filler words. Each choice shows at once, as the notifications do; offline
+ * the page takes no change. A key is saved in the server's Secrets and never shown back.
  */
 function VoiceForm({
   voice,
@@ -112,30 +116,27 @@ function VoiceForm({
   const { t } = i18n;
   const client = useJ3Client();
   const save: SettingsSaves["voice"] = useReadable(client.settingsSaves.voice);
-  const saving = save._tag === "saving";
-  const [watching, setWatching] = useState(saving);
+  const failed = useSaveFailed(save);
   const [more, setMore] = useState(false);
   const keys = useCloudKeys(true);
-  const shown: VoiceSettings = { ...voice, ...(saving ? save.changes : undefined) };
-  const phone = usePhoneRecognizer(shown.language);
-  const readOnly = saving || !connected;
+  const phone = usePhoneRecognizer(voice.language);
+  const readOnly = !connected;
   const change = (changes: VoiceSettingsChange) => {
     if (readOnly) return;
-    setWatching(true);
     void client.updateSettings({ section: "voice", changes });
   };
-  const provider = shown.provider ?? null;
+  const provider = voice.provider ?? null;
   const path =
     phone === null
       ? null
-      : dictationPath({ voice: shown, device: phone.state, keys, secureContext: true });
+      : dictationPath({ voice, device: phone.state, keys, secureContext: true });
   const ready =
     provider !== null &&
     keys !== null &&
     keys[provider] &&
-    (provider !== "openrouter" || shown.openRouterModel !== null);
+    (provider !== "openrouter" || voice.openRouterModel !== null);
   const choice: PhoneChoice =
-    shown.place === "device" ? "device" : shown.place === "automatic" ? "automatic" : "service";
+    voice.place === "device" ? "device" : voice.place === "automatic" ? "automatic" : "service";
   return (
     <>
       {path?._tag === "blocked" && path.block === "setup" && (
@@ -181,14 +182,14 @@ function VoiceForm({
       )}
       {provider === "openrouter" && keys?.openrouter === true && (
         <OpenRouterModel
-          chosen={shown.openRouterModel}
+          chosen={voice.openRouterModel}
           readOnly={readOnly}
           onChoose={(openRouterModel) => change({ openRouterModel })}
         />
       )}
       {ready && voiceCapture !== null && <VoiceTest key={provider} connected={connected} />}
       <Languages
-        chosen={shown.language}
+        chosen={voice.language}
         readOnly={readOnly}
         onChoose={(language) => change({ language })}
       />
@@ -217,12 +218,12 @@ function VoiceForm({
       </Section>
       {more && (
         <>
-          <Words words={shown.words} readOnly={readOnly} onChange={(words) => change({ words })} />
+          <Words words={voice.words} readOnly={readOnly} onChange={(words) => change({ words })} />
           <Section>
             <SwitchRow
               label={t("voice.removeFillers")}
               hint={t("voice.removeFillers.description")}
-              value={shown.removeFillers}
+              value={voice.removeFillers}
               readOnly={readOnly}
               onChange={(removeFillers) => change({ removeFillers })}
             />
@@ -230,7 +231,7 @@ function VoiceForm({
         </>
       )}
       <Section>
-        <Problem>{watching && save._tag === "failed" ? t("settings.saveFailed") : null}</Problem>
+        <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
         {!connected && <Quiet>{t("settings.save.offline")}</Quiet>}
       </Section>
     </>

@@ -276,7 +276,7 @@ const t3CodeTools = [
   tool("wait_for_thread", "Wait for a thread", "Waits for a thread's run to finish."),
 ];
 
-/** The person's own T3 Code, connected from Settings → T3 Code, as `status` leaves it. */
+/** The person's own T3 Code, connected in Settings, as `status` leaves it. */
 export const sampleT3Code = (
   status: Connector["status"] = { _tag: "connected" },
   origin = "http://127.0.0.1:3773",
@@ -298,7 +298,7 @@ export const sampleT3Code = (
 });
 
 /**
- * Settings → T3 Code's requests in the sample: `here` is what the bots'
+ * The requests of T3 Code's page in Settings in the sample: `here` is what the bots'
  * computer has, every address answers as a T3 Code over the internet, and
  * Connect adds it unsigned, for its approval to start.
  */

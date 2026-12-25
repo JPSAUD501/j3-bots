@@ -60,7 +60,7 @@ export interface ConnectorChanges {
 }
 
 /**
- * Settings → T3 Code's requests. Each is the person's own press: `find`
+ * The requests of T3 Code's page in Settings. Each is the person's own press: `find`
  * looks on the server's machine, `check` reads an address they pasted, and
  * `connect` adds the T3 Code as a connector, under a new id, which its
  * sign-in starts on next. Against a server older than 0.17.0 each fails as
@@ -139,7 +139,7 @@ export class Connectors extends Context.Service<
       viewId: ConnectorAppViewId,
       context: ConnectorAppContext,
     ) => Effect.Effect<IntentResult<ConnectorAppContextOutcome>>;
-    /** Settings → T3 Code: the person's own T3 Code, found, checked and connected (`T3CodeRpcs`). */
+    /** T3 Code's page in Settings: the person's own T3 Code, found, checked and connected (`T3CodeRpcs`). */
     readonly t3Code: T3CodeCalls;
   }
 >()("@j3-bots/client-runtime/stores/Connectors") {}

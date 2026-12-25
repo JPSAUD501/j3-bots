@@ -78,10 +78,10 @@ import {
   ROOM_MEMBERS,
   type RoomFormMode,
   roomStopFailed,
-  type SettingsPage,
   templateFileName,
   type TemplateRead,
 } from "@j3-bots/client-runtime/presentation";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import {
   type AppLink,
   type BrowserAsk,
@@ -1158,7 +1158,7 @@ function LiveShell({
   const [memoryEditing, setMemoryEditing] = useState(false);
   const [roomFormUnsaved, setRoomFormUnsaved] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null);
+  const [settingsPlace, setSettingsPlace] = useState<SettingsPlace | null>(null);
   // The connectors screen, and what opened it; null while it is closed.
   const [connectorsOpening, setConnectorsOpening] = useState<ConnectorsPlace | null>(null);
   const openConnectors = (opening: ConnectorsPlace) => {
@@ -1168,13 +1168,14 @@ function LiveShell({
   };
   const connectorsState = useConnectors();
   const connectors = connectorsState._tag === "ready" ? connectorsState.value : null;
+  const connectorsStale = connectorsState._tag === "ready" && connectorsState.stale;
   const skillsState = useSkills();
   const skills = skillsState._tag === "ready" ? skillsState.value : null;
   // Where the shell shows no roster, Settings has no button and closes without saying so.
   if (settingsOpen && (roster === null || noneYet)) setSettingsOpen(false);
   // Read each time Settings shows its usage, and on every socket while it does.
-  const recentTurns = useRecentTurns(settingsOpen && settingsPage === "usage");
-  const browserSignIns = useSignIns(settingsOpen && settingsPage === "browser");
+  const recentTurns = useRecentTurns(settingsOpen && settingsPlace?.page === "usage");
+  const browserSignIns = useSignIns(settingsOpen && settingsPlace?.page === "browser");
   // What the shell shows with nothing over it.
   const [shown, setShown] = useState<EntryTarget | null>(null);
   const botSaves = useReadable(j3.botSaves);
@@ -1231,7 +1232,7 @@ function LiveShell({
   const sectionName = (sectionId: SectionId) => sections?.find(({ id }) => id === sectionId)?.name;
   const attachments = useAttachments(j3, say);
   const composer = useComposerSource(j3, say, () => {
-    setSettingsPage("voice");
+    setSettingsPlace({ page: "voice", sub: null });
     setSettingsOpen(true);
   });
   const cardSubmitting = useCardSubmitting();
@@ -1266,7 +1267,7 @@ function LiveShell({
   // or room, whose newest entry is what the notification was about, if the
   // window still follows the pairing that received it and the roster still
   // lists what it is about. Settings, the details and the dialogs over it
-  // close, and the profile form in Settings keeps what the operator typed.
+  // close, and what the operator typed in Settings is saved as it closes.
   // New bot holding a name, and the bot editor or the memory viewer holding
   // an edit, stay open, with the conversation opened under them: the click
   // never throws typing away, and closing the dialog lands on what the
@@ -1626,7 +1627,7 @@ function LiveShell({
     },
     // Secrets are on their page of Settings, over the connectors, which wait as they were.
     openSecrets: () => {
-      setSettingsPage("secrets");
+      setSettingsPlace({ page: "secrets", sub: null });
       setSettingsOpen(true);
     },
   };
@@ -1670,6 +1671,8 @@ function LiveShell({
     files: (botId) => (botId === detailsBotId ? loadedList(files) : null),
     memory: (botId) => (botId === detailsBotId ? loadedList(memory) : null),
     connectors,
+    connectorsStale,
+    skills,
     settings: settings._tag === "ready" ? settings.value : null,
     themes,
     settingsSaves: {
@@ -1683,7 +1686,7 @@ function LiveShell({
       "leak-detection": leakDetectionSave,
     },
     settingsOpen,
-    settingsPage,
+    settingsPlace,
     devices: devices._tag === "ready" ? devices.value : null,
     recentTurns: recentTurns.state,
     browserSignIns,
@@ -1906,6 +1909,7 @@ function LiveShell({
       openConnectors({ _tag: "connector", connectorId: entry.connectorId, signIn: true }),
     openConnectors,
     connectorActions: connectorsIntents,
+    skillActions: skillsIntents,
     ...composer.intents,
     setRoutineEnabled: ({ id, name }, enabled) =>
       void j3.setRoutineEnabled(id, enabled).then((result) => {
@@ -2036,9 +2040,12 @@ function LiveShell({
         if (result._tag === "failed" && stillPaired()) say(t("details.deleteFailed", { name }));
       });
     },
-    updateSettings: (change) => void j3.updateSettings(change),
+    updateSettings: (change) => j3.updateSettings(change).then((result) => result._tag === "done"),
+    settingNotSaved: () => {
+      if (stillPaired()) say(t("settings.changeFailed"));
+    },
     setSettingsOpen,
-    showSettingsPage: setSettingsPage,
+    showSettingsPlace: setSettingsPlace,
     startPairing: () =>
       j3
         .startPairing()
@@ -2162,7 +2169,9 @@ function LiveShell({
     );
   }
 
-  const modelStars = modelStarsOf(data.settings, favoritesSave, intents.updateSettings);
+  const modelStars = modelStarsOf(data.settings, (change) =>
+    orSay(j3.updateSettings(change), t("roster.changeFailed")),
+  );
   return (
     <ShellSourceProvider source={{ data, intents, browser: j3 }}>
       {attachments.host(children)}
@@ -2237,7 +2246,7 @@ function LiveShell({
         opening={connectorsOpening}
         aside={settingsOpen}
         connectors={connectors}
-        stale={connectorsState._tag === "ready" && connectorsState.stale}
+        stale={connectorsStale}
         bots={bots}
         skills={skills}
         connected={data.connected}

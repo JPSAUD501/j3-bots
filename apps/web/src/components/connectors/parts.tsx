@@ -15,7 +15,7 @@ import {
   type PairInput,
   withBot,
 } from "@j3-bots/client-runtime/presentation";
-import { connectorStatusText, serverText } from "@j3-bots/client-runtime/wording";
+import { connectorStatusText } from "@j3-bots/client-runtime/wording";
 import {
   CONNECTOR_GLYPHS,
   type IconSize,
@@ -109,23 +109,9 @@ export function StatusWord({ connector }: { connector: Connector }) {
   const tone = connectorTone(connector);
   const { label } = connectorStatusText(connector.status, ctx);
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-xs", toneText[tone])}>
+    <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-xs", toneText[tone])}>
       <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", toneDot[tone])} />
       {label}
-    </span>
-  );
-}
-
-/** A connector's status, then what its server speaks and offers once it was reached: for its row in the list. */
-export function ServerLine({ connector }: { connector: Connector }) {
-  const { i18n } = usePresentation();
-  const server = serverText(connector, i18n);
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <StatusWord connector={connector} />
-      {server !== null && (
-        <span className="truncate text-xs text-muted-foreground">· {server}</span>
-      )}
     </span>
   );
 }
@@ -133,7 +119,7 @@ export function ServerLine({ connector }: { connector: Connector }) {
 /**
  * A connector's status on its page: the word and its light, why bots cannot
  * use it and since when, and the one thing that fixes it, when the operator
- * can: sign in again (`onReconnect`), or open Settings → Secrets (`onOpenSecrets`),
+ * can: sign in again (`onReconnect`), or open the secrets in Settings (`onOpenSecrets`),
  * where the secrets are unlocked, or the one its settings name is saved or shared.
  */
 export function StatusBlock({

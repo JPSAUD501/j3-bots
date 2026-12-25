@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Collapsible } from "@base-ui/react/collapsible";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import type { DictationHandle, SettingsSaves } from "@j3-bots/client-runtime";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import { useAnswer } from "@j3-bots/client-runtime/react";
 import {
   CLOUD_PROVIDER_KEY_PAGES,
@@ -24,27 +24,36 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
   CheckIcon,
-  ChevronRightIcon,
   ExternalLinkIcon,
   InfoIcon,
   LoaderCircleIcon,
   MicIcon,
   XIcon,
 } from "lucide-react";
-import { type RefObject, useEffect, useId, useRef, useState } from "react";
-import { useI18n } from "../app/context";
-import { cn } from "../lib/cn";
-import { useLoadedHandle } from "../lib/useLoadedHandle";
-import type { ShellIntents, VoiceSettingsIntents } from "../shell/data";
-import { littleEndian } from "./Dictation";
-import { microphoneFailureWords } from "./microphoneFailure";
-import { Section, SwitchRow } from "./SettingsSection";
-import { Button } from "./ui/button";
-import { ChoiceIndicator, choiceRow } from "./ui/choice";
-import { lineField } from "./ui/field";
-import { Select } from "./ui/select";
-import { SkeletonRows } from "./ui/skeleton";
-import { Icon } from "./ui/icon";
+import { type RefObject, use, useEffect, useId, useRef, useState } from "react";
+import { useI18n } from "../../app/context";
+import { cn } from "../../lib/cn";
+import { useLoadedHandle } from "../../lib/useLoadedHandle";
+import type { ShellIntents, VoiceSettingsIntents } from "../../shell/data";
+import { littleEndian } from "../Dictation";
+import { microphoneFailureWords } from "../microphoneFailure";
+import { Section } from "../SettingsSection";
+import { Button } from "../ui/button";
+import { ChoiceIndicator, choiceRow } from "../ui/choice";
+import { lineField } from "../ui/field";
+import { Select } from "../ui/select";
+import { SkeletonRows } from "../ui/skeleton";
+import { Icon } from "../ui/icon";
+import { NotSaved } from "./notSaved";
+import {
+  OfflineLine,
+  PlaceLink,
+  SettingRow,
+  SettingsGroup,
+  SettingSelect,
+  SettingSwitch,
+  useSaveProblem,
+} from "./rows";
 
 const providers = CloudVoiceProvider.literals;
 const isProvider = Schema.is(CloudVoiceProvider);
@@ -62,54 +71,73 @@ const choice = cn(
 /** How long the test listens, in ms. */
 const TEST_LENGTH = 2000;
 
+interface VoiceProps {
+  readonly settings: Settings | null;
+  readonly save: SettingsSaves["voice"];
+  readonly connected: boolean;
+  readonly onSave: ShellIntents["updateSettings"];
+}
+
 /**
- * Settings → Voice, one page: the dictation service and its key, a test that
- * listens for two seconds and shows the words, the language, and where a
- * phone dictates; under More, the words to always spell right and the filler
- * words. While dictation is not set up, the page says what it needs first.
- * Each change saves at once, as the notification switches do: offline, or
- * while a save is under way, the page shows what it holds and takes no
- * change. A key is saved in Secrets and never shown back.
+ * Settings → Voice: the dictation service and its key, a test that listens
+ * for two seconds and shows the words, the language, and where a phone
+ * dictates; the words to always spell right and the filler words are one
+ * level down (`VoiceWordsPage`). While dictation is not set up, the page says
+ * what it needs first. A key is saved in Secrets and never shown back.
  */
-export function VoiceSection({
+export function VoicePage({
   settings,
   save,
   connected,
   onSave,
   voice,
-}: {
-  settings: Settings | null;
-  save: SettingsSaves["voice"];
-  connected: boolean;
-  onSave: ShellIntents["updateSettings"];
-  voice: VoiceSettingsIntents;
+  onOpen,
+}: VoiceProps & {
+  readonly voice: VoiceSettingsIntents;
+  readonly onOpen: (place: SettingsPlace) => void;
 }) {
-  const saving = save._tag === "saving";
-  // A save under way when the page opened is followed, so its failure shows.
-  const [watching, setWatching] = useState(saving);
-  if (settings?.voice == null) {
-    return (
-      <Section>
-        <SkeletonRows />
-      </Section>
-    );
-  }
-  const shown: VoiceSettings = { ...settings.voice, ...(saving ? save.changes : undefined) };
-  const readOnly = saving || !connected;
-  const change = (changes: VoiceSettingsChange) => {
-    if (readOnly) return;
-    setWatching(true);
-    onSave({ section: "voice", changes });
-  };
+  if (settings?.voice == null) return <Loading />;
   return (
     <VoiceForm
-      shown={shown}
-      readOnly={readOnly}
-      failed={watching && save._tag === "failed"}
+      shown={settings.voice}
+      save={save}
       connected={connected}
-      onChange={change}
+      onChange={(changes) => onSave({ section: "voice", changes })}
       voice={voice}
+      onOpen={onOpen}
     />
+  );
+}
+
+function Loading() {
+  return (
+    <Section>
+      <SkeletonRows />
+    </Section>
+  );
+}
+
+/** Settings → Voice → Words and corrections: what dictation always spells right, and what it leaves out. */
+export function VoiceWordsPage({ settings, save, connected, onSave }: VoiceProps) {
+  const wordsProblem = useSaveProblem(save, "words");
+  const fillersProblem = useSaveProblem(save, "removeFillers");
+  if (settings?.voice == null) return <Loading />;
+  const { words, removeFillers } = settings.voice;
+  const change = (changes: VoiceSettingsChange) => onSave({ section: "voice", changes });
+  return (
+    <Section>
+      <OfflineLine connected={connected} />
+      <SettingRow setting="voiceWords" fit="content" problem={wordsProblem}>
+        <Words words={words} readOnly={!connected} onChange={(next) => change({ words: next })} />
+      </SettingRow>
+      <SettingSwitch
+        setting="voiceFillers"
+        checked={removeFillers}
+        readOnly={!connected}
+        problem={fillersProblem}
+        onChange={(on) => change({ removeFillers: on })}
+      />
+    </Section>
   );
 }
 
@@ -123,22 +151,25 @@ const setUp = (voice: VoiceSettings, keys: CloudVoiceKeys | null): boolean | nul
 
 function VoiceForm({
   shown,
-  readOnly,
-  failed,
+  save,
   connected,
   onChange,
   voice,
+  onOpen,
 }: {
   shown: VoiceSettings;
-  readOnly: boolean;
-  failed: boolean;
+  save: SettingsSaves["voice"];
   connected: boolean;
   onChange: (changes: VoiceSettingsChange) => void;
   voice: VoiceSettingsIntents;
+  onOpen: (place: SettingsPlace) => void;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const languageId = useId();
+  const readOnly = !connected;
+  const serviceProblem = useSaveProblem(save, "provider", "openRouterModel");
+  const languageProblem = useSaveProblem(save, "language");
+  const phoneProblem = useSaveProblem(save, "place");
   const keys = useLoadedHandle(voice.openCloudKeys);
   const provider = shown.provider ?? null;
   const ready = setUp(shown, keys);
@@ -154,13 +185,14 @@ function VoiceForm({
     shown.place === "device" ? "device" : shown.place === "automatic" ? "automatic" : "service";
   return (
     <>
+      <OfflineLine connected={connected} />
       {ready === false && (
         <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm">
           <Icon icon={InfoIcon} className="mt-0.5 text-muted-foreground" />
           {dictationBlockWords("setup", i18n)}
         </p>
       )}
-      <Section title={t("voice.service")} description={t("voice.service.description")}>
+      <SettingsGroup setting="voiceService" problem={serviceProblem}>
         <RadioGroup
           aria-label={t("voice.service")}
           value={provider ?? "none"}
@@ -206,34 +238,22 @@ function VoiceForm({
             onChange={(openRouterModel) => onChange({ openRouterModel })}
           />
         )}
-        {ready === true && <VoiceTest key={provider} voice={voice} connected={connected} />}
-      </Section>
-      <Section>
-        <div className="flex flex-col gap-1">
-          <label htmlFor={languageId} className="text-xs">
-            {t("voice.language")}
-          </label>
-          <Select
-            id={languageId}
-            value={shown.language}
-            aria-readonly={readOnly}
-            onChange={(event) => {
-              const picked = event.currentTarget.value;
-              if (!readOnly && (picked === "auto" || codes.has(picked))) {
-                onChange({ language: picked });
-              }
-            }}
-          >
-            <option value="auto">{t("voice.language.auto")}</option>
-            {languages.map(({ code, name }) => (
-              <option key={code} value={code}>
-                {name}
-              </option>
-            ))}
-          </Select>
-        </div>
-      </Section>
-      <Section title={t("voice.phone")}>
+        {ready === true && (
+          <VoiceTest key={`${provider}-test`} voice={voice} connected={connected} />
+        )}
+      </SettingsGroup>
+      <SettingSelect
+        setting="voiceLanguage"
+        value={shown.language}
+        options={[
+          { value: "auto", label: t("voice.language.auto") },
+          ...languages.map(({ code, name }) => ({ value: code, label: name })),
+        ]}
+        readOnly={readOnly}
+        problem={languageProblem}
+        onChange={(language) => onChange({ language })}
+      />
+      <SettingsGroup setting="voiceOnPhone" problem={phoneProblem}>
         <RadioGroup
           aria-label={t("voice.phone")}
           value={phone}
@@ -263,40 +283,13 @@ function VoiceForm({
             </Radio.Root>
           ))}
         </RadioGroup>
-      </Section>
-      <Collapsible.Root className="flex flex-col gap-3">
-        <Collapsible.Trigger className="pressable group -ms-2 flex min-h-8 items-center gap-1.5 self-start rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-          <Icon
-            icon={ChevronRightIcon}
-            size="sm"
-            className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 rtl:-scale-x-100"
-          />
-          {t("voice.more")}
-        </Collapsible.Trigger>
-        <Collapsible.Panel className="flex h-(--collapsible-panel-height) flex-col gap-6 overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
-          <Section title={t("voice.words")}>
-            <Words
-              words={shown.words}
-              readOnly={readOnly}
-              onChange={(words) => onChange({ words })}
-            />
-          </Section>
-          <Section>
-            <SwitchRow
-              label={t("voice.removeFillers")}
-              hint={t("voice.removeFillers.description")}
-              checked={shown.removeFillers}
-              readOnly={readOnly}
-              onChange={(removeFillers) => onChange({ removeFillers })}
-            />
-          </Section>
-        </Collapsible.Panel>
-      </Collapsible.Root>
-      {/* Exposed while empty, so a failure that arrives later is announced. */}
-      <p role="status" className="text-xs text-blocked empty:sr-only">
-        {failed && t("settings.saveFailed")}
-      </p>
-      {!connected && <p className="text-xs text-muted-foreground">{t("settings.save.offline")}</p>}
+      </SettingsGroup>
+      <PlaceLink
+        to={{ page: "voice", sub: { _tag: "words" } }}
+        label={t("settings.sub.words")}
+        hint={t("settings.sub.words.description")}
+        onOpen={onOpen}
+      />
     </>
   );
 }
@@ -315,15 +308,11 @@ function Words({
   onChange: (words: ReadonlyArray<string>) => void;
 }) {
   const { t } = useI18n();
-  const descriptionId = useId();
   const [typed, setTyped] = useState("");
   const next = [...words, typed.trim()];
   const addable = typed.trim() !== "" && isWords(next);
   return (
     <div className="flex flex-col gap-2">
-      <p id={descriptionId} className="text-2xs text-muted-foreground">
-        {t("voice.words.description")}
-      </p>
       {words.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
           {words.map((word) => (
@@ -362,7 +351,6 @@ function Words({
           readOnly={readOnly}
           placeholder={t("voice.words.placeholder")}
           aria-label={t("voice.words.placeholder")}
-          aria-describedby={descriptionId}
           onChange={(event) => setTyped(event.currentTarget.value)}
           className={lineField}
         />
@@ -396,6 +384,7 @@ function CloudKey({
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<"save" | "remove" | null>(null);
+  const notSaved = use(NotSaved);
   const name = CLOUD_PROVIDER_NAMES[provider];
   const set = (value: Redacted.Redacted<string> | null) => {
     if (busy || !connected) return;
@@ -403,8 +392,10 @@ function CloudKey({
     setFailure(null);
     void onSet(provider, value).then((result) => {
       setBusy(false);
-      if (result._tag === "failed") setFailure(value === null ? "remove" : "save");
-      else if (value !== null) setKey("");
+      if (result._tag === "failed") {
+        setFailure(value === null ? "remove" : "save");
+        notSaved();
+      } else if (value !== null) setKey("");
     });
   };
   if (saved === null) return <SkeletonRows count={1} />;

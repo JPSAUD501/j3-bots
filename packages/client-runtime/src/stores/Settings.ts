@@ -6,8 +6,11 @@ import {
   type ModelChoice,
   type NotificationSettingsChange,
   type ProviderId,
+  cloudProviderOf,
   type Settings as SettingsValue,
+  type SettingsChange as SettingsPatch,
   TimeZone,
+  type VoiceSettings,
   type VoiceSettingsChange,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
@@ -19,10 +22,12 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { Connection, type J3RpcClient, type NotPaired } from "../connection/Connection.ts";
 import { DeviceTimeZone } from "../ports.ts";
-import { Actions, intentResult, type IntentResult } from "../intents/Actions.ts";
+import { Actions, changeResult, intentResult, type IntentResult } from "../intents/Actions.ts";
 import { Cell, type Readable } from "../Store.ts";
+import { having } from "./changed.ts";
 import { makeKeyed } from "./keyed.ts";
-import { loading, markStale, ready, type Synced } from "./synced.ts";
+import { makePending } from "./pending.ts";
+import { loading, mapReady, markStale, ready, type Synced } from "./synced.ts";
 
 /**
  * The sites the person is signed in to in J3 Bots' browser, as Settings
@@ -114,15 +119,12 @@ export interface SettingsSaves {
 }
 
 /**
- * The operator's preferences. They are read when each socket opens, then
- * followed: the server tells every change, whoever made it, a bot the
- * operator told what to call them included. A server older than that
- * subscription tells none, so they are also read again after each save the
- * server accepts and on `refresh`, and there a change made elsewhere shows
- * after the next reconnect, save or `refresh`. They have no revision, so only
- * the read started or the change told last is shown. What a save returns is
- * not shown: answered again from its receipt after a reconnection, it can be
- * older than what the reconnection read.
+ * The operator's preferences, followed on every socket: the server tells every
+ * change, whoever made it, a bot the operator told what to call them included.
+ *
+ * A change shows in `state` at once and goes back if the server refuses it
+ * (`pending.ts`). Each section's changes reach the server one at a time, in
+ * the order they were made.
  *
  * Each socket first gives the server the device's time zone, which becomes
  * the operator's while they have chosen none, so the first read shows it.
@@ -137,9 +139,11 @@ export class Settings extends Context.Service<
      * opens again.
      */
     readonly saves: { readonly [Section in keyof SettingsSaves]: Readable<SettingsSaves[Section]> };
-    readonly update: (change: SettingsChange) => Effect.Effect<IntentResult<SettingsValue>>;
+    readonly update: (change: SettingsChange) => Effect.Effect<IntentResult>;
+    /** Whether the server has yet to answer a change. */
+    readonly saving: Readable<boolean>;
     /** Reads them again, as when Settings opens, for a change another device made meanwhile. */
-    readonly refresh: Effect.Effect<void, NotPaired>;
+    readonly refresh: Effect.Effect<void>;
     /**
      * The sites the person is signed in to, followed while held: on every
      * socket, each change as the server tells it.
@@ -152,25 +156,56 @@ export class Settings extends Context.Service<
   }
 >()("@j3-bots/client-runtime/stores/Settings") {}
 
-/**
- * Runs reads of one value and passes on only the answer of the read started
- * last: an older read that answers while a newer one is on its way, or after
- * it, would show what the newer one replaces.
- */
-export const latestRead = <A>(show: (value: A) => void) => {
-  let started = 0;
-  return <E, R>(read: Effect.Effect<A, E, R>): Effect.Effect<void, E, R> =>
-    Effect.suspend(() => {
-      const ticket = ++started;
-      return read.pipe(
-        Effect.flatMap((value) =>
-          Effect.sync(() => {
-            if (ticket === started) show(value);
-          }),
-        ),
-      );
-    });
+/** What `settings.update` is sent for `change`. */
+const sentFor = (change: SettingsChange): SettingsPatch => {
+  switch (change.section) {
+    case "notifications":
+      return { notifications: change.changes };
+    case "voice":
+      return { voice: change.changes };
+    case "usage-data":
+      return { telemetry: change.changes.enabled };
+    default:
+      return change.changes;
+  }
 };
+
+/**
+ * `voice` with `changes`, as the server makes them: a provider chosen as the
+ * place is the provider chosen, and choosing another provider, or none, while
+ * the place is one moves the place along.
+ */
+const voiceWith = (voice: VoiceSettings, changes: VoiceSettingsChange): VoiceSettings => {
+  const next = having(voice, changes);
+  const placed = cloudProviderOf(next.place);
+  if (placed === null) return next;
+  if (changes.place !== undefined) return having(next, { provider: placed });
+  return changes.provider === undefined
+    ? next
+    : having(next, { place: changes.provider ?? "automatic" });
+};
+
+/** `settings` with `change` made to them; themselves when they hold it already. */
+const settingsWith = (settings: SettingsValue, change: SettingsChange): SettingsValue => {
+  switch (change.section) {
+    case "notifications":
+      return having(settings, { notifications: having(settings.notifications, change.changes) });
+    case "voice":
+      return settings.voice === null
+        ? settings
+        : having(settings, { voice: voiceWith(settings.voice, change.changes) });
+    case "usage-data":
+      return settings.telemetry === undefined
+        ? settings
+        : having(settings, { telemetry: having(settings.telemetry, change.changes) });
+    default:
+      return having<SettingsValue>(settings, change.changes);
+  }
+};
+
+/** Whether `later` sets every field `earlier` does. */
+const setsAll = (later: object, earlier: object): boolean =>
+  Object.keys(earlier).every((field) => field in later);
 
 export const layer = Layer.effect(
   Settings,
@@ -179,7 +214,11 @@ export const layer = Layer.effect(
     const actions = yield* Actions;
     const deviceZone = yield* DeviceTimeZone;
     const scope = yield* Scope.Scope;
-    const state = new Cell<Synced<SettingsValue>>(loading);
+    const settings = yield* makePending<Synced<SettingsValue>, J3RpcClient, NotPaired>({
+      initial: loading,
+      connection,
+      commandId: actions.commandId,
+    });
     const saves = {
       profile: new Cell<SettingsSaves["profile"]>({ _tag: "idle" }),
       notifications: new Cell<SettingsSaves["notifications"]>({ _tag: "idle" }),
@@ -190,10 +229,6 @@ export const layer = Layer.effect(
       "server-updates": new Cell<SettingsSaves["server-updates"]>({ _tag: "idle" }),
       "leak-detection": new Cell<SettingsSaves["leak-detection"]>({ _tag: "idle" }),
     };
-
-    const latest = latestRead((settings: SettingsValue) => state.set(ready(settings)));
-    /** Reads the settings, and shows them unless a read started later is under way or done. */
-    const read = (client: J3RpcClient) => latest(client["settings.get"]());
 
     /**
      * Gives the server this device's time zone. Nothing depends on it, so a
@@ -212,82 +247,67 @@ export const layer = Layer.effect(
         ),
       );
 
-    /**
-     * Shows each change the server tells. A failure of the stream changes
-     * nothing here: the settings stay as last read.
-     */
-    const follow = (client: J3RpcClient) =>
-      client["settings.subscribe"]().pipe(
-        Stream.runForEach((settings) => latest(Effect.succeed(settings))),
-        Effect.ignoreCause,
-      );
-
     yield* connection
       .eachSession((client) =>
         giveZone(client).pipe(
-          Effect.andThen(read(client)),
-          Effect.andThen(follow(client)),
+          Effect.andThen(settings.follow(client, client["settings.subscribe"](), ready)),
           Effect.andThen(Effect.never),
-          Effect.ensuring(Effect.sync(() => state.update(markStale))),
+          Effect.ensuring(Effect.sync(() => settings.confirm(markStale))),
         ),
       )
       .pipe(Effect.forkScoped);
 
-    const refresh = connection.call(read);
-
-    /** Sends `sent` and follows it in the save of the section that made `changes`. */
-    const save = Effect.fn("Settings.save")(function* <Changes>(
+    /**
+     * Sends `change` and follows it in `cell`, its section's save. A failure
+     * is said even as another change of the section waits, and that one's end
+     * leaves it, unless the later change sets all that failed: then what the
+     * person asked for last is what holds.
+     */
+    const save = Effect.fn("Settings.save")(function* <Changes extends object>(
       cell: Cell<SettingsSave<Changes>>,
       changes: Changes,
-      sent: ProfileChanges &
-        HarnessSettingsChanges & {
-          readonly notifications?: NotificationSettingsChange;
-          readonly voice?: VoiceSettingsChange;
-          readonly telemetry?: boolean;
-          readonly favoriteModels?: ReadonlyArray<ModelChoice>;
-          readonly automaticUpdates?: boolean;
-          readonly passwordLeakDetection?: boolean;
-        },
+      change: SettingsChange,
     ) {
-      const commandId = yield* actions.commandId;
       const saving: SettingsSave<Changes> = { _tag: "saving", changes };
       cell.set(saving);
-      const exit = yield* connection
-        .call((client) => client["settings.update"]({ commandId, ...sent }))
-        .pipe(Effect.exit);
-      const result = intentResult(exit);
-      if (result._tag === "done") yield* refresh.pipe(Effect.ignore);
-      // A later save of the same section speaks for itself.
-      if (cell.get() === saving) {
-        cell.set({ _tag: result._tag === "done" ? "saved" : "failed", changes });
+      const result = yield* changeResult(
+        settings.run({
+          about: [change.section],
+          apply: (state) => mapReady(state, (value) => settingsWith(value, change)),
+          send: (client, commandId) => client["settings.update"]({ commandId, ...sentFor(change) }),
+        }),
+      );
+      const last = cell.get();
+      if (result._tag === "failed") {
+        const askedAgain =
+          last !== saving && last._tag === "saving" && setsAll(last.changes, changes);
+        if (!askedAgain) cell.set({ _tag: "failed", changes });
+      } else if (last === saving || (last._tag === "failed" && setsAll(changes, last.changes))) {
+        cell.set({ _tag: "saved", changes });
       }
       return result;
     });
 
-    const update = Effect.fn("Settings.update")(function* (change: SettingsChange) {
+    const update = (change: SettingsChange): Effect.Effect<IntentResult> => {
       switch (change.section) {
         case "profile":
-          return yield* save(saves.profile, change.changes, change.changes);
+          return save(saves.profile, change.changes, change);
         case "notifications":
-          return yield* save(saves.notifications, change.changes, {
-            notifications: change.changes,
-          });
+          return save(saves.notifications, change.changes, change);
         case "harnesses":
-          return yield* save(saves.harnesses, change.changes, change.changes);
+          return save(saves.harnesses, change.changes, change);
         case "voice":
-          return yield* save(saves.voice, change.changes, { voice: change.changes });
+          return save(saves.voice, change.changes, change);
         case "usage-data":
-          return yield* save(saves["usage-data"], change.changes, {
-            telemetry: change.changes.enabled,
-          });
+          return save(saves["usage-data"], change.changes, change);
         case "favorites":
-          return yield* save(saves.favorites, change.changes, change.changes);
+          return save(saves.favorites, change.changes, change);
         case "server-updates":
-          return yield* save(saves["server-updates"], change.changes, change.changes);
+          return save(saves["server-updates"], change.changes, change);
         case "leak-detection":
-          return yield* save(saves["leak-detection"], change.changes, change.changes);
+          return save(saves["leak-detection"], change.changes, change);
       }
-    });
+    };
 
     const signIns = makeKeyed(
       scope,
@@ -325,10 +345,11 @@ export const layer = Layer.effect(
       .pipe(Effect.exit, Effect.map(intentResult));
 
     return Settings.of({
-      state,
+      state: settings.drawn,
       saves,
       update,
-      refresh,
+      saving: settings.unsaved,
+      refresh: settings.readAgain,
       openSignIns: signIns.acquire(undefined),
       signOutSite,
       signOutBrowser,

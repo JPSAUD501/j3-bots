@@ -20,10 +20,9 @@ export interface ProfileEdits {
 }
 
 /**
- * The profile form's unsaved edits. A client may hold them outside the form,
- * so they outlive it, as the web's do while Settings is closed for the
- * operator. A save that ends saved leaves nothing unsaved; one that failed
- * leaves what it sent, so the operator's text is never lost.
+ * The profile form's unsaved edits, for a client whose form has a Save. A save
+ * that ends saved leaves nothing unsaved; one that failed leaves what it sent,
+ * so the operator's text is never lost.
  */
 export function useProfileEdits(save: ProfileSave): ProfileEdits {
   const kept = () =>

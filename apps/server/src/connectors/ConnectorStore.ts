@@ -47,10 +47,10 @@ export interface StoredConnector {
   readonly privateNetwork: boolean;
   /**
    * The person confirmed an address on the server's own machine, plain HTTP
-   * to loopback included: only their own T3 Code, added from Settings.
+   * to loopback included: only their own T3 Code, added in Settings.
    */
   readonly loopback: boolean;
-  /** The environment of the person's T3 Code it reaches, for one added from Settings → T3 Code; null otherwise. */
+  /** The environment of the person's T3 Code it reaches, for one added in Settings; null otherwise. */
   readonly t3CodeEnvironment: string | null;
   readonly grant: ConnectorGrant;
   /** When the operator last gave its form's values; an OAuth sign-in's time is the sign-in's own. */
@@ -81,7 +81,7 @@ const PUBLIC_ONLY: OwnAddress = { loopback: false, privateNetwork: false };
 
 /**
  * What its sign-in may reach of a connector's own address besides the public
- * internet: only the person's own T3 Code's (decision 0116), on this
+ * internet: only the person's own T3 Code's, on this
  * machine's loopback or in their own network, as they allowed it.
  */
 export const signInReachOf = (connector: StoredConnector): OwnAddress =>

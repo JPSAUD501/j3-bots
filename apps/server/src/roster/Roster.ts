@@ -70,7 +70,7 @@ const SERVES = {
   screenRuns: true,
   /** `secrets.matchLogins` compares a login with the saved ones. */
   loginMatches: true,
-  /** The server connects the person's own T3 Code (`T3CodeRpcs`, `withLoopback`, decision 0116). */
+  /** The server connects the person's own T3 Code (`T3CodeRpcs`, `withLoopback`). */
   t3Code: true,
   /** The server saves and fills the person's logins from a desktop's browser (decision 0114). */
   personLogins: true,

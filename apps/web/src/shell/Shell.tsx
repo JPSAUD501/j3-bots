@@ -1135,7 +1135,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                   status={data.telegram.status}
                   intents={intents.telegram}
                   onSetUp={() => {
-                    intents.showSettingsPage("telegram");
+                    intents.showSettingsPlace({ page: "telegram", sub: null });
                     intents.setSettingsOpen(true);
                   }}
                   onSee={() => navigation.setTelegramOpen(true)}

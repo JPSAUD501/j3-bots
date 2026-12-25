@@ -393,8 +393,8 @@ const rosterWhole = {
    */
   loginMatches: Schema.optionalKey(Schema.Literal(true)),
   /**
-   * Always `true` from a server that connects the person's own T3 Code
-   * (decision 0116): it serves `T3CodeRpcs` and takes
+   * Always `true` from a server that connects the person's own T3 Code:
+   * it serves `T3CodeRpcs` and takes
    * `connectors.subscribe`'s `withLoopback`. A client sends that
    * payload only then, since an older server's `connectors.subscribe`
    * takes none and refuses one.

@@ -10,10 +10,10 @@ import { useI18n, usePresentation } from "../app/context";
 import type { DesktopPhone, DesktopSystem } from "../shell/data";
 import { CommandLine } from "./CommandLine";
 import { PairingQr } from "./PairingQr";
+import { SettingSwitch } from "./settings/rows";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm";
 import { Select } from "./ui/select";
-import { Switch } from "./ui/switch";
 
 // "Use from your phone", in Settings while the bots live on this computer:
 // the switch that lets phones on this network reach them, what holds, and,
@@ -63,8 +63,6 @@ const REFUSAL_KEY = {
 /** The switch, what holds, and, while phones reach the bots, pairing one and the firewall. */
 export function PhoneAccessSetting({ phone }: { readonly phone: DesktopPhone }) {
   const { t, plural } = useI18n();
-  const switchId = useId();
-  const hintId = useId();
   const [access, setAccess] = useState(phone.access);
   const { follow } = phone;
   useEffect(() => follow(setAccess), [follow]);
@@ -102,30 +100,19 @@ export function PhoneAccessSetting({ phone }: { readonly phone: DesktopPhone }) 
   const line = lineOf(access);
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-start gap-3">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <label htmlFor={switchId} className="text-sm">
-            {t("settings.phone")}
-          </label>
-          <span id={hintId} className="text-2xs text-muted-foreground">
-            {t("settings.phone.hint")}
-          </span>
-        </span>
-        <Switch
-          id={switchId}
-          checked={shown ?? access.on}
-          readOnly={pending}
-          aria-describedby={hintId}
-          onCheckedChange={(next) => send(next, false)}
-        />
-      </div>
+      <SettingSwitch
+        setting="phoneAccess"
+        checked={shown ?? access.on}
+        readOnly={pending}
+        problem={failed ? t("settings.phone.failed") : null}
+        onChange={(next) => send(next, false)}
+      />
       <ul className="flex flex-col gap-1 text-2xs text-pretty text-muted-foreground">
         <li>{t("settings.phone.trust")}</li>
         <li>{t("settings.phone.sameNetwork")}</li>
         <li>{t("settings.phone.awake")}</li>
       </ul>
       <div role="status" className="flex flex-col gap-2 empty:hidden">
-        {failed && <p className="text-xs text-blocked">{t("settings.phone.failed")}</p>}
         {line?._tag === "turning-on" && (
           <p className="text-sm text-muted-foreground">{t("settings.phone.turningOn")}</p>
         )}

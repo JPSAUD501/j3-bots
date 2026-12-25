@@ -27,12 +27,12 @@ import {
   rewrittenQuotes,
   ROOM_MEMBERS,
   sentQuotes,
-  type SettingsPage,
   showsImage,
   unpagedAt,
   unquotedAt,
   withoutMarks,
 } from "@j3-bots/client-runtime/presentation";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import {
   type AppTarget,
   type Attachment,
@@ -117,7 +117,7 @@ interface State extends Omit<SampleTeam, "bots" | "room" | "attachments"> {
   readonly repliesAside: Readonly<Record<string, EntryId>>;
   readonly settingsSaves: SettingsSaves;
   readonly settingsOpen: boolean;
-  readonly settingsPage: SettingsPage | null;
+  readonly settingsPlace: SettingsPlace | null;
   readonly connectors: ReadonlyArray<Connector>;
   readonly skills: ReadonlyArray<Skill>;
   /** The connectors screen, and what opened it; null while it is closed. */
@@ -521,7 +521,7 @@ const withoutBots = (state: State): State => ({
 function sampleIntents(
   { get, update }: Store,
   secrets: SecretsHandle,
-): Omit<ShellIntents, "connectorActions"> {
+): Omit<ShellIntents, "connectorActions" | "skillActions"> {
   /** The bot thinks for a moment, then says `text` in `key`. */
   const replyLater = (botId: BotId, key: string, text: string) => {
     update((s) =>
@@ -1047,7 +1047,7 @@ function sampleIntents(
         ...s,
         roster: s.roster.filter((item) => !(item._tag === "bot" && item.bot.id === botId)),
       })),
-    updateSettings: (change) =>
+    updateSettings: (change) => {
       update((s): State => {
         switch (change.section) {
           case "profile":
@@ -1136,9 +1136,12 @@ function sampleIntents(
               },
             };
         }
-      }),
+      });
+      return Promise.resolve(true);
+    },
+    settingNotSaved: () => undefined,
     setSettingsOpen: (open) => update((s) => ({ ...s, settingsOpen: open })),
-    showSettingsPage: (page) => update((s) => ({ ...s, settingsPage: page })),
+    showSettingsPlace: (settingsPlace) => update((s) => ({ ...s, settingsPlace })),
     startPairing: () =>
       Promise.resolve({
         _tag: "started",
@@ -1439,11 +1442,13 @@ function toData(state: State, secrets: SecretsView, searchMessages: SearchMessag
     files: (botId) => state.files[botId] ?? [],
     memory: (botId) => state.memory[botId] ?? [],
     connectors: state.connectors,
+    connectorsStale: false,
+    skills: state.skills,
     settings: state.settings,
     themes: { supported: true, library: state.themes, known: true, look: sampleLook(state.themes) },
     settingsSaves: state.settingsSaves,
     settingsOpen: state.settingsOpen,
-    settingsPage: state.settingsPage,
+    settingsPlace: state.settingsPlace,
     devices: state.devices,
     recentTurns: {
       read: { _tag: "ready", value: state.recentTurns, stale: false },
@@ -1521,7 +1526,7 @@ export function useSampleSource({
         "leak-detection": { _tag: "idle" },
       },
       settingsOpen: false,
-      settingsPage: null,
+      settingsPlace: null,
       connectors: sampleConnectors,
       skills: sampleSkills,
       connectorsOpening: null,
@@ -1561,13 +1566,13 @@ export function useSampleSource({
       }),
       // As the live source: Settings opens over the connectors, which wait as they were.
       openSecrets: () =>
-        store.update((s) => ({ ...s, settingsOpen: true, settingsPage: "secrets" })),
+        store.update((s) => ({
+          ...s,
+          settingsOpen: true,
+          settingsPlace: { page: "secrets", sub: null },
+        })),
     }),
     [store],
-  );
-  const intents: ShellIntents = useMemo(
-    () => ({ ...sampleIntents(store, secrets), connectorActions: connectorsIntents }),
-    [store, secrets, connectorsIntents],
   );
   const skillsIntents = useMemo(
     () =>
@@ -1576,6 +1581,14 @@ export function useSampleSource({
         set: (skills) => store.update((s) => ({ ...s, skills })),
       }),
     [store],
+  );
+  const intents: ShellIntents = useMemo(
+    () => ({
+      ...sampleIntents(store, secrets),
+      connectorActions: connectorsIntents,
+      skillActions: skillsIntents,
+    }),
+    [store, secrets, connectorsIntents, skillsIntents],
   );
   // Scout shops in its browser.
   const [browser] = useState(() =>

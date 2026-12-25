@@ -3,7 +3,6 @@ import type { Synced } from "@j3-bots/client-runtime";
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
 import type {
   TelegramAccountState,
-  TelegramHub,
   TelegramStatus,
   TelegramTokenRefusal,
 } from "@j3-bots/contracts";
@@ -56,12 +55,3 @@ export const stateWord = (
       return t("telegram.state.unreachable");
   }
 };
-
-/**
- * Whether the hub waits on the person in Settings: its token was revoked, or
- * something else reads its messages, and a new token fixes either. Telegram
- * not answering mends by itself; each bot's Telegram bot is fixed from its
- * details.
- */
-export const hubNeedsYou = (hub: TelegramHub | null): boolean =>
-  hub !== null && (hub.state === "token-revoked" || hub.state === "conflict");

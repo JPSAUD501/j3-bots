@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
-import type { SettingsIntents } from "./SettingsDialog";
+import type { SettingsIntents } from "./settings/props";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 

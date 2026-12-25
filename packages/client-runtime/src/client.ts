@@ -462,11 +462,11 @@ export interface ConnectorsClient {
       context: ConnectorAppContext,
     ) => Promise<Actions.IntentResult<ConnectorAppContextOutcome>>;
   };
-  /** Settings → T3 Code; see `Connectors.T3CodeCalls`. */
+  /** T3 Code's page in Settings; see `Connectors.T3CodeCalls`. */
   readonly t3Code: T3CodeClient;
 }
 
-/** Settings → T3 Code's requests, as promises; see `Connectors.T3CodeCalls`. */
+/** T3 Code's page in Settings: its requests, as promises; see `Connectors.T3CodeCalls`. */
 export interface T3CodeClient {
   readonly find: () => Promise<Actions.IntentResult<T3CodeHere>>;
   readonly check: (address: T3CodeAddress) => Promise<Actions.IntentResult<T3CodeThere>>;
@@ -1040,9 +1040,8 @@ export interface J3Client {
   /** Stop, for a room whose member's AI ignores it (`Room.forceStop`). */
   readonly forceStopRoom: (roomId: RoomId) => Promise<Actions.IntentResult>;
 
-  readonly updateSettings: (
-    change: Settings.SettingsChange,
-  ) => Promise<Actions.IntentResult<SettingsValue>>;
+  /** Shows the change at once, and as it was again if the server refuses it (`settingsSaves`). */
+  readonly updateSettings: (change: Settings.SettingsChange) => Promise<Actions.IntentResult>;
   /** Reads the settings again, as when Settings opens. */
   readonly refreshSettings: () => void;
   /** The sites the person is signed in to in J3 Bots' browser, followed while held. */
@@ -1394,6 +1393,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
         services.connectors,
         services.skills,
         services.themes,
+        services.settings,
       ].map((store) => store.saving),
     ),
     sections: services.roster.sections,

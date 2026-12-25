@@ -61,13 +61,15 @@ export interface AiAccountContext {
 const percent = (part: number): number => Math.round(part * 100);
 
 /**
- * What the operator calls `account`: the account's own name, such as
- * Claude, for the first of a harness, and the name they gave one they added.
+ * What the operator calls `account`: the name they gave it, or the account's
+ * own, such as Claude, while it still has the one it came with, which is its
+ * harness's.
  */
-export const aiAccountName = (engine: EngineStatus | null, account: SignInAccount): string =>
-  account.providerId === firstAccountOf(account.harness).providerId
-    ? aiAccountNames[account.harness].name
-    : (providerOfAccount(engine, account)?.name ?? aiAccountNames[account.harness].name);
+export const aiAccountName = (engine: EngineStatus | null, account: SignInAccount): string => {
+  const { name, product } = aiAccountNames[account.harness];
+  const given = providerOfAccount(engine, account)?.name ?? product;
+  return given === product ? name : given;
+};
 
 export function aiAccountText(
   account: SignInAccount,

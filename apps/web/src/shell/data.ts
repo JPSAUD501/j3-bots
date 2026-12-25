@@ -29,11 +29,8 @@ import type {
   UpdateResult,
   VoiceClient,
 } from "@j3-bots/client-runtime";
-import type {
-  ConnectorsPlace,
-  SettingsPage,
-  ThemeChoice,
-} from "@j3-bots/client-runtime/presentation";
+import type { ConnectorsPlace, ThemeChoice } from "@j3-bots/client-runtime/presentation";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import type {
   AppTarget,
   BotAppSummary,
@@ -69,6 +66,7 @@ import type {
   Section,
   SectionId,
   Settings,
+  Skill,
   Language,
   TailscaleStatus,
   TailscaleTurned,
@@ -114,6 +112,7 @@ import type { DesktopExtensionsBridge } from "../live/desktopExtensions";
 import type { DesktopBrowserImport } from "../live/desktopImport";
 import type { DesktopComputer } from "../live/desktopComputer";
 import type { ConnectorsIntents } from "../components/connectors/screen";
+import type { SkillsIntents } from "../components/connectors/Skills";
 import type { BotAppServer } from "../components/apps/access";
 
 /**
@@ -283,6 +282,10 @@ export interface ShellData {
   readonly files: (botId: BotId) => ReadonlyArray<BotFile> | null;
   /** Every connector the operator added; null until they load. */
   readonly connectors: ReadonlyArray<Connector> | null;
+  /** They are as last heard, not as the server has them now. */
+  readonly connectorsStale: boolean;
+  /** Every bot's skills and each bot's own; null until they load. */
+  readonly skills: ReadonlyArray<Skill> | null;
   /** Null while they load. */
   readonly memory: (botId: BotId) => ReadonlyArray<MemoryFile> | null;
   /** The server's settings; null until they load. */
@@ -293,10 +296,10 @@ export interface ShellData {
   /** Settings is open. */
   readonly settingsOpen: boolean;
   /**
-   * The page Settings shows; null for its list of pages on a narrow screen,
-   * and its first page on a wide one.
+   * Where Settings is, a page or what opened under it; null for its list of
+   * pages on a narrow screen, and its first page on a wide one.
    */
-  readonly settingsPage: SettingsPage | null;
+  readonly settingsPlace: SettingsPlace | null;
   /** The operator's secrets: their state, and the saved ones while they can be used. */
   readonly secrets: SecretsView;
   readonly telegram: TelegramView;
@@ -542,14 +545,18 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   readonly freshStart: (botId: BotId, name: string) => void;
   readonly deleteBot: (botId: BotId) => void;
 
-  /** Saves the change; the save of its section in `settingsSaves` follows it. */
-  readonly updateSettings: (change: SettingsChange) => void;
+  /** Saves the change, and resolves with whether it was saved; the save of its section in `settingsSaves` follows it. */
+  readonly updateSettings: (change: SettingsChange) => Promise<boolean>;
+  /** Says that a change made in Settings was not saved, once the page it was made on is gone. */
+  readonly settingNotSaved: () => void;
   readonly setSettingsOpen: (open: boolean) => void;
-  readonly showSettingsPage: (page: SettingsPage | null) => void;
+  readonly showSettingsPlace: (place: SettingsPlace | null) => void;
   /** Opens the connectors screen, closing Settings if it is open. */
   readonly openConnectors: (opening: ConnectorsPlace) => void;
-  /** The connectors' requests and sign-ins, for Settings → T3 Code. */
+  /** The connectors' requests and sign-ins, for Settings → Connectors and skills. */
   readonly connectorActions: ConnectorsIntents;
+  /** The skills' requests, for the same page. */
+  readonly skillActions: SkillsIntents;
   readonly startPairing: () => Promise<PairingStart>;
   /** Absent where no server is reached, as in a sample. */
   readonly tailscale?: TailscaleIntents;
@@ -806,8 +813,8 @@ export interface DesktopShortcut {
 /** The one release channel, as Settings shows it: the server's, which its apps follow. */
 export interface UpdateChannelSetting {
   readonly channel: UpdateChannel;
-  /** Sets the server's channel; the apps follow it. */
-  readonly setChannel: (channel: UpdateChannel) => void;
+  /** Sets the server's channel, which the apps follow; answers with it once it holds. */
+  readonly setChannel: (channel: UpdateChannel) => Promise<UpdateChannel | null>;
   /** While the server updates, or before it answered, the channel stays as it is. */
   readonly disabled: boolean;
   /** A nightly version the server or this app runs while it waits for a newer stable one, or null. */
@@ -828,7 +835,7 @@ export interface RemoteServerUpdate {
   /** Has the server check its release feed now; settles once the check has ended. */
   readonly check: () => Promise<void>;
   /** Sets the server's channel; the view follows. */
-  readonly setChannel: (channel: UpdateChannel) => void;
+  readonly setChannel: (channel: UpdateChannel) => Promise<UpdateChannel | null>;
   /** Starts the update to `version`, stopping the bots' running work only with `stopWork`. */
   readonly start: (version: ReleaseVersion, stopWork: boolean) => Promise<ServerUpdateStart>;
 }
@@ -861,6 +868,6 @@ export interface DesktopUpdate {
   readonly restart: () => void;
   /** Calls off a restart that waits for a save; the update stays ready. */
   readonly cancelRestart: () => void;
-  /** Turns "Update automatically" on or off. */
-  readonly setAutomatic: (on: boolean) => void;
+  /** Turns "Update automatically" on or off; answers what the app then holds, or null when it did not say. */
+  readonly setAutomatic: (on: boolean) => Promise<boolean | null>;
 }

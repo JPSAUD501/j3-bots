@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type ComponentType, createElement, lazy, Suspense, useState } from "react";
+import { completeSentences } from "../app/sentences";
 
 /**
  * A component whose code is not part of the app's first load: what most
  * sessions never open, or open only once the app is up, such as Settings'
  * pages, a dialog or the first run. Its code is fetched the first time it is
- * wanted, or earlier with `preload`; until it is here the component renders
- * nothing, and it never holds up anything around it. Once loaded, it renders
+ * wanted, or earlier with `preload`, with the sentences only such code shows;
+ * until both are here the component renders nothing, and it never holds up
+ * anything around it. Once loaded, it renders
  * at once, as any other component.
  */
 export interface Deferred<P extends object> {
@@ -32,8 +34,8 @@ export function deferred<P extends object>(
   let loaded: ComponentType<P> | null = null;
   const lazyOne = () => lazy(() => preload().then((component) => ({ default: component })));
   const preload = () =>
-    (loading ??= load().then(
-      (component) => {
+    (loading ??= Promise.all([load(), completeSentences()]).then(
+      ([component]) => {
         loaded = component;
         return component;
       },

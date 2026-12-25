@@ -36,6 +36,7 @@ import {
   ThemeId,
   MAX_USAGE_TURNS,
   USAGE_PERIOD,
+  type VoiceSettingsChange,
 } from "@j3-bots/contracts";
 import * as Server from "@j3-bots/server/testing";
 import { assert, it } from "@effect/vitest";
@@ -2401,11 +2402,7 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         yield* until((seen) => seen.includes("whats-new"));
 
         const off = yield* settings.update({ section: "usage-data", changes: { enabled: false } });
-        assert.deepStrictEqual(off._tag === "done" && off.value.telemetry, {
-          enabled: false,
-          heldOff: false,
-          diagnostics: true,
-        });
+        assert.strictEqual(off._tag, "done");
         yield* waitFor(
           settings.state,
           (state) => state._tag === "ready" && state.value.telemetry?.enabled === false,
@@ -2422,7 +2419,7 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
       }).pipe(Effect.scoped, Effect.provide(client())),
   );
 
-  it.effect("keeps each section's save under way through a disconnection until it is saved", () =>
+  it.effect("shows each section's change at once and saves it once connected again", () =>
     Effect.gen(function* () {
       yield* pairAndConnect;
       const settings = yield* Settings;
@@ -2449,6 +2446,10 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         _tag: "saving",
         changes: { previews },
       });
+      const drawn = settings.state.get();
+      assert.strictEqual(drawn._tag === "ready" && drawn.value.operatorName, "Ana");
+      assert.strictEqual(drawn._tag === "ready" && drawn.value.notifications.previews, previews);
+      assert.isTrue(settings.saving.get());
 
       yield* network.set("online");
       assert.strictEqual((yield* Fiber.join(profile))._tag, "done");
@@ -2464,6 +2465,33 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
       const saved = settings.state.get();
       assert.strictEqual(saved._tag === "ready" && saved.value.operatorName, "Ana");
       assert.strictEqual(saved._tag === "ready" && saved.value.notifications.previews, previews);
+    }).pipe(Effect.scoped, Effect.provide(client())),
+  );
+
+  it.effect("says a refused change was not saved until a later one of the same settings is", () =>
+    Effect.gen(function* () {
+      yield* pairAndConnect;
+      const settings = yield* Settings;
+      const change = (changes: VoiceSettingsChange) =>
+        settings
+          .update({ section: "voice", changes })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+      const refused: VoiceSettingsChange = { place: "server" };
+
+      const first = yield* change(refused);
+      const fillers = yield* change({ removeFillers: true });
+      assert.strictEqual((yield* Fiber.join(first))._tag, "failed");
+      assert.strictEqual((yield* Fiber.join(fillers))._tag, "done");
+      assert.deepStrictEqual(settings.saves.voice.get(), { _tag: "failed", changes: refused });
+
+      const again = yield* change(refused);
+      const place = yield* change({ place: "automatic" });
+      assert.strictEqual((yield* Fiber.join(again))._tag, "failed");
+      assert.strictEqual((yield* Fiber.join(place))._tag, "done");
+      assert.deepStrictEqual(settings.saves.voice.get(), {
+        _tag: "saved",
+        changes: { place: "automatic" },
+      });
     }).pipe(Effect.scoped, Effect.provide(client())),
   );
 
@@ -6069,8 +6097,10 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         _tag: "saved",
         changes: { previews: !before },
       });
-      const shown = settings.state.get();
-      assert.strictEqual(shown._tag === "ready" && shown.value.notifications.previews, before);
+      yield* waitFor(
+        settings.state,
+        (state) => state._tag === "ready" && state.value.notifications.previews === before,
+      );
     }).pipe(Effect.scoped, Effect.provide(client())),
   );
 

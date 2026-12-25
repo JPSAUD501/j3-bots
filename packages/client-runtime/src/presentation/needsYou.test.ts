@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type EngineStatus, ModelId, ProviderId, type ProviderStatus } from "@j3-bots/contracts";
+import {
+  type EngineStatus,
+  ModelId,
+  ProviderId,
+  type ProviderStatus,
+  type TelegramHub,
+  TelegramUsername,
+} from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { providersNeedYou } from "./settingsPages.ts";
+import { hubNeedsYou, providersNeedYou } from "./needsYou.ts";
 
 const provider = (id: string, status: ProviderStatus["status"]): ProviderStatus => ({
   id: ProviderId.make(id),
@@ -38,5 +45,21 @@ describe("providersNeedYou", () => {
     expect(
       providersNeedYou(engine(ready, provider("claude", { _tag: "unavailable", checking: true }))),
     ).toBe(false);
+  });
+});
+
+describe("hubNeedsYou", () => {
+  it("waits on the operator only for what a new token fixes", () => {
+    const hub = (state: TelegramHub["state"]): TelegramHub => ({
+      username: TelegramUsername.make("hub_bot"),
+      name: "Hub",
+      canManageBots: true,
+      state,
+    });
+    expect(hubNeedsYou(hub("token-revoked"))).toBe(true);
+    expect(hubNeedsYou(hub("conflict"))).toBe(true);
+    // Telegram not answering mends by itself.
+    expect(hubNeedsYou(hub("unreachable"))).toBe(false);
+    expect(hubNeedsYou(null)).toBe(false);
   });
 });

@@ -11,9 +11,9 @@
 // A window's first load is its entry, its route's code, and every chunk and
 // stylesheet those import statically, followed through the build's manifest.
 // The budget counts those bytes gzipped, as the server sends them, with the
-// window's sentences in one language. Code a window loads only once it is up
-// (`deferred` components, documents, the languages the operator does not
-// read) is reported, not budgeted.
+// sentences that code shows, in one language. Code a window loads only once it
+// is up (`deferred` components and their sentences, documents, the languages
+// the operator does not read) is reported, not budgeted.
 // See docs/operations/performance.md.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -41,7 +41,7 @@ const SURFACES: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["setup", ["index.html", "src/routes/setup.android.tsx?tsr-split=component"]],
 ]);
 /**
- * And the window's sentences in the operator's language, which it reads
+ * And its first code's sentences in the operator's language, which it reads
  * before it shows anything (apps/web/i18n/plugin.ts): Brazilian Portuguese,
  * the longer, stands for either.
  */

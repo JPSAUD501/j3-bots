@@ -1894,7 +1894,7 @@ export const tools = {
     "list_secrets",
     [
       "List the secrets your user lets you use: each one's reference, whether it is a login, a single value, an address or a payment card, and for a login the exact origins (scheme, host and port) it is for. Never a value.",
-      "Returns `unavailable` while their secrets cannot be read: tell them to open Secrets in their app, and go on with what does not need one.",
+      "Returns `unavailable` while their secrets cannot be read: tell them to open Settings → Passwords and secrets in their app, and go on with what does not need one.",
     ],
     NoInput,
   ),
@@ -2167,13 +2167,13 @@ export const MANAGEMENT_REFUSED = {
   secretNoValue: (name: string) =>
     `The secret ${name} has no such value: a single value has no \`.username\`. Nothing changed.`,
   secretNotShared: (name: string) =>
-    `Not every bot this server would go to may use the secret ${name}. Ask your user to share it with them in Secrets, or give the server only to bots that may. Nothing changed.`,
+    `Not every bot this server would go to may use the secret ${name}. Ask your user to share it with them in Settings → Passwords and secrets, or give the server only to bots that may. Nothing changed.`,
   secretNotYours: (name: string) =>
     `You may not use the secret ${name} yourself, so you can't write it into a server's settings. Nothing changed.`,
   secretInAddress: (name: string) =>
     `The secret ${name} is referenced in the address, where J3 Bots does not resolve it: a reference goes in a header, an argument or a variable. A service that takes its key only in the address can't be added for now. Nothing changed.`,
   secretDestination: (name: string) =>
-    `This server sends the secret ${name}, so you can't change where it sends it: its address, headers, command, arguments and other variables. You may change which secrets it names. Your user can change a command server's command line on its page in Settings → MCP and skills, on the web or the desktop app. For anything else, remove it and add a new one, asking your user for the secret again with \`ask_for_secret\`. Nothing changed.`,
+    `This server sends the secret ${name}, so you can't change where it sends it: its address, headers, command, arguments and other variables. You may change which secrets it names. Your user can change a command server's command line on its page in Settings → Connectors and skills, on the web or the desktop app. For anything else, remove it and add a new one, asking your user for the secret again with \`ask_for_secret\`. Nothing changed.`,
   serviceCredentials:
     "In clientCredentials, clientSecret or privateKey must be one whole reference, `${secret:<name>}`, to a secret your user saved, and clientId must not be empty. Nothing changed.",
   serviceUnsupported:
@@ -2216,7 +2216,7 @@ export const FILL_NOTES: Readonly<
   listed:
     "Use a secret only by its reference. Fill a login only into a page of one of its origins.",
   "secrets-unavailable":
-    "Your user's secrets cannot be read right now. Tell them to open Secrets in their app.",
+    "Your user's secrets cannot be read right now. Tell them to open Settings → Passwords and secrets in their app.",
   "no-access":
     "Your browser is off, so nothing was typed. Your user can turn it on in your details, under Settings.",
   "unknown-login":

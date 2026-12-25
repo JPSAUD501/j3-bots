@@ -195,7 +195,7 @@ export class Roster extends Context.Service<
     /** `themesOn` for `loginMatches`: whether the server behind `client` serves `secrets.matchLogins`. */
     readonly loginMatchesOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /**
-     * `themesOn` for `t3Code` (decision 0116): whether the server behind
+     * `themesOn` for `t3Code`: whether the server behind
      * `client` connects the person's own T3 Code, and so takes
      * `connectors.subscribe`'s `withLoopback`.
      */

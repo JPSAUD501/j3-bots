@@ -75,9 +75,6 @@ export function SkillsSection({
                   <Text numberOfLines={2} className="text-sm text-muted-foreground">
                     {skill.description}
                   </Text>
-                  <Text className="text-xs text-muted-foreground">
-                    {lastChangeText(skill.lastChange, bots, ctx)}
-                  </Text>
                 </View>
               </OpenRow>
             ))}
@@ -178,7 +175,7 @@ export function SkillScreen({ navigation, route }: NativeStackScreenProps<Screen
         </Text>
         {changed !== null && (
           <Text className="text-sm text-foreground">
-            {t("skills.lastChange")}: {changed}
+            {t("change.last")}: {changed}
           </Text>
         )}
         {source !== null && (

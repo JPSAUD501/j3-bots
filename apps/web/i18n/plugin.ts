@@ -8,7 +8,10 @@ import { WINDOW_ROUTES, WINDOWS, type WebWindow } from "../src/app/windows.ts";
  * Each window's sentences, apart: `virtual:j3-bots/messages/<window>/<language>`
  * (src/app/messages.tsx) is the part of that language's catalog the window's
  * code can show, so a window's first load carries no other window's text and
- * no other language's.
+ * no other language's. Those that only code behind `deferred` names
+ * (src/lib/deferred.tsx) are a chunk of their own, `…/later`, which that code
+ * waits for. Code behind any other `import()` waits for nothing, so its
+ * sentences come first.
  *
  * A window's code is every module the page reaches from its entry, through
  * static and dynamic imports alike (so a dialog loaded later finds its
@@ -26,8 +29,9 @@ export function windowMessages(): Plugin {
   let building = false;
   /** The module that holds every catalog whole, for the apps: no window's code. */
   let whole: string | null = null;
-  const named = new Map<string, ReadonlySet<string>>();
+  const named = new Map<string, Named>();
   const shown = new Map<WebWindow, ReadonlySet<string>>();
+  const first = new Map<WebWindow, Promise<ReadonlySet<string>>>();
 
   return {
     name: "j3-bots:window-messages",
@@ -40,6 +44,7 @@ export function windowMessages(): Plugin {
       if (whole === null) throw new Error("@j3-bots/i18n/catalogs does not resolve.");
       named.clear();
       shown.clear();
+      first.clear();
     },
     resolveId: (id) => (parse(id) === null ? null : `\0${id}`),
     load: (id) => {
@@ -47,18 +52,27 @@ export function windowMessages(): Plugin {
       const part = parse(id.slice(1));
       if (part === null) return null;
       // Built, the chunk is written once every window's code is known (renderChunk).
-      if (building) return `export default JSON.parse(${JSON.stringify(placeholder(part))});`;
-      return `import { CATALOGS } from "@j3-bots/i18n/catalogs";\nexport default CATALOGS[${JSON.stringify(part.locale)}];`;
+      if (building)
+        return (
+          `export default JSON.parse(${JSON.stringify(placeholder(part))});` +
+          (part.later
+            ? ""
+            : `\nexport const later = () => import(${JSON.stringify(idOf({ ...part, later: true }))});`)
+        );
+      return (
+        `import { CATALOGS } from "@j3-bots/i18n/catalogs";\nexport default CATALOGS[${JSON.stringify(part.locale)}];` +
+        `\nexport const later = () => Promise.resolve({ default: {} });`
+      );
     },
-    renderChunk(code) {
+    async renderChunk(code, _chunk, _options, { chunks }) {
       if (!code.includes(PLACEHOLDER)) return null;
-      const namedIn = (moduleId: string): ReadonlySet<string> => {
+      const namedIn = (moduleId: string): Named => {
         const known = named.get(moduleId);
         if (known !== undefined) return known;
         const source = this.getModuleInfo(moduleId)?.code ?? null;
         if (source === null) {
           // A helper the bundler adds has no source and no sentences; any other module has both.
-          if (moduleId.startsWith("\0")) return new Set();
+          if (moduleId.startsWith("\0")) return { keys: new Set(), hidden: [], bareImports: [] };
           this.error(`The build kept no code of ${moduleId}, so its sentences cannot be found.`);
         }
         const found = keysNamed(this.parse(source), keys);
@@ -68,8 +82,15 @@ export function windowMessages(): Plugin {
             `${moduleId} builds a key from a value at its start (\`${hidden}\`), so no window ` +
               "would have its sentence. Name the key from its start, as `avatar.shape.${shape}` does.",
           );
-        named.set(moduleId, found.keys);
-        return found.keys;
+        named.set(moduleId, found);
+        return found;
+      };
+      /** Whether a module's sentences are no business of `webWindow`: a library's, another window's route, or sentences themselves. */
+      const outside = (moduleId: string, webWindow: WebWindow): boolean => {
+        if (moduleId === whole || moduleId.includes("/node_modules/")) return true;
+        if (moduleId.startsWith("\0") && parse(moduleId.slice(1)) !== null) return true;
+        const route = routeOf(moduleId, routes);
+        return route !== null && route !== "__root" && windowOfRoute(route) !== webWindow;
       };
       const shownIn = (webWindow: WebWindow): ReadonlySet<string> => {
         const known = shown.get(webWindow);
@@ -79,11 +100,8 @@ export function windowMessages(): Plugin {
         const visit = (moduleId: string) => {
           if (seen.has(moduleId)) return;
           seen.add(moduleId);
-          if (moduleId === whole || moduleId.includes("/node_modules/")) return;
-          if (moduleId.startsWith("\0") && parse(moduleId.slice(1)) !== null) return;
-          const route = routeOf(moduleId, routes);
-          if (route !== null && route !== "__root" && windowOfRoute(route) !== webWindow) return;
-          for (const key of namedIn(moduleId)) found.add(key);
+          if (outside(moduleId, webWindow)) return;
+          for (const key of namedIn(moduleId).keys) found.add(key);
           const info = this.getModuleInfo(moduleId);
           for (const next of [
             ...(info?.importedIds ?? []),
@@ -97,12 +115,55 @@ export function windowMessages(): Plugin {
         return found;
       };
 
-      const messagesOf = (part: Part) => {
+      const chunkOf = new Map(
+        Object.values(chunks).flatMap((chunk) => chunk.moduleIds.map((id) => [id, chunk] as const)),
+      );
+      /**
+       * What the code of `webWindow` names that may run before its later
+       * sentences are here: the chunks the entry loads, and those an
+       * `import()` outside `deferred` does.
+       */
+      const readFirst = async (webWindow: WebWindow): Promise<ReadonlySet<string>> => {
+        const found = new Set<string>();
+        const seen = new Set<string>();
+        const pending = Object.values(chunks).filter((chunk) => chunk.isEntry);
+        for (let chunk = pending.pop(); chunk !== undefined; chunk = pending.pop()) {
+          if (seen.has(chunk.fileName)) continue;
+          seen.add(chunk.fileName);
+          for (const imported of chunk.imports) {
+            const next = chunks[imported];
+            if (next !== undefined) pending.push(next);
+          }
+          for (const moduleId of chunk.moduleIds) {
+            if (outside(moduleId, webWindow)) continue;
+            const { keys: here, bareImports } = namedIn(moduleId);
+            for (const key of here) found.add(key);
+            for (const specifier of bareImports) {
+              const target = (await this.resolve(specifier, moduleId))?.id;
+              // A route of another window, or code the build left out, is not loaded here.
+              if (target === undefined || outside(target, webWindow)) continue;
+              const next = chunkOf.get(target);
+              if (next !== undefined) pending.push(next);
+            }
+          }
+        }
+        return found;
+      };
+      const firstIn = (webWindow: WebWindow): Promise<ReadonlySet<string>> => {
+        const reading = first.get(webWindow) ?? readFirst(webWindow);
+        first.set(webWindow, reading);
+        return reading;
+      };
+
+      const messagesOf = async (part: Part) => {
         const catalog = CATALOGS[part.locale];
         const shownKeys = shownIn(part.window);
+        const firstKeys = await firstIn(part.window);
         return Object.fromEntries(
           keys.flatMap((key) =>
-            shownKeys.has(key) && isKeyOf(catalog, key) ? [[key, catalog[key]]] : [],
+            shownKeys.has(key) && firstKeys.has(key) !== part.later && isKeyOf(catalog, key)
+              ? [[key, catalog[key]]]
+              : [],
           ),
         );
       };
@@ -110,7 +171,10 @@ export function windowMessages(): Plugin {
       for (const part of PARTS) {
         const marker = JSON.stringify(placeholder(part));
         if (rendered.includes(marker))
-          rendered = rendered.replace(marker, JSON.stringify(JSON.stringify(messagesOf(part))));
+          rendered = rendered.replace(
+            marker,
+            JSON.stringify(JSON.stringify(await messagesOf(part))),
+          );
       }
       // Each placeholder becomes its sentences in place, on its line: no mapping worth keeping moves.
       return { code: rendered, map: null };
@@ -126,27 +190,34 @@ export function windowMessages(): Plugin {
 interface Part {
   readonly window: WebWindow;
   readonly locale: Language;
+  /** The sentences only the code the window loads later can show. */
+  readonly later: boolean;
 }
 
 const PREFIX = "virtual:j3-bots/messages/";
 
-/** The window and language a `virtual:j3-bots/messages/…` id names, or null for any other id. */
+const LATER = "later";
+const idOf = (part: Part) =>
+  `${PREFIX}${part.window}/${part.locale}${part.later ? `/${LATER}` : ""}`;
+
+/** The part a `virtual:j3-bots/messages/…` id names, or null for any other id. */
 const parse = (id: string): Part | null => {
   if (!id.startsWith(PREFIX)) return null;
-  const [named, locale, ...rest] = id.slice(PREFIX.length).split("/");
+  const [named, locale, after, ...rest] = id.slice(PREFIX.length).split("/");
   const knownWindow = WINDOWS.find((each) => each === named);
   const knownLocale = LANGUAGES.find((each) => each === locale);
   if (knownWindow === undefined || knownLocale === undefined || rest.length > 0) return null;
-  return { window: knownWindow, locale: knownLocale };
+  if (after !== undefined && after !== LATER) return null;
+  return { window: knownWindow, locale: knownLocale, later: after === LATER };
 };
 
 const PARTS: ReadonlyArray<Part> = WINDOWS.flatMap((each) =>
-  LANGUAGES.map((locale) => ({ window: each, locale })),
+  LANGUAGES.flatMap((locale) => [false, true].map((later) => ({ window: each, locale, later }))),
 );
 
 /** What a window's sentences are, built, until the build knows its code. */
 const PLACEHOLDER = "j3-bots:messages:";
-const placeholder = (part: Part) => `${PLACEHOLDER}${part.window}:${part.locale}`;
+const placeholder = (part: Part) => `${PLACEHOLDER}${idOf(part)}`;
 
 const isKeyOf = <C extends object>(catalog: C, key: string): key is Extract<keyof C, string> =>
   key in catalog;
@@ -181,6 +252,8 @@ export interface Named {
   readonly keys: ReadonlySet<string>;
   /** Its templates that start with a value and end as keys do, as the code writes them. */
   readonly hidden: ReadonlyArray<string>;
+  /** What it imports with an `import()` that `deferred` does not hold, by the specifier. */
+  readonly bareImports: ReadonlyArray<string>;
 }
 
 /**
@@ -193,6 +266,7 @@ export function keysNamed(program: unknown, keys: ReadonlyArray<string>): Named 
   const all = new Set(keys);
   const found = new Set<string>();
   const hidden: Array<string> = [];
+  const bareImports: Array<string> = [];
   const beginning = (prefix: string) => {
     for (const key of keys) if (key.startsWith(prefix)) found.add(key);
   };
@@ -209,14 +283,29 @@ export function keysNamed(program: unknown, keys: ReadonlyArray<string>): Named 
     /^[\w.-]*\.[\w-]+$/.test(value) &&
     !PLURAL_ENDINGS.includes(value) &&
     keys.some((key) => key.endsWith(value));
-  const pending: Array<unknown> = [program];
-  while (pending.length > 0) {
-    const next = pending.pop();
+  const pending: Array<{ readonly value: unknown; readonly deferred: boolean }> = [
+    { value: program, deferred: false },
+  ];
+  for (let each = pending.pop(); each !== undefined; each = pending.pop()) {
+    const { value: next } = each;
     if (Array.isArray(next)) {
-      pending.push(...next);
+      for (const value of next) pending.push({ value, deferred: each.deferred });
       continue;
     }
     if (!isNode(next)) continue;
+    const deferred =
+      each.deferred ||
+      (next.type === "CallExpression" &&
+        isNode(next.callee) &&
+        next.callee.type === "Identifier" &&
+        next.callee.name === "deferred");
+    if (
+      next.type === "ImportExpression" &&
+      !deferred &&
+      isNode(next.source) &&
+      typeof next.source.value === "string"
+    )
+      bareImports.push(next.source.value);
     if (next.type === "Literal" && typeof next.value === "string") text(next.value);
     if (next.type === "TemplateLiteral" && Array.isArray(next.quasis)) {
       const parts = next.quasis.map(quasiText);
@@ -237,7 +326,8 @@ export function keysNamed(program: unknown, keys: ReadonlyArray<string>): Named 
       !(isNode(next.left) && next.left.type === "Literal")
     )
       hidden.push(`… + ${JSON.stringify(next.right.value)}`);
-    for (const value of Object.values(next)) if (typeof value === "object") pending.push(value);
+    for (const value of Object.values(next))
+      if (typeof value === "object") pending.push({ value, deferred });
   }
-  return { keys: found, hidden };
+  return { keys: found, hidden, bareImports };
 }

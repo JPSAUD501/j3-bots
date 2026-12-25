@@ -73,7 +73,7 @@ The server also keeps its own copy of the same lines in `~/.j3-bots/logs/server.
 
 When something behaves oddly and you want help, send a diagnostics zip to whoever helps you. It says how the server runs, and holds no messages, no names and no secrets ([decision 0100](../decisions/0100-a-diagnostics-zip-holds-what-the-server-knows-and-nothing-of-the-person.md)). `README.md` inside lists each file and what it holds.
 
-From any paired device, open **Settings → About and updates**, and under **Privacy**, **Download diagnostics**. The web client and the desktop app save the file; the Android app opens the share sheet. From a shell on the server's machine, for when no client opens:
+From any paired device, open **Settings → About**, and under **Privacy**, **Download diagnostics**. The web client and the desktop app save the file; the Android app opens the share sheet. From a shell on the server's machine, for when no client opens:
 
 ```sh
 j3-bots diagnostics                     # j3-bots-diagnostics-<date>-<time>.zip in this folder
@@ -96,7 +96,7 @@ A secret value the server keeps, anything shaped like a token, your home folder,
 
 ## Usage data
 
-The server sends anonymous usage data, its errors and how fast it runs included, until you turn it off: what it sends and what it never does is in [Usage data](../product/usage-data.md). The switch is in Settings → About and updates → Privacy, and takes effect at once for the whole server. To keep it off from the server's environment instead, whatever the switch says:
+The server sends anonymous usage data, its errors and how fast it runs included, until you turn it off: what it sends and what it never does is in [Usage data](../product/usage-data.md). The switch is in Settings → About → Privacy, and takes effect at once for the whole server. To keep it off from the server's environment instead, whatever the switch says:
 
 | Variable | What it does |
 | --- | --- |
@@ -117,7 +117,7 @@ The server the desktop app runs gets these variables from the app's environment,
 
 ## Quick access in the desktop app
 
-The desktop app's global shortcut (Settings → Devices → This device) opens quick access, a small window to talk to any bot ([Experience](../product/experience.md#a-quick-word-with-a-bot), [Clients: Desktop](../architecture/clients.md#desktop)). What it can do depends on the desktop it runs on:
+The desktop app's global shortcut (Settings → This computer) opens quick access, a small window to talk to any bot ([Experience](../product/experience.md#a-quick-word-with-a-bot), [Clients: Desktop](../architecture/clients.md#desktop)). What it can do depends on the desktop it runs on:
 
 | Where | What to expect |
 | --- | --- |
@@ -133,7 +133,7 @@ Where the window was last put is kept per screen in the app's settings file, `<u
 
 ### The window you were in
 
-Pressed over another app, the shortcut reads that app's window and shows it as chips above the message box ([Experience](../product/experience.md#a-quick-word-with-a-bot)). The two switches in Settings → Devices → This device are kept in the same file, as `windowTitle` (on unless set to `false`) and `windowPicture` (off unless set to `true`); on macOS, `screenAsked` records that macOS already asked for Screen Recording, which it does once.
+Pressed over another app, the shortcut reads that app's window and shows it as chips above the message box ([Experience](../product/experience.md#a-quick-word-with-a-bot)). The two switches in Settings → This computer are kept in the same file, as `windowTitle` (on unless set to `false`) and `windowPicture` (off unless set to `true`); on macOS, `screenAsked` records that macOS already asked for Screen Recording, which it does once.
 
 | Where | What is read |
 | --- | --- |
@@ -274,7 +274,7 @@ An update records in `~/.j3-bots/state/runtime.json` the release that runs: befo
 
 ### From a client
 
-By default the server updates itself: once it finds a newer release ([Server: release feed](../architecture/server.md#release-feed)) and none of its bots has had work running for ten minutes, it runs this same update, never stopping work ([Server: updating by itself](../architecture/server.md#updating-by-itself), [decision 0158](../decisions/0158-updates-come-by-themselves-while-no-one-is-at-work.md)). Work that begins while it downloads makes it give up with nothing changed and wait for quiet again. An update by itself that rolls back is not tried again on that release: every client then asks, with why and "Try again". "Update the server automatically" in Settings → About and updates turns it off for the server, from any device.
+By default the server updates itself: once it finds a newer release ([Server: release feed](../architecture/server.md#release-feed)) and none of its bots has had work running for ten minutes, it runs this same update, never stopping work ([Server: updating by itself](../architecture/server.md#updating-by-itself), [decision 0158](../decisions/0158-updates-come-by-themselves-while-no-one-is-at-work.md)). Work that begins while it downloads makes it give up with nothing changed and wait for quiet again. An update by itself that rolls back is not tried again on that release: every client then asks, with why and "Try again". "Update the server automatically" in Settings → About turns it off for the server, from any device.
 
 With it off, a client updates the server. When the server finds a newer release, every paired client opens the update prompt in front of the app, with the version, the release's highlights and "Update now" ([Clients: the update prompt](../architecture/clients.md#the-update-prompt)). "Later" puts it away for a day, and a line in the roster's footer, or over the roster on the phone, brings it back. Settings' "Update now" opens it whether the server updates itself or not.
 
@@ -350,7 +350,7 @@ The first writes the AppArmor profile that lets the browser J3 Bots downloads, a
 
 **Open links from conversations here**, off at first, opens a click on a web link in a conversation in a tab beside it, which your bots see too, instead of in the system's browser. `Ctrl`-click, or the middle button, still opens it in the system's.
 
-**Bring in from another browser**, below it, brings the history, bookmarks and sign-ins of Chrome, Chromium, Edge, Brave or Firefox on that computer into J3 Bots' browser. Sign-ins brought in are the bots' too, and bots can search the bookmarks. On a Mac, answer the Keychain's question with **Allow**: **Always Allow** lets any program of yours read that browser's key from then on. On Linux, a Chromium browser's sign-ins need `secret-tool` (the `libsecret-tools` package on Debian and Ubuntu, `libsecret` on Fedora) to ask the keyring for their key; on Windows they cannot be brought in. **Passwords from a file** saves the logins a browser exported to a CSV file as secrets no bot may use until you allow it; a login you have already is left out, and one whose password changed updates the one you have. Delete the file afterwards ([Architecture: another browser's data](../architecture/browser.md#the-desktop-host)).
+**Bring in from another browser**, below it, brings the history, bookmarks and sign-ins of Chrome, Chromium, Edge, Brave or Firefox on that computer into J3 Bots' browser. Sign-ins brought in are the bots' too, and bots can search the bookmarks. On a Mac, answer the Keychain's question with **Allow**: **Always Allow** lets any program of yours read that browser's key from then on. On Linux, a Chromium browser's sign-ins need `secret-tool` (the `libsecret-tools` package on Debian and Ubuntu, `libsecret` on Fedora) to ask the keyring for their key; on Windows they cannot be brought in. **Passwords from a file**, in Settings → Passwords and secrets, saves the logins a browser exported to a CSV file as secrets no bot may use until you allow it; a login you have already is left out, and one whose password changed updates the one you have. Delete the file afterwards ([Architecture: another browser's data](../architecture/browser.md#the-desktop-host)).
 
 ## Dictation
 
@@ -364,7 +364,7 @@ A server that ran 0.14.0 may still hold the speech model it downloaded, about 75
 
 Secrets keep the logins and values you type for bots, and what connectors need to reach their services, in `~/.j3-bots/vault/vault.sqlite`, sealed under a key the server keeps beside it, `~/.j3-bots/vault/key` ([Server: secrets](../architecture/server.md#secrets)). There is no password and nothing to unlock: they work from the server's start, also after an update or a reboot.
 
-- **Add one** in Settings → Secrets, or on the card a bot shows when it asks for one. A bot never sees a value: it uses the secret by its reference, `secret:<name>`, and only if the secret lets that bot use it. A secret a bot asked for is that bot's until you widen it, in Settings → Secrets, to more bots or every bot.
+- **Add one** in Settings → Passwords and secrets, or on the card a bot shows when it asks for one. A bot never sees a value: it uses the secret by its reference, `secret:<name>`, and only if the secret lets that bot use it. A secret a bot asked for is that bot's until you widen it, in Settings → Passwords and secrets, to more bots or every bot.
 - **A bot signs in with a login** when the login allows it and its browser is on. The server types the login into the bot's browser tab when the bot asks, without asking you each time. Each fill shows in the bot's work. What a page could still do with it is in [Security: filling a login](../architecture/security.md#filling-a-login).
 - **The key file opens everything**, for whoever has it with the secrets' file, and any program running as the server's user can read it, a bot's shell included. Keep it out of copies you hand around ([Back up](#back-up)), and keep the server to a [dedicated user](../architecture/security.md#running-on-a-machine-that-matters) on a computer that matters. What that leaves open is in [Security: the operator's secrets](../architecture/security.md#the-operators-secrets).
 - **A vault with a master password**, from before 0.9.0, that was never opened stops the server's start, and its log says so. Run 0.12, type the vault's password where it asks for it, then update again. An update from 0.12 to this release rolls back by itself when it meets one.
@@ -384,9 +384,9 @@ Secrets keep the logins and values you type for bots, and what connectors need t
 
 When it does not find Claude Code or Codex, the server installs its own copy, from the harness's maker, starting as it starts, beside the engine's download ([Install: when the engine cannot run a harness](install.md#when-the-engine-cannot-run-a-harness)). One you stopped stays stopped until you press the account's button in the app: **Sign in with Claude** in the desktop app, **Download Claude** from another device. A harness you installed yourself stays yours: the server never installs beside it, and Settings offers the engine's **Update** for it.
 
-- **Where.** In the data directory, `harnesses/claude-code/` and `harnesses/codex/` ([Server: data](../architecture/server.md#data)). Your `PATH` and your own `~/.claude` and `~/.codex` are not touched; the engine is told where the copy is, for each AI account with no executable of its own. One you gave its own under **Advanced** in Settings → Providers runs that, whatever its version, and neither the copy nor its updates reach it.
+- **Where.** In the data directory, `harnesses/claude-code/` and `harnesses/codex/` ([Server: data](../architecture/server.md#data)). Your `PATH` and your own `~/.claude` and `~/.codex` are not touched; the engine is told where the copy is, for each AI account with no executable of its own. One you gave its own in the account's options in Settings → AI accounts runs that, whatever its version, and neither the copy nor its updates reach it.
 - **Disk.** Claude Code is about 370 MB, Codex's download about 200 MB and more once unpacked. During an update the old and the new version are both there, until the switch, or until the engine next starts.
-- **Updates.** The server checks each maker for a newer version a minute after it starts and about every six hours, and installs it by itself. The new version waits until no bot is running anything in a session on an account that runs the copy, then takes over; new turns wait the moment it takes, until the engine shows it runs the new version, at most a minute and a half, or it is put back on the version before. Each bot's next turn on that provider then starts the new version and goes on with its conversation. The version before is removed then, or, if a session could not be released, when the engine next starts. Turning the switch off while an update waits gives that update up. Settings → Providers shows each copy's version, **Update** when a newer one is out, and how the last update ended, and one switch turns the updates by themselves off; **Update** still works with it off.
+- **Updates.** The server checks each maker for a newer version a minute after it starts and about every six hours, and installs it by itself. The new version waits until no bot is running anything in a session on an account that runs the copy, then takes over; new turns wait the moment it takes, until the engine shows it runs the new version, at most a minute and a half, or it is put back on the version before. Each bot's next turn on that provider then starts the new version and goes on with its conversation. The version before is removed then, or, if a session could not be released, when the engine next starts. Turning the switch off while an update waits gives that update up. Settings → AI accounts shows each copy's version, **Update** when a newer one is out, and how the last update ended, and one switch turns the updates by themselves off; **Update** still works with it off.
 - **What it reaches.** `downloads.claude.ai` and `releases.openai.com`, over HTTPS. A server that cannot reach them says the install could not download.
 - **Back up.** A backup does not need the copies: the server installs them again. Add `--exclude=./harnesses` to the `tar` [below](#back-up) to leave them out; after a restore without them, the server installs them again as it starts.
 - **Remove a copy.** Stop the server, delete `harnesses/<provider>/` from the data directory, and start it again: the provider then runs the harness on the `PATH`, if there is one, or the server installs a new copy. `j3-bots uninstall --delete-data` removes them with the rest.

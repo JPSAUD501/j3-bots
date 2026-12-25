@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { SettingsSaves } from "@j3-bots/client-runtime";
 import {
   type ModelPicker as Picker,
   type ModelSetting,
@@ -10,11 +9,10 @@ import {
   pickedModel,
   sameModel,
   searchModels,
-  shownFavorites,
   starChange,
   withModel,
 } from "@j3-bots/client-runtime/presentation";
-import { useJ3Client, useReadable, useSettings } from "@j3-bots/client-runtime/react";
+import { useJ3Client, useSettings } from "@j3-bots/client-runtime/react";
 import { effortText } from "@j3-bots/client-runtime/wording";
 import type { EffortChoice, EngineStatus, ModelChoice, ProviderId } from "@j3-bots/contracts";
 import { ChevronRight, Search, Star, Zap } from "lucide-react-native";
@@ -40,9 +38,7 @@ function useStars(): {
 } {
   const client = useJ3Client();
   const settings = useSettings();
-  const save: SettingsSaves["favorites"] = useReadable(client.settingsSaves.favorites);
-  const shown =
-    settings._tag === "ready" ? shownFavorites(settings.value.favoriteModels, save) : null;
+  const shown = settings._tag === "ready" ? (settings.value.favoriteModels ?? null) : null;
   return {
     shown,
     star: (choice, starred) => {

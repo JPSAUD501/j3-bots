@@ -514,7 +514,7 @@ export const handlers = J3Rpcs.toLayer(
       // A connector's add and update carry its secrets, redacted: none is logged, and neither has a receipt.
       "connectors.subscribe": (options) =>
         connectors.subscribe({ withLoopback: options?.withLoopback ?? false }),
-      // Settings → T3 Code: the person's own press, never a bot's (decision 0116).
+      // T3 Code's page in Settings: the person's own press, never a bot's.
       "t3code.find": () => t3Code.find,
       "t3code.check": ({ address }) => t3Code.check(address),
       "t3code.connect": (input) => t3Code.connect(input),

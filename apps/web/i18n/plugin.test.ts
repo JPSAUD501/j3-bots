@@ -51,4 +51,10 @@ describe("keysNamed", () => {
       '… + ".title"',
     ]);
   });
+
+  it("tells an import() that runs before the later sentences are here from one deferred holds", () => {
+    const code =
+      'const words = () => import("./Undo"); deferred(() => import("./Dialog").then((m) => m.D));';
+    expect(keysNamed(parseAst(code), KEYS).bareImports).toEqual(["./Undo"]);
+  });
 });

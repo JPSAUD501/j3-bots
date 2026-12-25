@@ -15,6 +15,7 @@ import {
   useEngineStatus,
   useJ3Client,
   useReadable,
+  useSaveFailed,
   useSettings,
 } from "@j3-bots/client-runtime/react";
 import {
@@ -43,13 +44,13 @@ import { Button } from "../ui.tsx";
 import { SetUpAccounts } from "./Accounts.tsx";
 
 /**
- * Whether J3 Bots can run bots, and if not, why and what to do; then each AI
+ * While J3 Bots cannot run bots, why and what to do; then each AI
  * account, with the same way to connect it as the first run, and on a server
  * that lets the operator set them up, what they set up of each, any other
  * provider, and, on a server that installs its own copies of the harnesses,
- * whether it keeps them up to date by itself; then whether the harnesses
- * suggest the operator's next message, and, folded under Advanced, how often
- * the accounts are checked and when a waiting bot's context is compacted.
+ * whether it keeps them up to date by itself; and, folded under Advanced,
+ * how often the accounts are checked and when a waiting bot's context is
+ * compacted.
  * Disconnected, it is what the server last reported, muted and said to be so.
  */
 export function ProvidersSection() {
@@ -69,11 +70,7 @@ export function ProvidersSection() {
   return (
     <Section>
       {stale && <Quiet>{t("settings.engine.lastKnown")}</Quiet>}
-      {problem === null ? (
-        <Text className={`text-sm ${stale ? "text-muted-foreground" : "text-foreground"}`}>
-          {t("settings.engine.ready", { version: engine.pinnedVersion })}
-        </Text>
-      ) : (
+      {problem !== null && (
         <View className="gap-1">
           {/* Starting, or downloading, is on its way rather than blocked. */}
           <Text
@@ -101,10 +98,7 @@ export function ProvidersSection() {
         .map((provider) => (
           <ProviderRow key={provider.id} provider={provider} stale={stale} />
         ))}
-      {installsHarnesses(engine) && (
-        <HarnessSwitch setting="autoUpdateHarnesses" connected={connected} />
-      )}
-      <HarnessSwitch setting="suggestReplies" connected={connected} />
+      {installsHarnesses(engine) && <HarnessUpdates connected={connected} />}
       <ScreenAccount engine={engine} connected={connected} />
       <AccountsAdvanced connected={connected} />
     </Section>
@@ -168,59 +162,31 @@ function AccountsChecked(props: { readonly engine: EngineStatus }) {
   );
 }
 
-/** The harness settings Providers offers as switches, and the words of each. */
-const harnessSwitches = {
-  autoUpdateHarnesses: {
-    label: "settings.engine.autoUpdate",
-    hint: "settings.engine.autoUpdate.body",
-  },
-  suggestReplies: {
-    label: "settings.engine.suggestReplies",
-    hint: "settings.engine.suggestReplies.body",
-  },
-} as const;
-
 /**
- * One of what the harnesses do on their own: whether the server keeps its
- * own copies of Claude Code and Codex up to date, or whether they guess the
- * operator's next message. Saves at once, as the notification switches do;
- * a server that predates the setting shows nothing.
+ * Whether the server keeps its own copies of Claude Code and Codex up to
+ * date. Saves at once; a server that predates the setting shows nothing.
  */
-function HarnessSwitch(props: {
-  readonly setting: keyof typeof harnessSwitches;
-  readonly connected: boolean;
-}) {
+function HarnessUpdates(props: { readonly connected: boolean }) {
   const { t } = useI18n();
   const client = useJ3Client();
   const settings = useSettings();
   const save: SettingsSaves["harnesses"] = useReadable(client.settingsSaves.harnesses);
-  const saving = save._tag === "saving";
-  // A save under way when Settings opened is followed by the switch it changes.
-  const [watching, setWatching] = useState(saving && save.changes[props.setting] !== undefined);
+  const failed = useSaveFailed(save, "autoUpdateHarnesses");
   if (settings._tag !== "ready") return null;
-  const current = settings.value[props.setting];
-  if (current === null) return null;
-  const readOnly = saving || !props.connected;
-  const words = harnessSwitches[props.setting];
+  const readOnly = !props.connected;
   return (
     <View className="gap-1">
       <SwitchRow
-        label={t(words.label)}
-        hint={t(words.hint)}
-        value={(saving ? save.changes[props.setting] : undefined) ?? current}
+        label={t("settings.engine.autoUpdate")}
+        hint={t("settings.engine.autoUpdate.body")}
+        value={settings.value.autoUpdateHarnesses}
         readOnly={readOnly}
-        onChange={(on) => {
+        onChange={(autoUpdateHarnesses) => {
           if (readOnly) return;
-          setWatching(true);
-          void client.updateSettings({ section: "harnesses", changes: { [props.setting]: on } });
+          void client.updateSettings({ section: "harnesses", changes: { autoUpdateHarnesses } });
         }}
       />
-      {/* Only under the switch whose save failed: the two share one save. */}
-      <Problem>
-        {watching && save._tag === "failed" && save.changes[props.setting] !== undefined
-          ? t("settings.saveFailed")
-          : null}
-      </Problem>
+      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
     </View>
   );
 }
@@ -235,17 +201,13 @@ function ScreenAccount(props: { readonly engine: EngineStatus; readonly connecte
   const client = useJ3Client();
   const settings = useSettings();
   const save: SettingsSaves["harnesses"] = useReadable(client.settingsSaves.harnesses);
-  const saving = save._tag === "saving";
-  // A save under way when Settings opened is followed by the choice it changes.
-  const [watching, setWatching] = useState(saving && save.changes.screenProvider !== undefined);
+  const failed = useSaveFailed(save, "screenProvider");
   if (settings._tag !== "ready") return null;
-  const current = settings.value.screenProvider;
-  if (current === undefined) return null;
-  const chosen =
-    saving && save.changes.screenProvider !== undefined ? save.changes.screenProvider : current;
+  const chosen = settings.value.screenProvider;
+  if (chosen === undefined) return null;
   const choices = screenAccountChoices(props.engine, chosen, i18n);
   if (choices.length === 0) return null;
-  const readOnly = saving || !props.connected;
+  const readOnly = !props.connected;
   return (
     <View
       accessibilityRole="radiogroup"
@@ -262,7 +224,6 @@ function ScreenAccount(props: { readonly engine: EngineStatus; readonly connecte
           unavailable={readOnly}
           onPress={() => {
             if (readOnly) return;
-            setWatching(true);
             void client.updateSettings({
               section: "harnesses",
               changes: { screenProvider: choice.id },
@@ -271,11 +232,7 @@ function ScreenAccount(props: { readonly engine: EngineStatus; readonly connecte
         />
       ))}
       <Quiet>{t("accounts.screen.hint")}</Quiet>
-      <Problem>
-        {watching && save._tag === "failed" && save.changes.screenProvider !== undefined
-          ? t("settings.saveFailed")
-          : null}
-      </Problem>
+      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
     </View>
   );
 }
@@ -295,7 +252,12 @@ function AccountsAdvanced(props: { readonly connected: boolean }) {
   const settings = useSettings();
   const save: SettingsSaves["harnesses"] = useReadable(client.settingsSaves.harnesses);
   const [open, setOpen] = useState(false);
-  const [watching, setWatching] = useState(false);
+  const failed = useSaveFailed(
+    save,
+    "providerCheckMinutes",
+    "idleCompaction",
+    "backgroundCompaction",
+  );
   if (settings._tag !== "ready") return null;
   const {
     providerCheckMinutes: minutes,
@@ -303,14 +265,9 @@ function AccountsAdvanced(props: { readonly connected: boolean }) {
     backgroundCompaction: background,
   } = settings.value;
   if (minutes === undefined || compaction === undefined) return null;
-  const saving = save._tag === "saving";
-  const readOnly = saving || !props.connected;
-  const shownMinutes = (saving ? save.changes.providerCheckMinutes : undefined) ?? minutes;
-  const shownCompaction = (saving ? save.changes.idleCompaction : undefined) ?? compaction;
-  const shownBackground = (saving ? save.changes.backgroundCompaction : undefined) ?? background;
+  const readOnly = !props.connected;
   const choose = (changes: HarnessSettingsChanges) => {
     if (readOnly) return;
-    setWatching(true);
     void client.updateSettings({ section: "harnesses", changes });
   };
   return (
@@ -333,12 +290,12 @@ function AccountsAdvanced(props: { readonly connected: boolean }) {
             <Text className="text-xs font-medium text-muted-foreground">
               {t("accounts.checks")}
             </Text>
-            {providerCheckChoices(shownMinutes).map((each) => (
+            {providerCheckChoices(minutes).map((each) => (
               <ChoiceRow
                 key={each}
                 kind="one"
                 label={providerCheckText(each, i18n)}
-                selected={each === shownMinutes}
+                selected={each === minutes}
                 unavailable={readOnly}
                 onPress={() => choose({ providerCheckMinutes: each })}
               />
@@ -359,30 +316,22 @@ function AccountsAdvanced(props: { readonly connected: boolean }) {
                 kind="one"
                 label={t(`accounts.compaction.${each}`)}
                 description={t(`accounts.compaction.${each}.hint`)}
-                selected={each === shownCompaction}
+                selected={each === compaction}
                 unavailable={readOnly}
                 onPress={() => choose({ idleCompaction: each })}
               />
             ))}
           </View>
-          {shownBackground !== undefined && (
+          {background !== undefined && (
             <SwitchRow
               label={t("accounts.backgroundCompaction")}
               hint={t("accounts.backgroundCompaction.hint")}
-              value={shownBackground}
+              value={background}
               readOnly={readOnly}
               onChange={(on) => choose({ backgroundCompaction: on })}
             />
           )}
-          <Problem>
-            {watching &&
-            save._tag === "failed" &&
-            (save.changes.providerCheckMinutes !== undefined ||
-              save.changes.idleCompaction !== undefined ||
-              save.changes.backgroundCompaction !== undefined)
-              ? t("settings.saveFailed")
-              : null}
-          </Problem>
+          <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
         </>
       )}
     </View>

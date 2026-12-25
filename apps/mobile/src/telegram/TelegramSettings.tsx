@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { IntentResult } from "@j3-bots/client-runtime";
+import { hubNeedsYou } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client } from "@j3-bots/client-runtime/react";
 import type { TelegramAccount, TelegramBot, TelegramHub, TelegramStatus } from "@j3-bots/contracts";
 import { useState } from "react";
@@ -11,7 +12,7 @@ import { useBots, usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
-import { hubNeedsYou, stateWord, useTelegram } from "./telegram.ts";
+import { stateWord, useTelegram } from "./telegram.ts";
 import { TelegramSetup } from "./TelegramSetup.tsx";
 import { TokenForm } from "./TokenForm.tsx";
 

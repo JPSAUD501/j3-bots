@@ -49,7 +49,6 @@ import {
   type CardsWriter,
   ImportSection,
 } from "./browserImport/ImportSection";
-import { PasswordsSection } from "./browserImport/PasswordsSection";
 import { type SecretsAccess, secretsReady } from "./secrets/parts";
 import { Section, SwitchRow } from "./SettingsSection";
 import { Checkbox } from "./ui/checkbox";
@@ -80,8 +79,7 @@ const ChromeLink = deferred(() =>
  * Bots' browser, which is how the person and their bots stay signed in, each
  * with its own Clear data; in the desktop app, bringing in another browser's
  * history and sign-ins, and J3 Link for Chrome, which keeps the person's own
- * Chrome, Edge or Brave signed in to the sites they share; passwords another browser exported, saved to the
- * secrets; and last signing out of every site, which asks first since it
+ * Chrome, Edge or Brave signed in to the sites they share; and last signing out of every site, which asks first since it
  * ends every one at once. A server older than the list
  * shows none, only signing out of all; sign-ins locked with the secrets can
  * be signed out of only once the secrets can be read.
@@ -172,7 +170,6 @@ export function BrowserSection({
       {desktop !== null && (
         <ChromeLink.Component connected={connected} onSignOutSite={onSignOutSite} />
       )}
-      <PasswordsSection secrets={secrets} />
       <SignOutAll
         connected={connected && !(signIns?._tag === "ready" && signIns.value.status === "locked")}
         onSignOut={onSignOut}

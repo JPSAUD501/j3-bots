@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type ChangeEvent, type ReactNode, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
-import { Section } from "../SettingsSection";
-import { type SecretsAccess, secretsReady } from "../secrets/parts";
+import { SettingsGroup } from "../settings/rows";
+import type { SecretsAccess } from "../secrets/parts";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import type { LoginMatch } from "@j3-bots/contracts";
@@ -49,12 +49,11 @@ type Step =
  * put aside, and reminds the person to delete the file, which keeps them
  * unencrypted.
  */
-export function PasswordsSection({ secrets }: { readonly secrets: SecretsAccess }) {
+export function PasswordsFile({ secrets }: { readonly secrets: SecretsAccess }) {
   const i18n = useI18n();
   const { t } = i18n;
   const input = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>({ _tag: "idle" });
-  const ready = secretsReady(secrets.view);
   const saved = secrets.view._tag === "ready" ? (secrets.view.secrets ?? []) : [];
 
   /** Tells which of `logins` are saved already, then shows the rest to choose from. */
@@ -123,8 +122,7 @@ export function PasswordsSection({ secrets }: { readonly secrets: SecretsAccess 
   };
 
   return (
-    <Section title={t("desktopBrowser.import.passwords.title")}>
-      <p className="text-2xs text-muted-foreground">{t("desktopBrowser.import.passwords.intro")}</p>
+    <SettingsGroup setting="passwordsFile">
       <input
         ref={input}
         type="file"
@@ -134,11 +132,7 @@ export function PasswordsSection({ secrets }: { readonly secrets: SecretsAccess 
         aria-hidden
         onChange={read}
       />
-      {!ready ? (
-        <p className="text-xs text-muted-foreground">
-          {t("desktopBrowser.import.passwords.notReady")}
-        </p>
-      ) : step._tag === "checking" ? (
+      {step._tag === "checking" ? (
         <p role="status" className="text-xs">
           {t("desktopBrowser.import.passwords.checking")}
         </p>
@@ -184,7 +178,7 @@ export function PasswordsSection({ secrets }: { readonly secrets: SecretsAccess 
           )}
         </div>
       )}
-    </Section>
+    </SettingsGroup>
   );
 }
 

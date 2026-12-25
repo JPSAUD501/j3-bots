@@ -5,11 +5,11 @@ import {
   useProfileEdits,
   useProfileForm,
   useReadable,
+  useSaveFailed,
   useSettings,
 } from "@j3-bots/client-runtime/react";
 import { deviceZoneOffer, timeZoneHint } from "@j3-bots/client-runtime/wording";
 import type { NotificationSettingsChange, Settings } from "@j3-bots/contracts";
-import { useState } from "react";
 import { View } from "react-native";
 import { Text } from "../text.tsx";
 import {
@@ -110,6 +110,35 @@ function YouForm(props: { readonly settings: Settings; readonly connected: boole
   );
 }
 
+/**
+ * Whether the harnesses guess the operator's next message. Saves at once; a
+ * server that predates the setting shows nothing.
+ */
+export function SuggestedReplies({ connected }: { readonly connected: boolean }) {
+  const { t } = useI18n();
+  const client = useJ3Client();
+  const settings = useSettings();
+  const save: SettingsSaves["harnesses"] = useReadable(client.settingsSaves.harnesses);
+  const failed = useSaveFailed(save, "suggestReplies");
+  const on = settings._tag === "ready" ? settings.value.suggestReplies : null;
+  if (on === null) return null;
+  return (
+    <Section>
+      <SwitchRow
+        label={t("settings.suggestReplies")}
+        hint={t("settings.suggestReplies.hint")}
+        value={on}
+        readOnly={!connected}
+        onChange={(suggestReplies) => {
+          if (!connected) return;
+          void client.updateSettings({ section: "harnesses", changes: { suggestReplies } });
+        }}
+      />
+      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
+    </Section>
+  );
+}
+
 /** Whether this phone stays connected, which brings it notifications, and the way to its page. */
 export interface ThisPhone {
   readonly linked: boolean;
@@ -118,9 +147,8 @@ export interface ThisPhone {
 
 /**
  * Whether J3 Bots notifies the operator and how much a notification says,
- * which hold for every device. A switch saves at once; offline, or while a
- * switch's save is under way, it shows the value it holds and takes no
- * change. How a save ended shows only for one this section saw under way.
+ * which hold for every device. A switch shows its new state at once, and as
+ * it was with the reason if it was not saved; offline it takes no change.
  */
 export function NotificationsSection(props: {
   readonly connected: boolean;
@@ -131,8 +159,7 @@ export function NotificationsSection(props: {
   const client = useJ3Client();
   const settings = useSettings();
   const save: SettingsSaves["notifications"] = useReadable(client.settingsSaves.notifications);
-  const saving = save._tag === "saving";
-  const [watching, setWatching] = useState(saving);
+  const failed = useSaveFailed(save);
   if (settings._tag !== "ready") {
     return (
       <Section>
@@ -140,12 +167,11 @@ export function NotificationsSection(props: {
       </Section>
     );
   }
-  const shown = { ...settings.value.notifications, ...(saving ? save.changes : undefined) };
-  const readOnly = saving || !props.connected;
+  const shown = settings.value.notifications;
+  const readOnly = !props.connected;
   // Only the switch that changed: another device may have changed the other one.
   const change = (changes: NotificationSettingsChange) => {
     if (readOnly) return;
-    setWatching(true);
     void client.updateSettings({ section: "notifications", changes });
   };
   return (
@@ -183,7 +209,7 @@ export function NotificationsSection(props: {
           />
         </>
       )}
-      <Problem>{watching && save._tag === "failed" ? t("settings.saveFailed") : null}</Problem>
+      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
       {!props.connected && <Quiet>{t("settings.save.offline")}</Quiet>}
     </Section>
   );

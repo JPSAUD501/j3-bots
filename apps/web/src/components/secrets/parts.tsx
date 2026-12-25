@@ -9,6 +9,7 @@ import type {
 } from "@j3-bots/client-runtime";
 import { secretsFailureText } from "@j3-bots/client-runtime/wording";
 import type { Bot, EntryId, Secret, SecretAccess } from "@j3-bots/contracts";
+import type { I18n } from "@j3-bots/i18n";
 import type * as Redacted from "effect/Redacted";
 import { type ReactNode, useId } from "react";
 import { useBots, useI18n } from "../../app/context";
@@ -67,6 +68,12 @@ export const askAccessOf = (secrets: SecretsAccess): SecretAskAccess => ({
 /** Whether secrets can be added and used now; false too while their state is not known yet. */
 export const secretsReady = (view: SecretsView): boolean =>
   view._tag === "ready" && view.status.state === "ready";
+
+/** What a secret is, in a line: "Value", "Address", "Card", or "Login" and its sites. */
+export const secretKindText = ({ kind }: Secret, { t }: I18n): string =>
+  kind._tag === "login"
+    ? `${t("secrets.kind.login")} · ${kind.origins.join(", ")}`
+    : t(`secrets.kind.${kind._tag}`);
 
 /** Why a request about secrets failed, in a sentence. */
 export function useSecretsFailureText(): (failure: SecretsFailure) => string {

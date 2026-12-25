@@ -214,17 +214,19 @@ export const layer = Layer.effect(
       return yield* input.changes.updateChannel === undefined ? change : channelSteady(change);
     });
 
-    const deviceTimeZone = Effect.fn("SettingsService.deviceTimeZone")(function* (
-      timeZone: TimeZone,
-    ) {
-      if (Option.isNone(DateTime.zoneMakeNamed(timeZone))) return;
-      const now = yield* DateTime.now;
-      if (keepsUtcClock(timeZone, DateTime.toPartsUtc(now).year)) return;
-      if (yield* store.adoptTimeZone(timeZone, now)) {
-        yield* workspaces.renderAll;
-        yield* publish;
-      }
-    });
+    const deviceTimeZone = Effect.fn("SettingsService.deviceTimeZone")(
+      function* (timeZone: TimeZone) {
+        if (Option.isNone(DateTime.zoneMakeNamed(timeZone))) return;
+        const now = yield* DateTime.now;
+        if (keepsUtcClock(timeZone, DateTime.toPartsUtc(now).year)) return;
+        if (yield* store.adoptTimeZone(timeZone, now)) {
+          yield* workspaces.renderAll;
+          yield* publish;
+        }
+      },
+      // A device that leaves once its zone is kept leaves `changes` telling it too.
+      Effect.uninterruptible,
+    );
 
     return SettingsService.of({
       get: store.get,

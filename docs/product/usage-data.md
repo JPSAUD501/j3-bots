@@ -50,11 +50,11 @@ Messages, names, memory, files, where J3 Bots or your files are on your machine,
 
 ## See what is sent
 
-In Settings → About and updates, under **Privacy**, **See what is sent** lists the last 100 events your server sent. Open one to read all of what left. An app older than your server leaves out errors and times there: update it, or open the web page, to see everything. A diagnostics zip you download there holds them too, with whether usage data is on.
+In Settings → About, under **Privacy**, **See what is sent** lists the last 100 events your server sent. Open one to read all of what left. An app older than your server leaves out errors and times there: update it, or open the web page, to see everything. A diagnostics zip you download there holds them too, with whether usage data is on.
 
 ## Turn it off
 
-- **Settings → About and updates → Privacy → Share anonymous usage data.** Off for the whole server, at once, from any of your devices. What was waiting to be sent is dropped.
+- **Settings → About → Privacy → Share anonymous usage data.** Off for the whole server, at once, from any of your devices. What was waiting to be sent is dropped.
 - **`DO_NOT_TRACK=1`** in the server's environment keeps it off whatever the switch says.
 - **`J3_TELEMETRY_ENABLED=false`** in the server's environment does the same.
 

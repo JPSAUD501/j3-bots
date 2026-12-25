@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useConnection, useConnectors } from "@j3-bots/client-runtime/react";
-import { grantText, lastChangeText } from "@j3-bots/client-runtime/wording";
+import { grantText } from "@j3-bots/client-runtime/wording";
 import type { Connector } from "@j3-bots/contracts";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useLayoutEffect } from "react";
@@ -23,8 +23,7 @@ type Props = NativeStackScreenProps<Screens, "connectors">;
  * opens its page over this one.
  */
 export function ConnectorsScreen({ navigation }: Props) {
-  const ctx = usePresentation();
-  const { i18n } = ctx;
+  const { i18n } = usePresentation();
   const { t } = i18n;
   const insets = useSafeAreaInsets();
   const open = useOpenConnectors();
@@ -58,7 +57,6 @@ export function ConnectorsScreen({ navigation }: Props) {
               key={connector.id}
               connector={connector}
               bots={grantText(connector.grant, bots, i18n)}
-              changed={lastChangeText(connector.lastChange, bots, ctx)}
               onPress={() => open({ _tag: "connector", connectorId: connector.id, signIn: false })}
             />
           ))
@@ -72,16 +70,14 @@ export function ConnectorsScreen({ navigation }: Props) {
   );
 }
 
-/** One of the operator's connectors: its status, which bots may use it, and who changed it last. */
+/** One of the operator's connectors: its status and which bots may use it. */
 function YourRow({
   connector,
   bots,
-  changed,
   onPress,
 }: {
   readonly connector: Connector;
   readonly bots: string;
-  readonly changed: string | null;
   readonly onPress: () => void;
 }) {
   return (
@@ -92,7 +88,6 @@ function YourRow({
           {connector.name}
         </Text>
         <StatusWord connector={connector} />
-        {changed !== null && <Text className="text-xs text-muted-foreground">{changed}</Text>}
       </View>
       <Text className="text-xs text-muted-foreground">{bots}</Text>
     </OpenRow>
