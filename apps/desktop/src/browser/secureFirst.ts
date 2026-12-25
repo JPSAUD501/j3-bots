@@ -82,6 +82,8 @@ const originOf = (url: string) => URL.parse(url)?.origin;
 export interface SecureFirst {
   /** Whether the page that failed at `url` is one whose site gave no secure connection. */
   readonly unsecured: (url: string) => boolean;
+  /** Whether the page that failed at `url` was typed so with no scheme: trying again asks for both anew. */
+  readonly bare: (url: string) => boolean;
   /** Whether the page is about to go on elsewhere by this, though its load reads as over. */
   readonly turning: () => boolean;
 }
@@ -135,7 +137,9 @@ export const watchSecureFirst = (options: {
     let whole = false;
     /** The hosts it asked for securely. */
     let asked = new Set<string>();
-    /** The plain address typed with no scheme that it goes to, until it is asked for securely. */
+    /** The plain address typed with no scheme that began it. */
+    let given: string | null = null;
+    /** That address, until it is asked for securely. */
     let typed: string | null = null;
     /** The host of a private network with no secure answer to trust: it opens plain. */
     let conceded: string | null = null;
@@ -309,7 +313,8 @@ export const watchSecureFirst = (options: {
         unsecured = null;
         asked = new Set();
         const led = dialogs.led();
-        typed = led === "typed" ? details.url : null;
+        given = led === "typed" ? details.url : null;
+        typed = given;
         conceded = null;
         watched = led === "person" || led === "typed" || (led !== "bot" && options.persons());
         whole = led === "form" || led === "other";
@@ -395,6 +400,7 @@ export const watchSecureFirst = (options: {
     );
     return {
       unsecured: (url) => unsecured === url,
+      bare: (url) => given === url,
       turning: () => turn !== null,
     };
   });

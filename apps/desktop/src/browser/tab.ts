@@ -99,6 +99,8 @@ export interface FailedLoad {
   readonly error: string;
   /** Its site gave no secure connection: it waits for the person to go on to it as it is (secureFirst.ts). */
   readonly unsecured: boolean;
+  /** The person typed it with no scheme, and it is tried again the same way. */
+  readonly bare: boolean;
 }
 
 /** The window a page opens now, as far as the debugger tells who asked for it. */
@@ -418,7 +420,13 @@ export const takeTab = (options: {
     contents.on("did-fail-load", (_event, code, error, url, isMainFrame) => {
       // -3: cut short by another navigation, or stopped; not a failure to show.
       if (isMainFrame && code !== -3 && !asksToLeave(url))
-        failedLoad = { url, code, error, unsecured: secureFirst?.unsecured(url) ?? false };
+        failedLoad = {
+          url,
+          code,
+          error,
+          unsecured: secureFirst?.unsecured(url) ?? false,
+          bare: secureFirst?.bare(url) ?? false,
+        };
     });
     let automated = options.automated;
     /** The window each of the page's processes opens now, as its session told it. */

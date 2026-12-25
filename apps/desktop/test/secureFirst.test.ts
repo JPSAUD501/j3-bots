@@ -34,12 +34,17 @@ it.live(
         "written plain": "http://own.lan/",
         "public, plain alone": { url: "http://plain.example.org/", code: -20, unsecured: true },
         "typed, silent": "http://silent.lan/",
+        "typed, secure alone and tried again": {
+          first: { url: "http://late.lan/", code: -324, unsecured: false },
+          again: "https://late.lan/",
+        },
         "in clear": [
           "http://old.example.com/",
           "http://own.lan/",
           "http://vault.lan/",
           "http://own.lan/",
           "http://silent.lan/",
+          "http://late.lan/",
         ],
       });
     }),

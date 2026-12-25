@@ -88,7 +88,7 @@ const program = Effect.gen(function* () {
   const plain: Array<string> = [];
   const proxy = NodeHttp.createServer(({ url = "" }, response) => {
     plain.push(url);
-    if (url === "http://vault.lan/") return void response.destroy();
+    if (url === "http://vault.lan/" || url === "http://late.lan/") return void response.destroy();
     response.writeHead(200, { "content-type": "text/html" }).end("plain");
   });
   proxy.on("connect", ({ url = "", headers }: NodeHttp.IncomingMessage, client: NodeNet.Socket) => {
@@ -173,6 +173,7 @@ const program = Effect.gen(function* () {
           Effect.andThen(usesHsts(pages, host)),
           Effect.andThen(usesHsts(pages, host)),
         ),
+      bare: watch.bare,
       /** The page that came, or why none did, once either has. */
       end: Effect.callback<unknown>((resume) => {
         contents.once("did-navigate", (_event, url) => resume(Effect.succeed(url)));
@@ -267,6 +268,16 @@ const program = Effect.gen(function* () {
       });
       yield* page.pass("silent.lan");
       return yield* page.end;
+    }),
+  );
+  yield* check("typed, secure alone and tried again", (page) =>
+    Effect.gen(function* () {
+      const url = "http://late.lan/";
+      page.go("typed", url);
+      const first = yield* page.end;
+      SECURE.add("late.lan");
+      page.go(page.bare(url) ? "typed" : "person", url);
+      return { first, again: yield* page.end };
     }),
   );
   yield* check("in clear", () => Effect.succeed(plain));

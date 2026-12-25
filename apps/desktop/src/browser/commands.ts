@@ -948,11 +948,12 @@ export const makeCommand = (options: {
       case "reload": {
         used(asked.tab);
         const failed = strip.at(asked.tab)?.failed ?? null;
-        tab.go(failed?.url ?? null, () => {
-          if (failed === null && asked.skipCache === true) contents.reloadIgnoringCache();
-          else if (failed === null) contents.reload();
-          else contents.loadURL(failed.url).catch(() => undefined);
-        });
+        if (failed !== null) load(failed);
+        else
+          tab.go(null, () => {
+            if (asked.skipCache === true) contents.reloadIgnoringCache();
+            else contents.reload();
+          });
         return;
       }
       case "duplicate": {
