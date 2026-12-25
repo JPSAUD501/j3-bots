@@ -15,7 +15,7 @@ export function useOpenPlace(): (place: SettingsPlace, setting?: AndroidSettingI
     switch (place.page) {
       case "connectors":
       case "secrets":
-        return navigation.push(place.page);
+        return navigation.push(place.page, { setting });
       default:
         return navigation.push(
           "settingsPage",

@@ -177,11 +177,11 @@ export type Screens = {
   whatsNew: undefined;
   usageDataSent: undefined;
   backstage: undefined;
-  secrets: undefined;
+  secrets: AtSetting;
   secret: { readonly id: SecretId };
   /** A new secret with `id` null; otherwise the one to change. */
   secretForm: { readonly id: SecretId | null };
-  connectors: undefined;
+  connectors: AtSetting;
   connector: {
     readonly connectorId: ConnectorId;
     /** Start its sign-in as the screen opens, as a card's Sign in asks. */
@@ -194,6 +194,9 @@ export type Screens = {
   /** One app on its own screen; with `versions`, its versions open over it. */
   app: { readonly appId: BotAppId; readonly versions?: true | undefined };
 };
+
+/** A screen that Settings' search opens at `setting`, brought into view, and anything else as it is. */
+type AtSetting = { readonly setting?: AndroidSettingId | undefined } | undefined;
 
 /**
  * What the room form is open for: a new room, with `members` picked already
