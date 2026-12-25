@@ -74,7 +74,7 @@ import { LeaveBar, Part } from "../components/Part";
 import { ConversationHeader } from "../components/ConversationHeader";
 import { onceUncovered } from "../components/keptFocus";
 import { type BotCardIntents, BotCardProvider } from "../components/BotCard";
-import { BotDetails, RoomDetails } from "../components/DetailsPanel";
+import { BotDetails, botSettings, RoomDetails } from "../components/DetailsPanel";
 import { connectPlaceOf } from "../components/AiConnect";
 import {
   Connecting,
@@ -124,7 +124,7 @@ import { setSidebarCollapsed, useSidebarChoice } from "./sidebar";
 
 // Not part of the app's first load: the first run, and a bot's Telegram
 // section in its details and its Telegram history, fetched ahead on a server
-// that has Telegram. The details are: the shell moves focus into them as they
+// that has Telegram. The details are, but for a bot's settings: the shell moves focus into them as they
 // open, and as a sheet they take Escape at once.
 const Onboarding = onboarding.Component;
 const AppsScreen = appsScreen.Component;
@@ -237,7 +237,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     noteDrawn((at) => ({ _tag: "roster", at, cold }));
   }, [listed]);
   // What the operator opens most once the app is up, fetched when the page is idle.
-  useEffect(() => preloadWhenIdle(settingsPanel.preload), []);
+  useEffect(() => preloadWhenIdle(settingsPanel.preload, botSettings.preload), []);
   // The bot's browser for this width, so it opens at once from the header or a bot's card.
   const browserCode =
     layout === null ? null : layout === "wide" ? preloadBrowserViewer : preloadLiveView;

@@ -4,11 +4,11 @@ import type { BotDetailsPage } from "@j3-bots/client-runtime/presentation";
 import { AttachmentId, type BotFile, EntryId } from "@j3-bots/contracts";
 import { act, createRef } from "react";
 import type { Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { RosterProvider } from "../app/context";
 import { createTestRoot } from "../app/testRoot";
 import { SAMPLE_NOW, sampleTeam } from "../gallery/sample";
-import { BotDetails, type BotDetailsIntents } from "./DetailsPanel";
+import { BotDetails, type BotDetailsIntents, botSettings } from "./DetailsPanel";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -49,6 +49,11 @@ const files: ReadonlyArray<BotFile> = ["a", "b", "c", "d", "e"].map((name) => ({
   entryId: EntryId.make(`entry-${name}`),
   createdAt: SAMPLE_NOW,
 }));
+
+// The settings are not part of the app's first load.
+beforeAll(async () => {
+  await botSettings.preload();
+}, 60_000);
 
 let root: Root;
 let container: HTMLElement;

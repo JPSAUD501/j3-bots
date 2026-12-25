@@ -24,7 +24,7 @@ import { Icon } from "./ui/icon";
  * once the app is up (`preloadWhenIdle` in the shell), or when Settings opens.
  */
 export const settingsPanel = deferred(() =>
-  import("./settings/SettingsPanel").then((settings) => settings.SettingsPanel),
+  import("./settings/pages").then((settings) => settings.SettingsPanel),
 );
 
 /**
