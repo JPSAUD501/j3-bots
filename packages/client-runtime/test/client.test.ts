@@ -34,6 +34,7 @@ import {
   RoomId,
   ServerInfo,
   ThemeId,
+  TimeZone,
   MAX_USAGE_TURNS,
   USAGE_PERIOD,
 } from "@j3-bots/contracts";
@@ -104,7 +105,7 @@ import {
 import type { Synced } from "../src/stores/synced.ts";
 import { type Look, Themes } from "../src/stores/Themes.ts";
 import { BotApps } from "../src/stores/BotApps.ts";
-import { Settings } from "../src/stores/Settings.ts";
+import { type ProfileChanges, Settings } from "../src/stores/Settings.ts";
 import { UsageData } from "../src/stores/UsageData.ts";
 import { USAGE_PAGE, Usage } from "../src/stores/Usage.ts";
 import { SignOut } from "../src/intents/SignOut.ts";
@@ -2464,6 +2465,33 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
       const saved = settings.state.get();
       assert.strictEqual(saved._tag === "ready" && saved.value.operatorName, "Ana");
       assert.strictEqual(saved._tag === "ready" && saved.value.notifications.previews, previews);
+    }).pipe(Effect.scoped, Effect.provide(client())),
+  );
+
+  it.effect("says a refused change was not saved until a later one of the same settings is", () =>
+    Effect.gen(function* () {
+      yield* pairAndConnect;
+      const settings = yield* Settings;
+      const change = (changes: ProfileChanges) =>
+        settings
+          .update({ section: "profile", changes })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+      const refused = { timeZone: TimeZone.make("Nowhere/Land") };
+
+      const first = yield* change(refused);
+      const name = yield* change({ operatorName: "Ana" });
+      assert.strictEqual((yield* Fiber.join(first))._tag, "failed");
+      assert.strictEqual((yield* Fiber.join(name))._tag, "done");
+      assert.deepStrictEqual(settings.saves.profile.get(), { _tag: "failed", changes: refused });
+
+      const again = yield* change(refused);
+      const zone = yield* change({ timeZone: TimeZone.make("UTC") });
+      assert.strictEqual((yield* Fiber.join(again))._tag, "failed");
+      assert.strictEqual((yield* Fiber.join(zone))._tag, "done");
+      assert.deepStrictEqual(settings.saves.profile.get(), {
+        _tag: "saved",
+        changes: { timeZone: TimeZone.make("UTC") },
+      });
     }).pipe(Effect.scoped, Effect.provide(client())),
   );
 

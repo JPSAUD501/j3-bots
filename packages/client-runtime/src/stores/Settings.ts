@@ -13,7 +13,6 @@ import {
   type VoiceSettings,
   type VoiceSettingsChange,
 } from "@j3-bots/contracts";
-import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -122,8 +121,6 @@ export interface SettingsSaves {
 /**
  * The operator's preferences, followed on every socket: the server tells every
  * change, whoever made it, a bot the operator told what to call them included.
- * A server older than that subscription tells none: there they are read as
- * the socket opens, after each change the server takes and on `refresh`.
  *
  * A change shows in `state` at once and goes back if the server refuses it
  * (`pending.ts`). Each section's changes reach the server one at a time, in
@@ -206,6 +203,10 @@ const settingsWith = (settings: SettingsValue, change: SettingsChange): Settings
   }
 };
 
+/** Whether `later` sets every field `earlier` does. */
+const setsAll = (later: object, earlier: object): boolean =>
+  Object.keys(earlier).every((field) => field in later);
+
 export const layer = Layer.effect(
   Settings,
   Effect.gen(function* () {
@@ -246,32 +247,23 @@ export const layer = Layer.effect(
         ),
       );
 
-    /**
-     * What the server says of the settings: them now, then each change. A
-     * server older than that subscription answers it with a defect, and is
-     * read once instead.
-     */
-    const frames = (client: J3RpcClient) =>
-      client["settings.subscribe"]().pipe(
-        Stream.catchCause((cause) =>
-          Cause.hasDies(cause)
-            ? Stream.fromEffect(client["settings.get"]())
-            : Stream.failCause(cause),
-        ),
-      );
-
     yield* connection
       .eachSession((client) =>
         giveZone(client).pipe(
-          Effect.andThen(settings.follow(client, frames(client), ready)),
+          Effect.andThen(settings.follow(client, client["settings.subscribe"](), ready)),
           Effect.andThen(Effect.never),
           Effect.ensuring(Effect.sync(() => settings.confirm(markStale))),
         ),
       )
       .pipe(Effect.forkScoped);
 
-    /** Sends `change` and follows it in `cell`, its section's save. */
-    const save = Effect.fn("Settings.save")(function* <Changes>(
+    /**
+     * Sends `change` and follows it in `cell`, its section's save. A failure
+     * is said even as another change of the section waits, and that one's end
+     * leaves it, unless the later change sets all that failed: then what the
+     * person asked for last is what holds.
+     */
+    const save = Effect.fn("Settings.save")(function* <Changes extends object>(
       cell: Cell<SettingsSave<Changes>>,
       changes: Changes,
       change: SettingsChange,
@@ -285,9 +277,14 @@ export const layer = Layer.effect(
           send: (client, commandId) => client["settings.update"]({ commandId, ...sentFor(change) }),
         }),
       );
-      // A failure is said even as a later change of the section waits; that one's end leaves it.
-      if (result._tag === "failed") cell.set({ _tag: "failed", changes });
-      else if (cell.get() === saving) cell.set({ _tag: "saved", changes });
+      const last = cell.get();
+      if (result._tag === "failed") {
+        const askedAgain =
+          last !== saving && last._tag === "saving" && setsAll(last.changes, changes);
+        if (!askedAgain) cell.set({ _tag: "failed", changes });
+      } else if (last === saving || (last._tag === "failed" && setsAll(changes, last.changes))) {
+        cell.set({ _tag: "saved", changes });
+      }
       return result;
     });
 
