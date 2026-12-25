@@ -19,7 +19,7 @@ import type {
 import * as Effect from "effect/Effect";
 import type { WebContents } from "electron";
 import type { DownloadCommand } from "./downloads.ts";
-import { typedAddress } from "./address.ts";
+import { type GivenAddress, typedAddress } from "./address.ts";
 import { siteOfVisit } from "./history.ts";
 import type { HistoryStore } from "./historyStore.ts";
 import type { PageCertificates } from "./certificates.ts";
@@ -117,8 +117,8 @@ export const makeCommand = (options: {
   readonly reopenEarlier: (kept: SessionWindow) => void;
   /** Closes a tab whose page crashed, which has no page to close. */
   readonly closeCrashed: (ref: BrowserTabRef) => void;
-  /** Opens a crashed tab's page again, in a page of its own, at `url` when the person typed one. */
-  readonly revive: (ref: BrowserTabRef, url: string | null) => void;
+  /** Opens a crashed tab's page again, in a page of its own, at `to` when the person typed one. */
+  readonly revive: (ref: BrowserTabRef, to: GivenAddress | null) => void;
   /** The window a tab the main window's page asks for goes to: the shared one used last, or a new one. */
   readonly personWindow: () => BrowserWindowId;
   /** Opens the editor of the group `group`, new, in its window. */
@@ -238,12 +238,10 @@ export const makeCommand = (options: {
     const { pages } = asleep;
     switch (asked._tag) {
       case "go":
-        return { url: typedAddress(asked.input, options.searchEngine()) };
+        return typedAddress(asked.input, options.searchEngine());
       case "home": {
         const page = options.homePage();
-        return {
-          url: page === null ? "about:blank" : typedAddress(page, options.searchEngine()),
-        };
+        return page === null ? { url: "about:blank" } : typedAddress(page, options.searchEngine());
       }
       case "back":
         return entryBeside(asleep, -1);
@@ -266,14 +264,15 @@ export const makeCommand = (options: {
   };
   /**
    * A new tab of the person's, of `kind`, in front of `into` unless
-   * `behind`, beside `beside` when it is there, at `url` or blank, or on the
-   * pages of `history`. A copy of a shared tab is the person's alone, with no
+   * `behind`, beside `beside` when it is there, at `url`, `bare` where they
+   * gave it with no scheme, or blank, or on the pages of `history`. A copy of a shared tab is the person's alone, with no
    * bot on it.
    */
   const opening = Effect.fn("DesktopBrowser.openForPerson")(
     function* (
       input: {
         readonly url: string | null;
+        readonly bare?: boolean;
         readonly kind: BrowserWindowKind;
         readonly history?: TabHistory | null;
         readonly behind?: boolean;
@@ -295,9 +294,9 @@ export const makeCommand = (options: {
       strip.openedByPerson(tab.ref, input.kind, beside, into);
       if (at !== null) strip.move(tab.ref, at.index, at.group);
       if (input.behind !== true) show(tab.ref);
-      const { url } = input;
+      const { url, bare = false } = input;
       if (url !== null && history === null) {
-        tab.go(url, () => void tab.contents.loadURL(url).catch(() => undefined));
+        tab.go(url, () => void tab.contents.loadURL(url).catch(() => undefined), { bare });
       }
       return tab.ref;
     },
@@ -413,23 +412,23 @@ export const makeCommand = (options: {
     switch (asked._tag) {
       case "open": {
         const { input } = asked;
-        const url =
+        const to =
           input === undefined || input.trim() === ""
-            ? null
+            ? { url: null }
             : typedAddress(input, options.searchEngine());
         // Beside a tab, in that tab's window, of its kind.
         const beside = asked.beside ?? null;
         const into = (beside === null ? undefined : strip.windowOf(beside)) ?? windowFor(from);
         const named = asked.tab;
         if (named === undefined) {
-          open({ url, kind: kindIn(into) }, beside, into, asked.at ?? null);
+          open({ ...to, kind: kindIn(into) }, beside, into, asked.at ?? null);
           return;
         }
         if (coming.has(named)) return;
         coming.set(named, []);
         runFork(
           Effect.ensuring(
-            opening({ url, kind: kindIn(into) }, beside, into, asked.at ?? null, named),
+            opening({ ...to, kind: kindIn(into) }, beside, into, asked.at ?? null, named),
             Effect.sync(() => {
               const waiting = coming.get(named) ?? [];
               coming.delete(named);
@@ -441,11 +440,11 @@ export const makeCommand = (options: {
       }
       case "newWindow": {
         const { input } = asked;
-        const url =
+        const to =
           input === undefined || input.trim() === ""
-            ? null
+            ? { url: null }
             : typedAddress(input, options.searchEngine());
-        open({ url, kind: asked.kind }, null, strip.newWindow(asked.kind));
+        open({ ...to, kind: asked.kind }, null, strip.newWindow(asked.kind));
         return;
       }
       case "editField":
@@ -883,8 +882,8 @@ export const makeCommand = (options: {
     const tab = browser.tab(asked.tab);
     if (tab === undefined || tab.contents.isDestroyed()) return;
     const { contents } = tab;
-    const load = (url: string) =>
-      tab.go(url, () => void contents.loadURL(url).catch(() => undefined));
+    const load = ({ url, bare }: GivenAddress) =>
+      tab.go(url, () => void contents.loadURL(url).catch(() => undefined), { bare });
     switch (asked._tag) {
       case "close":
         options.closeTabs([asked.tab]);
@@ -933,7 +932,7 @@ export const makeCommand = (options: {
         // A new tab's page is the tab's blank one, with none of the app's pages on it.
         strip.showPage(asked.tab, null);
         if (blankPage(contents)) return;
-        load("about:blank");
+        load({ url: "about:blank", bare: false });
         return;
       }
       case "goToEntry": {
@@ -1045,7 +1044,7 @@ export const makeCommand = (options: {
         const url = options.certificates.proceed(tab);
         if (url === null) return;
         used(asked.tab);
-        load(url);
+        load({ url, bare: false });
         return;
       }
       case "certificateWarnings":

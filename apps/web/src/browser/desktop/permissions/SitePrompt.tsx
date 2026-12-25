@@ -20,15 +20,7 @@ import {
   BellIcon,
   IdCardIcon,
 } from "lucide-react";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  type Ref,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { XIcon } from "lucide-react";
 import { useI18n } from "../../../app/context";
 import { Button } from "../../../components/ui/button";
@@ -36,6 +28,7 @@ import { cn } from "../../../lib/cn";
 import type { DesktopBrowserBridge } from "../../../live/desktop";
 import { type BubblePlace, PageBubble } from "../PageBubble";
 import { AppDialog } from "./AppDialog";
+import { useArmed } from "./arming";
 import { hostOf, usePermissionWords } from "./words";
 import { Icon } from "../../../components/ui/icon";
 
@@ -46,22 +39,6 @@ import { Icon } from "../../../components/ui/icon";
 // icon, which opens it again; the ask waits there meanwhile. A link for
 // another app asks in a dialog over the page instead, as Chrome's does
 // (decision 0166). A tab a bot is on is never asked (decision 0115).
-
-/**
- * How long a prompt's buttons wait before they take a click: one meant for
- * the top of the page as the prompt came in lands on nothing.
- */
-const ARMING_MS = 600;
-
-/** Whether `id`'s buttons take clicks yet. */
-function useArmed(id: string) {
-  const [armed, setArmed] = useState<string | null>(null);
-  useEffect(() => {
-    const timer = setTimeout(() => setArmed(id), ARMING_MS);
-    return () => clearTimeout(timer);
-  }, [id]);
-  return armed === id;
-}
 
 const ICONS = {
   camera: CameraIcon,

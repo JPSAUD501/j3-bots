@@ -24,6 +24,7 @@ import type { DesktopExtensionsBridge } from "../../live/desktopExtensions";
 import { BOOKMARKS_BAR } from "@j3-bots/contracts";
 import { childrenOf, type DesktopBookmarks } from "./bookmarks/library";
 import { InternalPage } from "./internal/InternalPage";
+import { useArmed } from "./permissions/arming";
 import { type FailedCause, failedCause, hostOf } from "./loading";
 import { cn } from "../../lib/cn";
 import { droppedInput, opensDropped } from "./drop";
@@ -497,6 +498,8 @@ function Failed({
   const [advanced, setAdvanced] = useState(false);
   const cause = failedCause(failed);
   const site = hostOf(failed.url) || failed.url;
+  // The page before it chose when this came, and may have the person's next click ready for it.
+  const armed = useArmed(`${tab.ref} ${failed.url}`);
   const error = (
     <p className="font-mono break-all">
       {failed.error} ({failed.code})
@@ -531,6 +534,7 @@ function Failed({
         <div className="flex flex-wrap justify-center gap-2">
           <Button
             variant="ghost-muted"
+            disabled={!armed}
             onClick={() => {
               command({
                 _tag: "decideSite",

@@ -273,7 +273,12 @@ export const suggestionsFor = (
   if (first !== null) scored.push({ score: COMPLETION, row: first });
   if (address === null) scored.push({ score: SEARCH_TYPED, row: searchWith(search.engine, shown) });
   else {
-    scored.push({ score: ADDRESS_TYPED, row: { _tag: "go", url: address } });
+    // Where neither they nor a page known says how to connect, the browser is to find out.
+    const eitherWay = !typesScheme(shown) && address.startsWith("http:");
+    scored.push({
+      score: ADDRESS_TYPED,
+      row: { _tag: "go", url: address, ...(eitherWay ? { typed: shown } : {}) },
+    });
     scored.push({ score: SEARCH_ADDRESS, row: searchWith(search.engine, shown) });
   }
   const open = from.tabs

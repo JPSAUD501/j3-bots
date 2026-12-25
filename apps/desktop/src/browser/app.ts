@@ -4678,7 +4678,7 @@ export const serveBrowser = (options: {
       show,
       select,
       closeCrashed: (ref) => tabGone(ref, null),
-      revive: (ref, url) => {
+      revive: (ref, to) => {
         const at = strip.at(ref);
         const id = strip.windowOf(ref);
         if (at === undefined || at.crashed === null || id === undefined) return;
@@ -4688,8 +4688,9 @@ export const serveBrowser = (options: {
               ref,
               private: strip.kindOf(id) === "private",
               // A typed address opens alone; else its pages come back, the one it was on shown.
-              url: url ?? at.url,
-              history: url === null ? at.crashed.history : null,
+              url: to?.url ?? at.url,
+              bare: to?.bare ?? false,
+              history: to === null ? at.crashed.history : null,
             })
             .pipe(
               Effect.andThen(() =>

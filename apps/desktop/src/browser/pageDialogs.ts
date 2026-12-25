@@ -123,8 +123,11 @@ type Going =
   /** The page closes its own tab. */
   | { readonly _tag: "closesItself" };
 
-/** Who asks a page to go somewhere from outside of it: the person in the app, or a bot. */
-export type Asker = "person" | "bot";
+/**
+ * Who asks a page to go somewhere from outside of it: the person in the app, `typed` where it is to
+ * an address they gave with no scheme, or a bot.
+ */
+export type Asker = "person" | "typed" | "bot";
 
 /** Where the page goes, and who asked, or `null` where a page did: its own, or another's. */
 interface Way {
@@ -934,7 +937,7 @@ export const watchPageDialogs = (
       }),
       go: (by, to, start, dropped = unheard) => {
         cut = null;
-        if (by === "person") closes(false);
+        if (by !== "bot") closes(false);
         goes(to, {
           start: () => {
             options.askNavigation(by);

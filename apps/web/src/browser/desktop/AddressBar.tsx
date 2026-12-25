@@ -355,7 +355,7 @@ export function AddressBar({
       // Before its list arrives, a search by shortcut goes to that engine, or with no words to its site.
       const input =
         suggestion !== undefined
-          ? suggestion.url
+          ? ((suggestion._tag === "go" ? suggestion.typed : undefined) ?? suggestion.url)
           : searching === null
             ? text
             : words === ""

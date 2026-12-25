@@ -149,7 +149,8 @@ export interface TabPage {
   readonly personLatest: () => boolean;
   /**
    * Whether a visit the page begins now is the person's, not the server's: on a tab with a bot on
-   * it, only one they led. Theirs is asked for securely first (secureFirst.ts).
+   * it, only one they led; on any other, all but where the server's hand was the last on it, or
+   * woke it. Theirs is asked for securely first (secureFirst.ts).
    */
   readonly personVisits: () => boolean;
   /** When the person last used the page or the tab (`performance.now()`), or never (`-Infinity`). */
@@ -201,21 +202,29 @@ export interface DesktopTab extends TabPage {
   /**
    * Has the page go somewhere by `start`, as the person asked, once nothing of its own holds it
    * (pageDialogs.ts). Every navigation the app starts for them goes through here. `to`: the
-   * address to show meanwhile, or `null` to leave the page's own. `dropped` is told where the
-   * page goes elsewhere, or closes, before that.
+   * address to show meanwhile, or `null` to leave the page's own; `bare` where they gave it with
+   * no scheme. `dropped` is told where the page goes elsewhere, or closes, before that.
    */
-  readonly go: (to: string | null, start: () => void, dropped?: () => void) => void;
+  readonly go: (
+    to: string | null,
+    start: () => void,
+    how?: { readonly bare?: boolean; readonly dropped?: () => void },
+  ) => void;
   /**
    * Has a tab on its blank page go to its first one: the page it was given
-   * to show, or the address `url`. `through`: the bot's navigation there,
-   * which goes on for as long as the tab does; left out, the person's. Ends
+   * to show, or the address `url`, `bare` where the person gave it with no
+   * scheme. `through`: the bot's navigation there, which goes on for as long
+   * as the tab does; left out, the person's, or `forServer` where the server
+   * needs the page, for a bot or a viewer elsewhere. Ends
    * once a page came, to load in its own time, or failed. Answers `false`
    * when nothing came, as of a load stopped, a download or an address with
    * nothing to show, which leaves the tab on its blank page.
    */
   readonly toFirst: (to: {
     readonly url?: string | undefined;
+    readonly bare?: boolean | undefined;
     readonly through?: Effect.Effect<void> | undefined;
+    readonly forServer?: boolean | undefined;
   }) => Effect.Effect<boolean>;
   /**
    * Who asked for the navigation the page starts now, the person or a bot, through the app or the
@@ -339,6 +348,8 @@ export const takeTab = (options: {
     /** The server's actions running on the page now. */
     let acting = 0;
     let personAt = Number.NEGATIVE_INFINITY;
+    /** The server has the tab, with no hand on its page yet: it woke it, or a page it led opened it. */
+    let serversOwn = options.adopted && !options.personsPopup;
     /** Who asked for a navigation not started yet: the person, or a bot. */
     let navigationAsked: Asker | null = null;
     const takeNavigationAsked = () => {
@@ -494,7 +505,10 @@ export const takeTab = (options: {
         for (const listener of windowListeners) listener();
       },
       personLatest: () => personAt > botAt,
-      personVisits: () => (automated ? personLed() : !botLed()),
+      personVisits: () =>
+        automated
+          ? personLed()
+          : personAt > botAt || (botAt === Number.NEGATIVE_INFINITY && !serversOwn),
       personUsedAt: () => personAt,
       failed: () => failedLoad,
     };
@@ -856,8 +870,11 @@ export const takeTab = (options: {
     });
     const toFirst: DesktopTab["toFirst"] = Effect.fn("DesktopTab.toFirst")(function* ({
       url,
+      bare = false,
       through,
+      forServer = false,
     }) {
+      if (forServer) serversOwn = true;
       if (firstHeld !== null) {
         const first = firstHeld;
         firstHeld = null;
@@ -889,7 +906,11 @@ export const takeTab = (options: {
         through === undefined
           ? // The pages of a tab a bot is on, as it wakes, are asked for as that bot's.
             loadOver(() =>
-              dialogs.go(!toOwn || tabPage.personVisits() ? "person" : "bot", to, start),
+              dialogs.go(
+                toOwn && !tabPage.personVisits() ? "bot" : bare ? "typed" : "person",
+                to,
+                start,
+              ),
             )
           : Effect.gen(function* () {
               // The bot hears what came of it first, as its tab may be let go for it.
@@ -924,7 +945,8 @@ export const takeTab = (options: {
       },
       personKeyTaken: personUsing,
       automation,
-      go: (to, start, dropped) => dialogs.go("person", to, start, dropped),
+      go: (to, start, how) =>
+        dialogs.go(how?.bare === true ? "typed" : "person", to, start, how?.dropped),
       takeNavigationAsked,
     };
   });

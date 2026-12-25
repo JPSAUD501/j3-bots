@@ -1717,7 +1717,8 @@ export const bookmarkHolds = (
 
 /**
  * What the address bar suggests for what is typed, the one Enter takes first.
- * `go`: the address typed, as typed. `search`: searching for `text` with
+ * `go`: the address typed; `typed`, where it is to be gone to as the person wrote it, with no
+ * scheme, which says that either a secure connection or a plain one may do. `search`: searching for `text` with
  * `engine`, at `url`: what was typed, or what the engine suggests.
  */
 export const BrowserSuggestion = Schema.Union([
@@ -1742,7 +1743,7 @@ export const BrowserSuggestion = Schema.Union([
     title: Text(1024),
     icon: Schema.NullOr(BrowserTabIcon),
   }),
-  Schema.TaggedStruct("go", { url: Address }),
+  Schema.TaggedStruct("go", { url: Address, typed: Schema.optionalKey(Address) }),
   Schema.TaggedStruct("search", { text: Text(1024), engine: SearchEngineId, url: Address }),
 ]);
 export type BrowserSuggestion = typeof BrowserSuggestion.Type;

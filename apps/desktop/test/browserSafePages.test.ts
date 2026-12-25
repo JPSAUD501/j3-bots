@@ -142,7 +142,10 @@ const listening = (server: NodeNet.Server) =>
  * answers over `https:`, and at `/to/<address>` sends on to that plain
  * address; `loop.example.net`, which over `https:` sends back to its plain
  * address; `slow.example.net`, whose `https:` never answers (`waited`, once
- * asked for); and every other site, which answers over plain `http:` alone.
+ * asked for); `nas.example.com`, which leads into a private network and
+ * answers over `https:`; and every other site, which answers over plain
+ * `http:` alone.
+ * A plain page is titled apart from its host, which a tab shows before its page comes.
  * Each page has a button that runs what `does` has for its host. `inClear`
  * has the addresses asked for with no secure connection.
  */
@@ -177,7 +180,7 @@ const network = (does: Readonly<Record<string, string>>) =>
       const host = URL.parse(url)?.hostname ?? "";
       response
         .writeHead(200, { "content-type": "text/html" })
-        .end(titled(host, button(does[host] ?? "")));
+        .end(titled(`Plain ${host}`, button(does[host] ?? "")));
     });
     proxy.on("connect", (request: NodeHttp.IncomingMessage, client: NodeNet.Socket) => {
       client.on("error", () => client.destroy());
@@ -185,7 +188,11 @@ const network = (does: Readonly<Record<string, string>>) =>
         Deferred.doneUnsafe(waited, Effect.void);
         return;
       }
-      if (request.url !== "secure.example.com:443" && request.url !== "loop.example.net:443") {
+      if (
+        !/^(?:secure\.example\.com|loop\.example\.net|nas\.example\.com):443$/.test(
+          request.url ?? "",
+        )
+      ) {
         client.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
         return;
       }
@@ -201,7 +208,7 @@ const network = (does: Readonly<Record<string, string>>) =>
     const args = [
       `--proxy-server=http://127.0.0.1:${port}`,
       // No name is looked up outside the test.
-      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
+      "--host-resolver-rules=MAP nas.example.com 192.168.0.5, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
     ];
     return { inClear, waited, args };
   });
@@ -432,10 +439,19 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const warning = warningIn(window);
         const info = window.getByRole("button", { name: "About this site" });
 
-        // Nothing on this computer or the person's own network is asked for securely.
+        // Nothing on this computer or the person's own network is asked for securely, but for an
+        // address typed with no scheme, which opens the way its site has.
         yield* Effect.promise(async () => {
           await go(`${home}/`);
           await tab("Router").waitFor({ timeout: STEP });
+          await go("nas.example.com");
+          await tab("Secure Shop").waitFor({ timeout: STEP });
+          await go("192.168.0.1");
+          await tab("Plain 192.168.0.1").waitFor({ timeout: STEP });
+          assert.deepStrictEqual(
+            new Set(inClear.map((url) => URL.parse(url)?.hostname)),
+            new Set(["192.168.0.1"]),
+          );
 
           await go("http://secure.example.com/");
           await tab("Secure Shop").waitFor({ timeout: STEP });
@@ -447,7 +463,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           // A site with no secure connection waits for the person.
           await go("old.example.org");
           await warning("old.example.org").waitFor({ timeout: STEP });
-          assert.deepStrictEqual(inClear, []);
+          assert.isTrue(inClear.every((url) => URL.parse(url)?.hostname === "192.168.0.1"));
           await window.getByRole("button", { name: "Go back" }).click({ timeout: STEP });
           await tab("Secure Shop").waitFor({ timeout: STEP });
           await window.getByRole("button", { name: "Forward" }).click({ timeout: STEP });
@@ -462,7 +478,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await window.getByRole("button", { name: "Back" }).first().click({ timeout: STEP });
           await warning("old.example.org").waitFor({ timeout: STEP });
           await window.getByRole("button", { name: "Continue to site" }).click({ timeout: STEP });
-          await tab("old.example.org").waitFor({ timeout: STEP });
+          await tab("Plain old.example.org").waitFor({ timeout: STEP });
           await info.click({ timeout: STEP });
           await window.getByText("Connection is not secure").waitFor({ timeout: STEP });
           await window.keyboard.press("Escape");
@@ -473,11 +489,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(async () => {
           await warning("older.example.net").waitFor({ timeout: STEP });
           await window.getByRole("button", { name: "Continue to site" }).click({ timeout: STEP });
-          await tab("older.example.net").waitFor({ timeout: STEP });
+          await tab("Plain older.example.net").waitFor({ timeout: STEP });
           await window.getByRole("button", { name: "Back" }).first().click({ timeout: STEP });
-          await tab("old.example.org").waitFor({ timeout: STEP });
+          await tab("Plain old.example.org").waitFor({ timeout: STEP });
           await window.getByRole("button", { name: "Forward" }).click({ timeout: STEP });
-          await tab("older.example.net").waitFor({ timeout: STEP });
+          await tab("Plain older.example.net").waitFor({ timeout: STEP });
         });
         yield* clickIn(app, "http://older.example.net/");
         // The first page of a window it opens is, too.
@@ -505,7 +521,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const goOn = async (site: string) => {
           await warning(site).waitFor({ timeout: STEP });
           await window.getByRole("button", { name: "Continue to site" }).click({ timeout: STEP });
-          await tab(site).waitFor({ timeout: STEP });
+          await tab(`Plain ${site}`).waitFor({ timeout: STEP });
         };
 
         // Where the person goes on to keeps the place in the page the address named.

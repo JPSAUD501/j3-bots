@@ -14,6 +14,11 @@ import { asksToLeave, type PageDialogs } from "./pageDialogs.ts";
 // secure connection to give fails there, for the person to go on to it as it
 // is, which is then kept for the site (the `unsecured` permission).
 //
+// This computer and a private network are left alone, as what they have is
+// often plain alone, but for an address typed with no scheme, which says
+// nothing of how: there too the secure one is tried, and the plain one opens
+// where it does not answer, with nothing said.
+//
 // The tab's debugger holds the page's own request and answers it with a
 // redirect of the browser's own (`Fetch`), so the visit stays the one it was:
 // who asked for it, the page before it, its place in the history. A visit no
@@ -70,11 +75,21 @@ const UNREACHED: ReadonlySet<string> = new Set([
 /** Ended by the person, another visit or the ad blocker. */
 const ENDED: ReadonlySet<string> = new Set(["Aborted", "BlockedByClient", "BlockedByResponse"]);
 
+const originOf = (url: string) => URL.parse(url)?.origin;
+
 export interface SecureFirst {
   /** Whether the page that failed at `url` is one whose site gave no secure connection. */
   readonly unsecured: (url: string) => boolean;
   /** Whether the page is about to go on elsewhere by this, though its load reads as over. */
   readonly turning: () => boolean;
+}
+
+/** The secure address asked for in place of the plain one, until its site answers. */
+interface Wait {
+  readonly plain: string;
+  readonly secure: string;
+  /** It is a private network's: the plain page opens where the secure one does not answer. */
+  readonly own: boolean;
 }
 
 /** Where the page is sent on to by this, and the reason it is to fail there, if it is. */
@@ -113,8 +128,11 @@ export const watchSecureFirst = (options: {
     let whole = false;
     /** The hosts it asked for securely. */
     let asked = new Set<string>();
-    /** The plain address whose secure one it waits on. */
-    let waits: string | null = null;
+    /** The plain address typed with no scheme that it goes to, until it is asked for securely. */
+    let typed: string | null = null;
+    /** The host of a private network that did not answer securely: it opens plain. */
+    let conceded: string | null = null;
+    let waits: Wait | null = null;
     let turn: Turn | null = null;
     /** The reason the visit's plain page is to fail for. */
     let fails: string | null = null;
@@ -135,7 +153,17 @@ export const watchSecureFirst = (options: {
       waits = null;
       runFork(FiberHandle.clear(late));
     };
-    const secured = (url: string) => (options.allowed(url) ? null : securedAddress(url));
+    /**
+     * Its site answered, whatever comes of it: from here on the browser waits for the person, or
+     * for a page that is there, and nothing that follows is for want of a secure connection.
+     */
+    const answered = (url: string) => {
+      if (waits !== null && originOf(url) === originOf(waits.secure)) stopWaiting();
+    };
+    const secured = (url: string) => {
+      if (options.allowed(url) || URL.parse(url)?.host === conceded) return null;
+      return securedAddress(url) ?? (url === typed ? url.replace(/^http:/, "https:") : null);
+    };
     const goOn = (url: string, reason: string | null) => {
       turn = { url, fails: reason };
       dialogs.goOn(url);
@@ -153,20 +181,25 @@ export const watchSecureFirst = (options: {
         Effect.map(Option.getOrElse((): ReadonlyArray<string> => [])),
       );
 
-    /** The secure address did not answer: the plain page fails in its place, unless its site is never to be plain. */
+    /**
+     * The secure address did not answer: the plain page fails in its place, or opens there for one
+     * of a private network, unless its site is never to be plain.
+     */
     const giveUp = async (reason: string) => {
-      const plain = waits;
+      const waited = waits;
       const mine = visit;
-      if (plain === null) return false;
+      if (waited === null) return false;
+      const { plain, own } = waited;
       const unreached = UNREACHED.has(reason);
       if (
         !unreached &&
         (await runPromise(usesHsts(contents.session, URL.parse(plain)?.hostname ?? "")))
       )
         return false;
-      if (visit !== mine || waits !== plain) return false;
+      if (visit !== mine || waits !== waited) return false;
       stopWaiting();
-      goOn(plain, unreached ? reason : UNSECURED);
+      if (own) conceded = URL.parse(plain)?.host ?? null;
+      goOn(plain, own ? null : unreached ? reason : UNSECURED);
       return true;
     };
 
@@ -204,12 +237,17 @@ export const watchSecureFirst = (options: {
         return refuse(UNSECURED);
       }
       const mine = visit;
-      const addresses = await runPromise(leadsTo(url.hostname));
+      const own =
+        securedAddress(address) === null ||
+        inPrivateNetwork(await runPromise(leadsTo(url.hostname)));
       if (visit !== mine) return;
-      if (inPrivateNetwork(addresses)) return go();
-      asked.add(url.host);
+      if (own) {
+        if (typed !== address) return go();
+        // Sent back here by its site, it is plain.
+        typed = null;
+      } else asked.add(url.host);
       stopWaiting();
-      waits = address;
+      waits = { plain: address, secure: to, own };
       runFork(
         FiberHandle.run(
           late,
@@ -246,7 +284,9 @@ export const watchSecureFirst = (options: {
         unsecured = null;
         asked = new Set();
         const led = dialogs.led();
-        watched = led === "person" || (led !== "bot" && options.persons());
+        typed = led === "typed" ? details.url : null;
+        conceded = null;
+        watched = led === "person" || led === "typed" || (led !== "bot" && options.persons());
         whole = led === "form" || led === "other";
       }
       hold(watched && (whole || fails !== null || secured(details.url) !== null));
@@ -257,6 +297,38 @@ export const watchSecureFirst = (options: {
       if (secured(details.url) === null) return;
       details.preventDefault();
       goOn(details.url, null);
+    };
+    /** A page a service worker of its site answers with comes with no answer held (`Fetch`). */
+    const onNavigate = (_event: Electron.Event, url: string) => answered(url);
+    /**
+     * The person is asked for a sign-in, and no answer is held until they give it. By a proxy, it
+     * says nothing of the site: only the time stops, and Chromium's own is left.
+     */
+    const onLogin = (
+      _event: Electron.Event,
+      details: Electron.AuthenticationResponseDetails,
+      { isProxy }: Electron.AuthInfo,
+    ) => {
+      if (!details.isRequestForNavigation) return;
+      if (isProxy) runFork(FiberHandle.clear(late));
+      else answered(details.url);
+    };
+    /**
+     * They are asked for a certificate of theirs, before the connection is made. Electron names the
+     * site by its host and port alone (**verified** on Linux, Electron 44).
+     */
+    const onCertificateAsked = (_event: Electron.Event, site: string) =>
+      answered(`https://${site}`);
+    /** A private network's own certificate, which the person may go past, is a secure connection. */
+    const onCertificateError = (
+      _event: Electron.Event,
+      url: string,
+      _error: string,
+      _certificate: Electron.Certificate,
+      _go: (trusted: boolean) => void,
+      isMainFrame: boolean,
+    ) => {
+      if (isMainFrame && waits?.own === true) answered(url);
     };
     const onStop = () => {
       if (contents.isLoading()) return;
@@ -269,6 +341,10 @@ export const watchSecureFirst = (options: {
         contents.debugger.on("message", onMessage);
         contents.on("did-start-navigation", onStart);
         contents.on("will-redirect", onRedirect);
+        contents.on("did-navigate", onNavigate);
+        contents.on("login", onLogin);
+        contents.on("select-client-certificate", onCertificateAsked);
+        contents.on("certificate-error", onCertificateError);
         contents.on("did-stop-loading", onStop);
       }),
       () =>
@@ -278,6 +354,10 @@ export const watchSecureFirst = (options: {
           contents.debugger.off("message", onMessage);
           contents.off("did-start-navigation", onStart);
           contents.off("will-redirect", onRedirect);
+          contents.off("did-navigate", onNavigate);
+          contents.off("login", onLogin);
+          contents.off("select-client-certificate", onCertificateAsked);
+          contents.off("certificate-error", onCertificateError);
           contents.off("did-stop-loading", onStop);
         }),
     );
